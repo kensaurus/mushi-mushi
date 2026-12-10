@@ -299,6 +299,31 @@ or amended ADR.
 - **Written in:** `packages/server/supabase/functions/_shared/sentry.ts` (`ensureSentry`).
 - **Owner:** confirm / change
 
+### D25. glot.it's Screens check stays signed out for now (2026-12-10)
+
+- **Decision:** No test-account hook for glot.it yet. Its Screens check photographs real app pages
+  signed out (17 of 25 scored on 2026-12-09, no onboarding wall), which answers the owner's report
+  that Screens showed onboarding instead of the app.
+- **Why:** A signed-in check needs glot.it to create test users in its own production database
+  through a hook (`docs/operators/` test-account hook). That is a change to another app's sign-up
+  path and its user table, with its own review; the signed-out pages already cover the screens the
+  owner asked about. Revisit when glot.it adds signed-in-only features worth photographing.
+- **Written in:** `packages/server/supabase/functions/_shared/test-account-hook.ts` (the hook glot.it
+  would implement).
+- **Owner:** confirm / change
+
+### D26. "Rage clicks per 1,000 sessions" waits for an SDK event (2026-12-10)
+
+- **Decision:** N2's rage-click rate stays "Not computed yet". It is built in the next SDK minor:
+  the widget's rage-click trigger records one lightweight event per session (no page content), and
+  promise health divides it by `end_user_sessions`.
+- **Why:** Sessions are counted, but the SDK records a rage click only when the person then sends a
+  report, and Sentry's rage-click signals count Sentry's own sessions (0 in 30 days). A rate from
+  those would invent a numerator.
+- **Written in:** `packages/server/supabase/functions/_shared/promise-health.ts` (the metric stays
+  `notComputed` with the missing input named); [promise-map.md](promise-map.md).
+- **Owner:** confirm / change
+
 ## Text and publishing
 
 ### D16. The full plan is not committed
