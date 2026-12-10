@@ -5,7 +5,7 @@
  *            Screens check in 14 days whose causes were grouped is the one counted (a check that
  *            stopped before grouping, a check without an account, an older one or a failed one is
  *            not); its findings are matched to their reports by pattern_key, and only open ones
- *            whose breakdown is "numbers don't agree" count;
+ *            whose breakdown is "numbers don't agree" count, split into first reads and checked;
  *          - S2: the week's reports and the graded reports carry their stored reporter_kind, so
  *            Your users and Everyone are counted from the same read.
  *          Made-up rows only.
@@ -65,14 +65,15 @@ describe("N4: Mushi Mushi's own displays (review r7 S1)", () => {
       run({ local_run_id: 'newest', started_at: at(1) }),
       run({ local_run_id: 'older', started_at: at(5), findings: [finding('ux:z')] }),
     ]
+    // The fake returns whole rows and ignores select aliases: `eb_source` is what the read aliases.
     const reports = [
-      report({ pattern_key: 'ux:a', eb_primary: 'mis' }),
-      report({ pattern_key: 'ux:b', eb_primary: 'mis', status: 'fixing' }),
+      report({ pattern_key: 'ux:a', eb_primary: 'mis', eb_source: 'stage2' }),
+      report({ pattern_key: 'ux:b', eb_primary: 'mis', eb_source: 'stage1', status: 'fixing' }),
       report({ pattern_key: 'ux:c', eb_primary: 'mis', status: 'fixed' }), // closed: no longer shows
       report({ pattern_key: 'ux:z', eb_primary: 'mis' }), // the older check's
       report({ id: 'other', pattern_key: 'ux:a', eb_primary: 'body' }),
     ]
-    expect(await ownDisplays(db(runs, reports))).toEqual({ run: { localRunId: 'newest', at: at(1), findings: 3 }, openMismatch: 2 })
+    expect(await ownDisplays(db(runs, reports))).toEqual({ run: { localRunId: 'newest', at: at(1), findings: 3 }, openMismatch: 2, split: { first_read: 1, checked: 1 } })
   })
 
   it('skips a signed-in check that stopped before grouping its causes, and checks without an account', async () => {
@@ -81,13 +82,13 @@ describe("N4: Mushi Mushi's own displays (review r7 S1)", () => {
       run({ local_run_id: 'anonymous', started_at: at(1), has_account: null }),
       run({ local_run_id: 'grouped', started_at: at(3), findings: [finding('ux:a')] }),
     ]
-    const got = await ownDisplays(db(runs, [report({ pattern_key: 'ux:a', eb_primary: 'mis' })]))
-    expect(got).toEqual({ run: { localRunId: 'grouped', at: at(3), findings: 1 }, openMismatch: 1 })
+    const got = await ownDisplays(db(runs, [report({ pattern_key: 'ux:a', eb_primary: 'mis', eb_source: 'stage2' })]))
+    expect(got).toEqual({ run: { localRunId: 'grouped', at: at(3), findings: 1 }, openMismatch: 1, split: { first_read: 0, checked: 1 } })
   })
 
   it('a grouped check that found nothing is a measured 0', async () => {
     const got = await ownDisplays(db([run({ local_run_id: 'clean', counts: { causes_found: 0 }, findings: [] })], []))
-    expect(got).toEqual({ run: { localRunId: 'clean', at: at(2), findings: 0 }, openMismatch: 0 })
+    expect(got).toEqual({ run: { localRunId: 'clean', at: at(2), findings: 0 }, openMismatch: 0, split: { first_read: 0, checked: 0 } })
     const m = buildPromiseHealth({ ...(await healthDb.loadPromiseHealthInputs(db([run({ local_run_id: 'clean', counts: { causes_found: 0 }, findings: [] })], []) as never, P, NOW, { ownDisplays: true })) }, NOW)
       .promises.find((p) => p.promise === 'N4')!.metrics.find((x) => x.id === 'mushi_own_displays')!
     expect(m).toMatchObject({ value: 0, of: 0, state: 'ok' })
@@ -95,7 +96,7 @@ describe("N4: Mushi Mushi's own displays (review r7 S1)", () => {
 
   it('no signed-in check in 14 days, or only unfinished ones: nothing measured', async () => {
     const runs = [run({ local_run_id: 'old', started_at: at(20) }), run({ local_run_id: 'running', status: 'running' })]
-    expect(await ownDisplays(db(runs, []))).toEqual({ run: null, openMismatch: 0 })
+    expect(await ownDisplays(db(runs, []))).toEqual({ run: null, openMismatch: 0, split: { first_read: 0, checked: 0 } })
   })
 
   it('a failed read is null (Not checked), never "nothing found"', async () => {

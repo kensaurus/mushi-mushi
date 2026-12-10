@@ -269,6 +269,8 @@ export const OWN_DISPLAYS_DAYS = 14
 export interface OwnDisplaysInput {
   run: { localRunId: string; at: string; findings: number } | null
   openMismatch: number
+  /** Of openMismatch: Stage 1's first reads and checked breakdowns (review r3 P0-1.3). Older readers omit it. */
+  split?: { first_read: number; checked: number }
 }
 
 /**
@@ -424,12 +426,17 @@ function forAudience(m: PromiseMetric, audience: ReportAudience, reports: readon
 
 /**
  * N4: open "numbers don't agree" findings on the Mushi Mushi app's own screens (review r7 S1). Bar:
- * none. No signed-in check with grouped causes in OWN_DISPLAYS_DAYS days: not measured.
+ * none (r7-who's choice for the lead to confirm), held to checked breakdowns only, like every other
+ * breakdown count (review r3 P0-1.3): open findings that are all Stage 1 first reads read Not
+ * checked, numbers still shown. No signed-in check with grouped causes in OWN_DISPLAYS_DAYS days:
+ * not measured.
  */
 function ownDisplaysMetric(input: OwnDisplaysInput | null, now: number): PromiseMetric {
   if (!input) return unreadable('mushi_own_displays', 'count', OWN_DISPLAYS_DAYS)
   if (!input.run) return { ...unreadable('mushi_own_displays', 'count', OWN_DISPLAYS_DAYS), detail: { signed_in_checks: 0 } }
-  return metric('mushi_own_displays', 'count', input.openMismatch, input.run.findings, OWN_DISPLAYS_DAYS, input.run.at, now, (v) => v === 0)
+  const split = input.split ?? { first_read: 0, checked: input.openMismatch }
+  const m = metric('mushi_own_displays', 'count', input.openMismatch, input.run.findings, OWN_DISPLAYS_DAYS, input.run.at, now, (v) => v === 0, { detail: split })
+  return m.state === 'needs_you' && split.checked === 0 ? { ...m, state: 'not_checked' } : m
 }
 
 /**

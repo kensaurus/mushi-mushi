@@ -34,7 +34,7 @@
  *   own displays        only when asked (the Mushi Mushi app itself, review r7 S1): the newest
  *                       signed-in Screens check in 14 days whose causes were grouped, and its
  *                       findings that are open reports (by pattern_key, as Screens files and
- *                       refreshes them) with eb_primary 'mis'
+ *                       refreshes them) with eb_primary 'mis', split into first reads and checked
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -46,7 +46,7 @@ import { storedBreakdownAgreed } from './judge-breakdown.ts'
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from './judge-agreement.ts'
 import { fixRisk } from './expectation-contract.ts'
-import { OWN_DISPLAYS_DAYS, type HealthCloseRow, type HealthRageSessions, type HealthRepairRow, type HealthReportRow, type HealthShipRow, type OwnDisplaysInput, type PromiseHealthInputs } from './promise-health.ts'
+import { OWN_DISPLAYS_DAYS, sourceSplit, type HealthCloseRow, type HealthRageSessions, type HealthRepairRow, type HealthReportRow, type HealthShipRow, type OwnDisplaysInput, type PromiseHealthInputs } from './promise-health.ts'
 import { HOLD_DECISION_COLUMNS, HOLD_DECISION_TABLE, holdDecisionFromRow, type HoldDecision } from './fold-holds.ts'
 
 const DAY_MS = 86_400_000
@@ -369,25 +369,25 @@ async function readOwnDisplays(db: SupabaseClient, projectId: string, since: str
   if (error) return null
   const runs = (data ?? []) as Array<{ local_run_id: string; started_at: string; counts: { causes_found?: unknown } | null; findings: unknown }>
   const run = runs.find((r) => typeof r.counts?.causes_found === 'number')
-  if (!run) return { run: null, openMismatch: 0 }
+  if (!run) return { run: null, openMismatch: 0, split: { first_read: 0, checked: 0 } }
   const keys = [...new Set((Array.isArray(run.findings) ? run.findings : [])
     .map((f) => (f && typeof f === 'object' ? (f as { patternKey?: unknown }).patternKey : null))
     .filter((k): k is string => typeof k === 'string' && k.length > 0))]
   const findings = Array.isArray(run.findings) ? run.findings.length : 0
-  let openMismatch = 0
+  const open: Array<{ eb_source: string | null }> = []
   for (const part of chunk(keys, ID_CHUNK)) {
     const { data: rows, error: e } = await db
       .from('reports')
-      .select('id')
+      .select('id, eb_source:experience->>source')
       .eq('project_id', projectId)
       .eq('eb_primary', 'mis')
       .in('pattern_key', part)
       .not('status', 'in', `(${CLOSED_REPORT_STATUSES.join(',')})`)
       .limit(PAGE)
     if (e) return null
-    openMismatch += (rows ?? []).length
+    open.push(...((rows ?? []) as Array<{ eb_source?: string | null }>).map((r) => ({ eb_source: r.eb_source ?? null })))
   }
-  return { run: { localRunId: run.local_run_id, at: run.started_at, findings }, openMismatch }
+  return { run: { localRunId: run.local_run_id, at: run.started_at, findings }, openMismatch: open.length, split: sourceSplit(open.map((r) => ({ source: r.eb_source }))) }
 }
 
 async function readStrata(db: SupabaseClient): Promise<PromiseHealthInputs['strata']> {

@@ -428,10 +428,15 @@ describe("N4: Mushi Mushi's own displays (review r7 S1)", () => {
   })
 
   it('open "numbers don\'t agree" findings from that check are Needs you; none is a measured 0', () => {
-    const miss = metricOf(buildPromiseHealth({ ...EMPTY, ownDisplays: { run, openMismatch: 2 } }, NOW), 'mushi_own_displays')
-    expect(miss.metric).toMatchObject({ value: 2, of: 12, lastAt: run.at, state: 'needs_you' })
+    const miss = metricOf(buildPromiseHealth({ ...EMPTY, ownDisplays: { run, openMismatch: 2, split: { first_read: 1, checked: 1 } } }, NOW), 'mushi_own_displays')
+    expect(miss.metric).toMatchObject({ value: 2, of: 12, lastAt: run.at, state: 'needs_you', detail: { first_read: 1, checked: 1 } })
     expect(miss.promise).toMatchObject({ promise: 'N4', state: 'needs_you' })
     expect(metricOf(buildPromiseHealth({ ...EMPTY, ownDisplays: { run, openMismatch: 0 } }, NOW), 'mushi_own_displays').metric).toMatchObject({ value: 0, state: 'ok' })
+  })
+
+  it('P0-1.3: open findings that are all first reads are Not checked, numbers still shown', () => {
+    const m = metricOf(buildPromiseHealth({ ...EMPTY, ownDisplays: { run, openMismatch: 3, split: { first_read: 3, checked: 0 } } }, NOW), 'mushi_own_displays').metric
+    expect(m).toMatchObject({ value: 3, of: 12, state: 'not_checked', detail: { first_read: 3, checked: 0 } })
   })
 
   it('a failed read is computed but Not checked', () => {
