@@ -194,6 +194,11 @@ describe('buildPromiseHealth', () => {
     expect(metricOf(onlyFirst, 'body_reports').metric).toMatchObject({ value: 0, of: 4, state: 'not_checked' })
     // N5 on first reads alone is not OK.
     expect(onlyFirst.promises.find((p) => p.promise === 'N5')!.state).toBe('not_checked')
+    // Check findings (`none` by fixed rule) are checked, but never show that a `mis` or `body` count was.
+    const checksOnly = buildPromiseHealth({ ...EMPTY, reports: [first('mis'), first('body'), checked('none', 'check_rule'), checked('none', 'check_rule')] }, NOW)
+    expect(metricOf(checksOnly, 'mismatch_reports').metric).toMatchObject({ value: 1, of: 4, state: 'not_checked', detail: { first_read: 1, checked: 0 } })
+    expect(checksOnly.promises.find((p) => p.promise === 'N5')!.state).toBe('not_checked')
+    expect(metricOf(checksOnly, 'breakdown_coverage').metric).toMatchObject({ value: 1, state: 'ok', detail: { first_read: 2, checked: 2 } })
     // A missing or unknown source is a first read, never checked.
     const mixed = buildPromiseHealth({ ...EMPTY, reports: [first('mis'), { eb_primary: 'mis', intent: null, created_at: daysAgo(1) }, { ...checked('mis', 'mystery') }, checked('mis', 'stage2'), checked('none', 'check_rule'), checked('dead', 'person')] }, NOW)
     expect(metricOf(mixed, 'mismatch_reports').metric).toMatchObject({ value: 4, of: 6, state: 'ok', detail: { first_read: 3, checked: 1 } })

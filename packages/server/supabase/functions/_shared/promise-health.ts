@@ -301,8 +301,8 @@ export function sourceSplit(rows: ReadonlyArray<{ source?: string | null }>): { 
 /**
  * Reports with this breakdown code, out of those diagnosed (eb_primary set), with the split of the
  * hits into first reads and checked breakdowns. The count has no bar; it is held only to checked
- * rows (review r3 P0-1.3): it reads OK when checked breakdowns were measured lately, and Not checked
- * when every diagnosed report is a first read, with its numbers still shown.
+ * rows (review r3 P0-1.3): it reads OK when a checked breakdown other than `none` was measured
+ * lately, and Not checked when every such breakdown is a first read, with its numbers still shown.
  */
 function codeCount(id: string, code: string, reports: HealthReportRow[] | null, days: number, now: number): PromiseMetric {
   if (!reports) return unreadable(id, 'count', days)
@@ -312,7 +312,9 @@ function codeCount(id: string, code: string, reports: HealthReportRow[] | null, 
   const m = metric(id, 'count', diagnosed.length > 0 ? hits.length : null, diagnosed.length, days, maxIso(diagnosed.map((r) => r.created_at)), now, null, {
     detail: sourceSplit(hits.map((r) => ({ source: r.eb_source }))),
   })
-  const checkedLately = lately(maxIso(diagnosed.filter((r) => isCheckedSource(r.eb_source)).map((r) => r.created_at)), now)
+  // Evidence that the codes were checked: a checked breakdown other than `none`. A check finding is
+  // always `none` by fixed rule (check_rule), so it never shows that a `mis` or `body` count was checked.
+  const checkedLately = lately(maxIso(diagnosed.filter((r) => isCheckedSource(r.eb_source) && r.eb_primary !== 'none').map((r) => r.created_at)), now)
   return m.state === 'ok' && !checkedLately ? { ...m, state: 'not_checked' } : m
 }
 
