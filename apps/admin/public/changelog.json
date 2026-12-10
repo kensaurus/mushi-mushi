@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-stale-decisions-come-back",
+      "date": "2026-12-10",
+      "title": "Home · Decisions waiting for an answer come back",
+      "summary": "The Mushi Mushi app's Home now reminds the Mushi Mushi team about product decisions that have waited more than 14 days for an answer. One line in Needs you links to the oldest. Customers never see it."
+    },
+    {
       "id": "2026-12-10-one-state-and-a-budget-per-bug",
       "date": "2026-12-10",
       "title": "Bugs · One status for a reopened bug, and a limit on automatic retries",

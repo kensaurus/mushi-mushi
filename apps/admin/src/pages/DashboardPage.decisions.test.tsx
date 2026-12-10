@@ -127,6 +127,8 @@ describe('Home: decisions waiting for the owner (operator only)', () => {
   beforeEach(() => {
     // Only Date is faked: React and the promise flushes keep real timers.
     vi.useFakeTimers({ toFake: ['Date'] })
+    // The reminder shows on the Mushi Mushi app's own Home only (D30).
+    vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', PROJECT)
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -136,6 +138,7 @@ describe('Home: decisions waiting for the owner (operator only)', () => {
     act(() => root.unmount())
     container.remove()
     vi.useRealTimers()
+    vi.unstubAllEnvs()
   })
 
   async function mount(isOperator: boolean | undefined, now: string) {
@@ -176,6 +179,13 @@ describe('Home: decisions waiting for the owner (operator only)', () => {
     expect(row()).toBeNull()
     expect(container.textContent).not.toContain('made on your behalf')
     expect(container.querySelector('[data-testid="home-needs-you-critical_waiting"]')).toBeTruthy()
+  })
+
+  it("shows the operator nothing on another app's Home (Mushi Mushi's own decisions stay on its own app)", async () => {
+    vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', '33333333-3333-4333-8333-333333333333')
+    await mount(true, '2027-06-01T00:00:00Z')
+    expect(row()).toBeNull()
+    expect(container.textContent).not.toContain('made on your behalf')
   })
 
   it('shows nothing while the operator flag is still loading', async () => {

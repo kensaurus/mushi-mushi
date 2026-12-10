@@ -182,6 +182,20 @@
     "anchor": "d28-a-batch-carrying-an-undecided-held-fix-fails-the-mushi-check-in-every-mode-but-off-2026-12-10"
   },
   {
+    "id": "D29",
+    "title": "A decision counts as a person's only with a fresh passkey check",
+    "date": "2026-12-10",
+    "status": "proposed",
+    "anchor": "d29-a-decision-counts-as-a-persons-only-with-a-fresh-passkey-check-2026-12-10"
+  },
+  {
+    "id": "D30",
+    "title": "Decisions left proposed for 14 days come back to the owner",
+    "date": "2026-12-10",
+    "status": "proposed",
+    "anchor": "d30-decisions-left-proposed-for-14-days-come-back-to-the-owner-2026-12-10"
+  },
+  {
     "id": "D16",
     "title": "The full plan is not committed",
     "date": "2026-12-08",

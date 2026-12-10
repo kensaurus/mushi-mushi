@@ -11,6 +11,11 @@ the Experience Breakdown Framework plan (v1.1, 2026-12-07), which stays with the
 To answer, mark each entry **confirm** or **change** (with what to change). A change becomes a new
 or amended ADR.
 
+A decision still *proposed* more than 14 days after its date comes back on the Mushi Mushi app's
+Home, in Needs you, for the platform operator only: one row that links to the oldest entry (D30).
+Nothing is reverted. The console reads a copy of this file; after editing it, run
+`pnpm gen:delegated-decisions`.
+
 Each entry records who decided it, after MADR 4.0 (`status`, `decision-makers`, `consulted`;
 https://adr.github.io/madr/): **Status** is *proposed* until the owner accepts it; **Decision-makers**
 says who actually decided (the owner, or the lead acting on the owner's delegation); **Consulted**
