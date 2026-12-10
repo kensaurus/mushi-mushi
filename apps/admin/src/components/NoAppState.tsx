@@ -6,9 +6,12 @@
  *            - `empty` (default): the page body's empty state;
  *            - `banner`: a page's status banner slot.
  *          It is this screen's next step, so it claims the slot and the layout's next-step strip
- *          stands down instead of saying the same thing in other words.
+ *          stands down instead of saying the same thing in other words. It shows once per screen:
+ *          a page whose status banner and body both need an app (Explore, Fixes) shows the first
+ *          one mounted, never the same sentence twice.
  */
 
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useClaimNextStep } from '../lib/useNextStep'
 import { appPresence, noAppCopy, type AppPresence } from '../lib/noAppCopy'
@@ -35,7 +38,36 @@ export function useAppPresence(): AppPresence {
   return appPresence(useSetupStatus())
 }
 
+/* ── one per screen: the first mounted instance shows, the rest render nothing ─────────── */
+
+let mounted: readonly number[] = []
+let nextId = 0
+const listeners = new Set<() => void>()
+const shownId = () => mounted[0] ?? null
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+function setMounted(next: readonly number[]) {
+  mounted = next
+  for (const l of listeners) l()
+}
+
+/** True for the one instance on screen that shows. A layout effect, so a second never paints. */
+function useShownOnce(): boolean {
+  const [id] = useState(() => ++nextId)
+  useLayoutEffect(() => {
+    setMounted([...mounted, id])
+    return () => setMounted(mounted.filter((m) => m !== id))
+  }, [id])
+  const shown = useSyncExternalStore(subscribe, shownId, shownId)
+  return shown === null || shown === id
+}
+
 export function NoAppState({ purpose, layout = 'empty', fallback }: NoAppStateProps) {
+  const shownHere = useShownOnce()
   const setup = useSetupStatus()
   const listed = appPresence(setup)
   const presence = (listed === 'loading' || listed === 'error') && fallback ? fallback : listed
@@ -52,6 +84,7 @@ export function NoAppState({ purpose, layout = 'empty', fallback }: NoAppStatePr
     </Btn>
   ) : null
 
+  if (!shownHere) return null
   if (layout === 'banner') {
     return (
       <div data-testid="no-app-state" data-presence={presence}>

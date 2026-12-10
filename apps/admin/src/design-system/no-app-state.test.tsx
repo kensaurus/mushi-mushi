@@ -128,6 +128,21 @@ describe('<NoAppState />', () => {
     expect(host.querySelector('[data-testid="no-app-add"]')).toBeNull()
   })
 
+  it('shows once per screen: a banner and a body state together give one "No apps yet" (Explore)', () => {
+    setup.value = setupWith([])
+    const both = () =>
+      createElement('div', null,
+        createElement(NoAppState, { layout: 'banner', purpose: 'map its code', fallback: 'none' }),
+        createElement(NoAppState, { purpose: 'map its code' }),
+      )
+    act(() => root.render(createElement(MemoryRouter, null, both())))
+    expect(host.textContent!.match(/No apps yet/g)).toHaveLength(1)
+    expect(host.querySelectorAll('[data-testid="no-app-add"]')).toHaveLength(1)
+    // The one left shows when the first goes.
+    act(() => root.render(createElement(MemoryRouter, null, createElement('div', null, createElement(NoAppState, { purpose: 'map its code' })))))
+    expect(host.textContent!.match(/No apps yet/g)).toHaveLength(1)
+  })
+
   it("uses the page's own answer while the app list has not come back", () => {
     setup.value = setupWith(null)
     render(NoAppState, { purpose: 'see its screens' })
