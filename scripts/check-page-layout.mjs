@@ -9,16 +9,20 @@
  *        Web Vitals "good" line; review P2-13, 2026-12-09: a report page measured 0.445).
  *   C7   it uses the width at 1440 (desktop use; owner, 2026-12-10: "why is everything simply stacked
  *        on top of each other aligned to the left?"). Measured on ink, not boxes, because a block
- *        box is always the full width. Ink: every text line (a Range's client rects), image, svg,
- *        canvas and form field in the page body: the page shell inside <main>, without the page
- *        header, the view tabs, open dialogs and the developer-details foot. The column is the
- *        shell's inner width (padding off). A view with two or more parts (visible children of the
- *        page root after the header, or two or more lists or tables) fails when the strip right of
- *        the column's 60 % line holds less than LIMITS.rightInk of the body's ink area: one left
- *        column over less than 60 % of the width. Every measured view prints its share, so the
- *        threshold sits between the 2026-12-10 baseline and the fixed pages, with margin. A stray
- *        right-aligned pill cannot pass it; an aside column, rows whose meta and actions have their
- *        own right-hand columns, or a card grid that fills the width does.
+ *        box is always the full width. Ink: every text line (a Range's client rects, clipped to the
+ *        nearest box that hides overflow, so cut text counts only what shows), image, svg, canvas
+ *        and form field in the page body: the page shell inside <main>, without the page header,
+ *        the view tabs, open dialogs and the developer-details foot. The column is the shell's
+ *        inner width (padding off). The body is cut into 8 px horizontal lines; a line "reaches"
+ *        when some ink in it ends right of the column's 60 % mark. A view with two or more parts
+ *        (visible children of the page root after the header, or two or more lists or tables)
+ *        fails when fewer than LIMITS.reach of its inked lines reach: most of the page is one left
+ *        column over less than 60 % of the width. Baseline 2026-12-10, master → this branch, same
+ *        fixtures: Fixes 0.42 → 0.54, UX scorecard 0.46 → 0.62, Screens 0.39 → 0.51, Security
+ *        0.46 → 0.62 (six findings 0.23 → 0.63), Personas 0.37 → 0.88, User stories 0.36 → 0.59,
+ *        Full-stack audit 0.20 → 0.93. A stray right-aligned pill lifts only its own lines; an
+ *        aside, rows whose actions sit at the right edge, or a card grid that fills the width
+ *        lift the whole view.
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
  *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
@@ -50,7 +54,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = join(ROOT, 'apps/admin/dist')
 const FIXTURES = join(ROOT, 'scripts/page-layout/fixtures')
 
-export const LIMITS = { vp1440: 2.5, vp390: 4, codeLines: 20, budget: 12, cls: 0.1, rightInk: 0.12, rightLine: 0.6 }
+export const LIMITS = { vp1440: 2.5, vp390: 4, codeLines: 20, budget: 12, cls: 0.1, reach: 0.5, rightLine: 0.6 }
 
 /** Per-page call budgets above the default, each with the release that brings it down: in that release (DUE) the default applies. */
 // Empty since r14: the shell batch (MB-089) brought /security to the 12-call default.
@@ -178,7 +182,7 @@ async function appClock(ctx, shuffle = 0) {
 function desktopUse(line) {
   const main = document.querySelector('main')
   const shell = main?.querySelector('[data-page-width]') ?? main
-  if (!shell) return { share: null, parts: 0 }
+  if (!shell) return { reach: null, parts: 0 }
   const cs = getComputedStyle(shell)
   const box = shell.getBoundingClientRect()
   const left = box.left + parseFloat(cs.paddingLeft)
@@ -190,8 +194,6 @@ function desktopUse(line) {
     const st = getComputedStyle(el)
     return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0
   }
-  let all = 0
-  let past = 0
   const BAND = 8
   const bands = new Set()
   const reach = new Set()
@@ -213,8 +215,6 @@ function desktopUse(line) {
     const l = Math.max(r.left, lo)
     const rr = Math.min(r.right, hi)
     if (rr <= l || r.height <= 0) return
-    all += (rr - l) * r.height
-    if (rr > cut) past += (rr - Math.max(l, cut)) * r.height
     // Bands: which 8 px strips of the page hold ink, and which of them reach past the line.
     for (let y = Math.floor(r.top / BAND); y * BAND < r.bottom; y++) {
       bands.add(y)
@@ -239,7 +239,7 @@ function desktopUse(line) {
   const children = [...root.children].filter((el) => !el.matches('[data-page-header]') && visible(el)).length
   const lists = [...root.querySelectorAll('ul, ol, table')].filter((el) => visible(el) && !el.closest(skip) && !el.parentElement.closest('ul, ol, table')).length
   const round = (x) => Math.round(x * 1000) / 1000
-  return { bands: bands.size ? round(reach.size / bands.size) : null, share: all ? round(past / all) : null, parts: Math.max(children, lists >= 2 ? 2 : 0) }
+  return { reach: bands.size ? round(reach.size / bands.size) : null, parts: Math.max(children, lists >= 2 ? 2 : 0) }
 }
 
 async function measure(browser, base, route, fixture, shell, shots = null, shuffle = 0) {
@@ -427,7 +427,7 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
       if (o.sideways) violations.push(`${m.route}: opened at ${o.w}: scrolls sideways`)
     }
     if (m.longCode.length) violations.push(`${m.route}: C3b ${m.longCode.length} visible code block(s) of ${m.longCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
-    if (m.use1440.parts >= 2 && m.use1440.share != null && m.use1440.share < LIMITS.rightInk) violations.push(`${m.route}: C7 ${Math.round(m.use1440.share * 100)} % of the ink right of the 60 % line at 1440 over ${m.use1440.parts} parts (at least ${LIMITS.rightInk * 100} %): one left column, use the width (an aside, row columns, a card grid)`)
+    if (m.use1440.parts >= 2 && m.use1440.reach != null && m.use1440.reach < LIMITS.reach) violations.push(`${m.route}: C7 ${Math.round(m.use1440.reach * 100)} % of the inked lines reach past the 60 % line at 1440 over ${m.use1440.parts} parts (at least ${LIMITS.reach * 100} %): one left column, use the width (an aside, row columns, a card grid)`)
     if (m.cls1440 > LIMITS.cls) violations.push(`${m.route}: C6 layout shift ${m.cls1440} on first load at 1440 (limit ${LIMITS.cls})`)
     if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
     if (!m.settled) violations.push(`${m.route}: C5 still asking for data after ${MAX_LOAD_MS / 1000} s`)
@@ -445,7 +445,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const m of r.measured) {
     // C5 counts API calls; MB-089's table turns them into database reads (paths without a count are named, not 0).
     const db = dbReadsFor(m.callKeys)
-    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, right-of-60% ink ${m.use1440.share}, bands past 60% ${m.use1440.bands} over ${m.use1440.parts} parts, layout shift ${m.cls1440}, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
+    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, lines past 60% ${m.use1440.reach} over ${m.use1440.parts} parts, layout shift ${m.cls1440}, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
     for (const l of m.late ?? []) console.log(`    late answers ${l.shuffle}: ${l.calls} calls, ${l.shellBatches} shell batch call(s)${l.extra.length ? `; not in the plain order: ${l.extra.join(', ')}` : ''}`)
   }
   console.log(`  not measured yet (${r.notMeasured.length}): ${NO_FIXTURE_REASON}`)

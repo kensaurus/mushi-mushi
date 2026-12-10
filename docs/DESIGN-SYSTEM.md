@@ -146,9 +146,10 @@ class strings in `lib/pageLayout.ts`:
   `grid-cols-1` (a container query never matches its own element).
 - Measured by `check:page-layout` **C7** at 1440×900: the ink (text lines, images, svg, form
   fields; cut text clipped to its box) in the page body, without the header, tabs, dialogs and the
-  developer-details foot. A view with two or more parts fails when the strip right of the
-  column's 60 % line holds less than `LIMITS.rightInk` of that ink: one left column over less
-  than 60 % of the width.
+  developer-details foot, cut into 8 px lines. A line reaches when some of its ink ends right of
+  the column's 60 % mark. A view with two or more parts fails when fewer than half
+  (`LIMITS.reach`) of its inked lines reach: most of the page is one left column over less than
+  60 % of the width. On 2026-12-10 the eight pages read 0.20–0.48 before and 0.51–0.93 after.
 
 ### Flat, ruled and dense (ADR 0099)
 

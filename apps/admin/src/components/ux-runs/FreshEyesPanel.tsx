@@ -665,7 +665,7 @@ function SessionTimeline({ session, shots, designedStop = false }: { session: Fr
           return (
             <li
               key={`${st.n}-${i}`}
-              className={`flex w-36 shrink-0 flex-col gap-1 rounded-sm border p-1 ${stalledHere ? 'border-st-failed bg-st-failed-soft' : 'border-edge-subtle bg-surface-raised'}`}
+              className={`flex min-w-36 max-w-64 flex-1 basis-36 flex-col gap-1 rounded-sm border p-1 ${stalledHere ? 'border-st-failed bg-st-failed-soft' : 'border-edge-subtle bg-surface-raised'}`}
               title={`${st.n}. ${st.action}\n${st.screen}`}
               data-stalled={stalledHere || undefined}
             >
