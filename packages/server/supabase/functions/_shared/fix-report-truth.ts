@@ -67,11 +67,33 @@ export interface TruthAttempt {
   updated_at?: string | null
   /** A combined fix (ADR 0111): the lead attempt that owns the pull request; null on the lead. */
   combined_into?: string | null
+  /** The shipped fix regressed (fix-verify-db.ts): it is history, not the report's fix. */
+  regressed_at?: string | null
 }
 
 export interface TruthReport {
   id: string
   status?: string | null
+  /**
+   * When the report was last reopened. A fix that shipped before it is history: the bug came
+   * back. Read from the timestamp, never from `status = 'reopened'` alone, because the status
+   * moves on (a new fix sets `fixing`, Decide for me hands it back as `classified`).
+   */
+  reopened_at?: string | null
+}
+
+/**
+ * The earlier fix a reopen undid (review r3 P1-1, report 156e1414): the header said "Live since
+ * 7 Dec" while the bug had come back and a new fix was running, because only `status = 'reopened'`
+ * hid the old merge, and the status had moved on.
+ */
+export interface UndoneFix {
+  /** The PR the change shipped in: a batch it was folded into, else its own. */
+  prNumber: number | null
+  /** When it reached the default branch (ISO), when known. */
+  shippedAt: string | null
+  /** When the report was reopened (ISO), or when the fix regressed. */
+  reopenedAt: string | null
 }
 
 /** A provider whose key the failed attempt says was rejected. */
@@ -98,6 +120,8 @@ export interface ReportFixTruth {
   credential: CredentialBlock | null
   /** Failure breakdown key for a `failed` report, else null. */
   failureBucket: string | null
+  /** The newest shipped fix a reopen or a regression undid, when the report has no current fix. */
+  undoneFix?: UndoneFix | null
 }
 
 /**
@@ -115,6 +139,45 @@ function ts(a: TruthAttempt): number {
 export function isAttemptMerged(a: TruthAttempt): boolean {
   // What the report got: its own PR merged, or a batch PR shipped its change (shipped_at).
   return Boolean(a.merged_at) || Boolean(a.shipped_at) || a.pr_state === 'merged'
+}
+
+function parseMs(iso: string | null | undefined): number {
+  const t = Date.parse(iso ?? '')
+  return Number.isFinite(t) ? t : NaN
+}
+
+/**
+ * A merged or shipped attempt whose fix no longer stands: it regressed, or the report was reopened
+ * after it shipped (or, with no reopen time, the report reads `reopened` now). One rule for the
+ * bug state, the fix counts, the dispatch guard and the reporter's view.
+ */
+export function isFixUndone(a: TruthAttempt, report: Pick<TruthReport, 'status' | 'reopened_at'> | null | undefined): boolean {
+  if (a.regressed_at) return true
+  const reopenedAt = parseMs(report?.reopened_at)
+  if (Number.isFinite(reopenedAt)) {
+    const shipped = parseMs(a.shipped_at ?? a.merged_at)
+    const at = Number.isFinite(shipped) ? shipped : ts(a)
+    return at <= reopenedAt
+  }
+  return (report?.status ?? '').toLowerCase() === 'reopened'
+}
+
+/** Merged or shipped, and still the report's fix (not undone by a reopen or a regression). */
+export function isAttemptCurrentFix(a: TruthAttempt, report: Pick<TruthReport, 'status' | 'reopened_at'> | null | undefined): boolean {
+  return isAttemptMerged(a) && !isFixUndone(a, report)
+}
+
+/** The newest shipped fix a reopen or regression undid; null when none (or a current fix exists). */
+export function undoneFixOf(attempts: readonly TruthAttempt[], report: Pick<TruthReport, 'status' | 'reopened_at'> | null | undefined): UndoneFix | null {
+  const sorted = [...attempts].sort((a, b) => ts(b) - ts(a))
+  if (sorted.some((a) => isAttemptCurrentFix(a, report))) return null
+  const undone = sorted.find((a) => isAttemptMerged(a) && isFixUndone(a, report))
+  if (!undone) return null
+  return {
+    prNumber: undone.merged_via_pr_number ?? undone.pr_number ?? null,
+    shippedAt: undone.shipped_at ?? undone.merged_at ?? null,
+    reopenedAt: report?.reopened_at ?? undone.regressed_at ?? null,
+  }
 }
 
 function isAttemptLive(a: TruthAttempt): boolean {
@@ -166,8 +229,9 @@ export function deriveReportFixTruth(input: {
   const attempts = [...input.attempts].sort((a, b) => ts(b) - ts(a))
   const latest = attempts[0] ?? null
   const status = (input.report?.status ?? '').toLowerCase()
-  const reopened = status === 'reopened'
-  const merged = reopened ? null : attempts.find(isAttemptMerged) ?? null
+  // A fix the report's reopen (or a regression) undid is history, whatever the status says now.
+  const merged = attempts.find((a) => isAttemptCurrentFix(a, input.report)) ?? null
+  const undoneFix = merged ? null : undoneFixOf(attempts, input.report)
   const base = {
     reportId: input.reportId,
     latestAttemptId: latest?.id ?? null,
@@ -177,6 +241,7 @@ export function deriveReportFixTruth(input: {
     retryable: false,
     credential: null,
     failureBucket: null,
+    ...(undoneFix ? { undoneFix } : {}),
   }
 
   if (RESOLVED_REPORT_STATUSES.has(status) || merged) return { ...base, state: 'resolved' }
@@ -348,7 +413,8 @@ export function fixDispatchResolvedBlock(
       message: 'This report was dismissed — reopen it to dispatch a fix.',
     }
   }
-  const merged = [...attempts].sort((a, b) => ts(b) - ts(a)).find(isAttemptMerged)
+  // A fix a reopen undid does not block a new one (156e1414: reopened, then `classified`).
+  const merged = [...attempts].sort((a, b) => ts(b) - ts(a)).find((a) => isAttemptCurrentFix(a, report))
   if (merged || FIXED_REPORT_STATUSES.has(status)) {
     const shippedBy = merged?.merged_via_pr_number ?? merged?.pr_number
     const by = shippedBy != null ? `by PR #${shippedBy}` : ''

@@ -392,10 +392,10 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
       // Same resolved-report guard as POST /v1/admin/fixes/dispatch: a report
       // a merged PR fixed, or a human dismissed, is not dispatched again.
       const [{ data: reportRow }, { data: mergedAttempts }] = await Promise.all([
-        db.from('reports').select('id, status').eq('id', reportId).eq('project_id', projectId).maybeSingle(),
+        db.from('reports').select('id, status, reopened_at').eq('id', reportId).eq('project_id', projectId).maybeSingle(),
         db
           .from('fix_attempts')
-          .select('id, report_id, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, created_at')
+          .select('id, report_id, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, regressed_at, created_at')
           .eq('report_id', reportId)
           .limit(50),
       ]);

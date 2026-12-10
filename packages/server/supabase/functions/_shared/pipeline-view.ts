@@ -558,7 +558,7 @@ const WAITING_GROUP_IDS = {
 function waitingGroup(cause: WaitingCause, h: ReportHistory): { id: string; stage: PipelineStageId; text: string; actions: PipelineAction[] } | null {
   switch (cause) {
     case 'parked':
-      return { id: WAITING_GROUP_IDS.parked, stage: 'triaged', text: `Mushi tried ${MAX_PR_ATTEMPTS_PER_REPORT} fixes, closed each one and stopped`, actions: ['expire', 'dismiss'] }
+      return { id: WAITING_GROUP_IDS.parked, stage: 'triaged', text: `Mushi tried ${MAX_PR_ATTEMPTS_PER_REPORT} or more fixes, closed each one and stopped`, actions: ['expire', 'dismiss'] }
     case 'pr_closed':
       return { id: WAITING_GROUP_IDS.pr_closed, stage: 'triaged', text: 'their fix PR was closed and no new fix started', actions: ['expire', 'dismiss'] }
     case 'repo_check':
@@ -897,6 +897,11 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     // waits for a person to press Re-run, so it is stuck here, never shown as reviewed.
     if (rv.status === 'skipped' && rv.skip_reason === 'round_cap') {
       groups.add('review_capped', { stage: 'review', tone: 'stuck', noun: PR, text: 'reviewed 3 times on its own; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] }, itemOf(a, rv.completed_at ?? rv.created_at))
+      continue
+    }
+    // The bug's review budget (review r3 P1-2): 6 AI reviews over all of its pull requests.
+    if (rv.status === 'skipped' && rv.skip_reason === 'report_review_cap') {
+      groups.add('review_report_capped', { stage: 'review', tone: 'stuck', noun: PR, text: 'its bug had 6 AI reviews, the limit; this one waits for you to press Re-run', actions: ['re_review', 'close'] }, itemOf(a, rv.completed_at ?? rv.created_at))
       continue
     }
     if (rv.verdict === 'hold') {
