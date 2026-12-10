@@ -53,6 +53,8 @@ interface SignalTrailData {
   collection?: CollectionSource[]
   /** Guesses of the last 30 days by cause, rows that left included. Null when it could not be read. */
   persistence?: SignalPersistence | null
+  /** The day-by-day trail could not be read (the route answers 200 so the other parts still show). */
+  trailError?: boolean
 }
 const DAY_MS = 86_400_000
 
@@ -244,6 +246,11 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
             </li>
           ))}
         </ul>
+      )}
+      {trail.data?.trailError && (
+        <p className="mb-3 text-xs text-fg-muted" data-testid="mushi-signals-trail-unread">
+          Could not read which signals left the list and how. Try again in a moment.
+        </p>
       )}
       {trailLines.length > 0 && (
         <ul className="mb-3 space-y-0.5 text-xs text-fg-muted" aria-label="Signals that left" data-testid="mushi-signals-trail">

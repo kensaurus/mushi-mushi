@@ -29,8 +29,10 @@
  *               (MUSHI_AGENT_USER_IDS) makes it the agent's, any other member
  *               of the app's organization the operator's. "Member" is the
  *               report's reporter_user_id, or a JWT-verified end_users row's
- *               jwt_subject; never end_users.external_user_id (the host app's
- *               own id space).
+ *               jwt_subject. end_users.external_user_id is not read, but a
+ *               JWT-verified link writes the host app's id into
+ *               reporter_user_id (api/helpers.ts); it matches a member only
+ *               when it equals that member's auth.users id.
  *
  *          reporter_user_id is what the SDK claims (metadata.user), not
  *          proven. Accepted (lead, on the owner's delegation, review r7): a

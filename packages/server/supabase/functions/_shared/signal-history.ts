@@ -194,7 +194,7 @@ export interface PersistenceGroup {
   onList: number
   /** Left after 14 days with no decision (signal_expired_at). */
   expired: number
-  /** Dismissed by a person (not Mushi Mushi's own clean-up). */
+  /** Dismissed by a person, an agent or an expiry close (not Mushi Mushi's own clean-up; the same split as signal_trail). */
   dismissed: number
   /** Cleared by Mushi Mushi's own clean-up (duplicates, the open cap). */
   cleared: number

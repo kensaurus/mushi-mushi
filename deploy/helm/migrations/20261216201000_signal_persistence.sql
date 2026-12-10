@@ -21,8 +21,9 @@
 --   mushi.expire_signals (which never changes status, so it is never mistaken
 --   for a person's dismissal), `cleared` = Mushi Mushi's own clean-up
 --   (closed_via automatic, or closed_reason duplicate / deferred_over_cap),
---   `dismissed` = every other dismissal (a person, one at a time or in bulk;
---   rows closed before 2026-12-02 have no closed_via and count here too).
+--   `dismissed` = every other dismissal (a person, one at a time or in bulk, an
+--   agent, or an expiry close; rows closed before 2026-12-02 have no closed_via
+--   and count here too).
 --   One row can be both expired and dismissed (a person dismissed it after it
 --   left); arrivals count each row once.
 --
@@ -103,9 +104,9 @@ as $$
          count(*) filter (where k.lane = 'signal' and k.status <> 'dismissed' and k.signal_expired_at is null
                             and k.created_at >= now() - interval '14 days'),
          count(*) filter (where k.signal_expired_at is not null),
+         -- The same split as signal_trail (20261202110000): Mushi Mushi's clean-up is cleared, every other dismissal (a person, an agent, an expiry close) is dismissed.
          count(*) filter (where k.status = 'dismissed'
-                            and coalesce(k.closed_via, '') not in ('automatic', 'expiry', 'agent')
-                            and coalesce(k.closed_reason, '') not in ('duplicate', 'deferred_over_cap', 'expired_no_progress')),
+                            and not (coalesce(k.closed_via, '') = 'automatic' or coalesce(k.closed_reason, '') in ('duplicate', 'deferred_over_cap'))),
          count(*) filter (where k.status = 'dismissed'
                             and (k.closed_via = 'automatic' or k.closed_reason in ('duplicate', 'deferred_over_cap'))),
          count(*) filter (where k.signal_promoted_at is not null),

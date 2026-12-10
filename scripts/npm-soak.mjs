@@ -182,7 +182,8 @@ function changed(before) {
   if (!before || /^0+$/.test(before)) return 'yes'
   let out
   try {
-    out = execFileSync('git', ['diff', '--name-only', before, 'HEAD'], { encoding: 'utf8' })
+    // --no-renames: a moved file lists its old path too, so code moved out of a package still counts.
+    out = execFileSync('git', ['diff', '--name-only', '--no-renames', before, 'HEAD'], { encoding: 'utf8' })
   } catch {
     return 'yes'
   }

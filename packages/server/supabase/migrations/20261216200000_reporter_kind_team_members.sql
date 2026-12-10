@@ -12,7 +12,10 @@
 -- 'operator' when its reporter is a member of the project's organization:
 --   - reports.reporter_user_id is that member's auth.users id, or
 --   - the report's end_users row is JWT-verified (jwt_verified_at set) and its jwt_subject is.
--- end_users.external_user_id is never matched: it is the host app's own id space.
+-- end_users.external_user_id is not read. Note: after a JWT-verified link the server writes the
+-- host app's own user id into reports.reporter_user_id (api/helpers.ts), so that column can hold a
+-- host-app id; it matches a member only if that id equals the member's auth.users id (the
+-- Mushi Mushi app itself, where the match is intended, or a UUID collision).
 -- reporter_user_id is client-claimed (SDK metadata.user). Accepted (lead, on the owner's
 -- delegation, review r7): a forged id can only relabel the forger's own report; it cannot
 -- hide anyone else's.
@@ -138,23 +141,27 @@ create trigger reports_reporter_kind_fill
 
 -- Existing rows: recompute the derived kind by the new rule. Only 'end_user' rows can change.
 -- updated_at stays: this corrects who wrote a report, it does not edit the report.
+-- Hosted has one stamp trigger (reports_updated_at); a database built from migrations also has
+-- set_reports_updated_at (20260416000000). Both are switched off around the update when present.
 do $$
 declare
-  has_stamp boolean := exists (
-    select 1 from pg_trigger
-     where tgrelid = 'public.reports'::regclass and tgname = 'reports_updated_at' and not tgisinternal
+  stamp text;
+  stamps text[] := array(
+    select tgname::text from pg_trigger
+     where tgrelid = 'public.reports'::regclass and not tgisinternal and tgenabled <> 'D'
+       and tgname in ('reports_updated_at', 'set_reports_updated_at')
   );
 begin
-  if has_stamp then
-    execute 'alter table public.reports disable trigger reports_updated_at';
-  end if;
+  foreach stamp in array stamps loop
+    execute format('alter table public.reports disable trigger %I', stamp);
+  end loop;
   update public.reports r
      set reporter_kind = 'operator'
    where r.reporter_kind = 'end_user'
      and public.report_reporter_on_team(r.project_id, r.reporter_user_id, r.end_user_id);
-  if has_stamp then
-    execute 'alter table public.reports enable trigger reports_updated_at';
-  end if;
+  foreach stamp in array stamps loop
+    execute format('alter table public.reports enable trigger %I', stamp);
+  end loop;
 end $$;
 
 comment on column public.reports.reporter_kind is

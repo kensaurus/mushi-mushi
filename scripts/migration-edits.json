@@ -332,6 +332,22 @@
     "deploy/helm/migrations/20261216180000_person_proofs.sql": {
       "reason": "Helm copy. Revised on its branch (person proofs, agent accounts, verified reads, the sign-in step removed as a setting) before it was ever applied. Hosted ran only the final body, once, on 2026-12-10 (ledger statements md5 79e51555ac095c1dc82109c498d9ffa3, the same as this file); no earlier version ran anywhere.",
       "hash": "0428be26481cce6f"
+    },
+    "deploy/helm/migrations/20261216200000_reporter_kind_team_members.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-10, review r7, edited 2026-12-11 before the lead applies it): the recompute switches off every stamp trigger present (reports_updated_at on hosted, also set_reports_updated_at on a database built from migrations) so updated_at stays, and the header no longer overstates the external_user_id guarantee. Hosted and self-host first run this version.",
+      "hash": "e76f10f30a6fe55e"
+    },
+    "deploy/helm/migrations/20261216201000_signal_persistence.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-10, review r7, edited 2026-12-11 before the lead applies it): signal_persistence splits dismissals exactly like signal_trail (20261202110000): Mushi Mushi's clean-up is cleared, every other dismissal (a person, an agent, an expiry close) is dismissed. Hosted and self-host first run this version.",
+      "hash": "64ef635ffc306ff1"
+    },
+    "packages/server/supabase/migrations/20261216200000_reporter_kind_team_members.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-10, review r7, edited 2026-12-11 before the lead applies it): the recompute switches off every stamp trigger present (reports_updated_at on hosted, also set_reports_updated_at on a database built from migrations) so updated_at stays, and the header no longer overstates the external_user_id guarantee. Hosted and self-host first run this version.",
+      "hash": "e76f10f30a6fe55e"
+    },
+    "packages/server/supabase/migrations/20261216201000_signal_persistence.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-10, review r7, edited 2026-12-11 before the lead applies it): signal_persistence splits dismissals exactly like signal_trail (20261202110000): Mushi Mushi's clean-up is cleared, every other dismissal (a person, an agent, an expiry close) is dismissed. Hosted and self-host first run this version.",
+      "hash": "64ef635ffc306ff1"
     }
   }
 }

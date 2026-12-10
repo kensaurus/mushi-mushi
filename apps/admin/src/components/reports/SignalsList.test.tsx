@@ -285,4 +285,12 @@ describe('what is collected and what keeps coming back', () => {
     // Counts and words only (ADR 0133): no probability.
     expect(container.textContent).not.toMatch(/%|likely|probab/i)
   })
+
+  it('says the trail could not be read instead of showing no lines (review r7)', async () => {
+    pageData.reports = []
+    pageData.trail = { hours: [], trailError: true, collection: [], persistence: null }
+    await render()
+    expect(container.querySelector('[data-testid="mushi-signals-trail-unread"]')!.textContent).toContain('Could not read which signals left the list')
+    expect(container.querySelector('[data-testid="mushi-signals-trail"]')).toBeNull()
+  })
 })
