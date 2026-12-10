@@ -172,10 +172,10 @@ describe('readScreens', () => {
 describe('uploadCaptures', () => {
   it('opens the run, PUTs each PNG to its signed URL, scores each screen, groups and closes the run', async () => {
     const dir = captures({ welcome: { 'settled.png': png() }, 'sign-up': { 'early.png': png(), 'settled.png': png() } })
-    const calls: Array<{ url: string; method: string; body: unknown }> = []
+    const calls: Array<{ url: string; method: string; body: unknown; headers?: HeadersInit }> = []
     const fetchImpl = (async (url: string, init: RequestInit = {}) => {
       const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body ? '<png>' : null
-      calls.push({ url, method: init.method ?? 'GET', body })
+      calls.push({ url, method: init.method ?? 'GET', body, headers: init.headers })
       const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ ok: true, data }), { status })
       if (url === 'https://api.test/v1/ux/captures') {
         const pages = (body as { pages: Array<{ facts: { key: string }; shots: string[] }> }).pages
@@ -192,7 +192,10 @@ describe('uploadCaptures', () => {
     expect(r).toMatchObject({ runId: '20261127-100000-abcd', pages: 2, uploaded: 3, reservedUsd: 0.18, scored: 2, mean: 7, errors: [] })
     const created = calls[0]!
     expect(created.body).toMatchObject({ platform: 'android', device: 'Pixel 8', source: 'adb' })
-    expect(calls.filter((c) => c.url.startsWith('https://storage.test/') && c.method === 'PUT')).toHaveLength(3)
+    const stored = calls.filter((c) => c.url.startsWith('https://storage.test/') && c.method === 'PUT')
+    expect(stored).toHaveLength(3)
+    // Storage keeps the Cache-Control it is sent; without it the console downloaded each picture again (egress, 2026-12-02).
+    for (const put of stored) expect(put.headers).toEqual({ 'Content-Type': 'image/png', 'Cache-Control': 'max-age=31536000' })
     const closed = calls.find((c) => c.method === 'PUT' && c.url.endsWith('/ux-scorecard/20261127-100000-abcd'))!
     // A native run closes without a start_url, so it keeps the line the upload wrote.
     expect(closed.body).toMatchObject({ status: 'done', scored_by: 'server' })

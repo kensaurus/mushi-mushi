@@ -43,6 +43,7 @@ import {
 } from './sentry-noise.ts';
 import { bumpSentryIntakeCount, isMissingColumn } from './sentry-tenant.ts';
 import { promoteSignalReport } from './signal-promote.ts';
+import { monitoringCount } from './monitoring-impact.ts';
 
 const log = rootLog.child('sentry-ingest');
 
@@ -113,6 +114,18 @@ export interface SentryIssuePayload {
   userCount?: string | number;
   /** The Sentry project the issue lives in (issue webhooks and the issues API). */
   project?: { slug?: string | null } | null;
+}
+
+/**
+ * Sentry's own counts for the issue, as custom_metadata keys (D27, 2026-12-10): how many users it
+ * affected and how many times it was seen, so Stage 1 and the grader can tell an error nobody met
+ * (a background job, 0 users) from one people met. Only counts Sentry sent; none when unknown
+ * (event alerts carry no counts).
+ */
+function sentryCountsMeta(issue: SentryIssuePayload | null | undefined): { sentryUserCount?: number; sentryEventCount?: number } {
+  const users = monitoringCount(issue?.userCount);
+  const events = monitoringCount(issue?.count);
+  return { ...(users !== null ? { sentryUserCount: users } : {}), ...(events !== null ? { sentryEventCount: events } : {}) };
 }
 
 /**
@@ -288,6 +301,7 @@ export async function fillSentryEvidence(
         culprit: evidence.culprit,
         platform: event.platform ?? (meta.platform as string | null | undefined) ?? null,
         evidenceFrom: 'latest_event',
+        ...sentryCountsMeta(issue),
       },
     };
     if (isIssueOnlyDescription(row.description)) patch.description = evidence.description;
@@ -650,6 +664,7 @@ export async function ingestSentryError(
       sentryLocation: location,
       culprit,
       platform: event?.platform ?? issue?.platform ?? null,
+      ...sentryCountsMeta(issue),
     },
     environment: {
       userAgent: 'sentry-webhook',

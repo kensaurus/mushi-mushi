@@ -48,6 +48,10 @@ export interface HomeApp {
   liveUrl: string | null
   platforms: Platform[]
   version: { value: string; at: string } | null
+  /** What is live: the newest production deploy that worked (server seen-version.ts liveDeployFrom). Absent from an older API. */
+  live?: LiveDeploy | null
+  /** The highest version a bug report carried: what the app reported, not what is deployed. Absent from an older API. */
+  seenInApp?: SeenInApp | null
   sdkOrigin: string | null
   repoUrl: string | null
   thumbnail: { url: string; capturedAt: string | null; pageUrl: string | null } | null
@@ -99,6 +103,8 @@ interface Station {
   stuck: number
   /** Of `count`, fix runs that failed (J8b), shown apart as "N failed". Absent from an older API. */
   failed?: number
+  /** Stuck reverts listed here but counted at another station ("1 revert stuck"). Absent from an older API. */
+  reverts?: number
 }
 
 export const SEVERITIES = ['critical', 'high', 'medium', 'low', 'unrated'] as const
@@ -113,6 +119,10 @@ export interface HomeRelease {
    * (server latestSeenVersion); the app card's chip reads the same. Absent from an older API.
    */
   lastSeen?: { version: string; at: string; seenIn: 'deploy' | 'report' } | null
+  /** What is live, as the app card and the Releases timeline say it. Absent from an older API. */
+  live?: LiveDeploy | null
+  /** The highest version a bug report carried, labelled as such. Absent from an older API. */
+  seenInApp?: SeenInApp | null
   waiting: { counts: Record<SeverityKey, number>; total: number } | null
   waitingError: string | null
 }
@@ -212,6 +222,31 @@ export function initialsOf(name: string | null): string {
   if (!name) return '?'
   const parts = name.trim().split(/[\s._-]+/).filter(Boolean)
   return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?'
+}
+
+/** The newest production deploy that worked: its commit, and its version when it recorded one (never a sha). */
+export interface LiveDeploy {
+  at: string
+  commit: string | null
+  version: string | null
+  source: string
+}
+
+/** A version a bug report carried (app_version or its Sentry release). */
+export interface SeenInApp {
+  version: string
+  at: string
+  seenIn: 'deploy' | 'report'
+}
+
+/**
+ * What is live, in words: "Version 1.4.0" when the deploy recorded a version, else "Commit 13856c5".
+ * Home said "Version 0.1.787" (a bug report five days old) while commit 13856c5 was live (lead's walk,
+ * 2026-12-10): a deploy is named by what it deployed, never by a version a user's app reported.
+ */
+export function liveDeployLabel(live: Pick<LiveDeploy, 'commit' | 'version'>): string {
+  if (live.version) return appVersionLabel(live.version)
+  return live.commit ? `Commit ${live.commit.slice(0, 7)}` : 'A deploy'
 }
 
 /**

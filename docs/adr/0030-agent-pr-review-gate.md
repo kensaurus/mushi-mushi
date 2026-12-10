@@ -276,3 +276,23 @@ review's user prompt is 14,153 characters (about 21,000 before the caps) and a r
 
 Not done: a cheap pre-check of the diff against a report's acceptance criteria. Reports have no
 acceptance-criteria field, so there is nothing for it to check yet.
+
+## Addendum 2026-12-10: one automatic-work budget per report (review r3 P1-2, P1-3)
+
+Decided by the lead (Claude) on the owner's delegation; not yet accepted by the owner. Pattern: the
+SRE retry budget (https://sre.google/sre-book/handling-overload/).
+
+Beside the per-PR cap (`REVIEW_AUTO_ROUND_CAP = 3`), each report has one budget for automatic work
+across every path: at most 2 fix attempts and 6 AI review runs since the report's last reopen (all
+time if never reopened), counted with a person's own (`_shared/report-auto-budget.ts`). When an
+automatic path meets a spent budget it stops, stores the stop on the report
+(`custom_metadata.auto_paused`) and the bug goes to a person with the reason and the counts; a
+person's Start a fix, Ask for changes and Re-run review still run. A reopen clears the stop and
+starts a new budget, because a reopen brings new evidence. Decide for me's
+`MAX_PR_ATTEMPTS_PER_REPORT` is this budget (was 3 PRs).
+
+The review answers `possibly_already_fixed` in its own field, with its evidence; it never changes
+the verdict, but no new fix starts on its own: the report's approved acceptance check runs against
+production, and otherwise a person checks. A person's request (the note sent with Start a fix, or an
+Ask for changes) reaches the review as the intended goal, fenced as untrusted data, so a fix a
+person steered is judged against what they asked, not only the original report.

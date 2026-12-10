@@ -64,7 +64,7 @@ import { jwtAuth, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
-import { UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
+import { UX_CAPTURE_CACHE_SECONDS, UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
 import { newLocalRunId } from '../../_shared/fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { firecrawlMapOwnSite, firecrawlScreenshotOwnSite, resolveFirecrawl, type FirecrawlScrapeResult } from '../../_shared/firecrawl.ts'
@@ -919,7 +919,8 @@ async function capturePage(
       const name = `${scorecardSurfaceKey(facts.key)}/settled.${type === 'image/jpeg' ? 'jpg' : 'png'}`
       const path = scorecardShotPath(input.projectId, input.runRowId, name)
       if (!path) return { why: 'The page makes no valid screenshot name.', version }
-      const { error } = await db.storage.from(UX_CAPTURES_BUCKET).upload(path, bytes, { contentType: type, upsert: true })
+      // A long cache lifetime, so a browser does not download the picture again (UX_CAPTURE_CACHE_SECONDS).
+      const { error } = await db.storage.from(UX_CAPTURES_BUCKET).upload(path, bytes, { contentType: type, upsert: true, cacheControl: UX_CAPTURE_CACHE_SECONDS })
       if (error) return { why: 'The screenshot could not be stored.', version }
       shots = [name]
     }

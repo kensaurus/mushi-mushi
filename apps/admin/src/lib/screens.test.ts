@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { crc32, groupScreens, pageKeyOf, readBuild, pngSize, prepareScreens, screenFacts, screenNameOf, screenSection, sectionLabel, zipName, zipStore } from './screens'
+import { crc32, groupScreens, keepShotUrls, pageKeyOf, readBuild, pngSize, prepareScreens, screenFacts, screenNameOf, screenSection, sectionLabel, zipName, zipStore } from './screens'
 
 /** A minimal PNG header (signature + IHDR) of the given size, padded with `fill`. */
 function png(width: number, height: number, fill = 0): Uint8Array {
@@ -150,6 +150,36 @@ describe('the screens map', () => {
   it('gives each screen a file name a zip can hold', () => {
     expect(zipName('/practice?tab=path')).toBe('practice-tab-path.png')
     expect(zipName('/')).toBe('home.png')
+  })
+
+  it('keeps a picture URL across reloads while it has time left, so the browser does not download it again (egress 2026-12-02)', () => {
+    const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
+    const signed = (path: string, exp: number, n: number) => `https://s.test/storage/v1/object/sign/ux-captures/${path}?token=${b64({ alg: 'HS256' })}.${b64({ exp, n })}.sig`
+    const t0 = 1_800_000_000_000
+    const exp = t0 / 1000 + 3600
+    const ended = (now: number) => ({ ended: true, now })
+    const first = keepShotUrls({ '/': signed('p/r1/scorecard/root/settled.png', exp, 1) }, ended(t0))!
+    // 40 minutes on, the server signs again: the page keeps the first URL (20 minutes left).
+    const again = keepShotUrls({ '/': signed('p/r1/scorecard/root/settled.png', exp + 2400, 2) }, ended(t0 + 40 * 60_000))!
+    expect(again['/']).toBe(first['/'])
+    // 55 minutes on, under 10 minutes left: the new URL is taken.
+    const later = signed('p/r1/scorecard/root/settled.png', exp + 3300, 3)
+    expect(keepShotUrls({ '/': later }, ended(t0 + 55 * 60_000))!['/']).toBe(later)
+    // Another check's picture of the same page is its own object.
+    const other = signed('p/r2/scorecard/root/settled.png', exp, 4)
+    expect(keepShotUrls({ '/': other }, ended(t0))!['/']).toBe(other)
+    expect(keepShotUrls(undefined, ended(t0))).toBeUndefined()
+  })
+
+  it('never keeps a running check\'s picture URL: a page captured again under the same name must show the new picture', () => {
+    const url = (n: number) => `https://s.test/storage/v1/object/sign/ux-captures/p/r9/scorecard/root/settled.png?token=a.b${n}.c`
+    const t0 = 1_800_000_000_000
+    expect(keepShotUrls({ '/': url(1) }, { ended: false, now: t0 })!['/']).toBe(url(1))
+    // A re-capture is signed again: the new URL is shown, nothing was kept from the running check.
+    expect(keepShotUrls({ '/': url(2) }, { ended: false, now: t0 + 60_000 })!['/']).toBe(url(2))
+    // Once the check ends, the URL the page holds then is the one kept.
+    expect(keepShotUrls({ '/': url(3) }, { ended: true, now: t0 + 120_000 })!['/']).toBe(url(3))
+    expect(keepShotUrls({ '/': url(4) }, { ended: true, now: t0 + 180_000 })!['/']).toBe(url(3))
   })
 })
 

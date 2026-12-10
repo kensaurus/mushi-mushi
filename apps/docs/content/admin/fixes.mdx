@@ -93,6 +93,7 @@ read says **Not checked yet**, never 0.
 | **Pull requests** | Every fix branch and pull request, with CI | `/repo` |
 | **Progress** | Every bug on its way to a merged fix, step by step | `/pipeline` |
 | **Timeline** | Your app release by release | `/timeline` |
+| **Shipped past a hold** | Fixes the AI review held that shipped inside a batch with no person deciding, risky ones first, each with its diff and two choices: **I read it: fine**, or **Needs a fix** (with a note; it reopens the bug) | |
 
 To-do (`/inbox`) is retired. Its link opens this queue.
 
@@ -313,8 +314,16 @@ queue on the Fixes page; otherwise it stays a draft until you mark it ready on
 GitHub. "Decide for me" and release trains never mark a draft ready themselves.
 
 **Review gate:** while the PR's latest Opus review says **hold**, the merge is
-refused unless a team member (not a viewer) overrides it in the console with a
-reason. API keys (CLI, MCP) cannot override.
+refused unless an owner or admin overrides it in the console with a reason.
+API keys (CLI, MCP) and a browser driven by automation cannot override.
+
+On the bug's page, a fix the review held or asked to change shows **Merge
+anyway** beside the disabled Merge. Write one line saying why; Mushi Mushi
+keeps it with the merge. A change in a high-risk area first opens its diff on
+the page and says why: Merge anyway turns on once you have read it for a
+minute, or reviewed it on GitHub. The page has one **Ask for changes**: it
+starts from the review's findings, which you can edit, and it says so when the
+automatic review changes have used up their rounds.
 
 **Merge methods:** squash (default), merge commit, or rebase — chosen in the confirm
 popover.
@@ -536,9 +545,16 @@ It checks:
   text, and any changed number in plan or pricing configuration. The check
   lists each fact before and after, side by side, for you to confirm.
 - **Folded fixes:** a pull request that lists `Mushi report: <id>` lines waits
-  while a folded fix's latest AI review said hold or fix first, until its
-  description says how that was resolved: add a line
-  `Resolved <first 8 characters of the id>: <what changed>`.
+  while a folded fix's latest AI review said hold or fix first, until a person
+  decides it in Mushi Mushi: the check links to the fix under Fixes, **Shipped
+  past a hold**, where you choose **I read it: fine** or **Needs a fix**. Only a
+  signed-in person in the console decides; an API key, MCP or an agent's
+  browser cannot. A line `Resolved <first 8 characters of the id>: <what changed>`
+  in the description still helps the person decide, but it does not clear the
+  hold. The decision counts for the fix's current commit: a new commit needs a
+  new decision. A folded fix that touches a high-risk area (the database, CI,
+  dependencies, sign-in, payments, server functions and the like) also waits
+  until a person has read its diff, here or on GitHub.
 
 Each pull request reads **OK**, **Needs you** (held, with the reason and every
 problem by file and line), **Not checked** (and why, for example no worker
@@ -556,7 +572,10 @@ The switch has three settings, and a change asks why (audited):
   rebase or a refresh from main); the check then says "Carried from" and the
   earlier commit. Any changed line, or a screen, CI or folded-fix hold, waits
   for a person again.
-- **Report only:** every pull request is checked and shown; nothing waits.
+- **Report only:** every pull request is checked and shown; nothing waits,
+  except a Mushi fix the AI review held: until a person decides it, the check
+  fails on GitHub in this mode too. That hold is Mushi Mushi's own person check
+  on its fixes, not your pull request policy.
 - **Off** (the default).
 
 The safe order: turn on **Report only**, wait for the check to show on one real pull

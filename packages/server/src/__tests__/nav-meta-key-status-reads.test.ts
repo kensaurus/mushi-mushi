@@ -203,6 +203,31 @@ describe('the same attribution as before', () => {
     expect(truths.get(R(P_MUSHI))?.credential).toEqual({ provider: 'anthropic', keyHealthy: null })
   })
 
+  it('reads a report description only when the report has no summary and the caller shows titles (egress, 2026-12-02)', async () => {
+    const { reportTitle } = await import('../../supabase/functions/_shared/fix-report-truth-load.ts')
+    const data = seed()
+    data.reports = data.reports.map((r) => (r.id === R(P_DOGFOOD) ? { ...r, summary: '  ', description: 'Checkout button does nothing on Safari' } : r))
+    const counting = postgrest(data)
+    await loadReportFixTruths(counting.db as never, reportIds)
+    // A caller that only counts (the sidebar, /fixes/stats) never reads a description.
+    const countingReads = counting.seen.filter((u) => u.startsWith('/rest/v1/reports?'))
+    expect(countingReads).toHaveLength(1)
+    expect(countingReads[0]).not.toContain('description')
+    const pg = postgrest(data)
+    const loaded = await loadReportFixTruths(pg.db as never, reportIds, { titles: true })
+    const reportReads = pg.seen.filter((u) => u.startsWith('/rest/v1/reports?'))
+    expect(reportReads).toHaveLength(2)
+    // The read every report gets leaves the description out; the second asks only for the report with no summary.
+    const [all, untitled] = [reportReads.find((u) => !u.includes('description')), reportReads.filter((u) => u.includes('description'))]
+    expect(all).toBeDefined()
+    expect(untitled).toHaveLength(1)
+    expect(untitled[0]).toContain('select=id,description')
+    expect(untitled[0]).toContain(R(P_DOGFOOD))
+    expect(untitled[0]).not.toContain(R(P_MUSHI))
+    expect(reportTitle(loaded.reports.get(R(P_DOGFOOD)))).toBe('Checkout button does nothing on Safari')
+    expect(reportTitle(loaded.reports.get(R(P_MUSHI)))).toBe('bug')
+  })
+
   it('a database without owner_user_id yet loses universal keys only', async () => {
     const pg = postgrest(seed(), (table, q) => table === 'byok_keys' && (q.get('select') ?? '').includes('owner_user_id'))
     const signals = await loadIntegrationSignals(pg.db as never, ids)

@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * "What you shipped": the app's releases newest first, each with its fixes
+ * "Latest release notes" (under Releases' "Release notes"): newest first, each with its fixes
  * and how many reporters were told. A missing credit summary reads
  * "unknown", never "0 told"; a draft says who is still to be told.
  */
@@ -20,7 +20,7 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { ReleaseTimeline, RELEASE_TIMELINE_PATH, toldText, type TimelineRelease } from './ReleaseTimeline'
+import { ReleaseTimeline, RELEASE_TIMELINE_PATH, hasReportersToTell, toldText, type TimelineRelease } from './ReleaseTimeline'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -58,6 +58,14 @@ function render(onOpen = vi.fn()) {
   act(() => root.render(createElement(MemoryRouter, null, createElement(ReleaseTimeline, { onOpen }))))
   return onOpen
 }
+
+describe('hasReportersToTell', () => {
+  it('only a release with someone to tell says so on its row', () => {
+    expect(hasReportersToTell(rel({ credit_summary: { credited: 0, told: 0 } }))).toBe(false)
+    expect(hasReportersToTell(rel({ credit_summary: { credited: 2, told: 1 } }))).toBe(true)
+    expect(hasReportersToTell(rel({ credited_reporter_ids: [] }))).toBe(false)
+  })
+})
 
 describe('toldText', () => {
   it('counts delivered messages, and says unknown without a summary', () => {

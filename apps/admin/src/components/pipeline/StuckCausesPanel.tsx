@@ -9,11 +9,18 @@
  *
  *          "See them" opens the cause's group in the list below, where each
  *          item has its own choices.
+ *
+ *          One line per reason (2026-12-10, the lead's walk: five reasons stacked,
+ *          each a paragraph, and "Start here" on the second one): the reason to
+ *          start with comes first, then the ones Start here above runs, then the
+ *          rest. A row is count · reason · longest wait · its one action at the
+ *          right; its hint, apps and "See them" open on click, and a result
+ *          (Done · Undo) opens the row by itself.
  */
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Btn, Section } from '../ui'
+import { Badge, Btn, ListRow, ListRows, Section } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { IconAlertTriangle } from '../icons'
 import { useToast } from '../../lib/toast'
@@ -91,9 +98,13 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
   // so four black buttons in a column no longer compete (live walk 2026-12-05).
   // The row marked Start here holds it, whatever its button does (opening its list included), so the
   // mark and the solid button never point at two rows (after-shot 2026-12-05).
-  const solid = (c: StuckCause) => !heroGroupIds?.has(c.groupId) && c.action.kind !== 'open' && c.action.kind !== 'below' && !closes(c)
+  const solid = (c: StuckCause) => !heroGroupIds?.has(c.groupId) && c.action.kind !== 'open' && c.action.kind !== 'below' && c.action.kind !== 'link' && !closes(c)
   const start = causes.find((c) => c.groupId === startGroupId)
   const primaryId = (start ? (closes(start) || heroGroupIds?.has(start.groupId) ? null : start) : causes.find(solid))?.groupId ?? null
+  // The reason to start with first, then those the Start here button above runs, then the rest in
+  // the server's order (2026-12-10: Start here sat on the second of five rows).
+  const rank = (c: StuckCause) => (c.groupId === startGroupId ? 0 : heroGroupIds?.has(c.groupId) ? 1 : 2)
+  const ordered = [...causes].sort((a, b) => rank(a) - rank(b))
 
   const record = (groupId: string, d: Done) =>
     setDone((prev) => {
@@ -169,27 +180,61 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                 : `${total} ${total === 1 ? 'item is' : 'items are'} stuck, for ${stuck.length} ${stuck.length === 1 ? 'reason' : 'reasons'}. Each reason's row has its next step.`}
             </p>
           )}
-          <ul className="divide-y divide-edge-subtle" data-testid="whats-stuck-list">
-            {causes.map((c) => {
+          <ListRows aria-label="What's stuck" data-testid="whats-stuck-list">
+            {ordered.map((c) => {
               const d = done.get(c.groupId)
               const apps = c.apps.length > 3 ? `${c.apps.slice(0, 3).map((a) => a.name).join(', ')} +${c.apps.length - 3}` : c.apps.map((a) => a.name).join(', ')
               return (
-                <li key={c.groupId} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-start sm:gap-3" data-testid={`whats-stuck-${c.groupId}`}>
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="text-sm text-fg">
-                      {c.groupId === startGroupId && (
-                        <>
-                          <Badge tone="brand">Start here</Badge>{' '}
-                        </>
-                      )}
-                      <span className="font-medium">{c.title}</span>
-                      <span className="font-semibold tabular-nums">: {c.count}</span>
-                    </p>
+                <ListRow
+                  key={c.groupId}
+                  data-testid={`whats-stuck-${c.groupId}`}
+                  toggleLabel={`More on ${c.title}`}
+                  // A result (Done · Undo) opens the row: it is the answer to the click just made.
+                  defaultOpen={d != null}
+                  mark={
+                    <>
+                      {c.groupId === startGroupId && <Badge tone="brand">Start here</Badge>}
+                      <span className="min-w-8 text-right text-sm font-semibold tabular-nums text-fg" data-testid={`whats-stuck-${c.groupId}-count`}>
+                        {c.count}
+                      </span>
+                    </>
+                  }
+                  title={<span title={c.title}>{c.title}</span>}
+                  meta={
+                    // "oldest 4 d" under "Set aside after 30 days…" read as a contradiction (Screens check 2026-12-05).
+                    c.oldestAt ? <span className="whitespace-nowrap tabular-nums">longest in this state: {ageLabel(c.oldestAt, now)}</span> : null
+                  }
+                  actions={
+                    heroGroupIds?.has(c.groupId) ? (
+                      <span className="text-2xs text-fg-muted" data-testid={`whats-stuck-${c.groupId}-hero`}>
+                        Start here, above, runs this.
+                      </span>
+                    ) : c.action.kind === 'link' ? (
+                      // Nothing to do here: where the cause is fixed (refused reports → SDK health).
+                      <Btn kind="open" size="sm" variant="ghost" to={c.action.to} data-testid={`whats-stuck-${c.groupId}-action`}>
+                        {c.label}
+                      </Btn>
+                    ) : c.action.kind === 'open' || c.action.kind === 'below' ? (
+                      <Btn kind="open" size="sm" variant={c.groupId === primaryId ? 'primary' : 'ghost'} to={groupHref(c.groupId)} data-testid={`whats-stuck-${c.groupId}-action`}>
+                        {c.label}
+                      </Btn>
+                    ) : (
+                      <Btn kind={c.action.kind === 'pipeline' ? ACTION_KIND[c.action.action] : 'fix'}
+                        size="sm"
+                        variant={c.groupId === primaryId ? 'primary' : 'ghost'}
+                        loading={busy === c.groupId}
+                        disabled={busy != null && busy !== c.groupId}
+                        onClick={() => setAsking(c)}
+                        data-testid={`whats-stuck-${c.groupId}-action`}
+                      >
+                        {c.label}
+                      </Btn>
+                    )
+                  }
+                  detail={
+                  <div className="space-y-0.5">
                     <p className="text-2xs text-fg-muted">
-                      {/* "oldest 4 d" under "Set aside after 30 days…" read as a contradiction (Screens check 2026-12-05). */}
-                      {c.oldestAt && <>longest in this state: {ageLabel(c.oldestAt, now)}</>}
-                      {showApps && apps && <> · {apps}</>}
-                      {' · '}
+                      {showApps && apps && <>{apps} · </>}
                       <Link to={groupHref(c.groupId)} className="font-medium text-brand hover:underline max-sm:py-3" data-testid={`whats-stuck-${c.groupId}-see`}>
                         See them
                       </Link>
@@ -224,32 +269,11 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                       </p>
                     )}
                   </div>
-                  <div className="flex items-start">
-                    {heroGroupIds?.has(c.groupId) ? (
-                      <span className="text-2xs text-fg-muted" data-testid={`whats-stuck-${c.groupId}-hero`}>
-                        Start here, above, runs this.
-                      </span>
-                    ) : c.action.kind === 'open' || c.action.kind === 'below' ? (
-                      <Btn kind="open" size="sm" variant={c.groupId === primaryId ? 'primary' : 'ghost'} to={groupHref(c.groupId)} data-testid={`whats-stuck-${c.groupId}-action`}>
-                        {c.label}
-                      </Btn>
-                    ) : (
-                      <Btn kind={c.action.kind === 'pipeline' ? ACTION_KIND[c.action.action] : 'fix'}
-                        size="sm"
-                        variant={c.groupId === primaryId ? 'primary' : 'ghost'}
-                        loading={busy === c.groupId}
-                        disabled={busy != null && busy !== c.groupId}
-                        onClick={() => setAsking(c)}
-                        data-testid={`whats-stuck-${c.groupId}-action`}
-                      >
-                        {c.label}
-                      </Btn>
-                    )}
-                  </div>
-                </li>
+                  }
+                />
               )
             })}
-          </ul>
+          </ListRows>
         </div>
       )}
       {asking && (

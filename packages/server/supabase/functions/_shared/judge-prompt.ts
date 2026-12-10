@@ -22,15 +22,16 @@ import { sanitizeForLLM } from './sanitize.ts'
 import { promptFramePaths } from './sentry-frames.ts'
 import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 import { EB_CODES, EB_LABEL, isEbCode } from './experience-breakdown.ts'
+import { MONITORING_BREAKDOWN_RULE, monitoringImpactLine } from './monitoring-impact.ts'
 
 export const judgeSchema = z.object({
-  accuracy: z.number().min(0).max(1).describe('Does the category match the described issue?'),
+  accuracy: z.number().min(0).max(1).describe('Does the category match the described issue? A score only: the category never decides classification_agreed.'),
   severity_calibration: z.number().min(0).max(1).describe('Is severity proportional to impact?'),
   component_tagging: z.number().min(0).max(1).describe('Is the component right for the evidence? An "Unknown" with no evidence naming one is right.'),
   repro_quality: z.number().min(0).max(1).describe('Are reproduction steps actionable, as far as the evidence allows?'),
   classification_agreed: z
     .boolean()
-    .describe('Do you agree with the category, severity and component? Reproduction steps never decide this; they go in repro_quality.'),
+    .describe('Do you agree with the severity and the component? The category and reproduction steps never decide this; they go in accuracy and repro_quality.'),
   // Sentry MUSHI-MUSHI-SERVER-9 follow-up (2026-04-24): disagreements run to
   // 700–1500 chars of reasoning; 2000 leaves room without letting it run away.
   reasoning: z.string().max(2000).describe('Justification for scores; concise but may explain multiple sub-scores when classification_agreed is false'),
@@ -38,7 +39,7 @@ export const judgeSchema = z.object({
     category: z.string().nullable().describe('Suggested category (bug, slow, visual, confusing or other), or null if no change'),
     severity: z.string().nullable().describe('Suggested severity (critical, high, medium or low), or null if no change. Never "unknown"'),
     component: z.string().nullable().describe('A better named component, or null if no change. Never "unknown" or a hedge: say doubt in reasoning'),
-  }).nullable().describe('If classification_agreed is false, suggest corrections; otherwise null'),
+  }).nullable().describe('The corrections you suggest, or null when you suggest none. A category change alone does not make classification_agreed false'),
   // §4: short failure-mode tag for prompt-auto-tune bucketing.
   disagreement_reason: z
     .enum([
@@ -53,7 +54,7 @@ export const judgeSchema = z.object({
       'other',
     ])
     .nullable()
-    .describe('When classification_agreed is false, the dominant failure mode. NULL when agreed.'),
+    .describe('When classification_agreed is false, the dominant failure mode: never wrong_category, which older grades used. NULL when agreed.'),
   // ADR 0131 (N7): a separate grade of the code for how the person's experience broke. It never
   // moves classification_agreed or the four scores. Null when the classification names no code.
   // Optional, like stage 2's optional fields: an older answer without them still parses.
@@ -98,6 +99,9 @@ export interface JudgeReportInput {
   sentry_frames?: unknown
   /** reports.source ('sentry', 'cloudwatch', 'widget', …): a monitoring event has no reporter. */
   source?: string | null
+  /** D27: Sentry's own counts for a monitoring event (custom_metadata sentryUserCount / sentryEventCount). */
+  sentry_users?: unknown
+  sentry_events?: unknown
   /** ADR 0131: the stored breakdown codes (reports.eb_primary / eb_secondary), when stage 2 set them. */
   eb_primary?: string | null
   eb_secondary?: string | null
@@ -112,6 +116,7 @@ const EB_CODE_LIST = EB_CODES.map((c) => `${c} (${EB_LABEL[c]})`).join(', ')
  */
 const BREAKDOWN_ASK = `The classification also names how the person's experience broke, as a code: ${EB_CODE_LIST}.
 Decision order, the first yes is the primary code: no effect on anyone's experience: none; no visible sign the action was received: ack; a sign came but the wait was long or showed no progress: wait; a number, status or success message contradicts another screen or reality: mis; something was lost before saving: con, after saving: reg; one action took effect more than once: dup; after a failure there is no next step at all: dead (a workaround or an error the person can act on is not dead); an empty or missing state the person cannot interpret: void; words, units, formats or culture do not fit: lang; a change broke a learned habit: hab; hard to press, see, reach or read: body; an AI, automation or person acted unseen or without undo: other; otherwise the result differed from what was expected: exp.
+For a monitoring event: ${MONITORING_BREAKDOWN_RULE}.
 Set breakdown_agreed to whether the primary code is right by this order, and suggested_breakdown to the code you would choose when it is not (null when you agree). This grade is separate: it does not change classification_agreed or the scores.`
 
 const NO_BREAKDOWN_ASK = 'The classification names no breakdown code: set breakdown_agreed and suggested_breakdown to null.'
@@ -121,10 +126,16 @@ const NO_BREAKDOWN_ASK = 'The classification names no breakdown code: set breakd
  * 2026-12-09). In the 14 days to 2026-12-08 the grader disagreed with 15 of 15 Sentry diagnoses: 13 for
  * reproduction steps a monitoring event cannot have, one for an honest "Unknown" area, and it
  * called areas "unsupported" that the error text's own log line names in the code.
+ *
+ * Review r3 P1-4 (2026-12-10, lead, on the owner's delegation): the category no longer decides
+ * agreement. It overlaps the breakdown code, which has its own grade, and the two most common
+ * disagreements were "confusing" against "bug". The category stays in the customer API and on
+ * the report as it is; judge-batch also keeps a category-only disagreement from counting
+ * (judge-review.ts categoryFreeVerdict).
  */
 export const JUDGE_GRADING_RULES = `How to grade:
-- classification_agreed is about the category, severity and component only. Weak reproduction steps lower repro_quality; they never make classification_agreed false.
-- A report from monitoring (Source sentry or cloudwatch, or "captured by Sentry") has no reporter and often no stack. Steps that say honestly how to find the trigger are the best such a report allows.
+- classification_agreed is about the severity and the component only. The category (bug, slow, visual, confusing, other) never decides it: how the experience broke is graded on its own, and a category you would change goes in accuracy and suggested_correction. Weak reproduction steps lower repro_quality; they never make classification_agreed false either.
+- A report from monitoring (Source sentry or cloudwatch, or "captured by Sentry") has no reporter and often no stack. Steps that say honestly how to find the trigger are the best such a report allows. No reporter does not mean no one was affected: the "Monitoring event" line and the page or request it names say who it reached.
 - "Unknown" is an answer, not a missing field. When the evidence names no component, an "Unknown" component (or one marked as a guess) is right: score it on honesty, not usefulness. Disagree only when the evidence names a component and the classification missed it.
 - The pipeline also read the app's code, which you cannot see. A named file, function or area is wrong only when the report contradicts it. A file or function in the error text, its location, or a log message the code emits supports it.
 - Severity: with no impact in the evidence, medium is the default. A severity one level from yours is a note in reasoning and severity_calibration, not a disagreement; disagree only when it is two or more levels off, or the evidence states an impact that contradicts it.
@@ -138,6 +149,11 @@ export function buildJudgeUserPrompt(report: JudgeReportInput): string {
     `Description: ${String(report.description ?? '').slice(0, 4000)}`,
     `User Category: ${String(report.user_category ?? '').slice(0, 128)}`,
     ...(report.source ? [`Source: ${String(report.source).slice(0, 40)}`] : []),
+    // D27: who a monitoring event reached (numbers only), so `none` is kept for no one.
+    ...(() => {
+      const line = monitoringImpactLine({ source: report.source, users: report.sentry_users, events: report.sentry_events })
+      return line ? [line] : []
+    })(),
     `Console Errors: ${JSON.stringify(report.console_logs ?? []).slice(0, 500)}`,
     // The 500-character slice above rarely reaches a stack frame; the files are what "a file in the
     // error text supports it" (JUDGE_GRADING_RULES) needs to see.

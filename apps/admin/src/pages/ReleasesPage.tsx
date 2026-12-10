@@ -1,11 +1,19 @@
 /**
  * FILE: apps/admin/src/pages/ReleasesPage.tsx
- * PURPOSE: Release management — status, then "What you shipped" (a timeline
- *          of the app's releases with the fixes in each and how many
- *          reporters were told), then tabs: Drafts | Published | New draft |
- *          Batch | App stores, readout at the foot. A release's drawer ends
- *          with "Ship it": its Security proof and its release kit, with
- *          store uploads as approval requests (Plan 025 P4-P6, ADR 0074).
+ * PURPOSE: Releases, in the order a person checks them:
+ *            1. What is live (DeployTimeline): the newest deploy that worked,
+ *               fixes merged but not live yet, then each deploy with its
+ *               commit, PR, OK or failed, and the fixes it carried (Live or
+ *               Confirmed, each opening its report). From stored deploys only.
+ *            2. Release notes: their status, the latest notes with how many
+ *               reporters were told, then tabs: Drafts | Published | New
+ *               draft | Batch | App stores, readout at the foot. A release's
+ *               drawer ends with "Ship it": its Security proof and its release
+ *               kit, with store uploads as approval requests (Plan 025 P4-P6,
+ *               ADR 0074).
+ *          Lead's walk 2026-12-10: the page led with "Your app is at 0.1.787"
+ *          (a bug report five days old) and three seven-month-old test notes,
+ *          while batch PRs had shipped all week.
  */
 
 import { useState, useCallback, useEffect, useMemo } from 'react'
@@ -33,6 +41,9 @@ import {
   Btn,
   Input,
   ErrorAlert,
+  ListRow,
+  ListRows,
+  PageColumns,
   RelativeTime,
   SegmentedControl,
 } from '../components/ui'
@@ -42,6 +53,7 @@ import { ReleasesProvenanceReadout } from '../components/releases/ReleasesProven
 import { AutoReleaseCard } from '../components/releases/AutoReleaseCard'
 import { ReleaseBatchTab } from '../components/releases/ReleaseBatchTab'
 import { ReleaseTimeline, type TimelineRelease } from '../components/releases/ReleaseTimeline'
+import { DeployTimeline, useDeployTimeline } from '../components/releases/DeployTimeline'
 import { SecurityProofPanel } from '../components/releases/SecurityProofPanel'
 import { ReleaseKitBuilder } from '../components/releases/ReleaseKitBuilder'
 import {
@@ -53,12 +65,11 @@ import {
   type ReleasesStats,
   type ReleasesTabId,
 } from '../components/releases/ReleasesStatsTypes'
-import { IconReleases, IconChevronRight } from '../components/icons'
+import { IconReleases } from '../components/icons'
 import { Drawer } from '../components/Drawer'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { ResponsiveTable } from '../components/ResponsiveTable'
 import { FulfilledTicketsPicker } from '../components/support/FulfilledTicketsPicker'
 import { LINK_ACCENT, runStatusChipTone } from '../lib/chipTone'
 import { StorePanel } from '../components/portfolio/StorePanel'
@@ -540,67 +551,52 @@ function ReleasesList({
     )
   }
 
+  // One line a release (lead, on the owner's delegation, 2026-12-10: the table was cut at its last column
+  // in the side column): version · title (whole on hover) · state · fixes and Open at the right. Who
+  // was credited and when it changed open with the row.
   return (
     <>
-      <Card className="overflow-hidden">
-        <ResponsiveTable ariaLabel="Release notes">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-edge-subtle bg-surface-raised/50 text-xs text-fg-muted">
-              <th className="px-3 py-2 text-left font-medium">Version</th>
-              <th className="px-3 py-2 text-left font-medium">Title</th>
-              <th className="px-3 py-2 text-left font-medium">Status</th>
-              <th className="hidden px-3 py-2 text-left font-medium sm:table-cell">Fixes</th>
-              <th className="hidden px-3 py-2 text-left font-medium md:table-cell">Contributors</th>
-              <th className="px-3 py-2 text-left font-medium">Updated</th>
-              <th className="px-3 py-2" aria-hidden="true" />
-            </tr>
-          </thead>
-          <tbody>
-            {releases.map((r) => (
-              <tr
-                key={r.id}
-                className="cursor-pointer border-b border-edge-subtle last:border-0 motion-safe:transition-opacity hover:bg-surface-raised"
-                onClick={() => setSelected(r)}
-              >
-                <td className="px-3 py-2.5 text-xs font-semibold tabular-nums">v{r.version}</td>
-                <td className="max-w-48 truncate px-3 py-2.5 text-fg-secondary">{r.title}</td>
-                <td className="px-3 py-2.5">{statusBadge(r.status)}</td>
-                <td className="hidden px-3 py-2.5 sm:table-cell">
-                  <SignalChip tone={r.fixed_report_ids.length > 0 ? 'info' : 'neutral'}>
-                    {r.fixed_report_ids.length} fix{r.fixed_report_ids.length === 1 ? '' : 'es'}
-                  </SignalChip>
-                </td>
-                <td className="hidden px-3 py-2.5 md:table-cell">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <SignalChip tone={r.credited_reporter_ids.length > 0 ? 'ok' : 'neutral'}>
-                      {r.credited_reporter_ids.length} credited
-                    </SignalChip>
-                    {(r.fulfilled_ticket_ids?.length ?? 0) > 0 && (
-                      <span title="Admin feedback credited">
-                        <SignalChip tone="ok">
-                          +{r.fulfilled_ticket_ids!.length} feedback
-                        </SignalChip>
-                      </span>
-                    )}
-                  </div>
-                </td>
-                <td className="px-3 py-2.5 text-xs text-fg-muted">
+      <ListRows aria-label="Release notes" data-testid="releases-list">
+        {releases.map((r) => (
+          <ListRow
+            key={r.id}
+            data-testid="releases-row"
+            toggleLabel={`More on v${r.version}`}
+            mark={<span className="text-xs font-semibold tabular-nums text-fg">v{r.version}</span>}
+            title={<span className="text-sm font-normal text-fg-secondary" title={r.title}>{r.title}</span>}
+            meta={statusBadge(r.status)}
+            actions={
+              <>
+                <SignalChip tone={r.fixed_report_ids.length > 0 ? 'info' : 'neutral'}>
+                  {r.fixed_report_ids.length} fix{r.fixed_report_ids.length === 1 ? '' : 'es'}
+                </SignalChip>
+                <Btn kind="open" size="sm" variant="ghost" onClick={() => setSelected(r)}>
+                  Open
+                </Btn>
+              </>
+            }
+            detail={
+              <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+                <SignalChip tone={r.credited_reporter_ids.length > 0 ? 'ok' : 'neutral'}>
+                  {r.credited_reporter_ids.length} credited
+                </SignalChip>
+                {(r.fulfilled_ticket_ids?.length ?? 0) > 0 && (
+                  <span title="Admin feedback credited">
+                    <SignalChip tone="ok">+{r.fulfilled_ticket_ids!.length} feedback</SignalChip>
+                  </span>
+                )}
+                <span>
                   {r.published_at ? (
                     <>Published <RelativeTime value={r.published_at} /></>
                   ) : (
                     <>Created <RelativeTime value={r.created_at} /></>
                   )}
-                </td>
-                <td className="px-3 py-2.5">
-                  <IconChevronRight className="h-4 w-4 text-fg-faint" aria-hidden="true" />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </ResponsiveTable>
-      </Card>
+                </span>
+              </div>
+            }
+          />
+        ))}
+      </ListRows>
 
       {selected && (
         <ReleaseDrawer release={selected} onClose={() => setSelected(null)} onPublished={onReload} canEdit={canEdit} />
@@ -630,6 +626,8 @@ export function ReleasesPage() {
     lastFetchedAt: statsFetchedAt,
     isValidating: statsValidating,
   } = usePageData<ReleasesStats>('/v1/admin/releases/stats')
+  // What is live leads the page: read with the stats, so the page draws once (no layout shift).
+  const deploys = useDeployTimeline(Boolean(activeProjectId))
   const stats = statsWithProjectPresence(statsData, EMPTY_RELEASES_STATS)
   // All zeros: the status block is the one empty state with the one Draft button.
   const emptyFirstStep = Boolean(statsData) && releasesFirstStep(stats)
@@ -641,13 +639,15 @@ export function ReleasesPage() {
     ? `/v1/admin/releases?limit=100`
     : null
 
+  // Drafts and Published filter one list: a tab change between them is not a new read. Keyed on the
+  // tab, the list was read twice on every visit (the landing tab moves once the stats arrive).
   const {
     data,
     loading: listLoading,
     error: listError,
     reload: reloadList,
     isValidating: listValidating,
-  } = usePageData<Release[]>(listPath, { deps: [activeProjectId, activeTab] })
+  } = usePageData<Release[]>(listPath, { deps: [activeProjectId] })
 
   // release_credits has no project_id column: it stays unfiltered (housekeeping P1.10).
   useRealtimeReload(['releases', { table: 'release_credits' }], () => {
@@ -683,10 +683,12 @@ export function ReleasesPage() {
     [setSearchParams],
   )
 
+  const reloadDeploys = deploys.reload
   const reloadAll = useCallback(() => {
     reloadStats()
     reloadList()
-  }, [reloadStats, reloadList])
+    reloadDeploys()
+  }, [reloadStats, reloadList, reloadDeploys])
 
   const tabOptions = useMemo(
     () =>
@@ -721,7 +723,7 @@ export function ReleasesPage() {
     criticalCount: stats.draftCount,
   })
 
-  if (statsLoading && !statsData) {
+  if ((statsLoading && !statsData) || (deploys.loading && !deploys.data && !deploys.error)) {
     return (
       <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading releases">
         <div className="h-8 w-48 rounded bg-surface-raised" />
@@ -738,6 +740,150 @@ export function ReleasesPage() {
   if (statsError) {
     return <PageLoadError error={statsError} resource="release stats" onRetry={reloadStats} />
   }
+
+  // The release notes and the AI draft: beside what is live on a desktop (PageColumns below); the Batch
+  // and App stores views are wide work of their own and take the full width under it.
+  const notesBeside = activeTab === 'drafts' || activeTab === 'published' || activeTab === 'draft'
+  const releaseNotes = (
+    <>
+
+    <h2 className="pt-2 text-sm font-semibold text-fg" id="release-notes">
+      Release notes
+    </h2>
+
+    <PagePosture
+      slots={[
+        {
+          priority: POSTURE_PRIORITY.status,
+          // Empty page: the snapshot below is its one first step (P3). "N fixed
+          // bugs ready to ship" is the snapshot's own sentence, and its
+          // "Generate draft" was a third button beside "+ Draft" (2026-10-28).
+          show:
+            stats.topPriority !== 'no_releases' &&
+            stats.topPriority !== 'no_fixes' &&
+            stats.topPriority !== 'ready_to_draft',
+          children: (
+            <ReleasesStatusBanner
+              stats={stats}
+              onTab={setActiveTab}
+              onRefresh={reloadAll}
+              refreshing={statsValidating}
+            />
+          ),
+        },
+        {
+          priority: POSTURE_PRIORITY.heroOrSnapshot,
+          // With no releases the snapshot is the drafts/published lists' one first step; it is
+          // not drawn above the Batch, App stores or draft-form tabs, which have their own content.
+          // The empty first step renders under the tab bar (below), so Drafts and Published start with the
+          // tabs like every other tab (round 3: the layout jumped between tabs).
+          show: !emptyFirstStep,
+          children: (
+            <ReleasesSnapshotStrip
+              stats={stats}
+              statsFetchedAt={statsFetchedAt}
+              statsValidating={statsValidating}
+              statLabels={copy?.statLabels}
+              onDraft={() => setActiveTab('draft')}
+            />
+          ),
+        },
+      ]}
+    />
+
+    {activeProjectId && stats.totalReleases > 0 ? <ReleaseTimeline onOpen={setTimelineOpen} /> : null}
+    {linkedReleaseId && linkedRelease && linkedRelease.id === linkedReleaseId && (
+      <ReleaseDrawer
+        release={{ ...linkedRelease, fixed_report_ids: linkedRelease.fixed_report_ids ?? [], credited_reporter_ids: linkedRelease.credited_reporter_ids ?? [] }}
+        onClose={closeLinkedRelease}
+        onPublished={reloadAll}
+        canEdit={canEditProject}
+      />
+    )}
+    {timelineOpen && (
+      <ReleaseDrawer
+        release={{ ...timelineOpen, project_id: activeProjectId ?? '', body_md: '', updated_at: timelineOpen.created_at }}
+        onClose={() => setTimelineOpen(null)}
+        onPublished={reloadAll}
+        canEdit={canEditProject}
+      />
+    )}
+
+    <SegmentedControl<ReleasesTabId> appearance="tabs"
+    size="sm"
+    scrollable
+    ariaLabel="Releases sections"
+    value={activeTab}
+    options={tabOptions}
+    onChange={setActiveTab}
+  />
+
+    {emptyFirstStep && releasesListTab(activeTab) && (
+      <ReleasesSnapshotStrip
+        stats={stats}
+        statsFetchedAt={statsFetchedAt}
+        statsValidating={statsValidating}
+        statLabels={copy?.statLabels}
+        onDraft={() => setActiveTab('draft')}
+      />
+    )}
+
+    {activeTab === 'draft' && (
+      !activeProjectId ? (
+        <NextStep
+          variant="inline"
+          requires={['project']}
+          emptyTitle="Select a project"
+          emptyDescription="Releases are scoped to the active project. Pick one in the header to generate a draft."
+        />
+      ) : (
+        <DraftForm onCreated={reloadAll} projectName={projectName} canEdit={canEditProject} />
+      )
+    )}
+
+    {(activeTab === 'drafts' || activeTab === 'published') && (
+      !activeProjectId ? (
+        <NextStep
+          variant="inline"
+          requires={['project']}
+          emptyTitle="Select a project"
+          emptyDescription="Releases are scoped to the active project. Pick one in the header to view drafts and published changelogs."
+        />
+      ) : (
+        <ReleasesList
+          status={activeTab === 'drafts' ? 'draft' : 'published'}
+          releases={listReleases}
+          loading={listLoading}
+          error={listError}
+          projectName={projectName}
+          onReload={reloadAll}
+          canEdit={canEditProject}
+          hideEmpty={emptyFirstStep}
+        />
+      )
+    )}
+
+    {activeTab === 'drafts' && activeProjectId ? <AutoReleaseCard projectId={activeProjectId} /> : null}
+
+    {activeTab === 'batch' ? <ReleaseBatchTab projectId={activeProjectId ?? null} /> : null}
+
+    {activeTab === 'store' && (
+      !activeProjectId ? (
+        <NextStep
+          variant="inline"
+          requires={['project']}
+          emptyTitle="Select a project"
+          emptyDescription="Store checks are per app. Pick one in the header."
+        />
+      ) : (
+        <>
+          <StorePanel projectId={activeProjectId} />
+          <StoreReviewsPanel projectId={activeProjectId} />
+        </>
+      )
+    )}
+    </>
+  )
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-releases">
@@ -765,137 +911,13 @@ export function ReleasesPage() {
         )}
       </PageHeaderBar>
 
-      <PagePosture
-        slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            // Empty page: the snapshot below is its one first step (P3). "N fixed
-            // bugs ready to ship" is the snapshot's own sentence, and its
-            // "Generate draft" was a third button beside "+ Draft" (2026-10-28).
-            show:
-              stats.topPriority !== 'no_releases' &&
-              stats.topPriority !== 'no_fixes' &&
-              stats.topPriority !== 'ready_to_draft',
-            children: (
-              <ReleasesStatusBanner
-                stats={stats}
-                onTab={setActiveTab}
-                onRefresh={reloadAll}
-                refreshing={statsValidating}
-              />
-            ),
-          },
-          {
-            priority: POSTURE_PRIORITY.heroOrSnapshot,
-            // With no releases the snapshot is the drafts/published lists' one first step; it is
-            // not drawn above the Batch, App stores or draft-form tabs, which have their own content.
-            // The empty first step renders under the tab bar (below), so Drafts and Published start with the
-            // tabs like every other tab (round 3: the layout jumped between tabs).
-            show: !emptyFirstStep,
-            children: (
-              <ReleasesSnapshotStrip
-                stats={stats}
-                statsFetchedAt={statsFetchedAt}
-                statsValidating={statsValidating}
-                statLabels={copy?.statLabels}
-                onDraft={() => setActiveTab('draft')}
-              />
-            ),
-          },
-        ]}
-      />
-
-      {activeProjectId && stats.totalReleases > 0 ? <ReleaseTimeline onOpen={setTimelineOpen} /> : null}
-      {linkedReleaseId && linkedRelease && linkedRelease.id === linkedReleaseId && (
-        <ReleaseDrawer
-          release={{ ...linkedRelease, fixed_report_ids: linkedRelease.fixed_report_ids ?? [], credited_reporter_ids: linkedRelease.credited_reporter_ids ?? [] }}
-          onClose={closeLinkedRelease}
-          onPublished={reloadAll}
-          canEdit={canEditProject}
-        />
-      )}
-      {timelineOpen && (
-        <ReleaseDrawer
-          release={{ ...timelineOpen, project_id: activeProjectId ?? '', body_md: '', updated_at: timelineOpen.created_at }}
-          onClose={() => setTimelineOpen(null)}
-          onPublished={reloadAll}
-          canEdit={canEditProject}
-        />
-      )}
-
-      <SegmentedControl<ReleasesTabId> appearance="tabs"
-      size="sm"
-      scrollable
-      ariaLabel="Releases sections"
-      value={activeTab}
-      options={tabOptions}
-      onChange={setActiveTab}
-    />
-
-      {emptyFirstStep && releasesListTab(activeTab) && (
-        <ReleasesSnapshotStrip
-          stats={stats}
-          statsFetchedAt={statsFetchedAt}
-          statsValidating={statsValidating}
-          statLabels={copy?.statLabels}
-          onDraft={() => setActiveTab('draft')}
-        />
-      )}
-
-      {activeTab === 'draft' && (
-        !activeProjectId ? (
-          <NextStep
-            variant="inline"
-            requires={['project']}
-            emptyTitle="Select a project"
-            emptyDescription="Releases are scoped to the active project. Pick one in the header to generate a draft."
-          />
-        ) : (
-          <DraftForm onCreated={reloadAll} projectName={projectName} canEdit={canEditProject} />
-        )
-      )}
-
-      {(activeTab === 'drafts' || activeTab === 'published') && (
-        !activeProjectId ? (
-          <NextStep
-            variant="inline"
-            requires={['project']}
-            emptyTitle="Select a project"
-            emptyDescription="Releases are scoped to the active project. Pick one in the header to view drafts and published changelogs."
-          />
-        ) : (
-          <ReleasesList
-            status={activeTab === 'drafts' ? 'draft' : 'published'}
-            releases={listReleases}
-            loading={listLoading}
-            error={listError}
-            projectName={projectName}
-            onReload={reloadAll}
-            canEdit={canEditProject}
-            hideEmpty={emptyFirstStep}
-          />
-        )
-      )}
-
-      {activeTab === 'drafts' && activeProjectId ? <AutoReleaseCard projectId={activeProjectId} /> : null}
-
-      {activeTab === 'batch' ? <ReleaseBatchTab projectId={activeProjectId ?? null} /> : null}
-
-      {activeTab === 'store' && (
-        !activeProjectId ? (
-          <NextStep
-            variant="inline"
-            requires={['project']}
-            emptyTitle="Select a project"
-            emptyDescription="Store checks are per app. Pick one in the header."
-          />
-        ) : (
-          <>
-            <StorePanel projectId={activeProjectId} />
-            <StoreReviewsPanel projectId={activeProjectId} />
-          </>
-        )
-      )}
+      {/* Desktop (2026-12-10, the lead on the owner's delegation): what is live and its deploys in the
+          main column; the release notes and the AI draft beside them. The Batch and App stores views are
+          wide work of their own, so they take the page's full width under what is live. */}
+      <PageColumns asideLabel="Release notes" asideWidth="panel" aside={notesBeside ? <div className="flex min-w-0 flex-col gap-4">{releaseNotes}</div> : null}>
+        {activeProjectId ? <DeployTimeline data={deploys.data} loading={deploys.loading} error={deploys.error} /> : null}
+        {notesBeside ? null : releaseNotes}
+      </PageColumns>
 
       {stats.projectId ? (
         <ReleasesProvenanceReadout stats={stats} fetchedAt={statsFetchedAt} validating={statsValidating} />

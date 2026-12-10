@@ -43,6 +43,8 @@ interface Props {
   fix: Pick<FixAttempt, 'id' | 'project_id' | 'pr_url' | 'pr_number' | 'pr_state' | 'merged_at'>
   /** Refresh the list after the changes were sent, or the redo started. */
   onDone?: () => void
+  /** A starting text the person edits (the review's findings on the bug page). */
+  prefill?: string
 }
 
 /** Only a fix with an open (or draft) pull request that has not merged can be changed this way. @internal Exported for tests. */
@@ -50,10 +52,10 @@ export function canAskForChanges(fix: Props['fix']): boolean {
   return !!fix.project_id && !!fix.pr_url && !fix.merged_at && (fix.pr_state === 'open' || fix.pr_state === 'draft')
 }
 
-export function AskForChanges({ fix, onDone }: Props) {
+export function AskForChanges({ fix, onDone, prefill }: Props) {
   const [open, setOpen] = useState(false)
   // Kept here, so closing the dialog or switching to Start over never loses it.
-  const [text, setText] = useState('')
+  const [text, setText] = useState(prefill ?? '')
   if (!canAskForChanges(fix)) return null
   return (
     <>

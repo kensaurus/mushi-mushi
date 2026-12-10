@@ -3152,7 +3152,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-loop"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/ux-runs.ts"
     },
@@ -3163,7 +3163,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-loop"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/ux-runs.ts"
     },
@@ -3174,7 +3174,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-loop"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/ux-runs.ts"
     },
@@ -3185,7 +3185,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-loop"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/ux-runs.ts"
     },
@@ -3196,7 +3196,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-loop"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/ux-runs.ts"
     },
@@ -3207,7 +3207,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-loop"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/ux-runs.ts"
     },
@@ -3364,6 +3364,17 @@
         "api-loop"
       ],
       "source": "packages/server/supabase/functions/api/routes/releases.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/admin/releases/deploys",
+      "auth": "adminOrApiKey",
+      "status": "contract",
+      "operationId": "listReleaseDeploys",
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/release-deploys.ts"
     },
     {
       "method": "POST",

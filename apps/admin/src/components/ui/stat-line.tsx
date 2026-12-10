@@ -55,11 +55,18 @@ export function StatLine({
   suffix,
   suffixTitle,
   className = '',
+  spread = false,
   'data-testid': testId,
 }: {
   items: readonly StatLineItem[]
   /** What the numbers are, for assistive tech ("Bugs by severity"). */
   label: string
+  /**
+   * The page's key numbers on their own line above its columns: the entries are spaced across the
+   * whole width (2026-12-10, the lead on the owner's delegation: one line of numbers that spans the
+   * page), still one line of label and value at body size (ADR 0081).
+   */
+  spread?: boolean
   /** A short caption before the numbers ("Last 14 days, not fixed:"). */
   lead?: ReactNode
   /** A muted note after the numbers ("vs 1 Dec 16:28: same version"), instead of a paragraph of its own.
@@ -75,7 +82,7 @@ export function StatLine({
   return (
     <div className={`flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 text-sm ${className}`} data-testid={testId}>
       {lead ? <span className="mr-1 text-xs text-fg-muted">{lead}</span> : null}
-      <ul aria-label={label} className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+      <ul aria-label={label} className={`flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 ${spread ? 'flex-1 justify-between' : ''}`}>
         {items.map((item, i) => (
           // The separator ends an item rather than starting the next, so a line
           // that wraps never begins with "·".

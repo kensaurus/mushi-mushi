@@ -317,6 +317,23 @@ describe('GET /v1/admin/projects/:id/home', () => {
     expect(quiet.map((l) => l.id)).not.toContain('deploys_week')
   })
 
+  // Lead's walk 2026-12-10 (mushi-mushi): Home said "Version 0.1.787 seen in a bug report 5 days ago"
+  // while 13856c5 was live. A GitHub deployment records its short sha as "version"; a sha is no version.
+  it('what is live is the newest deploy by its commit; a report version is "seen in the app", apart', async () => {
+    const { app, db } = setup()
+    const sha = '13856c5dced551d7e34428c88a8189b814414136'
+    db.table('deploy_observations').splice(0, Infinity,
+      { id: 'd1', project_id: P, observed_at: ago(2), observed_version: '13856c5', observed_commit: sha, environment: 'production', source: 'github_deployment', ok: true },
+      { id: 'd0', project_id: P, observed_at: ago(30), observed_version: 'c1db7ee', observed_commit: 'c1db7ee506aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', environment: 'production', source: 'github_deployment', ok: true },
+    )
+    db.table('reports').push({ id: '20000000-0000-4000-8000-0000000000ee', project_id: P, created_at: ago(120), status: 'new', severity: 'low', app_version: '0.1.787' })
+    const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+    expect(d.release.data.live).toMatchObject({ commit: sha, version: null, at: ago(2) })
+    expect(d.app.data.live.at).toBe(ago(2))
+    expect(d.app.data.live).toMatchObject({ commit: sha, version: null })
+    expect(d.release.data.seenInApp).toMatchObject({ version: '0.1.787', seenIn: 'report' })
+  })
+
   it('a failed read makes only its own section an error', async () => {
     const { app } = setup({ failRead: (t) => (t === 'site_watches' ? 'site_watches: timeout' : null) })
     state.pipelineFails = true

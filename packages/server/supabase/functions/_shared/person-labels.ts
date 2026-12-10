@@ -8,9 +8,12 @@
  *   Eligible: reports both Jev (`experience.sys1.choice`) and Stage 2 answered, with a Stage 1
  *   extract, not restricted. Stage 2's code is `eb_primary` while the label's source is stage2,
  *   or the `from` of the person relabel that replaced Stage 2's label.
- *   Order (the lead's brief, 2026-12-09): reports where Stage 1's first read and Stage 2 disagree
- *   first (`split`), then the newest (`sample`). The reason is stored with each label: ADR 0138
- *   asks for a random sample, so agreement is measured on `sample` alone, or weighted.
+ *   Order (the lead's brief, 2026-12-09; review r3, 2026-12-10, lead, on the owner's delegation):
+ *   reports whose latest grade disagreed with Stage 2's breakdown first (`grader_disagreed`), then
+ *   where Stage 1's first read and Stage 2 disagree (`split`), then the newest (`sample`); newest
+ *   first inside each. The reason is stored with each label: ADR 0138 asks for a random sample,
+ *   so its κ is measured on `sample` labels alone. The first two are where a person's label
+ *   settles a dispute, so they come first.
  *
  * Pure: vitest imports it; the route (api/routes/breakdown-labels.ts) does the reads.
  */
@@ -27,7 +30,18 @@ export const PERSON_LABEL_TARGET = 200
 /** Suggested pace, shown beside the counter. */
 export const PERSON_LABELS_PER_WEEK = 20
 
-export type QueueReason = 'split' | 'sample'
+export type QueueReason = 'grader_disagreed' | 'split' | 'sample'
+/** The queue's order: a lower rank comes first. */
+const REASON_RANK: Readonly<Record<QueueReason, number>> = { grader_disagreed: 0, split: 1, sample: 2 }
+
+/**
+ * A report's latest breakdown grade (judge-breakdown.ts, classification_evaluations
+ * `suggested_correction->breakdown`): the code it graded and whether it agreed.
+ */
+export interface LatestBreakdownGrade {
+  graded: unknown
+  agreed: unknown
+}
 
 export interface LabelCandidate {
   id: string
@@ -70,11 +84,33 @@ export function labelExtract(stage1: unknown, feeling: unknown): { symptom: stri
   return out.symptom || out.action || out.expected || out.actual ? out : null
 }
 
-/** Why the queue shows it: Stage 1 and Stage 2 disagree, or it is the newest of the rest. */
-export function queueReasonOf(r: LabelCandidate): QueueReason {
+/**
+ * Why the queue shows it: the grader's latest breakdown grade disagreed with Stage 2's code, Stage
+ * 1 and Stage 2 disagree, or it is the newest of the rest. A grade counts only when it graded the
+ * code Stage 2 gave (a grade of an earlier first read says nothing about Stage 2's answer).
+ */
+export function queueReasonOf(r: LabelCandidate, grade?: LatestBreakdownGrade | null): QueueReason {
   const s1 = stage1CodeOf(r)
   const s2 = stage2CodeOf(r)
+  if (s2 && grade && grade.agreed === false && grade.graded === s2) return 'grader_disagreed'
   return s1 && s2 && s1 !== s2 ? 'split' : 'sample'
+}
+
+/**
+ * Each report's latest breakdown grade from grade rows (any order). A row with no report id, or
+ * no grade, is ignored.
+ */
+export function latestBreakdownGrades(
+  rows: ReadonlyArray<{ report_id: string | null; created_at: string; graded?: unknown; agreed?: unknown }>,
+): Map<string, LatestBreakdownGrade> {
+  const best = new Map<string, { t: number; grade: LatestBreakdownGrade }>()
+  for (const r of rows) {
+    if (!r.report_id || typeof r.agreed !== 'boolean') continue
+    const t = Date.parse(r.created_at)
+    const seen = best.get(r.report_id)
+    if (!seen || (Number.isFinite(t) && t > seen.t)) best.set(r.report_id, { t: Number.isFinite(t) ? t : -Infinity, grade: { graded: r.graded, agreed: r.agreed } })
+  }
+  return new Map([...best].map(([id, v]) => [id, v.grade]))
 }
 
 /** True when the report can be labelled for ADR 0138: Jev and Stage 2 answered, and there is an extract. */
@@ -82,10 +118,17 @@ export function labelEligible(r: LabelCandidate): boolean {
   return sys1Answered(r) && stage2CodeOf(r) !== null && labelExtract(r.stage1_classification, null) !== null
 }
 
-/** The queue: eligible reports this person has not labelled, disagreements first, then newest. */
-export function labelQueue(rows: readonly LabelCandidate[], labelledByMe: ReadonlySet<string>): Array<{ row: LabelCandidate; reason: QueueReason }> {
+/**
+ * The queue: eligible reports this person has not labelled, the grader's disagreements first,
+ * then Stage 1/Stage 2 splits, then the rest; newest first inside each.
+ */
+export function labelQueue(
+  rows: readonly LabelCandidate[],
+  labelledByMe: ReadonlySet<string>,
+  grades: ReadonlyMap<string, LatestBreakdownGrade> = new Map(),
+): Array<{ row: LabelCandidate; reason: QueueReason }> {
   return rows
     .filter((r) => !labelledByMe.has(r.id) && labelEligible(r))
-    .map((row) => ({ row, reason: queueReasonOf(row) }))
-    .sort((a, b) => (a.reason === b.reason ? Date.parse(b.row.created_at) - Date.parse(a.row.created_at) : a.reason === 'split' ? -1 : 1))
+    .map((row) => ({ row, reason: queueReasonOf(row, grades.get(row.id)) }))
+    .sort((a, b) => REASON_RANK[a.reason] - REASON_RANK[b.reason] || Date.parse(b.row.created_at) - Date.parse(a.row.created_at))
 }

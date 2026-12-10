@@ -1,0 +1,149 @@
+/**
+ * @vitest-environment jsdom
+ */
+
+/**
+ * Fixes, "Shipped past a hold" (review r3 P0-2; D22, 2026-12-10): each held fix that shipped in a
+ * batch with no person deciding shows its risk, the AI review's summary, its diff and two decisions.
+ * "I read it: fine" sends the decision with the browser's automation signals (an agent's browser is
+ * refused on the server); "Needs a fix" asks what is wrong before it reopens the bug. The rows pass
+ * the comprehension guard.
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const api = vi.hoisted(() => ({ calls: [] as Array<{ path: string; init: { method?: string; body?: string } }> }))
+vi.mock('../lib/supabase', () => ({
+  apiFetch: vi.fn(async (path: string, init: { method?: string; body?: string }) => {
+    api.calls.push({ path, init })
+    return { ok: true, data: { reopened: true, rechecked: [] } }
+  }),
+}))
+
+import { HeldRow } from './FixesHeldPage'
+import { heldPersonWords, heldRowState, heldRowsShown, heldShipLine, riskLine, type HeldFixRow } from '../lib/heldFixes'
+import { comprehensionProblems } from '../lib/comprehension'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let container: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  api.calls = []
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+const row = (over: Partial<HeldFixRow> = {}): HeldFixRow => ({
+  attemptId: '6000000e-0000-4000-8000-000000000001',
+  reportId: '4000000e-0000-4000-8000-000000000001',
+  reportTitle: 'Sign-in loops back to the login page',
+  prNumber: 1414,
+  prUrl: 'https://github.com/acme/app/pull/1414',
+  diffUrl: 'https://github.com/acme/app/pull/1414/files',
+  batchPrNumber: 1418,
+  batchPrUrl: 'https://github.com/acme/app/pull/1418',
+  shippedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+  verdict: 'hold',
+  reviewSummary: 'The fix changes the sign-in redirect without a test.',
+  high: true,
+  areas: ['sign-in'],
+  highFiles: ['src/lib/auth/session.ts', 'src/lib/auth/redirect.ts'],
+  person: null,
+  decidedAt: null,
+  note: null,
+  cameBack: false,
+  pending: false,
+  ...over,
+})
+
+function render(rows: HeldFixRow[], onDone = () => {}) {
+  act(() =>
+    root.render(
+      createElement(MemoryRouter, null, createElement('ul', null, ...rows.map((r) => createElement(HeldRow, { key: r.attemptId, row: r, projectId: 'p1', focused: false, onDone })))),
+    ),
+  )
+}
+const click = async (el: Element | null) => {
+  await act(async () => {
+    ;(el as HTMLElement).click()
+  })
+}
+
+describe('HeldRow', () => {
+  it('shows the risk, the ship, the AI review and the diff link', () => {
+    render([row()])
+    const text = container.textContent ?? ''
+    expect(text).toContain('Fix #1414 shipped in #1418')
+    expect(text).toContain('AI review: hold')
+    expect(text).toContain('Nobody read it yet')
+    expect(container.querySelector('[data-testid="fixes-held-risk"]')!.textContent).toBe('High risk: sign-in (src/lib/auth/session.ts and 1 more)')
+    expect(text).toContain('without a test')
+    expect(container.querySelector('a[href="https://github.com/acme/app/pull/1414/files"]')).not.toBeNull()
+    expect(container.querySelector('[data-status-word]')!.getAttribute('data-status-word')).toBe('needs_you')
+  })
+
+  it('"I read it: fine" sends the decision, and says so when the browser is driven by automation', async () => {
+    const done = vi.fn()
+    render([row()], done)
+    await click(container.querySelector('[data-testid="fixes-held-fine"]'))
+    expect(api.calls).toHaveLength(1)
+    expect(api.calls[0]!.path).toBe('/v1/admin/projects/p1/held-fixes/6000000e-0000-4000-8000-000000000001/decide')
+    expect(JSON.parse(api.calls[0]!.init.body!)).toEqual({ outcome: 'fine' })
+    expect(done).toHaveBeenCalled()
+    // An agent's browser (navigator.webdriver) declares itself; the server then refuses it.
+    Object.defineProperty(navigator, 'webdriver', { value: true, configurable: true })
+    try {
+      await click(container.querySelector('[data-testid="fixes-held-fine"]'))
+      expect(JSON.parse(api.calls[1]!.init.body!)).toMatchObject({ outcome: 'fine', automated: true, automationSignals: { webdriver: true } })
+    } finally {
+      Object.defineProperty(navigator, 'webdriver', { value: false, configurable: true })
+    }
+  })
+
+  it('"Needs a fix" asks what is wrong first, and saves nothing without it', async () => {
+    render([row()])
+    await click(container.querySelector('[data-testid="fixes-held-needs-fix"]'))
+    const reopen = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Reopen the bug'))!
+    expect(reopen.disabled).toBe(true)
+    expect(container.querySelector('textarea[data-testid="fixes-held-note"]')).not.toBeNull()
+    expect(api.calls).toHaveLength(0)
+  })
+
+  it('a decided row has no buttons and says who decided', () => {
+    render([row({ person: 'cleared', decidedAt: '2026-12-10T00:00:00Z' }), row({ attemptId: 'b', person: 'needs_fix', note: 'Still loops on Safari.' })])
+    expect(container.querySelector('[data-testid="fixes-held-fine"]')).toBeNull()
+    expect(container.textContent).toContain('A person said fine')
+    expect(container.textContent).toContain('Note: Still loops on Safari.')
+  })
+
+  it('passes the comprehension check', () => {
+    render([row(), row({ attemptId: 'b', prNumber: 1416, high: false, areas: [], highFiles: [], verdict: 'fix_first', cameBack: true, reportTitle: 'Totals off by one', reviewSummary: 'The total skips the last row; no test covers it.' })])
+    expect(comprehensionProblems(container)).toEqual([])
+  })
+})
+
+describe('heldFixes helpers', () => {
+  it('"Not read yet" keeps undecided rows and the one a link opened', () => {
+    const rows = [row({ attemptId: 'a' }), row({ attemptId: 'b', person: 'cleared' }), row({ attemptId: 'c', person: 'needs_fix' })]
+    expect(heldRowsShown(rows, 'unread', null).map((r) => r.attemptId)).toEqual(['a'])
+    expect(heldRowsShown(rows, 'unread', 'b').map((r) => r.attemptId)).toEqual(['a', 'b'])
+    expect(heldRowsShown(rows, 'all', null)).toHaveLength(3)
+  })
+  it('words and states', () => {
+    expect(heldRowState({ person: null })).toBe('needs_you')
+    expect(heldRowState({ person: 'cleared' })).toBe('ok')
+    expect(heldRowState({ person: 'needs_fix' })).toBe('blocks')
+    expect(heldPersonWords({ person: null, pending: true })).toBe('Waiting in a batch: a person decides before it merges')
+    expect(heldShipLine({ prNumber: 9, batchPrNumber: null, pending: true })).toBe('Fix #9, not shipped yet')
+    expect(riskLine({ high: false, areas: [], highFiles: [] })).toBeNull()
+  })
+})

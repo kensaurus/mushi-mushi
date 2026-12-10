@@ -28,6 +28,17 @@ afterEach(() => {
 })
 
 describe('StatLine', () => {
+  it('spread spaces one line of numbers across the page; without it the line packs left (ADR 0081)', () => {
+    const items = [
+      { key: 'a', label: 'Scored screens', value: 12 },
+      { key: 'b', label: 'Serious problems', value: 3 },
+    ]
+    act(() => root.render(<StatLine label="This check in numbers" spread items={items} />))
+    expect(host.querySelector('ul[aria-label="This check in numbers"]')!.className).toContain('justify-between')
+    act(() => root.render(<StatLine label="This check in numbers" items={items} />))
+    expect(host.querySelector('ul[aria-label="This check in numbers"]')!.className).not.toContain('justify-between')
+  })
+
   it('reads as one list of label and value, with the detail spoken and on hover', () => {
     act(() =>
       root.render(

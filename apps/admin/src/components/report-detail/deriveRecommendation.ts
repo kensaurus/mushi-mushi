@@ -682,7 +682,7 @@ export function mergeHoldReason(state: string): string | null {
     case 'fix_failed':
       return 'Merge is off: the checks on this PR failed. Fix them first.'
     case 'needs_you':
-      return 'Merge is off: the review asked for changes. Make them, or decide to close the PR.'
+      return 'Merge is off: the review asked for changes. Ask for changes, merge anyway with a reason, or close the PR.'
     case 'drafting':
       return 'Merge is off: the fix is still being written.'
     default:

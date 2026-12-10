@@ -137,3 +137,15 @@ path that wrote 98% of them (validation.md). Stage 2 checks every first read of 
 whatever Stage 1's confidence; that check does not count toward the app's diagnoses, spend cap or
 bill (usage row marked shadow, reason `first_read_check`), and on an app's own AI key it runs only
 within its quota. Revisit when stored first reads are mostly live-path (κ 0.69–0.72).
+
+## Addendum 2026-12-10: a reopened bug has one state (review r3 P1-1)
+
+Decided by the lead (Claude) on the owner's delegation; not yet accepted by the owner.
+
+A fix that shipped before the report's last reopen (`reports.reopened_at`), or whose regression was
+recorded (`fix_attempts.regressed_at`), is history, not the bug's fix. Live, Confirmed, the dispatch
+guard, E4's live time and the reporter's status read this from the timestamps, never from
+`status = 'reopened'` alone, because the status moves on when a new fix starts
+(`_shared/fix-report-truth.ts` `isFixUndone`). A reopened bug reads Reopened, with a new fix under
+way or none; the earlier fix shows as "Shipped in #N on <day>, then reopened", and the reporter sees
+"Looking into it again". A fold note describes only the PR it names (`from_pr_number`).

@@ -765,6 +765,7 @@ mushi releases edit <releaseId> --body-file notes.md
 mushi releases publish <releaseId> --yes         # resolves the fixed reports and messages each credited reporter
 mushi releases delete <releaseId> --yes          # drafts only
 mushi releases stats
+mushi releases deploys [--limit 10]              # what is live, fixes merged but not live yet, each deploy and its fixes
 ```
 
 ---

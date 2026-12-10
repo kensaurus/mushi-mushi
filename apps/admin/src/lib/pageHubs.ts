@@ -104,8 +104,11 @@ export const FIXES_HUB: PageHub = {
     // Shown as "Progress": the steps a fix goes through. "Pipeline" was jargon (live walk 2026-12-01).
     { id: 'pipeline', label: 'Progress', legacyPath: '/pipeline' },
     { id: 'timeline', label: 'Timeline', legacyPath: '/timeline' },
+    // Held fixes that shipped in a batch with no person deciding (review r3 P0-2, D22, 2026-12-10).
+    // `held` opens one fix first: the Mushi check's "Decide it here" link.
+    { id: 'holds', label: 'Shipped past a hold', legacyPath: null },
   ],
-  viewParams: ['tab', 'status', 'cause', 'report', 'stage', 'group', 'fix', 'expand', 'highlight'],
+  viewParams: ['tab', 'status', 'cause', 'report', 'stage', 'group', 'fix', 'expand', 'highlight', 'held'],
 }
 
 const PAGE_HUBS: readonly PageHub[] = [APPS_HUB, HEALTH_HUB, TEAM_HUB, FIXES_HUB]

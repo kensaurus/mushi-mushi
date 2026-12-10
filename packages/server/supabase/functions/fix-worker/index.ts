@@ -227,6 +227,7 @@ import { releaseFlagOn } from '../_shared/rollout.ts';
 import { loadFixOutcomeStrata } from '../_shared/fix-outcome-strata-db.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
 import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
+import { storeAutoPause } from '../_shared/report-auto-budget-db.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
 import { decideFixSize } from '../_shared/fix-size-guard.ts';
 import { pickReusableFixPr, shortFixBranchName, transferFixPr, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
@@ -468,6 +469,9 @@ Deno.serve(
           .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
           .eq('id', dispatch.id);
         await stampReportAutofixBlocked(db, dispatch.report_id, reason);
+        // Review r3 P1-2: the per-report budget is spent (or a review thinks it may be fixed): the
+        // bug says "Your decision" with the counts, and every other automatic path reads the stop.
+        if (!brake.allowed && brake.pause) await storeAutoPause(db, { reportId: dispatch.report_id, projectId: dispatch.project_id, why: brake.pause });
         log.info('job.skipped_autofix_brake', { dispatchId: dispatch.id, projectId: dispatch.project_id, brake: brake.brake });
         await trace.end();
         return new Response(JSON.stringify({ ok: true, skipped: true, reason }), {
@@ -2864,7 +2868,7 @@ async function automaticFixGateVerdict(
 
   const { data: reportRow, error: reportErr } = await db
     .from('reports')
-    .select('source, proactive_trigger, confidence, custom_metadata, summary, title, description, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform')
+    .select('source, proactive_trigger, confidence, custom_metadata, reopened_at, summary, title, description, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform')
     .eq('id', reportId)
     .eq('project_id', projectId)
     .maybeSingle();
@@ -2876,6 +2880,7 @@ async function automaticFixGateVerdict(
     proactive_trigger: (r.proactive_trigger as string | null) ?? null,
     confidence: typeof r.confidence === 'number' ? r.confidence : null,
     custom_metadata: (r.custom_metadata as Record<string, unknown> | null) ?? null,
+    reopened_at: typeof r.reopened_at === 'string' ? r.reopened_at : null,
     stage2_analysis: { confidence: r.stage2_confidence, contentClaim: r.stage2_content_claim },
     summary: (r.summary as string | null) ?? null,
     title: (r.title as string | null) ?? null,

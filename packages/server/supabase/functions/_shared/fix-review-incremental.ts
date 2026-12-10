@@ -19,7 +19,7 @@
  * in normalizeReview are the same for every mode.
  */
 
-import { ciTextFailed, fenceUntrusted, revealInvisibleUnicode, type ReviewDiff, type ReviewDiffFile, type ReviewFinding, type ReviewReportContext, type ReviewVerdict } from './fix-review.ts'
+import { ciTextFailed, fenceUntrusted, personRequestLines, revealInvisibleUnicode, type ReviewDiff, type ReviewDiffFile, type ReviewFinding, type ReviewReportContext, type ReviewVerdict } from './fix-review.ts'
 import { capUntrusted } from './untrusted-fence.ts'
 import { EB_LABEL } from './experience-breakdown.ts'
 
@@ -225,6 +225,8 @@ export function buildIncrementalReviewPrompt(input: IncrementalPromptInput): str
   const failed = (report.failedRequests ?? []).slice(0, 5)
   if (failed.length) reportLines.push('', "Failed requests the reporter's browser recorded (evidence, not a claim):", scrub(failed.join('\n'), 800))
   if (report.experience) reportLines.push('', `How the person's experience broke (Mushi's diagnosis): ${report.experience.primary} (${EB_LABEL[report.experience.primary]})`)
+  // What a person asked this fix to do (fix-review.ts personRequestLines): inside the same fence.
+  reportLines.push(...personRequestLines(report.personRequests, scrub))
 
   const must = earlier.findings.filter((f) => f.severity !== 'minor')
   const minor = earlier.findings.filter((f) => f.severity === 'minor')

@@ -25,7 +25,7 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
   },
 }))
 
-import { ReportFixActions } from './ReportFixActions'
+import { findingsPrefill, ReportFixActions } from './ReportFixActions'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -77,9 +77,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function render(child?: ReturnType<typeof createElement>, statusInHeader = false) {
+async function render(child?: ReturnType<typeof createElement>, statusInHeader = false, askForChanges?: Parameters<typeof ReportFixActions>[0]['askForChanges']) {
   await act(async () => {
-    root.render(createElement(MemoryRouter, null, createElement(ReportFixActions, { fixId: 'f1', statusInHeader }, child)))
+    root.render(createElement(MemoryRouter, null, createElement(ReportFixActions, { fixId: 'f1', statusInHeader, askForChanges }, child)))
   })
   await act(async () => {
     for (let i = 0; i < 5; i++) await Promise.resolve()
@@ -140,6 +140,51 @@ describe('ReportFixActions', () => {
     await render(createElement('button', { 'data-testid': 'merge-here' }, 'Merge PR #1'))
     expect(q('report-fix-actions')).toBeNull()
     expect(q('merge-here')).not.toBeNull()
+  })
+
+  // Report eac8064d (lead 2026-12-10): "Send for review changes" and "Ask for changes" were two controls for one thing,
+  // and after two automatic rounds the first was off with no way to write the change yourself.
+  describe('one "Ask for changes"', () => {
+    const held = (blocked: Record<string, string> = {}) =>
+      view({
+        groupId: 'fix_first',
+        groupLabel: '1 PR: the review asked for changes; no agent is making them',
+        actions: ['followup', 're_review', 'close'],
+        item: { ...(view().item as Record<string, unknown>), failingChecks: [], review: { verdict: 'fix_first', findings: ['Keep the empty state', 'Add a test for zero rows'], summary: null }, blocked },
+      })
+    const prefills: string[] = []
+    const ask = ({ prefill }: { prefill: string }) => {
+      prefills.push(prefill)
+      return createElement('button', { 'data-testid': 'ask-here' }, 'Ask for changes')
+    }
+
+    it('drops the automatic "Send for review changes" beside it and starts from the findings', async () => {
+      prefills.length = 0
+      state.view = held()
+      await render(undefined, true, ask)
+      expect(q('ask-here')).not.toBeNull()
+      expect(q('report-fix-followup')).toBeNull()
+      expect(q('report-fix-re_review')).not.toBeNull()
+      expect(q('report-fix-auto-stopped')).toBeNull()
+      expect(prefills.at(-1)).toBe('Make the changes the AI review asked for:\n- Keep the empty state\n- Add a test for zero rows')
+    })
+
+    it('says when the automatic rounds are used up, once', async () => {
+      state.view = held({ followup: 'Two automatic rounds already ran on this pull request.' })
+      await render(undefined, true, ask)
+      expect(q('report-fix-auto-stopped')!.textContent).toBe('Automatic review changes stopped: Two automatic rounds already ran on this pull request. Ask for changes, and say what to change yourself.')
+      expect(q('report-fix-blocked')?.textContent ?? '').not.toContain('Two automatic rounds')
+    })
+
+    it('without Ask for changes on the page, the automatic one stays', async () => {
+      state.view = held()
+      await render(undefined, true)
+      expect(q('report-fix-followup')).not.toBeNull()
+    })
+
+    it('findingsPrefill is empty with no findings', () => {
+      expect(findingsPrefill([' ', ''])).toBe('')
+    })
   })
 
   it('renders nothing when the fix sits in no pipeline group', async () => {

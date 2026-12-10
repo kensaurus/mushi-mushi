@@ -1,0 +1,376 @@
+{
+ "route": "/fullstack-audit",
+ "scenario": "owner shot 2026-12-10",
+ "responses": {
+  "GET /v1/admin/inventory/:project/findings": {
+   "ok": true,
+   "data": {
+    "runs": [
+     {
+      "id": "00000000-0000-4000-8000-000000006011",
+      "gate": "api_contract",
+      "status": "fail",
+      "findings_count": 3,
+      "commit_sha": "f258be147ad0369cf258be147ad0369cf258be14",
+      "started_at": "2026-12-06T04:00:00.000Z",
+      "completed_at": "2026-12-06T04:06:00.000Z",
+      "summary": null
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006012",
+      "gate": "orphan_endpoint",
+      "status": "warn",
+      "findings_count": 2,
+      "commit_sha": "69cf258be147ad0369cf258be147ad0369cf258b",
+      "started_at": "2026-12-05T04:00:00.000Z",
+      "completed_at": "2026-12-05T04:06:00.000Z",
+      "summary": null
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006013",
+      "gate": "schema_drift",
+      "status": "fail",
+      "findings_count": 2,
+      "commit_sha": "d0369cf258be147ad0369cf258be147ad0369cf2",
+      "started_at": "2026-12-06T04:00:00.000Z",
+      "completed_at": "2026-12-06T04:06:00.000Z",
+      "summary": null
+     }
+    ],
+    "findings": [
+     {
+      "id": "00000000-0000-4000-8000-000000006111",
+      "gate_run_id": "00000000-0000-4000-8000-000000006011",
+      "message": "Incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur.",
+      "severity": "error",
+      "file_path": "src/app/api.ts",
+      "line": 63,
+      "rule_id": "api-contract-mismatch",
+      "node_id": null,
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-06T04:06:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006112",
+      "gate_run_id": "00000000-0000-4000-8000-000000006011",
+      "message": "Labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing.",
+      "severity": "error",
+      "file_path": "src/app/user.ts",
+      "line": 21,
+      "rule_id": "api-contract-mismatch",
+      "node_id": null,
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-06T04:06:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006113",
+      "gate_run_id": "00000000-0000-4000-8000-000000006011",
+      "message": "Dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit.",
+      "severity": "warn",
+      "file_path": "src/app/page.tsx",
+      "line": 140,
+      "rule_id": "api-contract-mismatch",
+      "node_id": null,
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-06T04:06:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006114",
+      "gate_run_id": "00000000-0000-4000-8000-000000006012",
+      "message": "Magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed.",
+      "severity": "warn",
+      "file_path": "supabase/functions/api/index.ts",
+      "line": 310,
+      "rule_id": "orphan-endpoint",
+      "node_id": null,
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-05T04:06:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006115",
+      "gate_run_id": "00000000-0000-4000-8000-000000006012",
+      "message": "Aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod.",
+      "severity": "warn",
+      "file_path": "supabase/functions/api/index.ts",
+      "line": 482,
+      "rule_id": "orphan-endpoint",
+      "node_id": null,
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-05T04:06:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006116",
+      "gate_run_id": "00000000-0000-4000-8000-000000006013",
+      "message": "Lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor.",
+      "severity": "error",
+      "file_path": "supabase/migrations/notes.sql",
+      "line": 1,
+      "rule_id": "schema-drift-table-added-no-rls",
+      "node_id": null,
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-06T04:06:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006117",
+      "gate_run_id": "00000000-0000-4000-8000-000000006013",
+      "message": "Ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt.",
+      "severity": "warn",
+      "file_path": "supabase/migrations/photos.sql",
+      "line": 12,
+      "rule_id": "schema-drift-table-modified",
+      "node_id": null,
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-06T04:06:00.000Z"
+     }
+    ]
+   }
+  },
+  "GET /v1/admin/projects/:project/vulnerabilities": {
+   "ok": true,
+   "data": {
+    "available": true,
+    "lastRun": {
+     "checkedAt": "2026-12-06T06:00:00.000Z",
+     "status": "done",
+     "commitSha": "e147ad0369cf258be147ad0369cf258be147ad03",
+     "lockfiles": [
+      "pnpm-lock.yaml"
+     ],
+     "runtimes": [
+      {
+       "runtime": "node",
+       "version": "22.11.0",
+       "exact": true,
+       "source": "package.json"
+      }
+     ],
+     "packages": 812,
+     "filed": 0,
+     "capped": 0,
+     "warnings": [],
+     "results": [],
+     "error": null
+    },
+    "dailyLimit": 3,
+    "filedToday": 0,
+    "counts": {
+     "critical": 0,
+     "high": 1,
+     "medium": 1,
+     "low": 0,
+     "info": 0
+    },
+    "groups": [
+     {
+      "groupKey": "group-key-01",
+      "kind": "package",
+      "ecosystem": "npm",
+      "package": "lorem-ipsum",
+      "installed": [
+       "2.1.0"
+      ],
+      "target": "2.1.4",
+      "direct": true,
+      "dev": false,
+      "severity": "high",
+      "kev": false,
+      "epss": 0.04,
+      "imported": true,
+      "sources": [
+       {
+        "path": "pnpm-lock.yaml",
+        "line": 812
+       }
+      ],
+      "status": "open",
+      "dismissedReason": null,
+      "reportId": null,
+      "firstSeenAt": "2026-12-03T06:00:00.000Z",
+      "advisories": [
+       {
+        "id": "CVE-2026-4101",
+        "title": "Ipsum dolor sit amet consectetur adipiscing elit",
+        "url": "https://example.test/page-301",
+        "cves": [
+         "CVE-2026-4101"
+        ],
+        "fixedVersion": "2.1.4",
+        "severity": "high",
+        "kev": false
+       },
+       {
+        "id": "CVE-2026-4102",
+        "title": "Dolor sit amet consectetur adipiscing elit sed",
+        "url": "https://example.test/page-302",
+        "cves": [
+         "CVE-2026-4102"
+        ],
+        "fixedVersion": "2.1.2",
+        "severity": "medium",
+        "kev": false
+       }
+      ]
+     },
+     {
+      "groupKey": "group-key-02",
+      "kind": "package",
+      "ecosystem": "npm",
+      "package": "dolor-sit",
+      "installed": [
+       "0.9.3"
+      ],
+      "target": "1.0.1",
+      "direct": false,
+      "dev": false,
+      "severity": "medium",
+      "kev": false,
+      "epss": null,
+      "imported": false,
+      "sources": [
+       {
+        "path": "pnpm-lock.yaml",
+        "line": 2290
+       }
+      ],
+      "status": "open",
+      "dismissedReason": null,
+      "reportId": null,
+      "firstSeenAt": "2026-12-04T06:00:00.000Z",
+      "advisories": [
+       {
+        "id": "CVE-2026-4103",
+        "title": "Sit amet consectetur adipiscing elit sed eiusmod",
+        "url": "https://example.test/page-303",
+        "cves": [
+         "CVE-2026-4103"
+        ],
+        "fixedVersion": "1.0.1",
+        "severity": "medium",
+        "kev": false
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "GET /v1/admin/projects/:project/db-advisors": {
+   "ok": true,
+   "data": {
+    "projectRef": "47ad0369cf258be147ad",
+    "sharedWith": [],
+    "statsError": null,
+    "health": {
+     "grade": "watch",
+     "tier": {
+      "name": "Micro",
+      "memoryGb": 1,
+      "recommendedMaxGb": 10,
+      "monthlyUsd": 10
+     },
+     "sizeMb": 820,
+     "sizePctOfRecommended": 8,
+     "cacheHitPct": 99,
+     "connections": 14,
+     "maxConnections": 60,
+     "statsReset": "2026-11-20T03:00:00.000Z",
+     "counts": {
+      "error": 1,
+      "warn": 2,
+      "info": 0
+     },
+     "top": [
+      {
+       "name": "rls_disabled_in_public",
+       "title": "Example 1",
+       "level": "ERROR",
+       "category": "security",
+       "count": 1,
+       "remediation": "https://example.test/page-401"
+      },
+      {
+       "name": "function_search_path_mutable",
+       "title": "Example 2",
+       "level": "WARN",
+       "category": "security",
+       "count": 4,
+       "remediation": "https://example.test/page-402"
+      },
+      {
+       "name": "unindexed_foreign_keys",
+       "title": "Example 3",
+       "level": "WARN",
+       "category": "performance",
+       "count": 2,
+       "remediation": "https://example.test/page-403"
+      }
+     ],
+     "advice": [
+      "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua.",
+      "Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem."
+     ],
+     "hotspots": {
+      "slow": [
+       {
+        "label": "notes",
+        "query": "select * from public.notes where owner_id = $1",
+        "calls": 18240,
+        "meanMs": 12,
+        "pct": 41
+       },
+       {
+        "label": "photos",
+        "query": "select * from public.photos where album_id = $1",
+        "calls": 9120,
+        "meanMs": 9,
+        "pct": 22
+       }
+      ],
+      "slowSince": "2026-11-20T03:00:00.000Z",
+      "tables": [
+       {
+        "name": "public.notes",
+        "bytes": 268435456,
+        "rows": 412000,
+        "dead": 1200
+       },
+       {
+        "name": "public.photos",
+        "bytes": 134217728,
+        "rows": 98000,
+        "dead": 300
+       }
+      ],
+      "unusedIndexes": [
+       {
+        "name": "notes_owner_idx",
+        "table": "public.notes",
+        "bytes": 16777216
+       }
+      ]
+     }
+    }
+   }
+  },
+  "GET /v1/admin/fullstack-audit/stats?project_id=:project": {
+   "ok": true,
+   "data": {
+    "hasAnyProject": true,
+    "projectId": "00000000-0000-4000-8000-000000000011",
+    "projectName": "Example 216",
+    "errorCount": 3,
+    "warnCount": 4,
+    "failedGateCount": 2,
+    "lastRunAt": "2026-12-06T04:06:00.000Z",
+    "topPriority": "failures",
+    "readError": null
+   }
+  }
+ }
+}
