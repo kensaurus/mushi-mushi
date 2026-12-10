@@ -561,7 +561,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/releases",
     markdown: "admin/releases.md",
     keywords: ["admin", "releases"],
-    headings: ["What it generates", "The AI mark on drafted notes", "Creating a release", "Release automatically when you ship", "Batch tab: what ships next", "Release fields", "Related pages"],
+    headings: ["What is live", "Release notes", "What it generates", "The AI mark on drafted notes", "Creating a release", "Release automatically when you ship", "Batch tab: what ships next", "Release fields"],
     excerpt: "The Releases page in the Mushi Mushi console drafts a changelog for each version from the bug reports marked fixed, crediting the users who reported them.",
   },
   {
@@ -1875,7 +1875,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/sdks/analytics",
     markdown: "sdks/analytics.md",
     keywords: ["sdks", "analytics", "product", "track"],
-    headings: ["Quick start", "API", "Configuration: analytics", "Event names and properties", "Consent and privacy", "Batching and delivery", "The console: Users & Funnels", "MCP tools"],
+    headings: ["Quick start", "API", "Configuration: analytics", "Event names and properties", "Consent and privacy", "Rage clicks per session", "Batching and delivery", "The console: Users & Funnels"],
     excerpt: "Mushi Mushi product analytics with Mushi.track(). Events, consent, sampling, batching, useMushiTrack() for React, Users & Funnels and the /v1/sdk/events format.",
   },
   {

@@ -281,8 +281,10 @@ export async function loadReportFixTruths(
    * `asks`: also read "Ask for changes" on open PRs (callers that derive bug_state, counts included).
    * `keyHealth`: key health already being read for these projects (loadRecentFixTruths starts it
    * beside its window read); used when it covers every project the reports belong to.
+   * `titles: false`: the caller only counts (the sidebar badge, Home), so an untitled report's
+   * description is not read (one round trip fewer; shell read budget MB-089).
    */
-  opts: { reviews?: boolean; asks?: boolean; keyHealth?: PrefetchedKeyHealth } = {},
+  opts: { reviews?: boolean; asks?: boolean; keyHealth?: PrefetchedKeyHealth; titles?: boolean } = {},
 ): Promise<LoadedFixTruths> {
   const ids = [...new Set(reportIds)].filter(Boolean)
   const reports = new Map<string, ReportTitleRow>()
@@ -304,7 +306,7 @@ export async function loadReportFixTruths(
   // The description is only the title of a report with no summary (reportTitle), and is
   // about six times its size: read it for those reports alone (egress, 2026-12-02), beside the
   // key-health and review reads, so an untitled report adds no round trip.
-  const untitled = [...reports.values()].filter((r) => !r.summary?.trim()).map((r) => r.id)
+  const untitled = opts.titles === false ? [] : [...reports.values()].filter((r) => !r.summary?.trim()).map((r) => r.id)
   const descriptionsRead = Promise.all(
     chunk(untitled, ID_CHUNK).map(async (part) => {
       const { data } = await db.from('reports').select('id, description').in('id', part)
@@ -381,7 +383,7 @@ export async function loadRecentFixTruths(
   db: TruthDb,
   projectIds: string[],
   now: Date = new Date(),
-  opts: { reviews?: boolean; asks?: boolean } = {},
+  opts: { reviews?: boolean; asks?: boolean; titles?: boolean } = {},
 ): Promise<LoadedFixTruths> {
   if (projectIds.length === 0) {
     return { truths: new Map(), reports: new Map(), attemptsByReport: new Map() }
