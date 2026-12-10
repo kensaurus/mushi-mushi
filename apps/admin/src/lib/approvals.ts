@@ -6,8 +6,13 @@
  *          Approving runs the action as that person, with every merge gate.
  *
  * Data: GET  /v1/admin/approvals?status=pending|all
- *       POST /v1/admin/approvals/:id/approve { reason? }
+ *       POST /v1/admin/approvals/:id/approve { reason?, personProof? }
  *       POST /v1/admin/approvals/:id/decline { reason? }
+ *
+ * R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): approving the merge of a fix
+ * that needs a person's read of its diff needs "Verify it's you" too. The server answers 403
+ * PERSON_PROOF_REQUIRED before it uses the approval, so the console asks and sends it again with
+ * `personProof: true`; the request keeps waiting meanwhile.
  */
 
 import { apiFetchMutate } from './supabase'
@@ -85,7 +90,11 @@ export async function decideApproval(
   id: string,
   decision: 'approve' | 'decline',
   reason: string,
-): Promise<{ ok: true; approval: Approval | null } | { ok: false; message: string; approval: Approval | null; next: ApprovalNextStep | null }> {
+  personProof = false,
+): Promise<
+  | { ok: true; approval: Approval | null }
+  | { ok: false; message: string; approval: Approval | null; next: ApprovalNextStep | null; code?: string; reason?: string }
+> {
   // Each path written out, so the route map (check:surface-parity) sees both.
   const path =
     decision === 'approve'
@@ -93,11 +102,18 @@ export async function decideApproval(
       : `/v1/admin/approvals/${encodeURIComponent(id)}/decline`
   const res = await apiFetchMutate<{ approval?: Approval; next?: unknown }>(path, {
     method: 'POST',
-    body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
+    body: JSON.stringify({ ...(reason.trim() ? { reason: reason.trim() } : {}), ...(personProof && decision === 'approve' ? { personProof: true } : {}) }),
   })
   const data = res.data as { approval?: Approval; next?: unknown } | undefined
   const approval = data?.approval ?? null
   if (res.ok) return { ok: true, approval }
-  return { ok: false, message: res.error?.message ?? 'Mushi could not save your answer. Try again.', approval, next: nextStepOf(data?.next) }
+  return {
+    ok: false,
+    message: res.error?.message ?? 'Mushi could not save your answer. Try again.',
+    approval,
+    next: nextStepOf(data?.next),
+    ...(res.error?.code ? { code: res.error.code } : {}),
+    ...(res.error?.reason ? { reason: res.error.reason } : {}),
+  }
 }
 

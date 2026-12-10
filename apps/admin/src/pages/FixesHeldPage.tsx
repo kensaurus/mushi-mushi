@@ -9,6 +9,11 @@
  *          (`?held=<attemptId>`), even before its batch merges.
  *
  *          One list split by hairlines (ADR 0099), no card per row; plain words (ADR 0084).
+ *
+ *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): "fine" goes through
+ *          "Verify it's you" (a fresh passkey check) with no way past it; "needs a fix" offers
+ *          "Save without verifying" (saved, not counted as the person's). Ticking rows and
+ *          "I read them: fine" decides many with one check; the dialog lists each fix first.
  */
 
 import { useState } from 'react'
@@ -17,14 +22,21 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Btn, EmptyState, SegmentedControl, Textarea } from '../components/ui'
+import { Btn, Checkbox, EmptyState, SegmentedControl, Textarea } from '../components/ui'
 import { StatusWord } from '../components/ui/StatusWord'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { reportDetailPath } from '../lib/reportUrl'
 import { relativeTime } from '../lib/setupGuideSteps'
+import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
+import { withPersonProof } from '../lib/personProof'
 import {
-  decideHeldFix,
+  batchOutcomeWords,
+  decideHeldBatchRequest,
+  decideHeldFixRequest,
+  decideResultOf,
+  HELD_BATCH_MAX,
+  heldItemWords,
   heldPersonWords,
   heldRowState,
   heldRowsShown,
@@ -47,6 +59,10 @@ export function FixesHeldPage() {
     projectId ? `/v1/admin/projects/${projectId}/held-fixes${focus ? `?held=${focus}` : ''}` : null,
   )
   const [filter, setFilter] = useState<HeldFilter>('unread')
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [batchMessage, setBatchMessage] = useState<string | null>(null)
+  const proof = useVerifyItsYou()
 
   if (!projectId) {
     return (
@@ -61,6 +77,40 @@ export function FixesHeldPage() {
 
   const rows = data ? heldRowsShown(data.rows, filter, focus) : []
   const counts = data?.counts ?? { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0 }
+  // Only undecided rows still on screen can be ticked.
+  const picked = rows.filter((r) => r.person === null && selected.has(r.attemptId)).slice(0, HELD_BATCH_MAX)
+  const toggle = (id: string, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  const decidePicked = async () => {
+    if (picked.length === 0 || batchBusy) return
+    setBatchBusy(true)
+    setBatchMessage(null)
+    const ids = picked.map((r) => r.attemptId)
+    const res = await withPersonProof(
+      proof.ask,
+      {
+        title: picked.length === 1 ? "Verify it's you: 1 held fix is fine" : `Verify it's you: ${picked.length} held fixes are fine`,
+        action: 'decide held fixes',
+        items: picked.map(heldItemWords),
+        gate: true,
+      },
+      (withProof) => decideHeldBatchRequest(projectId, ids, withProof),
+    )
+    setBatchBusy(false)
+    if (!res) return
+    if (!res.ok) {
+      setBatchMessage(res.error?.message ?? 'The decisions were not saved.')
+      return
+    }
+    setBatchMessage(batchOutcomeWords(res.data?.results ?? []))
+    setSelected(new Set())
+    reload()
+  }
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-fixes-held">
       <PageHeaderBar
@@ -90,7 +140,18 @@ export function FixesHeldPage() {
               { id: 'all', label: 'All' },
             ]}
           />
+          {picked.length > 0 ? (
+            <Btn kind="save" size="sm" loading={batchBusy} onClick={() => void decidePicked()} data-testid="fixes-held-decide-picked">
+              {`I read them: fine (${picked.length})`}
+            </Btn>
+          ) : null}
         </div>
+        {batchMessage ? (
+          <p className="mb-1 text-xs text-fg-secondary" role="status" data-testid="fixes-held-batch-message">
+            {batchMessage}
+          </p>
+        ) : null}
+        {proof.dialog}
         {rows.length === 0 ? (
           <p className="py-2 text-sm text-fg-secondary" data-testid="fixes-held-empty">
             {filter === 'unread' && counts.shipped > 0 ? 'A person read every held fix that shipped.' : 'No held fix shipped in a batch in this time.'}
@@ -98,7 +159,15 @@ export function FixesHeldPage() {
         ) : (
           <ul className="divide-y divide-rule-subtle">
             {rows.map((r) => (
-              <HeldRow key={r.attemptId} row={r} projectId={projectId} focused={r.attemptId === focus} onDone={reload} />
+              <HeldRow
+                key={r.attemptId}
+                row={r}
+                projectId={projectId}
+                focused={r.attemptId === focus}
+                onDone={reload}
+                selected={selected.has(r.attemptId)}
+                onSelect={r.person === null ? (on) => toggle(r.attemptId, on) : undefined}
+              />
             ))}
           </ul>
         )}
@@ -108,8 +177,24 @@ export function FixesHeldPage() {
 }
 
 /** @internal Exported for tests. */
-export function HeldRow({ row, projectId, focused, onDone }: { row: HeldFixRow; projectId: string; focused: boolean; onDone: () => void }) {
+export function HeldRow({
+  row,
+  projectId,
+  focused,
+  onDone,
+  selected = false,
+  onSelect,
+}: {
+  row: HeldFixRow
+  projectId: string
+  focused: boolean
+  onDone: () => void
+  /** Ticked for "I read them: fine" (the page's one check for many). */
+  selected?: boolean
+  onSelect?: (on: boolean) => void
+}) {
   const [step, setStep] = useState<'idle' | 'note' | 'saving'>('idle')
+  const proof = useVerifyItsYou()
   const [note, setNote] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const risk = riskLine(row)
@@ -117,7 +202,23 @@ export function HeldRow({ row, projectId, focused, onDone }: { row: HeldFixRow; 
   const decide = async (outcome: 'fine' | 'needs_fix') => {
     setStep('saving')
     setMessage(null)
-    const out = await decideHeldFix(projectId, row.attemptId, outcome, outcome === 'needs_fix' ? note.trim() : null)
+    const noteText = outcome === 'needs_fix' ? note.trim() : null
+    // "Fine" is a gate: no way past the check. "Needs a fix" may be saved without it, not counted as the person's.
+    const res = await withPersonProof(
+      proof.ask,
+      {
+        title: outcome === 'fine' ? "Verify it's you: fine to ship" : "Verify it's you: needs a fix",
+        action: 'decide held fixes',
+        items: [heldItemWords(row)],
+        gate: outcome === 'fine',
+      },
+      (withProof) => decideHeldFixRequest(projectId, row.attemptId, outcome, noteText, withProof),
+    )
+    if (!res) {
+      setStep(outcome === 'needs_fix' ? 'note' : 'idle')
+      return
+    }
+    const out = decideResultOf(res)
     if (!out.ok) {
       setStep(outcome === 'needs_fix' ? 'note' : 'idle')
       setMessage(out.error ?? 'The decision was not saved.')
@@ -125,12 +226,15 @@ export function HeldRow({ row, projectId, focused, onDone }: { row: HeldFixRow; 
     }
     setStep('idle')
     setNote('')
-    setMessage(outcome === 'needs_fix' ? (out.reopened ? 'Saved. The bug is open again.' : 'Saved.') : 'Saved.')
+    const counted = out.verified ? '' : ' Not counted as yours: you did not verify.'
+    setMessage(outcome === 'needs_fix' ? (out.reopened ? `Saved. The bug is open again.${counted}` : `Saved.${counted}`) : 'Saved.')
     onDone()
   }
   return (
     <li className={`py-2 ${focused ? 'bg-surface-raised' : ''}`} data-testid="fixes-held-row" data-high={row.high ? 'yes' : 'no'} data-person={row.person ?? 'none'}>
+      {proof.dialog}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {onSelect ? <Checkbox label="Pick" checked={selected} onChange={onSelect} /> : null}
         <StatusWord state={heldRowState(row)} className="shrink-0" />
         <Link to={reportDetailPath(row.reportId, projectId, { from: 'fixes' })} className="min-w-0 flex-1 basis-48 line-clamp-2 text-sm font-medium text-fg hover:underline">
           {row.reportTitle ?? 'Untitled bug'}

@@ -5,9 +5,15 @@
  *          person deciding. GET /v1/admin/projects/:id/held-fixes lists them (high-risk first);
  *          POST …/held-fixes/:attemptId/decide records a person's "fine" or "needs a fix". A batch's
  *          "Resolved" line never clears a hold: only a person's decision here does.
+ *
+ *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): "fine" needs a fresh
+ *          passkey check ("Verify it's you", lib/personProof.ts) and is refused without one;
+ *          "needs a fix" without one is saved, not counted as the person's. POST
+ *          …/held-fixes/decide-batch decides many with one check.
  */
 
 import { apiFetch } from './supabase'
+import type { ApiResult } from './apiEnvelope'
 import { automationField } from './automatedBrowser'
 import type { StatusWordState } from './statusWords'
 
@@ -87,14 +93,64 @@ export interface DecideResult {
   error?: string
   reopened?: boolean
   rechecked?: number[]
+  /** A person's check proved it (R4-2). */
+  verified?: boolean
+}
+
+type DecideData = { reopened?: boolean; rechecked?: number[]; verified?: boolean }
+
+/** The decide request itself; `personProof` after "Verify it's you". A new request each call. */
+export function decideHeldFixRequest(projectId: string, attemptId: string, outcome: 'fine' | 'needs_fix', note: string | null, personProof = false): Promise<ApiResult<DecideData>> {
+  return apiFetch<DecideData>(`/v1/admin/projects/${projectId}/held-fixes/${attemptId}/decide`, {
+    method: 'POST',
+    body: JSON.stringify({ outcome, ...(note ? { note } : {}), ...(personProof ? { personProof: true } : {}), ...automationField() }),
+  })
+}
+
+export function decideResultOf(res: ApiResult<DecideData>): DecideResult {
+  if (!res.ok) return { ok: false, error: res.error?.message ?? 'The decision was not saved.' }
+  return { ok: true, reopened: res.data?.reopened ?? false, rechecked: res.data?.rechecked ?? [], verified: res.data?.verified === true }
 }
 
 /** Record a person's decision. "needs_fix" needs a note (what is wrong). */
-export async function decideHeldFix(projectId: string, attemptId: string, outcome: 'fine' | 'needs_fix', note: string | null): Promise<DecideResult> {
-  const res = await apiFetch<{ reopened?: boolean; rechecked?: number[] }>(`/v1/admin/projects/${projectId}/held-fixes/${attemptId}/decide`, {
+export async function decideHeldFix(projectId: string, attemptId: string, outcome: 'fine' | 'needs_fix', note: string | null, personProof = false): Promise<DecideResult> {
+  return decideResultOf(await decideHeldFixRequest(projectId, attemptId, outcome, note, personProof))
+}
+
+/** At most this many in one check (the server's PROOF_ITEMS_MAX). */
+export const HELD_BATCH_MAX = 50
+
+export interface BatchItemResult {
+  attemptId: string
+  ok: boolean
+  verified?: boolean
+  reopened?: boolean
+  message?: string
+}
+
+type BatchData = { results?: BatchItemResult[]; verified?: boolean }
+
+/** "Fine" for many held fixes with one check (decide-batch). A new request each call. */
+export function decideHeldBatchRequest(projectId: string, attemptIds: readonly string[], personProof: boolean): Promise<ApiResult<BatchData>> {
+  return apiFetch<BatchData>(`/v1/admin/projects/${projectId}/held-fixes/decide-batch`, {
     method: 'POST',
-    body: JSON.stringify({ outcome, ...(note ? { note } : {}), ...automationField() }),
+    body: JSON.stringify({
+      items: attemptIds.slice(0, HELD_BATCH_MAX).map((attemptId) => ({ attemptId, outcome: 'fine' })),
+      ...(personProof ? { personProof: true } : {}),
+      ...automationField(),
+    }),
   })
-  if (!res.ok) return { ok: false, error: res.error?.message ?? 'The decision was not saved.' }
-  return { ok: true, reopened: res.data?.reopened ?? false, rechecked: res.data?.rechecked ?? [] }
+}
+
+/** "3 saved." or "2 saved · 1 not: <why>". */
+export function batchOutcomeWords(results: readonly BatchItemResult[]): string {
+  const ok = results.filter((r) => r.ok).length
+  const failed = results.filter((r) => !r.ok)
+  if (failed.length === 0) return `${ok} saved.`
+  return `${ok} saved · ${failed.length} not: ${failed[0]!.message ?? 'Not recorded.'}`
+}
+
+/** The title a held fix goes by in the "Verify it's you" list. */
+export function heldItemWords(r: Pick<HeldFixRow, 'reportTitle' | 'prNumber'>): string {
+  return `${r.prNumber ? `Fix #${r.prNumber}: ` : ''}${r.reportTitle ?? 'Untitled bug'}`
 }

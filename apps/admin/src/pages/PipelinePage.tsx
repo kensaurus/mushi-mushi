@@ -71,7 +71,9 @@ import {
   type ActionOutcome,
   type PipelineData,
   type PaceFigures,
+  type ProveFixes,
 } from '../lib/pipeline'
+import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { COUNT_HINTS } from '../lib/countDefinitions'
 
 type Scope = 'project' | 'all'
@@ -134,6 +136,8 @@ export function PipelinePage() {
 
   const [stage, setStage] = useState<string | null>(null)
   const [pending, setPending] = useState<{ action: PendingAction; key: string } | null>(null)
+  // R4-2: closing fixes records who decided; "Verify it's you" lists them first (lib/pipeline.ts ProveFixes).
+  const proof = useVerifyItsYou()
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [results, setResults] = useState<Map<string, ActionOutcome>>(new Map())
   // One app's queue, or every app with a train (`projectIds` holds all of them, `repo` the summary).
@@ -282,7 +286,15 @@ export function PipelinePage() {
       const { action, key } = pending
       setBusyKey(key)
       try {
-        const out = await runPipelineAction(action.action, action.fixIds, reason, action.reportIds, note, opts)
+        const titles = new Map(closeList.map((c) => [c.id, `${c.prNumber ? `#${c.prNumber} ` : ''}${c.title}`]))
+        const prove: ProveFixes = (ids) =>
+          proof.ask({
+            title: ids.length === 1 ? "Verify it's you: close 1 pull request" : `Verify it's you: close ${ids.length} pull requests`,
+            action: 'close fixes',
+            items: ids.map((id) => titles.get(id) ?? action.target),
+            gate: false,
+          })
+        const out = await runPipelineAction(action.action, action.fixIds, reason, action.reportIds, note, { ...opts, prove })
         setResults((prev) => {
           const next = new Map(prev)
           for (const r of out) next.set(r.id, r)
@@ -297,7 +309,7 @@ export function PipelinePage() {
         reload()
       }
     },
-    [pending, reload, toast],
+    [pending, reload, toast, closeList, proof.ask],
   )
 
   const confirmTrain = useCallback(async () => {
@@ -652,6 +664,7 @@ export function PipelinePage() {
         </>
       )}
 
+      {proof.dialog}
       {pending && (
         <PipelineActionDialog pending={pending.action} busy={busyKey != null} closeList={closeList} onConfirm={(r, n, o) => void confirmAction(r, n, o)} onCancel={() => setPending(null)} />
       )}
