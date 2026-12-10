@@ -11,7 +11,7 @@
  *          counts Mushi Mushi's own displays from a signed-in Screens check.
  */
 
-import { ebLabel } from './experienceBreakdown'
+import { EB_FAMILY, EB_FAMILY_LABEL, ebLabel, type EbCode } from './experienceBreakdown'
 import type { HeatScope } from './experienceView'
 import type { StatusWordState } from './statusWords'
 
@@ -81,6 +81,39 @@ export const PROMISE_NAME: Record<PromiseHealthRow['promise'], string> = {
 
 const codeReports = (code: string) => `Reports of "${ebLabel(code) ?? code}"`
 
+/**
+ * Whether a first read may be named by its full breakdown words (review r7 S4, lead, on the owner's
+ * delegation). Below the gate a first read names only its family (Time, Reality, Failure, Words,
+ * Body and habit, Others); checked breakdowns always use the full words.
+ *
+ * MERGE POINT: replace this constant with `FIRST_READ_SPECIES_SHOWN` from './firstReadAgreement'
+ * (wip/r7-read, c955fd245: the committed agreement record and its gate) once both branches are
+ * merged. Until then it mirrors that gate's answer for the committed record (the newest stored
+ * measurement has n = 8, under minN = 30: not measured, so family only) and fails closed.
+ */
+const FIRST_READ_SPECIES_SHOWN = false
+
+/** The breakdown count metrics and the code each counts (promise-health.ts codeCount). */
+const CODE_OF_METRIC: Readonly<Record<string, EbCode>> = {
+  lost_input_reports: 'con',
+  dead_control_reports: 'dead',
+  mismatch_reports: 'mis',
+  body_reports: 'body',
+  habit_reports: 'hab',
+}
+
+/**
+ * A breakdown count whose first reads may not be named by the code (below the gate): the code's
+ * name then covers only the checked ones, and the first reads are named by their family.
+ */
+function familyOnlySplit(m: PromiseHealthMetric, speciesShown: boolean): { checked: number; firstRead: number; family: string } | null {
+  const code = CODE_OF_METRIC[m.id]
+  const firstRead = m.detail?.first_read
+  const checked = m.detail?.checked
+  if (speciesShown || !code || !m.computed || m.value == null || typeof firstRead !== 'number' || typeof checked !== 'number') return null
+  return { checked, firstRead, family: EB_FAMILY_LABEL[EB_FAMILY[code]] }
+}
+
 /** Each metric's name. An unknown id (a newer server) shows a neutral name, never the id. */
 const METRIC_LABEL: Record<string, string> = {
   intent_share: 'Reports that say what the person was trying to do',
@@ -126,9 +159,14 @@ export function isPlanned(m: PromiseHealthMetric): boolean {
   return m.planned ?? !m.computed
 }
 
-/** The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". */
-export function metricValue(m: PromiseHealthMetric): string {
+/**
+ * The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". Below the
+ * first-read gate a breakdown count's number is its checked reports only (review r7 S4).
+ */
+export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRST_READ_SPECIES_SHOWN): string {
   if (!m.computed) return ''
+  const familyOnly = familyOnlySplit(m, speciesShown)
+  if (familyOnly) return m.of != null ? `${familyOnly.checked} checked, out of ${m.of} with a breakdown` : `${familyOnly.checked} checked`
   // Review r7: an audience with no reports, and N4's own displays without a signed-in check, are not measured.
   if (m.value == null && m.audience === 'users' && m.reports === 0 && m.id !== 'breakdown_agreement') return `Not measured: no reports from your users in ${m.windowDays ?? 7} days`
   if (m.value == null && m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'Not measured: needs a signed-in Screens check'
@@ -184,7 +222,10 @@ export function metricValue(m: PromiseHealthMetric): string {
  * split or nothing to split. The grader's breakdown agreement also says when most of what it
  * graded were first reads.
  */
-export function metricSplit(m: PromiseHealthMetric): string {
+export function metricSplit(m: PromiseHealthMetric, speciesShown: boolean = FIRST_READ_SPECIES_SHOWN): string {
+  // Below the first-read gate a first read names only its family (review r7 S4).
+  const familyOnly = familyOnlySplit(m, speciesShown)
+  if (familyOnly) return familyOnly.firstRead > 0 ? `+ ${familyOnly.firstRead} first ${familyOnly.firstRead === 1 ? 'read' : 'reads'} sorted only as ${familyOnly.family}` : ''
   const firstRead = m.detail?.first_read
   const checked = m.detail?.checked
   if (!m.computed || m.value == null || typeof firstRead !== 'number' || typeof checked !== 'number') return ''

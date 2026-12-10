@@ -17,7 +17,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { PromiseHealthView } from './PromiseHealthSection'
-import { metricScope, metricValue, promiseCount, type PromiseHealthData, type PromiseHealthMetric, type PromiseHealthRow } from '../../lib/promiseHealth'
+import { metricScope, metricSplit, metricValue, promiseCount, type PromiseHealthData, type PromiseHealthMetric, type PromiseHealthRow } from '../../lib/promiseHealth'
 import { comprehensionProblems, visibleText } from '../../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -149,15 +149,36 @@ describe('PromiseHealthView', () => {
 
   it('P0-1.3: breakdown numbers say how many are first reads; the grader\'s breakdown agreement says when most are', () => {
     render(DATA)
+    // Review r7 S4: below the first-read gate a breakdown's name covers its checked reports only,
+    // and its first reads are named by their family.
     const mis = container.querySelector('[data-metric="mismatch_reports"]')!
-    expect(mis.textContent).toContain('6 of 35')
-    expect(mis.querySelector('[data-testid="promise-health-split"]')!.textContent).toBe('first read 5 · checked 1')
+    expect(mis.textContent).toContain('1 checked, out of 35 with a breakdown')
+    expect(mis.querySelector('[data-testid="promise-health-split"]')!.textContent).toBe('+ 5 first reads sorted only as Reality')
+    expect(container.querySelector('[data-metric="dead_control_reports"] [data-testid="promise-health-split"]')!.textContent).toBe('+ 2 first reads sorted only as Failure')
     expect(container.querySelector('[data-metric="breakdown_coverage"] [data-testid="promise-health-split"]')!.textContent).toBe('first read 2 · checked 1')
     const agreed = container.querySelector('[data-metric="breakdown_agreement"]')!
     expect(agreed.textContent).toContain('36% of 14')
     expect(agreed.querySelector('[data-testid="promise-health-split"]')!.textContent).toBe('first read 9 · checked 5 · most are first reads')
     // Nothing to split: no split shown.
     expect(container.querySelector('[data-metric="lost_input_reports"] [data-testid="promise-health-split"]')).toBeNull()
+  })
+
+  it('review r7 S4: the first-read gate decides whether a first read is named by its breakdown or its family', () => {
+    const mis = m('mismatch_reports', { value: 6, of: 35, detail: { first_read: 5, checked: 1 } })
+    // Below the gate (the committed record today): family only for first reads.
+    expect(metricValue(mis)).toBe('1 checked, out of 35 with a breakdown')
+    expect(metricSplit(mis)).toBe('+ 5 first reads sorted only as Reality')
+    expect(metricSplit(m('habit_reports', { value: 1, of: 9, detail: { first_read: 1, checked: 0 } }))).toBe('+ 1 first read sorted only as Body and habit')
+    expect(metricSplit(m('mismatch_reports', { value: 1, of: 35, detail: { first_read: 0, checked: 1 } }))).toBe('')
+    // At or above the gate: the full words, as before.
+    expect(metricValue(mis, true)).toBe('6 of 35')
+    expect(metricSplit(mis, true)).toBe('first read 5 · checked 1')
+    // Numbers that name no breakdown keep their split either way; a count with no split is unchanged.
+    const cov = m('breakdown_coverage', { unit: 'share', value: 0.5, of: 10, detail: { first_read: 3, checked: 2 } })
+    expect(metricSplit(cov)).toBe('first read 3 · checked 2')
+    expect(metricValue(m('body_reports', { value: 2, of: 3 }))).toBe('2 of 3')
+    // Mushi Mushi's own displays are check findings: predictions, outside the first-read gate.
+    expect(metricSplit(m('mushi_own_displays', { value: 2, of: 12, windowDays: 14, detail: { first_read: 1, checked: 1 } }))).toBe('first read 1 · checked 1')
   })
 
   it('N6 high-risk count says when unread fixes have an unknown risk (review r3)', () => {
