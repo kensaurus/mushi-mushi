@@ -17,7 +17,7 @@ import {
   proofRefusalMessage,
   wantsProof,
 } from '../../supabase/functions/_shared/person-proof.ts'
-import { claimPersonProof } from '../../supabase/functions/_shared/person-proof-db.ts'
+import { alertNewFactors, claimPersonProof } from '../../supabase/functions/_shared/person-proof-db.ts'
 import { holdState } from '../../supabase/functions/_shared/fold-holds.ts'
 
 const NOW = Date.parse('2026-12-10T12:00:00Z')
@@ -149,5 +149,35 @@ describe('claimPersonProof', () => {
     expect(await claimPersonProof(ctx(fresh), used.db, { purpose: 'x', items: [], now: NOW })).toEqual({ ok: false, code: 'proof_used' })
     const broken = { rpc: async () => ({ data: null, error: { message: 'boom' } }) }
     expect(await claimPersonProof(ctx(fresh), broken, { purpose: 'x', items: [], now: NOW })).toEqual({ ok: false, code: 'unavailable' })
+  })
+})
+
+describe('alertNewFactors', () => {
+  const factor = { id: 'f1', type: 'webauthn' as const, name: 'Key', createdAt: 't', alertedAt: null, confirmedAt: null, counts: false }
+  const fake = () => {
+    const calls: string[] = []
+    return { calls, db: { rpc: async (fn: string) => { calls.push(fn); return { data: true, error: null } } } }
+  }
+  it('starts the 24 h clock only after the email went out', async () => {
+    const { db, calls } = fake()
+    const sent: string[] = []
+    const n = await alertNewFactors(db, 'u1', 'me@example.test', { email: async (_to, subject, text) => { sent.push(`${subject}\n${text}`) }, confirmUrl: (t) => `https://console.test/settings?tab=security&confirm-factor=${t}` }, [factor])
+    expect(n).toBe(1)
+    expect(calls).toEqual(['note_person_factor_alert', 'mark_person_factor_alerted'])
+    expect(sent[0]).toContain('A new passkey was added to Mushi Mushi')
+    expect(sent[0]).toMatch(/confirm-factor=[0-9a-f]{64}/)
+  })
+  it('a failed email never starts the clock (the next read tries again)', async () => {
+    const { db, calls } = fake()
+    const n = await alertNewFactors(db, 'u1', 'me@example.test', { email: async () => { throw new Error('no sender') }, confirmUrl: () => 'x' }, [factor])
+    expect(n).toBe(0)
+    expect(calls).toEqual(['note_person_factor_alert'])
+  })
+  it('skips factors already alerted or confirmed, and a person with no email', async () => {
+    const { db, calls } = fake()
+    const deps = { email: async () => {}, confirmUrl: () => 'x' }
+    expect(await alertNewFactors(db, 'u1', 'me@example.test', deps, [{ ...factor, alertedAt: 't' }, { ...factor, id: 'f2', confirmedAt: 't' }])).toBe(0)
+    expect(await alertNewFactors(db, 'u1', null, deps, [factor])).toBe(0)
+    expect(calls).toEqual([])
   })
 })

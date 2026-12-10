@@ -117,13 +117,35 @@ describe('migration 20261216180000', () => {
     await db.query(`update auth.mfa_factors set created_at = now() - interval '5 days' where id = $1`, [F_NEW])
     // Old enough, but nobody was alerted: an agent could have enrolled it and waited.
     expect(await claim(S_NEW, 'mfa/webauthn', ago(1))).toMatchObject({ ok: false, code: 'factor_new' })
-    expect((await db.query<{ r: boolean }>('select public.note_person_factor_alert($1, $2, $3) as r', [U, F_NEW, HASH])).rows[0]!.r).toBe(true)
-    expect((await db.query<{ r: boolean }>('select public.note_person_factor_alert($1, $2, $3) as r', [U, F_NEW, HASH])).rows[0]!.r).toBe(false)
+    const note = async (hash = HASH) => (await db.query<{ r: boolean }>('select public.note_person_factor_alert($1, $2, $3) as r', [U, F_NEW, hash])).rows[0]!.r
+    const mark = async () => (await db.query<{ r: boolean }>('select public.mark_person_factor_alerted($1, $2) as r', [U, F_NEW])).rows[0]!.r
+    // The email failed after the token was stored: the clock never started, so a day later it still does not count.
+    expect(await note('c'.repeat(64))).toBe(true)
+    await db.query(`update public.person_factor_trust set created_at = now() - interval '25 hours' where factor_id = $1`, [F_NEW])
+    expect(await claim(S_NEW, 'mfa/webauthn', ago(4))).toMatchObject({ ok: false, code: 'factor_new' })
+    // A retry replaces the token; the email goes out and the clock starts, once.
+    expect(await note()).toBe(true)
+    expect(await mark()).toBe(true)
+    expect(await mark()).toBe(false)
+    expect(await note()).toBe(false)
     expect(await claim(S_NEW, 'mfa/webauthn', ago(2))).toMatchObject({ ok: false, code: 'factor_new' })
+    // The first, replaced token no longer confirms.
+    expect((await db.query<{ r: string | null }>('select public.confirm_person_factor($1, $2) as r', [U, 'c'.repeat(64)])).rows[0]!.r).toBeNull()
     expect((await db.query<{ r: string | null }>('select public.confirm_person_factor($1, $2) as r', [OTHER, HASH])).rows[0]!.r).toBeNull()
     expect((await db.query<{ r: string | null }>('select public.confirm_person_factor($1, $2) as r', [U, 'b'.repeat(64)])).rows[0]!.r).toBeNull()
     expect((await db.query<{ r: string | null }>('select public.confirm_person_factor($1, $2) as r', [U, HASH])).rows[0]!.r).toBe(F_NEW)
     expect(await claim(S_NEW, 'mfa/webauthn', ago(3))).toMatchObject({ ok: true })
+  })
+
+  it('an alerted factor nobody confirmed counts 24 h after the email went out', async () => {
+    const F = '50000000-0000-4000-8000-000000000009'
+    const S = '40000000-0000-4000-8000-000000000009'
+    await db.exec(`insert into auth.mfa_factors values ('${F}', '${U}', 'Key 9', 'webauthn', 'verified', now(), null); insert into auth.sessions values ('${S}', '${U}', '${F}');`)
+    expect((await db.query<{ r: boolean }>('select public.note_person_factor_alert($1, $2, $3) as r', [U, F, 'd'.repeat(64)])).rows[0]!.r).toBe(true)
+    expect((await db.query<{ r: boolean }>('select public.mark_person_factor_alerted($1, $2) as r', [U, F])).rows[0]!.r).toBe(true)
+    expect(await claim(S, 'mfa/webauthn', ago(5))).toMatchObject({ ok: false, code: 'factor_new' })
+    await db.query(`update public.person_factor_trust set alerted_at = now() - interval '25 hours' where factor_id = $1`, [F])
+    expect(await claim(S, 'mfa/webauthn', ago(6))).toMatchObject({ ok: true })
   })
 
   it('a confirmed authenticator app is proof; a passkey that did not verify the user is not', async () => {
@@ -133,7 +155,7 @@ describe('migration 20261216180000', () => {
 
   it('person_factors lists each factor and whether it counts now', async () => {
     const list = (await db.query<{ r: Array<{ id: string; counts: boolean }> }>('select public.person_factors($1) as r', [U])).rows[0]!.r
-    expect(Object.fromEntries(list.map((f) => [f.id, f.counts]))).toEqual({ [F_OLD]: true, [F_NEW]: true, [F_TOTP]: true, [F_NOUV]: true })
+    expect(Object.fromEntries(list.filter((f) => [F_OLD, F_NEW, F_TOTP, F_NOUV].includes(f.id)).map((f) => [f.id, f.counts]))).toEqual({ [F_OLD]: true, [F_NEW]: true, [F_TOTP]: true, [F_NOUV]: true })
   })
 
   it('record_fix_decision: person_verified needs a proof and replaces an unverified console decision', async () => {

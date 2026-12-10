@@ -133,6 +133,8 @@ export async function alertNewFactors(db: unknown, userId: string, email: string
   for (const f of list.filter((x) => !x.alertedAt && !x.confirmedAt)) {
     try {
       const token = newToken()
+      // The token's hash first (the link must work), the clock only after the email went out: a
+      // failed send never lets a factor count unannounced; the next read tries again.
       const { data, error } = await (db as RpcDb).rpc('note_person_factor_alert', { p_user: userId, p_factor: f.id, p_token_hash: await tokenHash(token) })
       if (error || data !== true) continue
       const kind = f.type === 'webauthn' ? 'passkey' : 'authenticator app'
@@ -142,7 +144,8 @@ export async function alertNewFactors(db: unknown, userId: string, email: string
         `If you did nothing, it counts as you in 24 hours. If it was not you, remove it in Settings › Security now: someone or something using your browser may have added it.`,
       ].join('\n\n')
       await deps.email(email, `A new ${kind} was added to Mushi Mushi`, text)
-      sent++
+      const marked = await (db as RpcDb).rpc('mark_person_factor_alerted', { p_user: userId, p_factor: f.id })
+      if (!marked.error && marked.data === true) sent++
     } catch (err) {
       log.warn('factor alert not sent', { factorId: f.id, err: String(err).slice(0, 200) })
     }

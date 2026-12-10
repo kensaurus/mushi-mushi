@@ -35,8 +35,9 @@
 --                           stored with its last assertion when it is readable.
 --   person_factors()        the caller's factors and where each stands, for the
 --                           console's Security page and the alert.
---   note_person_factor_alert(), confirm_person_factor()
---                           the alert's bookkeeping and the emailed link.
+--   note_person_factor_alert(), mark_person_factor_alerted(), confirm_person_factor()
+--                           the alert's bookkeeping (the clock starts only once
+--                           the email was sent) and the emailed link.
 --
 --   fix_decisions           actor_evidence 'person_verified' (+ person_proof_id).
 --                           record_fix_decision takes p_proof_id. New console
@@ -61,6 +62,7 @@
 --   drop function if exists public.claim_person_proof(uuid, uuid, text, timestamptz, text, jsonb);
 --   drop function if exists public.person_factors(uuid);
 --   drop function if exists public.note_person_factor_alert(uuid, uuid, text);
+--   drop function if exists public.mark_person_factor_alerted(uuid, uuid);
 --   drop function if exists public.confirm_person_factor(uuid, text);
 --   (restore record_fix_decision / record_hold_decision from 20261207100000 / 20261216150000)
 --   alter table public.fix_decisions drop column if exists person_proof_id;
@@ -146,8 +148,10 @@ $function$;
 revoke all on function public.person_factors(uuid) from public, anon, authenticated;
 grant execute on function public.person_factors(uuid) to service_role;
 
--- Record that a new factor's alert went out, with the hash of its emailed token. Returns true only
--- the first time (one alert per factor).
+-- Before an alert email: store the hash of its confirmation token. Returns true when an email may go
+-- out (no alert sent yet, nothing confirmed); a retry after a failed send replaces the hash. The
+-- 24 h clock does not start here: only mark_person_factor_alerted, after the send succeeded, starts
+-- it, so a failed email never lets a factor count unannounced.
 create or replace function public.note_person_factor_alert(p_user uuid, p_factor uuid, p_token_hash text)
 returns boolean
 language plpgsql
@@ -168,16 +172,39 @@ begin
   if not found or v_type not in ('webauthn', 'totp') then
     return false;
   end if;
-  insert into public.person_factor_trust (factor_id, user_id, factor_type, factor_created_at, alerted_at, confirm_token_hash)
-  values (p_factor, p_user, v_type, v_created, now(), p_token_hash)
-  on conflict (factor_id) do nothing
-  returning factor_id into v_id;
+  insert into public.person_factor_trust as t (factor_id, user_id, factor_type, factor_created_at, confirm_token_hash)
+  values (p_factor, p_user, v_type, v_created, p_token_hash)
+  on conflict (factor_id) do update
+    set confirm_token_hash = excluded.confirm_token_hash
+    where t.alerted_at is null and t.confirmed_at is null
+  returning t.factor_id into v_id;
   return v_id is not null;
 end;
 $function$;
 
 revoke all on function public.note_person_factor_alert(uuid, uuid, text) from public, anon, authenticated;
 grant execute on function public.note_person_factor_alert(uuid, uuid, text) to service_role;
+
+-- After the alert email was sent: the 24 h clock starts now. Returns true the first time only.
+create or replace function public.mark_person_factor_alerted(p_user uuid, p_factor uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare
+  v_id uuid;
+begin
+  update public.person_factor_trust t
+     set alerted_at = now()
+   where t.factor_id = p_factor and t.user_id = p_user and t.alerted_at is null
+  returning t.factor_id into v_id;
+  return v_id is not null;
+end;
+$function$;
+
+revoke all on function public.mark_person_factor_alerted(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.mark_person_factor_alerted(uuid, uuid) to service_role;
 
 -- The emailed link: the signed-in person confirms their own new factor. Returns the factor id, or null.
 create or replace function public.confirm_person_factor(p_user uuid, p_token_hash text)
