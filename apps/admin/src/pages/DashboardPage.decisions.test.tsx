@@ -81,9 +81,9 @@ const home = {
   ownerGates: null as unknown,
 }
 const pageData = (data: unknown) => ({ data, loading: false, error: null, errorMessage: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() })
-const ent = { isOperator: false as boolean | undefined, canEditProject: true }
+const ent = { isOperator: false as boolean | undefined, projectRole: 'owner' as string | null }
 /** GET …/held-fixes?view=counts (Fixes › Shipped past a hold's counts); null: not answered. */
-const heldCounts = { data: null as unknown, asked: [] as string[] }
+const heldCounts = { data: null as unknown, asked: [] as string[], keptWhenNull: false }
 
 vi.mock('../lib/delegatedDecisions.generated.json', () => ({
   default: [
@@ -99,11 +99,13 @@ vi.mock('../lib/usePageData', () => ({
       heldCounts.asked.push(path)
       return pageData(heldCounts.data)
     }
+    // A data hook that keeps its last answer when its path turns null (the role changed).
+    if (path === null && heldCounts.keptWhenNull) return pageData(heldCounts.data)
     return pageData(null)
   },
 }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => setup }))
-vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: ent.canEditProject, has: () => false, isOperator: ent.isOperator }) }))
+vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: ent.projectRole !== 'viewer', projectRole: ent.projectRole, has: () => false, isOperator: ent.isOperator }) }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => PROJECT }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
@@ -144,7 +146,8 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     // The reminder shows on the Mushi Mushi app's own Home only (D30).
     vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', PROJECT)
     home.ownerGates = null
-    ent.canEditProject = true
+    ent.projectRole = 'owner'
+    heldCounts.keptWhenNull = false
     heldCounts.data = { counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0 } }
     heldCounts.asked = []
     container = document.createElement('div')
@@ -219,10 +222,32 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
   })
 
   it('a viewer gets no decisions row and no held-fixes read, even as the operator', async () => {
-    ent.canEditProject = false
+    ent.projectRole = 'viewer'
     await mount(true, '2026-12-23T08:00:00Z')
     expect(row()).toBeNull()
     expect(heldCounts.asked).toEqual([])
+  })
+
+  it('asks nothing while the role is unknown (entitlements loading)', async () => {
+    ent.projectRole = null
+    await mount(true, '2026-12-23T08:00:00Z')
+    expect(heldCounts.asked).toEqual([])
+    expect(row()).toBeNull()
+  })
+
+  it('a member who becomes a viewer loses the held row, even if the data hook kept its answer', async () => {
+    heldCounts.data = { counts: { shipped: 5, unreviewed: 3, high: 2, highUnreviewed: 1 } }
+    heldCounts.keptWhenNull = true
+    ent.projectRole = 'member'
+    await mount(false, '2026-12-23T08:00:00Z')
+    expect(container.querySelector('[data-testid="home-needs-you-gate_held_ships"]')).toBeTruthy()
+    ent.projectRole = 'viewer'
+    const { DashboardPage } = await import('./DashboardPage')
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(DashboardPage)))
+    })
+    await flush()
+    expect(container.querySelector('[data-testid="home-needs-you-gate_held_ships"]')).toBeNull()
   })
 
   it('held counts not sent (an older server): no row, and Needs you says a check could not be read', async () => {

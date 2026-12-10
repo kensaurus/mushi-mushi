@@ -130,8 +130,11 @@ function HomeToday() {
   // app (with Home), the fixes shipped past a hold (their own read, the counts Fixes › Shipped past
   // a hold shows; members who can act), and, for the platform operator on the Mushi Mushi app's own
   // Home only, Mushi Mushi's decisions waiting for an answer.
-  const held = usePageData<HeldShipCounts>(heldCountsPath(activeProjectId, ent.canEditProject))
-  const heldAsked = heldCountsPath(activeProjectId, ent.canEditProject) !== null
+  // Members who can act: a known owner, admin or member (the server's canApprove). An unknown role
+  // (entitlements still loading) asks nothing yet; a viewer never does.
+  const canAct = ent.projectRole === 'owner' || ent.projectRole === 'admin' || ent.projectRole === 'member'
+  const held = usePageData<HeldShipCounts>(heldCountsPath(activeProjectId, canAct))
+  const heldAsked = heldCountsPath(activeProjectId, canAct) !== null
   // An answer without counts (an older server) is a failed read, never "nothing waiting".
   const heldFailed = heldAsked && (!!held.error || (!!held.data && !held.data.counts))
   // Not answered yet: Home never says "all clear" before the count is in (review r7 S1).
@@ -141,11 +144,12 @@ function HomeToday() {
       data
         ? ownerGateRows(
             data.ownerGates,
-            activeProjectId ? heldShipsGate(held.data, activeProjectId) : null,
-            ent.canEditProject ? waitingDecisionsGate({ isOperator: ent.isOperator && isMushiSelfProject(activeProjectId) }) : null,
+            // Only an answer to a read this person asked for: never a kept answer after the role changed.
+            heldAsked && activeProjectId ? heldShipsGate(held.data, activeProjectId) : null,
+            canAct ? waitingDecisionsGate({ isOperator: ent.isOperator && isMushiSelfProject(activeProjectId) }) : null,
           )
         : [],
-    [data, held.data, ent.canEditProject, ent.isOperator, activeProjectId],
+    [data, held.data, heldAsked, canAct, ent.isOperator, activeProjectId],
   )
   const partial = useMemo(() => [...(data?.partial ?? []), ...(heldFailed ? ['holds'] : [])], [data?.partial, heldFailed])
   const needs = [...gates, ...(data?.needsYou.data ?? [])]
