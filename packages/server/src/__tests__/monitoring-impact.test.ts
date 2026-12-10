@@ -1,14 +1,15 @@
 /**
  * FILE: packages/server/src/__tests__/monitoring-impact.test.ts
  * PURPOSE: D27 (review r3, 2026-12-10, lead, on the owner's delegation): a monitoring event with
- *          no reporter is `none` only when no person was affected. Stage 1 and the grader get the
- *          same rule, word for word, and the same line about who the event reached (Sentry's own
- *          counts, stored at ingest); the golden sets hold a background job (none) and a
- *          user-facing crash (dead).
+ *          no reporter is `none` only when no person was affected. Stage 1, Stage 2 and the grader
+ *          get the same rule, word for word, and the same line about who the event reached
+ *          (Sentry's own counts, stored at ingest); the golden sets hold a background job (none)
+ *          and a user-facing crash (dead).
  */
 import { describe, expect, it } from 'vitest'
 import { MONITORING_BREAKDOWN_RULE, monitoringCount, monitoringImpactLine } from '../../supabase/functions/_shared/monitoring-impact.ts'
 import { buildStage1UserPrompt, STAGE1_EXPERIENCE_BLOCK } from '../../supabase/functions/_shared/stage1-prompt.ts'
+import { buildStage2UserPrompt, STAGE2_EXPERIENCE_BLOCK } from '../../supabase/functions/_shared/stage2-prompt.ts'
 import { buildJudgeUserPrompt, JUDGE_GRADING_RULES, type JudgeReportInput } from '../../supabase/functions/_shared/judge-prompt.ts'
 import { evalUserPrompt, goldenSet } from '../../supabase/functions/_shared/prompt-eval.ts'
 
@@ -34,8 +35,9 @@ describe('monitoringImpactLine', () => {
 })
 
 describe('the rule reaches both prompts, word for word', () => {
-  it("is Stage 1's R6 and the grader's monitoring line", () => {
+  it("is Stage 1's and Stage 2's R6 and the grader's monitoring line", () => {
     expect(STAGE1_EXPERIENCE_BLOCK).toContain(`R6 ${MONITORING_BREAKDOWN_RULE}.`)
+    expect(STAGE2_EXPERIENCE_BLOCK).toContain(`R6 ${MONITORING_BREAKDOWN_RULE}.`)
     const judge = buildJudgeUserPrompt({ description: 'x', user_category: '', category: 'bug', severity: 'high', summary: 's', component: 'c', confidence: 0.9, stage2_analysis: {}, reproduction_steps: [], console_logs: [], source: 'sentry', eb_primary: 'dead' } as JudgeReportInput)
     expect(judge).toContain(`For a monitoring event: ${MONITORING_BREAKDOWN_RULE}.`)
     // No reporter is no longer read as no one affected.
@@ -49,6 +51,16 @@ describe('the rule reaches both prompts, word for word', () => {
     const j = buildJudgeUserPrompt({ description: 'x', user_category: '', category: 'bug', severity: 'high', summary: 's', component: 'c', confidence: 0.9, stage2_analysis: {}, reproduction_steps: [], console_logs: [], source: 'sentry', sentry_users: 0, sentry_events: 3 } as JudgeReportInput)
     const jBlock = j.slice(j.indexOf('<bug_report'), j.indexOf('</bug_report>'))
     expect(jBlock).toContain('the monitor counts 0 affected users, over 3 events')
+    // Stage 2 reads it in the fenced report metadata: numbers and fixed words, so the air gap holds.
+    const stage2 = (report: Record<string, unknown>) => buildStage2UserPrompt({
+      extraction: { symptom: 'x' }, scrubbedReport: report, env: { url: 'https://shop.example.test/checkout' }, evidence: null,
+      sentryContext: '', nativePlaybook: '', codeContext: '', ragResult: { reason: 'test' }, ontologyContext: '', inventoryContext: '', mcpContextSection: '',
+    })
+    const s2 = stage2({ source: 'sentry', description: 'SECRET DESCRIPTION', custom_metadata: { sentryUserCount: 14, sentryEventCount: 230 } })
+    const s2Block = s2.slice(s2.indexOf('<report_metadata'), s2.indexOf('</report_metadata>'))
+    expect(s2Block).toContain('the monitor counts 14 affected users, over 230 events')
+    expect(s2).not.toContain('SECRET DESCRIPTION')
+    expect(stage2({ source: 'widget', custom_metadata: { sentryUserCount: 3 } })).not.toContain('Monitoring event')
     // A person's report carries no such line.
     expect(buildStage1UserPrompt({ source: 'widget', description: 'Pay does nothing', custom_metadata: { sentryUserCount: 3 } }, '')).not.toContain('Monitoring event')
   })
@@ -63,6 +75,16 @@ describe('golden cases for the rule', () => {
     expect(crash.expected.eb_primary).toEqual(['dead'])
     expect(evalUserPrompt('stage1', job.input)).toContain('the monitor counts 0 affected users')
     expect(evalUserPrompt('stage1', crash.input)).toContain('the monitor counts 14 affected users')
+  })
+
+  it('Stage 2: the same two cases', () => {
+    const set = goldenSet('stage2')
+    const job = set.cases.find((c) => c.id === 's2-sentry-background-job-none')!
+    const crash = set.cases.find((c) => c.id === 's2-sentry-checkout-crash-dead')!
+    expect(job.expected.eb_primary).toEqual(['none'])
+    expect(crash.expected.eb_primary).toEqual(['dead'])
+    expect(evalUserPrompt('stage2', job.input)).toContain('the monitor counts 0 affected users')
+    expect(evalUserPrompt('stage2', crash.input)).toContain('the monitor counts 14 affected users')
   })
 
   it('the grader: none for the job, dead for the crash, and none for the crash is wrong', () => {
