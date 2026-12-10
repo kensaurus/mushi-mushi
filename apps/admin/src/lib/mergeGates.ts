@@ -41,6 +41,8 @@ const GATE_TITLES: Record<string, string> = {
   // ADR 0132: a high-risk change waits for a person's read of its diff; no override.
   DIFF_NOT_READ: 'Nobody read the diff yet',
   DIFF_READ_UNAVAILABLE: 'Mushi could not tell whether the diff was read',
+  // R4-2: a high-risk merge from the console needs a fresh passkey check; no override.
+  PERSON_PROOF_REQUIRED: "Verify it's you",
 }
 
 export function mergeGateTitle(code: string): string | null {
