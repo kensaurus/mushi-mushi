@@ -130,7 +130,7 @@ export function FreshEyesPanel({ projectId }: { projectId: string }) {
         }
       >
         {list.data && runs.length === 0 && (
-          <PageEmpty title="No tests yet" sentence="Each test shows here with every step the visitor took, its screenshot, how long the app made them wait, and what stopped them. Start one with Run now." />
+          <PageEmpty title="No tests yet" sentence="Each test shows here with every step the visitor took, its screenshot, how long the app made them wait, and what stopped them." />
         )}
         {runs.length > 0 && detail.error && <PageLoadError error={detail.error} resource="this test" endpoint={`${listPath}/${runId}`} onRetry={detail.reload} />}
         {runs.length > 0 && detail.data && (
