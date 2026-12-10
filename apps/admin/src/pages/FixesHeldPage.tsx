@@ -11,7 +11,7 @@
  *          One list split by hairlines (ADR 0099), no card per row; plain words (ADR 0084).
  *
  *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): "fine" goes through
- *          "Verify it's you" (a fresh passkey check) with no way past it; "needs a fix" offers
+ *          "Verify it's you" (a fresh check) with no way past it; "needs a fix" offers
  *          "Save without verifying" (saved, not counted as the person's). Ticking rows and
  *          "I read them: fine" decides many with one check; the dialog lists each fix first.
  */

@@ -17,7 +17,8 @@ export interface TwoStepStatus {
   /** This session already passed the second step. */
   sessionIsTwoStep: boolean
   /**
-   * A verified passkey (R4-2: Settings › Security adds them). It is a second step too: a person
+   * A verified passkey (R4-2: Settings › Security adds them where the server offers passkeys;
+   * hosted Supabase does not). It is a second step too: a person
    * with only a passkey verifies with it, since Supabase Auth refuses adding an authenticator app
    * to an account with a factor until the session is two-step.
    */

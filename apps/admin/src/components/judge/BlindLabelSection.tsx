@@ -6,7 +6,7 @@
  *          condition to let the System One model act. About 20 a week is the suggested pace.
  *
  *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): a label counts only
- *          after "Verify it's you" (a fresh passkey check). "Save without verifying" keeps it,
+ *          after "Verify it's you" (a fresh check). "Save without verifying" keeps it,
  *          never counted, and the report comes back so it can be labelled again with the check.
  */
 

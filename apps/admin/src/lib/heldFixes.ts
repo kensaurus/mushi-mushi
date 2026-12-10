@@ -7,7 +7,7 @@
  *          "Resolved" line never clears a hold: only a person's decision here does.
  *
  *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): "fine" needs a fresh
- *          passkey check ("Verify it's you", lib/personProof.ts) and is refused without one;
+ *          check ("Verify it's you", lib/personProof.ts) and is refused without one;
  *          "needs a fix" without one is saved, not counted as the person's. POST
  *          …/held-fixes/decide-batch decides many with one check.
  */
@@ -37,8 +37,11 @@ export interface HeldFixRow {
   person: HoldPerson
   decidedAt: string | null
   note: string | null
-  /** R4-2: a decision on this head nobody verified: recorded, not counted (null otherwise; absent from older servers). */
-  unverified?: { outcome: 'fine' | 'needs_fix'; decidedAt: string | null; note: string | null } | null
+  /**
+   * R4-2: a decision on this head nobody verified, or an AI agent's own account made
+   * (`evidence` 'agent_account'): recorded, not counted (null otherwise; absent from older servers).
+   */
+  unverified?: { outcome: 'fine' | 'needs_fix'; decidedAt: string | null; note: string | null; evidence?: 'console_unverified' | 'console_session' | 'agent_account' | null } | null
   cameBack: boolean
   pending: boolean
 }
@@ -67,6 +70,10 @@ export function heldRowState(r: Pick<HeldFixRow, 'person'>): StatusWordState {
 export function heldPersonWords(r: Pick<HeldFixRow, 'person' | 'pending' | 'unverified'>): string {
   if (r.person === 'cleared') return 'A person said fine (verified)'
   if (r.person === 'needs_fix') return 'A person said it needs a fix (verified)'
+  // R4-2: an AI agent's own account (the owner's decision, 2026-12-10): shown as the agent's, never a person's.
+  if (r.unverified?.outcome === 'needs_fix' && r.unverified.evidence === 'agent_account') {
+    return 'An agent account (Claude) said it needs a fix, so it still waits for a person'
+  }
   // R4-2: saved in the console without the check: shown, not counted, still waiting for a person.
   if (r.unverified?.outcome === 'needs_fix') return 'Someone in the console said it needs a fix (not verified), so it still waits for a verified person'
   return r.pending ? 'Waiting in a batch: a person decides before it merges' : 'Nobody read it yet'

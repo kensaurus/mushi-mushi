@@ -2,12 +2,19 @@
  * FILE: apps/admin/src/components/security/VerifyItsYouDialog.tsx
  * PURPOSE: "Verify it's you" (review r4 R4-2; the lead's decision, on the owner's delegation,
  *          2026-12-10). Before a decision counts as a person's, this dialog lists every item the
- *          one check covers, then asks for a passkey (or a 6-digit code when the person has only
- *          an authenticator app). An agent driving the owner's signed-in browser cannot pass it.
+ *          one check covers, then asks for the 6-digit code from an authenticator app (or a
+ *          passkey, only where this server offers passkeys: `status.passkeys`; hosted Supabase
+ *          does not). An agent driving the owner's signed-in browser cannot pass it. With nothing
+ *          to verify with, it leads with "Add an authenticator app" here (TwoStepEnrol); the new
+ *          app counts once confirmed from Mushi Mushi's email, or after 24 hours, never at once.
  *
  *          A gate (a held fix's "fine", Merge anyway, a high-risk merge or approval, a pull request
  *          that folds a high-risk fix) has no way past it. Anything else offers "Save without
  *          verifying": saved, but never counted as the person's.
+ *
+ *          An AI agent's own account (`status.agent`; the owner's decision, 2026-12-10) is told a
+ *          person decides this, with no prompt: a gate has no way on, anything else offers "Save
+ *          as the agent" (sent without proof, recorded as the agent's).
  *
  *          `useVerifyItsYou()` gives a call site `ask(request)`, a promise of the answer, and the
  *          dialog element to render. lib/personProof.ts `withPersonProof` runs the request after it.
@@ -18,8 +25,12 @@ import { Modal } from '../Modal'
 import { Btn, Input } from '../ui'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { Link } from 'react-router-dom'
+import { syncAccessToken } from '../../lib/supabase'
+import { TwoStepEnrol } from './TwoStepSetup'
 import {
+  checkWords,
   factorCountsFrom,
+  passkeysOn,
   pickProofFactor,
   readPersonProofStatus,
   verifyItsYou,
@@ -46,6 +57,8 @@ export function VerifyItsYouDialog({ request, onDone }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [code, setCode] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [added, setAdded] = useState(false)
   const finished = useRef(false)
 
   const load = useCallback(async () => {
@@ -65,9 +78,21 @@ export function VerifyItsYouDialog({ request, onDone }: Props) {
     onDone(answer)
   }
 
-  const factor = status ? pickProofFactor(status.factors) : null
-  const pendingFirst = status && !factor ? status.pending[0] ?? null : null
+  const passkeys = passkeysOn(status)
+  const agent = status?.agent === true
+  const factor = status && !agent ? pickProofFactor(status.factors, passkeys) : null
+  // A new factor that will count: a passkey only where passkeys are on offer.
+  const pendingFirst = status && !agent && !factor ? status.pending.find((f) => passkeys || f.type === 'totp') ?? null : null
   const countsFrom = pendingFirst ? factorCountsFrom(pendingFirst) : null
+
+  // The app is added: the session holds the new token, and reading the status again sends the
+  // email that lets it count. It never counts as a check here.
+  const appAdded = async () => {
+    setAdding(false)
+    setAdded(true)
+    await syncAccessToken()
+    await load()
+  }
 
   const verify = async () => {
     if (!factor || busy) return
@@ -84,7 +109,11 @@ export function VerifyItsYouDialog({ request, onDone }: Props) {
       <Btn kind="quiet" variant="ghost" size="sm" disabled={busy} onClick={() => done('cancelled')} data-testid="verify-its-you-cancel">
         Cancel
       </Btn>
-      {request.gate ? null : (
+      {request.gate ? null : agent ? (
+        <Btn kind="save" variant="ghost" size="sm" disabled={busy} onClick={() => done('unverified')} data-testid="verify-its-you-save-as-agent">
+          Save as the agent
+        </Btn>
+      ) : (
         <Btn kind="save" variant="ghost" size="sm" disabled={busy} onClick={() => done('unverified')} data-testid="verify-its-you-skip">
           Save without verifying
         </Btn>
@@ -124,7 +153,7 @@ export function VerifyItsYouDialog({ request, onDone }: Props) {
             {request.message}
           </p>
         ) : null}
-        <p className="text-fg-secondary">Mushi Mushi asks so an agent using your browser cannot decide for you.</p>
+        {agent ? null : <p className="text-fg-secondary">Mushi Mushi asks so an agent using your browser cannot decide for you.</p>}
 
         {readError ? (
           <p className="text-danger" role="alert" data-testid="verify-its-you-read-error">
@@ -135,12 +164,16 @@ export function VerifyItsYouDialog({ request, onDone }: Props) {
           </p>
         ) : !status ? (
           <p className="text-fg-muted" role="status">
-            Checking your passkeys…
+            Checking your account…
+          </p>
+        ) : agent ? (
+          <p className="font-medium text-fg" data-testid="verify-its-you-agent">
+            This account is an agent's. A person decides this.
           </p>
         ) : factor ? (
           factor.type === 'totp' ? (
             <Input
-              label="6-digit code from your authenticator app"
+              label="Use the 6-digit code from your authenticator app"
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={7}
@@ -153,18 +186,32 @@ export function VerifyItsYouDialog({ request, onDone }: Props) {
               data-testid="verify-its-you-code"
             />
           ) : null
-        ) : status.hasFactor ? (
+        ) : pendingFirst ? (
           <p className="text-fg" data-testid="verify-its-you-pending">
-            Your passkey is new. It counts 24 hours after Mushi Mushi emailed you about it, or as soon as you confirm it from that email.
+            {added ? 'Added. ' : ''}Your {pendingFirst.type === 'webauthn' ? 'passkey' : 'authenticator app'} is new. It counts 24 hours after Mushi Mushi emailed you about it, or as soon as you confirm it from that email.
             {countsFrom ? ` It counts from ${countsFrom.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}.` : ''}
           </p>
+        ) : adding ? (
+          <div className="space-y-2" data-testid="verify-its-you-enrol">
+            <TwoStepEnrol onDone={() => void appAdded()} />
+            <Btn kind="quiet" variant="link" size="sm" onClick={() => setAdding(false)}>
+              Not now
+            </Btn>
+          </div>
         ) : (
-          <p className="text-fg" data-testid="verify-its-you-no-factor">
-            Add a passkey in Settings › Security to {request.action}.{' '}
-            <Link to={SECURITY_SETTINGS_PATH} className={LINK_ACCENT} onClick={() => done('cancelled')} data-testid="verify-its-you-add-passkey">
-              Open Settings › Security
-            </Link>
-          </p>
+          <div className="space-y-1.5" data-testid="verify-its-you-no-factor">
+            <p className="text-fg">
+              Add an authenticator app to {request.action}. It counts once you confirm it from the email Mushi Mushi sends, or after 24 hours.
+            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Btn data-primary kind="save" glyph="key" size="sm" onClick={() => setAdding(true)} data-testid="verify-its-you-add-app">
+                Add an authenticator app
+              </Btn>
+              <Link to={SECURITY_SETTINGS_PATH} className={LINK_ACCENT} onClick={() => done('cancelled')} data-testid="verify-its-you-settings">
+                {passkeys ? 'Add a passkey in Settings › Security' : 'Open Settings › Security'}
+              </Link>
+            </div>
+          </div>
         )}
 
         {error ? (
@@ -172,7 +219,11 @@ export function VerifyItsYouDialog({ request, onDone }: Props) {
             {error}
           </p>
         ) : null}
-        {request.gate ? null : <p className="text-fg-muted">Save without verifying: it is saved, but not counted as yours.</p>}
+        {request.gate ? null : agent ? (
+          <p className="text-fg-muted">Save as the agent: it is saved as the agent's decision, not a person's.</p>
+        ) : (
+          <p className="text-fg-muted">Save without verifying: it is saved, but not counted as yours.</p>
+        )}
       </div>
     </Modal>
   )

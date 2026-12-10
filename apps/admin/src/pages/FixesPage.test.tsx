@@ -147,8 +147,8 @@ beforeEach(() => {
     if (path === '/v1/admin/fixes/summary') return { ok: true, data: mocks.summary }
     if (path === '/v1/admin/fixes/dispatch') return { ok: true, data: { dispatchId: 'd1' } }
     if (path.includes('/cursor-payers')) return { ok: true, data: { cursor: true, auto: true, note: null, accounts: [{ id: 'k1', label: 'First', remaining: 80 }, { id: 'k2', label: 'Second', remaining: 12 }] } }
-    // R4-2: "Verify it's you" reads the person's passkeys (none here).
-    if (path === '/v1/admin/me/person-proof') return { ok: true, data: { factors: [], hasFactor: false, canProve: false, pending: [], windowSeconds: 120, alertsSent: 0, requireMfaAtSignIn: false } }
+    // R4-2: "Verify it's you" reads the person's authenticator apps (none here; hosted offers no passkeys).
+    if (path === '/v1/admin/me/person-proof') return { ok: true, data: { factors: [], hasFactor: false, canProve: false, pending: [], windowSeconds: 120, alertsSent: 0, passkeys: false, agent: false } }
     return { ok: true, data: null }
   })
   host = document.createElement('div')

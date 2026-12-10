@@ -35,6 +35,9 @@ vi.mock('../../lib/personProof', async (orig) => ({
       pending: [],
       windowSeconds: 120,
       alertsSent: 0,
+      // A server that offers passkeys (the person here has one).
+      passkeys: true,
+      agent: false,
     },
   })),
   verifyItsYou: vi.fn(async () => ({ ok: true })),

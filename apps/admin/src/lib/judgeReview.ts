@@ -15,7 +15,7 @@
  *          "Open report" only.
  *
  *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): only a decision made
- *          after "Verify it's you" (a fresh passkey check, `personProof: true` on the PATCH) marks
+ *          after "Verify it's you" (a fresh check, `personProof: true` on the PATCH) marks
  *          the row reviewed. One saved without it comes back with `reviewed_unverified`: shown as
  *          "Kept (not verified)", still offered, never counted.
  */

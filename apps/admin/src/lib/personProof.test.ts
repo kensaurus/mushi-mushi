@@ -4,6 +4,8 @@
  *          of a person's proof is recognised (its code, or a merge gate's list), the check through
  *          Supabase Auth MFA (a passkey must verify the user; the session token is read again),
  *          and withPersonProof's order: ask, send, and send again once on a stale or used check.
+ *          Words follow what the server offers (authenticator app where passkeys are not offered);
+ *          an agent's own account (AGENT_ACCOUNT) is a final answer, never a proof request.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -32,13 +34,17 @@ vi.mock('./supabase', () => ({
 
 import {
   addPasskey,
+  checkWords,
   claimBatchProof,
   confirmFactor,
   factorStateWords,
+  isAgentAccountRefusal,
   isFactorConfirmToken,
   isPersonProofRequired,
+  passkeysOn,
   pickProofFactor,
   proofReasonOf,
+  proofReasonWords,
   readPersonProofStatus,
   verifyItsYou,
   withPersonProof,
@@ -77,6 +83,26 @@ describe('pickProofFactor', () => {
     expect(pickProofFactor([newKey, factor({ id: 't2', type: 'totp', counts: false })])).toBeNull()
     expect(pickProofFactor([])).toBeNull()
   })
+
+  it('where passkeys are not offered, only an authenticator app that counts', () => {
+    const totp = factor({ id: 't', type: 'totp' })
+    expect(pickProofFactor([factor({ id: 'k' }), totp], false)?.id).toBe('t')
+    expect(pickProofFactor([factor({ id: 'k' })], false)).toBeNull()
+  })
+})
+
+describe('words that follow what the server offers', () => {
+  it('names the authenticator app alone where passkeys are not offered', () => {
+    expect(checkWords(false)).toBe('authenticator app')
+    expect(checkWords(true)).toBe('passkey or authenticator app')
+    expect(proofReasonWords('no_factor')).toBe('You have no authenticator app that counts yet.')
+    expect(proofReasonWords('factor_new')).toMatch(/^Your authenticator app is new\./)
+    expect(proofReasonWords('no_factor', true)).toBe('You have no passkey or authenticator app that counts yet.')
+  })
+
+  it("says an agent's own account is an agent's, never that the check was old", () => {
+    expect(proofReasonWords('agent_account')).toBe("This account is an agent's. A person decides this.")
+  })
 })
 
 describe('isPersonProofRequired and proofReasonOf', () => {
@@ -93,6 +119,16 @@ describe('isPersonProofRequired and proofReasonOf', () => {
     expect(isPersonProofRequired(mixed)).toBe(false)
     expect(isPersonProofRequired({ ok: true })).toBe(false)
     expect(isPersonProofRequired({ ok: false, error: { code: 'FORBIDDEN', message: 'no' } })).toBe(false)
+  })
+
+  it("an agent's own account is never a proof request, as a code or a merge gate", () => {
+    const agent: ProofResult = { ok: false, error: { code: 'AGENT_ACCOUNT', reason: 'agent_account', message: "A person decides held fixes; this account is an agent's." } }
+    const gate: ProofResult = { ok: false, error: { code: 'AGENT_ACCOUNT', message: 'x' }, data: { gates: [{ code: 'AGENT_ACCOUNT' }] } }
+    expect(isAgentAccountRefusal(agent)).toBe(true)
+    expect(isAgentAccountRefusal(gate)).toBe(true)
+    expect(isPersonProofRequired(agent)).toBe(false)
+    expect(isPersonProofRequired(gate)).toBe(false)
+    expect(isAgentAccountRefusal(refused('not_fresh'))).toBe(false)
   })
 
   it('the API envelope keeps the refusal reason', () => {
@@ -126,6 +162,14 @@ describe('words and the confirm link', () => {
     const res = await readPersonProofStatus()
     expect(res.ok && res.status.canProve).toBe(true)
     expect(auth.apiFetch).toHaveBeenCalledWith('/v1/admin/me/person-proof', { cache: 'no-store', scope: 'none' })
+    // An older server sends neither flag: no passkeys, not an agent.
+    expect(res.ok && [res.status.passkeys, res.status.agent]).toEqual([false, false])
+  })
+
+  it('keeps what the server offers and whether the account is an agent', async () => {
+    auth.apiFetch.mockResolvedValueOnce({ ok: true, data: { factors: [], hasFactor: false, canProve: false, pending: [], windowSeconds: 120, alertsSent: 0, passkeys: true, agent: true } })
+    const res = await readPersonProofStatus()
+    expect(res.ok && [res.status.passkeys, res.status.agent]).toEqual([true, true])
   })
 })
 
@@ -155,6 +199,14 @@ describe('the check through Supabase Auth', () => {
     auth.register.mockResolvedValueOnce({ data: {}, error: null })
     expect(await addPasskey('Laptop')).toEqual({ ok: true })
     expect(auth.register).toHaveBeenCalledWith({ friendlyName: 'Laptop' }, { authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' } })
+  })
+
+  it('a server that refuses passkeys (hosted 422) turns them off for the session, in plain words', async () => {
+    expect(passkeysOn({ passkeys: true })).toBe(true)
+    auth.register.mockResolvedValueOnce({ data: null, error: { status: 422, message: 'Enabling of MFA with WebAuthn not currently supported' } })
+    expect(await addPasskey('Laptop')).toEqual({ ok: false, error: 'Passkeys are not available here. Use an authenticator app.', unavailable: true })
+    expect(passkeysOn({ passkeys: true })).toBe(false)
+    expect(passkeysOn({ passkeys: false })).toBe(false)
   })
 })
 
@@ -204,6 +256,22 @@ describe('withPersonProof', () => {
     expect(await withPersonProof(ask, REQ, run)).toEqual({ ok: true })
     expect(ask).toHaveBeenCalledTimes(2)
     expect(ask).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'Verify it is you.' }))
+  })
+
+  it("an agent's own account is a final answer: never asked about, never sent again", async () => {
+    const agent: ProofResult = { ok: false, error: { code: 'AGENT_ACCOUNT', reason: 'agent_account', message: "A person merges a high-risk fix; this account is an agent's." } }
+    const ask = vi.fn<AskForProof>(async () => 'verified')
+    const run = vi.fn(async () => agent)
+    expect(await withPersonProof(ask, REQ, run, { upfront: false })).toEqual(agent)
+    expect(ask).not.toHaveBeenCalled()
+    expect(run).toHaveBeenCalledTimes(1)
+
+    ask.mockClear()
+    run.mockClear()
+    expect(await withPersonProof(ask, REQ, run)).toEqual(agent)
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(run.mock.calls).toEqual([[true]])
+    expect(auth.syncAccessToken).not.toHaveBeenCalled()
   })
 
   it('never loops: a check refused again is returned as it is', async () => {

@@ -1,29 +1,34 @@
 /**
  * FILE: apps/admin/src/components/security/YourPasskeys.tsx
- * PURPOSE: Settings › Security, "Your passkeys" (review r4 R4-2; the lead's decision, on the
- *          owner's delegation, 2026-12-10). Account-level, so it shows with or without an app.
- *          The passkeys and authenticator apps that prove a decision is the person's, whether each
- *          counts yet, "Add a passkey", and a notice for a new one: "If it was not you, remove it".
- *          A new one counts 24 hours after Mushi Mushi emailed about it, or once confirmed from
- *          that email: the link lands here with `?confirm-factor=<token>`, which is sent once and
- *          then taken out of the address.
+ * PURPOSE: Settings › Security, "Your authenticator app" (review r4 R4-2; the lead's decision, on
+ *          the owner's delegation, 2026-12-10). Account-level, so it shows with or without an app.
+ *          The authenticator apps (and passkeys, where this server offers them: `status.passkeys`;
+ *          hosted Supabase does not) that prove a decision is the person's, whether each counts
+ *          yet, "Add an authenticator app" (TwoStepEnrol: QR code and secret, then the first
+ *          code), "Add a passkey" only where passkeys are on offer, and a notice for a new one:
+ *          "If it was not you, remove it". A new one counts 24 hours after Mushi Mushi emailed
+ *          about it, or once confirmed from that email: the link lands here with
+ *          `?confirm-factor=<token>`, which is sent once and then taken out of the address.
+ *          Asking for the second step right after sign-in is the behaviour, not a setting (the
+ *          owner's decision, 2026-12-10; SignInSecondStepHost).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Btn, Checkbox } from '../ui'
-import { useVerifyItsYou } from './VerifyItsYouDialog'
+import { Btn } from '../ui'
+import { syncAccessToken } from '../../lib/supabase'
+import { TwoStepEnrol } from './TwoStepSetup'
 import {
   addPasskey,
+  checkWords,
   confirmFactor,
   factorAddedWords,
   factorLabel,
   factorStateWords,
   isFactorConfirmToken,
+  passkeysOn,
   readPersonProofStatus,
   removeFactor,
-  setRequireMfaAtSignIn,
-  withPersonProof,
   type PersonProofStatus,
 } from '../../lib/personProof'
 
@@ -32,9 +37,11 @@ export function YourPasskeys() {
   const [status, setStatus] = useState<PersonProofStatus | null>(null)
   const [readError, setReadError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  // Supabase Auth refused a passkey here: hidden for the session (lib/personProof.ts keeps it across pages).
+  const [passkeysRefused, setPasskeysRefused] = useState(false)
   const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'danger' } | null>(null)
   const confirmSent = useRef(false)
-  const proof = useVerifyItsYou()
 
   const load = useCallback(async () => {
     setReadError(null)
@@ -59,7 +66,7 @@ export function YourPasskeys() {
       return
     }
     void confirmFactor(confirmToken).then((res) => {
-      setMessage(res.ok ? { text: 'Confirmed. Your new passkey counts as you now.', tone: 'ok' } : { text: res.error, tone: 'danger' })
+      setMessage(res.ok ? { text: 'Confirmed. It counts as you now.', tone: 'ok' } : { text: res.error, tone: 'danger' })
       void load()
     })
   }, [confirmToken, params, setParams, load])
@@ -68,33 +75,29 @@ export function YourPasskeys() {
     if (confirmToken === null) void load()
   }, [confirmToken, load])
 
+  const passkeys = passkeysOn(status) && !passkeysRefused
+  const words = checkWords(passkeys)
+
+  // The app is added: the session holds the new token, and reading the status again sends the
+  // email that lets it count.
+  const appAdded = async () => {
+    setAdding(false)
+    setMessage({ text: 'Authenticator app added. It counts once you confirm it from the email Mushi Mushi sends you, or in 24 hours.', tone: 'ok' })
+    await syncAccessToken()
+    await load()
+  }
+
   const add = async () => {
     setBusy('add')
     setMessage(null)
     const res = await addPasskey()
     setBusy(null)
+    if (!res.ok && res.unavailable) setPasskeysRefused(true)
     setMessage(
       res.ok
         ? { text: 'Passkey added. It counts 24 hours after Mushi Mushi emails you about it, or as soon as you confirm it from that email.', tone: 'ok' }
         : { text: res.error, tone: 'danger' },
     )
-    void load()
-  }
-
-  // "Ask for my passkey right after I sign in": on needs a factor; off needs a fresh check (the server
-  // answers PERSON_PROOF_REQUIRED and the dialog asks then).
-  const setAtSignIn = async (on: boolean) => {
-    setBusy('sign-in')
-    setMessage(null)
-    const res = await withPersonProof(
-      proof.ask,
-      { title: "Verify it's you: stop asking at sign-in", action: 'turn this off', items: ['Stop asking for your passkey right after sign-in'], gate: true },
-      (p) => setRequireMfaAtSignIn(on, p),
-      { upfront: false },
-    )
-    setBusy(null)
-    if (res && !res.ok) setMessage({ text: res.error?.message ?? 'It was not saved. Try again.', tone: 'danger' })
-    else if (res) setMessage({ text: on ? 'Saved. Mushi Mushi asks for your passkey right after you sign in.' : 'Saved. Mushi Mushi no longer asks at sign-in.', tone: 'ok' })
     void load()
   }
 
@@ -107,17 +110,32 @@ export function YourPasskeys() {
     void load()
   }
 
+  const heading = passkeys ? 'Your passkeys and authenticator apps' : 'Your authenticator app'
+
   return (
-    <section aria-label="Your passkeys" className="layout-section" data-testid="your-passkeys">
+    <section aria-label={heading} className="layout-section" data-testid="your-passkeys">
       <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="text-sm font-semibold text-fg">Your passkeys</h2>
+        <h2 className="text-sm font-semibold text-fg">{heading}</h2>
         <span className="min-w-0 flex-1 text-xs text-fg-secondary">
-          A decision counts as yours only after a passkey check in this browser, so an agent using your browser cannot decide for you.
+          A decision counts as yours only after a check with your {words} in this browser, so an agent using your browser cannot decide for you.
         </span>
-        <Btn kind="save" glyph="key" size="sm" variant="ghost" loading={busy === 'add'} disabled={busy !== null} onClick={() => void add()} data-testid="your-passkeys-add">
-          Add a passkey
+        <Btn kind="save" glyph="key" size="sm" disabled={busy !== null || adding} onClick={() => { setMessage(null); setAdding(true) }} data-testid="your-passkeys-add-app">
+          Add an authenticator app
         </Btn>
+        {passkeys ? (
+          <Btn kind="save" glyph="key" size="sm" variant="ghost" loading={busy === 'add'} disabled={busy !== null} onClick={() => void add()} data-testid="your-passkeys-add">
+            Add a passkey
+          </Btn>
+        ) : null}
       </div>
+      {adding ? (
+        <div className="mb-1 space-y-2" data-testid="your-passkeys-enrol">
+          <TwoStepEnrol onDone={() => void appAdded()} />
+          <Btn kind="quiet" variant="link" size="sm" onClick={() => setAdding(false)}>
+            Cancel
+          </Btn>
+        </div>
+      ) : null}
       {message ? (
         <p className={`text-xs ${message.tone === 'danger' ? 'text-danger' : 'text-fg'}`} role={message.tone === 'danger' ? 'alert' : 'status'} data-testid="your-passkeys-message">
           {message.text}
@@ -137,11 +155,11 @@ export function YourPasskeys() {
         </p>
       ) : !status ? (
         <p className="text-xs text-fg-muted" role="status">
-          Loading your passkeys…
+          Loading…
         </p>
       ) : status.factors.length === 0 ? (
         <p className="text-xs text-fg-secondary" data-testid="your-passkeys-empty">
-          {'No passkey yet. Without one, "I read it: fine" on a held fix and Merge anyway are turned off for you.'}
+          {`No ${words} yet. Without one, "I read it: fine" on a held fix and Merge anyway are turned off for you.`}
         </p>
       ) : (
         <ul className="divide-y divide-rule-subtle" data-testid="your-passkeys-list">
@@ -157,20 +175,6 @@ export function YourPasskeys() {
           ))}
         </ul>
       )}
-      {status && status.factors.length > 0 ? (
-        <div className="mt-1 text-xs" data-testid="your-passkeys-at-sign-in">
-          <Checkbox
-            label="Ask for my passkey right after I sign in"
-            checked={status.requireMfaAtSignIn}
-            disabled={busy !== null}
-            onChange={(on) => void setAtSignIn(on)}
-          />
-          <p className="text-fg-secondary">
-            Every session then starts verified, so a check here never signs you out on your other devices.
-          </p>
-        </div>
-      ) : null}
-      {proof.dialog}
     </section>
   )
 }

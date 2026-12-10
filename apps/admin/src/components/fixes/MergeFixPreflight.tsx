@@ -21,7 +21,7 @@
  * detail already counts. No override: an owner's reason is not a read.
  *
  * R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): a merge that needs a read
- * (diff_read.required) and Merge anyway go through "Verify it's you" (a fresh passkey check)
+ * (diff_read.required) and Merge anyway go through "Verify it's you" (a fresh check)
  * before the merge is sent; a PERSON_PROOF_REQUIRED answer opens it too and sends again. Any
  * other merge goes without it and is recorded as not verified.
  */

@@ -1,13 +1,16 @@
 /**
  * FILE: apps/admin/src/lib/personProof.ts
  * PURPOSE: "Verify it's you" (review r4 R4-2; the lead's decision, on the owner's delegation,
- *          2026-12-10). A console decision counts as a person's only after a fresh passkey or
- *          authenticator check in this browser: an agent driving the owner's signed-in browser
- *          cannot do one. The check runs through Supabase Auth MFA, which gives the session a new
- *          access token with the check in its `amr`; the request that follows sends
- *          `personProof: true` and the server reads the proof from that token (at most 120 s old,
- *          used once). Server contract: packages/server/supabase/functions/_shared/person-proof.ts
- *          and api/routes/person-proof.ts.
+ *          2026-12-10). A console decision counts as a person's only after a fresh check in this
+ *          browser: a 6-digit code from an authenticator app, or a passkey where this server offers
+ *          passkeys (`status.passkeys`; hosted Supabase does not, so there it is the app alone). An
+ *          agent driving the owner's signed-in browser cannot do one. The check runs through
+ *          Supabase Auth MFA, which gives the session a new access token with the check in its
+ *          `amr`; the request that follows sends `personProof: true` and the server reads the proof
+ *          from that token (at most 120 s old, used once). An AI agent's own account
+ *          (`status.agent`; the owner's decision, 2026-12-10) is refused the person gates with
+ *          403 AGENT_ACCOUNT, a final answer no check changes. Server contract:
+ *          packages/server/supabase/functions/_shared/person-proof.ts and api/routes/person-proof.ts.
  *
  *   GET  /v1/admin/me/person-proof          the person's passkeys and authenticator apps
  *   POST /v1/admin/me/person-proof/confirm  { token }: the emailed link confirms a new one
@@ -18,10 +21,13 @@ import { apiFetch, supabase, syncAccessToken } from './supabase'
 /** The server's code when an action needs a person's proof. */
 const PERSON_PROOF_REQUIRED = 'PERSON_PROOF_REQUIRED'
 
-/** Why a proof was refused (the server's ProofRefusal). */
-type ProofReason = 'not_console' | 'not_fresh' | 'no_factor' | 'factor_new' | 'no_user_verification' | 'proof_used' | 'unavailable'
+/** The server's code for an AI agent's own account at a person gate: final, never a proof request. */
+const AGENT_ACCOUNT = 'AGENT_ACCOUNT'
 
-const REASONS: ReadonlySet<string> = new Set(['not_console', 'not_fresh', 'no_factor', 'factor_new', 'no_user_verification', 'proof_used', 'unavailable'])
+/** Why a proof was refused (the server's ProofRefusal). */
+type ProofReason = 'not_console' | 'not_fresh' | 'no_factor' | 'factor_new' | 'no_user_verification' | 'proof_used' | 'unavailable' | 'agent_account'
+
+const REASONS: ReadonlySet<string> = new Set(['not_console', 'not_fresh', 'no_factor', 'factor_new', 'no_user_verification', 'proof_used', 'unavailable', 'agent_account'])
 
 /** @internal Exported for tests. One passkey or authenticator app, as the server lists it. */
 export interface PersonFactor {
@@ -45,8 +51,10 @@ export interface PersonProofStatus {
   pending: PersonFactor[]
   windowSeconds: number
   alertsSent: number
-  /** Ask for the second step right after sign-in (the person's own setting, default off). */
-  requireMfaAtSignIn: boolean
+  /** This server's Supabase Auth offers passkeys as a second step; otherwise authenticator apps only. */
+  passkeys: boolean
+  /** An AI agent's own account: its decisions are an agent's, and the person gates refuse it. */
+  agent: boolean
 }
 
 const PERSON_PROOF_PATH = '/v1/admin/me/person-proof'
@@ -63,7 +71,7 @@ const FACTOR_COOL_OFF_MS = 24 * 3600_000
  */
 export async function readPersonProofStatus(): Promise<{ ok: true; status: PersonProofStatus } | { ok: false; error: string }> {
   const res = await apiFetch<PersonProofStatus>(PERSON_PROOF_PATH, { cache: 'no-store', scope: 'none' })
-  if (!res.ok || !res.data) return { ok: false, error: res.error?.message ?? 'Mushi Mushi could not read your passkeys. Try again.' }
+  if (!res.ok || !res.data) return { ok: false, error: res.error?.message ?? 'Mushi Mushi could not check your account. Try again.' }
   const d = res.data as Partial<PersonProofStatus>
   const factors = Array.isArray(d.factors) ? d.factors : []
   return {
@@ -75,14 +83,32 @@ export async function readPersonProofStatus(): Promise<{ ok: true; status: Perso
       pending: Array.isArray(d.pending) ? d.pending : factors.filter((f) => !f.counts),
       windowSeconds: typeof d.windowSeconds === 'number' ? d.windowSeconds : 120,
       alertsSent: typeof d.alertsSent === 'number' ? d.alertsSent : 0,
-      requireMfaAtSignIn: d.requireMfaAtSignIn === true,
+      // Absent or not true: no passkeys, no agent (an older server).
+      passkeys: d.passkeys === true,
+      agent: d.agent === true,
     },
   }
 }
 
-/** The factor to verify with: a passkey that counts, else an authenticator app that counts. */
-export function pickProofFactor(factors: readonly PersonFactor[]): PersonFactor | null {
-  return factors.find((f) => f.type === 'webauthn' && f.counts) ?? factors.find((f) => f.type === 'totp' && f.counts) ?? null
+/** Set when Supabase Auth refused a passkey here (hosted: 422 "not currently supported"); kept for the session. */
+let passkeysRefusedHere = false
+
+/** Passkeys are on offer: the server says so, and Supabase Auth has not refused one this session. */
+export function passkeysOn(status: Pick<PersonProofStatus, 'passkeys'> | null | undefined): boolean {
+  return status?.passkeys === true && !passkeysRefusedHere
+}
+
+/** What a person verifies with, in plain words: keyed on what the server offers, never the host name. */
+export function checkWords(passkeys: boolean): 'authenticator app' | 'passkey or authenticator app' {
+  return passkeys ? 'passkey or authenticator app' : 'authenticator app'
+}
+
+/**
+ * The factor to verify with: a passkey that counts (only where passkeys are on offer), else an
+ * authenticator app that counts.
+ */
+export function pickProofFactor(factors: readonly PersonFactor[], passkeys = true): PersonFactor | null {
+  return (passkeys ? factors.find((f) => f.type === 'webauthn' && f.counts) : undefined) ?? factors.find((f) => f.type === 'totp' && f.counts) ?? null
 }
 
 /** When a factor that does not count yet will count; null when no alert went out yet. */
@@ -115,14 +141,27 @@ export function factorAddedWords(iso: string): string {
   return Number.isFinite(t) ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'an unknown date'
 }
 
+/** The words when Supabase Auth does not offer passkeys here. */
+const PASSKEYS_UNAVAILABLE = 'Passkeys are not available here. Use an authenticator app.'
+
+/**
+ * Supabase Auth refused passkeys as a second step: hosted answers 422 "Enabling of MFA with
+ * WebAuthn not currently supported" (2026-12-10). Not the browser's NotSupportedError.
+ */
+function isPasskeysRefused(err: unknown): boolean {
+  const e = err as { message?: unknown; status?: unknown } | null
+  return e?.status === 422 || /not currently supported|mfa with webauthn/i.test(typeof e?.message === 'string' ? e.message : '')
+}
+
 /** A failed passkey or Supabase Auth call, in plain words. */
 function authErrorWords(err: unknown, fallback: string): string {
   const e = err as { message?: unknown; code?: unknown; name?: unknown } | null
   const text = `${typeof e?.code === 'string' ? e.code : ''} ${typeof e?.name === 'string' ? e.name : ''} ${typeof e?.message === 'string' ? e.message : ''}`
   if (/NotAllowed|abort|cancel|timed? ?out/i.test(text)) return 'The passkey check was cancelled or timed out. Try again.'
   if (isNeedsTwoStep(err)) {
-    return 'Supabase asks you to verify with a passkey or authenticator app you already have first. Verify it is you, then try again.'
+    return 'Supabase asks you to verify with the authenticator app or passkey you already have first. Verify it is you, then try again.'
   }
+  if (isPasskeysRefused(err)) return PASSKEYS_UNAVAILABLE
   if (/InvalidState|already registered|excluded/i.test(text)) return 'This passkey is already added to your account.'
   if (/NotSupported|not supported/i.test(text)) return 'This browser cannot use passkeys. Try another browser, or use an authenticator app.'
   return typeof e?.message === 'string' && e.message ? e.message : fallback
@@ -146,22 +185,34 @@ async function liftToTwoStep(exclude?: string): Promise<boolean> {
   return (await verifyItsYou({ id: key.id, type: 'webauthn' })).ok
 }
 
+/** addPasskey's answer; `unavailable`: Supabase Auth does not offer passkeys here (hide the button). */
+type AddPasskeyResult = { ok: true } | { ok: false; error: string; unavailable?: true }
+
+function addPasskeyRefusal(err: unknown): AddPasskeyResult {
+  if (isPasskeysRefused(err)) {
+    passkeysRefusedHere = true
+    return { ok: false, error: PASSKEYS_UNAVAILABLE, unavailable: true }
+  }
+  return { ok: false, error: authErrorWords(err, 'The passkey was not added.') }
+}
+
 /**
  * Add a passkey to the account. It must check it is you (PIN, fingerprint or face): the server
  * never takes a passkey check without that. Supabase Auth asks for a two-step session (aal2) to
- * add a factor when one exists already; its error is shown in plain words.
+ * add a factor when one exists already; its error is shown in plain words. When Supabase Auth
+ * refuses passkeys outright (hosted), passkeys are off for the rest of the session (passkeysOn).
  */
-export async function addPasskey(friendlyName = `Passkey added ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function addPasskey(friendlyName = `Passkey added ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`): Promise<AddPasskeyResult> {
   const register = () =>
     supabase.auth.mfa.webauthn.register({ friendlyName }, { authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' } })
   try {
     let { error } = await register()
     if (error && isNeedsTwoStep(error) && (await liftToTwoStep())) ({ error } = await register())
-    if (error) return { ok: false, error: authErrorWords(error, 'The passkey was not added.') }
+    if (error) return addPasskeyRefusal(error)
     await syncAccessToken()
     return { ok: true }
   } catch (err) {
-    return { ok: false, error: authErrorWords(err, 'The passkey was not added.') }
+    return addPasskeyRefusal(err)
   }
 }
 
@@ -201,7 +252,7 @@ export async function verifyItsYou(factor: Pick<PersonFactor, 'id' | 'type'>, co
     await syncAccessToken()
     return { ok: true }
   } catch (err) {
-    return { ok: false, error: authErrorWords(err, 'Your passkey did not verify. Try again.') }
+    return { ok: false, error: authErrorWords(err, factor.type === 'webauthn' ? 'Your passkey did not verify. Try again.' : 'The check did not work. Try again.') }
   }
 }
 
@@ -217,7 +268,7 @@ export async function confirmFactor(token: string): Promise<{ ok: true; factorId
     scope: 'none',
     body: JSON.stringify({ token: token.trim().toLowerCase() }),
   })
-  if (!res.ok || !res.data?.factorId) return { ok: false, error: res.error?.message ?? 'That link did not confirm a passkey.' }
+  if (!res.ok || !res.data?.factorId) return { ok: false, error: res.error?.message ?? 'That link did not confirm it. Open it again from the email.' }
   return { ok: true, factorId: res.data.factorId }
 }
 
@@ -235,10 +286,23 @@ export interface ProofResult {
  */
 export function isPersonProofRequired(res: ProofResult | null | undefined): boolean {
   if (!res || res.ok) return false
+  if (isAgentAccountRefusal(res)) return false
   if (res.error?.code === PERSON_PROOF_REQUIRED) return true
   const gates = (res.data as { gates?: unknown } | null | undefined)?.gates
   if (!Array.isArray(gates) || gates.length === 0) return false
   return gates.every((g) => (g as { code?: unknown } | null)?.code === PERSON_PROOF_REQUIRED)
+}
+
+/**
+ * @internal Exported for tests; withPersonProof is the caller.
+ * The server refused an AI agent's own account (403 AGENT_ACCOUNT, or a merge gate of that code):
+ * a final answer. Never a proof request, never retried; the server's message is shown.
+ */
+export function isAgentAccountRefusal(res: ProofResult | null | undefined): boolean {
+  if (!res || res.ok) return false
+  if (res.error?.code === AGENT_ACCOUNT) return true
+  const gates = (res.data as { gates?: unknown } | null | undefined)?.gates
+  return Array.isArray(gates) && gates.some((g) => (g as { code?: unknown } | null)?.code === AGENT_ACCOUNT)
 }
 
 /** @internal Exported for tests. The refusal's reason, when the server sent one. */
@@ -247,13 +311,18 @@ export function proofReasonOf(res: ProofResult | null | undefined): ProofReason 
   return typeof r === 'string' && REASONS.has(r) ? (r as ProofReason) : null
 }
 
-/** A refusal code in plain words (the server's words, for answers that carry only the code). */
-export function proofReasonWords(code: string | null | undefined): string {
+/**
+ * A refusal code in plain words (the server's words, for answers that carry only the code). These
+ * answers come without the status, so the words lead with the authenticator app, which every
+ * server offers; `passkeys` names passkeys too.
+ */
+export function proofReasonWords(code: string | null | undefined, passkeys = false): string {
+  const thing = checkWords(passkeys)
   switch (code) {
     case 'no_factor':
-      return 'You have no passkey that counts yet.'
+      return `You have no ${thing} that counts yet.`
     case 'factor_new':
-      return 'Your passkey is new. It counts 24 hours after Mushi Mushi emailed you about it, or as soon as you confirm it from that email.'
+      return `Your ${thing} is new. It counts 24 hours after Mushi Mushi emailed you about it, or as soon as you confirm it from that email.`
     case 'no_user_verification':
       return 'Your passkey did not check that it was you (no PIN, fingerprint or face).'
     case 'proof_used':
@@ -262,25 +331,14 @@ export function proofReasonWords(code: string | null | undefined): string {
       return 'Only a person signed in to the console can decide this.'
     case 'unavailable':
       return 'Mushi Mushi could not check that it was you.'
+    case 'agent_account':
+      return "This account is an agent's. A person decides this."
     default:
       return 'The check was more than 2 minutes old.'
   }
 }
 
 const PERSON_PROOF_BATCH_PATH = '/v1/admin/me/person-proof/batch'
-const PERSON_PROOF_SETTINGS_PATH = '/v1/admin/me/person-proof/settings'
-
-/**
- * "Ask for my passkey right after I sign in" (default off). Keeps every session two-step, so a
- * "Verify it's you" never signs the person out on their other devices (Supabase Auth ends one-step
- * sessions on each check). Turning it off needs a fresh check: `personProof` after the dialog.
- */
-export async function setRequireMfaAtSignIn(on: boolean, personProof = false): Promise<ProofResult> {
-  return apiFetch<{ requireMfaAtSignIn: boolean }>(PERSON_PROOF_SETTINGS_PATH, {
-    method: 'PUT',
-    body: JSON.stringify({ requireMfaAtSignIn: on, ...(personProof ? { personProof: true } : {}) }),
-  })
-}
 
 /**
  * One check for a batch the person saw listed, spent one item per request (the Fixes page's
@@ -297,7 +355,7 @@ export async function claimBatchProof(purpose: 'merge_batch', items: readonly st
 export interface ProofAsk {
   /** The dialog's title: what the person is about to do. */
   title: string
-  /** Completes "Add a passkey in Settings › Security to …" ("decide held fixes"). */
+  /** Completes "Add an authenticator app to …" ("decide held fixes"). */
   action: string
   /** Every item the one check covers, listed before the prompt. */
   items: readonly string[]
@@ -320,7 +378,8 @@ export type AskForProof = (req: ProofAsk) => Promise<ProofAnswer>
  * A verified request the server still refuses: on `not_fresh` the token is read again and the
  * request resent once with no new prompt; on `proof_used` (or `not_fresh` again) the person is
  * asked once more. Each send is a new request (`run` builds it). Returns null when cancelled
- * before anything was sent.
+ * before anything was sent. AGENT_ACCOUNT (an AI agent's own account) is a final answer: returned
+ * as it is, never asked about or sent again.
  */
 export async function withPersonProof<R extends ProofResult>(
   ask: AskForProof,
@@ -331,7 +390,7 @@ export async function withPersonProof<R extends ProofResult>(
   let res: R
   if (opts.upfront === false) {
     res = await run(false)
-    if (!isPersonProofRequired(res)) return res
+    if (isAgentAccountRefusal(res) || !isPersonProofRequired(res)) return res
     const answer = await ask({ ...req, gate: true, message: res.error?.message ?? req.message ?? null })
     if (answer !== 'verified') return res
     res = await run(true)
@@ -341,7 +400,7 @@ export async function withPersonProof<R extends ProofResult>(
     res = await run(answer === 'verified')
     if (answer !== 'verified') return res
   }
-  if (!isPersonProofRequired(res)) return res
+  if (isAgentAccountRefusal(res) || !isPersonProofRequired(res)) return res
   if (proofReasonOf(res) === 'not_fresh' || proofReasonOf(res) === null) {
     await syncAccessToken()
     res = await run(true)

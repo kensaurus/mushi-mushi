@@ -301,9 +301,9 @@ describe('PipelinePage', () => {
   })
 
   it('Close needs a reason before it can run, and sends it', async () => {
-    // R4-2: a close records who decided, so "Verify it's you" opens first (it reads the person's passkeys).
+    // R4-2: a close records who decided, so "Verify it's you" opens first (it reads the person's authenticator apps).
     state.respond = (path) => path === '/v1/admin/me/person-proof'
-      ? { ok: true, data: { factors: [], hasFactor: false, canProve: false, pending: [], windowSeconds: 120, alertsSent: 0 } }
+      ? { ok: true, data: { factors: [], hasFactor: false, canProve: false, pending: [], windowSeconds: 120, alertsSent: 0, passkeys: false, agent: false } }
       : { ok: true, data: { results: [{ id: 'f9', ok: true, message: 'Closed; the reason is a note on the report.' }] } }
     await render()
     // Close is never the one-click default: it sits in the group's More menu (2026-11-18).

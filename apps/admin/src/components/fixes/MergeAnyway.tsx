@@ -12,7 +12,7 @@
  *          diff here first and says why, and Merge anyway turns on once the read counts.
  *
  *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): Merge anyway is a
- *          person's decision, so it goes through "Verify it's you" (a fresh passkey check) first,
+ *          person's decision, so it goes through "Verify it's you" (a fresh check) first,
  *          with no way past it; an agent driving the owner's browser cannot pass it.
  */
 
@@ -100,7 +100,7 @@ export function MergeAnyway({ fixId, prUrl, label, onMerged }: Props) {
     <div className="flex w-full max-w-2xl flex-col gap-1.5" data-testid="fix-merge-anyway-form">
       {proof.dialog}
       <p className="text-xs text-fg-secondary">
-        You merge it past the AI review. Say why in one line; it is kept with the merge. Then verify it is you with your passkey.
+        You merge it past the AI review. Say why in one line; it is kept with the merge. Then verify it's you.
       </p>
       {unread && why ? (
         <>

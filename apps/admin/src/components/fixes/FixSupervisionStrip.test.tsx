@@ -31,7 +31,7 @@ describe('FixSupervisionStrip', () => {
     expect(host.querySelector('[data-testid="fix-supervision-regressed"]')!.textContent).toBe('1/12')
     expect(host.querySelectorAll('[data-testid="bar-cell-fill"]')).toHaveLength(2)
     const bar = host.querySelector('[data-testid="stacked-share-bar"]')!
-    // R4-2: a person counts only when a passkey check proved it, so the label says so.
+    // R4-2: a person counts only when a fresh check proved it, so the label says so.
     expect(bar.getAttribute('aria-label')).toBe('Who decided each fix: Person (verified) 2, Fold agent 7, Mushi policy 3, External 1')
   })
 
@@ -40,6 +40,12 @@ describe('FixSupervisionStrip', () => {
     act(() => root.render(createElement(FixSupervisionStrip, { data: { ...data, byKind: { ...data.byKind, external: 4 }, consoleUnverified: 3 } })))
     const bar = host.querySelector('[data-testid="stacked-share-bar"]')!
     expect(bar.getAttribute('aria-label')).toBe('Who decided each fix: Person (verified) 2, Fold agent 7, Mushi policy 3, Console (not verified) 3, External 1')
+  })
+
+  it("counts an agent's own account apart, as Agent (Claude), never as a person (R4-2)", () => {
+    act(() => root.render(createElement(FixSupervisionStrip, { data: { ...data, byKind: { ...data.byKind, agent: 2 } } })))
+    const bar = host.querySelector('[data-testid="stacked-share-bar"]')!
+    expect(bar.getAttribute('aria-label')).toBe('Who decided each fix: Person (verified) 2, Agent (Claude) 2, Fold agent 7, Mushi policy 3, External 1')
   })
 
   it('says "Not checked yet" for a number the server could not read', () => {

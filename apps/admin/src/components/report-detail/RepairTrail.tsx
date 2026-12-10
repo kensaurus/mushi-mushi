@@ -33,6 +33,8 @@ const FIXED_BY: Readonly<Record<string, string>> = {
  */
 function decidedWords(kind: string | null, evidence: string | null | undefined): string | null {
   if (!kind) return null
+  // R4-2: an AI agent's own account (the owner's decision, 2026-12-10) is never a person.
+  if (kind === 'agent' || evidence === 'agent_account') return DECIDED_BY.agent!
   if (evidence === 'console_unverified' || evidence === 'console_session') return 'merged in the console (not verified)'
   if (kind === 'person' && evidence === 'person_verified') return 'merged by a person (verified)'
   if (kind === 'person' && evidence === 'github_login') return 'merged by a GitHub account'
@@ -41,9 +43,10 @@ function decidedWords(kind: string | null, evidence: string | null | undefined):
 
 const DECIDED_BY: Readonly<Record<string, string>> = {
   person: 'merged by a person',
+  agent: 'merged by an agent account (Claude)',
   fold_agent: 'shipped in a batch',
   mushi_policy: 'merged by Mushi Mushi',
-  // R4-2: a console merge nobody verified with a passkey is recorded as external, not a person's.
+  // R4-2: a console merge nobody verified (authenticator app or passkey) is recorded as external, not a person's.
   external: 'merged by another tool, or in the console without verifying',
 }
 

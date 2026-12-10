@@ -1,7 +1,8 @@
 /**
  * FILE: apps/admin/src/lib/heldFixes.test.ts
  * PURPOSE: The words a held fix's row uses for where it stands with a person (R4-2): a verified
- *          person, or a console decision nobody verified, which is shown and not counted.
+ *          person, or a console decision nobody verified, which is shown and not counted; an AI
+ *          agent's own account is named as the agent's, never a person's.
  */
 import { describe, expect, it } from 'vitest'
 import { heldPersonWords } from './heldFixes'
@@ -15,5 +16,10 @@ describe('heldPersonWords', () => {
     expect(heldPersonWords({ person: null, pending: false, unverified: { outcome: 'needs_fix', decidedAt: null, note: 'x' } })).toContain('(not verified)')
     expect(heldPersonWords({ person: null, pending: false, unverified: null })).toBe('Nobody read it yet')
     expect(heldPersonWords({ person: null, pending: true })).toBe('Waiting in a batch: a person decides before it merges')
+  })
+  it("names an agent's own account as the agent's: it still waits for a person", () => {
+    const agent = { outcome: 'needs_fix' as const, decidedAt: null, note: 'x', evidence: 'agent_account' as const }
+    expect(heldPersonWords({ person: null, pending: false, unverified: agent })).toBe('An agent account (Claude) said it needs a fix, so it still waits for a person')
+    expect(heldPersonWords({ person: null, pending: false, unverified: { ...agent, evidence: 'console_unverified' } })).toContain('(not verified)')
   })
 })
