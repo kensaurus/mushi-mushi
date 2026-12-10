@@ -24,7 +24,6 @@
  * Pure: no Deno or database imports, so vitest imports it directly.
  */
 
-import { needFromPaths, type DiffReadNeed } from './diff-read-gate.ts'
 
 /** AI review verdicts that stop a fix from merging as it is. */
 export const HELD_VERDICTS = ['hold', 'fix_first'] as const
@@ -183,25 +182,6 @@ export function heldShipsWithoutPerson(rows: readonly HeldShipRow[]): HeldShipRo
 /** The held batch ships no person has decided on yet, either way (the console's "Not read yet"). */
 export function heldShipsUnreviewed(rows: readonly HeldShipRow[]): HeldShipRow[] {
   return rows.filter((r) => isHeldBatchShip(r) && holdState(r.decision, r.headSha) === null)
-}
-
-/**
- * Whether a held member needs a person to read its diff (ADR 0132) when no expectation contract was
- * stored (all 202 held ships to 2026-12-10 had none, so the fold check never asked): from the
- * member's own files (the same path classifier, quality-gate.ts pathRisk), else from the batch's
- * whole diff. Never "not needed" for want of a file list.
- */
-export function heldMemberNeed(
-  stored: DiffReadNeed | null,
-  memberFiles: readonly string[] | null | undefined,
-  batchNeed: DiffReadNeed | null,
-): DiffReadNeed {
-  if (stored) return stored
-  const own = needFromPaths(memberFiles)
-  if (own) return own
-  if (batchNeed) return batchNeed
-  // Nothing to read the risk from: a person reads it (an unread file list counts as high, ADR 0102).
-  return { required: true, areas: ['files Mushi could not read'] }
 }
 
 /** Sort for the console list: high-risk first, then the ones nobody read yet, then the newest. */

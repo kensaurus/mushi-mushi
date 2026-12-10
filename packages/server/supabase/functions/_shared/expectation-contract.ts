@@ -46,6 +46,13 @@ export interface Expectation {
   bucket: ReviewBucket
   /** Always 'size_and_risk' until the ledger phase. */
   basis: 'size_and_risk'
+  /**
+   * Where the files came from. Absent: Mushi's check read the PR's own diff (pr-check-db.ts).
+   * 'file_list': the check never read the fix's own PR, so the contract comes from the file list
+   * the fix recorded (fix_attempts.files_changed; expectation-fill.ts). The check's contract
+   * replaces it when the check runs.
+   */
+  from?: 'file_list'
 }
 
 export interface ExpectationInput {
@@ -118,7 +125,6 @@ function sizeBucket(files: number, lines: number | null): ReviewBucket {
 }
 
 export function computeExpectation(input: ExpectationInput): Expectation {
-  const paths = input.files.map((f) => f.filename)
   let lines: number | null = 0
   for (const f of input.files) {
     const n = patchLines(f.patch)
@@ -129,26 +135,72 @@ export function computeExpectation(input: ExpectationInput): Expectation {
     lines += n
   }
   if (!input.filesComplete) lines = null
-  const risk = changeRisk(input.files.map((f) => ({ filename: f.filename, patch: f.patch })), input.filesComplete)
-  const riskAreas = [...new Set(risk.high.map((h) => h.what))]
-  const changeType = changeTypeOf(paths)
 
   const checked = input.checks.filter((c) => c.status === 'pass').map((c) => c.label)
   const held = input.checks.filter((c) => c.status === 'fail').map((c) => c.label)
   const notChecked = input.checks.filter((c) => c.status === 'not_checked').map((c) => c.label)
   if (!input.filesComplete) notChecked.push('Some changed files: GitHub listed more than Mushi reads')
   else if (input.files.some((f) => f.patch === null)) notChecked.push('Files GitHub sent no diff for (binary or too large)')
+  return contractOf(input.files.map((f) => f.filename), input.filesComplete, lines, checked, held, notChecked, input.outcome)
+}
+
+/** The contract from its parts; `notChecked` gets the line no Mushi check can remove. */
+function contractOf(
+  paths: readonly string[],
+  complete: boolean,
+  lines: number | null,
+  checked: string[],
+  held: string[],
+  notChecked: string[],
+  outcome: PrCheckOutcome | null,
+): Expectation {
+  const risk = changeRisk(paths.map((filename) => ({ filename, patch: null })), complete)
+  const riskAreas = [...new Set(risk.high.map((h) => h.what))]
+  const changeType = changeTypeOf(paths)
   notChecked.push(NOT_CHECKED_CORRECTNESS)
 
-  let bucket = sizeBucket(input.files.length, lines)
+  let bucket = sizeBucket(paths.length, lines)
   if (risk.tier === 'medium') bucket = atLeast(bucket, 'le10')
   if (risk.tier === 'high') bucket = atLeast(bucket, 'le30')
   if (changeType === 'migration' || riskAreas.some((a) => a === 'permissions' || a === 'payments' || a === 'sign-in' || a === 'secrets')) bucket = 'gt30'
   // Anything Mushi did not check (beyond the logic, which it never checks) is the reviewer's to check.
   if (notChecked.length > 1) bucket = atLeast(bucket, 'le10')
-  if (held.length > 0 || input.outcome === 'hold') bucket = atLeast(bucket, 'le30')
+  if (held.length > 0 || outcome === 'hold') bucket = atLeast(bucket, 'le30')
 
-  return { version: 1, changeType, files: input.files.length, lines, risk: risk.tier, riskAreas, checked, held, notChecked, bucket, basis: 'size_and_risk' }
+  return { version: 1, changeType, files: paths.length, lines, risk: risk.tier, riskAreas, checked, held, notChecked, bucket, basis: 'size_and_risk' }
+}
+
+/** The not-checked line of a contract made from a fix's own file list. */
+export const NOT_CHECKED_OWN_PR = "This fix's own pull request: Mushi's check never read its diff"
+
+/** A fix's recorded file list, cleaned; empty when it recorded none (null, [] or only blanks). */
+function fileList(files: readonly (string | null)[] | null | undefined): string[] {
+  return Array.isArray(files) ? files.filter((f): f is string => typeof f === 'string' && f.trim().length > 0) : []
+}
+
+/**
+ * The contract of a fix whose own PR Mushi's check never read (review r3, N6): from the file list
+ * the fix recorded (`fix_attempts.files_changed`) and its line count, with the same risk rule as
+ * the check (quality-gate.ts changeRisk). Null when it recorded no files: an empty list says
+ * nothing about the change, and is never read as "medium".
+ */
+export function expectationFromFileList(files: readonly (string | null)[] | null | undefined, linesChanged: number | null | undefined): Expectation | null {
+  const paths = fileList(files)
+  if (paths.length === 0) return null
+  const lines = typeof linesChanged === 'number' && Number.isFinite(linesChanged) && linesChanged >= 0 ? Math.round(linesChanged) : null
+  return { ...contractOf(paths, true, lines, [], [], [NOT_CHECKED_OWN_PR], null), from: 'file_list' }
+}
+
+const RISK_TIERS: ReadonlySet<string> = new Set(['low', 'medium', 'high'])
+
+/**
+ * A fix's risk: its stored contract's, else its recorded file list's by the same rule
+ * (changeRisk); null when it has neither, so a reader can say Not checked instead of guessing.
+ */
+export function fixRisk(storedRisk: unknown, files: readonly (string | null)[] | null | undefined): RiskTier | null {
+  if (typeof storedRisk === 'string' && RISK_TIERS.has(storedRisk)) return storedRisk as RiskTier
+  const paths = fileList(files)
+  return paths.length > 0 ? changeRisk(paths.map((filename) => ({ filename, patch: null })), true).tier : null
 }
 
 function sizeWords(e: Pick<Expectation, 'files' | 'lines'>): string {

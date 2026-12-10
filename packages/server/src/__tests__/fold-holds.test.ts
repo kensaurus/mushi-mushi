@@ -7,7 +7,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   carriesEveryFile,
-  heldMemberNeed,
   heldShipOrder,
   heldShipsUnreviewed,
   heldShipsWithoutPerson,
@@ -21,7 +20,6 @@ import {
   type HeldShipRow,
   type HoldDecision,
 } from '../../supabase/functions/_shared/fold-holds.ts'
-import { needFromPaths } from '../../supabase/functions/_shared/diff-read-gate.ts'
 
 describe('notInBatchNumbers', () => {
   it('reads "Not in this batch" lines, one or several numbers', () => {
@@ -115,25 +113,6 @@ describe('heldShipsWithoutPerson (N6) and heldShipsUnreviewed', () => {
   })
   it('leaves out merges a review allowed, fixes merged on their own, and unshipped fixes', () => {
     expect(heldShipsWithoutPerson([row({ verdict: 'merge' }), row({ mergedViaPrNumber: 1414 }), row({ mergedViaPrNumber: null }), row({ shippedAt: null })])).toHaveLength(0)
-  })
-})
-
-describe('heldMemberNeed (ADR 0132 for held members with no stored expectation)', () => {
-  const batchHigh = { required: true, areas: ['payments'] }
-  it('reads the member\'s own files with the quality gate\'s path classifier', () => {
-    expect(heldMemberNeed(null, ['package.json', 'src/a.ts'], null)).toEqual({ required: true, areas: ['dependencies'] })
-    expect(heldMemberNeed(null, ['src/lib/auth/avatar.ts'], null).required).toBe(true)
-    expect(heldMemberNeed(null, ['src/components/Button.tsx'], batchHigh)).toEqual({ required: false, areas: [] })
-  })
-  it('falls back to the batch, then to "a person reads it"; a stored expectation wins', () => {
-    expect(heldMemberNeed(null, [], batchHigh)).toBe(batchHigh)
-    expect(heldMemberNeed(null, null, null)).toEqual({ required: true, areas: ['files Mushi could not read'] })
-    expect(heldMemberNeed({ required: false, areas: [] }, ['package.json'], batchHigh)).toEqual({ required: false, areas: [] })
-  })
-  it('needFromPaths is null with no list', () => {
-    expect(needFromPaths([])).toBeNull()
-    expect(needFromPaths(null)).toBeNull()
-    expect(needFromPaths(['supabase/migrations/1.sql'])).toEqual({ required: true, areas: ['the database'] })
   })
 })
 

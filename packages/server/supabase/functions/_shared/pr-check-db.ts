@@ -20,9 +20,9 @@ import { loadQualityPolicy } from './quality-gate-db.ts'
 import { isUiPath, type QualityPolicy } from './quality-gate.ts'
 import { carriedOverrideReason, checkRunOutput, evaluatePrCheck, overrideCarries, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckInput, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
 import { mushiReportIds } from './release-ship.ts'
-import { carriesEveryFile, heldMemberNeed, holdState, isHeldVerdict, notInBatchNumbers, repoOfPullUrl, UNLISTED_CANDIDATES_MAX, UNLISTED_CLOSED_WINDOW_MS, UNLISTED_FILE_READS_MAX } from './fold-holds.ts'
+import { carriesEveryFile, holdState, isHeldVerdict, notInBatchNumbers, repoOfPullUrl, UNLISTED_CANDIDATES_MAX, UNLISTED_CLOSED_WINDOW_MS, UNLISTED_FILE_READS_MAX } from './fold-holds.ts'
 import { readHoldDecisions } from './hold-decisions-db.ts'
-import { diffReadNeed, needFromExpectation, type DiffReadNeed } from './diff-read-gate.ts'
+import { batchMemberNeed, diffReadNeed, needFromExpectation, type DiffReadNeed } from './diff-read-gate.ts'
 import { readDiffReadEvidence, REVIEW_RECHECK_MS } from './diff-read-db.ts'
 import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
 import { prScreenPairFor, screenPairFor } from './screen-pair-db.ts'
@@ -206,9 +206,10 @@ export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: Pr
  * changed every file of held #1414 and listed nothing).
  *
  * A held member (hold or fix first) carries where it stands with a person (fix_hold_decisions, on
- * its own head; D22 as changed 2026-12-10) and, high-risk or not, its ADR 0132 read: with no stored
- * expectation its need comes from its own files, else the batch's diff (fold-holds.ts heldMemberNeed;
- * every one of the 202 held ships to 2026-12-10 had no expectation, so no read was ever asked).
+ * its own head; D22 as changed 2026-12-10). Every member carries its ADR 0132 read
+ * (diff-read-gate.ts batchMemberNeed): the check's contract, else its own file list's risk (fixRisk),
+ * a fix with no file list counting as high, else the batch's diff. Every one of the 202 held ships
+ * to 2026-12-10 had no contract, so the check never asked for a read.
  */
 async function foldedFixes(
   db: SupabaseClient,
@@ -283,9 +284,8 @@ async function foldedFixes(
   // ADR 0132: each high-risk member needs a person's read of its own head (table, then its PR's GitHub reviews).
   for (const { fix, shipped } of out) {
     if (!shipped) continue
-    const stored = needFromExpectation(shipped.expectation as { risk?: unknown; riskAreas?: unknown } | null)
-    const need = isHeldVerdict(fix.verdict) ? heldMemberNeed(stored, shipped.files, ctx.batchNeed) : stored
-    if (!need?.required) continue
+    const need = batchMemberNeed(shipped.expectation as { risk?: unknown; riskAreas?: unknown; from?: unknown } | null, shipped.files, ctx.batchNeed)
+    if (!need.required) continue
     const evidence = await readDiffReadEvidence(db, {
       projectId: row.project_id,
       attemptIds: [shipped.id],

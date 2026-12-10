@@ -65,7 +65,7 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string; pr_number?: number | null; created_at?: string }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>>; stages?: Record<string, string>; guards?: Array<Record<string, unknown>>; openFixes?: Array<Record<string, unknown>>; decisions?: Array<Record<string, unknown>>; decisionsError?: boolean; attention?: Array<Record<string, unknown>> } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string; pr_number?: number | null; created_at?: string; files_changed?: string[] | null; commit_sha?: string; expectation?: unknown }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>>; stages?: Record<string, string>; guards?: Array<Record<string, unknown>>; openFixes?: Array<Record<string, unknown>>; decisions?: Array<Record<string, unknown>>; decisionsError?: boolean; attention?: Array<Record<string, unknown>> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
   const fake = createFakeDb((q: FakeQuery) => {
     // ADR 0124: a database before the expectation migration refuses the column.
@@ -357,7 +357,9 @@ describe('startPrCheck', () => {
 describe('a fold or release PR (ADR 0116)', () => {
   const R1 = '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d'
   const R2 = 'aaaaaaaa-0b7d-4c1e-9a55-0d9e8a7b6c5d'
-  const folded = { attempts: [{ id: 'fa-1', report_id: R1, commit_sha: 'm1' }, { id: 'fa-2', report_id: R2 }], reviews: [{ fix_attempt_id: 'fa-1', verdict: 'hold' }, { fix_attempt_id: 'fa-2', verdict: 'merge' }] }
+  // Members record their files (fixRisk): a member with no file list needs a person's read (batchMemberNeed).
+  const COPY = ['src/copy/home.ts']
+  const folded = { attempts: [{ id: 'fa-1', report_id: R1, commit_sha: 'm1', files_changed: COPY }, { id: 'fa-2', report_id: R2, files_changed: COPY }], reviews: [{ fix_attempt_id: 'fa-1', verdict: 'hold' }, { fix_attempt_id: 'fa-2', verdict: 'merge' }] }
   /** A person's "fine" from a signed-in console, on the member's head (D22). */
   const fine = (attempt: string, head: string | null, over: Record<string, unknown> = {}) => ({ fix_attempt_id: attempt, outcome: 'fine', evidence: 'console_session', head_sha: head, decided_at: '2026-12-05T07:00:00Z', ...over })
   // A batch of copy only, so a held member's ADR 0132 read is not in play unless a test asks for it.
@@ -414,13 +416,23 @@ Mushi report: ${R2}
     expect(unread.detail).toContain('touches dependencies')
     // A person's minute on the member's own head is the read.
     expect(await run([{ source: 'console_view', actor_kind: 'person', dwell_bucket: 'lt5m', state: null, head_sha: 'm1' }])).toMatchObject({ status: 'pass' })
-    // Low-risk own files: no read needed, even inside a high-risk batch.
+    // Low-risk own files in a low-risk batch: no read needed.
     const low = { attempts: [{ ...data.attempts[0]!, files_changed: ['src/components/Button.tsx'] }], reviews: data.reviews }
-    const [row] = await startPrCheck(fakeDb({ folded: low, decisions: [fine('fa-1', 'm1')] }).db, deps(fakeGithub({ pull: { open: true, draft: false, headSha: HEAD, body: `Mushi report: ${R1}` } }).gh), ev)
+    const [row] = await startPrCheck(fakeDb({ folded: low, decisions: [fine('fa-1', 'm1')] }).db, deps(fakeGithub({ files: lowFiles, pull: { open: true, draft: false, headSha: HEAD, body: `Mushi report: ${R1}` } }).gh), ev)
     expect((row!.checks as Array<{ id: string; status: string }>).find((c) => c.id === 'folded_fixes')).toMatchObject({ status: 'pass' })
-    // No file list of its own: the batch's diff decides (a server function here, so a read).
+    // No file list of its own: nothing to read the risk from, so a person reads it (lead 2026-12-10).
     const none = { attempts: [{ ...data.attempts[0]!, files_changed: [] }], reviews: data.reviews }
-    const [wide] = await startPrCheck(fakeDb({ folded: none, decisions: [fine('fa-1', 'm1')] }).db, deps(fakeGithub({ pull: { open: true, draft: false, headSha: HEAD, body: `Mushi report: ${R1}` } }).gh), ev)
+    const [blind] = await startPrCheck(fakeDb({ folded: none, decisions: [fine('fa-1', 'm1')] }).db, deps(fakeGithub({ files: lowFiles, pull: { open: true, draft: false, headSha: HEAD, body: `Mushi report: ${R1}` } }).gh), ev)
+    const blindItem = (blind!.checks as Array<{ id: string; label: string; detail: string }>).find((c) => c.id === 'folded_fixes')!
+    expect(blindItem.label).toBe('Folded fixes: 1 of 1 not read by a person')
+    expect(blindItem.detail).toContain('files Mushi could not read')
+    // A contract made from the file list (expectation-fill.ts) that says high gates; one that says medium leaves the batch's diff to decide.
+    const fileListHigh = { attempts: [{ ...data.attempts[0]!, files_changed: null, expectation: { risk: 'high', riskAreas: ['payments'], from: 'file_list' } }], reviews: data.reviews }
+    const [listed] = await startPrCheck(fakeDb({ folded: fileListHigh as never, decisions: [fine('fa-1', 'm1')] }).db, deps(fakeGithub({ files: lowFiles, pull: { open: true, draft: false, headSha: HEAD, body: `Mushi report: ${R1}` } }).gh), ev)
+    expect((listed!.checks as Array<{ id: string; detail: string }>).find((c) => c.id === 'folded_fixes')!.detail).toContain('touches payments')
+    const fileListMedium = { attempts: [{ ...data.attempts[0]!, files_changed: ['src/components/Button.tsx'], expectation: { risk: 'medium', riskAreas: [], from: 'file_list' } }], reviews: data.reviews }
+    const [wide] = await startPrCheck(fakeDb({ folded: fileListMedium as never, decisions: [fine('fa-1', 'm1')] }).db, deps(fakeGithub({ pull: { open: true, draft: false, headSha: HEAD, body: `Mushi report: ${R1}` } }).gh), ev)
+    // The batch here changes a server function, so it still needs the read: never looser than before.
     expect((wide!.checks as Array<{ id: string; label: string }>).find((c) => c.id === 'folded_fixes')).toMatchObject({ label: 'Folded fixes: 1 of 1 not read by a person' })
   })
 
@@ -449,7 +461,7 @@ Mushi report: ${R2}
     const EXPLAINED = 'This pull request says how it was resolved'
 
     it('a hold on an older attempt of the same report is not the shipped fix (the-wanting-mind #505)', async () => {
-      const data = { attempts: [{ id: 'new', report_id: R1, pr_number: null, created_at: '2026-11-30' }, { id: 'old', report_id: R1, pr_number: 202, created_at: '2026-10-20' }], reviews: [{ fix_attempt_id: 'old', verdict: 'hold' }] }
+      const data = { attempts: [{ id: 'new', report_id: R1, pr_number: null, created_at: '2026-11-30', files_changed: COPY }, { id: 'old', report_id: R1, pr_number: 202, created_at: '2026-10-20', files_changed: COPY }], reviews: [{ fix_attempt_id: 'old', verdict: 'hold' }] }
       const [row] = await startPrCheck(fakeDb({ folded: data }).db, deps(fakeGithub({ files: lowFiles, pull: pull(`Mushi report: ${R1}`) }).gh), ev)
       expect(folded_(row)).toMatchObject({ status: 'not_checked' })
       // The PR that names the held attempt's own PR ships that attempt: it still holds.
@@ -458,7 +470,7 @@ Mushi report: ${R2}
     })
 
     it("a resolution named by the member's PR number is read as the batch's explanation (the-wanting-mind #506, lets-talk #344, help-her-take-photo #433)", async () => {
-      const data = { attempts: [{ id: 'm', report_id: R1, pr_number: 495 }], reviews: [{ fix_attempt_id: 'm', verdict: 'hold' }] }
+      const data = { attempts: [{ id: 'm', report_id: R1, pr_number: 495, files_changed: COPY }], reviews: [{ fix_attempt_id: 'm', verdict: 'hold' }] }
       const run = async (body: string) => folded_((await startPrCheck(fakeDb({ folded: data }).db, deps(fakeGithub({ files: lowFiles, pull: pull(`Mushi report: ${R1}\n${body}`) }).gh), ev))[0])
       for (const line of ['| #495: author links 404 (Mushi review: Hold) | kept | correction commits a1b2c3 |', '| #495 heat badge | yes | Addresses Mushi review must-fix 1 and 2. |', '| Report | #495 change | Verdict |']) {
         const it1 = await run(line)
@@ -471,7 +483,7 @@ Mushi report: ${R2}
     })
 
     it('reads the description of a draft fold this one points to (glot.it #1710)', async () => {
-      const data = { attempts: [{ id: 'm', report_id: R1, pr_number: 1705 }], reviews: [{ fix_attempt_id: 'm', verdict: 'hold' }] }
+      const data = { attempts: [{ id: 'm', report_id: R1, pr_number: 1705, files_changed: COPY }], reviews: [{ fix_attempt_id: 'm', verdict: 'hold' }] }
       const body = `Mushi report: ${R1}\n| merges + corrections | Everything from draft #1709. See #1709 for the per-member review table. |`
       const draft = `Resolved 3f2c1a9e: must-fix 1 was overruled by the lead; must-fix 2 is done in 5a7eb60.`
       const [row] = await startPrCheck(fakeDb({ folded: data }).db, deps(fakeGithub({ files: lowFiles, pull: pull(body), pulls: { 1709: draft } }).gh), ev)
@@ -489,7 +501,7 @@ Mushi report: ${R2}
     const batchFiles = [...memberFiles, 'apps/admin/src/components/security/FindingDrawer.tsx'].map((filename) => ({ filename, status: 'modified', patch: '@@ -1 +1 @@\n+y' }))
     const open1414 = { id: 'fa-1414', report_id: R, pr_number: 1414, pr_url: 'https://github.com/kensaurus/mushi-mushi/pull/1414', pr_state: 'open', merged_at: null, shipped_at: null, updated_at: '2026-12-05T07:00:00Z', commit_sha: 'h1414' }
     const held = { attempts: [], reviews: [{ fix_attempt_id: 'fa-1414', verdict: 'hold' }] }
-    const item = async (body: string, o: { openFixes?: Array<Record<string, unknown>>; reviews?: Array<{ fix_attempt_id: string; verdict: string }>; prFiles?: string[]; attempts?: Array<{ id: string; report_id: string; pr_number?: number | null; commit_sha?: string }>; decisions?: Array<Record<string, unknown>> } = {}) => {
+    const item = async (body: string, o: { openFixes?: Array<Record<string, unknown>>; reviews?: Array<{ fix_attempt_id: string; verdict: string }>; prFiles?: string[]; attempts?: Array<{ id: string; report_id: string; pr_number?: number | null; commit_sha?: string; files_changed?: string[] }>; decisions?: Array<Record<string, unknown>> } = {}) => {
       const d = fakeDb({ folded: { attempts: o.attempts ?? held.attempts, reviews: o.reviews ?? held.reviews }, openFixes: o.openFixes ?? [open1414], decisions: o.decisions })
       const { gh } = fakeGithub({ files: batchFiles, prFiles: { 1414: o.prFiles ?? memberFiles }, pull: { open: true, draft: false, headSha: HEAD, body } })
       const [row] = await startPrCheck(d.db, deps(gh), ev)
@@ -511,7 +523,7 @@ Mushi report: ${R2}
 
     it('listed, it is an ordinary member: a "Resolved" line does not clear it, a person does', async () => {
       const body = `Mushi report: ${R}\nResolved 156e1414: Copy writes the stored draft; the owner chose that on 2026-12-07.`
-      const attempts = [{ id: 'fa-1414', report_id: R, pr_number: 1414, commit_sha: 'h1414' }]
+      const attempts = [{ id: 'fa-1414', report_id: R, pr_number: 1414, commit_sha: 'h1414', files_changed: memberFiles }]
       expect(await item(body, { attempts })).toMatchObject({ status: 'fail', label: 'Folded fixes: 1 of 1 held, no person decided' })
       expect(await item(body, { attempts, decisions: [fine('fa-1414', 'h1414')] })).toMatchObject({ status: 'pass' })
     })

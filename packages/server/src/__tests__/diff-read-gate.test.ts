@@ -15,6 +15,8 @@ import {
   diffReadRefusal,
   evidenceFromRows,
   needFromExpectation,
+  needFromPaths,
+  batchMemberNeed,
   type AttentionEvidenceRow,
 } from '../../supabase/functions/_shared/diff-read-gate.ts'
 import { summarizeSupervision } from '../../supabase/functions/_shared/fix-supervision.ts'
@@ -106,6 +108,44 @@ describe('needFromExpectation', () => {
     expect(needFromExpectation({ risk: 'nope' })).toBeNull()
     expect(needFromExpectation({ risk: 'medium', riskAreas: [] })).toEqual({ required: false, areas: [] })
     expect(needFromExpectation({ risk: 'high', riskAreas: ['the database', 'payments'] })).toEqual({ required: true, areas: ['payments', 'the database'] })
+  })
+
+  // Lead, 2026-12-10 (review r3 P0-2): a contract from the file list can make a gate stricter, never looser.
+  it('gates on a file-list contract that says high; one that says low or medium reads as none', () => {
+    expect(needFromExpectation({ risk: 'high', riskAreas: ['the database'], from: 'file_list' })).toEqual({ required: true, areas: ['the database'] })
+    expect(needFromExpectation({ risk: 'medium', riskAreas: [], from: 'file_list' })).toBeNull()
+    expect(needFromExpectation({ risk: 'low', riskAreas: [], from: 'file_list' })).toBeNull()
+  })
+})
+
+describe('needFromPaths', () => {
+  it('reads a file list with the quality gate\'s path rule; null with no list', () => {
+    expect(needFromPaths(['supabase/migrations/1.sql'])).toEqual({ required: true, areas: ['the database'] })
+    expect(needFromPaths(['src/components/Button.tsx'])).toEqual({ required: false, areas: [] })
+    expect(needFromPaths([])).toBeNull()
+    expect(needFromPaths(null)).toBeNull()
+  })
+})
+
+// Review r3 P0-2: fix_attempts.expectation was empty on 4,646 of 4,648 attempts, so batches never asked for a read.
+describe('batchMemberNeed (ADR 0132 for one member of a batch)', () => {
+  const batchHigh = { required: true, areas: ['payments'] }
+  it("the check's own contract decides, as before", () => {
+    expect(batchMemberNeed({ risk: 'medium', riskAreas: [] }, ['package.json'], batchHigh)).toEqual({ required: false, areas: [] })
+    expect(batchMemberNeed({ risk: 'high', riskAreas: ['sign-in'] }, null, null)).toEqual({ required: true, areas: ['sign-in'] })
+  })
+  it('otherwise its own file list (fixRisk); a high-risk list needs a read whatever the batch', () => {
+    expect(batchMemberNeed(null, ['package.json', 'src/a.ts'], null)).toEqual({ required: true, areas: ['dependencies'] })
+    expect(batchMemberNeed({ risk: 'high', riskAreas: ['payments'], from: 'file_list' }, null, null)).toEqual({ required: true, areas: ['payments'] })
+    expect(batchMemberNeed({ risk: 'medium', riskAreas: [], from: 'file_list' }, ['src/lib/auth/session.ts'], null).required).toBe(true)
+  })
+  it('a fix with no file list needs a read (deny by default)', () => {
+    expect(batchMemberNeed(null, null, null)).toEqual({ required: true, areas: ['files Mushi could not read'] })
+    expect(batchMemberNeed(null, [], { required: false, areas: [] })).toEqual({ required: true, areas: ['files Mushi could not read'] })
+  })
+  it("a low-risk list leaves the batch's diff to decide: never looser than before", () => {
+    expect(batchMemberNeed(null, ['src/components/Button.tsx'], batchHigh)).toBe(batchHigh)
+    expect(batchMemberNeed(null, ['src/components/Button.tsx'], null)).toEqual({ required: false, areas: [] })
   })
 })
 
