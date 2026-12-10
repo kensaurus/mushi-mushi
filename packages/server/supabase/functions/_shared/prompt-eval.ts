@@ -67,6 +67,9 @@ function stage1CaseReport(input: Record<string, unknown>): Record<string, unknow
   return {
     user_category: input.userCategory ?? 'other',
     description: input.description ?? '',
+    // A monitoring case (D27): its source and Sentry's user count, as ingest stores them.
+    ...(typeof input.source === 'string' ? { source: input.source } : {}),
+    ...(input.sentryUsers !== undefined ? { custom_metadata: { sentryUserCount: input.sentryUsers } } : {}),
     environment: { url: input.url ?? 'unknown', userAgent: 'Mozilla/5.0 (golden set)' },
     console_logs: list(input.consoleErrors).map((line) => {
       const m = /^\[(\w+)\]\s*(.*)$/s.exec(line)

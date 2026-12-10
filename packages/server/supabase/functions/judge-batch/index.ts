@@ -145,7 +145,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
       const { data: reports } = await onlyJudgeable(
         db
           .from('reports')
-          .select('id, description, source, user_category, category, severity, summary, component, confidence, stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, sentry_frames:custom_metadata->sentryFrames, stage1_prompt_version, stage2_prompt_version, stage1_prompt_version_id, stage2_prompt_version_id')
+          .select('id, description, source, user_category, category, severity, summary, component, confidence, stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, sentry_frames:custom_metadata->sentryFrames, sentry_users:custom_metadata->sentryUserCount, sentry_events:custom_metadata->sentryEventCount, stage1_prompt_version, stage2_prompt_version, stage1_prompt_version_id, stage2_prompt_version_id')
           .eq('project_id', project.id)
           .in('status', [...JUDGE_ELIGIBLE_STATUSES])
           .is('restricted_at', null)

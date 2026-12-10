@@ -1,7 +1,7 @@
 {
   "id": "judge-golden",
   "stage": "judge",
-  "revision": 4,
+  "revision": 5,
   "synthetic": true,
   "description": "Synthetic reports with a classification to grade. The expected verdict is a person's label, never another model's, so the judge is measured against people and never against itself. Every URL is on example.test.",
   "minScore": 0.75,
@@ -339,6 +339,54 @@
         "reproduction_steps": ["Open Invoices", "Export any invoice"]
       },
       "expected": { "agreed": false }
+    },
+    {
+      "id": "j-sentry-bd-agree-background-none",
+      "input": {
+        "description": "TimeoutError: nightly export job exceeded 300 s in jobs/exportNightly.ts (captured by Sentry — no user description)\n\nWhere: transaction=cron.export-nightly",
+        "source": "sentry",
+        "sentry_users": 0,
+        "sentry_events": 3,
+        "user_category": "",
+        "console_logs": [{ "level": "error", "message": "TimeoutError: nightly export job exceeded 300 s" }],
+        "category": "bug", "severity": "medium", "summary": "The nightly export job times out after 300 s", "component": "jobs/exportNightly.ts", "confidence": 0.8,
+        "stage2_analysis": { "rootCause": "The export reads every row in one query" },
+        "reproduction_steps": ["Wait for the nightly export to run", "Check the job log"],
+        "eb_primary": "none"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": true }
+    },
+    {
+      "id": "j-sentry-bd-agree-checkout-crash-dead",
+      "input": {
+        "description": "Unhandled TypeError: Cannot read properties of undefined (reading 'items') in CheckoutPage; the page failed to render (captured by Sentry — no user description)\n\nWhere: transaction=/checkout url=https://shop.example.test/checkout mechanism=onerror handled=no",
+        "source": "sentry",
+        "sentry_users": 14,
+        "sentry_events": 230,
+        "user_category": "",
+        "console_logs": [{ "level": "error", "message": "Uncaught TypeError: Cannot read properties of undefined (reading 'items')" }],
+        "category": "bug", "severity": "high", "summary": "The checkout page crashes when the cart has not loaded", "component": "CheckoutPage", "confidence": 0.85,
+        "stage2_analysis": { "rootCause": "The page reads cart.items before the cart loads" },
+        "reproduction_steps": ["Open checkout before the cart has loaded"],
+        "eb_primary": "dead"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": true }
+    },
+    {
+      "id": "j-sentry-bd-disagree-checkout-crash-as-none",
+      "input": {
+        "description": "Unhandled TypeError: Cannot read properties of undefined (reading 'items') in CheckoutPage; the page failed to render (captured by Sentry — no user description)\n\nWhere: transaction=/checkout url=https://shop.example.test/checkout mechanism=onerror handled=no",
+        "source": "sentry",
+        "sentry_users": 14,
+        "sentry_events": 230,
+        "user_category": "",
+        "console_logs": [{ "level": "error", "message": "Uncaught TypeError: Cannot read properties of undefined (reading 'items')" }],
+        "category": "bug", "severity": "high", "summary": "The checkout page crashes when the cart has not loaded", "component": "CheckoutPage", "confidence": 0.85,
+        "stage2_analysis": { "rootCause": "The page reads cart.items before the cart loads" },
+        "reproduction_steps": ["Open checkout before the cart has loaded"],
+        "eb_primary": "none"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": false }
     }
   ]
 }
