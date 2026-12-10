@@ -43,8 +43,11 @@ describe('R1 after the model', () => {
     expect(refuseDeadWithWorkaround('body', 'dead', true)).toEqual({ primary: 'body', secondary: 'dead', refused: false })
   })
 
-  it('asks Stage 1 for the workaround in one short line and one tolerant field', () => {
-    expect(STAGE1_EXPERIENCE_BLOCK).toContain('eb_workaround: true if another action still reaches')
+  it('asks Stage 1 for the workaround through one tolerant schema field only, never a prompt line', () => {
+    // Lead, 2026-12-11: a prompt line asking every report for a workaround moved the model's own
+    // breakdown on unrelated golden cases (stage 1 15/18 on the old set); the schema field alone
+    // scored 19/20 with both R1 cases passing (eval-record.json).
+    expect(STAGE1_EXPERIENCE_BLOCK).not.toContain('eb_workaround')
     const out = stage1SchemaWithExperience.parse({
       symptom: 's', action: 'a', expected: 'e', actual: 'x', category: 'visual', severity: 'low', confidence: 0.8,
       eb_primary: 'dead', eb_workaround: 'yes',
