@@ -31,7 +31,7 @@ under "Promise health" (`apps/admin/src/components/judge/PromiseHealthSection.ts
 - **Rule:** Rage and dead clicks become Signals, never silent (`packages/web/src/proactive-triggers.ts`, `packages/server/supabase/functions/_shared/report-signal.ts`); motion stays on transform and opacity (`scripts/check-motion-properties.mjs`).
 - **Check:** Signals map to `ack` and `wait` at intake; slow interaction (INP) signals arrive from Sentry.
 - **Metric:** each number, and where it is computed:
-  - Rage clicks per 1,000 sessions. Not computed yet: sessions are counted (`end_user_sessions`), but no rage click is recorded unless the person then sends a report, and Sentry's rage-click Signals count Sentry's own sessions. Missing input: a server-side rage-click event per Mushi Mushi session.
+  - Rage clicks per 1,000 sessions. Computed: `packages/server/supabase/functions/_shared/promise-health.ts` from `table \`end_user_sessions\`` (`rage_clicks`, counted by the web SDK, `packages/web/src/rage-count.ts`), over the last 7 days' human sessions whose SDK counted them. No bar yet; the row shows how many sessions it rests on. React Native sessions are not counted.
   - Slowest response to a tap (INP) p95, over the reports in the last 7 days that carried one; no bar, since it samples moments someone reported, not every visit. Computed: `packages/server/supabase/functions/_shared/promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`.
   - Lost-input reports (`con`), out of the reports diagnosed in the last 7 days. Computed: `packages/server/supabase/functions/_shared/promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`.
 - **Enforced by:** ADR 0075, ADR 0076.

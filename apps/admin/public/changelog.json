@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-releases-show-what-is-live",
+      "date": "2026-12-10",
+      "title": "Releases · See what is live, deploy by deploy",
+      "summary": "Releases now opens on what is live: the newest deploy, fixes merged but not live yet, and each deploy with its PR and the fixes it carried (Live or Confirmed). Home's Release line and app card name the live commit, and a version from a bug report is labelled as such. A held revert shows as '1 revert stuck' instead of '0 · all stuck'. The SDK version says 'Latest stable', and an app on a newer prerelease reads 'Ahead of stable (prerelease)' instead of 'Up to date'."
+    },
+    {
+      "id": "2026-12-10-rage-taps-per-visit",
+      "date": "2026-12-10",
+      "title": "Judge · Rage taps per 1,000 visits",
+      "summary": "Promise health now shows rage taps per 1,000 visits (N2). Mushi Mushi's web SDK counts rage clicks in each session and sends only the number, never what was clicked. Sessions from older SDKs are left out, not counted as zero. Turn it off with analytics.rageCounts: false."
+    },
+    {
       "id": "2026-12-10-held-fixes-need-a-person",
       "date": "2026-12-10",
       "title": "Fixes · A held fix ships only after a person decides",

@@ -394,19 +394,27 @@ the owner's decision (review r3 P0-3, 2026-12-10). No entry has been accepted by
 - **Consulted:** none
 - **Owner:** accept / change
 
-### D26. "Rage clicks per 1,000 sessions" waits for an SDK event (2026-12-10)
+### D26. "Rage clicks per 1,000 sessions" is counted by the web SDK per session (2026-12-10; rev the same day)
 
-- **Decision:** N2's rage-click rate stays "Not computed yet". It is built in the next SDK minor:
-  the widget's rage-click trigger records one lightweight event per session (no page content), and
-  promise health divides it by `end_user_sessions`.
-- **Why:** Sessions are counted, but the SDK records a rage click only when the person then sends a
-  report, and Sentry's rage-click signals count Sentry's own sessions (0 in 30 days). A rate from
-  those would invent a numerator.
-- **Written in:** `packages/server/supabase/functions/_shared/promise-health.ts` (the metric stays
-  `notComputed` with the missing input named); [promise-map.md](promise-map.md).
+- **Decision:** The web SDK counts rage clicks per session in memory (a number only, never which
+  element, text, address or position) and sends the total with the session's own requests: 0 on
+  session_start, the running total on a heartbeat or session_end (`end_user_sessions.rage_clicks`,
+  NULL = the session did not count). It counts whether or not the rage-click prompt is on, before the
+  prompt's fatigue rules, under the same gate as sessions, and nothing while analytics consent is
+  denied; hosts turn it off with `analytics.rageCounts: false`. N2 = rage clicks / human sessions that
+  counted × 1,000 over 7 days, shown with its denominator and no bar until enough sessions report.
+  React Native and dead clicks are not counted (no detector).
+- **Why:** The first version waited ("Not computed yet"): sessions were counted, but a rage click was
+  recorded only when the person then sent a report, and Sentry's rage-click signals count Sentry's
+  own sessions (0 in 30 days). A rate from those would invent a numerator. A total per session, not
+  one request per click, keeps the SDK quiet and a lost or repeated request from double-counting.
+- **Written in:** `packages/web/src/rage-count.ts`, `packages/core/src/session-tracker.ts`
+  (`payloadExtra`), `packages/server/supabase/functions/api/routes/sessions.ts`,
+  `_shared/promise-health.ts`; migration `20261216170500_session_rage_clicks.sql`;
+  [promise-map.md](promise-map.md).
 - **Status:** proposed — not yet accepted by the owner
-- **Decision-makers:** lead (Claude), on the owner's delegation ("decide for me", 2026-12-09)
-- **Consulted:** none
+- **Decision-makers:** lead (Claude), on the owner's delegation ("decide for me", 2026-12-09; "implement for me", 2026-12-10)
+- **Consulted:** the owner's reviewer (review r3 P2-1 asked for a per-session count)
 - **Owner:** accept / change
 
 ### D27. A monitoring event is "No experience impact" only when no person was affected (2026-12-10)
