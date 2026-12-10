@@ -1,0 +1,240 @@
+/**
+ * FILE: apps/admin/src/lib/signalHistory.ts
+ * PURPOSE: What the Signals tab collects, and which guesses keep coming back
+ *          (review r7 S3, 2026-12-10; lead, on the owner's delegation).
+ *
+ * The tab said "No signals." without saying whether anything was collected:
+ * in the last 7 days 7 of mushi-mushi's 929 sessions counted rage clicks, and
+ * no other app's sessions counted them. Three states, never merged (empty is
+ * not an error): not collected (and what it needs), collecting and none
+ * found, and could not be read.
+ *
+ * A guess leaves the tab 14 days after it arrived (ADR 0075 §7, kept); its
+ * row stays. Rows of one cause are added up over 30 days, the ones that left
+ * included, so a weak guess that keeps coming back rises to the top. Counts
+ * and plain words only: no probability until one is calibrated (ADR 0133).
+ *
+ * Server: GET /v1/admin/bug-trail/signals (`collection`, `persistence`),
+ * _shared/signal-history.ts and migration 20261216201000.
+ */
+
+type CollectionState = 'not_collected' | 'collecting' | 'found' | 'unknown' | 'error'
+
+export interface CollectionSource {
+  id: 'sdk_rage' | 'sentry_behaviour' | 'sentry_kinds' | 'code_audit'
+  state: CollectionState
+  reason?: 'needs_sdk' | 'needs_sentry' | 'sentry_not_importing' | 'not_run'
+  windowDays: number
+  found?: number
+  sessions?: number
+  counted?: number
+  byKind?: Record<string, number>
+  lastAt?: string | null
+}
+
+export interface PersistenceGroup {
+  projectId: string
+  projectName: string | null
+  kind: string
+  leadId: string
+  headline: string
+  /** The hours (ISO, UTC) a guess of this group arrived in. */
+  hours: string[]
+  arrivals: number
+  onList: number
+  expired: number
+  dismissed: number
+  cleared: number
+  promoted: number
+  firstAt: string
+  lastAt: string
+}
+
+export interface SignalPersistence {
+  windowDays: number
+  groups: PersistenceGroup[]
+  truncated: boolean
+}
+
+const DAY_MS = 86_400_000
+
+/** The first web SDK that counts rage clicks per session (_shared/signal-history.ts RAGE_COUNT_SDK_VERSION). */
+const RAGE_SDK = '1.47'
+
+const SOURCE_LABEL: Readonly<Record<CollectionSource['id'], string>> = {
+  sdk_rage: 'Rage clicks (web SDK)',
+  sentry_behaviour: 'Rage and dead clicks (Sentry)',
+  sentry_kinds: 'Slow pages, noise titles, issues under your minimum (Sentry)',
+  code_audit: 'Code audit',
+}
+
+/** Words for each Sentry signal kind, as SignalsList names them. */
+const SENTRY_KIND_WORD: Readonly<Record<string, [string, string]>> = {
+  web_vital: ['slow page', 'slow pages'],
+  title_pattern: ['noise title', 'noise titles'],
+  below_threshold: ['issue under your minimum', 'issues under your minimum'],
+}
+
+/** The origin of a group, in the Signals tab's words. @internal Exported for tests. */
+export function kindLabel(kind: string): string {
+  if (kind === 'code_audit') return 'Code audit'
+  if (kind === 'behaviour') return 'Rage or dead clicks (Sentry)'
+  if (kind === 'web_vital') return 'Slow-page web vital (Sentry)'
+  if (kind === 'title_pattern') return 'Matched your noise titles (Sentry)'
+  if (kind === 'below_threshold') return 'Under your event or user minimum (Sentry)'
+  return 'Guess'
+}
+
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
+}
+
+/** "today", "yesterday", "9 days ago". @internal Exported for tests. */
+export function daysAgo(iso: string, now: number): string {
+  const t = Date.parse(iso)
+  if (!Number.isFinite(t)) return 'at an unknown time'
+  const days = Math.floor((now - t) / DAY_MS)
+  if (days <= 0) return 'today'
+  return days === 1 ? 'yesterday' : `${days} days ago`
+}
+
+export type SourceTone = 'off' | 'on' | 'found' | 'unknown' | 'error'
+
+interface SourceLine {
+  id: CollectionSource['id']
+  label: string
+  text: string
+  tone: SourceTone
+  /** A shape, so the state never rests on colour: ○ not collected, ◐ collecting and none found, ● found, ◌ cannot tell, ! could not read. */
+  glyph: string
+}
+
+const GLYPH: Readonly<Record<SourceTone, string>> = { off: '○', on: '◐', found: '●', unknown: '◌', error: '!' }
+
+function sourceText(s: CollectionSource, now: number): { text: string; tone: SourceTone } {
+  const days = `the last ${s.windowDays} days`
+  if (s.state === 'error') return { text: 'Could not read this. Try again in a moment.', tone: 'error' }
+  if (s.id === 'sdk_rage') {
+    const sessions = s.sessions ?? 0
+    const counted = s.counted ?? 0
+    if (s.state === 'not_collected') {
+      const none = sessions > 0 ? ` None of this week's ${plural(sessions, 'session')} counted them.` : ''
+      return { text: `Not collected yet: needs Mushi Mushi web SDK ${RAGE_SDK} or later.${none}`, tone: 'off' }
+    }
+    if (s.state === 'collecting') return { text: `Collecting on ${counted.toLocaleString('en-US')} of ${plural(sessions, 'session')} this week, none found.`, tone: 'on' }
+    return {
+      text: `${plural(s.found ?? 0, 'rage click')} this week, counted on ${counted.toLocaleString('en-US')} of ${plural(sessions, 'session')}. Counted, not listed here.`,
+      tone: 'found',
+    }
+  }
+  if (s.id === 'code_audit') {
+    if (s.state === 'not_collected') return { text: 'Not run yet.', tone: 'off' }
+    if (s.state === 'unknown') {
+      const last = s.lastAt ? ` The last finding came ${daysAgo(s.lastAt, now)}.` : ''
+      return { text: `None in ${days}.${last} A run that finds nothing leaves no trace, so this cannot tell whether it ran.`, tone: 'unknown' }
+    }
+    if (s.state === 'collecting') return { text: `None in ${days}.`, tone: 'on' }
+    return { text: `${plural(s.found ?? 0, 'finding')} in ${days}.`, tone: 'found' }
+  }
+  // Sentry
+  if (s.state === 'not_collected') {
+    return s.reason === 'sentry_not_importing'
+      ? { text: 'Not collected: Sentry is connected but has not brought anything in for a day.', tone: 'off' }
+      : { text: 'Not collected: Sentry is not connected.', tone: 'off' }
+  }
+  if (s.state === 'collecting') return { text: `Collecting, none in ${days}.`, tone: 'on' }
+  const parts = Object.entries(s.byKind ?? {})
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([kind, n]) => {
+      const word = SENTRY_KIND_WORD[kind]
+      return word ? `${n} ${n === 1 ? word[0] : word[1]}` : `${n} other`
+    })
+  return { text: `${plural(s.found ?? 0, 'signal')} in ${days}${parts.length > 1 ? ` (${parts.join(', ')})` : ''}.`, tone: 'found' }
+}
+
+/** One line per source the tab can have. @internal Exported for tests. */
+export function sourceLines(sources: readonly CollectionSource[] | null | undefined, now = Date.now()): SourceLine[] {
+  return (sources ?? []).map((s) => {
+    const { text, tone } = sourceText(s, now)
+    return { id: s.id, label: SOURCE_LABEL[s.id] ?? s.id, text, tone, glyph: GLYPH[tone] }
+  })
+}
+
+/**
+ * The empty list's words, from what is collected. "No signals." alone said
+ * nothing about whether anything was looked for.
+ * @internal Exported for tests.
+ */
+export function emptyCopy(sources: readonly CollectionSource[] | null | undefined): { title: string; description: string } {
+  if (!sources || sources.length === 0) {
+    return { title: 'No signals listed', description: 'Could not check what is collected, so this does not mean none were found.' }
+  }
+  if (sources.some((s) => s.state === 'found' && s.id !== 'sdk_rage')) {
+    return {
+      title: 'No signals on the list now',
+      description: 'Some arrived in the last 30 days and were promoted, dismissed or left after 14 days. Those that keep coming back are below.',
+    }
+  }
+  if (sources.some((s) => s.state === 'error')) {
+    return { title: 'No signals listed', description: 'Some sources could not be read (see above), so this may not mean none were found.' }
+  }
+  const looking = sources.filter((s) => s.state === 'collecting' || s.state === 'found' || s.state === 'unknown').length
+  if (looking === 0) {
+    return { title: 'Nothing is collected yet', description: 'No source of signals is on for this view. The list above says what each one needs.' }
+  }
+  return {
+    title: 'No signals in the last 14 days',
+    description: `Looking in ${plural(looking, 'place')} (above), none found. A signal shows here for 14 days.`,
+  }
+}
+
+interface ComingBackRow {
+  group: PersistenceGroup
+  /** Days it arrived on, in the viewer's own days. */
+  days: number
+  label: string
+  line: string
+  status: string
+}
+
+/**
+ * Guesses that arrived on two or more days, most days first: "Arrived on 9 of
+ * the last 30 days, first 28 days ago, most recently 2 days ago". Days are the viewer's
+ * own. A Sentry issue is one row however often it happens again, so a day
+ * here is a day a new guess arrived.
+ * @internal Exported for tests.
+ */
+export function comingBack(
+  persistence: SignalPersistence | null | undefined,
+  opts: { now?: number; timeZone?: string; max?: number } = {},
+): { rows: ComingBackRow[]; oneDay: number; more: number } {
+  const now = opts.now ?? Date.now()
+  if (!persistence) return { rows: [], oneDay: 0, more: 0 }
+  const all = persistence.groups.map((group) => {
+    const days = new Set(
+      group.hours
+        .map((h) => new Date(h))
+        .filter((d) => !Number.isNaN(d.getTime()))
+        .map((d) => d.toLocaleDateString('en-CA', { timeZone: opts.timeZone })),
+    ).size
+    return { group, days }
+  })
+  const repeat = all
+    .filter((r) => r.days >= 2)
+    .sort((a, b) => b.days - a.days || Date.parse(b.group.lastAt) - Date.parse(a.group.lastAt))
+  const max = opts.max ?? 8
+  const rows = repeat.slice(0, max).map(({ group, days }) => {
+    const status: string[] = [group.onList > 0 ? 'on the list now' : 'left the list']
+    if (group.promoted > 0) status.push('promoted to a bug')
+    if (group.dismissed > 0) status.push(`dismissed ${group.dismissed === 1 ? 'once' : `${group.dismissed} times`}`)
+    return {
+      group,
+      days,
+      label: [kindLabel(group.kind), group.projectName].filter(Boolean).join(' · '),
+      line: `Arrived on ${days} of the last ${persistence.windowDays} days, first ${daysAgo(group.firstAt, now)}, most recently ${daysAgo(group.lastAt, now)}`,
+      status: status.join(', '),
+    }
+  })
+  return { rows, oneDay: all.length - repeat.length, more: Math.max(0, repeat.length - max) }
+}

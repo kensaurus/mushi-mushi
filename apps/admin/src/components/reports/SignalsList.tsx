@@ -14,12 +14,19 @@
  *
  * Measured on glot.it (30 days to 2026-11-30): the code audit filed 393
  * reports and 136 were dismissed, against 1 report from a person.
+ *
+ * Review r7 (S3, 2026-12-10): "No signals." did not say whether anything was
+ * collected, and a guess that left after 14 days was forgotten. The tab now
+ * says per source what is collected (lib/signalHistory.ts), its empty state
+ * follows from that, and guesses that keep coming back over 30 days are
+ * listed, rows that already left included.
  */
 
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { usePageData } from '../../lib/usePageData'
 import { signalTrailLines, type SignalTrailHour } from '../../lib/signalTrail'
+import { comingBack, emptyCopy, sourceLines, type CollectionSource, type SignalPersistence, type SourceTone } from '../../lib/signalHistory'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { usePromoteSignal } from '../../lib/promoteSignal'
@@ -30,6 +37,23 @@ import { PageLoadError } from '../PageLoadError'
 import type { ReportRow } from './types'
 
 const SIGNALS_PAGE_SIZE = 50
+
+/** The glyph's colour; the glyph and the words carry the state too. */
+const TONE_CLASS: Readonly<Record<SourceTone, string>> = {
+  off: 'text-fg-faint',
+  on: 'text-ok',
+  found: 'text-brand',
+  unknown: 'text-fg-faint',
+  error: 'text-danger',
+}
+
+interface SignalTrailData {
+  hours: SignalTrailHour[]
+  /** What is collected, per source (review r7 S3). Absent on an older API. */
+  collection?: CollectionSource[]
+  /** Guesses of the last 30 days by cause, rows that left included. Null when it could not be read. */
+  persistence?: SignalPersistence | null
+}
 const DAY_MS = 86_400_000
 
 /**
@@ -151,8 +175,14 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
     scope,
   })
   // Where the guesses went (R8): "143 signals left on 1 Dec: 1 promoted to a bug, …". Nothing from an older API.
-  const trail = usePageData<{ hours: SignalTrailHour[] }>(enabled ? '/v1/admin/bug-trail/signals' : null, { deps: [scope], scope })
+  // The same read says what is collected and what keeps coming back (review r7 S3).
+  const trail = usePageData<SignalTrailData>(enabled ? '/v1/admin/bug-trail/signals' : null, { deps: [scope], scope })
   const trailLines = signalTrailLines(trail.data?.hours)
+  const sources = trail.data?.collection ?? null
+  const lines = sourceLines(sources)
+  const back = comingBack(trail.data?.persistence)
+  // Loaded, but the 30-day sum could not be read (or an older API): say so instead of showing nothing.
+  const persistenceUnread = !trail.loading && trail.data != null && !trail.data.persistence
   const reloadTrail = trail.reload
   const changed = useCallback(() => {
     reload()
@@ -202,6 +232,25 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
         keep out of Bugs (web vitals, noise titles, issues under your minimum). A new one is not diagnosed or counted
         until you promote it. Each leaves after 14 days.
       </p>
+      {lines.length > 0 && (
+        <dl
+          className="mb-3 grid grid-cols-1 gap-y-0.5 text-xs sm:grid-cols-[auto_1fr] sm:gap-x-3"
+          aria-label="What is collected"
+          data-testid="mushi-signals-sources"
+        >
+          {lines.map((l) => (
+            <div key={l.id} className="contents" data-testid="mushi-signal-source" data-state={l.tone}>
+              <dt className="font-medium text-fg-secondary">
+                <span aria-hidden="true" className={TONE_CLASS[l.tone]}>
+                  {l.glyph}
+                </span>{' '}
+                {l.label}
+              </dt>
+              <dd className={l.tone === 'error' ? 'text-danger' : 'text-fg-muted'}>{l.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {trailLines.length > 0 && (
         <ul className="mb-3 space-y-0.5 text-xs text-fg-muted" aria-label="Signals that left" data-testid="mushi-signals-trail">
           {trailLines.map((line) => (
@@ -210,7 +259,13 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
         </ul>
       )}
       {rows.length === 0 ? (
-        <EmptyState title="No signals." description="Guesses Mushi Mushi makes on its own show up here for 14 days." />
+        <EmptyState
+          {...(trail.loading
+            ? { title: 'No signals.', description: 'Checking what is collected.' }
+            : trail.error
+              ? emptyCopy(null)
+              : emptyCopy(sources))}
+        />
       ) : (
         <ul className="divide-y divide-edge-subtle rounded-md border border-edge-subtle bg-surface-raised">
           {groups.map(({ lead: row, members }) => {
@@ -272,6 +327,41 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
           })}
         </ul>
       )}
+      {back.rows.length > 0 ? (
+        <section aria-label="Keeps coming back" className="mt-4" data-testid="mushi-signals-coming-back">
+          <h3 className="mb-1 text-xs font-semibold text-fg-secondary">
+            Keeps coming back: the last 30 days, signals that left the list included
+          </h3>
+          <ul className="divide-y divide-edge-subtle rounded-md border border-edge-subtle bg-surface-raised">
+            {back.rows.map((r) => (
+              <li key={`${r.group.projectId}:${r.group.leadId}`} className="px-3 py-2" data-testid="mushi-signal-coming-back-row">
+                <Link
+                  to={reportDetailPath(r.group.leadId, r.group.projectId)}
+                  className="block truncate text-sm font-medium text-fg hover:underline"
+                >
+                  {r.group.headline}
+                </Link>
+                <p className="text-xs text-fg-secondary">
+                  {r.line} · {r.status}
+                </p>
+                <p className="text-xs text-fg-muted">{r.label}</p>
+              </li>
+            ))}
+          </ul>
+          {back.more > 0 || back.oneDay > 0 ? (
+            <p className="mt-1 text-xs text-fg-muted">
+              {[back.more > 0 ? `${back.more} more came back on two or more days` : null, back.oneDay > 0 ? `${back.oneDay} came on one day only` : null]
+                .filter(Boolean)
+                .join('; ')}
+              .
+            </p>
+          ) : null}
+        </section>
+      ) : persistenceUnread ? (
+        <p className="mt-3 text-xs text-fg-muted" data-testid="mushi-signals-coming-back-unread">
+          Could not add up the signals of the last 30 days. Try again in a moment.
+        </p>
+      ) : null}
       {/* Rows are causes now, so the line names both numbers. */}
       {total > rows.length || groups.length < rows.length ? (
         <p className="mt-2 text-xs text-fg-muted" data-testid="mushi-signals-footer">
