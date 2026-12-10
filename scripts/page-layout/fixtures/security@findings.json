@@ -1,0 +1,956 @@
+{
+ "route": "/security",
+ "scenario": "owner shot 2026-12-10, 6 findings",
+ "responses": {
+  "GET /health": {
+   "status": "ok",
+   "version": "abcdef0123456789abcdef0123456789abcdef01",
+   "k1": "2026-11-30T15:43:00.000Z",
+   "mode": "hosted",
+   "region": "us",
+   "k2": "lorem ipsum dolor",
+   "loadFreeze": true,
+   "dbMemory": "ok"
+  },
+  "GET /v1/admin/projects/:project/security-proof": {
+   "ok": true,
+   "data": {
+    "state": "not_pinned",
+    "headline": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+    "commitSha": null,
+    "lanes": [
+     {
+      "lane": "dependencies",
+      "label": "Example 390",
+      "required": true,
+      "run": null,
+      "counts": {
+       "critical": 0,
+       "high": 0,
+       "medium": 0,
+       "low": 0,
+       "info": 0,
+       "total": 0
+      },
+      "runs": [],
+      "state": "unknown",
+      "tone": "neutral",
+      "detail": "lorem ipsum dolor sit amet"
+     },
+     {
+      "lane": "secrets",
+      "label": "Example 391",
+      "required": true,
+      "run": null,
+      "counts": {
+       "critical": 0,
+       "high": 0,
+       "medium": 0,
+       "low": 0,
+       "info": 0,
+       "total": 0
+      },
+      "runs": [],
+      "state": "unknown",
+      "tone": "neutral",
+      "detail": "lorem ipsum dolor sit amet"
+     },
+     {
+      "lane": "ai_review",
+      "label": "Example 392",
+      "required": false,
+      "run": null,
+      "counts": {
+       "critical": 0,
+       "high": 0,
+       "medium": 0,
+       "low": 0,
+       "info": 0,
+       "total": 0
+      },
+      "runs": [],
+      "state": "unknown",
+      "tone": "neutral",
+      "detail": "lorem ipsum dolor sit amet"
+     },
+     {
+      "lane": "dast",
+      "label": "Example 393",
+      "required": false,
+      "run": null,
+      "counts": {
+       "critical": 0,
+       "high": 0,
+       "medium": 0,
+       "low": 0,
+       "info": 0,
+       "total": 0
+      },
+      "runs": [],
+      "state": "off",
+      "tone": "neutral",
+      "detail": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt"
+     }
+    ],
+    "release": null,
+    "findings": [],
+    "workflowPath": "lorem ipsum dolor sit amet consectetur"
+   }
+  },
+  "GET /v1/admin/quality/fixes?projectId=:project": {
+   "ok": true,
+   "data": {
+    "rows": [
+     {
+      "fix_attempt_id": "00000000-0000-4000-8000-000000000226",
+      "project_id": "00000000-0000-4000-8000-000000000003",
+      "head_sha": "abcdef0123456789abcdef0123456789abcdef01",
+      "verdict": "hold",
+      "reasons": [
+       "lorem ipsum dolor sit amet consectetur adipiscing"
+      ],
+      "ui_touched": false,
+      "model": "lorem ipsum dolor",
+      "agent": null,
+      "approved_at": null,
+      "evaluated_at": "2026-11-30T15:44:00.000Z",
+      "fix": {
+       "id": "00000000-0000-4000-8000-000000000226",
+       "pr_url": "https://example.test/page-143",
+       "pr_number": 1381,
+       "summary": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit",
+       "pr_state": "closed",
+       "merged_at": null
+      }
+     }
+    ]
+   }
+  },
+  "GET /v1/admin/projects/:project/ai-scan": {
+   "ok": true,
+   "data": {
+    "available": true,
+    "githubConnected": true,
+    "running": false,
+    "lastRun": {
+     "id": "00000000-0000-4000-8000-000000000227",
+     "origin": "github",
+     "trigger": "manual",
+     "commitSha": "abcdef0123456789abcdef0123456789abcdef01",
+     "startedAt": "2026-11-30T15:45:00.000Z",
+     "finishedAt": "2026-11-30T15:46:00.000Z",
+     "summary": {
+      "more": 0,
+      "filed": 0,
+      "runId": "00000000-0000-4000-8000-000000000227",
+      "closed": [],
+      "origin": "github",
+      "scanned": {
+       "llm_calls": 300,
+       "mcp_config": 4,
+       "agent_rules": 24
+      },
+      "trigger": "manual",
+      "complete": {
+       "llm_calls": false,
+       "mcp_config": true,
+       "agent_rules": true
+      },
+      "findings": [
+       {
+        "key": "lorem ipsum dolor sit amet consectetur adipiscing",
+        "file": "lorem ipsum",
+        "line": 0,
+        "guess": false,
+        "owasp": [
+         "lorem"
+        ],
+        "state": "listed",
+        "title": "Example 394",
+        "ruleId": "instructions_oversized",
+        "message": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+        "scanner": "agent_rules",
+        "accepted": null,
+        "reportId": null,
+        "severity": "info"
+       }
+      ],
+      "reopened": 0,
+      "sentence": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+      "commitSha": "abcdef0123456789abcdef0123456789abcdef01",
+      "notChecked": [
+       "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum",
+       "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur"
+      ],
+      "modelCallFiles": 7,
+      "toolsToApprove": []
+     }
+    },
+    "lastProblem": null,
+    "findings": [
+     {
+      "reportId": "00000000-0000-4000-8000-000000000228",
+      "key": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+      "ruleId": "mcp_unpinned",
+      "title": "Example 395",
+      "why": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit",
+      "fix": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+      "severity": "medium",
+      "scanner": "mcp_config",
+      "file": "lorem ipsum",
+      "line": 8,
+      "owasp": [
+       "lorem ipsum",
+       "lorem"
+      ],
+      "state": "closed_proven",
+      "proof": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+      "updatedAt": "2026-11-30T15:47:00.000Z"
+     }
+    ],
+    "settings": {
+     "rulesOff": [],
+     "accepted": [],
+     "pinnedTools": 0,
+     "updatedAt": null
+    }
+   }
+  },
+  "GET /v1/admin/projects/:project/ai-probes": {
+   "ok": true,
+   "data": {
+    "available": true,
+    "target": null,
+    "running": false,
+    "lastRun": null,
+    "lastProblem": null,
+    "budget": {
+     "perHour": 30,
+     "runSize": 15,
+     "sentLastHour": 0,
+     "nextAt": null
+    },
+    "sentToday": null,
+    "testLoginSaved": false,
+    "supabaseRef": "lorem ipsum dolor sit",
+    "defaultBodyTemplate": "lorem ipsum dolor sit amet",
+    "qaMailbox": {
+     "available": true,
+     "address": null
+    }
+   }
+  },
+  "GET /v1/admin/projects/:project/security-check": {
+   "ok": true,
+   "data": {
+    "available": true,
+    "supabaseConnected": true,
+    "encryptionAvailable": true,
+    "sharedDatabase": null,
+    "running": false,
+    "lastRun": {
+     "id": "00000000-0000-4000-8000-000000000229",
+     "status": "done",
+     "trigger": "manual",
+     "started_at": "2026-11-30T15:48:00.000Z",
+     "finished_at": "2026-11-30T15:49:00.000Z",
+     "summary": {
+      "filed": 0,
+      "runId": "00000000-0000-4000-8000-000000000229",
+      "capped": 0,
+      "closed": [],
+      "status": "done",
+      "checked": [
+       "tables",
+       "policies",
+       "storage",
+       "advisors",
+       "drift",
+       "anon_read",
+       "served_keys"
+      ],
+      "findings": [
+       {
+        "key": "lorem ipsum dolor sit amet consectetur",
+        "probe": null,
+        "state": "open",
+        "title": "Example 396",
+        "ruleId": "live_only",
+        "target": {
+         "kind": "drift",
+         "name": "objects"
+        },
+        "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur",
+        "targets": [
+         "lorem ipsum dolor sit amet consectetur adipiscing elit",
+         "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+         "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+         "lorem ipsum dolor sit amet consectetur adipiscing elit",
+         "lorem ipsum dolor sit amet consectetur adipiscing",
+         "lorem ipsum dolor sit amet consectetur",
+         "lorem ipsum dolor sit amet consectetur",
+         "lorem ipsum dolor sit amet consectetur",
+         "lorem ipsum dolor sit amet consectetur",
+         "lorem ipsum dolor sit amet consectetur adipiscing",
+         "lorem ipsum dolor sit amet consectetur adipiscing elit",
+         "lorem ipsum dolor sit amet consectetur adipiscing",
+         "lorem ipsum dolor sit amet consectetur adipiscing",
+         "lorem ipsum dolor"
+        ],
+        "accepted": null,
+        "advisors": [],
+        "evidence": null,
+        "reportId": "00000000-0000-4000-8000-000000000161",
+        "severity": "medium",
+        "migration": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore"
+       },
+       {
+        "key": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+        "probe": null,
+        "state": "accepted",
+        "title": "Example 397",
+        "ruleId": "supabase_advisor",
+        "target": {
+         "kind": "advisor",
+         "name": "authenticated_security_definer_function_executable"
+        },
+        "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor",
+        "targets": [
+         "lorem ipsum dolor",
+         "lorem ipsum dolor sit",
+         "lorem ipsum dolor sit amet consectetur",
+         "lorem ipsum dolor sit amet",
+         "lorem ipsum dolor sit amet"
+        ],
+        "accepted": {
+         "at": "2026-11-30",
+         "reason": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem"
+        },
+        "advisors": [
+         "authenticated_security_definer_function_executable"
+        ],
+        "evidence": null,
+        "reportId": "00000000-0000-4000-8000-000000000230",
+        "severity": "medium",
+        "migration": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor"
+       },
+       {
+        "key": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+        "probe": null,
+        "state": "accepted",
+        "title": "Example 398",
+        "ruleId": "supabase_advisor",
+        "target": {
+         "kind": "advisor",
+         "name": "extension_in_public"
+        },
+        "message": "lorem ipsum dolor sit amet consectetur",
+        "targets": [
+         "pg_net"
+        ],
+        "accepted": {
+         "at": "2026-11-30",
+         "reason": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt"
+        },
+        "advisors": [
+         "extension_in_public"
+        ],
+        "evidence": null,
+        "reportId": "00000000-0000-4000-8000-000000000231",
+        "severity": "medium",
+        "migration": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem"
+       },
+       {
+        "key": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+        "probe": null,
+        "state": "open",
+        "title": "Example 399",
+        "ruleId": "supabase_advisor",
+        "target": {
+         "kind": "advisor",
+         "name": "Example 400"
+        },
+        "message": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem",
+        "targets": [
+         "lorem ipsum dolor sit",
+         "lorem ipsum dolor sit",
+         "lorem ipsum dolor",
+         "lorem ipsum dolor",
+         "lorem ipsum dolor",
+         "lorem ipsum",
+         "ai_scan_settings",
+         "approvals",
+         "lorem ipsum dolor sit amet",
+         "lorem ipsum dolor",
+         "lorem ipsum dolor sit",
+         "lorem ipsum dolor sit",
+         "lorem ipsum dolor sit amet",
+         "lorem ipsum dolor sit amet",
+         "lorem ipsum dolor sit amet",
+         "lorem ipsum dolor sit",
+         "lorem ipsum dolor sit",
+         "lorem ipsum dolor sit",
+         "lorem ipsum dolor sit amet",
+         "lorem ipsum dolor sit",
+         "lorem ipsum dolor",
+         "lorem ipsum dolor sit amet",
+         "lorem ipsum dolor",
+         "lorem ipsum dolor sit amet",
+         "lorem ipsum dolor"
+        ],
+        "accepted": null,
+        "advisors": [
+         "lorem ipsum dolor sit"
+        ],
+        "evidence": null,
+        "reportId": "00000000-0000-4000-8000-000000000232",
+        "severity": "low",
+        "migration": null
+       }
+      ],
+      "reopened": 0,
+      "sentence": "lorem ipsum",
+      "warnings": [],
+      "liveTests": {
+       "on": true,
+       "problem": null,
+       "publicKey": "saved"
+      },
+      "notChecked": [
+       {
+        "check": "cross_user_read",
+        "reason": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore"
+       }
+      ],
+      "mergedStillOpen": 0
+     }
+    },
+    "findings": [
+     {
+      "reportId": "00000000-0000-4000-8000-000000007001",
+      "title": "Example 411",
+      "severity": "critical",
+      "state": "open",
+      "ruleId": "policy_public_read_user_data",
+      "target": {
+       "kind": "table",
+       "name": "public.profiles"
+      },
+      "evidence": {
+       "kind": "anon_read",
+       "at": "2026-11-30T15:49:00.000Z",
+       "reproduced": true,
+       "status": 200,
+       "count": 24,
+       "columns": [
+        "owner_id"
+       ],
+       "evidenceHash": "147ad0369cf258be"
+      },
+      "probe": "anon_read",
+      "advisorLevel": null,
+      "remediation": null,
+      "advisors": [],
+      "migration": "create policy profiles_rule_2 on public.profiles\n  as permissive\n  for select\n  to authenticated\n  using (owner_id = auth.uid());\n",
+      "proof": null,
+      "later": null,
+      "accepted": null,
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": null,
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T15:51:00.000Z",
+      "updatedAt": "2026-11-30T15:52:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000007002",
+      "title": "Example 412",
+      "severity": "high",
+      "state": "open",
+      "ruleId": "rls_off_exposed",
+      "target": {
+       "kind": "table",
+       "name": "public.notes"
+      },
+      "evidence": null,
+      "probe": "anon_read",
+      "advisorLevel": null,
+      "remediation": null,
+      "advisors": [],
+      "migration": "create policy notes_rule_3 on public.notes\n  as permissive\n  for select\n  to authenticated\n  using (owner_id = auth.uid());\n",
+      "proof": null,
+      "later": null,
+      "accepted": null,
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": null,
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T15:51:00.000Z",
+      "updatedAt": "2026-11-30T15:52:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000007003",
+      "title": "Example 413",
+      "severity": "high",
+      "state": "open",
+      "ruleId": "policy_open_write",
+      "target": {
+       "kind": "table",
+       "name": "public.photos"
+      },
+      "evidence": null,
+      "probe": null,
+      "advisorLevel": null,
+      "remediation": null,
+      "advisors": [],
+      "migration": "create policy photos_rule_4 on public.photos\n  as permissive\n  for select\n  to authenticated\n  using (owner_id = auth.uid());\n",
+      "proof": null,
+      "later": null,
+      "accepted": null,
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": null,
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T15:51:00.000Z",
+      "updatedAt": "2026-11-30T15:52:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000007004",
+      "title": "Example 414",
+      "severity": "medium",
+      "state": "open",
+      "ruleId": "policy_signed_in_read_all",
+      "target": {
+       "kind": "table",
+       "name": "public.albums"
+      },
+      "evidence": null,
+      "probe": "cross_user_read",
+      "advisorLevel": null,
+      "remediation": null,
+      "advisors": [],
+      "migration": "create policy albums_rule_5 on public.albums\n  as permissive\n  for select\n  to authenticated\n  using (owner_id = auth.uid());\n",
+      "proof": null,
+      "later": null,
+      "accepted": null,
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": null,
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T15:51:00.000Z",
+      "updatedAt": "2026-11-30T15:52:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000007005",
+      "title": "Example 415",
+      "severity": "medium",
+      "state": "open",
+      "ruleId": "bucket_public_listing",
+      "target": {
+       "kind": "bucket",
+       "name": "photos"
+      },
+      "evidence": null,
+      "probe": "anon_list",
+      "advisorLevel": null,
+      "remediation": null,
+      "advisors": [],
+      "migration": "create policy shares_rule_6 on public.shares\n  as permissive\n  for select\n  to authenticated\n  using (owner_id = auth.uid());\n",
+      "proof": null,
+      "later": null,
+      "accepted": null,
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": null,
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T15:51:00.000Z",
+      "updatedAt": "2026-11-30T15:52:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000007006",
+      "title": "Example 416",
+      "severity": "low",
+      "state": "open",
+      "ruleId": "supabase_advisor",
+      "target": {
+       "kind": "advisor",
+       "name": "function_search_path_mutable"
+      },
+      "evidence": null,
+      "probe": null,
+      "advisorLevel": "WARN",
+      "remediation": "https://example.test/page-146",
+      "advisors": [
+       "function_search_path_mutable"
+      ],
+      "migration": null,
+      "proof": null,
+      "later": null,
+      "accepted": null,
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": null,
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T15:51:00.000Z",
+      "updatedAt": "2026-11-30T15:52:00.000Z",
+      "advisorTargets": {
+       "names": [
+        "public.notes"
+       ],
+       "total": 1
+      }
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000000233",
+      "title": "Example 402",
+      "severity": "high",
+      "state": "closed_proven",
+      "ruleId": "view_bypasses_rls",
+      "target": {
+       "kind": "view",
+       "name": "Example 403"
+      },
+      "evidence": null,
+      "probe": "anon_read",
+      "advisorLevel": null,
+      "remediation": null,
+      "advisors": [],
+      "migration": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod",
+      "proof": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore",
+      "later": null,
+      "accepted": null,
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": "https://example.test/page-144",
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T15:53:00.000Z",
+      "updatedAt": "2026-11-30T15:54:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000000234",
+      "title": "Example 404",
+      "severity": "medium",
+      "state": "closed_proven",
+      "ruleId": "supabase_advisor",
+      "target": {
+       "kind": "advisor",
+       "name": "function_search_path_mutable"
+      },
+      "evidence": null,
+      "probe": null,
+      "advisorLevel": "WARN",
+      "remediation": "https://example.test/page-145",
+      "advisors": [
+       "function_search_path_mutable"
+      ],
+      "migration": null,
+      "proof": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+      "later": null,
+      "accepted": null,
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": "https://example.test/page-146",
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T15:55:00.000Z",
+      "updatedAt": "2026-11-30T15:56:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000000235",
+      "title": "Example 405",
+      "severity": "medium",
+      "state": "closed_proven",
+      "ruleId": "supabase_advisor",
+      "target": {
+       "kind": "advisor",
+       "name": "pg_graphql_anon_table_exposed"
+      },
+      "evidence": null,
+      "probe": null,
+      "advisorLevel": "WARN",
+      "remediation": "https://example.test/page-147",
+      "advisors": [
+       "pg_graphql_anon_table_exposed"
+      ],
+      "migration": null,
+      "proof": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+      "later": null,
+      "accepted": null,
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": "https://example.test/page-148",
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T15:57:00.000Z",
+      "updatedAt": "2026-11-30T15:58:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000000236",
+      "title": "Example 406",
+      "severity": "medium",
+      "state": "closed_proven",
+      "ruleId": "supabase_advisor",
+      "target": {
+       "kind": "advisor",
+       "name": "pg_graphql_authenticated_table_exposed"
+      },
+      "evidence": null,
+      "probe": null,
+      "advisorLevel": "WARN",
+      "remediation": "https://example.test/page-149",
+      "advisors": [
+       "pg_graphql_authenticated_table_exposed"
+      ],
+      "migration": null,
+      "proof": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+      "later": null,
+      "accepted": null,
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": "https://example.test/page-150",
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T15:59:00.000Z",
+      "updatedAt": "2026-11-30T16:00:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000000231",
+      "title": "Example 407",
+      "severity": "medium",
+      "state": "accepted",
+      "ruleId": "supabase_advisor",
+      "target": {
+       "kind": "advisor",
+       "name": "extension_in_public"
+      },
+      "evidence": null,
+      "probe": null,
+      "advisorLevel": "WARN",
+      "remediation": "https://example.test/page-151",
+      "advisors": [
+       "extension_in_public"
+      ],
+      "migration": null,
+      "proof": null,
+      "later": null,
+      "accepted": {
+       "reason": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "at": "2026-11-30"
+      },
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": "https://example.test/page-152",
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T16:01:00.000Z",
+      "updatedAt": "2026-11-30T16:02:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000000230",
+      "title": "Example 408",
+      "severity": "medium",
+      "state": "accepted",
+      "ruleId": "supabase_advisor",
+      "target": {
+       "kind": "advisor",
+       "name": "authenticated_security_definer_function_executable"
+      },
+      "evidence": null,
+      "probe": null,
+      "advisorLevel": "WARN",
+      "remediation": "https://example.test/page-153",
+      "advisors": [
+       "authenticated_security_definer_function_executable"
+      ],
+      "migration": null,
+      "proof": null,
+      "later": null,
+      "accepted": {
+       "reason": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem",
+       "at": "2026-11-30"
+      },
+      "newSinceAccepted": null,
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": "https://example.test/page-154",
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T16:03:00.000Z",
+      "updatedAt": "2026-11-30T16:04:00.000Z"
+     },
+     {
+      "reportId": "00000000-0000-4000-8000-000000000232",
+      "title": "Example 409",
+      "severity": "low",
+      "state": "accepted",
+      "ruleId": "supabase_advisor",
+      "target": {
+       "kind": "advisor",
+       "name": "Example 410"
+      },
+      "evidence": null,
+      "probe": null,
+      "advisorLevel": "INFO",
+      "remediation": "https://example.test/page-155",
+      "advisors": [
+       "lorem ipsum dolor sit"
+      ],
+      "migration": null,
+      "proof": null,
+      "later": null,
+      "accepted": {
+       "reason": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "at": "2026-11-30"
+      },
+      "newSinceAccepted": [
+       "lorem ipsum dolor",
+       "lorem ipsum dolor",
+       "lorem ipsum dolor"
+      ],
+      "drift": null,
+      "savedRemove": [],
+      "savedRemoveConfirmed": false,
+      "fixPrUrl": null,
+      "lastFix": null,
+      "prChecks": null,
+      "firstSeenAt": "2026-11-30T16:05:00.000Z",
+      "updatedAt": "2026-11-30T16:06:00.000Z"
+     }
+    ],
+    "settings": {
+     "liveTests": true,
+     "publicKeySet": true,
+     "testLoginsSet": false,
+     "testLoginASet": false,
+     "rulesOff": [],
+     "severityOverrides": [],
+     "accepted": [
+      {
+       "target": "lorem ipsum dolor sit amet consectetur",
+       "reason": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "at": "2026-11-30",
+       "only": [
+        "lorem ipsum dolor sit",
+        "lorem ipsum dolor sit",
+        "lorem ipsum dolor",
+        "lorem ipsum dolor",
+        "lorem ipsum dolor",
+        "lorem ipsum",
+        "ai_scan_settings",
+        "approvals",
+        "lorem ipsum dolor sit amet",
+        "lorem ipsum dolor",
+        "lorem ipsum dolor sit",
+        "lorem ipsum dolor sit",
+        "lorem ipsum dolor sit amet",
+        "lorem ipsum dolor sit amet",
+        "lorem ipsum dolor sit amet",
+        "lorem ipsum dolor sit",
+        "lorem ipsum dolor sit",
+        "lorem ipsum dolor sit",
+        "lorem ipsum dolor sit amet",
+        "lorem ipsum dolor sit",
+        "lorem ipsum dolor",
+        "lorem ipsum dolor sit amet",
+        "lorem ipsum dolor",
+        "lorem ipsum dolor sit amet",
+        "lorem ipsum dolor"
+       ]
+      },
+      {
+       "target": "lorem ipsum dolor sit amet",
+       "reason": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt",
+       "at": "2026-11-30",
+       "only": [
+        "pg_net"
+       ]
+      },
+      {
+       "target": "lorem ipsum dolor sit amet consectetur adipiscing elit sed",
+       "reason": "lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem",
+       "at": "2026-11-30",
+       "only": [
+        "lorem ipsum dolor",
+        "lorem ipsum dolor sit",
+        "lorem ipsum dolor sit amet consectetur",
+        "lorem ipsum dolor sit amet",
+        "lorem ipsum dolor sit amet"
+       ]
+      }
+     ],
+     "updatedAt": "2026-11-30T16:07:00.000Z"
+    }
+   }
+  },
+  "GET /v1/admin/projects/:project/quality-policy": {
+   "ok": true,
+   "data": {
+    "projectId": "00000000-0000-4000-8000-000000000003",
+    "installed": true,
+    "policy": {
+     "mode": "block",
+     "uiModels": [
+      "lorem ipsum dolor",
+      "lorem ipsum dolor",
+      "lorem ipsum",
+      "lorem"
+     ],
+     "scoreDrop": 2,
+     "requireScreens": false,
+     "bannedPatterns": [],
+     "screensFloor": 0,
+     "prCheckMode": "warn"
+    },
+    "rollbackWorkflow": null,
+    "screens": {
+     "serveCommand": null,
+     "signInGrant": null,
+     "grantMaxDays": 30,
+     "testAccounts": false
+    },
+    "freezes": [],
+    "models": [
+     {
+      "model": "lorem ipsum dolor",
+      "fixes": 1,
+      "holds": 1,
+      "reverts": 0,
+      "demoted": false,
+      "why": null
+     }
+    ],
+    "recordDays": 30
+   }
+  }
+ }
+}

@@ -28,7 +28,7 @@
 
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Btn, Callout, Card, CodeValue, EmptyState, Input, Loading, SegmentedControl, Sparkline } from '../ui'
+import { Btn, Callout, Card, CodeValue, EmptyState, Input, Loading, PageColumns, SegmentedControl, Sparkline } from '../ui'
 import { formatRelative } from '../ui/metrics'
 import { PageLoadError } from '../PageLoadError'
 import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
@@ -93,25 +93,13 @@ export function FreshEyesPanel({ projectId }: { projectId: string }) {
 
       {list.data && <FreshEyesStatus data={list.data} latest={latest} runCount={runs.length} />}
 
-      {list.data && (
-        <RunNowCard
-          key={projectId}
-          projectId={projectId}
-          data={list.data}
-          onQueued={(id) => {
-            setChosen(id)
-            list.reload()
-          }}
-        />
-      )}
-
-      {list.data && runs.length === 0 && (
-        <EmptyState title="No tests yet" description="Each test shows here with every step the visitor took, its screenshot, how long the app made them wait, and what stopped them." />
-      )}
-
-      {runs.length > 0 && (
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
-          <nav aria-label="First-time user tests" className="flex shrink-0 flex-col gap-2 lg:w-64">
+      {/* Desktop (2026-12-10): the next test and the one picked in the main column; every past test and
+          the trend beside them, instead of a narrow list wedged between the form and the steps. */}
+      <PageColumns
+        asideLabel="Past first-time user tests"
+        aside={
+          runs.length > 0 ? (
+          <nav aria-label="First-time user tests" className="flex min-w-0 flex-col gap-2">
             {trend.length > 1 && (
               <div className="flex items-center justify-between gap-2 rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1" data-testid="fresh-eyes-trend">
                 <span className="text-2xs font-semibold text-fg-secondary">Time to goal, 90 days</span>
@@ -124,14 +112,28 @@ export function FreshEyesPanel({ projectId }: { projectId: string }) {
               ))}
             </ul>
           </nav>
-          <div className="flex min-w-0 flex-1 flex-col gap-3">
-            {detail.error && <PageLoadError error={detail.error} resource="this test" endpoint={`${listPath}/${runId}`} onRetry={detail.reload} />}
-            {detail.data && (
-              <FreshEyesRunView key={runId ?? ''} projectId={projectId} detail={detail.data} persona={personaOf(detail.data.run.persona_id)} runner={list.data?.runner ?? null} onChanged={list.reload} />
-            )}
-          </div>
-        </div>
-      )}
+          ) : null
+        }
+      >
+        {list.data && (
+          <RunNowCard
+            key={projectId}
+            projectId={projectId}
+            data={list.data}
+            onQueued={(id) => {
+              setChosen(id)
+              list.reload()
+            }}
+          />
+        )}
+        {list.data && runs.length === 0 && (
+          <EmptyState title="No tests yet" description="Each test shows here with every step the visitor took, its screenshot, how long the app made them wait, and what stopped them." />
+        )}
+        {runs.length > 0 && detail.error && <PageLoadError error={detail.error} resource="this test" endpoint={`${listPath}/${runId}`} onRetry={detail.reload} />}
+        {runs.length > 0 && detail.data && (
+          <FreshEyesRunView key={runId ?? ''} projectId={projectId} detail={detail.data} persona={personaOf(detail.data.run.persona_id)} runner={list.data?.runner ?? null} onChanged={list.reload} />
+        )}
+      </PageColumns>
     </div>
   )
 }

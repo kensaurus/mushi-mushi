@@ -1,0 +1,505 @@
+{
+ "route": "/first-user-test",
+ "scenario": "owner shot 2026-12-10",
+ "responses": {
+  "GET /v1/admin/projects/:project/fresh-eyes": {
+   "ok": true,
+   "data": {
+    "runs": [
+     {
+      "model": "lorem-ipsum-5",
+      "goal": "see what the app does and find where to start",
+      "start_url": "https://example.test/page-1",
+      "findings": [
+       {
+        "fingerprint": "369cf258be147ad0",
+        "severity": "medium",
+        "basis": "measured",
+        "summary": "Ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore.",
+        "sessions": [
+         3
+        ]
+       },
+       {
+        "fingerprint": "ad0369cf258be147",
+        "severity": "low",
+        "basis": "opinion",
+        "summary": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore.",
+        "sessions": [
+         1,
+         2
+        ]
+       }
+      ],
+      "has_account": false,
+      "finished_at": "2026-12-06T10:25:00.000Z",
+      "detail": null,
+      "sessions_requested": 3,
+      "persona_id": "00000000-0000-4000-8000-000000005501",
+      "local_run_id": "00000000-0000-4000-8000-000000005601",
+      "status": "done",
+      "ttfv_seconds": 74,
+      "steps": 12,
+      "reached": 2,
+      "stalled_at": null,
+      "dry_run": false,
+      "counts": {
+       "sessions": 3
+      },
+      "started_at": "2026-12-06T10:00:00.000Z"
+     },
+     {
+      "model": "lorem-ipsum-5",
+      "goal": "see what the app does and find where to start",
+      "start_url": "https://example.test/page-1",
+      "findings": [],
+      "has_account": false,
+      "finished_at": "2026-12-05T14:20:00.000Z",
+      "detail": null,
+      "sessions_requested": 3,
+      "persona_id": null,
+      "local_run_id": "00000000-0000-4000-8000-000000005602",
+      "status": "done",
+      "ttfv_seconds": null,
+      "steps": 9,
+      "reached": 0,
+      "stalled_at": {
+       "screen": "Example 4",
+       "reason": "signup_wall",
+       "sessions": 3
+      },
+      "dry_run": false,
+      "counts": {
+       "sessions": 3
+      },
+      "started_at": "2026-12-05T14:00:00.000Z"
+     },
+     {
+      "model": "lorem-ipsum-5",
+      "goal": "see what the app does and find where to start",
+      "start_url": "https://example.test/page-1",
+      "findings": null,
+      "has_account": false,
+      "finished_at": "2026-12-04T09:02:00.000Z",
+      "detail": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor.",
+      "sessions_requested": 3,
+      "persona_id": null,
+      "local_run_id": "00000000-0000-4000-8000-000000005603",
+      "status": "failed",
+      "ttfv_seconds": null,
+      "steps": null,
+      "reached": null,
+      "stalled_at": null,
+      "dry_run": false,
+      "counts": null,
+      "started_at": "2026-12-04T09:00:00.000Z"
+     },
+     {
+      "model": "lorem-ipsum-5",
+      "goal": "see what the app does and find where to start",
+      "start_url": "https://example.test/page-1",
+      "findings": [],
+      "has_account": false,
+      "finished_at": "2026-12-02T11:15:00.000Z",
+      "detail": null,
+      "sessions_requested": 3,
+      "persona_id": null,
+      "local_run_id": "00000000-0000-4000-8000-000000005604",
+      "status": "done",
+      "ttfv_seconds": null,
+      "steps": 6,
+      "reached": 0,
+      "stalled_at": {
+       "screen": "Example 2",
+       "reason": "signup_wall",
+       "sessions": 2
+      },
+      "dry_run": true,
+      "counts": {
+       "sessions": 2
+      },
+      "started_at": "2026-12-02T11:00:00.000Z"
+     }
+    ],
+    "trend": [
+     {
+      "metric_name": "fresh_eyes.ttfv_seconds",
+      "dimension": "app",
+      "value": 140,
+      "ts": "2026-12-01T10:00:00.000Z"
+     },
+     {
+      "metric_name": "fresh_eyes.ttfv_seconds",
+      "dimension": "app",
+      "value": 118,
+      "ts": "2026-12-03T10:00:00.000Z"
+     },
+     {
+      "metric_name": "fresh_eyes.ttfv_seconds",
+      "dimension": "app",
+      "value": 96,
+      "ts": "2026-12-05T10:00:00.000Z"
+     },
+     {
+      "metric_name": "fresh_eyes.ttfv_seconds",
+      "dimension": "app",
+      "value": 74,
+      "ts": "2026-12-06T10:00:00.000Z"
+     }
+    ],
+    "defaults": {
+     "url": "https://example.test/page-1",
+     "urlSource": null,
+     "goal": "see what the app does and find where to start",
+     "sessions": 3
+    },
+    "canUseTestAccount": false,
+    "testAccounts": {
+     "mode": "off",
+     "unavailable": "Sit amet consectetur adipiscing elit sed eiusmod tempor."
+    },
+    "personas": [
+     {
+      "id": "00000000-0000-4000-8000-000000005501",
+      "name": "Example 1",
+      "preset": "first_time",
+      "goal": null,
+      "locale": "en-US",
+      "device": "desktop",
+      "expertise": "new",
+      "accessibility": [],
+      "patienceSteps": 30,
+      "costCapUsd": 1,
+      "notes": null
+     }
+    ],
+    "runner": {
+     "state": "ready",
+     "hostname": "k12",
+     "lastSeenAt": "2026-12-07T05:58:00.000Z",
+     "platform": "linux"
+    }
+   }
+  },
+  "GET /v1/admin/projects/:project/fresh-eyes/:project": {
+   "ok": true,
+   "data": {
+    "run": {
+     "model": "lorem-ipsum-5",
+     "goal": "see what the app does and find where to start",
+     "start_url": "https://example.test/page-1",
+     "findings": [
+      {
+       "fingerprint": "369cf258be147ad0",
+       "severity": "medium",
+       "basis": "measured",
+       "summary": "Ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore.",
+       "sessions": [
+        3
+       ]
+      },
+      {
+       "fingerprint": "ad0369cf258be147",
+       "severity": "low",
+       "basis": "opinion",
+       "summary": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore.",
+       "sessions": [
+        1,
+        2
+       ]
+      }
+     ],
+     "has_account": false,
+     "finished_at": "2026-12-06T10:25:00.000Z",
+     "detail": null,
+     "sessions_requested": 3,
+     "persona_id": "00000000-0000-4000-8000-000000005501",
+     "local_run_id": "00000000-0000-4000-8000-000000005601",
+     "status": "done",
+     "ttfv_seconds": 74,
+     "steps": 12,
+     "reached": 2,
+     "stalled_at": null,
+     "dry_run": false,
+     "counts": {
+      "sessions": 3
+     },
+     "started_at": "2026-12-06T10:00:00.000Z",
+     "timeline": [
+      {
+       "index": 1,
+       "outcome": "reached",
+       "stall": null,
+       "ttfv_seconds": 74,
+       "app_seconds": 21,
+       "read_seconds": 53,
+       "model_seconds": 31,
+       "backtracks": 0,
+       "steps": [
+        {
+         "n": 1,
+         "action": "Dolor sit amet consectetur",
+         "path": "/page-1",
+         "screen": "Example 1",
+         "model_ms": 2700,
+         "app_ms": 3100,
+         "read_ms": 3000,
+         "outcome": "ok",
+         "note": null,
+         "opinion": null,
+         "backtrack": false,
+         "dead_end": false,
+         "requirements": [],
+         "signals": [],
+         "shot": "k11"
+        },
+        {
+         "n": 2,
+         "action": "Sit amet consectetur adipiscing",
+         "path": "/page-2",
+         "screen": "Example 2",
+         "model_ms": 3000,
+         "app_ms": 4200,
+         "read_ms": 5500,
+         "outcome": "ok",
+         "note": null,
+         "opinion": null,
+         "backtrack": false,
+         "dead_end": false,
+         "requirements": [],
+         "signals": [],
+         "shot": "k12"
+        },
+        {
+         "n": 3,
+         "action": "Amet consectetur adipiscing elit",
+         "path": "/page-3",
+         "screen": "Example 3",
+         "model_ms": 3300,
+         "app_ms": 900,
+         "read_ms": 8000,
+         "outcome": "ok",
+         "note": null,
+         "opinion": null,
+         "backtrack": false,
+         "dead_end": false,
+         "requirements": [],
+         "signals": [],
+         "shot": "k13"
+        },
+        {
+         "n": 4,
+         "action": "Consectetur adipiscing elit sed",
+         "path": "/page-4",
+         "screen": "Example 4",
+         "model_ms": 3600,
+         "app_ms": 2000,
+         "read_ms": 3000,
+         "outcome": "terminal",
+         "note": "Lorem ipsum dolor sit amet consectetur.",
+         "opinion": null,
+         "backtrack": false,
+         "dead_end": false,
+         "requirements": [],
+         "signals": [],
+         "shot": "k14"
+        }
+       ]
+      },
+      {
+       "index": 2,
+       "outcome": "reached",
+       "stall": null,
+       "ttfv_seconds": 112,
+       "app_seconds": 38,
+       "read_seconds": 74,
+       "model_seconds": 44,
+       "backtracks": 1,
+       "steps": [
+        {
+         "n": 1,
+         "action": "Sit amet consectetur adipiscing",
+         "path": "/page-1",
+         "screen": "Example 1",
+         "model_ms": 2700,
+         "app_ms": 4200,
+         "read_ms": 8000,
+         "outcome": "ok",
+         "note": null,
+         "opinion": null,
+         "backtrack": false,
+         "dead_end": false,
+         "requirements": [],
+         "signals": [],
+         "shot": "k21"
+        },
+        {
+         "n": 2,
+         "action": "Amet consectetur adipiscing elit",
+         "path": "/page-2",
+         "screen": "Example 2",
+         "model_ms": 3000,
+         "app_ms": 900,
+         "read_ms": 3000,
+         "outcome": "ok",
+         "note": null,
+         "opinion": null,
+         "backtrack": true,
+         "dead_end": false,
+         "requirements": [],
+         "signals": [],
+         "shot": "k22"
+        },
+        {
+         "n": 3,
+         "action": "Consectetur adipiscing elit sed",
+         "path": "/page-3",
+         "screen": "Example 3",
+         "model_ms": 3300,
+         "app_ms": 2000,
+         "read_ms": 5500,
+         "outcome": "ok",
+         "note": null,
+         "opinion": null,
+         "backtrack": false,
+         "dead_end": false,
+         "requirements": [],
+         "signals": [],
+         "shot": "k23"
+        },
+        {
+         "n": 4,
+         "action": "Adipiscing elit sed eiusmod",
+         "path": "/page-4",
+         "screen": "Example 4",
+         "model_ms": 3600,
+         "app_ms": 3100,
+         "read_ms": 8000,
+         "outcome": "ok",
+         "note": null,
+         "opinion": null,
+         "backtrack": false,
+         "dead_end": false,
+         "requirements": [],
+         "signals": [],
+         "shot": "k24"
+        },
+        {
+         "n": 5,
+         "action": "Elit sed eiusmod tempor",
+         "path": "/page-5",
+         "screen": "Example 5",
+         "model_ms": 3900,
+         "app_ms": 4200,
+         "read_ms": 3000,
+         "outcome": "terminal",
+         "note": "Dolor sit amet consectetur adipiscing.",
+         "opinion": null,
+         "backtrack": false,
+         "dead_end": false,
+         "requirements": [],
+         "signals": [],
+         "shot": "k25"
+        }
+       ]
+      },
+      {
+       "index": 3,
+       "outcome": "stalled",
+       "stall": {
+        "step": 3,
+        "screen": "Example 3",
+        "reason": "dead_end",
+        "detail": "Sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna."
+       },
+       "ttfv_seconds": null,
+       "app_seconds": 19,
+       "read_seconds": 40,
+       "model_seconds": 27,
+       "backtracks": 0,
+       "steps": [
+        {
+         "n": 1,
+         "action": "Amet consectetur adipiscing elit",
+         "path": "/page-1",
+         "screen": "Example 1",
+         "model_ms": 2700,
+         "app_ms": 900,
+         "read_ms": 5500,
+         "outcome": "ok",
+         "note": null,
+         "opinion": null,
+         "backtrack": false,
+         "dead_end": false,
+         "requirements": [],
+         "signals": [],
+         "shot": "k31"
+        },
+        {
+         "n": 2,
+         "action": "Consectetur adipiscing elit sed",
+         "path": "/page-2",
+         "screen": "Example 2",
+         "model_ms": 3000,
+         "app_ms": 2000,
+         "read_ms": 8000,
+         "outcome": "ok",
+         "note": null,
+         "opinion": null,
+         "backtrack": false,
+         "dead_end": false,
+         "requirements": [],
+         "signals": [],
+         "shot": "k32"
+        },
+        {
+         "n": 3,
+         "action": "Adipiscing elit sed eiusmod",
+         "path": "/page-3",
+         "screen": "Example 3",
+         "model_ms": 3300,
+         "app_ms": 3100,
+         "read_ms": 3000,
+         "outcome": "failed",
+         "note": "Ipsum dolor sit amet consectetur adipiscing elit.",
+         "opinion": {
+          "category": "confusing",
+          "why": "Dolor sit amet consectetur adipiscing elit sed eiusmod."
+         },
+         "backtrack": false,
+         "dead_end": true,
+         "requirements": [],
+         "signals": [],
+         "shot": "k33"
+        }
+       ]
+      }
+     ]
+    },
+    "shots": {
+     "k11": "https://example.test/page-211.png",
+     "k12": "https://example.test/page-212.png",
+     "k13": "https://example.test/page-213.png",
+     "k14": "https://example.test/page-214.png",
+     "k21": "https://example.test/page-221.png",
+     "k22": "https://example.test/page-222.png",
+     "k23": "https://example.test/page-223.png",
+     "k24": "https://example.test/page-224.png",
+     "k25": "https://example.test/page-225.png",
+     "k31": "https://example.test/page-231.png",
+     "k32": "https://example.test/page-232.png",
+     "k33": "https://example.test/page-233.png"
+    },
+    "reports": [
+     {
+      "id": "00000000-0000-4000-8000-000000005701",
+      "title": "Sit amet consectetur adipiscing elit sed",
+      "status": "new",
+      "severity": "medium",
+      "created_at": "2026-12-06T10:26:00.000Z"
+     }
+    ]
+   }
+  }
+ }
+}

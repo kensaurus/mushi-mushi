@@ -62,9 +62,35 @@ export function GateFindingCard({
     </>
   )
   if (inGroup) {
+    // One line from sm (2026-12-10; four lines a finding made the audit a tall left column): the
+    // severity and rule in a fixed column, the message with its file under it, the actions at the
+    // row's right edge. The whole message is the hover text. On a phone the parts wrap.
+    const sevLabel = `${f.severity ?? 'info'}${f.rule_id ? ` · ${ruleLabel(f.rule_id)}` : ''}`
     return (
-      <div className="space-y-1 py-2 text-2xs" data-testid="gate-finding-row">
-        {body}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-2xs sm:flex-nowrap" data-testid="gate-finding-row">
+        <span
+          className={`shrink-0 truncate uppercase tracking-wide max-sm:basis-full sm:w-44 ${f.severity === 'error' ? 'text-danger' : f.severity === 'info' ? 'text-fg-muted' : 'text-warn'}`}
+          title={f.rule_id ?? undefined}
+        >
+          {sevLabel}
+        </span>
+        <span className="min-w-0 flex-1 basis-48">
+          <span className="block truncate text-xs text-fg" title={f.message}>{f.message}</span>
+          {f.file_path && (
+            <span className="block truncate text-fg-muted" title={`${f.file_path}${f.line != null ? `:${f.line}` : ''}`}>
+              {f.file_path}
+              {f.line != null ? `:${f.line}` : ''}
+            </span>
+          )}
+        </span>
+        <span className="flex shrink-0 flex-wrap items-center justify-end gap-2 max-sm:ml-auto">
+          {f.file_path && onOpenFile && (
+            <Btn external kind="open" size="sm" variant="ghost" type="button" onClick={() => onOpenFile(f.file_path!, f.line ?? null)} className="!text-2xs">
+              Open file
+            </Btn>
+          )}
+          {action}
+        </span>
       </div>
     )
   }

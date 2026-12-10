@@ -305,6 +305,9 @@
   /* line: the longest a paragraph in a page runs once pages fill the main column (ADR 0125). */
   --container-line: 110ch;
   --container-panel: 30rem;
+  /* aside: the page's second column from a 56rem page body (PageColumns, 2026-12-10): filters,
+     context and secondary panels beside the main list, so a desktop page is not one left column. */
+  --container-aside: 20rem;
 
   /* ── Z-index ──────────────────────────────────────────────────────────
      z-0 … z-50 (Tailwind's scale) layer things inside the page and the

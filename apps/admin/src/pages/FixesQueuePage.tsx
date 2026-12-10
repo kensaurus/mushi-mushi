@@ -28,7 +28,7 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Btn, EmptySectionMessage, EmptyState, FreshnessPill, Badge } from '../components/ui'
+import { Btn, EmptySectionMessage, FreshnessPill, Badge, PageColumns, PageEmpty } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { ProposedFix, proposedFixContent } from '../components/fixes/ProposedFix'
@@ -107,13 +107,14 @@ export function FixesQueuePage() {
         onChanged={reload}
       />
       {!data || data.counts.needs_you + data.counts.working + data.counts.done === 0 ? (
-        <EmptyState
+        <PageEmpty
           title="No fixes yet"
-          description="Open a bug and copy its fix prompt into your editor, or send it to a coding agent. Its fix shows up here."
-          action={<Btn kind="open" size="sm" to="/reports">Open Bugs</Btn>}
+          sentence="Open a bug and copy its fix prompt into your editor, or send it to a coding agent. Its fix shows up here."
+          action={<Btn kind="open" size="sm" variant="primary" to="/reports">Open Bugs</Btn>}
         />
       ) : (
-        <>
+        // Desktop (2026-12-10): the queue in the main column, how fixes were supervised beside it.
+        <PageColumns asideLabel="Fixes: supervision" aside={data.supervision ? <FixSupervisionStrip data={data.supervision} /> : null}>
           {/* The section headings carry the same counts; the sentence is for screen readers (ADR 0081). */}
           <p className="sr-only" data-testid="fixes-queue-headline">{headline}</p>
           {/* One cause said once (ADR 0131 N3/N4): a repo check that refuses every fix push. */}
@@ -164,8 +165,7 @@ export function FixesQueuePage() {
               </section>
             )
           })}
-          <FixSupervisionStrip data={data.supervision} />
-        </>
+        </PageColumns>
       )}
     </div>
   )

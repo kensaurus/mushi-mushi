@@ -1,0 +1,510 @@
+{
+ "route": "/inventory",
+ "scenario": "owner shot 2026-12-10",
+ "responses": {
+  "GET /v1/admin/inventory/:project": {
+   "ok": true,
+   "data": {
+    "snapshot": {
+     "id": "00000000-0000-4000-8000-000000006400",
+     "raw_yaml": "pages:\n  - id: page-1\n    path: /page-1\n",
+     "parsed": {
+      "pages": [
+       {
+        "id": "page-1",
+        "path": "/page-1",
+        "elements": [
+         {
+          "id": "k1",
+          "action": "Ipsum dolor sit",
+          "status": "verified",
+          "backend": [
+           {
+            "method": "POST",
+            "path": "/v1/page-1"
+           }
+          ],
+          "verified_by": [
+           {
+            "file": "tests/page-1.spec.ts",
+            "name": "Ipsum dolor sit amet",
+            "framework": "playwright"
+           }
+          ]
+         },
+         {
+          "id": "k2",
+          "action": "Dolor sit amet",
+          "status": "regressed",
+          "backend": [
+           {
+            "method": "GET",
+            "path": "/v1/page-2"
+           }
+          ],
+          "verified_by": [
+           {
+            "file": "tests/page-2.spec.ts",
+            "name": "Dolor sit amet consectetur",
+            "framework": "playwright"
+           }
+          ]
+         },
+         {
+          "id": "k3",
+          "action": "Sit amet consectetur",
+          "status": "verified",
+          "backend": [
+           {
+            "method": "POST",
+            "path": "/v1/page-3"
+           }
+          ],
+          "verified_by": [
+           {
+            "file": "tests/page-3.spec.ts",
+            "name": "Sit amet consectetur adipiscing",
+            "framework": "playwright"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "page-2",
+        "path": "/page-2",
+        "elements": [
+         {
+          "id": "k4",
+          "action": "Amet consectetur adipiscing",
+          "status": "stub",
+          "backend": [],
+          "verified_by": []
+         },
+         {
+          "id": "k5",
+          "action": "Consectetur adipiscing elit",
+          "status": "unknown",
+          "backend": [
+           {
+            "method": "POST",
+            "path": "/v1/page-5"
+           }
+          ],
+          "verified_by": []
+         }
+        ]
+       },
+       {
+        "id": "page-3",
+        "path": "/page-3",
+        "elements": [
+         {
+          "id": "k6",
+          "action": "Adipiscing elit sed",
+          "status": "verified",
+          "backend": [
+           {
+            "method": "GET",
+            "path": "/v1/page-6"
+           }
+          ],
+          "verified_by": [
+           {
+            "file": "tests/page-6.spec.ts",
+            "name": "Adipiscing elit sed eiusmod",
+            "framework": "playwright"
+           }
+          ]
+         },
+         {
+          "id": "k7",
+          "action": "Elit sed eiusmod",
+          "status": "regressed",
+          "backend": [
+           {
+            "method": "POST",
+            "path": "/v1/page-7"
+           }
+          ],
+          "verified_by": [
+           {
+            "file": "tests/page-7.spec.ts",
+            "name": "Elit sed eiusmod tempor",
+            "framework": "playwright"
+           }
+          ]
+         },
+         {
+          "id": "k8",
+          "action": "Sed eiusmod tempor",
+          "status": "stub",
+          "backend": [],
+          "verified_by": []
+         }
+        ]
+       },
+       {
+        "id": "page-4",
+        "path": "/page-4",
+        "elements": [
+         {
+          "id": "k9",
+          "action": "Eiusmod tempor incididunt",
+          "status": "verified",
+          "backend": [
+           {
+            "method": "POST",
+            "path": "/v1/page-9"
+           }
+          ],
+          "verified_by": [
+           {
+            "file": "tests/page-9.spec.ts",
+            "name": "Eiusmod tempor incididunt labore",
+            "framework": "playwright"
+           }
+          ]
+         },
+         {
+          "id": "k10",
+          "action": "Tempor incididunt labore",
+          "status": "unknown",
+          "backend": [
+           {
+            "method": "GET",
+            "path": "/v1/page-10"
+           }
+          ],
+          "verified_by": []
+         }
+        ]
+       }
+      ]
+     },
+     "validation_errors": [],
+     "commit_sha": "8be147ad0369cf258be147ad0369cf258be147ad",
+     "created_at": "2026-12-05T12:00:00.000Z"
+    },
+    "summary": {
+     "total": 10,
+     "verified": 4,
+     "wired": 0,
+     "mocked": 0,
+     "stub": 2,
+     "regressed": 2,
+     "unknown": 2
+    }
+   }
+  },
+  "GET /v1/admin/inventory/:project/user-stories": {
+   "ok": true,
+   "data": {
+    "tree": [
+     {
+      "id": "00000000-0000-4000-8000-000000006200",
+      "label": "Lorem ipsum dolor sit",
+      "metadata": {
+       "title": "Lorem ipsum dolor sit amet",
+       "persona": "user",
+       "goal": "Ipsum dolor sit amet consectetur adipiscing elit sed.",
+       "description": "Sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor.",
+       "tags": [
+        "lorem"
+       ]
+      },
+      "actions": [
+       {
+        "id": "00000000-0000-4000-8000-000000006301",
+        "label": "Ipsum dolor sit",
+        "status": "verified",
+        "metadata": {
+         "intent": "Ipsum dolor sit amet consectetur adipiscing.",
+         "action": "Ipsum dolor sit",
+         "status": "verified",
+         "verified_by": [
+          {
+           "file": "tests/page-1.spec.ts",
+           "name": "Ipsum dolor sit amet",
+           "framework": "playwright"
+          }
+         ]
+        }
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000006302",
+        "label": "Dolor sit amet",
+        "status": "regressed",
+        "metadata": {
+         "intent": "Dolor sit amet consectetur adipiscing elit.",
+         "action": "Dolor sit amet",
+         "status": "regressed",
+         "verified_by": [
+          {
+           "file": "tests/page-2.spec.ts",
+           "name": "Dolor sit amet consectetur",
+           "framework": "playwright"
+          }
+         ]
+        }
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000006303",
+        "label": "Sit amet consectetur",
+        "status": "verified",
+        "metadata": {
+         "intent": "Sit amet consectetur adipiscing elit sed.",
+         "action": "Sit amet consectetur",
+         "status": "verified",
+         "verified_by": [
+          {
+           "file": "tests/page-3.spec.ts",
+           "name": "Sit amet consectetur adipiscing",
+           "framework": "playwright"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006201",
+      "label": "Dolor sit amet consectetur",
+      "metadata": {
+       "title": "Dolor sit amet consectetur adipiscing",
+       "persona": "user",
+       "goal": "Dolor sit amet consectetur adipiscing elit sed eiusmod.",
+       "description": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit.",
+       "tags": [
+        "lorem",
+        "ipsum"
+       ]
+      },
+      "actions": [
+       {
+        "id": "00000000-0000-4000-8000-000000006304",
+        "label": "Amet consectetur adipiscing",
+        "status": "stub",
+        "metadata": {
+         "intent": "Amet consectetur adipiscing elit sed eiusmod.",
+         "action": "Amet consectetur adipiscing",
+         "status": "stub",
+         "verified_by": []
+        }
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000006305",
+        "label": "Consectetur adipiscing elit",
+        "status": "unknown",
+        "metadata": {
+         "intent": "Consectetur adipiscing elit sed eiusmod tempor.",
+         "action": "Consectetur adipiscing elit",
+         "status": "unknown",
+         "verified_by": []
+        }
+       }
+      ]
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006202",
+      "label": "Amet consectetur adipiscing elit",
+      "metadata": {
+       "title": "Amet consectetur adipiscing elit sed",
+       "persona": "user",
+       "goal": "Sit amet consectetur adipiscing elit sed eiusmod tempor.",
+       "description": "Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet.",
+       "tags": [
+        "lorem"
+       ]
+      },
+      "actions": [
+       {
+        "id": "00000000-0000-4000-8000-000000006306",
+        "label": "Adipiscing elit sed",
+        "status": "verified",
+        "metadata": {
+         "intent": "Adipiscing elit sed eiusmod tempor incididunt.",
+         "action": "Adipiscing elit sed",
+         "status": "verified",
+         "verified_by": [
+          {
+           "file": "tests/page-6.spec.ts",
+           "name": "Adipiscing elit sed eiusmod",
+           "framework": "playwright"
+          }
+         ]
+        }
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000006307",
+        "label": "Elit sed eiusmod",
+        "status": "regressed",
+        "metadata": {
+         "intent": "Elit sed eiusmod tempor incididunt labore.",
+         "action": "Elit sed eiusmod",
+         "status": "regressed",
+         "verified_by": [
+          {
+           "file": "tests/page-7.spec.ts",
+           "name": "Elit sed eiusmod tempor",
+           "framework": "playwright"
+          }
+         ]
+        }
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000006308",
+        "label": "Sed eiusmod tempor",
+        "status": "stub",
+        "metadata": {
+         "intent": "Sed eiusmod tempor incididunt labore dolore.",
+         "action": "Sed eiusmod tempor",
+         "status": "stub",
+         "verified_by": []
+        }
+       }
+      ]
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006203",
+      "label": "Adipiscing elit sed eiusmod",
+      "metadata": {
+       "title": "Adipiscing elit sed eiusmod tempor",
+       "persona": "user",
+       "goal": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt.",
+       "description": "Adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua lorem ipsum dolor sit amet consectetur.",
+       "tags": [
+        "lorem",
+        "ipsum"
+       ]
+      },
+      "actions": [
+       {
+        "id": "00000000-0000-4000-8000-000000006309",
+        "label": "Eiusmod tempor incididunt",
+        "status": "verified",
+        "metadata": {
+         "intent": "Eiusmod tempor incididunt labore dolore magna.",
+         "action": "Eiusmod tempor incididunt",
+         "status": "verified",
+         "verified_by": [
+          {
+           "file": "tests/page-9.spec.ts",
+           "name": "Eiusmod tempor incididunt labore",
+           "framework": "playwright"
+          }
+         ]
+        }
+       },
+       {
+        "id": "00000000-0000-4000-8000-000000006310",
+        "label": "Tempor incididunt labore",
+        "status": "unknown",
+        "metadata": {
+         "intent": "Tempor incididunt labore dolore magna aliqua.",
+         "action": "Tempor incididunt labore",
+         "status": "unknown",
+         "verified_by": []
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "GET /v1/admin/inventory/:project/findings": {
+   "ok": true,
+   "data": {
+    "runs": [
+     {
+      "id": "00000000-0000-4000-8000-000000006001",
+      "gate": "dead_handler",
+      "status": "fail",
+      "findings_count": 3,
+      "commit_sha": "9cf258be147ad0369cf258be147ad0369cf258be",
+      "started_at": "2026-12-06T04:00:00.000Z",
+      "completed_at": "2026-12-06T04:06:00.000Z",
+      "summary": null
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006002",
+      "gate": "api_contract",
+      "status": "warn",
+      "findings_count": 2,
+      "commit_sha": "0369cf258be147ad0369cf258be147ad0369cf25",
+      "started_at": "2026-12-06T04:00:00.000Z",
+      "completed_at": "2026-12-06T04:06:00.000Z",
+      "summary": null
+     }
+    ],
+    "findings": [
+     {
+      "id": "00000000-0000-4000-8000-000000006101",
+      "gate_run_id": "00000000-0000-4000-8000-000000006001",
+      "message": "Ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt.",
+      "severity": "error",
+      "file_path": "src/app/page.tsx",
+      "line": 42,
+      "rule_id": "dead-handler",
+      "node_id": "00000000-0000-4000-8000-000000006302",
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-06T04:06:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006102",
+      "gate_run_id": "00000000-0000-4000-8000-000000006001",
+      "message": "Dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore.",
+      "severity": "error",
+      "file_path": "src/app/user.tsx",
+      "line": 117,
+      "rule_id": "dead-handler",
+      "node_id": "00000000-0000-4000-8000-000000006304",
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-06T04:06:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006103",
+      "gate_run_id": "00000000-0000-4000-8000-000000006001",
+      "message": "Sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore.",
+      "severity": "warn",
+      "file_path": "src/app/settings.tsx",
+      "line": 9,
+      "rule_id": "dead-handler",
+      "node_id": null,
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-06T04:06:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006104",
+      "gate_run_id": "00000000-0000-4000-8000-000000006002",
+      "message": "Amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna.",
+      "severity": "warn",
+      "file_path": "src/app/api.ts",
+      "line": 63,
+      "rule_id": "api-contract-mismatch",
+      "node_id": "00000000-0000-4000-8000-000000006308",
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-06T04:06:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006105",
+      "gate_run_id": "00000000-0000-4000-8000-000000006002",
+      "message": "Consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua.",
+      "severity": "warn",
+      "file_path": "src/app/api.ts",
+      "line": 88,
+      "rule_id": "api-contract-mismatch",
+      "node_id": null,
+      "allowlisted": false,
+      "suggested_fix": null,
+      "created_at": "2026-12-06T04:06:00.000Z"
+     }
+    ]
+   }
+  }
+ }
+}

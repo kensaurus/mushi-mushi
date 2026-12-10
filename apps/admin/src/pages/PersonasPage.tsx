@@ -20,7 +20,7 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { Btn, Callout, EmptyState, Loading } from '../components/ui'
+import { Btn, Callout, CardGrid, EmptyState, Loading, PageColumns } from '../components/ui'
 import { formatRelative } from '../components/ui/metrics'
 import { PageStatus, toMetrics } from '../components/ui/page-status'
 import { PersonaCard } from '../components/personas/PersonaCard'
@@ -212,6 +212,24 @@ function PersonaStudio({ projectId }: { projectId: string }) {
         </p>
       )}
 
+      {/* Desktop (2026-12-10): the personas fill the main column; presets to add and the test-account
+          setting sit beside them, instead of everything stacked down the left half. */}
+      <PageColumns
+        asideLabel="Personas: presets and test accounts"
+        aside={
+          <>
+            {n > 0 && canAdd && unusedPresets.length > 0 && (
+              <section aria-labelledby="persona-more-presets" className="flex flex-col gap-2">
+                <h2 id="persona-more-presets" className="text-sm font-semibold text-fg">
+                  Add from a preset
+                </h2>
+                <PresetGallery presets={unusedPresets} canAdd={canAdd} adding={adding} onAdd={(id) => void addPreset(id)} />
+              </section>
+            )}
+            <TestAccountsCard projectId={projectId} setting={data.testAccounts} onSaved={q.reload} />
+          </>
+        }
+      >
       {editing && showEditor && (
         <div ref={editorRef} className="scroll-mt-4">
           <PersonaEditor
@@ -252,8 +270,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
           <h2 id="persona-list" className="text-sm font-semibold text-fg">
             Your personas
           </h2>
-          <div className="@container/personas">
-            <ul className="grid gap-3 @2xl/personas:grid-cols-2 @5xl/personas:grid-cols-3" data-testid="persona-grid">
+          <CardGrid data-testid="persona-grid">
               {personas.map((p) => (
                 <li key={p.id} className="min-w-0">
                   <PersonaCard
@@ -268,21 +285,10 @@ function PersonaStudio({ projectId }: { projectId: string }) {
                   />
                 </li>
               ))}
-            </ul>
-          </div>
+          </CardGrid>
         </section>
       )}
-
-      {n > 0 && canAdd && unusedPresets.length > 0 && (
-        <section aria-labelledby="persona-more-presets" className="flex flex-col gap-2">
-          <h2 id="persona-more-presets" className="text-sm font-semibold text-fg">
-            Add from a preset
-          </h2>
-          <PresetGallery presets={unusedPresets} canAdd={canAdd} adding={adding} onAdd={(id) => void addPreset(id)} />
-        </section>
-      )}
-
-      <TestAccountsCard projectId={projectId} setting={data.testAccounts} onSaved={q.reload} />
+      </PageColumns>
 
       {deleting && (
         <ConfirmDialog confirmKind="destructive"

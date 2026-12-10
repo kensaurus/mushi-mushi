@@ -18,7 +18,7 @@ import { useLocation } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Card, Btn, Callout, Section, ErrorAlert } from '../components/ui'
+import { Card, Btn, Callout, PageColumns, Section, ErrorAlert } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { apiFetch, invalidateApiCache } from '../lib/supabase'
 import { describeApiError } from '../lib/humanizeApiError'
@@ -313,7 +313,10 @@ export function FullStackAuditPage() {
 
       {result && <AuditResultCard result={result} />}
 
+      {/* Desktop (2026-12-10): the open findings and the dependency holes in the main column; the
+          linked database's health beside them, instead of three long sections down the left. */}
       {projectId && (
+      <PageColumns asideLabel="Database health" aside={<DatabaseHealthCard projectId={projectId} />}>
         <Section title="Open findings by check">
           <p className="mb-2 text-xs text-fg-muted">
             The newest run of every check, with the file, line and rule behind each count.
@@ -327,18 +330,12 @@ export function FullStackAuditPage() {
             totalsShownAbove={!!status && !unknownCounts}
           />
         </Section>
-      )}
-
-      {projectId ? (
         <div id="dependency-holes" className="scroll-mt-4">
           {/* Upgrades per package, with scan, dismiss and a fix prompt (vuln-watch, ADR 0038). Moved here from Code size. */}
           <KnownHolesCard projectId={projectId} />
         </div>
-      ) : null}
-
-      {/* The linked Supabase project's grade, size, cache and advisors, with advice (2026-10-31).
-          Below the open findings: errors first, setup after (2026-11-18). */}
-      {projectId && <DatabaseHealthCard projectId={projectId} />}
+      </PageColumns>
+      )}
 
       {projectId ? (
         <PagePosture
