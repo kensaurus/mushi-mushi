@@ -24,7 +24,8 @@ interface FixTogetherSkip {
 
 export interface FixTogetherResult {
   via: 'worker' | 'cloud'
-  lane: { id: string; name: string } | null
+  /** `mine` false: a teammate's machine runs the lane (the app's lanes, 2026-12-10). Absent from an older server: yours. */
+  lane: { id: string; name: string; mine?: boolean } | null
   /**
    * Who runs a cloud fix: the app's fix agent as the server resolved it (`claude_code`,
    * `cursor_cloud`, `github_cloud_agent`, ...). Null for a worker lane, and from an older server.
@@ -94,7 +95,7 @@ export function cloudChoiceLabel(agent: string | null | undefined): string {
 
 /** Who fixes them, in plain words. Null when the server did not say (an older server). @internal Exported for tests. */
 function fixTogetherWhere(r: Pick<FixTogetherResult, 'via' | 'lane' | 'agent'>): string | null {
-  if (r.via === 'worker') return r.lane ? `your worker lane ${r.lane.name}` : null
+  if (r.via === 'worker') return r.lane ? `${r.lane.mine === false ? "the team's worker lane" : 'your worker lane'} ${r.lane.name}` : null
   return cloudAgentLabel(r.agent)
 }
 
@@ -143,7 +144,7 @@ export function fixTogetherNext(r: FixTogetherResult): string | null {
   if (r.groups.length === 0) return null
   const runner = fixTogetherWhere(r)
   const where = r.via === 'worker'
-    ? 'Your worker takes it after what it is working on now.'
+    ? `${r.lane?.mine === false ? 'That worker' : 'Your worker'} takes it after what it is working on now.`
     : runner ? `${runner} starts it now.` : 'It starts now.'
   return `${where} Each finding shows the pull request on its page and on Fixes. When it merges, every finding in it is marked fixed; if it closes without merging, they all go back to open.`
 }

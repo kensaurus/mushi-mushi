@@ -4,10 +4,13 @@
  *          findings on Bugs or Security and gets ONE pull request: on their
  *          own worker lane (queued as one combined fix) or on Mushi's cloud
  *          fix-worker (one dispatch whose metadata names the other reports).
+ *          A team member with no lane of their own for the app may send it to
+ *          one of the app's lanes on a teammate's machine (2026-12-10), as
+ *          they may queue single reports there; `lane.mine` says whose it is.
  *
  *   POST /v1/admin/projects/:id/fixes/together
  *     { reportIds: string[], via?: 'auto' | 'worker' | 'cloud', laneId?: string }
- *   → { via, lane, agent (cloud: the app's agent), groups: [{ leadReportId, reportIds, dispatchId? }],
+ *   → { via, lane: { id, name, mine } | null, agent (cloud: the app's agent), groups: [{ leadReportId, reportIds, dispatchId? }],
  *       skipped: [{ reportId, code, reason }], splitReason, notStarted? }
  *
  * The answer is the console's result panel: what went in (one line per pull
@@ -39,7 +42,7 @@ import { log as rootLog } from '../../_shared/logger.ts'
 import { invokeFixWorker } from '../../_shared/dispatch.ts'
 import { safetyCheck } from '../../_shared/safety-stops.ts'
 import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts'
-import { takesCapturesOnly } from '../../_shared/work-lanes.ts'
+import { mayQueueOnAppLanes, takesCapturesOnly } from '../../_shared/work-lanes.ts'
 import { FIX_TOGETHER_TAKE, planTogether, TOGETHER_MAX_SELECTED, type TogetherAttempt, type TogetherReport } from '../../_shared/fix-together.ts'
 import { CONTINUE_PR_TAKE, OLD_WORKER_ANSWER_MAX, parsePersonAnswer, PERSON_ANSWER_TAKE, type PersonAnswer } from '../../_shared/person-answer.ts'
 import { parseCursorKeyChoice } from '../../_shared/cursor-payer.ts'
@@ -137,43 +140,92 @@ interface LaneRow {
   min_severity?: string | null
 }
 
-type MyLane = LaneRow & { together: boolean; answers: boolean; longAnswers: boolean }
+type MyLane = LaneRow & { together: boolean; answers: boolean; longAnswers: boolean; /** The caller's own machine runs it. */ mine: boolean }
+type HostTakes = { id: string; takes: string[] | null; owner_user_id?: string | null }
+
+/** Fix lanes (never "Captures only": it fixes no code) on these live machines, with what each machine takes. */
+function fixLanesOn(lanes: LaneRow[], hosts: HostTakes[], userId: string): MyLane[] {
+  const byId = new Map(hosts.map((h) => [h.id, h]))
+  return lanes
+    .filter((l) => byId.has(l.host_id) && l.mode === 'fix' && !takesCapturesOnly(l.min_severity))
+    .map((l) => {
+      const h = byId.get(l.host_id)!
+      const takes = Array.isArray(h.takes) ? h.takes : []
+      return { ...l, together: takes.includes(FIX_TOGETHER_TAKE), answers: takes.includes(PERSON_ANSWER_TAKE), longAnswers: takes.includes(CONTINUE_PR_TAKE), mine: h.owner_user_id === userId }
+    })
+}
 
 /** The caller's own fix lanes for the app, with whether their machine takes combined fixes and a person's changes. */
 export async function myFixLanes(db: Db, projectId: string, userId: string): Promise<MyLane[]> {
-  const { data: hosts, error } = await db.from('work_hosts').select('id, takes').eq('owner_user_id', userId).is('revoked_at', null)
+  const { data: hosts, error } = await db.from('work_hosts').select('id, takes, owner_user_id').eq('owner_user_id', userId).is('revoked_at', null)
   if (error || !hosts?.length) return []
-  const takes = new Map((hosts as Array<{ id: string; takes: string[] | null }>).map((h) => [h.id, Array.isArray(h.takes) ? h.takes : []]))
-  const { data: lanes } = await db.from('work_lanes').select('id, name, project_id, host_id, mode, min_severity').eq('project_id', projectId).in('host_id', [...takes.keys()])
-  // A "Captures only" lane never fixes code: it is not a lane to fix with.
-  return ((lanes ?? []) as LaneRow[])
-    .filter((l) => l.mode === 'fix' && !takesCapturesOnly(l.min_severity))
-    .map((l) => ({ ...l, together: takes.get(l.host_id)?.includes(FIX_TOGETHER_TAKE) === true, answers: takes.get(l.host_id)?.includes(PERSON_ANSWER_TAKE) === true, longAnswers: takes.get(l.host_id)?.includes(CONTINUE_PR_TAKE) === true }))
+  const { data: lanes } = await db.from('work_lanes').select('id, name, project_id, host_id, mode, min_severity').eq('project_id', projectId).in('host_id', (hosts as HostTakes[]).map((h) => h.id))
+  return fixLanesOn((lanes ?? []) as LaneRow[], hosts as HostTakes[], userId)
+}
+
+/**
+ * Every fix lane of the app on a live machine, whoever owns it (lead, on the owner's delegation,
+ * 2026-12-10): a team member with no machine of their own sends a combined fix to the app's lanes,
+ * as they may already queue single reports there. Only for a caller who passes mayQueueOnAppLanes.
+ * A revoked machine never runs its queue, so its lanes are left out. Sorted: name, then id.
+ */
+async function appFixLanes(db: Db, projectId: string, userId: string): Promise<MyLane[]> {
+  const { data: lanes, error } = await db.from('work_lanes').select('id, name, project_id, host_id, mode, min_severity').eq('project_id', projectId).eq('mode', 'fix')
+  if (error) {
+    log.warn('app lanes not read', { projectId, err: error.message })
+    return []
+  }
+  const rows = (lanes ?? []) as LaneRow[]
+  if (!rows.length) return []
+  const { data: hosts, error: hostErr } = await db.from('work_hosts').select('id, takes, owner_user_id').in('id', [...new Set(rows.map((l) => l.host_id))]).is('revoked_at', null)
+  if (hostErr) {
+    log.warn('app lane machines not read', { projectId, err: hostErr.message })
+    return []
+  }
+  return fixLanesOn(rows, (hosts ?? []) as HostTakes[], userId).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
 }
 
 type Way = { via: 'worker' | 'cloud'; lane: MyLane | null }
 
 /**
- * Who fixes them. Fix selected together: the lane asked for, else the
- * person's first lane that takes combined fixes, else Mushi's cloud fix.
+ * Who fixes them. Fix selected together: the lane asked for (any fix lane
+ * of the app the caller may queue on), else the person's first lane that
+ * takes combined fixes, else (only when they have no fix lane of their own
+ * for the app) the app's first lane that does, else Mushi's cloud fix.
  * Ask for changes: the lane asked for, else the lane that made the PR, else
- * Mushi cloud. A lane that cannot take the job is refused with the update to
- * install, never swapped silently.
+ * Mushi cloud, from the person's own lanes only. A lane that cannot take the
+ * job is refused with the update to install, never swapped silently.
  */
 async function chooseWay(
   c: Context,
   db: Db,
-  input: { projectId: string; userId: string; via: unknown; laneId: unknown; preferLaneId?: string | null; together: boolean; answers: boolean; answerLength?: number },
+  input: {
+    projectId: string
+    userId: string
+    via: unknown
+    laneId: unknown
+    preferLaneId?: string | null
+    together: boolean
+    answers: boolean
+    answerLength?: number
+    /** Fix selected together only: the caller's access to the app, so the app's lanes count when they may queue there. */
+    appLanesFor?: { allowed: boolean; role?: string | null }
+  },
 ): Promise<Way | Response> {
   const wanted = input.via === 'worker' || input.via === 'cloud' ? input.via : 'auto'
-  const lanes = await myFixLanes(db, input.projectId, input.userId)
+  const own = await myFixLanes(db, input.projectId, input.userId)
+  const team = !input.answers && input.appLanesFor && mayQueueOnAppLanes(input.appLanesFor) ? await appFixLanes(db, input.projectId, input.userId) : null
+  const lanes = team ? [...own, ...team.filter((t) => !own.some((o) => o.id === t.id))] : own
   const askedLane = typeof input.laneId === 'string' ? lanes.find((l) => l.id === input.laneId) : undefined
-  if (typeof input.laneId === 'string' && !askedLane) return jsonError(c, 'NOT_FOUND', 'That worker lane is not one of yours for this app.', 404)
+  if (typeof input.laneId === 'string' && !askedLane) {
+    return jsonError(c, 'NOT_FOUND', team ? 'That worker lane is not a fix lane of this app.' : 'That worker lane is not one of yours for this app.', 404)
+  }
   let lane: MyLane | null
   let via: 'worker' | 'cloud'
   if (!input.answers) {
-    // Fix selected together (ADR 0111), unchanged: a lane that takes combined fixes, else Mushi cloud.
-    lane = askedLane ?? lanes.find((l) => l.together) ?? null
+    // Fix selected together (ADR 0111): a lane that takes combined fixes, the person's own first;
+    // the app's lanes only when they have none of their own. Else Mushi cloud.
+    lane = askedLane ?? own.find((l) => l.together) ?? (own.length === 0 ? team?.find((l) => l.together) : undefined) ?? null
     via = wanted === 'cloud' ? 'cloud' : wanted === 'worker' || lane?.together ? 'worker' : 'cloud'
   } else {
     // Ask for changes: back to whoever made the PR. The lane that made it, fit or not (a refusal says
@@ -183,7 +235,9 @@ async function chooseWay(
     via = wanted === 'cloud' ? 'cloud' : lane ? 'worker' : wanted === 'worker' ? 'worker' : 'cloud'
   }
   if (via === 'worker') {
-    if (!lane) return jsonError(c, 'NO_LANE', 'You have no worker lane for this app. Use Mushi cloud, or add a lane on your machine.', 409)
+    if (!lane) {
+      return jsonError(c, 'NO_LANE', team?.length ? 'No worker lane of this app fixes several findings at once. Pick a lane, or use Mushi cloud.' : 'You have no worker lane for this app. Use Mushi cloud, or add a lane on your machine.', 409)
+    }
     if (input.together && !lane.together) {
       return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that fixes one report at a time. Update it (npm i -g @mushi-mushi/cli@latest), or use Mushi cloud.`, 409)
     }
@@ -212,8 +266,10 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
   if (ids.length < 2) return jsonError(c, 'VALIDATION_ERROR', 'Pick at least two findings to fix together.', 400)
   if (ids.length > TOGETHER_MAX_SELECTED) return jsonError(c, 'VALIDATION_ERROR', `Pick at most ${TOGETHER_MAX_SELECTED} findings at a time (you picked ${ids.length}).`, 400)
 
-  // Who fixes them: the person's own worker lane when it takes combined fixes, else Mushi's cloud fix.
-  const way = await chooseWay(c, db, { projectId, userId, via: body.via, laneId: body.laneId, together: true, answers: false })
+  // Who fixes them: the person's own worker lane when it takes combined fixes, else (no lane of
+  // their own) one of the app's lanes they may queue on, as on Workers (work.ts writableLane),
+  // else Mushi's cloud fix. The queue row and the audit row name the caller.
+  const way = await chooseWay(c, db, { projectId, userId, via: body.via, laneId: body.laneId, together: true, answers: false, appLanesFor: a })
   if (way instanceof Response) return way
   return startFixes(c, deps, db, { projectId, userId, ids, way })
 }
@@ -342,6 +398,8 @@ async function startFixes(
       await deps.logAudit(db as never, projectId, userId, answer ? 'fix.changes_requested' : 'fix.together_requested', 'report', reportId, {
         via,
         lane: via === 'worker' ? lane!.name : null,
+        // A teammate's machine: the caller queued it there (the queue row says so too, added_by).
+        ...(via === 'worker' && !lane!.mine ? { lane_mine: false } : {}),
         lead_report_id: g.leadReportId,
         report_ids: g.reportIds,
         dispatch_id: g.dispatchId ?? null,
@@ -354,7 +412,7 @@ async function startFixes(
     ok: true,
     data: {
       via,
-      lane: via === 'worker' ? { id: lane!.id, name: lane!.name } : null,
+      lane: via === 'worker' ? { id: lane!.id, name: lane!.name, mine: lane!.mine } : null,
       // Who runs a cloud fix: the app's agent, as the fix worker resolves it (no override is sent).
       agent: via === 'cloud' ? resolveRequestedAgent(undefined, settings?.autofix_agent) : null,
       groups,
