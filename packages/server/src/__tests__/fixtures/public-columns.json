@@ -95,6 +95,7 @@
   "fix_decisions": ["actor_evidence","created_at","decided_at","decided_by_kind","decided_by_login","decided_by_user","decision","fix_attempt_id","head_sha","id","pr_number","project_id","promised_bucket","source","updated_at"],
   "fix_dispatch_jobs": ["agent_override","coordination_id","created_at","dispatch_metadata","error","finished_at","fix_attempt_id","id","inventory_action_node_id","pr_url","project_id","push_notification_config","report_id","requested_by","skill","started_at","status","updated_at"],
   "fix_events": ["at","created_at","dedupe_key","detail","fix_attempt_id","id","kind","label","payload","project_id","status"],
+  "fix_hold_decisions": ["created_at","decided_at","decided_by","evidence","fix_attempt_id","head_sha","note","outcome","project_id","updated_at"],
   "fix_merge_gates": ["auto_merge_detail","auto_merge_state","base_sha","claimed_at","created_at","evaluated_at","fix_attempt_id","gates","head_sha","id","merge_sha","merged_at","passed","pr_number","project_id","repo","report_id","run_id","second_judge","updated_at"],
   "fix_merge_queue": ["agent_head_sha","agent_started_at","claimed_until","conflict_agents","cursor_agent_id","detail","fix_attempt_id","head_sha","id","local_claim_id","merged_at","pr_number","project_id","queued_at","queued_by","repo","state","train_id","updated_at"],
   "fix_outcome_baseline": ["actor_evidence","decided_by_kind","decision","decisions","person_counted","project_id","week","with_promise"],

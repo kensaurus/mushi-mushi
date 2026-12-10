@@ -46,6 +46,8 @@ const mocks = vi.hoisted(() => ({
   base: { id: null as number | null, fullName: null as string | null },
   auth: { method: 'jwt' as string },
   role: { value: 'member' as string | null },
+  /** R4-2: the console sent a fresh passkey proof with every request unless a test says otherwise. */
+  proof: { want: true, outcome: { ok: true, proofId: 'proof-1', method: 'mfa/webauthn' } as Record<string, unknown> },
 }))
 
 let db: FakeDb
@@ -72,6 +74,12 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   }
   return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass }
 })
+// R4-2: a person's proof (person-proof-db.ts has its own tests); here every console request carries one unless a test turns it off.
+vi.mock('../../supabase/functions/_shared/person-proof.ts', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return { ...actual, wantsProof: () => mocks.proof.want }
+})
+vi.mock('../../supabase/functions/_shared/person-proof-db.ts', () => ({ claimPersonProof: async () => mocks.proof.outcome }))
 vi.mock('../../supabase/functions/_shared/entitlements.ts', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, requireFeature: () => async (_c: unknown, next: () => Promise<void>) => next() }
@@ -203,6 +211,8 @@ const NO_CI = { runs: [], statuses: [] }
 const RERUN = `/v1/admin/fixes/${FIX}/review`
 
 beforeEach(() => {
+  mocks.proof.want = true
+  mocks.proof.outcome = { ok: true, proofId: 'proof-1', method: 'mfa/webauthn' }
   mocks.merge.mockReset().mockResolvedValue({ merged: true, alreadyMerged: false, sha: 'mergesha' })
   mocks.tested.mockReset().mockResolvedValue(true)
   mocks.checks.mockReset().mockResolvedValue(GREEN_CI)
@@ -264,12 +274,30 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
       fix_attempts: [attempt()],
       fix_reviews: [review()],
       // finalizeFixMerge is stubbed here; this is the row it writes for a console person's merge.
-      fix_decisions: [{ id: 'd-1', project_id: P, fix_attempt_id: FIX, decision: 'merged', decided_by_kind: 'person', actor_evidence: 'console_session' }],
+      fix_decisions: [{ id: 'd-1', project_id: P, fix_attempt_id: FIX, decision: 'merged', decided_by_kind: 'person', actor_evidence: 'person_verified' }],
     })
     mocks.role.value = 'owner'
     const res = await call('POST', MERGE, { override: true, overrideReason: '  Read the diff; the hold was about a comment.  ' })
     expect(res.status).toBe(200)
     expect(db.table('fix_decisions')[0]).toMatchObject({ override: 'merge_over_review', override_reason: 'Read the diff; the hold was about a comment.' })
+  })
+
+  // R4-2: an agent driving the owner's signed-in browser has no fresh passkey or authenticator proof.
+  it('"Merge anyway" without the person\'s proof is refused before anything merges, with the plain message', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review()] })
+    mocks.role.value = 'owner'
+    mocks.merge.mockClear()
+    mocks.proof.want = false
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'agent says fine' })
+    expect(res.status).toBe(403)
+    expect(res.json.error).toMatchObject({ code: 'PERSON_PROOF_REQUIRED', reason: 'not_fresh' })
+    expect(res.json.error.message).toBe("Verify it's you with your passkey to merge past the review.")
+    mocks.proof.want = true
+    mocks.proof.outcome = { ok: false, code: 'proof_used' }
+    const used = await call('POST', MERGE, { override: true, overrideReason: 'agent says fine' })
+    expect(used.status).toBe(403)
+    expect(used.json.error.reason).toBe('proof_used')
+    expect(mocks.merge).not.toHaveBeenCalled()
   })
 
   it('"Merge anyway" from a console driven by automation is refused before anything merges', async () => {
