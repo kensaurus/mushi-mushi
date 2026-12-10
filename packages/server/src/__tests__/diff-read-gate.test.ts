@@ -107,6 +107,11 @@ describe('needFromExpectation', () => {
     expect(needFromExpectation({ risk: 'medium', riskAreas: [] })).toEqual({ required: false, areas: [] })
     expect(needFromExpectation({ risk: 'high', riskAreas: ['the database', 'payments'] })).toEqual({ required: true, areas: ['payments', 'the database'] })
   })
+
+  it('never gates on a contract made from the fix\'s file list: the gate stays as it was without one (review r3)', () => {
+    expect(needFromExpectation({ risk: 'high', riskAreas: ['the database'], from: 'file_list' })).toBeNull()
+    expect(needFromExpectation({ risk: 'medium', riskAreas: [], from: 'file_list' })).toBeNull()
+  })
 })
 
 describe('evidenceFromRows', () => {
