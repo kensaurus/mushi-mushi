@@ -16,6 +16,12 @@ export interface TwoStepStatus {
   factorId: string | null
   /** This session already passed the second step. */
   sessionIsTwoStep: boolean
+  /**
+   * A verified passkey (R4-2: Settings › Security adds them). It is a second step too: a person
+   * with only a passkey verifies with it, since Supabase Auth refuses adding an authenticator app
+   * to an account with a factor until the session is two-step.
+   */
+  passkeyFactorId: string | null
 }
 
 /** Rejects when Supabase Auth cannot answer, so a failed read never looks like "not set up". */
@@ -30,6 +36,7 @@ export async function readTwoStepStatus(): Promise<TwoStepStatus> {
     enrolled: Boolean(verified),
     factorId: verified?.id ?? null,
     sessionIsTwoStep: aal?.currentLevel === 'aal2',
+    passkeyFactorId: factors?.webauthn?.[0]?.id ?? null,
   }
 }
 

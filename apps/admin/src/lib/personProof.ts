@@ -117,12 +117,30 @@ function authErrorWords(err: unknown, fallback: string): string {
   const e = err as { message?: unknown; code?: unknown; name?: unknown } | null
   const text = `${typeof e?.code === 'string' ? e.code : ''} ${typeof e?.name === 'string' ? e.name : ''} ${typeof e?.message === 'string' ? e.message : ''}`
   if (/NotAllowed|abort|cancel|timed? ?out/i.test(text)) return 'The passkey check was cancelled or timed out. Try again.'
-  if (/insufficient_aal|aal2/i.test(text)) {
-    return 'Supabase asks you to sign in with your passkey or authenticator app first before you add another. Sign out, sign in with it, then add the passkey.'
+  if (isNeedsTwoStep(err)) {
+    return 'Supabase asks you to verify with a passkey or authenticator app you already have first. Verify it is you, then try again.'
   }
   if (/InvalidState|already registered|excluded/i.test(text)) return 'This passkey is already added to your account.'
   if (/NotSupported|not supported/i.test(text)) return 'This browser cannot use passkeys. Try another browser, or use an authenticator app.'
   return typeof e?.message === 'string' && e.message ? e.message : fallback
+}
+
+/** Supabase Auth refused because the session is not two-step (aal2) yet. */
+function isNeedsTwoStep(err: unknown): boolean {
+  const e = err as { message?: unknown; code?: unknown } | null
+  return /insufficient_aal|aal2/i.test(`${typeof e?.code === 'string' ? e.code : ''} ${typeof e?.message === 'string' ? e.message : ''}`)
+}
+
+/**
+ * Supabase Auth adds or removes a factor only in a two-step session when one exists already. With
+ * a verified passkey the person can lift the session here (one passkey check); with only an
+ * authenticator app the code is asked where two-step sign-in is set up, so this says false.
+ */
+async function liftToTwoStep(exclude?: string): Promise<boolean> {
+  const { data } = await supabase.auth.mfa.listFactors()
+  const key = (data?.webauthn ?? []).find((f) => f.id !== exclude)
+  if (!key) return false
+  return (await verifyItsYou({ id: key.id, type: 'webauthn' })).ok
 }
 
 /**
@@ -131,11 +149,11 @@ function authErrorWords(err: unknown, fallback: string): string {
  * add a factor when one exists already; its error is shown in plain words.
  */
 export async function addPasskey(friendlyName = `Passkey added ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`): Promise<{ ok: true } | { ok: false; error: string }> {
+  const register = () =>
+    supabase.auth.mfa.webauthn.register({ friendlyName }, { authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' } })
   try {
-    const { error } = await supabase.auth.mfa.webauthn.register(
-      { friendlyName },
-      { authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' } },
-    )
+    let { error } = await register()
+    if (error && isNeedsTwoStep(error) && (await liftToTwoStep())) ({ error } = await register())
     if (error) return { ok: false, error: authErrorWords(error, 'The passkey was not added.') }
     await syncAccessToken()
     return { ok: true }
@@ -147,7 +165,9 @@ export async function addPasskey(friendlyName = `Passkey added ${new Date().toIS
 /** Remove a passkey or authenticator app (the notice's "If it was not you, remove it"). */
 export async function removeFactor(factorId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const { error } = await supabase.auth.mfa.unenroll({ factorId })
+    let { error } = await supabase.auth.mfa.unenroll({ factorId })
+    // Removing a passkey someone else added must work: lift the session with one of the person's own first.
+    if (error && isNeedsTwoStep(error) && (await liftToTwoStep(factorId))) ({ error } = await supabase.auth.mfa.unenroll({ factorId }))
     if (error) return { ok: false, error: authErrorWords(error, 'It was not removed.') }
     await syncAccessToken()
     return { ok: true }

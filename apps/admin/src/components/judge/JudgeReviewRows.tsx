@@ -66,7 +66,8 @@ export function JudgeReviewRows({
     if (!body) return
     setBusy(`${row.id}:${choice}`)
     try {
-      let proved = false
+      // Whether the last send carried the proof (set inside the send, read after it).
+      const sent = { proof: false }
       const res = await withPersonProof(
         proof.ask,
         {
@@ -76,7 +77,7 @@ export function JudgeReviewRows({
           gate: false,
         },
         (withProof) => {
-          proved = withProof
+          sent.proof = withProof
           return apiFetch(`/v1/admin/reports/${row.report_id}`, { method: 'PATCH', body: JSON.stringify({ ...body, ...(withProof ? { personProof: true } : {}) }) })
         },
       )
@@ -85,7 +86,7 @@ export function JudgeReviewRows({
         toast.error(choice === 'accept' ? "Could not apply the grader's view" : 'Could not keep the diagnosis', apiErrorText(res.error, 'Try again in a moment.'))
         return
       }
-      if (proved) {
+      if (sent.proof) {
         setDone((prev) => new Set(prev).add(row.id))
         toast.success(choice === 'accept' ? "Applied the grader's view" : 'Kept the diagnosis')
       } else {
