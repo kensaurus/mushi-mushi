@@ -469,8 +469,10 @@ the owner's decision (review r3 P0-3, 2026-12-10). No entry has been accepted by
 - **Decision:** An action that counts as a person's decision (a held fix's "I read it: fine" or
   "Needs a fix", Merge anyway, a person's diff read for a high-risk fix, Judge Accept or Keep, a
   Label blind label, any console decision stored as a person's) needs a Supabase Auth MFA check in
-  the same browser within the last 120 seconds: a passkey with user verification (Windows Hello,
-  Touch ID, a phone's screen lock), or a 6-digit code from the owner's phone. One check covers one
+  the same browser within the last 120 seconds: a 6-digit code from the owner's authenticator app,
+  or a passkey with user verification where the auth server allows it (hosted Supabase answered
+  "Enabling of MFA with WebAuthn not currently supported" on 2026-12-10, so the hosted console
+  uses the authenticator app; Supabase's own "new factor" emails are on). One check covers one
   decision, or one set the owner picked in one dialog. A console action without a check is still
   recorded, as "console, not verified", and never counts as a person anywhere. Clearing a hold,
   Merge anyway and the ADR 0132 diff read are refused without a check. A newly added passkey or
@@ -480,9 +482,14 @@ the owner's decision (review r3 P0-3, 2026-12-10). No entry has been accepted by
   #1444, #1445 and #1447 on 2026-12-09) were made by the lead, an AI agent, through the owner's
   stored console profile; `navigator.webdriver` did not catch it (the ADR 0124 known gap). Browser
   automation can make a virtual authenticator with its own keys, but cannot use the owner's passkey,
-  whose key stays in the device. A check costs a few seconds against 3–5 minutes of reading a diff.
+  whose key stays in the device, nor read the codes on the owner's phone. A check costs a few
+  seconds against 3–5 minutes of reading a diff. The owner chose (2026-12-10) to ask for the
+  second step at sign-in too, so a check never signs out their other sessions, and to give the
+  lead its own console account, recorded as an agent.
 - **Known gap:** an agent in full control of the page could swap what is sent while the owner
-  answers the passkey prompt; the console shows what was recorded afterwards. A confirmation on the
+  answers the check; the console shows what was recorded afterwards. An authenticator app's QR
+  code is on screen once at enrolment, so an agent watching then could copy it: the alert emails
+  and the 24-hour wait are the guard. A confirmation on the
   owner's phone is the next step if that is not enough.
 - **Written in:** ADR 0124 (amended), the person-proof check in the api and the console's "Verify
   it's you" dialog; [review-2026-12-10-r4-answers.md](review-2026-12-10-r4-answers.md).
