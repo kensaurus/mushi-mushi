@@ -300,9 +300,10 @@ export async function loadReportFixTruths(
     }),
   )
   // The description is only the title of a report with no summary (reportTitle), and is
-  // about six times its size: read it for those reports alone (egress, 2026-12-02).
+  // about six times its size: read it for those reports alone (egress, 2026-12-02), beside the
+  // key-health and review reads, so an untitled report adds no round trip.
   const untitled = [...reports.values()].filter((r) => !r.summary?.trim()).map((r) => r.id)
-  await Promise.all(
+  const descriptionsRead = Promise.all(
     chunk(untitled, ID_CHUNK).map(async (part) => {
       const { data } = await db.from('reports').select('id, description').in('id', part)
       for (const d of (data ?? []) as Array<{ id: string; description: string | null }>) {
@@ -359,6 +360,7 @@ export async function loadReportFixTruths(
     })
     for (const [rid, t] of derived) truths.set(rid, t)
   }
+  await descriptionsRead
   return {
     truths,
     reports,
