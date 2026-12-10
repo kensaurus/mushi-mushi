@@ -350,7 +350,7 @@ export function setupSignal(input: SetupInput): HealthSignal | null {
 // ── Release ─────────────────────────────────────────────────────────────────
 
 // The version helpers live in seen-version.ts (Releases reads them too); re-exported for callers and tests.
-export { latestSeenVersion, releaseVersion } from './seen-version.ts'
+export { latestSeenVersion, liveDeployFrom, releaseVersion } from './seen-version.ts'
 
 // ── Stations ────────────────────────────────────────────────────────────────
 
@@ -364,6 +364,12 @@ export interface Station {
   stuck: number
   /** Of `count`, fix runs that failed: not stuck work (J8b). */
   failed: number
+  /**
+   * Stuck reverts listed at this station but counted at another (a held or open revert of a merged
+   * fix). Apart from `stuck`, which is never more than the station's own number: "Merged, not
+   * deployed yet 0 · all stuck" was one held revert (lead's walk, 2026-12-10).
+   */
+  reverts: number
 }
 
 /** The pipeline stages each station adds up, in the pipeline's own order. */
@@ -388,15 +394,21 @@ const STATION_STAGES: Array<{ id: StationId; label: string; stages: string[] }> 
  * deployed, so "Merged, not deployed yet" would count every merged fix as waiting for a deploy that
  * never comes (F4). The deploy step is then not a step: one "Fixes merged" station, never stuck.
  */
-export function buildStations(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck' | 'failed'>[], opts: { noLiveSite?: boolean } = {}): Station[] {
+export function buildStations(stages: Pick<PipelineStage, 'id' | 'count' | 'stuck' | 'failed' | 'stuckApart'>[], opts: { noLiveSite?: boolean } = {}): Station[] {
   const byId = new Map(stages.map((s) => [s.id as string, s]))
-  const stations = STATION_STAGES.map((st) => ({
-    id: st.id,
-    label: st.label,
-    count: st.stages.reduce((n, id) => n + (byId.get(id)?.count ?? 0), 0),
-    stuck: st.stages.reduce((n, id) => n + (byId.get(id)?.stuck ?? 0), 0),
-    failed: st.stages.reduce((n, id) => n + (byId.get(id)?.failed ?? 0), 0),
-  }))
+  const sum = (ids: string[], f: (s: Pick<PipelineStage, 'count' | 'stuck' | 'failed' | 'stuckApart'>) => number) => ids.reduce((n, id) => { const s = byId.get(id); return n + (s ? f(s) : 0) }, 0)
+  const stations = STATION_STAGES.map((st) => {
+    const reverts = sum(st.stages, (s) => s.stuckApart ?? 0)
+    return {
+      id: st.id,
+      label: st.label,
+      count: st.stages.reduce((n, id) => n + (byId.get(id)?.count ?? 0), 0),
+      // One rule (ADR 0131 N4): a station's stuck are items it counts, never more than its number.
+      stuck: sum(st.stages, (s) => Math.max(0, s.stuck - (s.stuckApart ?? 0))),
+      failed: st.stages.reduce((n, id) => n + (byId.get(id)?.failed ?? 0), 0),
+      reverts,
+    }
+  })
   if (!opts.noLiveSite) return stations
   const deployed = stations.find((s) => s.id === 'deployed')?.count ?? 0
   return stations

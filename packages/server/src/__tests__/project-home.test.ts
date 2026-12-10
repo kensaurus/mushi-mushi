@@ -264,6 +264,21 @@ describe('release', () => {
     expect(buildStations([pr]).find((s) => s.id === 'fix')).toMatchObject({ count: 3, stuck: 1, failed: 2 })
   })
 
+  // Lead's walk 2026-12-10 (mushi-mushi Home): "Merged, not deployed yet 0 · all stuck". One held revert
+  // is listed at Merged and stuck there, but counted as a fix at Deployed (NOT_COUNTED_IN_STAGE).
+  it('a held revert is a stuck revert, never "stuck" on a station that counts 0', () => {
+    const merged = { ...stage('merged', 0, 1), stuckApart: 1 } as PipelineStage
+    const station = buildStations([merged]).find((s) => s.id === 'merged')
+    expect(station).toMatchObject({ count: 0, stuck: 0, reverts: 1 })
+    for (const s of buildStations([merged, { ...stage('pr', 2, 2) } as PipelineStage])) expect(s.stuck).toBeLessThanOrEqual(s.count - (s.failed ?? 0))
+  })
+
+  it('stations still add up to the Pipeline Stuck total once reverts are named apart', () => {
+    const stages = [stage('triaged', 16, 11), stage('pr', 2, 2), { ...stage('merged', 0, 1), stuckApart: 1 } as PipelineStage]
+    const stations = buildStations(stages)
+    expect(stations.reduce((n, s) => n + s.stuck + s.reverts, 0)).toBe(14)
+  })
+
   it('prefers the train on the tracks, else the latest', () => {
     const t = (state: string, createdAt: string) => ({ state, prNumber: 1, members: 3, createdAt, repo: 'o/r' })
     expect(currentTrain([t('merged', ago(H)), t('testing', ago(3 * H))])).toMatchObject({ state: 'testing', active: true })

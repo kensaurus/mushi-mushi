@@ -140,3 +140,37 @@ describe('mushi releases auto-release', () => {
     expect(run.stdout).toContain(`mushi releases publish ${RID} --yes`)
   })
 })
+
+describe('mushi releases deploys', () => {
+  const SHA = '13856c5dced551d7e34428c88a8189b814414136'
+  const data = {
+    live: { at: '2026-12-10T01:26:18Z', commit: SHA, version: null },
+    seenInApp: { version: '0.1.787', at: '2026-12-05T00:00:00Z' },
+    deploys: [
+      { commit: 'dddddddddd', at: '2026-12-10T02:00:00Z', ok: false, version: null, workflow: 'Deploy', runUrl: 'https://github.com/acme/app/actions/runs/80', prNumber: null, fixes: [], moreFixes: 0 },
+      { commit: SHA, at: '2026-12-10T01:26:18Z', ok: true, version: null, workflow: null, runUrl: null, prNumber: 1458, fixes: [{ reportId: 'r1', title: 'Badge overlaps the menu', state: 'confirmed', prNumber: 1455 }], moreFixes: 0 },
+    ],
+    moreDeploys: 0,
+    notLiveYet: [{ reportId: 'r9', title: 'Lost draft', state: 'merged', prNumber: 1460 }],
+    windowDays: 30,
+    unread: [],
+  }
+
+  it('says what is live by its commit, a report version apart, then each deploy and its fixes', async () => {
+    const run = await runCli(registerReleasesCommands, ['releases', 'deploys'], () => okReply(data))
+    expect(run.calls[0]!.path).toBe(`/v1/admin/releases/deploys?project_id=${PID}`)
+    expect(run.stdout).toMatch(/^Live: 13856c5, deployed /)
+    expect(run.stdout).toContain('Seen in a bug report: 0.1.787')
+    expect(run.stdout).toContain('Merged, not live yet (1):')
+    expect(run.stdout).toContain('Merged    Lost draft (#1460)  report r9')
+    expect(run.stdout).toContain('FAILED')
+    expect(run.stdout).toContain('https://github.com/acme/app/actions/runs/80')
+    expect(run.stdout).toContain('13856c5 PR #1458')
+    expect(run.stdout).toContain('Confirmed Badge overlaps the menu (#1455)  report r1')
+  })
+
+  it('prints the JSON as the API returns it', async () => {
+    const run = await runCli(registerReleasesCommands, ['releases', 'deploys', '--json'], () => okReply(data))
+    expect(JSON.parse(run.stdout)).toMatchObject({ live: { commit: SHA } })
+  })
+})

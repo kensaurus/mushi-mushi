@@ -76,6 +76,7 @@ import { registerJourneyRoutes } from '../api/routes/journeys.ts'
 import { registerBugTrailRoutes } from '../api/routes/bug-trail.ts'
 import { registerRewardsRoutes } from '../api/routes/rewards.ts'
 import { registerReleasesRoutes } from '../api/routes/releases.ts'
+import { registerReleaseDeploysRoutes } from '../api/routes/release-deploys.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 import { registerPromptGovernanceRoutes } from '../api/routes/prompt-lab-governance.ts'
 import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
@@ -140,6 +141,8 @@ registerConnectionsRoutes(app)
 // 2026-12-02: rewards, releases and the OpenAPI document moved from api (upload budget). work.ts was
 // here from 2026-12-02 until release 8 (2026-12-06), when it moved to api-more (api-loop's budget).
 registerRewardsRoutes(app)
+// The deploy timeline (2026-12-10): before releases.ts, so "deploys" is never read as a release id.
+registerReleaseDeploysRoutes(app)
 registerReleasesRoutes(app)
 registerOpenApiRoute(app)
 // Prompt Lab golden-set checks, approvals, proposals and drift (ADR 0089, 2026-12-02).

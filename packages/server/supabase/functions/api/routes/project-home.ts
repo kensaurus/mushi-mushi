@@ -45,6 +45,7 @@ import {
   buildSitemap,
   buildStations,
   latestSeenVersion,
+  liveDeployFrom,
   buildWeek,
   dailyCounts,
   ciSignal,
@@ -403,10 +404,12 @@ export async function readProjectHome(
     ),
   )
   const pipelineP = timed('pipeline', settle(within(deps.readPipeline(db, [id], now), 'pipeline', depMs)))
+  // The newest deploy checks: the newest one is "last deploy"; the newest that worked in production is
+  // what is live (seen-version.ts liveDeployFrom, the Releases timeline's rule too).
   const deployP = settle(
-    one<{ observed_at: string; observed_version: string | null; ok: boolean }>(
+    rows<{ observed_at: string; observed_version: string | null; observed_commit: string | null; environment: string | null; source: string | null; ok: boolean }>(
       'deploy_observations',
-      db.from('deploy_observations').select('observed_at, observed_version, ok').eq('project_id', id).order('observed_at', { ascending: false }).limit(1).maybeSingle(),
+      db.from('deploy_observations').select('observed_at, observed_version, observed_commit, environment, source, ok').eq('project_id', id).order('observed_at', { ascending: false }).limit(20),
     ),
   )
   // The newest reports that carried the app's version (latestSeenVersion takes the highest): a deploy check can be months old.
@@ -672,7 +675,8 @@ export async function readProjectHome(
         }),
         deployP,
       ])
-      const last = deploy.ok && deploy.value ? { at: deploy.value.observed_at, version: deploy.value.observed_version } : null
+      const newest = deploy.ok ? deploy.value[0] : undefined
+      const last = newest ? { at: newest.observed_at, version: newest.observed_version } : null
       return buildActivity({ reportsToday, reportsWeek, mergedToday, mergedWeek, prsOpenedWeek, versionsWeek, lastDeploy: last })
     })(),
   ))
@@ -829,8 +833,14 @@ export async function readProjectHome(
       'home-thumbnail-auto',
     )
   }
-  const lastDeploy = deploy.ok && deploy.value ? { at: deploy.value.observed_at, version: deploy.value.observed_version, ok: deploy.value.ok } : null
-  // One answer for the app card and the Release line: the newest version seen, by a deploy check or a report.
+  const newestDeploy = deploy.ok ? deploy.value[0] : undefined
+  const lastDeploy = newestDeploy ? { at: newestDeploy.observed_at, version: newestDeploy.observed_version, ok: newestDeploy.ok } : null
+  // What is live: the newest production deploy that worked, by time (never the highest version: a sha
+  // is not one). The app card and the Release line both say it; Releases' timeline uses the same rule.
+  const live = deploy.ok ? liveDeployFrom(deploy.value) : null
+  // What users' apps reported, labelled as such: never "the version", because it can be days old.
+  const seenInApp = latestSeenVersion(null, versionReport.ok ? versionReport.value : [])
+  // Kept for an older console: the highest version a deploy check or a report saw.
   const lastSeen = latestSeenVersion(lastDeploy, versionReport.ok ? versionReport.value : [])
   const app = okSection({
     name: project.name,
@@ -843,7 +853,10 @@ export async function readProjectHome(
       agents: keys.ok ? keys.value.map((k) => k.last_seen_user_agent) : [],
       origins,
     }) as Platform[],
-    version: lastSeen ? { value: lastSeen.version, at: lastSeen.at } : null,
+    // An older console reads `version`: a deploy's own version when it has one, else what the app reported.
+    version: live?.version ? { value: live.version, at: live.at } : lastSeen ? { value: lastSeen.version, at: lastSeen.at } : null,
+    live,
+    seenInApp,
     sdkOrigin: origins.find((o) => !!o) ?? null,
     repoUrl: repo.ok ? repo.value?.repo_url ?? null : null,
     thumbnail,
@@ -861,6 +874,8 @@ export async function readProjectHome(
       train: currentTrain(trains),
       lastDeploy,
       lastSeen,
+      live,
+      seenInApp,
       waiting: waiting.ok ? waiting.value : null,
       waitingError: waiting.ok ? null : String(waiting.error instanceof Error ? waiting.error.message : waiting.error),
     }
