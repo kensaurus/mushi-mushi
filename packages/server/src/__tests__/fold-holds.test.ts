@@ -5,7 +5,23 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { carriesEveryFile, isHeldVerdict, notInBatchNumbers, repoOfPullUrl, shippedInBatchEvent } from '../../supabase/functions/_shared/fold-holds.ts'
+import {
+  carriesEveryFile,
+  heldMemberNeed,
+  heldShipOrder,
+  heldShipsUnreviewed,
+  heldShipsWithoutPerson,
+  holdDecisionFromRow,
+  holdState,
+  isHeldVerdict,
+  notInBatchNumbers,
+  personClearedHold,
+  repoOfPullUrl,
+  shippedInBatchEvent,
+  type HeldShipRow,
+  type HoldDecision,
+} from '../../supabase/functions/_shared/fold-holds.ts'
+import { needFromPaths } from '../../supabase/functions/_shared/diff-read-gate.ts'
 
 describe('notInBatchNumbers', () => {
   it('reads "Not in this batch" lines, one or several numbers', () => {
@@ -47,11 +63,88 @@ describe('repoOfPullUrl and isHeldVerdict', () => {
 
 describe('shippedInBatchEvent', () => {
   it('waits for a person and says so past a hold with no person deciding', () => {
-    expect(shippedInBatchEvent(1418, 'hold', false)).toEqual({ status: 'pending', label: "Shipped in #1418 past the AI review's hold: no person decided", pastHold: 'hold' })
-    expect(shippedInBatchEvent(9, 'fix_first', false).label).toBe('Shipped in #9 past the AI review\'s "fix first": no person decided')
+    expect(shippedInBatchEvent(1418, 'hold', null)).toEqual({ status: 'pending', label: "Shipped in #1418 past the AI review's hold: no person decided", pastHold: 'hold' })
+    expect(shippedInBatchEvent(9, 'fix_first', null).label).toBe('Shipped in #9 past the AI review\'s "fix first": no person decided')
   })
-  it('is the plain ship otherwise', () => {
-    expect(shippedInBatchEvent(1418, 'merge', false)).toEqual({ status: 'ok', label: 'Shipped in #1418', pastHold: null })
-    expect(shippedInBatchEvent(1418, 'hold', true)).toEqual({ status: 'ok', label: 'Shipped in #1418', pastHold: null })
+  it('says a person said it needs a fix', () => {
+    expect(shippedInBatchEvent(9, 'hold', 'needs_fix')).toEqual({ status: 'pending', label: 'Shipped in #9 though a person said it needs a fix', pastHold: 'hold' })
+  })
+  it('is ok otherwise', () => {
+    expect(shippedInBatchEvent(1418, 'merge', null)).toEqual({ status: 'ok', label: 'Shipped in #1418', pastHold: null })
+    expect(shippedInBatchEvent(1418, 'hold', 'cleared')).toEqual({ status: 'ok', label: "Shipped in #1418; a person decided the AI review's hold", pastHold: null })
+  })
+})
+
+// D22 as changed by the lead (2026-12-10): only a person's "fine" from a console session, on this head, clears a hold.
+describe('holdState and personClearedHold', () => {
+  const d = (over: Partial<HoldDecision> = {}): HoldDecision => ({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: '2026-12-10T00:00:00Z', ...over })
+  it('clears only a console session\'s "fine" on the same head', () => {
+    expect(holdState(d(), 'h1')).toBe('cleared')
+    expect(personClearedHold(d(), 'h1')).toBe(true)
+    expect(holdState(d({ outcome: 'needs_fix' }), 'h1')).toBe('needs_fix')
+    expect(personClearedHold(d({ outcome: 'needs_fix' }), 'h1')).toBe(false)
+  })
+  it('an older commit, another kind of evidence or nothing is undecided (deny by default)', () => {
+    expect(holdState(d(), 'h2')).toBeNull()
+    expect(holdState(d({ headSha: null }), 'h1')).toBeNull()
+    expect(holdState(d({ evidence: 'console_automation' }), 'h1')).toBeNull()
+    expect(holdState(d({ evidence: null }), 'h1')).toBeNull()
+    expect(holdState(null, 'h1')).toBeNull()
+    expect(holdState(d({ outcome: null }), 'h1')).toBeNull()
+  })
+  it('reads the hold columns of a fix_decisions row', () => {
+    expect(holdDecisionFromRow({ hold_outcome: 'fine', hold_evidence: 'console_session', hold_head_sha: 'h1', hold_decided_at: 't', hold_decided_by: 'u', hold_note: '' })).toEqual({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: 't', decidedBy: 'u', note: null })
+    // A fold agent's row with no hold decision, or an unknown outcome, is none.
+    expect(holdDecisionFromRow({ decided_by_kind: 'fold_agent', actor_evidence: 'fold_listing' })).toBeNull()
+    expect(holdDecisionFromRow({ hold_outcome: 'ok' })).toBeNull()
+    expect(holdDecisionFromRow(null)).toBeNull()
+  })
+})
+
+describe('heldShipsWithoutPerson (N6) and heldShipsUnreviewed', () => {
+  const row = (over: Partial<HeldShipRow> = {}): HeldShipRow => ({ attemptId: 'a', prNumber: 1414, mergedViaPrNumber: 1418, shippedAt: '2026-12-07T10:00:00Z', verdict: 'hold', headSha: 'h1', decision: null, ...over })
+  const fine = (at: string): HoldDecision => ({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: at })
+  it('counts a held batch ship no person cleared before it shipped', () => {
+    expect(heldShipsWithoutPerson([row()])).toHaveLength(1)
+    expect(heldShipsWithoutPerson([row({ decision: fine('2026-12-07T09:00:00Z') })])).toHaveLength(0)
+    // Read after it shipped: it still shipped unseen (N6), but it is no longer unreviewed.
+    const late = row({ decision: fine('2026-12-08T09:00:00Z') })
+    expect(heldShipsWithoutPerson([late])).toHaveLength(1)
+    expect(heldShipsUnreviewed([late])).toHaveLength(0)
+    expect(heldShipsUnreviewed([row({ decision: { ...fine('2026-12-08T09:00:00Z'), outcome: 'needs_fix' } })])).toHaveLength(0)
+  })
+  it('leaves out merges a review allowed, fixes merged on their own, and unshipped fixes', () => {
+    expect(heldShipsWithoutPerson([row({ verdict: 'merge' }), row({ mergedViaPrNumber: 1414 }), row({ mergedViaPrNumber: null }), row({ shippedAt: null })])).toHaveLength(0)
+  })
+})
+
+describe('heldMemberNeed (ADR 0132 for held members with no stored expectation)', () => {
+  const batchHigh = { required: true, areas: ['payments'] }
+  it('reads the member\'s own files with the quality gate\'s path classifier', () => {
+    expect(heldMemberNeed(null, ['package.json', 'src/a.ts'], null)).toEqual({ required: true, areas: ['dependencies'] })
+    expect(heldMemberNeed(null, ['src/lib/auth/avatar.ts'], null).required).toBe(true)
+    expect(heldMemberNeed(null, ['src/components/Button.tsx'], batchHigh)).toEqual({ required: false, areas: [] })
+  })
+  it('falls back to the batch, then to "a person reads it"; a stored expectation wins', () => {
+    expect(heldMemberNeed(null, [], batchHigh)).toBe(batchHigh)
+    expect(heldMemberNeed(null, null, null)).toEqual({ required: true, areas: ['files Mushi could not read'] })
+    expect(heldMemberNeed({ required: false, areas: [] }, ['package.json'], batchHigh)).toEqual({ required: false, areas: [] })
+  })
+  it('needFromPaths is null with no list', () => {
+    expect(needFromPaths([])).toBeNull()
+    expect(needFromPaths(null)).toBeNull()
+    expect(needFromPaths(['supabase/migrations/1.sql'])).toEqual({ required: true, areas: ['the database'] })
+  })
+})
+
+describe('heldShipOrder', () => {
+  it('puts high-risk first, then unread, then newest', () => {
+    const rows = [
+      { id: 'low-old', high: false, unreviewed: true, shippedAt: '2026-12-01' },
+      { id: 'high-read', high: true, unreviewed: false, shippedAt: '2026-12-09' },
+      { id: 'high-unread', high: true, unreviewed: true, shippedAt: '2026-12-02' },
+      { id: 'low-new', high: false, unreviewed: true, shippedAt: '2026-12-08' },
+    ]
+    expect([...rows].sort(heldShipOrder).map((r) => r.id)).toEqual(['high-unread', 'high-read', 'low-new', 'low-old'])
   })
 })

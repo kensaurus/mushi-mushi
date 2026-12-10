@@ -20,6 +20,7 @@ import {
   foldMemberWords,
   isDiffReadDetail,
   needFromExpectation,
+  needFromPaths,
   type AttentionEvidenceRow,
   type DiffReadNeed,
   type DiffReadRefusal,
@@ -217,13 +218,17 @@ interface FoldMemberRow {
   pr_number: number | null
   commit_sha: string | null
   expectation?: unknown
+  files_changed?: unknown
 }
 
 /**
  * The gate on a fold or release PR that lists Mushi fixes ("Mushi report:"
  * lines, ADR 0123): each member that needs a read needs its own, on the
- * member's own head. A member with no stored expectation takes the fold's
- * own diff: when the fold as a whole needs a read, so does it.
+ * member's own head. A member with no stored expectation needs one when its
+ * own files are high-risk (fix_attempts.files_changed, the quality gate's path
+ * classifier; review r3 P0-2: all 202 held batch ships to 2026-12-10 had no
+ * expectation), else it takes the fold's own diff: when the fold as a whole
+ * needs a read, so does it.
  */
 export async function diffReadGateForFold(
   db: SupabaseClient,
@@ -233,7 +238,7 @@ export async function diffReadGateForFold(
   if (ids.length === 0) return null
   const { data, error } = await db
     .from('fix_attempts')
-    .select('id, report_id, pr_number, commit_sha, expectation, created_at')
+    .select('id, report_id, pr_number, commit_sha, expectation, files_changed, created_at')
     .eq('project_id', input.projectId)
     .in('report_id', ids)
     .order('created_at', { ascending: false })
@@ -262,7 +267,9 @@ export async function diffReadGateForFold(
   for (const id of ids) {
     const member = byReport.get(id)
     if (!member) continue
-    const need = needFromExpectation(member.expectation as { risk?: unknown; riskAreas?: unknown } | null) ?? (await foldWide())
+    const own = needFromPaths(Array.isArray(member.files_changed) ? (member.files_changed as unknown[]).filter((f): f is string => typeof f === 'string') : null)
+    // Its own high-risk files decide on their own; otherwise the fold's diff does, as before (never looser).
+    const need = needFromExpectation(member.expectation as { risk?: unknown; riskAreas?: unknown } | null) ?? (own?.required ? own : await foldWide())
     if (!need.required) continue
     const evidence = await readDiffReadEvidence(db, {
       projectId: input.projectId,

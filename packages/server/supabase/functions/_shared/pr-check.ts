@@ -30,6 +30,7 @@ import { migrationSafetyItem } from './migration-safety.ts'
 import { testWeakeningItem } from './test-weakening.ts'
 import { guardsItem, type LiveGuard } from './bug-guards.ts'
 import { areaWords, type DiffReadNeed, type DiffReadStatus } from './diff-read-gate.ts'
+import { isHeldVerdict, type HoldState } from './fold-holds.ts'
 import { apiContractItem, type ApiContractState } from './api-contract-item.ts'
 
 /** The check run's name on GitHub: what a ruleset requires. */
@@ -56,8 +57,20 @@ export interface FoldedFix {
   reportId: string
   /** The latest finished AI review of the report's fix; null when it was never reviewed. */
   verdict: 'merge' | 'hold' | 'fix_first' | null
-  /** The pull request says how the review's concern was resolved (a "Resolved <id>: …" line). */
+  /**
+   * The pull request says how the review's concern was resolved (a "Resolved <id>: …" line). Shown
+   * as the batch's explanation; since 2026-12-10 (D22) it no longer clears a hold: `person` does.
+   */
   explained: boolean
+  /** The member's fix attempt (the one this pull request ships), when known. */
+  attemptId?: string
+  /**
+   * Where a held member stands with a person on its own head (fold-holds.ts holdState): 'cleared'
+   * is the only thing that lets a held member through. Absent = no person decided (deny by default).
+   */
+  person?: HoldState
+  /** The console page where a person decides this hold: one click from the check. */
+  decideUrl?: string
   /**
    * A held fix PR this pull request does not list but whose every file it changes (fold-holds.ts,
    * #1418 carrying held #1414). Absent for a listed member.
@@ -281,12 +294,22 @@ function factsItem(files: readonly PrCheckFile[], headDate: string | null | unde
   }
 }
 
-/** Fixes folded into this PR: a review that said hold or fix first holds the PR until the PR says how it was resolved. */
+/**
+ * Fixes folded into this PR. A review that said hold or fix first holds the PR until a person decides
+ * the hold in Mushi Mushi on the member's head (D22 as changed 2026-12-10, review r3 P0-2: a batch's
+ * "Resolved <id>" line explains, it never clears). A high-risk member also needs a person's read of
+ * its diff (ADR 0132), and a member the quality gate held an owner's approval (ADR 0102).
+ */
 function foldedItem(folded: readonly FoldedFix[]): PrCheckItem {
   if (folded.length === 0) return { id: 'folded_fixes', status: 'not_needed', label: 'Folded fixes: none listed', detail: 'This pull request lists no Mushi report.' }
-  const open = folded.filter((f) => (f.verdict === 'hold' || f.verdict === 'fix_first') && !f.explained)
+  const held = folded.filter((f) => isHeldVerdict(f.verdict))
+  const open = held.filter((f) => (f.person ?? null) !== 'cleared')
   const unread = folded.filter((f) => f.verdict === null)
   const short = (id: string) => id.slice(0, 8)
+  // The held members' attempts: a person's decision on one of them checks this pull request again.
+  const heldIds = held.map((f) => f.attemptId).filter((id): id is string => !!id)
+  const evidence = heldIds.length > 0 ? { evidence: { heldAttemptIds: heldIds.slice(0, 40) } } : {}
+  const decideAt = (f: FoldedFix) => (f.decideUrl ? ` Decide it here: ${f.decideUrl}` : ' Decide it in Mushi Mushi: Fixes, Shipped past a hold.')
   // ADR 0132: a high-risk member merges only after a person read its diff, folded or not.
   const unreadHigh = folded.filter((f) => f.diffRead?.need.required && f.diffRead.status !== 'read')
   if (unreadHigh.length > 0) {
@@ -295,7 +318,8 @@ function foldedItem(folded: readonly FoldedFix[]): PrCheckItem {
       id: 'folded_fixes',
       status: 'fail',
       label: `Folded fixes: ${unreadHigh.length} of ${folded.length} not read by a person`,
-      detail: `Open the diff and read it before merging this change: the fix for report ${short(first.reportId)} touches ${areaWords(first.diffRead!.need.areas)}${unreadHigh.length > 1 ? `, and ${unreadHigh.length - 1} more high-risk fix${unreadHigh.length === 2 ? '' : 'es'} wait too` : ''}. Open it in Mushi, or review its pull request on GitHub.`,
+      detail: `Open the diff and read it before merging this change: the fix for report ${short(first.reportId)} touches ${areaWords(first.diffRead!.need.areas)}${unreadHigh.length > 1 ? `, and ${unreadHigh.length - 1} more high-risk fix${unreadHigh.length === 2 ? '' : 'es'} wait too` : ''}. Open it in Mushi Mushi, or review its pull request on GitHub.`,
+      ...evidence,
     }
   }
   // S-D: a fold carries its members past Mushi's quality gate unless the fold itself checks them.
@@ -307,32 +331,54 @@ function foldedItem(folded: readonly FoldedFix[]): PrCheckItem {
       id: 'folded_fixes',
       status: 'fail',
       label: `Folded fixes: ${qualityHeld.length} of ${folded.length} the quality gate held`,
-      detail: `The quality gate ${first.quality!.verdict === 'hold' ? 'held' : 'asked a person about'} the fix for report ${short(first.reportId)}${qualityHeld.length > 1 ? ` and ${qualityHeld.length - 1} more` : ''}, and no owner approved it. Approve it in Mushi with a reason, or leave it out of this pull request.`,
+      detail: `The quality gate ${first.quality!.verdict === 'hold' ? 'held' : 'asked a person about'} the fix for report ${short(first.reportId)}${qualityHeld.length > 1 ? ` and ${qualityHeld.length - 1} more` : ''}, and no owner approved it. Approve it in Mushi Mushi with a reason, or leave it out of this pull request.`,
+      ...evidence,
     }
   }
   // fold-holds.ts: a held fix the batch carries without listing it (#1418 carried held #1414).
-  const unlisted = open.filter((f) => f.unlistedPr != null)
+  const unlisted = held.filter((f) => f.unlistedPr != null)
   if (unlisted.length > 0) {
     const first = unlisted[0]!
     return {
       id: 'folded_fixes',
       status: 'fail',
       label: `Folded fixes: ${unlisted.length} held ${unlisted.length === 1 ? 'fix' : 'fixes'} not listed`,
-      detail: `This pull request changes every file of fix #${first.unlistedPr} (report ${short(first.reportId)}), which the AI review said ${first.verdict === 'hold' ? 'hold' : 'fix first'} on, and does not list it${unlisted.length > 1 ? `; ${unlisted.length - 1} more like it` : ''}. If it carries that fix, add "Mushi report: ${first.reportId}" and a line "Resolved ${short(first.reportId)}: <what changed>". If it does not, add "Not in this batch: #${first.unlistedPr}".`,
+      detail: `This pull request changes every file of fix #${first.unlistedPr} (report ${short(first.reportId)}), which the AI review said ${first.verdict === 'hold' ? 'hold' : 'fix first'} on, and does not list it${unlisted.length > 1 ? `; ${unlisted.length - 1} more like it` : ''}. If it carries that fix, add "Mushi report: ${first.reportId}"; a person then decides the hold in Mushi Mushi.${decideAt(first)} If it does not, add "Not in this batch: #${first.unlistedPr}".`,
+      ...evidence,
     }
   }
-  if (open.length > 0) {
+  // A person said it needs a fix: it stays out until a new fix comes.
+  const needsFix = open.filter((f) => f.person === 'needs_fix')
+  if (needsFix.length > 0) {
+    const first = needsFix[0]!
     return {
       id: 'folded_fixes',
       status: 'fail',
-      label: `Folded fixes: ${open.length} of ${folded.length} the AI review held`,
-      detail: `The AI review said ${open[0]!.verdict === 'hold' ? 'hold' : 'fix first'} on report ${short(open[0]!.reportId)}${open.length > 1 ? ` and ${open.length - 1} more` : ''}, and this pull request does not say how that was resolved. Add a line "Resolved ${short(open[0]!.reportId)}: <what changed>" to its description.`,
+      label: `Folded fixes: ${needsFix.length} of ${folded.length} a person said ${needsFix.length === 1 ? 'needs' : 'need'} a fix`,
+      detail: `A person said the fix for report ${short(first.reportId)} needs a fix${needsFix.length > 1 ? `, and ${needsFix.length - 1} more` : ''}. Take it out of this pull request, or ship a new fix for it first.`,
+      ...evidence,
+    }
+  }
+  if (open.length > 0) {
+    const first = open[0]!
+    return {
+      id: 'folded_fixes',
+      status: 'fail',
+      label: `Folded fixes: ${open.length} of ${folded.length} held, no person decided`,
+      detail: `The AI review said ${first.verdict === 'hold' ? 'hold' : 'fix first'} on report ${short(first.reportId)}${open.length > 1 ? ` and ${open.length - 1} more` : ''}. A person decides whether it ships: choose "Fine to ship" or "Needs a fix".${decideAt(first)}${first.explained ? ' This pull request says how it was resolved; that helps the person decide, it does not decide.' : ''}`,
+      ...evidence,
     }
   }
   if (unread.length > 0) {
-    return { id: 'folded_fixes', status: 'not_checked', label: `Folded fixes: ${unread.length} never reviewed`, detail: `The AI review never finished on report ${short(unread[0]!.reportId)}${unread.length > 1 ? ` and ${unread.length - 1} more` : ''}, so nobody checked ${unread.length === 1 ? 'it' : 'them'}.` }
+    return { id: 'folded_fixes', status: 'not_checked', label: `Folded fixes: ${unread.length} never reviewed`, detail: `The AI review never finished on report ${short(unread[0]!.reportId)}${unread.length > 1 ? ` and ${unread.length - 1} more` : ''}, so nobody checked ${unread.length === 1 ? 'it' : 'them'}.`, ...evidence }
   }
-  return { id: 'folded_fixes', status: 'pass', label: `Folded fixes: ${folded.length} reviewed`, detail: "Every folded fix's latest AI review said merge, or the pull request says how its concern was resolved." }
+  return {
+    id: 'folded_fixes',
+    status: 'pass',
+    label: `Folded fixes: ${folded.length} reviewed`,
+    detail: held.length > 0 ? "Every folded fix's latest AI review said merge, or a person decided its hold in Mushi Mushi." : "Every folded fix's latest AI review said merge.",
+    ...evidence,
+  }
 }
 
 const SCREEN_CODE = /\.(tsx|jsx|vue|svelte|astro|html|mdx)$/i

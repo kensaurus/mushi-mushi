@@ -72,6 +72,16 @@ export function diffReadNeed(files: readonly DiffFile[], complete: boolean): Dif
   return { required, areas: required ? orderAreas(areas) : [] }
 }
 
+/**
+ * The same question from a file list without patches (fix_attempts.files_changed): the path
+ * classifier only, so a deleting line is not seen. Null when there is no list to read.
+ */
+export function needFromPaths(paths: readonly string[] | null | undefined): DiffReadNeed | null {
+  const list = (paths ?? []).filter((p): p is string => typeof p === 'string' && p.length > 0)
+  if (list.length === 0) return null
+  return diffReadNeed(list.map((filename) => ({ filename, patch: null })), true)
+}
+
 /** The same question from a stored expectation contract (ADR 0124): null when there is none to read. */
 export function needFromExpectation(e: { risk?: unknown; riskAreas?: unknown } | null | undefined): DiffReadNeed | null {
   if (!e || (e.risk !== 'low' && e.risk !== 'medium' && e.risk !== 'high')) return null
