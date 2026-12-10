@@ -2,7 +2,8 @@
  * FILE: apps/admin/src/components/reports/FixTogetherButton.tsx
  * PURPOSE: "Fix selected together" (ADR 0111) on the Bugs bulk bar: the
  *          selected findings go into ONE pull request. The dialog asks one
- *          thing (who fixes them: your worker lane, or the app's cloud agent), then
+ *          thing (who fixes them: your worker lane, or the app's cloud agent;
+ *          with no lane of your own, the app's lanes on teammates' machines), then
  *          turns into the result: what went in, what was skipped and why,
  *          and what happens next. One main action per step.
  */
@@ -12,7 +13,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Badge, Btn } from '../ui'
 import { Modal } from '../Modal'
 import { usePageData } from '../../lib/usePageData'
-import { LANES_PATH, myLanesFor, type WorkLanesData } from '../../lib/workers'
+import { appFixLanesFor, LANES_PATH, myLanesFor, type WorkLanesData } from '../../lib/workers'
 import {
   FIX_TOGETHER_MAX,
   cloudChoiceLabel,
@@ -59,7 +60,9 @@ export function FixTogetherButton({ projectId, reportIds, titleOf, onStarted, 'd
 function FixTogetherDialog({ projectId, reportIds, titleOf, onStarted, onClose }: Omit<Props, 'data-testid'> & { onClose: () => void }) {
   const lanesPage = usePageData<WorkLanesData>(`${LANES_PATH}?projectId=${encodeURIComponent(projectId)}`, { scope: 'project' })
   const hosts = new Map((lanesPage.data?.hosts ?? []).map((h) => [h.id, h]))
-  const lanes = myLanesFor(lanesPage.data, projectId)
+  const own = myLanesFor(lanesPage.data, projectId)
+  // No lane of your own: the app's lanes on teammates' machines, which you may queue on (2026-12-10).
+  const lanes = own.length ? own : appFixLanesFor(lanesPage.data, projectId)
   // The cloud choice names the app's own fix agent (Cursor, Mushi cloud, …), the one the server will use.
   const agentPage = usePageData<{ agent?: string | null }>(fixAgentPath(projectId), { scope: 'project' })
   const cloudLabel = cloudChoiceLabel(agentPage.data?.agent)
@@ -149,7 +152,8 @@ function FixTogetherDialog({ projectId, reportIds, titleOf, onStarted, onClose }
             return (
               <label key={l.id} className={`flex items-center gap-2 ${can ? '' : 'opacity-60'}`}>
                 <input type="radio" name="fix-together-who" checked={picked === l.id} disabled={!can || busy} onChange={() => setChoice(l.id)} />
-                <span className="text-fg">Your worker: {l.name}</span>
+                <span className="text-fg">{hosts.get(l.hostId)?.mine ? `Your worker: ${l.name}` : `Team worker: ${l.name}`}</span>
+                {!hosts.get(l.hostId)?.mine && hosts.get(l.hostId)?.hostname && <span className="text-xs text-fg-muted">on {hosts.get(l.hostId)!.hostname}</span>}
                 {!can && <span className="text-xs text-fg-muted">update Mushi on that machine to use it</span>}
               </label>
             )

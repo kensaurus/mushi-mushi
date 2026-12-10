@@ -53,6 +53,7 @@ describe('FlowBreaksView', () => {
     await render(
       createElement(FlowBreaksView, {
         data: heat([row({ n: 3 }), row({ area: 'Settings', family: 'R', code: 'mis', n: 2 }), row({ reporter_kind: 'agent', n: 7 }), row({ area: null, n: 1 })]),
+        speciesShown: true,
       }),
     )
     expect(byTestId('flow-breaks-grid')).not.toBeNull()
@@ -87,6 +88,26 @@ describe('FlowBreaksView', () => {
     expect(cells().every((a) => a.getAttribute('href')!.includes('breakdown_by=checked'))).toBe(true)
     expect(byTestId('flow-breaks-legend')).toBeNull()
     expect(byTestId('flow-breaks-grid')!.textContent).toContain('checked only')
+  })
+
+  it('names no breakdown in a cell that may hold first reads while first reads show only their family (review r7 S4)', async () => {
+    await render(
+      createElement(FlowBreaksView, {
+        data: heat([row({ n: 3, first_read: 2, checked: 1 }), row({ area: 'Settings', family: 'R', code: 'mis', n: 2, first_read: 0, checked: 2 }), row({ area: 'Search', n: 1 })]),
+        speciesShown: false,
+      }),
+    )
+    const labels = Object.fromEntries(cells().map((a) => [a.getAttribute('aria-label')!.split(':')[0], a.getAttribute('aria-label')!]))
+    expect(labels.Checkout).not.toContain('mostly')
+    // No split from the server: it may hold first reads too.
+    expect(labels.Search).not.toContain('mostly')
+    // Only checked breakdowns: named in full.
+    expect(labels.Settings).toContain(`mostly "Numbers don't agree"`)
+    expect(byTestId('flow-breaks-legend')!.textContent).toContain('First read, not checked yet, named by kind only.')
+    const checkedButton = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Checked')!
+    await act(async () => checkedButton.click())
+    const checkout = cells().find((a) => a.getAttribute('aria-label')!.startsWith('Checkout'))!
+    expect(checkout.getAttribute('aria-label')).toContain('mostly "Nothing happened"')
   })
 
   it('offers Checked only when the server sends the split', async () => {

@@ -12,6 +12,8 @@
  *          body, over the last 30 days (rules: _shared/stage1-breakdown-backfill.ts). A redo
  *          that lands on mis, reg or dup does not force Stage 2 as the live path does
  *          (firstReadNeedsCheck); `changed` counts the first reads whose code moved.
+ *          `redoDead: true` (review r7 S4) reads every stored `dead` first read again the same way,
+ *          so border rule R1 (refuseDeadWithWorkaround) is checked on it.
  *
  *          Service role only (fast-filter checks it first). Rules and sizes:
  *          _shared/stage1-breakdown-backfill.ts. Driver: scripts/backfill-stage1-breakdowns.mjs,
@@ -44,6 +46,7 @@ import {
   STAGE1_BACKFILL_RULE_LIMIT,
   STAGE1_EXTRACT_BACKFILL_FUNCTION,
   stage1BackfillSkip,
+  stage1RedoDeadSkip,
   stage1RedoSkip,
   type Stage1BackfillRequest,
   type Stage1BackfillResult,
@@ -127,7 +130,10 @@ export async function runStage1BreakdownBackfill(db: SupabaseClient, req: Stage1
     // Stage 1 ran on it (a heuristic run is skipped by the rules: no model).
     .not('stage1_model', 'is', null)
   // A redo: first reads not marked as read from the body (stage1RedoSkip checks the provenance).
-  q = req.redo
+  // A dead redo (review r7 S4): every first read that still names dead, so R1 is checked on it.
+  q = req.redoDead
+    ? q.eq('experience->>source', 'stage1').eq('eb_primary', 'dead')
+    : req.redo
     ? q.eq('experience->>source', 'stage1').or('experience->>first_read_input.is.null,experience->>first_read_input.eq.extract')
     : q.is('eb_primary', null)
   if (req.projectId) q = q.eq('project_id', req.projectId)
@@ -161,7 +167,9 @@ export async function runStage1BreakdownBackfill(db: SupabaseClient, req: Stage1
   const worker = async () => {
     while (next < rows.length) {
       const row = rows[next++]!
-      const why = req.redo ? stage1RedoSkip(row, HEURISTIC_STAGE1_MODEL, extractRead.has(row.id)) : stage1BackfillSkip(row, HEURISTIC_STAGE1_MODEL)
+      const why = req.redoDead
+        ? stage1RedoDeadSkip(row, HEURISTIC_STAGE1_MODEL)
+        : req.redo ? stage1RedoSkip(row, HEURISTIC_STAGE1_MODEL, extractRead.has(row.id)) : stage1BackfillSkip(row, HEURISTIC_STAGE1_MODEL)
       if (why) { skip(why); continue }
       if (!(await flagOn(row.project_id))) { skip('flag_off'); continue }
       if (req.dryRun) { out.written++; continue }
@@ -179,12 +187,13 @@ export async function runStage1BreakdownBackfill(db: SupabaseClient, req: Stage1
         const cols = stage1ExperienceColumns(object, row)
         if (!cols) { out.noCode++; continue }
         const previous = isEbCode(row.eb_primary) ? row.eb_primary : null
-        const landed = req.redo && previous
+        const rewrite = req.redo || req.redoDead
+        const landed = rewrite && previous
           ? await writeExperience(db, row.id, cols, warn, { onlyIfFirstRead: previous })
           : await writeExperience(db, row.id, cols, warn, { onlyIfEmpty: true })
         if (landed) {
           out.written++
-          if (req.redo && cols.eb_primary !== previous) out.changed++
+          if (rewrite && cols.eb_primary !== previous) out.changed++
         } else out.failed++
       } catch (e) {
         out.failed++
@@ -196,7 +205,7 @@ export async function runStage1BreakdownBackfill(db: SupabaseClient, req: Stage1
   // A full page means more may wait behind it; a short one read the end of the window.
   out.nextBefore = rows.length === req.limit ? rows[rows.length - 1]!.created_at : null
   // Check findings: `none` by fixed rule, no model, on the first call of a backfill run only.
-  if (!req.before && !req.redo) out.ruleWritten = await stampCheckFindings(db, req, since, flagOn, warn)
+  if (!req.before && !req.redo && !req.redoDead) out.ruleWritten = await stampCheckFindings(db, req, since, flagOn, warn)
   return out
 }
 

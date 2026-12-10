@@ -154,6 +154,36 @@ describe('loadFixQueue: undecided fixes never age out', () => {
   })
 })
 
+// Review r7 (lead, on the owner's delegation): "from a person" reads the stored reporter_kind; the
+// source rules decide only when nothing is stored (rows from before 20261207140000).
+describe('loadFixQueue: from_person reads who wrote the report', () => {
+  const fromPerson = async (over: Row) => {
+    const t = tables()
+    t.reports = t.reports.map((r) => (r.id === OLD_OPEN ? { ...r, source: 'widget', ...over } : r))
+    const q = await loadFixQueue(fakeDb(t), P, { now: NOW })
+    expect(q.needs_you.map((r) => r.report_id)).toEqual([OLD_OPEN])
+    return q.needs_you[0]!.from_person
+  }
+
+  it("an AI agent's own account through the widget is not a person's report", async () => {
+    expect(await fromPerson({ reporter_kind: 'agent' })).toBe(false)
+  })
+
+  it("the team's own report is still a person's", async () => {
+    expect(await fromPerson({ reporter_kind: 'operator' })).toBe(true)
+    expect(await fromPerson({ reporter_kind: 'end_user' })).toBe(true)
+  })
+
+  it('a machine kind wins over a widget source', async () => {
+    expect(await fromPerson({ reporter_kind: 'machine' })).toBe(false)
+  })
+
+  it('nothing stored: the source rules decide', async () => {
+    expect(await fromPerson({ reporter_kind: null })).toBe(true)
+    expect(await fromPerson({ reporter_kind: null, source: 'ux_scorecard' })).toBe(false)
+  })
+})
+
 describe('loadFixQueue: one row per combined pull request (release flag needs_you_one_row_per_pr)', () => {
   const LEAD = '40000000-0000-4000-8000-000000000001'
   const M1 = '40000000-0000-4000-8000-000000000002'

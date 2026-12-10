@@ -7,6 +7,9 @@
  * trace with a mark per hypothesis, and links to the evidence. Hidden without a breakdown.
  * ADR 0133: the evidence in words and kinds of sign, never a model's number; a person corrects
  * the breakdown with "Not how it broke?".
+ * Review r7 (2026-12-11): Felt names whose experience it is (reporter_kind); a first read shows
+ * only its family below the bar and says when it changed; a check's finding reads "Would show as";
+ * a layer's mark fills only after a real test; an absent trace says why.
  */
 
 import { act, createElement } from 'react'
@@ -15,6 +18,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: {} })) }))
 vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
+const gate = vi.hoisted(() => ({ shown: false }))
+vi.mock('../../lib/firstReadAgreement', () => ({
+  get FIRST_READ_SPECIES_SHOWN() {
+    return gate.shown
+  },
+}))
 
 import { FeltBrokeSawStrip, type FeltBrokeSawReport } from './FeltBrokeSawStrip'
 import { comprehensionProblems } from '../../lib/comprehension'
@@ -25,6 +34,7 @@ import { apiFetch } from '../../lib/supabase'
 let container: HTMLDivElement
 let root: Root
 beforeEach(() => {
+  gate.shown = false
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -67,8 +77,10 @@ describe('FeltBrokeSawStrip', () => {
     expect(felt).toContain("Numbers don't agree")
 
     const layers = Array.from(container.querySelectorAll('[data-testid="fbs-layer"]'))
-    expect(layers.map((l) => l.getAttribute('data-mark'))).toEqual(['refutes', 'supports', 'untested'])
-    expect(layers.map((l) => l.querySelector('[role="img"]')!.getAttribute('aria-label'))).toEqual(['Tested, ruled out', 'Tested, it held', 'Not tested yet'])
+    // The model's own "supports" / "refutes" fill nothing: no test ran (review r7).
+    expect(layers.map((l) => l.getAttribute('data-mark'))).toEqual(['untested', 'untested', 'untested'])
+    expect(layers.map((l) => l.querySelector('[role="img"]')!.getAttribute('aria-label'))).toEqual(['Not tested yet', 'Not tested yet', 'Not tested yet'])
+    expect(byTestId('fbs-broke-key')!.textContent).toBe('○ not tested. ● only once the check that found it failed before the fix and passed after it.')
     expect(layers[1].textContent).toContain('Database')
 
     const saw = Array.from(byTestId('fbs-saw')!.querySelectorAll('a')).map((a) => [a.textContent, a.getAttribute('href')])
@@ -163,6 +175,65 @@ describe('FeltBrokeSawStrip', () => {
     expect(byTestId('fbs-claim-broke')!.textContent).toBe('How it broke: Checked by the diagnosis')
     expect(byTestId('fbs-claim-fixed')!.textContent).toBe('Is it fixed: Live, not confirmed yet')
     expect(byTestId('fbs-claim-fixed')!.getAttribute('data-provisional')).toBe('true')
+  })
+
+  it('names whose experience it is from the stored reporter_kind', () => {
+    const heading = (reporter_kind: string | null) => {
+      render({ ...REPORT, reporter_kind })
+      return byTestId('fbs-felt-heading')!.textContent
+    }
+    expect(heading('end_user')).toBe('Felt — by a user')
+    expect(heading('operator')).toBe('Felt — by your team')
+    expect(heading('agent')).toBe('Observed — by an agent')
+    expect(heading('machine')).toBe('Observed — by a monitor or check')
+    expect(heading(null)).toBe('Felt')
+  })
+
+  it('a first read below the bar shows only its family, its mark, and when it changed', () => {
+    render({
+      eb_primary: 'exp', eb_secondary: 'body', source: 'widget', reporter_kind: 'end_user', description: 'hard to review',
+      experience: { source: 'stage1', history: [{ code: 'dead', at: '2026-12-10T05:00:00Z', why: 'Quick sort: blocked' }] },
+    })
+    const bd = byTestId('fbs-breakdown')!
+    expect(bd.getAttribute('data-mark')).toBe('first_read')
+    expect(bd.getAttribute('data-family-only')).toBe('true')
+    expect(bd.textContent).toContain('Reality')
+    expect(byTestId('fbs-felt')!.textContent).not.toMatch(/Not what I expected|Hard to use|Stuck, no way forward/)
+    expect(byTestId('fbs-first-read-changed')!.textContent).toMatch(/^First read changed from Failure on 1[01] Dec$/)
+    expect(byTestId('fbs-first-read-changed')!.getAttribute('title')).toBe('Quick sort: blocked')
+    expect(comprehensionProblems(container)).toEqual([])
+
+    gate.shown = true
+    render({ eb_primary: 'exp', source: 'widget', experience: { source: 'stage1' } })
+    expect(byTestId('fbs-breakdown')!.textContent).toContain('Not what I expected')
+    expect(byTestId('fbs-first-read-changed')).toBeNull()
+  })
+
+  it("a check's finding reads as a prediction with its own mark", () => {
+    render({ eb_primary: 'mis', source: 'ux_scorecard', reporter_kind: 'machine', experience: { source: 'stage2' } })
+    const bd = byTestId('fbs-breakdown')!
+    expect(bd.getAttribute('data-mark')).toBe('predicted')
+    expect(bd.textContent).toContain('◌')
+    expect(bd.textContent).toContain("Would show as: Numbers don't agree")
+    expect(byTestId('fbs-felt-heading')!.textContent).toBe('Observed — by a monitor or check')
+  })
+
+  it('fills a layer only when the check that found it passed after the fix', () => {
+    render({ ...REPORT, live_confirmation: { by: 'check', at: '2026-12-10T00:00:00Z' } })
+    const marks = Array.from(container.querySelectorAll('[data-testid="fbs-layer"]')).map((l) => l.getAttribute('data-mark'))
+    expect(marks).toEqual(['untested', 'confirmed', 'untested'])
+  })
+
+  it('an absent trace says whether logs came at all', () => {
+    const trace = () => byTestId('fbs-signs')!.querySelector('[data-sign="index"]')!
+    render({ eb_primary: 'ack', user_intent: 'pay', console_logs: [{ level: 'log' }], network_logs: [{ status: 200 }] })
+    expect(trace().getAttribute('data-trace')).toBe('collected')
+    expect(trace().textContent).toContain('(collected, no errors)')
+    render({ eb_primary: 'ack', source: 'widget', sdk_package: '@mushi-mushi/web', user_intent: 'pay', console_logs: null, network_logs: null })
+    expect(trace().getAttribute('data-trace')).toBe('not_collected')
+    expect(trace().getAttribute('title')).toContain('capture is off')
+    render({ ...REPORT })
+    expect(trace().hasAttribute('data-trace')).toBe(false)
   })
 
   it('is hidden without a breakdown, or with no experience impact', () => {

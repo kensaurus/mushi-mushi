@@ -97,7 +97,7 @@ const metaSource = (r: AssessableReport): string | null => {
 }
 
 /** A check filed it: a site watch, a code audit, a scan. */
-function fromCheck(r: AssessableReport): boolean {
+export function fromCheck(r: AssessableReport): boolean {
   if (r.source && CHECK_SOURCES.has(r.source)) return true
   const ms = metaSource(r)
   if (ms && (CHECK_SOURCES.has(ms) || ms.startsWith('audit-loop'))) return true

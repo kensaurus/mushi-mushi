@@ -30,6 +30,7 @@ import { classifyCiJob, describeCiInfra, readFixCiInfra, summarizeCiJobs, type C
 import { isLockFile, type ReviewFinding, type ReviewVerdict } from './fix-review.ts'
 import { matchFramePathsToTree } from './sentry-frames.ts'
 import { isCheckConfigPath } from './check-config-paths.ts'
+import { isFixUndone } from './fix-report-truth.ts'
 export { isCheckConfigPath }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1304,11 +1305,12 @@ export function ciFailedOnMerge(checks: readonly VerifyCheckRunLike[], opts: { n
   return { failed: true, detail: gate.label, evidence: gate.evidence ?? null }
 }
 
-/** Was the report reopened after the merge? */
+/**
+ * Was the report reopened after the merge? The one rule for "the fix no longer stands"
+ * (fix-report-truth.ts isFixUndone; review r7 S1: one state source per bug).
+ */
 export function reportReopenedSince(report: { status?: string | null; reopened_at?: string | null } | null, mergedAt: string): boolean {
-  if (!report) return false
-  if (report.reopened_at && report.reopened_at > mergedAt) return true
-  return report.status === 'reopened' && !report.reopened_at
+  return isFixUndone({ id: '', report_id: '', merged_at: mergedAt }, report)
 }
 
 /**

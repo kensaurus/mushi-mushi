@@ -68,3 +68,7 @@ Every per-report reader reads that report's attempts: the report page, `bug_stat
   - One attempt naming several reports (`report_ids uuid[]`): every per-report reader would change.
   - Folding N single PRs into a batch after the fact: N agent runs, N reviews, and the fold is guessed from PR bodies.
   - Mirroring in code at each writer: one missed writer leaves a child stale. The trigger covers every writer.
+
+## Amendment 2026-12-11: teammates can use the app's lanes
+
+Lead, on the owner's delegation (to work through the check-found backlog in batched pull requests). A team member who may queue reports to an app's lanes (`writableLane` in `api/routes/work.ts`, now `mayQueueOnAppLanes` in `_shared/work-lanes.ts`: a non-viewer on the app's team) may send Fix selected together to any fix lane of the app, on any machine that is not revoked. Their own lane is preferred; a teammate's lane is chosen automatically only when they have none. Ask for changes and redo still use only the caller's own lanes. The queue row and the audit row name the person who sent it.

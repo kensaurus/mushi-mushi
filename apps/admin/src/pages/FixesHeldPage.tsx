@@ -77,7 +77,8 @@ export function FixesHeldPage() {
   if (error) return <PageLoadError error={error} resource="the held fixes" onRetry={reload} />
 
   const rows = data ? heldRowsShown(data.rows, filter, focus) : []
-  const counts = data?.counts ?? { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0 }
+  // An answer without counts (an older server) is not "0 shipped" (review r7 S1): it says so.
+  const counts = data?.counts ?? null
   // Only undecided rows still on screen can be ticked.
   const picked = rows.filter((r) => r.person === null && selected.has(r.attemptId)).slice(0, HELD_BATCH_MAX)
   const toggle = (id: string, on: boolean) =>
@@ -129,7 +130,9 @@ export function FixesHeldPage() {
             Last {data?.days ?? 30} days
           </h2>
           <span className="text-xs tabular-nums text-fg-secondary" data-testid="fixes-held-counts">
-            {counts.shipped} shipped past a hold, {counts.unreviewed} not read yet, {counts.highUnreviewed} of them high risk
+            {counts
+              ? `${counts.shipped} shipped past a hold, ${counts.unreviewed} not read yet, ${counts.highUnreviewed} of them high risk`
+              : 'Not checked: the server sent the list without its counts'}
           </span>
           <SegmentedControl<HeldFilter>
             size="sm"
@@ -155,7 +158,11 @@ export function FixesHeldPage() {
         {proof.dialog}
         {rows.length === 0 ? (
           <p className="py-2 text-sm text-fg-secondary" data-testid="fixes-held-empty">
-            {filter === 'unread' && counts.shipped > 0 ? 'A person read every held fix that shipped.' : 'No held fix shipped in a batch in this time.'}
+            {!counts
+              ? 'Nothing to show. The counts were not sent, so this list may be incomplete.'
+              : filter === 'unread' && counts.shipped > 0
+                ? 'A person read every held fix that shipped.'
+                : 'No held fix shipped in a batch in this time.'}
           </p>
         ) : (
           <ul className="divide-y divide-rule-subtle">

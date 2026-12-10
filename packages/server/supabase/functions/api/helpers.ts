@@ -30,6 +30,8 @@ import { upsertProjectSdkObservationAsync } from '../_shared/sdk-observation.ts'
 import { emitProductEvent } from '../_shared/product-events.ts';
 import { runInBackground } from '../_shared/background.ts';
 import { reporterKey } from '../_shared/reporter-token.ts';
+import { isAgentAccount } from '../_shared/fix-decisions.ts';
+import { reporterKindOf } from '../_shared/reporter-kind.ts';
 import {
   isFirstRealReport,
   NON_REAL_REPORT_SOURCES,
@@ -660,6 +662,20 @@ export async function ingestReport(
     status: 'new',
     reporter_token_hash: tokenHash,
     reporter_user_id: reporterIdentity.id,
+    // reporter-kind.ts rule 6: an AI agent's own account is decided here, at insert; the
+    // database cannot read MUSHI_AGENT_USER_IDS. Otherwise the fill trigger decides.
+    ...(isAgentAccount(reporterIdentity.id == null ? null : String(reporterIdentity.id))
+      ? {
+          reporter_kind: reporterKindOf({
+            source: 'widget',
+            metadata_source: typeof enrichedMetadata.source === 'string' ? enrichedMetadata.source : null,
+            filed_via: typeof enrichedMetadata.filed_via === 'string' ? enrichedMetadata.filed_via : null,
+            platform: typeof report.environment?.platform === 'string' ? report.environment.platform : null,
+            proactive_trigger: sanitizeText(report.proactiveTrigger),
+            reporter_is_agent: true,
+          }),
+        }
+      : {}),
     session_id: sanitizeText(report.sessionId),
     app_version: sanitizeText(
       report.appVersion ??

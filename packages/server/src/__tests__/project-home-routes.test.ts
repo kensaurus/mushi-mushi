@@ -30,6 +30,8 @@ const state = vi.hoisted(() => ({
   captures: [] as string[],
   pipelineFails: false,
   userId: 'u1',
+  /** What the person_factors rpc answers (review r7 S5); null answers like a failed read. */
+  factors: [] as Array<Record<string, unknown>> | null,
 }))
 
 const fakeLog = vi.hoisted(() => {
@@ -170,6 +172,13 @@ function setup(opts: {
     failRead: (t) => (opts.noThumbTable && t === 'project_home_thumbnails' ? { code: '42P01', message: 'relation "project_home_thumbnails" does not exist' } : opts.failRead?.(t) ?? null),
     ...(opts.readDelayMs ? { readDelayMs: opts.readDelayMs } : {}),
   })
+  // person_factors (review r7 S5): the person's authenticator apps, recorded like any rpc.
+  const rpc = db.rpc.bind(db)
+  db.rpc = (async (fn: string, args: Record<string, unknown> = {}) => {
+    if (fn !== 'person_factors') return rpc(fn, args)
+    db.rpcCalls.push({ fn, args })
+    return { data: state.factors, error: null }
+  }) as typeof db.rpc
   ;(db as unknown as { storage: unknown }).storage = {
     from: () => ({ createSignedUrl: async (path: string) => ({ data: { signedUrl: `https://x.supabase.co/sign/${path}?token=t` }, error: null }) }),
   }
@@ -185,6 +194,7 @@ function setup(opts: {
   state.pipelineFails = false
   state.firecrawl = null
   state.userId = 'u1'
+  state.factors = []
   const app = new FakeApp()
   routes.registerProjectHomeRoutes(app as never, {
     now: () => NOW,
@@ -647,8 +657,9 @@ describe('GET /home: the 10 s memo', () => {
   })
 })
 
-// MB-089 budget: one Home load on this seed costs 43 PostgREST reads (every db.from and rpc;
-// 42 before Home read the grader's agreement (promise N7, 2026-12-09); 62 before the 14-day window counts came from one series read and the open bugs from one read). The pipeline read and the access RPC
+// MB-089 budget: one Home load on this seed costs 44 PostgREST reads (every db.from and rpc;
+// 43 before the person's own gates (review r7 S5, 2026-12-11: the person_factors rpc; the fixes
+// shipped past a hold are the console's own GET …/held-fixes?view=counts); 42 before Home read the grader's agreement (promise N7, 2026-12-09); 62 before the 14-day window counts came from one series read and the open bugs from one read). The pipeline read and the access RPC
 // are mocked here, so a live load costs more. A repeat inside the 10 s memo costs 1 (the access
 // check's project row). The number lives in scripts/console-read-budget.json (HOME_READS);
 // apps/admin/src/lib/realtimeBudget.test.ts multiplies reloads by it: keep HOME_READS_PER_LOAD
@@ -740,7 +751,7 @@ describe('GET /home: one read where two said the same (MB-089)', () => {
 })
 
 describe('GET /home: reads per load (budget)', () => {
-  it('one load costs HOME_READS (43) reads on the seed, its access lookup included; a repeat inside 10 s costs 1', async () => {
+  it('one load costs HOME_READS (44) reads on the seed, its access lookup included; a repeat inside 10 s costs 1', async () => {
     const { HOME_READS } = await import('./__fixtures__/console-read-budget.ts')
     const { app, db } = setup()
     const from = vi.spyOn(db, 'from')
@@ -751,5 +762,79 @@ describe('GET /home: reads per load (budget)', () => {
     expect(cold + 1).toBe(HOME_READS)
     await app.call('GET', '/v1/admin/projects/:id/home')
     expect(from.mock.calls.length + rpc.mock.calls.length - cold).toBe(1)
+  })
+})
+
+// Review r7 S5 (the lead, on the owner's delegation, 2026-12-11): Home leads with the person's own
+// gates, for members who can act. The server's is the authenticator app (the fixes shipped past a
+// hold are the console's read of GET …/held-fixes?view=counts). A failed read leaves the row out
+// and says so in `partial`: never a calm "nothing waiting" over a state nobody read (review r7 S1).
+describe('GET /home: the person\'s own gates (owner-gates.ts)', () => {
+  type Gate = { id: string; text: string; state?: string; alertedAt?: string | null; action: { label: string; to: string } }
+  const totp = (over: Record<string, unknown>) => ({ id: 'f1', type: 'totp', name: 'Authenticator app', created_at: ago(2), alerted_at: null, confirmed_at: null, counts: false, ...over })
+  const home = async (app: FakeApp) => (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+  const gates = async (app: FakeApp) => (await home(app)).ownerGates as Gate[] | null
+
+  it('a member with no authenticator app: "Add your authenticator app", linking to Settings › Security', async () => {
+    const { app, db } = setup()
+    expect(await gates(app)).toEqual([
+      {
+        id: 'gate_authenticator',
+        state: 'none',
+        text: 'Add your authenticator app. Without it you cannot say a held fix is fine or merge a batch.',
+        action: { label: 'Add it', to: '/settings?tab=security' },
+      },
+    ])
+    // The read-only rpc, never the route that emails alerts.
+    expect(db.rpcCalls.filter((c) => c.fn === 'person_factors')).toEqual([{ fn: 'person_factors', args: { p_user: 'u1' } }])
+    expect(db.rpcCalls.some((c) => c.fn === 'note_person_factor_alert')).toBe(false)
+  })
+
+  it('a new authenticator app in its cool-off sends when it was announced; never announced, to finish adding it (Home sends no email)', async () => {
+    const alerted = setup()
+    state.factors = [totp({ alerted_at: ago(3) }), totp({ id: 'f2', alerted_at: ago(1) })]
+    const [g] = (await gates(alerted.app))!
+    expect(g).toMatchObject({ id: 'gate_authenticator', state: 'waiting', alertedAt: ago(3), action: { label: 'Open Security', to: '/settings?tab=security' } })
+    const silent = setup()
+    state.factors = [totp({})]
+    const [h] = (await gates(silent.app))!
+    expect(h).toMatchObject({ state: 'waiting', alertedAt: null })
+    expect(h.text).toBe('Your new authenticator app does not count yet. Open Settings › Security to finish adding it.')
+  })
+
+  it('no authenticator row once one counts', async () => {
+    const { app } = setup()
+    state.factors = [totp({ counts: true, confirmed_at: ago(30) })]
+    expect(await gates(app)).toEqual([])
+  })
+
+  it('a read that failed leaves the row out and is named in partial, never shown as nothing waiting', async () => {
+    const { app } = setup()
+    state.factors = null
+    const d = await home(app)
+    expect(d.ownerGates).toEqual([])
+    expect(d.partial).toContain('factors')
+  })
+
+  it('a viewer gets no gates and no factor read', async () => {
+    const { app, db } = setup()
+    state.roles[P] = 'viewer'
+    const d = await home(app)
+    expect(d.ownerGates).toBeNull()
+    expect(d.partial).not.toContain('factors')
+    expect(db.rpcCalls.some((c) => c.fn === 'person_factors')).toBe(false)
+  })
+
+  const AGENT = 'a9e1c0de-0000-4000-8000-000000000001'
+  it("an AI agent's own account is never asked to add an authenticator app (it never proves a decision)", async () => {
+    vi.stubEnv('MUSHI_AGENT_USER_IDS', AGENT)
+    try {
+      const { app, db } = setup()
+      state.userId = AGENT
+      expect(await gates(app)).toEqual([])
+      expect(db.rpcCalls.some((c) => c.fn === 'person_factors')).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

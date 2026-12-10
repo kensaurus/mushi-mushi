@@ -1,11 +1,13 @@
 /**
- * The operator's stale-decisions row on Home (review r4 R4-3, 2026-12-10): a decision still
- * "proposed" more than 14 whole days after its date comes back in Needs you; before that, and for
- * anyone but the platform operator, Needs you is left as it was. The clock is passed in.
+ * The operator's decisions row on Home. Review r4 R4-3 (2026-12-10) showed it only past 14 days,
+ * below the bugs; review r7 S5 (the lead, on the owner's delegation, 2026-12-11) counts every
+ * decision still waiting and names how many are over 14 days, and the row leads Needs you with
+ * the person's other gates (lib/homeOwnerGates.ts). Only the platform operator gets it. The clock
+ * is passed in.
  */
 import { describe, expect, it } from 'vitest'
-import { needsYouWithStaleDecisions } from './delegatedDecisions'
-import type { HomeSection, NeedsYouItem } from './projectHome'
+import { waitingDecisionsGate } from './delegatedDecisions'
+import generated from './delegatedDecisions.generated.json'
 
 const DOC = 'https://github.com/kensaurus/mushi-mushi/blob/master/docs/experience/delegated-decisions.md'
 
@@ -17,36 +19,36 @@ const decisions = [
   { id: 'D27', title: 'Recent', date: '2026-12-20', status: 'proposed', anchor: 'd27-recent' },
 ]
 
-const bug: NeedsYouItem = { id: 'critical_waiting', impact: 90, text: '1 critical bug is open.', action: { label: 'Open', to: '/reports' } }
-const sdk: NeedsYouItem = { id: 'sdk_upgrade', impact: 30, text: 'Update the Mushi SDK.', action: { label: 'Update', to: '/connect' } }
-const ok = (data: NeedsYouItem[]): HomeSection<NeedsYouItem[]> => ({ status: 'ok', data, connect: null, error: null })
 const at = (iso: string) => new Date(iso)
-const rows = (s: HomeSection<NeedsYouItem[]>) => s.data ?? []
-const decisionRow = (s: HomeSection<NeedsYouItem[]>) => rows(s).find((i) => i.id === 'delegated_decisions')
 
-describe('needsYouWithStaleDecisions', () => {
-  it('shows nothing at exactly 14 days, and the row once the oldest is 15 days old', () => {
-    const section = ok([bug])
-    // D1 is dated 2026-12-08: 14 whole days at the last second of 12-22.
-    expect(needsYouWithStaleDecisions(section, { isOperator: true, now: at('2026-12-22T23:59:59Z'), decisions })).toBe(section)
-    const next = needsYouWithStaleDecisions(section, { isOperator: true, now: at('2026-12-23T00:00:00Z'), decisions })
-    const row = decisionRow(next)!
-    expect(row.text).toBe('1 decision made on your behalf is waiting for your answer (D1, 15 days).')
+describe('waitingDecisionsGate', () => {
+  it('counts every decision still waiting, not only the overdue ones, and names the oldest', () => {
+    const row = waitingDecisionsGate({ isOperator: true, now: at('2026-12-21T12:00:00Z'), decisions })!
+    // D1 13 days, D10 12 days, D27 1 day: none over 14 days yet, all three waiting.
+    expect(row.text).toBe('3 decisions made on your behalf are waiting for your answer (oldest D1, 13 days).')
+    expect(row.count).toBe(3)
     expect(row.action).toEqual({ label: 'Read and answer', to: `${DOC}#d1-stage-2-never-reads-the-raw-report-text`, external: true })
   })
 
-  it('counts only the overdue ones and names the oldest', () => {
-    const next = needsYouWithStaleDecisions(ok([]), { isOperator: true, now: at('2026-12-24T12:00:00Z'), decisions })
-    // D1 (16 days) and D10 (15 days); D27 is 4 days old and not counted.
-    expect(decisionRow(next)!.text).toBe('2 decisions made on your behalf are waiting for your answer (oldest D1, 16 days).')
+  it('says how many are over 14 days', () => {
+    const row = waitingDecisionsGate({ isOperator: true, now: at('2026-12-24T12:00:00Z'), decisions })!
+    // D1 (16 days) and D10 (15 days) are overdue; D27 (4 days) is not.
+    expect(row.text).toBe('3 decisions made on your behalf are waiting for your answer (oldest D1, 16 days). 2 of them are over 14 days old.')
   })
 
-  it('never counts an accepted or changed decision, however old', () => {
-    const next = needsYouWithStaleDecisions(ok([]), { isOperator: true, now: at('2027-01-30T00:00:00Z'), decisions })
-    expect(decisionRow(next)!.text).toBe('3 decisions made on your behalf are waiting for your answer (oldest D1, 53 days).')
+  it('one decision: no "of them"', () => {
+    const one = [decisions[0]]
+    expect(waitingDecisionsGate({ isOperator: true, now: at('2026-12-09T00:00:00Z'), decisions: one })!.text).toBe(
+      '1 decision made on your behalf is waiting for your answer (D1, 1 day).',
+    )
+    expect(waitingDecisionsGate({ isOperator: true, now: at('2026-12-30T00:00:00Z'), decisions: one })!.text).toBe(
+      '1 decision made on your behalf is waiting for your answer (D1, 22 days). It is over 14 days old.',
+    )
+  })
+
+  it('never counts an accepted or changed decision; with none waiting, no row', () => {
     const answered = decisions.map((d) => ({ ...d, status: 'accepted' }))
-    const section = ok([])
-    expect(needsYouWithStaleDecisions(section, { isOperator: true, now: at('2027-01-30T00:00:00Z'), decisions: answered })).toBe(section)
+    expect(waitingDecisionsGate({ isOperator: true, now: at('2027-01-30T00:00:00Z'), decisions: answered })).toBeNull()
   })
 
   it('on a tie in age, names the lower decision number (D9 before D10)', () => {
@@ -54,30 +56,20 @@ describe('needsYouWithStaleDecisions', () => {
       { id: 'D10', title: 'Ten', date: '2026-12-01', status: 'proposed', anchor: 'd10-ten' },
       { id: 'D9', title: 'Nine', date: '2026-12-01', status: 'proposed', anchor: 'd9-nine' },
     ]
-    const row = decisionRow(needsYouWithStaleDecisions(ok([]), { isOperator: true, now: at('2026-12-20T00:00:00Z'), decisions: tie }))!
+    const row = waitingDecisionsGate({ isOperator: true, now: at('2026-12-20T00:00:00Z'), decisions: tie })!
     expect(row.text).toContain('(oldest D9, 19 days)')
     expect(row.action.to).toBe(`${DOC}#d9-nine`)
   })
 
-  it('goes below every bug and release row: it never pushes one out', () => {
-    const next = needsYouWithStaleDecisions(ok([sdk, bug]), { isOperator: true, now: at('2026-12-30T00:00:00Z'), decisions })
-    expect(rows(next).map((i) => i.id)).toEqual(['critical_waiting', 'sdk_upgrade', 'delegated_decisions'])
-  })
-
-  it('is for the platform operator only: a customer, or a flag still loading, gets Needs you unchanged', () => {
-    const section = ok([bug])
+  it('is for the platform operator only: a customer, or a flag still loading, gets nothing', () => {
     const late = at('2027-03-01T00:00:00Z')
-    expect(needsYouWithStaleDecisions(section, { isOperator: false, now: late, decisions })).toBe(section)
-    expect(needsYouWithStaleDecisions(section, { isOperator: undefined, now: late, decisions })).toBe(section)
+    expect(waitingDecisionsGate({ isOperator: false, now: late, decisions })).toBeNull()
+    expect(waitingDecisionsGate({ isOperator: undefined, now: late, decisions })).toBeNull()
   })
 
-  it('leaves a section that did not load alone', () => {
-    const failed: HomeSection<NeedsYouItem[]> = { status: 'error', data: null, connect: null, error: 'timeout' }
-    expect(needsYouWithStaleDecisions(failed, { isOperator: true, now: at('2027-03-01T00:00:00Z'), decisions })).toBe(failed)
-  })
-
-  it('reads the generated list by default: on 2026-12-10 every decision is at most two days old', () => {
-    const section = ok([])
-    expect(needsYouWithStaleDecisions(section, { isOperator: true, now: at('2026-12-10T12:00:00Z') })).toBe(section)
+  it('reads the generated list by default and counts every proposed entry in it', () => {
+    const row = waitingDecisionsGate({ isOperator: true, now: at('2026-12-11T12:00:00Z') })
+    const proposed = generated.filter((d) => d.status === 'proposed').length
+    expect(row?.count ?? 0).toBe(proposed)
   })
 })

@@ -4,10 +4,17 @@
  *          The server (GET /v1/admin/projects/:id/promise-health, `_shared/promise-health.ts`)
  *          sends metric ids and numbers; this file turns them into plain words. Breakdown codes
  *          never show: a code's count is named by its plain label (experienceBreakdown.ts).
+ *
+ *          Review r7 S2: numbers counted from reports say whose reports (Home's "Your users /
+ *          Everyone", experienceView.ts HEAT_SCOPES) and how many; Your users with no reports in
+ *          the window says "Not measured", never 0%. S1: on the Mushi Mushi app itself, N4 also
+ *          counts Mushi Mushi's own displays from a signed-in Screens check.
  */
 
-import { ebLabel } from './experienceBreakdown'
+import { EB_FAMILY, EB_FAMILY_LABEL, ebLabel, type EbCode } from './experienceBreakdown'
+import type { HeatScope } from './experienceView'
 import type { StatusWordState } from './statusWords'
+import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 
 /** One metric's state. */
 type PromiseHealthState = 'ok' | 'needs_you' | 'not_checked'
@@ -32,6 +39,10 @@ export interface PromiseHealthMetric {
   producedLately: boolean
   allApps?: boolean
   detail?: Record<string, number | null>
+  /** A number counted from reports: whose reports it counts. Older servers omit it. */
+  audience?: HeatScope
+  /** With `audience`: how many of those reports the window had (0: not measured). */
+  reports?: number
   state: PromiseHealthState
 }
 
@@ -51,7 +62,11 @@ export interface PromiseHealthData {
   projectId: string
   generatedAt: string
   freshDays: number
+  /** Whose reports `promises` counts (Your users). Older servers omit it and count everyone. */
+  audience?: HeatScope
   promises: PromiseHealthRow[]
+  /** The same promises counted over every report. Older servers omit it (no switch then). */
+  everyone?: PromiseHealthRow[]
 }
 
 /** The seven promises in plain words (docs/experience/README.md). */
@@ -66,6 +81,31 @@ export const PROMISE_NAME: Record<PromiseHealthRow['promise'], string> = {
 }
 
 const codeReports = (code: string) => `Reports of "${ebLabel(code) ?? code}"`
+
+// Whether a first read may be named by its full breakdown words (review r7 S4, lead, on the owner's
+// delegation): the committed agreement record's gate. Below it a first read names only its family;
+// checked breakdowns always use the full words.
+
+/** The breakdown count metrics and the code each counts (promise-health.ts codeCount). */
+const CODE_OF_METRIC: Readonly<Record<string, EbCode>> = {
+  lost_input_reports: 'con',
+  dead_control_reports: 'dead',
+  mismatch_reports: 'mis',
+  body_reports: 'body',
+  habit_reports: 'hab',
+}
+
+/**
+ * A breakdown count whose first reads may not be named by the code (below the gate): the code's
+ * name then covers only the checked ones, and the first reads are named by their family.
+ */
+function familyOnlySplit(m: PromiseHealthMetric, speciesShown: boolean): { checked: number; firstRead: number; family: string } | null {
+  const code = CODE_OF_METRIC[m.id]
+  const firstRead = m.detail?.first_read
+  const checked = m.detail?.checked
+  if (speciesShown || !code || !m.computed || m.value == null || typeof firstRead !== 'number' || typeof checked !== 'number') return null
+  return { checked, firstRead, family: EB_FAMILY_LABEL[EB_FAMILY[code]] }
+}
 
 /** Each metric's name. An unknown id (a newer server) shows a neutral name, never the id. */
 const METRIC_LABEL: Record<string, string> = {
@@ -99,6 +139,7 @@ const METRIC_LABEL: Record<string, string> = {
   breakdown_agreement: 'Breakdowns the grader agreed with',
   both_sides_evidence: 'Diagnoses with evidence from both sides',
   layer_trace_agreement: "Traces that agree with the reporter's cause",
+  mushi_own_displays: "Mushi Mushi's own screens: open findings where numbers don't agree",
 }
 
 export function metricLabel(id: string): string {
@@ -111,11 +152,29 @@ export function isPlanned(m: PromiseHealthMetric): boolean {
   return m.planned ?? !m.computed
 }
 
-/** The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". */
-export function metricValue(m: PromiseHealthMetric): string {
+/**
+ * Numbers that only mean something against their total: when the server sent no total (its read
+ * failed or an older server), they say so instead of "of 0".
+ */
+const TOTAL_REQUIRED: ReadonlySet<string> = new Set(['mushi_own_displays', 'held_shipped_without_person', 'ai_vs_hand_regression', 'rage_clicks_per_1000_sessions', 'ambiguous_veto'])
+const NO_TOTAL = 'Not checked: the total was not read'
+
+/**
+ * The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". Below the
+ * first-read gate a breakdown count's number is its checked reports only (review r7 S4).
+ */
+export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRST_READ_SPECIES_SHOWN): string {
   if (!m.computed) return ''
+  const familyOnly = familyOnlySplit(m, speciesShown)
+  if (familyOnly) return m.of != null ? `${familyOnly.checked} checked, out of ${m.of} with a breakdown` : `${familyOnly.checked} checked`
+  // Review r7: an audience with no reports, and N4's own displays without a signed-in check, are not measured.
+  if (m.value == null && m.audience === 'users' && m.reports === 0 && m.id !== 'breakdown_agreement') return `Not measured: no reports from your users in ${m.windowDays ?? 7} days`
+  if (m.value == null && m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'Not measured: needs a signed-in Screens check'
   if (m.value == null) return m.of === 0 ? 'Nothing measured yet' : 'No value lately'
-  if (m.id === 'held_shipped_without_person') return `${m.value} of ${m.of ?? 0} fixes shipped`
+  // A number whose total was not read is not shown against a made-up 0 (review r7, r7-gates' guard).
+  if (m.of == null && TOTAL_REQUIRED.has(m.id)) return NO_TOTAL
+  if (m.id === 'mushi_own_displays') return `${m.value} open, from ${m.of} ${m.of === 1 ? 'finding' : 'findings'} in the newest signed-in check`
+  if (m.id === 'held_shipped_without_person') return `${m.value} of ${m.of} fixes shipped`
   if (m.id === 'high_risk_unread') {
     // Unread shipped fixes with no review contract and no file list: their risk is unknown (review r3).
     const base = m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
@@ -138,16 +197,17 @@ export function metricValue(m: PromiseHealthMetric): string {
     case 'rate':
       if (m.id === 'ai_vs_hand_regression') {
         const hand = m.detail?.hand_rate
-        return `AI ${pct(m.value)} of ${m.of ?? 0} · hand ${hand == null ? 'no fixes watched' : pct(hand)}`
+        return `AI ${pct(m.value)} of ${m.of} · hand ${hand == null ? 'no fixes watched' : pct(hand)}`
       }
       if (m.id === 'rage_clicks_per_1000_sessions') {
         // A count per 1,000 visits, not a share; no target yet (decision D26).
-        const visits = m.of ?? 0
+        if (m.of == null) return NO_TOTAL
+        const visits = m.of
         return `${m.value}, from ${visits.toLocaleString('en-US')} ${visits === 1 ? 'visit' : 'visits'} (no target yet)`
       }
       if (m.id === 'ambiguous_veto') {
         const confident = m.detail?.confident_rate
-        return `at most ${pct(m.value)} of ${m.of ?? 0}, against ${confident == null ? 'no' : pct(confident)} when clear`
+        return `at most ${pct(m.value)} of ${m.of}, against ${confident == null ? 'no' : pct(confident)} when clear`
       }
       return pct(m.value)
     case 'kinds':
@@ -165,7 +225,10 @@ export function metricValue(m: PromiseHealthMetric): string {
  * split or nothing to split. The grader's breakdown agreement also says when most of what it
  * graded were first reads.
  */
-export function metricSplit(m: PromiseHealthMetric): string {
+export function metricSplit(m: PromiseHealthMetric, speciesShown: boolean = FIRST_READ_SPECIES_SHOWN): string {
+  // Below the first-read gate a first read names only its family (review r7 S4).
+  const familyOnly = familyOnlySplit(m, speciesShown)
+  if (familyOnly) return familyOnly.firstRead > 0 ? `+ ${familyOnly.firstRead} first ${familyOnly.firstRead === 1 ? 'read' : 'reads'} sorted only as ${familyOnly.family}` : ''
   const firstRead = m.detail?.first_read
   const checked = m.detail?.checked
   if (!m.computed || m.value == null || typeof firstRead !== 'number' || typeof checked !== 'number') return ''
@@ -186,13 +249,20 @@ export function promiseCount(p: PromiseHealthRow): string {
   return [`${p.measured} of ${computed} checked`, plannedWords].filter(Boolean).join(' · ')
 }
 
-/** What the window and scope are, said once per row. */
+/**
+ * What the window and scope are, said once per row; a number counted from reports also says how
+ * many it rests on and whose they are ("12 reports from your users").
+ */
 export function metricScope(m: PromiseHealthMetric): string {
   if (!m.computed) return ''
   const parts: string[] = []
   if (m.windowDays) parts.push(`last ${m.windowDays} days`)
   else parts.push('nightly')
   if (m.allApps) parts.push('all apps')
+  if (m.audience && typeof m.reports === 'number' && m.reports > 0) {
+    const what = m.id === 'breakdown_agreement' ? (m.reports === 1 ? 'graded report' : 'graded reports') : m.reports === 1 ? 'report' : 'reports'
+    parts.push(`${m.reports.toLocaleString('en-US')} ${what}${m.audience === 'users' ? ' from your users' : ''}`)
+  }
   return parts.join(', ')
 }
 

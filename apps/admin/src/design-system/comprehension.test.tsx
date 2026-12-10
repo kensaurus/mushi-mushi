@@ -6,6 +6,10 @@
  * command outside a closed <details>, and a status word outside OK / Needs you
  * / Not checked / Running.
  *
+ * Operator pages (review r7 S1, 2026-12-11) are held to the same rules: the "unknown is not zero"
+ * render contract is operatorDisplays.test.tsx (listed below), and scripts/check-operator-displays.mjs
+ * reads the server text they show ("Fixed") and the one rule for an undone fix (isFixUndone).
+ *
  * Two parts:
  *  1. The checker itself, on the shapes the 2026-12-05 live walk found.
  *  2. A ratchet: every page in COVERED_PAGE_TESTS runs the checker on its
@@ -141,6 +145,9 @@ const COVERED_PAGE_TESTS = [
   'components/report-detail/ReportFixActions.review.test.tsx',
   // Owner's review 2026-12-09 (P1-8): the Judge page's Promise health, N1–N7 with what is computed.
   'components/judge/PromiseHealthSection.test.tsx',
+  // Review r7 S1 (2026-12-11): Mushi Mushi's own displays (Home, Judge, Promise health, Supervision,
+  // Fixes) drawn with every unread value null: no 0 from a null, and the comprehension check.
+  'design-system/operatorDisplays.test.tsx',
 ] as const
 
 describe('comprehension ratchet', () => {

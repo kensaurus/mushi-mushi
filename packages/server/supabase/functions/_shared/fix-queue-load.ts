@@ -22,8 +22,11 @@ const ID_CHUNK = 100
 /** A bug in one of these is decided (bug-state.ts: Dismissed, or marked fixed/resolved/verified). */
 const DECIDED_REPORT_STATUSES = ['dismissed', 'fixed', 'resolved', 'verified'] as const
 const PROPOSED_FIX_COLUMNS = 'id, summary, rationale, files_changed, lines_changed, error, pr_url, pr_number, merged_at, shipped_at, created_at, combined_into'
-/** Who wrote it (reporter-kind.ts), from columns every row has; reporter_kind itself is not read yet. */
-const REPORTER_COLUMNS = ['filed_via:custom_metadata->>filed_via']
+/**
+ * Who wrote it (reporter-kind.ts): the stored reporter_kind, which knows the app's own team and an
+ * AI agent's account (review r7); the source columns decide only when nothing is stored.
+ */
+const REPORTER_COLUMNS = ['reporter_kind', 'filed_via:custom_metadata->>filed_via']
 
 function chunk<T>(list: T[], size: number): T[][] {
   const out: T[][] = []
@@ -167,6 +170,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
       attempt,
       at: attempt?.created_at ?? (r.created_at as string | null) ?? null,
       from_person: reportedByPerson({
+        reporter_kind: typeof r.reporter_kind === 'string' ? r.reporter_kind : null,
         source: report.source,
         metadata_source: report.metadata_source,
         platform: report.platform,

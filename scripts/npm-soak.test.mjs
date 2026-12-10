@@ -59,6 +59,12 @@ describe('touchesPublishable', () => {
     assert.equal(touchesPublishable(['apps/docs/content/index.mdx', 'packages/server/supabase/functions/api/index.ts', '.changeset/config.json'], dirs), false)
     assert.equal(touchesPublishable(['packages/cli-extra/x.ts'], dirs), false)
   })
+  it("a package's own README does not: docs-stats rewrites every package README when a migration lands", () => {
+    assert.equal(touchesPublishable(['packages/cli/README.md', 'packages/web/README.md', 'README.md'], dirs), false)
+    // Only the package's root README: other docs inside a package still ship and still count.
+    assert.equal(touchesPublishable(['packages/cli/docs/README.md'], dirs), true)
+    assert.equal(touchesPublishable(['packages/cli/README.md', 'packages/cli/src/index.ts'], dirs), true)
+  })
 })
 
 describe('publishablePackages', () => {

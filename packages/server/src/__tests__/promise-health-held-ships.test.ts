@@ -67,8 +67,8 @@ function db() {
       { id: 'e2', project_id: P, report_id: 'r2', created_at: at(1), eb_agreed: false, classification_agreed: true },
     ],
     reports: [
-      { id: 'r1', project_id: P, eb_source: 'stage1' },
-      { id: 'r2', project_id: P, eb_source: 'stage2' },
+      { id: 'r1', project_id: P, eb_source: 'stage1', reporter_kind: 'end_user' },
+      { id: 'r2', project_id: P, eb_source: 'stage2', reporter_kind: 'operator' },
     ],
   })
 }
@@ -84,11 +84,11 @@ describe('promise health: held fixes shipped without a person (N6)', () => {
     expect(m).toMatchObject({ value: 4, of: 8, state: 'needs_you', detail: { in_batch: 6 } })
   })
 
-  it("each breakdown grade carries its report's source now", async () => {
+  it("each breakdown grade carries its report's source and writer now (review r7: whose reports)", async () => {
     const inputs = await healthDb.loadPromiseHealthInputs(db() as never, P)
     expect(inputs.breakdownGrades).toEqual(expect.arrayContaining([
-      { created_at: expect.any(String), agreed: true, source: 'stage1' },
-      { created_at: expect.any(String), agreed: false, source: 'stage2' },
+      { created_at: expect.any(String), agreed: true, source: 'stage1', reporter_kind: 'end_user' },
+      { created_at: expect.any(String), agreed: false, source: 'stage2', reporter_kind: 'operator' },
     ]))
   })
 })

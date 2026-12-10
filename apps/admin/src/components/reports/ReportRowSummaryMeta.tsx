@@ -17,8 +17,7 @@ import {
   type ReportLayer,
 } from './reportRowAttribution'
 import { CHIP_TONE } from '../../lib/chipTone'
-import { ebLabel } from '../../lib/experienceBreakdown'
-import { FIRST_READ_LINE, isFirstRead } from '../../lib/experienceView'
+import { BREAKDOWN_MARK, FAMILY_ONLY_HINT, breakdownWords, isFirstRead } from '../../lib/experienceView'
 
 /** Derives deterministic tag chips from already-present report fields.
  *  - page: route / URL path where the bug was felt
@@ -45,11 +44,14 @@ export function ReportTagChips({ row, className = '', oneLine = false }: { row: 
   const rowAny = row as unknown as Record<string, unknown>
   const hasScreenshot = Boolean(rowAny['screenshot_url'] || rowAny['screenshot_path'])
   const area = row.area_tag
-  // How the experience broke (ADR 0131), in plain words; `none` is no breakdown.
-  const broke = row.eb_primary && row.eb_primary !== 'none' ? ebLabel(row.eb_primary) : null
-  // Stage 1's first read, not checked yet (P1-B.2): a hollow mark and a dotted underline, as on
-  // the bug page, so it never reads as a diagnosis.
-  const firstRead = broke ? isFirstRead(row) : false
+  // How the experience broke (ADR 0131), in plain words; `none` is no breakdown. A first read is
+  // ◇ with a dotted underline and, until first reads agree often enough, only its family; a check's
+  // finding is ◌ "Would show as: …" (review r7 S4); ◆ is a checked breakdown.
+  // The list carries custom_metadata.source as metadata_source: a check finding can be named there.
+  const bd = breakdownWords({ ...row, custom_metadata: row.metadata_source ? { source: row.metadata_source } : null })
+  const broke = bd?.words ?? null
+  // A first read keeps its dotted underline under a prediction's ◌ too: it is still not checked.
+  const firstRead = bd ? isFirstRead(row) : false
 
   const screenshotUrl = (rowAny['screenshot_url'] as string | undefined) ?? null
 
@@ -101,23 +103,31 @@ export function ReportTagChips({ row, className = '', oneLine = false }: { row: 
           </Link>
         </Tooltip>
       )}
-      {broke && (
-        <Tooltip portal content={`How it broke${firstRead ? ` (${FIRST_READ_LINE.toLowerCase()})` : ''}. Show every report like this: ${broke}`}>
+      {bd && broke && (
+        <Tooltip portal content={breakdownTooltip(bd)}>
           <Link
-            to={`/reports?breakdown=${encodeURIComponent(row.eb_primary ?? '')}`}
+            to={`/reports?breakdown=${encodeURIComponent(bd.filter)}`}
             onClick={(e) => e.stopPropagation()}
-            className={`inline-flex shrink-0 items-center gap-1 text-2xs hover:text-fg hover:underline ${firstRead ? 'text-fg-muted' : 'text-fg-secondary'}`}
+            className={`inline-flex shrink-0 items-center gap-1 text-2xs hover:text-fg hover:underline ${bd.mark === 'checked' ? 'text-fg-secondary' : 'text-fg-muted'}`}
             data-testid="report-row-breakdown"
+            data-mark={bd.mark}
             data-first-read={firstRead || undefined}
-            aria-label={firstRead ? `${broke}: ${FIRST_READ_LINE}` : undefined}
+            data-family-only={bd.familyOnly || undefined}
+            aria-label={bd.mark === 'checked' ? undefined : `${broke}: ${BREAKDOWN_MARK[bd.mark].label}`}
           >
-            <span aria-hidden className="text-fg-muted">{firstRead ? '◇' : '◆'}</span>
+            <span aria-hidden className="text-fg-muted">{BREAKDOWN_MARK[bd.mark].glyph}</span>
             <span className={firstRead ? 'underline decoration-dotted underline-offset-2' : undefined}>{broke}</span>
           </Link>
         </Tooltip>
       )}
     </div>
   )
+}
+
+/** The chip's hover: what the mark means, and what the link opens. */
+function breakdownTooltip(bd: NonNullable<ReturnType<typeof breakdownWords>>): string {
+  const what = bd.mark === 'checked' ? 'How it broke' : `How it broke (${BREAKDOWN_MARK[bd.mark].label.toLowerCase()})`
+  return `${what}.${bd.familyOnly ? ` ${FAMILY_ONLY_HINT}` : ''} Show every report like this.`
 }
 
 interface Props {

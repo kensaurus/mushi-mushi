@@ -124,6 +124,28 @@ describe('GET held-fixes', () => {
     expect(data.rows[0]).toMatchObject({ high: true, areas: ['sign-in'], person: null, diffUrl: 'https://github.com/acme/app/pull/1414/files', reviewSummary: expect.stringContaining('sign-in redirect'), reportTitle: 'Sign-in loops back to the login page' })
     expect(data.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1 })
   })
+
+  // Review r7 S5: Home's "shipped past a hold" row reads the counts only, the same counts.
+  it('view=counts: the same counts, no rows, without reading reports or regressions', async () => {
+    const full = await list()
+    const from = vi.spyOn(db, 'from')
+    const counts = await list('?view=counts')
+    expect(counts.counts).toEqual(full.counts)
+    expect(counts.rows).toEqual([])
+    const tables = from.mock.calls.map((c) => c[0])
+    expect(tables).not.toContain('reports')
+    expect(tables).not.toContain('fix_regressions')
+  })
+
+  // MB-089: GET …/held-fixes?view=counts is a Home request of its own, like experience/heat.
+  it('view=counts costs HELD_COUNTS_READS reads on this seed, its access lookup included', async () => {
+    const { HELD_COUNTS_READS } = await import('./__fixtures__/console-read-budget.ts')
+    const from = vi.spyOn(db, 'from')
+    const rpc = vi.spyOn(db, 'rpc')
+    await list('?view=counts')
+    // The access check is mocked in this file: one lookup on every console request.
+    expect(from.mock.calls.length + rpc.mock.calls.length + 1).toBe(HELD_COUNTS_READS)
+  })
 })
 
 describe('POST held-fixes/:attemptId/decide', () => {

@@ -40,6 +40,7 @@ import {
   type Relabel,
 } from './experience-breakdown.ts'
 import { evidenceLevel, gradeOf, statusFor, type AssessableReport } from './assessment.ts'
+import { nextFirstReadHistory, refuseDeadWithWorkaround } from './first-read-rules.ts'
 
 /** The release flag that turns the breakdown on for an app. */
 export const EBT_FLAG = 'ebt_v1'
@@ -121,11 +122,14 @@ function keptStoredKeys(report: ExperienceTarget, written: Experience): Record<s
     ? (report.experience as Record<string, unknown>)
     : {}
   const kept: Record<string, unknown> = {}
-  // first_read_input describes the first read being replaced, so it never outlives it: only a
-  // first read writes it (normalizeExperience), and any other writer's breakdown drops it.
-  for (const [k, v] of Object.entries(stored)) if (!(k in written) && k !== 'first_read_input') kept[k] = v
+  // first_read_input and workaround describe the first read being replaced, so they never outlive
+  // it: only a first read writes them, and any other writer's breakdown drops them. history is
+  // written afresh by experienceColumns.
+  for (const [k, v] of Object.entries(stored)) if (!(k in written) && !FIRST_READ_OWN_KEYS.has(k)) kept[k] = v
   return kept
 }
+
+const FIRST_READ_OWN_KEYS: ReadonlySet<string> = new Set(['first_read_input', 'workaround', 'history'])
 
 /**
  * Normalised columns for a raw breakdown, or null when it has no primary code
@@ -136,9 +140,18 @@ function keptStoredKeys(report: ExperienceTarget, written: Experience): Record<s
 export function experienceColumns(raw: unknown, source: EbSource, report?: ExperienceTarget): ExperienceColumns | null {
   const first = normalizeExperience(raw, source)
   if (!first.primary) return null
-  if (!report) return { eb_primary: first.primary, eb_secondary: first.secondary, experience: first.experience }
+  // R1's answer (a first read only) and the first-read history sit beside the normalised shape
+  // (first-read-rules.ts, review r7 S4).
+  const w = (raw as { workaround?: unknown } | null)?.workaround
+  const own = source === 'stage1' && typeof w === 'boolean' ? { workaround: w } : {}
+  if (!report) return { eb_primary: first.primary, eb_secondary: first.secondary, experience: { ...first.experience, ...own } }
   const n = normalizeExperience({ ...(raw as Record<string, unknown>), ...envelopeFor(raw, source, report, first.primary) }, source)
-  return { eb_primary: first.primary, eb_secondary: n.secondary, experience: { ...keptStoredKeys(report, n.experience), ...n.experience } as Experience }
+  const history = nextFirstReadHistory(report, source, first.primary, new Date().toISOString())
+  return {
+    eb_primary: first.primary,
+    eb_secondary: n.secondary,
+    experience: { ...keptStoredKeys(report, n.experience), ...n.experience, ...own, ...(history.length ? { history } : {}) } as Experience,
+  }
 }
 
 /**
@@ -212,6 +225,9 @@ export function signalExperienceColumns(row: ExperienceTarget & {
   )
 }
 
+/** The evidence line a first read gets when R1 refused its `dead` (refuseDeadWithWorkaround). */
+export const R1_REFUSED_EVIDENCE = 'Rule R1: another way still reaches the goal, so not "Stuck, no way forward"'
+
 /**
  * Stage 1's provisional breakdown (P0-1, 2026-12-09): the quick sort's `eb_primary`,
  * `eb_secondary` and one line of `eb_evidence`, as columns with source `stage1`, or null when it
@@ -231,17 +247,21 @@ export function signalExperienceColumns(row: ExperienceTarget & {
 export function stage1ExperienceColumns(classification: unknown, report: ExperienceTarget, extraction: unknown = classification): ExperienceColumns | null {
   const c = (classification && typeof classification === 'object' ? classification : {}) as Record<string, unknown>
   if (!isEbCode(c.eb_primary)) return null
+  // R1 after the model (review r7 S4): a `dead` whose goal is still reachable another way is refused.
+  const ruled = refuseDeadWithWorkaround(c.eb_primary, isEbCode(c.eb_secondary) && c.eb_primary !== 'none' ? c.eb_secondary : null, c.eb_workaround)
   // One short clause: the prompt asks for one; anything longer is cut at 160 characters.
   const evidence = typeof c.eb_evidence === 'string' && c.eb_evidence.trim() ? [`Quick sort: ${c.eb_evidence.trim().slice(0, 160)}`] : []
+  if (ruled.refused) evidence.push(R1_REFUSED_EVIDENCE)
   return experienceColumns(
     {
-      primary: c.eb_primary,
-      secondary: isEbCode(c.eb_secondary) && c.eb_primary !== 'none' ? c.eb_secondary : null,
+      primary: ruled.primary,
+      secondary: ruled.secondary,
       intent: intentFromExtraction(extraction),
       evidence,
       p_raw: null,
       p_method: null,
       first_read_input: 'body',
+      ...(typeof c.eb_workaround === 'boolean' ? { workaround: c.eb_workaround } : {}),
     },
     'stage1',
     report,
@@ -356,6 +376,8 @@ export async function copyExperienceFromHead(
     const source = (head.experience as { source?: unknown } | null)?.source
     const headExp: Record<string, unknown> = { ...((head.experience as Record<string, unknown> | null) ?? {}) }
     delete headExp.relabels
+    // A copy is not a rewrite: the head's first-read history stays on the head too.
+    delete headExp.history
     const cols = experienceColumns(
       { ...headExp, primary: head.eb_primary, secondary: head.eb_secondary },
       (EB_SOURCES as readonly unknown[]).includes(source) ? (source as EbSource) : 'stage2',

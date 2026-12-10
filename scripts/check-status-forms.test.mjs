@@ -23,6 +23,21 @@ test('reads the real sidebar and maps its routes to page modules', () => {
   assert.ok(!graph.includes('apps/admin/src/components/security/AiProbesSection.tsx'))
 })
 
+test('a page inside a route gate maps to the page, not the gate (review r7 S1: Home and Judge were skipped)', () => {
+  const mods = routeModules(read(ROOT, 'apps/admin/src/App.tsx'))
+  assert.equal(mods.get('/dashboard'), 'apps/admin/src/pages/DashboardPage.tsx')
+  assert.equal(mods.get('/judge'), 'apps/admin/src/pages/JudgePage.tsx')
+  const app = `
+const APage = lazy(() => import('./pages/APage').then((m) => ({ default: m.APage })))
+<Route path="/a" element={<FirstRunGate><APage /></FirstRunGate>} />
+<Route path="/b" element={<Navigate to="/a" replace />} />
+<Route path="/c" element={<OperatorRoute feature={{ x: 1 }}><APage /></OperatorRoute>} />`
+  const m = routeModules(app)
+  assert.equal(m.get('/a'), 'apps/admin/src/pages/APage.tsx')
+  assert.equal(m.has('/b'), false)
+  assert.equal(m.get('/c'), 'apps/admin/src/pages/APage.tsx')
+})
+
 test('every page names its kind', () => {
   const r = checkStatusForms(ROOT)
   assert.deepEqual(r.missingKind, [], `pages without a kind (${KINDS.join(' | ')})`)

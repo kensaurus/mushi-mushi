@@ -29,6 +29,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
 import { experienceFlagOn, signalExperienceColumns, stage1ExperienceColumns, writeExperience, type ExperienceTarget } from '../_shared/experience-writeback.ts'
 import { firstReadNeedsCheck } from '../_shared/experience-breakdown.ts'
+import { ruledFirstRead } from '../_shared/first-read-rules.ts'
 import { byokLiftsFreeCap, checkDiagnosisQuota } from '../_shared/quota.ts'
 import { projectHasOwnLlmKey } from '../_shared/byok.ts'
 import { FIRST_READ_CHECK_REASON } from '../_shared/first-read-check.ts'
@@ -556,8 +557,9 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     // provider with its own key, that key runs the check, so it waits on the app's own verdict
     // (quota, spend cap): over it, a confident report keeps stopping at Stage 1 as before.
     let firstReadCheck = false
-    if (!forceStage2 && stage1Breakdown && !usedHeuristic && firstReadNeedsCheck(classification, report as ExperienceTarget)) {
-      const code = (classification as { eb_primary?: string }).eb_primary
+    // R1 first (review r7 S4): the check reads the code that will be stored, not the model's raw dead.
+    if (!forceStage2 && stage1Breakdown && !usedHeuristic && firstReadNeedsCheck(ruledFirstRead(classification), report as ExperienceTarget)) {
+      const code = (ruledFirstRead(classification) as { eb_primary?: string }).eb_primary
       if (await firstReadCheckAllowed(db, projectId)) {
         forceStage2 = true
         firstReadCheck = true

@@ -112,3 +112,7 @@ Checked before deciding (2026-11-30, in code):
 - A Lab whose pages get no human `route_viewed` for 90 days is a delete candidate.
   - For a Lab hidden from the sidebar (`hiddenWhenOff`, ADR 0027 amendment of the same date), the 90 days start on the day it was hidden.
 - Delete in two steps: hide the page in one release, then remove its code in the next. Self-hosted installs report no usage.
+
+### 2026-12-11 amendment (§7, review r7 S3; lead, on the owner's delegation)
+
+A signal still leaves the Signals tab 14 days after it arrived; nothing about that changes. The tab now adds up what left. For each cause (the same report group, else the same headline in the same app, and the same kind), it shows how many of the last 30 days a new signal arrived on, when it first and most recently arrived, whether it is still on the list, and how the others left (past their 14 days, dismissed by a person, cleared by Mushi Mushi's own clean-up, promoted). Rows that already left count, so a weak signal that keeps coming back rises to the top instead of looking new each time. Counts and words only: no likelihood until one is calibrated (ADR 0133). A Sentry issue counts once, on the day it arrived. A code-audit finding held over the open cap is not counted. A plan or override that keeps reports for fewer than 30 days shortens the window. The tab also says, per source, whether it is collected (and what it needs), collecting with none found, or could not be read; an empty list never stands for all three.

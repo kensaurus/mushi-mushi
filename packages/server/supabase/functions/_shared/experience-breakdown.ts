@@ -231,6 +231,18 @@ export interface Relabel {
 const RELABELS_MAX = 20
 export const RELABEL_REASON_MAX = 200
 
+/**
+ * A first read that a later first read replaced (review r7 S4): Stage 1 again, or the backfill's
+ * redo. Written and read by first-read-rules.ts, which `api` does not load (upload budget).
+ */
+export interface FirstReadChange {
+  code: EbCode
+  /** When it was replaced. */
+  at: string
+  /** The replaced read's own reason (its evidence clause), or null. */
+  why: string | null
+}
+
 /** The shape stored in `reports.experience` (jsonb). The envelope fields are optional: older rows have none. */
 export interface Experience {
   version: typeof EXPERIENCE_VERSION
@@ -256,6 +268,10 @@ export interface Experience {
   relabels?: Relabel[]
   /** A first read's input (source `stage1` only): the report itself, or only the stored extract. */
   first_read_input?: FirstReadInput
+  /** A first read's answer to "can the person still reach the goal another way?" (R1; source `stage1` only). */
+  workaround?: boolean
+  /** First reads this breakdown's first read replaced, oldest first. Kept when a diagnosis or a person takes over. */
+  history?: FirstReadChange[]
 }
 
 const isCode = (v: unknown): v is EbCode => typeof v === 'string' && (EB_CODES as readonly string[]).includes(v)

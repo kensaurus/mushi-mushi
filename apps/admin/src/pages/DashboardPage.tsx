@@ -40,7 +40,8 @@ import { AppCard, AppCardSkeleton } from '../components/home/AppCard'
 import { HealthStrip } from '../components/home/HealthStrip'
 import { NeedsYouCard, NeedsYouSkeleton } from '../components/home/NeedsYouCard'
 import { needsYouWithoutSetupStep } from '../lib/homeSetupFocus'
-import { needsYouWithStaleDecisions } from '../lib/delegatedDecisions'
+import { waitingDecisionsGate } from '../lib/delegatedDecisions'
+import { heldCountsPath, heldShipsGate, ownerGateRows, type HeldShipCounts } from '../lib/homeOwnerGates'
 import { isMushiSelfProject } from '../lib/projectMushiEnv'
 import { ReleaseCard } from '../components/home/ReleaseCard'
 import { SitemapCard } from '../components/home/SitemapCard'
@@ -125,7 +126,35 @@ function HomeToday() {
   // One place per fact: a connect button or a count two sections both carried is kept once.
   const shown = useMemo(() => (data ? dedupeHomeSections(data) : null), [data])
   const projectName = setup.activeProject?.project_name ?? data?.app.data?.name ?? null
-  const needs = data?.needsYou.data ?? []
+  // Review r7 S5: the person's own gates lead Needs you (lib/homeOwnerGates.ts): their authenticator
+  // app (with Home), the fixes shipped past a hold (their own read, the counts Fixes › Shipped past
+  // a hold shows; members who can act), and, for the platform operator on the Mushi Mushi app's own
+  // Home only, Mushi Mushi's decisions waiting for an answer.
+  // Members who can act: a known owner, admin or member (the server's canApprove). An unknown role
+  // (entitlements still loading) asks nothing yet; a viewer never does.
+  const canAct = ent.projectRole === 'owner' || ent.projectRole === 'admin' || ent.projectRole === 'member'
+  const held = usePageData<HeldShipCounts>(heldCountsPath(activeProjectId, canAct))
+  const heldAsked = heldCountsPath(activeProjectId, canAct) !== null
+  // An answer without counts (an older server) is a failed read, never "nothing waiting".
+  const heldFailed = heldAsked && (!!held.error || (!!held.data && !held.data.counts))
+  // Not answered yet: Home never says "all clear" before the count is in (review r7 S1).
+  const heldPending = heldAsked && !held.data && !held.error
+  const gates = useMemo(
+    () =>
+      data
+        ? ownerGateRows(
+            data.ownerGates,
+            // Only an answer to a read this person asked for: never a kept answer after the role changed.
+            heldAsked && activeProjectId ? heldShipsGate(held.data, activeProjectId) : null,
+            canAct ? waitingDecisionsGate({ isOperator: ent.isOperator && isMushiSelfProject(activeProjectId) }) : null,
+            // The authenticator row only while something here needs a fresh check (homeOwnerGates.ts).
+            (data.needsYou.data ?? []).map((n) => n.id),
+          )
+        : [],
+    [data, held.data, heldAsked, canAct, ent.isOperator, activeProjectId],
+  )
+  const partial = useMemo(() => [...(data?.partial ?? []), ...(heldFailed ? ['holds'] : [])], [data?.partial, heldFailed])
+  const needs = [...gates, ...(data?.needsYou.data ?? [])]
   const summary = useMemo(() => {
     if (!data) return loading ? 'Loading Home…' : undefined
     const bad = (data.health.data ?? []).filter((h) => h.light === 'bad').map((h) => h.label)
@@ -168,16 +197,11 @@ function HomeToday() {
   // drop their copies of it, and the release / pages / week cards (all empty on a new app) wait
   // until setup is done (fresh-account walk, 2026-11-24).
   const sdkStepOpen = openStep?.id === 'sdk_installed'
-  // The platform operator also sees Mushi Mushi's own decisions left unanswered for over 14 days
-  // (review r4 R4-3, D30), on the Mushi Mushi app's own Home only; a customer never does
-  // (lib/delegatedDecisions.ts).
-  const needsYouRows = data
-    ? needsYouWithStaleDecisions(data.needsYou, { isOperator: ent.isOperator && isMushiSelfProject(activeProjectId) })
-    : undefined
+  const needsYouRows = data?.needsYou
   const needsYou = needsYouRows && sdkStepOpen ? needsYouWithoutSetupStep(needsYouRows) : needsYouRows
   const hasRootCauses = data?.fixFirst?.status === 'ok' && (data.fixFirst.data ?? []).length > 0
   // While a setup step is open it is what needs you: an empty Needs you says nothing more.
-  const needsRowEmpty = !!openStep && !hasRootCauses && needsYou?.status === 'ok' && (needsYou.data ?? []).length === 0
+  const needsRowEmpty = !!openStep && !hasRootCauses && gates.length === 0 && needsYou?.status === 'ok' && (needsYou.data ?? []).length === 0
   // A light's connect button that Needs you (or another light) already carries is dropped.
   const health = data && needsYou ? healthWithoutRepeatedConnects(data.health, needsYou.status === 'ok' ? (needsYou.data ?? []) : []) : null
   const cards = data ? homeCardsWithContent(shown ?? data) : null
@@ -196,7 +220,7 @@ function HomeToday() {
   const firstSteps = activeGoal && data?.firstSteps
     ? firstStepsChecklist(data.firstSteps, data.activation, { otherNextStepShown })
     : activationChecklist(data?.activation, { otherNextStepShown })
-  const needsYouHasItems = needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0
+  const needsYouHasItems = gates.length > 0 || (needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0)
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-dashboard">
@@ -230,6 +254,7 @@ function HomeToday() {
           onClick={() => {
             setup.reload()
             void reload()
+            if (heldAsked) void held.reload()
           }}
           loading={isValidating}
           label="Refresh Home"
@@ -287,7 +312,9 @@ function HomeToday() {
               <NeedsYouCard
                 section={needsYou}
                 fixFirst={data.fixFirst}
-                partial={data.partial}
+                gates={gates}
+                partial={partial}
+                pending={heldPending}
                 hasReports={!!project && project.report_count > 0}
                 // One "do this next" on the page: the setup step wins while it is open.
                 primaryElsewhere={Boolean(openStep && project)}

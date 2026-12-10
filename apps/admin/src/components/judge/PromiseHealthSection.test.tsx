@@ -7,7 +7,9 @@
  * word, its numbers in plain words, and a "Planned" mark where nothing computes a number (D15 rev 2,
  * lead on the owner's delegation, 2026-12-10: planned numbers are listed, never counted). Breakdown
  * numbers say how many are first reads (review r3 P0-1.3). No breakdown codes and no metric ids
- * reach the screen, and the page passes the comprehension guard.
+ * reach the screen, and the page passes the comprehension guard. Review r7: Home's "Your users /
+ * Everyone" switch, Your users by default; a number from reports says how many it rests on, and
+ * Your users with no reports reads "Not measured", never 0% (S2); Mushi Mushi's own displays (S1).
  */
 
 import { act, createElement } from 'react'
@@ -15,7 +17,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { PromiseHealthView } from './PromiseHealthSection'
-import { metricValue, promiseCount, type PromiseHealthData, type PromiseHealthMetric, type PromiseHealthRow } from '../../lib/promiseHealth'
+import { metricScope, metricSplit, metricValue, promiseCount, type PromiseHealthData, type PromiseHealthMetric, type PromiseHealthRow } from '../../lib/promiseHealth'
 import { comprehensionProblems, visibleText } from '../../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -147,15 +149,55 @@ describe('PromiseHealthView', () => {
 
   it('P0-1.3: breakdown numbers say how many are first reads; the grader\'s breakdown agreement says when most are', () => {
     render(DATA)
+    // Review r7 S4: below the first-read gate a breakdown's name covers its checked reports only,
+    // and its first reads are named by their family.
     const mis = container.querySelector('[data-metric="mismatch_reports"]')!
-    expect(mis.textContent).toContain('6 of 35')
-    expect(mis.querySelector('[data-testid="promise-health-split"]')!.textContent).toBe('first read 5 · checked 1')
+    expect(mis.textContent).toContain('1 checked, out of 35 with a breakdown')
+    expect(mis.querySelector('[data-testid="promise-health-split"]')!.textContent).toBe('+ 5 first reads sorted only as Reality')
+    expect(container.querySelector('[data-metric="dead_control_reports"] [data-testid="promise-health-split"]')!.textContent).toBe('+ 2 first reads sorted only as Failure')
     expect(container.querySelector('[data-metric="breakdown_coverage"] [data-testid="promise-health-split"]')!.textContent).toBe('first read 2 · checked 1')
     const agreed = container.querySelector('[data-metric="breakdown_agreement"]')!
     expect(agreed.textContent).toContain('36% of 14')
     expect(agreed.querySelector('[data-testid="promise-health-split"]')!.textContent).toBe('first read 9 · checked 5 · most are first reads')
     // Nothing to split: no split shown.
     expect(container.querySelector('[data-metric="lost_input_reports"] [data-testid="promise-health-split"]')).toBeNull()
+  })
+
+  it('review r7 S4: the first-read gate decides whether a first read is named by its breakdown or its family', () => {
+    const mis = m('mismatch_reports', { value: 6, of: 35, detail: { first_read: 5, checked: 1 } })
+    // Below the gate (the committed record today): family only for first reads.
+    expect(metricValue(mis)).toBe('1 checked, out of 35 with a breakdown')
+    expect(metricSplit(mis)).toBe('+ 5 first reads sorted only as Reality')
+    expect(metricSplit(m('habit_reports', { value: 1, of: 9, detail: { first_read: 1, checked: 0 } }))).toBe('+ 1 first read sorted only as Body and habit')
+    expect(metricSplit(m('mismatch_reports', { value: 1, of: 35, detail: { first_read: 0, checked: 1 } }))).toBe('')
+    // At or above the gate: the full words, as before.
+    expect(metricValue(mis, true)).toBe('6 of 35')
+    expect(metricSplit(mis, true)).toBe('first read 5 · checked 1')
+    // Numbers that name no breakdown keep their split either way; a count with no split is unchanged.
+    const cov = m('breakdown_coverage', { unit: 'share', value: 0.5, of: 10, detail: { first_read: 3, checked: 2 } })
+    expect(metricSplit(cov)).toBe('first read 3 · checked 2')
+    expect(metricValue(m('body_reports', { value: 2, of: 3 }))).toBe('2 of 3')
+    // Mushi Mushi's own displays are check findings: predictions, outside the first-read gate.
+    expect(metricSplit(m('mushi_own_displays', { value: 2, of: 12, windowDays: 14, detail: { first_read: 1, checked: 1 } }))).toBe('first read 1 · checked 1')
+  })
+
+  it('a number whose total was not read never reads "of 0" (review r7, the unread-zero guard)', () => {
+    const noTotal = (id: string, unit: PromiseHealthMetric['unit'], detail?: Record<string, number | null>) => m(id, { unit, value: 0.2, of: null, ...(detail ? { detail } : {}) })
+    for (const metric of [
+      noTotal('held_shipped_without_person', 'count'),
+      noTotal('ai_vs_hand_regression', 'rate', { hand_rate: 0.1 }),
+      noTotal('rage_clicks_per_1000_sessions', 'rate'),
+      noTotal('ambiguous_veto', 'rate', { confident_rate: 0.4 }),
+      noTotal('mushi_own_displays', 'count'),
+    ]) {
+      const words = metricValue(metric)
+      expect({ id: metric.id, words }).toEqual({ id: metric.id, words: 'Not checked: the total was not read' })
+      expect(words).not.toMatch(/\bof 0\b|from 0\b/)
+    }
+    // With a total they read as before.
+    expect(metricValue(m('held_shipped_without_person', { value: 2, of: 5 }))).toBe('2 of 5 fixes shipped')
+    expect(metricValue(m('rage_clicks_per_1000_sessions', { unit: 'rate', value: 0, of: 25 }))).toBe('0, from 25 visits (no target yet)')
+    expect(metricValue(m('mushi_own_displays', { value: 1, of: 1, windowDays: 14 }))).toBe('1 open, from 1 finding in the newest signed-in check')
   })
 
   it('N6 high-risk count says when unread fixes have an unknown risk (review r3)', () => {
@@ -195,6 +237,62 @@ describe('PromiseHealthView', () => {
 
   it('passes the comprehension check', () => {
     render(DATA)
+    expect(comprehensionProblems(container)).toEqual([])
+  })
+
+  it("review r7: Your users by default, Everyone on the same switch as Home's, from one answer", () => {
+    const users = m('intent_share', { unit: 'share', value: 1, of: 2, audience: 'users', reports: 2 })
+    const all = m('intent_share', { unit: 'share', value: 0.5, of: 12, audience: 'everyone', reports: 12, state: 'needs_you' })
+    const withN1 = (metric: PromiseHealthMetric) => DATA.promises.map((p) => (p.promise === 'N1' ? { ...p, metrics: [metric, ...p.metrics.slice(1)] } : p))
+    render({ ...DATA, audience: 'users', promises: withN1(users), everyone: withN1(all) })
+    const radios = Array.from(container.querySelectorAll('[role="radio"]'))
+    expect(radios.map((r) => r.textContent)).toEqual(['Your users', 'Everyone'])
+    expect(radios[0]!.getAttribute('aria-checked')).toBe('true')
+    const line = () => container.querySelector('[data-metric="intent_share"]')!.textContent
+    expect(line()).toContain('100% of 2')
+    expect(line()).toContain('2 reports from your users')
+    expect(container.querySelector('[data-testid="promise-health"]')!.getAttribute('data-audience')).toBe('users')
+    act(() => (radios[1] as HTMLButtonElement).click())
+    expect(line()).toContain('50% of 12')
+    expect(line()).toContain('12 reports')
+    expect(line()).not.toContain('from your users')
+    expect(container.querySelector('[data-testid="promise-health"]')!.getAttribute('data-audience')).toBe('everyone')
+    expect(comprehensionProblems(container)).toEqual([])
+  })
+
+  it('an older server without the Everyone count shows no switch', () => {
+    render(DATA)
+    expect(container.querySelector('[role="radio"]')).toBeNull()
+  })
+
+  it('Your users with no reports in the window reads "Not measured", never 0%', () => {
+    const empty = (id: string, unit: PromiseHealthMetric['unit']) => m(id, { unit, value: null, of: 0, audience: 'users', reports: 0, state: 'not_checked' })
+    expect(metricValue(empty('intent_share', 'share'))).toBe('Not measured: no reports from your users in 7 days')
+    expect(metricValue(empty('mismatch_reports', 'count'))).toBe('Not measured: no reports from your users in 7 days')
+    expect(metricScope(empty('intent_share', 'share'))).toBe('last 7 days')
+    // Everyone with no reports at all, and Your users with reports but none diagnosed, keep their words.
+    expect(metricValue(m('intent_share', { unit: 'share', value: null, of: 0, audience: 'everyone', reports: 0 }))).toBe('Nothing measured yet')
+    expect(metricValue(m('mismatch_reports', { value: null, of: 0, audience: 'users', reports: 4 }))).toBe('Nothing measured yet')
+    // The grader's agreement counts graded reports: none graded is not "no reports".
+    expect(metricValue(m('breakdown_agreement', { unit: 'share', value: null, of: 0, audience: 'users', reports: 0 }))).toBe('Nothing measured yet')
+    expect(metricScope(m('breakdown_agreement', { unit: 'share', value: 1, of: 1, audience: 'users', reports: 1 }))).toBe('last 7 days, 1 graded report from your users')
+    const n1 = DATA.promises[0]!
+    render({ ...DATA, promises: [{ ...n1, state: 'not_checked', metrics: [empty('intent_share', 'share'), n1.metrics[1]!] }, ...DATA.promises.slice(1)] })
+    const line = container.querySelector('[data-metric="intent_share"]')!.textContent!
+    expect(line).toContain('Not measured: no reports from your users in 7 days')
+    expect(line).not.toContain('0%')
+  })
+
+  it("review r7 S1: N4 counts Mushi Mushi's own displays from a signed-in Screens check, or says it needs one", () => {
+    const own = (over: Partial<PromiseHealthMetric>) => m('mushi_own_displays', { windowDays: 14, ...over })
+    expect(metricValue(own({ value: null, of: null, state: 'not_checked', detail: { signed_in_checks: 0 } }))).toBe('Not measured: needs a signed-in Screens check')
+    expect(metricValue(own({ value: 2, of: 12, state: 'needs_you' }))).toBe('2 open, from 12 findings in the newest signed-in check')
+    expect(metricValue(own({ value: null, of: null, state: 'not_checked' }))).toBe('No value lately')
+    const n4 = DATA.promises[3]!
+    render({ ...DATA, promises: DATA.promises.map((p) => (p === n4 ? { ...n4, metrics: [n4.metrics[0]!, n4.metrics[1]!, own({ value: null, of: null, state: 'not_checked', detail: { signed_in_checks: 0 } }), ...n4.metrics.slice(2)] } : p)) })
+    const line = container.querySelector('[data-metric="mushi_own_displays"]')!
+    expect(line.textContent).toContain("Mushi Mushi's own screens: open findings where numbers don't agree")
+    expect(line.textContent).toContain('Not measured: needs a signed-in Screens check')
     expect(comprehensionProblems(container)).toEqual([])
   })
 

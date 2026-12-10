@@ -749,7 +749,7 @@
     "GET /v1/admin/projects/:pid/github/share-candidates": {"allow": "jwt-only", "note": "Use the same GitHub access as another app: which app's access reaches this repo. Console only, like the share itself."},
     "POST /v1/admin/projects/:pid/github/share-from": {"allow": "jwt-only", "note": "Copies one app's GitHub access to another inside the server (owner or admin of both). Moving a credential between apps is a person's decision, never an API key's."},
     "GET /v1/admin/bug-trail/dismissals": {"allow": "jwt-only", "note": "Progress's three dismissed figures (by a person, in bulk, set aside). A console read."},
-    "GET /v1/admin/bug-trail/signals": {"allow": "jwt-only", "note": "The Signals tab's trail: how many guesses left it each day, and how. A console read."},
+    "GET /v1/admin/bug-trail/signals": {"allow": "jwt-only", "note": "The Signals tab's trail (how many guesses left it each day, and how), what each signal source collects, and the guesses that keep coming back over 30 days. A console read."},
     "GET /v1/admin/connections": {"allow": "jwt-only", "note": "Connections for every app (Apps, Connections) and Home's needs-attention link. The terminal sees the same per app with `mushi doctor`."},
     "POST /v1/admin/projects/:pid/ux-runs/cloud": {"allow": "jwt-only","note": "Starts a run that spends the host's Actions minutes and Cursor credits, so only a console session may (ADR 0017, ADR 0020 addendum). The terminal runs the same pass locally with `mushi ux run`, or on CI with `gh workflow run mushi-ux.yml`."},
     "POST /v1/admin/prompt-lab/prompts": {"allow": "jwt-only"},

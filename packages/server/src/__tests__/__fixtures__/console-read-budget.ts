@@ -27,6 +27,9 @@ export const HOME_READS = table.pages['GET /v1/admin/projects/:id/home']
 /** GET /v1/admin/projects/:id/experience/heat (Home's "Where flow breaks"), measured in experience-heat-route.test.ts. */
 export const EXPERIENCE_HEAT_READS = table.pages['GET /v1/admin/projects/:id/experience/heat']
 
+/** GET /v1/admin/projects/:id/held-fixes?view=counts (Home's "shipped past a hold" row, review r7 S5), measured in held-fixes-routes.test.ts. */
+export const HELD_COUNTS_READS = table.pages['GET /v1/admin/projects/:id/held-fixes?view=counts']
+
 /** One hard navigation, measured: the shell batch, the sidebar counts, the activity feed, Home. */
 export const NAVIGATION = table.navigation
 
