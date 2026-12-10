@@ -116,8 +116,11 @@ export function batchMemberNeed(
 ): DiffReadNeed {
   const checked = expectation && expectation.from !== 'file_list' ? needFromExpectation(expectation) : null
   if (checked) return checked
-  const fileRisk = expectation?.from === 'file_list' ? expectation.risk : null
-  const tier = fixRisk(fileRisk, files)
+  // The file-list contract and the list as it is now can disagree (the list grew after the fill): the higher wins.
+  const fromContract = expectation?.from === 'file_list' ? fixRisk(expectation.risk, null) : null
+  const fromFiles = fixRisk(null, files)
+  const rank = { low: 0, medium: 1, high: 2 } as const
+  const tier = fromContract && fromFiles ? (rank[fromContract] >= rank[fromFiles] ? fromContract : fromFiles) : fromContract ?? fromFiles
   if (tier === null) return { required: true, areas: ['files Mushi could not read'] }
   if (tier === 'high') {
     const own = needFromPaths((files ?? []).filter((f): f is string => typeof f === 'string'))

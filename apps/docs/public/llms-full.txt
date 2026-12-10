@@ -28308,8 +28308,16 @@ queue on the Fixes page; otherwise it stays a draft until you mark it ready on
 GitHub. "Decide for me" and release trains never mark a draft ready themselves.
 
 **Review gate:** while the PR's latest Opus review says **hold**, the merge is
-refused unless a team member (not a viewer) overrides it in the console with a
-reason. API keys (CLI, MCP) cannot override.
+refused unless an owner or admin overrides it in the console with a reason.
+API keys (CLI, MCP) and a browser driven by automation cannot override.
+
+On the bug's page, a fix the review held or asked to change shows **Merge
+anyway** beside the disabled Merge. Write one line saying why; Mushi Mushi
+keeps it with the merge. A change in a high-risk area first opens its diff on
+the page and says why: Merge anyway turns on once you have read it for a
+minute, or reviewed it on GitHub. The page has one **Ask for changes**: it
+starts from the review's findings, which you can edit, and it says so when the
+automatic review changes have used up their rounds.
 
 **Merge methods:** squash (default), merge commit, or rebase — chosen in the confirm
 popover.
