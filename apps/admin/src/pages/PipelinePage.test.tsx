@@ -529,6 +529,22 @@ describe('PipelinePage', () => {
     expect(state.posts[0]).toEqual({ path: '/v1/admin/reports/r-f7', body: { status: 'dismissed', via: 'person', closed_reason: 'wont_fix' } })
   })
 
+  it('Start here never lands on a group with no action, even a bigger one: refused reports link to SDK health (lead, 2026-12-10)', async () => {
+    // The lead's walk: "The server refused 4 reports" (no action) took Start here over 2 red-CI PRs.
+    const data = state.data as PipelineData
+    const reported = data.stages.find((x) => x.id === 'reported')!
+    reported.groups = [...reported.groups, { id: 'intake_rejected', stage: 'reported', tone: 'stuck', label: 'The server refused 4 reports in 7 days', count: 4, oldestAt: null, actions: [], settings: null, items: [] }]
+    await render()
+    // Start here is the red CI group, and runs its action.
+    expect(q('pipeline-status')!.textContent).toContain('Start here: 2 PRs: their own CI is red')
+    expect(q('pipeline-top-action')!.textContent).toBe('Send to CI repair (2)')
+    // The refused reports still show, with where they are fixed, and never Start here.
+    const intake = q('whats-stuck-intake_rejected')!
+    expect(intake.textContent).not.toMatch(/^Start here/)
+    expect(q('whats-stuck-intake_rejected-action')!.getAttribute('href')).toBe('/connect#connect-sdk-health')
+    expect(q('whats-stuck-intake_rejected-action')!.textContent).toContain('Check SDK health')
+  })
+
   it('the status line names the biggest stuck group and runs its first action that can succeed', async () => {
     await render()
     expect(q('pipeline-status')!.textContent).toContain('Start here: 2 PRs: their own CI is red')
@@ -560,11 +576,12 @@ describe('PipelinePage', () => {
     const status = q('pipeline-status')!
     expect(status.textContent).not.toContain('Nothing needs you')
     expect(status.textContent).not.toContain('Nothing is stuck')
-    // No button above runs it: the status line says how many reasons, and What's stuck marks where to
-    // start, so the group's name is not said three times (live walk 2026-12-05).
-    expect(status.textContent).toContain("Stuck for 1 reason, under What's stuck.")
+    // This group offers no action (no items, no actions): it never takes Start here, and the status
+    // line says plainly that nothing here has a step (lead, on the owner's delegation, 2026-12-10).
+    // The group's name is still not said in the status line (live walk 2026-12-05).
+    expect(status.textContent).toContain("Stuck for 1 reason, and none has a step to take here. Each row under What's stuck says where it is fixed.")
     expect(status.textContent).not.toContain('triaged over 3 days ago')
-    expect(q('whats-stuck-no_fix_old')!.textContent).toMatch(/^Start here/)
+    expect(q('whats-stuck-no_fix_old')!.textContent).not.toMatch(/^Start here/)
     expect(q('whats-stuck-lead')).toBeNull()
     expect(statusMetric('Stuck')).toBe('2')
     // A backlog is a warning, not a failure: amber, never red.
