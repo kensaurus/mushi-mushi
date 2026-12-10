@@ -216,7 +216,11 @@ describe('the SQL (migration 20261216201000)', () => {
 
   it('tells expiry from a dismissal: expiry is signal_expired_at, the clean-up is not a person', () => {
     expect(migration).toContain('count(*) filter (where k.signal_expired_at is not null)')
-    expect(migration).toContain("coalesce(k.closed_via, '') not in ('automatic', 'expiry', 'agent')")
+    // Same split as signal_trail (20261202110000): only Mushi Mushi's clean-up leaves the dismissed bucket.
+    expect(migration).toContain(
+      "and not (coalesce(k.closed_via, '') = 'automatic' or coalesce(k.closed_reason, '') in ('duplicate', 'deferred_over_cap'))",
+    )
+    expect(migration).not.toContain("not in ('automatic', 'expiry', 'agent')")
     expect(migration).toContain("(k.closed_via = 'automatic' or k.closed_reason in ('duplicate', 'deferred_over_cap'))")
     // The daily expiry only stamps the column; it never sets a status (20261130200000).
     expect(signalsMigration).toMatch(/set signal_expired_at = now\(\)\s+where id in/)
