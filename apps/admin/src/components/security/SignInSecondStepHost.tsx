@@ -16,7 +16,7 @@ import { readPersonProofStatus, verifyItsYou, type PersonFactor } from '../../li
 import { TwoStepCodePrompt } from './TwoStepSetup'
 
 /** What the host needs: the setting, the factor to ask for, and whether this session still needs it. */
-export async function signInStepNeeded(): Promise<Pick<PersonFactor, 'id' | 'type'> | null> {
+async function signInStepNeeded(): Promise<Pick<PersonFactor, 'id' | 'type'> | null> {
   const [status, aal] = await Promise.all([readPersonProofStatus(), supabase.auth.mfa.getAuthenticatorAssuranceLevel()])
   if (!status.ok || !status.status.requireMfaAtSignIn) return null
   if (aal.error || aal.data?.currentLevel !== 'aal1' || aal.data?.nextLevel !== 'aal2') return null
