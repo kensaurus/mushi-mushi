@@ -30,7 +30,7 @@ type Ctx = Context<{ Variables: Variables }>
 
 function alertDeps(): FactorAlertDeps {
   return {
-    confirmUrl: (token) => consolePageUrl(`settings/security?confirm-factor=${token}`),
+    confirmUrl: (token) => consolePageUrl(`settings?tab=security&confirm-factor=${token}`),
     email: async (to, subject, text) => {
       const mail = buildBudgetAlertEmail(subject, text)
       const r = await sendTransactionalEmail({ to, subject: mail.subject, html: mail.html, text: mail.text })
