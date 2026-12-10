@@ -181,6 +181,25 @@ describe('PromiseHealthView', () => {
     expect(metricSplit(m('mushi_own_displays', { value: 2, of: 12, windowDays: 14, detail: { first_read: 1, checked: 1 } }))).toBe('first read 1 · checked 1')
   })
 
+  it('a number whose total was not read never reads "of 0" (review r7, the unread-zero guard)', () => {
+    const noTotal = (id: string, unit: PromiseHealthMetric['unit'], detail?: Record<string, number | null>) => m(id, { unit, value: 0.2, of: null, ...(detail ? { detail } : {}) })
+    for (const metric of [
+      noTotal('held_shipped_without_person', 'count'),
+      noTotal('ai_vs_hand_regression', 'rate', { hand_rate: 0.1 }),
+      noTotal('rage_clicks_per_1000_sessions', 'rate'),
+      noTotal('ambiguous_veto', 'rate', { confident_rate: 0.4 }),
+      noTotal('mushi_own_displays', 'count'),
+    ]) {
+      const words = metricValue(metric)
+      expect({ id: metric.id, words }).toEqual({ id: metric.id, words: 'Not checked: the total was not read' })
+      expect(words).not.toMatch(/\bof 0\b|from 0\b/)
+    }
+    // With a total they read as before.
+    expect(metricValue(m('held_shipped_without_person', { value: 2, of: 5 }))).toBe('2 of 5 fixes shipped')
+    expect(metricValue(m('rage_clicks_per_1000_sessions', { unit: 'rate', value: 0, of: 25 }))).toBe('0, from 25 visits (no target yet)')
+    expect(metricValue(m('mushi_own_displays', { value: 1, of: 1, windowDays: 14 }))).toBe('1 open, from 1 finding in the newest signed-in check')
+  })
+
   it('N6 high-risk count says when unread fixes have an unknown risk (review r3)', () => {
     const hr = (over: Partial<PromiseHealthMetric>) => m('high_risk_unread', { windowDays: 30, ...over })
     expect(metricValue(hr({ value: 0, of: 0, state: 'not_checked', detail: { unclassified: 2 } }))).toBe('0 of 0 · risk unknown for 2 unread fixes')

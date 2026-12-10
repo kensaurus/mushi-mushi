@@ -160,6 +160,13 @@ export function isPlanned(m: PromiseHealthMetric): boolean {
 }
 
 /**
+ * Numbers that only mean something against their total: when the server sent no total (its read
+ * failed or an older server), they say so instead of "of 0".
+ */
+const TOTAL_REQUIRED: ReadonlySet<string> = new Set(['mushi_own_displays', 'held_shipped_without_person', 'ai_vs_hand_regression', 'rage_clicks_per_1000_sessions', 'ambiguous_veto'])
+const NO_TOTAL = 'Not checked: the total was not read'
+
+/**
  * The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". Below the
  * first-read gate a breakdown count's number is its checked reports only (review r7 S4).
  */
@@ -171,8 +178,10 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
   if (m.value == null && m.audience === 'users' && m.reports === 0 && m.id !== 'breakdown_agreement') return `Not measured: no reports from your users in ${m.windowDays ?? 7} days`
   if (m.value == null && m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'Not measured: needs a signed-in Screens check'
   if (m.value == null) return m.of === 0 ? 'Nothing measured yet' : 'No value lately'
-  if (m.id === 'mushi_own_displays') return `${m.value} open, from ${m.of ?? 0} ${m.of === 1 ? 'finding' : 'findings'} in the newest signed-in check`
-  if (m.id === 'held_shipped_without_person') return `${m.value} of ${m.of ?? 0} fixes shipped`
+  // A number whose total was not read is not shown against a made-up 0 (review r7, r7-gates' guard).
+  if (m.of == null && TOTAL_REQUIRED.has(m.id)) return NO_TOTAL
+  if (m.id === 'mushi_own_displays') return `${m.value} open, from ${m.of} ${m.of === 1 ? 'finding' : 'findings'} in the newest signed-in check`
+  if (m.id === 'held_shipped_without_person') return `${m.value} of ${m.of} fixes shipped`
   if (m.id === 'high_risk_unread') {
     // Unread shipped fixes with no review contract and no file list: their risk is unknown (review r3).
     const base = m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
@@ -195,16 +204,17 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
     case 'rate':
       if (m.id === 'ai_vs_hand_regression') {
         const hand = m.detail?.hand_rate
-        return `AI ${pct(m.value)} of ${m.of ?? 0} · hand ${hand == null ? 'no fixes watched' : pct(hand)}`
+        return `AI ${pct(m.value)} of ${m.of} · hand ${hand == null ? 'no fixes watched' : pct(hand)}`
       }
       if (m.id === 'rage_clicks_per_1000_sessions') {
         // A count per 1,000 visits, not a share; no target yet (decision D26).
-        const visits = m.of ?? 0
+        if (m.of == null) return NO_TOTAL
+        const visits = m.of
         return `${m.value}, from ${visits.toLocaleString('en-US')} ${visits === 1 ? 'visit' : 'visits'} (no target yet)`
       }
       if (m.id === 'ambiguous_veto') {
         const confident = m.detail?.confident_rate
-        return `at most ${pct(m.value)} of ${m.of ?? 0}, against ${confident == null ? 'no' : pct(confident)} when clear`
+        return `at most ${pct(m.value)} of ${m.of}, against ${confident == null ? 'no' : pct(confident)} when clear`
       }
       return pct(m.value)
     case 'kinds':
