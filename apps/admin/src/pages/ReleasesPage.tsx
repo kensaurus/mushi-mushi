@@ -188,10 +188,12 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
   }, [version, title, projectId, windowDays, onCreated, toast])
 
   return (
-    <Card className="p-4">
+    // Sized by its own column, not the window: in the Releases side column (30rem) the fields
+    // stack; three across only when the card itself is wide (live walk, 2026-12-10).
+    <Card className="@container p-4">
       <h2 className="mb-3 text-xs font-semibold text-fg-secondary">Generate draft with AI</h2>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-end @2xl:justify-between">
+        <div className="grid flex-1 grid-cols-1 gap-3 @xl:grid-cols-3">
           <Input label="Version" placeholder="1.2.3" value={version} onChange={(e) => setVersion(e.target.value)} />
           <Input label="Title (optional)" placeholder="Performance update" value={title} onChange={(e) => setTitle(e.target.value)} />
           <Input
@@ -203,7 +205,7 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
             onChange={(e) => setWindowDays(Math.max(1, parseInt(e.target.value, 10) || 30))}
           />
         </div>
-        <div className="flex shrink-0 flex-col gap-1.5 sm:items-end">
+        <div className="flex shrink-0 flex-col gap-1.5 @2xl:items-end">
           <Btn kind="run"
             variant="primary"
             loading={loading}
@@ -214,7 +216,7 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
           >
             Generate draft with AI
           </Btn>
-          <InlineProof className="max-w-xs sm:text-right">
+          <InlineProof className="max-w-xs @2xl:text-right">
             Scans fixed reports in the last {windowDays} days
             {projectName ? ` for ${projectName}` : ''}, drafts a changelog, and credits reporters.
           </InlineProof>
