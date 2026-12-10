@@ -21,10 +21,33 @@
  *            4. a report through the widget, the SDK, voice or a store review is
  *               an end user's, unless the SDK captured it on its own (machine),
  *               an agent's tool sent it, or it is a seeded sample;
- *            5. Linear issues are the team's; any other source is a machine.
+ *            5. Linear issues are the team's; any other source is a machine;
+ *            6. an end user's report (rule 4) written by a member of the team is
+ *               not an end user's (review r7 S2, 2026-12-10: on mushi-mushi 11
+ *               of 15 widget reports in 30 days were the team's own, filed
+ *               through the console's own widget): an AI agent's own account
+ *               (MUSHI_AGENT_USER_IDS) makes it the agent's, any other member
+ *               of the app's organization the operator's. "Member" is the
+ *               report's reporter_user_id, or a JWT-verified end_users row's
+ *               jwt_subject. end_users.external_user_id is not read, but a
+ *               JWT-verified link writes the host app's id into
+ *               reporter_user_id (api/helpers.ts); it matches a member only
+ *               when it equals that member's auth.users id.
+ *
+ *          reporter_user_id is what the SDK claims (metadata.user), not
+ *          proven. Accepted (lead, on the owner's delegation, review r7): a
+ *          forged id can only relabel the forger's own report. It leaves "Your
+ *          users" and stops getting close notices; it cannot hide anyone
+ *          else's report.
  *
  *          Migration 20261207140000 fills `reports.reporter_kind` on insert
- *          with the same rules (reports_reporter_kind_fill); the runtime test
+ *          with the same rules (reports_reporter_kind_fill); 20261216200000
+ *          adds rule 6's team check (report_reporter_on_team), also when a
+ *          report is linked to its reporter after insert. The database cannot
+ *          read MUSHI_AGENT_USER_IDS (a secret), so the agent half of rule 6
+ *          is decided only at insert, in TS (api/helpers.ts ingestReport sets
+ *          the kind itself); in SQL an agent account is a member, so its
+ *          reports read 'operator' where TS did not run. The runtime test
  *          checks the two agree. Pure: no Deno or database imports.
  */
 
@@ -58,6 +81,13 @@ export interface ReporterKindInput {
   /** environment->>platform */
   platform?: string | null
   proactive_trigger?: string | null
+  /**
+   * Rule 6: the reporter is a member of the app's organization (reporter_user_id, or a JWT-verified
+   * end user's jwt_subject). The caller looks it up; the SQL trigger does it itself.
+   */
+  reporter_on_team?: boolean | null
+  /** Rule 6: the reporter is an AI agent's own account (fix-decisions.ts isAgentAccount). */
+  reporter_is_agent?: boolean | null
 }
 
 export function isReporterKind(v: unknown): v is ReporterKind {
@@ -82,6 +112,8 @@ export function reporterKindOf(row: ReporterKindInput): ReporterKind {
   if (SEEDED_METADATA_SOURCES.has(meta)) return 'machine'
   const trigger = row.proactive_trigger ?? ''
   if (AUTO_CAPTURE_TRIGGERS.has(trigger) || trigger.startsWith('node-')) return 'machine'
+  if (row.reporter_is_agent) return 'agent'
+  if (row.reporter_on_team) return 'operator'
   return 'end_user'
 }
 

@@ -288,6 +288,19 @@ export function myLanesFor(data: WorkLanesData | null | undefined, projectId: st
   return data.lanes.filter((l) => l.projectId === projectId && mine.has(l.hostId) && modes.includes(l.config.mode) && !laneCapturesOnly(l))
 }
 
+/**
+ * Every fix lane of one app on a machine that is not revoked, whoever's machine it is (2026-12-10):
+ * where a team member with no lane of their own sends "Fix selected together", as the server's
+ * fix-together.ts appFixLanes chooses. Sorted by name, as the server picks.
+ */
+export function appFixLanesFor(data: WorkLanesData | null | undefined, projectId: string): WorkerLane[] {
+  if (!data || !Array.isArray(data.lanes) || !Array.isArray(data.hosts)) return []
+  const live = new Set(data.hosts.filter((h) => !h.revoked).map((h) => h.id))
+  return data.lanes
+    .filter((l) => l.projectId === projectId && live.has(l.hostId) && l.config.mode === 'fix' && !laneCapturesOnly(l))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+}
+
 /** The 7-day line under a lane's name, in the words of what its mode does. */
 export function laneCountsLine(lane: Pick<WorkerLane, 'config' | 'counts7d'>): string {
   const n = lane.counts7d

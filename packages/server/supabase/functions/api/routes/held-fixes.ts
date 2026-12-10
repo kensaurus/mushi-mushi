@@ -8,7 +8,8 @@
  *        "Shipped past a hold" (Fixes): the held fixes that shipped inside a batch in the last 30
  *        days, high-risk first (the quality gate's path classifier on their files), each with its
  *        diff link, the AI review's summary and where it stands with a person. `held`: one fix to
- *        show first even before it ships (the Mushi check's "Decide it here" link).
+ *        show first even before it ships (the Mushi check's "Decide it here" link). `view=counts`:
+ *        the counts only, no rows (Home's "shipped past a hold" row, review r7 S5).
  *   POST /v1/admin/projects/:id/held-fixes/:attemptId/decide  { outcome: 'fine' | 'needs_fix', note? }
  *        A person's decision. "fine" clears the hold on the fix's current head (owner or admin);
  *        "needs_fix" (any member who can write; a note says what is wrong) reopens a shipped report
@@ -77,8 +78,10 @@ export function registerHeldFixesRoutes(app: Hono<{ Variables: Variables }>): vo
     if (a instanceof Response) return a
     const heldRaw = c.req.query('held') ?? ''
     const focus = UUID_RE.test(heldRaw) ? heldRaw : null
+    // Home's "shipped past a hold" row (review r7 S5): the same counts, without the rows' reads.
+    const countsOnly = c.req.query('view') === 'counts'
     try {
-      const out = await loadHeldShips(db, a.projectId, { focus })
+      const out = await loadHeldShips(db, a.projectId, countsOnly ? { countsOnly } : { focus })
       return c.json({ ok: true, data: { projectId: a.projectId, days: HELD_SHIPS_DAYS, ...out } })
     } catch (err) {
       return jsonError(c, 'READ_FAILED', `Mushi Mushi could not read the held fixes: ${(err instanceof Error ? err.message : String(err)).slice(0, 160)}`, 500)

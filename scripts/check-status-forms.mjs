@@ -43,6 +43,10 @@ export const KNOWN = new Map([
   ['/content', { count: 2, wave: 'r14', reason: 'content-check settings move to Settings' }],
   ['/fullstack-audit', { count: 1, wave: 'r14', reason: '"Reports a day" limit moves to Settings' }],
   ['/journeys', { count: 1, wave: 'r14', reason: '"Your live site" address moves to Settings › App' }],
+  // Review r7 S1 (2026-12-11): pages inside a route gate (FirstRunGate, OperatorRoute) were not read
+  // until routeModules looked past the gate. What that found:
+  ['/dashboard', { count: 2, wave: 'r14', reason: 'the starting-point picker on Home (ADR 0128) moves to a "Choose a starting point" drawer' }],
+  ['/providers', { count: 1, wave: 'r14', reason: 'the per-provider on/off toggle moves to the Thresholds drawer' }],
 ])
 export const DUE = 'r13'
 
@@ -68,13 +72,19 @@ export function navEntries(navSrc) {
   return out
 }
 
-/** Route → page module file, from App.tsx: `<Route path="/x" element={<XPage />}` and its lazy import. */
+/**
+ * Route → page module file, from App.tsx: `<Route path="/x" element={<XPage />}` and its lazy import.
+ * A page inside a gate (`<FirstRunGate><DashboardPage /></FirstRunGate>`, `<OperatorRoute>…`) maps
+ * to the first element that is a page import: Home and Judge were skipped before (review r7 S1).
+ */
 export function routeModules(appSrc) {
   const imports = new Map([...appSrc.matchAll(/const (\w+) = lazy\(\(\) => import\('\.\/([^']+)'\)/g)].map((m) => [m[1], m[2]]))
   for (const m of appSrc.matchAll(/import \{([^}]+)\} from '\.\/(pages\/[^']+)'/g)) for (const n of m[1].split(',')) imports.set(n.trim(), m[2])
   const out = new Map()
-  for (const m of appSrc.matchAll(/<Route path="([^"]+)" element=\{<(\w+)/g)) {
-    const mod = imports.get(m[2])
+  for (const m of appSrc.matchAll(/<Route path="([^"]+)" element=\{/g)) {
+    const element = blockAt(appSrc, m.index + m[0].length - 1)
+    const tag = [...element.matchAll(/<(\w+)/g)].map((t) => t[1]).find((t) => imports.has(t))
+    const mod = tag ? imports.get(tag) : null
     if (mod && !out.has(m[1])) out.set(m[1], `${SRC}/${mod}${/\.tsx?$/.test(mod) ? '' : '.tsx'}`)
   }
   return out

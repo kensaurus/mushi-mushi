@@ -55,6 +55,9 @@ const stage1ExperienceFields = {
   eb_primary: z.enum(EB_CODES).optional().catch(undefined).describe('First yes in the decision order'),
   eb_secondary: z.string().nullable().optional().catch(undefined).describe('Next yes, or null'),
   eb_evidence: z.string().optional().catch(undefined).describe('Why, one short clause'),
+  // R1 checked after the model (refuseDeadWithWorkaround, review r7 S4): a `dead` with a
+  // workaround is refused in code, so the rule never rests on the model alone.
+  eb_workaround: z.boolean().optional().catch(undefined).describe('Goal still reachable another way'),
 }
 
 /** Stage 1 with the breakdown: the schema sent while ebt_v1 is on. */

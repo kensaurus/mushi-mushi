@@ -12,8 +12,10 @@ describe('backfill-stage1-breakdowns', () => {
     assert.throws(() => parseArgs(['--project', REF, '--max', '501']))
     assert.throws(() => parseArgs(['--project', 'not-a-ref']))
     assert.throws(() => parseArgs(['--project', REF, '--app', 'x']))
-    assert.deepEqual(parseArgs(['--project', REF]), { project: REF, app: null, limit: 25, max: 500, pauseMs: 3000, dry: false, redo: false })
+    assert.deepEqual(parseArgs(['--project', REF]), { project: REF, app: null, limit: 25, max: 500, pauseMs: 3000, dry: false, redo: false, redoDead: false })
     assert.equal(parseArgs(['--project', REF, '--redo']).redo, true)
+    assert.equal(parseArgs(['--project', REF, '--redo-dead']).redoDead, true)
+    assert.throws(() => parseArgs(['--project', REF, '--redo', '--redo-dead']), /separate runs/)
   })
 
   it('asks for the backfill mode only, moving on with before', () => {
@@ -27,6 +29,7 @@ describe('backfill-stage1-breakdowns', () => {
   it('asks for a redo only when told to', () => {
     assert.deepEqual(requestBody({ app: null, limit: 25, dry: false, redo: true }, null), { mode: MODE, redo: true, limit: 25 })
     assert.equal('redo' in requestBody({ app: null, limit: 25, dry: false, redo: false }, null), false)
+    assert.deepEqual(requestBody({ app: null, limit: 25, dry: false, redo: false, redoDead: true }, null), { mode: MODE, redoDead: true, limit: 25 })
   })
 
   it('sends through cron_http_post with quoted JSON, and reads the answer by id', () => {

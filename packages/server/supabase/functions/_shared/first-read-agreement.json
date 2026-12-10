@@ -1,0 +1,49 @@
+{
+  "schema": 2,
+  "note": "How often Stage 1's first reads agree with the four-model consensus on the report text (review r7 S4, lead, on the owner's delegation). The console names a first read's breakdown only by its family until the newest measurement on gatePath has n >= minN person-written reports and family kappa >= bar; fewer than minN, or no family kappa, counts as not measured (fail closed on thin evidence). gatePath is the codes the console shows: first reads as stored, written by the production path, never a replay. The other paths are kept for information only. Check findings never use this gate. Numbers and method: docs/experience/validation.md and the r4 answers. Add a measurement when one is made; apps/admin/src/lib/firstReadAgreement.json must stay identical (first-read-r7.test.ts).",
+  "bar": 0.6,
+  "minN": 30,
+  "gatePath": "stored",
+  "measurements": [
+    {
+      "path": "stored",
+      "what": "First reads as stored after the 2026-12-10 redo, on the person-written reports of the private 50-report sample that have both (n < 30: not measured). Codes: 2 of 8 agree.",
+      "population": "person-written",
+      "measuredOn": "2026-12-10",
+      "n": 8,
+      "familiesKappa": null,
+      "codesKappa": 0.2,
+      "source": "docs/experience/review-2026-12-10-r4-answers.md, R4-4"
+    },
+    {
+      "path": "stored_before_redo",
+      "what": "First reads as stored before the 2026-12-10 redo rewrote them (no longer what is stored)",
+      "population": "person-written",
+      "measuredOn": "2026-12-09",
+      "n": 11,
+      "familiesKappa": 0.39,
+      "codesKappa": 0.39,
+      "source": "docs/experience/validation.md, 2026-12-09 (night): first reads against the consensus"
+    },
+    {
+      "path": "extract_backfill",
+      "what": "The backfill replayed from the stored extract (information only)",
+      "population": "person-written",
+      "measuredOn": "2026-12-09",
+      "n": 42,
+      "familiesKappa": 0.47,
+      "codesKappa": 0.52,
+      "source": "docs/experience/validation.md, 2026-12-09 (night): first reads against the consensus"
+    },
+    {
+      "path": "body_replay",
+      "what": "Live Stage 1 replayed from the report text on gpt-6-luna, two runs (information only: a replay, not what is stored)",
+      "population": "person-written",
+      "measuredOn": "2026-12-09",
+      "n": 42,
+      "familiesKappa": 0.66,
+      "codesKappa": 0.69,
+      "source": "docs/experience/validation.md, 2026-12-09 (night): first reads against the consensus; runs 0.66 / 0.67 (codes 0.69 / 0.72)"
+    }
+  ]
+}

@@ -6,7 +6,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   breakdownFilterLabel,
+  breakdownWords,
   cellSplitWords,
+  feltHeading,
+  firstReadChange,
+  isPredictedFinding,
+  modelVerdictHint,
+  traceAbsence,
   flowBreaksHref,
   flowBreaksModel,
   hasBreakdown,
@@ -126,11 +132,20 @@ describe('flowBreaksModel', () => {
 })
 
 describe('layer marks and visibility', () => {
-  it('reads a test result as one of three marks', () => {
-    expect(hypothesisMark({ test_result: 'supports' })).toBe('supports')
-    expect(hypothesisMark({ test_result: 'refutes' })).toBe('refutes')
-    expect(hypothesisMark({ test_result: 'inconclusive' })).toBe('untested')
-    expect(hypothesisMark({ test_result: null })).toBe('untested')
+  it("never fills the mark from the model's own verdict (review r7)", () => {
+    for (const test_result of ['supports', 'refutes', 'inconclusive', null] as const) {
+      expect(hypothesisMark({ test_result })).toBe('untested')
+    }
+    expect(modelVerdictHint({ test_result: 'supports' })).toContain('nothing has tested it')
+    expect(modelVerdictHint({ test_result: null })).toBeNull()
+  })
+
+  it('fills it only for the named cause once the check that found the bug passed after the fix', () => {
+    expect(hypothesisMark({ test_result: 'supports' }, { live_confirmation: { by: 'check' } })).toBe('confirmed')
+    expect(hypothesisMark({ test_result: 'refutes' }, { live_confirmation: { by: 'check' } })).toBe('untested')
+    for (const by of ['person', 'acceptance', 'signal']) {
+      expect(hypothesisMark({ test_result: 'supports' }, { live_confirmation: { by } })).toBe('untested')
+    }
   })
 
   it('shows the strip only for a real breakdown', () => {
@@ -138,5 +153,80 @@ describe('layer marks and visibility', () => {
     expect(hasBreakdown({ eb_primary: 'none' })).toBe(false)
     expect(hasBreakdown({ eb_primary: null })).toBe(false)
     expect(hasBreakdown({ eb_primary: 'crash' })).toBe(false)
+  })
+})
+
+describe('breakdown words (review r7 S4)', () => {
+  const firstRead = { eb_primary: 'dead', experience: { source: 'stage1' } }
+
+  it('a first read names only its family below the bar, in full at or above it', () => {
+    expect(breakdownWords(firstRead, false)).toEqual({ mark: 'first_read', words: 'Failure', familyOnly: true, filter: 'F' })
+    expect(breakdownWords(firstRead, true)).toEqual({ mark: 'first_read', words: 'Stuck, no way forward', familyOnly: false, filter: 'dead' })
+  })
+
+  it('a checked breakdown always uses the full words', () => {
+    expect(breakdownWords({ eb_primary: 'dead', experience: { source: 'stage2' } }, false)).toMatchObject({ mark: 'checked', words: 'Stuck, no way forward', familyOnly: false })
+  })
+
+  it("a check's finding is a prediction; a person's report never is", () => {
+    expect(breakdownWords({ eb_primary: 'mis', source: 'ux_scorecard', experience: { source: 'stage2' } }, false)).toMatchObject({ mark: 'predicted', words: "Would show as: Numbers don't agree" })
+    // A check's finding never uses the first-read gate, first read or not.
+    expect(breakdownWords({ eb_primary: 'mis', source: 'ux_scorecard', experience: { source: 'stage1' } }, false)).toEqual({ mark: 'predicted', words: "Would show as: Numbers don't agree", familyOnly: false, filter: 'mis' })
+    expect(isPredictedFinding({ source: 'site_audit', reporter_kind: 'machine' })).toBe(true)
+    expect(isPredictedFinding({ source: 'ux_scorecard', reporter_kind: 'operator' })).toBe(false)
+    expect(isPredictedFinding({ source: 'sentry', reporter_kind: 'machine' })).toBe(false)
+    expect(isPredictedFinding({ source: 'widget', reporter_kind: 'end_user' })).toBe(false)
+  })
+
+  it('no words for no breakdown or an unknown code', () => {
+    expect(breakdownWords({ eb_primary: 'none' })).toBeNull()
+    expect(breakdownWords({ eb_primary: 'crash' })).toBeNull()
+  })
+})
+
+describe('the Felt heading (review r7 S2)', () => {
+  it('says who felt or observed it, from the stored reporter_kind', () => {
+    expect(feltHeading('end_user')).toBe('Felt — by a user')
+    expect(feltHeading('operator')).toBe('Felt — by your team')
+    expect(feltHeading('agent')).toBe('Observed — by an agent')
+    expect(feltHeading('machine')).toBe('Observed — by a monitor or check')
+    expect(feltHeading(null)).toBe('Felt')
+  })
+})
+
+describe('a replaced first read (review r7 S4)', () => {
+  const report = (history: unknown, eb_primary = 'exp') => ({ eb_primary, experience: { source: 'stage1', history } })
+
+  it('says it changed, from what and when; the reason goes to the hover', () => {
+    const h = [{ code: 'dead', at: '2026-12-10T05:00:00Z', why: 'Quick sort: blocked' }]
+    expect(firstReadChange(report(h), { speciesShown: true, timeZone: 'UTC' })).toEqual({ text: 'First read changed from Stuck, no way forward on 10 Dec', why: 'Quick sort: blocked' })
+    expect(firstReadChange(report(h), { speciesShown: false, timeZone: 'UTC' })!.text).toBe('First read changed from Failure on 10 Dec')
+  })
+
+  it('below the bar, a change inside one family does not name it twice', () => {
+    const h = [{ code: 'void', at: '2026-12-10T05:00:00Z' }]
+    expect(firstReadChange(report(h, 'dead'), { speciesShown: false, timeZone: 'UTC' })).toEqual({ text: 'First read changed on 10 Dec, within Failure', why: null })
+  })
+
+  it('reads the newest valid entry, and nothing when there is none', () => {
+    const h = [{ code: 'dead', at: '2026-12-08T00:00:00Z' }, { code: 'body', at: '2026-12-10T00:00:00Z' }, { code: 'x', at: '2026-12-11T00:00:00Z' }]
+    expect(firstReadChange(report(h), { speciesShown: true, timeZone: 'UTC' })!.text).toBe('First read changed from Hard to use on 10 Dec')
+    expect(firstReadChange(report(undefined))).toBeNull()
+    expect(firstReadChange({ eb_primary: 'exp', experience: null })).toBeNull()
+  })
+})
+
+describe('why there is no trace (review r7)', () => {
+  it('logs that came empty are "collected, no errors"', () => {
+    expect(traceAbsence({ source: 'widget', console_logs: [], network_logs: null }).state).toBe('collected')
+  })
+
+  it('no logs at all: not collected, saying whether the SDK or the report kind is why', () => {
+    const sdk = traceAbsence({ source: 'widget', sdk_package: '@mushi-mushi/web', console_logs: null, network_logs: null })
+    expect(sdk).toMatchObject({ state: 'not_collected', short: 'not collected' })
+    expect(sdk.hint).toContain('capture is off')
+    const check = traceAbsence({ source: 'ux_scorecard', console_logs: null })
+    expect(check.state).toBe('not_collected')
+    expect(check.hint).toContain('a check')
   })
 })

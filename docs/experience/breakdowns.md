@@ -71,6 +71,10 @@ specific code fits.
 The prompts carry R1–R5 as `EB_BORDER_RULES` (`_shared/experience-breakdown.ts`), pinned to this
 section by sha256: change both together.
 
+R1 is also checked in code after Stage 1 (`_shared/first-read-rules.ts`): a `dead` first read whose
+person could still reach the goal another way (`eb_workaround`) becomes its secondary code, or `exp`
+(review r7 S4, lead, on the owner's delegation).
+
 ## Examples
 
 Synthetic, but each mirrors a real pattern. Prototypes first, then borders.

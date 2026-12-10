@@ -75,7 +75,7 @@
   "edge_canaries": ["created_at","enabled","expect_location","expect_status","fail_streak","failing_since","id","label","last_checked_at","last_detail","last_location","last_status","project_id","report_id","updated_at","url"],
   "end_user_activity": ["action","created_at","end_user_id","id","metadata","organization_id","points_awarded","project_id","rejected_reason","retain_until","rule_id"],
   "end_user_points": ["created_at","current_tier_id","end_user_id","last_evaluated_at","organization_id","points_30d","points_lifetime","total_points","updated_at"],
-  "end_user_sessions": ["created_at","end_user_id","ended_at","entry_route","id","is_bot","last_seen_at","page_view_count","project_id","reporter_token_hash","session_id","started_at","user_agent"],
+  "end_user_sessions": ["created_at","end_user_id","ended_at","entry_route","id","is_bot","last_seen_at","page_view_count","project_id","rage_clicks","reporter_token_hash","session_id","started_at","user_agent"],
   "end_users": ["anti_fraud_flags","created_at","display_name","email_hash","external_user_id","first_seen_at","id","jwt_provider","jwt_subject","jwt_verified_at","last_seen_at","opted_in_to_rewards","organization_id","traits","updated_at"],
   "enterprise_sso_configs": ["acs_url","created_at","domains","entity_id","id","is_active","metadata_url","oidc_client_id","oidc_issuer_url","project_id","provider_name","provider_type","registered_at","registration_error","registration_status","slo_url","sso_provider_id","updated_at"],
   "feature_request_comments": ["author_email","author_user_id","body","created_at","id","parent_id","project_id","request_id","updated_at"],

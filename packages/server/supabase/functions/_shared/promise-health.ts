@@ -51,7 +51,19 @@
  *            - AI fixes regress no more often than fixes people made by hand, once each side has
  *              MIN_WATCHED fixes the regression watch followed; Not checked before that;
  *            - Stage 2's ambiguous veto: Needs you when the nightly fit says its evidence no
- *              longer holds (ADR 0134, "Evidence for the ambiguous refusal").
+ *              longer holds (ADR 0134, "Evidence for the ambiguous refusal");
+ *            - Mushi Mushi's own displays (N4, review r7 S1): open findings of "numbers don't
+ *              agree" from the newest signed-in Screens check of the Mushi Mushi app itself: none.
+ *
+ *          Whose reports (review r7 S2): every number counted from reports (intent share, the
+ *          slowest tap, each breakdown count, breakdown coverage, the grader's breakdown
+ *          agreement) is counted over one audience, Home's "Your users / Everyone": Your users is
+ *          the stored `reporter_kind` end_user only, the Bugs list's `reporter_kind=end_user`
+ *          (apps/admin experienceView.ts inHeatScope); Everyone is every report. Your users is the
+ *          default. Such a metric says which audience it counts and how many of that audience's
+ *          reports the window had (`audience`, `reports`), so an audience with no reports reads
+ *          "not measured", never 0%. The diagnosis agreement stays the Judge page's header number
+ *          (every grade), and the other numbers are about fixes, repairs or sessions, not reports.
  *
  * Pure: no Deno, database or zod imports. The reads are in promise-health-db.ts.
  */
@@ -75,6 +87,21 @@ export const FRESH_DAYS = 7
 export const COVERAGE_BAR = 0.8
 /** Each side needs this many watched fixes before AI and hand regression rates are compared. */
 export const MIN_WATCHED = 10
+
+/**
+ * Whose reports a report-based number counts: `users` (the stored reporter_kind end_user, Home's
+ * "Your users") or `everyone`.
+ */
+export type ReportAudience = 'users' | 'everyone'
+
+/**
+ * Home's audience rule, server side (apps/admin experienceView.ts inHeatScope is the console's
+ * copy): Everyone keeps every report; Your users keeps the stored reporter_kind end_user only,
+ * never a kind derived again here, so a number matches the Bugs list's `reporter_kind=end_user`.
+ */
+export function inAudience(kind: string | null | undefined, audience: ReportAudience): boolean {
+  return audience === 'everyone' || kind === 'end_user'
+}
 
 /** One metric of a promise. `value` is a share (0..1), a count or a rate, as `unit` says. */
 export interface PromiseMetric {
@@ -100,6 +127,10 @@ export interface PromiseMetric {
   allApps?: boolean
   /** Extra numbers the row shows (by path, by side…). */
   detail?: Record<string, number | null>
+  /** A number counted from reports: whose reports it counts (review r7 S2). */
+  audience?: ReportAudience
+  /** With `audience`: how many of that audience's reports the window had (0: not measured). */
+  reports?: number
   state: HealthState
 }
 
@@ -118,6 +149,8 @@ export interface PromiseHealthRow {
 export interface PromiseHealth {
   generatedAt: string
   freshDays: number
+  /** Whose reports the report-based numbers count. */
+  audience: ReportAudience
   promises: PromiseHealthRow[]
 }
 
@@ -132,6 +165,8 @@ export interface HealthReportRow {
    * sent, in ms (the SDK's web-vitals snapshot). Only reports carry it; no session does.
    */
   inp?: number | string | null
+  /** reports.reporter_kind as stored (reporter-kind.ts); the audience filter reads it. */
+  reporter_kind?: string | null
   created_at: string
 }
 
@@ -196,7 +231,7 @@ export interface PromiseHealthInputs {
    * The judge's breakdown grades from the last 7 days, each with the graded report's breakdown
    * source as it is now (the grade stores the code, not who gave it).
    */
-  breakdownGrades: Array<{ created_at: string; agreed: boolean; source?: string | null }> | null
+  breakdownGrades: Array<{ created_at: string; agreed: boolean; source?: string | null; reporter_kind?: string | null }> | null
   /** Every grade of the last `judgeWindowDays` days, as the Judge page's header counts them. */
   judgeGrades: JudgeGradeRow[] | null
   judgeWindowDays: number
@@ -215,6 +250,27 @@ export interface PromiseHealthInputs {
   ambiguousRefusal: { evidence: AmbiguousRefusalEvidence | null; at: string | null } | null
   /** N2's rage-click input (promise-health-db.ts readRageSessions); absent or null when unread. */
   rageSessions?: HealthRageSessions | null
+  /**
+   * N4 "Mushi Mushi's own displays" (review r7 S1), read only for the Mushi Mushi app itself:
+   * absent (undefined) for every other app, null when the read failed.
+   */
+  ownDisplays?: OwnDisplaysInput | null
+}
+
+/** How many days back a signed-in Screens check still counts for N4's own displays. */
+export const OWN_DISPLAYS_DAYS = 14
+
+/**
+ * The newest signed-in Screens check of the Mushi Mushi app in the last OWN_DISPLAYS_DAYS days
+ * whose causes were grouped (ux_runs: kind scorecard, done, has_account true, counts.causes_found
+ * set), and how many of its findings are open reports whose breakdown is "numbers don't agree"
+ * (eb_primary 'mis'). `run` null: no such check, so nothing was measured.
+ */
+export interface OwnDisplaysInput {
+  run: { localRunId: string; at: string; findings: number } | null
+  openMismatch: number
+  /** Of openMismatch: Stage 1's first reads and checked breakdowns (review r3 P0-1.3). Older readers omit it. */
+  split?: { first_read: number; checked: number }
 }
 
 /**
@@ -363,19 +419,43 @@ function inWindow(at: string | null, days: number, now: number): boolean {
   return Number.isFinite(t) && now - t <= days * DAY_MS
 }
 
-/** Every promise's metrics, in promise-map.md's order. */
-export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Date()): PromiseHealth {
+/** A report-based metric, said with whose reports it counts and how many there were. */
+function forAudience(m: PromiseMetric, audience: ReportAudience, reports: readonly unknown[] | null): PromiseMetric {
+  return reports ? { ...m, audience, reports: reports.length } : { ...m, audience }
+}
+
+/**
+ * N4: open "numbers don't agree" findings on the Mushi Mushi app's own screens (review r7 S1). Bar:
+ * none (r7-who's choice for the lead to confirm), held to checked breakdowns only, like every other
+ * breakdown count (review r3 P0-1.3): open findings that are all Stage 1 first reads read Not
+ * checked, numbers still shown. No signed-in check with grouped causes in OWN_DISPLAYS_DAYS days:
+ * not measured.
+ */
+function ownDisplaysMetric(input: OwnDisplaysInput | null, now: number): PromiseMetric {
+  if (!input) return unreadable('mushi_own_displays', 'count', OWN_DISPLAYS_DAYS)
+  if (!input.run) return { ...unreadable('mushi_own_displays', 'count', OWN_DISPLAYS_DAYS), detail: { signed_in_checks: 0 } }
+  const split = input.split ?? { first_read: 0, checked: input.openMismatch }
+  const m = metric('mushi_own_displays', 'count', input.openMismatch, input.run.findings, OWN_DISPLAYS_DAYS, input.run.at, now, (v) => v === 0, { detail: split })
+  return m.state === 'needs_you' && split.checked === 0 ? { ...m, state: 'not_checked' } : m
+}
+
+/**
+ * Every promise's metrics, in promise-map.md's order. Report-based numbers count `audience`'s
+ * reports only (review r7 S2; Your users by default).
+ */
+export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Date(), audience: ReportAudience = 'users'): PromiseHealth {
   const now = nowDate.getTime()
   const rd = input.reportsWindowDays
-  const reports = input.reports
+  const reports = input.reports ? input.reports.filter((r) => inAudience(r.reporter_kind, audience)) : null
+  const tag = (m: PromiseMetric) => forAudience(m, audience, reports)
   const reportsLast = reports ? maxIso(reports.map((r) => r.created_at)) : null
 
   // N1: share of the window's reports with an intent (stage 1's action and expectation). Fresh when
   // the window had reports: 0 of 40 is a measured 0%, never "not checked".
-  const intentShare = reports
+  const intentShare = tag(reports
     ? metric('intent_share', 'share', share(reports.filter((r) => r.intent && r.intent.trim()).length, reports.length), reports.length, rd,
       reports.length > 0 ? reportsLast : null, now, (v) => v >= COVERAGE_BAR)
-    : unreadable('intent_share', 'share', rd)
+    : unreadable('intent_share', 'share', rd))
 
   // N2: the slowest response to a tap, 95th percentile, over the window's reports that carried
   // one. Only a report carries it (the SDK's snapshot when it was sent), so it is named "in
@@ -383,9 +463,9 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   const inpRows = reports
     ? reports.map((r) => ({ v: typeof r.inp === 'string' ? Number(r.inp) : r.inp, at: r.created_at })).filter((r): r is { v: number; at: string } => typeof r.v === 'number' && Number.isFinite(r.v) && r.v >= 0)
     : null
-  const inp = inpRows
+  const inp = tag(inpRows
     ? metric('inp_p95', 'ms', inpRows.length > 0 ? percentile(inpRows.map((r) => r.v), 0.95) : null, inpRows.length, rd, maxIso(inpRows.map((r) => r.at)), now)
-    : unreadable('inp_p95', 'ms', rd)
+    : unreadable('inp_p95', 'ms', rd))
 
   // N2: rage clicks per 1,000 sessions, over only the sessions that counted them (decision D26,
   // lead on the owner's delegation). No bar yet: the row shows how many sessions it rests on.
@@ -401,12 +481,12 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
     ? aggregateBreakdownCoverage(reports.map((r) => ({ eb_primary: r.eb_primary, experience: { source: r.eb_source ?? null } })))
     : null
   // Its split: of the reports with a breakdown, first reads and checked ones. The bar stays on all.
-  const breakdownCoverage = reports && coverage
+  const breakdownCoverage = tag(reports && coverage
     ? metric('breakdown_coverage', 'share', share(coverage.total - coverage.missing, coverage.total), reports.length, rd,
       reports.length > 0 ? reportsLast : null, now, (v) => v >= COVERAGE_BAR, {
         detail: sourceSplit(reports.filter((r) => r.eb_primary).map((r) => ({ source: r.eb_source }))),
       })
-    : unreadable('breakdown_coverage', 'share', rd)
+    : unreadable('breakdown_coverage', 'share', rd))
 
   // N3 / N4: repairs and notices (report_repair).
   const pd = input.repairWindowDays
@@ -525,18 +605,23 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // a breakdown. No bar yet: it is its own number, beside the diagnosis agreement.
   // Its split says how many graded breakdowns were first reads (review r3 P0-1.3): by the report's
   // source now, so the first-read count is a floor (a first read checked since counts as checked).
-  const grades = input.breakdownGrades
-  const agreement = grades
+  const grades = input.breakdownGrades ? input.breakdownGrades.filter((g) => inAudience(g.reporter_kind, audience)) : null
+  // Its `reports` is the audience's graded reports, not the window's reports.
+  const agreement = forAudience(grades
     ? metric('breakdown_agreement', 'share', share(grades.filter((g) => g.agreed).length, grades.length), grades.length, rd,
       maxIso(grades.map((g) => g.created_at)), now, null, { detail: sourceSplit(grades) })
-    : unreadable('breakdown_agreement', 'share', rd)
+    : unreadable('breakdown_agreement', 'share', rd), audience, grades)
+
+  const code = (id: string, c: string) => tag(codeCount(id, c, reports, rd, now))
+  // N4's own displays: only when the reads were asked for it (the Mushi Mushi app itself).
+  const ownDisplays = input.ownDisplays === undefined ? [] : [ownDisplaysMetric(input.ownDisplays, now)]
 
   const byPromise: Record<PromiseId, PromiseMetric[]> = {
     N1: [intentShare, notComputed('journey_completion', 'share')],
-    N2: [rage, inp, codeCount('lost_input_reports', 'con', reports, rd, now)],
-    N3: [repairPaths, reporterTold, closedUntold, codeCount('dead_control_reports', 'dead', reports, rd, now), notComputed('recovery_after_error', 'share'), notComputed('self_repair_rate', 'share')],
-    N4: [toldEarly, codeCount('mismatch_reports', 'mis', reports, rd, now), notComputed('not_fixed_replies'), notComputed('comprehension_pages')],
-    N5: [codeCount('body_reports', 'body', reports, rd, now), codeCount('habit_reports', 'hab', reports, rd, now), notComputed('task_time', 'rate')],
+    N2: [rage, inp, code('lost_input_reports', 'con')],
+    N3: [repairPaths, reporterTold, closedUntold, code('dead_control_reports', 'dead'), notComputed('recovery_after_error', 'share'), notComputed('self_repair_rate', 'share')],
+    N4: [toldEarly, code('mismatch_reports', 'mis'), ...ownDisplays, notComputed('not_fixed_replies'), notComputed('comprehension_pages')],
+    N5: [code('body_reports', 'body'), code('habit_reports', 'hab'), notComputed('task_time', 'rate')],
     N6: [highRisk, heldShipped, byPerson, regression, strata, ambiguous],
     N7: [breakdownCoverage, diagnosisAgreed, agreement, notComputed('both_sides_evidence', 'share'), notComputed('layer_trace_agreement', 'share')],
   }
@@ -552,7 +637,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
       metrics,
     }
   })
-  return { generatedAt: nowDate.toISOString(), freshDays: FRESH_DAYS, promises }
+  return { generatedAt: nowDate.toISOString(), freshDays: FRESH_DAYS, audience, promises }
 }
 
 /**

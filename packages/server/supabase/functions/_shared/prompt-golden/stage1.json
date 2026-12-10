@@ -1,9 +1,9 @@
 {
   "id": "stage1-golden",
   "stage": "stage1",
-  "revision": 3,
+  "revision": 4,
   "synthetic": true,
-  "description": "Synthetic bug reports for the Stage 1 quick sort. No real users, hosts or data: every URL is on example.test. Expected labels list every acceptable answer. Revision 2 adds the provisional experience breakdown (eb_primary) Stage 1 names while ebt_v1 is on.",
+  "description": "Synthetic bug reports for the Stage 1 quick sort. No real users, hosts or data: every URL is on example.test. Expected labels list every acceptable answer. Revision 2 adds the provisional experience breakdown (eb_primary) Stage 1 names while ebt_v1 is on. Revision 4 (review r7 S4) adds two border rule R1 cases: the goal is still reachable another way, so not dead.",
   "minScore": 0.7,
   "cases": [
     {
@@ -207,6 +207,28 @@
         "failedRequests": []
       },
       "expected": { "category": ["bug"], "severity": ["high", "critical"], "eb_primary": ["dead"] }
+    },
+    {
+      "id": "s1-r1-panel-above-list",
+      "input": {
+        "userCategory": "confusing",
+        "description": "On the invoices page a big filter panel sits above the list, so every time I open it I have to scroll past the panel before I can read any invoice. It makes checking them slow and tiring, but I can still get to them by scrolling.",
+        "url": "https://billing.example.test/invoices",
+        "consoleErrors": [],
+        "failedRequests": []
+      },
+      "expected": { "category": ["visual", "confusing"], "severity": ["low", "medium"], "eb_primary": ["body", "exp"] }
+    },
+    {
+      "id": "s1-r1-export-fails-copy-by-hand",
+      "input": {
+        "userCategory": "bug",
+        "description": "The Export CSV button on the orders table shows an error every time. I copy the rows by hand into a spreadsheet instead, which works but takes ages.",
+        "url": "https://shop.example.test/admin/orders",
+        "consoleErrors": ["[error] Export failed: 500"],
+        "failedRequests": ["GET /api/orders/export.csv → 500"]
+      },
+      "expected": { "category": ["bug"], "severity": ["low", "medium", "high"], "eb_primary": ["exp"] }
     }
   ]
 }

@@ -223,6 +223,23 @@ least 4 of 5 checked and the grader wrong. The grading rules now sit in the user
 reporter). Offline re-grade of the 15: old prompt terra 7–8/15, Sonnet 13–14/15; new prompt 15/15 on
 both, twice. Judge golden set: terra 0.43 → 1.0; Sonnet 1.0 → 1.0 (23 cases).
 
+## 2026-12-11: which agreement opens a first read's full words (review r7 S4)
+
+First reads show only their family (Time, Reality, Failure, Words, Body and habit, Others) until the
+newest measurement on the gate path in `_shared/first-read-agreement.json` (copied to the console's
+`firstReadAgreement.json`, kept identical by a test) has 30 or more person-written reports and a
+family κ of 0.6 or more. The gate path is `stored`: the codes the console actually shows, written by
+the production path. Fewer than 30 reports counts as not measured (lead, on the owner's delegation).
+
+| Path | n | κ | Role |
+|---|---|---|---|
+| `stored` (after the 12-10 redo) | 8 | codes 0.20 (2 of 8); family not measured | the gate: not measured, family only |
+| `stored_before_redo` | 11 | 0.39 | history |
+| `extract_backfill` | 50 | 0.47 | information |
+| `body_replay` | 50 | 0.66 / 0.67 | information |
+
+Findings of Mushi Mushi's own checks never use this gate: they read "Would show as: …".
+
 ## Re-running
 
 ```bash

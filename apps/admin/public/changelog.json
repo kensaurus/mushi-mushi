@@ -1,6 +1,40 @@
 {
   "entries": [
     {
+      "id": "2026-12-11-home-your-gates-first",
+      "date": "2026-12-11",
+      "title": "Home · What only you can clear comes first",
+      "summary": "Needs you now starts with the things only you can clear, each with a count: fixes that shipped past a hold that nobody read yet (and how many are high risk), decisions waiting for your answer, and your authenticator app when something needs it. A check that could not be read says so; Home never says there is nothing to do when it did not look. Pages that show Mushi Mushi's own numbers now say Not measured instead of 0 when a number was not read."
+    },
+    {
+      "id": "2026-12-11-first-reads-by-family",
+      "date": "2026-12-11",
+      "title": "Bugs · A first read no longer looks checked",
+      "summary": "Until stored first reads agree with checked diagnoses on 30 or more reports, a first read names only the kind of break (Time, Reality, Failure, Words, Body and habit, Others). Findings from Mushi Mushi's own checks read \"Would show as: …\" instead of looking like something a person ran into. A first read never says \"Stuck, no way forward\" when the person could still get there another way, and the bug page says when a first read changed. The bug page now says whose experience it is (Felt by a user or your team, Observed by an agent or a check), shows a cause as tested only after the check that found it passed after the fix, and says why there is no trace.",
+      "upgrade": {
+        "change": "First reads show their family instead of the exact breakdown until agreement is measured on 30+ reports. Stage 1 also answers whether the person had a workaround.",
+        "default": "safer",
+        "turnOff": "No switch. Checked diagnoses still show the full words."
+      }
+    },
+    {
+      "id": "2026-12-11-signals-collected-and-coming-back",
+      "date": "2026-12-11",
+      "title": "Bugs · Signals says what it collects and what keeps coming back",
+      "summary": "The Signals tab now says, for each place a signal can come from, whether it is collected: rage clicks counted by the Mushi Mushi web SDK (1.47 or later), rage and dead clicks from Sentry, the Sentry issues your settings keep out of Bugs, and the code audit. Each line is not collected (and what it needs), collecting with none found, a count, or could not read, so an empty list no longer hides which one it is. A new Keeps coming back list adds up the last 30 days by cause, signals that already left the list included: \"Arrived on 9 of the last 30 days, most recently 2 days ago\". A signal still leaves the list after 14 days."
+    },
+    {
+      "id": "2026-12-11-your-users-not-your-team",
+      "date": "2026-12-11",
+      "title": "Judge · Your users' numbers no longer include your team",
+      "summary": "Reports your own team sends through your app's bug button now count as your team's, not your users'. Promise health on the Judge page has the same Your users / Everyone switch as Home, starts on Your users, and each number says how many reports it rests on; when your users sent none, it says Not measured instead of 0%. The Fixes queue no longer counts an AI agent's report as one from a person.",
+      "upgrade": {
+        "change": "Reports from members of your team (matched by the reporter id your app passes to the SDK) are now labelled your team's and leave Your users. Existing reports were relabelled once.",
+        "default": "safer",
+        "turnOff": "No switch. Choose Everyone to see all reports."
+      }
+    },
+    {
       "id": "2026-12-10-screens-viewer-guest-team",
       "date": "2026-12-10",
       "title": "Screens · A signed-in check sees the app it checks",
@@ -156,6 +190,12 @@
         "default": "opt-in",
         "turnOff": "Settings → Web tools → Acceptance checks → Off."
       }
+    },
+    {
+      "id": "2026-12-10-fix-together-team-lanes",
+      "date": "2026-12-10",
+      "title": "Fixes · Teammates can fix several findings together on the app's lanes",
+      "summary": "Fix selected together now works for a team member who has no worker machine of their own. Pick the findings, and the dialog offers the app's worker lanes on your teammates' machines, the same lanes you can already queue single reports on. The fix goes in as one pull request on that lane, and the queue and the audit log name you as the person who sent it. Your own lane still comes first when you have one. Viewers and people outside the team still cannot start fixes."
     },
     {
       "id": "2026-12-09-confirmed-by-a-check-or-a-quiet-signal",

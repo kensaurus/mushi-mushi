@@ -110,6 +110,34 @@ describe('FixTogetherButton', () => {
     expect(onStarted).toHaveBeenCalledTimes(1)
   })
 
+  // 2026-12-10: a team member with no machine of their own may send it to the app's lanes.
+  it("offers a member with no lane of their own the app's lanes on teammates' machines, and says whose", async () => {
+    state.lanes = {
+      hosts: [
+        { id: 'h9', hostname: 'kenji-box', mine: false, revoked: false, canFixTogether: true },
+        { id: 'h8', hostname: 'gone-box', mine: false, revoked: true, canFixTogether: true },
+      ],
+      lanes: [
+        { id: 'l9', hostId: 'h9', projectId: 'p1', name: 'glot-team', config: { mode: 'fix' } },
+        { id: 'l8', hostId: 'h8', projectId: 'p1', name: 'glot-gone', config: { mode: 'fix' } },
+        { id: 'l7', hostId: 'h9', projectId: 'p2', name: 'other-app', config: { mode: 'fix' } },
+      ],
+    }
+    state.answer = { ok: true, data: { via: 'worker', lane: { id: 'l9', name: 'glot-team', mine: false }, groups: [{ leadReportId: 'r1', reportIds: ['r1', 'r2'] }], skipped: [], splitReason: null, notStarted: [] } }
+    await mount(['r1', 'r2'])
+    await act(async () => q('[data-testid="bulk-fix-together"]')!.click())
+    const who = q('[data-testid="fix-together-who"]')!
+    expect([...who.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((r) => r.checked)).toEqual([true, false])
+    expect(who.textContent).toContain('Team worker: glot-team')
+    expect(who.textContent).toContain('on kenji-box')
+    expect(who.textContent).not.toContain('glot-gone')
+    expect(who.textContent).not.toContain('other-app')
+    await act(async () => q('[data-testid="fix-together-start"]')!.click())
+    expect(state.calls).toEqual([{ path: '/v1/admin/projects/p1/fixes/together', body: JSON.stringify({ reportIds: ['r1', 'r2'], via: 'worker', laneId: 'l9' }) }])
+    expect(q('[data-testid="fix-together-headline"]')!.textContent).toBe("One pull request for 2 findings, on the team's worker lane glot-team.")
+    expect(q('[data-testid="fix-together-result"]')!.textContent).toContain('That worker takes it after what it is working on now.')
+  })
+
   it('says what went wrong and stays on the question when the request fails', async () => {
     state.answer = { ok: false, error: { code: 'WORKER_TOO_OLD', message: 'The machine behind lane glot-a runs a Mushi CLI that fixes one report at a time.' } }
     await mount(['r1', 'r2'])

@@ -17,14 +17,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const { apiFetch, toast, pageData } = vi.hoisted(() => ({
   apiFetch: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn(), push: vi.fn() },
-  pageData: { path: null as string | null, reload: vi.fn() },
+  pageData: {
+    path: null as string | null,
+    reload: vi.fn(),
+    /** The trail read (bug-trail/signals): what is collected and what keeps coming back. */
+    trail: null as unknown,
+    /** The list's rows; null keeps the default two. */
+    reports: null as unknown[] | null,
+  },
 }))
 vi.mock('../../lib/supabase', () => ({ apiFetch }))
 vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
 vi.mock('../../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     // The trail (bug-trail/signals) is its own read; the list's path is the one under test.
-    if (!path?.includes('/bug-trail/')) pageData.path = path
+    if (path?.includes('/bug-trail/')) return { loading: false, error: null, reload: pageData.reload, data: pageData.trail }
+    pageData.path = path
+    if (pageData.reports) return { loading: false, error: null, reload: pageData.reload, data: { total: pageData.reports.length, reports: pageData.reports } }
     return {
       loading: false,
       error: null,
@@ -72,6 +81,8 @@ beforeEach(() => {
   toast.success.mockReset()
   toast.error.mockReset()
   pageData.reload.mockReset()
+  pageData.trail = null
+  pageData.reports = null
 })
 
 afterEach(() => {
@@ -197,5 +208,89 @@ describe('signal helpers', () => {
     expect(leavesIn('2026-12-04T00:00:00Z', now)).toBe('Leaves in 4 days')
     expect(leavesIn('2026-11-29T00:00:00Z', now)).toBe('Leaves today')
     expect(leavesIn(null, now)).toBeNull()
+  })
+})
+
+// Review r7 S3 (2026-12-10): "No signals." did not say whether anything was collected,
+// and a guess that left after 14 days was forgotten.
+describe('what is collected and what keeps coming back', () => {
+  const sources = [
+    { id: 'sdk_rage', state: 'not_collected', reason: 'needs_sdk', windowDays: 7, sessions: 929, counted: 0 },
+    { id: 'sentry_behaviour', state: 'collecting', windowDays: 30, found: 0 },
+    { id: 'sentry_kinds', state: 'error', windowDays: 30 },
+    { id: 'code_audit', state: 'not_collected', reason: 'not_run', windowDays: 30 },
+  ]
+  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
+
+  it('lists each source with its own state, and the empty list does not claim none were found when a source failed', async () => {
+    pageData.reports = []
+    pageData.trail = { hours: [], collection: sources, persistence: { windowDays: 30, groups: [], truncated: false } }
+    await render()
+    const lines = Array.from(container.querySelectorAll('[data-testid="mushi-signal-source"]'))
+    expect(lines.map((l) => l.getAttribute('data-state'))).toEqual(['off', 'on', 'error', 'off'])
+    expect(lines[0]!.textContent).toContain('Not collected yet: needs Mushi Mushi web SDK 1.47 or later.')
+    expect(lines[1]!.textContent).toContain('Collecting, none in the last 30 days.')
+    expect(lines[2]!.textContent).toContain('Could not read this.')
+    expect(container.textContent).toContain('No signals listed')
+    expect(container.textContent).not.toContain('No signals.')
+  })
+
+  it('nothing collected anywhere: says so instead of "No signals."', async () => {
+    pageData.reports = []
+    pageData.trail = {
+      hours: [],
+      collection: [sources[0], { id: 'sentry_behaviour', state: 'not_collected', reason: 'needs_sentry', windowDays: 30 }, { id: 'sentry_kinds', state: 'not_collected', reason: 'needs_sentry', windowDays: 30 }, sources[3]],
+      persistence: { windowDays: 30, groups: [], truncated: false },
+    }
+    await render()
+    expect(container.textContent).toContain('Nothing is collected yet')
+  })
+
+  it('a trail read that failed is not an empty result', async () => {
+    pageData.reports = []
+    pageData.trail = { hours: [], persistence: null }
+    await render()
+    expect(container.textContent).toContain('Could not check what is collected')
+    expect(container.querySelector('[data-testid="mushi-signals-coming-back-unread"]')).not.toBeNull()
+  })
+
+  it('lists a guess that keeps coming back, even after its rows left the list, most days first', async () => {
+    pageData.reports = []
+    const g = (over: Record<string, unknown>) => ({
+      projectId: 'p1', projectName: 'glot.it', kind: 'behaviour', leadId: 'r1', headline: 'Play button may not respond', hours: [day(20), day(9), day(2)],
+      arrivals: 5, onList: 0, expired: 1, dismissed: 2, cleared: 2, promoted: 0, firstAt: day(20), lastAt: day(2), ...over,
+    })
+    pageData.trail = {
+      hours: [],
+      collection: [{ id: 'sentry_behaviour', state: 'found', windowDays: 30, found: 7 }],
+      persistence: {
+        windowDays: 30,
+        truncated: false,
+        groups: [
+          g({ leadId: 'r2', headline: 'Twice', hours: [day(5), day(3)], firstAt: day(5), lastAt: day(3) }),
+          g({}),
+          g({ leadId: 'r3', headline: 'Once only', hours: [day(4)], firstAt: day(4), lastAt: day(4) }),
+        ],
+      },
+    }
+    await render()
+    const rows = Array.from(container.querySelectorAll('[data-testid="mushi-signal-coming-back-row"]'))
+    expect(rows.map((r) => r.querySelector('a')!.textContent)).toEqual(['Play button may not respond', 'Twice'])
+    expect(rows[0]!.textContent).toContain('Arrived on 3 of the last 30 days, first 20 days ago, most recently 2 days ago')
+    expect(rows[0]!.textContent).toContain('left the list, dismissed 2 times')
+    expect(rows[0]!.textContent).toContain('Rage or dead clicks (Sentry) · glot.it')
+    expect(container.textContent).toContain('1 came on one day only.')
+    // Something arrived in 30 days, so the empty list says where it went.
+    expect(container.textContent).toContain('No signals on the list now')
+    // Counts and words only (ADR 0133): no probability.
+    expect(container.textContent).not.toMatch(/%|likely|probab/i)
+  })
+
+  it('says the trail could not be read instead of showing no lines (review r7)', async () => {
+    pageData.reports = []
+    pageData.trail = { hours: [], trailError: true, collection: [], persistence: null }
+    await render()
+    expect(container.querySelector('[data-testid="mushi-signals-trail-unread"]')!.textContent).toContain('Could not read which signals left the list')
+    expect(container.querySelector('[data-testid="mushi-signals-trail"]')).toBeNull()
   })
 })

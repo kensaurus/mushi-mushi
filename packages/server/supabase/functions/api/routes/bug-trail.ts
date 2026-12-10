@@ -16,6 +16,11 @@
  *       guesses left it and how (promoted, dismissed, cleared by Mushi's own
  *       clean-up, past their 14 days). The console groups the hours by the
  *       viewer's own day: "8 left on 1 Dec: 1 promoted, 7 dismissed".
+ *       Since review r7 (S3) the same read also says what is collected
+ *       (`collection`) and which guesses keep coming back over 30 days, rows
+ *       that already left included (`persistence`); _shared/signal-history.ts.
+ *       Each part is read on its own: one that fails comes back as `error`
+ *       (or null, or `trailError`), so a failure never reads as "none".
  *
  * No projectId: the app the console pins (X-Mushi-Project-Id), else every app
  * the caller can open. Console session only (jwtAuth).
@@ -27,6 +32,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { callerProjectIds, userCanAccessProject } from '../shared.ts'
 import { SIGNAL_TTL_DAYS } from '../../_shared/report-signal.ts'
+import { readSignalHistory } from '../../_shared/signal-history.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -77,16 +83,17 @@ export function registerBugTrailRoutes(app: Hono<{ Variables: Variables }>): voi
     const scope = await trailProjectIds(c, db)
     if ('denied' in scope) return scope.denied
     const since = new Date(Date.now() - SIGNAL_TTL_DAYS * 86_400_000).toISOString()
-    if (scope.ids.length === 0) return c.json({ ok: true, data: { since, windowDays: SIGNAL_TTL_DAYS, hours: [] } })
-    const { data, error } = await db.rpc('signal_trail', { p_project_ids: scope.ids, p_since: since })
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
-    const hours = ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+    const [trail, history] = await Promise.all([
+      scope.ids.length === 0 ? Promise.resolve({ data: [], error: null }) : db.rpc('signal_trail', { p_project_ids: scope.ids, p_since: since }),
+      readSignalHistory(db as never, scope.ids),
+    ])
+    const hours = ((trail.error ? [] : trail.data ?? []) as Array<Record<string, unknown>>).map((r) => ({
       hour: String(r.hour),
       promoted: Number(r.promoted) || 0,
       dismissed: Number(r.dismissed) || 0,
       cleared: Number(r.cleared) || 0,
       expired: Number(r.expired) || 0,
     }))
-    return c.json({ ok: true, data: { since, windowDays: SIGNAL_TTL_DAYS, hours } })
+    return c.json({ ok: true, data: { since, windowDays: SIGNAL_TTL_DAYS, hours, trailError: Boolean(trail.error), ...history } })
   })
 }

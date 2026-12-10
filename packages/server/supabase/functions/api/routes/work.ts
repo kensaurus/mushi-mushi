@@ -114,6 +114,7 @@ import {
   codeWorkRefusal,
   hostMayRunCode,
   laneTakesCodeWork,
+  mayQueueOnAppLanes,
   sandboxRequiredRefusal,
   takesCapturesOnly,
   takesQueueOnly,
@@ -1559,7 +1560,7 @@ async function laneWithRole(c: Ctx, deps: WorkRouteDeps, db: Db, laneId: string,
   const lane = data as LaneRow
   const access = await deps.access(c, db, c.get('userId') as string, lane.project_id)
   if (!access.allowed) return new Refusal(err(c, 'NOT_FOUND', 'Lane not found.', 404))
-  if (access.role === 'viewer') return new Refusal(err(c, 'FORBIDDEN', `Viewers have read-only access, so they cannot ${action}.`, 403))
+  if (!mayQueueOnAppLanes(access)) return new Refusal(err(c, 'FORBIDDEN', `Viewers have read-only access, so they cannot ${action}.`, 403))
   return { lane, role: access.role }
 }
 
