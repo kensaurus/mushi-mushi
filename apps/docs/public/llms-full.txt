@@ -24288,10 +24288,10 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/feature-board` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/feature-board/{id}` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/feature-board/{id}/comments` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/feature-board/stats` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/feature-board` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/feature-board/{id}` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/feature-board/{id}/comments` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/feature-board/stats` | API key or console session | `contract-debt` | api-ext |
 
 ### admin/findings
 

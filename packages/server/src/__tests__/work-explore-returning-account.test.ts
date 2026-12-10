@@ -52,6 +52,13 @@ describe('explore account for a returning persona (mushi sign-in)', () => {
     expect(db.tables.project_members).toEqual([expect.objectContaining({ project_id: APP, user_id: userId, role: 'viewer', invited_by: OPERATOR })])
   })
 
+  it('grants nothing when the named persona cannot be read (fail closed, review r5)', async () => {
+    const { db, deps, row } = setup()
+    const got = await webCaptureAccount(db as never, row, { owner_user_id: OPERATOR }, NOW, deps as never, { personaId: 'p-gone' })
+    expect(got.account).not.toBeNull()
+    expect(db.tables.project_members).toEqual([])
+  })
+
   it('leaves a persona new to the app as a new account, with no membership', async () => {
     const { db, deps, row } = setup()
     const got = await webCaptureAccount(db as never, row, { owner_user_id: OPERATOR }, NOW, deps as never, { personaId: 'p-new' })

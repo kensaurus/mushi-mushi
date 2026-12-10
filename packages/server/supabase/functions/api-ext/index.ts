@@ -58,6 +58,7 @@ import { registerCiCostFixRoutes } from '../api/routes/ci-cost-fix.ts'
 import { registerCiCostFixBundleRoutes } from '../api/routes/ci-cost-fix-bundle.ts'
 import { registerInventoryRoutes } from '../api/routes/inventory.ts'
 import { registerAskMushiRoutes } from '../api/routes/ask-mushi.ts'
+import { registerFeatureBoardRoutes } from '../api/routes/feature-board.ts'
 import { registerVerifyRoutes } from '../api/routes/verify.ts'
 import { registerModernizationHealthSuperRoutes } from '../api/routes/modernization-health-super.ts'
 import { registerSkillsRoutes } from '../api/routes/skills.ts'
@@ -107,6 +108,8 @@ app.use('*', requestLoggingMiddleware())
 app.use('/v1/*', stdioMcpUsage())
 
 registerAskMushiRoutes(app)
+// Feature requests (a retired page): moved from `api` in review r5 (api upload budget).
+registerFeatureBoardRoutes(app)
 registerInventoryRoutes(app)
 registerCiRoutes(app)
 // One report's pipeline trail + stage retry (console UX overhaul 2026-11-19); api forwards it.

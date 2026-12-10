@@ -30,6 +30,7 @@ import {
   assertTargetProjectAccess,
   callerCanAccessProject,
   dbError,
+  memberTeams,
   ownedProjectIds,
   requireProjectAdmin,
   resolveOwnedProject,
@@ -1923,6 +1924,10 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     // BillingPage can render an "Invoices not applicable on a comp account"
     // empty state without a red error banner.
     const { data: project } = await projectOrgRow(db, projectId);
+    // Invoices are the team's: for its members only (review r5).
+    if (project?.organization_id && !(await memberTeams(db, userId)).has(project.organization_id)) {
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: "Invoices are for the team's members." } }, 403);
+    }
     if (project?.organization_id) {
       const { data: org } = await db
         .from('organizations')

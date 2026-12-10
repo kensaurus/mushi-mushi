@@ -329,6 +329,15 @@ export async function userCanAccessProject(
 ): Promise<ProjectAccess> {
   // An account key limited to some projects reaches only those (ADR 0026).
   // Checked on every call, before the cache: the limit belongs to the request.
+  return forRequest(await reachProject(db, userId, projectId));
+}
+
+/** {@link userCanAccessProject} without the changing-request rule: the role the caller holds. */
+async function reachProject(
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  projectId: string,
+): Promise<ProjectAccess> {
   if (!keyAllowsProject(userId, projectId)) return { allowed: false, role: null };
   const hit = keptAccess(userId, projectId);
   if (hit) return hit;
@@ -336,6 +345,15 @@ export async function userCanAccessProject(
   const answer = { ...(await (shared ?? readProjectAccess(db, userId, projectId))) };
   keepAccess(userId, projectId, answer);
   return answer;
+}
+
+/**
+ * Review r5 (lead, on the owner's delegation): in a changing request (any method but GET, HEAD,
+ * OPTIONS; request-write-scope.ts) a viewer role reaches nothing, whatever the route checks
+ * after, for a console session and an account key alike. Viewers stay read only by construction.
+ */
+function forRequest(a: ProjectAccess): ProjectAccess {
+  return a.role === 'viewer' && inWriteRequest() ? { allowed: false, role: null } : a;
 }
 
 /** An "allowed" answer kept on this worker, for an API key's read only. */
@@ -518,7 +536,7 @@ export async function callerCanAccessProjects(
       continue;
     }
     const hit = keptAccess(userId, projectId);
-    if (hit) out.set(projectId, hit);
+    if (hit) out.set(projectId, forRequest(hit));
     else misses.push(projectId);
   }
   if (misses.length === 0) return out;
@@ -528,7 +546,7 @@ export async function callerCanAccessProjects(
   const read = shared[0] ? null : await readMany(misses);
   for (const [i, projectId] of misses.entries()) {
     const answer = { ...(shared[i] ?? read!.get(projectId)!) };
-    out.set(projectId, answer);
+    out.set(projectId, forRequest(answer));
     keepAccess(userId, projectId, answer);
   }
   return out;
@@ -733,11 +751,7 @@ export async function resolveOwnedProject(
   }
 
   // Shared across the slices of one nav-meta fan-out (see request-memo.ts).
-  const { data: memberships } = await fanoutMemo(userId, 'organizationMemberRoles', async () =>
-    await db.from('organization_members').select('organization_id, role').eq('user_id', userId),
-  );
-  const rolesByOrg = new Map<string, string>();
-  for (const m of memberships ?? []) rolesByOrg.set(m.organization_id, m.role);
+  const rolesByOrg = await memberTeams(db, userId);
   const orgIds = Array.from(rolesByOrg.keys());
 
   let project: OwnedProjectRef | null = null;
@@ -765,7 +779,8 @@ export async function resolveOwnedProject(
     if (requested) query = query.eq('id', requested);
     if (requestedOrg) query = query.eq('organization_id', requestedOrg);
     const { data } = await query.limit(1).maybeSingle();
-    if (data) project = { ...data, organization_role: 'owner' };
+    // An app's owner who is not on its team gets no team on the answer, as a guest (review r5).
+    if (data) project = { ...data, organization_id: data.organization_id && rolesByOrg.has(data.organization_id) ? data.organization_id : null, organization_role: 'owner' };
   }
 
   // A team the caller is on had its answer above; only a named app, or a team they are not on, can
@@ -780,12 +795,13 @@ export async function resolveOwnedProject(
     const { data: row } = ids.length
       ? await db.from('projects').select('id, name, organization_id').in('id', ids).order('created_at', { ascending: true }).limit(1).maybeSingle()
       : { data: null };
-    const access = row && (!requestedOrg || row.organization_id === requestedOrg) ? await userCanAccessProject(db, userId, row.id) : null;
+    const access = row && (!requestedOrg || row.organization_id === requestedOrg) ? await reachProject(db, userId, row.id) : null;
     if (row && access?.role) {
-      // Read only by construction: whatever a route checks after this, a viewer who reaches the
-      // app only by its own row never changes it through this resolver.
-      const denied = isWriteMethod(c.req.method) && denyViewerWrite(c, access.role, 'change this app');
-      if (denied) return { response: denied };
+      // Read only by construction, whatever the row's role: someone not on the app's team never
+      // changes it through this resolver.
+      if (inWriteRequest() || isWriteMethod(c.req.method)) {
+        return { response: jsonForbidden(c, "You are not on this app's team, so you can look at it but not change it. Ask a team owner to add you to the team.") };
+      }
       // No team on the answer: routes read team-wide data (other apps, team keys, SSO domains, the
       // team's settings) by `project.organization_id`, and a guest is not on the team.
       project = { ...row, organization_id: null, organization_role: access.role };
@@ -810,9 +826,25 @@ export async function resolveOwnedProject(
     };
   }
 
+  // A team viewer is read only too (review r5).
+  if (project.organization_role === 'viewer' && (inWriteRequest() || isWriteMethod(c.req.method))) {
+    return { response: denyViewerWrite(c, 'viewer', 'change this app')! };
+  }
   if (project.organization_id) c.set('organizationId', project.organization_id);
   c.set('projectId', project.id);
   return { project, explicit: Boolean(requested) };
+}
+
+/**
+ * The teams the caller is on, with their role in each: one read per request, shared across the
+ * slices of a fan-out. Team data (plans, invoices, team members, team keys, cost checks) needs a
+ * team role, never just access to one of the team's apps (review r5).
+ */
+export async function memberTeams(db: ReturnType<typeof getServiceClient>, userId: string): Promise<Map<string, string>> {
+  const { data } = await fanoutMemo(userId, 'organizationMemberRoles', async () =>
+    await db.from('organization_members').select('organization_id, role').eq('user_id', userId),
+  );
+  return new Map((data ?? []).map((m: { organization_id: string; role: string }) => [m.organization_id, m.role]));
 }
 
 /**

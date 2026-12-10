@@ -105,7 +105,7 @@ import { computeGoalSteps, parseGoal, type GoalId } from '../../_shared/goal-ste
 import { loadGoalSignals } from '../../_shared/goal-steps-load.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
-import { dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { dbError, memberTeams, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { openBugsQuery } from '../../_shared/open-bugs.ts'
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
@@ -973,6 +973,8 @@ async function projectFor(c: Ctx, db: Db): Promise<{ project: ProjectRow; role: 
   if (error) return { response: dbError(c, error) }
   if (!data) return { response: c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404) }
   const row = data as unknown as ProjectRow
+  // Someone not on the app's team sees the app, not its team (members, team settings; review r5).
+  if (row.organization_id && !(await memberTeams(db, c.get('userId') as string)).has(row.organization_id)) row.organization_id = null
   return { project: { ...row, no_live_site: flagRead ? (row.no_live_site ?? null) : undefined }, role: access.role ?? 'viewer' }
 }
 

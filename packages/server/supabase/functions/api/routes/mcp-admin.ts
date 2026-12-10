@@ -24,6 +24,8 @@ import {
 } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
+import { asRead } from '../../_shared/request-write-scope.ts'
+import { denyViewerWrite, viewerOnly } from '../viewer-gate.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
 import { MCP_TOOL_COUNTS } from '../../_shared/mcp-tool-counts.ts'
 import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
@@ -639,7 +641,6 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
     const userId = c.get('userId') as string
     const db = getServiceClient()
 
-    // Validate request body
     const body = await c.req.json().catch(() => ({})) as { scopes?: string[]; label?: string }
     const allowedScopes = ['mcp:read', 'mcp:write'] as const
     const rawScopes: string[] = body.scopes ?? ['mcp:read']
@@ -658,12 +659,17 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
     // same set an account key resolves at call time. It used to check only
     // `projects.owner_id`, so an org owner or admin who never created a
     // project themselves was told to "create a project" (QA #126).
-    const reachable = await ownedProjectIds(db, userId)
+    // Every app the key will read, viewer apps included (asRead: this POST must not drop them).
+    const reachable = await asRead(() => ownedProjectIds(db, userId))
     if (reachable.length === 0) {
       return c.json(
         { ok: false, error: { code: 'NO_PROJECTS', message: 'Create a project before minting an account key.' } },
         400,
       )
+    }
+    // Review r5: a viewer on every app gets a read key only.
+    if (scopes.some((s) => s !== 'mcp:read') && (await viewerOnly(db, userId, reachable))) {
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You can only view your apps, so your account key can read but not change them. Mint it with mcp:read.' } }, 403)
     }
 
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
@@ -836,6 +842,9 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         c.json({ ok: false, error: { code: 'NO_PROJECT', message: 'Select a project first.' } }, 400),
     })
     if ('response' in resolved) return resolved.response
+    // It writes (a probe key, then its removal): not for a viewer (review r5).
+    const viewer = denyViewerWrite(c, resolved.project.organization_role, 'test the MCP connection')
+    if (viewer) return viewer
     const projectId = resolved.project.id as string
 
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`

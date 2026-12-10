@@ -35,7 +35,6 @@ import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
-import { registerFeatureBoardRoutes } from './routes/feature-board.ts';
 import { registerCodeHealthRoutes } from './routes/code-health.ts';
 import { registerRecipeRoutes } from './routes/recipe.ts';
 import { registerPortfolioRoutes } from './routes/portfolio.ts';
@@ -891,7 +890,9 @@ forwardToApiMore([
   '/v1/admin/content-quality/:id/resolve', '/v1/admin/content-quality/stats',
   '/v1/admin/projects/:pid/content-quality/dismiss', '/v1/content-quality', '/v1/content-quality/callback',
 ]);
-registerFeatureBoardRoutes(app);
+// Feature requests (feature-board.ts, a retired page, MB-013): api-ext since review r5 (2026-12-10,
+// api upload budget: the viewer read-only rule and guest teams).
+forwardToApiExt(['/v1/admin/feature-board', '/v1/admin/feature-board/*']);
 // backend.ts (an app's backend spans, functions, logs and schema): api-more since 2026-12-06 (api upload budget, release 8).
 forwardToApiMore(['/v1/admin/projects/:id/backend-spans', '/v1/admin/projects/:id/backend/functions', '/v1/admin/projects/:id/backend/logs', '/v1/admin/projects/:id/backend/schema']);
 forwardToApiExt([

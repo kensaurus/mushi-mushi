@@ -153,7 +153,10 @@ export function registerRecipeChangeRoutes(app: Hono<{ Variables: Variables }>, 
     const parsed = changeSchema.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', issues(parsed.error), 400)
     const body = parsed.data
-    if (!body.dryRun && c.get('authMethod') !== 'apiKey' && access.role !== 'owner' && access.role !== 'admin') {
+    // Only a project-bound key acts as its app's owner; an account key acts with its owner's real
+    // role, as a console session does (review r5).
+    const boundKey = c.get('authMethod') === 'apiKey' && !c.get('isOrgScopedKey')
+    if (!body.dryRun && !boundKey && access.role !== 'owner' && access.role !== 'admin') {
       return jsonError(c, 'FORBIDDEN', 'Only project owners and admins can open recipe PRs.', 403)
     }
     if (body.dryRun) {

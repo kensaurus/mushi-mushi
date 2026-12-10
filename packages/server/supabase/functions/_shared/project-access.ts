@@ -27,6 +27,7 @@ import { dbDiagnosticMessage, isTransientDbConnectionError } from './error-codes
 import { fanoutMemo } from './request-memo.ts'
 import { log } from './logger.ts'
 import { limitToKeyProjects } from './key-project-scope.ts'
+import { inWriteRequest } from './request-write-scope.ts'
 
 /**
  * `strict`: a failed read throws `ProjectAccessReadError` instead of counting
@@ -96,11 +97,34 @@ export async function accessibleProjectIds(
 ): Promise<string[]> {
   // Shared across the slices of one nav-meta fan-out (see request-memo.ts);
   // callers get their own copy so none can mutate another's list.
-  const ids = await fanoutMemo(userId, `accessibleProjectIds:${opts.strict ? 'strict' : 'lenient'}`, () =>
-    readAccessibleProjectIds(db, userId, opts),
-  )
+  const writing = inWriteRequest()
+  const ids = await fanoutMemo(userId, `accessibleProjectIds:${opts.strict ? 'strict' : 'lenient'}${writing ? ':write' : ''}`, async () => {
+    const all = await readAccessibleProjectIds(db, userId, opts)
+    return writing ? withoutViewerApps(db, userId, all, opts) : all
+  })
   // An account key limited to some projects sees only those (ADR 0026).
   return limitToKeyProjects(userId, [...ids])
+}
+
+/**
+ * Review r5 (lead, on the owner's delegation): a changing request reaches no app where the caller
+ * is a viewer, so a route that scopes a write by this list can never write as a viewer. One
+ * `project_access_roles` call (the same owner, team, app-row order as every access check); a failed
+ * read answers no apps (fail closed), or throws when `strict`.
+ */
+async function withoutViewerApps(
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  ids: string[],
+  opts: AccessReadOptions,
+): Promise<string[]> {
+  // Every service client has rpc; only a test double may not (it then answers as before).
+  if (ids.length === 0 || typeof db.rpc !== 'function') return ids
+  const res = await db.rpc('project_access_roles', { p_user_id: userId, p_project_ids: ids })
+  checkRead(res, 'project_access_roles', opts)
+  const rows = (Array.isArray(res.data) ? res.data : []) as Array<{ project_id?: string; role?: string | null }>
+  const writable = new Set(rows.filter((r) => r.role && r.role !== 'viewer').map((r) => r.project_id))
+  return ids.filter((id) => writable.has(id))
 }
 
 /**

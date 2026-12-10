@@ -7,6 +7,7 @@
  *          as 'owner'; account-level keys carry their owner's real role.
  */
 import type { Context } from 'npm:hono@4'
+import type { getServiceClient } from '../_shared/db.ts'
 
 export function denyViewerWrite(
   c: Context,
@@ -24,4 +25,15 @@ export function denyViewerWrite(
     },
     403,
   )
+}
+
+/**
+ * True when `userId` is a viewer on every one of `projectIds` (review r5): such a caller is given
+ * read-only keys. A failed read counts as viewer only (fail closed).
+ */
+export async function viewerOnly(db: ReturnType<typeof getServiceClient>, userId: string, projectIds: string[]): Promise<boolean> {
+  if (projectIds.length === 0) return false
+  const { data, error } = await db.rpc('project_access_roles', { p_user_id: userId, p_project_ids: projectIds })
+  if (error) return true
+  return !((data ?? []) as Array<{ role?: string | null }>).some((r) => r.role && r.role !== 'viewer')
 }

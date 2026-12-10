@@ -1391,6 +1391,9 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     const db = getServiceClient();
     const resolvedProject = await resolveOwnedProject(c, db, userId);
     if ('response' in resolvedProject) return resolvedProject.response;
+    // Channel names (private ones included) are for those who may pick one (review r5).
+    const viewer = denyViewerWrite(c, resolvedProject.project.organization_role, 'list Slack channels');
+    if (viewer) return viewer;
     const projectId = resolvedProject.project.id;
 
     // The project's own install, or the operator bot for operator-owned

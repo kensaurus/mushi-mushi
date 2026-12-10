@@ -38,11 +38,13 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
-vi.mock('../../supabase/functions/_shared/auth.ts', () => {
-  const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
+vi.mock('../../supabase/functions/_shared/auth.ts', async () => {
+  // As the real jwtAuth: a changing request runs in the write scope (request-write-scope.ts).
+  const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
+  const pass = async (c: { set: (k: string, v: unknown) => void; req: { method: string } }, next: () => Promise<void>) => {
     c.set('userId', currentUser)
     c.set('authMethod', 'jwt')
-    await next()
+    await runForRequestMethod(c.req.method, next)
   }
   return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass, timingSafeEqual: (a: string, b: string) => a === b }
 })
@@ -65,16 +67,22 @@ beforeAll(async () => {
   shared = await import('../../supabase/functions/api/shared.ts')
   access = await import('../../supabase/functions/_shared/project-access.ts')
   portfolioAccess = (await import('../../supabase/functions/api/routes/portfolio-access.ts')).portfolioAccess
-  const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
+  const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
+  const pass = async (c: { set: (k: string, v: unknown) => void; req: { method: string } }, next: () => Promise<void>) => {
     c.set('userId', currentUser)
     c.set('authMethod', 'jwt')
-    await next()
+    await runForRequestMethod(c.req.method, next)
   }
   const routes = await Promise.all([
     import('../../supabase/functions/api/routes/organizations.ts').then((m) => m.registerOrganizationRoutes),
     import('../../supabase/functions/api/routes/integrations.ts').then((m) => m.registerIntegrationsRoutes),
     import('../../supabase/functions/api/routes/content-quality.ts').then((m) => m.registerContentQualityRoutes),
     import('../../supabase/functions/api/routes/personas.ts').then((m) => m.registerPersonaRoutes),
+    import('../../supabase/functions/api/routes/billing.ts').then((m) => m.registerBillingRoutes),
+    import('../../supabase/functions/api/routes/admin-ops.ts').then((m) => m.registerAdminOpsRoutes),
+    import('../../supabase/functions/api/routes/costs.ts').then((m) => m.registerCostsRoutes),
+    import('../../supabase/functions/api/routes/who-fixes.ts').then((m) => m.registerWhoFixesRoutes),
+    import('../../supabase/functions/api/routes/project-home.ts').then((m) => m.registerProjectHomeRoutes),
   ])
   const navMeta = await import('../../supabase/functions/api/routes/workspace-nav-meta.ts')
   app = new Hono()
@@ -124,6 +132,12 @@ function seed() {
       project_personas: [],
       content_quality_issues: [],
       invitations: [],
+      // Team data a guest must not read (security review r5, finding 6).
+      billing_subscriptions: [{ project_id: P2, organization_id: T, status: 'active', plan_id: 'pro', stripe_subscription_id: 'sub_team_secret' }],
+      billing_customers: [{ project_id: P2, organization_id: T, stripe_customer_id: 'cus_team_secret', email: 'billing@acme.example', default_payment_ok: true }],
+      llm_cost_reconciliations: [{ organization_id: T, provider: 'openai', day: '2026-12-09', status: 'ok', vendor_usd: 12.5, ledger_usd: 12.5 }],
+      connector_instances: [{ id: 'ci-1', organization_id: T, kind: 'llm_usage', config: { provider: 'openai' }, read_credential_ref: 'vault://team-admin-key' }],
+      byok_keys: [{ id: 'bk-1', provider_slug: 'cursor', organization_id: T, project_id: null, label: 'team cursor key secret', owner_user_id: null }],
     },
     { autoId: true },
   )
@@ -257,8 +271,29 @@ describe('one app at a time', () => {
       const out = await resolve(ctx({ method, headers: onApp }))
       expect(out.project).toBeUndefined()
       expect(out.response?.status).toBe(403)
-      expect(out.response?.body.error?.message).toContain('read-only')
+      expect(out.response?.body.error?.message).toContain("not on this app's team")
     }
+  })
+
+  // Security review r5, finding 1: the guest branch was read only for 'viewer' rows alone.
+  for (const role of ['member', 'admin', 'owner']) {
+    it(`a ${role} row on an app of a team they are not on reads it and changes nothing through the resolver`, async () => {
+      ;(db.tables.project_members as Array<{ role: string }>)[0]!.role = role
+      expect((await resolve(ctx({ headers: onApp }))).project).toMatchObject({ id: P1, organization_id: null, organization_role: role })
+      for (const method of ['POST', 'PATCH', 'DELETE']) {
+        const out = await resolve(ctx({ method, headers: onApp }))
+        expect(out.project, method).toBeUndefined()
+        expect(out.response?.status, method).toBe(403)
+      }
+    })
+  }
+
+  it('a team viewer is read only through the resolver too', async () => {
+    ;(db.tables.organization_members as Array<{ user_id: string; role: string }>).find((m) => m.user_id === T_MEMBER)!.role = 'viewer'
+    expect((await resolve(ctx({ user: T_MEMBER, headers: { 'X-Mushi-Org-Id': T } }), T_MEMBER)).project).toMatchObject({ organization_role: 'viewer' })
+    const out = await resolve(ctx({ user: T_MEMBER, method: 'POST', headers: { 'X-Mushi-Org-Id': T } }), T_MEMBER)
+    expect(out.response?.status).toBe(403)
+    expect(out.response?.body.error?.message).toContain('read-only')
   })
 
   it('a team member resolves the team\'s first app with their team role, as before', async () => {
@@ -334,17 +369,30 @@ describe('a project-only viewer cannot write (three gates)', () => {
     expect(db.tables.project_integrations).toHaveLength(1)
   })
 
+  // In a changing request a viewer role is no access (api/shared.ts forRequest), so these routes
+  // answer as for an app the caller cannot open, before their own viewer checks run.
   it('callerCanAccessProject + denyViewerWrite: cannot dismiss content issues', async () => {
     const res = await call(VIEWER, 'POST', `/v1/admin/projects/${P1}/content-quality/dismiss`, { ids: ['x'] }, onApp)
-    expect(res.status).toBe(403)
-    expect(res.json.error.message).toContain('read-only')
+    expect(res.status).toBe(404)
+    expect(db.tables.content_quality_issues).toEqual([])
   })
 
   it('an inline viewer check: cannot add a persona', async () => {
     const res = await call(VIEWER, 'POST', `/v1/admin/projects/${P1}/personas`, { name: 'Power user' }, onApp)
     expect(res.status).toBe(403)
-    expect(res.json.error.message).toBe('Viewers cannot change personas.')
     expect(db.tables.project_personas).toEqual([])
+  })
+
+  it('in a changing request, the viewer reaches no app (single checks and the list)', async () => {
+    const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
+    await runForRequestMethod('POST', async () => {
+      expect(await shared.callerCanAccessProject(ctx({ method: 'POST' }) as never, db as never, VIEWER, P1)).toEqual({ allowed: false, role: null })
+      expect(await access.accessibleProjectIds(db as never, VIEWER)).toEqual([])
+      // A team member keeps every app.
+      expect((await access.accessibleProjectIds(db as never, T_MEMBER)).length).toBe(10)
+    })
+    // Reads are unchanged.
+    expect(await shared.callerCanAccessProject(ctx() as never, db as never, VIEWER, P1)).toEqual({ allowed: true, role: 'viewer' })
   })
 
   it('and none of the three reaches another app of the team', async () => {
@@ -352,5 +400,53 @@ describe('a project-only viewer cannot write (three gates)', () => {
     expect((await call(VIEWER, 'GET', '/v1/admin/integrations', undefined, other)).status).toBe(404)
     expect((await call(VIEWER, 'POST', `/v1/admin/projects/${P2}/content-quality/dismiss`, { ids: ['x'] }, other)).status).toBe(404)
     expect((await call(VIEWER, 'POST', `/v1/admin/projects/${P2}/personas`, { name: 'x' }, other)).status).toBe(403)
+  })
+})
+
+// Security review r5, finding 6: team data reached through access to one app of the team.
+describe('a guest reads the app, never the team\'s billing, people, keys or cost checks', () => {
+  const TEAM_SECRETS = ['cus_team_secret', 'sub_team_secret', 'billing@acme.example', 'team cursor key secret', 'vault://team-admin-key', T_MEMBER]
+
+  it('billing stats: the app, not the team\'s plan or customer', async () => {
+    const res = await call(VIEWER, 'GET', '/v1/admin/billing/stats', undefined, onApp)
+    expect(res.status).toBe(200)
+    expect(res.json.data).toMatchObject({ projectId: P1, organizationId: null, subscriptionStatus: null, hasStripeCustomer: false })
+    for (const secret of TEAM_SECRETS) expect(JSON.stringify(res.json), secret).not.toContain(secret)
+  })
+
+  it('billing: no team subscription, customer or alert settings', async () => {
+    const res = await call(VIEWER, 'GET', '/v1/admin/billing', undefined, onApp)
+    expect(res.status).toBe(200)
+    for (const secret of TEAM_SECRETS) expect(JSON.stringify(res.json), secret).not.toContain(secret)
+  })
+
+  it('invoices are refused', async () => {
+    const res = await call(VIEWER, 'GET', `/v1/admin/billing/invoices?project_id=${P1}`, undefined, onApp)
+    expect(res.status).toBe(403)
+  })
+
+  it('the team\'s vendor cost check is not listed', async () => {
+    const res = await call(VIEWER, 'GET', `/v1/admin/costs/reconciliation?project_id=${P1}`, undefined, onApp)
+    expect(res.status).toBe(200)
+    expect(res.json.data).toEqual({ providers: [], rows: [] })
+  })
+
+  it('who fixes: none of the team\'s fix accounts or keys', async () => {
+    const res = await call(VIEWER, 'GET', `/v1/admin/who-fixes?projectId=${P1}`, undefined, onApp)
+    expect(res.status).toBe(200)
+    for (const secret of TEAM_SECRETS) expect(JSON.stringify(res.json), secret).not.toContain(secret)
+  })
+
+  it('the app\'s Home lists none of the team\'s members', async () => {
+    const res = await call(VIEWER, 'GET', `/v1/admin/projects/${P1}/home`, undefined, onApp)
+    expect(res.status).toBe(200)
+    expect(JSON.stringify(res.json)).not.toContain(T_MEMBER)
+  })
+
+  it('control: a team member does read the team\'s plan and cost check', async () => {
+    const stats = await call(T_MEMBER, 'GET', '/v1/admin/billing/stats', undefined, onApp)
+    expect(stats.json.data.organizationId).toBe(T)
+    const costs = await call(T_MEMBER, 'GET', `/v1/admin/costs/reconciliation?project_id=${P1}`, undefined, onApp)
+    expect(costs.json.data.rows).toHaveLength(1)
   })
 })

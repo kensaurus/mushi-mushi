@@ -171,7 +171,8 @@ export async function webCaptureAccount(
   // only): the 2026-12-10 check of an empty account judged every page in its "no app" state (review r4,
   // lead on the owner's delegation). Only a persona new to the app stays a stranger. First-time user
   // tests (claimFreshEyes) never get this: their visitors must be strangers.
-  const viewer = played?.traits.state !== 'new'
+  // A persona named but not read (gone, or a failed read) grants nothing: fail closed (review r5).
+  const viewer = opts.personaId ? played !== null && played.traits.state !== 'new' : true
   const made = await makeAccounts(db, one, { mode, grantedBy: row.account_granted_by, persona: played?.persona ?? null, traits: played?.traits ?? null, now, viewer }, deps)
   return { account: made.accounts[0] ?? null, refs: made.refs, note: made.accounts.length ? null : (made.note ?? 'No test account could be made, so the pages were taken signed out.').replace(/^It ran with 0 test account\(s\) of 1: /, 'The pages were taken signed out: ') }
 }

@@ -309,3 +309,43 @@ describe('migration 20261212600300_team_removal_takes_access', () => {
     expect(await active()).toHaveLength(10)
   })
 })
+
+// Review r5: the viewer account of a signed-in Screens check holds a viewer row on one app of a
+// team it is not on (work-fresh-eyes.ts), and the daily sweep (fresh-eyes-cleanup.ts) deletes its
+// own Personal team, then the user, which cascades the row through app_member_removed.
+describe('a Screens check account: a viewer row on one app, not on the team', () => {
+  const SCREENS = '00000000-0000-4000-8000-0000000000e1'
+  const PERSONAL = '00000000-0000-4000-8000-0000000000c9'
+  const snapshot = async () => ({
+    keys: await rows('select id, is_active, scopes, owner_user_id from public.project_api_keys order by id'),
+    owners: await rows('select id, owner_id from public.projects order by id'),
+  })
+  beforeEach(async () => {
+    await db.exec(`
+      insert into auth.users values ('${SCREENS}');
+      insert into public.organizations values ('${PERSONAL}', '${SCREENS}');
+      insert into public.organization_members (organization_id, user_id, role) values ('${PERSONAL}', '${SCREENS}', 'owner');
+      insert into public.project_members values ('${APP_BY_OWNER}', '${SCREENS}', 'viewer');
+    `)
+  })
+
+  it('deleting its viewer row raises nothing and changes no key or app', async () => {
+    const before = await snapshot()
+    await db.exec(`delete from public.project_members where project_id = '${APP_BY_OWNER}' and user_id = '${SCREENS}'`)
+    expect(await rows(`select 1 from public.project_members where user_id = '${SCREENS}'`)).toEqual([])
+    expect(await snapshot()).toEqual(before)
+  })
+
+  it('the sweep order (its own team, then the user) cascades the viewer row without raising', async () => {
+    await db.exec(`
+      alter table public.project_members add foreign key (user_id) references auth.users(id) on delete cascade;
+      alter table public.organization_members add foreign key (user_id) references auth.users(id) on delete cascade;
+    `)
+    const before = await snapshot()
+    await db.exec(`delete from public.organizations where id = '${PERSONAL}'`)
+    await db.exec(`delete from auth.users where id = '${SCREENS}'`)
+    expect(await rows(`select 1 from public.project_members where user_id = '${SCREENS}'`)).toEqual([])
+    expect(await rows(`select 1 from public.organization_members where user_id = '${SCREENS}'`)).toEqual([])
+    expect(await snapshot()).toEqual(before)
+  })
+})
