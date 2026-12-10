@@ -68,7 +68,7 @@ const WRITERS: Record<string, { how: 'proof' | 'never_person'; why: string }> = 
   'api/routes/reports.ts': { how: 'proof', why: 'category confirmation: claimPersonProof, else console_unverified' },
   'ci-sync/index.ts': { how: 'never_person', why: 'a sweep: GitHub\'s merged_by / external' },
   'merge-queue/auto-decide.ts': { how: 'never_person', why: 'Decide for me: mushi_policy' },
-  'merge-queue/worker.ts': { how: 'never_person', why: 'a queued merge (deps.finalize = finalizeFixMerge): the person who queued it is unverified (deciderFromConsole)' },
+  'merge-queue/worker.ts': { how: 'proof', why: 'a queued merge (deps.finalize = finalizeFixMerge): the person who queued it, verified only with the queue row\'s queued_proof_id (claimed by POST /v1/admin/merge-queue)' },
   'merge-queue/train.ts': { how: 'never_person', why: 'a release train merged (deps.finalize = finalizeFixMerge, no actor): Mushi Mushi\'s policy' },
   'webhooks-github-indexer/index.ts': { how: 'never_person', why: 'GitHub webhooks: a GitHub account at most (github_login)' },
 }
@@ -96,7 +96,7 @@ describe('every path that writes a person decision is listed', () => {
   })
 
   it('the console routes that record a person read the proof', () => {
-    for (const rel of ['api/routes/held-fixes.ts', 'api/routes/breakdown-labels.ts', 'api/routes/reports.ts', 'api/routes/pipeline.ts', 'api/routes/query-fixes-repo.ts', 'api/routes/approvals.ts', 'api/routes/pull-requests.ts']) {
+    for (const rel of ['api/routes/held-fixes.ts', 'api/routes/breakdown-labels.ts', 'api/routes/reports.ts', 'api/routes/pipeline.ts', 'api/routes/query-fixes-repo.ts', 'api/routes/approvals.ts', 'api/routes/pull-requests.ts', 'api/routes/merge-queue.ts']) {
       const src = FILES.find((f) => f.rel === rel)!.lines.join('\n')
       expect(/claimPersonProof\(|useProofItem\(/.test(src), rel).toBe(true)
     }
@@ -141,5 +141,31 @@ describe('only a proof makes a console person', () => {
     }
     expect(closeDecision({ source: 'console' }).decider.kind).not.toBe('person')
     expect(closeDecision({ source: 'console', foldedInto: { number: 1 } }).decider.kind).not.toBe('person')
+  })
+})
+
+describe('verified reads (what a service merge of a high-risk fix needs)', () => {
+  it('are written only next to a claimed proof', () => {
+    const sites: string[] = []
+    for (const f of FILES) {
+      f.lines.forEach((line, i) => {
+        if (!isComment(line) && /recordVerifiedReads\(/.test(line) && !/export async function/.test(line)) sites.push(`${f.rel}:${i + 1}`)
+      })
+    }
+    expect(sites.map((s) => s.split(':')[0]).sort()).toEqual(['api/routes/fix-merge-run.ts', 'api/routes/held-fixes.ts', 'api/routes/merge-queue.ts'])
+    for (const site of sites) {
+      const [rel, n] = site.split(':')
+      const lines = FILES.find((f) => f.rel === rel)!.lines
+      // The proof id it records is one this request claimed: a proof check within the 8 lines above.
+      const window = lines.slice(Math.max(0, Number(n) - 9), Number(n)).join('\n')
+      expect(/proofId|queuedProof|proof\?\.ok/.test(window), site).toBe(true)
+    }
+  })
+
+  it('every service merge reads them, never a view', () => {
+    const src = (rel: string) => FILES.find((f) => f.rel === rel)!.lines.join('\n')
+    expect(src('_shared/gated-merge.ts')).toContain('verifiedOnly: service,')
+    expect(src('_shared/gated-merge.ts')).toContain('verifiedOnly: true,')
+    expect(src('merge-queue/index.ts')).toContain('verifiedOnly: true')
   })
 })

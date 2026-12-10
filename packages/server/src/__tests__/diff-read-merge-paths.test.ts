@@ -20,6 +20,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import { isDiffReadDetail } from '../../supabase/functions/_shared/diff-read-gate.ts'
 
 const P = '1000000f-0000-4000-8000-0000000000bb'
 const FIX = '3000000f-0000-4000-8000-0000000000bb'
@@ -109,6 +110,9 @@ const view = (over: Row = {}): Row => ({
   ...over,
 })
 
+/** A person's verified decision on the fix's head (R4-2, fix_verified_reads). */
+const verified = (over: Row = {}): Row => ({ fix_attempt_id: FIX, project_id: P, head_sha: HEAD, proof_id: 'proof-1', user_id: 'u1', via: 'hold_fine', created_at: '2026-12-10T00:00:00Z', ...over })
+
 const base = {
   projectId: P,
   token: 'gh-token',
@@ -171,7 +175,9 @@ describe('console merge (POST /v1/admin/fixes/:id/merge, Decide-for-me approvals
     expect(mocks.merge).not.toHaveBeenCalled()
     mocks.files.mockResolvedValue(LOW_DIFF)
     expect((await gatedMergePullRequest(db as never, { ...consoleOwner, personVerified: false })).ok).toBe(true)
+    // A service merge does not ask for a console proof; it needs a verified read instead (below).
     mocks.files.mockResolvedValue(AUTH_DIFF)
+    seed({ fix_attention_events: [view()], fix_verified_reads: [verified()] })
     expect((await gatedMergePullRequest(db as never, service)).ok).toBe(true)
   })
 
@@ -239,6 +245,8 @@ describe('API key / MCP merge request (checkOnly, ADR 0088)', () => {
   })
 })
 
+// R4-2 (the lead, 2026-12-10): Mushi Mushi merging on its own takes only a person's verified decision
+// on the head (fix_verified_reads); a console view or a GitHub review is an attention signal only.
 describe('service merges (fix-verifier verified merge, merge queue single PR)', () => {
   it('refuses an unread high-risk fix', async () => {
     const out = await gatedMergePullRequest(db as never, service)
@@ -248,10 +256,32 @@ describe('service merges (fix-verifier verified merge, merge queue single PR)', 
     expect(mocks.merge).not.toHaveBeenCalled()
   })
 
-  it('merges a read one', async () => {
+  it('refuses a high-risk fix a person only viewed or reviewed on GitHub, with the verified-read message', async () => {
     seed({ fix_attention_events: [view({ dwell_bucket: 'ge15m' })] })
+    mocks.reviews.mockResolvedValue([{ id: 99, user: { login: 'kenji', type: 'User' }, state: 'APPROVED', submitted_at: '2026-12-08T00:00:00Z', commit_id: HEAD }])
+    const out = await gatedMergePullRequest(db as never, service)
+    expect(out.ok).toBe(false)
+    if (out.ok) return
+    expect(out.code).toBe('DIFF_NOT_READ')
+    expect(out.message).toBe('Mushi Mushi merges this change on its own only after a person verified with a passkey that they read it: it touches sign-in. Merge it yourself from the fix, or queue it with "Verify it\'s you".')
+    expect(isDiffReadDetail(out.message)).toBe(true)
+    expect(mocks.merge).not.toHaveBeenCalled()
+  })
+
+  it('merges once a person verified a decision on this head; a verified read of an older head does not count', async () => {
+    seed({ fix_verified_reads: [verified({ head_sha: 'older-head' })] })
+    expect((await gatedMergePullRequest(db as never, service)).ok).toBe(false)
+    seed({ fix_verified_reads: [verified()] })
     const out = await gatedMergePullRequest(db as never, service)
     expect(out.ok).toBe(true)
+  })
+
+  it('says unavailable, never merges, when the verified reads cannot be read', async () => {
+    seed({}, { failRead: (t: string) => (t === 'fix_verified_reads' ? { code: 'XX000', message: 'boom' } : null) })
+    const out = await gatedMergePullRequest(db as never, service)
+    expect(out.ok).toBe(false)
+    if (out.ok) return
+    expect(out.code).toBe('DIFF_READ_UNAVAILABLE')
   })
 })
 
@@ -267,8 +297,16 @@ describe('release train (merge queue, Decide for me)', () => {
     expect(mocks.merge).not.toHaveBeenCalled()
   })
 
-  it('merges when the member was read at the head the train carries', async () => {
+  it('a member only viewed is still left out: a train needs a verified decision on its head (R4-2)', async () => {
     seed({ fix_attention_events: [view()] })
+    const out = await gatedTrainMerge(db as never, train)
+    expect(out.ok).toBe(false)
+    if (out.ok) return
+    expect(out.refused).toEqual([{ prNumber: 7, reason: expect.stringContaining('only after a person verified'), blocked: true }])
+  })
+
+  it('merges when a person verified a decision on the head the train carries', async () => {
+    seed({ fix_verified_reads: [verified()] })
     const out = await gatedTrainMerge(db as never, train)
     expect(out.ok).toBe(true)
   })

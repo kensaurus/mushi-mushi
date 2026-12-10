@@ -36,6 +36,14 @@
 --   person_proof_uses, use_person_proof_item()
 --                           one check for a listed batch of separate requests
 --                           (bulk merge): each item spent once, within 10 min.
+--   fix_verified_reads      a person's verified decision on a fix's head: what
+--                           a service merge of a high-risk fix needs (ADR 0132
+--                           amended; views stay attention signals).
+--   fix_merge_queue.queued_proof_id
+--                           queued with the check: the merge is that person's.
+--   person_security_settings
+--                           require_mfa_at_sign_in (default off): the console
+--                           asks for the second step right after sign-in.
 --   person_factors()        the caller's factors and where each stands, for the
 --                           console's Security page and the alert.
 --   note_person_factor_alert(), mark_person_factor_alerted(), confirm_person_factor()
@@ -66,6 +74,9 @@
 --   drop function if exists public.person_factors(uuid);
 --   drop function if exists public.use_person_proof_item(uuid, uuid, text, text);
 --   drop table if exists public.person_proof_uses;
+--   drop table if exists public.fix_verified_reads;
+--   drop table if exists public.person_security_settings;
+--   alter table public.fix_merge_queue drop column if exists queued_proof_id;
 --   drop function if exists public.note_person_factor_alert(uuid, uuid, text);
 --   drop function if exists public.mark_person_factor_alerted(uuid, uuid);
 --   drop function if exists public.confirm_person_factor(uuid, text);
@@ -88,8 +99,8 @@ create table if not exists public.person_proofs (
   method text not null check (method in ('mfa/webauthn', 'totp')),
   -- The amr entry's timestamp: when Supabase Auth verified the factor.
   amr_at timestamptz not null,
-  -- For a passkey: the authenticator's user-verification flag (PIN, fingerprint, face), when the
-  -- stored assertion carried it; null when it could not be read. Never true for a code.
+  -- For a passkey: the authenticator's user-verification flag (PIN, fingerprint, face); always
+  -- true for a passkey proof (one without it is refused). Null for a code.
   user_verified boolean,
   purpose text not null check (char_length(purpose) between 1 and 64),
   -- The items it covered (fix attempt, report or approval ids), at most 50.
@@ -241,8 +252,9 @@ grant execute on function public.confirm_person_factor(uuid, text) to service_ro
 --   no_factor             the session has no verified factor of that method (auth.sessions.factor_id)
 --   factor_new            the factor is not confirmed from the email and its alert is
 --                         missing or younger than 24 h
---   no_user_verification  a passkey assertion Supabase stored says the authenticator did not verify
---                         the user (UV flag 0x04 off)
+--   no_user_verification  the passkey's last assertion, as Supabase stored it, does not show the
+--                         user-verification flag (0x04) set: off, missing or unreadable. Fail
+--                         closed (lead, 2026-12-10): an unreadable flag never counts.
 --   not_fresh             the amr time is older than 130 s (the API checks 120 s first)
 --   proof_used            this verification already proved something
 create or replace function public.claim_person_proof(
@@ -302,11 +314,14 @@ begin
     return jsonb_build_object('ok', false, 'code', 'factor_new', 'factor_id', v_factor, 'factor_created_at', v_created, 'alerted_at', v_alerted);
   end if;
 
-  if v_type = 'webauthn' and v_last is not null then
-    -- The parsed assertion Supabase keeps (UpdateLastWebAuthnChallenge): authenticator data flags,
-    -- bit 0x04 = user verified. Read where it is; unreadable stays null (unknown), never true.
+  if v_type = 'webauthn' then
+    -- The parsed assertion Supabase keeps (models.Factor.UpdateLastWebAuthnChallenge marshals
+    -- go-webauthn's ParsedCredentialAssertionData: credential_response.Response.AuthenticatorData
+    -- .flags, a byte; bit 0x04 = user verified). Anything else found or nothing found: not verified.
     begin
-      v_flags_raw := jsonb_path_query_first(v_last, 'lax $.**.flags');
+      v_flags_raw := coalesce(
+        v_last #> '{credential_response,Response,AuthenticatorData,flags}',
+        jsonb_path_query_first(v_last, 'lax $.credential_response.**.flags'));
       if v_flags_raw is not null and jsonb_typeof(v_flags_raw) = 'number' then
         v_flags := (v_flags_raw #>> '{}')::integer;
         v_uv := (v_flags & 4) = 4;
@@ -314,7 +329,8 @@ begin
     exception when others then
       v_uv := null;
     end;
-    if v_uv is false then
+    -- Fail closed: an unreadable or missing flag is not a verified user.
+    if v_uv is distinct from true then
       return jsonb_build_object('ok', false, 'code', 'no_user_verification');
     end if;
   end if;
@@ -385,6 +401,60 @@ $function$;
 
 revoke all on function public.use_person_proof_item(uuid, uuid, text, text) from public, anon, authenticated;
 grant execute on function public.use_person_proof_item(uuid, uuid, text, text) to service_role;
+
+-- ── 1c. Verified reads: what a service merge of a high-risk fix needs ────────
+-- The merge queue, release trains and the verified merge act on their own (ADR 0132 §3). For a
+-- fix that needs a person's read, a console view of a minute is not enough for them (an agent in
+-- the owner's browser can make one; lead, on the owner's delegation, 2026-12-10): they need a
+-- person's verified decision on that fix's head: "I read it: fine", a console merge or approval
+-- with the check, or queueing it with the check. Views stay attention signals.
+
+create table if not exists public.fix_verified_reads (
+  fix_attempt_id uuid not null references public.fix_attempts(id) on delete cascade,
+  project_id uuid not null references public.projects(id) on delete cascade,
+  head_sha text not null check (char_length(head_sha) between 1 and 100),
+  proof_id uuid not null references public.person_proofs(id) on delete cascade,
+  user_id uuid not null,
+  via text not null check (via in ('hold_fine', 'merge', 'approve', 'queue')),
+  created_at timestamptz not null default now(),
+  primary key (fix_attempt_id, head_sha, proof_id)
+);
+
+create index if not exists fix_verified_reads_project on public.fix_verified_reads (project_id, created_at desc);
+
+alter table public.fix_verified_reads enable row level security;
+revoke all on public.fix_verified_reads from anon, authenticated;
+
+comment on table public.fix_verified_reads is
+  'R4-2: a person''s verified decision on a fix''s head (passkey or authenticator proof): the only read a service merge (merge queue, release train, verified merge) of a high-risk fix accepts (ADR 0132 amended). Service role only.';
+
+do $$
+begin
+  if to_regclass('public.fix_merge_queue') is not null then
+    alter table public.fix_merge_queue add column if not exists queued_proof_id uuid references public.person_proofs(id) on delete set null;
+    comment on column public.fix_merge_queue.queued_proof_id is
+      'R4-2: the proof of the person who queued it with "Verify it''s you"; the merge is then recorded as their verified decision. Null: queued without the check (recorded unverified).';
+  end if;
+end $$;
+
+-- ── 1d. Ask for the second step right after sign-in (a person's own setting) ─
+-- Default off. On, and with a verified passkey or authenticator app, the console asks for it right
+-- after sign-in, so every session of that person is two-step (aal2). Supabase Auth signs out a
+-- person's one-step sessions on each MFA check (InvalidateSessionsWithAALLessThan); with every
+-- session two-step, a "Verify it's you" never signs them out elsewhere. The owner decides whether
+-- to turn it on (lead, 2026-12-10).
+
+create table if not exists public.person_security_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  require_mfa_at_sign_in boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.person_security_settings enable row level security;
+revoke all on public.person_security_settings from anon, authenticated;
+
+comment on table public.person_security_settings is
+  'R4-2: a person''s own security settings. require_mfa_at_sign_in: the console asks for the passkey or authenticator code right after sign-in (default off). Service role only; turning it off needs a fresh proof.';
 
 -- ── 2. fix_decisions: person_verified with its proof ────────────────────────
 

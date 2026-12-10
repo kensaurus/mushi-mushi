@@ -22,6 +22,7 @@ import { requireAudit } from '../../_shared/audit-required.ts'
 import { finalizeFixMerge, parsePrRepoRef, type MergeMethod } from '../../_shared/fix-merge.ts'
 import { consoleAutomationOf, deciderFromConsoleSignals, markMergeOverReview, type ConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts'
 import { PERSON_PROOF_REQUIRED, proofRefusalMessage, type ProofOutcome } from '../../_shared/person-proof.ts'
+import { recordVerifiedReads } from '../../_shared/verified-read.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import { installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
@@ -130,6 +131,12 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
   const ref = parsePrRepoRef(attempt.pr_url)
   if (!ref) {
     return { status: 400, body: { ok: false, error: { code: 'INVALID_PR_URL', message: 'Could not parse GitHub repo from PR URL' } } }
+  }
+
+  // R4-2: a person who verified for this merge (or approval) decided this fix at its head: a verified
+  // read the merge queue and trains accept too, should this merge stop short (red CI, a conflict).
+  if (req.mode === 'act' && req.proof?.ok && mergeDeciderOf(req).kind === 'person') {
+    await recordVerifiedReads(db as never, { attemptIds: [attempt.id], proofId: req.proof.proofId, userId: req.userId, via: req.approvalId ? 'approve' : 'merge' })
   }
 
   const installationId = await installationIdForAttempt(db, attempt)

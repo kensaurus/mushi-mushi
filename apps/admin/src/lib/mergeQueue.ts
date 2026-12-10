@@ -12,6 +12,7 @@
  */
 
 import { apiFetch } from './supabase'
+import { automationField } from './automatedBrowser'
 
 export type MergeQueueState = 'queued' | 'waiting' | 'resolving' | 'blocked' | 'merged' | 'removed'
 
@@ -129,10 +130,14 @@ export function prLink(row: Pick<MergeQueueRow, 'repo' | 'pr_number'>): string {
   return `https://github.com/${row.repo}/pull/${row.pr_number}`
 }
 
-export async function queueMerges(fixIds: string[]) {
-  return apiFetch<{ queued: number; skipped: Array<{ fixId: string; reason: string }> }>('/v1/admin/merge-queue', {
+/**
+ * Queue fixes to merge when ready. `personProof` after "Verify it's you" (R4-2): each merge is then
+ * the person's verified decision, and a high-risk fix may merge on its own.
+ */
+export async function queueMerges(fixIds: string[], opts: { personProof?: boolean } = {}) {
+  return apiFetch<{ queued: number; skipped: Array<{ fixId: string; reason: string }>; verified?: boolean }>('/v1/admin/merge-queue', {
     method: 'POST',
-    body: JSON.stringify({ fixIds }),
+    body: JSON.stringify({ fixIds, ...(opts.personProof ? { personProof: true } : {}), ...automationField() }),
   })
 }
 

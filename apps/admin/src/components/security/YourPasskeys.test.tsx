@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   confirmFactor: vi.fn(),
   removeFactor: vi.fn(),
   addPasskey: vi.fn(),
+  atSignIn: false,
+  setAtSignIn: vi.fn(),
 }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(), syncAccessToken: vi.fn(async () => {}), supabase: { auth: { mfa: {} } } }))
 vi.mock('../../lib/personProof', async (orig) => ({
@@ -33,8 +35,10 @@ vi.mock('../../lib/personProof', async (orig) => ({
       pending: mocks.factors.filter((f) => !f.counts),
       windowSeconds: 120,
       alertsSent: 0,
+      requireMfaAtSignIn: mocks.atSignIn,
     },
   })),
+  setRequireMfaAtSignIn: mocks.setAtSignIn,
   confirmFactor: mocks.confirmFactor,
   removeFactor: mocks.removeFactor,
   addPasskey: mocks.addPasskey,
@@ -75,6 +79,8 @@ beforeEach(() => {
   mocks.confirmFactor.mockReset().mockResolvedValue({ ok: true, factorId: 'f2' })
   mocks.removeFactor.mockReset().mockResolvedValue({ ok: true })
   mocks.addPasskey.mockReset().mockResolvedValue({ ok: true })
+  mocks.atSignIn = false
+  mocks.setAtSignIn.mockReset().mockResolvedValue({ ok: true, data: { requireMfaAtSignIn: true } })
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -132,5 +138,21 @@ describe('YourPasskeys', () => {
     expect(mocks.confirmFactor).not.toHaveBeenCalled()
     expect(q('your-passkeys-message')!.textContent).toContain('That link is not complete.')
     expect(search).toBe('?tab=security')
+  })
+
+  it('"Ask for my passkey right after I sign in": off by default, turned on with one click', async () => {
+    await render()
+    const box = q('your-passkeys-at-sign-in')!.querySelector('input[type="checkbox"]') as HTMLInputElement
+    expect(box.checked).toBe(false)
+    await act(async () => box.click())
+    await settle()
+    expect(mocks.setAtSignIn).toHaveBeenCalledWith(true, false)
+    expect(q('your-passkeys-message')!.textContent).toContain('asks for your passkey right after you sign in')
+  })
+
+  it('is not offered without a passkey', async () => {
+    mocks.factors = []
+    await render()
+    expect(q('your-passkeys-at-sign-in')).toBeNull()
   })
 })

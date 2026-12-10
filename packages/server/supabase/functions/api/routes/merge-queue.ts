@@ -29,6 +29,10 @@ import { denyViewerWrite } from '../viewer-gate.ts';
 import { proofStateOf } from '../../_shared/fix-verify.ts';
 import { settleClosedQueueRows } from '../../_shared/merge-queue-settle.ts';
 import { autoDecideReason, latestAutoDecideChanges } from '../../_shared/auto-decide-change.ts';
+import { consoleAutomationOf, consoleSignalsOf } from '../../_shared/fix-decisions.ts';
+import { claimPersonProof } from '../../_shared/person-proof-db.ts';
+import { PERSON_PROOF_REQUIRED, proofRefusalMessage, wantsProof } from '../../_shared/person-proof.ts';
+import { recordVerifiedReads } from '../../_shared/verified-read.ts';
 
 const qlog = log.child('merge-queue-routes');
 
@@ -99,7 +103,7 @@ async function rowProofs(
 export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): void {
   app.post('/v1/admin/merge-queue', jwtAuth, async (c: Ctx) => {
     const userId = c.get('userId') as string;
-    const body = (await c.req.json().catch(() => ({}))) as { fixIds?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { fixIds?: unknown; personProof?: unknown };
     const fixIds = Array.isArray(body.fixIds) ? [...new Set(body.fixIds.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))] : [];
     if (fixIds.length === 0 || fixIds.length > MAX_PER_REQUEST) {
       return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: `Send 1 to ${MAX_PER_REQUEST} fix ids.` } }, 400);
@@ -158,18 +162,34 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
         claimed_until: null,
       });
     }
+    // R4-2: "Verify it's you" for the fixes the person queued (one check for the listed batch). With
+    // it, each merge is that person's verified decision and a high-risk fix may merge on its own
+    // (a verified read of its head); without it the queue still runs, unverified. An automated
+    // console never proves anything.
+    let queuedProof: string | null = null;
+    if (rows.length > 0 && wantsProof(body) && consoleAutomationOf(consoleSignalsOf(body, c.req.header('User-Agent'))) === null) {
+      const proof = await claimPersonProof(c, db, { purpose: 'queue_merge', items: rows.map((r) => r.fix_attempt_id as string) });
+      if (!proof.ok) {
+        return c.json({ ok: false, error: { code: PERSON_PROOF_REQUIRED, reason: proof.code, message: proofRefusalMessage(proof.code, 'to queue these fixes') } }, 403);
+      }
+      queuedProof = proof.proofId;
+      for (const r of rows) r.queued_proof_id = queuedProof;
+    }
     if (rows.length > 0) {
       // Re-queueing a row that was blocked or taken out starts it again; its
       // conflict-agent count stays (the cap is per PR).
       const { error: upErr } = await db.from('fix_merge_queue').upsert(rows, { onConflict: 'fix_attempt_id' });
       if (upErr) return dbError(c, upErr);
+      if (queuedProof) {
+        await recordVerifiedReads(db, { attemptIds: rows.map((r) => r.fix_attempt_id as string), proofId: queuedProof, userId, via: 'queue' });
+      }
       const projects = [...new Set(rows.map((r) => r.project_id as string))];
       for (const p of projects) {
         await logAudit(db, p, userId, 'settings.updated', 'fix_merge_queue', undefined, { queued: rows.filter((r) => r.project_id === p).length }).catch(() => {});
         runSoon(p);
       }
     }
-    return c.json({ ok: true, data: { queued: rows.length, skipped } });
+    return c.json({ ok: true, data: { queued: rows.length, skipped, verified: !!queuedProof } });
   });
 
   app.get('/v1/admin/merge-queue', jwtAuth, async (c: Ctx) => {

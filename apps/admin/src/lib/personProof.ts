@@ -45,6 +45,8 @@ export interface PersonProofStatus {
   pending: PersonFactor[]
   windowSeconds: number
   alertsSent: number
+  /** Ask for the second step right after sign-in (the person's own setting, default off). */
+  requireMfaAtSignIn: boolean
 }
 
 const PERSON_PROOF_PATH = '/v1/admin/me/person-proof'
@@ -73,6 +75,7 @@ export async function readPersonProofStatus(): Promise<{ ok: true; status: Perso
       pending: Array.isArray(d.pending) ? d.pending : factors.filter((f) => !f.counts),
       windowSeconds: typeof d.windowSeconds === 'number' ? d.windowSeconds : 120,
       alertsSent: typeof d.alertsSent === 'number' ? d.alertsSent : 0,
+      requireMfaAtSignIn: d.requireMfaAtSignIn === true,
     },
   }
 }
@@ -265,6 +268,19 @@ export function proofReasonWords(code: string | null | undefined): string {
 }
 
 const PERSON_PROOF_BATCH_PATH = '/v1/admin/me/person-proof/batch'
+const PERSON_PROOF_SETTINGS_PATH = '/v1/admin/me/person-proof/settings'
+
+/**
+ * "Ask for my passkey right after I sign in" (default off). Keeps every session two-step, so a
+ * "Verify it's you" never signs the person out on their other devices (Supabase Auth ends one-step
+ * sessions on each check). Turning it off needs a fresh check: `personProof` after the dialog.
+ */
+export async function setRequireMfaAtSignIn(on: boolean, personProof = false): Promise<ProofResult> {
+  return apiFetch<{ requireMfaAtSignIn: boolean }>(PERSON_PROOF_SETTINGS_PATH, {
+    method: 'PUT',
+    body: JSON.stringify({ requireMfaAtSignIn: on, ...(personProof ? { personProof: true } : {}) }),
+  })
+}
 
 /**
  * One check for a batch the person saw listed, spent one item per request (the Fixes page's

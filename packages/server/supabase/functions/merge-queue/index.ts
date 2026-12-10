@@ -285,7 +285,8 @@ const trainDeps: NonNullable<MergeQueueDeps['train']> = {
     const q = await qualityDecision(db, { attempt, headSha: m.headSha, files: filesOnce, now: new Date(), title: m.title })
     if (!q.allowed) return { allowed: q.allowed, reason: q.reason }
     // ADR 0132: a high-risk member waits here for a person's read, so no train is built around it.
-    const unread = await diffReadGateForPr(db, { projectId: attempt.project_id, token, ref, prNumber: m.prNumber, attemptIds: [attempt.id], headSha: m.headSha, files: filesOnce, recheckMs: REVIEW_RECHECK_MS })
+    // R4-2: the queue merges on its own, so only a person's verified decision on this head counts.
+    const unread = await diffReadGateForPr(db, { projectId: attempt.project_id, token, ref, prNumber: m.prNumber, attemptIds: [attempt.id], headSha: m.headSha, files: filesOnce, recheckMs: REVIEW_RECHECK_MS, verifiedOnly: true })
     return unread ? { allowed: false, reason: null, detail: unread.message } : { allowed: true, reason: null }
   },
 }

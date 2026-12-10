@@ -479,6 +479,8 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
           attemptIds: [...(input.fixAttemptId ? [input.fixAttemptId] : []), ...gate.attemptIds],
           headSha: currentHead,
           needOut: readNeed,
+          // R4-2: Mushi merging on its own (the queue, the verified merge) needs a verified read.
+          verifiedOnly: service,
         })
         : input.listsNoFixes ? null : await foldDiffReadRefusal(db, input, ref, readNeed)
       if (unread) failures.push(unread)
@@ -659,6 +661,7 @@ export async function gatedTrainMerge(
       continue
     }
     // ADR 0132: a high-risk member rides only after a person read its diff at the head the train carries.
+    // R4-2: a train is Mushi merging on its own, so only a person's verified decision counts.
     const unread = await diffReadGateForPr(db, {
       projectId: input.projectId,
       token: input.token,
@@ -666,6 +669,7 @@ export async function gatedTrainMerge(
       prNumber: m.prNumber,
       attemptIds: [m.fixAttemptId],
       headSha: m.headSha,
+      verifiedOnly: true,
     })
     if (unread) refused.push({ prNumber: m.prNumber, reason: unread.message, blocked: true })
   }

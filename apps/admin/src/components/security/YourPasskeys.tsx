@@ -11,7 +11,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Btn } from '../ui'
+import { Btn, Checkbox } from '../ui'
+import { useVerifyItsYou } from './VerifyItsYouDialog'
 import {
   addPasskey,
   confirmFactor,
@@ -21,6 +22,8 @@ import {
   isFactorConfirmToken,
   readPersonProofStatus,
   removeFactor,
+  setRequireMfaAtSignIn,
+  withPersonProof,
   type PersonProofStatus,
 } from '../../lib/personProof'
 
@@ -31,6 +34,7 @@ export function YourPasskeys() {
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'danger' } | null>(null)
   const confirmSent = useRef(false)
+  const proof = useVerifyItsYou()
 
   const load = useCallback(async () => {
     setReadError(null)
@@ -74,6 +78,23 @@ export function YourPasskeys() {
         ? { text: 'Passkey added. It counts 24 hours after Mushi Mushi emails you about it, or as soon as you confirm it from that email.', tone: 'ok' }
         : { text: res.error, tone: 'danger' },
     )
+    void load()
+  }
+
+  // "Ask for my passkey right after I sign in": on needs a factor; off needs a fresh check (the server
+  // answers PERSON_PROOF_REQUIRED and the dialog asks then).
+  const setAtSignIn = async (on: boolean) => {
+    setBusy('sign-in')
+    setMessage(null)
+    const res = await withPersonProof(
+      proof.ask,
+      { title: "Verify it's you: stop asking at sign-in", action: 'turn this off', items: ['Stop asking for your passkey right after sign-in'], gate: true },
+      (p) => setRequireMfaAtSignIn(on, p),
+      { upfront: false },
+    )
+    setBusy(null)
+    if (res && !res.ok) setMessage({ text: res.error?.message ?? 'It was not saved. Try again.', tone: 'danger' })
+    else if (res) setMessage({ text: on ? 'Saved. Mushi Mushi asks for your passkey right after you sign in.' : 'Saved. Mushi Mushi no longer asks at sign-in.', tone: 'ok' })
     void load()
   }
 
@@ -136,6 +157,20 @@ export function YourPasskeys() {
           ))}
         </ul>
       )}
+      {status && status.factors.length > 0 ? (
+        <div className="mt-1 text-xs" data-testid="your-passkeys-at-sign-in">
+          <Checkbox
+            label="Ask for my passkey right after I sign in"
+            checked={status.requireMfaAtSignIn}
+            disabled={busy !== null}
+            onChange={(on) => void setAtSignIn(on)}
+          />
+          <p className="text-fg-secondary">
+            Every session then starts verified, so a check here never signs you out on your other devices.
+          </p>
+        </div>
+      ) : null}
+      {proof.dialog}
     </section>
   )
 }

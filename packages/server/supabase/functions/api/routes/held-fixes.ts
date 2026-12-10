@@ -39,6 +39,8 @@ import { PERSON_PROOF_REQUIRED, PROOF_ITEMS_MAX, proofRefusalMessage, wantsProof
 import { isHeldVerdict } from '../../_shared/fold-holds.ts'
 import { batchChecksCarrying, HELD_SHIPS_DAYS, loadHeldShips, recordHoldDecision } from '../../_shared/hold-decisions-db.ts'
 import { checkPullNow } from '../../_shared/pr-check-db.ts'
+import { requeueAfterRead } from '../../_shared/diff-read-db.ts'
+import { recordVerifiedReads } from '../../_shared/verified-read.ts'
 import { liveDetailsUrl, liveGithub } from '../../_shared/pr-check-github.ts'
 import { postTeamNote } from '../../_shared/reporter-comms.ts'
 
@@ -272,6 +274,12 @@ async function decideOne(
         reopened = !upErr
       }
     }
+  }
+
+  // R4-2: a verified "fine" is a verified read of this head: the merge queue and trains may now merge it.
+  if (proofId && decision.outcome === 'fine') {
+    const recorded = await recordVerifiedReads(db, { attemptIds: [at.id], proofId, userId, via: 'hold_fine' })
+    if (recorded.length) await requeueAfterRead(db, recorded)
   }
 
   // The open batches that carry this fix: check them again so their Mushi check shows the decision.

@@ -75,6 +75,8 @@ beforeEach(() => {
     ],
     fix_reviews: [review(LOW, 'hold'), review(HIGH, 'fix_first'), review(MERGED, 'merge'), review(OWN, 'hold')],
     fix_hold_decisions: [],
+    fix_verified_reads: [],
+    fix_merge_queue: [],
     fix_regressions: [],
     fix_events: [],
     audit_logs: [],
@@ -133,6 +135,8 @@ describe('POST held-fixes/:attemptId/decide', () => {
     expect(calls[0]!.args).toMatchObject({ p_user: 'user-a', p_session: 'session-1', p_method: 'mfa/webauthn', p_purpose: 'hold_fine', p_items: [HIGH] })
     expect(calls[1]!.args).toEqual({ p_fix_attempt_id: HIGH, p_outcome: 'fine', p_user: 'user-a', p_note: null, p_evidence: 'person_verified', p_proof_id: 'proof-1' })
     expect((db.table('fix_events') as Array<Record<string, unknown>>)[0]).toMatchObject({ kind: 'reviewed', status: 'ok', label: 'A person read it after it shipped: fine' })
+    // R4-2: a verified "fine" is a verified read of this head, what the queue and trains need.
+    expect(db.table('fix_verified_reads')).toEqual([expect.objectContaining({ fix_attempt_id: HIGH, head_sha: 'head-1', proof_id: 'proof-1', user_id: 'user-a', via: 'hold_fine' })])
     const data = await list()
     expect(data.rows.find((r) => r.attemptId === HIGH)).toMatchObject({ person: 'cleared' })
     expect(data.counts.highUnreviewed).toBe(0)
@@ -202,6 +206,7 @@ describe('R4-2: a person\'s proof', () => {
     expect(res.status).toBe(200)
     expect(((await res.json()) as { data: { verified: boolean } }).data.verified).toBe(false)
     expect((db.table('fix_hold_decisions') as Array<Record<string, unknown>>)[0]).toMatchObject({ outcome: 'needs_fix', evidence: 'console_unverified' })
+    expect(db.table('fix_verified_reads')).toEqual([])
     expect((db.table('fix_events') as Array<Record<string, unknown>>)[0]!.label).toContain('not verified')
     // holdState reads only person_verified: the list still says nobody decided.
     expect((await list()).rows.find((r) => r.attemptId === LOW)).toMatchObject({ person: null, unverified: { outcome: 'needs_fix', note: 'The redirect still loops on Safari.' } })

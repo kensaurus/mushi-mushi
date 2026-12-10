@@ -147,6 +147,8 @@ beforeEach(() => {
     if (path === '/v1/admin/fixes/summary') return { ok: true, data: mocks.summary }
     if (path === '/v1/admin/fixes/dispatch') return { ok: true, data: { dispatchId: 'd1' } }
     if (path.includes('/cursor-payers')) return { ok: true, data: { cursor: true, auto: true, note: null, accounts: [{ id: 'k1', label: 'First', remaining: 80 }, { id: 'k2', label: 'Second', remaining: 12 }] } }
+    // R4-2: "Verify it's you" reads the person's passkeys (none here).
+    if (path === '/v1/admin/me/person-proof') return { ok: true, data: { factors: [], hasFactor: false, canProve: false, pending: [], windowSeconds: 120, alertsSent: 0, requireMfaAtSignIn: false } }
     return { ok: true, data: null }
   })
   host = document.createElement('div')
@@ -529,6 +531,12 @@ describe('FixesPage', () => {
       expect(list.textContent).not.toContain('Fix 3')
       expect(list.textContent).not.toContain('Fix 4')
       click(document.querySelector('[data-testid="fixes-ready-queue-all"]'))
+      await flush()
+      // Behaviour change (R4-2): "Verify it's you" lists the fixes first; nothing is queued until the
+      // person verifies or saves without it (then the merges are unverified).
+      expect(mocks.apiFetch.mock.calls.some(([p]) => p === '/v1/admin/merge-queue')).toBe(false)
+      expect(document.querySelector('[data-testid="verify-its-you-items"]')!.textContent).toContain('#1')
+      click(document.querySelector('[data-testid="verify-its-you-skip"]'))
       await flush()
       const call = mocks.apiFetch.mock.calls.find(([p]) => p === '/v1/admin/merge-queue')
       expect(JSON.parse((call?.[1] as RequestInit).body as string)).toEqual({ fixIds: ['pr1'] })

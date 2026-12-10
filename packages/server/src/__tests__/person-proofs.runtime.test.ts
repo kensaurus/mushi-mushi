@@ -34,6 +34,10 @@ const F_OLD = '50000000-0000-4000-8000-000000000001'
 const F_NEW = '50000000-0000-4000-8000-000000000002'
 const F_TOTP = '50000000-0000-4000-8000-000000000003'
 const F_NOUV = '50000000-0000-4000-8000-000000000004'
+const F_NODATA = '50000000-0000-4000-8000-000000000005'
+const F_ODD = '50000000-0000-4000-8000-000000000006'
+const S_NODATA = '40000000-0000-4000-8000-000000000006'
+const S_ODD = '40000000-0000-4000-8000-000000000007'
 const HASH = 'a'.repeat(64)
 let db: PGlite
 
@@ -48,12 +52,14 @@ beforeAll(async () => {
     create table auth.sessions (id uuid primary key, user_id uuid not null, factor_id uuid);
     insert into auth.users values ('${U}'), ('${OTHER}');
     insert into auth.mfa_factors values
-      ('${F_OLD}', '${U}', 'Laptop', 'webauthn', 'verified', now() - interval '3 days', '{"challenge":{"id":"c1","verified_at":null},"type":"request","credential_response":{"id":"k1","rawId":"azE","type":"public-key","clientExtensionResults":{},"response":{"clientDataJSON":{"type":"webauthn.get","challenge":"x","origin":"https://mushi.kensaur.us"},"authenticatorData":{"rpid":"cnA","flags":5,"sign_count":3,"att_data":{"aaguid":null}},"signature":"c2ln","userHandle":"dQ"}}}'),
-      ('${F_NEW}', '${U}', 'New key', 'webauthn', 'verified', now(), null),
+      ('${F_OLD}', '${U}', 'Laptop', 'webauthn', 'verified', now() - interval '3 days', '{"challenge":{"id":"c1","verified_at":null},"type":"request","credential_response":{"id":"k1","rawId":"azE","type":"public-key","clientExtensionResults":{},"Response":{"CollectedClientData":{"type":"webauthn.get","challenge":"x","origin":"https://mushi.kensaur.us"},"AuthenticatorData":{"rpid":"cnA","flags":5,"sign_count":3,"att_data":{"aaguid":null},"ext_data":null},"Signature":"c2ln","UserHandle":"dQ"},"Raw":{"id":"k1","rawId":"azE","type":"public-key","response":{"clientDataJSON":"e30","authenticatorData":"AAA","signature":"c2ln"}}}}'),
+      ('${F_NEW}', '${U}', 'New key', 'webauthn', 'verified', now(), '{"type":"request","credential_response":{"Response":{"AuthenticatorData":{"flags":5}}}}'),
       ('${F_TOTP}', '${U}', 'Phone', 'totp', 'verified', now() - interval '3 days', null),
-      ('${F_NOUV}', '${U}', 'Bare key', 'webauthn', 'verified', now() - interval '3 days', '{"credential_response":{"response":{"authenticatorData":{"flags":1}}}}');
+      ('${F_NOUV}', '${U}', 'Bare key', 'webauthn', 'verified', now() - interval '3 days', '{"type":"request","credential_response":{"Response":{"AuthenticatorData":{"flags":1}}}}'),
+      ('${F_NODATA}', '${U}', 'Unread key', 'webauthn', 'verified', now() - interval '3 days', null),
+      ('${F_ODD}', '${U}', 'Odd key', 'webauthn', 'verified', now() - interval '3 days', '{"type":"request","credential_response":{"Response":{"AuthenticatorData":{"flags":"5"}}}}');
     insert into auth.sessions values ('${S_OLD}', '${U}', '${F_OLD}'), ('${S_NEW}', '${U}', '${F_NEW}'), ('${S_TOTP}', '${U}', '${F_TOTP}'),
-      ('${S_NOFACTOR}', '${U}', null), ('${S_NOUV}', '${U}', '${F_NOUV}');
+      ('${S_NOFACTOR}', '${U}', null), ('${S_NOUV}', '${U}', '${F_NOUV}'), ('${S_NODATA}', '${U}', '${F_NODATA}'), ('${S_ODD}', '${U}', '${F_ODD}');
 
     create table public.projects (id uuid primary key);
     create table public.fix_attempts (id uuid primary key, project_id uuid not null references public.projects(id), commit_sha text, expectation jsonb);
@@ -64,6 +70,7 @@ beforeAll(async () => {
       constraint fix_decisions_actor_evidence_check check (actor_evidence in ('console_session', 'console_automation', 'console_unverified', 'github_login', 'github_bot', 'mushi_app', 'fold_listing', 'none')));
     create table public.fix_attention_events (fix_attempt_id uuid, source text, actor_kind text, at timestamptz);
     create table public.reports (id uuid primary key);
+    create table public.fix_merge_queue (id uuid primary key default gen_random_uuid(), fix_attempt_id uuid);
     create table public.breakdown_person_labels (id uuid primary key default gen_random_uuid(), report_id uuid, labeller_id uuid, code text);
     insert into public.projects values ('${P}');
     insert into public.fix_attempts values ('${A1}', '${P}', 'h1', null), ('${A2}', '${P}', 'h2', null), ('${A3}', '${P}', 'h3', null);
@@ -77,7 +84,9 @@ beforeAll(async () => {
   await db.exec(`
     insert into public.person_factor_trust (factor_id, user_id, factor_type, factor_created_at, alerted_at) values
       ('${F_OLD}', '${U}', 'webauthn', now() - interval '3 days', now() - interval '2 days'),
-      ('${F_NOUV}', '${U}', 'webauthn', now() - interval '3 days', now() - interval '2 days');
+      ('${F_NOUV}', '${U}', 'webauthn', now() - interval '3 days', now() - interval '2 days'),
+      ('${F_NODATA}', '${U}', 'webauthn', now() - interval '3 days', now() - interval '2 days'),
+      ('${F_ODD}', '${U}', 'webauthn', now() - interval '3 days', now() - interval '2 days');
     insert into public.person_factor_trust (factor_id, user_id, factor_type, factor_created_at, alerted_at, confirmed_at) values
       ('${F_TOTP}', '${U}', 'totp', now() - interval '3 days', now() - interval '1 hour', now() - interval '30 minutes');
   `)
@@ -140,7 +149,7 @@ describe('migration 20261216180000', () => {
   it('an alerted factor nobody confirmed counts 24 h after the email went out', async () => {
     const F = '50000000-0000-4000-8000-000000000009'
     const S = '40000000-0000-4000-8000-000000000009'
-    await db.exec(`insert into auth.mfa_factors values ('${F}', '${U}', 'Key 9', 'webauthn', 'verified', now(), null); insert into auth.sessions values ('${S}', '${U}', '${F}');`)
+    await db.exec(`insert into auth.mfa_factors values ('${F}', '${U}', 'Key 9', 'webauthn', 'verified', now(), '{"type":"request","credential_response":{"Response":{"AuthenticatorData":{"flags":5}}}}'); insert into auth.sessions values ('${S}', '${U}', '${F}');`)
     expect((await db.query<{ r: boolean }>('select public.note_person_factor_alert($1, $2, $3) as r', [U, F, 'd'.repeat(64)])).rows[0]!.r).toBe(true)
     expect((await db.query<{ r: boolean }>('select public.mark_person_factor_alerted($1, $2) as r', [U, F])).rows[0]!.r).toBe(true)
     expect(await claim(S, 'mfa/webauthn', ago(5))).toMatchObject({ ok: false, code: 'factor_new' })
@@ -151,6 +160,14 @@ describe('migration 20261216180000', () => {
   it('a confirmed authenticator app is proof; a passkey that did not verify the user is not', async () => {
     expect(await claim(S_TOTP, 'totp', ago(0))).toMatchObject({ ok: true, user_verified: null })
     expect(await claim(S_NOUV, 'mfa/webauthn', ago(0))).toEqual({ ok: false, code: 'no_user_verification' })
+  })
+
+  it('fails closed: a passkey whose user-verification flag cannot be read is not proof (lead, 2026-12-10)', async () => {
+    expect(await claim(S_NODATA, 'mfa/webauthn', ago(0))).toEqual({ ok: false, code: 'no_user_verification' })
+    expect(await claim(S_ODD, 'mfa/webauthn', ago(0))).toEqual({ ok: false, code: 'no_user_verification' })
+    // Nothing was recorded for either.
+    const n = (await db.query<{ n: number }>('select count(*)::int as n from public.person_proofs where factor_id in ($1, $2)', [F_NODATA, F_ODD])).rows[0]!.n
+    expect(n).toBe(0)
   })
 
   it('a proved batch is spent one listed item at a time, once each, by the same person, for its purpose', async () => {
@@ -208,9 +225,25 @@ describe('migration 20261216180000', () => {
   })
 
   it('every new table and function is service-role only', async () => {
-    const grants = (await db.query<{ grantee: string; table_name: string }>(`select grantee, table_name from information_schema.role_table_grants where table_name in ('person_proofs', 'person_factor_trust', 'person_proof_uses') and grantee in ('anon', 'authenticated')`)).rows
+    const T = "('person_proofs', 'person_factor_trust', 'person_proof_uses', 'fix_verified_reads', 'person_security_settings')"
+    const grants = (await db.query<{ grantee: string; table_name: string }>(`select grantee, table_name from information_schema.role_table_grants where table_name in ${T} and grantee in ('anon', 'authenticated')`)).rows
     expect(grants).toEqual([])
-    const rls = (await db.query<{ relname: string; relrowsecurity: boolean }>(`select relname, relrowsecurity from pg_class where relname in ('person_proofs', 'person_factor_trust', 'person_proof_uses') order by 1`)).rows
-    expect(rls).toEqual([{ relname: 'person_factor_trust', relrowsecurity: true }, { relname: 'person_proof_uses', relrowsecurity: true }, { relname: 'person_proofs', relrowsecurity: true }])
+    const rls = (await db.query<{ relname: string; relrowsecurity: boolean }>(`select relname, relrowsecurity from pg_class where relname in ${T} order by 1`)).rows
+    expect(rls.map((r) => [r.relname, r.relrowsecurity])).toEqual([
+      ['fix_verified_reads', true], ['person_factor_trust', true], ['person_proof_uses', true], ['person_proofs', true], ['person_security_settings', true],
+    ])
+  })
+
+  it('a verified read is pinned to a head and a proof; queued_proof_id and the sign-in setting exist', async () => {
+    const proof = (await db.query<{ id: string }>('select id from public.person_proofs limit 1')).rows[0]!.id
+    const ins = (head: string, via = 'hold_fine') => db.query('insert into public.fix_verified_reads (fix_attempt_id, project_id, head_sha, proof_id, user_id, via) values ($1, $2, $3, $4, $5, $6)', [A1, P, head, proof, U, via])
+    await ins('h1abcdef')
+    await expect(ins('h1abcdef')).rejects.toThrow()
+    await expect(ins('h2abcdef', 'console_view')).rejects.toThrow()
+    await expect(ins('')).rejects.toThrow()
+    const cols = (await db.query<{ table_name: string; column_name: string }>(`select table_name, column_name from information_schema.columns where (table_name = 'fix_merge_queue' and column_name = 'queued_proof_id') or (table_name = 'person_security_settings' and column_name = 'require_mfa_at_sign_in')`)).rows
+    expect(cols).toHaveLength(2)
+    await db.query('insert into public.person_security_settings (user_id) values ($1)', [U])
+    expect((await db.query('select require_mfa_at_sign_in from public.person_security_settings where user_id = $1', [U])).rows[0]).toEqual({ require_mfa_at_sign_in: false })
   })
 })

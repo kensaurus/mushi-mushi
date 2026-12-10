@@ -76,7 +76,7 @@ export type ProofRefusal =
   | 'no_factor'
   /** The factor is younger than 24 h and not confirmed from the email. */
   | 'factor_new'
-  /** The passkey did not verify the user (no PIN, fingerprint or face). */
+  /** The passkey's assertion does not show user verification (PIN, fingerprint or face): off or unreadable (fail closed). */
   | 'no_user_verification'
   /** This verification already proved another decision. */
   | 'proof_used'
@@ -105,7 +105,7 @@ export function proofRefusalMessage(code: ProofRefusal, action = 'to decide this
     case 'factor_new':
       return 'Your passkey is new. It counts 24 hours after Mushi Mushi emailed you about it, or as soon as you confirm it from that email.'
     case 'no_user_verification':
-      return 'Your passkey did not check that it was you (no PIN, fingerprint or face). Use one that does, or a code from your authenticator app.'
+      return 'Mushi Mushi could not confirm your passkey checked it was you (a PIN, fingerprint or face). Use one that does, or a code from your authenticator app.'
     case 'proof_used':
       return 'That check was already used for another decision. Verify again.'
     case 'not_console':

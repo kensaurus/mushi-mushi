@@ -712,9 +712,18 @@ export function FixesPage() {
   // repo that requires up-to-date branches behind their base.
   const queueFixes = useCallback(async (toQueue: FixAttempt[]) => {
     if (toQueue.length === 0) return
+    // R4-2: one check for the listed fixes makes each merge the person's verified decision, and lets a
+    // high-risk fix merge on its own; without it they still queue, unverified.
+    const answer = await proof.ask({
+      title: `Verify it's you: queue ${toQueue.length} ${pluralize(toQueue.length, 'pull request', 'pull requests')}`,
+      action: 'queue these fixes',
+      items: toQueue.map((f) => `${f.pr_number ? `#${f.pr_number} ` : ''}${f.summary?.trim() || f.report_id.slice(0, 8)}`),
+      gate: false,
+    })
+    if (answer === 'cancelled') return
     setBulkBusy(true)
     setBulkProgress(`Queueing ${toQueue.length}…`)
-    const res = await queueMerges(toQueue.map((f) => f.id))
+    const res = await queueMerges(toQueue.map((f) => f.id), { personProof: answer === 'verified' })
     setBulkBusy(false)
     setBulkProgress(null)
     if (!res.ok || !res.data) {
@@ -731,7 +740,7 @@ export function FixesPage() {
       tone: skipped.length ? 'warning' : 'success',
       message: `Queued ${queued} ${pluralize(queued, 'PR', 'PRs')} to merge when ready${skipped.length ? ` · ${skipped.length} skipped: ${[...new Set(skipped.map((s) => heldReasonOf(s.reason) ?? s.reason))].join(', ')}` : ''}`,
     })
-  }, [toast, reloadPipeline])
+  }, [toast, reloadPipeline, proof.ask])
 
   // "Merge now" runs sequentially: GitHub write calls are far more sensitive
   // to secondary-rate-limits than the read-only dispatch fan-out, and a
