@@ -102,6 +102,20 @@ describe('rage clicks per session reach the session requests', () => {
     });
   }
 
+  it('clicks made while consent was denied are never sent after it is granted again', async () => {
+    const sdk = Mushi.init({ ...CONFIG, proactive: PROMPT_OFF });
+    await settle();
+    sdk.setConsent('denied');
+    rageBurst();
+    sdk.setConsent('granted');
+    hide();
+    await settle();
+
+    const bodies = sessionBodies(fetchSpy);
+    expect(bodies[0]).toMatchObject({ kind: 'session_start', rage_clicks: 0 });
+    expect(bodies.some((b) => typeof b.rage_clicks === 'number' && b.rage_clicks > 0)).toBe(false);
+  });
+
   it('analytics.rageCounts: false counts nothing and says nothing', async () => {
     Mushi.init({ ...CONFIG, proactive: PROMPT_OFF, analytics: { rageCounts: false } });
     await settle();

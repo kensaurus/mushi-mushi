@@ -43,6 +43,17 @@ describe('createRageCounter', () => {
     expect(c.extra('session_end')).toBeUndefined()
   })
 
+  it('counts nothing while paused (consent denied), and keeps the total it had', () => {
+    const c = createRageCounter()
+    c.extra('session_start')
+    c.note()
+    c.pause(true)
+    c.note()
+    c.note()
+    c.pause(false)
+    expect(c.extra('session_end')).toEqual({ rage_clicks: 1 })
+  })
+
   it('stops at the server bound of 10,000', () => {
     const c = createRageCounter()
     c.extra('session_start')

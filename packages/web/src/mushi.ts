@@ -87,6 +87,7 @@ import { clearWidgetPause, pausedForVersion, readWidgetPause, writeWidgetPause }
 import { subscribeHistory, uninstallHistoryPatchForce } from './history-patch';
 import {
   initSessionTracker,
+  onAnalyticsConsentChange,
   updateSessionIdentity,
   destroySessionTracker,
   trackPageView,
@@ -228,6 +229,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     ? createRageCounter()
     : null;
   let rageClickCounter: (() => void) | null = null;
+  // Consent denied mid-page: count nothing until it is granted again.
+  const unsubRageConsent = rageCount ? onAnalyticsConsentChange((state) => rageCount.pause(state !== 'granted')) : null;
 
   // Session tracking — opt-out via trackSessions:false in MushiConfig. It
   // passes the same analytics gate as Mushi.track() (enabled, DNT / GPC,
@@ -1942,6 +1945,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       proactiveTriggers?.destroy();
       rageClickCounter?.();
       rageClickCounter = null;
+      unsubRageConsent?.();
       proactiveManager?.reset();
       destroyEventTracker();
       widget.destroy();

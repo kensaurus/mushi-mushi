@@ -15,7 +15,9 @@
  *          A total, never a delta: the server keeps the latest, so a second hide or a lost
  *          request cannot double-count. Requests pass the session gate (analytics.enabled,
  *          DNT / GPC, bots, consent), so nothing leaves before consent; a click before the first
- *          session_start is dropped when it resets the count.
+ *          session_start is dropped when it resets the count. While consent is denied mid-page
+ *          nothing is counted (`pause`), so a later grant never sends clicks made in between; the
+ *          total so far is kept, since the server already holds it.
  */
 
 import type { MushiSessionEventPayload } from '@mushi-mushi/core'
@@ -26,6 +28,8 @@ const MAX_RAGE_CLICKS = 10_000
 export interface RageCounter {
   /** One rage click in the current session. */
   note: () => void
+  /** Stop (true) or resume (false) counting: consent denied, then granted again. */
+  pause: (paused: boolean) => void
   /** The session tracker's `payloadExtra`. */
   extra: (kind: MushiSessionEventPayload['kind']) => Partial<MushiSessionEventPayload> | undefined
 }
@@ -33,9 +37,13 @@ export interface RageCounter {
 export function createRageCounter(): RageCounter {
   let clicks = 0
   let sent = 0
+  let paused = false
   return {
     note() {
-      if (clicks < MAX_RAGE_CLICKS) clicks++
+      if (!paused && clicks < MAX_RAGE_CLICKS) clicks++
+    },
+    pause(p) {
+      paused = p
     },
     extra(kind) {
       if (kind === 'session_start') {
