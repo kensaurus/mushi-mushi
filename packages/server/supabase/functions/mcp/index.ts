@@ -517,8 +517,9 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         { headers: projectHeaders(ctx, args.projectId) },
       )
       return {
-        // A first read below the agreement gate names only its family; a check's finding says it is
-        // a prediction (breakdown-words.ts, hosted only while the published package is frozen).
+        // `breakdown` beside the stored codes: a first read below the agreement gate is described by
+        // its family only, a check's finding as a prediction (breakdown-words.ts; hosted only while
+        // the published package is frozen).
         reports: (data.reports ?? []).map((row) => shapedBreakdown(projectReportListRow(row, args.includeRaw === true), row, args.includeRaw === true)),
         total: data.total ?? 0,
       }
