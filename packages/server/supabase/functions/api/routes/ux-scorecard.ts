@@ -1096,7 +1096,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         // Fixes that merged after this check started: its scores predate them (owner 2026-12-04).
         fixesSince,
         // A signed-in check whose test account had no apps: the one line that says each page was checked empty (review r4).
-        emptyAccount: checkedWithEmptyAccount(run, pageRows.map((r) => r.facts)) ? EMPTY_ACCOUNT_LINE : null,
+        emptyAccount: checkedWithEmptyAccount({ has_account: run.has_account }, pageRows.map((r) => r.facts)) ? EMPTY_ACCOUNT_LINE : null,
         // The check's address is where the app used to run (ADR 0091 moved the console): null, or where it runs now.
         moved: movedSiteOrigin(checkAddress(run), sdkSeen, new Date()),
         picturesLeft,
