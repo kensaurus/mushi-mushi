@@ -129,6 +129,11 @@ export function metricValue(m: PromiseHealthMetric): string {
         const hand = m.detail?.hand_rate
         return `AI ${pct(m.value)} of ${m.of ?? 0} · hand ${hand == null ? 'no fixes watched' : pct(hand)}`
       }
+      if (m.id === 'rage_clicks_per_1000_sessions') {
+        // A count per 1,000 visits, not a share; no target yet (decision D26).
+        const visits = m.of ?? 0
+        return `${m.value}, from ${visits.toLocaleString('en-US')} ${visits === 1 ? 'visit' : 'visits'} (no target yet)`
+      }
       if (m.id === 'ambiguous_veto') {
         const confident = m.detail?.confident_rate
         return `at most ${pct(m.value)} of ${m.of ?? 0}, against ${confident == null ? 'no' : pct(confident)} when clear`

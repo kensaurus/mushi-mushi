@@ -59,7 +59,8 @@ describe('buildPromiseHealth', () => {
       for (const m of p.metrics) if (m.computed) expect(m.planned).toBe(false)
       expect(p.planned).toBe(p.metrics.filter((m) => !m.computed).length)
     }
-    expect(metricOf(h, 'rage_clicks_per_1000_sessions').metric.computed).toBe(false)
+    // Computed since D26, but with no read of sessions there is nothing to show.
+    expect(metricOf(h, 'rage_clicks_per_1000_sessions').metric).toMatchObject({ computed: true, value: null, state: 'not_checked' })
     expect(metricOf(h, 'journey_completion').metric.computed).toBe(false)
   })
 
@@ -318,13 +319,27 @@ describe('buildPromiseHealth', () => {
     expect(metricOf(buildPromiseHealth(EMPTY, NOW), 'closed_untold').metric).toMatchObject({ value: null, state: 'not_checked' })
   })
 
-  it('N2: the slowest tap response is the p95 of the INP the window\'s reports carried; rage clicks stay not computed', () => {
+  it('N2: the slowest tap response is the p95 of the INP the window\'s reports carried', () => {
     const reports = [120, 40, 56, 200, 80].map((inp, i) => ({ eb_primary: null, intent: null, inp: i === 0 ? String(inp) : inp, created_at: daysAgo(1) }))
     const h = buildPromiseHealth({ ...EMPTY, reports: [...reports, { eb_primary: null, intent: null, inp: null, created_at: daysAgo(1) }] }, NOW)
     expect(metricOf(h, 'inp_p95').metric).toMatchObject({ computed: true, unit: 'ms', value: percentile([120, 40, 56, 200, 80], 0.95), of: 5, state: 'ok' })
     expect(percentile([120, 40, 56, 200, 80], 0.95)).toBe(184)
-    expect(metricOf(h, 'rage_clicks_per_1000_sessions').metric).toMatchObject({ computed: false, state: 'not_checked' })
     expect(metricOf(buildPromiseHealth({ ...EMPTY, reports: [{ eb_primary: null, intent: null, created_at: daysAgo(1) }] }, NOW), 'inp_p95').metric).toMatchObject({ value: null, of: 0, state: 'not_checked' })
+  })
+
+  it('N2: rage clicks per 1,000 sessions, over only the sessions that counted them; no bar', () => {
+    const rage = (sessions: number, rageClicks: number, lastAt: string | null = daysAgo(1)) =>
+      metricOf(buildPromiseHealth({ ...EMPTY, rageSessions: { windowDays: 7, sessions, rageClicks, lastAt } }, NOW), 'rage_clicks_per_1000_sessions').metric
+    // 13 rage clicks over 3,100 sessions: 4.2 per 1,000, shown with what it rests on.
+    expect(rage(3100, 13)).toMatchObject({ computed: true, unit: 'rate', value: 4.2, of: 3100, windowDays: 7, producedLately: true, state: 'ok', detail: { rage_clicks: 13 } })
+    // No bar yet: a high rate is still only a value, never Needs you.
+    expect(rage(10, 40).state).toBe('ok')
+    // A session that counted and saw none is a measured zero.
+    expect(rage(25, 0)).toMatchObject({ value: 0, of: 25, state: 'ok' })
+    // No session counted (no SDK sends it yet): nothing measured, not a zero.
+    expect(rage(0, 0, null)).toMatchObject({ value: null, of: 0, state: 'not_checked' })
+    // The read failed.
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, rageSessions: null }, NOW), 'rage_clicks_per_1000_sessions').metric).toMatchObject({ computed: true, value: null, state: 'not_checked' })
   })
 
   it("the judge's breakdown agreement is a share of the last 7 days' grades", () => {

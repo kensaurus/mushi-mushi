@@ -828,3 +828,74 @@ describe('analytics.idleTimeoutMs below one minute', () => {
     destroySessionTracker();
   });
 });
+
+// payloadExtra: the web SDK adds its rage-click total (review r3 P2-1, decision D26) to the
+// session's own requests through this hook, so core carries no rage logic of its own.
+describe('payloadExtra', () => {
+  type Sent = { kind: string; session_id: string } & Record<string, unknown>;
+  const sent = (client: MushiApiClient): Sent[] =>
+    (client.postSessionEvent as ReturnType<typeof vi.fn>).mock.calls.map(([p]: [Sent]) => p);
+  const MIN = 60_000;
+  const hook = () => vi.fn((kind: string) => (kind === 'session_start' ? { rage_clicks: 0 } : kind === 'session_end' ? { rage_clicks: 2 } : undefined));
+  function setVisibility(state: 'visible' | 'hidden') {
+    Object.defineProperty(document, 'visibilityState', { value: state, writable: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', writable: true, configurable: true });
+    localStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it("adds the host's fields to each request by kind", async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
+    const client = makeMockClient();
+    const payloadExtra = hook();
+    initSessionTracker({ client, payloadExtra });
+    vi.advanceTimersByTime(MIN + 1);
+    setVisibility('hidden');
+
+    const events = sent(client);
+    expect(events.map((e) => e.kind)).toEqual(['session_start', 'session_heartbeat', 'session_end']);
+    expect(events[0]).toMatchObject({ kind: 'session_start', rage_clicks: 0 });
+    expect(events[1]).not.toHaveProperty('rage_clicks');
+    expect(events[2]).toMatchObject({ kind: 'session_end', rage_clicks: 2 });
+    expect(payloadExtra.mock.calls.map(([k]) => k)).toEqual(['session_start', 'session_heartbeat', 'session_end']);
+    destroySessionTracker();
+  });
+
+  it('is not asked before consent: nothing is built for a request that cannot go out', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
+    const { setAnalyticsConsent } = await import('./analytics-gate');
+    const client = makeMockClient();
+    const payloadExtra = hook();
+    initSessionTracker({ client, payloadExtra, projectId: 'p1', analytics: { consent: 'required' } });
+    vi.advanceTimersByTime(2 * MIN);
+    expect(payloadExtra).not.toHaveBeenCalled();
+    setAnalyticsConsent('p1', 'granted');
+    expect(payloadExtra.mock.calls[0]![0]).toBe('session_start');
+    expect(sent(client)[0]).toMatchObject({ kind: 'session_start', rage_clicks: 0 });
+    destroySessionTracker();
+  });
+
+  it('a new session after the idle timeout is a session_start to the hook', async () => {
+    const { initSessionTracker, destroySessionTracker } = await freshTracker();
+    const client = makeMockClient();
+    const payloadExtra = hook();
+    initSessionTracker({ client, payloadExtra, analytics: { idleTimeoutMs: 30 * MIN } });
+    vi.advanceTimersByTime(3 * 60 * MIN);
+    const before = sent(client).length;
+    window.dispatchEvent(new Event('pointerdown'));
+    const restart = sent(client).slice(before);
+    expect(restart[0]).toMatchObject({ kind: 'session_start', rage_clicks: 0 });
+    expect(restart[0]!.session_id).not.toBe(sent(client)[0]!.session_id);
+    destroySessionTracker();
+  });
+});

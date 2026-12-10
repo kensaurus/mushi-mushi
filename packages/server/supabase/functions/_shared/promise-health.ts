@@ -211,6 +211,20 @@ export interface PromiseHealthInputs {
   strata: { kinds: number; fittedAt: string | null } | null
   /** The nightly fit's stored evidence for Stage 2's ambiguous veto (its cron run). */
   ambiguousRefusal: { evidence: AmbiguousRefusalEvidence | null; at: string | null } | null
+  /** N2's rage-click input (promise-health-db.ts readRageSessions); absent or null when unread. */
+  rageSessions?: HealthRageSessions | null
+}
+
+/**
+ * Human sessions (not is_bot) started in the last `windowDays` days whose SDK counted rage clicks
+ * (end_user_sessions.rage_clicks not null: an SDK from before the count, or a host that turned it
+ * off, is left out), their rage clicks summed, and the newest one's start.
+ */
+export interface HealthRageSessions {
+  windowDays: number
+  sessions: number
+  rageClicks: number
+  lastAt: string | null
 }
 
 function maxIso(values: ReadonlyArray<string | null | undefined>): string | null {
@@ -371,6 +385,14 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
     ? metric('inp_p95', 'ms', inpRows.length > 0 ? percentile(inpRows.map((r) => r.v), 0.95) : null, inpRows.length, rd, maxIso(inpRows.map((r) => r.at)), now)
     : unreadable('inp_p95', 'ms', rd)
 
+  // N2: rage clicks per 1,000 sessions, over only the sessions that counted them (decision D26,
+  // lead on the owner's delegation). No bar yet: the row shows how many sessions it rests on.
+  const rs = input.rageSessions
+  const rage = rs
+    ? metric('rage_clicks_per_1000_sessions', 'rate', rs.sessions > 0 ? Math.round((rs.rageClicks / rs.sessions) * 10_000) / 10 : null,
+      rs.sessions, rs.windowDays, rs.sessions > 0 ? rs.lastAt : null, now, null, { detail: { rage_clicks: rs.rageClicks } })
+    : unreadable('rage_clicks_per_1000_sessions', 'rate', 7)
+
   // N7: share of the window's reports with a breakdown, counted by the same function as Home's
   // "Where flow breaks" line (experience-read.ts aggregateBreakdownCoverage), on the same rows.
   const coverage = reports
@@ -508,10 +530,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
 
   const byPromise: Record<PromiseId, PromiseMetric[]> = {
     N1: [intentShare, notComputed('journey_completion', 'share')],
-    // Rage clicks per 1,000 sessions stays not computed: sessions are counted (end_user_sessions),
-    // but no rage click is recorded unless the person then sends a report (the SDK's trigger only
-    // opens the widget), and Sentry's rage-click Signals come from Sentry's own sessions.
-    N2: [notComputed('rage_clicks_per_1000_sessions', 'rate'), inp, codeCount('lost_input_reports', 'con', reports, rd, now)],
+    N2: [rage, inp, codeCount('lost_input_reports', 'con', reports, rd, now)],
     N3: [repairPaths, reporterTold, closedUntold, codeCount('dead_control_reports', 'dead', reports, rd, now), notComputed('recovery_after_error', 'share'), notComputed('self_repair_rate', 'share')],
     N4: [toldEarly, codeCount('mismatch_reports', 'mis', reports, rd, now), notComputed('not_fixed_replies'), notComputed('comprehension_pages')],
     N5: [codeCount('body_reports', 'body', reports, rd, now), codeCount('habit_reports', 'hab', reports, rd, now), notComputed('task_time', 'rate')],

@@ -174,6 +174,17 @@ describe('PromiseHealthView', () => {
     expect(held.querySelector('.text-danger')).not.toBeNull()
   })
 
+  it('N2 shows rage taps per 1,000 visits as a count, with the visits it rests on and no target', () => {
+    const n2 = DATA.promises.find((p) => p.promise === 'N2')!
+    const rage = m('rage_clicks_per_1000_sessions', { unit: 'rate', value: 4.2, of: 3100 })
+    render({ ...DATA, promises: DATA.promises.map((p) => (p === n2 ? { ...n2, metrics: [rage, ...n2.metrics.slice(1)] } : p)) })
+    const line = container.querySelector('[data-metric="rage_clicks_per_1000_sessions"]')!
+    expect(line.textContent).toContain('Rage taps per 1,000 visits')
+    expect(line.textContent).toContain('4.2, from 3,100 visits (no target yet)')
+    expect(line.textContent).not.toContain('%')
+    expect(comprehensionProblems(container)).toEqual([])
+  })
+
   it('passes the comprehension check', () => {
     render(DATA)
     expect(comprehensionProblems(container)).toEqual([])
