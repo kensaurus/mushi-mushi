@@ -13,9 +13,7 @@ import { memberRemovalDenial, roleChangeDenial } from '../../_shared/org-member-
 import { sendTransactionalEmail } from '../../_shared/email.ts';
 import { existingUserInviteEmail } from '../../_shared/invite-email.ts';
 import { log } from '../../_shared/logger.ts';
-import { GUEST_TEAM_ROLE, guestTeamsForUser } from '../guest-teams.ts';
-
-const olog = log.child('organizations');
+import { guestTeamsForUser } from '../guest-teams.ts';
 
 const ORG_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
 const INVITE_ROLES = ['admin', 'member', 'viewer'] as const;
@@ -331,12 +329,11 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     // only, role 'guest', after their own teams. A failed read leaves them out and logs; the
     // caller's own teams still answer.
     try {
-      const memberIds = orgs.map((o) => o.id as string);
-      for (const guest of await guestTeamsForUser(db, userId, memberIds)) {
-        orgs.push({ id: guest.id, slug: null, name: guest.name, plan_id: null, billing_mode: null, is_personal: false, created_at: null, role: GUEST_TEAM_ROLE });
+      for (const g of await guestTeamsForUser(db, userId, orgs.map((o) => o.id as string))) {
+        orgs.push({ ...g, is_personal: false, role: 'guest' });
       }
     } catch (err) {
-      olog.warn('guest teams read failed; listing member teams only', { err: err instanceof Error ? err.message : String(err) });
+      log.warn('guest teams not read', { err: String(err) });
     }
     return c.json({ ok: true, data: { organizations: orgs } });
   });

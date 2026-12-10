@@ -299,7 +299,8 @@ describe('the team switcher and the project directory', () => {
     expect(res.status).toBe(200)
     const orgs = res.json.data.organizations as Array<Record<string, unknown>>
     expect(orgs.map((o) => [o.id, o.role])).toEqual([[VP, 'owner'], [T, 'guest']])
-    expect(orgs[1]).toEqual({ id: T, slug: null, name: 'Acme', plan_id: null, billing_mode: null, is_personal: false, created_at: null, role: 'guest' })
+    // No slug, plan or billing: a guest learns the team's name and nothing else about it.
+    expect(orgs[1]).toEqual({ id: T, name: 'Acme', is_personal: false, role: 'guest' })
   })
 
   it('GET /v1/org for a team member lists no guest team', async () => {

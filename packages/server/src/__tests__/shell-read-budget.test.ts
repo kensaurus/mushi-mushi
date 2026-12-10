@@ -50,7 +50,9 @@ function seed() {
   const now = '2026-12-07T00:00:00Z'
   return {
     organizations: [{ id: O, name: 'Acme', slug: 'acme', created_at: now }],
-    organization_members: [{ organization_id: O, user_id: 'u1', role: 'owner', created_at: now }],
+    // `organizations`: what GET /v1/org's `organizations!inner(...)` embed returns (the fake returns
+    // rows as stored). Without it the user's own team read as a team of an app they are not on.
+    organization_members: [{ organization_id: O, user_id: 'u1', role: 'owner', created_at: now, organizations: { id: O, name: 'Acme', slug: 'acme', created_at: now } }],
     projects: [
       { id: P1, name: 'Web', organization_id: O, owner_id: 'u1', created_at: now },
       { id: P2, name: 'Mobile', organization_id: O, owner_id: 'u1', created_at: now },
@@ -351,6 +353,12 @@ describe('GET /v1/admin/workspace/shell', () => {
     expect(rpc.mock.calls.filter(([fn]) => fn === 'mushi_accessible_project_ids').length).toBeLessThanOrEqual(2)
     access = []
     db.tables.organization_members = []
+    // What the removal does on Postgres (team_access_change, migration 20261212600300): their apps in
+    // the team move to its heir and their per-app rows there go. Since review r5 a per-app row or an
+    // owned app keeps that app in the team's list for someone not on the team, so the fake must not
+    // leave them behind.
+    db.tables.project_members = []
+    for (const p of db.tables.projects as Array<{ owner_id: string }>) p.owner_id = 'heir'
     expect(projectsOf((await readsFor(SHELL_URL)).text)).toHaveLength(0)
   })
 

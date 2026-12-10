@@ -39,7 +39,8 @@ import { getActiveOrgIdSnapshot, setActiveOrgIdSnapshot } from '../lib/activeOrg
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const personal = { id: PERSONAL, slug: 'personal', name: 'Personal workspace', plan_id: 'free_cloud', role: 'owner', is_personal: true }
-const guest = { id: ACME, slug: null, name: 'Acme', plan_id: null, billing_mode: null, is_personal: false, created_at: null, role: 'guest' }
+// As GET /v1/org sends a guest team: its name only.
+const guest = { id: ACME, name: 'Acme', is_personal: false, role: 'guest' }
 
 let root: Root
 let host: HTMLDivElement

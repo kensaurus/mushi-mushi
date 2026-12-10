@@ -29,10 +29,10 @@ import { asUserRetry } from '../lib/userRetry'
 
 export interface OrganizationSummary {
   id: string
-  /** null for a guest team (role 'guest'): the API sends only a team's name to a guest. */
-  slug: string | null
+  /** Absent for a guest team (role 'guest'): the API sends a guest only the team's name. */
+  slug?: string | null
   name: string
-  plan_id: string | null
+  plan_id?: string | null
   role: string
   is_personal?: boolean
   /**
