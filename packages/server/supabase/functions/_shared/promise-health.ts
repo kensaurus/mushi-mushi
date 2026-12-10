@@ -170,6 +170,8 @@ export interface HealthSupervision {
   days: number
   shipped: number
   byKind: Record<string, number>
+  /** Console decisions nobody proved (R4-2), inside byKind.external; absent from older readers. */
+  consoleUnverified?: number
   byAuthor: {
     hand: { shipped: number; watched: number | null; regressed: number | null }
     ai: { shipped: number; watched: number | null; regressed: number | null }
@@ -477,7 +479,8 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   const totalDecisions = sup ? Object.values(sup.byKind).reduce((a, b) => a + b, 0) : 0
   const byPerson = sup
     ? metric('decisions_by_person', 'share', share(sup.byKind.person ?? 0, totalDecisions), totalDecisions, sd, decisionsLast, now, null, {
-      detail: { person: sup.byKind.person ?? 0, fold_agent: sup.byKind.fold_agent ?? 0, mushi_policy: sup.byKind.mushi_policy ?? 0, external: sup.byKind.external ?? 0 },
+      // person: verified only (R4-2); console_unverified: console decisions nobody proved, counted in external.
+      detail: { person: sup.byKind.person ?? 0, fold_agent: sup.byKind.fold_agent ?? 0, mushi_policy: sup.byKind.mushi_policy ?? 0, external: sup.byKind.external ?? 0, console_unverified: sup.consoleUnverified ?? 0 },
     })
     : unreadable('decisions_by_person', 'share', sd)
   let regression: PromiseMetric

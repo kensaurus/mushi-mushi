@@ -28,6 +28,7 @@ vi.mock('../../supabase/functions/_shared/sentry-resolve-back.ts', () => ({ reso
 
 import {
   closeDecision,
+  consoleAutomationOf,
   consoleSignalsOf,
   deciderFromConsole,
   deciderFromConsoleSignals,
@@ -67,8 +68,9 @@ describe('deciderFromGithub', () => {
 })
 
 describe('deciderFromConsole', () => {
-  it('is a person for a console session, and never for an automated one', () => {
-    expect(deciderFromConsole('u1', false)).toEqual({ kind: 'person', evidence: 'console_session', userId: 'u1' })
+  // R4-2 (2026-12-10): a console session alone is no evidence of a person; only a proof is.
+  it('is unverified for a console session with nothing else, and an agent for an automated one', () => {
+    expect(deciderFromConsole('u1', false)).toEqual({ kind: 'external', evidence: 'console_unverified', userId: 'u1' })
     expect(deciderFromConsole('u1', true)).toEqual({ kind: 'external', evidence: 'console_automation', userId: 'u1' })
   })
 })
@@ -80,8 +82,24 @@ describe('deciderFromConsoleSignals', () => {
   const HEADLESS = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/141.0.0.0 Safari/537.36'
   const decide = (body: unknown, ua: string | null) => deciderFromConsoleSignals('u1', consoleSignalsOf(body, ua))
 
-  it('a plain browser with no signal is a person', () => {
-    expect(decide({}, CHROME)).toEqual({ kind: 'person', evidence: 'console_session', userId: 'u1' })
+  // R4-2: on 2026-12-09 an agent in the owner's signed-in browser showed no signal at all.
+  it('a plain browser with no signal and no proof is unverified, never a person', () => {
+    expect(decide({}, CHROME)).toEqual({ kind: 'external', evidence: 'console_unverified', userId: 'u1' })
+  })
+
+  it('a plain browser with a person\'s proof is a verified person, with the proof id', () => {
+    expect(deciderFromConsoleSignals('u1', consoleSignalsOf({}, CHROME), 'proof-1')).toEqual({ kind: 'person', evidence: 'person_verified', userId: 'u1', proofId: 'proof-1' })
+  })
+
+  it('automation wins over a proof: a driven or conflicting browser is never a verified person', () => {
+    expect(deciderFromConsoleSignals('u1', consoleSignalsOf({ automationSignals: { webdriver: true, headless: false } }, CHROME), 'proof-1')).toMatchObject({ evidence: 'console_automation' })
+    expect(deciderFromConsoleSignals('u1', consoleSignalsOf({}, HEADLESS), 'proof-1')).toMatchObject({ kind: 'external', evidence: 'console_unverified' })
+  })
+
+  it('consoleAutomationOf reads automation apart from proof', () => {
+    expect(consoleAutomationOf(consoleSignalsOf({}, CHROME))).toBeNull()
+    expect(consoleAutomationOf(consoleSignalsOf({ automated: true }, CHROME))).toBe('declared')
+    expect(consoleAutomationOf(consoleSignalsOf({}, HEADLESS))).toBe('conflict')
   })
 
   it('declared automation or navigator.webdriver is an agent, whatever the user agent', () => {
@@ -98,7 +116,7 @@ describe('deciderFromConsoleSignals', () => {
 
   it('both console decision paths (Close PR and Merge) read the signals and the request User-Agent', () => {
     const fn = (rel: string) => readFileSync(resolve(__dirname, '../../supabase/functions', rel), 'utf8')
-    expect(fn('api/routes/pipeline.ts')).toContain("deciderFromConsoleSignals(userId, consoleSignalsOf(body, c.req.header('User-Agent')))")
+    expect(fn('api/routes/pipeline.ts')).toContain("deciderFromConsoleSignals(userId, consoleSignalsOf(body, c.req.header('User-Agent')), proof?.ok ? proof.proofId : null)")
     expect(fn('api/routes/query-fixes-repo.ts')).toContain("consoleSignals: consoleSignalsOf(body, c.req.header('User-Agent'))")
     expect(fn('api/routes/fix-merge-run.ts')).toContain('deciderFromConsoleSignals(req.userId, req.consoleSignals')
   })
@@ -106,7 +124,7 @@ describe('deciderFromConsoleSignals', () => {
   it('reads only true booleans as signals, and survives junk', () => {
     expect(consoleSignalsOf({ automated: 'yes', automationSignals: { webdriver: 'true' } }, null)).toEqual({ declared: false, reported: { webdriver: false, headless: false }, userAgent: null })
     expect(consoleSignalsOf(null, undefined)).toEqual({ declared: false, reported: null, userAgent: null })
-    expect(decide('not an object', null)).toMatchObject({ kind: 'person' })
+    expect(decide('not an object', null)).toMatchObject({ evidence: 'console_unverified' })
   })
 })
 
@@ -117,7 +135,8 @@ describe('mergeDecision', () => {
   })
   it("is Mushi's policy for the queue on its own, and the person's when they queued it", () => {
     expect(mergeDecision({ source: 'merge_queue' }).decider).toEqual({ kind: 'mushi_policy', evidence: 'mushi_app' })
-    expect(mergeDecision({ source: 'merge_queue', actorUserId: 'u1' }).decider).toMatchObject({ kind: 'person', evidence: 'console_session' })
+    // R4-2: queued by someone in the console, with no proof: unverified, never a person.
+    expect(mergeDecision({ source: 'merge_queue', actorUserId: 'u1' }).decider).toMatchObject({ kind: 'external', evidence: 'console_unverified' })
   })
   it('takes the caller\'s decider, and has no evidence for a sweep', () => {
     expect(mergeDecision({ source: 'github_webhook', decider: { kind: 'person', evidence: 'github_login', login: 'x' } })).toMatchObject({ decision: 'merged', source: 'webhook', decider: { kind: 'person' } })
@@ -134,8 +153,13 @@ describe('closeDecision', () => {
   it('is the console user\'s fold when they closed it as folded in the console; an automated console stays external', () => {
     expect(closeDecision({ source: 'console', foldedInto: { number: 9 }, decider: deciderFromConsole('user-7', false) })).toEqual({
       decision: 'folded',
-      decider: { kind: 'person', evidence: 'console_session', userId: 'user-7' },
+      decider: { kind: 'external', evidence: 'console_unverified', userId: 'user-7' },
       source: 'console',
+    })
+    const verified = deciderFromConsoleSignals('user-7', { declared: false, reported: null, userAgent: null }, 'proof-9')
+    expect(closeDecision({ source: 'console', foldedInto: { number: 9 }, decider: verified })).toMatchObject({
+      decision: 'folded',
+      decider: { kind: 'person', evidence: 'person_verified', proofId: 'proof-9' },
     })
     expect(closeDecision({ source: 'console', foldedInto: { number: 9 }, decider: deciderFromConsole('user-7', true) })).toMatchObject({
       decision: 'folded',
@@ -169,6 +193,11 @@ describe('recordFixDecision', () => {
       p_pr_number: 12,
       p_upgrade_only: false,
     })
+  })
+  it('R4-2: a verified person\'s decision carries its proof id', async () => {
+    const { db, queries } = createFakeDb(() => ({ data: 'inserted' }))
+    await recordFixDecision(db, 'fa-1', { decision: 'rejected', decider: { kind: 'person', evidence: 'person_verified', userId: 'u1', proofId: 'proof-1' }, source: 'console' })
+    expect(findQueries(queries, 'record_fix_decision', 'rpc')[0]!.payload).toMatchObject({ p_kind: 'person', p_evidence: 'person_verified', p_user: 'u1', p_proof_id: 'proof-1' })
   })
   it('never throws: an rpc error or a missing function is "not recorded"', async () => {
     const { db } = createFakeDb(() => ({ data: null, error: { message: 'function public.record_fix_decision does not exist' } }))

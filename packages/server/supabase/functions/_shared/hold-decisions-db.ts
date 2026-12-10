@@ -8,8 +8,9 @@
  *   readHoldDecisions   the fix_hold_decisions rows of some attempts. A read that fails
  *                       (the migration not applied yet, a network error) is an empty map, so every
  *                       held member reads as undecided: deny by default.
- *   recordHoldDecision  write a person's "fine" or "needs a fix". Only the console route calls it,
- *                       after it checked the session is a person's.
+ *   recordHoldDecision  write a "fine" or "needs a fix". Only the console route calls it: "fine"
+ *                       only with a person's proof (person_verified, R4-2); "needs a fix" with or
+ *                       without (console_unverified, recorded, never a person's).
  *   loadHeldShips       the console list: fixes that shipped inside a batch past a hold, with the
  *                       risk of their files, the AI review's summary and where they stand.
  *   foldHeldRefusal    a fold merged through Mushi (gated-merge.ts) with a held member no person
@@ -57,13 +58,17 @@ export type HoldOutcome = 'fine' | 'needs_fix'
 /** Write a person's decision. Returns the RPC's word ('inserted', 'updated', 'no_attempt') or an error. */
 export async function recordHoldDecision(
   db: SupabaseClient,
-  input: { attemptId: string; outcome: HoldOutcome; userId: string; note: string | null },
+  input: { attemptId: string; outcome: HoldOutcome; userId: string; note: string | null; proofId: string | null },
 ): Promise<{ ok: true; result: string } | { ok: false; error: string }> {
+  // "Fine" lets a held fix ship: never without a person's proof (the SQL refuses it too).
+  if (input.outcome === 'fine' && !input.proofId) return { ok: false, error: 'fine needs a verified person' }
   const { data, error } = await db.rpc('record_hold_decision', {
     p_fix_attempt_id: input.attemptId,
     p_outcome: input.outcome,
     p_user: input.userId,
     p_note: input.note,
+    p_evidence: input.proofId ? 'person_verified' : 'console_unverified',
+    p_proof_id: input.proofId,
   })
   if (error) return { ok: false, error: String(error.message ?? 'record_hold_decision failed').slice(0, 200) }
   return { ok: true, result: typeof data === 'string' ? data : 'updated' }

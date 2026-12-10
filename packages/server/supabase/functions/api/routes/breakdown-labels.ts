@@ -4,7 +4,13 @@
  *          seeing Jev's or Stage 2's answer, toward the 200 that promoting Jev needs.
  *   GET  /v1/admin/projects/:id/breakdown-labels/next  one report: Stage 1's extract and the
  *        reporter's choice only, plus the counts
- *   POST /v1/admin/projects/:id/breakdown-labels       { report_id, code }: the caller's label
+ *   POST /v1/admin/projects/:id/breakdown-labels       { report_id, code, personProof? }: the caller's label
+ *
+ *   R4-2 (lead, on the owner's delegation, 2026-12-10): a label counts toward the 200 only with a
+ *   fresh passkey or authenticator proof (evidence 'person_verified'): an agent driving the owner's
+ *   signed-in browser could otherwise label for them. A label without proof is kept as
+ *   'console_unverified', never counted, and its report comes back to the same person, who may
+ *   label it again with proof (the row is upgraded, still one per person per report).
  *
  *   Never returns a code, a summary, a title, or anyone else's label. The labeller is the session
  *   user, never a body field; one label per person per report (a unique constraint).
@@ -19,6 +25,8 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { accessibleProjectIds, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { claimPersonProof } from '../../_shared/person-proof-db.ts'
+import { wantsProof } from '../../_shared/person-proof.ts'
 import {
   isPersonLabelCode,
   latestBreakdownGrades,
@@ -87,19 +95,23 @@ export function registerBreakdownLabelRoutes(app: Hono<{ Variables: Variables }>
     const projects = await accessibleProjectIds(db, m.userId)
     const [rows, mine, all, graded] = await Promise.all([
       candidates(db, m.projectId),
-      db.from('breakdown_person_labels').select('report_id, created_at').eq('labeller_id', m.userId).eq('project_id', m.projectId).limit(LABELS_MAX),
-      db.from('breakdown_person_labels').select('report_id, code').in('project_id', projects.length ? projects : [m.projectId]).limit(LABELS_MAX),
+      db.from('breakdown_person_labels').select('report_id, created_at, evidence').eq('labeller_id', m.userId).eq('project_id', m.projectId).limit(LABELS_MAX),
+      db.from('breakdown_person_labels').select('report_id, code, evidence').in('project_id', projects.length ? projects : [m.projectId]).limit(LABELS_MAX),
       grades(db, m.projectId),
     ])
     if (missingTable(mine.error) || missingTable(all.error)) return err(c, 'NOT_READY', 'Blind labels are not set up on this server yet.', 503)
     if (rows.error || mine.error || all.error || graded.error) return err(c, 'DB_ERROR', 'Could not read the queue.', 500)
 
-    const myIds = new Set(((mine.data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id))
+    // Only verified labels count (R4-2): an unverified one's report comes back so it can be labelled with proof.
+    const mineVerified = ((mine.data ?? []) as Array<{ report_id: string; created_at: string; evidence?: string | null }>).filter((r) => r.evidence === 'person_verified')
+    const myIds = new Set(mineVerified.map((r) => r.report_id))
     const queue = labelQueue((rows.data ?? []) as LabelCandidate[], myIds, latestBreakdownGrades((graded.data ?? []) as GradeRow[]))
     const weekAgo = Date.now() - 7 * 86_400_000
-    const mineThisWeek = ((mine.data ?? []) as Array<{ created_at: string }>).filter((r) => Date.parse(r.created_at) >= weekAgo).length
-    // Distinct reports with a real label, across every app the caller can open: "Can't tell" is not one.
-    const labelled = new Set(((all.data ?? []) as Array<{ report_id: string; code: string }>).filter((r) => r.code !== 'cant_tell').map((r) => r.report_id)).size
+    const mineThisWeek = mineVerified.filter((r) => Date.parse(r.created_at) >= weekAgo).length
+    // Distinct reports with a real, verified label, across every app the caller can open: "Can't tell" is not one.
+    const allRows = (all.data ?? []) as Array<{ report_id: string; code: string; evidence?: string | null }>
+    const labelled = new Set(allRows.filter((r) => r.code !== 'cant_tell' && r.evidence === 'person_verified').map((r) => r.report_id)).size
+    const unverified = allRows.filter((r) => r.evidence !== 'person_verified').length
 
     let item: Record<string, unknown> | null = null
     const next = queue[0]
@@ -115,7 +127,7 @@ export function registerBreakdownLabelRoutes(app: Hono<{ Variables: Variables }>
       data: {
         item,
         remaining: queue.length,
-        counts: { labelled, target: PERSON_LABEL_TARGET, mineThisWeek, perWeek: PERSON_LABELS_PER_WEEK },
+        counts: { labelled, target: PERSON_LABEL_TARGET, mineThisWeek, perWeek: PERSON_LABELS_PER_WEEK, unverified },
       },
     })
   })
@@ -124,7 +136,7 @@ export function registerBreakdownLabelRoutes(app: Hono<{ Variables: Variables }>
     const db = getServiceClient()
     const m = await member(c, db)
     if (m instanceof Response) return m
-    const body = (await c.req.json().catch(() => ({}))) as { report_id?: unknown; code?: unknown }
+    const body = (await c.req.json().catch(() => ({}))) as { report_id?: unknown; code?: unknown; personProof?: unknown }
     if (typeof body.report_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.report_id)) return err(c, 'VALIDATION_ERROR', 'report_id must be a UUID', 400)
     if (!isPersonLabelCode(body.code)) return err(c, 'VALIDATION_ERROR', 'code is not a breakdown label', 400)
 
@@ -142,16 +154,33 @@ export function registerBreakdownLabelRoutes(app: Hono<{ Variables: Variables }>
     if (graded.error) return err(c, 'DB_ERROR', 'Could not read the report.', 500)
     const grade = latestBreakdownGrades((graded.data ?? []) as GradeRow[]).get(body.report_id)
 
+    // R4-2: the console's "Verify it's you" for this label; without it the label is kept, unverified.
+    const proof = wantsProof(body) ? await claimPersonProof(c, db, { purpose: 'blind_label', items: [body.report_id] }) : null
+    const proofId = proof?.ok ? proof.proofId : null
+    const evidence = proofId ? 'person_verified' : 'console_unverified'
     const { error } = await db.from('breakdown_person_labels').insert({
       project_id: m.projectId,
       report_id: body.report_id,
       labeller_id: m.userId,
       code: body.code,
       queue_reason: queueReasonOf(report as LabelCandidate, grade),
+      evidence,
+      proof_id: proofId,
     })
-    if (error?.code === '23505') return err(c, 'ALREADY_LABELLED', 'You already labelled this report.', 409)
+    if (error?.code === '23505') {
+      // The same person labelling, with proof, a report they labelled without: the row becomes verified.
+      if (proofId) {
+        const { data: up, error: upErr } = await db.from('breakdown_person_labels')
+          .update({ code: body.code, evidence, proof_id: proofId, created_at: new Date().toISOString() })
+          .eq('report_id', body.report_id).eq('labeller_id', m.userId).eq('evidence', 'console_unverified')
+          .select('id')
+        if (upErr) return err(c, 'DB_ERROR', 'Could not save the label.', 500)
+        if ((up ?? []).length === 1) return c.json({ ok: true, data: { saved: true, verified: true, upgraded: true } })
+      }
+      return err(c, 'ALREADY_LABELLED', 'You already labelled this report.', 409)
+    }
     if (missingTable(error)) return err(c, 'NOT_READY', 'Blind labels are not set up on this server yet.', 503)
     if (error) return err(c, 'DB_ERROR', 'Could not save the label.', 500)
-    return c.json({ ok: true, data: { saved: true } })
+    return c.json({ ok: true, data: { saved: true, verified: !!proofId, ...(proof && !proof.ok ? { proof: proof.code } : {}) } })
   })
 }

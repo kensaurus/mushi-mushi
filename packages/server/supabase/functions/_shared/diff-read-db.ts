@@ -116,6 +116,8 @@ export async function diffReadGateForPr(
     files?: () => ReturnType<typeof fetchPullRequestFiles>
     /** A timer-driven caller (see `DiffReadQuery.github.recheckMs`). */
     recheckMs?: number
+    /** Set to required when this head needs a person's read, read or not (R4-2: a console merge then needs proof). */
+    needOut?: { required: boolean }
   },
 ): Promise<DiffReadRefusal | null> {
   let listed: Awaited<ReturnType<typeof fetchPullRequestFiles>> = null
@@ -126,6 +128,7 @@ export async function diffReadGateForPr(
   }
   const need = diffReadNeed(listed?.files ?? [], listed?.complete === true)
   if (!need.required) return null
+  if (input.needOut) input.needOut.required = true
   const evidence = await readDiffReadEvidence(db, {
     projectId: input.projectId,
     attemptIds: input.attemptIds,
@@ -230,7 +233,7 @@ interface FoldMemberRow {
  */
 export async function diffReadGateForFold(
   db: SupabaseClient,
-  input: { projectId: string; token: string; ref: GithubRepoRef; prNumber: number; body: string | null | undefined },
+  input: { projectId: string; token: string; ref: GithubRepoRef; prNumber: number; body: string | null | undefined; needOut?: { required: boolean } },
 ): Promise<DiffReadRefusal | null> {
   const ids = mushiReportIds(input.body).slice(0, 60)
   if (ids.length === 0) return null
@@ -273,6 +276,7 @@ export async function diffReadGateForFold(
     const checked = !!exp && exp.from !== 'file_list' && needFromExpectation(exp) !== null
     const need = own.required || checked ? own : batchMemberNeed(exp, files, await foldWide())
     if (!need.required) continue
+    if (input.needOut) input.needOut.required = true
     const evidence = await readDiffReadEvidence(db, {
       projectId: input.projectId,
       attemptIds: [member.id],

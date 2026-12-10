@@ -20,7 +20,8 @@ import type { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { finalizeFixMerge, parsePrRepoRef, type MergeMethod } from '../../_shared/fix-merge.ts'
-import { deciderFromConsoleSignals, markMergeOverReview, type ConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts'
+import { consoleAutomationOf, deciderFromConsoleSignals, markMergeOverReview, type ConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts'
+import { PERSON_PROOF_REQUIRED, proofRefusalMessage, type ProofOutcome } from '../../_shared/person-proof.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import { installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
@@ -52,16 +53,28 @@ export interface FixMergeRequest {
   key?: { id: string | null; prefix: string | null; via: string | null }
   /** What the console's request says about its browser (ADR 0124; every signal since release 9). */
   consoleSignals?: ConsoleSignals
+  /**
+   * The person's proof for this merge (R4-2), claimed by the route when the console sent
+   * `personProof: true` after "Verify it's you"; null or absent: no proof.
+   */
+  proof?: ProofOutcome | null
 }
 
 /**
- * Who decided this merge (ADR 0124): a console user (an automated console is
- * not a person), or an automated client when an API key asked for it.
+ * Who decided this merge (ADR 0124): a verified person in the console (R4-2: a fresh passkey or
+ * authenticator proof), an unverified console, an automated console, or an automated client when
+ * an API key asked for it.
  */
-export function mergeDeciderOf(req: Pick<FixMergeRequest, 'authMethod' | 'userId' | 'consoleSignals'>): Decider {
+export function mergeDeciderOf(req: Pick<FixMergeRequest, 'authMethod' | 'userId' | 'consoleSignals' | 'proof'>): Decider {
   return req.authMethod === 'jwt'
-    ? deciderFromConsoleSignals(req.userId, req.consoleSignals ?? { declared: false, reported: null, userAgent: null })
+    ? deciderFromConsoleSignals(req.userId, req.consoleSignals ?? { declared: false, reported: null, userAgent: null }, req.proof?.ok ? req.proof.proofId : null)
     : { kind: 'external', evidence: 'console_automation', userId: req.userId }
+}
+
+/** The 403 a gated merge answers without a person's proof (the console's dialog reads `reason`). */
+function proofRequiredAnswer(req: Pick<FixMergeRequest, 'proof'>, action: string): RouteAnswer {
+  const reason = req.proof && !req.proof.ok ? req.proof.code : 'not_fresh'
+  return { status: 403, body: { ok: false, error: { code: PERSON_PROOF_REQUIRED, reason, message: proofRefusalMessage(reason, action) } } }
 }
 
 export interface RouteAnswer {
@@ -92,8 +105,12 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
 
   // "Merge anyway" (an override with a reason) is a person's decision (D22, lead 2026-12-10): a console
   // driven by automation, or one whose signals conflict, never makes it. An API key never overrides at all.
-  if (req.mode === 'act' && req.override === true && mergeDeciderOf(req).kind !== 'person') {
-    return { status: 403, body: { ok: false, error: { code: 'PERSON_ONLY', message: 'A person merges past the review. This browser reports automation, so Mushi Mushi did not merge.' } } }
+  // R4-2: and only with a fresh passkey or authenticator proof, which an agent in the owner's browser lacks.
+  if (req.mode === 'act' && req.override === true) {
+    if (req.authMethod !== 'jwt' || consoleAutomationOf(req.consoleSignals ?? { declared: false, reported: null, userAgent: null }) !== null) {
+      return { status: 403, body: { ok: false, error: { code: 'PERSON_ONLY', message: 'A person merges past the review. This browser reports automation, so Mushi Mushi did not merge.' } } }
+    }
+    if (mergeDeciderOf(req).kind !== 'person') return proofRequiredAnswer(req, 'to merge past the review')
   }
 
   if (attempt.merged_at || attempt.pr_state === 'merged') {
@@ -178,6 +195,9 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
       role: access.role,
       expectedHeadSha: req.expectedHeadSha ?? null,
       checkOnly: req.mode === 'ask',
+      // R4-2: a console merge ADR 0132 asks a read for also needs the person's proof (gated-merge.ts).
+      personVerified: req.authMethod === 'jwt' && mergeDeciderOf(req).kind === 'person',
+      personProofRefusal: req.proof && !req.proof.ok ? req.proof.code : null,
       merge: {
         mergeMethod: req.mergeMethod ?? 'squash',
         commitTitle: attempt.summary ? `fix: ${String(attempt.summary).slice(0, 72)}` : undefined,
