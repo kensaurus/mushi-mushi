@@ -377,16 +377,17 @@ export interface BreakdownWords {
  * The words for a report's breakdown, or null when it has none a person can read (`none` is no
  * breakdown). A first read names only its family until the committed agreement record reaches the
  * bar (firstReadAgreement.ts); checked breakdowns always use the full words. A check's finding reads
- * "Would show as: …" so a prediction never looks like an experience.
+ * "Would show as: …" so a prediction never looks like an experience, and never uses that gate
+ * (lead, on the owner's delegation): its words are a prediction already, first read or not.
  */
 export function breakdownWords(r: BreakdownReport, speciesShown: boolean = FIRST_READ_SPECIES_SHOWN): BreakdownWords | null {
   const code = r.eb_primary
   if (!isEbCode(code) || code === 'none') return null
   const firstRead = isFirstRead(r)
-  const familyOnly = firstRead && !speciesShown
+  const predicted = isPredictedFinding(r)
+  const familyOnly = firstRead && !predicted && !speciesShown
   const family = EB_FAMILY[code]
   const base = familyOnly ? EB_FAMILY_LABEL[family] : ebLabel(code)!
-  const predicted = isPredictedFinding(r)
   return {
     mark: predicted ? 'predicted' : firstRead ? 'first_read' : 'checked',
     words: predicted ? `Would show as: ${base}` : base,

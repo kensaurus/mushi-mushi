@@ -81,13 +81,14 @@ describe('the breakdown chip on a Bugs row', () => {
     expect(chip.getAttribute('href')).toBe('/reports?breakdown=mis')
   })
 
-  it("a check's finding that is also a first read: ◌, family only, still dotted", () => {
+  it("a check's finding that is also a first read: ◌, full words (the gate is for experiences), still dotted", () => {
     const chip = render(row({ eb_primary: 'mis', source: 'ux_scorecard', experience: { source: 'stage1' } }))!
     expect(chip.getAttribute('data-mark')).toBe('predicted')
-    expect(chip.textContent).toContain('Would show as: Reality')
+    expect(chip.textContent).toContain("Would show as: Numbers don't agree")
+    expect(chip.hasAttribute('data-family-only')).toBe(false)
     expect(chip.getAttribute('data-first-read')).toBe('true')
     expect(chip.innerHTML).toContain('decoration-dotted')
-    expect(chip.getAttribute('href')).toBe('/reports?breakdown=R')
+    expect(chip.getAttribute('href')).toBe('/reports?breakdown=mis')
   })
 
   it('a check named only in custom_metadata.source counts too; Sentry is a monitor, not a check', () => {

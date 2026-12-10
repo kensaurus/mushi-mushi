@@ -201,30 +201,39 @@ describe('the committed first-read agreement record', () => {
     expect(admin.replace(/\r\n/g, '\n')).toBe(server.replace(/\r\n/g, '\n'))
   })
 
-  it('names a bar, a gate path with a measurement on it, and where each number comes from', () => {
-    expect(record.bar).toBe(0.6)
-    expect(gateMeasurement(record)).not.toBeNull()
+  it('gates on stored first reads, 30 person-written reports and κ 0.6, and says where each number comes from', () => {
+    expect(record).toMatchObject({ bar: 0.6, minN: 30, gatePath: 'stored' })
+    expect(gateMeasurement(record)).toMatchObject({ path: 'stored', n: 8, familiesKappa: null, codesKappa: 0.2 })
     for (const m of record.measurements) {
-      expect(m.source).toMatch(/^docs\/experience\/validation\.md/)
-      expect(m.familiesKappa).toBeGreaterThanOrEqual(-1)
-      expect(m.familiesKappa).toBeLessThanOrEqual(1)
+      expect(m.source).toMatch(/^docs\/experience\/(validation|review-2026-12-10-r4-answers)\.md/)
+      if (m.familiesKappa !== null) {
+        expect(m.familiesKappa).toBeGreaterThanOrEqual(-1)
+        expect(m.familiesKappa).toBeLessThanOrEqual(1)
+      }
       expect(Number.isInteger(m.n)).toBe(true)
     }
+    // Today: not measured on the gate path (n 8 < 30), so first reads show their family only.
+    expect(speciesWordsAllowed(record)).toBe(false)
   })
 
-  it('opens the full words only at or above the bar on the gate path, never on another path', () => {
-    const at = (familiesKappa: number, path = 'stored') => ({ bar: 0.6, gatePath: 'stored', measurements: [{ path, measuredOn: '2026-12-11', n: 40, familiesKappa }] })
+  it('opens the full words only with 30+ reports at or above the bar on the gate path, never on a replay', () => {
+    const at = (familiesKappa: number | null, n = 40, path = 'stored') => ({ bar: 0.6, minN: 30, gatePath: 'stored', measurements: [{ path, measuredOn: '2026-12-11', n, familiesKappa }] })
     expect(speciesWordsAllowed(at(0.6))).toBe(true)
+    expect(speciesWordsAllowed(at(0.6, 30))).toBe(true)
     expect(speciesWordsAllowed(at(0.59))).toBe(false)
-    expect(speciesWordsAllowed(at(0.9, 'body_replay'))).toBe(false)
-    expect(speciesWordsAllowed({ bar: 0.6, gatePath: 'stored', measurements: [] })).toBe(false)
+    // Thin evidence fails closed, however high the number.
+    expect(speciesWordsAllowed(at(0.95, 29))).toBe(false)
+    expect(speciesWordsAllowed(at(null))).toBe(false)
+    expect(speciesWordsAllowed(at(0.9, 100, 'body_replay'))).toBe(false)
+    expect(speciesWordsAllowed({ bar: 0.6, minN: 30, gatePath: 'stored', measurements: [] })).toBe(false)
     // The newest measurement on the path decides.
     expect(speciesWordsAllowed({
       bar: 0.6,
+      minN: 30,
       gatePath: 'stored',
       measurements: [
         { path: 'stored', measuredOn: '2026-12-20', n: 40, familiesKappa: 0.4 },
-        { path: 'stored', measuredOn: '2026-12-09', n: 11, familiesKappa: 0.7 },
+        { path: 'stored', measuredOn: '2026-12-09', n: 50, familiesKappa: 0.7 },
       ],
     })).toBe(false)
   })

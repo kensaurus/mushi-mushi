@@ -6,10 +6,13 @@
  *          read as settled. Until first reads agree with the consensus often enough, they show
  *          only their family (Time, Reality, Failure, Words, Body and habit, Others).
  *
- *          The number is read from the committed record (firstReadAgreement.json, a copy of
- *          packages/server/supabase/functions/_shared/first-read-agreement.json; the server test
- *          first-read-agreement.test.ts keeps them identical), never a flag: a new measurement
- *          that reaches the bar opens the words with no code change.
+ *          The gate reads the committed record (firstReadAgreement.json, a copy of
+ *          packages/server/supabase/functions/_shared/first-read-agreement.json; first-read-r7.test.ts
+ *          keeps them identical), never a flag. Lead's rule: only the newest measurement on the
+ *          record's gate path counts (the codes the console shows, as stored, never a replay),
+ *          and it opens the words only with at least `minN` person-written reports AND a family
+ *          κ at or above `bar`. Fewer reports, or no family κ, is "not measured": family only.
+ *          Check findings never use this gate (experienceView.ts breakdownWords).
  */
 
 import record from './firstReadAgreement.json'
@@ -18,11 +21,12 @@ interface AgreementMeasurement {
   path: string
   measuredOn: string
   n: number
-  familiesKappa: number
+  familiesKappa: number | null
 }
 
 interface AgreementRecord {
   bar: number
+  minN: number
   gatePath: string
   measurements: AgreementMeasurement[]
 }
@@ -32,19 +36,20 @@ interface AgreementRecord {
  * @internal Exported for tests.
  */
 export function gateMeasurement(r: AgreementRecord): AgreementMeasurement | null {
-  const onPath = r.measurements.filter((m) => m.path === r.gatePath && Number.isFinite(m.familiesKappa))
+  const onPath = r.measurements.filter((m) => m.path === r.gatePath)
   if (!onPath.length) return null
   return [...onPath].sort((a, b) => b.measuredOn.localeCompare(a.measuredOn))[0]!
 }
 
 /**
- * True when first reads may use the full breakdown words: the measured family agreement on the
- * gate path is at or above the bar. No measurement: not shown (a missing number is never a pass).
+ * True when first reads may use the full breakdown words: the newest gate-path measurement has at
+ * least minN reports and a family κ at or above the bar. Anything less is not measured, never a pass.
  * @internal Exported for tests.
  */
 export function speciesWordsAllowed(r: AgreementRecord): boolean {
   const m = gateMeasurement(r)
-  return m !== null && m.familiesKappa >= r.bar
+  if (!m || !Number.isInteger(m.n) || m.n < r.minN) return false
+  return typeof m.familiesKappa === 'number' && Number.isFinite(m.familiesKappa) && m.familiesKappa >= r.bar
 }
 
 /** For the committed record: may a first read show its full breakdown words? */

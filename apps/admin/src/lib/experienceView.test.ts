@@ -170,6 +170,8 @@ describe('breakdown words (review r7 S4)', () => {
 
   it("a check's finding is a prediction; a person's report never is", () => {
     expect(breakdownWords({ eb_primary: 'mis', source: 'ux_scorecard', experience: { source: 'stage2' } }, false)).toMatchObject({ mark: 'predicted', words: "Would show as: Numbers don't agree" })
+    // A check's finding never uses the first-read gate, first read or not.
+    expect(breakdownWords({ eb_primary: 'mis', source: 'ux_scorecard', experience: { source: 'stage1' } }, false)).toEqual({ mark: 'predicted', words: "Would show as: Numbers don't agree", familyOnly: false, filter: 'mis' })
     expect(isPredictedFinding({ source: 'site_audit', reporter_kind: 'machine' })).toBe(true)
     expect(isPredictedFinding({ source: 'ux_scorecard', reporter_kind: 'operator' })).toBe(false)
     expect(isPredictedFinding({ source: 'sentry', reporter_kind: 'machine' })).toBe(false)
