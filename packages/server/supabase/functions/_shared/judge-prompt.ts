@@ -21,7 +21,7 @@ import { reportForModel } from './report-for-model.ts'
 import { sanitizeForLLM } from './sanitize.ts'
 import { promptFramePaths } from './sentry-frames.ts'
 import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
-import { EB_CODES, EB_LABEL, isEbCode } from './experience-breakdown.ts'
+import { EB_BORDER_PLAIN, EB_BORDER_RULES, EB_CODES, EB_LABEL, isEbCode } from './experience-breakdown.ts'
 import { MONITORING_BREAKDOWN_RULE, monitoringImpactLine } from './monitoring-impact.ts'
 
 export const judgeSchema = z.object({
@@ -111,13 +111,17 @@ export interface JudgeReportInput {
 const EB_CODE_LIST = EB_CODES.map((c) => `${c} (${EB_LABEL[c]})`).join(', ')
 
 /**
- * The breakdown grading ask (docs/experience/breakdowns.md, decision order and border rules R1, R5),
- * in the user prompt and only when a code was named, so a managed judge prompt cannot drop it.
+ * The breakdown grading ask (docs/experience/breakdowns.md: the decision order, border rules R1 to R5
+ * in the words Stage 1 and Stage 2 use, the doc's plain border lines, and D27's monitoring rule), in
+ * the user prompt and only when a code was named, so a managed judge prompt cannot drop it.
+ * Review r4 R4-1 (2026-12-10, lead, on the owner's delegation): it had only R1 and R5, so the
+ * grader could not tell a false status word (R2: mis) from a wait or a surprise.
  */
 const BREAKDOWN_ASK = `The classification also names how the person's experience broke, as a code: ${EB_CODE_LIST}.
 Decision order, the first yes is the primary code: no effect on anyone's experience: none; no visible sign the action was received: ack; a sign came but the wait was long or showed no progress: wait; a number, status or success message contradicts another screen or reality: mis; something was lost before saving: con, after saving: reg; one action took effect more than once: dup; after a failure there is no next step at all: dead (a workaround or an error the person can act on is not dead); an empty or missing state the person cannot interpret: void; words, units, formats or culture do not fit: lang; a change broke a learned habit: hab; hard to press, see, reach or read: body; an AI, automation or person acted unseen or without undo: other; otherwise the result differed from what was expected: exp.
+Border rules: ${EB_BORDER_RULES} ${EB_BORDER_PLAIN}
 For a monitoring event: ${MONITORING_BREAKDOWN_RULE}.
-Set breakdown_agreed to whether the primary code is right by this order, and suggested_breakdown to the code you would choose when it is not (null when you agree). This grade is separate: it does not change classification_agreed or the scores.`
+Set breakdown_agreed to whether the primary code is right by this order and these rules, and suggested_breakdown to the code you would choose when it is not (null when you agree). This grade is separate: it does not change classification_agreed or the scores.`
 
 const NO_BREAKDOWN_ASK = 'The classification names no breakdown code: set breakdown_agreed and suggested_breakdown to null.'
 
