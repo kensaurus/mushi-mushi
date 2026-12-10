@@ -148,6 +148,7 @@ import {
   CHAT_PROMPTS,
   chatPromptText,
 } from './report-shapes.ts'
+import { shapedBreakdown } from './breakdown-words.ts'
 import { SERVER_INFO_EXTENDED, MUSHI_ICON_SVG_INLINE } from '../_shared/mcp-branding.ts'
 import {
   parseFeaturesParam,
@@ -516,7 +517,9 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         { headers: projectHeaders(ctx, args.projectId) },
       )
       return {
-        reports: (data.reports ?? []).map((row) => projectReportListRow(row, args.includeRaw === true)),
+        // A first read below the agreement gate names only its family; a check's finding says it is
+        // a prediction (breakdown-words.ts, hosted only while the published package is frozen).
+        reports: (data.reports ?? []).map((row) => shapedBreakdown(projectReportListRow(row, args.includeRaw === true), row, args.includeRaw === true)),
         total: data.total ?? 0,
       }
     },
@@ -542,7 +545,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       })
       // Documented fields (or every non-identity column with includeRaw) —
       // the same projection stdio returns (report-shapes.ts).
-      const out: Record<string | symbol, unknown> = { report: projectReportDetail(report, args.includeRaw === true) }
+      const out: Record<string | symbol, unknown> = { report: shapedBreakdown(projectReportDetail(report, args.includeRaw === true), report, args.includeRaw === true) }
       // The screenshot as an image: asked for, or on by default for a chat
       // connection. Only this deployment's own Storage is fetched, with no
       // credentials (report-shapes.ts screenshotFetchUrl).
@@ -591,7 +594,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         },
       })
       return {
-        report: projectReportDetail(report, false),
+        report: shapedBreakdown(projectReportDetail(report, false), report, false),
         ...fixContextOf(report),
         // The detail endpoint already attaches the inventory anchor when
         // available — surface it at the top so callers can branch on the
@@ -1731,7 +1734,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         status: report ? text(report.status) : 'unknown',
         partial_errors,
         notes,
-        report: report ? projectReportDetail(report, false) : { error: String((reportRes as PromiseRejectedResult).reason) },
+        report: report ? shapedBreakdown(projectReportDetail(report, false), report, false) : { error: String((reportRes as PromiseRejectedResult).reason) },
         reporter_thread: timelineRes.status === 'fulfilled' ? timelineRes.value : null,
         // The report is its own nearest neighbour — drop it.
         similar_bugs:
