@@ -70,11 +70,11 @@ describe('no-app words (lib/noAppCopy.ts)', () => {
     expect(appPresence({ data: { approvals: [] } as never, resolved: true, hasAnyProject: false, error: null })).toBe('loading')
   })
 
-  it('with no apps: "No apps yet" and one action, Add your first app, to the create-app tab', () => {
+  it('with no apps: "No apps yet" and one action, Add your first app, to the guided setup', () => {
     expect(noAppCopy('none', 'see its design system.')).toEqual({
       title: 'No apps yet',
       description: 'Add your first app to see its design system.',
-      action: { label: 'Add your first app', to: '/projects?tab=create' },
+      action: { label: 'Add your first app', to: '/onboarding' },
       retry: false,
     })
   })

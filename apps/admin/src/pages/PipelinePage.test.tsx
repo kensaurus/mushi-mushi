@@ -471,7 +471,7 @@ describe('PipelinePage', () => {
     expect(host.textContent).not.toMatch(/moving|Nothing is stuck|Nothing already open/)
     expect(q('pipeline-status')).toBeNull()
     expect(q('pipeline-none-stuck')).toBeNull()
-    expect(q('no-app-add')?.getAttribute('href')).toBe('/projects?tab=create')
+    expect(q('no-app-add')?.getAttribute('href')).toBe('/onboarding')
   })
 
   describe('only actions that can succeed (report 69fcafcb)', () => {

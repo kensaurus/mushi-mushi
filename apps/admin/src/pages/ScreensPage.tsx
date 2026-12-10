@@ -42,7 +42,7 @@ import { NoAppState } from '../components/NoAppState'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, Loading, PageColumns, SegmentedControl, StatLine } from '../components/ui'
+import { Badge, Btn, Callout, Loading, PageColumns, SegmentedControl, StatLine } from '../components/ui'
 import { ScoreHistogram } from '../components/charts/ScoreHistogram'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -464,6 +464,12 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             onCheckAgain={() => set({ view: 'add' })}
             onCheckMoved={checkThere}
           />
+          {/* A test account with no apps saw every page empty: say so before any score reads as the app's (review r4). */}
+          {data!.emptyAccount ? (
+            <Callout tone="warn" label="Checked empty" data-testid="screens-empty-account">
+              {data!.emptyAccount}
+            </Callout>
+          ) : null}
           {/* The check's numbers on one line across the page, above its columns (ADR 0081; they were five
               tiles 100 px tall). Each tile's sub-line is the hover text and is read after the number;
               Serious and On many screens open the list below, filtered. */}

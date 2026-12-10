@@ -11,6 +11,7 @@
  *          open app and does not say the whole page is that one app.
  */
 
+import { ADD_FIRST_APP_TO } from '../lib/noAppCopy'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useSetupStatus, type SetupProject } from '../lib/useSetupStatus'
@@ -496,7 +497,8 @@ export function ProjectSwitcher() {
   }
   if (setup.data.projects.length === 0) {
     return (
-      <HeaderContextChipLink to="/projects?tab=create" title="No apps in this team yet">
+      // No app yet: the guided setup, as every "Add your first app" (lib/noAppCopy.ts, review r4).
+      <HeaderContextChipLink to={ADD_FIRST_APP_TO} title="No apps in this team yet">
         <span className="truncate max-w-48">No apps yet</span>
         <span aria-hidden className="text-fg-faint">→</span>
       </HeaderContextChipLink>

@@ -6,14 +6,17 @@
  *          a workspace with no apps. Pages said "No project selected. Switch to a project at the
  *          top", an impossible next step with no apps, and called an app a project while the
  *          header said "app". Now one model: with no apps, "No apps yet" and one primary action,
- *          "Add your first app", to the create-app tab the header's "No apps yet" link opens; with
+ *          "Add your first app", to the guided setup (the header's "No apps yet" link too); with
  *          apps, "Choose an app" in the switcher. While the app list has not answered, it says it
  *          is loading, never "no apps" (useSetupStatus: gate "no project" copy on `resolved`).
  *          Decided by the lead, on the owner's delegation (review r4).
  */
 
-/** The create-app flow: the New app tab on Apps, where the header's "No apps yet" link goes. */
-export const ADD_FIRST_APP_TO = '/projects?tab=create'
+/**
+ * A person with no app goes to the guided setup: the app, its key and a test report in one flow
+ * (lead, review r4). The Apps page's New app tab (/projects?tab=create) stays for another app.
+ */
+export const ADD_FIRST_APP_TO = '/onboarding'
 export const ADD_FIRST_APP_LABEL = 'Add your first app'
 
 /** Whether the person has an app to pick: `none` and `some` are answers, the rest are not. */

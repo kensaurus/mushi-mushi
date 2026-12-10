@@ -148,6 +148,6 @@ describe('queue page while stats are still loading', () => {
     // The shared no-app state (review r4): plain "app" words and one way forward.
     expect(host.textContent).toContain('No apps yet')
     expect(host.textContent).toContain('Add your first app to see the reports waiting to be read.')
-    expect(host.querySelector('a[href="/projects?tab=create"]')?.textContent).toContain('Add your first app')
+    expect(host.querySelector('a[href="/onboarding"]')?.textContent).toContain('Add your first app')
   })
 })
