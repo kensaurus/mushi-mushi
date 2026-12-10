@@ -16,7 +16,7 @@ import {
 import { log } from '../../_shared/logger.ts';
 import { diagnosisOverageBillable } from '../../_shared/billing-rules.ts';
 import { projectHasOwnLlmKey } from '../../_shared/byok.ts';
-import { assertTargetProjectAccess, callerProjectIds, requireProjectAdmin } from '../shared.ts';
+import { assertTargetProjectAccess, callerProjectIds, dbError, memberTeams, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
 
 /** Stripe price IDs of the annual (flat-rate, no overage) base prices. */
 function annualBasePriceIds(): Set<string> {
@@ -100,9 +100,15 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     const periodEnd = new Date(periodStart);
     periodEnd.setUTCMonth(periodEnd.getUTCMonth() + 1);
 
+    // Team billing is for the team's members (review r5): someone given one app of a team they are
+    // not on sees that app, not the team's plan, customer, usage or banners.
+    const teams = await memberTeams(db, userId);
     const orgIds = Array.from(
-      new Set(projectRows.map((p) => p.organization_id).filter((x): x is string => Boolean(x))),
+      new Set(projectRows.map((p) => p.organization_id).filter((x): x is string => Boolean(x) && teams.has(x))),
     );
+    if (activeProject?.organization_id && !teams.has(activeProject.organization_id)) {
+      return c.json({ ok: true, data: { ...empty, projectId: activeProject.id, projectName: activeProject.name, projectCount: projectRows.length } });
+    }
 
     // The plan, the subscription, the customer and the quota are the team's
     // (the active app's organization): one Studio plan covers every app in
@@ -304,8 +310,10 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     // Billing page's Stripe customer, 30-day series, LLM cost and alert email (MB-089).
     const planView = c.req.query('view') === 'plan';
     const none = Promise.resolve({ data: [] as never[], error: null });
+    // Team billing (plan, customer, LLM cost, settings) only for teams the caller is on (review r5).
+    const teams = await memberTeams(db, userId);
     const orgIds = Array.from(
-      new Set(projects.map((p) => p.organization_id).filter((x): x is string => Boolean(x))),
+      new Set(projects.map((p) => p.organization_id).filter((x): x is string => Boolean(x) && teams.has(x))),
     );
     const [
       { data: subs },
@@ -699,8 +707,10 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     try {
       capOrg = await organizationIdForProject(db, projectId);
     } catch (err) {
-      return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
+      return dbError(c, { message: err instanceof Error ? err.message : String(err) });
     }
+    const capNotTeamAdmin = await requireTeamAdmin(c, db, userId, capOrg);
+    if (capNotTeamAdmin) return capNotTeamAdmin;
 
     // The team's live subscription(s). `.select()` returns the rows touched,
     // so a team with no paid plan is caught without a second read.
@@ -713,9 +723,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
           .select('stripe_subscription_id')
       : { data: [] as Array<{ stripe_subscription_id: string }>, error: null };
 
-    if (error) {
-      return c.json({ ok: false, error: error.message }, 500);
-    }
+    if (error) return dbError(c, error);
 
     if ((capped?.length ?? 0) === 0) {
       return c.json(
@@ -777,6 +785,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       'Only organization owners and admins can change where quota alerts go.',
     );
     if (emailForbidden) return emailForbidden;
+    // Quota alerts are the team's (one pooled quota): its owners and admins choose where they go.
+    const emailNotTeamAdmin = await requireTeamAdmin(c, db, userId, await organizationIdForProject(db, projectId));
+    if (emailNotTeamAdmin) return emailNotTeamAdmin;
 
     const { error } = await db
       .from('project_settings')
@@ -785,9 +796,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
         { onConflict: 'project_id' },
       );
 
-    if (error) {
-      return c.json({ ok: false, error: error.message }, 500);
-    }
+    if (error) return dbError(c, error);
 
     return c.json({ ok: true, alert_email: trimmed.length > 0 ? trimmed : null });
   });

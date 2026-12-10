@@ -42,6 +42,7 @@ import {
   type FixMergeTarget,
 } from '../../_shared/approvals.ts'
 import { callerCanAccessProject, callerProjectIds } from '../shared.ts'
+import { runForRequestMethod } from '../../_shared/request-write-scope.ts'
 import { runFixMerge } from './fix-merge-run.ts'
 import { loadDiffReadView } from '../../_shared/diff-read-db.ts'
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
@@ -330,13 +331,17 @@ export function registerApprovalsRoutes(app: Hono<{ Variables: Variables }>): vo
     const userId = body.approverUserId
     c.set('userId', userId)
     c.set('authMethod', 'jwt')
-    const db = getServiceClient()
-    const found = await approvalForCaller(c, db, userId, c.req.param('id')!)
-    if (found instanceof Response) return found
-    if (!canApprove(found.role)) {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'This member cannot approve: viewers cannot.' } }, 403)
-    }
-    return await approveAs(c, db, found.row, userId, 'slack', reasonOf(body))
+    // Acting as the approver: their changing request, in the write scope as every sign-in runs it
+    // (viewers and guests change nothing; security review r5).
+    return await runForRequestMethod(c.req.method, async () => {
+      const db = getServiceClient()
+      const found = await approvalForCaller(c, db, userId, c.req.param('id')!)
+      if (found instanceof Response) return found
+      if (!canApprove(found.role)) {
+        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'This member cannot approve: viewers cannot.' } }, 403)
+      }
+      return await approveAs(c, db, found.row, userId, 'slack', reasonOf(body))
+    })
   })
 
   app.post('/v1/admin/approvals/:id/decline', jwtAuth, async (c) => {

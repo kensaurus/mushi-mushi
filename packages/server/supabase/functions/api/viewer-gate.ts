@@ -7,6 +7,8 @@
  *          as 'owner'; account-level keys carry their owner's real role.
  */
 import type { Context } from 'npm:hono@4'
+import type { getServiceClient } from '../_shared/db.ts'
+import { writableApps } from '../_shared/project-access.ts'
 
 export function denyViewerWrite(
   c: Context,
@@ -24,4 +26,12 @@ export function denyViewerWrite(
     },
     403,
   )
+}
+
+/**
+ * True when `userId` may change none of `projectIds` (review r5): a viewer, or a guest, everywhere.
+ * Such a caller is given read-only keys. A failed read throws (503 / Sentry), never a silent answer.
+ */
+export async function viewerOnly(db: ReturnType<typeof getServiceClient>, userId: string, projectIds: string[]): Promise<boolean> {
+  return projectIds.length > 0 && (await writableApps(db, userId, projectIds)).length === 0
 }

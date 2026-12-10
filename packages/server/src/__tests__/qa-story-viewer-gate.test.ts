@@ -55,10 +55,12 @@ describe('inventory writes refuse viewers', () => {
     }
   })
 
-  it('the write scope applies the shared viewer rule to signed-in callers', () => {
+  // Security review r5: the viewer rule applies to every caller, API keys included; it used to
+  // skip non-console callers (`scope.authMethod !== 'jwt'`).
+  it('the write scope applies the shared viewer rule to every caller', () => {
     const start = inv.indexOf('async function assertProjectWriteScope')
-    const helper = inv.slice(start, start + 700)
-    expect(helper).toContain("scope.authMethod !== 'jwt'")
-    expect(helper).toContain('denyViewerWrite(c, access.role, action)')
+    const helper = inv.slice(start, start + 900)
+    expect(helper).not.toContain("scope.authMethod !== 'jwt'")
+    expect(helper).toContain("!access.allowed || access.role === 'viewer' ? denyViewerWrite(c, 'viewer', action)")
   })
 })

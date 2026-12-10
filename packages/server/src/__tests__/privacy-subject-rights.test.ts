@@ -349,7 +349,7 @@ describe('G-14 console DSAR buttons', () => {
     expect(writes[0]).toMatch(/^audit_logs:insert:.*compliance.dsar.exported/)
   })
 
-  it('uses the real role check: org member 403, admin of another org 403, org admin and project admin ok', async () => {
+  it('uses the real role check: org member 403, admin of another org 403, an app-row admin not on the team 403, org admin ok', async () => {
     // projects / organization_members / project_members, as canManageProjectSdkConfig reads them.
     const roles = {
       projects: [{ id: PROJECT, owner_id: 'founder', organization_id: 'org-a' }],
@@ -387,7 +387,10 @@ describe('G-14 console DSAR buttons', () => {
     expect(await statusFor('admin-b')).toBe(403)
     expect(await statusFor('stranger')).toBe(403)
     expect(await statusFor('admin-a')).toBe(200)
-    expect(await statusFor('proj-admin')).toBe(200)
+    // Security review r5 (the guest rule): an admin row on the app without being on its team changes
+    // nothing, a subject's data included. Production has no such row (every app row's user is on
+    // the team with an equal or higher role, 2026-12-10).
+    expect(await statusFor('proj-admin')).toBe(403)
     expect(await statusFor('founder')).toBe(200)
   })
 

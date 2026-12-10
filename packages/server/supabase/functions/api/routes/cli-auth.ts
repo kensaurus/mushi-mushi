@@ -41,6 +41,7 @@
  *   - _shared/audit-required.ts requireAudit / logAuditRequired (key mint and revoke fail closed, ADR 0090)
  */
 
+import { runForRequestMethod } from '../../_shared/request-write-scope.ts'
 import type { Context, Next } from 'npm:hono@4'
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
@@ -204,7 +205,8 @@ async function cliTokenAuth(c: Context<{ Variables: Variables }>, next: Next): P
   }
 
   c.set('userId', row.user_id)
-  await next()
+  // As every sign-in: a changing request runs in the write scope (viewers read only, review r5).
+  await runForRequestMethod(c.req.method, () => next())
 }
 
 // ─── Route registration ────────────────────────────────────────────────────────

@@ -315,9 +315,12 @@ describe('POST qa story run with an account key', () => {
     })
     const account = state.db!.table('project_api_keys').find((k) => k.key_hash === accountWriteHash)
     account!.owner_user_id = MEMBER
+    const runsBefore = state.db!.table('qa_story_runs').length
     const { status, body } = await postRun(PID, ACCOUNT_WRITE_KEY)
-    expect(status).toBe(403)
-    expect(body.error).toMatchObject({ code: 'FORBIDDEN' })
+    // Since review r5 a viewer role is no access in a changing request (refused, 403 or 404).
+    expect([403, 404]).toContain(status)
+    expect(body.ok).not.toBe(true)
+    expect(state.db!.table('qa_story_runs')).toHaveLength(runsBefore)
   })
 
   it('lets an org member who does not own the app queue a run', async () => {
@@ -355,10 +358,13 @@ describe('POST qa story run with an account key', () => {
 
     seed({ project_members: [{ project_id: PID, user_id: MEMBER, role: 'viewer' }] })
     allowConsoleUser(MEMBER)
+    const runsBefore = state.db!.table('qa_story_runs').length
     const viewer = await app.request(runUrl(PID), { method: 'POST', headers: { Authorization: `Bearer ${MEMBER}` } })
     const body = await viewer.json() as { error?: { code?: string } }
-    expect(viewer.status).toBe(403)
-    expect(body.error?.code).toBe('FORBIDDEN')
+    // Since review r5 a viewer role is no access in a changing request (refused, 403 or 404).
+    expect([403, 404]).toContain(viewer.status)
+    expect(body.error).toBeTruthy()
+    expect(state.db!.table('qa_story_runs')).toHaveLength(runsBefore)
   })
 })
 

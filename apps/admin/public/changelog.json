@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-screens-viewer-guest-team",
+      "date": "2026-12-10",
+      "title": "Screens · A signed-in check sees the app it checks",
+      "summary": "A signed-in Screens check that uses Mushi Mushi's own test account now reads the app it checks, as a viewer, so it judges your real pages instead of an empty account. Someone given one app of a team without being on the team sees that team as a guest team: that app only, read only, with no team settings, members or billing. A viewer can no longer write anywhere: comments, votes, fix jobs, test runs, skill pipelines and skill sources all refuse it. Viewers can't run AI questions or searches. A viewer can still leave an app they were given and change their own settings. Changing the team's plan, card or spend cap now needs a team owner or admin.",
+      "upgrade": {
+        "change": "Signed-in Screens checks with Mushi Mushi's test accounts now see the checked app's real data, read only. Screenshots are not masked. Viewers added to one app can read it and can no longer post comments, votes or start work there.",
+        "default": "safer",
+        "turnOff": "No switch. Use your app's own test-account hook, or run the check signed out."
+      }
+    },
+    {
       "id": "2026-12-10-verify-its-you",
       "date": "2026-12-10",
       "title": "Fixes · Verify it's you before a decision counts as yours",

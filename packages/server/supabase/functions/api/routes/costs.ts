@@ -21,6 +21,7 @@ import { overrideRow, parsePriceOverride, writePriceOverride } from '../../_shar
 import { requireSuperAdmin } from '../../_shared/super-admin.ts'
 import type { Variables } from '../types.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
+import { memberTeams } from '../shared.ts'
 
 function db() { return getServiceClient() }
 
@@ -757,7 +758,8 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
     const { data: project, error: projErr } = await projectOrgRow(db(), projectId)
     if (projErr) return c.json({ ok: false, error: { code: 'DB_ERROR', message: projErr.message } }, 500)
     const orgId = (project as { organization_id?: string | null } | null)?.organization_id
-    if (!orgId) return c.json({ ok: true, data: { providers: [], rows: [] } })
+    // The vendor check is the team's: someone not on the team gets none (review r5).
+    if (!orgId || !(await memberTeams(db(), c.get('userId') as string)).has(orgId)) return c.json({ ok: true, data: { providers: [], rows: [] } })
     const since = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)
     const [instRes, rowsRes] = await Promise.all([
       db().from('connector_instances').select('id, config, read_credential_ref').eq('organization_id', orgId).eq('kind', 'llm_usage').limit(50),

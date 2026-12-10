@@ -27,6 +27,7 @@ import { dbDiagnosticMessage, isTransientDbConnectionError } from './error-codes
 import { fanoutMemo } from './request-memo.ts'
 import { log } from './logger.ts'
 import { limitToKeyProjects } from './key-project-scope.ts'
+import { inWriteRequest } from './request-write-scope.ts'
 
 /**
  * `strict`: a failed read throws `ProjectAccessReadError` instead of counting
@@ -96,11 +97,46 @@ export async function accessibleProjectIds(
 ): Promise<string[]> {
   // Shared across the slices of one nav-meta fan-out (see request-memo.ts);
   // callers get their own copy so none can mutate another's list.
-  const ids = await fanoutMemo(userId, `accessibleProjectIds:${opts.strict ? 'strict' : 'lenient'}`, () =>
-    readAccessibleProjectIds(db, userId, opts),
-  )
+  const writing = inWriteRequest()
+  const ids = await fanoutMemo(userId, `accessibleProjectIds:${opts.strict ? 'strict' : 'lenient'}${writing ? ':write' : ''}`, async () => {
+    const all = await readAccessibleProjectIds(db, userId, opts)
+    return writing ? writableApps(db, userId, all) : all
+  })
   // An account key limited to some projects sees only those (ADR 0026).
   return limitToKeyProjects(userId, [...ids])
+}
+
+/**
+ * Review r5 (lead, on the owner's delegation): in a changing request an app is reachable only by
+ * its owner (projects.owner_id) or a member of its team above viewer. A viewer (of the team or of
+ * one app) and a guest (an app row without the team, whatever its role) change nothing. Two reads,
+ * the team one shared with memberTeams in a fan-out; a failed read throws ProjectAccessReadError
+ * (503 / Sentry), never an empty list an owner would read as "no access".
+ */
+export async function writableApps(
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  ids: readonly string[],
+): Promise<string[]> {
+  if (ids.length === 0) return []
+  // 200 ids a read keeps the request URL short however many apps the caller reaches.
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200))
+  const [teams, ...apps] = await Promise.all([
+    fanoutMemo(userId, 'organizationMemberRoles', async () =>
+      await db.from('organization_members').select('organization_id, role').eq('user_id', userId),
+    ),
+    ...chunks.map((chunk) => db.from('projects').select('id, organization_id, owner_id').in('id', chunk)),
+  ])
+  checkRead(teams, 'organization_members', { strict: true })
+  for (const a of apps) checkRead(a, 'projects', { strict: true })
+  const writer = new Set(((teams.data ?? []) as Array<{ organization_id: string; role: string }>).filter((m) => m.role !== 'viewer').map((m) => m.organization_id))
+  const ok = new Set(
+    apps.flatMap((a) => (a.data ?? []) as Array<{ id: string; organization_id: string | null; owner_id: string | null }>)
+      .filter((p) => p.owner_id === userId || (p.organization_id && writer.has(p.organization_id)))
+      .map((p) => p.id),
+  )
+  return ids.filter((id) => ok.has(id))
 }
 
 /**
@@ -157,9 +193,21 @@ async function readAccessibleProjectIdsByTable(
 }
 
 /**
- * Subset of {@link accessibleProjectIds} limited to one organization.
- * Returns `[]` when the caller is not a member of `organizationId` (fail
- * closed — same contract as Supabase org-scoped dashboards).
+ * Subset of {@link accessibleProjectIds} limited to one organization: always
+ * that list intersected with the organization's projects, never more.
+ *
+ * - A member of `organizationId` gets every project there (their membership
+ *   puts them all in accessibleProjectIds).
+ * - Someone who is not a member gets only the projects there they reach on
+ *   their own: an explicit project_members row, or projects they own. Before
+ *   review r5 (lead, on the owner's delegation, 2026-12-10) they got `[]`, so
+ *   the viewer account of a signed-in Screens check saw an empty workspace in
+ *   the team of the app it was given.
+ *
+ * This is a project list, never proof of team membership: team-level reads
+ * and changes (members, invites, billing, settings, portfolio) check
+ * organization_members themselves (resolveAccessibleOrg, portfolioAccess,
+ * routes/organizations.ts).
  */
 export async function accessibleProjectIdsInOrganization(
   db: ReturnType<typeof getServiceClient>,
@@ -167,16 +215,6 @@ export async function accessibleProjectIdsInOrganization(
   organizationId: string,
   opts: AccessReadOptions = {},
 ): Promise<string[]> {
-  const membershipRes = await db
-    .from('organization_members')
-    .select('organization_id')
-    .eq('organization_id', organizationId)
-    .eq('user_id', userId)
-    .maybeSingle()
-  checkRead(membershipRes, 'organization_members', opts)
-  const membership = membershipRes.data
-  if (!membership) return []
-
   const all = await accessibleProjectIds(db, userId, opts)
   if (all.length === 0) return []
 

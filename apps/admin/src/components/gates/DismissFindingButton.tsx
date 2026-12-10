@@ -21,6 +21,7 @@ import { refreshNavCounts } from '../../lib/useNavCounts'
 import { useToast } from '../../lib/toast'
 import { describeApiError } from '../../lib/humanizeApiError'
 import { useActiveOrgRole } from '../../lib/useActiveOrgRole'
+import { isReadOnlyRole } from '../../lib/orgPermissions'
 
 interface Props {
   projectId: string
@@ -42,7 +43,7 @@ export function DismissFindingButton({ projectId, findingId, onDismissed }: Prop
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  if (role === 'viewer') return null
+  if (isReadOnlyRole(role)) return null
 
   const dismiss = async (reason: string) => {
     setSaving(true)
