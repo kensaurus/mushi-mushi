@@ -892,6 +892,11 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       groups.add('review_capped', { stage: 'review', tone: 'stuck', noun: PR, text: 'reviewed 3 times on its own; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] }, itemOf(a, rv.completed_at ?? rv.created_at))
       continue
     }
+    // The bug's review budget (review r3 P1-2): 6 AI reviews over all of its pull requests.
+    if (rv.status === 'skipped' && rv.skip_reason === 'report_review_cap') {
+      groups.add('review_report_capped', { stage: 'review', tone: 'stuck', noun: PR, text: 'its bug had 6 AI reviews, the limit; this one waits for you to press Re-run', actions: ['re_review', 'close'] }, itemOf(a, rv.completed_at ?? rv.created_at))
+      continue
+    }
     if (rv.verdict === 'hold') {
       groups.add('hold', { stage: 'review', tone: 'stuck', noun: PR, text: 'the review says do not merge; you decide', actions: ['re_review', 'close'] }, itemOf(a, reviewedAt))
       continue

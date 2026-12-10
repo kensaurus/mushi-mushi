@@ -227,6 +227,7 @@ import { releaseFlagOn } from '../_shared/rollout.ts';
 import { loadFixOutcomeStrata } from '../_shared/fix-outcome-strata-db.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
 import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
+import { storeAutoPause } from '../_shared/report-auto-budget-db.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
 import { decideFixSize } from '../_shared/fix-size-guard.ts';
 import { pickReusableFixPr, shortFixBranchName, transferFixPr, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
@@ -468,6 +469,9 @@ Deno.serve(
           .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
           .eq('id', dispatch.id);
         await stampReportAutofixBlocked(db, dispatch.report_id, reason);
+        // Review r3 P1-2: the per-report budget is spent (or a review thinks it may be fixed): the
+        // bug says "Your decision" with the counts, and every other automatic path reads the stop.
+        if (!brake.allowed && brake.pause) await storeAutoPause(db, { reportId: dispatch.report_id, projectId: dispatch.project_id, why: brake.pause });
         log.info('job.skipped_autofix_brake', { dispatchId: dispatch.id, projectId: dispatch.project_id, brake: brake.brake });
         await trace.end();
         return new Response(JSON.stringify({ ok: true, skipped: true, reason }), {

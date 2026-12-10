@@ -41,6 +41,7 @@ import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
 import { WAITING_ON_OWNER_REASON, waitingOnOwner } from './waiting-on-owner.ts'
 import { certifiedFor, type FixOutcomeStrata } from './fix-outcome-strata.ts'
+import { automaticFixRefusal, type AutoPauseWhy } from './report-auto-budget.ts'
 
 /**
  * Open Mushi fix PRs at which automatic fixes stop, when the project sets no cap.
@@ -98,8 +99,9 @@ export function countOpenFixPrs(rows: readonly OpenFixPrRow[]): number {
   return keys.size
 }
 
-type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'uncertified_kind' | 'needs_you' | 'content_claim' | 'public_report' | 'source_floor' | 'ask_cap'
-export type BrakeVerdict = { allowed: true } | { allowed: false; brake: BrakeName; reason: string }
+type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'uncertified_kind' | 'needs_you' | 'content_claim' | 'public_report' | 'source_floor' | 'ask_cap' | 'report_budget'
+/** `pause`: the per-report stop to store on the report (report-auto-budget.ts), for `report_budget`. */
+export type BrakeVerdict = { allowed: true } | { allowed: false; brake: BrakeName; reason: string; pause?: AutoPauseWhy }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 7. Per-source drafting floor and the ask cap (release flag
@@ -498,6 +500,9 @@ export function decideAutomaticFixGate(input: {
   if (repeatedAgentVerdict(input.attempts)) {
     return { allowed: false, brake: 'needs_you', reason: `Needs you: the coding agent opened no pull request, twice in a row, with the same answer. ${REPEATED_VERDICT_NOTE} Read its notes, then fix it yourself or close it.` }
   }
+  // Review r3 P1-2: one budget per report across every automatic path, a person's attempts counted.
+  const spent = automaticFixRefusal(input.attempts, input.report.custom_metadata ?? null)
+  if (spent) return { allowed: false, brake: 'report_budget', reason: spent.reason, pause: spent.why }
   if (!uncertifiedFor(input.report, input.strata, 'auto')) return { allowed: true }
   // ADR 0134: the kind of report decides, never the model's own number (ADR 0133: no number in the words).
   const rare = 'fixes for reports like this have not shipped often enough'

@@ -48,6 +48,7 @@ import { humanizeFixError } from './humanize-error.ts'
 import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-check.ts'
 import { lookFirstReason, lookFirstSentence, type FixOutcomeStrata } from './fix-outcome-strata.ts'
 import { CONFIRMED_BY_LINE, type LiveConfirmation } from './assessment.ts'
+import { autoPauseLine, autoPauseOf, type AutoPause } from './report-auto-budget.ts'
 
 type BugStateName =
   | 'new'
@@ -288,6 +289,11 @@ export interface BugStateReport extends FixOfferInput {
   folded_at?: string | null
   /** When the report was last reopened: a fix shipped before it is history (fix-report-truth.ts isFixUndone). */
   reopened_at?: string | null
+  /**
+   * custom_metadata.auto_paused: an automatic path stopped work on this report (review r3 P1-2/P1-3,
+   * report-auto-budget.ts): its budget is spent, or the AI review thinks it may already be fixed.
+   */
+  auto_paused?: AutoPause | null
 }
 
 /** Statuses a report reaches only after the pipeline (or a person) classified it. */
@@ -312,6 +318,7 @@ export const BUG_STATE_LIST_COLUMNS = [
   'folded_from_pr:custom_metadata->folded_into->>from_pr_number',
   'folded_at:custom_metadata->folded_into->>at',
   'reopened_at',
+  'auto_paused:custom_metadata->auto_paused',
   'env_platform:environment->>platform',
   'stage1_category:stage1_classification->>category',
   'stage2_category:stage2_analysis->>category',
@@ -379,6 +386,7 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     folded_from_pr: num(row.folded_from_pr) ?? num(obj(meta?.folded_into)?.from_pr_number),
     folded_at: typeof row.folded_at === 'string' ? row.folded_at : typeof obj(meta?.folded_into)?.at === 'string' ? (obj(meta?.folded_into)!.at as string) : null,
     reopened_at: typeof row.reopened_at === 'string' ? row.reopened_at : null,
+    auto_paused: autoPauseOf(row.auto_paused ?? meta?.auto_paused ?? null),
     signal:
       reportLane({
         lane: typeof row.lane === 'string' ? row.lane : null,
@@ -692,6 +700,10 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
       // The agent's whole answer (up to 1000 characters, as stored) when the line had to be shortened.
       return askLine !== ask.line ? { ...state, answer: ask.line } : state
     }
+    // The AI review thinks the bug may already be fixed (review r3 P1-3): a person checks; nothing redoes it.
+    if (pr && report.auto_paused?.why === 'maybe_fixed') {
+      return { ...make('needs_you', autoPauseLine(report.auto_paused), { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered), close_offered: true }
+    }
     // The AI review said not to merge it: a decision for a person, not a PR to merge.
     const verdict = pr ? (input.reviewVerdicts?.get(pr.id) ?? '').toLowerCase() : ''
     const scope = pr && verdict === 'fix_first' ? input.scopeNotes?.get(pr.id) : null
@@ -712,6 +724,17 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
       { kind: 'review_pr', label: prLabel('Review', pr), url: pr?.pr_url ?? null },
       fixOffered,
     )
+  }
+  // Review r3 P1-2/P1-3: automatic work stopped on this report (its budget is spent, or the AI
+  // review thinks it may already be fixed). A person decides; the line says why, with the counts.
+  // The coding agent's own answer keeps its decision buttons (failedState).
+  const agentAnswered = truth?.state === 'failed' && latest != null && AGENT_VERDICT_CATEGORIES.has((latest.failure_category ?? '').toLowerCase())
+  if (report.auto_paused && !agentAnswered && status !== 'dismissed') {
+    const check = report.auto_paused.why === 'maybe_fixed'
+    return {
+      ...make('needs_you', autoPauseLine(report.auto_paused), { kind: 'triage', label: check ? 'Check it' : 'Read the evidence' }, fixOffered),
+      close_offered: true,
+    }
   }
   if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, offeredWithoutCounts, input.now ?? Date.now(), attempts, input.repoCheck ?? null)
 
