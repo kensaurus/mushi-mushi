@@ -11,7 +11,7 @@ import { apiFetch } from './supabase'
 import { automationField } from './automatedBrowser'
 import type { StatusWordState } from './statusWords'
 
-export type HoldPerson = 'cleared' | 'needs_fix' | null
+type HoldPerson = 'cleared' | 'needs_fix' | null
 
 export interface HeldFixRow {
   attemptId: string

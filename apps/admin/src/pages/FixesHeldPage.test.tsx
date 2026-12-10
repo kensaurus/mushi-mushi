@@ -91,15 +91,22 @@ describe('HeldRow', () => {
     expect(container.querySelector('[data-status-word]')!.getAttribute('data-status-word')).toBe('needs_you')
   })
 
-  it('"I read it: fine" sends the decision with the automation signals', async () => {
+  it('"I read it: fine" sends the decision, and says so when the browser is driven by automation', async () => {
     const done = vi.fn()
     render([row()], done)
     await click(container.querySelector('[data-testid="fixes-held-fine"]'))
     expect(api.calls).toHaveLength(1)
     expect(api.calls[0]!.path).toBe('/v1/admin/projects/p1/held-fixes/6000000e-0000-4000-8000-000000000001/decide')
-    const body = JSON.parse(api.calls[0]!.init.body!) as Record<string, unknown>
-    expect(body).toMatchObject({ outcome: 'fine', automationSignals: expect.any(Object) })
+    expect(JSON.parse(api.calls[0]!.init.body!)).toEqual({ outcome: 'fine' })
     expect(done).toHaveBeenCalled()
+    // An agent's browser (navigator.webdriver) declares itself; the server then refuses it.
+    Object.defineProperty(navigator, 'webdriver', { value: true, configurable: true })
+    try {
+      await click(container.querySelector('[data-testid="fixes-held-fine"]'))
+      expect(JSON.parse(api.calls[1]!.init.body!)).toMatchObject({ outcome: 'fine', automated: true, automationSignals: { webdriver: true } })
+    } finally {
+      Object.defineProperty(navigator, 'webdriver', { value: false, configurable: true })
+    }
   })
 
   it('"Needs a fix" asks what is wrong first, and saves nothing without it', async () => {
@@ -119,7 +126,7 @@ describe('HeldRow', () => {
   })
 
   it('passes the comprehension check', () => {
-    render([row(), row({ attemptId: 'b', high: false, areas: [], highFiles: [], verdict: 'fix_first', cameBack: true, reportTitle: 'Totals off by one' })])
+    render([row(), row({ attemptId: 'b', prNumber: 1416, high: false, areas: [], highFiles: [], verdict: 'fix_first', cameBack: true, reportTitle: 'Totals off by one', reviewSummary: 'The total skips the last row; no test covers it.' })])
     expect(comprehensionProblems(container)).toEqual([])
   })
 })

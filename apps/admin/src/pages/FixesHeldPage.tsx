@@ -86,8 +86,8 @@ export function FixesHeldPage() {
             value={filter}
             onChange={setFilter}
             options={[
-              { value: 'unread', label: 'Not read yet' },
-              { value: 'all', label: 'All' },
+              { id: 'unread', label: 'Not read yet' },
+              { id: 'all', label: 'All' },
             ]}
           />
         </div>
