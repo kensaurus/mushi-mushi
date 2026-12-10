@@ -122,7 +122,7 @@ import { TraceWaterfall } from '../components/report-detail/TraceWaterfall'
 import { CodeFramePanel } from '../components/report-detail/CodeFramePanel'
 import { attemptEnded, deriveRecommendation, mergeHoldReason } from '../components/report-detail/deriveRecommendation'
 import { MergeHoldNote, RecommendationDetails } from '../components/report-detail/RecommendationDetails'
-import type { ReportDetail } from '../components/report-detail/types'
+import type { ReportDetail, ReportFixAttempt } from '../components/report-detail/types'
 import { DispatchPreflightBanner } from '../components/reports/DispatchPreflightBanner'
 import { AgentCreditsOutCard } from '../components/AgentCreditsOutCard'
 import { useAgentCredits } from '../lib/agentCredits'
@@ -144,6 +144,7 @@ import { offersFix, reportPageFixOffer } from '../lib/fixOffer'
 import { useConfirmedDispatch } from '../components/report-detail/useConfirmedDispatch'
 import { DispatchSetupLine } from '../components/report-detail/DispatchSetupLine'
 import { isReporterKeyHash, reportHasReporter } from '../components/report-detail/reporterPresence'
+import { foldForAttempt } from '../lib/foldView'
 
 // Same shape the API accepts (api/ids.ts isUuid): RFC 4122, version 1-5.
 const REPORT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -533,11 +534,13 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
   )
 }
 
-/** The batch PR the report's fix PR was folded into (reports.custom_metadata.folded_into, F8), if any. */
-function readFoldedInto(report: ReportDetail): { number: number; url: string | null } | null {
-  const meta = report.custom_metadata?.folded_into as { pr_number?: unknown; pr_url?: unknown } | undefined
-  if (typeof meta?.pr_number !== 'number') return null
-  return { number: meta.pr_number, url: typeof meta.pr_url === 'string' ? meta.pr_url : null }
+/**
+ * The batch PR the newest fix's own PR was folded into (reports.custom_metadata.folded_into, F8),
+ * only when the note is about that fix's PR (review r3 P1-1: a later fix read "folded into #1418").
+ */
+function readFoldedInto(report: ReportDetail, fix: ReportFixAttempt | null | undefined): { number: number; url: string | null } | null {
+  const fold = foldForAttempt(report.custom_metadata, fix)
+  return fold ? { number: fold.number, url: fold.url } : null
 }
 
 function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: ReportDetailViewProps) {
@@ -941,7 +944,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         dispatchState={dispatchState}
         hasFixHistory={(report.fix_attempts?.length ?? 0) > 0}
         // The batch its fix PR was folded into (F8): the Fix progress card names it instead of the closed PR's CI.
-        foldedInto={readFoldedInto(report)?.number ?? null}
+        foldedInto={readFoldedInto(report, latestFix)?.number ?? null}
         // F4: its CI pill says "Conflicts with <base>" for a PR that conflicts, never "CI passed".
         prConflict={latestFix ? { fixId: latestFix.id, mergeableState: latestFix.pr_mergeable_state ?? null, baseRef: latestFix.pr_base_ref ?? null } : null}
         // The Details fold above already carries the raw error (U9: it showed three times).
@@ -975,7 +978,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         <ReportBranchGraph
           fix={latestFix}
           traceUrl={platform.traceUrl(latestFix.langfuse_trace_id)}
-          foldedInto={readFoldedInto(report)}
+          foldedInto={readFoldedInto(report, latestFix)}
           className="mb-3"
         />
       )}

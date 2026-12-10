@@ -60,6 +60,11 @@ export interface BugState {
    * groups the rows that share `checks`. `since` is the earliest refusal in the last 14 days (ISO).
    */
   repo_check?: RepoCheckBlock
+  /**
+   * The bug came back after its fix shipped (server bug-state.ts, review r3 P1-1): the earlier fix
+   * as history. Never on Live, Merged or Closed.
+   */
+  reopened?: { pr_number: number | null; shipped_at: string | null; reopened_at: string | null; line: string }
 }
 
 interface RepoCheckBlock {
@@ -79,6 +84,17 @@ export function bugStateLabel(state: Pick<BugState, 'state' | 'label' | 'live_si
   const d = new Date(state.live_since)
   if (Number.isNaN(d.getTime())) return state.label
   return `Live since ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone })}`
+}
+
+/**
+ * The earlier fix as history, in the viewer's own day: "Shipped in #1418 on 7 Dec, then reopened."
+ * The server's `line` (no date) when the ship time is unknown.
+ */
+export function reopenedHistoryLine(reopened: NonNullable<BugState['reopened']>, timeZone?: string): string {
+  const d = reopened.shipped_at ? new Date(reopened.shipped_at) : null
+  if (!d || Number.isNaN(d.getTime())) return reopened.line
+  const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone })
+  return reopened.pr_number != null ? `Shipped in #${reopened.pr_number} on ${day}, then reopened.` : `Its fix shipped on ${day}, then the bug was reopened.`
 }
 
 const CLOSED_STATUSES: ReadonlySet<string> = new Set(['fixed', 'verified', 'resolved', 'dismissed'])
@@ -118,7 +134,9 @@ const SORTED_LINE = 'Mushi Mushi sorted this report but has not diagnosed its ca
 export function bugStateForPage(state: BugState, causeMissing: boolean): BugState {
   if (state.state !== 'diagnosed' || !causeMissing) return state
   const line = /found the likely cause/i.test(state.line) ? SORTED_LINE : state.line
-  return state.label === SORTED_LABEL && line === state.line ? state : { ...state, label: SORTED_LABEL, line }
+  // A reopened bug keeps its Reopened chip (review r3 P1-1); only the words follow the fact.
+  const label = state.reopened ? state.label : SORTED_LABEL
+  return state.label === label && line === state.line ? state : { ...state, label, line }
 }
 
 /** Where `connect_key` sends a person: AI keys live under Settings → keys, GitHub under Integrations. */

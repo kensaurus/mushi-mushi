@@ -37,6 +37,7 @@ import { signStoredObject } from '../../_shared/report-objects.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-deploy-live.ts';
 import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
+import { isFixUndone } from '../../_shared/fix-report-truth.ts';
 import { bugStateReportInput, deriveBugState } from '../../_shared/bug-state.ts';
 import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts';
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
@@ -798,7 +799,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // (2026-08-16 audit P2-3). ~0.5 KB per affected row.
         // Every BUG_STATE_LIST_COLUMNS entry is in here (bug-state.test.ts
         // checks); stage2_confidence feeds bug_state's confidence fallback.
-        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, stage1_model, stage2_model, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
+        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, stage1_model, stage2_model, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, folded_from_pr:custom_metadata->folded_into->>from_pr_number, folded_at:custom_metadata->folded_into->>at, reopened_at, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
         { count: 'exact' },
       )
       .in('project_id', projectIds)
@@ -1330,7 +1331,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // E4 (ADR 0139): is the fix proved to work in production? Only for a bug closed as fixed. The
     // acceptance checks made from this report are read only once a deploy carried the fix. The
     // reads and the input are live-proof.ts's, which fix-verifier's sweep uses to write `verified`.
-    const liveAt = earliestLiveAt((fixTruths?.attemptsByReport.get(reportId) ?? []) as Array<{ live_at?: string | null }>);
+    // A fix a reopen or a regression undid proves nothing about this bug now (review r3 P1-1).
+    const liveAt = earliestLiveAt((fixTruths?.attemptsByReport.get(reportId) ?? []).filter((a) => !isFixUndone(a, data as { status?: string | null; reopened_at?: string | null })));
     const acceptanceRuns = liveAt && (data.status === 'fixed' || data.status === 'resolved')
       ? await readAcceptanceRuns(db as never, data.project_id as string, reportId, liveAt)
       : [];

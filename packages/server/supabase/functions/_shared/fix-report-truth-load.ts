@@ -25,7 +25,7 @@ import { isHookRefusal, repoCheckBlocks, REPO_CHECK_WINDOW_DAYS, type HookFailur
 
 /** Columns every truth derivation needs from fix_attempts. */
 export const TRUTH_ATTEMPT_COLUMNS =
-  'id, report_id, project_id, status, pr_url, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, check_run_conclusion, ci_infra, failure_category, error, created_at, started_at, live_at, updated_at, combined_into'
+  'id, report_id, project_id, status, pr_url, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, check_run_conclusion, ci_infra, failure_category, error, created_at, started_at, live_at, updated_at, combined_into, regressed_at'
 
 const ID_CHUNK = 100
 
@@ -81,6 +81,8 @@ export interface ReportTitleRow {
   id: string
   project_id?: string | null
   status?: string | null
+  /** A fix that shipped before this is history (fix-report-truth.ts isFixUndone). */
+  reopened_at?: string | null
   summary?: string | null
   description?: string | null
   /** Set when the report came from a Sentry issue; the Fixes page links to it. */
@@ -292,7 +294,7 @@ export async function loadReportFixTruths(
   await Promise.all(
     chunk(ids, ID_CHUNK).map(async (part) => {
       const [repRes, attRes] = await Promise.all([
-        db.from('reports').select('id, project_id, status, summary, description, sentry_issue_url, component').in('id', part),
+        db.from('reports').select('id, project_id, status, reopened_at, summary, description, sentry_issue_url, component').in('id', part),
         db.from('fix_attempts').select(TRUTH_ATTEMPT_COLUMNS).in('report_id', part).limit(2000),
       ])
       for (const r of (repRes.data ?? []) as ReportTitleRow[]) reports.set(r.id, r)
