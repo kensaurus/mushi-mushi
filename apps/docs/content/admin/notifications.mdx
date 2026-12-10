@@ -32,7 +32,8 @@ With more than 500 updates the funnel says it reads your latest 500.
 |------------|--------------|
 | `classified` | The report was diagnosed |
 | `merged` | A Mushi Mushi fix for the report was merged: "We merged a fix for your report. We'll tell you once it's in the app." |
-| `fixed` | The fix is in the app: Mushi Mushi saw a production deploy with it, or someone closed the report as fixed. Named **Fix is in the app** in the console. The message asks the reporter to confirm it works, which makes the bug **Confirmed** ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
+| `fixed` | The fix is in the app: Mushi Mushi saw a production deploy with it, or someone closed the report as fixed. Named **Fix is in the app** in the console. It never says "fixed": "A fix is now in the app — does it work for you?", or for a hand close "The developer made a fix for your report. Does it work for you now?". The reporter's "it works" makes the bug **Confirmed** ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
+| `dismissed` | The report was closed without a fix. It says why in one line: the line for the close reason, or the words you wrote when you closed it ([Closing bugs](/admin/reports#closing-bugs)) |
 | `fix_failed` | A fix attempt for the report failed |
 | `reward` | The reporter earned points or a tier |
 | `comment_reply` | Someone replied to the reporter's comment |

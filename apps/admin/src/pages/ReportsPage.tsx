@@ -63,6 +63,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
+import { reporterNoticeChoice, reporterNoticeFields, reporterNoticeReady } from '../lib/closeReasons'
 import { FixedHowField } from '../components/reports/FixedHowField'
 import { toggleExpandParam } from '../components/reports/reportDisplayRows'
 import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, openChipNote, otherTabsMatch, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
@@ -391,9 +392,11 @@ export function ReportsPage() {
   const [bulkReason, setBulkReason] = useState('')
   // "Close as fixed": how they were fixed; a dismiss: anything to add. One team note on each (ADR 0104).
   const [bulkNote, setBulkNote] = useState('')
+  // A dismiss: what each user's reporter reads, or why they are not told (P1-E).
+  const [bulkNotice, setBulkNotice] = useState(() => reporterNoticeChoice(''))
 
   const runBulk = useCallback(
-    async (action: 'set_status' | 'set_severity' | 'dismiss' | 'close_fixed', value?: string, reason?: string, note?: string) => {
+    async (action: 'set_status' | 'set_severity' | 'dismiss' | 'close_fixed', value?: string, reason?: string, note?: string, extra?: Record<string, string>) => {
       if (selected.size === 0) return
       if (allApps && selectionCrossesPinnedApp(reports, selected, activeProjectId)) {
         toast.error('Bulk actions stay on one app', OTHER_APP_BULK_REASON)
@@ -407,7 +410,7 @@ export function ReportsPage() {
         `/v1/admin/reports/bulk`,
         {
           method: 'POST',
-          body: JSON.stringify({ ids, action, value, ...(appId ? { projectId: appId } : {}), ...(reason ? { reason } : {}), ...(note ? { note } : {}) }),
+          body: JSON.stringify({ ids, action, value, ...(appId ? { projectId: appId } : {}), ...(reason ? { reason } : {}), ...(note ? { note } : {}), ...(extra ?? {}) }),
         },
       )
       setBulkBusy(false)
@@ -721,6 +724,7 @@ export function ReportsPage() {
       if (action === 'dismiss' || (action === 'set_status' && (value === 'dismissed' || value === 'fixed' || value === 'fixing'))) {
         setBulkReason('')
         setBulkNote('')
+        setBulkNotice(reporterNoticeChoice(''))
         setPendingBulk({ action, value })
       } else {
         void runBulk(action, value)
@@ -1241,16 +1245,24 @@ export function ReportsPage() {
           {...bulkConfirmCopy(pendingBulk, selected.size)}
           tone="danger"
           loading={bulkBusy}
+          confirmDisabled={(pendingBulk.action === 'dismiss' || pendingBulk.value === 'dismissed') && !reporterNoticeReady(bulkNotice, bulkReason)}
           onCancel={() => setPendingBulk(null)}
           onConfirm={async () => {
             const { action, value } = pendingBulk
             const closing = action === 'dismiss' || value === 'dismissed'
-            await runBulk(action, value, closing ? bulkReason : undefined, action === 'close_fixed' || closing ? bulkNote.trim() : undefined)
+            await runBulk(action, value, closing ? bulkReason : undefined, action === 'close_fixed' || closing ? bulkNote.trim() : undefined, closing ? reporterNoticeFields(bulkNotice, bulkReason) : undefined)
             setPendingBulk(null)
           }}
         >
           {(pendingBulk.action === 'dismiss' || pendingBulk.value === 'dismissed') && (
-            <CloseReasonSelect value={bulkReason} onChange={setBulkReason} count={selected.size} note={bulkNote} onNoteChange={setBulkNote} />
+            <CloseReasonSelect
+              value={bulkReason}
+              onChange={setBulkReason}
+              count={selected.size}
+              note={bulkNote}
+              onNoteChange={setBulkNote}
+              reporterNotice={{ value: bulkNotice, onChange: setBulkNotice }}
+            />
           )}
           {pendingBulk.action === 'close_fixed' && (
             <FixedHowField value={bulkNote} onChange={setBulkNote} count={selected.size} />

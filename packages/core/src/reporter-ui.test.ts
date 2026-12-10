@@ -8,6 +8,7 @@ import {
   REPORTER_CLOSED_REASONS,
   reporterStatus,
   reporterTimelineText,
+  reporterTimelineEntryText,
   reporterCopy,
   reporterFixLink,
   resolveReporterLocale,
@@ -65,8 +66,9 @@ describe('reporterStatus', () => {
     expect(label('reopened')).toBe('Looking into it again');
     expect(['fixing', 'in_progress'].map(label)).toEqual(['Fix in progress', 'Fix in progress']);
     expect(label('verified')).toBe('Confirmed fixed');
-    expect(label('fixed')).toBe('Fixed — coming in the next update');
-    expect(label('resolved')).toBe('Fixed');
+    // ADR 0139 / D14: not "Fixed" until the reporter (or another E4 route) confirms it.
+    expect(label('fixed')).toBe('Fix coming in the next update');
+    expect(label('resolved')).toBe('Fix in the app');
     expect(label('dismissed')).toBe('Closed');
   });
 
@@ -74,7 +76,7 @@ describe('reporterStatus', () => {
     for (const status of ['fixed', 'resolved']) {
       const view = reporterStatus({ status, fixed_in_version: '1.4.0' });
       expect(view.key).toBe('fixed_version');
-      expect(view.label).toBe('Fixed in v1.4.0');
+      expect(view.label).toBe('Fix in v1.4.0');
       expect(view.detail).toBe('Update to v1.4.0. Does it work for you now?');
       expect(view.canVerify).toBe(true);
     }
@@ -96,10 +98,11 @@ describe('reporterStatus', () => {
     expect(reporterStatus({ status: 'fixed', fix_rollout: 'checking', user_category: 'feature' }).label).toBe('Being built');
   });
 
-  it('a fix seen live reads plain "Fixed" and asks', () => {
+  it('a fix seen live reads "Fix in the app" and asks, never "Fixed" before the answer', () => {
     const view = reporterStatus({ status: 'fixed', fix_rollout: 'live' });
     expect(view.key).toBe('fixed');
-    expect(view.label).toBe('Fixed');
+    expect(view.label).toBe('Fix in the app');
+    expect(view.detail).toBe('A fix is now in the app — does it work for you?');
     expect(view.canVerify).toBe(true);
   });
 
@@ -129,7 +132,12 @@ describe('reporterStatus', () => {
 
   it('renders the merged timeline entry', () => {
     expect(reporterTimelineText('merged')).toBe("Fix merged — we'll tell you once it's in the app");
-    expect(reporterTimelineText('fixed')).toBe('Fixed — does it work for you now?');
+    // ADR 0139 / D14: the `fixed` event says why its notice went, never "Fixed".
+    expect(reporterTimelineText('fixed')).toBe('The developer made a fix for your report. Does it work for you now?');
+    expect(reporterTimelineText('fixed', { fix_reason: 'live' })).toBe('A fix is now in the app — does it work for you?');
+    expect(reporterTimelineText('fixed', { fix_reason: 'unproven' })).toBe('A fix for your report was merged 7 days ago. Tap to tell us if it works for you.');
+    expect(reporterTimelineText('fixed', { fix_reason: 'live' }, 'ja')).toBe('修正がアプリに入りました。直っているか確かめてもらえますか？');
+    expect(reporterTimelineEntryText({ kind: 'fixed', text: 'x', fix_reason: 'live' }, 'es')).toBe('Ya hay una corrección en la app. ¿Te funciona?');
   });
 
   it('only offers verification on fixed states', () => {
@@ -169,6 +177,15 @@ describe('reporterStatus', () => {
       "we'll update you there",
     );
     expect(reporterStatus({ status: 'dismissed' }).detail).toBe('Closed.');
+    // The 30-day expiry tells its reporter why (2026-12-09), in every locale.
+    expect(reporterStatus({ status: 'dismissed', closed_reason: 'expired_no_progress' }).detail).toBe(
+      "We couldn't get to it for now and closed it. Reply if it still happens.",
+    );
+    for (const locale of REPORTER_LOCALES) {
+      expect(reporterStatus({ status: 'dismissed', closed_reason: 'expired_no_progress' }, locale).detail).toBe(
+        reporterCopy(locale).closedReason.expired_no_progress,
+      );
+    }
   });
 
   it('switches to the feature-request labels', () => {

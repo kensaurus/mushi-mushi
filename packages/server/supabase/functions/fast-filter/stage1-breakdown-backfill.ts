@@ -146,7 +146,8 @@ export async function runStage1BreakdownBackfill(db: SupabaseClient, req: Stage1
       if (req.dryRun) { out.written++; continue }
       try {
         const object = await askBreakdown(db, row.project_id, row.id, await stage1ModelOf(row.project_id), user)
-        const cols = stage1ExperienceColumns(object, row)
+        // The breakdown-only answer has no action or expected result: the intent comes from the extract.
+        const cols = stage1ExperienceColumns(object, row, row.extracted_symptoms)
         if (!cols) { out.noCode++; continue }
         if (await writeExperience(db, row.id, cols, warn, { onlyIfEmpty: true })) out.written++
         else out.failed++

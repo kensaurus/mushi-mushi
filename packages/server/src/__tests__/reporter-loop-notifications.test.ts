@@ -360,6 +360,46 @@ describe('merged, then fixed once it is live', () => {
       newStatus: 'fixed',
     })
     expect(fake.table('reporter_notifications').map((r) => r.notification_type)).toEqual(['fixed'])
+    // ADR 0139 / D14: a fix to try, never "fixed" before the reporter's answer.
+    expect((fake.table('reporter_notifications')[0].payload as { message: string }).message).toBe(
+      'The developer made a fix for your report. Does it work for you now?',
+    )
+  })
+
+  // Promise health N4: a hand close while Mushi Mushi's shipped fix is not in the app yet told the
+  // reporter "fixed" before it was live. It says `merged` now; fix-verifier's live notice follows.
+  it('a person closing it as fixed while its shipped fix is not live yet sends `merged`', async () => {
+    const shipped = new Date(Date.now() - 3_600_000).toISOString()
+    const fake = keyed({ fix_attempts: [{ id: 'a1', report_id: REPORT, shipped_at: shipped, live_at: null }] })
+    await statusNotify.notifyReportStatusTransition(fake as never, {
+      projectId: PROJECT,
+      reportId: REPORT,
+      reporterTokenHash: OWNER,
+      previousStatus: 'fixing',
+      newStatus: 'fixed',
+    })
+    expect(fake.table('reporter_notifications').map((r) => r.notification_type)).toEqual(['merged'])
+  })
+
+  it('a person closing it as fixed once its fix is live sends `fixed`', async () => {
+    const at = new Date(Date.now() - 3_600_000).toISOString()
+    const fake = keyed({ fix_attempts: [{ id: 'a1', report_id: REPORT, shipped_at: at, live_at: at }] })
+    await statusNotify.notifyReportStatusTransition(fake as never, {
+      projectId: PROJECT,
+      reportId: REPORT,
+      reporterTokenHash: OWNER,
+      previousStatus: 'fixing',
+      newStatus: 'fixed',
+    })
+    expect(fake.table('reporter_notifications').map((r) => r.notification_type)).toEqual(['fixed'])
+  })
+
+  it('fixedNoticeType: merge or a fix still on its way says merged', () => {
+    expect(statusNotify.fixedNoticeType('fix_merge', null)).toBe('merged')
+    expect(statusNotify.fixedNoticeType(undefined, 'checking')).toBe('merged')
+    expect(statusNotify.fixedNoticeType(undefined, 'live')).toBe('fixed')
+    expect(statusNotify.fixedNoticeType(undefined, 'unproven')).toBe('fixed')
+    expect(statusNotify.fixedNoticeType(undefined, null)).toBe('fixed')
   })
 
   it('the live notice reaches the owner and followers exactly once', async () => {
@@ -372,7 +412,7 @@ describe('merged, then fixed once it is live', () => {
     expect(rows).toHaveLength(2)
     expect(rows.map((r) => r.notification_type)).toEqual(['fixed', 'fixed'])
     expect(rows.find((r) => r.reporter_token_hash === OWNER)).toMatchObject({ dedupe_key: 'shipped' })
-    expect((rows[0].payload as { message: string }).message).toBe('The bug you reported is fixed in the app. Tap to confirm it works for you.')
+    expect((rows[0].payload as { message: string }).message).toBe('A fix is now in the app — does it work for you?')
   })
 
   it('in review mode the live notice is held once, not once per tick', async () => {

@@ -38,7 +38,7 @@ import {
   qaStoryInsertRow,
   storedQaStoryScript,
   type StoryPageRef,
-} from './story-script.ts'
+} from '../_shared/qa-story-script.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void

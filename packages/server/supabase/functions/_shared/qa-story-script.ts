@@ -1,5 +1,5 @@
 /**
- * FILE: packages/server/supabase/functions/test-gen-from-story/story-script.ts
+ * FILE: packages/server/supabase/functions/_shared/qa-story-script.ts
  * PURPOSE: Choose the qa_stories row test-gen-from-story inserts.
  *
  * OVERVIEW:
@@ -188,7 +188,12 @@ export function qaStoryInsertRow(input: {
   };
 }
 
-function cloudTarget(
+/**
+ * The scheduled address: the first public base URL, with the first page route on that same host.
+ * Never another host, a private address, or credentials in the URL. Also used for acceptance checks
+ * (acceptance-check.ts), where the route is the page a report came from.
+ */
+export function cloudTarget(
   baseUrls: Array<string | null | undefined> | undefined,
   pages: readonly StoryPageRef[],
 ): string | null {

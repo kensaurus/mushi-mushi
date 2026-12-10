@@ -166,7 +166,7 @@ function clip(text: string, max: number): string {
 const SUBJECTS: Partial<Record<NotificationType, string>> = {
   comment_reply: 'The developer replied to your report',
   info_requested: 'The developer has a question about your report',
-  fixed: 'Your report is fixed',
+  fixed: 'A fix for your report is ready',
   released: 'The fix for your report has shipped',
   verified: 'Thanks for confirming the fix',
   reopened: 'Your report was reopened',
@@ -188,12 +188,14 @@ interface UnsubscribeLinks {
 }
 
 /**
- * The subject line. A `fixed` sent 7 days after a merge that was never seen in
- * the app asks instead of claiming (ADR 0131 N4); a fix seen live, or marked
- * fixed by a person, keeps "Your report is fixed".
+ * The subject line. No `fixed` subject says the bug is fixed: nothing has
+ * confirmed it until the reporter answers (ADR 0139, D14). A fix seen live
+ * says it is in the app; one sent 7 days after a merge never seen in the app
+ * asks (ADR 0131 N4); one marked done by a person says a fix is ready.
  */
 export function reporterUpdateSubject(type: NotificationType, fixReason?: 'live' | 'unproven' | null): string {
-  if (type === 'fixed' && fixReason === 'unproven') return 'Is your report fixed?'
+  if (type === 'fixed' && fixReason === 'live') return 'A fix is now in the app'
+  if (type === 'fixed' && fixReason === 'unproven') return 'Does the fix work for you?'
   return SUBJECTS[type] ?? 'An update on your report'
 }
 

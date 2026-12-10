@@ -90,7 +90,8 @@ function heldResponse(c: Context, outcome: HeldActionResult): Response {
 const DEFAULT_TEMPLATE_COPY: Record<(typeof TEMPLATABLE_TYPES)[number], string> = {
   reviewing: REPORTER_COPY_EN.timeline.reviewing,
   fix_started: REPORTER_COPY_EN.timeline.fix_started,
-  fixed: REPORTER_COPY_EN.timeline.fixed,
+  // The `fixed` template words the notice that the fix is in the app (named "Fix is in the app").
+  fixed: REPORTER_COPY_EN.timeline.fixed_live,
   released: REPORTER_COPY_EN.timeline.released,
   closed: REPORTER_COPY_EN.closedReason.none,
   duplicate_linked: REPORTER_COPY_EN.timeline.duplicate_linked,

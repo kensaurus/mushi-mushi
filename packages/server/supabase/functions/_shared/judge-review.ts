@@ -7,7 +7,7 @@
  *          already reviewed the disagreement.
  *
  *          - Only values PATCH would accept survive: a classifier category, one of the four
- *            severities, a non-empty component. A suggestion equal to the current value is
+ *            severities, a non-empty component that names an area (not "unknown" or a hedge). A suggestion equal to the current value is
  *            dropped (nothing to change). No valid change left → null, and the console hides
  *            "Accept".
  *          - Reviewed = a person set the report's category (reports.category_confirmed_at) at or
@@ -19,6 +19,7 @@
 
 import { CLASSIFIER_REPORT_CATEGORIES } from './report-category.ts'
 import { REPORT_SEVERITIES } from './report-list-filters.ts'
+import { latestGradePerReport } from './judge-agreement.ts'
 
 export interface GraderPatch {
   category?: string
@@ -36,6 +37,17 @@ function clean(v: unknown): string | null {
   return typeof v === 'string' && v.trim() ? v.trim() : null
 }
 
+/**
+ * A suggested component that only doubts ("Unknown pending Sentry investigation", "Embedding
+ * storage; exact file and function unconfirmed"): the grader's doubt, not an area to write onto the
+ * report. On 2026-12-08, 4 of 15 grades offered "Accept" with text like this.
+ */
+const HEDGE_RE = /\b(?:unknown|unconfirmed|unverified|undetermined|unclear|pending|unspecified|not (?:known|confirmed|verified))\b/i
+
+function isHedge(component: string): boolean {
+  return HEDGE_RE.test(component)
+}
+
 /** The grader's correction as a PATCH body, or null when it changes nothing PATCH would accept. */
 export function graderPatch(suggested: unknown, report: ReportNow): GraderPatch | null {
   if (!suggested || typeof suggested !== 'object') return null
@@ -50,7 +62,7 @@ export function graderPatch(suggested: unknown, report: ReportNow): GraderPatch 
     out.severity = severity
   }
   const component = clean(s.component)
-  if (component && component.length <= 200 && component !== report.component) out.component = component
+  if (component && component.length <= 200 && component !== report.component && !isHedge(component)) out.component = component
   return Object.keys(out).length > 0 ? out : null
 }
 
@@ -108,9 +120,17 @@ interface DisagreementDb {
   from(table: string): any
 }
 
+/** Report ids per read when looking for a later grade. */
+const LATER_GRADE_CHUNK = 100
+
 /**
- * The substantive disagreements of these apps since `sinceIso`, newest first (at most 1,000 grades
- * read), with each one's report and grade time. Null when a read fails.
+ * The substantive disagreements of these apps since `sinceIso`, newest first (at most 1,000
+ * disagreeing grades read), with each one's report and grade time. Null when a read fails.
+ *
+ * Each report counts by its latest grade in the window (judge-agreement.ts, 2026-12-09): a
+ * re-grade adds a row, so a report graded wrong and then right no longer counts, and a report
+ * graded wrong twice counts once. The disagreeing grades are read first; any later grade of the
+ * same report in the window (an agreement, or a disagreement read above) replaces them.
  */
 export async function readSubstantiveDisagreements(
   db: DisagreementDb,
@@ -124,11 +144,34 @@ export async function readSubstantiveDisagreements(
     .in('project_id', projectIds)
     .gte('created_at', sinceIso)
     .eq('classification_agreed', false)
-    .in('disagreement_reason', [...SUBSTANTIVE_DISAGREEMENT_REASONS, 'wrong_severity'])
     .order('created_at', { ascending: false })
     .limit(1000) as Read<GradedDisagreement & { report_id: string | null; created_at: string }>)
   if (graded.error) return null
-  const rows = graded.data ?? []
+  // One disagreement per report: its latest.
+  const latest = latestGradePerReport(graded.data ?? [])
+  // A later grade of the same report that agreed (or gave no verdict) replaces the disagreement.
+  const reportIds = [...new Set(latest.map((r) => r.report_id).filter((id): id is string => !!id))]
+  const newest = new Map<string, number>()
+  for (let i = 0; i < reportIds.length; i += LATER_GRADE_CHUNK) {
+    const res = await (db
+      .from('classification_evaluations')
+      .select('report_id, created_at')
+      .in('project_id', projectIds)
+      .in('report_id', reportIds.slice(i, i + LATER_GRADE_CHUNK))
+      .gte('created_at', sinceIso)
+      .order('created_at', { ascending: false })
+      .limit(5000) as Read<{ report_id: string | null; created_at: string }>)
+    if (res.error) return null
+    for (const r of res.data ?? []) {
+      const t = Date.parse(r.created_at)
+      if (r.report_id && Number.isFinite(t) && t > (newest.get(r.report_id) ?? -Infinity)) newest.set(r.report_id, t)
+    }
+  }
+  const rows = latest.filter((r) => {
+    if (!r.report_id) return true
+    const t = Date.parse(r.created_at)
+    return !(Number.isFinite(t) && (newest.get(r.report_id) ?? -Infinity) > t)
+  })
   const ids = [...new Set(rows.filter((r) => r.disagreement_reason === 'wrong_severity' && r.report_id).map((r) => r.report_id!))]
   const severity = new Map<string, string | null>()
   for (let i = 0; i < ids.length; i += 100) {

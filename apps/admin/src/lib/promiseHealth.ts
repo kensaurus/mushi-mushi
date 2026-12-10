@@ -9,12 +9,19 @@
 import { ebLabel } from './experienceBreakdown'
 import type { StatusWordState } from './statusWords'
 
-export type PromiseHealthState = 'ok' | 'needs_you' | 'not_checked'
+/** One metric's state. */
+type PromiseHealthState = 'ok' | 'needs_you' | 'not_checked'
+/**
+ * One promise's state (owner decision D15, changed 2026-12-09): Needs you when any metric misses
+ * its bar; OK only when every metric is OK; Partly checked when some are OK and the rest have no
+ * value yet; Not checked when none has one.
+ */
+export type PromiseRowState = PromiseHealthState | 'partly_checked'
 
 export interface PromiseHealthMetric {
   id: string
   computed: boolean
-  unit: 'share' | 'count' | 'rate' | 'kinds'
+  unit: 'share' | 'count' | 'rate' | 'kinds' | 'ms'
   value: number | null
   of: number | null
   windowDays: number | null
@@ -27,7 +34,7 @@ export interface PromiseHealthMetric {
 
 export interface PromiseHealthRow {
   promise: 'N1' | 'N2' | 'N3' | 'N4' | 'N5' | 'N6' | 'N7'
-  state: PromiseHealthState
+  state: PromiseRowState
   measured: number
   total: number
   metrics: PromiseHealthMetric[]
@@ -58,10 +65,11 @@ const METRIC_LABEL: Record<string, string> = {
   intent_share: 'Reports that say what the person was trying to do',
   journey_completion: 'Journeys finished',
   rage_clicks_per_1000_sessions: 'Rage taps per 1,000 visits',
-  inp_p95: 'Slowest response to a tap',
+  inp_p95: 'Slowest response to a tap, in reports (95th percentile)',
   lost_input_reports: codeReports('con'),
   repair_paths: 'Bugs repaired',
   reporter_told: 'Reporters told how their bug was fixed',
+  closed_untold: 'User reports closed without a fix and without telling the reporter',
   dead_control_reports: codeReports('dead'),
   recovery_after_error: 'People who recovered after an error',
   self_repair_rate: 'Problems people got past on their own',
@@ -78,7 +86,8 @@ const METRIC_LABEL: Record<string, string> = {
   shipped_clean_by_kind: 'Kinds of report with a shipped-clean rate',
   ambiguous_veto: 'Fixes for unclear diagnoses that shipped (upper bound)',
   breakdown_coverage: 'Reports with a breakdown',
-  breakdown_agreement: 'Breakdowns the judge agreed with',
+  diagnosis_agreement: 'Diagnoses the grader agreed with',
+  breakdown_agreement: 'Breakdowns the grader agreed with',
   both_sides_evidence: 'Diagnoses with evidence from both sides',
   layer_trace_agreement: "Traces that agree with the reporter's cause",
 }
@@ -108,6 +117,8 @@ export function metricValue(m: PromiseHealthMetric): string {
       return pct(m.value)
     case 'kinds':
       return `${m.value}`
+    case 'ms':
+      return m.of != null ? `${Math.round(m.value)} ms, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}` : `${Math.round(m.value)} ms`
     default:
       return m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
   }
@@ -123,8 +134,13 @@ export function metricScope(m: PromiseHealthMetric): string {
   return parts.join(', ')
 }
 
-/** The console's status word for a state. */
-export function statusFor(state: PromiseHealthState, blocking = false): StatusWordState {
+/**
+ * The console's status word for a state. Partly checked says "Not checked" (the shared words,
+ * statusWords.ts, retire "Partly checked"; "ran only in part" is Not checked there), and the row's
+ * "N of M measured lately" says how much was.
+ */
+export function statusFor(state: PromiseRowState, blocking = false): StatusWordState {
   if (state === 'needs_you') return blocking ? 'blocks' : 'needs_you'
+  if (state === 'partly_checked') return 'not_checked'
   return state
 }

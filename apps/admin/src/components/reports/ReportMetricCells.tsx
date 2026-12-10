@@ -14,14 +14,19 @@ import {
   recencyFreshness,
   recencyHours,
 } from './reportMetricViz'
-import { storedEvidence } from '../../lib/assessment'
+import { gradedHappenedEvidence } from '../../lib/assessment'
+import type { ReportRow } from './types'
 import type { BugState } from '../../lib/bugState'
 
 interface LookFirstChipProps {
   /** The row's one status (server bug-state.ts): the chip shows when it leads with "look first". */
   bugState: BugState | null | undefined
-  /** The row's stored breakdown (ADR 0131), for its evidence words (ADR 0133). */
-  experience?: unknown
+  /**
+   * The row, for its evidence words (ADR 0133): the same recount of signs as the bug page's
+   * "What happened" line (assessment.ts happenedEvidence), so it never says One sign beside a
+   * picture the page counts. Nothing when the server has not graded the report.
+   */
+  row?: ReportRow
   className?: string
 }
 
@@ -33,10 +38,11 @@ interface LookFirstChipProps {
  * when the row has it, how much evidence there is ("Guess", "One sign"), never a percentage or a
  * meter (ADR 0133). Amber is the warning colour, never red; no tinted box (ADR 0077).
  */
-export function LookFirstChip({ bugState, experience, className = '' }: LookFirstChipProps) {
+export function LookFirstChip({ bugState, row, className = '' }: LookFirstChipProps) {
   const reason = bugState && !bugState.fix_offered ? bugState.fix_offer_reason : null
   if (!reason) return null
-  const evidence = storedEvidence(experience)
+  // A list row carries custom_metadata->>source as metadata_source; the sign rules read it there.
+  const evidence = row ? gradedHappenedEvidence({ ...row, custom_metadata: row.metadata_source ? { source: row.metadata_source } : null }) : null
   return (
     <Tooltip portal content={`${reason}${evidence ? ` Evidence: ${evidence.label}.` : ''}`}>
       <span

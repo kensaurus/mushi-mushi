@@ -14,6 +14,10 @@
  *     (closed_reason `accepted_risk`, security findings only) needs a reason and a day to look
  *     again. Nobody is told. Mushi Mushi keeps the day with the report; nothing reopens it on that
  *     day by itself, and the dialog says so (ADR 0131 N4).
+ *   - P1-E (owner's review the same night): a user's report never closes in silence. "Not a code
+ *     bug" and "not reproducible" show the line the reporter reads, prefilled and editable, or
+ *     "Don't tell them" with a reason (ReporterLineField; the server keeps it as
+ *     custom_metadata.close_notice).
  */
 
 import { useState } from 'react'
@@ -23,7 +27,8 @@ import { FixedHowField } from '../reports/FixedHowField'
 import { CloseNoteField } from '../reports/CloseReasonSelect'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { CLOSE_NOTE_MAX, closeNoteField } from '../../lib/closeReasons'
+import { CLOSE_NOTE_MAX, closeNoteField, reporterNoticeChoice, reporterNoticeFields, reporterNoticeReady, type ReporterNoticeChoice } from '../../lib/closeReasons'
+import { ReporterLineField } from '../reports/ReporterLineField'
 import { closeResultLine, type CloseAnswer } from '../../lib/closeResult'
 import { dayAfter } from '../../lib/securityCheckView'
 
@@ -62,6 +67,13 @@ interface CloseInput {
   fixedHow: string
   /** "Accept the risk": the day to look again (YYYY-MM-DD). */
   until: string | null
+  /** A close without a fix: what the reporter reads, or why not. Absent: the default line. */
+  notice?: ReporterNoticeChoice
+}
+
+/** The close reason a way to close stores, for a dismiss. */
+function closeReasonOf(kind: ReportCloseKind): string | null {
+  return kind === 'not_a_bug' ? 'working_as_intended' : kind === 'not_reproducible' ? 'not_reproducible' : kind === 'accepted_risk' ? 'accepted_risk' : null
 }
 
 /** The PATCH body for one way to close. @internal Exported for tests. */
@@ -73,20 +85,21 @@ export function reportClosePatch(kind: ReportCloseKind, input: CloseInput): Reco
   if (kind === 'accepted_risk') {
     return { status: 'dismissed', closed_reason: 'accepted_risk', ...closeNoteField(input.note), ...(input.until ? { accepted_until: input.until } : {}) }
   }
-  return { status: 'dismissed', closed_reason: kind === 'not_a_bug' ? 'working_as_intended' : 'not_reproducible', ...closeNoteField(input.note) }
+  const reason = closeReasonOf(kind) as string
+  return { status: 'dismissed', closed_reason: reason, ...closeNoteField(input.note), ...(input.notice ? reporterNoticeFields(input.notice, reason) : {}) }
 }
 
 const ASK: Readonly<Record<ReportCloseKind, { body: string; confirm: string; done: string }>> = {
   fixed: { body: 'Closes this bug as fixed and tells its reporter. Check your app first.', confirm: 'Close as fixed', done: 'Closed as fixed; its reporter is told.' },
   not_a_bug: {
-    body: 'Closes it as config, an outage or expected behaviour. Its reporter is told “This is expected behaviour.”',
+    body: 'Closes it as config, an outage or expected behaviour.',
     confirm: 'Close it',
-    done: 'Closed as not a code bug; its reporter is told.',
+    done: 'Closed as not a code bug.',
   },
   not_reproducible: {
-    body: 'Closes it. Its reporter is told “We couldn’t reproduce it. Reply if it happens again.” A reply opens it again.',
+    body: 'Closes it. A reply from its reporter opens it again.',
     confirm: 'Close it',
-    done: 'Closed as not reproducible; its reporter is told.',
+    done: 'Closed as not reproducible.',
   },
   accepted_risk: {
     body: 'Closes this finding without a fix, and nobody is told. The reason and the day to look again stay with the report. Mushi Mushi does not reopen it on that day by itself.',
@@ -95,7 +108,20 @@ const ASK: Readonly<Record<ReportCloseKind, { body: string; confirm: string; don
   },
 }
 
-export function ReportCloseDialog({ reportId, kind, onCancel, onClosed }: { reportId: string; kind: ReportCloseKind; onCancel: () => void; onClosed: () => void }) {
+export function ReportCloseDialog({
+  reportId,
+  kind,
+  hasReporter = true,
+  onCancel,
+  onClosed,
+}: {
+  reportId: string
+  kind: ReportCloseKind
+  /** A person sent it (reportHasReporter): ask what they read. Unknown: ask; the server decides. */
+  hasReporter?: boolean
+  onCancel: () => void
+  onClosed: () => void
+}) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -104,11 +130,15 @@ export function ReportCloseDialog({ reportId, kind, onCancel, onClosed }: { repo
   const [refusal, setRefusal] = useState<string | null>(null)
   const accept = kind === 'accepted_risk'
   const why = note.trim()
+  const lineReason = kind === 'not_a_bug' || kind === 'not_reproducible' ? (closeReasonOf(kind) as string) : null
+  const askLine = hasReporter && lineReason !== null
+  const [notice, setNotice] = useState(() => reporterNoticeChoice(lineReason ?? ''))
+  const lineReady = !askLine || reporterNoticeReady(notice, lineReason as string)
 
   const close = async () => {
     setBusy(true)
     setRefusal(null)
-    const body = reportClosePatch(kind, { note, fixedHow, until: accept ? dayAfter(days) : null })
+    const body = reportClosePatch(kind, { note, fixedHow, until: accept ? dayAfter(days) : null, ...(askLine ? { notice } : {}) })
     const res = await apiFetch<CloseAnswer>(`/v1/admin/reports/${encodeURIComponent(reportId)}`, { method: 'PATCH', body: JSON.stringify(body) })
     setBusy(false)
     if (!res.ok) {
@@ -128,11 +158,12 @@ export function ReportCloseDialog({ reportId, kind, onCancel, onClosed }: { repo
       body={ASK[kind].body}
       confirmLabel={ASK[kind].confirm}
       loading={busy}
-      confirmDisabled={accept && !why}
+      confirmDisabled={(accept && !why) || !lineReady}
       onCancel={onCancel}
       onConfirm={() => void close()}
     >
       {kind === 'fixed' ? <FixedHowField value={fixedHow} onChange={setFixedHow} /> : null}
+      {askLine ? <ReporterLineField reason={lineReason as string} value={notice} onChange={setNotice} disabled={busy} /> : null}
       {kind === 'not_a_bug' || kind === 'not_reproducible' ? <CloseNoteField value={note} onChange={setNote} disabled={busy} /> : null}
       {accept ? (
         <div className="mt-3 space-y-2" data-testid="report-close-accept-risk">

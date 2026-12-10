@@ -4,6 +4,7 @@ import { REPORT_SOURCE_META, reportSourceKind, reportSourceLabel } from '../../l
 import { DEPLOY_LIVE_TONE, deployLiveLabel, deployLiveTitle } from './deployLive'
 import { MetaChip } from './ReportSurface'
 import { DeleteReportMenu } from './DeleteReportMenu'
+import { reportHasReporter } from './reporterPresence'
 import { StatusPill } from '../signal/StatusMark'
 import { reportRunStatus } from '../reports/reportRunStatus'
 import { statusLabel, severityGlowClass } from '../../lib/tokens'
@@ -187,7 +188,7 @@ export function ReportDetailHeader({
       </div>
       <PresenceBadges reportId={report.id} projectId={report.project_id} />
       {/* At the far end, never beside Fix: owners and admins only. Closing needs no fix destination (F27). */}
-      <DeleteReportMenu reportId={report.id} close={onChanged ? { status: report.status, source: report.source ?? null, onClosed: onChanged } : undefined} />
+      <DeleteReportMenu reportId={report.id} close={onChanged ? { status: report.status, source: report.source ?? null, hasReporter: reportHasReporter(report), onClosed: onChanged } : undefined} />
       </div>
     </div>
   )

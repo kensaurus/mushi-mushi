@@ -20,6 +20,7 @@ import { loadQualityPolicy } from './quality-gate-db.ts'
 import { isUiPath, type QualityPolicy } from './quality-gate.ts'
 import { carriedOverrideReason, checkRunOutput, evaluatePrCheck, overrideCarries, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckInput, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
 import { mushiReportIds } from './release-ship.ts'
+import { carriesEveryFile, isHeldVerdict, notInBatchNumbers, repoOfPullUrl, UNLISTED_CANDIDATES_MAX, UNLISTED_CLOSED_WINDOW_MS, UNLISTED_FILE_READS_MAX } from './fold-holds.ts'
 import { needFromExpectation } from './diff-read-gate.ts'
 import { readDiffReadEvidence, REVIEW_RECHECK_MS } from './diff-read-db.ts'
 import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
@@ -199,12 +200,22 @@ export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: Pr
  * report's latest finished AI review, and whether the PR says how a held review was resolved
  * (a line naming the report, or its first 8 characters, with "resolved" / "resolution" / "addressed").
  * A PR that GitHub cannot read lists none (its own rules still run).
+ *
+ * With `batchFiles`, also the held fixes it carries without listing them (fold-holds.ts: #1418
+ * changed every file of held #1414 and listed nothing).
  */
-async function foldedFixes(db: SupabaseClient, gh: PrCheckGithub, token: string, row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number'>): Promise<FoldedFix[]> {
+async function foldedFixes(
+  db: SupabaseClient,
+  gh: PrCheckGithub,
+  token: string,
+  row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number'>,
+  batchFiles?: readonly string[],
+  now: Date = new Date(),
+): Promise<FoldedFix[]> {
   const pull = await gh.readPull(token, row.repo, row.pr_number).catch(() => null)
   const body = pull?.body ?? ''
   const ids = mushiReportIds(body).slice(0, 60)
-  if (ids.length === 0) return []
+  if (ids.length === 0) return unlistedHeldFixes(db, gh, token, row, body, batchFiles, new Set(), now)
   const { data: attempts } = await db
     .from('fix_attempts')
     .select('id, report_id, created_at, pr_number, commit_sha, expectation')
@@ -261,7 +272,76 @@ async function foldedFixes(db: SupabaseClient, gh: PrCheckGithub, token: string,
     })
     fix.diffRead = { need, status: evidence.status }
   }
-  return out.map((o) => o.fix)
+  return [...out.map((o) => o.fix), ...(await unlistedHeldFixes(db, gh, token, row, text, batchFiles, new Set(ids), now))]
+}
+
+/**
+ * Mushi fix PRs of this repo whose latest AI review said hold or fix first, open or closed in the
+ * last week without shipping, that this PR does not list but whose every file it changes
+ * (fold-holds.ts). "Not in this batch: #N" in the description sets one aside. Empty without the
+ * batch's files or on any read error: the listed members still hold as before.
+ */
+async function unlistedHeldFixes(
+  db: SupabaseClient,
+  gh: PrCheckGithub,
+  token: string,
+  row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number'>,
+  text: string,
+  batchFiles: readonly string[] | undefined,
+  listed: ReadonlySet<string>,
+  now: Date,
+): Promise<FoldedFix[]> {
+  if (!batchFiles || batchFiles.length === 0) return []
+  // A Mushi fix's own pull request is no batch: a held fix next to it that touches the same files is
+  // another attempt, not a member.
+  if (await fixOfPr(db, row)) return []
+  const { data, error } = await db
+    .from('fix_attempts')
+    .select('id, report_id, pr_number, pr_url, pr_state, merged_at, shipped_at, updated_at')
+    .eq('project_id', row.project_id)
+    .in('pr_state', ['open', 'closed'])
+    .is('shipped_at', null)
+    .order('created_at', { ascending: false })
+    .limit(UNLISTED_CANDIDATES_MAX * 4)
+  if (error) return []
+  const repo = row.repo.toLowerCase()
+  const setAside = notInBatchNumbers(text)
+  const since = now.getTime() - UNLISTED_CLOSED_WINDOW_MS
+  const seen = new Set<number>()
+  const candidates: Array<{ id: string; reportId: string; pr: number }> = []
+  for (const a of (data ?? []) as Array<{ id: string; report_id?: unknown; pr_number?: unknown; pr_url?: string | null; pr_state?: string | null; merged_at?: string | null; shipped_at?: string | null; updated_at?: string | null }>) {
+    if (typeof a.report_id !== 'string' || typeof a.pr_number !== 'number') continue
+    if (a.pr_number === row.pr_number || seen.has(a.pr_number) || setAside.has(a.pr_number)) continue
+    if (a.merged_at || a.shipped_at || repoOfPullUrl(a.pr_url) !== repo || listed.has(a.report_id.toLowerCase())) continue
+    if (a.pr_state !== 'open' && !(a.pr_state === 'closed' && Date.parse(a.updated_at ?? '') >= since)) continue
+    seen.add(a.pr_number)
+    candidates.push({ id: a.id, reportId: a.report_id.toLowerCase(), pr: a.pr_number })
+    if (candidates.length >= UNLISTED_CANDIDATES_MAX) break
+  }
+  if (candidates.length === 0) return []
+  const { data: reviews, error: reviewErr } = await db
+    .from('fix_reviews')
+    .select('fix_attempt_id, verdict, completed_at')
+    .in('fix_attempt_id', candidates.map((c) => c.id))
+    .eq('status', 'completed')
+    .not('verdict', 'is', null)
+    .order('completed_at', { ascending: false })
+    .limit(200)
+  if (reviewErr) return []
+  const latest = new Map<string, string>()
+  for (const r of (reviews ?? []) as Array<{ fix_attempt_id: string; verdict: string }>) if (!latest.has(r.fix_attempt_id)) latest.set(r.fix_attempt_id, r.verdict)
+  const held = candidates.filter((c) => isHeldVerdict(latest.get(c.id))).slice(0, UNLISTED_FILE_READS_MAX)
+  const batch = new Set(batchFiles)
+  const resolution = text.split('\n').filter((l) => /resolv|resolution|addressed/i.test(l)).map((l) => l.toLowerCase())
+  const out: FoldedFix[] = []
+  for (const c of held) {
+    const files = await gh.listFiles(token, row.repo, c.pr).catch(() => null)
+    if (!files?.complete || !carriesEveryFile(files.files.map((f) => f.filename), batch)) continue
+    const verdict = latest.get(c.id) as 'hold' | 'fix_first'
+    const explained = resolution.some((l) => l.includes(c.reportId) || l.includes(c.reportId.slice(0, 8)))
+    out.push({ reportId: c.reportId, verdict, explained, unlistedPr: c.pr })
+  }
+  return out
 }
 
 /** A line pointing at another fold or draft: "draft #1709", "See #1709", "Everything from #1709", "folds #1705". */
@@ -372,7 +452,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
     return
   }
   const uiTouched = !files.complete || files.files.some((f) => isUiPath(f.filename))
-  const folded = await foldedFixes(db, gh, access.token, row)
+  const folded = await foldedFixes(db, gh, access.token, row, files.files.map((f) => f.filename), now)
   let screens: PrScreens = { state: 'none', why: '' }
   if (uiTouched && files.complete && row.from_fork) {
     screens = { state: 'none', why: FORK_SCREENS_WHY }
@@ -881,7 +961,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
         await finish(db, deps, row, policy, access, { outcome: 'not_checked', checks: row.checks, reasons: ['GitHub did not return the pull request\'s files (it may be closed or gone).'], uiTouched: row.ui_touched })
         continue
       }
-      const folded = await foldedFixes(db, deps.gh, access.token, row)
+      const folded = await foldedFixes(db, deps.gh, access.token, row, files.files.map((f) => f.filename), deps.now)
       const policyScan = await policyScanFor(db, row.project_id, files.files, deps.detailsUrl(row.project_id, row.id))
       // ADR 0129: the sweep has no GitHub event, so it reads the branch, or an agent's branch under a
       // person's login would read as a person's pull request (r13, pipeline-rethink review 1).

@@ -1,10 +1,13 @@
 /**
- * FILE: packages/server/supabase/functions/test-gen-from-story/firecrawl-script.ts
+ * FILE: packages/server/supabase/functions/_shared/firecrawl-script.ts
  * PURPOSE: Turn the model's Firecrawl YAML into the JSON qa-story-runner executes.
  *
  * OVERVIEW:
  * - Accepts YAML, JSON, or a fenced block.
- * - Keeps only the action types the generator prompt lists.
+ * - Keeps only the action types the generator prompt lists, and the text checks
+ *   the runner scores: assertContains (must be on the page) and mustNotContain
+ *   (must not be). An acceptance check needs the second to fail before a fix
+ *   (D20): "no raw SQL block on the page" is a mustNotContain.
  * - Drops `script` and any other field the runner was not asked to store.
  * - Returns null when the document cannot be run, so the caller keeps the
  *   Playwright spec as a local story.
@@ -13,7 +16,8 @@
  * - `npm:yaml@2` (the `yaml` package under vitest)
  *
  * USAGE:
- * - `storedQaStoryScript` in `story-script.ts` is the only caller.
+ * - `storedQaStoryScript` in `qa-story-script.ts` (test-gen-from-story and the
+ *   acceptance checks of test-gen-from-report).
  *
  * NOTES:
  * - Does not embed the Playwright spec. That is added later so this 12k cap
@@ -26,6 +30,7 @@ import { parse as parseYaml } from 'npm:yaml@2';
 
 interface SpecExtras {
   assertContains?: string[];
+  mustNotContain?: string[];
   waitFor?: number;
   htmlOnly?: boolean;
   directFetch?: boolean;
@@ -38,15 +43,18 @@ export function usableFirecrawlScript(raw: string | null | undefined): string | 
   const spec = parsed as Record<string, unknown>;
   const listed = readStringList(spec.assertContains);
   if (listed === null) return null;
+  const banned = readStringList(spec.mustNotContain);
+  if (banned === null) return null;
   if (spec.waitFor !== undefined && !validWait(spec.waitFor)) return null;
   const extra: SpecExtras = {
     assertContains: listed && listed.length > 0 ? listed : undefined,
+    mustNotContain: banned && banned.length > 0 ? banned : undefined,
     waitFor: typeof spec.waitFor === 'number' ? spec.waitFor : undefined,
     htmlOnly: spec.htmlOnly === true ? true : undefined,
     directFetch: spec.directFetch === true ? true : undefined,
   };
   if (spec.actions === undefined) {
-    if ((extra.htmlOnly || extra.directFetch) && extra.assertContains?.length) {
+    if ((extra.htmlOnly || extra.directFetch) && hasTextCheck(extra)) {
       return serializeSpec([], extra);
     }
     const one = sanitizeAction(spec);
@@ -69,18 +77,23 @@ function actionsToScript(raw: unknown[], extra: SpecExtras): string | null {
 function serializeSpec(actions: Record<string, unknown>[], extra: SpecExtras): string | null {
   if (
     actions.length === 0 &&
-    !(extra.assertContains?.length && (extra.htmlOnly || extra.directFetch))
+    !(hasTextCheck(extra) && (extra.htmlOnly || extra.directFetch))
   ) {
     return null;
   }
   const spec: Record<string, unknown> = {};
   if (actions.length > 0) spec.actions = actions;
   if (extra.assertContains?.length) spec.assertContains = extra.assertContains;
+  if (extra.mustNotContain?.length) spec.mustNotContain = extra.mustNotContain;
   if (extra.waitFor !== undefined) spec.waitFor = extra.waitFor;
   if (extra.htmlOnly) spec.htmlOnly = true;
   if (extra.directFetch) spec.directFetch = true;
   const json = JSON.stringify(spec);
   return json.length > 12_000 ? null : json;
+}
+
+function hasTextCheck(extra: SpecExtras): boolean {
+  return !!(extra.assertContains?.length || extra.mustNotContain?.length);
 }
 
 function bounded(value: unknown, max: number): string | null | undefined {

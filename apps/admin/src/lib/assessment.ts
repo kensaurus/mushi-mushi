@@ -204,10 +204,11 @@ export function reportEvidence(report: AssessableReport & { experience?: unknown
   const signs = signsOf(report)
   // A live confirmation is not lowered by a contradiction in the report's original evidence.
   if (isConfirmedLive(report)) return { level: 'E4', label: EVIDENCE_LABEL.E4, qualifier: qualifierFor(typeof exp.p === 'number' ? exp.p : null), signs, provisional: false, contradiction }
-  const counted = evidenceLevel({ signs, contradiction })
-  // Stage 1's first read is held at One sign (server experience-writeback.ts STAGE1_MAX_LEVEL)
-  // until Stage 2 or a person grades the report.
-  const computed = exp.source === 'stage1' && EVIDENCE_LEVELS.indexOf(counted) > 1 ? 'E1' : counted
+  // The evidence that it happened, from the signs. A first read (Stage 1) is not held at One sign
+  // here any more (P1-C, owner review 2026-12-09: "One sign" beside words and a picture read as if
+  // the bug were in doubt): the first read's doubt is about how it broke, and the bug page says so
+  // on its own line (lib/evidenceClaims.ts). The server still stores a first read's grade at E1.
+  const computed = evidenceLevel({ signs, contradiction })
   const level = storedLevel && EVIDENCE_LEVELS.indexOf(storedLevel) >= 3 && EVIDENCE_LEVELS.indexOf(storedLevel) > EVIDENCE_LEVELS.indexOf(computed) ? storedLevel : computed
   const p = typeof exp.p === 'number' ? exp.p : null
   return { level, label: EVIDENCE_LABEL[level], qualifier: qualifierFor(p), signs, provisional: isProvisional(level), contradiction }
@@ -231,6 +232,34 @@ export function storedEvidence(experience: unknown): EvidenceView | null {
     provisional: isProvisional(g.level),
     contradiction: nonEmpty(g.contradiction) ? String(g.contradiction).trim() : null,
   }
+}
+
+/**
+ * The evidence that it happened (P1-C, N4): one recount for every surface that says it, the bug
+ * page's "What happened" line, a Bugs row's "Check the evidence" hover and the diagnosis graph,
+ * so none says One sign beside two kinds. The signs are those the report itself shows plus the
+ * stored grade's (a list row has no logs; a first read's stored grade leaves out the picture). A
+ * stored reproduction (E3) is kept; a stored live confirmation (E4) is about the fix, so the signs
+ * decide. A first read never holds it down.
+ */
+export function happenedEvidence(report: AssessableReport & { experience?: unknown }): EvidenceView {
+  const exp = obj(report.experience)
+  const g = obj(exp.grade)
+  const own = signsOf(report)
+  const signs = SIGN_KINDS.filter((k) => own.includes(k) || (Array.isArray(g.signs) && g.signs.includes(k)))
+  const contradiction = nonEmpty(g.contradiction) ? String(g.contradiction).trim() : null
+  const counted = evidenceLevel({ signs, contradiction })
+  const level: EvidenceLevel = g.level === 'E3' && EVIDENCE_LEVELS.indexOf(counted) < 3 ? 'E3' : counted
+  const p = typeof exp.p === 'number' ? exp.p : null
+  return { level, label: EVIDENCE_LABEL[level], qualifier: qualifierFor(p), signs, provisional: isProvisional(level), contradiction }
+}
+
+/**
+ * happenedEvidence where the server graded the report (ADR 0133 write-back), else null: a row
+ * written before then has no stored signs, and a list row alone would undercount (no logs).
+ */
+export function gradedHappenedEvidence(report: AssessableReport & { experience?: unknown }): EvidenceView | null {
+  return storedEvidence(report.experience) ? happenedEvidence(report) : null
 }
 
 /** "Two kinds of evidence agree", or with a calibrated p "Likely, two kinds of evidence agree". */

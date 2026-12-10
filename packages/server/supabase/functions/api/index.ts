@@ -1168,7 +1168,16 @@ forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thu
 // experience-heat.ts: Home's "Where flow breaks" grid (ADR 0131); api's and api-ext's deploy size limits.
 forwardToApiLoop(['/v1/admin/projects/:id/experience/heat']);
 // promise-health.ts: the Judge page's Promise health (owner's review 2026-12-09, P1-8); api's and api-ext's upload budgets.
-forwardToApiLoop(['/v1/admin/projects/:id/promise-health']);
+forwardToApiMore(['/v1/admin/projects/:id/promise-health']);
+// breakdown-labels.ts (ADR 0138: the Judge page's blind labels) and acceptance-checks.ts (D20: the
+// bug page's acceptance check); api's and api-loop's upload budgets, 2026-12-09.
+forwardToApiMore([
+  '/v1/admin/projects/:id/breakdown-labels',
+  '/v1/admin/projects/:id/breakdown-labels/next',
+  '/v1/admin/projects/:id/reports/:reportId/acceptance-check',
+  '/v1/admin/projects/:id/reports/:reportId/acceptance-check/approve',
+  '/v1/admin/projects/:id/acceptance-checks/settings',
+]);
 // journeys.ts: the Journey optimizer (ADR 0058); deploy size limit, 2026-11-13. Served by
 // api-loop since 2026-12-01, when api-ext neared its upload budget.
 forwardToApiLoop(['/v1/admin/projects/:id/journeys', '/v1/admin/projects/:id/journeys/scan', '/v1/admin/projects/:id/journeys/recording']);

@@ -201,7 +201,11 @@ export function gradeOf(r: AssessableReport, opts: { reproduced?: boolean; liveC
  *   check      — `verified` by a re-run of the check that found it (`ai_rescan`, `ai_probe`);
  *   acceptance — an acceptance check made from this report (a QA story with `origin_report_id`),
  *                run by a cloud runner against a deployed address, passed after the fix went
- *                live, and has not failed since;
+ *                live, and has not failed since. A check made at triage from the report's
+ *                acceptance criteria (`qa_stories.acceptance_check`) counts only when its first
+ *                result, before the fix went live, was a failure (delegated decision D20, a
+ *                falsifiable check): one that passed first could not tell the bug from the fix.
+ *                It also needs a person's approval: one triage made on its own never counts;
  *   signal     — the report came with a stop signal (linked Sentry issues) and Sentry has not seen
  *                any of them since the fix went live, for at least SIGNAL_QUIET_MS.
  * fix-verifier writes `verified` with `resolution.kind` `acceptance` or `signal` once one of the last
@@ -253,13 +257,46 @@ export interface LiveProofInput {
    * Runs of the acceptance checks made from this report (`qa_story_runs` of its QA stories), each
    * with its story's runner (`qa_stories.browser_provider`) and address (`target_url`).
    */
-  acceptance_runs?: ReadonlyArray<{ status?: string | null; finished_at?: string | null; provider?: string | null; target_url?: string | null }> | null
+  acceptance_runs?: ReadonlyArray<AcceptanceProofRun> | null
   /** The report's linked Sentry issues (`report_external_issues`). A report with none has no stop signal. */
   sentry_links?: ReadonlyArray<{ last_seen_at?: string | null }> | null
   now?: number
 }
 
 const ms = (v: string | null | undefined): number => (v ? Date.parse(v) : NaN)
+
+/** One run of an acceptance check made from the report. */
+export interface AcceptanceProofRun {
+  status?: string | null
+  finished_at?: string | null
+  /** The story's runner (`qa_stories.browser_provider`). */
+  provider?: string | null
+  /** The story's address (`qa_stories.target_url`). */
+  target_url?: string | null
+  /**
+   * Only on a check made at triage from the report's acceptance criteria (`qa_stories.acceptance_check`):
+   * its first result from a cloud runner (`acceptance_baseline_status`, `acceptance_baseline_at`)
+   * and when a person approved it (`acceptance_approved_at`), null when it has no first result yet.
+   * Absent on every other story, which keeps the older rule.
+   */
+  baseline?: { status: string | null; at: string | null; approved_at?: string | null } | null
+}
+
+/**
+ * A check made at triage proves the fix only when it failed first, before the fix went live: it
+ * could then tell the bug from the fix. A check that passed first, never ran before the deploy, or
+ * ran first after it cannot (D20). And only when a person approved it: a check triage made on its
+ * own in `auto` mode runs and shows its results but proves nothing until then (the lead's
+ * decision, 2026-12-09; fail closed). Stories not made at triage keep the older rule.
+ */
+export function baselineFalsifies(baseline: AcceptanceProofRun['baseline'], liveAt: string | null | undefined): boolean {
+  if (baseline === undefined) return true
+  if (!baseline || baseline.status !== 'failed') return false
+  if (!Number.isFinite(ms(baseline.approved_at))) return false
+  const at = ms(baseline.at)
+  const live = ms(liveAt)
+  return Number.isFinite(at) && Number.isFinite(live) && at < live
+}
 
 /**
  * E4, or null. Kinds with no stop signal (lang, void, body, hab, most exp) reach it only through a
@@ -293,10 +330,13 @@ export function liveConfirmation(input: LiveProofInput): LiveConfirmation | null
   if ((input.regression_count ?? 0) > 0) return null
 
   // The newest verdict after the fix went live passed: the trailing passes since the last failure.
+  // A pass from a triage check that never failed before the deploy says nothing and is left out;
+  // its failures still count against the fix (fail closed).
   const runs = (input.acceptance_runs ?? [])
     .filter(againstProduction)
-    .map((r) => ({ status: (r.status ?? '').toLowerCase(), at: ms(r.finished_at) }))
+    .map((r) => ({ status: (r.status ?? '').toLowerCase(), at: ms(r.finished_at), falsifiable: baselineFalsifies(r.baseline, input.live_at) }))
     .filter((r) => RUN_VERDICTS.has(r.status) && Number.isFinite(r.at) && r.at >= live)
+    .filter((r) => r.status !== 'passed' || r.falsifiable)
     .sort((a, b) => a.at - b.at)
   if (runs.length > 0 && runs[runs.length - 1].status === 'passed') {
     let i = runs.length - 1

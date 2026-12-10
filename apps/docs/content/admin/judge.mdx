@@ -62,13 +62,35 @@ and "N of M measured lately". Under each row are the numbers that check it, for 
 "Reports with a breakdown", "Reporters told "fixed" before the fix was live" or "High-risk
 fixes merged with nobody reading the diff".
 
-- A number that produced a value in the last 7 days shows that value.
-- A number nothing computes yet says **Not computed yet**. It never counts as checked.
-- A computed number with no value in the last 7 days reads **Not checked**, so an empty
-  week never looks like a good one.
+- A number shows its value over its own window: 7 days for reports, 14 days for grades
+  (the same as this page's header), 30 days for repairs and closes.
+- A measured zero is a value. If 40 reports came in and none says what the person was trying
+  to do, that number reads 0% and **Needs you**, not Not checked.
+- A number that misses its bar reads **Needs you**. One that meets it reads **OK** only if
+  it was measured in the last 7 days.
+- A number nothing computes yet says **Not computed yet**. A computed number whose window
+  had nothing to measure reads **Not checked**, so an empty week never looks like a good one.
+- A promise reads **Needs you** when any of its numbers does, and **OK** only when every
+  one of its numbers is OK. A promise with a number nothing computes yet is never OK. When
+  some numbers are OK and the rest have no value yet, it reads **Not checked**, and "N of M
+  measured lately" says how many were.
+
+Among the numbers: "Diagnoses the grader agreed with" (this page's header agreement, target
+80%), "User reports closed without a fix and without telling the reporter" (30 days, target
+none) and "Slowest response to a tap, in reports" (the 95th percentile of the INP the SDK
+attached to reports; a sample of moments someone reported, so it has no target).
+
+When the grader agrees with fewer than 80% of at least 10 diagnoses in 14 days, Home's
+**Needs you** says so and links here.
 
 `GET /v1/admin/projects/:id/promise-health` returns the same rows (console session of a
 project member).
+
+## Label blind
+
+Also on **Overview**: one report at a time, you pick how the experience broke without seeing
+any AI's answer. See [blind labels](/admin/acceptance-checks#blind-labels) for what you see
+and why it is blind.
 
 ---
 

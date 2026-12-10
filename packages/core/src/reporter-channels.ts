@@ -73,6 +73,8 @@ export interface MushiReporterTimelineItem {
   body?: string;
   version?: string;
   closed_reason?: string;
+  /** For `fixed`: 'live' (seen in the app) or 'unproven' (merged 7 days ago, never seen live). */
+  fix_reason?: string;
   comment_id?: number | string;
 }
 

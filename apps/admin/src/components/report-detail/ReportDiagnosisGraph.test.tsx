@@ -48,6 +48,9 @@ const REPORT = {
   screenshot_url: null,
   created_at: '2026-10-19T02:14:09Z',
   // One sign (a console error): the cause needs a look until a second kind of evidence agrees (ADR 0133, 0134).
+  // Captured by the SDK on the error, so its text is not a person's words: one kind, as the stored
+  // grade says (the graph recounts the signs as the page's "What happened" line does, N4).
+  proactive_trigger: 'window-error',
   experience: { grade: { level: 'E1', signs: ['index'] } },
   stage1_model: 'claude-haiku-4-5',
   stage1_classification: { symptom: 'Total shows NaN', confidence: 0.9, category: 'bug', severity: 'high' },

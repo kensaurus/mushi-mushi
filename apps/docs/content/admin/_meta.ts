@@ -43,6 +43,7 @@ export default {
   security: 'Security check',
   checks: 'Checks',
   'qa-coverage': 'Scheduled tests',
+  'acceptance-checks': 'Acceptance checks',
   inventory: 'User stories',
   'fullstack-audit': 'Full-stack audit',
   recipe: 'App blueprint',

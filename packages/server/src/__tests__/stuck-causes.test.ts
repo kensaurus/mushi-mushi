@@ -135,9 +135,10 @@ describe('20261201180000_pipeline_stuck_causes migration', () => {
     expect(sql).toMatch(/REVOKE ALL ON FUNCTION public\.fix_attempts_stuck_reaper\(\) FROM PUBLIC, anon, authenticated;/)
   })
 
-  it('the expiry reason is silent, and only an expiry may set it', () => {
+  // P1-E (2026-12-09): an expiry tells an end user's reporter (close-notice.ts); it was silent.
+  it('the expiry reason tells the reporter, and only an expiry may set it', () => {
     expect(CLOSED_REASONS.has(EXPIRED_CLOSED_REASON)).toBe(true)
-    expect(silentClosedReason(EXPIRED_CLOSED_REASON)).toBe(true)
+    expect(silentClosedReason(EXPIRED_CLOSED_REASON)).toBe(false)
     expect(closedReasonAllowed(EXPIRED_CLOSED_REASON, 'sdk')).toBe(false)
   })
 })

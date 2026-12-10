@@ -87,7 +87,6 @@ import { registerWhoFixesRoutes } from '../api/routes/who-fixes.ts'
 import { registerOpsSweepRoutes } from '../api/routes/ops-sweep.ts'
 import { registerLessonsRoutes } from '../api/routes/lessons.ts'
 import { registerExperienceHeatRoutes } from '../api/routes/experience-heat.ts'
-import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
 import { registerAccountsRegisterRoutes } from '../api/routes/accounts-register.ts'
 
 ensureSentry('api-loop')
@@ -171,8 +170,6 @@ registerUxCloudRoutes(app)
 // Lessons and clusters (+ /v1/sync/lessons), from api-more (its upload budget, 2026-12-07).
 registerLessonsRoutes(app)
 registerExperienceHeatRoutes(app)
-// Promise health on the Judge page (owner's review 2026-12-09, P1-8): api and api-ext at their upload budgets.
-registerPromiseHealthRoutes(app)
 registerAccountsRegisterRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))

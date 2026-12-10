@@ -821,11 +821,17 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     if ((action === 'triggered' && pd?.event) || (action === 'created' && pd?.issue)) {
       const { ingestSentryError } = await import('../../_shared/sentry-ingest.ts');
       try {
+        // An issue webhook carries no event (no stack, no extra, no location tags): a new report is
+        // filled from the issue's latest event before it is classified (sentry-event-enrich.ts).
+        const { classifyAfterEnrich, isIssueOnlyDelivery } = await import('../../_shared/sentry-event-enrich.ts');
+        const classify = isIssueOnlyDelivery(pd?.event, pd?.issue)
+          ? classifyAfterEnrich(db, pd!.issue as never, triggerClassification)
+          : triggerClassification;
         const result = await ingestSentryError(db, {
           projectId: targetProjectId,
           event: (pd?.event ?? null) as never,
           issue: (pd?.issue ?? null) as never,
-          triggerClassification,
+          triggerClassification: classify,
           sentryProjectSlug,
         });
         await auditRow.resolve('accepted', 200, Date.now() - t0);

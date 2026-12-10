@@ -1,4 +1,5 @@
 // test-gen-from-report — report → Playwright spec + draft PR (whitepaper §4.5)
+// With mode `acceptance`: report's acceptance criteria → a cloud QA story, no PR (acceptance.ts, D20).
 //
 // Invoked from `api` POST …/test-gen/from-report/:reportId with the service-role
 // bearer. Loads the report + GitHub repo settings, asks the project BYOK LLM for
@@ -28,6 +29,7 @@ import { platformGithubTokenFor } from '../_shared/github.ts'
 import { projectOrgRow } from '../_shared/project-org.ts'
 import { withAiGeneratedLabel, withAiGeneratedLine, withAiGeneratedTrailer } from '../_shared/ai-disclosure.ts'
 import { timelineSteps } from '../_shared/repro-timeline.ts'
+import { acceptanceCheckHandler } from './acceptance.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -72,6 +74,10 @@ interface Body {
   project_id?: string
   report_id?: string
   triggered_by?: string
+  /** `acceptance`: an acceptance check from the report's criteria, no PR (acceptance.ts, D20). */
+  mode?: string
+  /** For mode acceptance: `console` (a person on the bug page) or `triage` (classify-report). */
+  origin?: string
 }
 
 interface ResolvedRepo {
@@ -350,6 +356,10 @@ async function handler(req: Request): Promise<Response> {
   }
 
   const db = getServiceClient()
+
+  if (body.mode === 'acceptance') {
+    return acceptanceCheckHandler(db, { project_id: projectId, report_id: reportId, origin: body.origin === 'triage' ? 'triage' : 'console', triggered_by: triggeredBy })
+  }
 
   const [{ data: report, error: reportErr }, { data: settings }] = await Promise.all([
     db

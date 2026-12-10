@@ -866,7 +866,14 @@
     "PUT /v1/admin/settings/benchmarking": {"allow": "jwt-only"},
     "PUT /v1/admin/storage/:projectId": {"allow": "jwt-only"},
     "PUT /v1/tester/kyc": {"allow": "jwt-only"},
-    "PUT /v1/tester/me": {"allow": "jwt-only"}
+    "PUT /v1/tester/me": {"allow": "jwt-only"},
+    "GET /v1/admin/projects/:id/acceptance-checks/settings": {"allow": "jwt-only", "note": "Settings → Web tools → Acceptance checks (D20); the app's triage mode is read in the console where an owner or admin changes it."},
+    "PUT /v1/admin/projects/:id/acceptance-checks/settings": {"allow": "jwt-only", "note": "Owner or admin choose Off / Review / Auto for acceptance checks made at triage (D20); a setting that spends the app's AI budget stays a console decision."},
+    "GET /v1/admin/projects/:id/reports/:reportId/acceptance-check": {"allow": "jwt-only", "note": "The bug page's acceptance check line (D20)."},
+    "POST /v1/admin/projects/:id/reports/:reportId/acceptance-check": {"allow": "jwt-only", "note": "Make an acceptance check from the bug page; the person who asks is its approver (D20), so it needs a person's session."},
+    "POST /v1/admin/projects/:id/reports/:reportId/acceptance-check/approve": {"allow": "jwt-only", "note": "A person's approval is what lets a check count for E4 (D20); an API key must never stand in for it."},
+    "GET /v1/admin/projects/:id/breakdown-labels/next": {"allow": "jwt-only", "note": "Blind labels (ADR 0138) are a person's own reading; the queue is served only to a signed-in labeller."},
+    "POST /v1/admin/projects/:id/breakdown-labels": {"allow": "jwt-only", "note": "Blind labels (ADR 0138): the labeller is the session user, never a key, so agents cannot label."}
   },
   "dynamicCalls": {
     "apps/admin/src/pages/SafetyStopsPage.tsx": {

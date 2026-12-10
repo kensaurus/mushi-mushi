@@ -78,8 +78,10 @@ describe('FeltBrokeSawStrip', () => {
       ['Network and trace', '#report-network'],
     ])
     // Words (the feeling), a picture (the replay) and a trace (the Sentry event): two kinds agree.
-    expect(byTestId('fbs-evidence')!.getAttribute('data-level')).toBe('E2')
-    expect(byTestId('fbs-evidence')!.textContent).toBe('Two kinds of evidence agree · provisional')
+    // One line per claim (P1-C): what happened, how it broke, is it fixed.
+    expect(byTestId('fbs-claim-happened')!.textContent).toBe('What happened: Two kinds of evidence agree')
+    expect(byTestId('fbs-claim-broke')!.textContent).toBe('How it broke: Who named it is not recorded')
+    expect(byTestId('fbs-claim-fixed')!.textContent).toBe('Is it fixed: No fix yet')
     const signs = Array.from(byTestId('fbs-signs')!.querySelectorAll('[data-sign]')).map((e) => [e.getAttribute('data-sign'), e.getAttribute('data-present')])
     expect(signs).toEqual([['symbol', 'true'], ['icon', 'true'], ['index', 'true']])
 
@@ -96,11 +98,11 @@ describe('FeltBrokeSawStrip', () => {
 
   it('counts only failures in the logs, keeps a stored reproduction, and shows the probability word only when calibrated', () => {
     render({ eb_primary: 'ack', user_intent: 'pay', console_logs: [{ level: 'log' }], network_logs: [{ status: 200 }] })
-    expect(byTestId('fbs-evidence')!.textContent).toBe('One sign · provisional')
+    expect(byTestId('fbs-claim-happened')!.textContent).toBe('What happened: One sign')
     expect(byTestId('fbs-signs')!.querySelector('[data-sign="index"]')!.getAttribute('data-present')).toBe('false')
 
     render({ eb_primary: 'ack', user_intent: 'pay', experience: { grade: { level: 'E3', signs: ['symbol'] }, p: 0.9 } })
-    expect(byTestId('fbs-evidence')!.textContent).toBe('Likely, reproduced')
+    expect(byTestId('fbs-claim-happened')!.textContent).toBe('What happened: Likely, reproduced')
   })
 
   it("\"Not how it broke?\" sends the person's label and reason, and marks it as theirs", async () => {
@@ -141,6 +143,26 @@ describe('FeltBrokeSawStrip', () => {
     expect(byTestId('fbs-felt')!.textContent).toContain('Trying to pay for my order')
     expect(byTestId('fbs-broke')!.textContent).toContain('No layer traced yet.')
     expect(byTestId('fbs-saw')!.textContent).toContain('Only the report itself.')
+  })
+
+  it('a first read with words and a picture says two kinds agree it happened, and only the breakdown is provisional (P1-C)', () => {
+    render({
+      eb_primary: 'mis', source: 'widget', description: 'the total is wrong', screenshot_url: 'https://x/s.png',
+      experience: { source: 'stage1', grade: { level: 'E1', signs: ['symbol'] } },
+      status: 'classified', bug_state: { state: 'diagnosed' },
+    })
+    expect(byTestId('fbs-claim-happened')!.textContent).toBe('What happened: Two kinds of evidence agree')
+    expect(byTestId('fbs-claim-happened')!.hasAttribute('data-provisional')).toBe(false)
+    expect(byTestId('fbs-claim-broke')!.textContent).toBe('How it broke: First read, not checked yet')
+    expect(byTestId('fbs-claim-broke')!.getAttribute('data-provisional')).toBe('true')
+    expect(byTestId('fbs-claim-fixed')!.textContent).toBe('Is it fixed: No fix yet')
+    expect(container.textContent).not.toContain('One sign')
+    expect(comprehensionProblems(container)).toEqual([])
+
+    render({ eb_primary: 'mis', description: 'x', experience: { source: 'stage2' }, status: 'fixed', bug_state: { state: 'live' } })
+    expect(byTestId('fbs-claim-broke')!.textContent).toBe('How it broke: Checked by the diagnosis')
+    expect(byTestId('fbs-claim-fixed')!.textContent).toBe('Is it fixed: Live, not confirmed yet')
+    expect(byTestId('fbs-claim-fixed')!.getAttribute('data-provisional')).toBe('true')
   })
 
   it('is hidden without a breakdown, or with no experience impact', () => {

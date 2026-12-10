@@ -10,7 +10,7 @@
  *          the service client after that check, because `report_repair`, `fix_decisions` and
  *          `cron_runs` are service-role only (promise-health-db.ts).
  *
- *          Served by api-loop (api and api-ext are at their upload budgets); `api` forwards the path.
+ *          Served by api-more (api, api-ext and api-loop are at their upload budgets); `api` forwards the path.
  */
 
 import type { Context, Hono } from 'npm:hono@4'

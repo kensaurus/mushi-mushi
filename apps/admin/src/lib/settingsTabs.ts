@@ -32,12 +32,17 @@ export const SETTINGS_SECTION_IDS = {
   /** The Slack accounts that act as you (ADR 0093), in "For every app". */
   slackLinks: 'slack-links',
   closeAccount: 'close-account',
+  /** D20: whether triage makes an acceptance check, in Web tools. */
+  acceptanceChecks: 'acceptance-checks',
   /** "For every app": the account-wide group at the foot of General. */
   accountWide: 'settings-account-wide',
 } as const
 
 /** Where "Search the web for known fixes" lives (KnownIssuesSearchCard). */
 export const KNOWN_ISSUES_SEARCH_HREF = `/settings?tab=tools#${SETTINGS_SECTION_IDS.knownIssuesSearch}`
+
+/** Where "Make an acceptance check at triage" lives (AcceptanceCheckSettingsCard). */
+export const ACCEPTANCE_CHECKS_HREF = `/settings?tab=tools#${SETTINGS_SECTION_IDS.acceptanceChecks}`
 
 export interface SettingsTabTarget {
   tab: SettingsTabId

@@ -114,6 +114,12 @@ export interface CreateNotificationOptions {
   dedupeKey?: string | null
   /** Pipeline message: held in the console Outbox when the project is in review mode. */
   reviewable?: boolean
+  /**
+   * `payload.message` is a person's own words (the line they wrote when closing the report,
+   * close-notice.ts): sent as is, never replaced by the project's template, and flagged
+   * `templated` so the reporter routes show it word for word (reporterSafePayload).
+   */
+  verbatim?: boolean
 }
 
 /**
@@ -165,8 +171,9 @@ export function buildNotificationMessage(type: NotificationType, context: {
       return "We merged a fix for your report. We'll tell you once it's in the app."
     // A person marking it fixed by hand. A merged fix says `merged`, then
     // `fixed` with the wording of reporter-fix-notice.ts (ADR 0131 N4).
+    // Never "fixed": nothing confirmed it yet; the reporter's answer does (ADR 0139, D14).
     case 'fixed':
-      return `The bug you reported has been fixed! Tap to confirm it works for you.`
+      return 'The developer made a fix for your report. Does it work for you now?'
     case 'released':
       return context.version
         ? `Shipped in v${context.version} — does it work for you now?`
@@ -797,13 +804,14 @@ export async function createNotification(
     return { ...emptyResult(), skipped: ['in_app'] }
   }
   const settings = await loadProjectReporterSettings(db, projectId)
-  const templated = templatedMessage(type, payload, settings)
+  const verbatim = options.verbatim === true && Boolean(payload.message)
+  const templated = verbatim ? null : templatedMessage(type, payload, settings)
   const message = templated ?? (payload.message || buildNotificationMessage(type, payload))
   const fullPayload: Record<string, unknown> = {
     ...sanitizeNotificationPayload(payload as unknown as Record<string, unknown>),
     message,
   }
-  if (templated) fullPayload.templated = true
+  if (templated || verbatim) fullPayload.templated = true
   const dedupeKey = options.dedupeKey ?? null
 
   if (options.reviewable && settings.mode === 'review') {

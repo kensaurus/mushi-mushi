@@ -65,11 +65,12 @@ function rawReport(t: string): Record<string, unknown> {
     component: t,
     confidence: 0.9,
     environment: { url: t, userAgent: t, platform: t, viewport: { width: 390, height: 844 }, route: t },
-    console_logs: [{ level: 'error', message: t }, { level: 'warn', message: t }],
+    // The stack and frame paths reach Stage 1, Stage 2 and the judge (2026-12-10).
+    console_logs: [{ level: 'error', message: t, stack: `Error: x\n  at ${t} (src/${t}.ts:1)` }, { level: 'warn', message: t }],
     network_logs: [{ method: 'GET', url: t, status: 500 }],
     reproduction_steps: [t, t],
     stage2_analysis: { rootCause: t, suggestedFix: t },
-    custom_metadata: { screenLoading: t },
+    custom_metadata: { screenLoading: t, sentryFrames: [`src/${t}.ts`] },
     sentry_event_id: 'evt-1',
     breadcrumbs: [{ level: 'error', category: 'ui.click', message: t, timestamp: 1 }],
   }
@@ -194,6 +195,7 @@ function judgePrompt(t: string): string {
     stage2_analysis: r.stage2_analysis,
     reproduction_steps: r.reproduction_steps,
     console_logs: r.console_logs,
+    sentry_frames: r.custom_metadata.sentryFrames,
   })
 }
 

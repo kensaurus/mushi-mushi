@@ -6,10 +6,13 @@
  *                   experience broke, in plain words;
  *            Broke  the diagnosis layer by layer (screen, API, server, database, hosting), each
  *                   hypothesis with a mark: tested and it held, tested and ruled out, or not tested;
- *            Saw    how much evidence there is, in words (ADR 0133: Guess, One sign, Two kinds of
- *                   evidence agree, Reproduced, Confirmed live), which kinds of sign the report
- *                   has (words, a picture, a trace), "provisional" below Reproduced, and links to
- *                   the evidence panels further down (Sentry, replay, network, console).
+ *            Saw    the evidence per claim, one short line each (P1-C, lib/evidenceClaims.ts): what
+ *                   happened (ADR 0133: Guess, One sign, Two kinds of evidence agree, Reproduced),
+ *                   how it broke (a first read, the diagnosis, a person), and is it fixed (ADR
+ *                   0139: Live, Confirmed); then which kinds of sign the report has (words, a
+ *                   picture, a trace) and links to the evidence panels further down (Sentry,
+ *                   replay, network, console). A claim not settled yet is muted with a dotted
+ *                   underline, the same mark as a first read in the Bugs list.
  *          A model's own confidence is never shown as a number. "Not how it broke?" lets a person
  *          correct the breakdown (BreakdownCorrection); a person's label is marked as theirs.
  *          Hidden when the report has no breakdown. Codes never show.
@@ -17,10 +20,11 @@
 
 import { EB_FAMILY, EB_FAMILY_LABEL, REPORTER_FEELING_LABEL, ebLabel, isEbCode } from '../../lib/experienceBreakdown'
 import { HYPOTHESIS_MARK, LAYER_LABEL, hasBreakdown, hypothesisMark, type ExperienceView } from '../../lib/experienceView'
-import { SIGN_HINT, SIGN_KINDS, SIGN_LABEL, evidenceSentence, reportEvidence, type AssessableReport } from '../../lib/assessment'
+import { SIGN_HINT, SIGN_KINDS, SIGN_LABEL, reportEvidence } from '../../lib/assessment'
+import { evidenceClaims, type ClaimsReport } from '../../lib/evidenceClaims'
 import { BreakdownCorrection } from './BreakdownCorrection'
 
-export interface FeltBrokeSawReport extends AssessableReport {
+export interface FeltBrokeSawReport extends ClaimsReport {
   id?: string
   eb_primary?: string | null
   eb_secondary?: string | null
@@ -61,6 +65,7 @@ export function FeltBrokeSawStrip({ report, onChanged }: { report: FeltBrokeSawR
   const trace = report.experience?.layer_trace ?? []
   const links = evidenceLinks(report)
   const evidence = reportEvidence(report)
+  const claims = evidenceClaims(report)
   const byPerson = report.experience?.source === 'person'
 
   return (
@@ -120,12 +125,17 @@ export function FeltBrokeSawStrip({ report, onChanged }: { report: FeltBrokeSawR
 
         <div data-testid="fbs-saw">
           <dt className="text-2xs font-semibold text-fg-secondary">Saw</dt>
-          <dd className="text-fg" data-testid="fbs-evidence" data-level={evidence.level}>
-            <span className="font-semibold">{evidenceSentence(evidence)}</span>
-            {evidence.provisional && (
-              <span className="text-fg-secondary" title="Provisional until a test or an agent reproduces it."> · provisional</span>
-            )}
-          </dd>
+          {claims.map((c) => (
+            <dd key={c.id} className="text-fg" data-testid={`fbs-claim-${c.id}`} data-provisional={c.provisional || undefined}>
+              <span className="text-fg-secondary">{c.label}: </span>
+              <span
+                className={c.provisional ? 'text-fg-secondary underline decoration-dotted underline-offset-2' : 'font-semibold'}
+                title={c.hint ?? undefined}
+              >
+                {c.text}
+              </span>
+            </dd>
+          ))}
           {evidence.contradiction && (
             <dd className="text-fg-secondary" data-testid="fbs-contradiction">The signs disagree: {evidence.contradiction}</dd>
           )}

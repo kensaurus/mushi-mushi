@@ -120,6 +120,35 @@ describe('finalizeFixMerge', () => {
   })
 })
 
+// 2026-12-07: held fix #1414 shipped inside batch #1418 and its timeline said a plain "Shipped in #1418" (fold-holds.ts).
+describe('a fix shipped inside a batch past a hold', () => {
+  const ship = async (verdict: string | null, person: boolean) => {
+    const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }
+      if (q.table === 'reports' && q.op === 'select') return { data: { id: ATTEMPT.report_id, status: 'fixing', reporter_token_hash: null } }
+      if (q.table === 'fix_reviews') return { data: verdict ? { verdict } : null }
+      if (q.table === 'fix_decisions' && q.op === 'select') return { data: person ? { id: 'd-1' } : null }
+      return { data: null }
+    })
+    await finalizeFixMerge(db as never, ATTEMPT, { prUrl: ATTEMPT.pr_url, prNumber: 12, shippedVia: { number: 40, url: 'https://github.com/acme/app/pull/40', evidence: 'confirmed' } })
+    return findQueries(queries, 'fix_events', 'insert').map((q) => q.payload as Record<string, unknown>).find((p) => p.dedupe_key === `release_ship:${ATTEMPT.id}`)
+  }
+
+  it('says it shipped past the hold with no person deciding', async () => {
+    expect(await ship('hold', false)).toMatchObject({
+      status: 'pending',
+      label: "Shipped in #40 past the AI review's hold: no person decided",
+      payload: { merged_via_pr_number: 40, past_review: 'hold', person_decided: false },
+    })
+  })
+
+  it('is a plain "Shipped in #40" when the review said merge, or a person decided', async () => {
+    expect(await ship('merge', false)).toMatchObject({ status: 'ok', label: 'Shipped in #40' })
+    expect(await ship('fix_first', true)).toMatchObject({ status: 'ok', label: 'Shipped in #40' })
+    expect(await ship(null, false)).toMatchObject({ status: 'ok', label: 'Shipped in #40' })
+  })
+})
+
 describe('mergeGithubPullRequest', () => {
   afterEach(() => {
     vi.unstubAllGlobals()

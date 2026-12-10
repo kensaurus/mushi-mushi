@@ -67,7 +67,9 @@ describe('DismissReportDialog', () => {
     apiFetch.mockResolvedValue({ ok: true, data: null })
     await render()
     expect(document.body.textContent).toContain('The reporter gets the message below, and it cannot be taken back.')
-    expect(document.body.textContent).toContain('The reporter sees “Closed.”')
+    // P1-E (2026-12-09): the line the reporter reads, prefilled and editable.
+    expect(document.body.textContent).toContain('What the reporter reads')
+    expect((document.body.querySelector('[data-testid="reporter-line"]') as HTMLInputElement).value).toBe('Closed.')
     expect(patches()).toEqual([])
   })
 
@@ -100,12 +102,30 @@ describe('DismissReportDialog', () => {
       select.value = 'not_reproducible'
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    expect(document.body.textContent).toContain("The reporter sees “We couldn't reproduce it. Reply if it happens again.”")
+    // The prefilled line follows the reason while nobody edited it.
+    expect((document.body.querySelector('[data-testid="reporter-line"]') as HTMLInputElement).value).toBe("We couldn't reproduce it. Reply if it happens again.")
     await act(async () => button('Dismiss')?.click())
     expect(apiFetch).toHaveBeenCalledWith(
       '/v1/admin/reports/r1',
       expect.objectContaining({ body: JSON.stringify({ status: 'dismissed', closed_reason: 'not_reproducible' }) }),
     )
+  })
+
+  // P1-E (2026-12-09): a user's report never closes in silence.
+  it('sends an edited line as written, or why the reporter is not told', async () => {
+    apiFetch.mockResolvedValue({ ok: true, data: null })
+    await render()
+    const set = (el: HTMLInputElement, v: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    await act(async () => set(document.body.querySelector('[data-testid="reporter-line"]') as HTMLInputElement, 'Fixed on our side, nothing to change in the app.'))
+    await act(async () => (document.body.querySelector('[data-testid="reporter-dont-tell"]') as HTMLInputElement).click())
+    expect((button('Dismiss') as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => set(document.body.querySelector('[data-testid="reporter-silent-why"]') as HTMLInputElement, 'Our own test'))
+    expect((button('Dismiss') as HTMLButtonElement).disabled).toBe(false)
+    await act(async () => button('Dismiss')?.click())
+    expect(patches()[0]![1]).toMatchObject({ body: JSON.stringify({ status: 'dismissed', reporter_silent_why: 'Our own test' }) })
   })
 
   // Live walk 2026-12-05: saying why took a second step, a separate team note after the close.

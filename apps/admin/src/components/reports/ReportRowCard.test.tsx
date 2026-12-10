@@ -158,7 +158,8 @@ describe('Bugs list confidence and actions', () => {
     await render([
       row('hi', { confidence: 0.97 }),
       row('low', { confidence: 0.3 }),
-      row('lo', { confidence: 0.99, bug_state: lookFirst, experience: { grade: { level: 'E0', signs: [] } } }),
+      // A Sentry import, as its reason says: its text is not a person's words, so no sign (Guess).
+      row('lo', { confidence: 0.99, source: 'sentry', bug_state: lookFirst, experience: { grade: { level: 'E0', signs: [] } } }),
       row('none', { confidence: null }),
     ])
     const head = container.querySelector('thead')!.textContent ?? ''

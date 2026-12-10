@@ -7,6 +7,8 @@
  *   F1  — "Happened once, not reproducible" closes as not_reproducible, with an optional note.
  *   F14 — "Accept the risk" only on a security finding: a reason is required and the day to look
  *         again goes with it (accepted_until).
+ *   P1-E — a user's report never closes in silence: the reporter's line is shown, prefilled and
+ *         editable, or "Don't tell them" needs a reason.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -40,6 +42,22 @@ describe('reportCloseKinds and reportClosePatch', () => {
       closed_reason: 'accepted_risk',
       closed_note: 'No patched version',
       accepted_until: '2027-03-09',
+    })
+  })
+
+  it('sends the reporter line only when edited, and why not when they are not told (P1-E)', () => {
+    const none = { note: '', fixedHow: '', until: null }
+    const line = (text: string) => ({ tell: true, line: text, why: '' })
+    expect(reportClosePatch('not_reproducible', { ...none, notice: line("We couldn't reproduce it. Reply if it happens again.") })).toEqual({ status: 'dismissed', closed_reason: 'not_reproducible' })
+    expect(reportClosePatch('not_a_bug', { ...none, notice: line('Your VPN blocks the upload. Try without it.') })).toEqual({
+      status: 'dismissed',
+      closed_reason: 'working_as_intended',
+      reporter_line: 'Your VPN blocks the upload. Try without it.',
+    })
+    expect(reportClosePatch('not_a_bug', { ...none, notice: { tell: false, line: '', why: 'Our own test' } })).toEqual({
+      status: 'dismissed',
+      closed_reason: 'working_as_intended',
+      reporter_silent_why: 'Our own test',
     })
   })
 })
@@ -113,6 +131,37 @@ describe('the header ⋯ menu closes a report (F27)', () => {
     expect(body).toMatchObject({ status: 'dismissed', closed_reason: 'accepted_risk', closed_note: 'No patched version yet' })
     expect(body.accepted_until).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(onClosed).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the line the reporter reads; "Don\'t tell them" needs a reason before it closes (P1-E)', async () => {
+    m.fetch.mockResolvedValueOnce({ ok: true, data: {} })
+    await show('widget')
+    await openMenu()
+    await act(async () => item('not_a_bug')!.click())
+    const line = document.querySelector('[data-testid="reporter-line"]') as HTMLInputElement
+    expect(line.value).toBe('This is expected behaviour.')
+    await act(async () => (document.querySelector('[data-testid="reporter-dont-tell"]') as HTMLInputElement).click())
+    expect((button('Close it') as HTMLButtonElement).disabled).toBe(true)
+    const why = document.querySelector('[data-testid="reporter-silent-why"]') as HTMLInputElement
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      set.call(why, 'A test report from our team')
+      why.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect((button('Close it') as HTMLButtonElement).disabled).toBe(false)
+    await act(async () => (button('Close it') as HTMLButtonElement).click())
+    const body = JSON.parse((m.fetch.mock.calls[0]![1] as { body: string }).body)
+    expect(body).toEqual({ status: 'dismissed', closed_reason: 'working_as_intended', reporter_silent_why: 'A test report from our team' })
+  })
+
+  it('a report with nobody behind it asks nothing about a reporter', async () => {
+    await act(async () =>
+      root.render(createElement(MemoryRouter, null, createElement(DeleteReportMenu, { reportId: 'r1', close: { status: 'classified', source: 'sentry', hasReporter: false, onClosed } }))),
+    )
+    await openMenu()
+    await act(async () => item('not_a_bug')!.click())
+    expect(document.querySelector('[data-testid="reporter-line-field"]')).toBeNull()
+    expect((button('Close it') as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('a refusal stays in the dialog and says why (ADR 0131 N3)', async () => {

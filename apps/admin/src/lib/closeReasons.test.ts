@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { CLOSE_REASONS, QUICK_CLOSE_REASONS, closeReasonNotice, closeReasonsFor, closeReasonSentryNotice, duplicateOfId } from './closeReasons'
+import {
+  CLOSE_REASONS,
+  QUICK_CLOSE_REASONS,
+  closeReasonNotice,
+  closeReasonsFor,
+  closeReasonSentryNotice,
+  closeTakesReporterLine,
+  defaultReporterLine,
+  duplicateOfId,
+  reporterNoticeChoice,
+  reporterNoticeFields,
+  reporterNoticeReady,
+} from './closeReasons'
 
 describe('close reasons', () => {
   it('quick closes leave out only grouping', () => {
@@ -27,6 +39,30 @@ describe('close reasons', () => {
     expect(closeReasonNotice('', 10)).toBe('Each reporter sees “Closed.”')
     expect(closeReasonNotice('spam', 2)).toBe('Closed as spam: reporters are not told.')
     expect(closeReasonNotice('false_alarm')).toBe('Closed as a test or false alarm: nobody is told.')
+  })
+})
+
+// P1-E (2026-12-09): a user's report never closes in silence.
+describe('what the reporter reads when it closes', () => {
+  it('asks for a line on every reason that tells, none on silent ones or a duplicate', () => {
+    for (const r of ['', 'not_reproducible', 'wont_fix', 'working_as_intended']) expect(closeTakesReporterLine(r)).toBe(true)
+    for (const r of ['spam', 'false_alarm', 'sample_data', 'accepted_risk', 'duplicate']) expect(closeTakesReporterLine(r)).toBe(false)
+  })
+
+  it('prefills the line the widget shows, and sends it only when edited', () => {
+    expect(reporterNoticeChoice('wont_fix')).toEqual({ tell: true, line: 'We decided not to change this.', why: '' })
+    expect(defaultReporterLine('')).toBe('Closed.')
+    expect(reporterNoticeFields(reporterNoticeChoice('wont_fix'), 'wont_fix')).toEqual({})
+    expect(reporterNoticeFields({ tell: true, line: '  We  moved this to the roadmap. ', why: '' }, 'wont_fix')).toEqual({ reporter_line: 'We moved this to the roadmap.' })
+    expect(reporterNoticeFields({ tell: false, line: '', why: ' a test ' }, 'wont_fix')).toEqual({ reporter_silent_why: 'a test' })
+    expect(reporterNoticeFields({ tell: false, line: '', why: 'x' }, 'spam')).toEqual({})
+  })
+
+  it('needs a line to send or a reason not to', () => {
+    expect(reporterNoticeReady({ tell: true, line: ' ', why: '' }, 'wont_fix')).toBe(false)
+    expect(reporterNoticeReady({ tell: false, line: 'x', why: '' }, 'wont_fix')).toBe(false)
+    expect(reporterNoticeReady({ tell: false, line: '', why: 'test' }, 'wont_fix')).toBe(true)
+    expect(reporterNoticeReady({ tell: false, line: '', why: '' }, 'spam')).toBe(true)
   })
 })
 

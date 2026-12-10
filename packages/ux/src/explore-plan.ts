@@ -745,6 +745,14 @@ export function underBase(basePath: string, path: string): string {
   return `${base}${path === '/' ? '/' : path}`
 }
 
+/** Pure: the inverse of underBase, a path as the app's code names it (`/glot-it/me` → `/me`); unchanged outside the base path. */
+export function appRelative(basePath: string, path: string): string {
+  const base = trimTrailingSlashes(basePath)
+  if (!base) return path
+  if (path === base) return '/'
+  return path.startsWith(`${base}/`) || path.startsWith(`${base}?`) ? path.slice(base.length).replace(/^\?/, '/?') : path
+}
+
 /**
  * Pure: the order states are photographed
  * in: every page first (one per route), then the states one click deep, then

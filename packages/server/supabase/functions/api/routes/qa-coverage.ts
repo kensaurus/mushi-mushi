@@ -605,6 +605,20 @@ export function registerQaCoverageRoutes(app: Hono<{ Variables: Variables }>): v
       .select()
       .single();
     if (error) return dbError(c, error);
+    // D20: a person turning an acceptance check on from the console approves it, so it can count
+    // for E4. The first approval stands; 42703 means the migration is pending.
+    const row = data as { acceptance_check?: boolean; acceptance_approved_at?: string | null } | null;
+    if (patch.enabled === true && row?.acceptance_check === true && !row.acceptance_approved_at) {
+      const at = new Date().toISOString();
+      const { error: stampErr } = await db
+        .from('qa_stories')
+        .update({ acceptance_approved_by: userId, acceptance_approved_at: at })
+        .eq('id', sid)
+        .eq('project_id', pid)
+        .is('acceptance_approved_at', null);
+      if (stampErr && stampErr.code !== '42703') return dbError(c, stampErr);
+      if (!stampErr) Object.assign(row, { acceptance_approved_by: userId, acceptance_approved_at: at });
+    }
     return c.json({ ok: true, data });
   });
 

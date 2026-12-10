@@ -27,6 +27,22 @@ describe('graderPatch', () => {
     expect(graderPatch({ category: null, severity: 'critical', component: null }, now)).toEqual({ severity: 'critical' })
   })
 
+  it('never offers the grader\'s doubt as an area to write (2026-12-08 grades)', () => {
+    const report = { category: 'bug', severity: 'medium', component: 'Chat update operation' }
+    for (const doubt of [
+      'Unknown pending Sentry investigation',
+      'Embedding storage; exact file and function unconfirmed',
+      '_shared/read-body-capped.ts in the edge runtime; repository path unverified',
+      'Activation event emission and project lookup; specific component unknown',
+    ]) {
+      expect(graderPatch({ category: null, severity: 'Undetermined pending impact assessment', component: doubt }, report), doubt).toBeNull()
+    }
+    // A named area is still offered.
+    expect(graderPatch({ component: 'Slack message update (updateReportMessage)' }, report)).toEqual({
+      component: 'Slack message update (updateReportMessage)',
+    })
+  })
+
   it('is null for a missing or malformed suggestion', () => {
     expect(graderPatch(null, now)).toBeNull()
     expect(graderPatch('wrong', now)).toBeNull()

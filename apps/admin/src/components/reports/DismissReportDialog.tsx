@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { CloseReasonSelect } from './CloseReasonSelect'
-import { closeNoteField, duplicateOfId } from '../../lib/closeReasons'
+import { closeNoteField, duplicateOfId, reporterNoticeChoice, reporterNoticeFields, reporterNoticeReady } from '../../lib/closeReasons'
 import { closeLabel, closeResultLine, runningFixLine, type CloseAnswer } from '../../lib/closeResult'
 
 interface Props {
@@ -30,6 +30,8 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
   const [sameAs, setSameAs] = useState('')
+  // What the reporter reads, or why not (P1-E): never a silent close.
+  const [notice, setNotice] = useState(() => reporterNoticeChoice(''))
   const sameAsId = duplicateOfId(sameAs, report.id)
   // "Same as another report" closes only with the other report named (the server groups it there).
   const duplicateBlocked = reason === 'duplicate' && !sameAsId
@@ -55,6 +57,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
         ...(reason ? { closed_reason: reason } : {}),
         ...(reason === 'duplicate' && sameAsId ? { duplicate_of: sameAsId } : {}),
         ...closeNoteField(note),
+        ...reporterNoticeFields(notice, reason),
       }),
     })
     setBusy(false)
@@ -75,7 +78,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
       confirmLabel={closeLabel('Dismiss', run)}
       tone="danger"
       loading={busy}
-      confirmDisabled={duplicateBlocked}
+      confirmDisabled={duplicateBlocked || !reporterNoticeReady(notice, reason)}
       onCancel={() => {
         if (!busy) onClose()
       }}
@@ -86,7 +89,14 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
           {runningFixLine(run)}
         </p>
       )}
-      <CloseReasonSelect value={reason} onChange={setReason} note={note} onNoteChange={setNote} sameAs={{ selfId: report.id, value: sameAs, onChange: setSameAs }} />
+      <CloseReasonSelect
+        value={reason}
+        onChange={setReason}
+        note={note}
+        onNoteChange={setNote}
+        sameAs={{ selfId: report.id, value: sameAs, onChange: setSameAs }}
+        reporterNotice={{ value: notice, onChange: setNotice }}
+      />
     </ConfirmDialog>
   )
 }

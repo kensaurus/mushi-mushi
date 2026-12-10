@@ -16,6 +16,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log } from './logger.ts';
 import { normalizeAdminStatus, toStoredStatus } from './report-status.ts';
 import { notifyReportStatusTransition } from './report-status-notify.ts';
+import { withCloseNotice, type CloseNoticeRecord } from './close-notice.ts';
+import { closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
 import { resolveExternalIssue } from './integrations.ts';
 import { archiveLinkedSentryIssues, reopenSentryLinks, resolveLinkedSentryIssues, sentryCloseAction } from './sentry-resolve-back.ts';
 
@@ -69,6 +71,8 @@ export function runStatusTransitionSideEffects(
     actor: TransitionActor;
     /** Why a dismissed report was closed; forwarded to the reporter message. */
     closedReason?: string | null;
+    /** What the close decided for its reporter (close-notice.ts): the line, or not told. */
+    closeNotice?: CloseNoticeRecord | null;
     /** False when the caller sends its own reporter message (release publish). */
     notifyReporter?: boolean;
   },
@@ -173,6 +177,7 @@ export function runStatusTransitionSideEffects(
         previousStatus: input.previousStatus,
         newStatus: input.newStatus,
         closedReason: input.closedReason ?? null,
+        closeNotice: input.closeNotice ?? null,
       }).catch((e) =>
         transitionLog.error('Notification failed', { reportId: input.reportId, err: String(e) }),
       ),
@@ -210,17 +215,37 @@ export async function applyReportStatusTransition(
 
   const { data: report } = await db
     .from('reports')
-    .select('project_id, reporter_token_hash, status')
+    // The columns close-notice-db.ts closeNoticeFor reads, spelled out: a literal keeps the row typed.
+    .select('project_id, status, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
     .eq('id', input.reportId)
     .single();
   if (!report) {
     return { ok: false, code: 'NOT_FOUND', message: 'Report not found' };
   }
 
+  // A close of an end user's report tells its reporter the default line, recorded with the close
+  // (close-notice.ts): a Slack button or a Sentry resolve never closes it in silence.
+  let closeNotice: CloseNoticeRecord | null = null;
+  const patch: Record<string, unknown> = { status: storedStatus };
+  if (storedStatus === 'dismissed') {
+    // How it was closed (Progress, R7): a Slack button is a person; a system actor (Sentry) is automatic.
+    patch.closed_via = input.actor.kind === 'system' ? 'automatic' : 'person';
+    if (toStoredStatus(report.status) !== 'dismissed') {
+      closeNotice = closeNoticeFor({
+        row: report as never,
+        closedReason: (report as { closed_reason?: string | null }).closed_reason ?? null,
+        settings: await readReporterUpdateSettings(db, report.project_id),
+        by: input.actor.kind === 'system' ? 'automatic' : 'person',
+        now: new Date(),
+      });
+      const meta = withCloseNotice((report as { custom_metadata?: unknown }).custom_metadata, closeNotice);
+      if (meta) patch.custom_metadata = meta;
+    }
+  }
+
   const { error } = await db
     .from('reports')
-    // How it was closed (Progress, R7): a Slack button is a person; a system actor (Sentry) is automatic.
-    .update(storedStatus === 'dismissed' ? { status: storedStatus, closed_via: input.actor.kind === 'system' ? 'automatic' : 'person' } : { status: storedStatus })
+    .update(patch)
     .eq('id', input.reportId);
   if (error) {
     return { ok: false, code: 'DB_ERROR', message: error.message };
@@ -238,6 +263,7 @@ export async function applyReportStatusTransition(
       previousStatus: report.status,
       newStatus: storedStatus,
       actor: input.actor,
+      closeNotice,
     });
   }
 

@@ -13,6 +13,7 @@ import type { Page } from 'playwright'
 import { gotoPatiently, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
 import { isDestructiveLabel } from './guard.js'
 import {
+  appRelative,
   EXPLORE_ROUTES_SHARE,
   exploreRoutesThenPanels,
   httpOutcome,
@@ -28,6 +29,7 @@ import {
   type RouteOrigin,
   type RouteOutcome,
   type TriggerCandidate,
+  underBase,
 } from './explore-plan.js'
 import { isWorthVisiting, routesFromSource, sitemapPaths, trimTrailingSlashes } from './routes.js'
 import type { ReplayStep, Surface, SurfaceKind } from './types.js'
@@ -465,11 +467,14 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
     for (const p of paths) if (!origin.has(p)) origin.set(p, from)
     return paths
   }
+  const scopeBase = trimTrailingSlashes(opts.scopePath ?? '')
   const sitemap = only ? [] : await sitemapPaths(opts.baseUrl)
   if (record) record.sitemap = sitemap
   const seeded = [
     ...seedAs(opts.startPaths?.length ? opts.startPaths : ['/'], 'start'),
-    ...(only ? [] : seedAs((opts.sourceDir ? routesFromSource(opts.sourceDir, { knownPaths: [...(opts.startPaths ?? ['/']), ...sitemap] }) : []).filter(isWorthVisiting), 'code')),
+    // Code names routes app-relative (`/me`); the app may be served under scopePath (`/glot-it`).
+    // Match the hints without it, and visit the code routes under it.
+    ...(only ? [] : seedAs((opts.sourceDir ? routesFromSource(opts.sourceDir, { knownPaths: [...(opts.startPaths ?? ['/']), ...sitemap].map((p) => appRelative(scopeBase, p)) }) : []).filter(isWorthVisiting).map((p) => underBase(scopeBase, p)), 'code')),
     ...(only ? [] : seedAs(sitemap.filter(isWorthVisiting), 'sitemap')),
     ...(only ? [] : (opts.seeds ?? []).filter((s) => isWorthVisiting(s.path)).map((s) => seedAs([s.path], s.origin)[0]!)),
   ]

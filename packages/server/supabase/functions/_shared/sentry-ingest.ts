@@ -194,6 +194,127 @@ export function renderStackText(exception: SentryEventPayload['exception']): str
   return [`${first.type ?? 'Error'}: ${first.value ?? ''}`, ...lines].join('\n');
 }
 
+const NO_USER_DESCRIPTION = '(captured by Sentry — no user description)';
+
+/**
+ * What a Sentry event tells about where and why it failed, as the report stores it: the
+ * description (title, culprit, location tags, `extra`), console_logs (the stack, else the error
+ * `extra` keeps), repo-relative frame paths, and the location tags. One builder for a new report,
+ * a linked report filled from a later event, and the background fill of an issue-only delivery,
+ * so the wording and scrubbing never drift apart.
+ */
+export function buildSentryEvidence(
+  event: SentryEventPayload | null | undefined,
+  issue: SentryIssuePayload | null | undefined,
+  title: string,
+): {
+  description: string;
+  consoleLogs: Array<Record<string, unknown>> | null;
+  framePaths: string[];
+  location: Record<string, string> | null;
+  culprit: string | null;
+} {
+  const culprit = event?.culprit ?? issue?.culprit ?? null;
+  const stackText = renderStackText(event?.exception);
+  const extraText = formatSentryExtra(event?.extra);
+  const extraError = stackText ? null : sentryExtraError(event?.extra);
+  const location = sentryLocationTags(event?.tags);
+  const description = [
+    [title, culprit ? `in ${culprit}` : null, NO_USER_DESCRIPTION]
+      .filter(Boolean)
+      .join(' '),
+    location ? `Where: ${Object.entries(location).map(([k, v]) => `${k}=${v}`).join(' ')}` : null,
+    extraText ? `Event extra:\n${extraText}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  // No exception: the error the event kept in `extra` is the evidence (F9), so the bug page and a fix
+  // agent's "Console errors" show it instead of nothing.
+  const consoleLogs = stackText
+    ? [{ level: 'error', message: title, stack: stackText, timestamp: sentryEventTimeMs(event, issue) }]
+    : extraError
+      ? [{ level: 'error', message: extraError, timestamp: sentryEventTimeMs(event, issue) }]
+      : null;
+  return { description, consoleLogs, framePaths: extractFramePaths(event?.exception?.values), location, culprit };
+}
+
+/**
+ * The one line buildSentryEvidence writes when there is no event (no location, no extra). The
+ * event's title can differ from the issue's, so the shape is checked, not the exact text.
+ */
+function isIssueOnlyDescription(description: string | null | undefined): boolean {
+  return typeof description === 'string' && !description.includes('\n') && description.endsWith(NO_USER_DESCRIPTION);
+}
+
+/**
+ * A linked report filed from a delivery with no event (Sentry's issue webhook sends only the issue
+ * summary) gets the event's evidence once one is seen: the poll, an import, a later alert, or the
+ * background fill after an issue webhook. Only while the report has no sentry_event_id, so it runs
+ * once. The description is replaced only while it is still the issue-only text (never a person's
+ * edit). Never throws. 2026-11-30 to 12-09: 45 Sentry reports were filed this way and lost the
+ * error, the location tags and the stack (fold-holds follow-up, judge agreement P0-B).
+ */
+export async function fillSentryEvidence(
+  db: SupabaseClient,
+  input: {
+    projectId: string;
+    reportId: string;
+    event: SentryEventPayload;
+    issue?: SentryIssuePayload | null;
+  },
+): Promise<'filled' | 'unchanged' | 'error'> {
+  const { projectId, reportId, event, issue } = input;
+  try {
+    if (!event.event_id) return 'unchanged';
+    const { data, error } = await db
+      .from('reports')
+      .select('description, console_logs, custom_metadata, sentry_event_id')
+      .eq('id', reportId)
+      .eq('project_id', projectId)
+      .maybeSingle();
+    if (error || !data) return error ? 'error' : 'unchanged';
+    const row = data as { description?: string | null; console_logs?: unknown; custom_metadata?: Record<string, unknown> | null; sentry_event_id?: string | null };
+    if (row.sentry_event_id) return 'unchanged';
+    const title = event.title ?? issue?.title ?? '';
+    if (!title) return 'unchanged';
+    const evidence = buildSentryEvidence(event, issue, title);
+    const meta = row.custom_metadata && typeof row.custom_metadata === 'object' ? row.custom_metadata : {};
+    const patch: Record<string, unknown> = {
+      sentry_event_id: event.event_id,
+      custom_metadata: {
+        ...meta,
+        sentryFrames: evidence.framePaths,
+        sentryLocation: evidence.location,
+        culprit: evidence.culprit,
+        platform: event.platform ?? (meta.platform as string | null | undefined) ?? null,
+        evidenceFrom: 'latest_event',
+      },
+    };
+    if (isIssueOnlyDescription(row.description)) patch.description = evidence.description;
+    if (row.console_logs == null && evidence.consoleLogs) patch.console_logs = evidence.consoleLogs;
+    const release = event.release ?? tagValue(event.tags, 'release');
+    const environment = event.environment ?? tagValue(event.tags, 'environment');
+    if (release) patch.sentry_release = release;
+    if (environment) patch.sentry_environment = environment;
+    const { data: done, error: upErr } = await db
+      .from('reports')
+      .update(patch)
+      .eq('id', reportId)
+      .eq('project_id', projectId)
+      .is('sentry_event_id', null)
+      .select('id')
+      .maybeSingle();
+    if (upErr) {
+      log.warn('Sentry evidence not filled', { reportId, err: upErr.message });
+      return 'error';
+    }
+    return done ? 'filled' : 'unchanged';
+  } catch (err) {
+    log.warn('Sentry evidence not filled', { reportId, err: String(err).slice(0, 200) });
+    return 'error';
+  }
+}
+
 export interface SentryIngestResult {
   /** `linked`: an import found the issue already linked to a report. */
   outcome: 'created' | 'deduped' | 'reopened' | 'resolved' | 'ignored' | 'linked' | 'promoted';
@@ -306,6 +427,8 @@ async function findLinkedReport(
   guess: boolean;
   signalKind: string | null;
   promoted: boolean;
+  /** Null when the report was filed without an event (Sentry's issue webhook). */
+  sentryEventId: string | null;
 } | null> {
   // Both reads are scoped to this project: the same Sentry issue linked in
   // another Mushi project (a misfiled delivery, ADR 0076) never dedups,
@@ -322,11 +445,11 @@ async function findLinkedReport(
     const { data, error } = await db.from('reports').select(columns).eq('id', link.report_id).eq('project_id', projectId).maybeSingle();
     return { report: (data ?? null) as Record<string, unknown> | null, error };
   };
-  let read = await readReport('id, status, regression_count, created_at, source, description, signal_kind, signal_promoted_at');
+  let read = await readReport('id, status, regression_count, created_at, source, description, signal_kind, signal_promoted_at, sentry_event_id');
   if (isMissingColumn(read.error)) {
     // signal_kind before its migration (ADR 0076): read as before, so the
     // issue still dedups instead of looking unlinked.
-    read = await readReport('id, status, regression_count, created_at, source, description, signal_promoted_at');
+    read = await readReport('id, status, regression_count, created_at, source, description, signal_promoted_at, sentry_event_id');
   }
   const report = read.report;
   if (!report) return null;
@@ -339,6 +462,7 @@ async function findLinkedReport(
     guess: isMachineGuess({ source: report.source as string | null, description: report.description as string | null, signal_kind: signalKind }),
     signalKind,
     promoted: !!report.signal_promoted_at,
+    sentryEventId: (report.sentry_event_id as string | null | undefined) ?? null,
   };
 }
 
@@ -392,6 +516,8 @@ export async function ingestSentryError(
     if (linked) {
       // Every repeat (alert, poll, import) tells when Sentry last saw it.
       await recordSentryLastSeen(db, projectId, sentryIssueId, sentryLastSeenAt(event, issue));
+      // Filed from an issue webhook (no event): this delivery's event fills what it lacks.
+      if (!linked.sentryEventId && event?.event_id) await fillSentryEvidence(db, { projectId, reportId: linked.reportId, event, issue });
       if (intake === 'import') return { outcome: 'linked', reportId: linked.reportId };
       // A rage-click guess a person dismissed stays dismissed (ADR 0075 §7):
       // reopening it would move it to Bugs as "came back after a fix".
@@ -464,9 +590,9 @@ export async function ingestSentryError(
 
   // ── Create the report ─────────────────────────────────────────────────────
   const reportId = crypto.randomUUID();
-  const culprit = event?.culprit ?? issue?.culprit ?? null;
+  const evidence = buildSentryEvidence(event, issue, title);
+  const culprit = evidence.culprit;
   const level = event?.level ?? issue?.level ?? 'error';
-  const stackText = renderStackText(event?.exception);
   const pageUrl = event?.request?.url ?? '';
   const sentryUrl = event?.web_url ?? issue?.permalink ?? null;
   const release = event?.release ?? tagValue(event?.tags, 'release');
@@ -492,19 +618,7 @@ export async function ingestSentryError(
     }
   }
 
-  const extraText = formatSentryExtra(event?.extra);
-  const extraError = stackText ? null : sentryExtraError(event?.extra);
-  const location = sentryLocationTags(event?.tags);
-  const description = [
-    [title, culprit ? `in ${culprit}` : null, '(captured by Sentry — no user description)']
-      .filter(Boolean)
-      .join(' '),
-    location ? `Where: ${Object.entries(location).map(([k, v]) => `${k}=${v}`).join(' ')}` : null,
-    extraText ? `Event extra:\n${extraText}` : null,
-  ]
-    .filter(Boolean)
-    .join('\n\n');
-  const framePaths = extractFramePaths(event?.exception?.values);
+  const { description, framePaths, location } = evidence;
 
   const reportRow: Record<string, unknown> = {
     id: reportId,
@@ -524,13 +638,8 @@ export async function ingestSentryError(
     sentry_environment: environment,
     // Signals lane (ADR 0075 §7, ADR 0076): listed, not diagnosed or metered until promoted.
     ...(signalKind ? { signal_kind: signalKind } : {}),
-    // No exception: the error the event kept in `extra` is the evidence (F9), so the bug page and a fix
-    // agent's "Console errors" show it instead of nothing.
-    console_logs: stackText
-      ? [{ level: 'error', message: title, stack: stackText, timestamp: sentryEventTimeMs(event, issue) }]
-      : extraError
-        ? [{ level: 'error', message: extraError, timestamp: sentryEventTimeMs(event, issue) }]
-        : null,
+    // The stack, else the error `extra` keeps (F9); buildSentryEvidence.
+    console_logs: evidence.consoleLogs,
     custom_metadata: {
       source: 'sentry_webhook',
       kind: 'error_event',

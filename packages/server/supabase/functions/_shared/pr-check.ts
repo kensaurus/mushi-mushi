@@ -59,6 +59,11 @@ export interface FoldedFix {
   /** The pull request says how the review's concern was resolved (a "Resolved <id>: …" line). */
   explained: boolean
   /**
+   * A held fix PR this pull request does not list but whose every file it changes (fold-holds.ts,
+   * #1418 carrying held #1414). Absent for a listed member.
+   */
+  unlistedPr?: number
+  /**
    * Release flag pr_check_fold_quality (S-D, audit-pipeline Critical #1): the quality gate's stored
    * verdict (ADR 0102) on the report's newest checked fix head, and whether an owner approved it.
    * Absent = the flag is off (today's behaviour); null = no quality verdict was stored.
@@ -303,6 +308,17 @@ function foldedItem(folded: readonly FoldedFix[]): PrCheckItem {
       status: 'fail',
       label: `Folded fixes: ${qualityHeld.length} of ${folded.length} the quality gate held`,
       detail: `The quality gate ${first.quality!.verdict === 'hold' ? 'held' : 'asked a person about'} the fix for report ${short(first.reportId)}${qualityHeld.length > 1 ? ` and ${qualityHeld.length - 1} more` : ''}, and no owner approved it. Approve it in Mushi with a reason, or leave it out of this pull request.`,
+    }
+  }
+  // fold-holds.ts: a held fix the batch carries without listing it (#1418 carried held #1414).
+  const unlisted = open.filter((f) => f.unlistedPr != null)
+  if (unlisted.length > 0) {
+    const first = unlisted[0]!
+    return {
+      id: 'folded_fixes',
+      status: 'fail',
+      label: `Folded fixes: ${unlisted.length} held ${unlisted.length === 1 ? 'fix' : 'fixes'} not listed`,
+      detail: `This pull request changes every file of fix #${first.unlistedPr} (report ${short(first.reportId)}), which the AI review said ${first.verdict === 'hold' ? 'hold' : 'fix first'} on, and does not list it${unlisted.length > 1 ? `; ${unlisted.length - 1} more like it` : ''}. If it carries that fix, add "Mushi report: ${first.reportId}" and a line "Resolved ${short(first.reportId)}: <what changed>". If it does not, add "Not in this batch: #${first.unlistedPr}".`,
     }
   }
   if (open.length > 0) {

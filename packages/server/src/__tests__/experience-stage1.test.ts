@@ -10,6 +10,8 @@
  *          - the backfill's request rules and which reports it skips;
  *          - Mushi Mushi's own check findings get `none` by fixed rule (no model), ai_scan none at all.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import {
@@ -26,11 +28,13 @@ import {
   CHECK_RULE_EVIDENCE,
   checkFindingExperienceColumns,
   experienceColumns,
+  intentFromExtraction,
   stage1ExperienceColumns,
+  stage2ExperienceInput,
   STAGE1_MAX_LEVEL,
   stampCheckFindingBreakdown,
 } from '../../supabase/functions/_shared/experience-writeback.ts'
-import { breakdownForCheckFinding, EB_FAMILY } from '../../supabase/functions/_shared/experience-breakdown.ts'
+import { breakdownForCheckFinding, EB_FAMILY, FIX_FIRST_CODES, firstReadNeedsCheck } from '../../supabase/functions/_shared/experience-breakdown.ts'
 import { resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'
 import { aggregateBreakdownCoverage } from '../../supabase/functions/_shared/experience-read.ts'
 import { scoreGoldenCase } from '../../supabase/functions/_shared/prompt-golden.ts'
@@ -139,6 +143,24 @@ describe('Stage 1 write-back', () => {
     expect(stage1ExperienceColumns({ ...QUICK_SORT }, WIDGET_REPORT)).toBeNull()
     expect(stage1ExperienceColumns({ eb_primary: 'oops' }, WIDGET_REPORT)).toBeNull()
     expect(stage1ExperienceColumns({ eb_primary: 'none', eb_secondary: 'body' }, WIDGET_REPORT)!.eb_secondary).toBeNull()
+  })
+
+  it("stores the intent from the quick sort's action and expected result, as Stage 2 does (N1, 2026-12-09)", () => {
+    const cols = stage1ExperienceColumns({ ...QUICK_SORT, eb_primary: 'mis' }, WIDGET_REPORT)!
+    expect(cols.experience.intent).toBe('Saving a note (expected: The note stays saved)')
+    // One helper for both stages: the same extract gives the same intent.
+    expect(stage2ExperienceInput({ primary: 'mis' }, QUICK_SORT)!.intent).toBe(cols.experience.intent)
+    expect(intentFromExtraction({ action: ' Paying ', expected: 'unknown' })).toBe('Paying')
+    expect(intentFromExtraction({ action: 'Unknown', expected: 'A receipt' })).toBe('A receipt')
+    expect(intentFromExtraction({ action: '', expected: '  ' })).toBeNull()
+    expect(intentFromExtraction(null)).toBeNull()
+  })
+
+  it("the backfill's breakdown-only answer takes the intent from the stored extract", () => {
+    const cols = stage1ExperienceColumns({ eb_primary: 'mis', eb_evidence: 'said Saved' }, WIDGET_REPORT, { action: 'Saving a note', expected: 'The note stays saved', symptom: 'x' })!
+    expect(cols.experience.intent).toBe('Saving a note (expected: The note stays saved)')
+    // No extract: no intent, never an invented one.
+    expect(stage1ExperienceColumns({ eb_primary: 'mis' }, WIDGET_REPORT)!.experience.intent).toBeNull()
   })
 
   it('keeps an evidence line short', () => {
@@ -277,5 +299,52 @@ describe("Mushi Mushi's own check findings: none by fixed rule", () => {
     expect(await stampCheckFindingBreakdown(on as never, P, 'r1', { source: 'ai_scan' }, vi.fn())).toBe(false)
     const broken = { from: () => { throw new Error('db down') } }
     await expect(stampCheckFindingBreakdown(broken as never, P, 'r1', { source: 'security_check' }, vi.fn())).resolves.toBe(false)
+  })
+})
+
+describe('a first read that moves a bug up Fix first goes on to Stage 2 (P1-B.3, 2026-12-09)', () => {
+  it('names mis, reg and dup as the Fix first codes', () => {
+    expect([...FIX_FIRST_CODES]).toEqual(['mis', 'reg', 'dup'])
+  })
+
+  it('checks a first read of mis, reg or dup whatever the report says about its clarity', () => {
+    for (const code of ['mis', 'reg', 'dup']) {
+      expect(firstReadNeedsCheck({ eb_primary: code, confidence: 0.99 }, { eb_primary: null })).toBe(true)
+    }
+  })
+
+  it('lets every other first read stop at Stage 1 as before', () => {
+    for (const code of ['exp', 'body', 'wait', 'none', 'lang', undefined, 'bogus']) {
+      expect(firstReadNeedsCheck({ eb_primary: code }, { eb_primary: null })).toBe(false)
+    }
+    expect(firstReadNeedsCheck(null, { eb_primary: null })).toBe(false)
+  })
+
+  it('also checks it when the stored breakdown is an earlier first read (a retried run)', () => {
+    expect(firstReadNeedsCheck({ eb_primary: 'mis' }, { eb_primary: 'exp', experience: { source: 'stage1' } })).toBe(true)
+  })
+
+  it('does not check it when a person, a rule or the reporter set the breakdown', () => {
+    for (const source of ['person', 'reporter', 'signal_rule', 'check_rule', 'stage2']) {
+      expect(firstReadNeedsCheck({ eb_primary: 'mis' }, { eb_primary: 'exp', experience: { source } })).toBe(false)
+    }
+  })
+
+  it('fast-filter forces Stage 2 with it, before the confidence stop, only where Stage 1 was asked for a breakdown', () => {
+    const src = readFileSync(join(__dirname, '../../supabase/functions/fast-filter/index.ts'), 'utf8')
+    const force = src.indexOf('stage1Breakdown && !usedHeuristic && firstReadNeedsCheck(classification')
+    const stop = src.indexOf('(classification.confidence > confidenceThreshold && !forceStage2)')
+    expect(force).toBeGreaterThan(0)
+    expect(stop).toBeGreaterThan(force)
+    // The force waits on firstReadCheckAllowed (first-read-check.test.ts pins it): always on Mushi
+    // Mushi's key, within the app's own verdict when its own key pays; a failed read answers no.
+    const block = src.slice(force, stop)
+    expect(block).toMatch(/if \(await firstReadCheckAllowed\(db, projectId\)\) \{\s*forceStage2 = true\s*firstReadCheck = true/)
+  })
+
+  it('Stage 2 that agrees with the first read still takes it over: the source becomes stage2', () => {
+    const report = { description: 'x', eb_primary: 'mis', experience: { source: 'stage1', primary: 'mis' } }
+    const cols = experienceColumns({ primary: 'mis', evidence: ['same'] }, 'stage2', report as never)!
+    expect(cols.experience.source).toBe('stage2')
   })
 })

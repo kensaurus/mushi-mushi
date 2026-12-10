@@ -18,6 +18,7 @@ import {
 } from './reportRowAttribution'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { ebLabel } from '../../lib/experienceBreakdown'
+import { FIRST_READ_LINE, isFirstRead } from '../../lib/experienceView'
 
 /** Derives deterministic tag chips from already-present report fields.
  *  - page: route / URL path where the bug was felt
@@ -46,6 +47,9 @@ export function ReportTagChips({ row, className = '', oneLine = false }: { row: 
   const area = row.area_tag
   // How the experience broke (ADR 0131), in plain words; `none` is no breakdown.
   const broke = row.eb_primary && row.eb_primary !== 'none' ? ebLabel(row.eb_primary) : null
+  // Stage 1's first read, not checked yet (P1-B.2): a hollow mark and a dotted underline, as on
+  // the bug page, so it never reads as a diagnosis.
+  const firstRead = broke ? isFirstRead(row) : false
 
   const screenshotUrl = (rowAny['screenshot_url'] as string | undefined) ?? null
 
@@ -98,15 +102,17 @@ export function ReportTagChips({ row, className = '', oneLine = false }: { row: 
         </Tooltip>
       )}
       {broke && (
-        <Tooltip portal content={`How it broke. Show every report like this: ${broke}`}>
+        <Tooltip portal content={`How it broke${firstRead ? ` (${FIRST_READ_LINE.toLowerCase()})` : ''}. Show every report like this: ${broke}`}>
           <Link
             to={`/reports?breakdown=${encodeURIComponent(row.eb_primary ?? '')}`}
             onClick={(e) => e.stopPropagation()}
-            className="inline-flex shrink-0 items-center gap-1 text-2xs text-fg-secondary hover:text-fg hover:underline"
+            className={`inline-flex shrink-0 items-center gap-1 text-2xs hover:text-fg hover:underline ${firstRead ? 'text-fg-muted' : 'text-fg-secondary'}`}
             data-testid="report-row-breakdown"
+            data-first-read={firstRead || undefined}
+            aria-label={firstRead ? `${broke}: ${FIRST_READ_LINE}` : undefined}
           >
-            <span aria-hidden className="text-fg-muted">◆</span>
-            {broke}
+            <span aria-hidden className="text-fg-muted">{firstRead ? '◇' : '◆'}</span>
+            <span className={firstRead ? 'underline decoration-dotted underline-offset-2' : undefined}>{broke}</span>
           </Link>
         </Tooltip>
       )}

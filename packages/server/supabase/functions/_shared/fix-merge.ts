@@ -40,6 +40,7 @@ import { forEachCombinedChild } from './fix-together-fanout.ts';
 import { closeDecision, mergeDecision, recordFixDecision, type Decider } from './fix-decisions.ts';
 import { BUG_GUARD_FLAGS, shipLeavesOpen, withMergedFix } from './bug-guards-ship.ts';
 import { releaseFlagOn } from './rollout.ts';
+import { shippedInBatchEvent } from './fold-holds.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -297,16 +298,25 @@ export async function finalizeFixMerge(
   });
 
   if (justMerged && meta.shippedVia) {
+    // N6 (fold-holds.ts): a fix the AI review held that shipped inside a batch with no person's
+    // decision on record says so, instead of a plain "Shipped in #N" (#1418 carried held #1414).
+    const pastReview = await shippedPastReview(db, attempt.id);
+    const shipEvent = shippedInBatchEvent(meta.shippedVia.number, pastReview.verdict, pastReview.personDecided);
     const { error: eventErr } = await db.from('fix_events').insert({
       fix_attempt_id: attempt.id,
       project_id: attempt.project_id,
       kind: 'pr_state_changed',
-      status: 'ok',
-      label: `Shipped in #${meta.shippedVia.number}`,
+      status: shipEvent.status,
+      label: shipEvent.label,
       detail: meta.shippedVia.url,
       at: resolveMergedAt(meta.mergedAt, nowDate),
       dedupe_key: `release_ship:${attempt.id}`,
-      payload: { state: 'merged', merged_via_pr_number: meta.shippedVia.number, evidence: meta.shippedVia.evidence ?? null },
+      payload: {
+        state: 'merged',
+        merged_via_pr_number: meta.shippedVia.number,
+        evidence: meta.shippedVia.evidence ?? null,
+        ...(shipEvent.pastHold ? { past_review: shipEvent.pastHold, person_decided: false } : {}),
+      },
     });
     if (eventErr && eventErr.code !== '23505') log.warn('fix_events insert failed for a shipped fix', { fixAttemptId: attempt.id, err: eventErr.message });
   }
@@ -1003,4 +1013,30 @@ export function parsePrRepoRef(prUrl: string | null | undefined): GithubRepoRef 
   if (!prUrl) return null;
   const base = prUrl.split('/pull/')[0];
   return parseGithubRepoUrl(base);
+}
+
+/**
+ * The fix's latest finished AI review verdict, and whether a person's decision on it is on record
+ * (fix_decisions, ADR 0124: fold agents never count). Null verdict and false on a read error: the
+ * ship event then reads as before.
+ */
+async function shippedPastReview(db: Db, fixAttemptId: string): Promise<{ verdict: string | null; personDecided: boolean }> {
+  try {
+    const [{ data: review }, { data: person }] = await Promise.all([
+      db
+        .from('fix_reviews')
+        .select('verdict')
+        .eq('fix_attempt_id', fixAttemptId)
+        .eq('status', 'completed')
+        .not('verdict', 'is', null)
+        .order('completed_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      db.from('fix_decisions').select('id').eq('fix_attempt_id', fixAttemptId).eq('decided_by_kind', 'person').limit(1).maybeSingle(),
+    ]);
+    const verdict = (review as { verdict?: unknown } | null)?.verdict;
+    return { verdict: typeof verdict === 'string' ? verdict : null, personDecided: !!person };
+  } catch {
+    return { verdict: null, personDecided: false };
+  }
 }

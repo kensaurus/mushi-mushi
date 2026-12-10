@@ -252,7 +252,7 @@ function ReportRowViewInner({
             </BreadcrumbPeek>
             <div className="shrink-0 flex items-center gap-1 pt-px">
               {/* Only a bug that leads with "look first" shows it (ADR 0134); never a confidence number. */}
-              <LookFirstChip bugState={row.bug_state} experience={row.experience} />
+              <LookFirstChip bugState={row.bug_state} row={row} />
               {blastRadius > 1 && (
                 <BlastRadiusMeter
                   value={blastRadius}

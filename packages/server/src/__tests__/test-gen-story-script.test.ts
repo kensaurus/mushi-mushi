@@ -12,7 +12,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TEST_GEN_MODEL } from '../../supabase/functions/_shared/models.ts';
-import { usableFirecrawlScript } from '../../supabase/functions/test-gen-from-story/firecrawl-script.ts';
+import { usableFirecrawlScript } from '../../supabase/functions/_shared/firecrawl-script.ts';
 import {
   PLAYWRIGHT_SOURCE_FIELD,
   pagesForAuthAndTarget,
@@ -20,7 +20,7 @@ import {
   qaStoryInsertRow,
   storedQaStoryScript,
   type StoredQaStoryScript,
-} from '../../supabase/functions/test-gen-from-story/story-script.ts';
+} from '../../supabase/functions/_shared/qa-story-script.ts';
 
 const PLAYWRIGHT = "import { test, expect } from '@playwright/test'\n";
 const ACTIONS = `
@@ -385,6 +385,25 @@ actions:
     });
     expect(story.browser_provider).toBe('local');
     expect(story.script).toBe(PLAYWRIGHT);
+  });
+});
+
+describe('usableFirecrawlScript keeps mustNotContain (D20 acceptance checks)', () => {
+  it('stores what must not be on the page beside what must be', () => {
+    const stored = usableFirecrawlScript(
+      'actions:\n  - type: wait\n    milliseconds: 1000\nassertContains: ["View SQL"]\nmustNotContain: ["CREATE POLICY", "ALTER TABLE"]\n',
+    );
+    expect(JSON.parse(stored!)).toEqual({
+      actions: [{ type: 'wait', milliseconds: 1000 }],
+      assertContains: ['View SQL'],
+      mustNotContain: ['CREATE POLICY', 'ALTER TABLE'],
+    });
+  });
+
+  it('a page read with only a mustNotContain check is runnable; a bad list is not', () => {
+    expect(JSON.parse(usableFirecrawlScript('htmlOnly: true\nmustNotContain: ["undefined"]\n')!)).toEqual({ mustNotContain: ['undefined'], htmlOnly: true });
+    expect(usableFirecrawlScript('htmlOnly: true\nmustNotContain: [""]\n')).toBeNull();
+    expect(usableFirecrawlScript(`htmlOnly: true\nmustNotContain: [${Array.from({ length: 9 }, (_, i) => `"x${i}"`).join(', ')}]\n`)).toBeNull();
   });
 });
 

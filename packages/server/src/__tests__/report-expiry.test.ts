@@ -8,9 +8,15 @@
  *          for me" on and at most AUTO_EXPIRE_PER_RUN reports.
  */
 
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const notify = vi.hoisted(() => ({ fn: vi.fn(async () => {}) }))
+vi.mock('../../supabase/functions/_shared/report-status-notify.ts', () => ({ notifyReportStatusTransition: notify.fn }))
+
 import { AUTO_EXPIRE_PER_RUN, expireReports, runAutoExpire, unexpireReports } from '../../supabase/functions/_shared/report-expiry.ts'
 import { createFakeDb, eqValue, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
+
+beforeEach(() => notify.fn.mockClear())
 
 const NOW = new Date('2026-12-01T12:00:00Z')
 const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000).toISOString()
@@ -80,6 +86,34 @@ describe('runAutoExpire', () => {
     // Bug reports only, waiting statuses only, created over 30 days ago.
     const [read] = findQueries(queries, 'reports', 'select')
     expect(eqValue(read!, 'lane')).toBe('bug')
+  })
+
+  // Lead 2026-12-09 (promise health N3): the automatic expiry closed end users' reports in silence
+  // (glot.it 8 of 8). It now tells each end user's reporter, as a `dismissed` notice, and records it.
+  it("tells an end user's reporter and records it; a machine's report stays silent", async () => {
+    const { db, queries } = fake({
+      reports: [
+        report('user', 'triaged', { reporter_token_hash: 'rk1_abc', reporter_kind: 'end_user', source: 'widget' }),
+        report('audit', 'triaged', { reporter_token_hash: 'code-audit', reporter_kind: 'machine', source: 'code_audit' }),
+      ],
+      attempts: [...closedPr('user', 3, 40), ...closedPr('audit', 3, 40)],
+    })
+    const out = await runAutoExpire(db, { now: NOW })
+    expect(out.expired).toBe(2)
+    const [read] = findQueries(queries, 'reports', 'select')
+    expect(read!.columns).toContain('reporter_kind')
+    const ups = findQueries(queries, 'reports', 'update')
+    const byId = Object.fromEntries(ups.map((q) => [eqValue(q, 'id'), q.payload as { custom_metadata: Record<string, unknown> }]))
+    expect(byId.user!.custom_metadata.close_notice).toMatchObject({ sent: true, wording: 'default', closed_reason: 'expired_no_progress', by: 'automatic' })
+    expect(byId.audit!.custom_metadata).not.toHaveProperty('close_notice')
+    expect(notify.fn).toHaveBeenCalledTimes(1)
+    expect(notify.fn).toHaveBeenCalledWith(db, expect.objectContaining({
+      reportId: 'user',
+      reporterTokenHash: 'rk1_abc',
+      newStatus: 'dismissed',
+      closedReason: 'expired_no_progress',
+      awardDismissPoints: false,
+    }))
   })
 
   it('does nothing when no app has it on, and never more than one run allows', async () => {

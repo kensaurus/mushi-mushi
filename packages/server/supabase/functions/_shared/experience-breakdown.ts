@@ -109,6 +109,30 @@ export type TestResult = (typeof TEST_RESULTS)[number]
 export const EB_SOURCES = ['stage2', 'signal_rule', 'reporter', 'person', 'stage1', 'check_rule'] as const
 export type EbSource = (typeof EB_SOURCES)[number]
 
+/**
+ * The codes that move a bug up Fix first (ADR 0139 §5): `mis` goes first, `reg` and `dup` next
+ * when money or data is at risk. The console copy is apps/admin/src/lib/fixFirst.ts.
+ */
+export const FIX_FIRST_CODES = ['mis', 'reg', 'dup'] as const satisfies readonly EbCode[]
+
+/**
+ * Whether Stage 1's first read must go on to Stage 2 whatever its confidence (P1-B.3, owner
+ * review 2026-12-09): it names a code that moves the bug up Fix first, and that first read is the
+ * breakdown the report carries (none stored yet, or an earlier Stage 1 read). A high Stage 1
+ * confidence is about how clear the report was, not about the breakdown, so it cannot skip the
+ * check. A breakdown a person, a rule or the reporter set is not a first read: no.
+ */
+export function firstReadNeedsCheck(
+  stage1: unknown,
+  report: { eb_primary?: unknown; experience?: unknown },
+): boolean {
+  const code = stage1 && typeof stage1 === 'object' ? (stage1 as { eb_primary?: unknown }).eb_primary : null
+  if (!(FIX_FIRST_CODES as readonly unknown[]).includes(code)) return false
+  if (report.eb_primary == null || report.eb_primary === '') return true
+  const exp = report.experience && typeof report.experience === 'object' ? (report.experience as { source?: unknown }) : null
+  return exp?.source === 'stage1'
+}
+
 export const EXPERIENCE_VERSION = 'ebt-v1'
 
 export interface LayerHypothesis {

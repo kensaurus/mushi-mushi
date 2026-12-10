@@ -112,8 +112,8 @@ The bug page's close dialog offers:
 | Close as | What happens |
 | --- | --- |
 | **It is fixed: close** | The bug closes as fixed and reads **Live**. The reporter is told. Check your app first. |
-| **Not a code bug** | Config, an outage or expected behaviour. The reporter is told "This is expected behaviour." |
-| **Happened once, not reproducible** | The reporter is told "We couldn't reproduce it. Reply if it happens again." A reply opens it again. |
+| **Not a code bug** | Config, an outage or expected behaviour. The reporter is told "This is expected behaviour.", or your own line. |
+| **Happened once, not reproducible** | The reporter is told "We couldn't reproduce it. Reply if it happens again.", or your own line. A reply opens it again. |
 | **Accept the risk** | Security findings only (a known hole in a dependency, a security check finding). You give a reason and a day to look again (in 30 days, 90 days, 6 months or a year). Nobody is told. The reason and the day stay with the report. Mushi Mushi does not reopen it on that day by itself. Use it when there is no patched version to move to. |
 
 The reasons in the **×** menu and the bulk bar:
@@ -124,7 +124,15 @@ The reasons in the **×** menu and the bulk bar:
 | **Same as another report** | The reporter follows the other report (report page only, after grouping). |
 | **Spam** | Nobody. |
 | **Test or false alarm** | Nobody. Use it for a report you sent to try your setup, or a check of Mushi Mushi's that was wrong. |
-| **Close as fixed** | The reporter is told the fix is in. The bug reads **Live**. |
+| **Close as fixed** | The reporter is told the fix is in and asked whether it works. The bug reads **Live**. |
+
+**A user's report never closes in silence.** When you close a report someone sent from your app
+without a fix, the dialog shows **What the reporter reads**: the line for the reason, which you
+can edit. Left as it is, it goes out in the reporter's language; edited, as you wrote it. To
+close without telling them, tick **Don't tell them** and say why. The answer is kept with the
+report (`custom_metadata.close_notice`). Closes from the API, MCP, the CLI, a Slack card, an
+agent's verdict and the 30-day expiry send the line for the reason. Reports from checks, Sentry
+and alarms have nobody to tell.
 
 **Closing stops the fix running on it.** Closing from the console, the API (one bug or many) or
 the **Resolve** and **Dismiss** buttons on a Slack card stops it. On the bug's page, if a worker is running a fix, the close dialog says so and its button reads **Close report and stop the fix**. Closing ends that run

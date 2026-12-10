@@ -112,6 +112,7 @@ import { RegressionChain } from '../components/report-detail/RegressionChain'
 import { BugGuardLine } from '../components/report-detail/BugGuardLine'
 import { DiagnosisFixHero, Stage2AbsentNote } from '../components/report-detail/DiagnosisFixHero'
 import { GenerateTestButton } from '../components/report-detail/GenerateTestButton'
+import { AcceptanceCheckLine } from '../components/report-detail/AcceptanceCheckLine'
 import { SendToWorkerButton } from '../components/pipeline/SendToWorkerButton'
 import { SentryContextPanel } from '../components/report-detail/SentryContextPanel'
 import { sentryLastEventAt } from '../components/report-detail/sentryLastEvent'
@@ -814,6 +815,9 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
 
       {/* ADR 0129: the test that guards this bug, or that it looks too lax. */}
       <BugGuardLine projectId={report.project_id ?? null} reportId={report.id} />
+
+      {/* D20: the acceptance check made from the report's criteria, and whether it can prove the fix. */}
+      <AcceptanceCheckLine projectId={report.project_id ?? null} reportId={report.id} />
 
       {/* The answer first: plain-English diagnosis + paste-ready fix prompt.
           Delivers the brand sub-promise as one surface at the top; the

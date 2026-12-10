@@ -5,8 +5,11 @@
  *          and the automatic expiry on the merge-queue tick (runAutoExpire).
  *
  *          An expiry is a status change, never a delete: status `dismissed`,
- *          closed_reason `expired_no_progress` (silent: no reporter is told),
- *          the old status in custom_metadata.expired. Undo restores it with a
+ *          closed_reason `expired_no_progress`, the old status in
+ *          custom_metadata.expired. An end user's reporter is told one line
+ *          ("We couldn't get to it for now and closed it. Reply if it still
+ *          happens."), recorded as custom_metadata.close_notice (close-notice.ts;
+ *          until 2026-12-09 an expiry told nobody: 17 of 20 silent closes). Undo restores it with a
  *          compare-and-set, only on a row still set aside. What may expire is
  *          decided in stuck-causes.ts (planExpiry); this file reads and writes.
  */
@@ -23,6 +26,8 @@ import {
 } from './stuck-causes.ts'
 import { mapWithConcurrency } from './concurrency.ts'
 import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
+import { withCloseNotice, type CloseNoticeRecord } from './close-notice.ts'
+import { closeNoticeFor, readReporterUpdateSettings, type CloseNoticeRow, type ReporterUpdateSettings } from './close-notice-db.ts'
 
 const CHUNK = 50
 /** Reports per attempt read: ~20 attempts each at most stays under the 1000-row limit. */
@@ -83,7 +88,7 @@ async function readRows(db: SupabaseClient, ids: readonly string[]): Promise<Exp
   for (let i = 0; i < ids.length; i += CHUNK) {
     const { data, error } = await db
       .from('reports')
-      .select('id, project_id, status, created_at, closed_reason, custom_metadata')
+      .select('id, project_id, status, created_at, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
       .in('id', ids.slice(i, i + CHUNK))
     if (error) throw new Error(error.message)
     rows.push(...((data ?? []) as ExpiryReportRow[]))
@@ -97,18 +102,50 @@ async function applyExpiry(db: SupabaseClient, rows: readonly ExpiryReportRow[],
   const [history, queued] = await Promise.all([readReportHistory(db, ids), queuedReportIds(db, ids)])
   const plan = planExpiry(rows, history, { now: opts.now, by: opts.by, auto: opts.auto, queued })
   const results: ExpiryResult[] = plan.refused.map((r) => ({ id: r.id, ok: false, message: r.message }))
+  const byId = new Map(rows.map((r) => [r.id, r as ExpiryReportRow & CloseNoticeRow]))
+  const settings = new Map<string, ReporterUpdateSettings>()
   for (const e of plan.expire.slice(0, opts.max ?? plan.expire.length)) {
+    const row = byId.get(e.id)
+    let notice: CloseNoticeRecord | null = null
+    if (row) {
+      if (!settings.has(e.projectId)) settings.set(e.projectId, await readReporterUpdateSettings(db, e.projectId))
+      notice = closeNoticeFor({ row, closedReason: EXPIRED_CLOSED_REASON, settings: settings.get(e.projectId)!, by: opts.auto ? 'automatic' : 'person', now: opts.now })
+    }
     const { data, error } = await db
       .from('reports')
-      .update({ status: 'dismissed', closed_reason: EXPIRED_CLOSED_REASON, custom_metadata: e.meta, updated_at: opts.now.toISOString() })
+      .update({ status: 'dismissed', closed_reason: EXPIRED_CLOSED_REASON, custom_metadata: withCloseNotice(e.meta, notice) ?? e.meta, updated_at: opts.now.toISOString() })
       .eq('id', e.id)
       .eq('status', e.fromStatus)
       .select('id')
     if (error) results.push({ id: e.id, ok: false, message: 'It was not set aside; try again.' })
     else if (!data || (data as unknown[]).length === 0) results.push({ id: e.id, ok: false, message: 'It changed while you looked; nothing was done.' })
-    else results.push({ id: e.id, ok: true, message: 'Set aside. Undo puts it back.' })
+    else {
+      const told = Boolean(notice?.sent && row?.reporter_token_hash)
+      if (told) await tellReporter(db, e, row!.reporter_token_hash as string, notice!)
+      results.push({ id: e.id, ok: true, message: told ? 'Set aside; its reporter is told. Undo puts it back.' : 'Set aside. Undo puts it back.' })
+    }
   }
   return results
+}
+
+/** The reporter's one line for an expiry (report-status-notify.ts). A failed notice never undoes the expiry. */
+async function tellReporter(db: SupabaseClient, e: { id: string; projectId: string; fromStatus: string }, token: string, notice: CloseNoticeRecord): Promise<void> {
+  try {
+    const { notifyReportStatusTransition } = await import('./report-status-notify.ts')
+    await notifyReportStatusTransition(db, {
+      projectId: e.projectId,
+      reportId: e.id,
+      reporterTokenHash: token,
+      previousStatus: e.fromStatus,
+      newStatus: 'dismissed',
+      closedReason: EXPIRED_CLOSED_REASON,
+      closeNotice: notice,
+      // The stall was Mushi Mushi's, not the reporter's: no points lost.
+      awardDismissPoints: false,
+    })
+  } catch {
+    // notifyReportStatusTransition logs its own failures; the expiry stands.
+  }
 }
 
 /** "Expire them" from the console: the given reports, any waiting cause but a verdict. */
@@ -163,7 +200,9 @@ export async function runAutoExpire(db: SupabaseClient, opts: { now: Date; proje
   const cutoff = new Date(opts.now.getTime() - STALE_EXPIRE_DAYS * DAY).toISOString()
   const { data, error } = await db
     .from('reports')
-    .select('id, project_id, status, created_at, closed_reason, custom_metadata')
+    // The reporter columns decide who is told (close-notice.ts): without them an end user's report
+    // read as a machine's and the automatic expiry stayed silent.
+    .select('id, project_id, status, created_at, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
     .in('project_id', projectIds)
     .eq('lane', 'bug')
     .in('status', [...EXPIRABLE_STATUSES])

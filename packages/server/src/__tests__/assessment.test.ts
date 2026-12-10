@@ -9,6 +9,7 @@ import {
   CONFIRMED_BY_LINE,
   EVIDENCE_LABEL,
   SIGNAL_QUIET_MS,
+  baselineFalsifies,
   evidenceLevel,
   liveConfirmation,
   gradeOf,
@@ -347,5 +348,87 @@ describe('liveConfirmation: E4, confirmed live', () => {
     expect(admin.reportEvidence({ ...PERSON_TEXT, status: 'verified' }).level).toBe('E4')
     expect(admin.reportEvidence({ ...PERSON_TEXT, status: 'fixed', live_confirmation: { by: 'acceptance', at: LIVE } }).level).toBe('E4')
     expect(admin.reportEvidence({ ...PERSON_TEXT, status: 'fixed', screenshot_url: 'https://x/s.png' }).level).toBe('E2')
+  })
+})
+
+// D20 as changed by the owner's reviewer (2026-12-09): a check made at triage from the report's
+// acceptance criteria counts for E4 only when it failed before the fix went live and passed after.
+describe('liveConfirmation: an acceptance check made at triage must fail first', () => {
+  const LIVE = '2026-12-01T00:00:00Z'
+  const after = (h: number) => new Date(Date.parse(LIVE) + h * 3_600_000).toISOString()
+  const PROD = { provider: 'firecrawl_actions', target_url: 'https://app.example.com/settings' }
+  // A person approved it (the bug page's Make or Approve); without that it never counts.
+  const failedFirst = { status: 'failed', at: after(-3), approved_at: after(-4) }
+  const run = (status: string, h: number, baseline?: { status: string | null; at: string | null; approved_at?: string | null } | null) =>
+    ({ status, finished_at: after(h), ...PROD, ...(baseline !== undefined ? { baseline } : {}) })
+
+  it('failed before the fix went live, passed after: confirmed', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('passed', 2, failedFirst), run('passed', 3, failedFirst)] }))
+      .toEqual({ by: 'acceptance', at: after(2) })
+  })
+
+  it('failed first and passed after, but no person approved it (triage made it in auto): not confirmed', () => {
+    const unapproved = { status: 'failed', at: after(-3), approved_at: null }
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('passed', 2, unapproved)] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('passed', 2, { status: 'failed', at: after(-3) })] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('passed', 2, { ...unapproved, approved_at: 'not a date' })] })).toBeNull()
+    // Its failures after the deploy still count against the fix, beside an older story's pass.
+    const older = { status: 'passed', finished_at: after(2), ...PROD }
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [older, run('failed', 3, unapproved)] })).toBeNull()
+  })
+
+  it('approved after the fix went live still counts: the approval is of the check, its first result was before the deploy', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('passed', 2, { status: 'failed', at: after(-3), approved_at: after(1) })] }))
+      .toEqual({ by: 'acceptance', at: after(2) })
+  })
+
+  it('no first result yet: a pass after the deploy proves nothing', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('passed', 2, null)] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('passed', 2, { status: null, at: null })] })).toBeNull()
+  })
+
+  it('passed first: it could not tell the bug from the fix, so it never counts', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('passed', 2, { status: 'passed', at: after(-3) })] })).toBeNull()
+  })
+
+  it('first result after the deploy, even a failure, cannot prove this fix', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('passed', 5, { status: 'failed', at: after(1) })] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('passed', 5, { status: 'failed', at: LIVE })] })).toBeNull()
+  })
+
+  it('failed first, then failed again after the deploy: not confirmed', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('failed', 2, failedFirst)] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [run('passed', 2, failedFirst), run('failed', 3, failedFirst)] })).toBeNull()
+  })
+
+  it('failed first and passed after, but reopened after the deploy or the reporter said "not fixed": not confirmed', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, reopened_at: after(1), acceptance_runs: [run('passed', 2, failedFirst)] })).toBeNull()
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, regression_count: 1, acceptance_runs: [run('passed', 2, failedFirst)] })).toBeNull()
+    expect(liveConfirmation({ status: 'reopened', live_at: LIVE, acceptance_runs: [run('passed', 2, failedFirst)] })).toBeNull()
+  })
+
+  it('a check on a computer, not in the cloud, never counts, whatever its first result', () => {
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [{ ...run('passed', 2, failedFirst), provider: 'local' }] })).toBeNull()
+  })
+
+  it('stories not made at triage keep the older rule beside a triage check that does not count', () => {
+    const older = { status: 'passed', finished_at: after(2), ...PROD }
+    // The older story's pass confirms; the triage check that passed first adds nothing.
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [older, run('passed', 3, { status: 'passed', at: after(-2) })] }))
+      .toEqual({ by: 'acceptance', at: after(2) })
+    // A failure of that triage check after the deploy still counts against the fix (fail closed).
+    expect(liveConfirmation({ status: 'fixed', live_at: LIVE, acceptance_runs: [older, run('failed', 3, { status: 'passed', at: after(-2) })] })).toBeNull()
+  })
+
+  it('baselineFalsifies: absent means an older story; otherwise failed, and before the deploy', () => {
+    expect(baselineFalsifies(undefined, LIVE)).toBe(true)
+    expect(baselineFalsifies(null, LIVE)).toBe(false)
+    expect(baselineFalsifies(failedFirst, LIVE)).toBe(true)
+    expect(baselineFalsifies(failedFirst, null)).toBe(false)
+    expect(baselineFalsifies({ status: 'error', at: after(-3) }, LIVE)).toBe(false)
+    expect(baselineFalsifies({ status: 'failed', at: null }, LIVE)).toBe(false)
+    // Failed first, before the deploy, but no person approved it: fail closed.
+    expect(baselineFalsifies({ status: 'failed', at: after(-3) }, LIVE)).toBe(false)
+    expect(baselineFalsifies({ status: 'failed', at: after(-3), approved_at: null }, LIVE)).toBe(false)
   })
 })

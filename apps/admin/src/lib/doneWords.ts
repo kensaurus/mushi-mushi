@@ -13,7 +13,7 @@
  *          confirmed" (ADR 0139 §3).
  */
 
-/** @internal Exported for doneWords.test.ts. */
+/** The word for a done bug below E4 (also read by evidenceClaims.ts). */
 export const LIVE_WORD = 'Live'
 export const CONFIRMED_WORD = 'Confirmed'
 

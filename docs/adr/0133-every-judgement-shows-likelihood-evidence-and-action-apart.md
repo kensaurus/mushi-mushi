@@ -127,3 +127,11 @@ the owner's delegation:
   field in the extract for what the screen said, not raw text past the air gap.
 - Promotion of Jev beyond shadow, and its one threshold, are in
   [ADR 0138](0138-promoting-the-system-one-decision-model.md).
+
+**Addendum 2026-12-09 (review r2 P1-C).** The console's evidence ladder shows the evidence that the
+bug happened (kinds of sign, a stored reproduction); a first read no longer holds it at One sign.
+The bug page states three claims apart: what happened, how it broke ("First read, not checked yet"
+until Stage 2 or a person), and whether it is fixed (never "Fixed" before E4). One recount
+(`happenedEvidence`, `apps/admin/src/lib/assessment.ts`) feeds the page, the Bugs row's evidence
+hover and the diagnosis graph. The server still stores a first read's grade at E1
+(`STAGE1_MAX_LEVEL`).

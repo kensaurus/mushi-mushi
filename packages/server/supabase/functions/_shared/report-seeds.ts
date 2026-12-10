@@ -19,7 +19,10 @@
  * unit-tested without a database.
  */
 
-import { framePathsFromStackText, matchFramePathsToTree } from './sentry-frames.ts'
+import { matchFramePathsToTree, reportFramePaths } from './sentry-frames.ts'
+
+// Moved to sentry-frames.ts so the triage prompts can read it without the seed resolver.
+export { reportFramePaths }
 
 export const MAX_FRAME_FILES = 20
 export const MAX_FIX_FILES = 20
@@ -47,17 +50,6 @@ export interface ReportSeedSources {
   /** Files that (transitively) import any of `seeds`. */
   importers: (seeds: string[]) => Promise<string[]>
   warn?: (message: string, detail: Record<string, unknown>) => void
-}
-
-/** Frame paths the report carries: stored Sentry frames, else parsed stack text. */
-export function reportFramePaths(report: Pick<ReportForSeeds, 'custom_metadata' | 'console_logs'>): string[] {
-  const meta = (report.custom_metadata ?? {}) as { sentryFrames?: unknown }
-  const stored = Array.isArray(meta.sentryFrames)
-    ? meta.sentryFrames.filter((p): p is string => typeof p === 'string')
-    : []
-  if (stored.length > 0) return stored
-  return (Array.isArray(report.console_logs) ? report.console_logs : [])
-    .flatMap((l) => framePathsFromStackText((l as { stack?: string } | null)?.stack))
 }
 
 export async function resolveReportSeeds(
