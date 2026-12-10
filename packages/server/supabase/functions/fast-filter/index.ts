@@ -18,16 +18,8 @@ import { buildReportGraph, detectRegression } from '../_shared/knowledge-graph.t
 import { log as rootLog } from '../_shared/logger.ts'
 import { rowIsGone } from '../_shared/error-codes.ts'
 import { linkFingerprint } from '../_shared/bug-guards-db.ts'
-import { getPromptForStage } from '../_shared/prompt-ab.ts'
-import {
-  buildStage1UserPrompt,
-  stage1ExperienceUserSection,
-  stage1Schema,
-  stage1SchemaWithExperience,
-  STAGE1_DEFAULT_PROMPT as SYSTEM_PROMPT,
-  withStage1Experience,
-  type Stage1Result,
-} from '../_shared/stage1-prompt.ts'
+import { type Stage1Result } from '../_shared/stage1-prompt.ts'
+import { buildStage1Input } from './stage1-input.ts'
 import { extractAnthropicCacheUsage, logLlmInvocation } from '../_shared/telemetry.ts'
 import { reportError, withSentry } from '../_shared/sentry.ts'
 import { isStage1LlmUnavailable, sanitizeLlmError, withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
@@ -43,7 +35,6 @@ import { FIRST_READ_CHECK_REASON } from '../_shared/first-read-check.ts'
 import { parseBody, FastFilterBodySchema } from '../_shared/validate.ts'
 import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
 import { summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
-import { nativePlaybookForReport } from '../_shared/native-config-db.ts'
 import { STAGE1_FALLBACK } from '../_shared/models.ts'
 import { resolveStage1Model } from '../_shared/project-models.ts'
 import { enqueueShadowRun } from '../_shared/local-infer.ts'
@@ -241,14 +232,19 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     const ebtOn = await experienceFlagOn(db, projectId)
     const stage1Breakdown = ebtOn && !signalDeferred && !promoted
 
-    // Resolve prompt A/B test for stage1
-    const promptSelection = await getPromptForStage(db, projectId, 'stage1')
-    const basePrompt = promptSelection.promptTemplate ?? SYSTEM_PROMPT
-    const activeSystemPrompt = stage1Breakdown ? withStage1Experience(basePrompt) : basePrompt
-    // Typed as the plain schema; the parse at run time uses the one chosen here.
-    const activeSchema = (stage1Breakdown ? stage1SchemaWithExperience : stage1Schema) as unknown as typeof stage1Schema
-
+    // The prompt A/B row, the scrubbed report, the native playbook and the
+    // reporter's choice: one builder, shared with the breakdown backfill so a
+    // backfilled first read is read from exactly this (stage1-input.ts).
     const scrubbedReport = reportForModel(report)
+    const {
+      promptSelection,
+      systemPrompt: activeSystemPrompt,
+      schema: activeSchema,
+      userPrompt,
+    } = await buildStage1Input(db, projectId, scrubbedReport, {
+      breakdown: stage1Breakdown,
+      reporterFeeling: (report as { reporter_feeling?: unknown }).reporter_feeling,
+    })
 
     const env = scrubbedReport.environment ?? {}
 
@@ -257,14 +253,6 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     // normalized buckets (never raw user strings), so prompt-injection in
     // a console.log/network URL cannot influence Stage 2's reasoning.
     const evidence = buildEvidence(scrubbedReport)
-
-    // A known native SDK error (ADR 0086): its meaning and ordered checks, an
-    // open native_config finding first. Stage 1 already reads the raw report,
-    // so the section may quote the matched words.
-    const nativePlaybook = await nativePlaybookForReport(db, { ...scrubbedReport, project_id: projectId }, { quoteEvidence: true })
-
-    const userPrompt = buildStage1UserPrompt(scrubbedReport, nativePlaybook)
-      + (stage1Breakdown ? stage1ExperienceUserSection((report as { reporter_feeling?: unknown }).reporter_feeling) : '')
 
     const startTime = Date.now()
     let classification: Stage1Result
