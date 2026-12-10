@@ -342,7 +342,8 @@
           "!src/lib/comprehension.ts!",
           "!src/lib/comprehensionRules.ts!",
           "!src/lib/actionBudget.ts!",
-          "!src/lib/overlayRules.ts!"
+          "!src/lib/overlayRules.ts!",
+          "!src/lib/labelInName.ts!"
         ]
       },
       "apps/docs": {

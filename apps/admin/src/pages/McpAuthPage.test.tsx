@@ -179,7 +179,7 @@ describe('McpAuthPage with no current app', () => {
     expect(radio('project').checked).toBe(true)
     expect(select()!.value).toBe('')
     expect(button('Approve connection').disabled).toBe(true)
-    expect(statusText()).toContain('pick a project')
+    expect(statusText()).toContain('pick an app')
     act(() => {
       select()!.value = P1
       select()!.dispatchEvent(new Event('change', { bubbles: true }))

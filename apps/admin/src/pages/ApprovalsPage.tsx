@@ -39,6 +39,7 @@ export function ApprovalsPage() {
   const focusId = params.get('id')
   // A deep link may name a request that was already answered: show them all then.
   const showAll = params.get('status') === 'all' || focusId != null
+  const apps = useAppPresence()
   const { data, loading, error, errorCode, reload } = usePageData<{ approvals: Approval[] }>(
     `${APPROVALS_PATH}?status=${showAll ? 'all' : 'pending'}`,
   )
@@ -46,7 +47,7 @@ export function ApprovalsPage() {
   const pending = approvals.filter((a) => a.status === 'pending')
   const answered = approvals.filter((a) => a.status !== 'pending')
   // No app, no agent can ask for anything: "Nothing is waiting" would read as all clear (review r4).
-  const noApps = useAppPresence() === 'none' && approvals.length === 0
+  const noApps = apps === 'none' && approvals.length === 0
 
   const status =
     loading && !data

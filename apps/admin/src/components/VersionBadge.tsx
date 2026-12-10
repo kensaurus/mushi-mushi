@@ -267,7 +267,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
         aria-haspopup="dialog"
         // Starts with the words on the chip, "Latest stable 1.45.0, Admin 0.1.794" (WCAG 2.5.3,
         // Screens axe 2026-12-10); the package and what the chip opens follow.
-        aria-label={`${chip.label} ${chip.version}, Admin ${__APP_VERSION__}. ${chip.packageName} ${chipStatusWord}. Versions and release notes${whatsNew.hasUnread ? ', new updates available' : ''}`}
+        aria-label={`${chip.label} ${chip.version}, Admin ${__APP_VERSION__}. ${chip.packageName} ${chipStatusWord} ${chip.version}. Versions and release notes${whatsNew.hasUnread ? ', new updates available' : ''}`}
         title={chipTitle}
         className={`group relative inline-flex min-w-0 max-w-full items-center gap-1.5 h-6 px-2 rounded-sm hover:bg-surface-overlay motion-safe:transition-[transform,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
           open ? 'bg-surface-overlay' : ''
