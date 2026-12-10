@@ -1,8 +1,12 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/bug-guards-ship.ts
  * PURPOSE: ADR 0129 §4, kept apart from bug-guards.ts so the api function (fix-merge, the Security
- *          page read) loads only these few lines (api upload budget). Pure, no imports.
+ *          page read) loads only these few lines (api upload budget). Pure; its one import is the
+ *          one rule for "the fix no longer stands" (fix-report-truth.ts, review r7 S1), which the
+ *          api function loads already.
  */
+
+import { isFixUndone } from './fix-report-truth.ts'
 
 /** Release flags of ADR 0129 (rollout-flags.ts). */
 export const BUG_GUARD_FLAGS = {
@@ -52,6 +56,7 @@ export function mergedFixOf(meta: unknown): MergedFix | null {
   const f = m as Partial<MergedFix>
   if (typeof f.at !== 'string' || typeof f.prUrl !== 'string') return null
   const reopenedAt = (meta as { regressed?: { at?: unknown } }).regressed?.at
-  if (typeof reopenedAt === 'string' && Date.parse(reopenedAt) > Date.parse(f.at)) return null
+  // The one rule for "the fix no longer stands" (fix-report-truth.ts isFixUndone; review r7 S1).
+  if (typeof reopenedAt === 'string' && isFixUndone({ id: '', report_id: '', merged_at: f.at }, { reopened_at: reopenedAt })) return null
   return f as MergedFix
 }
