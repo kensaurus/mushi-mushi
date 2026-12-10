@@ -77,9 +77,19 @@ export function soakVerdict(name, version, time, now = Date.now(), hours = SOAK_
   return { ok: true, reason: `${name}@${version}: ${newest} soaked ${ageHours.toFixed(1)} h` }
 }
 
-/** Pure. True when a changed path is a changeset or inside a publishable package's folder. */
+/**
+ * Pure. True when a changed path is a changeset or inside a publishable package's folder.
+ * A package's own README.md does not count: it changes no code a user runs, and
+ * docs-stats rewrites the monorepo counts in every package README whenever a
+ * migration lands, which restarted the 48 h soak twice on 2026-12-10 (review r7).
+ * The next build that changes code ships the README too.
+ */
 export function touchesPublishable(paths, packageDirs) {
-  return paths.some((p) => (p.startsWith('.changeset/') && p.endsWith('.md')) || packageDirs.some((d) => p === d || p.startsWith(`${d}/`)))
+  return paths.some(
+    (p) =>
+      (p.startsWith('.changeset/') && p.endsWith('.md')) ||
+      packageDirs.some((d) => p === d || (p.startsWith(`${d}/`) && p !== `${d}/README.md`)),
+  )
 }
 
 async function npmTime(name) {
