@@ -120,6 +120,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
       <StatLine
         label="This scorecard in numbers"
         data-testid="ux-scorecard-numbers"
+        spread
         items={[
           {
             key: 'scored',

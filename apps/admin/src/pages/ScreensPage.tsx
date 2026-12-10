@@ -466,6 +466,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               Serious and On many screens open the list below, filtered. */}
           <StatLine
             data-testid="screens-summary"
+            spread
             label={again ? `This check in numbers, from ${screensDate(run.started_at)}` : 'This check in numbers'}
             items={[
                 {
