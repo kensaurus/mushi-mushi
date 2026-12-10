@@ -2015,6 +2015,13 @@ export interface MushiSessionEventPayload {
   user_id_hash?: string | null;
   user_agent?: string | null;
   sdk_version?: string;
+  /**
+   * Rage clicks counted in this session so far: a count only, never which element, where, or
+   * any text. `0` on session_start says this session counts them (so a quiet session is a
+   * measured zero, not a missing one); heartbeat and session_end carry the running total once it
+   * is above 0. Absent when the page does not count them (`analytics.rageCounts: false`).
+   */
+  rage_clicks?: number;
 }
 
 export type MushiPropertyValue = string | number | boolean | null;
@@ -2057,6 +2064,14 @@ export interface MushiAnalyticsConfig {
    * go out once a minute); negative or non-finite values mean `0`.
    */
   idleTimeoutMs?: number;
+  /**
+   * Count rage clicks (three fast clicks on the same spot) per session and send the total with
+   * the session's own requests, so the console can show rage clicks per 1,000 visits. Only the
+   * number leaves the page: no element, text, address or position. Sessions pass this same
+   * gate (`enabled`, DNT / GPC, bots, consent), and `trackSessions: false` turns it off too.
+   * Default true; `false` stops counting.
+   */
+  rageCounts?: boolean;
 }
 
 /** Wire shape for POST /v1/sdk/events. */

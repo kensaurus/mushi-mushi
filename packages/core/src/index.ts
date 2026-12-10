@@ -147,6 +147,7 @@ export {
   trackPageView,
   updateSessionIdentity,
   destroySessionTracker,
+  noteRageClick,
   type SessionTrackerOptions,
 } from './session-tracker';
 /** @public — product analytics (Mushi.track()) */

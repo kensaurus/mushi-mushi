@@ -18,6 +18,11 @@
  *   - Routes are sent as the pathname only and the referrer as its origin, so
  *     query strings (reset tokens, emails in links) never leave the page.
  *   - Respects the SDK-level `trackSessions: false` opt-out option.
+ *   - Rage clicks (when the host counts them, `analytics.rageCounts`) are a
+ *     number per session held in memory: no element, text, address or
+ *     position. session_start says 0 (this session counts them), and the
+ *     running total rides on a heartbeat or session_end once it is above 0;
+ *     no request is ever sent for a rage click.
  *
  * SPA page views:
  *   The history patch below decides push-vs-replace at wrap time (comparing
@@ -62,6 +67,9 @@ function normalizeIdleTimeout(value: unknown): number {
 /** What counts as someone using the page. */
 const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'scroll', 'touchstart'] as const;
 
+/** Most rage clicks one session reports; the server's column has the same bound. */
+const MAX_RAGE_CLICKS = 10_000;
+
 // ─── State ───────────────────────────────────────────────────────────────────
 
 let _client: MushiApiClient | null = null;
@@ -91,6 +99,10 @@ let _idleStopped = false;
  * described on scheduleHeartbeat and resumeSession (30 minutes is the common choice).
  */
 let _idleTimeoutMs = 0;
+/** Rage clicks in the current session; null when this page does not count them. */
+let _rageClicks: number | null = null;
+/** The total the last heartbeat or session_end carried. */
+let _rageSent = 0;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -135,6 +147,27 @@ function buildPayload(
   };
 }
 
+/** A new session: its rage count starts at 0, and session_start says it counts them. */
+function startPayload(extra: Partial<MushiSessionEventPayload>): MushiSessionEventPayload {
+  if (_rageClicks !== null) {
+    _rageClicks = 0;
+    _rageSent = 0;
+    return buildPayload('session_start', { ...extra, rage_clicks: 0 });
+  }
+  return buildPayload('session_start', extra);
+}
+
+/**
+ * The running rage total for a heartbeat (only when it grew since it was last sent) or a
+ * session_end (whenever above 0). A total, never a delta: the server keeps the latest, so a
+ * second hide or a lost request cannot double-count.
+ */
+function rageTotal(always: boolean): Partial<MushiSessionEventPayload> {
+  if (!_rageClicks || (!always && _rageClicks === _rageSent)) return {};
+  _rageSent = _rageClicks;
+  return { rage_clicks: _rageClicks };
+}
+
 function send(payload: MushiSessionEventPayload): void {
   if (!_client || !_active) return;
   // Fire-and-forget — best-effort; errors don't propagate to the host app.
@@ -160,7 +193,7 @@ function scheduleHeartbeat(): void {
       _idleStopped = true;
       return;
     }
-    send(buildPayload('session_heartbeat', { route: currentRoute() }));
+    send(buildPayload('session_heartbeat', { route: currentRoute(), ...rageTotal(false) }));
   }, HEARTBEAT_INTERVAL_MS);
 }
 
@@ -182,7 +215,7 @@ function resumeSession(): void {
   _pageViewCount = 1;
   _lastRoute = currentRoute();
   _endSent = false;
-  send(buildPayload('session_start', { route: _lastRoute }));
+  send(startPayload({ route: _lastRoute }));
 }
 
 // Module-level for the same reason as onHide below: a re-init adds the same function once.
@@ -218,7 +251,7 @@ function sendSessionEnd(): void {
   // move last_seen_at to this moment and count the whole idle stretch as time on the page.
   if (_idleStopped) return;
   _endSent = true;
-  send(buildPayload('session_end', { route: currentRoute() }));
+  send(buildPayload('session_end', { route: currentRoute(), ...rageTotal(true) }));
   // The page is going away (or hidden): nothing to keep alive until it is back.
   clearHeartbeat();
 }
@@ -233,7 +266,7 @@ function activate(): void {
     _started = true;
     _pageViewCount = 1;
     _lastRoute = currentRoute();
-    send(buildPayload('session_start', { route: _lastRoute, referrer: referrerOrigin() }));
+    send(startPayload({ route: _lastRoute, referrer: referrerOrigin() }));
   } else {
     scheduleHeartbeat();
   }
@@ -304,6 +337,12 @@ export interface SessionTrackerOptions {
   projectId?: string;
   /** The SDK's `analytics` block: sessions pass the same gate as product events. */
   analytics?: MushiAnalyticsConfig;
+  /**
+   * True when the host runs a rage-click detector that calls `noteRageClick()` (the web SDK
+   * does, unless `analytics.rageCounts` is false). Only then does session_start say this
+   * session counts rage clicks; without a detector a 0 would be a false zero.
+   */
+  countRageClicks?: boolean;
 }
 
 /**
@@ -328,6 +367,7 @@ export function initSessionTracker(opts: SessionTrackerOptions): void {
   _reporterToken = opts.reporterToken ?? opts.reporterTokenHash ?? null;
   _userIdHash = opts.userIdHash ?? null;
   _idleTimeoutMs = normalizeIdleTimeout(opts.analytics?.idleTimeoutMs);
+  _rageClicks = opts.countRageClicks === true && opts.analytics?.rageCounts !== false ? 0 : null;
 
   // session_end on visibility-change to hidden / pagehide
   if (typeof document !== 'undefined') {
@@ -366,6 +406,15 @@ export function trackPageView(route?: string): void {
   recordPageView(route ?? currentRoute());
 }
 
+/**
+ * Count one rage click in the current session (the host's detector calls it). In memory only:
+ * the total goes out with the session's next heartbeat or session_end, never on its own.
+ */
+export function noteRageClick(): void {
+  if (_rageClicks === null || !_active) return;
+  _rageClicks = Math.min(MAX_RAGE_CLICKS, _rageClicks + 1);
+}
+
 /** Set the identity heartbeats carry: a SHA-256 hex of the host user id, never the raw id. */
 export function updateSessionIdentity(userIdHash: string | null): void {
   // The server links a signed-in user on the first page_view after sign-in
@@ -388,6 +437,8 @@ export function destroySessionTracker(): void {
   _lastInputAt = 0;
   _lastSentAt = 0;
   _idleTimeoutMs = 0;
+  _rageClicks = null;
+  _rageSent = 0;
   _client = null;
 }
 
