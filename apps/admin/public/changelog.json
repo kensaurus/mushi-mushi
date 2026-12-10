@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-grader-full-rules",
+      "date": "2026-12-10",
+      "title": "Judge · The grader uses every border rule, and the review line tells the truth",
+      "summary": "The grader now checks each breakdown with the same five border rules as the diagnosis (a false status word is mis; a feature missing in one language is void and lang; layout that blocks the way is dead and body). The Judge page no longer says you reviewed every disagreement when none needed review."
+    },
+    {
       "id": "2026-12-10-no-apps-said-plainly",
       "date": "2026-12-10",
       "title": "Console · A workspace with no apps says so",

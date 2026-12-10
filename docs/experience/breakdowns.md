@@ -68,6 +68,9 @@ specific code fits.
 - Missing translation or raw i18n keys: `lang`. Clipped or overflowing text: `body`.
 - Developer-facing problems (CLI, CI, SDK, console) are experiences too: classify them the same way.
 
+The prompts carry R1–R5 as `EB_BORDER_RULES` (`_shared/experience-breakdown.ts`), pinned to this
+section by sha256: change both together.
+
 ## Examples
 
 Synthetic, but each mirrors a real pattern. Prototypes first, then borders.
