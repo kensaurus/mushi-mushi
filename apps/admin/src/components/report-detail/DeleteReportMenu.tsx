@@ -23,6 +23,8 @@ import { REPORT_CLOSE_LABEL, ReportCloseDialog, reportCloseKinds, type ReportClo
 interface CloseFrom {
   status: string | null | undefined
   source?: string | null
+  /** A person sent it: a close without a fix asks what they read (ReportCloseDialog). */
+  hasReporter?: boolean
   /** The report was closed: read it again. */
   onClosed: () => void
 }
@@ -69,6 +71,7 @@ export function DeleteReportMenu({ reportId, close }: { reportId: string; close?
         <ReportCloseDialog
           reportId={reportId}
           kind={closing}
+          hasReporter={close.hasReporter}
           onCancel={() => setClosing(null)}
           onClosed={() => {
             setClosing(null)

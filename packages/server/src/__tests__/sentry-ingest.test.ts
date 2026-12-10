@@ -167,7 +167,7 @@ describe('ingestSentryError', () => {
 
   it('reopens a fixed report on regression instead of filing a duplicate', async () => {
     state.links = [{ report_id: 'r-1' }]
-    state.reports = [{ id: 'r-1', status: 'fixed', regression_count: 1 }]
+    state.reports = [{ id: 'r-1', status: 'fixed', regression_count: 1, sentry_event_id: 'evt-0' }]
     const result = await mod.ingestSentryError(makeDbStub(state), {
       projectId: 'proj-1',
       event: EVENT,
@@ -183,7 +183,7 @@ describe('ingestSentryError', () => {
 
   it('a rage-click guess a person dismissed stays dismissed when Sentry sees it again (ADR 0075 §7)', async () => {
     state.links = [{ report_id: 'r-1' }]
-    state.reports = [{ id: 'r-1', status: 'dismissed', regression_count: 0, source: 'sentry', description: 'Rage click: 3x on button[Play] at /practice' }]
+    state.reports = [{ id: 'r-1', status: 'dismissed', regression_count: 0, source: 'sentry', description: 'Rage click: 3x on button[Play] at /practice', sentry_event_id: 'evt-0' }]
     const result = await mod.ingestSentryError(makeDbStub(state), {
       projectId: 'proj-1',
       event: EVENT,
@@ -371,7 +371,7 @@ describe('ingestSentryError — import intake, extra, frames', () => {
 
   it('a poll of a fixed issue that fired again reopens it, as an alert would (2D, 2026-10-09)', async () => {
     state.links = [{ report_id: 'r-1' }]
-    state.reports = [{ id: 'r-1', status: 'fixed', regression_count: 0 }]
+    state.reports = [{ id: 'r-1', status: 'fixed', regression_count: 0, sentry_event_id: 'evt-0' }]
     const result = await mod.ingestSentryError(makeDbStub(state), {
       projectId: 'proj-1',
       event: EVENT,
@@ -387,7 +387,7 @@ describe('ingestSentryError — import intake, extra, frames', () => {
 
   it('a poll of an issue whose report is still open leaves it alone', async () => {
     state.links = [{ report_id: 'r-1' }]
-    state.reports = [{ id: 'r-1', status: 'fixing', regression_count: 0 }]
+    state.reports = [{ id: 'r-1', status: 'fixing', regression_count: 0, sentry_event_id: 'evt-0' }]
     const result = await mod.ingestSentryError(makeDbStub(state), {
       projectId: 'proj-1',
       event: EVENT,
@@ -402,7 +402,7 @@ describe('ingestSentryError — import intake, extra, frames', () => {
 
   it('an import of an already-linked fixed issue answers linked and never reopens it', async () => {
     state.links = [{ report_id: 'r-1' }]
-    state.reports = [{ id: 'r-1', status: 'fixed', regression_count: 0 }]
+    state.reports = [{ id: 'r-1', status: 'fixed', regression_count: 0, sentry_event_id: 'evt-0' }]
     const result = await mod.ingestSentryError(makeDbStub(state), {
       projectId: 'proj-1',
       event: EVENT,

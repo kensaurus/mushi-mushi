@@ -166,27 +166,42 @@ or amended ADR.
 - **Written in:** ADR 0133 Rejected; ADR 0138.
 - **Owner:** confirm / change
 
-### D14. "Fixed" is "Live" until confirmed (2026-12-09)
+### D14. "Fixed" is "Live" until confirmed, for the console and the reporter (2026-12-09; changed the same night, review r2)
 
-- **Decision:** The console never says "Fixed" about a report. A fix reads Live until E4, then
-  Confirmed. E4 has four routes (the reporter or team verified it, the check that found it passed
-  again, an acceptance check from the report passed in production, or the signal stopped for 72 h).
-  The reporter's own notice keeps "fixed in the app, tap to confirm".
-- **Written in:** ADR 0139; [repair.md](repair.md); [confidence.md](confidence.md).
-- **Owner:** confirm / change
+- **Decision:** The console says Live below E4 and Confirmed at E4. The reporter never hears "fixed"
+  before they confirm it: merged → "We merged a fix … we'll tell you once it's in the app"; live →
+  "A fix is now in the app — does it work for you?"; merged 7 days ago with no deploy signal → "A fix
+  for your report was merged 7 days ago. Tap to tell us if it works for you."; a person closed it as
+  fixed → "The developer made a fix for your report. Does it work for you now?" (en, ja, es, th, zh;
+  widget, email, push, toast, timeline, the console's reporter view). Only the reporter's "it works"
+  (`verified`) says fixed. A person closing as fixed while the shipped fix is not live yet sends
+  `merged`.
+- **Why:** The first version still told the reporter "Fixed — does it work for you now?" at Live, and
+  3 reporters heard "fixed" minutes before the fix was live (code from before the merged/fixed split,
+  live since 2026-12-09 13:53).
+- **Written in:** `packages/core/src/reporter-ui.ts`, `packages/server/supabase/functions/_shared/reporter-copy.ts`,
+  `_shared/reporter-fix-notice.ts`; guards `packages/core/src/reporter-ui-done-words.test.ts`,
+  `packages/server/src/__tests__/reporter-done-words.test.ts`.
+- **Owner:** changed on review r2's recommendation (owner: "fix them all", 2026-12-09)
 
-### D15. Promise health's bars (2026-12-09)
+### D15. Promise health's states and bars (2026-12-09; changed the same night, review r2)
 
-- **Decision:** On the Judge page, a promise reads Needs you when breakdown coverage or intent share
-  is under 80%, when any reporter heard "fixed" before the fix was live, when any high-risk fix
-  merged unread, when AI fixes regress more often than hand fixes (once each side has 10 watched),
-  or when the ambiguous veto's evidence stops holding. A metric with no value in 7 days reads Not
-  checked, never OK.
-- **Why:** Each bar comes from a rule already written down (review P0-1, N4, ADR 0132, ADR 0134); a
-  metric without one shows its value with no verdict.
-- **Written in:** `packages/server/supabase/functions/_shared/promise-health.ts`;
-  [promise-map.md](promise-map.md).
-- **Owner:** confirm / change
+- **Decision:** A metric reads Needs you when its value over its own window misses its bar, however
+  old its newest row; OK when it has a value, meets its bar (or has none) and was measured in the last
+  7 days; Not checked when nothing computes it, its read failed or its window had nothing to measure.
+  **A measured zero is a value.** A promise reads Needs you when any metric does; OK only when every
+  metric is OK, so a promise with an unbuilt metric is never OK; otherwise partly checked, shown with
+  the shared word "Not checked" and "N of M measured lately" on its row (ADR 0118 keeps four status
+  words). Bars: breakdown coverage and intent share ≥ 80%; no reporter told "fixed" before live; no
+  high-risk fix merged unread; AI fixes regress no more than hand fixes (10 watched each); the
+  ambiguous veto's evidence holds; the grader agrees with ≥ 80% of the last 14 days' diagnoses; no
+  end user's report closed without a fix and without a word (30 days).
+- **Why:** The first version read OK when a value existed, so N1 showed Not checked at 0% and N7 read
+  OK with 1 of 4 metrics measured while the grader agreed with 0 of 15. That was a `mis` on the page
+  meant to catch them.
+- **Written in:** `packages/server/supabase/functions/_shared/promise-health.ts`,
+  `_shared/judge-agreement.ts`, `apps/admin/src/lib/promiseHealth.ts`; [promise-map.md](promise-map.md).
+- **Owner:** changed on review r2's recommendation (owner: "fix them all", 2026-12-09)
 
 ### D18. Check findings are "No experience impact" by fixed rule (2026-12-09)
 
@@ -215,18 +230,73 @@ or amended ADR.
   Home "Where flow breaks" grid and the one-source checks (ADR 0118) catch a display that
   disagrees. Build the reader when the first app commits a contract.
 - **Written in:** [experience-contract.md](experience-contract.md); review answer P2-15.
+- **Owner:** confirmed on delegation 2026-12-09 ("decide for me please")
+
+### D20. E4: Sentry is the only stop signal; an acceptance check counts when it failed first and a person approved it (2026-12-09; changed the same night, review r2)
+
+- **Decision:** Only Sentry counts as a stop signal (quiet 72 h after live). An acceptance check made
+  from a report's acceptance criteria counts for E4 only when (1) a person approved it — the person
+  who made it from the bug page, or an approval from review or QA Coverage by a signed-in console user
+  (an API key can run a check but never makes it count) — and (2) its first result, the first passed
+  or failed cloud run after its script last changed, was a failure before the fix's `live_at`, and it
+  passed after with no failure since. Error, timeout and skipped runs are not results; editing the
+  script, address or runner clears the first result and the approval. A check's failures always
+  count against the fix. One check per report, at most 10 made a day per app. Made from the bug page,
+  or at triage when the app chose Review or Auto in Settings → Web tools → Acceptance checks (default
+  Off; owner or admin).
+- **Why:** A check that never failed cannot tell the bug from the fix (a falsifiable check). In Auto
+  the reporter's own words write the check, so a person's approval is what keeps a check written
+  from a report from confirming its own fix. Other stop signals (CloudWatch, rage clicks) have no
+  per-report link yet.
+- **Written in:** `packages/server/supabase/functions/_shared/acceptance-check.ts`,
+  `_shared/assessment.ts` (`baselineFalsifies`), `_shared/live-proof.ts`, migration
+  `20261216123700_report_acceptance_checks.sql`; ADR 0139.
+- **Owner:** changed on review r2's recommendation (owner: "fix them all", 2026-12-09)
+
+### D21. The Stage 2 EBT prompt of #1435 is approved under ADR 0089 (2026-12-09)
+
+- **Decision:** The lead signs as the approver ADR 0089 names, on the owner's delegation ("decide
+  for me please", 2026-12-09), for the Stage 2 prompt and schema, golden set rev 2 and the judge
+  prompt as shipped in #1435.
+- **Why:** The evidence ADR 0089 asks for is recorded: `_shared/prompt-golden/eval-record.json`
+  (2026-12-08, stage 2 score 1.0), the agreement test in [validation.md](validation.md) (κ above
+  every bar on the extract) and 4 weeks of show-only output before any verdict changes. No version
+  changes with this approval.
+- **Written in:** ADR 0089; `packages/server/supabase/functions/_shared/prompt-golden/eval-record.json`.
 - **Owner:** confirm / change
 
-### D20. E4 by a stop signal is Sentry-only, and acceptance checks are not generated (2026-12-09)
+### D22. A fold agent's "Resolved" line may still clear a hold, recorded as the agent's call (2026-12-09)
 
-- **Decision:** Only Sentry counts as a stop signal for E4 (quiet 72 h after live). Only QA stories
-  already made from the report count as acceptance checks; none is generated from a report's
-  acceptance criteria at merge.
-- **Why:** Sentry is the one stop signal with per-issue identity that the fix-verifier can tie to a
-  report. CloudWatch alarms and rage clicks have no such link yet, and a generated check that has
-  never run once before the fix would prove nothing. Both fall back to Live, which says less, never
-  more.
-- **Written in:** ADR 0139 (owed list); `packages/server/supabase/functions/_shared/live-proof.ts`.
+- **Decision:** A batch that lists a held fix with "Resolved <id>" may ship it; the decision is
+  recorded as the fold agent's (`fix_decisions.decided_by_kind = fold_agent`), never a person's, and
+  the fix's timeline says so. A batch that carries a held fix without listing it fails its Mushi check.
+- **Why:** ADR 0124 says a fold never counts as a person's decision. Requiring a person for every
+  resolved hold would stop the owner's batch releases; recording who decided keeps N6 true without
+  that.
+- **Written in:** `_shared/fold-holds.ts`, `_shared/fix-merge.ts`; ADR 0124 amendment 2026-12-09.
+- **Owner:** confirm / change
+
+### D23. Stage 2 may read the file paths from an error's stack (2026-12-09)
+
+- **Decision:** Stage 2's fenced Sentry context lists the repo files in the error's stack. Only ASCII
+  identifier-shaped paths and names pass (no spaces, at most 200 characters); the raw stack text stays
+  behind the air gap (ADR 0133). Stage 1 shows up to two stacks (repo files first, 8 frames or 800
+  characters each), and the judge reads the same files line.
+- **Why:** No model ever saw a stack: Stage 1 kept only each console line's message, Stage 2 saw only
+  Stage 1's output, and the judge's slice was too short. That is why a Sentry error's area was so
+  often unknown. Breadcrumbs already enter the same fence; a hostile path is in the injection corpus.
+- **Written in:** `_shared/sentry-frames.ts`, `_shared/stage1-prompt.ts`, `_shared/stage2-prompt.ts`,
+  `_shared/judge-prompt.ts`.
+- **Owner:** confirm / change
+
+### D24. Server log errors stay without a stack for now (2026-12-09)
+
+- **Decision:** `attachStacktrace` stays off for `log.error` → `captureMessage` (122 Sentry reports in
+  60 days had no stack for this reason). Bundled stacks (68 reports) need source maps in the host apps.
+- **Why:** Turning it on regroups existing Sentry issues by stack instead of message, a one-time burst
+  of new issues and reports. The `extra` fields and tags already reach the report. Revisit when the
+  Sentry quota and the triage budget can take the burst.
+- **Written in:** `packages/server/supabase/functions/_shared/sentry.ts` (`ensureSentry`).
 - **Owner:** confirm / change
 
 ## Text and publishing

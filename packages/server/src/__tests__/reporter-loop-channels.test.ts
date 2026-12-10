@@ -595,26 +595,26 @@ describe('merged, then fixed: a reporter with in-app updates off', () => {
     expect(email.send).not.toHaveBeenCalled()
   })
 
-  it('live: exactly one `fixed`, by email, subject "Your report is fixed"', async () => {
+  it('live: exactly one `fixed`, by email, subject "A fix is now in the app"', async () => {
     const fake = emailOnly()
     await merge(fake)
     expect(await tick(fake, { shipped_at: ago(3 * HOUR), live_at: ago(HOUR) })).toHaveLength(1)
     expect(await tick(fake, { shipped_at: ago(3 * HOUR), live_at: ago(HOUR) })).toHaveLength(0)
     expect(email.send).toHaveBeenCalledTimes(1)
     const mail = email.send.mock.calls[0][0]
-    expect(mail.subject).toBe('Acme Notes: Your report is fixed')
-    expect(mail.text).toContain('The bug you reported is fixed in the app.')
+    expect(mail.subject).toBe('Acme Notes: A fix is now in the app')
+    expect(mail.text).toContain('A fix is now in the app — does it work for you?')
     expect(ledger(fake, 'in_app').find((d) => d.notification_type === 'fixed')).toMatchObject({ status: 'skipped', error_message: 'in_app_off' })
   })
 
-  it('7 days with no deploy signal: one `fixed`, subject asks "Is your report fixed?"', async () => {
+  it('7 days with no deploy signal: one `fixed`, subject asks "Does the fix work for you?"', async () => {
     const fake = emailOnly()
     await merge(fake)
     await tick(fake, { shipped_at: ago(7.2 * DAY), live_at: null })
     await tick(fake, { shipped_at: ago(7.2 * DAY), live_at: null })
     expect(email.send).toHaveBeenCalledTimes(1)
     const mail = email.send.mock.calls[0][0]
-    expect(mail.subject).toBe('Acme Notes: Is your report fixed?')
+    expect(mail.subject).toBe('Acme Notes: Does the fix work for you?')
     expect(mail.text).toContain('A fix for your report was merged 7 days ago.')
   })
 
@@ -631,10 +631,11 @@ describe('merged, then fixed: a reporter with in-app updates off', () => {
     expect(email.send).toHaveBeenCalledTimes(2)
   })
 
-  it('subject per reason; a fixed marked by hand keeps "Your report is fixed"', () => {
-    expect(policy.reporterUpdateSubject('fixed', 'unproven')).toBe('Is your report fixed?')
-    expect(policy.reporterUpdateSubject('fixed', 'live')).toBe('Your report is fixed')
-    expect(policy.reporterUpdateSubject('fixed')).toBe('Your report is fixed')
+  // ADR 0139 / D14: no subject says "fixed" before the reporter confirms it.
+  it('subject per reason; none says the report is fixed', () => {
+    expect(policy.reporterUpdateSubject('fixed', 'unproven')).toBe('Does the fix work for you?')
+    expect(policy.reporterUpdateSubject('fixed', 'live')).toBe('A fix is now in the app')
+    expect(policy.reporterUpdateSubject('fixed')).toBe('A fix for your report is ready')
     expect(policy.reporterUpdateSubject('released', 'unproven')).toBe('The fix for your report has shipped')
   })
 })

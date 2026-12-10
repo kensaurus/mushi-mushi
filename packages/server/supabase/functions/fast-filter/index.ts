@@ -36,6 +36,10 @@ import { HEURISTIC_STAGE1_MODEL, heuristicStage1Classification } from '../_share
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
 import { experienceFlagOn, signalExperienceColumns, stage1ExperienceColumns, writeExperience, type ExperienceTarget } from '../_shared/experience-writeback.ts'
+import { firstReadNeedsCheck } from '../_shared/experience-breakdown.ts'
+import { byokLiftsFreeCap, checkDiagnosisQuota } from '../_shared/quota.ts'
+import { projectHasOwnLlmKey } from '../_shared/byok.ts'
+import { FIRST_READ_CHECK_REASON } from '../_shared/first-read-check.ts'
 import { parseBody, FastFilterBodySchema } from '../_shared/validate.ts'
 import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
 import { summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
@@ -140,6 +144,23 @@ function buildEvidence(report: Record<string, any>): EvidenceSummary {
   }
 }
 
+
+/**
+ * Whether a first read may be checked now (P1-B.3). Mushi Mushi's own key: always, the check is
+ * ours. The app's own AI key: only within the app's own verdict (classify-report's gate: quota,
+ * spend cap, a free plan lifted by the key). A failed read answers no, so the report keeps the
+ * old path.
+ */
+async function firstReadCheckAllowed(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<boolean> {
+  try {
+    if (!(await projectHasOwnLlmKey(db, projectId))) return true
+    let verdict = await checkDiagnosisQuota(db, projectId)
+    if (verdict.reason === 'NO_SUBSCRIPTION_OVER_FREE') verdict = byokLiftsFreeCap(verdict, true)
+    return verdict.allowed
+  } catch {
+    return false
+  }
+}
 
 Deno.serve(withSentry('fast-filter', async (req) => {
   let failureDb: ReturnType<typeof getServiceClient> | null = null
@@ -537,6 +558,26 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       }
     }
     let forceStage2 = promoted
+    // P1-B.3 (owner review 2026-12-09): a first read of "Numbers don't agree", "It went back" or
+    // "It happened twice" would move the bug up Fix first, so Stage 2 checks it whatever Stage 1's
+    // confidence (that number is about how clear the report was, not the breakdown). Only where
+    // Stage 1 was asked for a breakdown (stage1Breakdown: flag on, not a Signal, not promoted).
+    // The quota gate in classify-report stays authoritative.
+    // The check is Mushi Mushi's quality cost: it never counts toward the app's diagnoses, spend
+    // cap or bill (reason first_read_check, _shared/first-read-check.ts). When the app pays the AI
+    // provider with its own key, that key runs the check, so it waits on the app's own verdict
+    // (quota, spend cap): over it, a confident report keeps stopping at Stage 1 as before.
+    let firstReadCheck = false
+    if (!forceStage2 && stage1Breakdown && !usedHeuristic && firstReadNeedsCheck(classification, report as ExperienceTarget)) {
+      const code = (classification as { eb_primary?: string }).eb_primary
+      if (await firstReadCheckAllowed(db, projectId)) {
+        forceStage2 = true
+        firstReadCheck = true
+        log.info('First read moves the bug up Fix first: forwarding to Stage 2 to check it', { code, confidence: classification.confidence })
+      } else {
+        log.info('First read moves the bug up Fix first, but the app\'s own key is over its limit: it stays a first read', { code })
+      }
+    }
     if (!forceStage2 && !signalDeferred && classification.confidence > confidenceThreshold && !usedHeuristic) {
       const { data: oldest, error: oldestErr } = await db
         .from('reports')
@@ -752,6 +793,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           stage1Extraction: classification,
           evidence,
           airGap: true,
+          ...(firstReadCheck ? { reason: FIRST_READ_CHECK_REASON } : {}),
         }),
       })
 

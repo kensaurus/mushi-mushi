@@ -42,6 +42,8 @@ import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts';
 import { CLASSIFIER_REPORT_CATEGORIES, featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { CLOSED_NOTE_PREFIX, CLOSED_REASONS, acceptedRiskUntil, bulkClosedReason, closeVia, closedReasonAllowed } from '../../_shared/report-close-reasons.ts';
 import { EMPTY_CLOSE_STOP, closeStopMessage, closesReport, stopWorkOnClose, type CloseStop } from '../../_shared/report-close-runs.ts';
+import { parseCloseNoticeRequest, withCloseNotice, type CloseNoticeRecord } from '../../_shared/close-notice.ts';
+import { closeNoticeFor, readReporterUpdateSettings } from '../../_shared/close-notice-db.ts';
 import { cancelCloudAgentAttempt } from '../../_shared/agent-adapters.ts';
 import { REPORT_VERDICT_FILTERS, alreadyFixedReportIds } from '../../_shared/report-verdict-filter.ts';
 import { checkVerdictCommit } from '../../_shared/verdict-commit-check.ts';
@@ -1802,6 +1804,14 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     } else if (body.accepted_until !== undefined) {
       return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'accepted_until goes with closed_reason "accepted_risk"' } }, 400);
     }
+    // What the reporter of an end user's report hears about the close (close-notice.ts): their
+    // one line (`reporter_line`), or why they are not told (`reporter_silent_why`). Neither: the
+    // default line for the reason. Never silent without a recorded reason (P1-E, 2026-12-09).
+    const closeNoticeReq = parseCloseNoticeRequest(body);
+    if (!closeNoticeReq.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: closeNoticeReq.message } }, 400);
+    if ((closeNoticeReq.value.line || closeNoticeReq.value.silentWhy) && updates.status !== 'dismissed') {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'reporter_line and reporter_silent_why go with status "dismissed"' } }, 400);
+    }
 
     if (typeof updates.status === 'string') {
       const normalized = normalizeAdminStatus(updates.status as string);
@@ -1864,7 +1874,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // Fetch report before update for reputation tracking
     const { data: report } = await db
       .from('reports')
-      .select('project_id, reporter_token_hash, status, report_group_id, source, custom_metadata')
+      .select('project_id, reporter_token_hash, reporter_kind, status, report_group_id, source, custom_metadata')
       .eq('id', reportId)
       .in('project_id', projectIds)
       .single();
@@ -1963,6 +1973,21 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
     }
 
+    // A close of an end user's report records whether its reporter is told, in this same update.
+    let closeNotice: CloseNoticeRecord | null = null;
+    if (updates.status === 'dismissed' && toStoredStatus(statusBefore) !== 'dismissed') {
+      closeNotice = closeNoticeFor({
+        row: report as never,
+        closedReason: (updates.closed_reason as string | null | undefined) ?? null,
+        request: closeNoticeReq.value,
+        settings: await readReporterUpdateSettings(db, report.project_id as string),
+        by: (updates.closed_via as 'person' | 'bulk' | 'agent' | undefined) ?? 'person',
+        now: new Date(),
+      });
+      const meta = withCloseNotice(updates.custom_metadata ?? (report as { custom_metadata?: unknown }).custom_metadata, closeNotice);
+      if (meta) updates.custom_metadata = meta;
+    }
+
     if (Object.keys(updates).length > 0) {
       const { error } = await db
         .from('reports')
@@ -1992,6 +2017,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         newStatus: updates.status as string,
         actor: { kind: 'admin', id: userId },
         closedReason: (updates.closed_reason as string | null | undefined) ?? null,
+        closeNotice,
       });
     }
 
@@ -2034,7 +2060,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
     }
 
-    return c.json({ ok: true, data: { stopped: stoppedWork, message: stoppedWork ? closeStopMessage(stoppedWork) : null, ...(teamNote ? { note_saved: true } : {}) } });
+    return c.json({ ok: true, data: { stopped: stoppedWork, message: stoppedWork ? closeStopMessage(stoppedWork) : null, ...(teamNote ? { note_saved: true } : {}), ...(closeNotice ? { close_notice: closeNotice } : {}) } });
   });
 
   // Bulk mutations on reports — drives the triage table's checkbox toolbar.
@@ -2057,6 +2083,10 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       projectId?: unknown;
       /** A dismiss as duplicates: the report every id is the same as (same app). Groups each under it. */
       duplicate_of?: unknown;
+      /** A dismiss: the one line each end user's reporter gets (close-notice.ts). */
+      reporter_line?: unknown;
+      /** A dismiss: why their reporters are not told. */
+      reporter_silent_why?: unknown;
     } | null;
     if (!body || !Array.isArray(body.ids) || body.ids.length === 0) {
       return c.json(
@@ -2159,6 +2189,12 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // Fixed by hand records when, as the single-report PATCH does (time-to-fix, release notes).
     if (updates.status === 'fixed') updates.fixed_at = new Date().toISOString();
     const closeNote = action === 'close_fixed' || updates.status === 'dismissed' ? rawNote : '';
+    // What each end user's reporter hears about a dismiss (close-notice.ts), recorded per report.
+    const closeNoticeReq = parseCloseNoticeRequest(body);
+    if (!closeNoticeReq.ok) return c.json({ ok: false, error: { code: 'INVALID_VALUE', message: closeNoticeReq.message } }, 400);
+    if ((closeNoticeReq.value.line || closeNoticeReq.value.silentWhy) && updates.status !== 'dismissed') {
+      return c.json({ ok: false, error: { code: 'INVALID_VALUE', message: 'reporter_line and reporter_silent_why go with a dismiss' } }, 400);
+    }
     const notePrefix = action === 'close_fixed' ? 'How it was fixed: ' : CLOSED_NOTE_PREFIX;
 
     // Snapshot pre-update rows so we can fan out reputation events for status
@@ -2167,7 +2203,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // field this endpoint is capable of changing with a single replay.
     const { data: before } = await db
       .from('reports')
-      .select('id, project_id, reporter_token_hash, status, severity, category, closed_reason')
+      .select('id, project_id, reporter_token_hash, reporter_kind, source, custom_metadata, status, severity, category, closed_reason')
       .in('id', ids)
       .in('project_id', projectIds);
     // One app per call: the role check, the audit row and undo all belong to one app.
@@ -2281,6 +2317,34 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         closed_reason: (prev as { closed_reason?: string | null } | undefined)?.closed_reason ?? null,
       };
     });
+    // Each end user's report closed here records whether its reporter is told (close-notice.ts),
+    // in its own custom_metadata, right after the shared update (the rows differ).
+    const closeNotices = new Map<string, CloseNoticeRecord>();
+    if (updates.status === 'dismissed' && appId) {
+      const settings = await readReporterUpdateSettings(db, appId);
+      const now = new Date();
+      for (const id of allowedIds) {
+        const prev = beforeMap.get(id);
+        if (!prev || toStoredStatus(String(prev.status ?? '')) === 'dismissed') continue;
+        const record = closeNoticeFor({
+          row: prev as never,
+          closedReason: (updates.closed_reason as string | null | undefined) ?? null,
+          request: closeNoticeReq.value,
+          settings,
+          by: 'bulk',
+          now,
+        });
+        if (!record) continue;
+        closeNotices.set(id, record);
+        const { error: metaErr } = await db
+          .from('reports')
+          .update({ custom_metadata: withCloseNotice((prev as { custom_metadata?: unknown }).custom_metadata, record) })
+          .eq('id', id)
+          .eq('project_id', appId);
+        if (metaErr) log.warn('close_notice_record_failed', { reportId: id, error: metaErr.message });
+      }
+    }
+
     // Side effects mirror PATCH: reputation, notifications, plugin dispatch on
     // status changes. Done sequentially per row but each kicked off without await
     // so the bulk endpoint stays snappy.
@@ -2300,6 +2364,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           newStatus,
           actor: { kind: 'admin', id: userId },
           closedReason: (updates.closed_reason as string | null | undefined) ?? null,
+          closeNotice: closeNotices.get(id) ?? null,
         });
       }
     }

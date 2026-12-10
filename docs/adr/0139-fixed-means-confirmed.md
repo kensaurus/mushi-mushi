@@ -37,7 +37,7 @@ Serves promise: N4 (displays agree with each other and with reality), ADR [0131]
    |---|---|---|
    | person | report status `verified`: the reporter tapped "it works" in the app (`mushi_apply_reporter_feedback`), or someone on the team set it | every kind |
    | check | status `verified` by a re-run of the check that found it (`resolution.kind` `ai_rescan` or `ai_probe`) | check findings |
-   | acceptance | a QA story made from the report (`qa_stories.origin_report_id`), run by a cloud runner (`browserbase`, `firecrawl_actions`) against a deployed http(s) address, never localhost or a dev host, passed after the fix's first production deploy (`live_at`, `fix-live.ts`), and no run failed after that pass. A `local` story runs on someone's machine against any address and does not count | every kind |
+   | acceptance | a QA story made from the report (`qa_stories.origin_report_id`), run by a cloud runner (`browserbase`, `firecrawl_actions`) against a deployed http(s) address, never localhost or a dev host, passed after the fix's first production deploy (`live_at`, `fix-live.ts`), and no run failed after that pass. A `local` story runs on someone's machine against any address and does not count. A check made at triage from the report's acceptance criteria counts only when a person approved it and its first result (the first passed or failed cloud run after its script last changed) was a failure before `live_at` (D20); its failures always count against the fix | every kind |
    | signal | the report has linked Sentry issues and Sentry has not seen any of them since the fix went live, for 72 hours (the regression watch of ADR 0116). An issue with no `last_seen_at` is not quiet | kinds with a stop signal |
 
    - Without `live_at`, only `verified` proves it. A check that passed before the fix was live
@@ -108,12 +108,13 @@ Serves promise: N4 (displays agree with each other and with reality), ADR [0131]
     and no points. Until the reporter confirms, their widget still reads it as fixed (Yes / Not yet),
     and their "it works" stamps `verified_at` and thanks them. The cross-app "My reports" RPC reads
     such a report as fixed too (migration `20261216110000_my_reports_auto_confirm_reads_fixed.sql`).
-    Owed: fixes that went live more than 30 days earlier need a one-off backfill, which changes
-    production rows and waits for the owner.
+    No backfill is needed: `live_at` was first written on 2026-11-11, so on 2026-12-09 every fix
+    that ever went live is inside the sweep's 30-day window.
   - Signals with a stop signal other than Sentry (CloudWatch alarms, rage clicks) have no signal
     route yet (delegated decision D20).
-  - Nothing yet creates an acceptance check from a report's acceptance criteria when the fix
-    merges. Only QA stories already made from the report count (D20).
+  - Done 2026-12-09 (review r2 P2-A): an acceptance check is made from a report's criteria at
+    triage, not at merge, because it must fail before the fix ships (`_shared/acceptance-check.ts`,
+    migration `20261216123700_report_acceptance_checks.sql`; D20).
 - With most reports undiagnosed, Fix first now orders them by people reached. A critical that
   reached one person can sit below a low that reached several. That is deliberate: severity is
   shown beside each row, and a diagnosed `mis` or money/data breakdown jumps ahead of both.
@@ -128,3 +129,11 @@ Serves promise: N4 (displays agree with each other and with reality), ADR [0131]
   is not evidence. It is the "zero, not measured" case of confidence.md.
 - **Keeping severity as the first key.** It ranks what a model or a person guessed about the code,
   not what the person lost (owner review, P1-6).
+
+**Addendum 2026-12-09 night (review r2 P1-B).** "Undiagnosed" in Fix first includes a first read of
+any code (`experience.source = stage1`): it is shown, marked as a first read in the Bugs list, but
+moves no bug up or down. First reads agreed with the four-model consensus at κ 0.52 on the backfill
+path that wrote 98% of them (validation.md). Stage 2 checks every first read of `mis`, `reg` or `dup`
+whatever Stage 1's confidence; that check does not count toward the app's diagnoses, spend cap or
+bill (usage row marked shadow, reason `first_read_check`), and on an app's own AI key it runs only
+within its quota. Revisit when stored first reads are mostly live-path (κ 0.69–0.72).

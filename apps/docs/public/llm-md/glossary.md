@@ -27,7 +27,7 @@ English. New to all of it? Start with [What is Mushi Mushi?](/what-is-mushi-mush
 - **MCP (Model Context Protocol)**: The standard way AI code editors such as Cursor and Claude Code connect to outside tools. It lets your editor read Mushi Mushi's reports itself. In Lovable or Bolt you don't need it.
 - **Project ID**: The name tag that tells Mushi Mushi which of your apps a report came from. Your setup page fills it in for you.
 - **Pull request (PR)**: A proposed change to your code that you can read before you accept it. An AI agent can open one with a fix, and nothing changes until you merge it, unless you turn on automatic merging.
-- **Repair**: How a breakdown gets put right, and by whom: the person in place (undo, retry), the app guiding them, or a code fix by you or an AI. The reporter hears "fixed" only once the fix is live.
+- **Repair**: How a breakdown gets put right, and by whom: the person in place (undo, retry), the app guiding them, or a code fix by you or an AI. The reporter never hears "fixed" before they confirm it: they hear that a fix is in the app, and are asked whether it works.
 - **Report button (widget)**: The small button Mushi Mushi adds to your app. People tap it, or shake their phone, to tell you something is wrong.
 - **Script tag**: One line of code you add to your web page, usually by asking Lovable or Bolt to paste it. It shows the report button.
 - **SDK**: A ready-made package of code for your kind of app (React, Expo and so on). It does the same job as the script tag, for apps that are set up with a terminal.

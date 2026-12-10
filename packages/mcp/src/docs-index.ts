@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 270 pages, generated from llms.txt. @internal Exported for tests. */
+/** 271 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -50,6 +50,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["admin", "console"],
     headings: ["See it", "Day-to-day", "Deeper surfaces"],
     excerpt: "Guide to the Mushi Mushi admin console. The Bugs list, fix drafts and pull requests, plain-English questions about your bug data, and links to every page.",
+  },
+  {
+    title: "Acceptance checks and blind labels",
+    url: docUrl("/admin/acceptance-checks"),
+    route: "/admin/acceptance-checks",
+    markdown: "admin/acceptance-checks.md",
+    keywords: ["admin", "acceptance-checks", "acceptance", "checks", "blind", "labels"],
+    headings: ["Where the criteria come from", "How a check works", "Why it must fail first", "A person approves it once", "The three modes", "Blind labels", "What you see", "Why it is blind"],
+    excerpt: "Turn a report's acceptance criteria into a check that must fail before the fix and pass after, approved once by a person. Plus the blind label queue.",
   },
   {
     title: "User activity",
@@ -372,7 +381,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/judge",
     markdown: "admin/judge.md",
     keywords: ["admin", "judge", "triage", "grading"],
-    headings: ["Reviewing a disagreement", "Promise health", "Tabs", "Prompt promotion", "Drift alerts", "See also"],
+    headings: ["Reviewing a disagreement", "Promise health", "Label blind", "Tabs", "Prompt promotion", "Drift alerts", "See also"],
     excerpt: "The Triage grading page in the Mushi Mushi console shows how often a second AI agrees with each diagnosis, week by week, and the worst recent disagreements.",
   },
   {

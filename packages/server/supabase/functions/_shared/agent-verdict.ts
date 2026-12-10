@@ -56,6 +56,8 @@ import { filesNamedByReport, judgeNamedCommit, namedCommits, type AlreadyFixedPr
 import { readNamedCommit, type GithubRepoRef } from './github.ts';
 import { connectedRepoRefs, repoTokenResolver } from './github-pr-checks.ts';
 import { releaseFlagOn } from './rollout.ts';
+import { withCloseNotice } from './close-notice.ts';
+import { closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
 
 const log = rootLog.child('agent-verdict');
 
@@ -751,8 +753,10 @@ const VERDICT_CLOSED_REASON: Record<'not_actionable' | 'wrong_repo', string | nu
  * 2026-12-05 eight such rows sat there with nothing for a person to decide.
  * `needs_human` never closes, and `already_fixed` keeps ADR 0082 (proof
  * first, resolveAlreadyFixed). Another attempt or open PR on the report
- * leaves it open. The write skips report-transition, so no reporter is told;
- * a person reopens it from the bug page. Never throws.
+ * leaves it open. The write skips report-transition; an end user's reporter
+ * is told the default line for the reason, recorded with the close
+ * (close-notice.ts, 2026-12-09: no end user's report closes in silence).
+ * A person reopens it from the bug page. Never throws.
  */
 async function closeOnVerdict(
   db: SupabaseClient,
@@ -771,8 +775,21 @@ async function closeOnVerdict(
       .or(OPEN_ATTEMPT_FILTER);
     if (openErr) throw new Error(openErr.message);
     if ((count ?? 0) > 0) return 'open_work';
-    const now = (deps.now?.() ?? new Date()).toISOString();
-    const patch = { status: 'dismissed', closed_reason: VERDICT_CLOSED_REASON[verdict.category], updated_at: now };
+    const nowDate = deps.now?.() ?? new Date();
+    const now = nowDate.toISOString();
+    const closedReason = VERDICT_CLOSED_REASON[verdict.category];
+    const patch: Record<string, unknown> = { status: 'dismissed', closed_reason: closedReason, updated_at: now };
+    const { data: before } = await db
+      .from('reports')
+      .select('status, reporter_token_hash, reporter_kind, source, custom_metadata')
+      .eq('id', target.reportId)
+      .eq('project_id', target.projectId)
+      .maybeSingle();
+    const closeNotice = before
+      ? closeNoticeFor({ row: before as never, closedReason, settings: await readReporterUpdateSettings(db, target.projectId), by: 'agent', now: nowDate })
+      : null;
+    const meta = withCloseNotice((before as { custom_metadata?: unknown } | null)?.custom_metadata, closeNotice);
+    if (meta) patch.custom_metadata = meta;
     const write = (row: Record<string, unknown>) =>
       db.from('reports').update(row).eq('id', target.reportId).eq('project_id', target.projectId).in('status', RESOLVABLE_REPORT_STATUSES).select('id');
     let { data: changed, error } = await write({ ...patch, closed_via: 'agent' });
@@ -780,6 +797,21 @@ async function closeOnVerdict(
     if (isMissingColumn(error)) ({ data: changed, error } = await write(patch));
     if (error) throw new Error(error.message);
     if (!changed || (changed as unknown[]).length === 0) return 'not_open';
+    const token = (before as { reporter_token_hash?: string | null } | null)?.reporter_token_hash ?? null;
+    if (closeNotice?.sent && token) {
+      const { notifyReportStatusTransition } = await import('./report-status-notify.ts');
+      await notifyReportStatusTransition(db, {
+        projectId: target.projectId,
+        reportId: target.reportId,
+        reporterTokenHash: token,
+        previousStatus: (before as { status?: string | null }).status ?? null,
+        newStatus: 'dismissed',
+        closedReason,
+        closeNotice,
+        // An agent's verdict, not the reporter's doing: no points lost.
+        awardDismissPoints: false,
+      }).catch((e: unknown) => log.warn('verdict close: reporter notice failed', { reportId: target.reportId, err: String(e) }));
+    }
     const why = verdictReasonText(verdict.reason);
     await fixEvent(db, {
       attemptId: target.attemptId,

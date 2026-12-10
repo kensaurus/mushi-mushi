@@ -179,3 +179,41 @@ describe('the action gate in Fix first', () => {
     expect(fixGateReason({ eb_primary: null })).toBeNull()
   })
 })
+
+// P1-B.1 (owner review 2026-12-09): first reads agreed with the consensus at kappa 0.52 (< 0.6),
+// so a first read ranks as not diagnosed yet; it is still shown, marked as a first read.
+describe('a first read does not rank a bug in Fix first', () => {
+  const at = '2026-10-20T00:00:00Z'
+  const firstRead = (extra: Record<string, unknown> = {}) => ({ experience: { source: 'stage1', ...extra } })
+  const bug = (id: string, eb: string | null, extra: Record<string, unknown> = {}) => ({
+    id, status: 'classified', severity: 'low', unique_users: 1, created_at: at, source: 'widget', eb_primary: eb, ...extra,
+  })
+
+  it('a first read of mis, or of reg or dup touching money or data, sits with the undiagnosed', () => {
+    expect(fixGate({ eb_primary: 'mis', ...firstRead() })).toBe('default')
+    expect(fixGate({ eb_primary: 'dup', ...firstRead({ harmed: ['money'] }) })).toBe('default')
+    expect(fixGate({ eb_primary: 'reg', ...firstRead({ harmed: ['data'] }) })).toBe('default')
+    expect(fixGateReason({ eb_primary: 'mis', ...firstRead() })).toBeNull()
+  })
+
+  it('a first read of none is not buried at the bottom either', () => {
+    expect(fixGate({ eb_primary: 'none', ...firstRead() })).toBe('default')
+  })
+
+  it('the diagnosis, a person, the reporter and the rules keep their gate', () => {
+    for (const source of ['stage2', 'person', 'reporter', 'signal_rule', 'check_rule']) {
+      expect(fixGate({ eb_primary: 'mis', experience: { source } })).toBe('now')
+      expect(fixGate({ eb_primary: 'dup', experience: { source, harmed: ['money'] } })).toBe('next')
+      expect(fixGate({ eb_primary: 'none', experience: { source } })).toBe('no_impact')
+    }
+  })
+
+  it('a wider undiagnosed bug goes above a first-read mis; a checked mis still goes first', () => {
+    const order = fixFirstOrder([
+      bug('first-read-mis', 'mis', firstRead()),
+      bug('wider', null, { unique_users: 4 }),
+      bug('checked-mis', 'mis', { experience: { source: 'stage2' } }),
+    ], 10)
+    expect(order.map((x) => x.id)).toEqual(['checked-mis', 'wider', 'first-read-mis'])
+  })
+})

@@ -31,7 +31,7 @@ function title(r: ReportRow): string {
 type Group = FixFirstGroup<ReportRow>
 
 // ADR 0139 §5: the order is the breakdown's gate, then people reached; severity is shown for reference.
-const WHY = "Bugs people ran into come first: numbers that don't agree, then lost or doubled money or data, then the rest by how many people they reached. Severity is shown beside each and only breaks ties. What a check found comes after them."
+const WHY = "Bugs people ran into come first: numbers that don't agree, then lost or doubled money or data, then the rest by how many people they reached. Severity is shown beside each and only breaks ties. What a check found comes after them. A first read that is not checked yet does not move a bug up."
 
 /** One bug to fix first: severity, title, reach and age, on one line from sm up. On a
  *  phone the title takes its own line under severity and reach, so it is not squeezed

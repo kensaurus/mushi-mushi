@@ -8,7 +8,10 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   buildPromiseHealth,
+  percentile,
+  promiseState,
   toldFixedBeforeLive,
+  type HealthCloseRow,
   type HealthRepairRow,
   type PromiseHealthInputs,
 } from '../../supabase/functions/_shared/promise-health.ts'
@@ -25,6 +28,10 @@ const EMPTY: PromiseHealthInputs = {
   highRisk: null,
   decisionsLastAt: null,
   breakdownGrades: [],
+  judgeGrades: [],
+  judgeWindowDays: 14,
+  userCloses: [],
+  closeWindowDays: 30,
   strata: null,
   ambiguousRefusal: null,
 }
@@ -99,9 +106,12 @@ describe('buildPromiseHealth', () => {
     expect(metricOf(h, 'decisions_by_person').metric).toMatchObject({ value: 0.25, of: 4, state: 'ok' })
     const none = buildPromiseHealth({ ...EMPTY, supervision: sup, highRisk: { shipped: 0, unread: 0 }, decisionsLastAt: daysAgo(1) }, NOW)
     expect(metricOf(none, 'high_risk_unread').metric).toMatchObject({ value: 0, state: 'ok' })
-    // Decisions older than 7 days: computed, but nothing produced lately.
+    // Decisions older than 7 days: a miss inside the 30-day window is still a miss (2026-12-09)…
     const stale = buildPromiseHealth({ ...EMPTY, supervision: sup, highRisk: { shipped: 2, unread: 1 }, decisionsLastAt: daysAgo(12) }, NOW)
-    expect(metricOf(stale, 'high_risk_unread').metric.state).toBe('not_checked')
+    expect(metricOf(stale, 'high_risk_unread').metric).toMatchObject({ value: 1, producedLately: false, state: 'needs_you' })
+    // …but a pass with nothing produced lately is not OK.
+    const stalePass = buildPromiseHealth({ ...EMPTY, supervision: sup, highRisk: { shipped: 2, unread: 0 }, decisionsLastAt: daysAgo(12) }, NOW)
+    expect(metricOf(stalePass, 'high_risk_unread').metric.state).toBe('not_checked')
   })
 
   it('AI against hand regression is compared only once both sides have enough watched fixes', () => {
@@ -124,6 +134,95 @@ describe('buildPromiseHealth', () => {
     expect(metricOf(drop, 'ambiguous_veto').metric.state).toBe('needs_you')
     const before = buildPromiseHealth({ ...EMPTY, ambiguousRefusal: { evidence: null, at: daysAgo(1) } }, NOW)
     expect(metricOf(before, 'ambiguous_veto').metric.state).toBe('not_checked')
+  })
+
+  it('a measured zero is a value: 0 of 40 reports with an intent is 0%, Needs you, never Not checked', () => {
+    const reports = Array.from({ length: 40 }, (_, i) => ({ eb_primary: 'mis', intent: i % 2 ? '' : null, created_at: daysAgo(1 + (i % 5)) }))
+    const h = buildPromiseHealth({ ...EMPTY, reports }, NOW)
+    const { metric, promise } = metricOf(h, 'intent_share')
+    expect(metric).toMatchObject({ computed: true, value: 0, of: 40, producedLately: true, state: 'needs_you' })
+    expect(promise).toMatchObject({ promise: 'N1', state: 'needs_you', measured: 1 })
+    // An empty window is not a zero: nothing was measured.
+    expect(metricOf(buildPromiseHealth(EMPTY, NOW), 'intent_share').metric).toMatchObject({ value: null, of: 0, state: 'not_checked' })
+  })
+
+  it('a promise with some numbers OK and others without a value is Partly checked; an unbuilt number keeps it from OK', () => {
+    const reports = Array.from({ length: 10 }, () => ({ eb_primary: 'mis', intent: 'Pay (expected: paid)', created_at: daysAgo(1) }))
+    const h = buildPromiseHealth({ ...EMPTY, reports }, NOW)
+    // N1: intent share 100% is OK, but journey completion is not computed yet.
+    expect(metricOf(h, 'intent_share').metric.state).toBe('ok')
+    expect(h.promises.find((p) => p.promise === 'N1')).toMatchObject({ state: 'partly_checked', measured: 1, total: 2 })
+    // N5: both code counts measured, task time not computed.
+    expect(h.promises.find((p) => p.promise === 'N5')!.state).toBe('partly_checked')
+  })
+
+  it('promise state: OK only when every number is OK, Needs you wins over everything', () => {
+    expect(promiseState([{ state: 'ok' }, { state: 'ok' }])).toBe('ok')
+    expect(promiseState([{ state: 'ok' }, { state: 'not_checked' }])).toBe('partly_checked')
+    expect(promiseState([{ state: 'not_checked' }, { state: 'not_checked' }])).toBe('not_checked')
+    expect(promiseState([{ state: 'needs_you' }, { state: 'not_checked' }])).toBe('needs_you')
+    expect(promiseState([{ state: 'ok' }, { state: 'needs_you' }, { state: 'not_checked' }])).toBe('needs_you')
+    expect(promiseState([])).toBe('not_checked')
+  })
+
+  it("N7 reads the Judge page's agreement: 0 of 15 graded in 14 days is 0%, Needs you", () => {
+    const judgeGrades = Array.from({ length: 15 }, (_, i) => ({ created_at: daysAgo(1 + (i % 13)), classification_agreed: false }))
+    const h = buildPromiseHealth({ ...EMPTY, judgeGrades }, NOW)
+    const { metric, promise } = metricOf(h, 'diagnosis_agreement')
+    expect(metric).toMatchObject({ computed: true, value: 0, of: 15, windowDays: 14, producedLately: true, state: 'needs_you' })
+    expect(promise.promise).toBe('N7')
+    expect(promise.state).toBe('needs_you')
+    // The EBT grade stays its own number.
+    expect(metricOf(h, 'breakdown_agreement').metric).toMatchObject({ value: null, of: 0, state: 'not_checked' })
+  })
+
+  it('a grade with no verdict counts as agreed, as on the Judge page; 80% meets the bar', () => {
+    const judgeGrades = [
+      ...Array.from({ length: 7 }, () => ({ created_at: daysAgo(2), classification_agreed: true })),
+      { created_at: daysAgo(2), classification_agreed: null },
+      { created_at: daysAgo(3), classification_agreed: false },
+      { created_at: daysAgo(3), classification_agreed: false },
+    ]
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, judgeGrades }, NOW), 'diagnosis_agreement').metric).toMatchObject({ value: 0.8, of: 10, state: 'ok' })
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, judgeGrades: null }, NOW), 'diagnosis_agreement').metric).toMatchObject({ computed: true, value: null, state: 'not_checked' })
+    // Grades that stopped 9 days ago: under the bar is still Needs you, as Home's row says.
+    const stopped = Array.from({ length: 12 }, () => ({ created_at: daysAgo(9), classification_agreed: false }))
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, judgeGrades: stopped }, NOW), 'diagnosis_agreement').metric).toMatchObject({ value: 0, of: 12, producedLately: false, state: 'needs_you' })
+    // A stale pass is not OK.
+    const stalePass = Array.from({ length: 12 }, () => ({ created_at: daysAgo(9), classification_agreed: true }))
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, judgeGrades: stalePass }, NOW), 'diagnosis_agreement').metric.state).toBe('not_checked')
+  })
+
+  it('N3 counts end users\' reports closed without a fix and without a word to the reporter; bar none', () => {
+    const close = (over: Partial<HealthCloseRow>): HealthCloseRow => ({ closed_reason: 'false_alarm', closed_at: daysAgo(3), told: false, ...over })
+    const userCloses = [
+      close({ closed_reason: 'expired_no_progress' }),
+      close({ closed_reason: 'expired_no_progress', closed_at: daysAgo(20) }),
+      close({}),
+      close({ closed_reason: 'working_as_intended', told: true }),
+      close({ closed_reason: 'spam' }), // spam: no one to tell, never counted
+      close({ closed_at: daysAgo(40) }), // outside the 30 days
+    ]
+    const h = buildPromiseHealth({ ...EMPTY, userCloses }, NOW)
+    const { metric, promise } = metricOf(h, 'closed_untold')
+    expect(metric).toMatchObject({ computed: true, value: 3, of: 4, windowDays: 30, state: 'needs_you', detail: { expired: 2, false_alarm: 1, other: 0 } })
+    expect(promise.promise).toBe('N3')
+    const allTold = buildPromiseHealth({ ...EMPTY, userCloses: [close({ told: true })] }, NOW)
+    expect(metricOf(allTold, 'closed_untold').metric).toMatchObject({ value: 0, of: 1, state: 'ok' })
+    // The only untold close is 12 days old: still a miss in the 30 days, never Not checked.
+    const oldMiss = buildPromiseHealth({ ...EMPTY, userCloses: [close({ closed_at: daysAgo(12) })] }, NOW)
+    expect(metricOf(oldMiss, 'closed_untold').metric).toMatchObject({ value: 1, of: 1, producedLately: false, state: 'needs_you' })
+    // No closes in the window: nothing measured, not a zero.
+    expect(metricOf(buildPromiseHealth(EMPTY, NOW), 'closed_untold').metric).toMatchObject({ value: null, state: 'not_checked' })
+  })
+
+  it('N2: the slowest tap response is the p95 of the INP the window\'s reports carried; rage clicks stay not computed', () => {
+    const reports = [120, 40, 56, 200, 80].map((inp, i) => ({ eb_primary: null, intent: null, inp: i === 0 ? String(inp) : inp, created_at: daysAgo(1) }))
+    const h = buildPromiseHealth({ ...EMPTY, reports: [...reports, { eb_primary: null, intent: null, inp: null, created_at: daysAgo(1) }] }, NOW)
+    expect(metricOf(h, 'inp_p95').metric).toMatchObject({ computed: true, unit: 'ms', value: percentile([120, 40, 56, 200, 80], 0.95), of: 5, state: 'ok' })
+    expect(percentile([120, 40, 56, 200, 80], 0.95)).toBe(184)
+    expect(metricOf(h, 'rage_clicks_per_1000_sessions').metric).toMatchObject({ computed: false, state: 'not_checked' })
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, reports: [{ eb_primary: null, intent: null, created_at: daysAgo(1) }] }, NOW), 'inp_p95').metric).toMatchObject({ value: null, of: 0, state: 'not_checked' })
   })
 
   it("the judge's breakdown agreement is a share of the last 7 days' grades", () => {

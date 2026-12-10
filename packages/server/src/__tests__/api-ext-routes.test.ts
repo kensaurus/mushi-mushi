@@ -49,8 +49,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // and Home's "Where flow breaks" grid).
   { file: 'accounts-register', register: 'registerAccountsRegisterRoutes', count: 4 },
   { file: 'experience-heat', register: 'registerExperienceHeatRoutes', count: 1 },
-  // 2026-12-09 (owner's review P1-8): the Judge page's Promise health, api and api-ext at their budgets.
-  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 1 },
   { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
   { file: 'fresh-eyes', register: 'registerFreshEyesRoutes', count: 6 },
   // 2026-12-02: + PUT/DELETE …/ux-scorecard-marks (one path), your verdict on a finding (R5).
@@ -172,6 +170,12 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests and an app's backend views.
   { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },
   { file: 'backend', register: 'registerBackendRoutes', count: 4 },
+  // 2026-12-09, api and api-loop at their upload budgets: the Judge page's blind labels (ADR 0138: next, save)
+  // and the bug page's acceptance check (D20: read and make on one path, approve, the triage setting).
+  { file: 'breakdown-labels', register: 'registerBreakdownLabelRoutes', count: 2 },
+  { file: 'acceptance-checks', register: 'registerAcceptanceCheckRoutes', count: 3 },
+  // Review r2: Promise health grew api-loop past its upload budget; the Judge page's one read moves here.
+  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 1 },
 ]
 
 // 2026-12-09: api-ext and api-more over their upload budgets, api-loop about 35 KB from its own.

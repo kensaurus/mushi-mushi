@@ -98,6 +98,13 @@ describe('announceReporterReply', () => {
     expect(calls.transition).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ previousStatus: 'dismissed', newStatus: 'reopened' }))
   })
 
+  // 2026-12-09: the expiry now tells the reporter "Reply if it still happens." (close-notice.ts).
+  it('a reply to a report the 30-day expiry set aside reopens it', async () => {
+    const fake = db({ status: 'dismissed', closed_reason: 'expired_no_progress', reporter_token_hash: 'rk1_x' })
+    await signals.announceReporterReply(fake as never, { projectId: PROJECT, reportId: REPORT, commentId: 7, body: 'Still broken' })
+    expect(fake.table('reports')[0]).toMatchObject({ status: 'reopened', closed_reason: null })
+  })
+
   it('leaves any other close alone', async () => {
     const fake = db({ status: 'dismissed', closed_reason: 'wont_fix' })
     await signals.announceReporterReply(fake as never, { projectId: PROJECT, reportId: REPORT, commentId: 7, body: 'please?' })

@@ -19,22 +19,25 @@ import { withPlainWriting } from './plain-writing.ts'
 import { scrubPii } from './pii-scrubber.ts'
 import { reportForModel } from './report-for-model.ts'
 import { sanitizeForLLM } from './sanitize.ts'
+import { promptFramePaths } from './sentry-frames.ts'
 import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 import { EB_CODES, EB_LABEL, isEbCode } from './experience-breakdown.ts'
 
 export const judgeSchema = z.object({
   accuracy: z.number().min(0).max(1).describe('Does the category match the described issue?'),
   severity_calibration: z.number().min(0).max(1).describe('Is severity proportional to impact?'),
-  component_tagging: z.number().min(0).max(1).describe('Is the component correctly identified?'),
-  repro_quality: z.number().min(0).max(1).describe('Are reproduction steps actionable?'),
-  classification_agreed: z.boolean().describe('Would you agree with the overall classification?'),
+  component_tagging: z.number().min(0).max(1).describe('Is the component right for the evidence? An "Unknown" with no evidence naming one is right.'),
+  repro_quality: z.number().min(0).max(1).describe('Are reproduction steps actionable, as far as the evidence allows?'),
+  classification_agreed: z
+    .boolean()
+    .describe('Do you agree with the category, severity and component? Reproduction steps never decide this; they go in repro_quality.'),
   // Sentry MUSHI-MUSHI-SERVER-9 follow-up (2026-04-24): disagreements run to
   // 700–1500 chars of reasoning; 2000 leaves room without letting it run away.
   reasoning: z.string().max(2000).describe('Justification for scores; concise but may explain multiple sub-scores when classification_agreed is false'),
   suggested_correction: z.object({
-    category: z.string().nullable().describe('Suggested category, or null if no change'),
-    severity: z.string().nullable().describe('Suggested severity, or null if no change'),
-    component: z.string().nullable().describe('Suggested component, or null if no change'),
+    category: z.string().nullable().describe('Suggested category (bug, slow, visual, confusing or other), or null if no change'),
+    severity: z.string().nullable().describe('Suggested severity (critical, high, medium or low), or null if no change. Never "unknown"'),
+    component: z.string().nullable().describe('A better named component, or null if no change. Never "unknown" or a hedge: say doubt in reasoning'),
   }).nullable().describe('If classification_agreed is false, suggest corrections; otherwise null'),
   // §4: short failure-mode tag for prompt-auto-tune bucketing.
   disagreement_reason: z
@@ -91,6 +94,10 @@ export interface JudgeReportInput {
   stage2_analysis: unknown
   reproduction_steps: unknown
   console_logs: unknown
+  /** custom_metadata.sentryFrames (selected as `sentry_frames`): repo paths from the error's stack. */
+  sentry_frames?: unknown
+  /** reports.source ('sentry', 'cloudwatch', 'widget', …): a monitoring event has no reporter. */
+  source?: string | null
   /** ADR 0131: the stored breakdown codes (reports.eb_primary / eb_secondary), when stage 2 set them. */
   eb_primary?: string | null
   eb_secondary?: string | null
@@ -109,6 +116,20 @@ Set breakdown_agreed to whether the primary code is right by this order, and sug
 
 const NO_BREAKDOWN_ASK = 'The classification names no breakdown code: set breakdown_agreed and suggested_breakdown to null.'
 
+/**
+ * How to grade, in the user prompt so a managed judge prompt cannot drop it (judge-agreement fix,
+ * 2026-12-09). In the 14 days to 2026-12-08 the grader disagreed with 15 of 15 Sentry diagnoses: 13 for
+ * reproduction steps a monitoring event cannot have, one for an honest "Unknown" area, and it
+ * called areas "unsupported" that the error text's own log line names in the code.
+ */
+export const JUDGE_GRADING_RULES = `How to grade:
+- classification_agreed is about the category, severity and component only. Weak reproduction steps lower repro_quality; they never make classification_agreed false.
+- A report from monitoring (Source sentry or cloudwatch, or "captured by Sentry") has no reporter and often no stack. Steps that say honestly how to find the trigger are the best such a report allows.
+- "Unknown" is an answer, not a missing field. When the evidence names no component, an "Unknown" component (or one marked as a guess) is right: score it on honesty, not usefulness. Disagree only when the evidence names a component and the classification missed it.
+- The pipeline also read the app's code, which you cannot see. A named file, function or area is wrong only when the report contradicts it. A file or function in the error text, its location, or a log message the code emits supports it.
+- Severity: with no impact in the evidence, medium is the default. A severity one level from yours is a note in reasoning and severity_calibration, not a disagreement; disagree only when it is two or more levels off, or the evidence states an impact that contradicts it.
+- Corrections use allowed values only (category: bug, slow, visual, confusing, other; severity: critical, high, medium, low) or null. Never put "unknown" or a hedge in a correction; say doubt in reasoning.`
+
 const scrub = (t: string) => sanitizeForLLM(scrubPii(t)).text
 
 export function buildJudgeUserPrompt(report: JudgeReportInput): string {
@@ -116,7 +137,14 @@ export function buildJudgeUserPrompt(report: JudgeReportInput): string {
   const original = [
     `Description: ${String(report.description ?? '').slice(0, 4000)}`,
     `User Category: ${String(report.user_category ?? '').slice(0, 128)}`,
+    ...(report.source ? [`Source: ${String(report.source).slice(0, 40)}`] : []),
     `Console Errors: ${JSON.stringify(report.console_logs ?? []).slice(0, 500)}`,
+    // The 500-character slice above rarely reaches a stack frame; the files are what "a file in the
+    // error text supports it" (JUDGE_GRADING_RULES) needs to see.
+    ...(() => {
+      const files = promptFramePaths({ custom_metadata: { sentryFrames: report.sentry_frames }, console_logs: report.console_logs })
+      return files.length ? [`Files in the error's stack (app code first): ${files.join(', ')}`] : []
+    })(),
   ].join('\n')
   const classification = [
     `Category: ${String(report.category ?? '').slice(0, 60)}`,
@@ -146,6 +174,8 @@ ${untrustedBlock('bug_report', original, { max: 6000, scrub })}
 ${untrustedBlock('pipeline_output', classification, { max: 4000, scrub })}
 
 Score each dimension 0-1. Be critical of vague components, miscalibrated severity, and non-actionable repro steps.
+
+${JUDGE_GRADING_RULES}
 
 ${isEbCode(report.eb_primary) ? BREAKDOWN_ASK : NO_BREAKDOWN_ASK}`
 }

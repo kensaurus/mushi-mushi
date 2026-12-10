@@ -5,7 +5,7 @@
  * sentence with a calibrated probability word.
  */
 import { describe, expect, it } from 'vitest'
-import { evidenceSentence, reportEvidence, storedEvidence } from './assessment'
+import { evidenceSentence, gradedHappenedEvidence, happenedEvidence, reportEvidence, storedEvidence } from './assessment'
 
 describe('reportEvidence', () => {
   it('recounts the signs from the row, so evidence joined later (backend spans) counts', () => {
@@ -14,9 +14,9 @@ describe('reportEvidence', () => {
     expect(reportEvidence({ ...r, backend_spans: [{ span_json: { status: 'error' } }] })).toMatchObject({ level: 'E2', signs: ['symbol', 'index'], provisional: true })
   })
 
-  it("holds Stage 1's first read at One sign until Stage 2 or a person grades it", () => {
+  it("counts the evidence that it happened the same way after a first read (P1-C): the first read's doubt is about how it broke", () => {
     const r = { source: 'widget', description: 'it went back', sentry_event_id: 'e', experience: { source: 'stage1', grade: { level: 'E1', signs: ['symbol', 'index'] } } }
-    expect(reportEvidence(r)).toMatchObject({ level: 'E1', label: 'One sign', provisional: true })
+    expect(reportEvidence(r)).toMatchObject({ level: 'E2', label: 'Two kinds of evidence agree', provisional: true })
     expect(reportEvidence({ ...r, experience: { ...r.experience, source: 'stage2' } }).level).toBe('E2')
   })
 
@@ -37,5 +37,34 @@ describe('storedEvidence (a list row)', () => {
     expect(storedEvidence({ grade: { level: 'E0', signs: ['smell'] } })).toMatchObject({ label: 'Guess', signs: [] })
     expect(storedEvidence({ confidence: 0.95 })).toBeNull()
     expect(storedEvidence(null)).toBeNull()
+  })
+})
+
+// N4 (2026-12-09): one recount for the "What happened" line, a Bugs row's hover and the graph.
+describe('happenedEvidence', () => {
+  const firstRead = { source: 'stage1', grade: { level: 'E1', signs: ['symbol'] } }
+
+  it("adds the row's own signs to the stored grade: a first read's grade left out the picture", () => {
+    expect(happenedEvidence({ source: 'widget', description: 'x', screenshot_path: 's.png', experience: firstRead })).toMatchObject({
+      level: 'E2', label: 'Two kinds of evidence agree', signs: ['symbol', 'icon'],
+    })
+  })
+
+  it('keeps the stored signs a list row cannot see (no logs on a row)', () => {
+    expect(happenedEvidence({ source: 'widget', description: 'x', experience: { grade: { level: 'E2', signs: ['symbol', 'index'] } } })).toMatchObject({ level: 'E2', signs: ['symbol', 'index'] })
+  })
+
+  it('keeps a stored reproduction; a stored live confirmation is about the fix, so the signs decide', () => {
+    expect(happenedEvidence({ source: 'widget', description: 'x', experience: { grade: { level: 'E3', signs: ['symbol'] } } }).label).toBe('Reproduced')
+    expect(happenedEvidence({ source: 'widget', description: 'x', experience: { grade: { level: 'E4', signs: ['symbol'] } } }).label).toBe('One sign')
+  })
+
+  it('a stored contradiction still lowers it one step', () => {
+    expect(happenedEvidence({ source: 'widget', description: 'x', screenshot_path: 's', experience: { grade: { level: 'E1', signs: [], contradiction: 'screen said saved' } } })).toMatchObject({ level: 'E1', contradiction: 'screen said saved' })
+  })
+
+  it('gradedHappenedEvidence: nothing for a report the server never graded', () => {
+    expect(gradedHappenedEvidence({ source: 'widget', description: 'x', experience: null })).toBeNull()
+    expect(gradedHappenedEvidence({ source: 'widget', description: 'x', screenshot_path: 's', experience: firstRead })!.level).toBe('E2')
   })
 })

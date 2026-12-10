@@ -10,18 +10,33 @@
  *          computed; GET /v1/admin/projects/:id/promise-health (api/routes/promise-health.ts) runs
  *          the rest against live data.
  *
- *          State per metric, in the console's four status words (apps/admin/src/lib/statusWords.ts):
- *            not_checked  nothing computes it yet, its read failed, or it produced no value in
- *                         the last 7 days (a zero with nothing measured is not a zero);
- *            needs_you    it has a bar and missed it (below);
- *            ok           it produced a value lately and met its bar, or it has no bar.
- *          A promise takes the worst state of its metrics that produced a value: Needs you
- *          before OK, and Not checked when none did.
+ *          State per metric:
+ *            not_checked  nothing computes it yet, its read failed, or its window had nothing
+ *                         to measure (no reports, no grades…), or it has a value it cannot yet be
+ *                         held to (too few watched fixes);
+ *            needs_you    it has a bar and its value over its own window missed it (below),
+ *                         however old the newest row: a miss in 30 days is a miss;
+ *            ok           it has a value, met its bar (or has none), and produced it lately.
+ *          A measured zero is a value: 0 of 40 reports with an intent is 0%, Needs you, not
+ *          Not checked (docs/experience/confidence.md: a zero says whether it was measured).
+ *          "Produced lately" means the window had something to measure (the denominator's
+ *          newest row), never that the numerator was non-zero.
+ *
+ *          State per promise (owner decision D15, changed 2026-12-09), from its metrics' states:
+ *            needs_you       any metric misses its bar (wins over everything);
+ *            ok              every metric is ok, so every metric that should be computed has a
+ *                            value: a promise with a metric nothing computes yet is never OK;
+ *            partly_checked  some metrics are ok and none needs you;
+ *            not_checked     no metric has a value it is held to.
  *
  *          Bars, each from a rule already written down:
  *            - breakdown coverage and intent share: at least 80% of the last 7 days' reports
  *              (the owner's review P0-1 "done" bar);
+ *            - the grader agreeing with the diagnosis: at least 80% of the last 14 days' grades,
+ *              the Judge page's own target (judge-agreement.ts);
  *            - a reporter told "fixed" before the fix was live: none (N4, notifications.ts);
+ *            - an end user's report closed without a fix and without a word to the reporter: none
+ *              (owner's review 2026-12-09);
  *            - a high-risk fix merged with nobody reading its diff: none (ADR 0132);
  *            - AI fixes regress no more often than fixes people made by hand, once each side has
  *              MIN_WATCHED fixes the regression watch followed; Not checked before that;
@@ -33,10 +48,14 @@
 
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { aggregateBreakdownCoverage } from './experience-read.ts'
+import { diagnosisAgreement, JUDGE_AGREEMENT_BAR, type JudgeGradeRow } from './judge-agreement.ts'
 
 export const PROMISE_IDS = ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'] as const
 export type PromiseId = (typeof PROMISE_IDS)[number]
+/** One metric's state. */
 export type HealthState = 'ok' | 'needs_you' | 'not_checked'
+/** One promise's state: a metric's, or partly checked (some metrics OK, the rest without a value). */
+export type PromiseState = HealthState | 'partly_checked'
 
 const DAY_MS = 86_400_000
 /** "Produced a value lately" means within this many days. */
@@ -51,7 +70,7 @@ export interface PromiseMetric {
   id: string
   /** False: nothing computes this metric yet (the promise map says "not computed yet"). */
   computed: boolean
-  unit: 'share' | 'count' | 'rate' | 'kinds'
+  unit: 'share' | 'count' | 'rate' | 'kinds' | 'ms'
   value: number | null
   /** What a share or count is out of (reports diagnosed, fixes shipped…); null when not one. */
   of: number | null
@@ -70,8 +89,8 @@ export interface PromiseMetric {
 
 export interface PromiseHealthRow {
   promise: PromiseId
-  state: HealthState
-  /** Metrics that produced a value lately, of `total`. */
+  state: PromiseState
+  /** Metrics with a value they are held to (state ok or needs_you), of `total`. */
   measured: number
   total: number
   metrics: PromiseMetric[]
@@ -89,7 +108,24 @@ export interface HealthReportRow {
   /** `experience->>source`: who gave the breakdown (stage2, stage1, a rule, a person). */
   eb_source?: string | null
   intent: string | null
+  /**
+   * `performance_metrics->>inp`: the slowest response to a tap on the page when the report was
+   * sent, in ms (the SDK's web-vitals snapshot). Only reports carry it; no session does.
+   */
+  inp?: number | string | null
   created_at: string
+}
+
+/**
+ * An end user's report closed without a fix (status `dismissed`) in the window, as
+ * promise-health-db.ts reads it. `closed_at` is when it closed: the stamped column, or for a close
+ * from before the stamp existed (2026-12-02), the expiry's own time or the row's last update.
+ */
+export interface HealthCloseRow {
+  closed_reason: string | null
+  closed_at: string | null
+  /** A sent reporter message about the close (dismissed / closed, or duplicate_linked for a duplicate). */
+  told: boolean
 }
 
 /** A report_repair row (the view) whose repair or "fixed" notice falls in the window. */
@@ -127,6 +163,12 @@ export interface PromiseHealthInputs {
   decisionsLastAt: string | null
   /** The judge's breakdown grades from the last 7 days. */
   breakdownGrades: Array<{ created_at: string; agreed: boolean }> | null
+  /** Every grade of the last `judgeWindowDays` days, as the Judge page's header counts them. */
+  judgeGrades: JudgeGradeRow[] | null
+  judgeWindowDays: number
+  /** End users' reports closed without a fix in the last `closeWindowDays` days. */
+  userCloses: HealthCloseRow[] | null
+  closeWindowDays: number
   /** The nightly fit's table: how many kinds, and when it last ran. */
   strata: { kinds: number; fittedAt: string | null } | null
   /** The nightly fit's stored evidence for Stage 2's ambiguous veto (its cron run). */
@@ -152,11 +194,16 @@ function notComputed(id: string, unit: PromiseMetric['unit'] = 'count'): Promise
   return { id, computed: false, unit, value: null, of: null, windowDays: null, lastAt: null, producedLately: false, state: 'not_checked' }
 }
 
-/** A computed metric's state from its freshness and bar. */
+/**
+ * A computed metric's state from its value, bar and freshness. A value that misses its bar is
+ * Needs you however old its newest row is: the value is counted over the metric's own window
+ * (30 days for closes and repairs, 14 for grades), so three untold closes whose newest is 12 days
+ * old are still three misses. Freshness only decides whether a pass counts as OK.
+ */
 function stateOf(producedLately: boolean, value: number | null, passes: ((v: number) => boolean) | null): HealthState {
-  if (!producedLately || value == null) return 'not_checked'
+  if (value == null) return 'not_checked'
   if (passes && !passes(value)) return 'needs_you'
-  return 'ok'
+  return producedLately ? 'ok' : 'not_checked'
 }
 
 function metric(
@@ -180,6 +227,19 @@ function unreadable(id: string, unit: PromiseMetric['unit'], windowDays: number 
 }
 
 const share = (k: number, n: number) => (n > 0 ? Math.round((k / n) * 1000) / 1000 : null)
+
+/** The p-th percentile by linear interpolation (Postgres' percentile_cont), rounded to 1 ms. */
+export function percentile(values: readonly number[], p: number): number | null {
+  if (values.length === 0) return null
+  const s = [...values].sort((a, b) => a - b)
+  const pos = (s.length - 1) * p
+  const lo = Math.floor(pos)
+  const hi = Math.ceil(pos)
+  return Math.round(s[lo]! + (s[hi]! - s[lo]!) * (pos - lo))
+}
+
+/** Close reasons never counted as "closed without telling": spam has no one to tell, sample data no reporter. */
+const CLOSES_NOT_COUNTED: ReadonlySet<string> = new Set(['spam', 'sample_data'])
 
 /** Reports with this breakdown code, out of those diagnosed (eb_primary set). */
 function codeCount(id: string, code: string, reports: HealthReportRow[] | null, days: number, now: number): PromiseMetric {
@@ -219,11 +279,22 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   const reports = input.reports
   const reportsLast = reports ? maxIso(reports.map((r) => r.created_at)) : null
 
-  // N1: share of the window's reports with an intent (stage 1's action and expectation).
+  // N1: share of the window's reports with an intent (stage 1's action and expectation). Fresh when
+  // the window had reports: 0 of 40 is a measured 0%, never "not checked".
   const intentShare = reports
     ? metric('intent_share', 'share', share(reports.filter((r) => r.intent && r.intent.trim()).length, reports.length), reports.length, rd,
-      maxIso(reports.filter((r) => r.intent && r.intent.trim()).map((r) => r.created_at)), now, (v) => v >= COVERAGE_BAR)
+      reports.length > 0 ? reportsLast : null, now, (v) => v >= COVERAGE_BAR)
     : unreadable('intent_share', 'share', rd)
+
+  // N2: the slowest response to a tap, 95th percentile, over the window's reports that carried
+  // one. Only a report carries it (the SDK's snapshot when it was sent), so it is named "in
+  // reports" and has no bar: a sample of moments someone reported, not of every visit.
+  const inpRows = reports
+    ? reports.map((r) => ({ v: typeof r.inp === 'string' ? Number(r.inp) : r.inp, at: r.created_at })).filter((r): r is { v: number; at: string } => typeof r.v === 'number' && Number.isFinite(r.v) && r.v >= 0)
+    : null
+  const inp = inpRows
+    ? metric('inp_p95', 'ms', inpRows.length > 0 ? percentile(inpRows.map((r) => r.v), 0.95) : null, inpRows.length, rd, maxIso(inpRows.map((r) => r.at)), now)
+    : unreadable('inp_p95', 'ms', rd)
 
   // N7: share of the window's reports with a breakdown, counted by the same function as Home's
   // "Where flow breaks" line (experience-read.ts aggregateBreakdownCoverage), on the same rows.
@@ -258,6 +329,24 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
     const notices = repair.filter((r) => r.told_fixed_at && inWindow(r.told_fixed_at, pd, now))
     toldEarly = metric('told_fixed_before_live', 'count', notices.length > 0 ? notices.filter(toldFixedBeforeLive).length : null,
       notices.length, pd, maxIso(notices.map((r) => r.told_fixed_at)), now, (v) => v === 0)
+  }
+
+  // N3: an end user's report closed without a fix, and nobody told the reporter. Bar: none.
+  const cd = input.closeWindowDays
+  let closedUntold: PromiseMetric
+  if (!input.userCloses) closedUntold = unreadable('closed_untold', 'count', cd)
+  else {
+    const closes = input.userCloses.filter((r) => !CLOSES_NOT_COUNTED.has(r.closed_reason ?? '') && inWindow(r.closed_at, cd, now))
+    const untold = closes.filter((r) => !r.told)
+    const reason = (pred: (why: string | null) => boolean) => untold.filter((r) => pred(r.closed_reason)).length
+    closedUntold = metric('closed_untold', 'count', closes.length > 0 ? untold.length : null, closes.length, cd,
+      maxIso(closes.map((r) => r.closed_at)), now, (v) => v === 0, {
+        detail: {
+          expired: reason((w) => w === 'expired_no_progress'),
+          false_alarm: reason((w) => w === 'false_alarm'),
+          other: reason((w) => w !== 'expired_no_progress' && w !== 'false_alarm'),
+        },
+      })
   }
 
   // N6: fix supervision (fix-supervision.ts) and the nightly fit.
@@ -305,7 +394,14 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
       })
     : unreadable('ambiguous_veto', 'rate', 60)
 
-  // N7: the judge's breakdown agreement.
+  // N7: the grader's agreement with the diagnosis, the Judge page's header number (14 days, 80%).
+  const jd = input.judgeWindowDays
+  const judged = input.judgeGrades ? diagnosisAgreement(input.judgeGrades) : null
+  const diagnosisAgreed = judged
+    ? metric('diagnosis_agreement', 'share', share(judged.agreed, judged.graded), judged.graded, jd, judged.lastAt, now, (v) => v >= JUDGE_AGREEMENT_BAR)
+    : unreadable('diagnosis_agreement', 'share', jd)
+  // N7: the grader's agreement with how the experience broke (ADR 0131), only grades that graded
+  // a breakdown. No bar yet: it is its own number, beside the diagnosis agreement.
   const grades = input.breakdownGrades
   const agreement = grades
     ? metric('breakdown_agreement', 'share', share(grades.filter((g) => g.agreed).length, grades.length), grades.length, rd,
@@ -314,19 +410,33 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
 
   const byPromise: Record<PromiseId, PromiseMetric[]> = {
     N1: [intentShare, notComputed('journey_completion', 'share')],
-    N2: [notComputed('rage_clicks_per_1000_sessions', 'rate'), notComputed('inp_p95', 'rate'), codeCount('lost_input_reports', 'con', reports, rd, now)],
-    N3: [repairPaths, reporterTold, codeCount('dead_control_reports', 'dead', reports, rd, now), notComputed('recovery_after_error', 'share'), notComputed('self_repair_rate', 'share')],
+    // Rage clicks per 1,000 sessions stays not computed: sessions are counted (end_user_sessions),
+    // but no rage click is recorded unless the person then sends a report (the SDK's trigger only
+    // opens the widget), and Sentry's rage-click Signals come from Sentry's own sessions.
+    N2: [notComputed('rage_clicks_per_1000_sessions', 'rate'), inp, codeCount('lost_input_reports', 'con', reports, rd, now)],
+    N3: [repairPaths, reporterTold, closedUntold, codeCount('dead_control_reports', 'dead', reports, rd, now), notComputed('recovery_after_error', 'share'), notComputed('self_repair_rate', 'share')],
     N4: [toldEarly, codeCount('mismatch_reports', 'mis', reports, rd, now), notComputed('not_fixed_replies'), notComputed('comprehension_pages')],
     N5: [codeCount('body_reports', 'body', reports, rd, now), codeCount('habit_reports', 'hab', reports, rd, now), notComputed('task_time', 'rate')],
     N6: [highRisk, byPerson, regression, strata, ambiguous],
-    N7: [breakdownCoverage, agreement, notComputed('both_sides_evidence', 'share'), notComputed('layer_trace_agreement', 'share')],
+    N7: [breakdownCoverage, diagnosisAgreed, agreement, notComputed('both_sides_evidence', 'share'), notComputed('layer_trace_agreement', 'share')],
   }
 
   const promises = PROMISE_IDS.map((promise): PromiseHealthRow => {
     const metrics = byPromise[promise]
-    const live = metrics.filter((m) => m.producedLately && m.value != null)
-    const state: HealthState = metrics.some((m) => m.state === 'needs_you') ? 'needs_you' : live.length > 0 ? 'ok' : 'not_checked'
-    return { promise, state, measured: live.length, total: metrics.length, metrics }
+    return { promise, state: promiseState(metrics), measured: metrics.filter((m) => m.state !== 'not_checked').length, total: metrics.length, metrics }
   })
   return { generatedAt: nowDate.toISOString(), freshDays: FRESH_DAYS, promises }
+}
+
+/**
+ * A promise's state from its metrics' states (D15, changed 2026-12-09): Needs you when any misses
+ * its bar; OK only when every one is OK (a metric nothing computes yet, a failed read, an empty
+ * window or a value not yet held to its bar all block it); Partly checked when some are OK;
+ * otherwise Not checked.
+ */
+export function promiseState(metrics: ReadonlyArray<Pick<PromiseMetric, 'state'>>): PromiseState {
+  if (metrics.some((m) => m.state === 'needs_you')) return 'needs_you'
+  const ok = metrics.filter((m) => m.state === 'ok').length
+  if (ok > 0 && ok === metrics.length) return 'ok'
+  return ok > 0 ? 'partly_checked' : 'not_checked'
 }

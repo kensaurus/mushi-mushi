@@ -25,6 +25,7 @@ import {
   stateKey,
   stateUploadKey,
   underBase,
+  appRelative,
   walkStates,
   type ExploreDriver,
   type RoutesFirstDriver,
@@ -157,6 +158,17 @@ describe('click-path labels and keys', () => {
     expect(underBase('/glot-it/', '/glot-it/me')).toBe('/glot-it/me')
     expect(underBase('', '/me')).toBe('/me')
     expect(underBase('/glot-it', '/')).toBe('/glot-it/')
+  })
+
+  it('reads a path as the app names it, the inverse of underBase', () => {
+    expect(appRelative('/glot-it', '/glot-it/me')).toBe('/me')
+    expect(appRelative('/glot-it/', '/glot-it')).toBe('/')
+    expect(appRelative('/glot-it', '/glot-it/')).toBe('/')
+    expect(appRelative('/glot-it', '/glot-it?tab=a')).toBe('/?tab=a')
+    expect(appRelative('/glot-it', '/glot-itself')).toBe('/glot-itself')
+    expect(appRelative('/glot-it', '/other')).toBe('/other')
+    expect(appRelative('', '/me')).toBe('/me')
+    for (const p of ['/me', '/', '/a/b']) expect(appRelative('/glot-it', underBase('/glot-it', p))).toBe(p)
   })
 })
 

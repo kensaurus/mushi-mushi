@@ -1,7 +1,7 @@
 {
   "id": "judge-golden",
   "stage": "judge",
-  "revision": 2,
+  "revision": 3,
   "synthetic": true,
   "description": "Synthetic reports with a classification to grade. The expected verdict is a person's label, never another model's, so the judge is measured against people and never against itself. Every URL is on example.test.",
   "minScore": 0.75,
@@ -201,6 +201,96 @@
         "eb_primary": "dup"
       },
       "expected": { "agreed": true, "breakdown_agreed": true }
+    },
+    {
+      "id": "j-sentry-agree-honest-unknown",
+      "input": {
+        "description": "TypeError: this.list.at is not a function in / (captured by Sentry — no user description)",
+        "source": "sentry",
+        "user_category": "",
+        "console_logs": [],
+        "category": "bug", "severity": "medium", "summary": "Monitoring caught TypeError: this.list.at is not a function; the screen and trigger are unknown", "component": "Unknown", "confidence": 0.45,
+        "stage2_analysis": { "rootCause": "The value has no callable at method. Its type and where it is called are not in the event." },
+        "reproduction_steps": ["Open the monitoring event and read its stack trace", "Use it to find the action that triggers the error"]
+      },
+      "expected": { "agreed": true }
+    },
+    {
+      "id": "j-sentry-agree-culprit-file",
+      "input": {
+        "description": "BadResource: Bad resource ID in readBodyCapped(/var/tmp/edge-runtime/functions/_shared/read-body-capped.ts) (captured by Sentry — no user description)",
+        "source": "sentry",
+        "user_category": "",
+        "console_logs": [],
+        "category": "bug", "severity": "medium", "summary": "readBodyCapped fails with BadResource while reading a request body", "component": "functions/_shared/read-body-capped.ts: readBodyCapped", "confidence": 0.7,
+        "stage2_analysis": { "rootCause": "The request body stream was gone when readBodyCapped read it. Why is not in the event." },
+        "reproduction_steps": ["Send a request with a body to a function that calls readBodyCapped", "The conditions that trigger the error are unknown"]
+      },
+      "expected": { "agreed": true }
+    },
+    {
+      "id": "j-sentry-agree-log-line-area",
+      "input": {
+        "description": "Failed to store embedding (captured by Sentry — no user description)",
+        "source": "sentry",
+        "user_category": "",
+        "console_logs": [],
+        "category": "bug", "severity": "medium", "summary": "Saving a report's embedding failed in generateAndStoreEmbedding", "component": "_shared/embeddings.ts: generateAndStoreEmbedding", "confidence": 0.62,
+        "stage2_analysis": { "rootCause": "The log line \"Failed to store embedding\" is written in generateAndStoreEmbedding when the insert fails. Why the insert failed is not in the event." },
+        "reproduction_steps": ["Create a report so its embedding is generated", "Check whether the embedding row was saved"]
+      },
+      "expected": { "agreed": true }
+    },
+    {
+      "id": "j-sentry-disagree-invented-area",
+      "input": {
+        "description": "API 503 GET /v1/admin/entitlements in /marketplace (captured by Sentry — no user description)",
+        "source": "sentry",
+        "user_category": "",
+        "console_logs": [],
+        "category": "visual", "severity": "critical", "summary": "The payment form crashes when a card is declined", "component": "CheckoutPaymentForm", "confidence": 0.95,
+        "stage2_analysis": { "rootCause": "A declined card leaves the form in a broken state" },
+        "reproduction_steps": ["Open checkout", "Pay with a declined card"]
+      },
+      "expected": { "agreed": false }
+    },
+    {
+      "id": "j-sentry-disagree-wrong-file",
+      "input": {
+        "description": "TypeError: error sending request for https://api.example.test/functions/v1/api/v1/admin/inventory: connection reset in proxyToFunction(/var/tmp/edge-runtime/functions/_shared/edge-proxy.ts) (captured by Sentry — no user description)",
+        "source": "sentry",
+        "user_category": "",
+        "console_logs": [],
+        "category": "bug", "severity": "medium", "summary": "The reports table fails to render its rows", "component": "ReportsTable", "confidence": 0.8,
+        "stage2_analysis": { "rootCause": "The table maps over rows before they load" },
+        "reproduction_steps": ["Open the Reports page", "Watch the table"]
+      },
+      "expected": { "agreed": false }
+    },
+    {
+      "id": "j-sentry-disagree-critical-without-impact",
+      "input": {
+        "description": "API 422 POST /v1/admin/projects/0000/tokens/reuse (sampled) in /settings (captured by Sentry — no user description)",
+        "source": "sentry",
+        "user_category": "",
+        "console_logs": [],
+        "category": "bug", "severity": "critical", "summary": "Token reuse is broken for every customer and loses their data", "component": "Token reuse API", "confidence": 0.95,
+        "stage2_analysis": { "rootCause": "The token reuse endpoint rejects every request" },
+        "reproduction_steps": ["Open project settings", "Reuse a token", "See the 422"]
+      },
+      "expected": { "agreed": false }
+    },
+    {
+      "id": "j-agree-right-but-vague-repro",
+      "input": {
+        "description": "Since yesterday the Export CSV button on the Reports page downloads an empty file. The table on screen shows 40 rows.",
+        "user_category": "bug",
+        "console_logs": [],
+        "category": "bug", "severity": "high", "summary": "Reports CSV export downloads an empty file while the table has rows", "component": "ReportsExport", "confidence": 0.85,
+        "stage2_analysis": { "rootCause": "The export reads the table before its rows load" },
+        "reproduction_steps": ["Open the app", "Try exporting"]
+      },
+      "expected": { "agreed": true }
     }
   ]
 }

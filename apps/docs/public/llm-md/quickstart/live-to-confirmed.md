@@ -57,7 +57,8 @@ commit or pull request in **How was it fixed?**.
 
 When Mushi Mushi sees a production deploy that contains the fix, the chip reads **Live** and
 for an AI fix, the bug's **Repair** line ticks **In the app**. The reporter gets a message in your app:
-"The bug you reported is fixed in the app. Tap to confirm it works for you."
+"A fix is now in the app — does it work for you?" Nobody tells the reporter "fixed" before they
+confirm it.
 
 If your app never reports deploys, Mushi Mushi cannot see Live. Seven days after the merge it
 asks the reporter plainly whether the fix works.

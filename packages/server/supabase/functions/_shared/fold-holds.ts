@@ -1,0 +1,80 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/fold-holds.ts
+ * PURPOSE: A fix the AI review held must not ride a batch pull request unseen (N6, ADR 0124, 0132).
+ *
+ * 2026-12-07: fix #1414 (report 156e1414) ended on "hold". Batch #1418 changed every one of its
+ * four files but listed no "Mushi report:" line, so the Mushi check said "Folded fixes: none
+ * listed"; #1414 was closed as "Folded into #1418" eight minutes after #1418 merged. Nothing
+ * recorded that a held fix shipped with no person deciding.
+ *
+ *   - Before the merge (pr-check-db.ts): a Mushi fix PR, open or closed in the last week without
+ *     shipping, whose latest AI review said hold or fix first, and whose every file the batch
+ *     changes, is a member the batch did not list. The check holds until the batch lists it (then
+ *     the usual "Resolved" rule applies) or says "Not in this batch: #N".
+ *   - After the merge (fix-merge.ts): a fix shipped inside a batch past a hold, with no person's
+ *     decision on record, says so on its timeline (pending: a person should look) instead of a plain
+ *     "Shipped in #N".
+ *
+ * Pure: no Deno or database imports, so vitest imports it directly.
+ */
+
+/** AI review verdicts that stop a fix from merging as it is. */
+export const HELD_VERDICTS = ['hold', 'fix_first'] as const
+export type HeldVerdict = (typeof HELD_VERDICTS)[number]
+
+export function isHeldVerdict(v: unknown): v is HeldVerdict {
+  return typeof v === 'string' && (HELD_VERDICTS as readonly string[]).includes(v)
+}
+
+/** How far back a closed, unshipped fix PR still counts as a possible unlisted member. */
+export const UNLISTED_CLOSED_WINDOW_MS = 7 * 24 * 3600_000
+/** Candidate fix PRs read per check (newest first), and of those, file lists read from GitHub. */
+export const UNLISTED_CANDIDATES_MAX = 12
+export const UNLISTED_FILE_READS_MAX = 6
+
+/** "Not in this batch: #1414" (also "#1414 is not in this batch"): the batch says it does not carry that fix. */
+const NOT_IN_BATCH = /not\s+in\s+this\s+batch\s*:?\s*((?:#\d{1,6}(?:\s*(?:,|;|\band\b)\s*)?)+)|#(\d{1,6})\s+is\s+not\s+in\s+this\s+batch/gi
+
+export function notInBatchNumbers(text: string | null | undefined): Set<number> {
+  const out = new Set<number>()
+  for (const m of (text ?? '').matchAll(NOT_IN_BATCH)) {
+    if (m[2]) out.add(Number(m[2]))
+    for (const n of (m[1] ?? '').matchAll(/#(\d{1,6})/g)) out.add(Number(n[1]))
+  }
+  return out
+}
+
+/**
+ * Does the batch change every file of the member fix PR? An empty or unread file list is no
+ * evidence (false): a fix whose files Mushi cannot see is never named as carried.
+ */
+export function carriesEveryFile(memberFiles: readonly string[] | null | undefined, batchFiles: ReadonlySet<string>): boolean {
+  if (!memberFiles || memberFiles.length === 0) return false
+  return memberFiles.every((f) => batchFiles.has(f))
+}
+
+/** "kensaurus/mushi-mushi" of a PR URL, lower case; null when it is not a GitHub PR URL. */
+export function repoOfPullUrl(url: string | null | undefined): string | null {
+  const m = /github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/\d+/i.exec(url ?? '')
+  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null
+}
+
+const VERDICT_WORDS: Record<HeldVerdict, string> = { hold: 'hold', fix_first: '"fix first"' }
+
+/**
+ * The timeline event for a fix that shipped inside batch #n. Past a hold with no person's decision
+ * on record it waits for a person and says so; otherwise it is the plain "Shipped in #n".
+ */
+export function shippedInBatchEvent(n: number, latestVerdict: string | null | undefined, personDecided: boolean): {
+  status: 'ok' | 'pending'
+  label: string
+  pastHold: HeldVerdict | null
+} {
+  if (!isHeldVerdict(latestVerdict) || personDecided) return { status: 'ok', label: `Shipped in #${n}`, pastHold: null }
+  // 'pending', like the other "needs a person" events ("CI failed after the merge: needs a person").
+  return {
+    status: 'pending',
+    label: `Shipped in #${n} past the AI review's ${VERDICT_WORDS[latestVerdict]}: no person decided`,
+    pastHold: latestVerdict,
+  }
+}

@@ -87,6 +87,16 @@ async function explorePersona(db: Db, projectId: string, personaId: string, runI
 }
 
 /**
+ * Read-only access to the tested app for a minted account that plays a
+ * returning user. A failure leaves the account as a new one (it still signs
+ * in; it sees setup), so it never stops the run.
+ */
+async function grantViewer(db: Db, projectId: string, userId: string, grantedBy: string, runId: string): Promise<void> {
+  const { error } = await db.from('project_members').insert({ project_id: projectId, user_id: userId, role: 'viewer', invited_by: grantedBy })
+  if (error) flog.warn('returning test account not added as a viewer; it sees the app as a new account', { runId, err: error.message })
+}
+
+/**
  * Accounts for the run's visitors, one each, from where the app's setting
  * says. Stops at the first refusal; the note says how many were made.
  */
@@ -109,6 +119,10 @@ async function makeAccounts(
         return stop(minted.message)
       }
       accounts.push({ email: minted.account.email, password: minted.account.password, name: minted.account.name, userId: minted.account.userId })
+      // A returning persona (ADR 0137) is someone who already uses the app. A new account has no app
+      // and Mushi's console sends it to setup, so it would only ever see onboarding: it reads the app
+      // it tests, as a viewer (read only). The membership goes with the account in the daily sweep.
+      if (ctx.traits?.state === 'returning') await grantViewer(db, row.project_id, minted.account.userId, ctx.grantedBy, row.local_run_id)
       continue
     }
     // The app's own hook: at most HOOK_ACCOUNTS_PER_HOUR asks an hour per app, whoever granted them.
