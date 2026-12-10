@@ -232,26 +232,31 @@ the owner's decision (review r3 P0-3, 2026-12-10). No entry has been accepted by
 - **Consulted:** the owner's reviewer (review r2 recommended the change)
 - **Owner:** accept / change
 
-### D15. Promise health's states and bars (2026-12-09; changed the same night, review r2)
+### D15. Promise health's states and bars (2026-12-09; changed the same night, review r2; rev 2 on 2026-12-10, review r3)
 
 - **Decision:** A metric reads Needs you when its value over its own window misses its bar, however
   old its newest row; OK when it has a value, meets its bar (or has none) and was measured in the last
   7 days; Not checked when nothing computes it, its read failed or its window had nothing to measure.
   **A measured zero is a value.** A promise reads Needs you when any metric does; OK only when every
-  metric is OK, so a promise with an unbuilt metric is never OK; otherwise partly checked, shown with
-  the shared word "Not checked" and "N of M measured lately" on its row (ADR 0118 keeps four status
-  words). Bars: breakdown coverage and intent share ≥ 80%; no reporter told "fixed" before live; no
+  computed metric is OK; otherwise partly checked, shown with the shared word "Not checked" and
+  "N of M checked" on its row (ADR 0118 keeps four status words). **Rev 2 (review r3 P1-3):** a metric
+  nothing computes yet is *planned*: it stays on the page saying "Planned" and is left out of its
+  promise's state and of M, so a promise whose computed metrics all pass reads "OK · 1 planned"; a
+  promise with no computed metric is Not checked. Breakdown counts show "first read X · checked Y",
+  and a code count is held only to checked breakdowns other than `none`. Bars: breakdown coverage and intent share ≥ 80%; no reporter told "fixed" before live; no
   high-risk fix merged unread; AI fixes regress no more than hand fixes (10 watched each); the
   ambiguous veto's evidence holds; the grader agrees with ≥ 80% of the last 14 days' diagnoses; no
   end user's report closed without a fix and without a word (30 days).
 - **Why:** The first version read OK when a value existed, so N1 showed Not checked at 0% and N7 read
   OK with 1 of 4 metrics measured while the grader agreed with 0 of 15. That was a `mis` on the page
-  meant to catch them.
+  meant to catch them. Rev 2: the strict rule then left every promise Not checked forever (N2's rage
+  rate needs an SDK event), hiding that N1 measured 94% against an 80% bar, and an always-on warning
+  teaches people to stop reading it.
 - **Written in:** `packages/server/supabase/functions/_shared/promise-health.ts`,
   `_shared/judge-agreement.ts`, `apps/admin/src/lib/promiseHealth.ts`; [promise-map.md](promise-map.md).
 - **Status:** proposed — not yet accepted by the owner
-- **Decision-makers:** lead (Claude), on the owner's delegation ("fix them all", 2026-12-09), adopting review r2's recommendation
-- **Consulted:** the owner's reviewer (review r2 recommended the change)
+- **Decision-makers:** lead (Claude), on the owner's delegation ("fix them all", 2026-12-09; "implement for me", 2026-12-10), adopting reviews r2 and r3's recommendations
+- **Consulted:** the owner's reviewer (reviews r2 and r3 recommended the changes)
 - **Owner:** accept / change
 
 ### D18. Check findings are "No experience impact" by fixed rule (2026-12-09)
@@ -402,6 +407,43 @@ the owner's decision (review r3 P0-3, 2026-12-10). No entry has been accepted by
 - **Status:** proposed — not yet accepted by the owner
 - **Decision-makers:** lead (Claude), on the owner's delegation ("decide for me", 2026-12-09)
 - **Consulted:** none
+- **Owner:** accept / change
+
+### D27. A monitoring event is "No experience impact" only when no person was affected (2026-12-10)
+
+- **Decision:** A report from monitoring (Sentry and the like, no reporter) gets the breakdown `none`
+  only when no person's experience was touched: a background or server job with no user-facing
+  request, or Sentry counts no affected user. When the event hit a user-facing route or Sentry counts
+  at least one affected user, it gets the code for what that person would have experienced, by the
+  usual decision order, with evidence at most "machine signal" (provisional). Stage 1 and the grader
+  follow the same rule; the golden sets carry one case of each.
+- **Why:** Production's 36% breakdown agreement (review r3 P0-1) was mostly this disagreement: 17 of
+  the 21 first reads the grader saw were Sentry events, and it called most of them `none` while
+  Stage 1 named a break. On the 50-report sample the grader agrees with 76% of first reads read from
+  the report text, so the gap was a missing rule, not a bad model.
+- **Written in:** `packages/server/supabase/functions/_shared/judge-prompt.ts` (`BREAKDOWN_ASK`),
+  `packages/server/supabase/functions/fast-filter/stage1-prompt.ts`; [validation.md](validation.md).
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation ("implement for me", 2026-12-10)
+- **Consulted:** the owner's reviewer (review r3 asked which basis the grader uses)
+- **Owner:** accept / change
+
+### D28. A batch carrying an undecided held fix fails the Mushi check in every mode but Off (2026-12-10)
+
+- **Decision:** When a batch pull request carries a fix the AI review held (hold or fix first) and no
+  person has chosen "I read it: fine" for that fix's current commit in the console, the Mushi check
+  fails, in Report only too. Other findings keep following the app's mode. Off still posts nothing.
+- **Why:** All 8 apps that shipped batches run the check in Report only, where a held fix only got a
+  neutral mark and the merge went through: 202 held fixes shipped that way in 30 days, 49 of them
+  touching high-risk areas. A hold on a Mushi Mushi fix is Mushi Mushi's own person check on its own
+  work, not the customer's policy for their pull requests, so it does not wait for the app to switch
+  the whole check to Block.
+- **Written in:** `packages/server/supabase/functions/_shared/pr-check.ts` (`conclusionFor`),
+  `_shared/fold-holds.ts`; the changelog's upgrade note says how to turn it off (set the Mushi check
+  to Off, or decide the fix in Fixes › Shipped past a hold).
+- **Status:** proposed — not yet accepted by the owner
+- **Decision-makers:** lead (Claude), on the owner's delegation ("implement for me", 2026-12-10)
+- **Consulted:** the owner's reviewer (review r3 P0-2)
 - **Owner:** accept / change
 
 ## Text and publishing
