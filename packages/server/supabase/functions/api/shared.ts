@@ -786,7 +786,9 @@ export async function resolveOwnedProject(
       // app only by its own row never changes it through this resolver.
       const denied = isWriteMethod(c.req.method) && denyViewerWrite(c, access.role, 'change this app');
       if (denied) return { response: denied };
-      project = { ...row, organization_role: access.role };
+      // No team on the answer: routes read team-wide data (other apps, team keys, SSO domains, the
+      // team's settings) by `project.organization_id`, and a guest is not on the team.
+      project = { ...row, organization_id: null, organization_role: access.role };
     }
   }
 

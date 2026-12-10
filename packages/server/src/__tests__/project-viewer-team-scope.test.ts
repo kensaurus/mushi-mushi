@@ -226,8 +226,10 @@ describe('one app at a time', () => {
   it('resolveOwnedProject answers the given app, as viewer, so its pages load', async () => {
     const c = ctx({ headers: onApp })
     const out = await resolve(c)
-    expect(out.project).toMatchObject({ id: P1, organization_id: T, organization_role: 'viewer' })
+    // No team on the answer: routes read team-wide data by project.organization_id.
+    expect(out.project).toMatchObject({ id: P1, name: 'app 1', organization_id: null, organization_role: 'viewer' })
     expect(c.vars.projectId).toBe(P1)
+    expect(c.vars.organizationId).toBeUndefined()
     // requireProjectAdmin (credential and owner-level writes) refuses it.
     const refused = shared.requireProjectAdmin(c as never, out.project!) as unknown as { status: number } | null
     expect(refused?.status).toBe(403)

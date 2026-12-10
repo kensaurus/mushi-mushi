@@ -12,7 +12,7 @@
  * not counted, so the earlier totals (79, 123) were too low.
  */
 
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { countReads, type ReadCounter } from './__stubs__/counting-db.ts'
@@ -377,5 +377,49 @@ describe('GET /v1/admin/workspace/shell', () => {
     for (const paths of [[], ['/v1/admin/reports'], ['/v1/org', '/v1/admin/byok'], ['constructor'], ['/v1/admin/projects/../byok'], ['//evil.test/v1/org']]) {
       expect((await readsFor(shellUrl(paths))).status, paths.join()).toBe(400)
     }
+  })
+})
+
+// Review r5 (2026-12-10): someone given one app of the team (a project_members row, as the viewer
+// account of a signed-in Screens check is), without being on the team. Every shell read, the full
+// lists, the sidebar counts and the activity feed answer that app and the team's name, and nothing
+// else of the team's: not its other app, not its owner.
+describe('a viewer of one app who is not on its team', () => {
+  const GUEST = 'g1'
+  const PERSONAL = '0000000b-0000-4000-8000-000000000000'
+  beforeEach(() => {
+    state.userId = GUEST
+    ;(db.tables.organizations as unknown[]).push({ id: PERSONAL, name: 'Guest personal', slug: 'guest', created_at: '2026-12-10T00:00:00Z' })
+    ;(db.tables.organization_members as unknown[]).push({
+      organization_id: PERSONAL, user_id: GUEST, role: 'owner', created_at: '2026-12-10T00:00:00Z',
+      organizations: { id: PERSONAL, name: 'Guest personal', slug: 'guest', created_at: '2026-12-10T00:00:00Z' },
+    })
+    ;(db.tables.project_members as unknown[]).push({ project_id: P1, user_id: GUEST, role: 'viewer' })
+  })
+  afterEach(() => {
+    state.userId = 'u1'
+  })
+
+  for (const [name, path] of [...PARTS.map((p) => [p.name, p.path]), ['full project list', '/v1/admin/projects'], ['full billing', '/v1/admin/billing'], ['shell batch', SHELL_URL], ['sidebar counts', NAV_META_URL], ['activity', ACTIVITY_URL]]) {
+    it(`${name}: the one app, nothing else of the team's`, async () => {
+      const part = PARTS.find((p) => p.path === path)
+      const res = await readsFor(path, part?.headers)
+      expect(res.status, path).toBe(200)
+      // The full list names each listed app's own per-app members (user id and role, no email), as
+      // it did for this viewer before r5 without a team header: u1 is one of the app's. Nothing else.
+      const body = path === '/v1/admin/projects'
+        ? JSON.stringify(JSON.parse(res.text), (k, v) => (k === 'members' ? undefined : v))
+        : res.text
+      for (const other of [P2, '"Mobile"', '"u1"']) expect(body, `${path} carries ${other}`).not.toContain(other)
+    })
+  }
+
+  it('the switcher list and the team list show the app and the team as a guest team', async () => {
+    const projects = JSON.parse((await readsFor(PARTS[1].path, PARTS[1].headers)).text) as { data: { projects: Array<{ id: string }> } }
+    expect(projects.data.projects.map((p) => p.id)).toEqual([P1])
+    const setupList = JSON.parse((await readsFor(PARTS[2].path, PARTS[2].headers)).text) as { data: { projects: Array<{ project_id: string }> } }
+    expect(setupList.data.projects.map((p) => p.project_id)).toEqual([P1])
+    const orgs = JSON.parse((await readsFor('/v1/org', { Authorization: 'Bearer t' })).text) as { data: { organizations: Array<{ id: string; role: string }> } }
+    expect(orgs.data.organizations.map((o) => [o.id, o.role])).toEqual([[PERSONAL, 'owner'], [O, 'guest']])
   })
 })
