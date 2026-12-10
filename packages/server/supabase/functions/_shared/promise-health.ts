@@ -46,7 +46,8 @@
  *              (owner's review 2026-12-09);
  *            - a high-risk fix merged with nobody reading its diff: none (ADR 0132);
  *            - a fix the AI review held (hold or "fix first") shipped inside a batch with no
- *              person's decision on record, 30 days: none (review r3; fold-holds.ts);
+ *              person's hold decision from a console session on that head before it shipped,
+ *              30 days: none (review r3, D22; fold-holds.ts heldShipsWithoutPerson);
  *            - AI fixes regress no more often than fixes people made by hand, once each side has
  *              MIN_WATCHED fixes the regression watch followed; Not checked before that;
  *            - Stage 2's ambiguous veto: Needs you when the nightly fit says its evidence no
@@ -57,7 +58,7 @@
 
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { aggregateBreakdownCoverage } from './experience-read.ts'
-import { isHeldVerdict } from './fold-holds.ts'
+import { heldShipsWithoutPerson, type HeldShipRow } from './fold-holds.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_BAR, type JudgeGradeRow } from './judge-agreement.ts'
 
 export const PROMISE_IDS = ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'] as const
@@ -147,17 +148,11 @@ export interface HealthCloseRow {
 }
 
 /**
- * A fix shipped in the window (fix_attempts.shipped_at), as promise-health-db.ts reads it.
- * `in_batch`: it shipped inside another PR (merged_via_pr_number set and not its own pr_number).
- * `latest_verdict`: its newest finished AI review's verdict (fix_reviews, by completed_at).
- * `person_decided`: a fix_decisions row by a person exists for it (ADR 0124: fold agents never count).
+ * A fix shipped in the window, as N6 reads it: fold-holds.ts HeldShipRow (its own PR, the batch it
+ * shipped in, the latest finished AI review, its head and a person's hold decision). One rule for
+ * the Mushi check, the timeline, the console list and this number (lead, 2026-12-10).
  */
-export interface HealthShipRow {
-  shipped_at: string | null
-  in_batch: boolean
-  latest_verdict: string | null
-  person_decided: boolean
-}
+export type HealthShipRow = HeldShipRow
 
 /** A report_repair row (the view) whose repair or "fixed" notice falls in the window. */
 export interface HealthRepairRow {
@@ -322,12 +317,12 @@ function codeCount(id: string, code: string, reports: HealthReportRow[] | null, 
 }
 
 /**
- * A fix that shipped inside a batch PR past an AI review's hold or "fix first", with no person's
- * decision on record (N6, review r3; the rule fold-holds.ts's shippedInBatchEvent marks on the
- * fix's timeline).
+ * A fix that shipped inside a batch PR past an AI review's hold or "fix first" with no person's hold
+ * decision from a console session on that head before it shipped (N6; D22: fold-holds.ts
+ * heldShipsWithoutPerson, the rule the Mushi check and the timeline use).
  */
 export function shippedPastHoldUnseen(r: HealthShipRow): boolean {
-  return r.in_batch && isHeldVerdict(r.latest_verdict) && !r.person_decided
+  return heldShipsWithoutPerson([r]).length === 1
 }
 
 /**
@@ -452,9 +447,10 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   let heldShipped: PromiseMetric
   if (!input.heldShips) heldShipped = unreadable('held_shipped_without_person', 'count', sd)
   else {
-    const ships = input.heldShips.filter((r) => inWindow(r.shipped_at, sd, now))
-    heldShipped = metric('held_shipped_without_person', 'count', ships.length > 0 ? ships.filter(shippedPastHoldUnseen).length : null, ships.length, sd,
-      maxIso(ships.map((r) => r.shipped_at)), now, (v) => v === 0, { detail: { in_batch: ships.filter((r) => r.in_batch).length } })
+    const ships = input.heldShips.filter((r) => inWindow(r.shippedAt, sd, now))
+    const inBatch = ships.filter((r) => r.mergedViaPrNumber != null && r.mergedViaPrNumber !== r.prNumber).length
+    heldShipped = metric('held_shipped_without_person', 'count', ships.length > 0 ? heldShipsWithoutPerson(ships).length : null, ships.length, sd,
+      maxIso(ships.map((r) => r.shippedAt)), now, (v) => v === 0, { detail: { in_batch: inBatch } })
   }
   const totalDecisions = sup ? Object.values(sup.byKind).reduce((a, b) => a + b, 0) : 0
   const byPerson = sup

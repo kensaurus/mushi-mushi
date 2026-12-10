@@ -232,32 +232,39 @@ describe('buildPromiseHealth', () => {
   })
 
   it('N6: a held fix shipped inside a batch with no person deciding is Needs you; bar none, 30 days, out of every fix shipped', () => {
-    const ship = (over: Partial<HealthShipRow>): HealthShipRow => ({ shipped_at: daysAgo(2), in_batch: true, latest_verdict: 'hold', person_decided: false, ...over })
+    const ship = (over: Partial<HealthShipRow>): HealthShipRow => ({ attemptId: 'a', prNumber: 10, mergedViaPrNumber: 99, shippedAt: daysAgo(2), verdict: 'hold', headSha: 'h1', decision: null, ...over })
+    // D22: only a person's "fine" from a console session on the shipped head, before it shipped, counts.
+    const fine = (at: string, over: Partial<NonNullable<HealthShipRow['decision']>> = {}) => ({ outcome: 'fine' as const, evidence: 'console_session', headSha: 'h1', decidedAt: at, ...over })
     expect(shippedPastHoldUnseen(ship({}))).toBe(true)
-    expect(shippedPastHoldUnseen(ship({ latest_verdict: 'fix_first' }))).toBe(true)
-    expect(shippedPastHoldUnseen(ship({ person_decided: true }))).toBe(false)
-    expect(shippedPastHoldUnseen(ship({ in_batch: false }))).toBe(false)
-    expect(shippedPastHoldUnseen(ship({ latest_verdict: 'approve' }))).toBe(false)
-    expect(shippedPastHoldUnseen(ship({ latest_verdict: null }))).toBe(false)
+    expect(shippedPastHoldUnseen(ship({ verdict: 'fix_first' }))).toBe(true)
+    expect(shippedPastHoldUnseen(ship({ decision: fine(daysAgo(3)) }))).toBe(false)
+    expect(shippedPastHoldUnseen(ship({ decision: fine(daysAgo(1)) }))).toBe(true) // read after it shipped
+    expect(shippedPastHoldUnseen(ship({ decision: fine(daysAgo(3), { headSha: 'older' }) }))).toBe(true)
+    expect(shippedPastHoldUnseen(ship({ decision: fine(daysAgo(3), { outcome: 'needs_fix' }) }))).toBe(true)
+    expect(shippedPastHoldUnseen(ship({ mergedViaPrNumber: null }))).toBe(false)
+    expect(shippedPastHoldUnseen(ship({ mergedViaPrNumber: 10 }))).toBe(false)
+    expect(shippedPastHoldUnseen(ship({ prNumber: null }))).toBe(true) // a null pr_number is another PR
+    expect(shippedPastHoldUnseen(ship({ verdict: 'approve' }))).toBe(false)
+    expect(shippedPastHoldUnseen(ship({ verdict: null }))).toBe(false)
     const heldShips = [
       ship({}),
-      ship({ latest_verdict: 'fix_first', shipped_at: daysAgo(20) }),
-      ship({ person_decided: true }),
-      ship({ in_batch: false }),
-      ship({ latest_verdict: 'approve' }),
-      ship({ shipped_at: daysAgo(40) }), // outside the 30 days
+      ship({ verdict: 'fix_first', shippedAt: daysAgo(20) }),
+      ship({ decision: fine(daysAgo(3)) }),
+      ship({ mergedViaPrNumber: null }),
+      ship({ verdict: 'approve' }),
+      ship({ shippedAt: daysAgo(40) }), // outside the 30 days
     ]
     const h = buildPromiseHealth({ ...EMPTY, heldShips }, NOW)
     const { metric, promise } = metricOf(h, 'held_shipped_without_person')
     expect(metric).toMatchObject({ computed: true, planned: false, value: 2, of: 5, windowDays: 30, producedLately: true, state: 'needs_you', detail: { in_batch: 4 } })
     expect(promise).toMatchObject({ promise: 'N6', state: 'needs_you' })
     // Fixes shipped, none past a hold: a measured 0, OK.
-    expect(metricOf(buildPromiseHealth({ ...EMPTY, heldShips: [ship({ in_batch: false })] }, NOW), 'held_shipped_without_person').metric).toMatchObject({ value: 0, of: 1, state: 'ok' })
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, heldShips: [ship({ mergedViaPrNumber: null })] }, NOW), 'held_shipped_without_person').metric).toMatchObject({ value: 0, of: 1, state: 'ok' })
     // Nothing shipped: nothing measured. A failed read: Not checked.
     expect(metricOf(buildPromiseHealth(EMPTY, NOW), 'held_shipped_without_person').metric).toMatchObject({ value: null, of: 0, state: 'not_checked' })
     expect(metricOf(buildPromiseHealth({ ...EMPTY, heldShips: null }, NOW), 'held_shipped_without_person').metric).toMatchObject({ computed: true, value: null, state: 'not_checked' })
     // The only miss is 25 days old: still a miss in the 30 days.
-    expect(metricOf(buildPromiseHealth({ ...EMPTY, heldShips: [ship({ shipped_at: daysAgo(25) })] }, NOW), 'held_shipped_without_person').metric).toMatchObject({ value: 1, producedLately: false, state: 'needs_you' })
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, heldShips: [ship({ shippedAt: daysAgo(25) })] }, NOW), 'held_shipped_without_person').metric).toMatchObject({ value: 1, producedLately: false, state: 'needs_you' })
   })
 
   it("N7 reads the Judge page's agreement: 0 of 15 graded in 14 days is 0%, Needs you", () => {

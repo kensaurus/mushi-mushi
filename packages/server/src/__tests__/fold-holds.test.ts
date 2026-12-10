@@ -5,7 +5,21 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { carriesEveryFile, isHeldVerdict, notInBatchNumbers, repoOfPullUrl, shippedInBatchEvent } from '../../supabase/functions/_shared/fold-holds.ts'
+import {
+  carriesEveryFile,
+  heldShipOrder,
+  heldShipsUnreviewed,
+  heldShipsWithoutPerson,
+  holdDecisionFromRow,
+  holdState,
+  isHeldVerdict,
+  notInBatchNumbers,
+  personClearedHold,
+  repoOfPullUrl,
+  shippedInBatchEvent,
+  type HeldShipRow,
+  type HoldDecision,
+} from '../../supabase/functions/_shared/fold-holds.ts'
 
 describe('notInBatchNumbers', () => {
   it('reads "Not in this batch" lines, one or several numbers', () => {
@@ -47,11 +61,84 @@ describe('repoOfPullUrl and isHeldVerdict', () => {
 
 describe('shippedInBatchEvent', () => {
   it('waits for a person and says so past a hold with no person deciding', () => {
-    expect(shippedInBatchEvent(1418, 'hold', false)).toEqual({ status: 'pending', label: "Shipped in #1418 past the AI review's hold: no person decided", pastHold: 'hold' })
-    expect(shippedInBatchEvent(9, 'fix_first', false).label).toBe('Shipped in #9 past the AI review\'s "fix first": no person decided')
+    expect(shippedInBatchEvent(1418, 'hold', null)).toEqual({ status: 'pending', label: "Shipped in #1418 past the AI review's hold: no person decided", pastHold: 'hold' })
+    expect(shippedInBatchEvent(9, 'fix_first', null).label).toBe('Shipped in #9 past the AI review\'s "fix first": no person decided')
   })
-  it('is the plain ship otherwise', () => {
-    expect(shippedInBatchEvent(1418, 'merge', false)).toEqual({ status: 'ok', label: 'Shipped in #1418', pastHold: null })
-    expect(shippedInBatchEvent(1418, 'hold', true)).toEqual({ status: 'ok', label: 'Shipped in #1418', pastHold: null })
+  it('says a person said it needs a fix', () => {
+    expect(shippedInBatchEvent(9, 'hold', 'needs_fix')).toEqual({ status: 'pending', label: 'Shipped in #9 though a person said it needs a fix', pastHold: 'hold' })
+  })
+  it('is ok otherwise', () => {
+    expect(shippedInBatchEvent(1418, 'merge', null)).toEqual({ status: 'ok', label: 'Shipped in #1418', pastHold: null })
+    expect(shippedInBatchEvent(1418, 'hold', 'cleared')).toEqual({ status: 'ok', label: "Shipped in #1418; a person decided the AI review's hold", pastHold: null })
+  })
+})
+
+// D22 as changed by the lead (2026-12-10): only a person's "fine" from a console session, on this head, clears a hold.
+describe('holdState and personClearedHold', () => {
+  const d = (over: Partial<HoldDecision> = {}): HoldDecision => ({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: '2026-12-10T00:00:00Z', ...over })
+  it('clears only a console session\'s "fine" on the same head', () => {
+    expect(holdState(d(), 'h1')).toBe('cleared')
+    expect(personClearedHold(d(), 'h1')).toBe(true)
+    expect(holdState(d({ outcome: 'needs_fix' }), 'h1')).toBe('needs_fix')
+    expect(personClearedHold(d({ outcome: 'needs_fix' }), 'h1')).toBe(false)
+  })
+  it('an older commit, another kind of evidence or nothing is undecided (deny by default)', () => {
+    expect(holdState(d(), 'h2')).toBeNull()
+    expect(holdState(d({ headSha: null }), 'h1')).toBeNull()
+    expect(holdState(d({ evidence: 'console_automation' }), 'h1')).toBeNull()
+    expect(holdState(d({ evidence: null }), 'h1')).toBeNull()
+    expect(holdState(null, 'h1')).toBeNull()
+    expect(holdState(d({ outcome: null }), 'h1')).toBeNull()
+  })
+  it('reads a fix_hold_decisions row', () => {
+    expect(holdDecisionFromRow({ outcome: 'fine', evidence: 'console_session', head_sha: 'h1', decided_at: 't', decided_by: 'u', note: '' })).toEqual({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: 't', decidedBy: 'u', note: null })
+    // A row with no outcome we know is none.
+    expect(holdDecisionFromRow({ decided_by_kind: 'person', actor_evidence: 'console_session' })).toBeNull()
+    expect(holdDecisionFromRow({ outcome: 'ok' })).toBeNull()
+    expect(holdDecisionFromRow(null)).toBeNull()
+  })
+})
+
+describe('heldShipsWithoutPerson (N6) and heldShipsUnreviewed', () => {
+  const row = (over: Partial<HeldShipRow> = {}): HeldShipRow => ({ attemptId: 'a', prNumber: 1414, mergedViaPrNumber: 1418, shippedAt: '2026-12-07T10:00:00Z', verdict: 'hold', headSha: 'h1', decision: null, ...over })
+  const fine = (at: string): HoldDecision => ({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: at })
+  it('counts a held batch ship no person cleared before it shipped', () => {
+    expect(heldShipsWithoutPerson([row()])).toHaveLength(1)
+    expect(heldShipsWithoutPerson([row({ decision: fine('2026-12-07T09:00:00Z') })])).toHaveLength(0)
+    // Read after it shipped: it still shipped unseen (N6), but it is no longer unreviewed.
+    const late = row({ decision: fine('2026-12-08T09:00:00Z') })
+    expect(heldShipsWithoutPerson([late])).toHaveLength(1)
+    expect(heldShipsUnreviewed([late])).toHaveLength(0)
+    expect(heldShipsUnreviewed([row({ decision: { ...fine('2026-12-08T09:00:00Z'), outcome: 'needs_fix' } })])).toHaveLength(0)
+  })
+  it('leaves out merges a review allowed, fixes merged on their own, and unshipped fixes', () => {
+    expect(heldShipsWithoutPerson([row({ verdict: 'merge' }), row({ mergedViaPrNumber: 1414 }), row({ mergedViaPrNumber: null }), row({ shippedAt: null })])).toHaveLength(0)
+  })
+})
+
+describe('heldShipOrder', () => {
+  it('puts high-risk first, then unread, then newest', () => {
+    const rows = [
+      { id: 'low-old', high: false, unreviewed: true, shippedAt: '2026-12-01' },
+      { id: 'high-read', high: true, unreviewed: false, shippedAt: '2026-12-09' },
+      { id: 'high-unread', high: true, unreviewed: true, shippedAt: '2026-12-02' },
+      { id: 'low-new', high: false, unreviewed: true, shippedAt: '2026-12-08' },
+    ]
+    expect([...rows].sort(heldShipOrder).map((r) => r.id)).toEqual(['high-unread', 'high-read', 'low-new', 'low-old'])
+  })
+})
+
+// The re-check after a decision: postgrest-js sends an array to .contains() as a Postgres array literal
+// (`cs.{[object Object]}`), which a jsonb column refuses; the filter must be a JSON string.
+describe('batchChecksCarrying', () => {
+  it('filters pr_checks with a JSON string and returns one pull request each', async () => {
+    const { createFakeDb } = await import('./__stubs__/fake-query-recorder.ts')
+    const { batchChecksCarrying } = await import('../../supabase/functions/_shared/hold-decisions-db.ts')
+    const { db, queries } = createFakeDb(() => ({ data: [{ id: 'c1', repo: 'acme/app', pr_number: 1418 }, { id: 'c0', repo: 'acme/app', pr_number: 1418 }, { id: 'c2', repo: 'acme/app', pr_number: 1420 }] }))
+    expect(await batchChecksCarrying(db as never, 'p1', 'att-1')).toEqual([{ repo: 'acme/app', prNumber: 1418 }, { repo: 'acme/app', prNumber: 1420 }])
+    const f = queries[0]!.filters.find((x) => x.method === 'contains')!
+    expect(f.args[0]).toBe('checks')
+    expect(typeof f.args[1]).toBe('string')
+    expect(JSON.parse(f.args[1] as string)).toEqual([{ id: 'folded_fixes', evidence: { heldAttemptIds: ['att-1'] } }])
   })
 })

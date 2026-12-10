@@ -20,8 +20,9 @@ import { loadQualityPolicy } from './quality-gate-db.ts'
 import { isUiPath, type QualityPolicy } from './quality-gate.ts'
 import { carriedOverrideReason, checkRunOutput, evaluatePrCheck, overrideCarries, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckInput, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
 import { mushiReportIds } from './release-ship.ts'
-import { carriesEveryFile, isHeldVerdict, notInBatchNumbers, repoOfPullUrl, UNLISTED_CANDIDATES_MAX, UNLISTED_CLOSED_WINDOW_MS, UNLISTED_FILE_READS_MAX } from './fold-holds.ts'
-import { needFromExpectation } from './diff-read-gate.ts'
+import { carriesEveryFile, holdState, isHeldVerdict, notInBatchNumbers, repoOfPullUrl, UNLISTED_CANDIDATES_MAX, UNLISTED_CLOSED_WINDOW_MS, UNLISTED_FILE_READS_MAX } from './fold-holds.ts'
+import { readHoldDecisions } from './hold-decisions-db.ts'
+import { batchMemberNeed, diffReadNeed, needFromExpectation, type DiffReadNeed } from './diff-read-gate.ts'
 import { readDiffReadEvidence, REVIEW_RECHECK_MS } from './diff-read-db.ts'
 import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
 import { prScreenPairFor, screenPairFor } from './screen-pair-db.ts'
@@ -201,31 +202,42 @@ export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: Pr
  * (a line naming the report, or its first 8 characters, with "resolved" / "resolution" / "addressed").
  * A PR that GitHub cannot read lists none (its own rules still run).
  *
- * With `batchFiles`, also the held fixes it carries without listing them (fold-holds.ts: #1418
+ * With `batch`, also the held fixes it carries without listing them (fold-holds.ts: #1418
  * changed every file of held #1414 and listed nothing).
+ *
+ * A held member (hold or fix first) carries where it stands with a person (fix_hold_decisions, on
+ * its own head; D22 as changed 2026-12-10). Every member carries its ADR 0132 read
+ * (diff-read-gate.ts batchMemberNeed): the check's contract, else its own file list's risk (fixRisk),
+ * a fix with no file list counting as high, else the batch's diff. Every one of the 202 held ships
+ * to 2026-12-10 had no contract, so the check never asked for a read.
  */
 async function foldedFixes(
   db: SupabaseClient,
   gh: PrCheckGithub,
   token: string,
   row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number'>,
-  batchFiles?: readonly string[],
+  batch?: { files: readonly PrCheckFile[]; complete: boolean },
   now: Date = new Date(),
+  detailsUrl?: string,
 ): Promise<FoldedFix[]> {
   const pull = await gh.readPull(token, row.repo, row.pr_number).catch(() => null)
   const body = pull?.body ?? ''
   const ids = mushiReportIds(body).slice(0, 60)
-  if (ids.length === 0) return unlistedHeldFixes(db, gh, token, row, body, batchFiles, new Set(), now)
+  const ctx: HeldCtx = { batchNeed: batch ? diffReadNeed(batch.files, batch.complete) : null, decideUrl: (id) => (detailsUrl ? decideUrlOf(detailsUrl, id) : undefined) }
+  const batchFiles = batch?.files.map((f) => f.filename)
+  if (ids.length === 0) return unlistedHeldFixes(db, gh, token, row, body, batchFiles, new Set(), now, ctx)
   const { data: attempts } = await db
     .from('fix_attempts')
-    .select('id, report_id, created_at, pr_number, commit_sha, expectation')
+    .select('id, report_id, created_at, pr_number, commit_sha, expectation, files_changed')
     .eq('project_id', row.project_id)
     .in('report_id', ids)
     .order('created_at', { ascending: false })
     .limit(300)
-  const attemptsOf = new Map<string, Array<{ id: string; pr: number | null; head: string | null; expectation: unknown }>>()
-  for (const a of (attempts ?? []) as Array<{ id: string; report_id: string; pr_number?: number | null; commit_sha?: string | null; expectation?: unknown }>) {
-    attemptsOf.set(a.report_id, [...(attemptsOf.get(a.report_id) ?? []), { id: a.id, pr: a.pr_number ?? null, head: a.commit_sha ?? null, expectation: a.expectation ?? null }])
+  type Member = { id: string; pr: number | null; head: string | null; expectation: unknown; files: string[] | null }
+  const attemptsOf = new Map<string, Member[]>()
+  for (const a of (attempts ?? []) as Array<{ id: string; report_id: string; pr_number?: number | null; commit_sha?: string | null; expectation?: unknown; files_changed?: unknown }>) {
+    const files = Array.isArray(a.files_changed) ? a.files_changed.filter((f): f is string => typeof f === 'string') : null
+    attemptsOf.set(a.report_id, [...(attemptsOf.get(a.report_id) ?? []), { id: a.id, pr: a.pr_number ?? null, head: a.commit_sha ?? null, expectation: a.expectation ?? null, files }])
   }
   const allAttempts = [...attemptsOf.values()].flat().map((a) => a.id)
   const { data: reviews } = allAttempts.length
@@ -256,14 +268,24 @@ async function foldedFixes(
     const explained = lines.some((l) => l.toLowerCase().includes(id) || l.toLowerCase().includes(id.slice(0, 8)))
       || (memberPr !== null && memberPr !== row.pr_number && reviewed.some((l) => [...l.matchAll(PR_REF)].some((m) => Number(m[1]) === memberPr)))
     const fix: FoldedFix = { reportId: id, verdict: verdict === 'merge' || verdict === 'hold' || verdict === 'fix_first' ? verdict : null, explained }
+    if (shipped) fix.attemptId = shipped.id
     // The report's newest attempt the quality gate checked (S-D); absent while the flag is off.
     if (quality) fix.quality = list.map((a) => quality.get(a.id)).find((q) => q != null) ?? null
     return { fix, shipped }
   })
+  // D22: where each held member stands with a person, on its own head. Unreadable = undecided.
+  const heldOut = out.filter((o) => o.shipped && isHeldVerdict(o.fix.verdict))
+  const decisions = await readHoldDecisions(db, heldOut.map((o) => o.shipped!.id))
+  for (const { fix, shipped } of heldOut) {
+    fix.person = holdState(decisions.get(shipped!.id), shipped!.head)
+    const url = ctx.decideUrl(shipped!.id)
+    if (url) fix.decideUrl = url
+  }
   // ADR 0132: each high-risk member needs a person's read of its own head (table, then its PR's GitHub reviews).
   for (const { fix, shipped } of out) {
-    const need = shipped ? needFromExpectation(shipped.expectation as { risk?: unknown; riskAreas?: unknown } | null) : null
-    if (!shipped || !need?.required) continue
+    if (!shipped) continue
+    const need = batchMemberNeed(shipped.expectation as { risk?: unknown; riskAreas?: unknown; from?: unknown } | null, shipped.files, ctx.batchNeed)
+    if (!need.required) continue
     const evidence = await readDiffReadEvidence(db, {
       projectId: row.project_id,
       attemptIds: [shipped.id],
@@ -272,7 +294,14 @@ async function foldedFixes(
     })
     fix.diffRead = { need, status: evidence.status }
   }
-  return [...out.map((o) => o.fix), ...(await unlistedHeldFixes(db, gh, token, row, text, batchFiles, new Set(ids), now))]
+  return [...out.map((o) => o.fix), ...(await unlistedHeldFixes(db, gh, token, row, text, batchFiles, new Set(ids), now, ctx))]
+}
+
+interface HeldCtx {
+  /** The batch's whole diff, as ADR 0132 reads it; null without the batch's files. */
+  batchNeed: DiffReadNeed | null
+  /** The console page where a person decides one held fix. */
+  decideUrl: (attemptId: string) => string | undefined
 }
 
 /**
@@ -290,6 +319,7 @@ async function unlistedHeldFixes(
   batchFiles: readonly string[] | undefined,
   listed: ReadonlySet<string>,
   now: Date,
+  ctx?: HeldCtx,
 ): Promise<FoldedFix[]> {
   if (!batchFiles || batchFiles.length === 0) return []
   // A Mushi fix's own pull request is no batch: a held fix next to it that touches the same files is
@@ -297,7 +327,7 @@ async function unlistedHeldFixes(
   if (await fixOfPr(db, row)) return []
   const { data, error } = await db
     .from('fix_attempts')
-    .select('id, report_id, pr_number, pr_url, pr_state, merged_at, shipped_at, updated_at')
+    .select('id, report_id, pr_number, pr_url, pr_state, merged_at, shipped_at, updated_at, commit_sha, expectation')
     .eq('project_id', row.project_id)
     .in('pr_state', ['open', 'closed'])
     .is('shipped_at', null)
@@ -308,14 +338,14 @@ async function unlistedHeldFixes(
   const setAside = notInBatchNumbers(text)
   const since = now.getTime() - UNLISTED_CLOSED_WINDOW_MS
   const seen = new Set<number>()
-  const candidates: Array<{ id: string; reportId: string; pr: number }> = []
-  for (const a of (data ?? []) as Array<{ id: string; report_id?: unknown; pr_number?: unknown; pr_url?: string | null; pr_state?: string | null; merged_at?: string | null; shipped_at?: string | null; updated_at?: string | null }>) {
+  const candidates: Array<{ id: string; reportId: string; pr: number; head: string | null; expectation: unknown }> = []
+  for (const a of (data ?? []) as Array<{ id: string; report_id?: unknown; pr_number?: unknown; pr_url?: string | null; pr_state?: string | null; merged_at?: string | null; shipped_at?: string | null; updated_at?: string | null; commit_sha?: string | null; expectation?: unknown }>) {
     if (typeof a.report_id !== 'string' || typeof a.pr_number !== 'number') continue
     if (a.pr_number === row.pr_number || seen.has(a.pr_number) || setAside.has(a.pr_number)) continue
     if (a.merged_at || a.shipped_at || repoOfPullUrl(a.pr_url) !== repo || listed.has(a.report_id.toLowerCase())) continue
     if (a.pr_state !== 'open' && !(a.pr_state === 'closed' && Date.parse(a.updated_at ?? '') >= since)) continue
     seen.add(a.pr_number)
-    candidates.push({ id: a.id, reportId: a.report_id.toLowerCase(), pr: a.pr_number })
+    candidates.push({ id: a.id, reportId: a.report_id.toLowerCase(), pr: a.pr_number, head: a.commit_sha ?? null, expectation: a.expectation ?? null })
     if (candidates.length >= UNLISTED_CANDIDATES_MAX) break
   }
   if (candidates.length === 0) return []
@@ -334,12 +364,32 @@ async function unlistedHeldFixes(
   const batch = new Set(batchFiles)
   const resolution = text.split('\n').filter((l) => /resolv|resolution|addressed/i.test(l)).map((l) => l.toLowerCase())
   const out: FoldedFix[] = []
+  const carried: Array<{ fix: FoldedFix; c: (typeof held)[number]; files: Array<{ filename: string; patch: string | null }>; complete: boolean }> = []
   for (const c of held) {
     const files = await gh.listFiles(token, row.repo, c.pr).catch(() => null)
     if (!files?.complete || !carriesEveryFile(files.files.map((f) => f.filename), batch)) continue
     const verdict = latest.get(c.id) as 'hold' | 'fix_first'
     const explained = resolution.some((l) => l.includes(c.reportId) || l.includes(c.reportId.slice(0, 8)))
-    out.push({ reportId: c.reportId, verdict, explained, unlistedPr: c.pr })
+    const fix: FoldedFix = { reportId: c.reportId, verdict, explained, unlistedPr: c.pr, attemptId: c.id }
+    const url = ctx?.decideUrl(c.id)
+    if (url) fix.decideUrl = url
+    out.push(fix)
+    carried.push({ fix, c, files: files.files, complete: files.complete })
+  }
+  if (carried.length === 0) return out
+  const decisions = await readHoldDecisions(db, carried.map((x) => x.c.id))
+  for (const { fix, c, files, complete } of carried) {
+    fix.person = holdState(decisions.get(c.id), c.head)
+    // ADR 0132 for a member nobody listed: its stored expectation, else its own live diff.
+    const need = needFromExpectation(c.expectation as { risk?: unknown; riskAreas?: unknown } | null) ?? diffReadNeed(files, complete)
+    if (!need.required) continue
+    const evidence = await readDiffReadEvidence(db, {
+      projectId: row.project_id,
+      attemptIds: [c.id],
+      headSha: c.head,
+      github: { token, repo: row.repo, prNumber: c.pr, recheckMs: REVIEW_RECHECK_MS },
+    })
+    fix.diffRead = { need, status: evidence.status }
   }
   return out
 }
@@ -452,7 +502,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
     return
   }
   const uiTouched = !files.complete || files.files.some((f) => isUiPath(f.filename))
-  const folded = await foldedFixes(db, gh, access.token, row, files.files.map((f) => f.filename), now)
+  const folded = await foldedFixes(db, gh, access.token, row, files, now, detailsUrl)
   let screens: PrScreens = { state: 'none', why: '' }
   if (uiTouched && files.complete && row.from_fork) {
     screens = { state: 'none', why: FORK_SCREENS_WHY }
@@ -614,6 +664,21 @@ function setupUrlOf(detailsUrl: string, step: 'serve_command' | 'security_scan')
     const base = u.pathname.replace(/fixes\/?$/, '')
     const q = `project=${encodeURIComponent(project)}`
     return step === 'serve_command' ? `${u.origin}${base}fixes?view=attempts&${q}#quality-gate` : `${u.origin}${base}security?${q}`
+  } catch {
+    return detailsUrl
+  }
+}
+
+/**
+ * The console page where a person decides one held fix (D22): Fixes, Shipped past a hold, with that
+ * fix open. Same console and app as the check's details link.
+ */
+function decideUrlOf(detailsUrl: string, attemptId: string): string {
+  try {
+    const u = new URL(detailsUrl)
+    const project = u.searchParams.get('project') ?? ''
+    const base = u.pathname.replace(/fixes\/?$/, '')
+    return `${u.origin}${base}fixes?view=holds&project=${encodeURIComponent(project)}&held=${encodeURIComponent(attemptId)}`
   } catch {
     return detailsUrl
   }
@@ -961,7 +1026,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
         await finish(db, deps, row, policy, access, { outcome: 'not_checked', checks: row.checks, reasons: ['GitHub did not return the pull request\'s files (it may be closed or gone).'], uiTouched: row.ui_touched })
         continue
       }
-      const folded = await foldedFixes(db, deps.gh, access.token, row, files.files.map((f) => f.filename), deps.now)
+      const folded = await foldedFixes(db, deps.gh, access.token, row, files, deps.now, deps.detailsUrl(row.project_id, row.id))
       const policyScan = await policyScanFor(db, row.project_id, files.files, deps.detailsUrl(row.project_id, row.id))
       // ADR 0129: the sweep has no GitHub event, so it reads the branch, or an agent's branch under a
       // person's login would read as a person's pull request (r13, pipeline-rethink review 1).

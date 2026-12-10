@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { carriedOverrideReason, checkRunOutput, conclusionFor, evaluatePrCheck, onlyPinnedActionBumps, overrideCarries, policiesCoverage, screensCoverage, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
+import { carriedOverrideReason, checkRunOutput, conclusionFor, evaluatePrCheck, onlyPinnedActionBumps, overrideCarries, policiesCoverage, screensCoverage, type FoldedFix, type PrScreens } from '../../supabase/functions/_shared/pr-check.ts'
 import { QUALITY_POLICY_DEFAULTS, qualityPolicyFromRow, parseQualityPolicyPatch } from '../../supabase/functions/_shared/quality-gate.ts'
 import { DEFAULT_SCREEN_FLOOR, pairVerdict, type PairPage } from '../../supabase/functions/_shared/screen-pair.ts'
 import type { PrCheckFile } from '../../supabase/functions/_shared/pr-check-rules.ts'
@@ -182,19 +182,69 @@ describe('rules every pull request gets (ADR 0116)', () => {
     expect(out.text).toContain('| `locales/en/pricing.json:1` | "pro": "Pro, $9 a month" | "pro": "Pro, $12 a month" |')
   })
 
-  it('a folded fix whose AI review held holds the PR until the PR says how it was resolved', () => {
+  // D22 as changed by the lead, on the owner's delegation (2026-12-10, review r3 P0-2): 202 held fixes shipped in batches
+  // in 31 days with no person deciding. A fold agent's "Resolved <id>" line no longer clears a hold; a person's decision does.
+  it('a folded fix whose AI review held holds the PR until a person decides it; a "Resolved" line does not clear it', () => {
     const files = [added('README.md', ['x'])]
     const held = run(files, none)
     expect(held.checks.find((c) => c.id === 'folded_fixes')!.status).toBe('not_needed')
-    const fold = (folded: Array<{ reportId: string; verdict: 'merge' | 'hold' | 'fix_first' | null; explained: boolean }>) => evaluatePrCheck({ files, filesComplete: true, screens: none, policy, folded })
-    const r = fold([{ reportId: '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: 'hold', explained: false }, { reportId: 'aaaaaaaa-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: 'merge', explained: false }])
+    const fold = (folded: Array<FoldedFix>) => evaluatePrCheck({ files, filesComplete: true, screens: none, policy, folded })
+    const id = '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d'
+    const r = fold([{ reportId: id, verdict: 'hold', explained: false, attemptId: 'att-1', decideUrl: 'https://console.test/fixes?view=holds&held=att-1' }, { reportId: 'aaaaaaaa-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: 'merge', explained: false }])
     expect(r.outcome).toBe('hold')
-    expect(r.checks.find((c) => c.id === 'folded_fixes')!.detail).toContain('Add a line "Resolved 3f2c1a9e: <what changed>"')
-    expect(fold([{ reportId: '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: 'fix_first', explained: true }]).outcome).toBe('pass')
-    // "Fix first" holds like "hold" until the PR says how it was resolved.
-    expect(fold([{ reportId: '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: 'fix_first', explained: false }]).outcome).toBe('hold')
+    const item = r.checks.find((c) => c.id === 'folded_fixes')!
+    expect(item).toMatchObject({ status: 'fail', label: 'Folded fixes: 1 of 2 held, no person decided', evidence: { heldAttemptIds: ['att-1'] } })
+    expect(item.detail).toContain('A person decides whether it ships')
+    expect(item.detail).toContain('Decide it here: https://console.test/fixes?view=holds&held=att-1')
+    // The fold agent's explanation is shown, and it does not decide.
+    const explained = fold([{ reportId: id, verdict: 'fix_first', explained: true }])
+    expect(explained.outcome).toBe('hold')
+    expect(explained.checks.find((c) => c.id === 'folded_fixes')!.detail).toContain('it does not decide')
+    // "Fix first" holds like "hold".
+    expect(fold([{ reportId: id, verdict: 'fix_first', explained: false }]).outcome).toBe('hold')
     // Never reviewed: nobody checked it, so not a pass.
-    expect(fold([{ reportId: '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d', verdict: null, explained: false }]).outcome).toBe('not_checked')
+    expect(fold([{ reportId: id, verdict: null, explained: false }]).outcome).toBe('not_checked')
+  })
+
+  // D28 (lead, 2026-12-10): every app ran Report only, so an undecided held fix was shown and merged anyway.
+  it('an undecided held member fails the GitHub check in Report only too; other findings stay neutral there; Off never posts', () => {
+    const files = [added('README.md', ['x'])]
+    const id = '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d'
+    const fold = (f: Partial<FoldedFix>) => evaluatePrCheck({ files, filesComplete: true, screens: none, policy, folded: [{ reportId: id, verdict: 'hold', explained: true, attemptId: 'att-1', ...f }] })
+    const undecided = fold({})
+    const out = checkRunOutput(undecided, { mode: 'warn', override: null, detailsUrl: 'u' })
+    expect(out.conclusion).toBe('failure')
+    expect(out.summary).toContain('except for a fix the AI review held')
+    expect(checkRunOutput(fold({ person: 'needs_fix' }), { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('failure')
+    expect(checkRunOutput(fold({ person: 'cleared' }), { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('success')
+    expect(checkRunOutput(undecided, { mode: 'block', override: null, detailsUrl: 'u' }).conclusion).toBe('failure')
+    // Another finding in Report only: unchanged, neutral.
+    const facts = run([{ filename: 'locales/en/pricing.json', head: null, patch: ['@@ -1 +1 @@', '-  "pro": "Pro, $9 a month"', '+  "pro": "Pro, $12 a month"'].join('\n') }], none)
+    expect(facts.outcome).toBe('hold')
+    expect(checkRunOutput(facts, { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('neutral')
+    // A quality-gate hold on a member the review passed is not a held member: neutral in Report only.
+    const quality = evaluatePrCheck({ files, filesComplete: true, screens: none, policy, folded: [{ reportId: id, verdict: 'merge', explained: false, quality: { verdict: 'hold', approved: false } }] })
+    expect(checkRunOutput(quality, { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('neutral')
+    expect(conclusionFor('hold', 'off', null, false, true)).toBe('neutral')
+    expect(conclusionFor('hold', 'warn', null, false, true)).toBe('failure')
+    expect(conclusionFor('hold', 'warn', { by: 'owner', reason: 'read it' } as never, false, true)).toBe('success')
+  })
+
+  it('a person\'s decision is the only thing that lets a held member through', () => {
+    const files = [added('README.md', ['x'])]
+    const id = '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d'
+    const fold = (f: Partial<FoldedFix>) => evaluatePrCheck({ files, filesComplete: true, screens: none, policy, folded: [{ reportId: id, verdict: 'hold', explained: true, attemptId: 'att-1', ...f }] })
+    expect(fold({ person: 'cleared' }).outcome).toBe('pass')
+    expect(fold({ person: 'cleared' }).checks.find((c) => c.id === 'folded_fixes')).toMatchObject({ status: 'pass', evidence: { heldAttemptIds: ['att-1'] } })
+    expect(fold({ person: null }).outcome).toBe('hold')
+    const needsFix = fold({ person: 'needs_fix' })
+    expect(needsFix.outcome).toBe('hold')
+    expect(needsFix.checks.find((c) => c.id === 'folded_fixes')).toMatchObject({ status: 'fail', label: 'Folded fixes: 1 of 1 a person said needs a fix' })
+    // A person cleared it, and it is high-risk: it still waits for a person to read its diff (ADR 0132).
+    expect(fold({ person: 'cleared', diffRead: { need: { required: true, areas: ['sign-in'] }, status: 'not_read' } }).outcome).toBe('hold')
+    expect(fold({ person: 'cleared', diffRead: { need: { required: true, areas: ['sign-in'] }, status: 'read' } }).outcome).toBe('pass')
+    // A held fix the batch does not list fails until it is listed, even when a person cleared it.
+    expect(fold({ person: 'cleared', unlistedPr: 1414 }).checks.find((c) => c.id === 'folded_fixes')!.label).toBe('Folded fixes: 1 held fix not listed')
   })
 
   // S-D (audit-pipeline Critical #1, pr_check_fold_quality): a fold is checked like its members.
