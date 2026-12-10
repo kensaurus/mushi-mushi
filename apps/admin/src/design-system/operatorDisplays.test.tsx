@@ -189,16 +189,7 @@ const SURFACES: Surface[] = [
  * Surfaces that break the contract today, by name: where to fix and who owns it. Never add one
  * for a surface you own; fix it.
  */
-const OWED: Record<string, { where: string; owner: string }> = {
-  'Promise health: a count whose total was not read': {
-    where: 'apps/admin/src/lib/promiseHealth.ts:118 (`of ${m.of ?? 0} fixes shipped`)',
-    owner: 'r7-who (lead, 2026-12-11)',
-  },
-  'Promise health: a rate whose total was not read': {
-    where: 'apps/admin/src/lib/promiseHealth.ts:141, :145, :150 (`m.of ?? 0` in the AI vs hand, rage-tap and veto lines)',
-    owner: 'r7-who (lead, 2026-12-11)',
-  },
-}
+const OWED: Record<string, { where: string; owner: string }> = {}
 
 /** What breaks the contract on the rendered surface. */
 function contractProblems(host: Element): string[] {

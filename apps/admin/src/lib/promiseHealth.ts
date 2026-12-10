@@ -14,6 +14,7 @@
 import { EB_FAMILY, EB_FAMILY_LABEL, ebLabel, type EbCode } from './experienceBreakdown'
 import type { HeatScope } from './experienceView'
 import type { StatusWordState } from './statusWords'
+import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 
 /** One metric's state. */
 type PromiseHealthState = 'ok' | 'needs_you' | 'not_checked'
@@ -81,17 +82,9 @@ export const PROMISE_NAME: Record<PromiseHealthRow['promise'], string> = {
 
 const codeReports = (code: string) => `Reports of "${ebLabel(code) ?? code}"`
 
-/**
- * Whether a first read may be named by its full breakdown words (review r7 S4, lead, on the owner's
- * delegation). Below the gate a first read names only its family (Time, Reality, Failure, Words,
- * Body and habit, Others); checked breakdowns always use the full words.
- *
- * MERGE POINT: replace this constant with `FIRST_READ_SPECIES_SHOWN` from './firstReadAgreement'
- * (wip/r7-read, c955fd245: the committed agreement record and its gate) once both branches are
- * merged. Until then it mirrors that gate's answer for the committed record (the newest stored
- * measurement has n = 8, under minN = 30: not measured, so family only) and fails closed.
- */
-const FIRST_READ_SPECIES_SHOWN = false
+// Whether a first read may be named by its full breakdown words (review r7 S4, lead, on the owner's
+// delegation): the committed agreement record's gate. Below it a first read names only its family;
+// checked breakdowns always use the full words.
 
 /** The breakdown count metrics and the code each counts (promise-health.ts codeCount). */
 const CODE_OF_METRIC: Readonly<Record<string, EbCode>> = {

@@ -107,3 +107,7 @@ ADR [0095](0095-security-check-for-supabase-apps.md) (owner-approved): the
 builder sidebar becomes Home, Bugs, Screens, Fixes, **Security**, Connect,
 Settings. `/security` is one page for one job: find what the app's Supabase
 data leaves open, fix it, and prove it closed.
+
+## Amendment 2026-12-11: the person's own gates lead Needs you
+
+Review r7 S5 (lead, on the owner's delegation). The person's own gates (an authenticator app when something needs one, fixes shipped past a hold not read yet with the high-risk count, and Mushi Mushi's decisions waiting for an answer) lead Needs you in their own block, outside the five rows; the five rows keep their cost order. A gate that could not be read leaves its row out and the card says a check could not be read; it never reads as nothing to do.

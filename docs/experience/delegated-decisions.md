@@ -511,6 +511,7 @@ the owner's decision (review r3 P0-3, 2026-12-10). No entry has been accepted by
 - **Decision-makers:** lead (Claude), on the owner's delegation ("/research … if still unsure", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r4 R4-3)
 - **Owner:** accept / change
+- **Amended 2026-12-11 (review r7 S5, lead, on the owner's delegation):** the row counts every decision still waiting and says how many are over 14 days, and it leads Needs you with the person's other gates instead of sitting below the bugs.
 
 ## Text and publishing
 
