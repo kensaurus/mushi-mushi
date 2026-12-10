@@ -31,8 +31,10 @@ export function SignInSecondStepHost() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // Keyed on the user's id: a new user object for the same person must not ask again.
+  const userId = user?.id ?? null
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       setFactor(null)
       return
     }
@@ -42,7 +44,7 @@ export function SignInSecondStepHost() {
     return () => {
       cancelled = true
     }
-  }, [user])
+  }, [userId])
 
   if (!factor) return null
   const done = () => {

@@ -48,6 +48,7 @@ const statusOf = (factors: PersonFactor[]): PersonProofStatus => ({
   canProve: factors.some((f) => f.counts),
   pending: factors.filter((f) => !f.counts),
   windowSeconds: 120,
+  requireMfaAtSignIn: false,
   alertsSent: 0,
 })
 

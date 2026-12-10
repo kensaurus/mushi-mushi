@@ -293,7 +293,8 @@ describe('release train (merge queue, Decide for me)', () => {
     expect(out.ok).toBe(false)
     if (out.ok) return
     expect(out.code).toBe('MEMBER_REFUSED')
-    expect(out.refused).toEqual([{ prNumber: 7, reason: expect.stringContaining('Open the diff and read it'), blocked: true }])
+    // R4-2 (behaviour change): a train is Mushi merging on its own, so its refusal asks for a verified decision.
+    expect(out.refused).toEqual([{ prNumber: 7, reason: expect.stringContaining('only after a person verified with a passkey'), blocked: true }])
     expect(mocks.merge).not.toHaveBeenCalled()
   })
 
