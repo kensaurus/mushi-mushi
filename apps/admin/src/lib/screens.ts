@@ -714,7 +714,8 @@ export async function uploadScreens(
     const s = byKey.get(u.page) ?? byKey.get(pageKeyOf(u.page))
     // Never skip a picture quietly: a screen with no upload would be reviewed blind.
     if (!s) throw new Error(`The server named a screen this upload does not have (${u.page.slice(0, 80)}). Start over and try again.`)
-    const put = await fetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: s.file })
+    // Storage keeps the Cache-Control it is sent (else no-cache), so the Screens page can read the picture from the browser's cache.
+    const put = await fetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=31536000' }, body: s.file })
     if (!put.ok) throw new Error(`Screen ${s.key} was not stored (${put.status}). Try again.`)
     shotNames.set(u.page, [u.name])
     onProgress({ step: 'uploading', done: ++up, total })

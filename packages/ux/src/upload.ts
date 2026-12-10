@@ -28,7 +28,7 @@ import { nativeFacts, parseMaestroHierarchy, parseUiautomator, pngSize, screenPa
 import { attemptedLink, LOOKS_LIKE_HOME_NOTE, missedScreens, notReachedNote } from './missed-screen.js'
 import { fileScorecard, settledShotHash, type ScorecardFileOutcome } from './scorecard.js'
 import { scorecardPageKey, typicalScore, type UxCause, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
-import { consoleBaseUrl, type SyncConfig } from './sync.js'
+import { consoleBaseUrl, SCREENSHOT_PUT_HEADERS, type SyncConfig } from './sync.js'
 import { readBuild, type UploadBuild } from './build-info.js'
 
 /** A file's size and first 32 bytes, read through one descriptor so both describe the same file. */
@@ -389,7 +389,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
     if (!screen) throw new Error(`The API named a screen this upload does not have (${u.page.slice(0, 80)}). The run is ${runId}.`)
     const shot = u.name.endsWith('/early.png') ? 'early' : 'settled'
     const png = readFileSync(join(screen.folder, `${shot}.png`))
-    const put = await doFetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: new Uint8Array(png) })
+    const put = await doFetch(u.signedUrl, { method: 'PUT', headers: SCREENSHOT_PUT_HEADERS, body: new Uint8Array(png) })
     if (!put.ok) throw new Error(`Screenshot ${u.name} not uploaded: storage answered ${put.status}. Retry; the run is ${runId}.`)
     shotNames.set(u.page, [...(shotNames.get(u.page) ?? []), u.name])
     uploaded++
