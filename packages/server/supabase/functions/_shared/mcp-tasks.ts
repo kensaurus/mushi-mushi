@@ -391,9 +391,18 @@ const JOB_COLUMNS = 'id, project_id, report_id, status, pr_url, error, created_a
 export function createSupabaseTaskStore(opts: SupabaseTaskStoreOptions): McpTaskStore {
   const { db, projectIdHint, ownerUserId } = opts
 
-  async function callerCanSeeProject(projectId: string): Promise<boolean> {
+  /**
+   * `write` (cancel a job, confirm or cancel a voice session): the caller's role in the project,
+   * read as every access check reads it (project_access_role: owner, then team, then app row),
+   * must not be viewer (security review r5). A failed read refuses.
+   */
+  async function callerCanSeeProject(projectId: string, intent: 'read' | 'write' = 'read'): Promise<boolean> {
     if (projectIdHint) return projectId === projectIdHint
     if (!ownerUserId) return false
+    if (intent === 'write') {
+      const { data, error } = await db.rpc('project_access_role', { p_user_id: ownerUserId, p_project_id: projectId })
+      return !error && typeof data === 'string' && data !== '' && data !== 'viewer'
+    }
     // Same three-way membership walk as _shared/dispatch.ts (owner → org
     // member → project member). Inlined so _shared stays free of api/shared.ts.
     const { data: project } = await db
@@ -436,7 +445,7 @@ export function createSupabaseTaskStore(opts: SupabaseTaskStoreOptions): McpTask
 
     async cancelJob(id, reason) {
       const job = await readJob(id)
-      if (!job || !(await callerCanSeeProject(job.project_id))) return null
+      if (!job || !(await callerCanSeeProject(job.project_id, 'write'))) return null
       if (job.status !== 'queued' && job.status !== 'running') return null
       // CAS — the worker does the inverse transition; whoever lands first wins
       // (identical to /v1/admin/fixes/dispatches/:id/cancel and the A2A cancel).
@@ -486,6 +495,10 @@ export function createSupabaseTaskStore(opts: SupabaseTaskStoreOptions): McpTask
 
     async transitionVoiceSession(id, to, confirmedBy) {
       try {
+        // Its own check, whatever the caller read before: only a non-viewer of the session's project.
+        const { data: session } = await db.from('voice_intake_sessions').select('project_id').eq('id', id).maybeSingle()
+        const projectId = (session as { project_id?: string } | null)?.project_id
+        if (!projectId || !(await callerCanSeeProject(projectId, 'write'))) return false
         const patch: Record<string, unknown> =
           to === 'confirmed'
             ? { status: 'confirmed', confirmed_by: confirmedBy, confirmed_at: new Date().toISOString() }

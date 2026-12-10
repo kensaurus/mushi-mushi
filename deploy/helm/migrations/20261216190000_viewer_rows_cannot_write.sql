@@ -1,7 +1,8 @@
 -- Review r5 (lead, on the owner's delegation, 2026-12-10): a viewer's project_members row reads,
 -- never writes. Write policies that let "any project_members row" insert, update or delete now
 -- require that row's role not to be 'viewer'. Reads do not change: every SELECT policy stays as
--- it is, and the two ALL policies keep their read for any member through a SELECT policy.
+-- it is. The two ALL policies keep reads through the tables' SELECT policies (team members for
+-- inventory_proposals, any app row for skill_sources).
 --
 -- Why now: the viewer account of a signed-in Screens check gets a viewer row on the app it checks
 -- (webCaptureAccount, work-fresh-eyes.ts). Through the user's own JWT (supabase-js in the
@@ -45,7 +46,9 @@ do $policy$ begin if exists (select 1 from pg_policies where schemaname = 'publi
     project_id in (select pm.project_id from public.project_members pm where pm.user_id = (select auth.uid()) and pm.role <> 'viewer')
   ) $stmt$; end if; end $policy$;
 
--- inventory_proposals: the ALL policy writes only for non-viewers; any member keeps reading.
+-- inventory_proposals: the ALL policy writes only for non-viewers. Team members (viewers included)
+-- keep reading through inventory_proposals_member_select (private.is_project_member). Someone with
+-- only an app row no longer reads the table directly; the console reads it through the API.
 do $policy$ begin if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'inventory_proposals' and policyname = 'inventory_proposals_admin_all') then execute $stmt$ alter policy inventory_proposals_admin_all on public.inventory_proposals
   using (
     exists (
@@ -53,16 +56,6 @@ do $policy$ begin if exists (select 1 from pg_policies where schemaname = 'publi
        where pm.project_id = inventory_proposals.project_id
          and pm.user_id = (select auth.uid())
          and pm.role <> 'viewer'
-    )
-  ) $stmt$; end if; end $policy$;
-
-do $policy$ begin if to_regclass('public.inventory_proposals') is not null and not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'inventory_proposals' and policyname = 'inventory_proposals_member_read') then execute $stmt$ create policy inventory_proposals_member_read on public.inventory_proposals
-  as permissive for select to public
-  using (
-    exists (
-      select 1 from public.project_members pm
-       where pm.project_id = inventory_proposals.project_id
-         and pm.user_id = (select auth.uid())
     )
   ) $stmt$; end if; end $policy$;
 

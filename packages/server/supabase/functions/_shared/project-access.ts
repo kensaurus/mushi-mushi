@@ -110,7 +110,7 @@ export async function accessibleProjectIds(
  * Review r5 (lead, on the owner's delegation): a changing request reaches no app where the caller
  * is a viewer, so a route that scopes a write by this list can never write as a viewer. One
  * `project_access_roles` call (the same owner, team, app-row order as every access check); a failed
- * read answers no apps (fail closed), or throws when `strict`.
+ * read throws ProjectAccessReadError.
  */
 async function withoutViewerApps(
   db: ReturnType<typeof getServiceClient>,
@@ -121,7 +121,9 @@ async function withoutViewerApps(
   // Every service client has rpc; only a test double may not (it then answers as before).
   if (ids.length === 0 || typeof db.rpc !== 'function') return ids
   const res = await db.rpc('project_access_roles', { p_user_id: userId, p_project_ids: ids })
-  checkRead(res, 'project_access_roles', opts)
+  // A failed read is an error (503 / Sentry), never an empty list: an owner must not read a DB blip
+  // as "no access" (security review r5).
+  checkRead(res, 'project_access_roles', { ...opts, strict: true })
   const rows = (Array.isArray(res.data) ? res.data : []) as Array<{ project_id?: string; role?: string | null }>
   const writable = new Set(rows.filter((r) => r.role && r.role !== 'viewer').map((r) => r.project_id))
   return ids.filter((id) => writable.has(id))

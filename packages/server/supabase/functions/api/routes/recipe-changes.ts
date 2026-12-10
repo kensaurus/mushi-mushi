@@ -48,7 +48,8 @@ import { sanitizeSseString, sseHeartbeat, toSseEvent } from '../../_shared/sse.t
 import { approveConnectorAction, executeConnectorAction, rejectConnectorAction, requestConnectorAction, type ExecuteDeps } from '../../_shared/connector-actions.ts'
 import { calendarAppsFrom, releaseCalendar } from '../../_shared/store-review.ts'
 import { HOUSEKEEPING_ACTIONS } from '../../_shared/repo-housekeeping-acts.ts'
-import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
+import { callerCanAccessProject, dbError, jsonError, memberTeams } from '../shared.ts'
+import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
 import { portfolioAccess } from './portfolio-access.ts'
 
@@ -325,6 +326,9 @@ export function registerRecipeChangeRoutes(app: Hono<{ Variables: Variables }>, 
     const db = deps.getServiceClient()
     const access = await portfolioAccess(c, db, c.req.param('orgId') ?? '')
     if (!access.ok) return access.response
+    // A team viewer files nothing (security review r5, W1).
+    const viewer = denyViewerWrite(c, (await memberTeams(db, c.get('userId') as string)).get(access.orgId), 'request a connector action')
+    if (viewer) return viewer
     const parsed = actionSchema.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', issues(parsed.error), 400)
     const body = parsed.data

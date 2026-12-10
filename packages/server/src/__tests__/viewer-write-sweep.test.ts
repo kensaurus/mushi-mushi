@@ -23,12 +23,14 @@ const T = 'a0000000-0000-4000-8000-0000000000a1'
 const VP = 'a0000000-0000-4000-8000-0000000000a3'
 const OWNER = 'c0000000-0000-4000-8000-000000000001'
 const VIEWER = 'c0000000-0000-4000-8000-000000000004'
+const TEAM_VIEWER = 'c0000000-0000-4000-8000-000000000005'
 const P1 = 'b0000000-0000-4000-8000-000000000001'
 const R1 = 'd0000000-0000-4000-8000-000000000001'
 const F1 = 'e0000000-0000-4000-8000-000000000001'
 const OTHER_ID = 'f0000000-0000-4000-8000-000000000009'
 
-const state = vi.hoisted(() => ({ db: null as unknown, identity: 'session' as 'session' | 'accountKey' | 'owner' }))
+type Identity = 'session' | 'accountKey' | 'teamViewer' | 'owner'
+const state = vi.hoisted(() => ({ db: null as unknown, identity: 'session' as 'session' | 'accountKey' | 'teamViewer' | 'owner' }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
   getServiceClient: () => state.db,
@@ -45,7 +47,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
   const pass = async (c: { set: (k: string, v: unknown) => void; req: { method: string } }, next: () => Promise<void>) => {
-    c.set('userId', state.identity === 'owner' ? OWNER : VIEWER)
+    c.set('userId', state.identity === 'owner' ? OWNER : state.identity === 'teamViewer' ? TEAM_VIEWER : VIEWER)
     c.set('userEmail', 'viewer@example.com')
     if (state.identity === 'accountKey') {
       c.set('authMethod', 'apiKey')
@@ -98,6 +100,8 @@ function seed(): FakeDb {
       organization_members: [
         { organization_id: T, user_id: OWNER, role: 'owner', created_at: now },
         { organization_id: VP, user_id: VIEWER, role: 'owner', created_at: now },
+        // A viewer on the team itself (every app of the team, read only).
+        { organization_id: T, user_id: TEAM_VIEWER, role: 'viewer', created_at: now },
       ],
       projects: [{ id: P1, name: 'checked app', slug: 'checked-app', owner_id: OWNER, organization_id: T, created_at: now }],
       project_members: [
@@ -184,7 +188,42 @@ afterAll(() => {
 
 interface Finding { method: string; path: string; status: number; tables: string[]; rpcs: string[]; fetches: string[] }
 
-async function sweep(identity: 'session' | 'accountKey' | 'owner') {
+/**
+ * Writes outside the tables a route may start: storage uploads and removals, and other edge
+ * functions it invokes. Recorded per request, as table changes are.
+ */
+function recordSideEffects(db: FakeDb, out: string[]): void {
+  const writes = new Set(['upload', 'update', 'remove', 'move', 'copy', 'uploadToSignedUrl', 'createSignedUploadUrl'])
+  ;(db as unknown as { storage: unknown }).storage = {
+    from: (bucket: string) =>
+      new Proxy({}, {
+        get: (_t, method: string) => async () => {
+          if (writes.has(method)) out.push(`storage:${bucket}.${method}`)
+          return { data: null, error: { message: 'no storage in the sweep' } }
+        },
+      }),
+  }
+  ;(db as unknown as { functions: unknown }).functions = {
+    invoke: async (name: string) => {
+      out.push(`functions:${name}`)
+      return { data: null, error: { message: 'no functions in the sweep' } }
+    },
+  }
+}
+
+/** Background work (runInBackground, waitUntil) runs to the end before the database is compared. */
+const pending: Promise<unknown>[] = []
+;(globalThis as { EdgeRuntime?: unknown }).EdgeRuntime = { waitUntil: (p: Promise<unknown>) => void pending.push(p) }
+async function flushBackground(): Promise<void> {
+  for (let i = 0; i < 5 && pending.length; i++) await Promise.allSettled(pending.splice(0))
+}
+
+/** Changing routes a viewer may use: each changes only the caller's own row. */
+const OWN_ROW_ROUTES = new Map<string, string>([
+  ['DELETE /v1/admin/projects/:id/membership', 'leave an app you were given (your own project_members row)'],
+])
+
+async function sweep(identity: Identity) {
   state.identity = identity
   const seen = new Set<string>()
   const routes = app.routes.filter((r) => /^(POST|PUT|PATCH|DELETE)$/.test(r.method) && /^\/v1\/(admin|org)\//.test(r.path))
@@ -204,6 +243,8 @@ async function sweep(identity: 'session' | 'accountKey' | 'owner') {
       return rpc(fn, args)
     }) as never
     state.db = db
+    const sideEffects: string[] = []
+    recordSideEffects(db, sideEffects)
     const before = JSON.stringify(db.tables)
     fetches.length = 0
     let status = 0
@@ -218,6 +259,7 @@ async function sweep(identity: 'session' | 'accountKey' | 'owner') {
     } catch {
       status = 500
     }
+    await flushBackground()
     statuses[String(status)] = (statuses[String(status)] ?? 0) + 1
     if (status < 300) answered.push(`${status} ${key}`)
     statusOf.set(key, status)
@@ -226,7 +268,8 @@ async function sweep(identity: 'session' | 'accountKey' | 'owner') {
     const tables = Object.keys({ ...was, ...after }).filter(
       (t) => !INFRASTRUCTURE.has(t) && JSON.stringify(was[t] ?? []) !== JSON.stringify(after[t] ?? []),
     )
-    const rpcs = rpcCalls.filter((f) => !READING_RPCS.has(f))
+    const rpcs = [...rpcCalls.filter((f) => !READING_RPCS.has(f)), ...sideEffects]
+    if (identity !== 'owner' && OWN_ROW_ROUTES.has(key)) continue
     if (tables.length || rpcs.length || fetches.length) findings.push({ method: r.method, path: r.path, status, tables, rpcs, fetches: [...fetches] })
   }
   return { count: seen.size, findings, statuses, answered, statusOf }
@@ -263,8 +306,9 @@ describe('a viewer changes nothing through any changing api route', () => {
     expect(ownerChanged.size).toBeGreaterThan(60)
   }, 600_000)
 
-  for (const identity of ['session', 'accountKey'] as const) {
-    it(`as a ${identity === 'session' ? 'console session' : 'account key with every scope'}: no row, no outside call, no database work`, async () => {
+  for (const identity of ['session', 'accountKey', 'teamViewer'] as const) {
+    const who = { session: 'console session of a viewer of one app', accountKey: 'that viewer\'s account key with every scope', teamViewer: 'console session of a viewer on the team' }[identity]
+    it(`as a ${who}: no row, no outside call, no database work`, async () => {
       const { count, findings, statuses, answered, statusOf } = await sweep(identity)
       viewerFindings.set(identity, findings)
       viewerStatus.set(identity, statusOf)
@@ -290,6 +334,12 @@ describe('a viewer changes nothing through any changing api route', () => {
   })
 
   it('proven routes: the owner changes something, the viewer nothing; the named ones are among them', () => {
+    // (b) Every route the owner changes something through refuses every viewer identity outright.
+    const refusedAll = new Set([401, 403, 404])
+    const notRefused = [...ownerChanged].flatMap((k) =>
+      ['session', 'accountKey', 'teamViewer'].filter((id) => !refusedAll.has(viewerStatus.get(id)?.get(k) ?? 0)).map((id) => `${k} (${id} ${viewerStatus.get(id)?.get(k)})`),
+    ).filter((k) => !OWN_ROW_ROUTES.has(k.split(' (')[0]!))
+    expect(notRefused).toEqual([])
     const proven = [...ownerChanged].filter((k) => [...viewerFindings.values()].every((fs) => !fs.some((f) => `${f.method} ${f.path}` === k)))
     const named = NAMED.filter((k) => app.routes.some((r) => `${r.method} ${r.path}` === k))
     const unproven = named.filter((k) => !ownerChanged.has(k))
@@ -303,7 +353,7 @@ describe('a viewer changes nothing through any changing api route', () => {
     const refused = new Set([401, 403, 404])
     for (const k of named) {
       expect(ownerChanged.has(k) || !refused.has(ownerStatus.get(k) ?? 0), `${k}: owner ${ownerStatus.get(k)}`).toBe(true)
-      for (const id of ['session', 'accountKey']) expect(refused.has(viewerStatus.get(id)?.get(k) ?? 0), `${k}: ${id} ${viewerStatus.get(id)?.get(k)}`).toBe(true)
+      for (const id of ['session', 'accountKey', 'teamViewer']) expect(refused.has(viewerStatus.get(id)?.get(k) ?? 0), `${k}: ${id} ${viewerStatus.get(id)?.get(k)}`).toBe(true)
     }
   })
 })

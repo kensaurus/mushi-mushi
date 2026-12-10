@@ -338,6 +338,24 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     return c.json({ ok: true, data: { organizations: orgs } });
   });
 
+  // Leave an app you were given on its own (a project_members row, not the team; review r5): any
+  // role, viewers included. The owner of the app cannot leave it. The removal trigger
+  // (app_member_removed) hands over what the row held and writes the audit row.
+  app.delete('/v1/admin/projects/:id/membership', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string;
+    const projectId = c.req.param('id')!;
+    if (!UUID_RE.test(projectId)) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'App not found.' } }, 404);
+    const db = getServiceClient();
+    const { data: project } = await db.from('projects').select('owner_id').eq('id', projectId).maybeSingle();
+    if (project?.owner_id === userId) {
+      return c.json({ ok: false, error: { code: 'OWNER_CANNOT_LEAVE', message: 'You own this app. Give it to someone else before you leave it.' } }, 409);
+    }
+    const { data, error } = await db.from('project_members').delete().eq('project_id', projectId).eq('user_id', userId).select('project_id');
+    if (error) return dbError(c, error);
+    if (!data?.length) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'You are not on this app.' } }, 404);
+    return c.json({ ok: true, data: { left: true } });
+  });
+
   // Create a brand-new organization (team) with the caller as owner.
   // Used by the OrgSwitcher "+ New team" affordance in the global header.
   // Personal orgs are created by the auth-trigger backfill, so anything

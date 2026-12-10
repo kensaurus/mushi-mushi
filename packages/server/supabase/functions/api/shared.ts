@@ -273,8 +273,9 @@ export const TRIAGE_BACKLOG_STATUSES = NEW_BUCKET_STATUSES;
  *     every project the user can reach in the active team context.
  *   - **Optionally** honours `X-Mushi-Org-Id` when the admin console has a
  *     team selected — narrows the list to that org's projects only.
- *   - Returns `[]` when the org header names an org the caller does not
- *     belong to (fail closed).
+ *   - For a team the caller is not on, lists only the apps there they reach
+ *     on their own (an app row, or apps they own); `[]` when there are none.
+ *   - In a changing request, never an app where the caller is a viewer.
  *
  * Data pages (reports, fixes, …) continue to use {@link callerProjectIds}
  * which applies the pinned project header on top of this set.
@@ -352,6 +353,8 @@ async function reachProject(
  * OPTIONS; request-write-scope.ts) a viewer role reaches nothing, whatever the route checks
  * after, for a console session and an account key alike. Viewers stay read only by construction.
  */
+const GUEST_WRITE = "You are not on this app's team, so you can look at it but not change it. Ask a team owner to add you to the team.";
+
 function forRequest(a: ProjectAccess): ProjectAccess {
   return a.role === 'viewer' && inWriteRequest() ? { allowed: false, role: null } : a;
 }
@@ -669,15 +672,22 @@ async function resolveAccountKeyProject(
   });
   const access = await userCanAccessProject(db, userId, requested);
   if (!access.allowed || !access.role) return notFound();
-  const { data: row } = await db
+  const { data } = await db
     .from('projects')
-    .select('id, name, organization_id')
+    .select('id, name, organization_id, owner_id')
     .eq('id', requested)
     .maybeSingle();
-  if (!row) return notFound();
+  if (!data) return notFound();
+  const { owner_id, ...row } = data;
   const requestedOrg = requestedOrganizationId(c);
   if (requestedOrg && requestedOrg !== row.organization_id) {
     return { response: jsonForbidden(c, 'Project is not in the active organization') };
+  }
+  // A key of someone not on the app's team: the app, never its team (security review r5, H1), and
+  // no change unless they own the app (the console's guest rule).
+  if (row.organization_id && !(await memberTeams(db, userId)).has(row.organization_id)) {
+    if (owner_id !== userId && (inWriteRequest() || isWriteMethod(c.req.method))) return { response: jsonForbidden(c, GUEST_WRITE) };
+    row.organization_id = null;
   }
   if (row.organization_id) c.set('organizationId', row.organization_id);
   c.set('projectId', row.id);
@@ -759,17 +769,16 @@ export async function resolveOwnedProject(
   if (orgIds.length > 0) {
     let query = db
       .from('projects')
-      .select('id, name, organization_id')
+      .select('id, name, organization_id, owner_id')
       .in('organization_id', orgIds)
       .order('created_at', { ascending: true });
     if (requested) query = query.eq('id', requested);
     if (requestedOrg) query = query.eq('organization_id', requestedOrg);
     const { data } = await query.limit(1).maybeSingle();
     if (data) {
-      project = {
-        ...data,
-        organization_role: data.organization_id ? rolesByOrg.get(data.organization_id) ?? null : null,
-      };
+      const { owner_id, ...row } = data;
+      // The app's owner is its owner whatever their team role, as project_access_role answers.
+      project = { ...row, organization_role: owner_id === userId ? 'owner' : row.organization_id ? rolesByOrg.get(row.organization_id) ?? null : null };
     }
   }
 
@@ -800,7 +809,7 @@ export async function resolveOwnedProject(
       // Read only by construction, whatever the row's role: someone not on the app's team never
       // changes it through this resolver.
       if (inWriteRequest() || isWriteMethod(c.req.method)) {
-        return { response: jsonForbidden(c, "You are not on this app's team, so you can look at it but not change it. Ask a team owner to add you to the team.") };
+        return { response: jsonForbidden(c, GUEST_WRITE) };
       }
       // No team on the answer: routes read team-wide data (other apps, team keys, SSO domains, the
       // team's settings) by `project.organization_id`, and a guest is not on the team.
@@ -841,9 +850,11 @@ export async function resolveOwnedProject(
  * team role, never just access to one of the team's apps (review r5).
  */
 export async function memberTeams(db: ReturnType<typeof getServiceClient>, userId: string): Promise<Map<string, string>> {
-  const { data } = await fanoutMemo(userId, 'organizationMemberRoles', async () =>
+  const { data, error } = await fanoutMemo(userId, 'organizationMemberRoles', async () =>
     await db.from('organization_members').select('organization_id, role').eq('user_id', userId),
   );
+  // A failed read is an error (503 / Sentry), never "not on the team".
+  if (error) throw new ProjectAccessReadError('organization_members', error);
   return new Map((data ?? []).map((m: { organization_id: string; role: string }) => [m.organization_id, m.role]));
 }
 

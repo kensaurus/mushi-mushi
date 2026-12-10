@@ -64,8 +64,8 @@ describe('no write policy lets a viewer row write', () => {
       expect(p?.file, key).toBe('20261216190000_viewer_rows_cannot_write.sql')
       expect(p?.text, key).toMatch(/role\s*<>\s*'viewer'/)
     }
-    // Reads do not change: the ALL policy's read for any member moved to a SELECT policy.
-    expect(policies.get('inventory_proposals.inventory_proposals_member_read')?.command).toBe('select')
+    // Team members keep reading inventory proposals through the existing SELECT policy.
+    expect(policies.get('inventory_proposals.inventory_proposals_member_read')).toBeUndefined()
   })
 
   it('the parser sees through ALTER and the role check (unit)', () => {

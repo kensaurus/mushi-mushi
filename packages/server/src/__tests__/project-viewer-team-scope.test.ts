@@ -32,6 +32,8 @@ const Q1 = 'b0000000-0000-4000-8000-0000000000f1'
 
 let db: FakeDb
 let currentUser = VIEWER
+/** Send the next calls as the user's account key (authMethod apiKey, no bound project). */
+let asAccountKey = false
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
@@ -43,7 +45,8 @@ vi.mock('../../supabase/functions/_shared/auth.ts', async () => {
   const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
   const pass = async (c: { set: (k: string, v: unknown) => void; req: { method: string } }, next: () => Promise<void>) => {
     c.set('userId', currentUser)
-    c.set('authMethod', 'jwt')
+    c.set('authMethod', asAccountKey ? 'apiKey' : 'jwt')
+    if (asAccountKey) c.set('isOrgScopedKey', true)
     await runForRequestMethod(c.req.method, next)
   }
   return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass, timingSafeEqual: (a: string, b: string) => a === b }
@@ -70,7 +73,8 @@ beforeAll(async () => {
   const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
   const pass = async (c: { set: (k: string, v: unknown) => void; req: { method: string } }, next: () => Promise<void>) => {
     c.set('userId', currentUser)
-    c.set('authMethod', 'jwt')
+    c.set('authMethod', asAccountKey ? 'apiKey' : 'jwt')
+    if (asAccountKey) c.set('isOrgScopedKey', true)
     await runForRequestMethod(c.req.method, next)
   }
   const routes = await Promise.all([
@@ -85,6 +89,11 @@ beforeAll(async () => {
     import('../../supabase/functions/api/routes/project-home.ts').then((m) => m.registerProjectHomeRoutes),
     import('../../supabase/functions/api/routes/mcp-admin.ts').then((m) => m.registerMcpAdminRoutes),
     import('../../supabase/functions/api/routes/settings-research.ts').then((m) => m.registerSettingsResearchRoutes),
+    import('../../supabase/functions/api/routes/byok-spend-down.ts').then((m) => m.registerByokSpendDownRoutes),
+    import('../../supabase/functions/api/routes/recipe-changes.ts').then((m) => m.registerRecipeChangeRoutes),
+    import('../../supabase/functions/api/routes/lifecycle-emails.ts').then((m) => m.registerLifecycleEmailRoutes),
+    import('../../supabase/functions/api/routes/codebase-understand.ts').then((m) => m.registerCodebaseUnderstandRoutes),
+    import('../../supabase/functions/api/routes/reports.ts').then((m) => m.registerReportsRoutes),
   ])
   const navMeta = await import('../../supabase/functions/api/routes/workspace-nav-meta.ts')
   app = new Hono()
@@ -140,6 +149,8 @@ function seed() {
       llm_cost_reconciliations: [{ organization_id: T, provider: 'openai', day: '2026-12-09', status: 'ok', vendor_usd: 12.5, ledger_usd: 12.5 }],
       connector_instances: [{ id: 'ci-1', organization_id: T, kind: 'llm_usage', config: { provider: 'openai' }, read_credential_ref: 'vault://team-admin-key' }],
       project_api_keys: [],
+      project_repos: [{ id: 'pr-2', project_id: P2, repo_url: 'https://github.com/acme/team-secret-repo', is_primary: true }],
+      codebase_tours: [],
       byok_keys: [{ id: 'bk-1', provider_slug: 'cursor', organization_id: T, project_id: null, label: 'team cursor key secret', owner_user_id: null }],
     },
     { autoId: true },
@@ -148,6 +159,7 @@ function seed() {
 
 beforeEach(() => {
   currentUser = VIEWER
+  asAccountKey = false
   seed()
 })
 
@@ -481,5 +493,101 @@ describe('a viewer on every app gets read keys only, and GETs that write or list
   it('Slack channel names are not listed to a viewer', async () => {
     const res = await call(VIEWER, 'GET', '/v1/admin/integrations/slack/channels', undefined, onApp)
     expect(res.status).toBe(403)
+  })
+})
+
+// Security review r5 round 3.
+describe('round 3: account keys, task writes, GETs that write, own rows', () => {
+  const SECRETS = ['team cursor key secret', 'team-secret-repo', 'cus_team_secret', 'billing@acme.example']
+
+  it('H1: a guest\'s account key reads the app, never the team\'s keys, repos or billing', async () => {
+    asAccountKey = true
+    for (const path of ['/v1/admin/byok/keys', '/v1/admin/byok/spend-down', '/v1/admin/billing', '/v1/admin/billing/stats', `/v1/admin/who-fixes?projectId=${P1}`]) {
+      const res = await call(VIEWER, 'GET', path, undefined, { 'X-Mushi-Project-Id': P1 })
+      expect(res.status, path).toBeLessThan(500)
+      for (const secret of SECRETS) expect(JSON.stringify(res.json), `${path} carries ${secret}`).not.toContain(secret)
+    }
+  })
+
+  it('H1: a guest\'s account key resolves the app with no team and changes nothing', async () => {
+    asAccountKey = true
+    const c = ctx({ headers: { 'X-Mushi-Project-Id': P1 } })
+    c.vars.authMethod = 'apiKey'
+    c.vars.isOrgScopedKey = true
+    const out = await resolve(c)
+    expect(out.project).toMatchObject({ id: P1, organization_id: null })
+    expect(c.vars.organizationId).toBeUndefined()
+    // A member row on an app of another team, through a key: still no change.
+    ;(db.tables.project_members as Array<{ role: string }>)[0]!.role = 'member'
+    const w = ctx({ method: 'POST', headers: { 'X-Mushi-Project-Id': P1 } })
+    w.vars.authMethod = 'apiKey'
+    w.vars.isOrgScopedKey = true
+    expect((await resolve(w)).response?.status).toBe(403)
+  })
+
+  it('an app owner who is a team viewer is the app\'s owner', async () => {
+    ;(db.tables.projects as Array<{ id: string; owner_id: string }>).find((p) => p.id === P1)!.owner_id = T_MEMBER
+    ;(db.tables.organization_members as Array<{ user_id: string; role: string }>).find((m) => m.user_id === T_MEMBER)!.role = 'viewer'
+    const out = await resolve(ctx({ user: T_MEMBER, method: 'POST', headers: { 'X-Mushi-Project-Id': P1, 'X-Mushi-Org-Id': T } }), T_MEMBER)
+    expect(out.project).toMatchObject({ id: P1, organization_role: 'owner' })
+  })
+
+  it('a failed team read is an error, never "not on the team"', async () => {
+    const fail = makeFakeDb({ organization_members: [] }, { failRead: (t) => (t === 'organization_members' ? 'boom' : null) })
+    await expect(shared.memberTeams(fail as never, VIEWER)).rejects.toThrow(/organization_members/)
+    const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
+    const rolesFail = makeFakeDb({ projects: [{ id: P1, owner_id: T_OWNER, organization_id: T }], project_members: [{ project_id: P1, user_id: VIEWER, role: 'owner' }] }, { rpcError: (fn) => (fn === 'project_access_roles' ? { code: 'XX000', message: 'down' } : null) })
+    await runForRequestMethod('POST', async () => {
+      await expect(access.accessibleProjectIds(rolesFail as never, VIEWER)).rejects.toThrow(/project_access_roles/)
+    })
+  })
+
+  it('W1: a team viewer files no connector action', async () => {
+    ;(db.tables.organization_members as Array<{ user_id: string; role: string }>).find((m) => m.user_id === T_MEMBER)!.role = 'viewer'
+    const res = await call(T_MEMBER, 'POST', `/v1/admin/orgs/${T}/connector-actions`, { connectorId: 'ci-1', action: 'x', payload: {} })
+    expect(res.status).toBe(403)
+    expect(db.tables.connector_actions ?? []).toEqual([])
+  })
+
+  it('W2: a viewer\'s ?force=1 tour and domains read what is built, never build', async () => {
+    ;(db.tables.project_settings ??= []).push({ project_id: P1, codebase_index_enabled: true })
+    ;(db.tables.project_codebase_tours ??= []).push({ project_id: P1, stops: [{ title: 'built' }], updated_at: '2026-12-01', index_fingerprint: 'old' })
+    const before = JSON.stringify(db.tables.project_codebase_tours)
+    const tour = await call(VIEWER, 'GET', `/v1/admin/projects/${P1}/codebase/tour?force=1`, undefined, onApp)
+    expect(tour.status).toBe(200)
+    expect(tour.json.data).toMatchObject({ cached: true, stops: [{ title: 'built' }] })
+    expect(JSON.stringify(db.tables.project_codebase_tours)).toBe(before)
+    const domains = await call(VIEWER, 'GET', `/v1/admin/projects/${P1}/codebase/domains?force=1`, undefined, onApp)
+    expect(domains.status).toBe(200)
+    expect(domains.json.data).toMatchObject({ domains: [], cached: false })
+    expect(db.tables.project_codebase_domains ?? []).toEqual([])
+  })
+
+  it('W2: a viewer opening a report does not mark it seen for the team; the owner does', async () => {
+    const R = 'd0000000-0000-4000-8000-000000000001'
+    ;(db.tables.reports ??= []).push({ id: R, project_id: P1, status: 'new', summary: 'x', created_at: '2026-12-10' })
+    const settle = () => new Promise((r) => setTimeout(r, 20))
+    // The fake database stops this route after the stamp is decided (an rpc it does not model), so
+    // only the stamp is checked here.
+    await call(VIEWER, 'GET', `/v1/admin/reports/${R}`, undefined, onApp)
+    await settle()
+    expect((db.tables.reports as Array<{ id: string; admin_seen_at?: string }>).find((r) => r.id === R)!.admin_seen_at).toBeUndefined()
+    await call(T_OWNER, 'GET', `/v1/admin/reports/${R}`, undefined, onApp)
+    await settle()
+    expect((db.tables.reports as Array<{ id: string; admin_seen_at?: string }>).find((r) => r.id === R)!.admin_seen_at).toBeTruthy()
+  })
+
+  it('W4: a viewer leaves an app they were given; an owner cannot leave theirs', async () => {
+    const left = await call(VIEWER, 'DELETE', `/v1/admin/projects/${P1}/membership`)
+    expect(left.status).toBe(200)
+    expect((db.tables.project_members as Array<{ user_id: string }>).some((m) => m.user_id === VIEWER)).toBe(false)
+    const owner = await call(T_OWNER, 'DELETE', `/v1/admin/projects/${P1}/membership`)
+    expect(owner.status).toBe(409)
+  })
+
+  it('W4: a viewer still changes their own settings', async () => {
+    const res = await call(VIEWER, 'PUT', '/v1/admin/me/lifecycle-emails', { enabled: false })
+    expect(res.status).toBe(200)
+    expect(db.tables.lifecycle_email_optout).toEqual([expect.objectContaining({ user_id: VIEWER })])
   })
 })

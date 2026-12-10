@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 const SQL = readFileSync(resolve(__dirname, '../../supabase/migrations/20261216190000_viewer_rows_cannot_write.sql'), 'utf8')
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-const VIEWER = id(1), MEMBER = id(2), APP = id(11), REPORT = id(21), FR = id(31), RUN = id(41), STEP = id(51), SOURCE = id(61), PROPOSAL = id(71)
+const VIEWER = id(1), MEMBER = id(2), TEAM_VIEWER = id(3), TEAM = id(81), APP = id(11), REPORT = id(21), FR = id(31), RUN = id(41), STEP = id(51), SOURCE = id(61), PROPOSAL = id(71)
 const RLS = /row-level security|violates/
 
 let db: PGlite
@@ -82,7 +82,14 @@ beforeAll(async () => {
     grant usage on schema auth to anon, authenticated;
     create schema private; grant usage on schema private to anon, authenticated;
     create table public.project_members (project_id uuid, user_id uuid, role text not null);
+    create table public.projects (id uuid primary key, organization_id uuid);
+    create table public.organization_members (organization_id uuid, user_id uuid, role text not null);
+    grant select on public.projects, public.organization_members to authenticated;
     create function private.has_project_role(p uuid, r text[]) returns boolean language sql stable as $$ select false $$;
+    -- As production: team membership (organization_members), whatever the role.
+    create function private.is_project_member(p uuid) returns boolean language sql stable security definer as $$
+      select exists (select 1 from public.projects pr join public.organization_members om on om.organization_id = pr.organization_id
+                      where pr.id = p and om.user_id = auth.uid()) $$;
     create function private.report_in_project(r uuid, p uuid) returns boolean language sql stable as $$ select true $$;
     grant execute on all functions in schema private to authenticated;
 
@@ -116,6 +123,7 @@ beforeAll(async () => {
     create policy fix_dispatch_select_member on public.fix_dispatch_jobs for select to authenticated using (project_id in (${pm}));
     create policy inventory_proposals_admin_all on public.inventory_proposals as permissive for all to public
       using (exists (select 1 from public.project_members pm where pm.project_id = inventory_proposals.project_id and pm.user_id = (select auth.uid())));
+    create policy inventory_proposals_member_select on public.inventory_proposals for select to authenticated using (private.is_project_member(project_id));
     create policy qa_story_runs_insert on public.qa_story_runs for insert to public
       with check (project_id in (select project_members.project_id from public.project_members where project_members.user_id = (select auth.uid())));
     create policy "Members can create pipeline runs" on public.skill_pipeline_runs for insert to public with check (project_id in (${pm}));
@@ -129,6 +137,8 @@ beforeAll(async () => {
     create policy "Members can read their project skill sources" on public.skill_sources for select to public using (project_id in (${pm}));
 
     insert into public.project_members values ('${APP}', '${VIEWER}', 'viewer'), ('${APP}', '${MEMBER}', 'member');
+    insert into public.projects values ('${APP}', '${TEAM}');
+    insert into public.organization_members values ('${TEAM}', '${TEAM_VIEWER}', 'viewer');
     insert into public.inventory_proposals (id, project_id) values ('${PROPOSAL}', '${APP}');
     insert into public.skill_pipeline_runs (id, project_id) values ('${RUN}', '${APP}');
     insert into public.skill_pipeline_step_runs (id, run_id) values ('${STEP}', '${RUN}');
@@ -152,8 +162,17 @@ describe('viewer rows cannot write (migration 20261216190000)', () => {
     for (const [name, sql] of Object.entries(updates)) expect(await rowsAs(VIEWER, sql), name).toBe(0)
   })
 
-  it('after: a viewer row still reads everything it read', async () => {
-    for (const [name, sql] of Object.entries(reads)) expect(await rowsAs(VIEWER, sql), name).toBe(1)
+  it('after: a viewer row still reads what it read, but inventory proposals, which team members read', async () => {
+    for (const [name, sql] of Object.entries(reads)) {
+      if (name === 'proposals') continue
+      expect(await rowsAs(VIEWER, sql), name).toBe(1)
+    }
+    // Inventory proposals: a team viewer reads them (inventory_proposals_member_select) and writes
+    // nothing; an app row alone no longer reads the table directly (the console reads it through the API).
+    expect(await rowsAs(TEAM_VIEWER, reads.proposals)).toBe(1)
+    expect(await rowsAs(TEAM_VIEWER, updates.proposal)).toBe(0)
+    expect(await as(TEAM_VIEWER, writes.proposalInsert())).toMatch(RLS)
+    expect(await rowsAs(VIEWER, reads.proposals)).toBe(0)
   })
 
   it('after: a member row still writes through each of them', async () => {
