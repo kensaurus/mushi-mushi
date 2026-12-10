@@ -356,6 +356,7 @@ export type BreakdownReport = Pick<AssessableReport, 'source' | 'custom_metadata
  * scan): its breakdown is what a person would meet, not what someone met. Sentry and other
  * monitors are not checks: their events happened to someone. A report the stored reporter_kind
  * says a person wrote (a user or the team) is never a prediction.
+ * @internal Exported for tests.
  */
 export function isPredictedFinding(r: BreakdownReport): boolean {
   if (r.reporter_kind === 'end_user' || r.reporter_kind === 'operator') return false
