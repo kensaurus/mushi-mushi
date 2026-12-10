@@ -15,7 +15,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { PromiseHealthView } from './PromiseHealthSection'
-import { promiseCount, type PromiseHealthData, type PromiseHealthMetric, type PromiseHealthRow } from '../../lib/promiseHealth'
+import { metricValue, promiseCount, type PromiseHealthData, type PromiseHealthMetric, type PromiseHealthRow } from '../../lib/promiseHealth'
 import { comprehensionProblems, visibleText } from '../../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -156,6 +156,13 @@ describe('PromiseHealthView', () => {
     expect(agreed.querySelector('[data-testid="promise-health-split"]')!.textContent).toBe('first read 9 · checked 5 · most are first reads')
     // Nothing to split: no split shown.
     expect(container.querySelector('[data-metric="lost_input_reports"] [data-testid="promise-health-split"]')).toBeNull()
+  })
+
+  it('N6 high-risk count says when unread fixes have an unknown risk (review r3)', () => {
+    const hr = (over: Partial<PromiseHealthMetric>) => m('high_risk_unread', { windowDays: 30, ...over })
+    expect(metricValue(hr({ value: 0, of: 0, state: 'not_checked', detail: { unclassified: 2 } }))).toBe('0 of 0 · risk unknown for 2 unread fixes')
+    expect(metricValue(hr({ value: 1, of: 3, state: 'needs_you', detail: { unclassified: 1 } }))).toBe('1 of 3 · risk unknown for 1 unread fix')
+    expect(metricValue(hr({ value: 0, of: 3, detail: { unclassified: 0 } }))).toBe('0 of 3')
   })
 
   it("N6 counts held fixes shipped without a person's decision, out of the fixes shipped", () => {

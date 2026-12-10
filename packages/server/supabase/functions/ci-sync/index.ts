@@ -23,6 +23,11 @@
  *          4. Each sweep also reads up to 15 revert PRs Mushi opened
  *             (_shared/revert-prs.ts) and records merged / closed ones.
  *
+ *          5. Each sweep fills the expectation contract (ADR 0124) of up to 50
+ *             fixes from the last 30 days whose PR Mushi's check never read,
+ *             from the file list each recorded (_shared/expectation-fill.ts;
+ *             review r3, N6). MUSHI_EXPECTATION_FILL=off holds it.
+ *
  *          Both paths also read the PR itself: merged → finalizeFixMerge,
  *          closed unmerged → finalizeFixClosedUnmerged (attempt pr_state
  *          'closed', report back out of 'fixing', timeline event). Attempts
@@ -70,6 +75,7 @@ import { leadAttemptId } from '../_shared/fix-together-fanout.ts'
 import { sweepPrChecks } from '../_shared/pr-check-db.ts'
 import { liveDetailsUrl, liveGithub } from '../_shared/pr-check-github.ts'
 import { liveJudge, pairwiseSweep } from '../_shared/screen-pairwise-db.ts'
+import { fillMissingExpectations } from '../_shared/expectation-fill.ts'
 
 const log = rootLog.child('ci-sync')
 /** The mergeable-state write failed once in this instance (migration 20261215130100 not applied yet). */
@@ -414,6 +420,11 @@ app.post('/ci-sync', async (c) => {
   } catch (err) {
     log.warn('pairwise phase failed', { error: err instanceof Error ? err.message : String(err) })
   }
+  // Phase 7 (review r3, N6): a fix whose own PR the check never read gets its contract from its file
+  // list, so "High-risk fixes merged with nobody reading the diff" can see its risk.
+  let expectations: Awaited<ReturnType<typeof fillMissingExpectations>> | null = null
+  if (Deno.env.get('MUSHI_EXPECTATION_FILL') === 'off') log.info('expectation fill held (MUSHI_EXPECTATION_FILL=off)')
+  else expectations = await fillMissingExpectations(db as never, { now: new Date() })
   log.info('ci-sync sweep complete', {
     processed: results.length,
     succeeded: results.filter((r) => r.ok).length,
@@ -422,8 +433,9 @@ app.post('/ci-sync', async (c) => {
     reverts,
     prChecks,
     pairwise,
+    expectations,
   })
-  return c.json({ ok: true, data: { processed: results.length, results, fixing, releaseShips, reverts, prChecks, pairwise } })
+  return c.json({ ok: true, data: { processed: results.length, results, fixing, releaseShips, reverts, prChecks, pairwise, expectations } })
 })
 
 /** The token a release check reads GitHub with: the App installation of the PR's repo, else the stored token. */

@@ -122,6 +122,22 @@ describe('buildPromiseHealth', () => {
     expect(metricOf(stalePass, 'high_risk_unread').metric.state).toBe('not_checked')
   })
 
+  it('review r3: an unread shipped fix of unknown risk keeps the high-risk count from reading a measured 0', () => {
+    const sup = { days: 30, shipped: 4, byKind: { person: 0, fold_agent: 4, mushi_policy: 0, external: 0 }, byAuthor: null }
+    const at = { ...EMPTY, supervision: sup, decisionsLastAt: daysAgo(1) }
+    // No high-risk fix, but 2 unread fixes with no contract and no file list: Not checked, numbers shown.
+    expect(metricOf(buildPromiseHealth({ ...at, highRisk: { shipped: 0, unread: 0, unclassified: 2 } }, NOW), 'high_risk_unread').metric)
+      .toMatchObject({ value: 0, of: 0, state: 'not_checked', detail: { unclassified: 2 } })
+    // A real miss still wins: Needs you.
+    expect(metricOf(buildPromiseHealth({ ...at, highRisk: { shipped: 3, unread: 1, unclassified: 2 } }, NOW), 'high_risk_unread').metric)
+      .toMatchObject({ value: 1, of: 3, state: 'needs_you' })
+    // Every shipped fix classified (or the unknown ones read): a measured 0 is OK.
+    expect(metricOf(buildPromiseHealth({ ...at, highRisk: { shipped: 3, unread: 0, unclassified: 0 } }, NOW), 'high_risk_unread').metric)
+      .toMatchObject({ value: 0, of: 3, state: 'ok', detail: { unclassified: 0 } })
+    // An older reader without the field reads as before.
+    expect(metricOf(buildPromiseHealth({ ...at, highRisk: { shipped: 3, unread: 0 } }, NOW), 'high_risk_unread').metric.state).toBe('ok')
+  })
+
   it('AI against hand regression is compared only once both sides have enough watched fixes', () => {
     const sup = (handWatched: number) => ({
       days: 30, shipped: 40, byKind: { person: 0, fold_agent: 0, mushi_policy: 0, external: 0 },
