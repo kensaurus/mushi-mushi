@@ -192,6 +192,12 @@
       }
     },
     {
+      "id": "2026-12-10-fix-together-team-lanes",
+      "date": "2026-12-10",
+      "title": "Fixes · Teammates can fix several findings together on the app's lanes",
+      "summary": "Fix selected together now works for a team member who has no worker machine of their own. Pick the findings, and the dialog offers the app's worker lanes on your teammates' machines, the same lanes you can already queue single reports on. The fix goes in as one pull request on that lane, and the queue and the audit log name you as the person who sent it. Your own lane still comes first when you have one. Viewers and people outside the team still cannot start fixes."
+    },
+    {
       "id": "2026-12-09-confirmed-by-a-check-or-a-quiet-signal",
       "date": "2026-12-09",
       "title": "Bugs · Confirmed when a check passes or the error stops",

@@ -183,6 +183,16 @@ export function takesCapturesOnly(minSeverity: string | null | undefined): boole
 }
 
 /**
+ * Who may queue reports on a lane, whoever's machine runs it: a caller who reaches the lane's app
+ * in a changing request (so never an off-team guest, review r5) and is not a viewer. One rule for
+ * the Workers queue (work.ts writableLane) and Fix selected together on a teammate's lane
+ * (fix-together.ts). Changing how a lane runs is narrower: work.ts mayControlLane.
+ */
+export function mayQueueOnAppLanes(access: { allowed: boolean; role?: string | null }): boolean {
+  return access.allowed && access.role !== 'viewer'
+}
+
+/**
  * The sandbox state a machine's last heartbeat reported (status.sandbox.state, ADR 0087), or null
  * when it reported none (an older CLI) or a word this server does not know.
  */
