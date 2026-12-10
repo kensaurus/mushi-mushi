@@ -91,7 +91,11 @@ function stage2CaseUserPrompt(input: Record<string, unknown>): string {
     extraction,
     // No reporter category: the golden cases have none, and the builder would
     // otherwise add a "Reporter chose" hint that gives the label away.
-    scrubbedReport: {},
+    // A monitoring case (D27): its source and Sentry's user count, as ingest stores them.
+    scrubbedReport: {
+      ...(typeof input.source === 'string' ? { source: input.source } : {}),
+      ...(input.sentryUsers !== undefined ? { custom_metadata: { sentryUserCount: input.sentryUsers } } : {}),
+    },
     env: input.environment ?? {},
     evidence: input.evidence ?? null,
     sentryContext: '',
