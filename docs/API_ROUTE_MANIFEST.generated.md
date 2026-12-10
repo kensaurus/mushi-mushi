@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-10 · **1101** routes.
+> Generated: 2026-12-10 · **1100** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 583 |
+| `jwtAuth` | 582 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -339,7 +339,6 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/me/person-proof` | `jwtAuth` | `packages/server/supabase/functions/api/routes/person-proof.ts` |
 | POST | `/v1/admin/me/person-proof/batch` | `jwtAuth` | `packages/server/supabase/functions/api/routes/person-proof.ts` |
 | POST | `/v1/admin/me/person-proof/confirm` | `jwtAuth` | `packages/server/supabase/functions/api/routes/person-proof.ts` |
-| PUT | `/v1/admin/me/person-proof/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/person-proof.ts` |
 | GET | `/v1/admin/merge-queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
 | POST | `/v1/admin/merge-queue` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
 | DELETE | `/v1/admin/merge-queue/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
