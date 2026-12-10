@@ -28566,7 +28566,10 @@ The switch has three settings, and a change asks why (audited):
   rebase or a refresh from main); the check then says "Carried from" and the
   earlier commit. Any changed line, or a screen, CI or folded-fix hold, waits
   for a person again.
-- **Report only:** every pull request is checked and shown; nothing waits.
+- **Report only:** every pull request is checked and shown; nothing waits,
+  except a Mushi fix the AI review held: until a person decides it, the check
+  fails on GitHub in this mode too. That hold is Mushi Mushi's own person check
+  on its fixes, not your pull request policy.
 - **Off** (the default).
 
 The safe order: turn on **Report only**, wait for the check to show on one real pull

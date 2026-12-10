@@ -214,7 +214,7 @@ describe('rules every pull request gets (ADR 0116)', () => {
     const undecided = fold({})
     const out = checkRunOutput(undecided, { mode: 'warn', override: null, detailsUrl: 'u' })
     expect(out.conclusion).toBe('failure')
-    expect(out.text).toContain('except for a fix the AI review held')
+    expect(out.summary).toContain('except for a fix the AI review held')
     expect(checkRunOutput(fold({ person: 'needs_fix' }), { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('failure')
     expect(checkRunOutput(fold({ person: 'cleared' }), { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('success')
     expect(checkRunOutput(undecided, { mode: 'block', override: null, detailsUrl: 'u' }).conclusion).toBe('failure')
