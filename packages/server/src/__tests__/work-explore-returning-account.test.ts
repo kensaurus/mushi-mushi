@@ -2,7 +2,8 @@
  * FILE: packages/server/src/__tests__/work-explore-returning-account.test.ts
  * PURPOSE: An explore run (ADR 0137) on Mushi Mushi's own sign-in mints a new
  *          account. A returning persona's account reads the app it tests as a
- *          viewer, so it does not land on setup; a persona new to the app
+ *          viewer, so it does not land on setup; so does a signed-in Screens
+ *          check that plays no persona (review r4). A persona new to the app
  *          stays a new account. A failed grant never stops the run.
  */
 
@@ -58,9 +59,27 @@ describe('explore account for a returning persona (mushi sign-in)', () => {
     expect(db.tables.project_members).toEqual([])
   })
 
-  it('gives no membership when the run plays no persona', async () => {
+  it('a signed-in Screens check with no persona reads the app it checks, as a viewer (review r4)', async () => {
+    // Was: no membership. The 2026-12-10 check then judged every page of an empty account.
+    const { db, deps, row, userId } = setup()
+    await webCaptureAccount(db as never, row, { owner_user_id: OPERATOR }, NOW, deps as never)
+    expect(db.tables.project_members).toEqual([expect.objectContaining({ project_id: APP, user_id: userId, role: 'viewer', invited_by: OPERATOR })])
+  })
+
+  it('never grants more than viewer, and only on the app being checked', async () => {
     const { db, deps, row } = setup()
     await webCaptureAccount(db as never, row, { owner_user_id: OPERATOR }, NOW, deps as never)
+    const rows = db.tables.project_members as Array<{ role: string; project_id: string }>
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ role: 'viewer', project_id: APP })
+    expect(db.tables.organization_members ?? []).toEqual([])
+  })
+
+  it('makes no account and no membership when the grant is not usable (signed out)', async () => {
+    const { db, deps, row } = setup()
+    const got = await webCaptureAccount(db as never, { ...row, account_granted_by: null }, { owner_user_id: OPERATOR }, NOW, deps as never)
+    expect(got.account).toBeNull()
+    expect(deps.mint).not.toHaveBeenCalled()
     expect(db.tables.project_members).toEqual([])
   })
 
