@@ -119,17 +119,20 @@ export async function writableApps(
   ids: readonly string[],
 ): Promise<string[]> {
   if (ids.length === 0) return []
-  const [apps, teams] = await Promise.all([
-    db.from('projects').select('id, organization_id, owner_id').in('id', [...ids]),
+  // 200 ids a read keeps the request URL short however many apps the caller reaches.
+  const chunks: string[][] = []
+  for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200))
+  const [teams, ...apps] = await Promise.all([
     fanoutMemo(userId, 'organizationMemberRoles', async () =>
       await db.from('organization_members').select('organization_id, role').eq('user_id', userId),
     ),
+    ...chunks.map((chunk) => db.from('projects').select('id, organization_id, owner_id').in('id', chunk)),
   ])
-  checkRead(apps, 'projects', { strict: true })
   checkRead(teams, 'organization_members', { strict: true })
+  for (const a of apps) checkRead(a, 'projects', { strict: true })
   const writer = new Set(((teams.data ?? []) as Array<{ organization_id: string; role: string }>).filter((m) => m.role !== 'viewer').map((m) => m.organization_id))
   const ok = new Set(
-    ((apps.data ?? []) as Array<{ id: string; organization_id: string | null; owner_id: string | null }>)
+    apps.flatMap((a) => (a.data ?? []) as Array<{ id: string; organization_id: string | null; owner_id: string | null }>)
       .filter((p) => p.owner_id === userId || (p.organization_id && writer.has(p.organization_id)))
       .map((p) => p.id),
   )

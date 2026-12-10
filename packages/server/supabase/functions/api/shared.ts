@@ -452,7 +452,8 @@ async function readProjectAccessByTable(
     .maybeSingle();
   if (memberErr) throw new ProjectAccessReadError('project_members', memberErr);
   const projRole = (projectMembership?.role as 'owner' | 'admin' | 'member' | 'viewer' | undefined) ?? null;
-  if (projRole) return { allowed: true, role: projRole };
+  // Not on the app's team: the app row reads, never writes (migration 20261216190100).
+  if (projRole) return { allowed: true, role: project.organization_id ? 'viewer' : projRole };
 
   return { allowed: false, role: null };
 }

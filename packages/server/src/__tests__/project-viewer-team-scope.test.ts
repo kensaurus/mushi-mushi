@@ -49,7 +49,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', async () => {
     if (asAccountKey) c.set('isOrgScopedKey', true)
     await runForRequestMethod(c.req.method, next)
   }
-  return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass, timingSafeEqual: (a: string, b: string) => a === b }
+  return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass, timingSafeEqual: (a: string, b: string) => a === b, requireServiceRoleAuth: () => null }
 })
 vi.mock('../../supabase/functions/_shared/entitlements.ts', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -96,6 +96,7 @@ beforeAll(async () => {
     import('../../supabase/functions/api/routes/reports.ts').then((m) => m.registerReportsRoutes),
     import('../../supabase/functions/api/routes/billing-change-plan.ts').then((m) => m.registerBillingChangePlanRoutes),
     import('../../supabase/functions/api/routes/repo-digest.ts').then((m) => m.registerRepoDigestRoutes),
+    import('../../supabase/functions/api/routes/approvals.ts').then((m) => m.registerApprovalsRoutes),
   ])
   const navMeta = await import('../../supabase/functions/api/routes/workspace-nav-meta.ts')
   app = new Hono()
@@ -296,7 +297,8 @@ describe('one app at a time', () => {
   for (const role of ['member', 'admin', 'owner']) {
     it(`a ${role} row on an app of a team they are not on reads it and changes nothing through the resolver`, async () => {
       ;(db.tables.project_members as Array<{ role: string }>)[0]!.role = role
-      expect((await resolve(ctx({ headers: onApp }))).project).toMatchObject({ id: P1, organization_id: null, organization_role: role })
+      // Migration 20261216190100: an app row off the team answers 'viewer', whatever its role.
+      expect((await resolve(ctx({ headers: onApp }))).project).toMatchObject({ id: P1, organization_id: null, organization_role: 'viewer' })
       for (const method of ['POST', 'PATCH', 'DELETE']) {
         const out = await resolve(ctx({ method, headers: onApp }))
         expect(out.project, method).toBeUndefined()
@@ -643,7 +645,8 @@ describe('round 4: guests write nothing whatever their app role; team billing ne
       expect(await shared.callerCanAccessProject(ctx({ method: 'POST' }) as never, db as never, VIEWER, P1)).toEqual({ allowed: false, role: null })
       expect(await access.accessibleProjectIds(db as never, VIEWER)).toEqual([])
     })
-    expect(await shared.callerCanAccessProject(ctx() as never, db as never, VIEWER, P1)).toEqual({ allowed: true, role: 'admin' })
+    // Reads: allowed, and the role is 'viewer' (migration 20261216190100).
+    expect(await shared.callerCanAccessProject(ctx() as never, db as never, VIEWER, P1)).toEqual({ allowed: true, role: 'viewer' })
   })
 
   it('leaving answers 409 when the team has no owner to take over', async () => {
@@ -661,5 +664,42 @@ describe('round 4: guests write nothing whatever their app role; team billing ne
     expect(missing.status).toBe(404)
     expect(missing.json.error.code).toBe('NOT_BUILT')
     expect(db.tables.repo_digest_cache ?? []).toEqual([])
+  })
+})
+
+// Security review r5 round 5: the guest rule in the database role and every caller of it.
+describe('round 5: an app row off the team is a viewer everywhere the role is read', () => {
+  const asGuestAdmin = () => {
+    ;(db.tables.project_members as Array<{ user_id: string; role: string }>).find((m) => m.user_id === VIEWER)!.role = 'admin'
+  }
+
+  it('B2: a guest admin linked in Slack cannot act or approve', async () => {
+    asGuestAdmin()
+    ;(db.tables.slack_user_links ??= []).push({ slack_team_id: 'T1', slack_user_id: 'U1', user_id: VIEWER })
+    const slack = await import('../../supabase/functions/_shared/slack-identity.ts')
+    const acting = await slack.slackMemberForProject(db as never, { teamId: 'T1', slackUserId: 'U1' } as never, P1)
+    expect(acting).toMatchObject({ ok: false, reason: 'role' })
+    const { SLACK_APPROVER_ROLES } = await import('../../supabase/functions/_shared/slack-approval.ts')
+    const approving = await slack.slackMemberForProject(db as never, { teamId: 'T1', slackUserId: 'U1' } as never, P1, SLACK_APPROVER_ROLES)
+    expect(approving).toMatchObject({ ok: false, reason: 'role' })
+  })
+
+  it('B3: the Slack approve relay refuses a guest admin and leaves the approval pending', async () => {
+    asGuestAdmin()
+    const A = 'f0000000-0000-4000-8000-0000000000a1'
+    ;(db.tables.approvals ??= []).push({ id: A, project_id: P1, kind: 'merge', target: 'x', status: 'pending', created_at: '2026-12-10', expires_at: '2099-01-01' })
+    const res = await call(VIEWER, 'POST', `/v1/internal/approvals/${A}/approve`, { approverUserId: VIEWER, decidedVia: 'slack' })
+    expect([403, 404]).toContain(res.status)
+    expect((db.tables.approvals as Array<{ id: string; status: string }>).find((a) => a.id === A)!.status).toBe('pending')
+  })
+
+  it('R1: an on-team member with an admin app row keeps SDK config; a guest admin and a team viewer do not', async () => {
+    const helpers = await import('../../supabase/functions/api/helpers.ts')
+    ;(db.tables.project_members as unknown[]).push({ project_id: P1, user_id: T_MEMBER, role: 'admin' })
+    expect(await helpers.canManageProjectSdkConfig(db as never, P1, T_MEMBER)).toBe(true)
+    asGuestAdmin()
+    expect(await helpers.canManageProjectSdkConfig(db as never, P1, VIEWER)).toBe(false)
+    ;(db.tables.organization_members as Array<{ user_id: string; role: string }>).find((m) => m.user_id === T_MEMBER)!.role = 'viewer'
+    expect(await helpers.canManageProjectSdkConfig(db as never, P1, T_MEMBER)).toBe(false)
   })
 })

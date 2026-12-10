@@ -17,6 +17,8 @@ const OWNER = 'c0000000-0000-4000-8000-000000000001'
 const VIEWER = 'c0000000-0000-4000-8000-000000000004'
 const TEAM_VIEWER = 'c0000000-0000-4000-8000-000000000005'
 const MEMBER = 'c0000000-0000-4000-8000-000000000006'
+/** Not on the team; an ADMIN app row (migration 20261216190100: reads only). */
+const GUEST_ADMIN = 'c0000000-0000-4000-8000-000000000007'
 const JOB = 'd0000000-0000-4000-8000-000000000001'
 const SESSION = 'e0000000-0000-4000-8000-000000000001'
 
@@ -28,14 +30,14 @@ function db() {
       { organization_id: ORG, user_id: TEAM_VIEWER, role: 'viewer' },
       { organization_id: ORG, user_id: MEMBER, role: 'member' },
     ],
-    project_members: [{ project_id: APP, user_id: VIEWER, role: 'viewer' }],
+    project_members: [{ project_id: APP, user_id: VIEWER, role: 'viewer' }, { project_id: APP, user_id: GUEST_ADMIN, role: 'admin' }],
     fix_dispatch_jobs: [{ id: JOB, project_id: APP, report_id: null, status: 'queued', created_at: '2026-12-10T00:00:00Z' }],
     voice_intake_sessions: [{ id: SESSION, project_id: APP, report_id: null, status: 'awaiting_confirm' }],
   })
 }
 
 describe('hosted MCP tasks: a viewer reads, never cancels or confirms', () => {
-  for (const [who, user] of [['a viewer of the app', VIEWER], ['a team viewer', TEAM_VIEWER]] as const) {
+  for (const [who, user] of [['a viewer of the app', VIEWER], ['a team viewer', TEAM_VIEWER], ['a guest with an admin app row', GUEST_ADMIN]] as const) {
     it(`${who}: reads the job and the session, cancels and confirms nothing`, async () => {
       const d = db()
       const store = createSupabaseTaskStore({ db: d as never, ownerUserId: user })
@@ -57,7 +59,7 @@ describe('hosted MCP tasks: a viewer reads, never cancels or confirms', () => {
   })
 
   // Round 4, C1: a ?project= pin narrows the reach and never grants (console JWT or account key).
-  for (const [who, user] of [['a viewer of the app', VIEWER], ['a team viewer', TEAM_VIEWER]] as const) {
+  for (const [who, user] of [['a viewer of the app', VIEWER], ['a team viewer', TEAM_VIEWER], ['a guest with an admin app row', GUEST_ADMIN]] as const) {
     it(`${who}, pinned to the app (?project=), still cancels and confirms nothing`, async () => {
       const d = db()
       const store = createSupabaseTaskStore({ db: d as never, ownerUserId: user, projectIdHint: APP })
