@@ -3,7 +3,10 @@
  * hold, only for members who can act, never "0 not read"; the rows in the order the owner clears
  * them (the authenticator app first: it unlocks the other two).
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('./supabase', () => ({ apiFetch: vi.fn(), supabase: {}, syncAccessToken: vi.fn() }))
+
 import { heldCountsPath, heldShipsGate, ownerGateRows } from './homeOwnerGates'
 
 const P = '11111111-1111-4111-8111-111111111111'
@@ -37,20 +40,31 @@ describe('heldCountsPath', () => {
 })
 
 describe('ownerGateRows', () => {
+  const add = { id: 'gate_authenticator' as const, state: 'none' as const, text: 'Add your authenticator app.', action: { label: 'Add it', to: '/settings?tab=security' } }
+  const decisions = { id: 'delegated_decisions', impact: 0, text: '2 decisions…', action: { label: 'Read and answer', to: 'https://github.com/x', external: true } }
+
   it('orders the authenticator app, the held fixes, then the decisions', () => {
-    const decisions = { id: 'delegated_decisions', impact: 0, text: '2 decisions…', action: { label: 'Read and answer', to: 'https://github.com/x', external: true } }
-    const rows = ownerGateRows(
-      [{ id: 'gate_authenticator', state: 'none', text: 'Add your authenticator app.', action: { label: 'Add it', to: '/settings?tab=security' } }],
-      heldShipsGate(counts(2, 1), P),
-      decisions,
-    )
+    const rows = ownerGateRows([add], heldShipsGate(counts(2, 1), P), decisions)
     expect(rows.map((r) => r.id)).toEqual(['gate_authenticator', 'gate_held_ships', 'delegated_decisions'])
   })
 
-  it('a waiting authenticator app says when it counts, in local time; with no time yet, the server words', () => {
-    const [waiting] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', countsFrom: '2026-12-12T05:00:00Z', text: 'server', action: { label: 'Open Security', to: '/settings?tab=security' } }], null, null)
+  // The lead's decision, on the owner's delegation, 2026-12-11: no nag with nothing to sign off.
+  it('shows the authenticator row only while something needs it', () => {
+    expect(ownerGateRows([add], null, null)).toEqual([])
+    expect(ownerGateRows([add], null, null, ['critical_waiting', 'sdk_upgrade'])).toEqual([])
+    expect(ownerGateRows([add], heldShipsGate(counts(1, 0), P), null).map((r) => r.id)).toEqual(['gate_authenticator', 'gate_held_ships'])
+    expect(ownerGateRows([add], null, decisions).map((r) => r.id)).toEqual(['gate_authenticator', 'delegated_decisions'])
+    for (const id of ['approvals_waiting', 'fixes_need_you', 'pipeline_hold', 'pipeline_not_queued']) {
+      expect(ownerGateRows([add], null, null, [id]).map((r) => r.id)).toEqual(['gate_authenticator'])
+    }
+  })
+
+  it('a waiting authenticator app says when it counts (24 h after the email), in local time; never announced, the server words', () => {
+    const [waiting] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', alertedAt: '2026-12-11T05:00:00Z', text: 'server', action: { label: 'Open Security', to: '/settings?tab=security' } }], null, decisions)
     expect(waiting.text).toMatch(/^Your new authenticator app counts from .+\. Confirm it from the email to use it now\.$/)
-    const [silent] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', countsFrom: null, text: 'server words', action: { label: 'Open Security', to: '/settings?tab=security' } }], null, null)
-    expect(silent.text).toBe('server words')
+    const local = new Date('2026-12-12T05:00:00Z').toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    expect(waiting.text).toContain(local)
+    const [silent] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', alertedAt: null, text: 'Your new authenticator app does not count yet. Open Settings › Security to finish adding it.', action: { label: 'Open Security', to: '/settings?tab=security' } }], null, decisions)
+    expect(silent.text).toBe('Your new authenticator app does not count yet. Open Settings › Security to finish adding it.')
   })
 })

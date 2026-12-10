@@ -213,8 +213,10 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
 
   it("a waiting authenticator app says when it starts to count, in this browser's time", async () => {
     home.ownerGates = [
-      { id: 'gate_authenticator', state: 'waiting', countsFrom: '2026-12-24T05:00:00Z', text: 'server words', action: { label: 'Open Security', to: '/settings?tab=security' } },
+      { id: 'gate_authenticator', state: 'waiting', alertedAt: '2026-12-23T05:00:00Z', text: 'server words', action: { label: 'Open Security', to: '/settings?tab=security' } },
     ]
+    // Something needs it: a fix shipped past a hold, not read yet.
+    heldCounts.data = { counts: { shipped: 1, unreviewed: 1, high: 0, highUnreviewed: 0 } }
     await mount(false, '2026-12-23T08:00:00Z')
     const r = container.querySelector('[data-testid="home-needs-you-gate_authenticator"]')!
     expect(r.textContent).toMatch(/^Your new authenticator app counts from .+\. Confirm it from the email to use it now\./)
@@ -275,5 +277,13 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
   it('shows nothing while the operator flag is still loading', async () => {
     await mount(undefined, '2027-06-01T00:00:00Z')
     expect(row()).toBeNull()
+  })
+
+  it('no authenticator row when nothing waits that needs it (lead, on the owner\'s delegation, 2026-12-11)', async () => {
+    home.ownerGates = [
+      { id: 'gate_authenticator', state: 'none', text: 'Add your authenticator app. Without it you cannot say a held fix is fine or merge a batch.', action: { label: 'Add it', to: '/settings?tab=security' } },
+    ]
+    await mount(false, '2026-12-23T08:00:00Z')
+    expect(container.querySelector('[data-testid="home-needs-you-gate_authenticator"]')).toBeNull()
   })
 })

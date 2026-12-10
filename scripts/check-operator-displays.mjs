@@ -12,8 +12,10 @@
  *                whose text those pages show as is (OPERATOR_SERVER_FILES).
  *   undo-rule    One state source per bug: whether a shipped fix still stands is
  *                fix-report-truth.ts isFixUndone. A reopen or regression time compared with a
- *                ship time anywhere else is a second rule that can disagree with it. Each one
- *                left is in KNOWN with its owner's plan; a new one fails.
+ *                ship time anywhere else is a second rule that can disagree with it, and fails.
+ *                The three this guard found when it landed (fix-verify reportReopenedSince, the
+ *                Shipped past a hold "came back" line, bug-guards-ship mergedFixOf) call
+ *                isFixUndone now; UNDO_KNOWN is for one that cannot, with why.
  *
  * Run: pnpm check:operator-displays. check-operator-displays.test.mjs keeps it honest.
  */
@@ -61,14 +63,10 @@ const UNDO_RULE_HOME = `${FN}/_shared/fix-report-truth.ts`
 const UNDO_ROOTS = [`${FN}/_shared`, `${FN}/api/routes`, 'apps/admin/src']
 
 /**
- * Second "came back after it shipped" rules found when this guard landed (2026-12-11). A file's
- * count may only go down; each names its owner's plan. A new file or a higher count fails.
+ * Second "came back after it shipped" rules that cannot call isFixUndone, each with why: file →
+ * { count, reason }. A file's count may only go down; a new file or a higher count fails. None.
  */
-export const UNDO_KNOWN = new Map([
-  [`${FN}/_shared/fix-verify.ts`, { count: 1, reason: 'reportReopenedSince: `reopened_at > mergedAt` and no regressed_at, where isFixUndone uses `<=` and regressions; the verifier should call isFixUndone' }],
-  [`${FN}/_shared/hold-decisions-db.ts`, { count: 1, reason: 'Shipped past a hold "came back": reopen or regression after shipped_at (`>`), no `status = reopened` fallback; should call isFixUndone with the report' }],
-  [`${FN}/_shared/bug-guards-ship.ts`, { count: 1, reason: 'mergedFixOf drops a merged-fix marker older than `regressed.at` in custom_metadata: a finding marker, not a fix attempt; keep, or move the rule into fix-report-truth.ts' }],
-])
+export const UNDO_KNOWN = new Map()
 
 /** Code with comments removed (block, and `//` at a line start or after a space). Lines are kept. */
 function code(src) {
@@ -135,5 +133,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const v of r.violations) console.error(`✗ undo-rule: ${v} compares a reopen or regression time itself. Call isFixUndone (fix-report-truth.ts).`)
   for (const f of r.stale) console.error(`✗ ${f}: fewer second undo rules than UNDO_KNOWN allows. Lower or remove its line.`)
   if (r.missing.length || r.fixed.length || r.violations.length || r.stale.length) process.exit(1)
-  console.log(`✅ check-operator-displays: no "Fixed" in ${OPERATOR_SERVER_FILES.length} server files operator pages show; no new undo rule outside fix-report-truth.ts (${UNDO_KNOWN.size} known, each with its plan).`)
+  console.log(`✅ check-operator-displays: no "Fixed" in ${OPERATOR_SERVER_FILES.length} server files operator pages show; no "fix undone" rule outside fix-report-truth.ts (${UNDO_KNOWN.size} known exceptions).`)
 }

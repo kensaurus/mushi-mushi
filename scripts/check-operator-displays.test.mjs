@@ -3,7 +3,9 @@
  * a "Fixed" string a server module writes for an operator page, and a reopen or regression time
  * compared outside fix-report-truth.ts (a second "is the fix undone" rule).
  */
-import { resolve, dirname } from 'node:path'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,6 +20,8 @@ test('the real tree passes: every listed file exists, no "Fixed", no new undo ru
   assert.deepEqual(r.violations, [])
   assert.deepEqual(r.stale, [])
   for (const [, k] of UNDO_KNOWN) assert.ok(k.reason.length > 20)
+  // fix-verify, Shipped past a hold and bug-guards-ship call isFixUndone since review r7 S1.
+  assert.deepEqual([...r.undo.keys()], [])
   assert.ok(OPERATOR_SERVER_FILES.some((f) => f.endsWith('_shared/promise-health.ts')))
   assert.ok(OPERATOR_SERVER_FILES.some((f) => f.endsWith('_shared/fix-supervision.ts')))
 })
@@ -47,9 +51,19 @@ test('finds a reopen or regression time compared with a ship time, not a type or
   assert.deepEqual(undoComparisons(src), [1, 2, 3, 4])
 })
 
-test('a new undo rule fails; a file under its count is stale', () => {
-  const fresh = checkOperatorDisplays(ROOT, { known: new Map() })
-  assert.ok(fresh.violations.some((v) => v.includes('_shared/fix-verify.ts:')))
-  const generous = new Map([...UNDO_KNOWN].map(([f, k]) => [f, { ...k, count: k.count + 1 }]))
-  assert.equal(checkOperatorDisplays(ROOT, { known: generous }).stale.length, UNDO_KNOWN.size)
+test('a known exception with fewer sites than listed is stale', () => {
+  const known = new Map([['packages/server/supabase/functions/_shared/fix-verify.ts', { count: 1, reason: 'an exception that no longer exists in the tree' }]])
+  assert.deepEqual(checkOperatorDisplays(ROOT, { known }).stale, ['packages/server/supabase/functions/_shared/fix-verify.ts'])
+})
+
+test('a new "fix undone" rule outside fix-report-truth.ts fails, with its file and line', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'op-displays-'))
+  try {
+    mkdirSync(join(dir, 'src'))
+    writeFileSync(join(dir, 'src', 'x.ts'), 'export const back = (r, a) =>\n  r.reopened_at > a.shipped_at\n')
+    const r = checkOperatorDisplays(dir, { files: [], roots: ['src'], known: new Map() })
+    assert.deepEqual(r.violations, ['src/x.ts:2'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

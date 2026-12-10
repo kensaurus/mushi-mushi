@@ -89,8 +89,8 @@ export interface OwnerGateItem {
   action: ConnectHint
   /** gate_authenticator: not set up, or added and not counting yet. */
   state?: 'none' | 'waiting'
-  /** gate_authenticator 'waiting': when it starts to count (ISO); null before Mushi Mushi emailed about it. */
-  countsFrom?: string | null
+  /** gate_authenticator 'waiting': when Mushi Mushi emailed about it (ISO); null before any email. */
+  alertedAt?: string | null
 }
 
 /** A Health check's fix (server `_shared/health-checks.ts` HealthFix). */

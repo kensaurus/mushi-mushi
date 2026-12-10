@@ -22,6 +22,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { changeRisk } from './quality-gate.ts'
 import { isUnverifiedConsole } from './person-proof.ts'
+import { isFixUndone } from './fix-report-truth.ts'
 import { mushiReportIds } from './release-ship.ts'
 import {
   HOLD_DECISION_COLUMNS,
@@ -171,12 +172,13 @@ export async function loadHeldShips(
   const decisions = await readHoldDecisions(db, held.map((a) => a.id))
   // The rows' titles and "came back" lines; the counts never read them.
   const reportIds = opts.countsOnly ? [] : [...new Set(held.map((a) => a.report_id))]
-  const reports = new Map<string, { title: string | null; cameBackAt: string | null }>()
+  const reports = new Map<string, { title: string | null; status: string | null; cameBackAt: string | null }>()
   for (let i = 0; i < reportIds.length; i += 100) {
-    const { data: r } = await db.from('reports').select('id, summary, description, reopened_at, regressed_at').in('id', reportIds.slice(i, i + 100))
-    for (const x of (r ?? []) as Array<{ id: string; summary: string | null; description: string | null; reopened_at: string | null; regressed_at: string | null }>) {
+    const { data: r } = await db.from('reports').select('id, summary, description, status, reopened_at, regressed_at').in('id', reportIds.slice(i, i + 100))
+    for (const x of (r ?? []) as Array<{ id: string; summary: string | null; description: string | null; status: string | null; reopened_at: string | null; regressed_at: string | null }>) {
+      // The report came back at its latest reopen or regression (the newest ISO time).
       const later = [x.reopened_at, x.regressed_at].filter((t): t is string => !!t).sort().pop() ?? null
-      reports.set(x.id, { title: (x.summary ?? x.description ?? '').trim().slice(0, 160) || null, cameBackAt: later })
+      reports.set(x.id, { title: (x.summary ?? x.description ?? '').trim().slice(0, 160) || null, status: x.status ?? null, cameBackAt: later })
     }
   }
   const regressedAttempts = new Set<string>()
@@ -202,7 +204,10 @@ export async function loadHeldShips(
     const isHigh = risk?.tier === 'high'
     const person = holdState(ship.decision, a.commit_sha)
     const report = reports.get(a.report_id)
-    const cameBack = !!a.regressed_at || regressedAttempts.has(a.id) || (!!a.shipped_at && !!report?.cameBackAt && report.cameBackAt > a.shipped_at)
+    // The one rule for "the fix no longer stands" (fix-report-truth.ts isFixUndone; review r7 S1). A
+    // fix that has not shipped only came back through its own regression.
+    const cameBack = regressedAttempts.has(a.id) ||
+      isFixUndone({ id: a.id, report_id: a.report_id, shipped_at: a.shipped_at, regressed_at: a.regressed_at }, a.shipped_at && report ? { status: report.status, reopened_at: report.cameBackAt } : null)
     if (isShip) {
       shipped++
       if (person === null) unreviewed++

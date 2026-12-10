@@ -147,6 +147,8 @@ function HomeToday() {
             // Only an answer to a read this person asked for: never a kept answer after the role changed.
             heldAsked && activeProjectId ? heldShipsGate(held.data, activeProjectId) : null,
             canAct ? waitingDecisionsGate({ isOperator: ent.isOperator && isMushiSelfProject(activeProjectId) }) : null,
+            // The authenticator row only while something here needs a fresh check (homeOwnerGates.ts).
+            (data.needsYou.data ?? []).map((n) => n.id),
           )
         : [],
     [data, held.data, heldAsked, canAct, ent.isOperator, activeProjectId],

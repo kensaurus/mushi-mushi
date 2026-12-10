@@ -770,7 +770,7 @@ describe('GET /home: reads per load (budget)', () => {
 // hold are the console's read of GET …/held-fixes?view=counts). A failed read leaves the row out
 // and says so in `partial`: never a calm "nothing waiting" over a state nobody read (review r7 S1).
 describe('GET /home: the person\'s own gates (owner-gates.ts)', () => {
-  type Gate = { id: string; text: string; state?: string; countsFrom?: string | null; action: { label: string; to: string } }
+  type Gate = { id: string; text: string; state?: string; alertedAt?: string | null; action: { label: string; to: string } }
   const totp = (over: Record<string, unknown>) => ({ id: 'f1', type: 'totp', name: 'Authenticator app', created_at: ago(2), alerted_at: null, confirmed_at: null, counts: false, ...over })
   const home = async (app: FakeApp) => (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
   const gates = async (app: FakeApp) => (await home(app)).ownerGates as Gate[] | null
@@ -790,16 +790,16 @@ describe('GET /home: the person\'s own gates (owner-gates.ts)', () => {
     expect(db.rpcCalls.some((c) => c.fn === 'note_person_factor_alert')).toBe(false)
   })
 
-  it('a new authenticator app in its cool-off says when it starts to count; before the email, that the email starts it', async () => {
+  it('a new authenticator app in its cool-off sends when it was announced; never announced, to finish adding it (Home sends no email)', async () => {
     const alerted = setup()
-    state.factors = [totp({ alerted_at: ago(3) })]
+    state.factors = [totp({ alerted_at: ago(3) }), totp({ id: 'f2', alerted_at: ago(1) })]
     const [g] = (await gates(alerted.app))!
-    expect(g).toMatchObject({ id: 'gate_authenticator', state: 'waiting', countsFrom: new Date(NOW.getTime() + 21 * 3600_000).toISOString(), action: { label: 'Open Security', to: '/settings?tab=security' } })
+    expect(g).toMatchObject({ id: 'gate_authenticator', state: 'waiting', alertedAt: ago(3), action: { label: 'Open Security', to: '/settings?tab=security' } })
     const silent = setup()
     state.factors = [totp({})]
     const [h] = (await gates(silent.app))!
-    expect(h).toMatchObject({ state: 'waiting', countsFrom: null })
-    expect(h.text).toBe('Your new authenticator app does not count yet. It counts 24 hours after Mushi Mushi emails you about it.')
+    expect(h).toMatchObject({ state: 'waiting', alertedAt: null })
+    expect(h.text).toBe('Your new authenticator app does not count yet. Open Settings › Security to finish adding it.')
   })
 
   it('no authenticator row once one counts', async () => {

@@ -192,19 +192,11 @@ const SURFACES: Surface[] = [
 const OWED: Record<string, { where: string; owner: string }> = {
   'Promise health: a count whose total was not read': {
     where: 'apps/admin/src/lib/promiseHealth.ts:118 (`of ${m.of ?? 0} fixes shipped`)',
-    owner: 'Promise health (r7 promise-health agent)',
+    owner: 'r7-who (lead, 2026-12-11)',
   },
   'Promise health: a rate whose total was not read': {
     where: 'apps/admin/src/lib/promiseHealth.ts:141, :145, :150 (`m.of ?? 0` in the AI vs hand, rage-tap and veto lines)',
-    owner: 'Promise health (r7 promise-health agent)',
-  },
-  'Judge banner: disagreements first, the rate not read': {
-    where: 'apps/admin/src/components/judge/JudgeStatusBanner.tsx:127 (`disagreementRatePct ?? 0` → "0% of grades disagree")',
-    owner: 'Judge page (lead)',
-  },
-  'Fixes, Shipped past a hold: the counts not sent': {
-    where: 'apps/admin/src/pages/FixesHeldPage.tsx:79 (`data?.counts ?? { shipped: 0, … }` → "0 shipped past a hold, 0 not read yet")',
-    owner: 'Fixes › Shipped past a hold (lead)',
+    owner: 'r7-who (lead, 2026-12-11)',
   },
 }
 

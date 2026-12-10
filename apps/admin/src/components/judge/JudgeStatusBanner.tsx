@@ -124,14 +124,21 @@ export function JudgeStatusBanner({
   }
 
   if (stats.topPriority === 'disagreements') {
-    const rate = stats.disagreementRatePct ?? 0
+    // An unread rate is not 0% (review r7 S1): say the count, and that the share is not measured.
+    const rate = stats.disagreementRatePct
+    const n = stats.disagreementCount
     return (
       <StatusBannerShell
         tone="warn"
         title={
-          `${rate}% of grades disagree with the classifier`
+          rate == null
+            ? `${n} ${n === 1 ? 'grade disagrees' : 'grades disagree'} with the classifier`
+            : `${rate}% of grades disagree with the classifier`
         }
-        subtitle={stats.topPriorityLabel ?? judgeDisagreementHint(rate)}
+        subtitle={
+          stats.topPriorityLabel ??
+          (rate == null ? 'Share of recent checks: not measured. Look at the mismatches before you merge fixes.' : judgeDisagreementHint(rate))
+        }
         action={
           stats.topPriorityTo ? (
             <StatusBannerAction
