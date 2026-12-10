@@ -28,6 +28,7 @@
  *       /v1/admin/fixes/:id/ci/rerun, /v1/admin/merge-queue (lib/pipeline.ts)
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { agentCreditsTitle, useAgentCredits } from '../lib/agentCredits'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -241,6 +242,8 @@ export function PipelinePage() {
   const waitingForFix = (data?.stages ?? []).find((s) => s.id === 'triaged')?.count ?? 0
   // Reports the API refused (400) in 7 days: lost data, so it leads the status, not the page's last card.
   const rejectedTotal = (data?.intake?.apps ?? []).reduce((n, a) => n + a.rejected, 0)
+  // No app in scope: there is nothing to track, so no status line may read as healthy.
+  const noApps = data != null && data.projects.length === 0
   const nothingOpens =
     waitingForFix > 0 &&
     (agentCredits.state?.out === true ||
@@ -268,7 +271,9 @@ export function PipelinePage() {
     summary:
       tab === 'workers'
         ? 'Workers on your computer'
-        : data
+        : noApps
+          ? 'No apps yet, so no fixes are tracked'
+          : data
           ? `${needYou} items are stuck; ${waitingForFix} bugs wait for a fix`
           : page.error
             ? "Fix progress couldn't load"
@@ -393,7 +398,11 @@ export function PipelinePage() {
       {tab === 'pipeline' && page.error && <PageLoadError error={page.error} resource="fix progress" endpoint={path} onRetry={reload} />}
       {tab === 'pipeline' && page.loading && !data && !page.error && <PipelineSkeleton />}
 
-      {tab === 'pipeline' && data && (
+      {/* No apps, nothing to track: say so and lead with the setup step, never "Every fix is moving"
+          over an empty workspace (Screens 2026-12-10, review r4). */}
+      {tab === 'pipeline' && data && noApps && <NoAppState fallback="none" purpose="track its fixes from report to deploy" />}
+
+      {tab === 'pipeline' && data && !noApps && (
         <>
           {/* The status line is this page's posture: one sentence, its metrics and one action. */}
           <PagePosture

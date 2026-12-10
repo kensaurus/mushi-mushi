@@ -20,7 +20,7 @@ export const ADD_FIRST_APP_LABEL = 'Add your first app'
 export type AppPresence = 'none' | 'some' | 'loading' | 'error'
 
 export interface AppPresenceInput {
-  data: { projects?: readonly unknown[] | null } | null
+  data: { projects?: unknown } | null
   resolved: boolean
   hasAnyProject: boolean
   error: string | null
@@ -28,11 +28,16 @@ export interface AppPresenceInput {
 
 /**
  * The header's own rule: the app list of the active team when it is in hand, else the last
- * answer this browser had (resolved), else loading or failed.
+ * answer this browser had (resolved), else loading or failed. `none` only on an answer that
+ * says so: an answer without an app list is not one.
  */
 export function appPresence(setup: AppPresenceInput): AppPresence {
-  if (setup.data) return (setup.data.projects?.length ?? 0) > 0 ? 'some' : 'none'
-  if (setup.resolved) return setup.hasAnyProject ? 'some' : 'none'
+  if (setup.data) {
+    const list = setup.data.projects
+    if (Array.isArray(list)) return list.length > 0 ? 'some' : 'none'
+    return 'loading'
+  }
+  if (setup.resolved) return setup.hasAnyProject === false ? 'none' : 'some'
   return setup.error ? 'error' : 'loading'
 }
 

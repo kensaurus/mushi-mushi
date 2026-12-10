@@ -11,7 +11,7 @@
 
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useClaimNextStep } from '../lib/useNextStep'
-import { appPresence, noAppCopy } from '../lib/noAppCopy'
+import { appPresence, noAppCopy, type AppPresence } from '../lib/noAppCopy'
 import { asUserRetry } from '../lib/userRetry'
 import { StatusBannerShell } from './StatusBannerShell'
 import { Btn, EmptyState } from './ui'
@@ -25,6 +25,14 @@ export interface NoAppStateProps {
    * while the app list has not answered. Without it, an unanswered list reads as loading.
    */
   fallback?: 'none' | 'some'
+}
+
+/**
+ * Whether this team has an app (lib/noAppCopy.ts): `none` only on an answer. A page whose status
+ * line would read calm over nothing ("Nothing needs you") renders <NoAppState /> instead on `none`.
+ */
+export function useAppPresence(): AppPresence {
+  return appPresence(useSetupStatus())
 }
 
 export function NoAppState({ purpose, layout = 'empty', fallback }: NoAppStateProps) {

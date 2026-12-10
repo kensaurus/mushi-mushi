@@ -460,6 +460,20 @@ describe('PipelinePage', () => {
     expect(state.paths[0]).toEqual({ path: '/v1/admin/pipeline', scope: 'enumeration' })
   })
 
+  it('with no apps says nothing is tracked yet and leads with adding one, never "moving" (review r4)', async () => {
+    // Screens 2026-12-10: an empty workspace read "Nothing is stuck. Every fix is moving." three ways.
+    state.projectId = null
+    const empty = fixture()
+    state.data = { ...empty, projects: [], stages: empty.stages.map((s) => ({ ...s, count: 0, stuck: 0, oldestAt: null, groups: [] })) }
+    await render('/pipeline?apps=all')
+    expect(host.textContent).toContain('No apps yet')
+    expect(host.textContent).toContain('Add your first app to track its fixes from report to deploy.')
+    expect(host.textContent).not.toMatch(/moving|Nothing is stuck|Nothing already open/)
+    expect(q('pipeline-status')).toBeNull()
+    expect(q('pipeline-none-stuck')).toBeNull()
+    expect(q('no-app-add')?.getAttribute('href')).toBe('/projects?tab=create')
+  })
+
   describe('only actions that can succeed (report 69fcafcb)', () => {
     const NO_ACTIONS_WRITE = 'The GitHub token cannot re-run workflows: give it Actions: Read and write (fine-grained token) or the workflow scope, in the GitHub connection.'
     const ROUNDS_USED = 'Review changes are off for this team, and the local mushi work lanes cannot take it: Both follow-up rounds were used on this pull request; a person decides what happens next.'

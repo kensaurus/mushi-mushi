@@ -66,6 +66,8 @@ describe('no-app words (lib/noAppCopy.ts)', () => {
     expect(appPresence({ data: null, resolved: true, hasAnyProject: true, error: null })).toBe('some')
     expect(appPresence({ data: null, resolved: false, hasAnyProject: false, error: null })).toBe('loading')
     expect(appPresence({ data: null, resolved: false, hasAnyProject: false, error: 'timeout' })).toBe('error')
+    // An answer without an app list (another read's payload) is not "no apps".
+    expect(appPresence({ data: { approvals: [] } as never, resolved: true, hasAnyProject: false, error: null })).toBe('loading')
   })
 
   it('with no apps: "No apps yet" and one action, Add your first app, to the create-app tab', () => {
