@@ -19,7 +19,8 @@
  * 202 held fixes shipped inside batches with no person deciding, 49 of them on a high-risk path.
  * A fold agent's "Resolved <id>" line no longer clears a hold. Only a person's decision does:
  * fix_hold_decisions.outcome 'fine', from a signed-in console session, on the head being shipped
- * (personClearedHold). The "Resolved" line is still read, and shown as the batch's explanation.
+ * (personClearedHold). Since R4-2 (2026-12-10) only a decision with a fresh passkey or authenticator
+ * proof counts ('person_verified'): an agent driving the owner's signed-in browser has none. The "Resolved" line is still read, and shown as the batch's explanation.
  *
  * Pure: no Deno or database imports, so vitest imports it directly.
  */
@@ -71,7 +72,11 @@ const VERDICT_WORDS: Record<HeldVerdict, string> = { hold: 'hold', fix_first: '"
 /** A person's decision on the hold of one attempt (a fix_hold_decisions row). */
 export interface HoldDecision {
   outcome: 'fine' | 'needs_fix' | null
-  /** Only 'console_session' is a person's (API keys, MCP and automated consoles never record one). */
+  /**
+   * Only 'person_verified' is a person's: a console decision with a fresh passkey or authenticator
+   * proof (R4-2, person-proof.ts). 'console_unverified' and the pre-proof 'console_session' never
+   * count; API keys, MCP and automated consoles never record a decision.
+   */
   evidence: string | null
   /** The attempt's head when the person decided. */
   headSha: string | null
@@ -102,16 +107,16 @@ export function holdDecisionFromRow(row: Record<string, unknown> | null | undefi
 
 /**
  * Where a held fix stands with a person, on the head being shipped:
- *   cleared    a person said fine, from a signed-in console, on this head
- *   needs_fix  a person said it needs a fix, on this head
- *   null       no person decided on this head (a decision on an older commit, an API key's or an
- *              automated console's word, or a batch's "Resolved" line never counts)
+ *   cleared    a person said fine, with a fresh passkey or authenticator proof (R4-2), on this head
+ *   needs_fix  a verified person said it needs a fix, on this head
+ *   null       no verified person decided on this head (a decision on an older commit, an unverified
+ *              console's word, or a batch's "Resolved" line never counts)
  * Deny by default: anything missing or unreadable is null.
  */
 export type HoldState = 'cleared' | 'needs_fix' | null
 
 export function holdState(d: HoldDecision | null | undefined, head: string | null | undefined): HoldState {
-  if (!d || d.evidence !== 'console_session' || !d.outcome) return null
+  if (!d || d.evidence !== 'person_verified' || !d.outcome) return null
   // Pinned to the head: a "fine" on an older commit says nothing about the code that ships now.
   if ((d.headSha ?? null) !== (head ?? null)) return null
   return d.outcome === 'fine' ? 'cleared' : 'needs_fix'

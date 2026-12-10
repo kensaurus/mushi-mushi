@@ -3,6 +3,7 @@
  * PURPOSE: Plan + usage health — quota, Stripe posture, complimentary accounts.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn, RelativeTime } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { fmtBillingLimit } from '../../lib/billingUsageForecast'
@@ -44,16 +45,7 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
 
   if (stats.projectCount === 0) {
     return (
-      <StatusBannerShell
-        tone="warn"
-        title={'Create a project first'}
-        subtitle={
-          'Plans are per team — add your first app on Projects, then usage appears here.'
-        }
-        action={
-          <Btn kind="open" to="/projects" size="sm" variant="ghost">{actions.projects ?? 'Create project'}</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="see its usage here" />
     )
   }
 

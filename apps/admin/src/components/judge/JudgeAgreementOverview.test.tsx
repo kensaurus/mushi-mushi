@@ -197,13 +197,17 @@ describe('judgeStatusSentence', () => {
     )
   })
 
-  it('says how many still need review, and that all are reviewed when none do', () => {
+  it('says how many still need review, and only what is true when none do', () => {
     const recent = { ...base, recentWindowDays: 14, recentEvaluations: 12, recentDisagreements: 7 }
     expect(judgeStatusSentence({ ...recent, recentToReview: 3 })).toBe(
       '7 of 12 diagnoses in the last 14 days disagreed with the grader. 3 still need your review before you merge their fixes.',
     )
-    expect(judgeStatusSentence({ ...recent, recentToReview: 0 })).toBe(
-      '7 of 12 diagnoses in the last 14 days disagreed with the grader. You reviewed them all.',
+    // Review r4: none needed a person, so nobody "reviewed them all".
+    expect(judgeStatusSentence({ ...recent, recentToReview: 0, recentNeedingReview: 0, recentReviewed: 0 })).toBe(
+      '7 of 12 diagnoses in the last 14 days disagreed with the grader. None of them need your review.',
+    )
+    expect(judgeStatusSentence({ ...recent, recentToReview: 0, recentNeedingReview: 2, recentReviewed: 2 })).toBe(
+      '7 of 12 diagnoses in the last 14 days disagreed with the grader. All 2 that needed review were reviewed.',
     )
   })
 })

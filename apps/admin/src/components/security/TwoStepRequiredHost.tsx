@@ -4,9 +4,11 @@
  *          team requires two-step sign-in (403 MFA_REQUIRED, ADR 0093), this
  *          asks for the code, or sets up the app first, then reloads the
  *          page so every read runs again with the two-step session. Signing
- *          out is the only other way on.
+ *          out is the only other way on. A person whose only second step is a
+ *          passkey (R4-2) verifies with it: they could not add an app first.
  */
 import { useEffect, useState } from 'react'
+import { verifyItsYou } from '../../lib/personProof'
 import { Modal } from '../Modal'
 import { Btn } from '../ui'
 import { MFA_REQUIRED_EVENT, readTwoStepStatus, TWO_STEP_READ_FAILED, type TwoStepStatus } from '../../lib/mfa'
@@ -61,6 +63,8 @@ export function TwoStepRequiredHost() {
           <p className="text-xs text-fg-muted">Checking your account…</p>
         ) : status.enrolled && status.factorId ? (
           <TwoStepCodePrompt factorId={status.factorId} onDone={done} />
+        ) : status.passkeyFactorId ? (
+          <PasskeyStep factorId={status.passkeyFactorId} onDone={done} />
         ) : (
           <div className="space-y-2">
             <p className="text-xs text-fg-secondary">Set up an authenticator app to keep using this team.</p>
@@ -69,5 +73,32 @@ export function TwoStepRequiredHost() {
         )}
       </div>
     </Modal>
+  )
+}
+
+/** The second step with a passkey: the check lifts the session to two-step. */
+function PasskeyStep({ factorId, onDone }: { factorId: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const verify = async () => {
+    setBusy(true)
+    setError(null)
+    const out = await verifyItsYou({ id: factorId, type: 'webauthn' })
+    setBusy(false)
+    if (out.ok) onDone()
+    else setError(out.error)
+  }
+  return (
+    <div className="space-y-2" data-testid="two-step-passkey">
+      <p className="text-xs text-fg-secondary">Verify with your passkey to keep using this team.</p>
+      <Btn data-primary kind="save" glyph="key" size="sm" loading={busy} onClick={() => void verify()}>
+        Verify with your passkey
+      </Btn>
+      {error ? (
+        <p className="text-xs text-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
   )
 }

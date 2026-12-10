@@ -166,7 +166,7 @@ describe('mcpTestFailureMessage', () => {
     expect(mcpTestFailureMessage({ code: 'MCP_PROBE_FAILED', message: 'HTTP 401 from hosted MCP' })).toMatch(
       /did not answer the test/,
     )
-    expect(mcpTestFailureMessage({ code: 'NO_PROJECT', message: 'Select a project first.' })).toBe('Select a project first.')
+    expect(mcpTestFailureMessage({ code: 'NO_PROJECT', message: 'Select a project first.' })).toBe('Pick an app first.')
     expect(mcpTestFailureMessage({ code: 'NETWORK_ERROR', message: 'Failed to fetch' })).toMatch(/Could not reach/)
   })
 })

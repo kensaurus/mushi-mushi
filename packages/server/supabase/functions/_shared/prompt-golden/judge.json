@@ -1,7 +1,7 @@
 {
   "id": "judge-golden",
   "stage": "judge",
-  "revision": 5,
+  "revision": 6,
   "synthetic": true,
   "description": "Synthetic reports with a classification to grade. The expected verdict is a person's label, never another model's, so the judge is measured against people and never against itself. Every URL is on example.test.",
   "minScore": 0.75,
@@ -385,6 +385,86 @@
         "stage2_analysis": { "rootCause": "The page reads cart.items before the cart loads" },
         "reproduction_steps": ["Open checkout before the cart has loaded"],
         "eb_primary": "none"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": false }
+    },
+    {
+      "id": "j-bd-agree-false-all-ok-mis",
+      "input": {
+        "description": "The sync status in the corner says All OK with a green tick. Notes I wrote on my laptop since Monday are not on my phone, and the sync log lists every upload since Monday as failed.",
+        "user_category": "bug",
+        "console_logs": [{ "level": "error", "message": "POST https://notes.example.test/api/sync 401" }],
+        "category": "bug", "severity": "high", "summary": "Sync status shows All OK while every upload since Monday failed with 401", "component": "SyncStatusIndicator", "confidence": 0.85,
+        "stage2_analysis": { "rootCause": "The indicator reads the time of the last sync attempt, not its result, so failed uploads still show All OK" },
+        "reproduction_steps": ["Sign in on two devices", "Let the session token expire on one", "Write a note there and watch the sync status and the sync log"],
+        "eb_primary": "mis"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": true }
+    },
+    {
+      "id": "j-bd-disagree-false-sent-as-exp",
+      "input": {
+        "description": "I sent an invoice to a client and the app said Sent. Two days later the client still has nothing, and the invoice's history shows the email bounced the same minute.",
+        "user_category": "bug",
+        "console_logs": [{ "level": "warn", "message": "invoice email bounced: mailbox unavailable" }],
+        "category": "bug", "severity": "high", "summary": "Invoice shows Sent although the email bounced", "component": "InvoiceSendDialog", "confidence": 0.85,
+        "stage2_analysis": { "rootCause": "The dialog shows Sent when the email is queued and never reads the bounce back into the invoice status" },
+        "reproduction_steps": ["Create an invoice for a client whose address bounces", "Press Send", "Compare the dialog's Sent with the invoice history"],
+        "eb_primary": "exp"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": false }
+    },
+    {
+      "id": "j-bd-agree-locale-missing-void",
+      "input": {
+        "description": "With the app in Japanese, the Reports page has no Export to PDF button at all. In English the button is there next to Share. Nothing on the Japanese page says export is unavailable.",
+        "user_category": "bug",
+        "console_logs": [],
+        "category": "bug", "severity": "medium", "summary": "Export to PDF is missing from the Reports toolbar in Japanese only", "component": "ReportsToolbar", "confidence": 0.8,
+        "stage2_analysis": { "rootCause": "The toolbar hides any action whose label has no translation, and the Japanese file has no export label" },
+        "reproduction_steps": ["Set the language to Japanese", "Open Reports", "Compare the toolbar with the English one"],
+        "eb_primary": "void",
+        "eb_secondary": "lang"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": true }
+    },
+    {
+      "id": "j-bd-disagree-locale-missing-as-lang",
+      "input": {
+        "description": "With the app set to German, the Invoices screen has no Download button. Switching to English shows it beside Print. The German screen gives no hint that downloading exists.",
+        "user_category": "bug",
+        "console_logs": [],
+        "category": "bug", "severity": "medium", "summary": "Download is missing from the Invoices screen in German only", "component": "InvoiceActions", "confidence": 0.8,
+        "stage2_analysis": { "rootCause": "The German locale file lacks the download action's key, and the action list drops entries without a label" },
+        "reproduction_steps": ["Set the language to German", "Open Invoices", "Compare the actions with the English screen"],
+        "eb_primary": "lang"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": false }
+    },
+    {
+      "id": "j-bd-agree-hidden-next-dead",
+      "input": {
+        "description": "On a small phone the sign-up form's Next button sits under the keyboard and the page will not scroll, so I cannot get past step 2. Closing the keyboard or turning the phone does not bring the button into view.",
+        "user_category": "bug",
+        "console_logs": [],
+        "category": "bug", "severity": "high", "summary": "Sign-up step 2's Next button is unreachable on small screens because the form cannot scroll", "component": "SignupStepForm", "confidence": 0.85,
+        "stage2_analysis": { "rootCause": "The form is a fixed-height container with overflow hidden, so on short screens the button is cut off" },
+        "reproduction_steps": ["Open sign-up on a 360 by 640 screen", "Fill in step 1 and press Next", "Try to reach the Next button on step 2"],
+        "eb_primary": "dead",
+        "eb_secondary": "body"
+      },
+      "expected": { "agreed": true, "breakdown_agreed": true }
+    },
+    {
+      "id": "j-bd-disagree-hidden-next-as-body",
+      "input": {
+        "description": "On my tablet in landscape, the checkout's Continue button is pushed past the right edge of the screen. The page does not scroll sideways and zooming out does not show it, so I cannot reach the payment step.",
+        "user_category": "bug",
+        "console_logs": [],
+        "category": "bug", "severity": "high", "summary": "Checkout's Continue button is off screen on tablets in landscape, blocking payment", "component": "CheckoutStepFooter", "confidence": 0.85,
+        "stage2_analysis": { "rootCause": "The footer row has a fixed minimum width wider than a landscape tablet and the page hides horizontal overflow" },
+        "reproduction_steps": ["Open checkout on a 1024 by 768 screen", "Add an address", "Look for Continue"],
+        "eb_primary": "body"
       },
       "expected": { "agreed": true, "breakdown_agreed": false }
     }

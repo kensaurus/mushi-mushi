@@ -55,12 +55,12 @@ describe('phone header tap targets', () => {
   it('the team and app switcher chips (and their link and loading forms) are 40 px on phones', () => {
     render(
       createElement('div', null,
-        createElement(HeaderContextChip, { label: 'Personal workspace', 'aria-label': 'Team: Personal workspace — switch team' }),
+        createElement(HeaderContextChip, { label: 'Personal workspace', 'aria-label': 'Personal workspace — switch team' }),
         createElement(HeaderContextChipLink, { to: '/projects?tab=create' }, 'No apps yet'),
         createElement(HeaderContextChipSkeleton, { label: 'Loading app' }),
       ),
     )
-    const chip = container.querySelector('button[aria-label^="Team:"]')
+    const chip = container.querySelector('button[aria-label$="switch team"]')
     expectPhoneFloor(chip, 'team chip')
     // The compact desktop chip is still there from sm up.
     expect((chip as HTMLElement).className).toMatch(/(^|\s)min-h-6(\s|$)/)

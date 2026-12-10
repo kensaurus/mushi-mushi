@@ -308,6 +308,14 @@
     "deploy/helm/migrations/20261216123800_breakdown_person_labels.sql": {
       "reason": "Helm copy. Revised on its branch before it was ever applied (label writes only through the API, no browser insert grant). Hosted ran only the final body on 2026-12-09 (ledger statements md5 02a575caf6df2d3cbe35fd3c4249d0af, the same as this file); no earlier version ran anywhere.",
       "hash": "81804ab723fd681a"
+    },
+    "packages/server/supabase/migrations/20261216180000_person_proofs.sql": {
+      "reason": "Revised on its branch (person proofs, agent accounts, verified reads, the sign-in step removed as a setting) before it was ever applied. Hosted ran only the final body, once, on 2026-12-10 (ledger statements md5 79e51555ac095c1dc82109c498d9ffa3, the same as this file); no earlier version ran anywhere.",
+      "hash": "0428be26481cce6f"
+    },
+    "deploy/helm/migrations/20261216180000_person_proofs.sql": {
+      "reason": "Helm copy. Revised on its branch (person proofs, agent accounts, verified reads, the sign-in step removed as a setting) before it was ever applied. Hosted ran only the final body, once, on 2026-12-10 (ledger statements md5 79e51555ac095c1dc82109c498d9ffa3, the same as this file); no earlier version ran anywhere.",
+      "hash": "0428be26481cce6f"
     }
   }
 }

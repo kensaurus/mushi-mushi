@@ -629,7 +629,7 @@ const PROJECTS: ConfigDoc[] = [
   {
     id: 'onboarding.cli_setup',
     label: 'CLI setup mode',
-    summary: 'Deep link opened by `npx mushi-mushi` when you need to create a project first.',
+    summary: 'Deep link opened by `npx mushi-mushi` when you need to add an app first.',
     howItWorks:
       'URL flag `?setup=cli` on Setup → Steps shows CLI-oriented copy and keeps the success panel visible until you copy the Project ID and CLI commands. Pair with `mushi login` or paste credentials back into the wizard.',
     default: { value: '/onboarding?tab=steps&setup=cli' },
@@ -2034,7 +2034,7 @@ const BILLING: ConfigDoc[] = [
     summary:
       'What your support ticket is about — billing, bug, feature request, or other.',
     howItWorks:
-      'Saved on the ticket and shown in the operator alert (and in the audit log when you pick a project), so the right person picks it up. Any value other than billing, bug, feature or other is saved as `other`. Wrong category just means a slower first response, not a lost ticket.',
+      'Saved on the ticket and shown in the operator alert (and in the audit log when you pick an app), so the right person picks it up. Any value other than billing, bug, feature or other is saved as `other`. Wrong category just means a slower first response, not a lost ticket.',
     default: { value: 'billing' },
     backend: {
       table: 'support_tickets',

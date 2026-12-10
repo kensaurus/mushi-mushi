@@ -72,6 +72,8 @@ import { closeFixPullRequest, closePullRequest, commentOnPull } from '../../_sha
 import { findFoldingPr } from '../../_shared/fix-release-ship.ts';
 import { ShipGithub } from '../../_shared/release-ship-github.ts';
 import { consoleSignalsOf, deciderFromConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts';
+import { claimPersonProof } from '../../_shared/person-proof-db.ts';
+import { wantsProof } from '../../_shared/person-proof.ts';
 import {
   buildDispatchers,
   buildPipeline,
@@ -1080,8 +1082,13 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     const cloudCache: CloudReadyCache = new Map();
     const results: ActionResult[] = [];
     const author = 'Mushi console';
-    // Who closes (ADR 0124): this person, unless the console runs under browser automation.
-    const decider = deciderFromConsoleSignals(userId, consoleSignalsOf(body, c.req.header('User-Agent')));
+    // Who closes (ADR 0124): a verified person when the console sent one fresh passkey or authenticator
+    // proof for this batch (R4-2: the dialog listed every fix before the prompt; one verification, one
+    // batch); otherwise unverified, or automation. Never refused for want of proof: recorded as it is.
+    const proof = reached.length && wantsProof(body)
+      ? await claimPersonProof(c, db, { purpose: `pipeline_${action}`.slice(0, 64), items: ((attempts ?? []) as AttemptForAction[]).map((a) => a.id) })
+      : null;
+    const decider = deciderFromConsoleSignals(userId, consoleSignalsOf(body, c.req.header('User-Agent')), proof?.ok ? proof.proofId : null);
     for (const id of fixIds) {
       const a = ((attempts ?? []) as AttemptForAction[]).find((x) => x.id === id);
       if (!a) {
@@ -1109,7 +1116,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
         await logAudit(db, p, userId, 'settings.updated', 'pipeline_action', undefined, { action, outcome: 'done', fixes: results.filter((r) => r.ok).length, reason: reason || undefined }).catch(() => {});
       }
     }
-    return c.json({ ok: true, data: { results } });
+    return c.json({ ok: true, data: { results, decidedBy: decider.evidence, ...(proof && !proof.ok ? { proof: proof.code } : {}) } });
   });
 }
 

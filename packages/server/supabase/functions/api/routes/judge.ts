@@ -171,6 +171,9 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
       recentDisagreements: null as number | null,
       /** Recent disagreements a person has not reviewed yet; null when that read failed. */
       recentToReview: null as number | null,
+      /** Recent disagreements that needed a person, and how many of those were reviewed after their grade; null when that read failed. */
+      recentNeedingReview: null as number | null,
+      recentReviewed: null as number | null,
       /** Recent grades that graded how the experience broke (ADR 0131), and how many agreed; null when the read failed. */
       recentBreakdownGraded: null as number | null,
       recentBreakdownAgreed: null as number | null,
@@ -278,25 +281,37 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
     // Recent disagreements nobody has reviewed yet (Accept / Keep on /judge set the category):
     // the page's "Review N". Null when the read fails, so the page falls back to the plain count.
     let recentToReview: number | null = null;
+    // Review r4 (2026-12-10, lead, on the owner's delegation): how many needed a person and how many
+    // of those were reviewed after their grade, so the page can tell "none needed review" from
+    // "all were reviewed". A 0 to review alone said "You reviewed them all" when nothing needed it.
+    // Null together with recentToReview. Rows past REVIEW_CHECK_CAP count as not reviewed.
+    let recentNeedingReview: number | null = null;
+    let recentReviewed: number | null = null;
     const toReviewRows = substantiveRes
       ? substantiveRes.filter((r): r is { reportId: string; gradedAt: string } => Boolean(r.reportId))
       : agreement?.recentDisagreementRows ?? null;
     if (toReviewRows) {
       const pending = toReviewRows.slice(0, REVIEW_CHECK_CAP);
-      if (pending.length === 0) recentToReview = 0;
-      else {
+      if (pending.length === 0) {
+        recentToReview = 0;
+        recentNeedingReview = 0;
+        recentReviewed = 0;
+      } else {
         // Ids in chunks of 100: 300 UUIDs in one `.in()` is an ~11 KB URL some gateways refuse.
         const ids = [...new Set(pending.map((p) => p.reportId))];
         const chunks: string[][] = [];
         for (let i = 0; i < ids.length; i += REVIEW_ID_CHUNK) chunks.push(ids.slice(i, i + REVIEW_ID_CHUNK));
         const reads = await Promise.all(
-          chunks.map((chunk) => db.from('reports').select('id, category_confirmed_at').in('id', chunk)),
+          chunks.map((chunk) => db.from('reports').select('id, category_confirmed_at, category_confirmed_evidence').in('id', chunk)),
         );
         if (reads.every((r) => !r.error)) {
-          const confirmed = reads.flatMap((r) => (r.data ?? []) as Array<{ id: string; category_confirmed_at: string | null }>);
-          const at = new Map(confirmed.map((r) => [r.id, r.category_confirmed_at]));
-          const open = pending.filter((p) => !reviewedAfterGrade(at.get(p.reportId), p.gradedAt)).length;
+          const confirmed = reads.flatMap((r) => (r.data ?? []) as Array<{ id: string; category_confirmed_at: string | null; category_confirmed_evidence: string | null }>);
+          const at = new Map(confirmed.map((r) => [r.id, r]));
+          // R4-2: only a verified Accept / Keep reviews a disagreement.
+          const open = pending.filter((p) => !reviewedAfterGrade(at.get(p.reportId)?.category_confirmed_at, p.gradedAt, at.get(p.reportId)?.category_confirmed_evidence)).length;
           recentToReview = open + Math.max(0, toReviewRows.length - pending.length);
+          recentNeedingReview = toReviewRows.length;
+          recentReviewed = pending.length - open;
         }
       }
     }
@@ -412,6 +427,8 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
         recentEvaluations: agreement?.recentEvaluations ?? null,
         recentDisagreements: agreement?.recentDisagreements ?? null,
         recentToReview,
+        recentNeedingReview,
+        recentReviewed,
         recentBreakdownGraded: agreement?.recentBreakdownGraded ?? null,
         recentBreakdownAgreed: agreement?.recentBreakdownAgreed ?? null,
         personBreakdown: personRes
@@ -569,12 +586,13 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
         category: string | null;
         component: string | null;
         categoryConfirmedAt: string | null;
+        categoryConfirmedEvidence: string | null;
       }
     >();
     if (reportIds.length > 0) {
       const { data: reportRows } = await db
         .from('reports')
-        .select('id, summary, description, severity, status, category, component, category_confirmed_at')
+        .select('id, summary, description, severity, status, category, component, category_confirmed_at, category_confirmed_evidence')
         .in('id', reportIds);
       for (const r of (reportRows ?? []) as Array<Record<string, unknown>>) {
         const str = (v: unknown) => (typeof v === 'string' ? v : null);
@@ -586,6 +604,7 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
           category: str(r.category),
           component: str(r.component),
           categoryConfirmedAt: str(r.category_confirmed_at),
+          categoryConfirmedEvidence: str(r.category_confirmed_evidence),
         });
       }
     }
@@ -606,7 +625,9 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
         report_category: isClassifierCategory(now.category) ? now.category : null,
         report_component: now.component,
         grader_patch: row.classification_agreed === false && meta ? graderPatch(suggested, now) : null,
-        reviewed: meta ? reviewedAfterGrade(meta.categoryConfirmedAt, row.created_at as string) : false,
+        reviewed: meta ? reviewedAfterGrade(meta.categoryConfirmedAt, row.created_at as string, meta.categoryConfirmedEvidence) : false,
+        // R4-2: someone set the category after the grade without the console's proof: shown, never counted.
+        reviewed_unverified: meta ? !reviewedAfterGrade(meta.categoryConfirmedAt, row.created_at as string, meta.categoryConfirmedEvidence) && reviewedAfterGrade(meta.categoryConfirmedAt, row.created_at as string, 'person_verified') : false,
       };
     });
     return c.json({ ok: true, data: { evaluations: enriched, total: count ?? enriched.length, page, limit } });

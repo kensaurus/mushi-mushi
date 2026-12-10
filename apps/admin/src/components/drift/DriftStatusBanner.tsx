@@ -3,6 +3,7 @@
  * PURPOSE: Contract drift posture — never scanned, critical/warn findings, stale, healthy.
  */
 
+import { NoAppState } from '../NoAppState'
 import { usePageCopy } from '../../lib/copy'
 import {
   driftCriticalHint,
@@ -36,16 +37,7 @@ export function DriftStatusBanner({ stats, onTab, onRefresh, refreshing }: Props
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Pick a project first'}
-        subtitle={
-          'Contract checks are per app — choose one in the header.'
-        }
-        action={
-          <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="see its contract checks" />
     )
   }
 

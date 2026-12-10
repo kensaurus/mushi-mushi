@@ -3,6 +3,7 @@
  * PURPOSE: Lessons posture — no data, candidates ready, critical rules, healthy.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -35,16 +36,7 @@ export function LessonsStatusBanner({ stats, onTab, onRefresh, refreshing, canAp
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Pick a project first'}
-        subtitle={
-          'Mistake memory is per app — choose one in the header.'
-        }
-        action={
-          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="see what its bugs taught" />
     )
   }
 

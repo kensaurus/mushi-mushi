@@ -26,6 +26,8 @@ export const GUARDED_PROMPT_FILES = [
   `${FN}/host-diagnostics.ts`,
   `${FN}/sentry-frames.ts`,
   `${FN}/sanitize.ts`,
+  // D27's monitoring rule goes into Stage 1, Stage 2 and the grader word for word.
+  `${FN}/monitoring-impact.ts`,
   `${FN}/pii-scrubber.ts`,
   `${FN}/prompt-golden.ts`,
   `${FN}/prompt-eval.ts`,

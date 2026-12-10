@@ -13,12 +13,13 @@
  * "Incomplete", never "All clear".
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Card, Btn, Callout, PageColumns, Section, ErrorAlert } from '../components/ui'
+import { Btn, Callout, PageColumns, Section, ErrorAlert } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageLoadError } from '../components/PageLoadError'
 import { apiFetch, invalidateApiCache } from '../lib/supabase'
@@ -290,21 +291,22 @@ export function FullStackAuditPage() {
         ]}
         helpHowToUse="Set the Supabase project ref in Settings → General, then add a scoped, read-only Supabase access token under Settings → AI keys → Supabase. Then click Run audit."
       >
-        <Btn kind="run"
-          variant={topFinding ? 'ghost' : 'primary'}
-          size="sm"
-          onClick={runAudit}
-          disabled={loading || !projectId}
-          loading={loading}
-        >
-          {loading ? 'Running audit…' : 'Run audit'}
-        </Btn>
+        {/* No app, no audit to run: the page leads with the setup step instead (review r4). */}
+        {projectId ? (
+          <Btn kind="run"
+            variant={topFinding ? 'ghost' : 'primary'}
+            size="sm"
+            onClick={runAudit}
+            disabled={loading}
+            loading={loading}
+          >
+            {loading ? 'Running audit…' : 'Run audit'}
+          </Btn>
+        ) : null}
       </PageHeaderBar>
 
       {!projectId && (
-        <Card>
-          <p className="text-sm text-fg-secondary">Select a project to run an audit.</p>
-        </Card>
+        <NoAppState purpose="run a full-stack audit on it" />
       )}
 
       {projectId && status ? (

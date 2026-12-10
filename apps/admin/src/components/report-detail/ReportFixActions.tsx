@@ -22,6 +22,7 @@ import { Badge } from '../ui'
 import { ActionButtons, BlockedReasons } from '../pipeline/PipelineGroups'
 import { PipelineActionDialog, type PendingAction } from '../pipeline/PipelineActionDialog'
 import { loadPipelineFix, outcomeSummary, runPipelineAction, type ActionOutcome, type PipelineFixView } from '../../lib/pipeline'
+import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { useToast } from '../../lib/toast'
 
 interface Props {
@@ -71,6 +72,8 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
   const [pending, setPending] = useState<{ action: PendingAction; key: string } | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [result, setResult] = useState<ActionOutcome | null>(null)
+  // R4-2: closing the fix records who decided; "Verify it's you" first (lib/pipeline.ts ProveFixes).
+  const proof = useVerifyItsYou()
 
   const load = useCallback(async () => {
     setView(await loadPipelineFix(fixId))
@@ -85,7 +88,11 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
       if (!pending) return
       setBusyKey(pending.key)
       try {
-        const out = await runPipelineAction(pending.action.action, pending.action.fixIds, reason, pending.action.reportIds, note, opts)
+        const target = pending.action.target
+        const out = await runPipelineAction(pending.action.action, pending.action.fixIds, reason, pending.action.reportIds, note, {
+          ...opts,
+          prove: (ids) => proof.ask({ title: "Verify it's you: close the pull request", action: 'close fixes', items: ids.map(() => target), gate: false }),
+        })
         setResult(out[0] ?? null)
         if (out.some((r) => r.ok)) toast.success(outcomeSummary(out))
         else toast.error(outcomeSummary(out))
@@ -96,7 +103,7 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
         onChanged?.()
       }
     },
-    [pending, toast, load, onChanged],
+    [pending, toast, load, onChanged, proof.ask],
   )
 
   const item = view?.item
@@ -187,6 +194,7 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
       {pending && (
         <PipelineActionDialog pending={pending.action} busy={busyKey != null} onConfirm={(r, n, o) => void confirm(r, n, o)} onCancel={() => setPending(null)} />
       )}
+      {proof.dialog}
     </section>
   )
 }

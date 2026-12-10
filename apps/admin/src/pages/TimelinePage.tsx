@@ -15,6 +15,7 @@
  * reason; run links open /ux-runs only for an operator (ADR 0072).
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -44,7 +45,7 @@ export function TimelinePage() {
     return (
       <div className="flex flex-1 flex-col">
         <PageHeaderBar title="Timeline" />
-        <EmptyState title="No project selected" description="Switch to a project at the top to see how its screens changed release by release." />
+        <NoAppState purpose="see how its screens changed release by release" />
       </div>
     )
   }

@@ -695,7 +695,7 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
       return
     }
     if (!projectId) {
-      setError('Pick a project in the header switcher, then query again.')
+      setError('Pick an app at the top, then ask again.')
       return
     }
     setLoading(true)

@@ -3,6 +3,7 @@
  * PURPOSE: Reporter notification inbox — outbound messages the SDK widget polls.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useMemo, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -221,12 +222,7 @@ export function NotificationsPage() {
             'Filter by type or unread on Inbox, expand a row for the JSON payload, and mark read once verified. Reporter updates must be on (Setup tab).'
           }
         />
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Reporter notifications are scoped to the active project in the header."
-        />
+        <NoAppState purpose="see the updates sent to the people who report bugs" />
       </div>
     )
   }

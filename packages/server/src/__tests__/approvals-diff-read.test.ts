@@ -25,7 +25,11 @@ const HEAD = 'head-1'
 const state = vi.hoisted(() => ({
   db: null as unknown,
   merge: vi.fn(),
+  /** R4-2: what claim_person_proof answers for the approver's fresh verification. */
+  proof: { ok: true, proofId: 'proof-1', method: 'mfa/webauthn' } as Record<string, unknown>,
 }))
+vi.mock('../../supabase/functions/_shared/person-proof-db.ts', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()), claimPersonProof: async () => state.proof }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => {
@@ -90,8 +94,8 @@ function seed(expectation: Row | null, attention: Row[] = []) {
   state.db = db
 }
 
-const approve = async () => {
-  const res = await app.request(`/v1/admin/approvals/${APPROVAL}/approve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+const approve = async (body: Record<string, unknown> = { personProof: true }) => {
+  const res = await app.request(`/v1/admin/approvals/${APPROVAL}/approve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   return { status: res.status, json: (await res.json()) as Record<string, any> }
 }
 const HIGH = { version: 1, risk: 'high', riskAreas: ['sign-in'] }
@@ -99,6 +103,7 @@ const read: Row = { project_id: P, fix_attempt_id: FIX, source: 'console_view', 
 
 beforeEach(() => {
   state.merge.mockReset().mockResolvedValue({ status: 200, body: { ok: true, data: { merged: true, sha: 'm1' } } })
+  state.proof = { ok: true, proofId: 'proof-1', method: 'mfa/webauthn' }
 })
 
 describe('approving a merge whose diff nobody read (ADR 0132)', () => {
@@ -121,6 +126,8 @@ describe('approving a merge whose diff nobody read (ADR 0132)', () => {
     const res = await approve()
     expect(res.status).toBe(200)
     expect(state.merge).toHaveBeenCalledTimes(1)
+    // R4-2: the approver's proof goes with the merge, so it is recorded as a verified person's.
+    expect(state.merge.mock.calls[0]![2]).toMatchObject({ proof: { ok: true, proofId: 'proof-1' } })
     expect(db.table('approvals')[0]).toMatchObject({ status: 'approved', result: { merged: true } })
   })
 
@@ -149,5 +156,28 @@ describe('approving a merge whose diff nobody read (ADR 0132)', () => {
     const row = db.table('approvals')[0]!
     expect(row).toMatchObject({ status: 'failed', result: { code: 'CI_FAILED', message: 'CI failed on this commit.' } })
     expect((row.result as Record<string, unknown>).next).toBeUndefined()
+  })
+})
+
+describe('R4-2: approving a high-risk merge needs the person\'s proof', () => {
+  it('refuses before the one-time claim without a fresh verification; the request keeps waiting', async () => {
+    seed(HIGH, [read])
+    const none = await approve({})
+    expect(none.status).toBe(403)
+    expect(none.json.error).toMatchObject({ code: 'PERSON_PROOF_REQUIRED', reason: 'not_fresh' })
+    expect(none.json.error.message).toContain('This request still waits for your OK.')
+    state.proof = { ok: false, code: 'factor_new' }
+    const fresh = await approve()
+    expect(fresh.status).toBe(403)
+    expect(fresh.json.error.reason).toBe('factor_new')
+    expect(db.table('approvals')[0]).toMatchObject({ status: 'pending', decided_at: null })
+    expect(state.merge).not.toHaveBeenCalled()
+  })
+
+  it('a merge that needs no read still runs without proof (recorded unverified by the merge)', async () => {
+    seed({ version: 1, risk: 'low', riskAreas: [] })
+    const res = await approve({})
+    expect(res.status).toBe(200)
+    expect(state.merge.mock.calls[0]![2]).toMatchObject({ proof: null })
   })
 })

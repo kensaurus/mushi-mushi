@@ -242,3 +242,63 @@ describe('r7.2: the badge and Checks count only what asks a person, in 14 days',
     expect(d.disagreementCount).toBe(1)
   })
 })
+
+// Review r4 (2026-12-10): "You reviewed them all" showed when nothing needed review. The stats now
+// say how many needed a person and how many of those were reviewed after their grade.
+describe('r4: needing review is told apart from reviewed', () => {
+  const day = 86_400_000
+  const ago = (days: number) => new Date(Date.now() - days * day).toISOString()
+  const stats = async (rows: Row[], reports: Row[] = []) => {
+    db = makeFakeDb(
+      { classification_evaluations: rows, reports, prompt_versions: [] },
+      { rpc: () => [{ week_start: '2026-10-19', avg_score: 0.9, eval_count: rows.length }] },
+    )
+    return (await get('/v1/admin/judge/stats')).json.data
+  }
+
+  it('disagreements that are all nits: none needed review, none reviewed', async () => {
+    const d = await stats([
+      evaluation(11, { classification_agreed: false, disagreement_reason: 'vague_repro', accuracy_score: 0.98, created_at: ago(1) }),
+      evaluation(12, { classification_agreed: false, disagreement_reason: 'vague_repro', accuracy_score: 0.97, created_at: ago(2) }),
+    ])
+    expect(d.recentDisagreements).toBe(2)
+    expect(d.recentToReview).toBe(0)
+    expect(d.recentNeedingReview).toBe(0)
+    expect(d.recentReviewed).toBe(0)
+  })
+
+  it('substantive disagreements confirmed after their grade count as reviewed; one confirmed before does not', async () => {
+    const d = await stats(
+      [
+        evaluation(13, { classification_agreed: false, disagreement_reason: 'noise', created_at: ago(3) }),
+        evaluation(14, { classification_agreed: false, disagreement_reason: 'noise', created_at: ago(3) }),
+        evaluation(15, { classification_agreed: false, disagreement_reason: 'noise', created_at: ago(3) }),
+      ],
+      [
+        { id: 'r13', project_id: P, category_confirmed_at: ago(1), category_confirmed_evidence: 'person_verified' },
+        { id: 'r14', project_id: P, category_confirmed_at: ago(2), category_confirmed_evidence: 'person_verified' },
+        // Confirmed before the grade: not a review of it.
+        { id: 'r15', project_id: P, category_confirmed_at: ago(5), category_confirmed_evidence: 'person_verified' },
+      ],
+    )
+    expect(d.recentNeedingReview).toBe(3)
+    expect(d.recentReviewed).toBe(2)
+    expect(d.recentToReview).toBe(1)
+  })
+
+  it('all substantive ones reviewed: none left, and all counted as reviewed', async () => {
+    const d = await stats(
+      [
+        evaluation(16, { classification_agreed: false, disagreement_reason: 'noise', created_at: ago(3) }),
+        evaluation(17, { classification_agreed: false, disagreement_reason: 'overconfident', created_at: ago(3) }),
+      ],
+      [
+        { id: 'r16', project_id: P, category_confirmed_at: ago(1), category_confirmed_evidence: 'person_verified' },
+        { id: 'r17', project_id: P, category_confirmed_at: ago(1), category_confirmed_evidence: 'person_verified' },
+      ],
+    )
+    expect(d.recentToReview).toBe(0)
+    expect(d.recentNeedingReview).toBe(2)
+    expect(d.recentReviewed).toBe(2)
+  })
+})

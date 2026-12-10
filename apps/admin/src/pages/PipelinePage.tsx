@@ -28,6 +28,7 @@
  *       /v1/admin/fixes/:id/ci/rerun, /v1/admin/merge-queue (lib/pipeline.ts)
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { agentCreditsTitle, useAgentCredits } from '../lib/agentCredits'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -71,7 +72,9 @@ import {
   type ActionOutcome,
   type PipelineData,
   type PaceFigures,
+  type ProveFixes,
 } from '../lib/pipeline'
+import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { COUNT_HINTS } from '../lib/countDefinitions'
 
 type Scope = 'project' | 'all'
@@ -134,6 +137,8 @@ export function PipelinePage() {
 
   const [stage, setStage] = useState<string | null>(null)
   const [pending, setPending] = useState<{ action: PendingAction; key: string } | null>(null)
+  // R4-2: closing fixes records who decided; "Verify it's you" lists them first (lib/pipeline.ts ProveFixes).
+  const proof = useVerifyItsYou()
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [results, setResults] = useState<Map<string, ActionOutcome>>(new Map())
   // One app's queue, or every app with a train (`projectIds` holds all of them, `repo` the summary).
@@ -241,6 +246,8 @@ export function PipelinePage() {
   const waitingForFix = (data?.stages ?? []).find((s) => s.id === 'triaged')?.count ?? 0
   // Reports the API refused (400) in 7 days: lost data, so it leads the status, not the page's last card.
   const rejectedTotal = (data?.intake?.apps ?? []).reduce((n, a) => n + a.rejected, 0)
+  // No app in scope: there is nothing to track, so no status line may read as healthy.
+  const noApps = data != null && data.projects.length === 0
   const nothingOpens =
     waitingForFix > 0 &&
     (agentCredits.state?.out === true ||
@@ -268,7 +275,9 @@ export function PipelinePage() {
     summary:
       tab === 'workers'
         ? 'Workers on your computer'
-        : data
+        : noApps
+          ? 'No apps yet, so no fixes are tracked'
+          : data
           ? `${needYou} items are stuck; ${waitingForFix} bugs wait for a fix`
           : page.error
             ? "Fix progress couldn't load"
@@ -282,7 +291,15 @@ export function PipelinePage() {
       const { action, key } = pending
       setBusyKey(key)
       try {
-        const out = await runPipelineAction(action.action, action.fixIds, reason, action.reportIds, note, opts)
+        const titles = new Map(closeList.map((c) => [c.id, `${c.prNumber ? `#${c.prNumber} ` : ''}${c.title}`]))
+        const prove: ProveFixes = (ids) =>
+          proof.ask({
+            title: ids.length === 1 ? "Verify it's you: close 1 pull request" : `Verify it's you: close ${ids.length} pull requests`,
+            action: 'close fixes',
+            items: ids.map((id) => titles.get(id) ?? action.target),
+            gate: false,
+          })
+        const out = await runPipelineAction(action.action, action.fixIds, reason, action.reportIds, note, { ...opts, prove })
         setResults((prev) => {
           const next = new Map(prev)
           for (const r of out) next.set(r.id, r)
@@ -297,7 +314,7 @@ export function PipelinePage() {
         reload()
       }
     },
-    [pending, reload, toast],
+    [pending, reload, toast, closeList, proof.ask],
   )
 
   const confirmTrain = useCallback(async () => {
@@ -393,7 +410,11 @@ export function PipelinePage() {
       {tab === 'pipeline' && page.error && <PageLoadError error={page.error} resource="fix progress" endpoint={path} onRetry={reload} />}
       {tab === 'pipeline' && page.loading && !data && !page.error && <PipelineSkeleton />}
 
-      {tab === 'pipeline' && data && (
+      {/* No apps, nothing to track: say so and lead with the setup step, never "Every fix is moving"
+          over an empty workspace (Screens 2026-12-10, review r4). */}
+      {tab === 'pipeline' && data && noApps && <NoAppState fallback="none" purpose="track its fixes from report to deploy" />}
+
+      {tab === 'pipeline' && data && !noApps && (
         <>
           {/* The status line is this page's posture: one sentence, its metrics and one action. */}
           <PagePosture
@@ -652,6 +673,7 @@ export function PipelinePage() {
         </>
       )}
 
+      {proof.dialog}
       {pending && (
         <PipelineActionDialog pending={pending.action} busy={busyKey != null} closeList={closeList} onConfirm={(r, n, o) => void confirmAction(r, n, o)} onCancel={() => setPending(null)} />
       )}

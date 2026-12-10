@@ -2,6 +2,7 @@
  * SSO posture banner — entitlement, registration failures, pending setup.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn } from '../ui'
 import { StatusBannerShell } from '../StatusBannerShell'
 import type { SsoStats } from './types'
@@ -18,14 +19,7 @@ export function SsoStatusBanner({ stats, ssoUnlocked, onRefresh, refreshing }: P
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title="Pick a project first"
-        subtitle="SSO configs are per app — choose one in the header switcher."
-        action={
-          <Btn kind="open" to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="set up single sign-on for it" />
     )
   }
 

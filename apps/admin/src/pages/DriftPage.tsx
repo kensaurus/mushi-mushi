@@ -4,6 +4,7 @@
  *          Overview | Findings | Snapshots | Scanner.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useState, useCallback, useMemo } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
@@ -422,7 +423,7 @@ function FindingsTab({
   neverScanned: boolean
   onRunScan: () => void
 }) {
-  if (!projectId) return <EmptyState title="Select a project" description="Pick a project from the switcher to see drift findings." />
+  if (!projectId) return <NoAppState purpose="see its contract checks" />
   if (loading) return <TableSkeleton rows={5} />
   if (error) return <PageLoadError error={error} code={errorCode} resource="drift findings" onRetry={onRetry} />
   if (!findings.length) return (
@@ -535,7 +536,7 @@ function SnapshotsTab({
   projectId: string
   onRunScan: () => void
 }) {
-  if (!projectId) return <EmptyState title="Select a project" />
+  if (!projectId) return <NoAppState purpose="see its contract checks" />
   if (loading) return <TableSkeleton rows={5} />
   // A failed load must not read as "no snapshots — run a scan".
   if (error) return <PageLoadError error={error} code={errorCode} resource="snapshots" onRetry={onRetry} />
@@ -585,7 +586,7 @@ function ScannerTab({ projectId, onDone }: { projectId: string; onDone: () => vo
   const parsedMaxPaths = parseBoundedInt(maxPaths, 10, 1000)
 
   const run = async () => {
-    if (!projectId) { toast.error('Select a project first'); return }
+    if (!projectId) { toast.error('Pick an app at the top first'); return }
     if (parsedMaxPaths == null) {
       toast.error('Check "Max paths to walk"', 'Enter a whole number from 10 to 1000.')
       return
@@ -623,7 +624,7 @@ function ScannerTab({ projectId, onDone }: { projectId: string; onDone: () => vo
       </div>
       {!projectId && (
         <ContainedBlock tone="warn">
-          <p className="text-xs text-warn">Select a project from the switcher before running a scan.</p>
+          <p className="text-xs text-warn">Pick an app at the top before running a scan.</p>
         </ContainedBlock>
       )}
       <label className="block space-y-1">

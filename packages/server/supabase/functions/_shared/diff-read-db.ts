@@ -21,6 +21,7 @@ import {
   isDiffReadDetail,
   needFromExpectation,
   batchMemberNeed,
+  verifiedReadRefusal,
   type AttentionEvidenceRow,
   type DiffReadNeed,
   type DiffReadRefusal,
@@ -31,6 +32,7 @@ import { fetchPullReviews, recordAttention, reviewRowsFromList } from './fix-att
 import { mushiAppSlug } from './fix-decisions.ts'
 import { fetchPullRequestFiles, type GithubRepoRef } from './github.ts'
 import { mushiReportIds } from './release-ship.ts'
+import { readVerifiedRead } from './verified-read.ts'
 
 interface DiffReadEvidence {
   status: DiffReadStatus
@@ -116,6 +118,13 @@ export async function diffReadGateForPr(
     files?: () => ReturnType<typeof fetchPullRequestFiles>
     /** A timer-driven caller (see `DiffReadQuery.github.recheckMs`). */
     recheckMs?: number
+    /** Set to required when this head needs a person's read, read or not (R4-2: a console merge then needs proof). */
+    needOut?: { required: boolean }
+    /**
+     * R4-2: a merge no person makes (merge queue, release train, verified merge). Only a person's
+     * verified decision on this head counts (fix_verified_reads); views and reviews do not.
+     */
+    verifiedOnly?: boolean
   },
 ): Promise<DiffReadRefusal | null> {
   let listed: Awaited<ReturnType<typeof fetchPullRequestFiles>> = null
@@ -126,6 +135,8 @@ export async function diffReadGateForPr(
   }
   const need = diffReadNeed(listed?.files ?? [], listed?.complete === true)
   if (!need.required) return null
+  if (input.needOut) input.needOut.required = true
+  if (input.verifiedOnly) return verifiedReadRefusal(need, await verifiedReadOf(db, input.attemptIds, input.headSha))
   const evidence = await readDiffReadEvidence(db, {
     projectId: input.projectId,
     attemptIds: input.attemptIds,
@@ -133,6 +144,19 @@ export async function diffReadGateForPr(
     github: { token: input.token, repo: `${input.ref.owner}/${input.ref.repo}`, prNumber: input.prNumber, ...(input.recheckMs ? { recheckMs: input.recheckMs } : {}) },
   })
   return diffReadRefusal(need, evidence.status)
+}
+
+/** A verified read of this head on any of these attempts, a combined fix's other reports included (ADR 0111). */
+async function verifiedReadOf(db: SupabaseClient, attemptIds: readonly string[], headSha: string): Promise<'read' | 'not_read' | 'unavailable'> {
+  const ids = [...new Set(attemptIds.filter(Boolean))]
+  if (ids.length === 0 || !headSha) return 'not_read'
+  try {
+    const { data: members } = await db.from('fix_attempts').select('id').in('combined_into', ids).limit(50)
+    for (const m of (members ?? []) as Array<{ id: string }>) if (!ids.includes(m.id)) ids.push(m.id)
+  } catch {
+    // Only the attempts named count.
+  }
+  return readVerifiedRead(db, ids, headSha)
 }
 
 /** The detail a requeued row shows until the next queue run picks it up. */
@@ -230,7 +254,7 @@ interface FoldMemberRow {
  */
 export async function diffReadGateForFold(
   db: SupabaseClient,
-  input: { projectId: string; token: string; ref: GithubRepoRef; prNumber: number; body: string | null | undefined },
+  input: { projectId: string; token: string; ref: GithubRepoRef; prNumber: number; body: string | null | undefined; needOut?: { required: boolean } },
 ): Promise<DiffReadRefusal | null> {
   const ids = mushiReportIds(input.body).slice(0, 60)
   if (ids.length === 0) return null
@@ -273,6 +297,7 @@ export async function diffReadGateForFold(
     const checked = !!exp && exp.from !== 'file_list' && needFromExpectation(exp) !== null
     const need = own.required || checked ? own : batchMemberNeed(exp, files, await foldWide())
     if (!need.required) continue
+    if (input.needOut) input.needOut.required = true
     const evidence = await readDiffReadEvidence(db, {
       projectId: input.projectId,
       attemptIds: [member.id],

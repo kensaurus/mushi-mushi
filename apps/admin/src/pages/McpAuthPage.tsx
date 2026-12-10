@@ -90,7 +90,7 @@ function mcpAuthStatusLine(state: PageState, errorMessage: string | null, needsC
     case 'ready':
       if (errorMessage) return { tone: 'danger', sentence: 'The connection was not approved. Next: try again.' }
       return needsChoice
-        ? { tone: 'info', sentence: 'An MCP client is waiting for your approval. Next: pick a project.' }
+        ? { tone: 'info', sentence: 'An MCP client is waiting for your approval. Next: pick an app.' }
         : { tone: 'info', sentence: 'An MCP client is waiting for your approval. Next: Approve access.' }
     case 'redirecting':
       return { tone: 'ok', sentence: 'Approved. Next: Return to your MCP client.' }
@@ -462,7 +462,7 @@ export function McpAuthPage() {
                 className="mt-3 w-full rounded-lg border border-edge-subtle bg-surface px-3 py-2 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
                 <option value="" disabled>
-                  Select a project…
+                  Choose an app…
                 </option>
                 {(plan?.connectable ?? []).map((p) => (
                   <option key={p.id} value={p.id}>
@@ -474,12 +474,12 @@ export function McpAuthPage() {
           </fieldset>
         ) : projectsLoadFailed ? (
           <p className={`mb-4 rounded-lg px-4 py-3 text-sm ${CHIP_TONE.danger}`}>
-            Could not load your projects. Check your connection, reload this page, and pick a project. The
+            Could not load your apps. Check your connection, reload this page, and pick an app. The
             request stays open for 10 minutes.
           </p>
         ) : (
           <p className={`mb-4 rounded-lg px-4 py-3 text-sm ${CHIP_TONE.danger}`}>
-            No projects found. Create a project in the console first, then retry the connection from your MCP client.
+            No apps yet. Add your first app in the console, then retry the connection from your MCP client.
           </p>
         )}
 

@@ -4,6 +4,8 @@
  *          to hold between its findings and its history. Live tests (on or off, the publishable
  *          key, the test logins) and the endpoint probes (address, ownership, agreement). The
  *          Security page shows where they stand and links here.
+ *          Since R4-2 (2026-12-10) it leads with the account's passkeys (YourPasskeys): they show
+ *          with or without an app, and the "Verify it's you" dialog links here.
  */
 
 import { Link } from 'react-router-dom'
@@ -11,6 +13,7 @@ import { useActiveProjectId } from '../ProjectSwitcher'
 import { PageLoadError } from '../PageLoadError'
 import { Loading } from '../ui'
 import { AiProbesSection } from '../security/AiProbesSection'
+import { YourPasskeys } from '../security/YourPasskeys'
 import { LiveTestSettings } from '../security/LiveTestSettings'
 import { usePageData } from '../../lib/usePageData'
 import { LINK_ACCENT } from '../../lib/chipTone'
@@ -18,6 +21,15 @@ import type { SecurityCheckResponse } from '../../lib/securityCheckView'
 import type { AiProbesResponse } from '../../lib/aiProbesView'
 
 export function SecuritySettingsPanel() {
+  return (
+    <div className="flex flex-col gap-4">
+      <YourPasskeys />
+      <AppSecuritySetup />
+    </div>
+  )
+}
+
+function AppSecuritySetup() {
   const projectId = useActiveProjectId()
   const sec = usePageData<SecurityCheckResponse>(projectId ? `/v1/admin/projects/${projectId}/security-check` : null)
   const probes = usePageData<AiProbesResponse>(projectId ? `/v1/admin/projects/${projectId}/ai-probes` : null)

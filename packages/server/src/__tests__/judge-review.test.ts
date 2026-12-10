@@ -51,12 +51,19 @@ describe('graderPatch', () => {
 })
 
 describe('reviewedAfterGrade', () => {
+  const V = 'person_verified'
   it('is true only when the category was confirmed at or after the grade', () => {
-    expect(reviewedAfterGrade('2026-11-19T10:00:00Z', '2026-11-19T09:00:00Z')).toBe(true)
-    expect(reviewedAfterGrade('2026-11-19T09:00:00Z', '2026-11-19T09:00:00Z')).toBe(true)
-    expect(reviewedAfterGrade('2026-11-18T09:00:00Z', '2026-11-19T09:00:00Z')).toBe(false)
-    expect(reviewedAfterGrade(null, '2026-11-19T09:00:00Z')).toBe(false)
-    expect(reviewedAfterGrade('garbage', '2026-11-19T09:00:00Z')).toBe(false)
+    expect(reviewedAfterGrade('2026-11-19T10:00:00Z', '2026-11-19T09:00:00Z', V)).toBe(true)
+    expect(reviewedAfterGrade('2026-11-19T09:00:00Z', '2026-11-19T09:00:00Z', V)).toBe(true)
+    expect(reviewedAfterGrade('2026-11-18T09:00:00Z', '2026-11-19T09:00:00Z', V)).toBe(false)
+    expect(reviewedAfterGrade(null, '2026-11-19T09:00:00Z', V)).toBe(false)
+    expect(reviewedAfterGrade('garbage', '2026-11-19T09:00:00Z', V)).toBe(false)
+  })
+  it('R4-2: an Accept or Keep without the console proof never reviews a disagreement', () => {
+    expect(reviewedAfterGrade('2026-11-19T10:00:00Z', '2026-11-19T09:00:00Z', 'console_unverified')).toBe(false)
+    // Before the migration the column is null: unverified.
+    expect(reviewedAfterGrade('2026-11-19T10:00:00Z', '2026-11-19T09:00:00Z', null)).toBe(false)
+    expect(reviewedAfterGrade('2026-11-19T10:00:00Z', '2026-11-19T09:00:00Z', undefined)).toBe(false)
   })
 })
 

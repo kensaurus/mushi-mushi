@@ -11,6 +11,7 @@
  *          open app and does not say the whole page is that one app.
  */
 
+import { ADD_FIRST_APP_TO } from '../lib/noAppCopy'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useSetupStatus, type SetupProject } from '../lib/useSetupStatus'
@@ -54,7 +55,7 @@ import { headerDropdownPanelClass } from '../lib/appChrome'
 import { offerProjectCreate } from '../lib/orgPermissions'
 import { readRememberedProjectName } from '../lib/projectPresence'
 import type { OrganizationSummary } from './OrgSwitcher'
-import { HeaderContextChip, HeaderContextChipLink, HeaderContextChipSkeleton } from './ui/chrome'
+import { HeaderContextChip, HeaderContextChipLink, HeaderContextChipSkeleton, headerChipName } from './ui/chrome'
 import { asUserRetry } from '../lib/userRetry'
 import {
   ALL_APPS_VALUE,
@@ -456,7 +457,7 @@ export function ProjectSwitcher() {
       return (
         <HeaderContextChip
           data-testid="project-switcher-chip"
-          aria-label="App: All apps — switch app"
+          aria-label={headerChipName(['All apps'], 'switch app')}
           title="All apps. The app list is still loading. Click to try again."
           onClick={() => asUserRetry(setup.reload)}
           label={
@@ -477,7 +478,7 @@ export function ProjectSwitcher() {
       return (
         <HeaderContextChip
           data-testid="project-switcher-chip"
-          aria-label={`App: ${pendingName} — switch app`}
+          aria-label={headerChipName([pendingName], 'switch app')}
           title={
             scopeMode === 'all'
               ? `This page shows one app at a time: ${pendingName}. All apps stays on elsewhere. The app list is still loading.`
@@ -496,7 +497,8 @@ export function ProjectSwitcher() {
   }
   if (setup.data.projects.length === 0) {
     return (
-      <HeaderContextChipLink to="/projects?tab=create" title="No apps in this team yet">
+      // No app yet: the guided setup, as every "Add your first app" (lib/noAppCopy.ts, review r4).
+      <HeaderContextChipLink to={ADD_FIRST_APP_TO} title="No apps in this team yet">
         <span className="truncate max-w-48">No apps yet</span>
         <span aria-hidden className="text-fg-faint">→</span>
       </HeaderContextChipLink>
@@ -591,7 +593,7 @@ export function ProjectSwitcher() {
         // spent header width that long slugs needed, so it lives in the
         // tooltip now instead of truncating the name.
         title={chipTitle}
-        aria-label={`App: ${chipName} — switch app`}
+        aria-label={headerChipName([chipName], 'switch app')}
         data-testid="project-switcher-chip"
         label={
           <span className="inline-flex items-center gap-1.5 min-w-0">

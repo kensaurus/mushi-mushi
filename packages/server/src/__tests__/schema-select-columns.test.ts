@@ -40,8 +40,8 @@ const FUNCTIONS_DIR = join(SERVER_ROOT, 'supabase/functions')
 const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> = {
   automation_switches: { migration: '20261207130000_load_freeze_switch', columns: ['load_frozen'] },
   reports: {
-    migration: '20261207140000_reports_reporter_kind, 20261212600000_legal_hold_before_erasure, 20261213300000_reports_experience_breakdown',
-    columns: ['reporter_kind', 'restricted_at', 'eb_primary', 'eb_secondary', 'experience', 'reporter_feeling'],
+    migration: '20261207140000_reports_reporter_kind, 20261212600000_legal_hold_before_erasure, 20261213300000_reports_experience_breakdown, 20261216180000_person_proofs',
+    columns: ['reporter_kind', 'restricted_at', 'eb_primary', 'eb_secondary', 'experience', 'reporter_feeling', 'category_confirmed_evidence'],
   },
   work_hosts: {
     migration: '20261207150000_work_host_unsandboxed_optin',
@@ -61,6 +61,9 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
   // F4: the report page reads them in their own query, so a database without them still serves it.
   fix_attempts: { migration: '20261215130100_fix_attempts_pr_mergeable_state', columns: ['pr_mergeable_state', 'pr_base_ref'] },
   ai_probe_targets: { migration: '20261212600100_probe_consent_company', columns: ['consent_company'] },
+  // R4-2: a person's proof on blind labels, and on a queued merge.
+  breakdown_person_labels: { migration: '20261216180000_person_proofs', columns: ['evidence'] },
+  fix_merge_queue: { migration: '20261216180000_person_proofs', columns: ['queued_proof_id'] },
 }
 
 

@@ -121,6 +121,7 @@ import { isMushiOwnUiCause, isMushiOwnUiIssue } from '../../_shared/mushi-captur
 import { readWorkerCaptureProgress } from '../../_shared/screens-capture-queue.ts'
 import { CauseMarkBody, chosenFiling, loadCauseMarks, loadShippedFixes, markAccuracy, markForCause, markView, reuseKeys, saveCauseMark } from '../../_shared/ux-cause-marks.ts'
 import { loadSdkSeen, movedSiteOrigin } from '../../_shared/site-address.ts'
+import { checkedWithEmptyAccount, EMPTY_ACCOUNT_LINE } from '../../_shared/ux-empty-account.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-scorecard')
@@ -837,7 +838,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
     const { data: runs, error } = await db
       .from('ux_runs')
-      .select(`id, local_run_id, status, model, start_url, detail, counts, findings, started_at, finished_at, error, platform, device, capture_source, current_progress, ${UX_RUN_PROVENANCE_COLUMNS}`)
+      .select(`id, local_run_id, status, model, start_url, detail, counts, findings, started_at, finished_at, error, platform, device, capture_source, current_progress, has_account, ${UX_RUN_PROVENANCE_COLUMNS}`)
       .eq('project_id', projectId)
       .eq('kind', 'scorecard')
       // A fix's branch capture (ADR 0112) is no Screens check: never the headline, a partial or a trend point.
@@ -1094,6 +1095,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         accuracy: markAccuracy(marks.values()),
         // Fixes that merged after this check started: its scores predate them (owner 2026-12-04).
         fixesSince,
+        // A signed-in check whose test account had no apps: the one line that says each page was checked empty (review r4).
+        emptyAccount: checkedWithEmptyAccount({ has_account: run.has_account }, pageRows.map((r) => r.facts)) ? EMPTY_ACCOUNT_LINE : null,
         // The check's address is where the app used to run (ADR 0091 moved the console): null, or where it runs now.
         moved: movedSiteOrigin(checkAddress(run), sdkSeen, new Date()),
         picturesLeft,

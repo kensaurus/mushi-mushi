@@ -19,11 +19,12 @@
  * "Directions" (every art direction side by side, DirectionsBoard).
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Btn, DisclosurePanel, EmptyState, ErrorAlert, Loading, Section, SegmentedControl } from '../components/ui'
+import { Btn, DisclosurePanel, ErrorAlert, Loading, Section, SegmentedControl } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
@@ -88,10 +89,7 @@ export function DesignPage() {
       <div className="flex flex-1 flex-col">
         <PageHeaderBar title="Design system" />
         <div className="flex flex-1 items-center justify-center">
-          <EmptyState
-            title="No project selected"
-            description="Switch to a project using the selector at the top to see its design system."
-          />
+          <NoAppState purpose="see its design system" />
         </div>
       </div>
     )

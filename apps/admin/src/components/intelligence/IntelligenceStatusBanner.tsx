@@ -3,6 +3,7 @@
  * PURPOSE: Weekly digest posture — locked, running, failed, stale, findings, healthy.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -31,16 +32,7 @@ export function IntelligenceStatusBanner({
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Pick a project first'}
-        subtitle={
-          'Weekly summaries are per app — choose one in the header.'
-        }
-        action={
-          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="see its weekly summaries" />
     )
   }
 

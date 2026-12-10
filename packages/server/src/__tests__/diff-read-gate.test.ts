@@ -228,7 +228,18 @@ describe('summarizeSupervision', () => {
       ],
       new Set(['f2', 'f4']),
     )
-    expect(s).toEqual({ days: 30, shipped: 4, shippedUnread: 2, byKind: { person: 2, fold_agent: 1, mushi_policy: 1, external: 1 }, regressed: 1, byAuthor: null })
+    expect(s).toEqual({ days: 30, shipped: 4, shippedUnread: 2, byKind: { person: 2, agent: 0, fold_agent: 1, mushi_policy: 1, external: 1 }, consoleUnverified: 0, regressed: 1, byAuthor: null })
+  })
+
+  // R4-2: a console session is no evidence of a person, and a console view is no proof of a read.
+  it('counts an unverified console decision as external, and a console view as a read only for a verified fix', () => {
+    const e = (id: string, kind: string, evidence: string) => ({ ...d(id, 'merged', kind), actor_evidence: evidence })
+    const rows = [e('f1', 'person', 'person_verified'), e('f2', 'person', 'console_session'), e('f3', 'external', 'console_unverified'), e('f4', 'person', 'github_login')]
+    const s = summarizeSupervision(rows, [a('f1'), a('f2'), a('f3'), a('f4', { source: 'github_review', state: 'approved', dwell_bucket: null })], null, null, new Set(['f1']))
+    expect(s.byKind).toEqual({ person: 2, agent: 0, fold_agent: 0, mushi_policy: 0, external: 2 })
+    expect(s.consoleUnverified).toBe(2)
+    // f1: a verified fix's console view; f4: a GitHub review. f2 and f3's console views do not count.
+    expect(s.shippedUnread).toBe(2)
   })
 
   it('says unknown, not zero, when attention or regressions cannot be read', () => {
