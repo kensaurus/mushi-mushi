@@ -33,6 +33,8 @@ import {
   type ApprovalNextStep,
 } from '../lib/approvals'
 import { reportDetailPath } from '../lib/reportUrl'
+import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
+import { withPersonProof } from '../lib/personProof'
 
 export function ApprovalsPage() {
   const [params, setParams] = useSearchParams()
@@ -150,6 +152,7 @@ const STATUS_LABEL: Record<Approval['status'], string> = {
 }
 
 function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; focused: boolean; onDecided: () => void }) {
+  const proof = useVerifyItsYou()
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState<'approve' | 'decline' | null>(null)
   const [answer, setAnswer] = useState<Approval | null>(null)
@@ -170,8 +173,20 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
     setBusy(decision)
     setFailure(null)
     setFailureNext(null)
-    const res = await decideApproval(approval.id, decision, reason)
+    // R4-2: a high-risk merge's approval is refused (403 PERSON_PROOF_REQUIRED) until the person
+    // verifies; the dialog opens on that answer and the approval is sent again.
+    const viewed = await withPersonProof(
+      proof.ask,
+      { title: "Verify it's you: approve", action: 'approve a high-risk merge', items: [approval.summary], gate: true },
+      async (withProof) => {
+        const out = await decideApproval(approval.id, decision, reason, withProof)
+        return { ok: out.ok, error: out.ok ? null : { code: out.code, message: out.message, reason: out.reason }, out }
+      },
+      { upfront: false },
+    )
     setBusy(null)
+    if (!viewed) return
+    const res = viewed.out
     if (res.approval) setAnswer(res.approval)
     if (res.ok) {
       toast.success(decision === 'approve' ? 'Approved' : 'Declined', res.approval ? approvalOutcomeText(res.approval) : undefined)
@@ -185,6 +200,7 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
 
   return (
     <li ref={ref} data-testid={`approval-${approval.id}`} data-focused={focused ? 'true' : undefined}>
+      {proof.dialog}
       <Card className={`flex flex-col gap-2 p-3 ${focused ? 'ring-2 ring-brand' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 text-sm font-medium text-fg wrap-break-word">{shown.summary}</p>

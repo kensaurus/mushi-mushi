@@ -180,8 +180,21 @@ export function diffReadReason(need: DiffReadNeed): string {
   return `Open the diff and read it before merging this change: it touches ${areaWords(need.areas)}.`
 }
 
+/**
+ * R4-2: what a service merge (merge queue, release train, verified merge) of a change that needs a
+ * read says while no person verified a read of its head (_shared/verified-read.ts). A console view
+ * does not count for these merges: an agent in the owner's browser can make one.
+ */
+export const VERIFIED_READ_REFUSAL_START = 'Mushi Mushi merges this change on its own only after a person verified'
+
+export function verifiedReadRefusal(need: DiffReadNeed, status: DiffReadStatus): DiffReadRefusal | null {
+  if (!need.required || status === 'read') return null
+  const message = `${VERIFIED_READ_REFUSAL_START} with a passkey that they read it: it touches ${areaWords(need.areas)}. Merge it yourself from the fix, or queue it with "Verify it's you".`
+  return { code: status === 'unavailable' ? 'DIFF_READ_UNAVAILABLE' : 'DIFF_NOT_READ', message, overridable: false }
+}
+
 /** Every refusal message starts with one of these (a queue row's detail is the message). */
-const REFUSAL_STARTS = ['Open the diff and read it before merging', 'Mushi could not tell whether a person read this diff']
+const REFUSAL_STARTS = ['Open the diff and read it before merging', 'Mushi could not tell whether a person read this diff', VERIFIED_READ_REFUSAL_START]
 
 /** A merge queue row this gate blocked: its detail is one of this gate's refusals. */
 export function isDiffReadDetail(detail: string | null | undefined): boolean {

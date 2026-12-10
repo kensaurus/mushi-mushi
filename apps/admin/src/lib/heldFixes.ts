@@ -5,9 +5,15 @@
  *          person deciding. GET /v1/admin/projects/:id/held-fixes lists them (high-risk first);
  *          POST …/held-fixes/:attemptId/decide records a person's "fine" or "needs a fix". A batch's
  *          "Resolved" line never clears a hold: only a person's decision here does.
+ *
+ *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): "fine" needs a fresh
+ *          check ("Verify it's you", lib/personProof.ts) and is refused without one;
+ *          "needs a fix" without one is saved, not counted as the person's. POST
+ *          …/held-fixes/decide-batch decides many with one check.
  */
 
 import { apiFetch } from './supabase'
+import type { ApiResult } from './apiEnvelope'
 import { automationField } from './automatedBrowser'
 import type { StatusWordState } from './statusWords'
 
@@ -31,6 +37,11 @@ export interface HeldFixRow {
   person: HoldPerson
   decidedAt: string | null
   note: string | null
+  /**
+   * R4-2: a decision on this head nobody verified, or an AI agent's own account made
+   * (`evidence` 'agent_account'): recorded, not counted (null otherwise; absent from older servers).
+   */
+  unverified?: { outcome: 'fine' | 'needs_fix'; decidedAt: string | null; note: string | null; evidence?: 'console_unverified' | 'console_session' | 'agent_account' | null } | null
   cameBack: boolean
   pending: boolean
 }
@@ -56,9 +67,15 @@ export function heldRowState(r: Pick<HeldFixRow, 'person'>): StatusWordState {
 }
 
 /** "fine", "needs a fix", or what is still owed, in plain words. */
-export function heldPersonWords(r: Pick<HeldFixRow, 'person' | 'pending'>): string {
-  if (r.person === 'cleared') return 'A person said fine'
-  if (r.person === 'needs_fix') return 'A person said it needs a fix'
+export function heldPersonWords(r: Pick<HeldFixRow, 'person' | 'pending' | 'unverified'>): string {
+  if (r.person === 'cleared') return 'A person said fine (verified)'
+  if (r.person === 'needs_fix') return 'A person said it needs a fix (verified)'
+  // R4-2: an AI agent's own account (the owner's decision, 2026-12-10): shown as the agent's, never a person's.
+  if (r.unverified?.outcome === 'needs_fix' && r.unverified.evidence === 'agent_account') {
+    return 'An agent account (Claude) said it needs a fix, so it still waits for a person'
+  }
+  // R4-2: saved in the console without the check: shown, not counted, still waiting for a person.
+  if (r.unverified?.outcome === 'needs_fix') return 'Someone in the console said it needs a fix (not verified), so it still waits for a verified person'
   return r.pending ? 'Waiting in a batch: a person decides before it merges' : 'Nobody read it yet'
 }
 
@@ -87,14 +104,59 @@ export interface DecideResult {
   error?: string
   reopened?: boolean
   rechecked?: number[]
+  /** A person's check proved it (R4-2). */
+  verified?: boolean
 }
 
-/** Record a person's decision. "needs_fix" needs a note (what is wrong). */
-export async function decideHeldFix(projectId: string, attemptId: string, outcome: 'fine' | 'needs_fix', note: string | null): Promise<DecideResult> {
-  const res = await apiFetch<{ reopened?: boolean; rechecked?: number[] }>(`/v1/admin/projects/${projectId}/held-fixes/${attemptId}/decide`, {
+type DecideData = { reopened?: boolean; rechecked?: number[]; verified?: boolean }
+
+/** Record a person's decision ("needs_fix" needs a note); `personProof` after "Verify it's you". A new request each call. */
+export function decideHeldFixRequest(projectId: string, attemptId: string, outcome: 'fine' | 'needs_fix', note: string | null, personProof = false): Promise<ApiResult<DecideData>> {
+  return apiFetch<DecideData>(`/v1/admin/projects/${projectId}/held-fixes/${attemptId}/decide`, {
     method: 'POST',
-    body: JSON.stringify({ outcome, ...(note ? { note } : {}), ...automationField() }),
+    body: JSON.stringify({ outcome, ...(note ? { note } : {}), ...(personProof ? { personProof: true } : {}), ...automationField() }),
   })
+}
+
+export function decideResultOf(res: ApiResult<DecideData>): DecideResult {
   if (!res.ok) return { ok: false, error: res.error?.message ?? 'The decision was not saved.' }
-  return { ok: true, reopened: res.data?.reopened ?? false, rechecked: res.data?.rechecked ?? [] }
+  return { ok: true, reopened: res.data?.reopened ?? false, rechecked: res.data?.rechecked ?? [], verified: res.data?.verified === true }
+}
+
+/** At most this many in one check (the server's PROOF_ITEMS_MAX). */
+export const HELD_BATCH_MAX = 50
+
+interface BatchItemResult {
+  attemptId: string
+  ok: boolean
+  verified?: boolean
+  reopened?: boolean
+  message?: string
+}
+
+type BatchData = { results?: BatchItemResult[]; verified?: boolean }
+
+/** "Fine" for many held fixes with one check (decide-batch). A new request each call. */
+export function decideHeldBatchRequest(projectId: string, attemptIds: readonly string[], personProof: boolean): Promise<ApiResult<BatchData>> {
+  return apiFetch<BatchData>(`/v1/admin/projects/${projectId}/held-fixes/decide-batch`, {
+    method: 'POST',
+    body: JSON.stringify({
+      items: attemptIds.slice(0, HELD_BATCH_MAX).map((attemptId) => ({ attemptId, outcome: 'fine' })),
+      ...(personProof ? { personProof: true } : {}),
+      ...automationField(),
+    }),
+  })
+}
+
+/** "3 saved." or "2 saved · 1 not: <why>". */
+export function batchOutcomeWords(results: readonly BatchItemResult[]): string {
+  const ok = results.filter((r) => r.ok).length
+  const failed = results.filter((r) => !r.ok)
+  if (failed.length === 0) return `${ok} saved.`
+  return `${ok} saved · ${failed.length} not: ${failed[0]!.message ?? 'Not recorded.'}`
+}
+
+/** The title a held fix goes by in the "Verify it's you" list. */
+export function heldItemWords(r: Pick<HeldFixRow, 'reportTitle' | 'prNumber'>): string {
+  return `${r.prNumber ? `Fix #${r.prNumber}: ` : ''}${r.reportTitle ?? 'Untitled bug'}`
 }

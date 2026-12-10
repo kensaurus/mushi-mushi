@@ -302,12 +302,13 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
         const chunks: string[][] = [];
         for (let i = 0; i < ids.length; i += REVIEW_ID_CHUNK) chunks.push(ids.slice(i, i + REVIEW_ID_CHUNK));
         const reads = await Promise.all(
-          chunks.map((chunk) => db.from('reports').select('id, category_confirmed_at').in('id', chunk)),
+          chunks.map((chunk) => db.from('reports').select('id, category_confirmed_at, category_confirmed_evidence').in('id', chunk)),
         );
         if (reads.every((r) => !r.error)) {
-          const confirmed = reads.flatMap((r) => (r.data ?? []) as Array<{ id: string; category_confirmed_at: string | null }>);
-          const at = new Map(confirmed.map((r) => [r.id, r.category_confirmed_at]));
-          const open = pending.filter((p) => !reviewedAfterGrade(at.get(p.reportId), p.gradedAt)).length;
+          const confirmed = reads.flatMap((r) => (r.data ?? []) as Array<{ id: string; category_confirmed_at: string | null; category_confirmed_evidence: string | null }>);
+          const at = new Map(confirmed.map((r) => [r.id, r]));
+          // R4-2: only a verified Accept / Keep reviews a disagreement.
+          const open = pending.filter((p) => !reviewedAfterGrade(at.get(p.reportId)?.category_confirmed_at, p.gradedAt, at.get(p.reportId)?.category_confirmed_evidence)).length;
           recentToReview = open + Math.max(0, toReviewRows.length - pending.length);
           recentNeedingReview = toReviewRows.length;
           recentReviewed = pending.length - open;
@@ -585,12 +586,13 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
         category: string | null;
         component: string | null;
         categoryConfirmedAt: string | null;
+        categoryConfirmedEvidence: string | null;
       }
     >();
     if (reportIds.length > 0) {
       const { data: reportRows } = await db
         .from('reports')
-        .select('id, summary, description, severity, status, category, component, category_confirmed_at')
+        .select('id, summary, description, severity, status, category, component, category_confirmed_at, category_confirmed_evidence')
         .in('id', reportIds);
       for (const r of (reportRows ?? []) as Array<Record<string, unknown>>) {
         const str = (v: unknown) => (typeof v === 'string' ? v : null);
@@ -602,6 +604,7 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
           category: str(r.category),
           component: str(r.component),
           categoryConfirmedAt: str(r.category_confirmed_at),
+          categoryConfirmedEvidence: str(r.category_confirmed_evidence),
         });
       }
     }
@@ -622,7 +625,9 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
         report_category: isClassifierCategory(now.category) ? now.category : null,
         report_component: now.component,
         grader_patch: row.classification_agreed === false && meta ? graderPatch(suggested, now) : null,
-        reviewed: meta ? reviewedAfterGrade(meta.categoryConfirmedAt, row.created_at as string) : false,
+        reviewed: meta ? reviewedAfterGrade(meta.categoryConfirmedAt, row.created_at as string, meta.categoryConfirmedEvidence) : false,
+        // R4-2: someone set the category after the grade without the console's proof: shown, never counted.
+        reviewed_unverified: meta ? !reviewedAfterGrade(meta.categoryConfirmedAt, row.created_at as string, meta.categoryConfirmedEvidence) && reviewedAfterGrade(meta.categoryConfirmedAt, row.created_at as string, 'person_verified') : false,
       };
     });
     return c.json({ ok: true, data: { evaluations: enriched, total: count ?? enriched.length, page, limit } });

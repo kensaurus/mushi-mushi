@@ -13,6 +13,11 @@
  *          request go to auto-fix; the buttons' titles say so.
  *          An older server sends neither `grader_patch` nor `reviewed`: the row then offers
  *          "Open report" only.
+ *
+ *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): only a decision made
+ *          after "Verify it's you" (a fresh check, `personProof: true` on the PATCH) marks
+ *          the row reviewed. One saved without it comes back with `reviewed_unverified`: shown as
+ *          "Kept (not verified)", still offered, never counted.
  */
 
 import type { JudgeStats } from '../components/judge/JudgeStatsTypes'
@@ -34,6 +39,8 @@ export interface ReviewRowFields {
   report_component?: string | null
   grader_patch?: GraderPatch | null
   reviewed?: boolean
+  /** Someone set the category after the grade without the check (R4-2): shown, never counted. */
+  reviewed_unverified?: boolean
   judge_reasoning?: string | null
 }
 

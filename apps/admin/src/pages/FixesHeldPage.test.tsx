@@ -8,6 +8,9 @@
  * "I read it: fine" sends the decision with the browser's automation signals (an agent's browser is
  * refused on the server); "Needs a fix" asks what is wrong before it reopens the bug. The rows pass
  * the comprehension guard.
+ *
+ * R4-2 (2026-12-10): "fine" goes through "Verify it's you" first, which lists the fix, and is sent
+ * with `personProof: true`; "Needs a fix" may be saved without the check, then not counted.
  */
 
 import { act, createElement } from 'react'
@@ -16,6 +19,24 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({ calls: [] as Array<{ path: string; init: { method?: string; body?: string } }> }))
+vi.mock('../lib/personProof', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  readPersonProofStatus: vi.fn(async () => ({
+    ok: true,
+    status: {
+      factors: [{ id: 'f1', type: 'webauthn', name: 'Laptop', createdAt: '2026-12-01T00:00:00Z', alertedAt: '2026-12-01T00:00:00Z', confirmedAt: null, counts: true }],
+      hasFactor: true,
+      canProve: true,
+      pending: [],
+      windowSeconds: 120,
+      alertsSent: 0,
+      // A server that offers passkeys (the person here has one).
+      passkeys: true,
+      agent: false,
+    },
+  })),
+  verifyItsYou: vi.fn(async () => ({ ok: true })),
+}))
 vi.mock('../lib/supabase', () => ({
   apiFetch: vi.fn(async (path: string, init: { method?: string; body?: string }) => {
     api.calls.push({ path, init })
@@ -24,7 +45,7 @@ vi.mock('../lib/supabase', () => ({
 }))
 
 import { HeldRow } from './FixesHeldPage'
-import { heldPersonWords, heldRowState, heldRowsShown, heldShipLine, riskLine, type HeldFixRow } from '../lib/heldFixes'
+import { decideHeldBatchRequest, heldPersonWords, heldRowState, heldRowsShown, heldShipLine, riskLine, type HeldFixRow } from '../lib/heldFixes'
 import { comprehensionProblems } from '../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -76,7 +97,11 @@ const click = async (el: Element | null) => {
   await act(async () => {
     ;(el as HTMLElement).click()
   })
+  await act(async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve()
+  })
 }
+const inDialog = (id: string) => document.body.querySelector(`[data-testid="${id}"]`)
 
 describe('HeldRow', () => {
   it('shows the risk, the ship, the AI review and the diff link', () => {
@@ -91,19 +116,25 @@ describe('HeldRow', () => {
     expect(container.querySelector('[data-status-word]')!.getAttribute('data-status-word')).toBe('needs_you')
   })
 
-  it('"I read it: fine" sends the decision, and says so when the browser is driven by automation', async () => {
+  it('"I read it: fine" verifies it is you first, then sends the decision with the proof, and says so when the browser is driven by automation', async () => {
     const done = vi.fn()
     render([row()], done)
     await click(container.querySelector('[data-testid="fixes-held-fine"]'))
+    // R4-2: the dialog lists the fix before the prompt, and nothing is sent yet; a gate has no way past it.
+    expect(inDialog('verify-its-you-items')!.textContent).toContain('Fix #1414: Sign-in loops back to the login page')
+    expect(inDialog('verify-its-you-skip')).toBeNull()
+    expect(api.calls).toHaveLength(0)
+    await click(inDialog('verify-its-you-go'))
     expect(api.calls).toHaveLength(1)
     expect(api.calls[0]!.path).toBe('/v1/admin/projects/p1/held-fixes/6000000e-0000-4000-8000-000000000001/decide')
-    expect(JSON.parse(api.calls[0]!.init.body!)).toEqual({ outcome: 'fine' })
+    expect(JSON.parse(api.calls[0]!.init.body!)).toEqual({ outcome: 'fine', personProof: true })
     expect(done).toHaveBeenCalled()
     // An agent's browser (navigator.webdriver) declares itself; the server then refuses it.
     Object.defineProperty(navigator, 'webdriver', { value: true, configurable: true })
     try {
       await click(container.querySelector('[data-testid="fixes-held-fine"]'))
-      expect(JSON.parse(api.calls[1]!.init.body!)).toMatchObject({ outcome: 'fine', automated: true, automationSignals: { webdriver: true } })
+      await click(inDialog('verify-its-you-go'))
+      expect(JSON.parse(api.calls[1]!.init.body!)).toMatchObject({ outcome: 'fine', personProof: true, automated: true, automationSignals: { webdriver: true } })
     } finally {
       Object.defineProperty(navigator, 'webdriver', { value: false, configurable: true })
     }
@@ -116,6 +147,22 @@ describe('HeldRow', () => {
     expect(reopen.disabled).toBe(true)
     expect(container.querySelector('textarea[data-testid="fixes-held-note"]')).not.toBeNull()
     expect(api.calls).toHaveLength(0)
+  })
+
+  it('"Needs a fix" can be saved without verifying: sent without the proof, and said not to count', async () => {
+    render([row()])
+    await click(container.querySelector('[data-testid="fixes-held-needs-fix"]'))
+    const note = container.querySelector('textarea[data-testid="fixes-held-note"]') as HTMLTextAreaElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, 'Still loops on Safari.')
+      note.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Reopen the bug'))!)
+    expect(api.calls).toHaveLength(0)
+    await click(inDialog('verify-its-you-skip'))
+    expect(api.calls).toHaveLength(1)
+    expect(JSON.parse(api.calls[0]!.init.body!)).toEqual({ outcome: 'needs_fix', note: 'Still loops on Safari.' })
+    expect(container.textContent).toContain('Not counted as yours')
   })
 
   it('a decided row has no buttons and says who decided', () => {
@@ -132,6 +179,12 @@ describe('HeldRow', () => {
 })
 
 describe('heldFixes helpers', () => {
+  it('"I read them: fine" sends every ticked fix as one batch with one proof', async () => {
+    await decideHeldBatchRequest('p1', ['a', 'b'], true)
+    expect(api.calls[0]!.path).toBe('/v1/admin/projects/p1/held-fixes/decide-batch')
+    expect(JSON.parse(api.calls[0]!.init.body!)).toEqual({ items: [{ attemptId: 'a', outcome: 'fine' }, { attemptId: 'b', outcome: 'fine' }], personProof: true })
+  })
+
   it('"Not read yet" keeps undecided rows and the one a link opened', () => {
     const rows = [row({ attemptId: 'a' }), row({ attemptId: 'b', person: 'cleared' }), row({ attemptId: 'c', person: 'needs_fix' })]
     expect(heldRowsShown(rows, 'unread', null).map((r) => r.attemptId)).toEqual(['a'])

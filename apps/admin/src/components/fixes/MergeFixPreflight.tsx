@@ -19,10 +19,17 @@
  * diff; a minute with it open counts, and so does a review on GitHub. Opening
  * the dialog sends any open view of this fix first, so reading the fix's
  * detail already counts. No override: an owner's reason is not a read.
+ *
+ * R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): a merge that needs a read
+ * (diff_read.required) and Merge anyway go through "Verify it's you" (a fresh check)
+ * before the merge is sent; a PERSON_PROOF_REQUIRED answer opens it too and sends again. Any
+ * other merge goes without it and is recorded as not verified.
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { mergeFixAttempt, type MergeMethod } from '../../lib/mergeFix'
+import { mergeFixAttempt, mergeProofView, type MergeMethod } from '../../lib/mergeFix'
+import { withPersonProof } from '../../lib/personProof'
+import { inModalDialog, useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { fetchFixReview, rerunFixReview, reviewBlocksMerge, type FixReview } from '../../lib/fixReview'
 import { Btn, Checkbox, Input } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
@@ -97,6 +104,7 @@ export function MergeFixPreflight({
   const popoverId = useId()
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
+  const proof = useVerifyItsYou()
 
   useEffect(() => {
     if (!open) return
@@ -105,6 +113,8 @@ export function MergeFixPreflight({
       if (!t) return
       if (popoverRef.current?.contains(t)) return
       if (triggerRef.current?.contains(t)) return
+      // "Verify it's you" opens over the popover: a click in it must not close the merge.
+      if (inModalDialog(t)) return
       setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
@@ -181,10 +191,28 @@ export function MergeFixPreflight({
   const handleMerge = async (method: MergeMethod) => {
     setMerging(true)
     setError(null)
-    const result = await mergeFixAttempt(fixId, method, {
-      ...(overrideHold ? { override: true, overrideReason: overrideReason.trim() } : {}),
-    })
+    // Merge anyway, and a change that needs a person's read, need the person's check first (R4-2).
+    const needsProof = overrideHold || diffRead?.required === true
+    const res = await withPersonProof(
+      proof.ask,
+      {
+        title: overrideHold ? "Verify it's you: merge anyway" : "Verify it's you: merge a high-risk fix",
+        action: overrideHold ? 'merge past the review' : 'merge a high-risk fix',
+        items: [`Pull request${prNumber ? ` #${prNumber}` : ''}${summary ? `: ${summary}` : ''}`],
+        gate: true,
+      },
+      async (withProof) =>
+        mergeProofView(
+          await mergeFixAttempt(fixId, method, {
+            ...(overrideHold ? { override: true, overrideReason: overrideReason.trim() } : {}),
+            ...(withProof ? { personProof: true } : {}),
+          }),
+        ),
+      { upfront: needsProof },
+    )
     setMerging(false)
+    if (!res) return
+    const result = res.out
     if (!result.ok) {
       setError(result.error ?? 'Merge failed')
       setRefusal(result.refusal && result.refusal.gates.length > 0 ? result.refusal : null)
@@ -200,6 +228,7 @@ export function MergeFixPreflight({
 
   return (
     <div className="relative inline-flex">
+      {proof.dialog}
       <button
         type="button"
         ref={triggerRef}

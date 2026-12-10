@@ -44,6 +44,9 @@ import {
 import { callerCanAccessProject, callerProjectIds } from '../shared.ts'
 import { runFixMerge } from './fix-merge-run.ts'
 import { loadDiffReadView } from '../../_shared/diff-read-db.ts'
+import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
+import { isAgentAccount } from '../../_shared/fix-decisions.ts'
+import { wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
 import { runFixDispatch } from './fix-dispatch.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -99,7 +102,7 @@ async function approvalForCaller(
 }
 
 /** Run an approved action as the approver; record what happened on the row. */
-async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, row: ApprovalRow, approverUserId: string): Promise<{ status: number; body: Record<string, unknown> }> {
+async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, row: ApprovalRow, approverUserId: string, proof: ProofOutcome | null = null): Promise<{ status: number; body: Record<string, unknown> }> {
   let status: number
   let body: Record<string, unknown>
   try {
@@ -114,6 +117,7 @@ async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, 
         expectedHeadSha: t.headSha,
         approvalId: row.id,
         mode: 'act',
+        proof,
       })
       status = answer.status
       body = answer.body
@@ -187,12 +191,13 @@ async function diffReadNextStep(db: ReturnType<typeof getServiceClient>, fixAtte
  * is answered 409 and the request stays waiting, so the person can read the diff and approve
  * it again. Read from the fix's stored contract; the live gate still runs on approve.
  */
-async function diffReadBeforeApprove(c: Context, db: ReturnType<typeof getServiceClient>, row: ApprovalRow): Promise<Response | null> {
+async function diffReadBeforeApprove(c: Context, db: ReturnType<typeof getServiceClient>, row: ApprovalRow, needOut?: { required: boolean }): Promise<Response | null> {
   // A request no longer waiting gets the usual answer from the claim.
   if (row.kind !== 'fix_merge' || approvalView(row).status !== 'pending') return null
   const t = row.target as unknown as FixMergeTarget
   if (!t?.fixAttemptId) return null
   const view = await loadDiffReadView(db, { projectId: row.project_id, attemptIds: [t.fixAttemptId], headSha: t.headSha ?? null }).catch(() => null)
+  if (view?.required && needOut) needOut.required = true
   if (!view?.required || view.read) return null
   const next = await diffReadNextStep(db, t.fixAttemptId)
   return c.json(
@@ -215,9 +220,23 @@ async function approveAs(
   userId: string,
   decidedVia: 'console' | 'slack',
   reason: string | null,
+  wantProof = false,
 ): Promise<Response> {
-  const unread = await diffReadBeforeApprove(c, db, row)
+  const readNeed = { required: false }
+  const unread = await diffReadBeforeApprove(c, db, row, readNeed)
   if (unread) return unread
+  // R4-2: approving the merge of a fix ADR 0132 asks a read for is a person's decision: it needs a
+  // fresh passkey or authenticator proof from the console (Slack has none), checked before the
+  // one-time claim so the request stays waiting. Any other approval without proof runs, unverified.
+  const proof = decidedVia === 'console' && row.kind === 'fix_merge' && wantProof
+    ? await claimPersonProof(c, db, { purpose: 'approve_merge', items: [row.id, (row.target as unknown as FixMergeTarget)?.fixAttemptId] })
+    : null
+  // An AI agent's own account never approves a high-risk merge (owner's decision, 2026-12-10).
+  const agentApprover = readNeed.required && isAgentAccount(userId)
+  if (readNeed.required && (!proof?.ok || agentApprover)) {
+    const body = proofRefusalBody(agentApprover ? 'agent_account' : proof && !proof.ok ? proof.code : null, 'to approve a high-risk merge')
+    return c.json({ ok: false, error: { ...body, message: `${body.message} This request still waits for your OK.` } }, 403)
+  }
   let claimed: ApprovalRow | null
   try {
     claimed = await claimApproval(db, row.id, { approverUserId: userId, decidedVia, reason })
@@ -239,7 +258,7 @@ async function approveAs(
     decided_via: decidedVia,
     reason,
   }).catch(() => null)
-  const ran = await runApproved(c, db, claimed, userId)
+  const ran = await runApproved(c, db, claimed, userId, proof)
   const after = await loadApproval(db, claimed.id).catch(() => null)
   return c.json(
     {
@@ -291,8 +310,8 @@ export function registerApprovalsRoutes(app: Hono<{ Variables: Variables }>): vo
     if (!canApprove(found.role)) {
       return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot approve. Ask a project member.' } }, 403)
     }
-    const body = (await c.req.json().catch(() => ({}))) as { reason?: unknown }
-    return await approveAs(c, db, found.row, userId, 'console', reasonOf(body))
+    const body = (await c.req.json().catch(() => ({}))) as { reason?: unknown; personProof?: unknown }
+    return await approveAs(c, db, found.row, userId, 'console', reasonOf(body), wantsProof(body))
   })
 
   // Slack (ADR 0093) approves through the service role, naming the linked

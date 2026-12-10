@@ -6,13 +6,20 @@
  *     path classifier on files_changed), with the diff link and the AI review's summary;
  *   - a person decides: "fine" (owner or admin) or "needs a fix" (with a note: reopens the report);
  *   - an automated console, a viewer, a fix the review did not hold, or a missing note are refused,
- *     and nothing is recorded.
+ *     and nothing is recorded;
+ *   - R4-2: "fine" needs a fresh passkey or authenticator proof (403 PERSON_PROOF_REQUIRED with the
+ *     plain message otherwise, nothing recorded); one proof is one decision; "needs a fix" without
+ *     proof is recorded as unverified; a batch the person saw listed takes one proof.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
 let db: FakeDb
 let role = 'owner'
+/** The request's amr (R4-2): a fresh passkey verification unless a test changes it. */
+let amr: Array<{ method: string; timestamp: number }> = []
+let factorCount = 1
+const usedProofs = new Set<string>()
 const checked = vi.hoisted(() => ({ calls: [] as unknown[] }))
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ jwtAuth: async (_c: unknown, next: () => Promise<void>) => next() }))
@@ -55,6 +62,9 @@ const review = (fix_attempt_id: string, verdict: string) => ({ id: `rv-${fix_att
 beforeEach(() => {
   role = 'owner'
   checked.calls = []
+  amr = [{ method: 'mfa/webauthn', timestamp: Math.floor(Date.now() / 1000) - 5 }, { method: 'password', timestamp: Math.floor(Date.now() / 1000) - 3600 }]
+  factorCount = 1
+  usedProofs.clear()
   db = makeFakeDb({
     fix_attempts: [
       attempt(LOW),
@@ -65,6 +75,8 @@ beforeEach(() => {
     ],
     fix_reviews: [review(LOW, 'hold'), review(HIGH, 'fix_first'), review(MERGED, 'merge'), review(OWN, 'hold')],
     fix_hold_decisions: [],
+    fix_verified_reads: [],
+    fix_merge_queue: [],
     fix_regressions: [],
     fix_events: [],
     audit_logs: [],
@@ -72,10 +84,18 @@ beforeEach(() => {
   } as never, {
     autoId: true,
     rpc: (fn, args) => {
+      if (fn === 'person_factors') return Array.from({ length: factorCount }, (_, i) => ({ id: `f${i}`, type: 'webauthn', created_at: shipped, alerted_at: shipped, confirmed_at: null, counts: true }))
+      if (fn === 'claim_person_proof') {
+        // One verification, one claim (person_proofs unique on user, method, amr time).
+        const key = `${args.p_user}|${args.p_method}|${args.p_amr_at}`
+        if (usedProofs.has(key)) return { ok: false, code: 'proof_used' }
+        usedProofs.add(key)
+        return { ok: true, proof_id: `proof-${usedProofs.size}` }
+      }
       if (fn !== 'record_hold_decision') return undefined
       const rows = db.table('fix_hold_decisions') as Array<Record<string, unknown>>
       const a = (db.table('fix_attempts') as Array<Record<string, unknown>>).find((x) => x.id === args.p_fix_attempt_id)!
-      rows.push({ fix_attempt_id: args.p_fix_attempt_id, project_id: a.project_id, outcome: args.p_outcome, note: args.p_note, decided_by: args.p_user, decided_at: new Date().toISOString(), evidence: 'console_session', head_sha: a.commit_sha })
+      rows.push({ fix_attempt_id: args.p_fix_attempt_id, project_id: a.project_id, outcome: args.p_outcome, note: args.p_note, decided_by: args.p_user, decided_at: new Date().toISOString(), evidence: args.p_evidence, head_sha: a.commit_sha })
       return 'inserted'
     },
   })
@@ -85,13 +105,16 @@ function app() {
   const a = new HonoCtor()
   a.use('*', async (c, next) => {
     c.set('userId' as never, 'user-a' as never)
+    c.set('authMethod' as never, 'jwt' as never)
+    c.set('authAmr' as never, amr as never)
+    c.set('authSessionId' as never, 'session-1' as never)
     await next()
   })
   routes.registerHeldFixesRoutes(a as never)
   return a
 }
 const post = (body: unknown, ua = 'Mozilla/5.0 (Windows NT 10.0) Chrome/131') => ({ method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'User-Agent': ua } })
-type List = { rows: Array<{ attemptId: string; high: boolean; areas: string[]; person: string | null; diffUrl: string | null; reviewSummary: string | null; reportTitle: string | null }>; counts: Record<string, number> }
+type List = { rows: Array<{ attemptId: string; high: boolean; areas: string[]; person: string | null; unverified?: unknown; diffUrl: string | null; reviewSummary: string | null; reportTitle: string | null }>; counts: Record<string, number> }
 const list = async (q = '') => ((await (await app().request(`/v1/admin/projects/${P}/held-fixes${q}`)).json()) as { data: List }).data
 
 describe('GET held-fixes', () => {
@@ -105,10 +128,15 @@ describe('GET held-fixes', () => {
 
 describe('POST held-fixes/:attemptId/decide', () => {
   it('records a person\'s "fine" on the fix\'s head and checks the batches again', async () => {
-    const res = await app().request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'fine' }))
+    const res = await app().request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'fine', personProof: true }))
     expect(res.status).toBe(200)
-    expect(db.rpcCalls).toEqual([{ fn: 'record_hold_decision', args: { p_fix_attempt_id: HIGH, p_outcome: 'fine', p_user: 'user-a', p_note: null } }])
+    const calls = db.rpcCalls as Array<{ fn: string; args: Record<string, unknown> }>
+    expect(calls.map((c) => c.fn)).toEqual(['claim_person_proof', 'record_hold_decision'])
+    expect(calls[0]!.args).toMatchObject({ p_user: 'user-a', p_session: 'session-1', p_method: 'mfa/webauthn', p_purpose: 'hold_fine', p_items: [HIGH] })
+    expect(calls[1]!.args).toEqual({ p_fix_attempt_id: HIGH, p_outcome: 'fine', p_user: 'user-a', p_note: null, p_evidence: 'person_verified', p_proof_id: 'proof-1' })
     expect((db.table('fix_events') as Array<Record<string, unknown>>)[0]).toMatchObject({ kind: 'reviewed', status: 'ok', label: 'A person read it after it shipped: fine' })
+    // R4-2: a verified "fine" is a verified read of this head, what the queue and trains need.
+    expect(db.table('fix_verified_reads')).toEqual([expect.objectContaining({ fix_attempt_id: HIGH, head_sha: 'head-1', proof_id: 'proof-1', user_id: 'user-a', via: 'hold_fine' })])
     const data = await list()
     expect(data.rows.find((r) => r.attemptId === HIGH)).toMatchObject({ person: 'cleared' })
     expect(data.counts.highUnreviewed).toBe(0)
@@ -120,7 +148,7 @@ describe('POST held-fixes/:attemptId/decide', () => {
   it('"needs a fix" needs a note, and reopens the shipped report', async () => {
     expect((await app().request(`/v1/admin/projects/${P}/held-fixes/${LOW}/decide`, post({ outcome: 'needs_fix' }))).status).toBe(400)
     role = 'member'
-    const res = await app().request(`/v1/admin/projects/${P}/held-fixes/${LOW}/decide`, post({ outcome: 'needs_fix', note: 'The redirect still loops on Safari.' }))
+    const res = await app().request(`/v1/admin/projects/${P}/held-fixes/${LOW}/decide`, post({ outcome: 'needs_fix', note: 'The redirect still loops on Safari.', personProof: true }))
     expect(res.status).toBe(200)
     expect(((await res.json()) as { data: { reopened: boolean } }).data.reopened).toBe(true)
     expect((db.table('reports') as Array<Record<string, unknown>>)[0]).toMatchObject({ status: 'reopened', fixed_at: null })
@@ -137,5 +165,123 @@ describe('POST held-fixes/:attemptId/decide', () => {
     role = 'owner'
     expect((await app().request(`/v1/admin/projects/${P}/held-fixes/${MERGED}/decide`, post({ outcome: 'fine' }))).status).toBe(409)
     expect(db.rpcCalls).toEqual([])
+  })
+})
+
+describe('R4-2: a person\'s proof', () => {
+  const decide = (id: string, body: unknown) => app().request(`/v1/admin/projects/${P}/held-fixes/${id}/decide`, post(body))
+
+  it('refuses "fine" without a fresh verification, with the plain message, and records nothing', async () => {
+    // A verification older than two minutes is not proof; neither is a password sign-in.
+    amr = [{ method: 'mfa/webauthn', timestamp: Math.floor(Date.now() / 1000) - 600 }, { method: 'password', timestamp: Math.floor(Date.now() / 1000) - 5 }]
+    const res = await decide(HIGH, { outcome: 'fine', personProof: true })
+    expect(res.status).toBe(403)
+    const body = (await res.json()) as { error: { code: string; reason: string; message: string } }
+    expect(body.error).toMatchObject({ code: 'PERSON_PROOF_REQUIRED', reason: 'not_fresh' })
+    expect(body.error.message).toContain('Verify it\'s you')
+    expect(db.table('fix_hold_decisions')).toEqual([])
+  })
+
+  it('tells someone with no passkey to add one in Settings › Security', async () => {
+    amr = []
+    factorCount = 0
+    const res = await decide(HIGH, { outcome: 'fine' })
+    expect(res.status).toBe(403)
+    const body = (await res.json()) as { error: { reason: string; message: string } }
+    expect(body.error.reason).toBe('no_factor')
+    expect(body.error.message).toBe('Add an authenticator app in Settings › Security to decide held fixes. Mushi Mushi asks for it so an agent using your browser cannot decide for you.')
+    expect(db.table('fix_hold_decisions')).toEqual([])
+  })
+
+  it('one verification proves one decision: the second "fine" with the same one is refused', async () => {
+    expect((await decide(HIGH, { outcome: 'fine', personProof: true })).status).toBe(200)
+    const again = await decide(LOW, { outcome: 'fine', personProof: true })
+    expect(again.status).toBe(403)
+    expect(((await again.json()) as { error: { reason: string } }).error.reason).toBe('proof_used')
+    expect((db.table('fix_hold_decisions') as unknown[]).length).toBe(1)
+  })
+
+  it('records "needs a fix" without proof as unverified, and it does not count as a person', async () => {
+    const res = await decide(LOW, { outcome: 'needs_fix', note: 'The redirect still loops on Safari.' })
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { data: { verified: boolean } }).data.verified).toBe(false)
+    expect((db.table('fix_hold_decisions') as Array<Record<string, unknown>>)[0]).toMatchObject({ outcome: 'needs_fix', evidence: 'console_unverified' })
+    expect(db.table('fix_verified_reads')).toEqual([])
+    expect((db.table('fix_events') as Array<Record<string, unknown>>)[0]!.label).toContain('not verified')
+    // holdState reads only person_verified: the list still says nobody decided.
+    expect((await list()).rows.find((r) => r.attemptId === LOW)).toMatchObject({ person: null, unverified: { outcome: 'needs_fix', note: 'The redirect still loops on Safari.', evidence: 'console_unverified' } })
+  })
+
+  it('decides a listed batch with one verification', async () => {
+    const res = await app().request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({
+      personProof: true,
+      items: [{ attemptId: HIGH, outcome: 'fine' }, { attemptId: LOW, outcome: 'needs_fix', note: 'Loops on Safari.' }],
+    }))
+    expect(res.status).toBe(200)
+    const data = ((await res.json()) as { data: { results: Array<{ ok: boolean; verified: boolean }>; verified: boolean } }).data
+    expect(data.verified).toBe(true)
+    expect(data.results.map((r) => r.ok && r.verified)).toEqual([true, true])
+    const claims = (db.rpcCalls as Array<{ fn: string; args: Record<string, unknown> }>).filter((c) => c.fn === 'claim_person_proof')
+    expect(claims).toHaveLength(1)
+    expect(claims[0]!.args).toMatchObject({ p_purpose: 'hold_batch', p_items: [HIGH, LOW] })
+    expect((db.table('fix_hold_decisions') as Array<Record<string, unknown>>).map((r) => r.evidence)).toEqual(['person_verified', 'person_verified'])
+  })
+
+  it('refuses a batch with a "fine" and no proof before recording anything; checks every item first', async () => {
+    amr = []
+    const noProof = await app().request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({ items: [{ attemptId: HIGH, outcome: 'fine' }] }))
+    expect(noProof.status).toBe(403)
+    amr = [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) }]
+    const notHeld = await app().request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({ personProof: true, items: [{ attemptId: HIGH, outcome: 'fine' }, { attemptId: MERGED, outcome: 'fine' }] }))
+    expect(notHeld.status).toBe(409)
+    expect(db.table('fix_hold_decisions')).toEqual([])
+    // Nothing was claimed either: the proof is still good for the person's next try.
+    expect((db.rpcCalls as Array<{ fn: string }>).filter((c) => c.fn === 'claim_person_proof')).toEqual([])
+  })
+
+  it('an API key or a sub-request without a token never proves anything', async () => {
+    const a = new HonoCtor()
+    a.use('*', async (c, next) => {
+      c.set('userId' as never, 'user-a' as never)
+      c.set('authMethod' as never, 'apiKey' as never)
+      await next()
+    })
+    routes.registerHeldFixesRoutes(a as never)
+    const res = await a.request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'fine', personProof: true }))
+    expect(res.status).toBe(403)
+    expect(((await res.json()) as { error: { reason: string } }).error.reason).toBe('not_console')
+  })
+})
+
+describe('an AI agent\'s own account (owner, 2026-12-10)', () => {
+  it('is refused "fine" with the plain message, and its "needs a fix" is recorded as an agent\'s', async () => {
+    const prev = process.env.MUSHI_AGENT_USER_IDS
+    // The test's session user is 'user-a', not a UUID: list a UUID and make the session that user.
+    const AGENT = '9000000a-0000-4000-8000-000000000003'
+    process.env.MUSHI_AGENT_USER_IDS = AGENT
+    try {
+      const a = new HonoCtor()
+      a.use('*', async (c, next) => {
+        c.set('userId' as never, AGENT as never)
+        c.set('authMethod' as never, 'jwt' as never)
+        c.set('authAmr' as never, amr as never)
+        c.set('authSessionId' as never, 'session-1' as never)
+        await next()
+      })
+      routes.registerHeldFixesRoutes(a as never)
+      const fine = await a.request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'fine', personProof: true }))
+      expect(fine.status).toBe(403)
+      expect(((await fine.json()) as { error: Record<string, unknown> }).error).toMatchObject({ code: 'AGENT_ACCOUNT', message: "A person decides held fixes; this account is an agent's." })
+      const batch = await a.request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({ personProof: true, items: [{ attemptId: HIGH, outcome: 'fine' }] }))
+      expect(batch.status).toBe(403)
+      const nf = await a.request(`/v1/admin/projects/${P}/held-fixes/${LOW}/decide`, post({ outcome: 'needs_fix', note: 'Loops on Safari.', personProof: true }))
+      expect(nf.status).toBe(200)
+      expect((db.table('fix_hold_decisions') as Array<Record<string, unknown>>)).toEqual([expect.objectContaining({ outcome: 'needs_fix', evidence: 'agent_account' })])
+      expect((db.rpcCalls as Array<{ fn: string }>).filter((c) => c.fn === 'claim_person_proof')).toEqual([])
+      expect((db.table('fix_events') as Array<Record<string, unknown>>)[0]!.label).toContain('An agent account')
+    } finally {
+      if (prev === undefined) delete process.env.MUSHI_AGENT_USER_IDS
+      else process.env.MUSHI_AGENT_USER_IDS = prev
+    }
   })
 })

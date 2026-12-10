@@ -16,6 +16,8 @@ export type ApiResult<T> = {
     issues?: unknown[]
     /** "Ask for changes" cannot continue this pull request: offer Start over (fix-ask.ts). */
     startOver?: boolean
+    /** Why a person's proof was refused (PERSON_PROOF_REQUIRED, R4-2): not_fresh, proof_used, no_factor … */
+    reason?: string
   }
   /** Correlation id from the X-Request-Id response header when present. */
   requestId?: string
@@ -128,6 +130,7 @@ export function coerceApiResult<T>(raw: unknown): ApiResult<T> {
           ...(requestId ? { requestId } : {}),
           ...(Array.isArray(e.issues) ? { issues: e.issues as unknown[] } : {}),
           ...(e.startOver === true ? { startOver: true } : {}),
+          ...(typeof e.reason === 'string' && e.reason ? { reason: e.reason } : {}),
         },
       }
     }

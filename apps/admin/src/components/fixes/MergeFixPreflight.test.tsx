@@ -9,6 +9,9 @@
  * ADR 0088: every merge runs the server's gates. A refusal lists each gate;
  * "Merge anyway" (with a reason) is offered only when the server says this
  * person may override; the old confirmPendingReview flag is never sent.
+ *
+ * R4-2 (2026-12-10): Merge anyway goes through "Verify it's you" before it is sent, and is sent
+ * with `personProof: true`.
  */
 
 import { act, createElement } from 'react'
@@ -40,6 +43,24 @@ const NOT_REVIEWED: FixReview = {
 const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
 vi.mock('./FixCiFeedback', () => ({ FixCiFeedback: () => null }))
+vi.mock('../../lib/personProof', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  readPersonProofStatus: vi.fn(async () => ({
+    ok: true,
+    status: {
+      factors: [{ id: 'f1', type: 'webauthn', name: 'Laptop', createdAt: '2026-12-01T00:00:00Z', alertedAt: '2026-12-01T00:00:00Z', confirmedAt: null, counts: true }],
+      hasFactor: true,
+      canProve: true,
+      pending: [],
+      windowSeconds: 120,
+      alertsSent: 0,
+      // A server that offers passkeys (the person here has one).
+      passkeys: true,
+      agent: false,
+    },
+  })),
+  verifyItsYou: vi.fn(async () => ({ ok: true })),
+}))
 
 import { MergeFixPreflight } from './MergeFixPreflight'
 
@@ -71,6 +92,18 @@ function respond(
     if (url.endsWith('/timeline')) return { ok: true, data: { review } }
     if (url.endsWith('/merge')) return merge.ok ? { ok: true, data: { reportStatus: 'fixed' } } : { ok: false, error: merge.error, data: merge.data }
     return { ok: true, data: {} }
+  })
+}
+
+/** Pass "Verify it's you" (R4-2), which Merge anyway opens before anything is sent. */
+async function verify() {
+  await act(async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve()
+  })
+  expect(mergeBody()).toBeNull()
+  await act(async () => button('Verify with your passkey').click())
+  await act(async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve()
   })
 }
 
@@ -124,7 +157,8 @@ describe('MergeFixPreflight — AI review gate', () => {
       reason.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await act(async () => button('Merge anyway').click())
-    expect(mergeBody()).toEqual({ mergeMethod: 'squash', override: true, overrideReason: 'Checked the resume flow by hand' })
+    await verify()
+    expect(mergeBody()).toEqual({ mergeMethod: 'squash', override: true, overrideReason: 'Checked the resume flow by hand', personProof: true })
     expect(onMerged).toHaveBeenCalledWith('fixed')
   })
 
@@ -220,7 +254,8 @@ describe('MergeFixPreflight — AI review gate', () => {
     mocks.apiFetch.mockClear()
     respond(NOT_REVIEWED)
     await act(async () => button('Merge anyway').click())
-    expect(mergeBody()).toEqual({ mergeMethod: 'squash', override: true, overrideReason: 'CI is flaky; ran it by hand' })
+    await verify()
+    expect(mergeBody()).toEqual({ mergeMethod: 'squash', override: true, overrideReason: 'CI is flaky; ran it by hand', personProof: true })
     expect(onMerged).toHaveBeenCalledWith('fixed')
   })
 

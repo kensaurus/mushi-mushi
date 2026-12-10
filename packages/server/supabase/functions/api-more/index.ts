@@ -65,6 +65,7 @@ import { registerAcceptanceCheckRoutes } from '../api/routes/acceptance-checks.t
 import { registerBreakdownLabelRoutes } from '../api/routes/breakdown-labels.ts'
 import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
 import { registerHeldFixesRoutes } from '../api/routes/held-fixes.ts'
+import { registerPersonProofRoutes } from '../api/routes/person-proof.ts'
 import { registerSchemaRoutes } from '../api/routes/schemas.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
 import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
@@ -156,6 +157,8 @@ registerAcceptanceCheckRoutes(app)
 registerPromiseHealthRoutes(app)
 // Shipped past a hold (Fixes) and a person's decision on a held fix (review r3 P0-2, D22), 2026-12-10.
 registerHeldFixesRoutes(app)
+// A person's passkeys as proof of their console decisions, and new-factor alerts (R4-2), 2026-12-10.
+registerPersonProofRoutes(app)
 // The public JSON schemas, moved from api at its upload budget (release 9).
 // Which Cursor accounts take turns (cursor-turns); it shares settings-research's key guards, already here.
 registerCursorTurnsRoutes(app)
