@@ -61,7 +61,8 @@ import { safetyCheck } from './safety-stops.ts'
 import { activeFreezes, freezeMessage, readQualityMode, readStoredVerdict } from './quality-gate-read.ts'
 import { mushiCheckMergeRefusals } from './pr-check-read.ts'
 import { activeAskRefusal } from './person-changes-db.ts'
-import { PERSON_PROOF_REQUIRED, proofRefusalMessage, type ProofRefusal } from './person-proof.ts'
+import { type ProofRefusal } from './person-proof.ts'
+import { proofRefusalBody } from './person-proof-db.ts'
 
 export interface GatedMergeInput extends GateCaller {
   projectId: string
@@ -487,11 +488,8 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
       // R4-2: a person merging such a change from the console proves it is them. Service merges
       // (the queue, trains, the verified merge) act on the recorded read alone, as ADR 0132 says.
       else if (readNeed.required && person && input.personVerified !== true) {
-        failures.push({
-          code: PERSON_PROOF_REQUIRED,
-          message: proofRefusalMessage(input.personProofRefusal ?? 'not_fresh', 'to merge a high-risk fix'),
-          overridable: false,
-        })
+        const refusal = proofRefusalBody(input.personProofRefusal, 'to merge a high-risk fix')
+        failures.push({ code: refusal.code, message: refusal.message, overridable: false })
       }
     }
   } else {

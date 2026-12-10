@@ -104,6 +104,24 @@ describe('every path that writes a person decision is listed', () => {
 })
 
 describe('only a proof makes a console person', () => {
+  it("kind 'agent' (an AI agent's own account) is minted in one place, and every console decider checks it first", () => {
+    const sites: string[] = []
+    for (const f of FILES) {
+      f.lines.forEach((line, i) => {
+        if (!isComment(line) && /kind: 'agent'/.test(line)) sites.push(`${f.rel}:${i + 1}`)
+      })
+    }
+    expect(sites).toHaveLength(1)
+    expect(sites[0]!.startsWith('_shared/fix-decisions.ts:')).toBe(true)
+    const src = FILES.find((f) => f.rel === '_shared/fix-decisions.ts')!.lines.join('\n')
+    for (const fn of ['deciderFromConsole', 'deciderFromConsoleSignals']) {
+      const body = src.slice(src.indexOf(`export function ${fn}(`), src.indexOf(`export function ${fn}(`) + 400)
+      expect(body, fn).toMatch(/isAgentAccount\(userId\)\) return agentDecider/)
+    }
+    // And no proof is ever claimed for one.
+    expect(FILES.find((f) => f.rel === '_shared/person-proof-db.ts')!.lines.join('\n')).toContain("if (isAgentAccount(userId)) return { ok: false, code: 'agent_account' }")
+  })
+
   it("kind 'person' is minted in two places only: a GitHub account and a console decision with a proof id", () => {
     const sites: string[] = []
     for (const f of FILES) {

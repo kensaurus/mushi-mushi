@@ -168,7 +168,7 @@ describe('console merge (POST /v1/admin/fixes/:id/merge, Decide-for-me approvals
     expect(out.ok).toBe(false)
     if (out.ok) return
     expect(out.code).toBe('PERSON_PROOF_REQUIRED')
-    expect(out.message).toBe('Add a passkey in Settings › Security to merge a high-risk fix. Mushi Mushi asks for it so an agent using your browser cannot decide for you.')
+    expect(out.message).toBe('Add an authenticator app in Settings › Security to merge a high-risk fix. Mushi Mushi asks for it so an agent using your browser cannot decide for you.')
     expect(out.overridable).toBe(false)
     // An override does not get past it either.
     expect((await gatedMergePullRequest(db as never, { ...consoleOwner, personVerified: false, override: true, overrideReason: 'trust me' })).ok).toBe(false)

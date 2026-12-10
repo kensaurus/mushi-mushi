@@ -20,8 +20,9 @@ import type { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { finalizeFixMerge, parsePrRepoRef, type MergeMethod } from '../../_shared/fix-merge.ts'
-import { consoleAutomationOf, deciderFromConsoleSignals, markMergeOverReview, type ConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts'
-import { PERSON_PROOF_REQUIRED, proofRefusalMessage, type ProofOutcome } from '../../_shared/person-proof.ts'
+import { consoleAutomationOf, deciderFromConsoleSignals, isAgentAccount, markMergeOverReview, type ConsoleSignals, type Decider } from '../../_shared/fix-decisions.ts'
+import { type ProofOutcome } from '../../_shared/person-proof.ts'
+import { proofRefusalBody } from '../../_shared/person-proof-db.ts'
 import { recordVerifiedReads } from '../../_shared/verified-read.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import { installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
@@ -72,10 +73,10 @@ export function mergeDeciderOf(req: Pick<FixMergeRequest, 'authMethod' | 'userId
     : { kind: 'external', evidence: 'console_automation', userId: req.userId }
 }
 
-/** The 403 a gated merge answers without a person's proof (the console's dialog reads `reason`). */
-function proofRequiredAnswer(req: Pick<FixMergeRequest, 'proof'>, action: string): RouteAnswer {
-  const reason = req.proof && !req.proof.ok ? req.proof.code : 'not_fresh'
-  return { status: 403, body: { ok: false, error: { code: PERSON_PROOF_REQUIRED, reason, message: proofRefusalMessage(reason, action) } } }
+/** The 403 a gated merge answers without a person's proof, or to an agent's account (the console's dialog reads `reason`). */
+function proofRequiredAnswer(req: Pick<FixMergeRequest, 'proof' | 'userId'>, action: string): RouteAnswer {
+  const code = isAgentAccount(req.userId) ? 'agent_account' : req.proof && !req.proof.ok ? req.proof.code : null
+  return { status: 403, body: { ok: false, error: proofRefusalBody(code, action) } }
 }
 
 export interface RouteAnswer {
@@ -204,7 +205,7 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
       checkOnly: req.mode === 'ask',
       // R4-2: a console merge ADR 0132 asks a read for also needs the person's proof (gated-merge.ts).
       personVerified: req.authMethod === 'jwt' && mergeDeciderOf(req).kind === 'person',
-      personProofRefusal: req.proof && !req.proof.ok ? req.proof.code : null,
+      personProofRefusal: isAgentAccount(req.userId) ? 'agent_account' : req.proof && !req.proof.ok ? req.proof.code : null,
       merge: {
         mergeMethod: req.mergeMethod ?? 'squash',
         commitTitle: attempt.summary ? `fix: ${String(attempt.summary).slice(0, 72)}` : undefined,

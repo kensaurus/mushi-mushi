@@ -33,9 +33,9 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
-import { consoleAutomationOf, consoleSignalsOf } from '../../_shared/fix-decisions.ts'
-import { claimPersonProof } from '../../_shared/person-proof-db.ts'
-import { PERSON_PROOF_REQUIRED, PROOF_ITEMS_MAX, proofRefusalMessage, wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
+import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from '../../_shared/fix-decisions.ts'
+import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
+import { PROOF_ITEMS_MAX, wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
 import { isHeldVerdict } from '../../_shared/fold-holds.ts'
 import { batchChecksCarrying, HELD_SHIPS_DAYS, loadHeldShips, recordHoldDecision } from '../../_shared/hold-decisions-db.ts'
 import { checkPullNow } from '../../_shared/pr-check-db.ts'
@@ -171,6 +171,10 @@ const HELD_MESSAGE = 'The AI review did not hold this fix, so there is nothing t
 /** Viewers never decide; "fine" is an owner's or admin's; an automated console never decides. */
 function refuseCaller(c: Ctx, role: string | null, outcomes: readonly ('fine' | 'needs_fix')[], body: unknown): Response | null {
   if (role === 'viewer') return jsonError(c, 'FORBIDDEN', 'Viewers cannot decide a held fix.', 403)
+  // An AI agent's own account never says a held fix is fine (owner's decision, 2026-12-10).
+  if (outcomes.includes('fine') && isAgentAccount(c.get('userId') as string)) {
+    return c.json({ ok: false, error: proofRefusalBody('agent_account', 'to decide held fixes') }, 403)
+  }
   if (outcomes.includes('fine') && role !== 'owner' && role !== 'admin') {
     return jsonError(c, 'FORBIDDEN', 'Only an owner or admin can say a held fix is fine to ship.', 403)
   }
@@ -181,10 +185,9 @@ function refuseCaller(c: Ctx, role: string | null, outcomes: readonly ('fine' | 
   return null
 }
 
-/** The gate's answer without proof: 403 PERSON_PROOF_REQUIRED, with why (the console's dialog reads `reason`). */
+/** The gate's answer without proof: 403 PERSON_PROOF_REQUIRED (or AGENT_ACCOUNT), with why (the console's dialog reads `reason`). */
 function proofRequired(c: Ctx, proof: ProofOutcome | null): Response {
-  const reason = proof && !proof.ok ? proof.code : 'not_fresh'
-  return c.json({ ok: false, error: { code: PERSON_PROOF_REQUIRED, reason, message: proofRefusalMessage(reason, 'to decide held fixes') } }, 403)
+  return c.json({ ok: false, error: proofRefusalBody(proof && !proof.ok ? proof.code : null, 'to decide held fixes') }, 403)
 }
 
 interface HeldAttempt {
@@ -228,23 +231,24 @@ async function decideOne(
 ): Promise<Record<string, unknown> | Response> {
   const at = held.attempt
   const verified = !!proofId
+  const agent = isAgentAccount(userId)
   const refused = await requireAudit(c, db, {
     projectId: at.project_id,
     actorId: userId,
     action: 'fix.reviewed',
     resourceType: 'fix_attempt',
     resourceId: at.id,
-    metadata: { hold_decision: decision.outcome, head_sha: at.commit_sha, shipped: !!at.shipped_at, batch_pr: at.merged_via_pr_number, verdict: held.verdict, evidence: proofId ? 'person_verified' : 'console_unverified', ...(proofId ? { proof_id: proofId } : {}) },
+    metadata: { hold_decision: decision.outcome, head_sha: at.commit_sha, shipped: !!at.shipped_at, batch_pr: at.merged_via_pr_number, verdict: held.verdict, evidence: agent ? 'agent_account' : proofId ? 'person_verified' : 'console_unverified', ...(proofId ? { proof_id: proofId } : {}) },
   })
   if (refused) return refused
-  const rec = await recordHoldDecision(db, { attemptId: at.id, outcome: decision.outcome, userId, note: decision.note, proofId })
+  const rec = await recordHoldDecision(db, { attemptId: at.id, outcome: decision.outcome, userId, note: decision.note, proofId: agent ? null : proofId, agent })
   if (!rec.ok) {
     await logAudit(db, at.project_id, userId, 'fix.reviewed', 'fix_attempt', at.id, { hold_decision: decision.outcome, outcome: 'failed' }).catch(() => {})
     return jsonError(c, 'NOT_RECORDED', 'Mushi Mushi could not record the decision. Try again.', 503)
   }
 
   const shipped = !!at.shipped_at
-  const who = verified ? 'A person' : 'Someone in the console (not verified)'
+  const who = agent ? 'An agent account' : verified ? 'A person' : 'Someone in the console (not verified)'
   const label = shipped
     ? decision.outcome === 'fine' ? `${who} read it after it shipped: fine` : `${who} read it after it shipped: needs a fix`
     : decision.outcome === 'fine' ? `${who} decided the AI review's hold: fine to ship` : `${who} said it needs a fix before it ships`
@@ -257,7 +261,7 @@ async function decideOne(
     detail: decision.note,
     at: new Date().toISOString(),
     dedupe_key: `hold_decision:${at.id}:${at.commit_sha ?? 'none'}:${decision.outcome}:${verified ? 'v' : 'u'}`,
-    payload: { hold_decision: decision.outcome, head_sha: at.commit_sha, shipped, evidence: proofId ? 'person_verified' : 'console_unverified' },
+    payload: { hold_decision: decision.outcome, head_sha: at.commit_sha, shipped, evidence: agent ? 'agent_account' : proofId ? 'person_verified' : 'console_unverified' },
   }).then(() => undefined, () => undefined)
 
   let reopened = false

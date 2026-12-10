@@ -119,7 +119,7 @@ export function summarizeSupervision(
   /** R4-2: fixes a verified person decided; when given, a console view counts as a read only for these. */
   verifiedIds: ReadonlySet<string> | null = null,
 ): FixSupervision {
-  const byKind: Record<DeciderKind, number> = { person: 0, fold_agent: 0, mushi_policy: 0, external: 0 }
+  const byKind: Record<DeciderKind, number> = { person: 0, agent: 0, fold_agent: 0, mushi_policy: 0, external: 0 }
   let consoleUnverified = 0
   const shipped = decisions.filter((d) => d.decision === 'merged' || d.decision === 'folded')
   for (const d of decisions) {

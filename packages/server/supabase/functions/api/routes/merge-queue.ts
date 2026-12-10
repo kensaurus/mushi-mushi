@@ -29,9 +29,9 @@ import { denyViewerWrite } from '../viewer-gate.ts';
 import { proofStateOf } from '../../_shared/fix-verify.ts';
 import { settleClosedQueueRows } from '../../_shared/merge-queue-settle.ts';
 import { autoDecideReason, latestAutoDecideChanges } from '../../_shared/auto-decide-change.ts';
-import { consoleAutomationOf, consoleSignalsOf } from '../../_shared/fix-decisions.ts';
-import { claimPersonProof } from '../../_shared/person-proof-db.ts';
-import { PERSON_PROOF_REQUIRED, proofRefusalMessage, wantsProof } from '../../_shared/person-proof.ts';
+import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from '../../_shared/fix-decisions.ts';
+import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts';
+import { wantsProof } from '../../_shared/person-proof.ts';
 import { recordVerifiedReads } from '../../_shared/verified-read.ts';
 
 const qlog = log.child('merge-queue-routes');
@@ -167,10 +167,11 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     // (a verified read of its head); without it the queue still runs, unverified. An automated
     // console never proves anything.
     let queuedProof: string | null = null;
-    if (rows.length > 0 && wantsProof(body) && consoleAutomationOf(consoleSignalsOf(body, c.req.header('User-Agent'))) === null) {
+    // An AI agent's own account queues as an agent: no proof (its merges are recorded as an agent's).
+    if (rows.length > 0 && wantsProof(body) && !isAgentAccount(userId) && consoleAutomationOf(consoleSignalsOf(body, c.req.header('User-Agent'))) === null) {
       const proof = await claimPersonProof(c, db, { purpose: 'queue_merge', items: rows.map((r) => r.fix_attempt_id as string) });
       if (!proof.ok) {
-        return c.json({ ok: false, error: { code: PERSON_PROOF_REQUIRED, reason: proof.code, message: proofRefusalMessage(proof.code, 'to queue these fixes') } }, 403);
+        return c.json({ ok: false, error: proofRefusalBody(proof.code, 'to queue these fixes') }, 403);
       }
       queuedProof = proof.proofId;
       for (const r of rows) r.queued_proof_id = queuedProof;

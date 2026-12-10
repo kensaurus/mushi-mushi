@@ -41,9 +41,13 @@
 --                           amended; views stay attention signals).
 --   fix_merge_queue.queued_proof_id
 --                           queued with the check: the merge is that person's.
---   person_security_settings
---                           require_mfa_at_sign_in (default off): the console
---                           asks for the second step right after sign-in.
+--   agent accounts          a user listed in the secret MUSHI_AGENT_USER_IDS (the
+--                           MUSHI_OPERATOR_USER_IDS pattern) is an AI agent's
+--                           account: every decision it writes is decided_by_kind
+--                           'agent', actor_evidence 'agent_account', even with a
+--                           proof (an agent can compute authenticator codes); it
+--                           is refused the person gates (owner's decision,
+--                           2026-12-10).
 --   person_factors()        the caller's factors and where each stands, for the
 --                           console's Security page and the alert.
 --   note_person_factor_alert(), mark_person_factor_alerted(), confirm_person_factor()
@@ -75,7 +79,6 @@
 --   drop function if exists public.use_person_proof_item(uuid, uuid, text, text);
 --   drop table if exists public.person_proof_uses;
 --   drop table if exists public.fix_verified_reads;
---   drop table if exists public.person_security_settings;
 --   alter table public.fix_merge_queue drop column if exists queued_proof_id;
 --   drop function if exists public.note_person_factor_alert(uuid, uuid, text);
 --   drop function if exists public.mark_person_factor_alerted(uuid, uuid);
@@ -437,25 +440,6 @@ begin
   end if;
 end $$;
 
--- ── 1d. Ask for the second step right after sign-in (a person's own setting) ─
--- Default off. On, and with a verified passkey or authenticator app, the console asks for it right
--- after sign-in, so every session of that person is two-step (aal2). Supabase Auth signs out a
--- person's one-step sessions on each MFA check (InvalidateSessionsWithAALLessThan); with every
--- session two-step, a "Verify it's you" never signs them out elsewhere. The owner decides whether
--- to turn it on (lead, 2026-12-10).
-
-create table if not exists public.person_security_settings (
-  user_id uuid primary key references auth.users(id) on delete cascade,
-  require_mfa_at_sign_in boolean not null default false,
-  updated_at timestamptz not null default now()
-);
-
-alter table public.person_security_settings enable row level security;
-revoke all on public.person_security_settings from anon, authenticated;
-
-comment on table public.person_security_settings is
-  'R4-2: a person''s own security settings. require_mfa_at_sign_in: the console asks for the passkey or authenticator code right after sign-in (default off). Service role only; turning it off needs a fresh proof.';
-
 -- ── 2. fix_decisions: person_verified with its proof ────────────────────────
 
 do $$
@@ -466,9 +450,14 @@ begin
   alter table public.fix_decisions add column if not exists person_proof_id uuid references public.person_proofs(id) on delete set null;
   alter table public.fix_decisions drop constraint if exists fix_decisions_actor_evidence_check;
   alter table public.fix_decisions add constraint fix_decisions_actor_evidence_check
-    check (actor_evidence in ('person_verified', 'console_session', 'console_automation', 'console_unverified', 'github_login', 'github_bot', 'mushi_app', 'fold_listing', 'none'));
+    check (actor_evidence in ('person_verified', 'agent_account', 'console_session', 'console_automation', 'console_unverified', 'github_login', 'github_bot', 'mushi_app', 'fold_listing', 'none'));
+  alter table public.fix_decisions drop constraint if exists fix_decisions_decided_by_kind_check;
+  alter table public.fix_decisions add constraint fix_decisions_decided_by_kind_check
+    check (decided_by_kind in ('person', 'agent', 'fold_agent', 'mushi_policy', 'external'));
+  comment on column public.fix_decisions.decided_by_kind is
+    'person (a verified person or a GitHub account), agent (an AI agent''s own account, MUSHI_AGENT_USER_IDS: never a person), fold_agent, mushi_policy, external.';
   comment on column public.fix_decisions.actor_evidence is
-    'person_verified (a console decision with a fresh passkey or authenticator proof, person_proof_id; the only console evidence that counts as a person), console_unverified (a console decision without proof, or with conflicting automation signals: never a person), console_session (written before 20261216180000; read as unverified), console_automation (the console under a driven browser), github_login (a human GitHub account: may be an agent using that account''s token), github_bot, mushi_app, fold_listing (closed into or shipped in a batch PR), none (seen by a sweep that could not tell).';
+    'person_verified (a console decision with a fresh passkey or authenticator proof, person_proof_id; the only console evidence that counts as a person), agent_account (written by an AI agent''s own account, listed in MUSHI_AGENT_USER_IDS; decided_by_kind agent, never a person, proof or not), console_unverified (a console decision without proof, or with conflicting automation signals: never a person), console_session (written before 20261216180000; read as unverified), console_automation (the console under a driven browser), github_login (a human GitHub account: may be an agent using that account''s token), github_bot, mushi_app, fold_listing (closed into or shipped in a batch PR), none (seen by a sweep that could not tell).';
   comment on column public.fix_decisions.person_proof_id is
     'R4-2: the person_proofs row that proved a person_verified decision.';
 end $$;
@@ -501,9 +490,12 @@ declare
   v_rank_old integer;
   v_proof uuid := case when p_evidence = 'person_verified' then p_proof_id else null end;
 begin
-  -- A verified person's decision always names its proof.
+  -- A verified person's decision always names its proof; an agent account's is never a person's.
   if p_evidence = 'person_verified' and p_proof_id is null then
     raise exception 'record_fix_decision: person_verified needs a proof';
+  end if;
+  if (p_evidence = 'agent_account') <> (p_kind = 'agent') then
+    raise exception 'record_fix_decision: agent_account goes with kind agent, and only it';
   end if;
 
   select a.project_id, a.commit_sha, a.expectation ->> 'bucket'
@@ -580,10 +572,10 @@ alter table public.fix_hold_decisions add column if not exists proof_id uuid ref
 alter table public.fix_hold_decisions alter column evidence set default 'console_unverified';
 alter table public.fix_hold_decisions drop constraint if exists fix_hold_decisions_evidence_check;
 alter table public.fix_hold_decisions add constraint fix_hold_decisions_evidence_check
-  check (evidence in ('person_verified', 'console_unverified', 'console_session'));
+  check (evidence in ('person_verified', 'console_unverified', 'agent_account', 'console_session'));
 
 comment on table public.fix_hold_decisions is
-  'D22 (review r3 P0-2), R4-2: a decision on the AI review''s hold of a fix attempt, fine or needs_fix, pinned to the attempt''s head. Clears the hold only with evidence person_verified (a fresh passkey or authenticator proof, proof_id) on the head being shipped (fold-holds.ts personClearedHold). console_unverified: recorded, never a person''s. console_session: written before 20261216180000, read as unverified. Service role only. Separate from fix_decisions (ADR 0124), which it never writes.';
+  'D22 (review r3 P0-2), R4-2: a decision on the AI review''s hold of a fix attempt, fine or needs_fix, pinned to the attempt''s head. Clears the hold only with evidence person_verified (a fresh passkey or authenticator proof, proof_id) on the head being shipped (fold-holds.ts personClearedHold). console_unverified: recorded, never a person''s. agent_account: an AI agent''s own account (needs_fix only), never a person''s. console_session: written before 20261216180000, read as unverified. Service role only. Separate from fix_decisions (ADR 0124), which it never writes.';
 
 drop function if exists public.record_hold_decision(uuid, text, uuid, text);
 
@@ -611,8 +603,8 @@ begin
   if p_user is null then
     raise exception 'record_hold_decision: a person decides (user required)';
   end if;
-  if p_evidence is null or p_evidence not in ('person_verified', 'console_unverified') then
-    raise exception 'record_hold_decision: evidence must be person_verified or console_unverified';
+  if p_evidence is null or p_evidence not in ('person_verified', 'console_unverified', 'agent_account') then
+    raise exception 'record_hold_decision: evidence must be person_verified, console_unverified or agent_account';
   end if;
   if p_evidence = 'person_verified' and p_proof_id is null then
     raise exception 'record_hold_decision: person_verified needs a proof';
@@ -658,7 +650,7 @@ do $$
 begin
   if to_regclass('public.breakdown_person_labels') is not null then
     alter table public.breakdown_person_labels
-      add column if not exists evidence text not null default 'console_unverified' check (evidence in ('person_verified', 'console_unverified')),
+      add column if not exists evidence text not null default 'console_unverified' check (evidence in ('person_verified', 'console_unverified', 'agent_account')),
       add column if not exists proof_id uuid references public.person_proofs(id) on delete set null;
     comment on column public.breakdown_person_labels.evidence is
       'R4-2: person_verified (a fresh passkey or authenticator proof, proof_id) counts toward ADR 0138''s 200; console_unverified is kept and never counted. The same person may relabel an unverified report with proof.';
@@ -666,7 +658,7 @@ begin
 end $$;
 
 alter table public.reports add column if not exists category_confirmed_evidence text
-  check (category_confirmed_evidence is null or category_confirmed_evidence in ('person_verified', 'console_unverified'));
+  check (category_confirmed_evidence is null or category_confirmed_evidence in ('person_verified', 'console_unverified', 'agent_account'));
 
 comment on column public.reports.category_confirmed_evidence is
   'R4-2: how the person who set the category (category_confirmed_at) was known. Only person_verified marks a Judge disagreement reviewed; null (before 20261216180000) reads as unverified.';

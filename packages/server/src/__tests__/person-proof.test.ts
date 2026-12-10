@@ -67,8 +67,15 @@ describe('proofOutcomeOf', () => {
 
 describe('messages', () => {
   it('say what to do in plain words', () => {
-    expect(proofRefusalMessage('no_factor', 'to decide held fixes')).toBe('Add a passkey in Settings › Security to decide held fixes. Mushi Mushi asks for it so an agent using your browser cannot decide for you.')
-    expect(proofRefusalMessage('not_fresh', 'to merge past the review')).toBe("Verify it's you with your passkey to merge past the review.")
+    expect(proofRefusalMessage('no_factor', 'to decide held fixes')).toBe('Add an authenticator app in Settings › Security to decide held fixes. Mushi Mushi asks for it so an agent using your browser cannot decide for you.')
+    expect(proofRefusalMessage('not_fresh', 'to merge past the review')).toBe("Verify it's you with the 6-digit code from your authenticator app to merge past the review.")
+    // Where the server offers passkeys (MUSHI_PASSKEY_MFA), the words say so.
+    expect(proofRefusalMessage('not_fresh', 'to merge past the review', true)).toBe("Verify it's you with your passkey or authenticator app to merge past the review.")
+    expect(proofRefusalMessage('no_factor', 'to decide held fixes', true)).toContain('Add a passkey or an authenticator app in Settings › Security')
+    expect(proofRefusalMessage('factor_new')).toContain('Your authenticator app is new.')
+    // An AI agent's own account: a plain refusal no check changes.
+    expect(proofRefusalMessage('agent_account', 'to decide held fixes')).toBe("A person decides held fixes; this account is an agent's.")
+    expect(proofRefusalMessage('agent_account', 'to queue these fixes')).toBe("A person decides this; this account is an agent's.")
     expect(proofRefusalMessage('factor_new')).toContain('24 hours')
     expect(proofRefusalMessage('proof_used')).toContain('Verify again')
   })
@@ -179,5 +186,23 @@ describe('alertNewFactors', () => {
     expect(await alertNewFactors(db, 'u1', 'me@example.test', deps, [{ ...factor, alertedAt: 't' }, { ...factor, id: 'f2', confirmedAt: 't' }])).toBe(0)
     expect(await alertNewFactors(db, 'u1', null, deps, [factor])).toBe(0)
     expect(calls).toEqual([])
+  })
+})
+
+describe('agent accounts (owner, 2026-12-10)', () => {
+  const AGENT = '9000000a-0000-4000-8000-000000000001'
+  it('an AI agent\'s own account never claims a proof, even with a fresh authenticator code', async () => {
+    const prev = process.env.MUSHI_AGENT_USER_IDS
+    process.env.MUSHI_AGENT_USER_IDS = ` ${AGENT.toUpperCase()} , not-a-uuid`
+    try {
+      const calls: string[] = []
+      const db = { rpc: async (fn: string) => { calls.push(fn); return { data: { ok: true, proof_id: 'p' }, error: null } } }
+      const c = { get: (k: string) => ({ authMethod: 'jwt', userId: AGENT, authSessionId: 's1', authAmr: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) }] } as Record<string, unknown>)[k] } as never
+      expect(await claimPersonProof(c, db, { purpose: 'hold_fine', items: ['a'] })).toEqual({ ok: false, code: 'agent_account' })
+      expect(calls).toEqual([])
+    } finally {
+      if (prev === undefined) delete process.env.MUSHI_AGENT_USER_IDS
+      else process.env.MUSHI_AGENT_USER_IDS = prev
+    }
   })
 })

@@ -28,10 +28,12 @@ import { log as rootLog } from './logger.ts'
 
 const log = rootLog.child('fix-decisions')
 
-export type DeciderKind = 'person' | 'fold_agent' | 'mushi_policy' | 'external'
+export type DeciderKind = 'person' | 'agent' | 'fold_agent' | 'mushi_policy' | 'external'
 export type ActorEvidence =
   /** A console decision with a fresh passkey or authenticator proof (R4-2): the only console evidence of a person. */
   | 'person_verified'
+  /** Written by an AI agent's own account (MUSHI_AGENT_USER_IDS): kind 'agent', never a person, proof or not. */
+  | 'agent_account'
   /** Written before R4-2 (migration 20261216180000); read as unverified. */
   | 'console_session'
   | 'console_automation'
@@ -81,6 +83,36 @@ export function mushiAppSlug(): string | null {
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * The AI agents' own console accounts (owner's decision, 2026-12-10): the secret
+ * MUSHI_AGENT_USER_IDS, comma-separated auth.users ids, like MUSHI_OPERATOR_USER_IDS. An agent
+ * signs in with its own account instead of driving the owner's browser; every decision it writes is
+ * decided_by_kind 'agent', actor_evidence 'agent_account', even with a passkey or authenticator
+ * proof (an agent can compute authenticator codes). Read lazily; unset or unreadable: no agents.
+ */
+export function agentUserIds(): Set<string> {
+  let raw = ''
+  try {
+    const g = globalThis as { Deno?: { env?: { get(k: string): string | undefined } }; process?: { env?: Record<string, string | undefined> } }
+    raw = g.Deno?.env?.get('MUSHI_AGENT_USER_IDS') ?? g.process?.env?.MUSHI_AGENT_USER_IDS ?? ''
+  } catch {
+    raw = ''
+  }
+  return new Set(raw.split(',').map((s) => s.trim().toLowerCase()).filter((s) => UUID_RE.test(s)))
+}
+
+/** True when this console user is an AI agent's account (MUSHI_AGENT_USER_IDS). */
+export function isAgentAccount(userId: string | null | undefined): boolean {
+  return !!userId && agentUserIds().has(userId.toLowerCase())
+}
+
+/** An agent account's decision: never a person's. */
+function agentDecider(userId: string): Decider {
+  return { kind: 'agent', evidence: 'agent_account', userId }
+}
+
 /** True for a GitHub bot account: a Bot type or a `[bot]` login. */
 export function isGithubBot(actor: GithubActor | null | undefined): boolean {
   const login = (actor?.login ?? '').toLowerCase()
@@ -102,6 +134,7 @@ export function deciderFromGithub(actor: GithubActor | null | undefined, appSlug
  * (deciderFromConsoleSignals with a proof id).
  */
 export function deciderFromConsole(userId: string | null | undefined, automated: boolean): Decider {
+  if (userId && isAgentAccount(userId)) return agentDecider(userId)
   return automated
     ? { kind: 'external', evidence: 'console_automation', userId: userId ?? null }
     : { kind: 'external', evidence: 'console_unverified', userId: userId ?? null }
@@ -156,11 +189,14 @@ export function consoleAutomationOf(s: ConsoleSignals): 'declared' | 'conflict' 
  * 2026-12-10, on the owner's delegation):
  *   - declared automation or navigator.webdriver: an agent (console_automation), proof or not;
  *   - conflicting signals: unverified (console_unverified), proof or not;
+ *   - an AI agent's own account (MUSHI_AGENT_USER_IDS): an agent (agent_account), always;
  *   - a fresh passkey or authenticator proof (person-proof-db.ts claimPersonProof): a person
  *     (person_verified, with the proof id);
  *   - otherwise: unverified (console_unverified). Recorded, never counted as a person.
  */
 export function deciderFromConsoleSignals(userId: string | null | undefined, s: ConsoleSignals, proofId: string | null = null): Decider {
+  // An agent's own account is an agent's, whatever the browser says and whatever it proved.
+  if (userId && isAgentAccount(userId)) return agentDecider(userId)
   const automation = consoleAutomationOf(s)
   if (automation === 'declared') return { kind: 'external', evidence: 'console_automation', userId: userId ?? null }
   if (automation === null && proofId) return { kind: 'person', evidence: 'person_verified', userId: userId ?? null, proofId }

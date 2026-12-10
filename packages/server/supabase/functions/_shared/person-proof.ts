@@ -82,12 +82,14 @@ export type ProofRefusal =
   | 'proof_used'
   /** Mushi Mushi could not check (the database did not answer). */
   | 'unavailable'
+  /** An AI agent's own account (MUSHI_AGENT_USER_IDS): it never proves a person, whatever it enrolled. */
+  | 'agent_account'
 
 export type ProofOutcome =
   | { ok: true; proofId: string; method: ProofMethod }
   | { ok: false; code: ProofRefusal; factorCreatedAt?: string | null }
 
-const REFUSAL_CODES: ReadonlySet<string> = new Set(['not_console', 'not_fresh', 'no_factor', 'factor_new', 'no_user_verification', 'proof_used', 'unavailable'])
+const REFUSAL_CODES: ReadonlySet<string> = new Set(['not_console', 'not_fresh', 'no_factor', 'factor_new', 'no_user_verification', 'proof_used', 'unavailable', 'agent_account'])
 
 /** claim_person_proof's answer as a ProofOutcome. Anything unexpected is 'unavailable', never ok. */
 export function proofOutcomeOf(data: unknown, method: ProofMethod): ProofOutcome {
@@ -97,13 +99,41 @@ export function proofOutcomeOf(data: unknown, method: ProofMethod): ProofOutcome
   return { ok: false, code, ...(typeof d.factor_created_at === 'string' ? { factorCreatedAt: d.factor_created_at } : {}) }
 }
 
-/** The plain message for a refusal; `action` completes "to …" ("to decide held fixes"). */
-export function proofRefusalMessage(code: ProofRefusal, action = 'to decide this'): string {
+/**
+ * What a person verifies with, in plain words. Hosted Supabase does not offer passkeys as a second
+ * step yet (422 "Enabling of MFA with WebAuthn not currently supported", 2026-12-10), so the words
+ * follow what the server offers (MUSHI_PASSKEY_MFA, person-proof-db.ts passkeysOffered).
+ */
+export function checkWords(passkeys: boolean): { thing: string; a: string } {
+  return passkeys ? { thing: 'passkey or authenticator app', a: 'a passkey or an authenticator app' } : { thing: 'authenticator app', a: 'an authenticator app' }
+}
+
+/** "A person decides held fixes" for an action phrase ("to decide held fixes"). */
+const PERSON_DOES: Readonly<Record<string, string>> = {
+  'to decide held fixes': 'A person decides held fixes',
+  'to merge past the review': 'A person merges past the review',
+  'to merge a high-risk fix': 'A person merges a high-risk fix',
+  'to approve a high-risk merge': 'A person approves a high-risk merge',
+}
+
+/** The plain message an AI agent's own account gets at a person gate. */
+export function agentAccountMessage(action = 'to decide this'): string {
+  return `${PERSON_DOES[action] ?? 'A person decides this'}; this account is an agent's.`
+}
+
+/**
+ * The plain message for a refusal; `action` completes "to …" ("to decide held fixes"); `passkeys`:
+ * whether this server offers passkeys (otherwise the words say authenticator app).
+ */
+export function proofRefusalMessage(code: ProofRefusal, action = 'to decide this', passkeys = false): string {
+  const w = checkWords(passkeys)
   switch (code) {
+    case 'agent_account':
+      return agentAccountMessage(action)
     case 'no_factor':
-      return `Add a passkey in Settings › Security ${action}. Mushi Mushi asks for it so an agent using your browser cannot decide for you.`
+      return `Add ${w.a} in Settings › Security ${action}. Mushi Mushi asks for it so an agent using your browser cannot decide for you.`
     case 'factor_new':
-      return 'Your passkey is new. It counts 24 hours after Mushi Mushi emailed you about it, or as soon as you confirm it from that email.'
+      return `Your ${passkeys ? 'new passkey or authenticator app' : 'authenticator app'} is new. It counts 24 hours after Mushi Mushi emailed you about it, or as soon as you confirm it from that email.`
     case 'no_user_verification':
       return 'Mushi Mushi could not confirm your passkey checked it was you (a PIN, fingerprint or face). Use one that does, or a code from your authenticator app.'
     case 'proof_used':
@@ -114,9 +144,12 @@ export function proofRefusalMessage(code: ProofRefusal, action = 'to decide this
       return 'Mushi Mushi could not check that it was you. Try again.'
     case 'not_fresh':
     default:
-      return `Verify it's you with your passkey ${action}.`
+      return passkeys ? `Verify it's you with your passkey or authenticator app ${action}.` : `Verify it's you with the 6-digit code from your authenticator app ${action}.`
   }
 }
+
+/** The error code a person gate answers an AI agent's own account (no dialog can change it). */
+export const AGENT_ACCOUNT = 'AGENT_ACCOUNT'
 
 /** The error code a gated route answers when proof is missing. */
 export const PERSON_PROOF_REQUIRED = 'PERSON_PROOF_REQUIRED'

@@ -53,7 +53,7 @@ import { requiredSetupProgress } from '../../_shared/setup-steps.ts';
 import { REPORT_ORIGIN_FILTERS, reportOriginFilter } from '../../_shared/report-origin.ts';
 import { REPORT_SOURCE_KINDS, isReportSourceKind, reportSourceKindFilter, reportSourceKindOf } from '../../_shared/report-source-kind.ts';
 import { diagnoseAgainOffer, indexedAtDiagnosis, readIndexedFiles } from '../../_shared/diagnose-again.ts';
-import { consoleSignalsOf } from '../../_shared/fix-decisions.ts';
+import { consoleSignalsOf, isAgentAccount } from '../../_shared/fix-decisions.ts';
 import { claimPersonProof } from '../../_shared/person-proof-db.ts';
 import { wantsProof } from '../../_shared/person-proof.ts';
 import { parseWaitingOnOwnerUpdate, withWaitingOnOwner } from '../../_shared/waiting-on-owner.ts';
@@ -1903,7 +1903,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // or authenticator proof (Accept / Keep); otherwise it is saved, unverified.
     if (updates.category_confirmed_at !== undefined) {
       const proof = wantsProof(body) ? await claimPersonProof(c, db, { purpose: 'category', items: [reportId] }) : null;
-      updates.category_confirmed_evidence = proof?.ok ? 'person_verified' : 'console_unverified';
+      updates.category_confirmed_evidence = isAgentAccount(userId) ? 'agent_account' : proof?.ok ? 'person_verified' : 'console_unverified';
     }
     // Read apart from the select above, so a database without the breakdown columns still saves a close.
     let relabelledFrom: string | null = null;

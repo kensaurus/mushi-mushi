@@ -480,7 +480,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   const byPerson = sup
     ? metric('decisions_by_person', 'share', share(sup.byKind.person ?? 0, totalDecisions), totalDecisions, sd, decisionsLast, now, null, {
       // person: verified only (R4-2); console_unverified: console decisions nobody proved, counted in external.
-      detail: { person: sup.byKind.person ?? 0, fold_agent: sup.byKind.fold_agent ?? 0, mushi_policy: sup.byKind.mushi_policy ?? 0, external: sup.byKind.external ?? 0, console_unverified: sup.consoleUnverified ?? 0 },
+      detail: { person: sup.byKind.person ?? 0, agent: sup.byKind.agent ?? 0, fold_agent: sup.byKind.fold_agent ?? 0, mushi_policy: sup.byKind.mushi_policy ?? 0, external: sup.byKind.external ?? 0, console_unverified: sup.consoleUnverified ?? 0 },
     })
     : unreadable('decisions_by_person', 'share', sd)
   let regression: PromiseMetric

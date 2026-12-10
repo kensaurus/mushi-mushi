@@ -160,7 +160,6 @@
   "organizations": ["ai_provider","billing_mode","created_at","id","is_personal","mcp_log_retention_days","name","owner_id","plan_id","require_mfa","require_mfa_changed_at","require_mfa_changed_by","review_followup_daily_limit","review_followup_enabled","review_followup_enabled_at","review_followup_escalation_model","review_followup_key_id","review_followup_model","review_followup_off_reason","slug","stripe_customer_id","updated_at"],
   "pdca_iterations": ["created_at","critique_text","draft_html_url","id","iteration_n","model_cost_usd","ms_elapsed","run_id","score","score_breakdown","screenshot_after_url"],
   "pdca_runs": ["created_at","current_iteration","error_detail","final_score","finished_at","goal","id","iterations_target","judge_model","persona","primary_model","project_id","project_persona_id","started_at","status","target_score","target_url","updated_at"],
-  "person_security_settings": ["require_mfa_at_sign_in","updated_at","user_id"],
   "pipeline_runs": ["created_at","error","finished_at","id","metadata","rows_blocked","rows_in","rows_out","run_name","started_at"],
   "plugin_dispatch_log": ["attempt","claimed_at","created_at","delivery_id","duration_ms","event","http_status","id","next_retry_at","payload","payload_digest","plugin_slug","project_id","response_excerpt","status","updated_at"],
   "plugin_marketplace": ["category","created_at","homepage_url","install_count","is_listed","is_official","long_description","manifest","name","publisher","required_scopes","short_description","slug","source_url","updated_at"],

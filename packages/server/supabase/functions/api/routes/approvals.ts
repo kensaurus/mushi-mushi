@@ -44,8 +44,9 @@ import {
 import { callerCanAccessProject, callerProjectIds } from '../shared.ts'
 import { runFixMerge } from './fix-merge-run.ts'
 import { loadDiffReadView } from '../../_shared/diff-read-db.ts'
-import { claimPersonProof } from '../../_shared/person-proof-db.ts'
-import { PERSON_PROOF_REQUIRED, proofRefusalMessage, wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
+import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
+import { isAgentAccount } from '../../_shared/fix-decisions.ts'
+import { wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
 import { runFixDispatch } from './fix-dispatch.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -230,9 +231,11 @@ async function approveAs(
   const proof = decidedVia === 'console' && row.kind === 'fix_merge' && wantProof
     ? await claimPersonProof(c, db, { purpose: 'approve_merge', items: [row.id, (row.target as unknown as FixMergeTarget)?.fixAttemptId] })
     : null
-  if (readNeed.required && !proof?.ok) {
-    const code = proof && !proof.ok ? proof.code : 'not_fresh'
-    return c.json({ ok: false, error: { code: PERSON_PROOF_REQUIRED, reason: code, message: `${proofRefusalMessage(code, 'to approve a high-risk merge')} This request still waits for your OK.` } }, 403)
+  // An AI agent's own account never approves a high-risk merge (owner's decision, 2026-12-10).
+  const agentApprover = readNeed.required && isAgentAccount(userId)
+  if (readNeed.required && (!proof?.ok || agentApprover)) {
+    const body = proofRefusalBody(agentApprover ? 'agent_account' : proof && !proof.ok ? proof.code : null, 'to approve a high-risk merge')
+    return c.json({ ok: false, error: { ...body, message: `${body.message} This request still waits for your OK.` } }, 403)
   }
   let claimed: ApprovalRow | null
   try {

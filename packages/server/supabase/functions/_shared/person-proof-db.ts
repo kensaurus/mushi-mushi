@@ -15,13 +15,44 @@
  */
 
 import type { Context } from 'npm:hono@4'
-import { amrOf, freshProofOf, proofItems, proofOutcomeOf, type ProofOutcome } from './person-proof.ts'
+import { AGENT_ACCOUNT, amrOf, freshProofOf, PERSON_PROOF_REQUIRED, proofItems, proofOutcomeOf, proofRefusalMessage, type ProofOutcome, type ProofRefusal } from './person-proof.ts'
+import { isAgentAccount } from './fix-decisions.ts'
 import { log as rootLog } from './logger.ts'
 
 const log = rootLog.child('person-proof')
 
 // Anything with `rpc` (the service client, or a test fake).
 type RpcDb = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }> }
+
+/**
+ * Whether this server's Supabase Auth offers passkeys as a second step (secret MUSHI_PASSKEY_MFA=1,
+ * set by a self-hoster who enabled GOTRUE_MFA_WEB_AUTHN_*). Hosted Supabase refused it on
+ * 2026-12-10 (422 "Enabling of MFA with WebAuthn not currently supported"), so unset means
+ * authenticator apps only. Never read from the host name.
+ */
+export function passkeysOffered(): boolean {
+  try {
+    const g = globalThis as { Deno?: { env?: { get(k: string): string | undefined } }; process?: { env?: Record<string, string | undefined> } }
+    const v = g.Deno?.env?.get('MUSHI_PASSKEY_MFA') ?? g.process?.env?.MUSHI_PASSKEY_MFA ?? ''
+    return v === '1' || v.toLowerCase() === 'true'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The answer a person gate gives when the proof was refused: an AI agent's own account gets
+ * 403 AGENT_ACCOUNT with its plain message (no check can change it); anyone else 403
+ * PERSON_PROOF_REQUIRED with the reason and the words for what this server offers.
+ */
+export function proofRefusalBody(code: ProofRefusal | null | undefined, action: string): { code: string; reason: ProofRefusal; message: string } {
+  const reason = code ?? 'not_fresh'
+  return {
+    code: reason === 'agent_account' ? AGENT_ACCOUNT : PERSON_PROOF_REQUIRED,
+    reason,
+    message: proofRefusalMessage(reason, action, passkeysOffered()),
+  }
+}
 
 export interface PersonFactor {
   id: string
@@ -75,6 +106,8 @@ export async function claimPersonProof(c: Context, db: unknown, opts: ClaimOptio
   const userId = c.get('userId') as string | undefined
   const sessionId = c.get('authSessionId') as string | undefined
   if (!userId) return { ok: false, code: 'not_console' }
+  // An AI agent's own account never proves a person, even with an authenticator it enrolled.
+  if (isAgentAccount(userId)) return { ok: false, code: 'agent_account' }
   const fresh = freshProofOf(amrOf({ amr: c.get('authAmr') }), opts.now ?? Date.now())
   if (!fresh || !sessionId) {
     // Say "add a passkey" to someone who has none, "verify" to someone who has one.
@@ -116,6 +149,7 @@ export async function useProofItem(c: Context, db: unknown, proofId: unknown, it
   if (c.get('authMethod') !== 'jwt') return { ok: false, code: 'not_console' }
   const userId = c.get('userId') as string | undefined
   if (!userId) return { ok: false, code: 'not_console' }
+  if (isAgentAccount(userId)) return { ok: false, code: 'agent_account' }
   if (typeof proofId !== 'string' || !UUID.test(proofId)) return { ok: false, code: 'not_fresh' }
   try {
     const { data, error } = await (db as RpcDb).rpc('use_person_proof_item', { p_user: userId, p_proof: proofId, p_item: item, p_purpose: purpose })

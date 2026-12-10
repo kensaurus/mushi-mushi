@@ -189,7 +189,7 @@ describe('R4-2: a person\'s proof', () => {
     expect(res.status).toBe(403)
     const body = (await res.json()) as { error: { reason: string; message: string } }
     expect(body.error.reason).toBe('no_factor')
-    expect(body.error.message).toBe('Add a passkey in Settings › Security to decide held fixes. Mushi Mushi asks for it so an agent using your browser cannot decide for you.')
+    expect(body.error.message).toBe('Add an authenticator app in Settings › Security to decide held fixes. Mushi Mushi asks for it so an agent using your browser cannot decide for you.')
     expect(db.table('fix_hold_decisions')).toEqual([])
   })
 
@@ -250,5 +250,38 @@ describe('R4-2: a person\'s proof', () => {
     const res = await a.request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'fine', personProof: true }))
     expect(res.status).toBe(403)
     expect(((await res.json()) as { error: { reason: string } }).error.reason).toBe('not_console')
+  })
+})
+
+describe('an AI agent\'s own account (owner, 2026-12-10)', () => {
+  it('is refused "fine" with the plain message, and its "needs a fix" is recorded as an agent\'s', async () => {
+    const prev = process.env.MUSHI_AGENT_USER_IDS
+    // The test's session user is 'user-a', not a UUID: list a UUID and make the session that user.
+    const AGENT = '9000000a-0000-4000-8000-000000000003'
+    process.env.MUSHI_AGENT_USER_IDS = AGENT
+    try {
+      const a = new HonoCtor()
+      a.use('*', async (c, next) => {
+        c.set('userId' as never, AGENT as never)
+        c.set('authMethod' as never, 'jwt' as never)
+        c.set('authAmr' as never, amr as never)
+        c.set('authSessionId' as never, 'session-1' as never)
+        await next()
+      })
+      routes.registerHeldFixesRoutes(a as never)
+      const fine = await a.request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'fine', personProof: true }))
+      expect(fine.status).toBe(403)
+      expect(((await fine.json()) as { error: Record<string, unknown> }).error).toMatchObject({ code: 'AGENT_ACCOUNT', message: "A person decides held fixes; this account is an agent's." })
+      const batch = await a.request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({ personProof: true, items: [{ attemptId: HIGH, outcome: 'fine' }] }))
+      expect(batch.status).toBe(403)
+      const nf = await a.request(`/v1/admin/projects/${P}/held-fixes/${LOW}/decide`, post({ outcome: 'needs_fix', note: 'Loops on Safari.', personProof: true }))
+      expect(nf.status).toBe(200)
+      expect((db.table('fix_hold_decisions') as Array<Record<string, unknown>>)).toEqual([expect.objectContaining({ outcome: 'needs_fix', evidence: 'agent_account' })])
+      expect((db.rpcCalls as Array<{ fn: string }>).filter((c) => c.fn === 'claim_person_proof')).toEqual([])
+      expect((db.table('fix_events') as Array<Record<string, unknown>>)[0]!.label).toContain('An agent account')
+    } finally {
+      if (prev === undefined) delete process.env.MUSHI_AGENT_USER_IDS
+      else process.env.MUSHI_AGENT_USER_IDS = prev
+    }
   })
 })

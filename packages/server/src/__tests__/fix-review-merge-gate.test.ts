@@ -296,7 +296,7 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     const res = await call('POST', MERGE, { override: true, overrideReason: 'agent says fine' })
     expect(res.status).toBe(403)
     expect(res.json.error).toMatchObject({ code: 'PERSON_PROOF_REQUIRED', reason: 'not_fresh' })
-    expect(res.json.error.message).toBe("Verify it's you with your passkey to merge past the review.")
+    expect(res.json.error.message).toBe("Verify it's you with the 6-digit code from your authenticator app to merge past the review.")
     mocks.proof.want = true
     mocks.proof.outcome = { ok: false, code: 'proof_used' }
     const used = await call('POST', MERGE, { override: true, overrideReason: 'agent says fine' })

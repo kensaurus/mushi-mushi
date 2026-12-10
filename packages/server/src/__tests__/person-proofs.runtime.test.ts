@@ -201,6 +201,20 @@ describe('migration 20261216180000', () => {
     expect((await db.query('select actor_evidence from public.fix_decisions where fix_attempt_id = $1', [A3])).rows[0]).toEqual({ actor_evidence: 'console_session' })
   })
 
+  it('an agent account\'s decision is kind agent with agent_account, never mixed with a person', async () => {
+    const rec = (args: unknown[]) => db.query<{ r: string }>('select public.record_fix_decision($1, $2, $3, $4, $5, now(), null, $6, null, false, null) as r', args)
+    await expect(rec([A2, 'rejected', 'person', 'agent_account', 'console', U])).rejects.toThrow(/agent_account goes with kind agent/)
+    await expect(rec([A2, 'rejected', 'agent', 'console_unverified', 'console', U])).rejects.toThrow(/agent_account goes with kind agent/)
+    expect((await rec([A2, 'rejected', 'agent', 'agent_account', 'console', U])).rows[0]!.r).toBe('inserted')
+    const hold = (args: unknown[]) => db.query<{ r: string }>('select public.record_hold_decision($1, $2, $3, $4, $5, $6) as r', args)
+    await expect(hold([A3, 'fine', U, null, 'agent_account', null])).rejects.toThrow(/verified person/)
+    expect((await hold([A3, 'needs_fix', U, 'agent note', 'agent_account', null])).rows[0]!.r).toBe('inserted')
+    await db.query(`insert into public.breakdown_person_labels (report_id, labeller_id, code, evidence) values (gen_random_uuid(), $1, 'ack', 'agent_account')`, [U])
+    await db.query('delete from public.fix_decisions where fix_attempt_id = $1', [A2])
+    await db.query('delete from public.fix_hold_decisions where fix_attempt_id = $1', [A3])
+    await db.query(`delete from public.breakdown_person_labels where evidence = 'agent_account'`)
+  })
+
   it('fix_outcome_baseline counts a verified person, never a console_session', async () => {
     const rows = (await db.query<{ actor_evidence: string; person_counted: number }>('select actor_evidence, person_counted from public.fix_outcome_baseline order by 1')).rows
     expect(rows).toEqual([{ actor_evidence: 'console_session', person_counted: 0 }, { actor_evidence: 'person_verified', person_counted: 1 }])

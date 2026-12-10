@@ -59,17 +59,17 @@ export type HoldOutcome = 'fine' | 'needs_fix'
 /** Write a person's decision. Returns the RPC's word ('inserted', 'updated', 'no_attempt') or an error. */
 export async function recordHoldDecision(
   db: SupabaseClient,
-  input: { attemptId: string; outcome: HoldOutcome; userId: string; note: string | null; proofId: string | null },
+  input: { attemptId: string; outcome: HoldOutcome; userId: string; note: string | null; proofId: string | null; agent?: boolean },
 ): Promise<{ ok: true; result: string } | { ok: false; error: string }> {
-  // "Fine" lets a held fix ship: never without a person's proof (the SQL refuses it too).
-  if (input.outcome === 'fine' && !input.proofId) return { ok: false, error: 'fine needs a verified person' }
+  // "Fine" lets a held fix ship: never without a person's proof, never from an agent's account (the SQL refuses both too).
+  if (input.outcome === 'fine' && (!input.proofId || input.agent)) return { ok: false, error: 'fine needs a verified person' }
   const { data, error } = await db.rpc('record_hold_decision', {
     p_fix_attempt_id: input.attemptId,
     p_outcome: input.outcome,
     p_user: input.userId,
     p_note: input.note,
-    p_evidence: input.proofId ? 'person_verified' : 'console_unverified',
-    p_proof_id: input.proofId,
+    p_evidence: input.agent ? 'agent_account' : input.proofId ? 'person_verified' : 'console_unverified',
+    p_proof_id: input.agent ? null : input.proofId,
   })
   if (error) return { ok: false, error: String(error.message ?? 'record_hold_decision failed').slice(0, 200) }
   return { ok: true, result: typeof data === 'string' ? data : 'updated' }

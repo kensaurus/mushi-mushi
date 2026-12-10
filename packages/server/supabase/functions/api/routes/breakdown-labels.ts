@@ -26,6 +26,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { accessibleProjectIds, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { claimPersonProof } from '../../_shared/person-proof-db.ts'
+import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { wantsProof } from '../../_shared/person-proof.ts'
 import {
   isPersonLabelCode,
@@ -159,7 +160,8 @@ export function registerBreakdownLabelRoutes(app: Hono<{ Variables: Variables }>
     // R4-2: the console's "Verify it's you" for this label; without it the label is kept, unverified.
     const proof = wantsProof(body) ? await claimPersonProof(c, db, { purpose: 'blind_label', items: [body.report_id] }) : null
     const proofId = proof?.ok ? proof.proofId : null
-    const evidence = proofId ? 'person_verified' : 'console_unverified'
+    // An AI agent's own account labels as an agent: kept, never counted (owner's decision, 2026-12-10).
+    const evidence = isAgentAccount(m.userId) ? 'agent_account' : proofId ? 'person_verified' : 'console_unverified'
     const { error } = await db.from('breakdown_person_labels').insert({
       project_id: m.projectId,
       report_id: body.report_id,

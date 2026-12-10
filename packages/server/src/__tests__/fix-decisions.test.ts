@@ -268,3 +268,23 @@ describe('the merge and close paths record who decided', () => {
     await expect(finalizeFixMerge(db as never, ATTEMPT, { prUrl: ATTEMPT.pr_url, source: 'ci_sync' })).resolves.toMatchObject({ justMerged: true })
   })
 })
+
+describe('agent accounts (MUSHI_AGENT_USER_IDS, owner 2026-12-10)', () => {
+  const AGENT = '9000000a-0000-4000-8000-000000000002'
+  const withAgents = <T,>(fn: () => T): T => {
+    const prev = process.env.MUSHI_AGENT_USER_IDS
+    process.env.MUSHI_AGENT_USER_IDS = AGENT
+    try { return fn() } finally { if (prev === undefined) delete process.env.MUSHI_AGENT_USER_IDS; else process.env.MUSHI_AGENT_USER_IDS = prev }
+  }
+  it('an agent\'s account is an agent, whatever the browser says and whatever it proved', () => withAgents(() => {
+    const plain = consoleSignalsOf({}, 'Mozilla/5.0 Chrome/141')
+    expect(deciderFromConsoleSignals(AGENT, plain, 'proof-1')).toEqual({ kind: 'agent', evidence: 'agent_account', userId: AGENT })
+    expect(deciderFromConsoleSignals(AGENT, consoleSignalsOf({ automated: true }, null))).toMatchObject({ kind: 'agent', evidence: 'agent_account' })
+    expect(deciderFromConsole(AGENT, false)).toMatchObject({ kind: 'agent', evidence: 'agent_account' })
+    expect(mergeDecision({ source: 'merge_queue', actorUserId: AGENT }).decider).toMatchObject({ kind: 'agent' })
+    expect(closeDecision({ source: 'console', decider: deciderFromConsole(AGENT, false) })).toMatchObject({ decision: 'rejected', decider: { kind: 'agent' } })
+  }))
+  it('anyone else is unchanged; an unset list means no agents', () => {
+    expect(deciderFromConsoleSignals(AGENT, consoleSignalsOf({}, null), 'proof-1')).toMatchObject({ kind: 'person', evidence: 'person_verified' })
+  })
+})
