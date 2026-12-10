@@ -30,6 +30,8 @@ const state = vi.hoisted(() => ({
   captures: [] as string[],
   pipelineFails: false,
   userId: 'u1',
+  /** What the person_factors rpc answers (review r7 S5); null answers like a failed read. */
+  factors: [] as Array<Record<string, unknown>> | null,
 }))
 
 const fakeLog = vi.hoisted(() => {
@@ -165,13 +167,18 @@ function setup(opts: {
   /** ADR 0128: the starting_point flag for this app, and the goal steps' signal read. */
   startingPointOn?: boolean
   goalSignals?: (...args: unknown[]) => Promise<unknown>
-  /** Review r7 S5: Fixes › Shipped past a hold's counts (the default reads loadHeldShips on the fake db). */
-  heldCounts?: () => Promise<{ shipped: number; unreviewed: number; high: number; highUnreviewed: number }>
 } = {}) {
   const db: FakeDb = makeFakeDb(seed(), {
     failRead: (t) => (opts.noThumbTable && t === 'project_home_thumbnails' ? { code: '42P01', message: 'relation "project_home_thumbnails" does not exist' } : opts.failRead?.(t) ?? null),
     ...(opts.readDelayMs ? { readDelayMs: opts.readDelayMs } : {}),
   })
+  // person_factors (review r7 S5): the person's authenticator apps, recorded like any rpc.
+  const rpc = db.rpc.bind(db)
+  db.rpc = (async (fn: string, args: Record<string, unknown> = {}) => {
+    if (fn !== 'person_factors') return rpc(fn, args)
+    db.rpcCalls.push({ fn, args })
+    return { data: state.factors, error: null }
+  }) as typeof db.rpc
   ;(db as unknown as { storage: unknown }).storage = {
     from: () => ({ createSignedUrl: async (path: string) => ({ data: { signedUrl: `https://x.supabase.co/sign/${path}?token=t` }, error: null }) }),
   }
@@ -187,6 +194,7 @@ function setup(opts: {
   state.pipelineFails = false
   state.firecrawl = null
   state.userId = 'u1'
+  state.factors = []
   const app = new FakeApp()
   routes.registerProjectHomeRoutes(app as never, {
     now: () => NOW,
@@ -204,7 +212,6 @@ function setup(opts: {
     ...(opts.healthChecks ? { healthChecks: opts.healthChecks as never } : {}),
     ...(opts.startingPointOn !== undefined ? { startingPointOn: async () => opts.startingPointOn! } : {}),
     ...(opts.goalSignals ? { goalSignals: opts.goalSignals as never } : {}),
-    ...(opts.heldCounts ? { heldCounts: opts.heldCounts } : {}),
   })
   return { app, db }
 }
@@ -650,9 +657,9 @@ describe('GET /home: the 10 s memo', () => {
   })
 })
 
-// MB-089 budget: one Home load on this seed costs 45 PostgREST reads (every db.from and rpc;
-// 43 before the person's own gates (review r7 S5, 2026-12-11: the person_factors rpc and the
-// held-fix attempts; a project with held fixes also reads their reviews and decisions); 42 before Home read the grader's agreement (promise N7, 2026-12-09); 62 before the 14-day window counts came from one series read and the open bugs from one read). The pipeline read and the access RPC
+// MB-089 budget: one Home load on this seed costs 44 PostgREST reads (every db.from and rpc;
+// 43 before the person's own gates (review r7 S5, 2026-12-11: the person_factors rpc; the fixes
+// shipped past a hold are the console's own GET …/held-fixes?view=counts); 42 before Home read the grader's agreement (promise N7, 2026-12-09); 62 before the 14-day window counts came from one series read and the open bugs from one read). The pipeline read and the access RPC
 // are mocked here, so a live load costs more. A repeat inside the 10 s memo costs 1 (the access
 // check's project row). The number lives in scripts/console-read-budget.json (HOME_READS);
 // apps/admin/src/lib/realtimeBudget.test.ts multiplies reloads by it: keep HOME_READS_PER_LOAD
@@ -744,7 +751,7 @@ describe('GET /home: one read where two said the same (MB-089)', () => {
 })
 
 describe('GET /home: reads per load (budget)', () => {
-  it('one load costs HOME_READS (45) reads on the seed, its access lookup included; a repeat inside 10 s costs 1', async () => {
+  it('one load costs HOME_READS (44) reads on the seed, its access lookup included; a repeat inside 10 s costs 1', async () => {
     const { HOME_READS } = await import('./__fixtures__/console-read-budget.ts')
     const { app, db } = setup()
     const from = vi.spyOn(db, 'from')
@@ -759,24 +766,17 @@ describe('GET /home: reads per load (budget)', () => {
 })
 
 // Review r7 S5 (the lead, on the owner's delegation, 2026-12-11): Home leads with the person's own
-// gates, with counts, for members who can act. A failed read leaves its row out and says so in
-// `partial`: never a calm "nothing waiting" over a count nobody read (review r7 S1).
+// gates, for members who can act. The server's is the authenticator app (the fixes shipped past a
+// hold are the console's read of GET …/held-fixes?view=counts). A failed read leaves the row out
+// and says so in `partial`: never a calm "nothing waiting" over a state nobody read (review r7 S1).
 describe('GET /home: the person\'s own gates (owner-gates.ts)', () => {
-  type Gate = { id: string; text: string; count?: number; high?: number; state?: string; countsFrom?: string | null; action: { label: string; to: string } }
-  /** person_factors answers `factors`; null answers like a failed read (no array). */
-  function withFactors(db: FakeDb, factors: Array<Record<string, unknown>> | null) {
-    const rpc = db.rpc.bind(db)
-    vi.spyOn(db, 'rpc').mockImplementation(async (fn: string, args?: Record<string, unknown>) =>
-      fn === 'person_factors' ? { data: factors, error: null } : rpc(fn, args),
-    )
-  }
+  type Gate = { id: string; text: string; state?: string; countsFrom?: string | null; action: { label: string; to: string } }
   const totp = (over: Record<string, unknown>) => ({ id: 'f1', type: 'totp', name: 'Authenticator app', created_at: ago(2), alerted_at: null, confirmed_at: null, counts: false, ...over })
   const home = async (app: FakeApp) => (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
   const gates = async (app: FakeApp) => (await home(app)).ownerGates as Gate[] | null
 
   it('a member with no authenticator app: "Add your authenticator app", linking to Settings › Security', async () => {
     const { app, db } = setup()
-    withFactors(db, [])
     expect(await gates(app)).toEqual([
       {
         id: 'gate_authenticator',
@@ -792,57 +792,36 @@ describe('GET /home: the person\'s own gates (owner-gates.ts)', () => {
 
   it('a new authenticator app in its cool-off says when it starts to count; before the email, that the email starts it', async () => {
     const alerted = setup()
-    withFactors(alerted.db, [totp({ alerted_at: ago(3) })])
+    state.factors = [totp({ alerted_at: ago(3) })]
     const [g] = (await gates(alerted.app))!
     expect(g).toMatchObject({ id: 'gate_authenticator', state: 'waiting', countsFrom: new Date(NOW.getTime() + 21 * 3600_000).toISOString(), action: { label: 'Open Security', to: '/settings?tab=security' } })
     const silent = setup()
-    withFactors(silent.db, [totp({})])
+    state.factors = [totp({})]
     const [h] = (await gates(silent.app))!
     expect(h).toMatchObject({ state: 'waiting', countsFrom: null })
     expect(h.text).toBe('Your new authenticator app does not count yet. It counts 24 hours after Mushi Mushi emails you about it.')
   })
 
   it('no authenticator row once one counts', async () => {
-    const { app, db } = setup()
-    withFactors(db, [totp({ counts: true, confirmed_at: ago(30) })])
+    const { app } = setup()
+    state.factors = [totp({ counts: true, confirmed_at: ago(30) })]
     expect(await gates(app)).toEqual([])
   })
 
-  it('fixes shipped past a hold, not read yet, with the high-risk count, in the words of that page', async () => {
-    const { app, db } = setup({ heldCounts: async () => ({ shipped: 5, unreviewed: 3, high: 2, highUnreviewed: 1 }) })
-    withFactors(db, [totp({ counts: true })])
-    expect(await gates(app)).toEqual([
-      {
-        id: 'gate_held_ships',
-        count: 3,
-        high: 1,
-        text: '3 fixes shipped past a hold, not read yet, 1 of them high risk.',
-        action: { label: 'Read them', to: `/fixes?view=holds&project=${P}` },
-      },
-    ])
-  })
-
-  it('every held fix read: no row', async () => {
-    const { app, db } = setup({ heldCounts: async () => ({ shipped: 2, unreviewed: 0, high: 1, highUnreviewed: 0 }) })
-    withFactors(db, [totp({ counts: true })])
-    expect(await gates(app)).toEqual([])
-  })
-
-  it('a read that failed leaves its row out and is named in partial, never shown as nothing waiting', async () => {
-    const { app, db } = setup({ heldCounts: async () => { throw new Error('fix_reviews: timeout') } })
-    withFactors(db, null)
+  it('a read that failed leaves the row out and is named in partial, never shown as nothing waiting', async () => {
+    const { app } = setup()
+    state.factors = null
     const d = await home(app)
     expect(d.ownerGates).toEqual([])
-    expect(d.partial).toEqual(expect.arrayContaining(['factors', 'holds']))
+    expect(d.partial).toContain('factors')
   })
 
-  it('a viewer gets no gates and none of their reads', async () => {
-    const { app, db } = setup({ heldCounts: async () => { throw new Error('must not be read') } })
-    withFactors(db, [])
+  it('a viewer gets no gates and no factor read', async () => {
+    const { app, db } = setup()
     state.roles[P] = 'viewer'
     const d = await home(app)
     expect(d.ownerGates).toBeNull()
-    expect(d.partial).not.toContain('holds')
+    expect(d.partial).not.toContain('factors')
     expect(db.rpcCalls.some((c) => c.fn === 'person_factors')).toBe(false)
   })
 
@@ -850,10 +829,9 @@ describe('GET /home: the person\'s own gates (owner-gates.ts)', () => {
   it("an AI agent's own account is never asked to add an authenticator app (it never proves a decision)", async () => {
     vi.stubEnv('MUSHI_AGENT_USER_IDS', AGENT)
     try {
-      const { app, db } = setup({ heldCounts: async () => ({ shipped: 1, unreviewed: 1, high: 0, highUnreviewed: 0 }) })
+      const { app, db } = setup()
       state.userId = AGENT
-      withFactors(db, [])
-      expect((await gates(app))!.map((g) => g.id)).toEqual(['gate_held_ships'])
+      expect(await gates(app)).toEqual([])
       expect(db.rpcCalls.some((c) => c.fn === 'person_factors')).toBe(false)
     } finally {
       vi.unstubAllEnvs()

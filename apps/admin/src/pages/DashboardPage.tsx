@@ -41,7 +41,7 @@ import { HealthStrip } from '../components/home/HealthStrip'
 import { NeedsYouCard, NeedsYouSkeleton } from '../components/home/NeedsYouCard'
 import { needsYouWithoutSetupStep } from '../lib/homeSetupFocus'
 import { waitingDecisionsGate } from '../lib/delegatedDecisions'
-import { ownerGateRows } from '../lib/homeOwnerGates'
+import { heldCountsPath, heldShipsGate, ownerGateRows, type HeldShipCounts } from '../lib/homeOwnerGates'
 import { isMushiSelfProject } from '../lib/projectMushiEnv'
 import { ReleaseCard } from '../components/home/ReleaseCard'
 import { SitemapCard } from '../components/home/SitemapCard'
@@ -127,18 +127,27 @@ function HomeToday() {
   const shown = useMemo(() => (data ? dedupeHomeSections(data) : null), [data])
   const projectName = setup.activeProject?.project_name ?? data?.app.data?.name ?? null
   // Review r7 S5: the person's own gates lead Needs you (lib/homeOwnerGates.ts): their authenticator
-  // app and the fixes shipped past a hold (server, members who can act), and, for the platform
-  // operator on the Mushi Mushi app's own Home only, Mushi Mushi's decisions waiting for an answer.
+  // app (with Home), the fixes shipped past a hold (their own read, the counts Fixes › Shipped past
+  // a hold shows; members who can act), and, for the platform operator on the Mushi Mushi app's own
+  // Home only, Mushi Mushi's decisions waiting for an answer.
+  const held = usePageData<HeldShipCounts>(heldCountsPath(activeProjectId, ent.canEditProject))
+  const heldAsked = heldCountsPath(activeProjectId, ent.canEditProject) !== null
+  // An answer without counts (an older server) is a failed read, never "nothing waiting".
+  const heldFailed = heldAsked && (!!held.error || (!!held.data && !held.data.counts))
+  // Not answered yet: Home never says "all clear" before the count is in (review r7 S1).
+  const heldPending = heldAsked && !held.data && !held.error
   const gates = useMemo(
     () =>
       data
         ? ownerGateRows(
             data.ownerGates,
+            activeProjectId ? heldShipsGate(held.data, activeProjectId) : null,
             ent.canEditProject ? waitingDecisionsGate({ isOperator: ent.isOperator && isMushiSelfProject(activeProjectId) }) : null,
           )
         : [],
-    [data, ent.canEditProject, ent.isOperator, activeProjectId],
+    [data, held.data, ent.canEditProject, ent.isOperator, activeProjectId],
   )
+  const partial = useMemo(() => [...(data?.partial ?? []), ...(heldFailed ? ['holds'] : [])], [data?.partial, heldFailed])
   const needs = [...gates, ...(data?.needsYou.data ?? [])]
   const summary = useMemo(() => {
     if (!data) return loading ? 'Loading Home…' : undefined
@@ -239,6 +248,7 @@ function HomeToday() {
           onClick={() => {
             setup.reload()
             void reload()
+            if (heldAsked) void held.reload()
           }}
           loading={isValidating}
           label="Refresh Home"
@@ -297,7 +307,8 @@ function HomeToday() {
                 section={needsYou}
                 fixFirst={data.fixFirst}
                 gates={gates}
-                partial={data.partial}
+                partial={partial}
+                pending={heldPending}
                 hasReports={!!project && project.report_count > 0}
                 // One "do this next" on the page: the setup step wins while it is open.
                 primaryElsewhere={Boolean(openStep && project)}

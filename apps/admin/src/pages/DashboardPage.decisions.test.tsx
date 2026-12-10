@@ -4,8 +4,9 @@
 
 /**
  * Home's owner gates (review r7 S5, the lead on the owner's delegation, 2026-12-11; it changed
- * review r4 R4-3): Needs you leads with the person's own gates, outside the five rows. The server
- * sends the authenticator app and the fixes shipped past a hold (members who can act); the
+ * review r4 R4-3): Needs you leads with the person's own gates, outside the five rows. Home sends
+ * the authenticator app, GET …/held-fixes?view=counts the fixes shipped past a hold (members who
+ * can act); the
  * platform operator, on the Mushi Mushi app's own Home, also gets Mushi Mushi's decisions waiting
  * for an answer, every one of them, linking to the oldest entry on GitHub in a new tab. A
  * customer's Home never shows the decisions. The decisions list and the clock are fixed here, so
@@ -81,6 +82,8 @@ const home = {
 }
 const pageData = (data: unknown) => ({ data, loading: false, error: null, errorMessage: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() })
 const ent = { isOperator: false as boolean | undefined, canEditProject: true }
+/** GET …/held-fixes?view=counts (Fixes › Shipped past a hold's counts); null: not answered. */
+const heldCounts = { data: null as unknown, asked: [] as string[] }
 
 vi.mock('../lib/delegatedDecisions.generated.json', () => ({
   default: [
@@ -90,7 +93,14 @@ vi.mock('../lib/delegatedDecisions.generated.json', () => ({
   ],
 }))
 vi.mock('../lib/usePageData', () => ({
-  usePageData: (path: string | null) => (/\/home(\?|$)/.test(path ?? '') ? pageData(home) : pageData(null)),
+  usePageData: (path: string | null) => {
+    if (/\/home(\?|$)/.test(path ?? '')) return pageData(home)
+    if (path && /\/held-fixes\?view=counts$/.test(path)) {
+      heldCounts.asked.push(path)
+      return pageData(heldCounts.data)
+    }
+    return pageData(null)
+  },
 }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => setup }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: ent.canEditProject, has: () => false, isOperator: ent.isOperator }) }))
@@ -135,6 +145,8 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', PROJECT)
     home.ownerGates = null
     ent.canEditProject = true
+    heldCounts.data = { counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0 } }
+    heldCounts.asked = []
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -185,9 +197,9 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
 
   it('leads with the authenticator app, then the fixes shipped past a hold, then the decisions, each with its count', async () => {
     home.ownerGates = [
-      { id: 'gate_held_ships', count: 3, high: 1, text: '3 fixes shipped past a hold, not read yet, 1 of them high risk.', action: { label: 'Read them', to: `/fixes?view=holds&project=${PROJECT}` } },
       { id: 'gate_authenticator', state: 'none', text: 'Add your authenticator app. Without it you cannot say a held fix is fine or merge a batch.', action: { label: 'Add it', to: '/settings?tab=security' } },
     ]
+    heldCounts.data = { counts: { shipped: 5, unreviewed: 3, high: 2, highUnreviewed: 1 } }
     await mount(true, '2026-12-23T08:00:00Z')
     expect(gateIds()).toEqual(['home-needs-you-gate_authenticator', 'home-needs-you-gate_held_ships', 'home-needs-you-delegated_decisions'])
     const held = container.querySelector('[data-testid="home-needs-you-gate_held_ships"]')!
@@ -206,10 +218,19 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     expect(r.textContent).not.toContain('server words')
   })
 
-  it('a viewer gets no decisions row, even as the operator', async () => {
+  it('a viewer gets no decisions row and no held-fixes read, even as the operator', async () => {
     ent.canEditProject = false
     await mount(true, '2026-12-23T08:00:00Z')
     expect(row()).toBeNull()
+    expect(heldCounts.asked).toEqual([])
+  })
+
+  it('held counts not sent (an older server): no row, and Needs you says a check could not be read', async () => {
+    heldCounts.data = { projectId: PROJECT, days: 30, rows: [] }
+    await mount(false, '2026-12-23T08:00:00Z')
+    expect(container.querySelector('[data-testid="home-needs-you-gate_held_ships"]')).toBeNull()
+    expect(container.textContent).toContain('could not be read')
+    expect(container.textContent).not.toContain('0 fixes')
   })
 
   it('never shows a customer the row, however old the decisions are', async () => {

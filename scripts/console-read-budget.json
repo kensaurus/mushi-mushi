@@ -1,5 +1,5 @@
 {
-  "$comment": "MB-089: PostgREST requests per console API path, one call on the test seed with the console's team and app headers and the live batch RPCs (console_project_counts, project_latest_reports, billing_llm_cost_by_project) answered as production answers them. Identical reads inside one fan-out (the shell batch, nav-meta) count once, as the service client sends them. `navigation` is one hard navigation: the shell batch, the sidebar counts and the activity feed, then Home. Measured in packages/server/src/__tests__/shell-read-budget.test.ts, project-home-routes.test.ts and experience-heat-route.test.ts. Goal: <= 60 per hard navigation (not yet met). scripts/console-read-budget.mjs turns a page's API calls into database reads.",
+  "$comment": "MB-089: PostgREST requests per console API path, one call on the test seed with the console's team and app headers and the live batch RPCs (console_project_counts, project_latest_reports, billing_llm_cost_by_project) answered as production answers them. Identical reads inside one fan-out (the shell batch, nav-meta) count once, as the service client sends them. `navigation` is one hard navigation: the shell batch, the sidebar counts and the activity feed, then Home. Measured in packages/server/src/__tests__/shell-read-budget.test.ts, project-home-routes.test.ts, experience-heat-route.test.ts and held-fixes-routes.test.ts. Goal: <= 60 per hard navigation (not yet met). scripts/console-read-budget.mjs turns a page's API calls into database reads.",
   "goal": 60,
   "shell": {
     "GET /v1/admin/projects": 25,
@@ -14,17 +14,18 @@
     "GET /v1/admin/billing?view=plan": 16
   },
   "pages": {
-    "GET /v1/admin/projects/:id/home": 45,
-    "GET /v1/admin/projects/:id/experience/heat": 6
+    "GET /v1/admin/projects/:id/home": 44,
+    "GET /v1/admin/projects/:id/experience/heat": 6,
+    "GET /v1/admin/projects/:id/held-fixes?view=counts": 4
   },
   "navigation": {
     "batch": 46,
     "navMeta": 34,
     "activity": 4,
     "shell": 84,
-    "withHome": 129,
-    "coldFirstScreen": 129,
-    "coldTotal": 129,
-    "secondWithin60s": 49
+    "withHome": 128,
+    "coldFirstScreen": 128,
+    "coldTotal": 128,
+    "secondWithin60s": 48
   }
 }

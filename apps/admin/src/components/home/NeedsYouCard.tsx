@@ -90,6 +90,11 @@ interface Props {
   /** Reads the list could not use; it may be missing an item. */
   partial?: string[]
   /**
+   * A read the list waits on has not answered yet (the held-fixes count): never "all clear"
+   * before it is in (review r7 S1), and no "could not be read" line either.
+   */
+  pending?: boolean
+  /**
    * The app has received real reports. The field guide only says "all clear"
    * for an app that has been watched: a brand-new app with nothing in it is
    * not clear, it is unchecked (never fake healthy, docs/DESIGN-SYSTEM.md).
@@ -217,13 +222,13 @@ function OwnerGates({ items, primary }: { items: readonly NeedsYouItem[]; primar
   )
 }
 
-export function NeedsYouCard({ section, fixFirst, leading = [], gates = [], partial = [], hasReports = false, primaryElsewhere = false, userId = null }: Props) {
+export function NeedsYouCard({ section, fixFirst, leading = [], gates = [], partial = [], pending = false, hasReports = false, primaryElsewhere = false, userId = null }: Props) {
   const since = useSinceLastLooked(fixesCountOf(section, partial), userId)
   const causes = fixFirst?.status === 'ok' ? (fixFirst.data ?? []).slice(0, 3) : []
   const hasRootCauses = causes.length > 0
   const primary = primaryRow(causes, primaryElsewhere, gates.length)
   // Every read answered, nothing waits, and the app has real reports.
-  const trulyClear = !hasRootCauses && partial.length === 0 && hasReports
+  const trulyClear = !hasRootCauses && partial.length === 0 && !pending && hasReports
   // Nothing needs you: one calm line, not a card (ADR 0069). The health
   // lights under it are the app's live status.
   if (section.status === 'ok' && !hasRootCauses && gates.length + leading.length + (section.data ?? []).length === 0) {
@@ -232,7 +237,7 @@ export function NeedsYouCard({ section, fixFirst, leading = [], gates = [], part
         {trulyClear ? (
           <Mascot {...HOME_ALL_CLEAR} size="sm" />
         ) : (
-          <p className="text-sm text-fg-secondary">Nothing needs you right now.</p>
+          <p className="text-sm text-fg-secondary">{pending ? 'Still checking what needs you.' : 'Nothing needs you right now.'}</p>
         )}
         <SinceLine line={since} />
         {partial.length > 0 && <p className="text-2xs text-fg-faint">Some checks could not be read just now, so this may be missing an item.</p>}

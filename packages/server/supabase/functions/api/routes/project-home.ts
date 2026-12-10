@@ -89,8 +89,7 @@ import { loadFixQueue } from '../../_shared/fix-queue-load.ts'
 import { canApprove } from '../../_shared/approvals.ts'
 import { personFactors } from '../../_shared/person-proof-db.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
-import { loadHeldShips } from '../../_shared/hold-decisions-db.ts'
-import { authenticatorGate, heldShipsGate, type OwnerGateItem } from '../../_shared/owner-gates.ts'
+import { authenticatorGate } from '../../_shared/owner-gates.ts'
 import { isLocalDevUrl } from '../../_shared/report-origin.ts'
 import { HOUSEKEEPING_ACTIONS } from '../../_shared/repo-housekeeping-acts.ts'
 import { PLACEMENT_ACTIONS } from '../../_shared/ci-placement.ts'
@@ -186,8 +185,6 @@ export interface ProjectHomeDeps {
   goalSignals?: typeof loadGoalSignals
   /** The caller's passkeys and authenticator apps (person-proof-db.ts personFactors by default; never alerts). */
   personFactors?: typeof personFactors
-  /** Fixes › Shipped past a hold's counts (hold-decisions-db.ts loadHeldShips, countsOnly, by default). */
-  heldCounts?: (db: Db, projectId: string, now: Date) => Promise<{ shipped: number; unreviewed: number; high: number; highUnreviewed: number }>
 }
 
 async function workerFlags(db: Db, userId: string, projectId: string, now: Date): Promise<WorkerFlag[]> {
@@ -488,15 +485,14 @@ export async function readProjectHome(
   const placementWaitingP = ownerOrAdmin ? pendingActions(PLACEMENT_ACTIONS) : null
   // Review r7 S5: the person's own gates lead Needs you, for members who can act (owner-gates.ts).
   // An agent's own account never proves a decision, so it is never asked to add an authenticator.
+  // The fixes shipped past a hold are the console's own read (GET …/held-fixes?view=counts, in
+  // api-more): their risk classifier does not fit api-ext's upload budget.
   const actor = userId && canApprove(role) ? userId : null
   const factorsP = actor && !isAgentAccount(actor)
     ? settle(within((deps.personFactors ?? personFactors)(db, actor).then((f) => {
         if (!f) throw new Error('person factors: read failed')
         return f
       }), 'person factors', depMs))
-    : null
-  const heldCountsP = actor
-    ? settle(within((deps.heldCounts ?? ((d: Db, pid: string, at: Date) => loadHeldShips(d as never, pid, { now: at, countsOnly: true }).then((r) => r.counts)))(db, id, now), 'held fixes', depMs))
     : null
   const lessonsWaitingP = role === 'owner' || role === 'admin'
     ? settle(count('lessons', db.from('lessons').select('id', { count: 'exact', head: true }).eq('project_id', id).is('retired_at', null).is('approved_at', null)))
@@ -934,11 +930,9 @@ export async function readProjectHome(
   const fixFirstShown = withoutLiveAutofixCause(fixFirstItems, needsYouItems)
   const fixFirst = healthRead && !healthRead.ok ? errorSection<typeof fixFirstItems>(healthRead.error) : okSection(fixFirstShown)
   const needsYou = okSection(needsYouItems)
-  const [factors, heldCounts] = await Promise.all([factorsP, heldCountsP])
-  const ownerGates = [
-    factors?.ok ? authenticatorGate(factors.value) : null,
-    heldCounts?.ok ? heldShipsGate(heldCounts.value, id) : null,
-  ].filter((g): g is OwnerGateItem => g !== null)
+  const factors = await factorsP
+  const authenticator = factors?.ok ? authenticatorGate(factors.value) : null
+  const ownerGates = authenticator ? [authenticator] : []
 
   const sitemapSection = !sitemap.ok
     ? errorSection(sitemap.error)
@@ -976,7 +970,7 @@ export async function readProjectHome(
       return null
     })) ?? null,
     // Reads Needs you could not use, so the console can say the list may be incomplete.
-    partial: [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', healthRead && !healthRead.ok && 'health', fixQueue && !fixQueue.ok && 'fixes', factors && !factors.ok && 'factors', heldCounts && !heldCounts.ok && 'holds'].filter(Boolean) as string[],
+    partial: [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', healthRead && !healthRead.ok && 'health', fixQueue && !fixQueue.ok && 'fixes', factors && !factors.ok && 'factors'].filter(Boolean) as string[],
   }
 }
 

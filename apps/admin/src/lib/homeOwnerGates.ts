@@ -11,11 +11,41 @@
  *            3. Mushi Mushi's own decisions waiting for an answer (platform operator, Mushi
  *               Mushi app only: lib/delegatedDecisions.ts).
  *
- *          1 and 2 come from the server (GET …/home `ownerGates`, only for members who can act);
- *          3 is generated into the console at build time.
+ *          1 comes with Home (GET …/home `ownerGates`, only for members who can act); 2 is its own
+ *          read, GET …/held-fixes?view=counts (api-more: the page's own counts, whose risk
+ *          classifier does not fit api-ext's upload budget); 3 is generated into the console at
+ *          build time.
  */
 
 import type { NeedsYouItem, OwnerGateItem } from './projectHome'
+
+/** GET …/held-fixes?view=counts: the counts Fixes › Shipped past a hold shows. */
+export interface HeldShipCounts {
+  counts?: { shipped: number; unreviewed: number; high: number; highUnreviewed: number }
+}
+
+/** The path Home reads for the held-fixes row; null for someone who cannot act on them. */
+export function heldCountsPath(projectId: string | null, canAct: boolean): string | null {
+  return projectId && canAct ? `/v1/admin/projects/${projectId}/held-fixes?view=counts` : null
+}
+
+/**
+ * The held-fixes row, in the words of Fixes › Shipped past a hold ("N shipped past a hold, N not
+ * read yet, N of them high risk"); none when every one was read. Counts the server did not send
+ * give no row (the caller marks the read as failed): never "0 not read".
+ */
+export function heldShipsGate(data: HeldShipCounts | null, projectId: string): NeedsYouItem | null {
+  const c = data?.counts
+  if (!c || !(c.unreviewed > 0)) return null
+  const n = c.unreviewed
+  return {
+    id: 'gate_held_ships',
+    impact: 0,
+    count: n,
+    text: `${n} ${n === 1 ? 'fix' : 'fixes'} shipped past a hold, not read yet, ${c.highUnreviewed} of them high risk.`,
+    action: { label: 'Read them', to: `/fixes?view=holds&project=${encodeURIComponent(projectId)}` },
+  }
+}
 
 const ORDER: Record<string, number> = { gate_authenticator: 0, gate_held_ships: 1, delegated_decisions: 2 }
 
@@ -34,12 +64,11 @@ function gateRow(g: OwnerGateItem): NeedsYouItem {
     impact: 0,
     text: when ? `Your new authenticator app counts from ${when}. Confirm it from the email to use it now.` : g.text,
     action: g.action,
-    ...(typeof g.count === 'number' ? { count: g.count } : {}),
   }
 }
 
 /** The gates in the order the owner clears them: the authenticator unlocks the other two. */
-export function ownerGateRows(server: readonly OwnerGateItem[] | null | undefined, decisions: NeedsYouItem | null): NeedsYouItem[] {
-  const rows = [...(server ?? []).map(gateRow), ...(decisions ? [decisions] : [])]
+export function ownerGateRows(server: readonly OwnerGateItem[] | null | undefined, held: NeedsYouItem | null, decisions: NeedsYouItem | null): NeedsYouItem[] {
+  const rows = [...(server ?? []).map(gateRow), ...(held ? [held] : []), ...(decisions ? [decisions] : [])]
   return rows.sort((a, b) => (ORDER[a.id] ?? 9) - (ORDER[b.id] ?? 9))
 }

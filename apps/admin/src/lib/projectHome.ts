@@ -80,17 +80,13 @@ export interface NeedsYouItem {
 }
 
 /**
- * One of the signed-in person's own gates (review r7 S5; server _shared/owner-gates.ts): no
- * authenticator app that counts yet, or fixes that shipped past a hold and nobody read yet.
+ * One of the signed-in person's own gates from the server (review r7 S5; _shared/owner-gates.ts):
+ * no authenticator app that counts yet. The console adds the others (lib/homeOwnerGates.ts).
  */
 export interface OwnerGateItem {
-  id: 'gate_authenticator' | 'gate_held_ships'
+  id: 'gate_authenticator'
   text: string
   action: ConnectHint
-  /** gate_held_ships: fixes not read yet. */
-  count?: number
-  /** gate_held_ships: of them, high risk. */
-  high?: number
   /** gate_authenticator: not set up, or added and not counting yet. */
   state?: 'none' | 'waiting'
   /** gate_authenticator 'waiting': when it starts to count (ISO); null before Mushi Mushi emailed about it. */
@@ -209,7 +205,7 @@ export interface ProjectHome {
   /**
    * The caller's own gates, shown first (review r7 S5). Null for someone who cannot act (a viewer);
    * absent from older servers. A gate whose read failed is left out and named in `partial`
-   * ('factors', 'holds').
+   * ('factors').
    */
   ownerGates?: OwnerGateItem[] | null
   release: HomeSection<HomeRelease>
