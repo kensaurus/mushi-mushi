@@ -1000,8 +1000,10 @@ forwardToApiExt(['/v1/admin/byok/anthropic/models']);
 forwardToApiRepo(['/v1/admin/projects/:pid/sdk-upgrade', '/v1/admin/projects/:pid/sdk-upgrade/*']);
 // ux-cloud.ts: served by api-loop (api upload budget, release 15).
 forwardToApiLoop(['/v1/admin/projects/:pid/ux-runs/cloud']);
-forwardToApiLoop([
-  // ux-runs.ts; deploy size limit, 2026-10-22 (api-ext); api-loop since 2026-11-27.
+// The cloud start above stays in api-loop and is matched first.
+forwardToApiRepo([
+  // ux-runs.ts; deploy size limit, 2026-10-22 (api-ext); api-loop since 2026-11-27; api-repo since 2026-12-10
+  // (the api-loop upload budget).
   '/v1/admin/projects/:pid/ux-runs',
   '/v1/admin/projects/:pid/ux-runs/:runId',
   '/v1/admin/projects/:pid/ux-runs/:runId/merge',
