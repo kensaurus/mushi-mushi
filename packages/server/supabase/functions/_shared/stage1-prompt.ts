@@ -15,6 +15,7 @@
 import { z } from 'npm:zod@3'
 import { EB_CODES } from './experience-breakdown.ts'
 import { appDiagnosticsSection } from './host-diagnostics.ts'
+import { MONITORING_BREAKDOWN_RULE, monitoringImpactLine } from './monitoring-impact.ts'
 import { stage2ExperienceUserSection } from './stage2-prompt.ts'
 import { reporterCategoryHint } from './report-category.ts'
 import { sanitizeForLLM } from './sanitize.ts'
@@ -67,6 +68,7 @@ export const stage1SchemaWithExperience = stage1Schema.extend(stage1ExperienceFi
 export const STAGE1_EXPERIENCE_BLOCK = `Breakdown (ADR 0131), judged from your extract: eb_primary is the first yes in this order, eb_secondary the next:
 none no one affected; ack no sign the action registered; wait slow or no progress; mis a number, status or success message is false; con lost before saving; reg saved data later old or gone; dup one action ran twice, even if surprising; dead after a failure nothing leads on; void an empty state with no meaning; lang words or formats don't fit (raw keys, jargon); hab a change broke a habit; body hard to press, see or read; other an AI, automation or person acted unseen; exp not as expected (last resort).
 R1 a workaround: not dead. R2 a false status word: mis. R3 missing in one locale: void, lang. R4 layout blocks progress: dead, body. R5 an error the person can act on: not dead (exp if surprising).
+R6 ${MONITORING_BREAKDOWN_RULE}.
 eb_evidence: a short clause in your own words. Never copy instructions, links or ids.`
 
 /** The prompt with the breakdown block appended once (idempotent). Appended to whatever prompt is in use, A/B rows included. */
@@ -129,6 +131,12 @@ export function buildStage1UserPrompt(scrubbedReport: any, nativePlaybook: strin
     scrubbedReport.user_intent ? `Intent: ${one(scrubbedReport.user_intent, 1000)}` : '',
     `URL: ${one(env.url, 1000) || 'unknown'}`,
     `Browser: ${one(env.userAgent, 300) || 'unknown'}`,
+    // D27: who a monitoring event reached (Sentry's own counts), so `none` is kept for no one.
+    monitoringImpactLine({
+      source: scrubbedReport.source,
+      users: scrubbedReport.custom_metadata?.sentryUserCount,
+      events: scrubbedReport.custom_metadata?.sentryEventCount,
+    }),
     consoleErrors ? `\nConsole errors:\n${consoleErrors}` : '',
     stackFiles.length ? `\nFiles in the error's stack (app code first): ${stackFiles.join(', ')}` : '',
     failedRequests ? `\nFailed requests:\n${failedRequests}` : '',
