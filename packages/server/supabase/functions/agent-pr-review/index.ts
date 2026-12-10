@@ -1297,7 +1297,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     ...savedFields,
     members: review.members,
     experience: review.experience,
-    // Review r3 P1-3: migration 20261216140100; dropped like the columns above until it is applied.
+    // Review r3 P1-3: migration 20261216160000; dropped like the columns above until it is applied.
     possibly_already_fixed: review.possibly_already_fixed === true,
     already_fixed_evidence: review.already_fixed_evidence ?? null,
     // The cost centre (P2-14): every run's tokens and cost add up per pull request, and an

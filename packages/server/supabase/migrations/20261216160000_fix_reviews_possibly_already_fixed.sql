@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: 20261216140100_fix_reviews_possibly_already_fixed
+-- Migration: 20261216160000_fix_reviews_possibly_already_fixed
 -- Purpose:   Review r3 P1-3 (2026-12-10, the lead on the owner's delegation).
 --            The AI PR review answers "may the bug already be fixed?" in an
 --            explicit field instead of prose. Report 156e1414's second fix got

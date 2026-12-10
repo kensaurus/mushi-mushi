@@ -172,7 +172,7 @@ export async function runAutoDecide(
 
   const reviewCols = 'id, fix_attempt_id, status, verdict, head_sha, fixes_report, skip_reason, completed_at, comment_url, created_at, needs_human_decision'
   const readReviews = async () => {
-    // possibly_already_fixed arrives with migration 20261216140100; before it, every review reads as "no".
+    // possibly_already_fixed arrives with migration 20261216160000; before it, every review reads as "no".
     const res = await db.from('fix_reviews').select(`${reviewCols}, possibly_already_fixed`).in('fix_attempt_id', ids).order('created_at', { ascending: false })
     if ((res.error as { code?: string } | null)?.code === '42703') return db.from('fix_reviews').select(reviewCols).in('fix_attempt_id', ids).order('created_at', { ascending: false })
     return res
