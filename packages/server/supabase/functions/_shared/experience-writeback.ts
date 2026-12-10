@@ -31,18 +31,16 @@ import {
   isEbCode,
   isProvisional,
   normalizeExperience,
-  normalizeFirstReadHistory,
   normalizeRelabels,
-  refuseDeadWithWorkaround,
   type EbCode,
   type EbSource,
   type Experience,
-  type FirstReadChange,
   type Grade,
   type PMethod,
   type Relabel,
 } from './experience-breakdown.ts'
 import { evidenceLevel, gradeOf, statusFor, type AssessableReport } from './assessment.ts'
+import { nextFirstReadHistory, refuseDeadWithWorkaround } from './first-read-rules.ts'
 
 /** The release flag that turns the breakdown on for an app. */
 export const EBT_FLAG = 'ebt_v1'
@@ -96,18 +94,11 @@ function envelopeFor(raw: unknown, source: EbSource, report: ExperienceTarget, p
   const grade = source === 'stage1' ? stage1Grade(report) : gradeOf(report)
   const prevExp = (report.experience && typeof report.experience === 'object' ? report.experience : {}) as Record<string, unknown>
   const relabels: Relabel[] = normalizeRelabels(prevExp.relabels)
-  const history: FirstReadChange[] = normalizeFirstReadHistory(prevExp.history)
   const from = isEbCode(report.eb_primary) ? report.eb_primary : null
   if (source === 'stage2' && from && from !== primary) {
     // Who set the label stage 2 replaced (Stage 1's first read, a Signals rule): how often it held.
     const fromSource = (EB_SOURCES as readonly unknown[]).includes(prevExp.source) ? (prevExp.source as EbSource) : null
     relabels.push({ from, to: primary, by: 'stage2', reason: null, at: new Date().toISOString(), ...(fromSource ? { from_source: fromSource } : {}) })
-  }
-  // A first read replacing a different first read (Stage 1 again, the backfill's redo): keep the
-  // one it replaces, with its own reason (review r7 S4). The bug page says it changed.
-  if (source === 'stage1' && prevExp.source === 'stage1' && from && from !== primary) {
-    const why = Array.isArray(prevExp.evidence) && typeof prevExp.evidence[0] === 'string' ? prevExp.evidence[0] : null
-    history.push({ code: from, at: new Date().toISOString(), why })
   }
   // A copy (the dedup clone) keeps the number and method it was written with.
   return {
@@ -118,7 +109,6 @@ function envelopeFor(raw: unknown, source: EbSource, report: ExperienceTarget, p
     status: statusFor(report),
     provisional: isProvisional(grade.level),
     ...(relabels.length ? { relabels } : {}),
-    ...(history.length ? { history } : {}),
   }
 }
 
@@ -132,11 +122,14 @@ function keptStoredKeys(report: ExperienceTarget, written: Experience): Record<s
     ? (report.experience as Record<string, unknown>)
     : {}
   const kept: Record<string, unknown> = {}
-  // first_read_input describes the first read being replaced, so it never outlives it: only a
-  // first read writes it (normalizeExperience), and any other writer's breakdown drops it.
-  for (const [k, v] of Object.entries(stored)) if (!(k in written) && k !== 'first_read_input') kept[k] = v
+  // first_read_input and workaround describe the first read being replaced, so they never outlive
+  // it: only a first read writes them, and any other writer's breakdown drops them. history is
+  // written afresh by experienceColumns.
+  for (const [k, v] of Object.entries(stored)) if (!(k in written) && !FIRST_READ_OWN_KEYS.has(k)) kept[k] = v
   return kept
 }
+
+const FIRST_READ_OWN_KEYS: ReadonlySet<string> = new Set(['first_read_input', 'workaround', 'history'])
 
 /**
  * Normalised columns for a raw breakdown, or null when it has no primary code
@@ -147,9 +140,18 @@ function keptStoredKeys(report: ExperienceTarget, written: Experience): Record<s
 export function experienceColumns(raw: unknown, source: EbSource, report?: ExperienceTarget): ExperienceColumns | null {
   const first = normalizeExperience(raw, source)
   if (!first.primary) return null
-  if (!report) return { eb_primary: first.primary, eb_secondary: first.secondary, experience: first.experience }
+  // R1's answer (a first read only) and the first-read history sit beside the normalised shape
+  // (first-read-rules.ts, review r7 S4).
+  const w = (raw as { workaround?: unknown } | null)?.workaround
+  const own = source === 'stage1' && typeof w === 'boolean' ? { workaround: w } : {}
+  if (!report) return { eb_primary: first.primary, eb_secondary: first.secondary, experience: { ...first.experience, ...own } }
   const n = normalizeExperience({ ...(raw as Record<string, unknown>), ...envelopeFor(raw, source, report, first.primary) }, source)
-  return { eb_primary: first.primary, eb_secondary: n.secondary, experience: { ...keptStoredKeys(report, n.experience), ...n.experience } as Experience }
+  const history = nextFirstReadHistory(report, source, first.primary, new Date().toISOString())
+  return {
+    eb_primary: first.primary,
+    eb_secondary: n.secondary,
+    experience: { ...keptStoredKeys(report, n.experience), ...n.experience, ...own, ...(history.length ? { history } : {}) } as Experience,
+  }
 }
 
 /**

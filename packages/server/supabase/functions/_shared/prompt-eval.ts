@@ -28,7 +28,7 @@ import { buildStage2UserPrompt, stage2ExperienceUserSection, STAGE2_DEFAULT_PROM
 import { stage2SchemaWithExperience } from './classify-stage2-schema.ts'
 import { buildJudgeUserPrompt, judgeSchema, judgeSystemPrompt, type JudgeReportInput } from './judge-prompt.ts'
 import { JUDGE_EFFORT, JUDGE_MODEL, STAGE1_MODEL, STAGE2_EFFORT, STAGE2_MODEL } from './models.ts'
-import { isEbCode, refuseDeadWithWorkaround } from './experience-breakdown.ts'
+import { ruledFirstRead } from './first-read-rules.ts'
 
 const SETS: Record<GoldenStage, GoldenSet> = {
   stage1: stage1Set as unknown as GoldenSet,
@@ -129,10 +129,7 @@ export function evalSchema(stage: GoldenStage): ZodType<unknown> {
  */
 export function asStored(stage: GoldenStage, object: unknown): Record<string, unknown> | null {
   if (!object || typeof object !== 'object') return null
-  const o = object as Record<string, unknown>
-  if (stage !== 'stage1' || !isEbCode(o.eb_primary)) return o
-  const ruled = refuseDeadWithWorkaround(o.eb_primary, isEbCode(o.eb_secondary) ? o.eb_secondary : null, o.eb_workaround)
-  return ruled.refused ? { ...o, eb_primary: ruled.primary, eb_secondary: ruled.secondary } : o
+  return stage === 'stage1' ? ruledFirstRead(object as Record<string, unknown>) : (object as Record<string, unknown>)
 }
 
 /** Platform default model and effort per stage (projects may override the model). */

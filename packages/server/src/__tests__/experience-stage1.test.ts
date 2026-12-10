@@ -405,7 +405,7 @@ describe('a first read that moves a bug up Fix first goes on to Stage 2 (P1-B.3,
 
   it('fast-filter forces Stage 2 with it, before the confidence stop, only where Stage 1 was asked for a breakdown', () => {
     const src = readFileSync(join(__dirname, '../../supabase/functions/fast-filter/index.ts'), 'utf8')
-    const force = src.indexOf('stage1Breakdown && !usedHeuristic && firstReadNeedsCheck(classification')
+    const force = src.indexOf('stage1Breakdown && !usedHeuristic && firstReadNeedsCheck(ruledFirstRead(classification)')
     const stop = src.indexOf('(classification.confidence > confidenceThreshold && !forceStage2)')
     expect(force).toBeGreaterThan(0)
     expect(stop).toBeGreaterThan(force)

@@ -137,11 +137,7 @@ export function firstReadNeedsCheck(
   stage1: unknown,
   report: { eb_primary?: unknown; experience?: unknown },
 ): boolean {
-  const s = stage1 && typeof stage1 === 'object' ? (stage1 as { eb_primary?: unknown; eb_secondary?: unknown; eb_workaround?: unknown }) : {}
-  // The code that will be stored: R1 may have replaced a `dead` with its secondary (stage1ExperienceColumns).
-  const code = isCode(s.eb_primary)
-    ? refuseDeadWithWorkaround(s.eb_primary, isCode(s.eb_secondary) && s.eb_primary !== 'none' ? s.eb_secondary : null, s.eb_workaround).primary
-    : null
+  const code = stage1 && typeof stage1 === 'object' ? (stage1 as { eb_primary?: unknown }).eb_primary : null
   if (!(FIX_FIRST_CODES as readonly unknown[]).includes(code)) return false
   if (report.eb_primary == null || report.eb_primary === '') return true
   const exp = report.experience && typeof report.experience === 'object' ? (report.experience as { source?: unknown }) : null
@@ -236,51 +232,15 @@ const RELABELS_MAX = 20
 export const RELABEL_REASON_MAX = 200
 
 /**
- * A first read that a later first read replaced (review r7 S4, 2026-12-11, lead, on the owner's
- * delegation): Stage 1 run again, or the backfill's redo. Before this the old code was simply
- * overwritten: the 2026-12-10 redo changed 43 codes and kept none of them.
+ * A first read that a later first read replaced (review r7 S4): Stage 1 again, or the backfill's
+ * redo. Written and read by first-read-rules.ts, which `api` does not load (upload budget).
  */
 export interface FirstReadChange {
-  /** The code the replaced first read named. */
   code: EbCode
   /** When it was replaced. */
   at: string
-  /** The replaced read's own reason (its evidence clause), or null when it gave none. */
+  /** The replaced read's own reason (its evidence clause), or null. */
   why: string | null
-}
-
-/** At most this many replaced first reads are kept, the newest. */
-export const FIRST_READ_HISTORY_MAX = 5
-
-/** Stored first-read history: unknown entries dropped, the newest FIRST_READ_HISTORY_MAX kept. */
-export function normalizeFirstReadHistory(v: unknown): FirstReadChange[] {
-  return (Array.isArray(v) ? v : [])
-    .map((x): FirstReadChange | null => {
-      const o = plainObj(x)
-      const at = typeof o.at === 'string' && !Number.isNaN(Date.parse(o.at)) ? o.at : null
-      if (!isCode(o.code) || !at) return null
-      return { code: o.code, at, why: clip(o.why, 200) }
-    })
-    .filter((x): x is FirstReadChange => x !== null)
-    .slice(-FIRST_READ_HISTORY_MAX)
-}
-
-/**
- * Border rule R1 as a rule after the model (review r7 S4, 2026-12-11, lead, on the owner's
- * delegation): "if a workaround exists (another action reaches the goal), it is not `dead`".
- * Stage 1 answers `eb_workaround` beside its code; when it says the goal is still reachable,
- * `dead` is refused whatever the model chose. R1 names no replacement, so this takes the read's
- * own next yes (its secondary) when that is a breakdown, else `exp`, the decision order's last
- * resort ("not as expected"). Anything other than a `dead` with `workaround === true` is unchanged.
- */
-export function refuseDeadWithWorkaround(
-  primary: EbCode,
-  secondary: EbCode | null,
-  workaround: unknown,
-): { primary: EbCode; secondary: EbCode | null; refused: boolean } {
-  if (primary !== 'dead' || workaround !== true) return { primary, secondary, refused: false }
-  const next = secondary && secondary !== 'dead' && secondary !== 'none' ? secondary : 'exp'
-  return { primary: next, secondary: null, refused: true }
 }
 
 /** The shape stored in `reports.experience` (jsonb). The envelope fields are optional: older rows have none. */
@@ -382,10 +342,6 @@ function normalizeEnvelope(r: Record<string, unknown>): Partial<Experience> {
   if (grade) out.provisional = isProvisional(grade.level)
   else if (typeof r.provisional === 'boolean') out.provisional = r.provisional
   if ('relabels' in r) out.relabels = normalizeRelabels(r.relabels)
-  if ('history' in r) {
-    const history = normalizeFirstReadHistory(r.history)
-    if (history.length) out.history = history
-  }
   return out
 }
 
@@ -435,7 +391,6 @@ export function normalizeExperience(raw: unknown, source: EbSource): {
   const confidence = clamp01(r.confidence ?? r.eb_confidence, 0.5)
   // Only a first read says what it was read from; any other writer's breakdown never carries it.
   const firstReadInput = source === 'stage1' ? pick(r.first_read_input, FIRST_READ_INPUTS) : null
-  const workaround = source === 'stage1' && typeof r.workaround === 'boolean' ? r.workaround : null
   return {
     primary,
     secondary: primary ? secondary : null,
@@ -452,7 +407,6 @@ export function normalizeExperience(raw: unknown, source: EbSource): {
       layer_trace: trace,
       ...normalizeEnvelope(r),
       ...(firstReadInput ? { first_read_input: firstReadInput } : {}),
-      ...(workaround !== null ? { workaround } : {}),
     },
   }
 }

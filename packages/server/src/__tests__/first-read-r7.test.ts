@@ -12,13 +12,13 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { firstReadNeedsCheck } from '../../supabase/functions/_shared/experience-breakdown.ts'
 import {
   FIRST_READ_HISTORY_MAX,
-  firstReadNeedsCheck,
-  normalizeExperience,
   normalizeFirstReadHistory,
   refuseDeadWithWorkaround,
-} from '../../supabase/functions/_shared/experience-breakdown.ts'
+  ruledFirstRead,
+} from '../../supabase/functions/_shared/first-read-rules.ts'
 import { experienceColumns, R1_REFUSED_EVIDENCE, stage1ExperienceColumns } from '../../supabase/functions/_shared/experience-writeback.ts'
 import { STAGE1_EXPERIENCE_BLOCK, stage1SchemaWithExperience } from '../../supabase/functions/_shared/stage1-prompt.ts'
 import { asStored, goldenSet } from '../../supabase/functions/_shared/prompt-eval.ts'
@@ -69,14 +69,26 @@ describe('R1 after the model', () => {
     expect(stage1ExperienceColumns({ eb_primary: 'dead' }, WIDGET_REPORT)!.experience).not.toHaveProperty('workaround')
   })
 
-  it('only a first read carries the workaround answer', () => {
-    expect(normalizeExperience({ primary: 'dead', workaround: true }, 'stage2').experience).not.toHaveProperty('workaround')
+  it('only a first read carries the workaround answer, and a later writer drops it', () => {
+    expect(experienceColumns({ primary: 'dead', workaround: true }, 'stage2')!.experience).not.toHaveProperty('workaround')
+    const first = stage1ExperienceColumns({ eb_primary: 'body', eb_workaround: true }, WIDGET_REPORT)!
+    const diagnosed = experienceColumns({ primary: 'body', evidence: ['x'] }, 'stage2', { ...WIDGET_REPORT, eb_primary: 'body', experience: first.experience })!
+    expect(diagnosed.experience).not.toHaveProperty('workaround')
   })
 
   it('decides the Fix first check on the code that will be stored', () => {
     // dead refused into its secondary mis: that first read moves the bug up Fix first, so it is checked.
-    expect(firstReadNeedsCheck({ eb_primary: 'dead', eb_secondary: 'mis', eb_workaround: true }, {})).toBe(true)
-    expect(firstReadNeedsCheck({ eb_primary: 'dead', eb_secondary: 'mis', eb_workaround: false }, {})).toBe(false)
+    expect(firstReadNeedsCheck(ruledFirstRead({ eb_primary: 'dead', eb_secondary: 'mis', eb_workaround: true }), {})).toBe(true)
+    expect(firstReadNeedsCheck(ruledFirstRead({ eb_primary: 'dead', eb_secondary: 'mis', eb_workaround: false }), {})).toBe(false)
+    expect(ruledFirstRead(null)).toBeNull()
+    const kept = { eb_primary: 'mis', eb_workaround: true }
+    expect(ruledFirstRead(kept)).toBe(kept)
+  })
+
+  it('keeps the R1 rules out of the experience module api loads (upload budget)', () => {
+    const src = readFileSync(join(__dirname, '../../supabase/functions/_shared/experience-breakdown.ts'), 'utf8')
+    expect(src).not.toContain('function refuseDeadWithWorkaround')
+    expect(src).not.toContain('function normalizeFirstReadHistory')
   })
 })
 
