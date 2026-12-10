@@ -484,9 +484,17 @@ function signedUrlExpiry(url: string): number | null {
  * URLs, and a new token is a new download: each picture was downloaded about
  * 13 times a day (storage egress, 2026-12-02). Keyed by the object, so a
  * different check's picture is never confused with this one.
+ *
+ * Only a check that has ended (`ended`): while one runs, a page can be captured
+ * again under the same name, and a kept URL would show the old picture from
+ * the browser's cache. Its URLs are passed through and never kept.
  */
-export function keepShotUrls(shots: Readonly<Record<string, string>> | undefined, now = Date.now()): Record<string, string> | undefined {
-  if (!shots) return shots
+export function keepShotUrls(
+  shots: Readonly<Record<string, string>> | undefined,
+  opts: { ended: boolean; now?: number },
+): Record<string, string> | undefined {
+  if (!shots || !opts.ended) return shots
+  const now = opts.now ?? Date.now()
   const out: Record<string, string> = {}
   for (const [key, url] of Object.entries(shots)) {
     const object = url.split('?')[0]!

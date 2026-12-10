@@ -193,8 +193,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const screens: MapScreen[] = useMemo(() => {
     if (!data) return []
     const rows = new Map(data.rows.map((r) => [r.key, r]))
-    // A reload keeps each picture's URL while it lives, so the browser does not download it again.
-    const shots = keepShotUrls(data.shots)
+    // A reload keeps each picture's URL while it lives, so the browser does not download it again (an ended check only).
+    const shots = keepShotUrls(data.shots, { ended: !runInProgress(data.run) })
     const keys = [...new Set([...data.rows.map((r) => r.key), ...(data.unscored ?? []).map((u) => u.key), ...Object.keys(shots ?? {})])]
     return keys.map((key) => {
       const row = rows.get(key) ?? null

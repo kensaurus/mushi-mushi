@@ -1059,8 +1059,9 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       shots = {}
       if (wanted.length) {
         // The same URL on every load while it lives, so the browser keeps the pictures (storage egress, 2026-12-02).
+        // Only for a check that has ended: a running one can capture a page again under the same path.
         const byPath = await shotReadUrls(
-          shotUrlMemo,
+          isRunningStatus(run.status) ? new Map() : shotUrlMemo,
           wanted.map((w) => w.path),
           async (paths) => {
             const { data: signed } = await db.storage.from(UX_CAPTURES_BUCKET).createSignedUrls(paths, READ_URL_TTL_SEC)
