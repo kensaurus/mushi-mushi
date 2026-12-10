@@ -206,6 +206,30 @@ describe('rules every pull request gets (ADR 0116)', () => {
     expect(fold([{ reportId: id, verdict: null, explained: false }]).outcome).toBe('not_checked')
   })
 
+  // D28 (lead, 2026-12-10): every app ran Report only, so an undecided held fix was shown and merged anyway.
+  it('an undecided held member fails the GitHub check in Report only too; other findings stay neutral there; Off never posts', () => {
+    const files = [added('README.md', ['x'])]
+    const id = '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d'
+    const fold = (f: Partial<FoldedFix>) => evaluatePrCheck({ files, filesComplete: true, screens: none, policy, folded: [{ reportId: id, verdict: 'hold', explained: true, attemptId: 'att-1', ...f }] })
+    const undecided = fold({})
+    const out = checkRunOutput(undecided, { mode: 'warn', override: null, detailsUrl: 'u' })
+    expect(out.conclusion).toBe('failure')
+    expect(out.text).toContain('except for a fix the AI review held')
+    expect(checkRunOutput(fold({ person: 'needs_fix' }), { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('failure')
+    expect(checkRunOutput(fold({ person: 'cleared' }), { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('success')
+    expect(checkRunOutput(undecided, { mode: 'block', override: null, detailsUrl: 'u' }).conclusion).toBe('failure')
+    // Another finding in Report only: unchanged, neutral.
+    const facts = run([{ filename: 'locales/en/pricing.json', head: null, patch: ['@@ -1 +1 @@', '-  "pro": "Pro, $9 a month"', '+  "pro": "Pro, $12 a month"'].join('\n') }], none)
+    expect(facts.outcome).toBe('hold')
+    expect(checkRunOutput(facts, { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('neutral')
+    // A quality-gate hold on a member the review passed is not a held member: neutral in Report only.
+    const quality = evaluatePrCheck({ files, filesComplete: true, screens: none, policy, folded: [{ reportId: id, verdict: 'merge', explained: false, quality: { verdict: 'hold', approved: false } }] })
+    expect(checkRunOutput(quality, { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('neutral')
+    expect(conclusionFor('hold', 'off', null, false, true)).toBe('neutral')
+    expect(conclusionFor('hold', 'warn', null, false, true)).toBe('failure')
+    expect(conclusionFor('hold', 'warn', { by: 'owner', reason: 'read it' } as never, false, true)).toBe('success')
+  })
+
   it('a person\'s decision is the only thing that lets a held member through', () => {
     const files = [added('README.md', ['x'])]
     const id = '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d'

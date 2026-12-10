@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: 20261216130000_fix_hold_person_decisions
+-- Migration: 20261216150000_fix_hold_person_decisions
 -- Purpose:   A fix the AI review held (hold or "fix first") ships only after a
 --            person decided it (review r3 P0-2, D22 as changed by the lead, on
 --            the owner's delegation, 2026-12-10). A fold agent's "Resolved <id>"

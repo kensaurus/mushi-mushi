@@ -23,8 +23,8 @@
  *                       classification_agreed (the Judge page's header)
  *   held ships          fixes shipped in the last 30 days (fix_attempts.shipped_at): whether inside
  *                       a batch PR, the latest finished AI review verdict (fix_reviews, by
- *                       completed_at, as fix-merge.ts reads it) and whether a person decided
- *                       (fix_decisions, decided_by_kind 'person'), review r3
+ *                       completed_at, as fix-merge.ts reads it) and a person's hold decision
+ *                       (fix_hold_decisions, D22: a console session's "fine" on that head)
  *   user closes         end users' reports dismissed in the last 30 days, and whether a close
  *                       message was sent (reporter_notifications)
  *   nightly fit         fix_outcome_strata (all apps) and its newest cron_runs row
@@ -40,6 +40,7 @@ import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from './judge-agreement.ts'
 import { fixRisk } from './expectation-contract.ts'
 import type { HealthCloseRow, HealthRepairRow, HealthReportRow, HealthShipRow, PromiseHealthInputs } from './promise-health.ts'
+import { HOLD_DECISION_COLUMNS, HOLD_DECISION_TABLE, holdDecisionFromRow, type HoldDecision } from './fold-holds.ts'
 
 const DAY_MS = 86_400_000
 const REPORT_DAYS = 7
@@ -162,15 +163,17 @@ async function readGrades(db: SupabaseClient, projectId: string, since: string):
 }
 
 /**
- * Every fix shipped since `since`, in pages, with what N6's "held fix shipped without a person"
- * needs (HealthShipRow). Only batch ships read their reviews and decisions.
+ * Every fix shipped since `since`, in pages, as fold-holds.ts HeldShipRow (N6). Only batch ships read
+ * their reviews (the newest finished one, by completed_at) and their hold decisions
+ * (fix_hold_decisions, D22): a person's "fine" from a console session on the shipped head counts.
+ * A failed read of either is null (Not checked), never "nobody decided".
  */
 async function readHeldShips(db: SupabaseClient, projectId: string, since: string): Promise<HealthShipRow[] | null> {
-  const shipped: Array<{ id: string; pr_number: number | null; merged_via_pr_number: number | null; shipped_at: string | null }> = []
+  const shipped: Array<{ id: string; pr_number: number | null; merged_via_pr_number: number | null; shipped_at: string | null; commit_sha: string | null }> = []
   for (let from = 0; from < MAX_REPORTS; from += PAGE) {
     const { data, error } = await db
       .from('fix_attempts')
-      .select('id, pr_number, merged_via_pr_number, shipped_at')
+      .select('id, pr_number, merged_via_pr_number, shipped_at, commit_sha')
       .eq('project_id', projectId)
       .gte('shipped_at', since)
       .order('shipped_at', { ascending: false })
@@ -184,9 +187,9 @@ async function readHeldShips(db: SupabaseClient, projectId: string, since: strin
   const inBatch = (a: (typeof shipped)[number]) => a.merged_via_pr_number != null && a.merged_via_pr_number !== a.pr_number
   const batchIds = shipped.filter(inBatch).map((a) => a.id)
   const verdicts = new Map<string, { verdict: string; at: number }>()
-  const personDecided = new Set<string>()
+  const decisions = new Map<string, HoldDecision>()
   if (batchIds.length > 0) {
-    const [reviews, decisions] = await Promise.all([
+    const [reviews, holds] = await Promise.all([
       Promise.all(chunk(batchIds, ID_CHUNK).map((part) =>
         db.from('fix_reviews')
           .select('fix_attempt_id, verdict, completed_at')
@@ -195,26 +198,31 @@ async function readHeldShips(db: SupabaseClient, projectId: string, since: strin
           .not('verdict', 'is', null)
           .limit(PAGE))),
       Promise.all(chunk(batchIds, ID_CHUNK).map((part) =>
-        db.from('fix_decisions')
-          .select('fix_attempt_id')
+        db.from(HOLD_DECISION_TABLE)
+          .select(HOLD_DECISION_COLUMNS)
           .in('fix_attempt_id', part)
-          .eq('decided_by_kind', 'person')
           .limit(PAGE))),
     ])
-    if (reviews.some((r) => r.error) || decisions.some((r) => r.error)) return null
+    if (reviews.some((r) => r.error) || holds.some((r) => r.error)) return null
     for (const r of reviews.flatMap((x) => (x.data ?? []) as Array<{ fix_attempt_id: string; verdict: string | null; completed_at: string | null }>)) {
       if (!r.verdict) continue
       const at = Date.parse(r.completed_at ?? '') || 0
       const seen = verdicts.get(r.fix_attempt_id)
       if (!seen || at > seen.at) verdicts.set(r.fix_attempt_id, { verdict: r.verdict, at })
     }
-    for (const d of decisions.flatMap((x) => (x.data ?? []) as Array<{ fix_attempt_id: string }>)) personDecided.add(d.fix_attempt_id)
+    for (const row of holds.flatMap((x) => (x.data ?? []) as Array<Record<string, unknown>>)) {
+      const d = holdDecisionFromRow(row)
+      if (d && typeof row.fix_attempt_id === 'string') decisions.set(row.fix_attempt_id, d)
+    }
   }
   return shipped.map((a) => ({
-    shipped_at: a.shipped_at,
-    in_batch: inBatch(a),
-    latest_verdict: verdicts.get(a.id)?.verdict ?? null,
-    person_decided: personDecided.has(a.id),
+    attemptId: a.id,
+    prNumber: a.pr_number,
+    mergedViaPrNumber: a.merged_via_pr_number,
+    shippedAt: a.shipped_at,
+    verdict: verdicts.get(a.id)?.verdict ?? null,
+    headSha: a.commit_sha,
+    decision: decisions.get(a.id) ?? null,
   }))
 }
 

@@ -80,7 +80,7 @@ export interface HoldDecision {
   note?: string | null
 }
 
-/** The table and columns a reader selects for holdDecisionFromRow (migration 20261216130000). */
+/** The table and columns a reader selects for holdDecisionFromRow (migration 20261216150000). */
 export const HOLD_DECISION_TABLE = 'fix_hold_decisions'
 export const HOLD_DECISION_COLUMNS = 'fix_attempt_id, outcome, evidence, head_sha, decided_at, decided_by, note'
 

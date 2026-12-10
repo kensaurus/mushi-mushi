@@ -260,7 +260,7 @@ export async function recordFixDecision(
 /**
  * "Merge anyway" (D22, lead 2026-12-10): a person merged a fix past the AI review's hold or "fix
  * first", with a reason. Marks the person's merge decision (fix_decisions.override, migration
- * 20261216130000). Only a person's console decision is marked; never throws, the merge already happened.
+ * 20261216150000). Only a person's console decision is marked; never throws, the merge already happened.
  */
 export async function markMergeOverReview(db: unknown, fixAttemptId: string, reason: string): Promise<boolean> {
   try {

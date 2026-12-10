@@ -3,7 +3,7 @@
  * PURPOSE: A person's decision on a fix the AI review held (review r3 P0-2; D22 as changed by the
  *          lead, on the owner's delegation, 2026-12-10): the reads the Mushi check, the timeline
  *          and the console share, and the one writer (record_hold_decision, migration
- *          20261216130000). The rules themselves are pure, in fold-holds.ts.
+ *          20261216150000). The rules themselves are pure, in fold-holds.ts.
  *
  *   readHoldDecisions   the fix_hold_decisions rows of some attempts. A read that fails
  *                       (the migration not applied yet, a network error) is an empty map, so every

@@ -1,5 +1,5 @@
 /**
- * Runs migration 20261216130000 on PGlite (review r3 P0-2; D22 as changed by the lead, 2026-12-10):
+ * Runs migration 20261216150000 on PGlite (review r3 P0-2; D22 as changed by the lead, 2026-12-10):
  * record_hold_decision keeps one person's decision per held fix in fix_hold_decisions, pinned to the
  * fix's head, never touches fix_decisions (ADR 0124: who decided the ship, nothing backfilled),
  * refuses a bad outcome or no person, and the migration runs twice.
@@ -9,8 +9,8 @@ import { resolve } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-const MIGRATION = readFileSync(resolve(__dirname, '../../supabase/migrations/20261216130000_fix_hold_person_decisions.sql'), 'utf8')
-const HELM = readFileSync(resolve(__dirname, '../../../../deploy/helm/migrations/20261216130000_fix_hold_person_decisions.sql'), 'utf8')
+const MIGRATION = readFileSync(resolve(__dirname, '../../supabase/migrations/20261216150000_fix_hold_person_decisions.sql'), 'utf8')
+const HELM = readFileSync(resolve(__dirname, '../../../../deploy/helm/migrations/20261216150000_fix_hold_person_decisions.sql'), 'utf8')
 const P = '10000000-0000-4000-8000-000000000001'
 const OPEN = '20000000-0000-4000-8000-000000000001'
 const SHIPPED = '20000000-0000-4000-8000-000000000002'
@@ -37,7 +37,7 @@ const decide = async (attempt: string, outcome: string | null, user: string | nu
   (await db.query<{ r: string }>('select public.record_hold_decision($1, $2, $3, $4) as r', [attempt, outcome, user, note])).rows[0]!.r
 const row = async (attempt: string) => (await db.query<Record<string, unknown>>('select * from public.fix_hold_decisions where fix_attempt_id = $1', [attempt])).rows[0]
 
-describe('migration 20261216130000', () => {
+describe('migration 20261216150000', () => {
   it('the helm copy is byte-identical', () => {
     expect(HELM).toBe(MIGRATION)
   })

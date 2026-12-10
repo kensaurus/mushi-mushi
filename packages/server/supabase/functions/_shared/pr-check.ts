@@ -308,7 +308,8 @@ function foldedItem(folded: readonly FoldedFix[]): PrCheckItem {
   const short = (id: string) => id.slice(0, 8)
   // The held members' attempts: a person's decision on one of them checks this pull request again.
   const heldIds = held.map((f) => f.attemptId).filter((id): id is string => !!id)
-  const evidence = heldIds.length > 0 ? { evidence: { heldAttemptIds: heldIds.slice(0, 40) } } : {}
+  // heldUndecided: a held member no person cleared; its failure fails the check in every mode (D28, conclusionFor).
+  const evidence = heldIds.length > 0 ? { evidence: { heldAttemptIds: heldIds.slice(0, 40), ...(open.length > 0 ? { heldUndecided: true } : {}) } } : open.length > 0 ? { evidence: { heldUndecided: true } } : {}
   const decideAt = (f: FoldedFix) => (f.decideUrl ? ` Decide it here: ${f.decideUrl}` : ' Decide it in Mushi Mushi: Fixes, Shipped past a hold.')
   // ADR 0132: a high-risk member merges only after a person read its diff, folded or not.
   const unreadHigh = folded.filter((f) => f.diffRead?.need.required && f.diffRead.status !== 'read')
@@ -544,13 +545,21 @@ export function carriedOverrideReason(fromHeadSha: string, reason: string): stri
 }
 
 /** What the outcome means on GitHub in this mode. */
-export function conclusionFor(outcome: PrCheckOutcome, mode: QualityMode, override: PrCheckOverride | null, advisoryOnly = false): CheckConclusion {
+export function conclusionFor(outcome: PrCheckOutcome, mode: QualityMode, override: PrCheckOverride | null, advisoryOnly = false, heldUndecided = false): CheckConclusion {
   if (override) return 'success'
   if (outcome === 'pass') return 'success'
+  // D28 (lead, 2026-12-10): a fix the AI review held, carried with no person's decision, fails in every
+  // mode Mushi check runs in. It is Mushi's own person gate on its fixes, not the app's PR policy.
+  if (heldUndecided && mode !== 'off') return 'failure'
   if (mode !== 'block') return 'neutral'
   // Only advisory gaps (a side-by-side look that timed out): neutral, never a stop (ADR 0122).
   if (outcome === 'not_checked' && advisoryOnly) return 'neutral'
   return outcome === 'hold' ? 'failure' : 'action_required'
+}
+
+/** The Folded fixes item failed on a fix the AI review held that no person cleared (its evidence says so). */
+function heldUndecidedIn(checks: ReadonlyArray<Pick<PrCheckItem, 'id' | 'status' | 'evidence'>> | null | undefined): boolean {
+  return (checks ?? []).some((c) => c.id === 'folded_fixes' && c.status === 'fail' && (c.evidence as { heldUndecided?: unknown } | undefined)?.heldUndecided === true)
 }
 
 /** The console's status words (docs/DESIGN-SYSTEM.md): a hold is "Needs you", its reason says "Held". */
@@ -573,7 +582,8 @@ export function checkRunOutput(
     expectation?: Expectation | null
   },
 ): { conclusion: CheckConclusion; title: string; summary: string; text: string } {
-  const base = conclusionFor(r.outcome, opts.mode, opts.override, onlyAdvisoryGaps(r.checks))
+  const heldUndecided = heldUndecidedIn(r.checks)
+  const base = conclusionFor(r.outcome, opts.mode, opts.override, onlyAdvisoryGaps(r.checks), heldUndecided)
   // An advisory finding never holds, but a head with one is not a plain OK on GitHub either.
   const conclusion: CheckConclusion = base === 'success' && !opts.override && r.checks.some((c) => c.status === 'fail' && c.advisory) ? 'neutral' : base
   const screensNotNeeded = r.checks.find((c) => c.id === 'screens')?.status === 'not_needed'
@@ -587,7 +597,9 @@ export function checkRunOutput(
     lines.push(`**Overridden** by ${cell(opts.override.by)}: ${cell(opts.override.reason)}`, '', `Without the override this head is **${OUTCOME_WORD[r.outcome]}**.`, '')
     if (CARRIED_PREFIX.test(opts.override.reason)) lines.push('The override was carried from an earlier head: every flagged line is the same as the lines it covered.', '')
   } else if (r.outcome !== 'pass' && opts.mode !== 'block') {
-    lines.push(`Report only: this app's Mushi check does not block merges.`, '')
+    lines.push(heldUndecided
+      ? `Report only: this app's Mushi check does not block merges, except for a fix the AI review held: a person decides it in Mushi Mushi before this pull request merges.`
+      : `Report only: this app's Mushi check does not block merges.`, '')
   }
   lines.push('| Check | Result | Why |', '| --- | --- | --- |')
   for (const c of r.checks) lines.push(`| ${cell(c.label)} | ${c.status === 'fail' && c.advisory ? 'Note' : STATUS_WORD[c.status]} | ${cell(cut(c.detail, 300))} |`)
