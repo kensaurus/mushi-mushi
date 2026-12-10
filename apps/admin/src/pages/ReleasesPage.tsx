@@ -1,11 +1,19 @@
 /**
  * FILE: apps/admin/src/pages/ReleasesPage.tsx
- * PURPOSE: Release management — status, then "What you shipped" (a timeline
- *          of the app's releases with the fixes in each and how many
- *          reporters were told), then tabs: Drafts | Published | New draft |
- *          Batch | App stores, readout at the foot. A release's drawer ends
- *          with "Ship it": its Security proof and its release kit, with
- *          store uploads as approval requests (Plan 025 P4-P6, ADR 0074).
+ * PURPOSE: Releases, in the order a person checks them:
+ *            1. What is live (DeployTimeline): the newest deploy that worked,
+ *               fixes merged but not live yet, then each deploy with its
+ *               commit, PR, OK or failed, and the fixes it carried (Live or
+ *               Confirmed, each opening its report). From stored deploys only.
+ *            2. Release notes: their status, the latest notes with how many
+ *               reporters were told, then tabs: Drafts | Published | New
+ *               draft | Batch | App stores, readout at the foot. A release's
+ *               drawer ends with "Ship it": its Security proof and its release
+ *               kit, with store uploads as approval requests (Plan 025 P4-P6,
+ *               ADR 0074).
+ *          Lead's walk 2026-12-10: the page led with "Your app is at 0.1.787"
+ *          (a bug report five days old) and three seven-month-old test notes,
+ *          while batch PRs had shipped all week.
  */
 
 import { useState, useCallback, useEffect, useMemo } from 'react'
@@ -42,6 +50,7 @@ import { ReleasesProvenanceReadout } from '../components/releases/ReleasesProven
 import { AutoReleaseCard } from '../components/releases/AutoReleaseCard'
 import { ReleaseBatchTab } from '../components/releases/ReleaseBatchTab'
 import { ReleaseTimeline, type TimelineRelease } from '../components/releases/ReleaseTimeline'
+import { DeployTimeline } from '../components/releases/DeployTimeline'
 import { SecurityProofPanel } from '../components/releases/SecurityProofPanel'
 import { ReleaseKitBuilder } from '../components/releases/ReleaseKitBuilder'
 import {
@@ -683,9 +692,11 @@ export function ReleasesPage() {
     [setSearchParams],
   )
 
+  const [deploysKey, setDeploysKey] = useState(0)
   const reloadAll = useCallback(() => {
     reloadStats()
     reloadList()
+    setDeploysKey((k) => k + 1)
   }, [reloadStats, reloadList])
 
   const tabOptions = useMemo(
@@ -764,6 +775,12 @@ export function ReleasesPage() {
           </Btn>
         )}
       </PageHeaderBar>
+
+      {activeProjectId ? <DeployTimeline refreshKey={deploysKey} /> : null}
+
+      <h2 className="pt-2 text-sm font-semibold text-fg" id="release-notes">
+        Release notes
+      </h2>
 
       <PagePosture
         slots={[

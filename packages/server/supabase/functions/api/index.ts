@@ -748,6 +748,7 @@ registerSyncRoutes(app);
 // releases.ts (release notes and the SDK's credits): served by api-loop (api size budget, 2026-12-02).
 forwardToApiLoop([
   '/v1/admin/releases/stats',
+  '/v1/admin/releases/deploys',
   '/v1/admin/releases',
   '/v1/admin/releases/auto-release',
   '/v1/admin/releases/draft',

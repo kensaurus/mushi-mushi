@@ -480,6 +480,7 @@
     "GET /v1/admin/releases": {"cli": ["releases list"]},
     "GET /v1/admin/releases/:id": {"cli": ["releases show"]},
     "GET /v1/admin/releases/auto-release": {"mcp": ["get_auto_release_status"], "cli": ["releases auto-release"]},
+    "GET /v1/admin/releases/deploys": {"cli": ["releases deploys"]},
     "GET /v1/admin/releases/stats": {"cli": ["releases stats"]},
     "GET /v1/admin/repo/activity": {"allow": "jwt-only"},
     "GET /v1/admin/repo/overview": {"allow": "jwt-only"},

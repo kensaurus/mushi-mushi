@@ -31,6 +31,49 @@ export function releaseVersion(release: string | null | undefined): string | nul
 }
 
 /**
+ * A deploy's version as a version, or null when it is only a commit. GitHub deployments record the
+ * short sha as their "version" ("13856c5"), and a sha is never compared as semver: mushi-mushi's
+ * Home said "0.1.787 seen in a bug report" while 13856c5 was live, because "13856c5" lost to
+ * 0.1.787 as a version (lead's walk, 2026-12-10).
+ */
+export function deployVersion(version: string | null | undefined, commit?: string | null): string | null {
+  const v = releaseVersion(version)
+  if (!v) return null
+  if (/^[0-9a-f]{7,40}$/i.test(v)) return null
+  if (commit && commit.toLowerCase().startsWith(v.toLowerCase())) return null
+  return v
+}
+
+/** What is live: the newest production deploy that worked, as its commit (and version, when it has one). */
+export interface LiveDeploy {
+  at: string
+  commit: string | null
+  version: string | null
+  source: string
+}
+
+/**
+ * THE live deploy: the newest observation, by time, that worked in production. Every reader (Home's
+ * Release line and app card, the Releases timeline) takes it from here. Never the highest version:
+ * a deploy is live because it is the newest, whatever its number.
+ */
+export function liveDeployFrom(
+  rows: ReadonlyArray<{ observed_at: string; observed_version: string | null; observed_commit?: string | null; ok: boolean; environment?: string | null; source?: string | null }>,
+): LiveDeploy | null {
+  let best: LiveDeploy | null = null
+  for (const r of rows) {
+    if (!r.ok) continue
+    const env = (r.environment ?? '').trim().toLowerCase()
+    if (env && env !== 'production' && env !== 'prod' && env !== 'live') continue
+    const commit = r.observed_commit ?? null
+    const version = deployVersion(r.observed_version, commit)
+    if (!commit && !version) continue
+    if (!best || Date.parse(r.observed_at) > Date.parse(best.at)) best = { at: r.observed_at, commit, version, source: r.source ?? 'deploy' }
+  }
+  return best
+}
+
+/**
  * The highest version Mushi saw: the last passing deploy check, or a recent
  * bug report that carried a release (its app_version, else its Sentry
  * release). Highest by version, not newest by time: a user still on an old
@@ -44,7 +87,9 @@ export function latestSeenVersion(
   reports: ReadonlyArray<{ created_at: string; app_version?: string | null; sentry_release?: string | null }>,
 ): SeenVersion | null {
   const seen: SeenVersion[] = []
-  if (deploy?.ok && deploy.version) seen.push({ version: deploy.version, at: deploy.at, seenIn: 'deploy' })
+  // A sha is not a version (deployVersion): it never competes with a report's version.
+  const deployed = deploy?.ok ? deployVersion(deploy.version) : null
+  if (deploy && deployed) seen.push({ version: deployed, at: deploy.at, seenIn: 'deploy' })
   for (const r of reports) {
     const version = releaseVersion(r.app_version) ?? releaseVersion(r.sentry_release)
     if (version) seen.push({ version, at: r.created_at, seenIn: 'report' })

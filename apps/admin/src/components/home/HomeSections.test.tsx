@@ -356,6 +356,19 @@ describe('ReleaseCard', () => {
     expect(text()).not.toContain('1.105.0')
   })
 
+  // Lead's walk 2026-12-10 (mushi-mushi): "Version 0.1.787 seen in a bug report 5 days ago" while commit
+  // 13856c5 had been live since that morning. The deploy says what is live; a report version is apart.
+  it('says what is live from the newest deploy, and a report version apart, labelled', async () => {
+    const live = { at: '2026-10-27T09:00:00Z', commit: '13856c5dced551d7e34428c88a8189b814414136', version: null, source: 'github_deployment' }
+    await render(createElement(ReleaseCard, { section: ok(release({ live, seenInApp: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' }, lastSeen: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' } })), projectId: P }))
+    const line = byTestId('home-release-live')!
+    expect(line.textContent).toMatch(/^Commit 13856c5 is live, deployed /)
+    expect(byTestId('home-release-seen-in-app')!.textContent).toMatch(/^Version 0\.1\.787 seen in a bug report /)
+    expect(byTestId('home-release-last-seen')).toBeNull()
+    await render(createElement(ReleaseCard, { section: ok(release({ live: null, seenInApp: null })), projectId: P }))
+    expect(byTestId('home-release-live')!.textContent).toBe('No deploy seen yet.')
+  })
+
   it('draws the stations with counts and stuck badges, the train and the last deploy', async () => {
     await render(createElement(ReleaseCard, { section: ok(release()), projectId: P }))
     const stations = byTestId('home-release-stations')!
@@ -679,6 +692,19 @@ describe('AppCard', () => {
     expect(version.querySelector('[data-testid="badge-dot"]')).toBeNull()
     // It may come from a bug report, so the hover never claims it was seen live.
     expect(version.getAttribute('title')).toMatch(/^Newest version seen /)
+  })
+
+  it('names what is live by the deploy: its version, else its commit; a report version only with no deploy (2026-12-10)', async () => {
+    const live = { at: '2026-10-27T09:00:00Z', commit: '13856c5dced551d7e34428c88a8189b814414136', version: null, source: 'github_deployment' }
+    await render(createElement(AppCard, { section: ok(app({ version: { value: '0.1.787', at: '2026-10-22T09:00:00Z' }, live, seenInApp: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' } })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    expect(byTestId('home-app-version')!.textContent).toBe('Commit 13856c5')
+    expect(byTestId('home-app-version')!.getAttribute('title')).toMatch(/^Live since /)
+    await render(createElement(AppCard, { section: ok(app({ live: { ...live, version: '1.4.0' } })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    expect(byTestId('home-app-version')!.textContent).toBe('Version 1.4.0')
+    await render(createElement(AppCard, { section: ok(app({ live: null, seenInApp: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' } })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    expect(byTestId('home-app-version')!.textContent).toBe('Version 0.1.787 seen in a report')
+    await render(createElement(AppCard, { section: ok(app({ live: null, seenInApp: null })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    expect(byTestId('home-app-version')).toBeNull()
   })
 
   it('names a site under a path by its path, not just the domain', async () => {

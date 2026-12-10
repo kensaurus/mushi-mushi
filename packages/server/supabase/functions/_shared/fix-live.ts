@@ -64,8 +64,8 @@ export interface DeployEvidence {
   source: LiveSource
 }
 
-/** Same commit, full or abbreviated (at least 7 characters). */
-function sameCommit(a: string, b: string): boolean {
+/** Same commit, full or abbreviated (at least 7 characters). The deploy timeline (deploy-timeline.ts) matches with it too. */
+export function sameCommit(a: string, b: string): boolean {
   const x = a.trim().toLowerCase()
   const y = b.trim().toLowerCase()
   if (x.length < 7 || y.length < 7) return x === y
@@ -149,6 +149,58 @@ export function deployRunsFromJobs(jobs: readonly CiJobRow[], now: Date = new Da
     // stores finished jobs every 10 minutes, so wait until it has had its chance.
     if (shipJobs.length === 0 && now.getTime() - Date.parse(done) < UNNAMED_RUN_SETTLE_MS) continue
     out.push({ project_id: list[0].project_id, run_id: String(list[0].run_id), workflow_name: list[0].workflow_name ?? 'Deploy', head_sha: sha, completed_at: done })
+  }
+  return out.sort((a, b) => a.completed_at.localeCompare(b.completed_at))
+}
+
+/** A deploy run that failed: the same workflows, branches and events as a deploy, with a failed job. */
+export interface FailedDeployRun {
+  project_id: string
+  run_id: string
+  workflow_name: string
+  head_sha: string
+  completed_at: string
+  /** The run on GitHub (its job link without the job), when the collector stored one. */
+  run_url: string | null
+}
+
+const FAILED_CONCLUSIONS: ReadonlySet<string> = new Set(['failure', 'timed_out', 'startup_failure'])
+
+/**
+ * App deploy runs that failed, by the rules `deployRunsFromJobs` uses for a deploy (an app deploy
+ * workflow on main or master from a push, dispatch, schedule or workflow_run): a finished run with a
+ * job that failed or timed out. A cancelled run is neither: it never tried to ship. The Releases
+ * timeline shows these beside the deploys, because deploy_observations only holds the ones that worked.
+ * @internal Exported for unit tests.
+ */
+export function failedDeployRunsFromJobs(jobs: ReadonlyArray<CiJobRow & { html_url?: string | null }>): FailedDeployRun[] {
+  const runs = new Map<string, Array<CiJobRow & { html_url?: string | null }>>()
+  for (const j of jobs) {
+    if (!isAppDeployWorkflow(j.workflow_name)) continue
+    if (!DEFAULT_BRANCHES.has((j.head_branch ?? '').toLowerCase())) continue
+    if (!DEPLOY_EVENTS.has((j.event ?? '').toLowerCase())) continue
+    const key = `${j.project_id}:${j.run_id}:${j.run_attempt ?? 1}`
+    const list = runs.get(key) ?? []
+    list.push(j)
+    runs.set(key, list)
+  }
+  const out: FailedDeployRun[] = []
+  for (const list of runs.values()) {
+    if (list.some((j) => j.status !== 'completed')) continue
+    const failed = list.filter((j) => FAILED_CONCLUSIONS.has(j.conclusion ?? ''))
+    if (failed.length === 0) continue
+    const sha = list.find((j) => j.head_sha)?.head_sha
+    const done = list.map((j) => j.completed_at).filter((t): t is string => !!t).sort().pop()
+    if (!sha || !done) continue
+    const jobUrl = failed.find((j) => j.html_url)?.html_url ?? list.find((j) => j.html_url)?.html_url ?? null
+    out.push({
+      project_id: list[0].project_id,
+      run_id: String(list[0].run_id),
+      workflow_name: list[0].workflow_name ?? 'Deploy',
+      head_sha: sha,
+      completed_at: done,
+      run_url: jobUrl ? jobUrl.replace(/\/job\/\d+.*$/, '') : null,
+    })
   }
   return out.sort((a, b) => a.completed_at.localeCompare(b.completed_at))
 }
@@ -265,10 +317,18 @@ export function newDeployObservations(runs: readonly DeployRun[], known: Readonl
   return out
 }
 
+/**
+ * A production deploy that worked and names its commit: what proves a fix live here, and what the
+ * Releases timeline (deploy-timeline.ts) lists as a deploy. One rule for both.
+ */
+export function isLiveObservation(r: { observed_commit: string | null; source: string; environment: string | null; ok: boolean }): boolean {
+  return r.ok && !!r.observed_commit && LIVE_SOURCES.has(r.source) && (!r.environment || PRODUCTION.has(r.environment.trim().toLowerCase()))
+}
+
 /** Production deploys that can prove a fix live, oldest first. @internal Exported for unit tests. */
 export function liveEvidence(rows: ReadonlyArray<{ observed_at: string; observed_commit: string | null; source: string; environment: string | null; ok: boolean }>): DeployEvidence[] {
   return rows
-    .filter((r) => r.ok && !!r.observed_commit && LIVE_SOURCES.has(r.source) && (!r.environment || PRODUCTION.has(r.environment.trim().toLowerCase())))
+    .filter(isLiveObservation)
     .map((r) => ({ at: r.observed_at, commit: r.observed_commit as string, source: r.source as LiveSource }))
     .sort((a, b) => a.at.localeCompare(b.at))
 }
