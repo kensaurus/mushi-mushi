@@ -168,5 +168,8 @@ On Mushi Mushi's own sign-in (`mushi` test accounts) a persona that is not new t
 (`traitsFromPersona` → `returning`) signs in with a minted account that is a viewer of the app it
 tests: a new account with no app is sent to setup, so the Power user explore of 2026-12-09 met
 /onboarding on `/`, `/dashboard`, `/console` and `/reports`. The membership is read only and goes
-with the account in the daily sweep. Under a base path (`scopePath`), `discover` matches its hints
+with the account in the daily sweep. A Screens check with no persona gets the same viewer grant
+(review r4). A persona new to the app stays a stranger; first-time user tests never get one. Since
+review r5 the console lists the checked app's team as a guest team (name only, read only) and opens
+on that app when none of the account's own teams has one. Under a base path (`scopePath`), `discover` matches its hints
 to code routes without the base path and visits the code routes under it.
