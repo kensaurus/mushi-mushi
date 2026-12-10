@@ -45,6 +45,11 @@ interface PackageVersionRow {
   installed: string | null
   latest: string | null
   current: boolean | null
+  /**
+   * The app runs a version newer than the latest stable release (a prerelease from the -next
+   * channel during the npm soak). Current, but never "Up to date": it is ahead of stable.
+   */
+  ahead: boolean
 }
 
 export interface UpdateCenterView {
@@ -101,7 +106,7 @@ export function deriveUpdateCenterView(
   const current =
     installed && latest ? cmpSemver(installed, latest) >= 0 : status === 'up-to-date' ? true : null
   const packages: PackageVersionRow[] = pkg
-    ? [{ package: pkg, installed, latest, current }]
+    ? [{ package: pkg, installed, latest, current, ahead: Boolean(installed && latest && cmpSemver(installed, latest) > 0) }]
     : []
 
   const planTo =

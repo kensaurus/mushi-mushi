@@ -66,6 +66,14 @@ describe('connectPills', () => {
     expect(sdkIsBehind({ sdkVersion: '0.1.0', sdkLatestVersion: null, sdkStatus: 'deprecated' })).toBe(true)
     expect(sdkIsBehind({ sdkVersion: '0.1.0', sdkLatestVersion: '0.1.0', sdkStatus: null })).toBe(false)
   })
+
+  // Lead's walk 2026-12-10: the app ran the 1.46.0 prerelease while stable was 1.45.0; "1.45.0
+  // available" beside it read as a downgrade.
+  it('a version ahead of the latest stable is never behind, whatever the status says', () => {
+    expect(sdkIsBehind({ sdkVersion: '1.46.0', sdkLatestVersion: '1.45.0', sdkStatus: 'outdated' })).toBe(false)
+    expect(sdkIsBehind({ sdkVersion: '1.44.0', sdkLatestVersion: '1.45.0', sdkStatus: null })).toBe(true)
+    expect(sdkIsBehind({ sdkVersion: '1.46.0', sdkLatestVersion: '1.45.0', sdkStatus: 'deprecated' })).toBe(true)
+  })
 })
 
 // Scorecard 2026-12-02: every step had a green tick, whatever its last call. A step silent for a week is not done.

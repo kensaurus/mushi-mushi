@@ -26,7 +26,7 @@ import { ReleaseCard, releaseIsEmpty, releaseStuckLine } from './ReleaseCard'
 import { SitemapCard } from './SitemapCard'
 import { WeekCard } from './WeekCard'
 import { ActivityCard } from './ActivityCard'
-import { AccessCard } from './AccessCard'
+import { AccessCard, sdkChip } from './AccessCard'
 import { AppCard } from './AppCard'
 import { HowThisWorks } from './HowThisWorks'
 import type { FixFirstItem, HealthSignal, HomeAccess, HomeApp, HomeRelease, HomeSection, HomeSitemap, NeedsYouItem, WeekRow } from '../../lib/projectHome'
@@ -638,12 +638,23 @@ describe('AccessCard', () => {
     expect(t).toContain('3 people')
     expect(t).toContain('KS')
     expect(t).toContain('@mushi-mushi/web 1.30.0')
-    expect(t).toContain('latest 1.33.0')
+    expect(t).toContain('latest stable 1.33.0')
     expect(t).toContain('Update available')
     expect(t).toContain('Web SDK')
     expect(byTestId('home-keys-unused')!.textContent).toBe('1 never used: Web SDK')
     expect(t).toContain('All 3 keys')
     expect(hrefs()).not.toContain('/team?view=audit')
+  })
+
+  // Lead's walk 2026-12-10: the app ran the 1.46.0 prerelease while stable was 1.45.0.
+  it('an SDK ahead of the latest stable reads Ahead of stable (prerelease), never Up to date', async () => {
+    await render(createElement(AccessCard, { section: ok(access({ sdk: { package: '@mushi-mushi/web', version: '1.46.0', latest: '1.45.0', status: 'up-to-date' } } as never)), auditLog: false }))
+    const t = byTestId('home-access')!.textContent ?? ''
+    expect(t).toContain('latest stable 1.45.0')
+    expect(t).toContain('Ahead of stable (prerelease)')
+    expect(t).not.toContain('Up to date')
+    expect(sdkChip({ version: '1.45.0', latest: '1.45.0', status: 'up-to-date' }).text).toBe('Up to date')
+    expect(sdkChip({ version: '1.46.0', latest: '1.45.0', status: 'deprecated' }).text).toBe('No longer supported')
   })
 
   // ADR 0069: Needs you's "Update" already opens Connect; the chip is not a second button there.
