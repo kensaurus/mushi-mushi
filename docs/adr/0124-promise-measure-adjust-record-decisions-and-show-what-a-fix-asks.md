@@ -170,3 +170,47 @@ fixes item until each is listed or set aside with "Not in this batch: #N". A bat
 hold with no person decision says so on the fix's timeline ("past the AI review's hold: no person
 decided"). Found on #1418, which shipped #1414 past its hold with no decision; 201 held fixes shipped
 in batches over 30 days, none with a person decision.
+
+## Amendment 2026-12-10: a console session is not evidence of a person (review r4 R4-2)
+
+Decided by the lead (Claude) on the owner's delegation; the owner chose the sign-in step and the
+agent account (2026-12-10). D29 in `docs/experience/delegated-decisions.md`.
+
+On 2026-12-09 four "Person" rejections on mushi-mushi (#1417, #1444, #1445, #1447) were the lead, an
+AI agent, driving the owner's stored console profile; `navigator.webdriver` did not catch it.
+
+- A console decision counts as a person's only with a fresh Supabase Auth MFA check in the same
+  browser: the access token's `amr` carries `totp` (or `mfa/webauthn` where the auth server allows
+  it) at most 120 s old, used once (`person_proofs`). It is recorded as `person_verified` with the
+  proof id. A passkey proof also needs its stored user-verification flag set; unreadable counts as
+  not verified. One check covers one decision, or one batch the person saw listed (a bulk action
+  spends it once per listed item within 10 minutes, `person_proof_uses`).
+- Without a check the decision is recorded as `console_unverified` and never counts as a person:
+  not in `fix_outcome_baseline`, N6, `high_risk_unread`, hold clears, Judge "reviewed" or blind
+  labels. `console_session` rows written before migration 20261216180000 read as unverified; none
+  are rewritten.
+- Three actions refuse without a check: a hold's "fine", Merge anyway, and a console merge or
+  approval that ADR 0132 asks a read for. Mushi Mushi merging on its own (merge queue, release
+  trains, the verified merge) takes only a person's verified decision on that head as the read
+  (`fix_verified_reads`); console views and GitHub reviews stay attention signals.
+- An AI agent works through its own account, listed in the edge secret `MUSHI_AGENT_USER_IDS`.
+  Every decision it writes is `decided_by_kind` 'agent' with `actor_evidence` 'agent_account', even
+  with a proof (it can compute codes for an authenticator it enrolled), and it is refused the
+  person gates.
+- Once a user has a verified factor, the console asks for it right after sign-in, so every session
+  is two-step and a check never signs out the person's other sessions (Supabase deletes a user's
+  sessions below AAL2 on each MFA verification).
+- A new authenticator counts only once confirmed from the emailed link, or 24 h after the alert
+  email went out; Supabase's own "new factor" email is on too. A test
+  (`person-decision-writers.test.ts`) lists every path that writes a decision.
+- Hosted Supabase refused WebAuthn MFA ("Enabling of MFA with WebAuthn not currently supported",
+  2026-12-10), so the hosted console uses an authenticator app; `MUSHI_PASSKEY_MFA=1` offers
+  passkeys where the auth server allows them.
+
+Known gaps, stated rather than hidden: an agent in full control of the page could swap what is sent
+while the person answers the check; the authenticator's QR code is on screen once while it is added,
+so an agent watching then could copy it (the alert emails and the 24-hour wait are the guard; add it
+while no agent drives the browser); the confirm link is only as strong as the mailbox; agent
+accounts are only as complete as the `MUSHI_AGENT_USER_IDS` list; the sign-in step is the console's,
+not enforced by the API (a client that skips it still cannot prove a person); a GitHub login is
+still weak evidence.

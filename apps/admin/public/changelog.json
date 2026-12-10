@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-10-verify-its-you",
+      "date": "2026-12-10",
+      "title": "Fixes · Verify it's you before a decision counts as yours",
+      "summary": "A decision in the console now counts as yours only after you enter the 6-digit code from your authenticator app in the same browser, so an agent using your signed-in browser cannot decide for you. Saying a held fix is fine, Merge anyway and merging a high-risk fix ask for it; one check covers a batch you picked. Once you have an authenticator app, the console asks for its code right after you sign in. Agents get their own account: their decisions show as Agent (Claude) and never count as yours. Other decisions are still saved without the check, marked Console (not verified). High-risk fixes merge on their own only after you verified a read of them.",
+      "upgrade": {
+        "change": "Holds, Merge anyway and high-risk merges need the code from your authenticator app. Add one in Settings › Security and confirm it from the email; it counts at once after that, or 24 hours after the email.",
+        "default": "safer",
+        "turnOff": "There is no switch. Give each AI agent its own account and add its id to MUSHI_AGENT_USER_IDS. Self-hosters who enable WebAuthn MFA set MUSHI_PASSKEY_MFA=1 to offer passkeys too."
+      }
+    },
+    {
       "id": "2026-12-10-grader-full-rules",
       "date": "2026-12-10",
       "title": "Judge · The grader uses every border rule, and the review line tells the truth",
