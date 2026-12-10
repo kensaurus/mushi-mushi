@@ -281,8 +281,9 @@ export async function loadReportFixTruths(
    * `asks`: also read "Ask for changes" on open PRs (callers that derive bug_state, counts included).
    * `keyHealth`: key health already being read for these projects (loadRecentFixTruths starts it
    * beside its window read); used when it covers every project the reports belong to.
-   * `titles: false`: the caller only counts (the sidebar badge, Home), so an untitled report's
-   * description is not read (one round trip fewer; shell read budget MB-089).
+   * `titles: true`: the caller shows report titles (the fixes list, the queue's rows), so an
+   * untitled report's description is read for reportTitle. Off by default: counting callers (the
+   * sidebar badge, Home, /fixes/stats) never need it (one round trip fewer; shell read budget MB-089).
    */
   opts: { reviews?: boolean; asks?: boolean; keyHealth?: PrefetchedKeyHealth; titles?: boolean } = {},
 ): Promise<LoadedFixTruths> {
@@ -306,7 +307,7 @@ export async function loadReportFixTruths(
   // The description is only the title of a report with no summary (reportTitle), and is
   // about six times its size: read it for those reports alone (egress, 2026-12-02), beside the
   // key-health and review reads, so an untitled report adds no round trip.
-  const untitled = opts.titles === false ? [] : [...reports.values()].filter((r) => !r.summary?.trim()).map((r) => r.id)
+  const untitled = !opts.titles ? [] : [...reports.values()].filter((r) => !r.summary?.trim()).map((r) => r.id)
   const descriptionsRead = Promise.all(
     chunk(untitled, ID_CHUNK).map(async (part) => {
       const { data } = await db.from('reports').select('id, description').in('id', part)

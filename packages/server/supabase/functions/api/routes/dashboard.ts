@@ -795,7 +795,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         // Per REPORT from its current state (fix-report-truth.ts): glot.it read
         // "8 auto-fixes failed / 7 open PRs" over 4 reports already fixed by
         // merged PRs and 0 open PRs (2026-10-04).
-        countsOnly ? null : loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds),
+        countsOnly ? null : loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds, undefined, { titles: true }),
       ]);
       reads = {
         reports14d,

@@ -275,7 +275,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         // failed. Same 30-day report window as the dashboard and /fixes.
         switcher
           ? ({ truths: new Map() } as unknown as Awaited<ReturnType<typeof loadRecentFixTruths>>)
-          : timed('fixes', loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds)),
+          : timed('fixes', loadRecentFixTruths(db as unknown as Parameters<typeof loadRecentFixTruths>[0], projectIds, undefined, { titles: true })),
         // Open critical bugs, any age (_shared/open-bugs.ts): the sidebar badge and the
         // app switcher's "N critical" chip. They read severity_breakdown_30d.critical,
         // which counted fixed bugs too ("2 critical" with none open, 2026-12-01).
