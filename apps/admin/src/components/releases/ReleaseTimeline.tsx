@@ -68,7 +68,8 @@ export function ReleaseTimeline({ onOpen }: Props) {
   if (releases.length === 0) return null
 
   return (
-    <Card className="p-4" data-testid="release-timeline">
+    // A container: in the Releases aside a row stacks its facts under the version, never on top of it (2026-12-10).
+    <Card className="@container p-4" data-testid="release-timeline">
       {/* Under the page's "Release notes" heading: the notes you wrote, not the deploys (DeployTimeline). */}
       <h3 className="mb-3 text-xs font-semibold text-fg-secondary">Latest release notes</h3>
       <ol className="relative ml-1.5 border-l border-edge-subtle">
@@ -85,13 +86,13 @@ export function ReleaseTimeline({ onOpen }: Props) {
               <button
                 type="button"
                 onClick={() => onOpen(r)}
-                className="flex w-full min-w-0 flex-col gap-1 rounded-sm text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 sm:flex-row sm:items-center sm:gap-3"
+                className="flex w-full min-w-0 flex-col gap-1 rounded-sm text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 @lg:flex-row @lg:items-center @lg:gap-3"
               >
                 <span className="flex min-w-0 items-baseline gap-2">
                   <span className="shrink-0 text-xs font-semibold tabular-nums text-fg">v{r.version.replace(/^v/, '')}</span>
                   <span className="min-w-0 truncate text-xs text-fg-secondary">{r.title}</span>
                 </span>
-                <span className="flex flex-wrap items-center gap-1.5 sm:ml-auto sm:shrink-0">
+                <span className="flex flex-wrap items-center gap-1.5 @lg:ml-auto @lg:shrink-0">
                   <span className="text-2xs text-fg-muted">
                     {draft ? (
                       <>

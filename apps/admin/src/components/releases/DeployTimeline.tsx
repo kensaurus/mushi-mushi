@@ -21,7 +21,7 @@ import { pluralizeWithCount } from '../../lib/format'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { CONFIRMED_WORD, LIVE_WORD } from '../../lib/doneWords'
 import { appVersionLabel, liveDeployLabel, type LiveDeploy, type SeenInApp } from '../../lib/projectHome'
-import { Badge, Btn, Card, ErrorAlert, RelativeTime, Skeleton } from '../ui'
+import { Badge, Btn, Card, ErrorAlert, ListRow, ListRows, RelativeTime, Skeleton } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
 
 /** @internal Exported for tests. */
@@ -120,7 +120,7 @@ function FixList({ fixes, more = 0, repoUrl, done = false }: { fixes: TimelineFi
   const [all, setAll] = useState(false)
   const shown = all ? fixes : fixes.slice(0, FIRST_FIXES)
   return (
-    <ul className="mt-1 space-y-0.5 pl-5">
+    <ul className="mt-1 space-y-0.5">
       {shown.map((f) => (
         <FixLine key={f.reportId} fix={f} repoUrl={repoUrl} done={done} />
       ))}
@@ -137,33 +137,50 @@ function FixList({ fixes, more = 0, repoUrl, done = false }: { fixes: TimelineFi
   )
 }
 
-function DeployLine({ row, repoUrl }: { row: DeployRow; repoUrl: string | null }) {
+/**
+ * One deploy, one line (2026-12-10, the lead on the owner's delegation): its state, what went out
+ * (version or commit, and its PR), when and how many fixes, and a failed run's link at the right edge.
+ * The fixes it carried open with the row; the newest deploy opens by itself.
+ */
+function DeployLine({ row, repoUrl, first }: { row: DeployRow; repoUrl: string | null; first: boolean }) {
   const fixCount = row.fixes.length + row.moreFixes
   return (
-    <li className="border-b border-edge-subtle py-1.5 last:border-0" data-testid="release-deploy-row" data-ok={row.ok ? 'true' : 'false'}>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        <StatusWord state={row.ok ? 'ok' : 'blocks'} title={row.ok ? 'Deployed to production.' : 'The deploy run failed: this commit did not go live.'} />
-        <span className="w-24 shrink-0 whitespace-nowrap text-fg-secondary tabular-nums">
-          <RelativeTime value={row.at} />
+    <ListRow
+      data-testid="release-deploy-row"
+      data={{ ok: row.ok ? 'true' : 'false' }}
+      defaultOpen={first}
+      toggleLabel={`Fixes in ${row.version ? appVersionLabel(row.version) : row.commit.slice(0, 7)}`}
+      mark={<StatusWord state={row.ok ? 'ok' : 'blocks'} title={row.ok ? 'Deployed to production.' : 'The deploy run failed: this commit did not go live.'} />}
+      title={
+        <span className="inline-flex min-w-0 max-w-full items-center gap-2 text-xs">
+          <Ext href={commitHref(repoUrl, row.commit)} className="tabular-nums">
+            {row.version ? appVersionLabel(row.version) : row.commit.slice(0, 7)}
+          </Ext>
+          {row.prNumber ? <Ext href={prHref(repoUrl, row.prNumber, row.prUrl)}>PR #{row.prNumber}</Ext> : null}
         </span>
-        <Ext href={commitHref(repoUrl, row.commit)} className="tabular-nums">
-          {row.version ? appVersionLabel(row.version) : row.commit.slice(0, 7)}
-        </Ext>
-        {row.prNumber ? <Ext href={prHref(repoUrl, row.prNumber, row.prUrl)}>PR #{row.prNumber}</Ext> : null}
-        {row.workflow ? <span className="truncate text-fg-muted">{row.workflow}</span> : null}
-        {!row.ok ? (
+      }
+      sub={row.workflow ? <span title={row.workflow}>{row.workflow}</span> : null}
+      meta={
+        <>
+          <span className="whitespace-nowrap tabular-nums">
+            <RelativeTime value={row.at} />
+          </span>
+          {row.ok ? <span className="whitespace-nowrap tabular-nums">{fixCount > 0 ? pluralizeWithCount(fixCount, 'fix', 'fixes') : 'No Mushi Mushi fixes'}</span> : null}
+        </>
+      }
+      actions={
+        !row.ok ? (
           row.runUrl ? (
-            <Ext href={row.runUrl} className="font-medium">
+            <Ext href={row.runUrl} className="text-xs font-medium">
               Deploy failed: open the run
             </Ext>
           ) : (
-            <span className="font-medium text-danger-foreground">Deploy failed</span>
+            <span className="text-xs font-medium text-danger-foreground">Deploy failed</span>
           )
-        ) : null}
-        <span className="ml-auto shrink-0 text-2xs text-fg-muted tabular-nums">{row.ok ? (fixCount > 0 ? pluralizeWithCount(fixCount, 'fix', 'fixes') : 'No Mushi Mushi fixes') : null}</span>
-      </div>
-      {row.fixes.length > 0 ? <FixList fixes={row.fixes} more={row.moreFixes} repoUrl={repoUrl} /> : null}
-    </li>
+        ) : null
+      }
+      detail={row.fixes.length > 0 ? <FixList fixes={row.fixes} more={row.moreFixes} repoUrl={repoUrl} /> : null}
+    />
   )
 }
 
@@ -272,11 +289,11 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
             )}
           </p>
         ) : (
-          <ol className="mt-1" aria-label="Deploys, newest first">
-            {rows.map((row) => (
-              <DeployLine key={`${row.ok ? 'ok' : 'failed'}:${row.commit}:${row.at}`} row={row} repoUrl={data.repoUrl} />
+          <ListRows ordered className="mt-1" aria-label="Deploys, newest first">
+            {rows.map((row, i) => (
+              <DeployLine key={`${row.ok ? 'ok' : 'failed'}:${row.commit}:${row.at}`} row={row} repoUrl={data.repoUrl} first={i === 0} />
             ))}
-          </ol>
+          </ListRows>
         )}
         {!showAll && data.deploys.length > FIRST_ROWS ? (
           <Btn kind="bring" glyph="none" size="sm" variant="ghost" className="mt-1" onClick={() => setShowAll(true)}>

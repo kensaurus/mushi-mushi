@@ -79,6 +79,13 @@ export const PAGE_CONTENT_STACK = 'flex w-full min-w-0 flex-col gap-6 [&>[data-p
 export const PAGE_COLUMNS_GRID = 'grid grid-cols-1 items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_var(--container-aside)] @4xl:gap-x-8'
 
 /**
+ * The wide aside (`--container-panel`, 30rem) for a side column that holds a table or a list with its
+ * own columns (Releases' notes beside what is live). It starts at a 64rem body so the main column keeps
+ * at least about 32rem; below that, one column.
+ */
+export const PAGE_COLUMNS_PANEL_GRID = 'grid grid-cols-1 items-start gap-6 @5xl:grid-cols-[minmax(0,1fr)_var(--container-panel)] @5xl:gap-x-8'
+
+/**
  * Rows that line up (ADR 0081, 2026-12-10): mark · title · meta · actions, each in its own column
  * from `sm`, the columns shared by every row of the list (subgrid), so every title starts at the
  * same x and every action ends at the right edge. On a phone a row wraps: mark and title, then
