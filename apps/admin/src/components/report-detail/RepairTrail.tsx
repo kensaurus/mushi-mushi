@@ -30,7 +30,8 @@ const DECIDED_BY: Readonly<Record<string, string>> = {
   person: 'merged by a person',
   fold_agent: 'shipped in a batch',
   mushi_policy: 'merged by Mushi Mushi',
-  external: 'merged by another tool',
+  // R4-2: a console merge nobody verified with a passkey is recorded as external, not a person's.
+  external: 'merged by another tool, or in the console without verifying',
 }
 
 /** Steps the reporter heard, out of two (a fix merged; it is fixed in the app). */

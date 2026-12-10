@@ -5,7 +5,11 @@
  *          "Draw the state"):
  *            - shipped without a person reading the diff, out of shipped;
  *            - who decided each fix (person, fold agent, Mushi policy,
- *              external: ADR 0124's four kinds);
+ *              external: ADR 0124's four kinds). R4-2 (the lead's decision, on the
+ *              owner's delegation, 2026-12-10): "Person (verified)" counts only
+ *              decisions a passkey check proved; a console decision nobody proved
+ *              is "Console (not verified)", taken out of External, where the
+ *              server counts it (`consoleUnverified`);
  *            - shipped fixes the regression watch flagged (ADR 0035);
  *            - shipped fixes a person made themselves (a hand fix: their
  *              own pull request, fix_attempts.agent `outside`), out of shipped;
@@ -24,6 +28,8 @@ export interface FixSupervision {
   shipped: number
   shippedUnread: number | null
   byKind: { person: number; fold_agent: number; mushi_policy: number; external: number }
+  /** Console decisions nobody proved (R4-2), counted inside byKind.external; absent from an older server. */
+  consoleUnverified?: number
   regressed: number | null
   /** Absent from a server before the hand-fix split; null when the attempts could not be read. */
   byAuthor?: { hand: AuthorSide; ai: AuthorSide } | null
@@ -70,11 +76,16 @@ function regressionCell(side: AuthorSide, label: string, testId: string) {
 export function FixSupervisionStrip({ data }: { data: FixSupervision | null | undefined }) {
   if (!data) return null
   const k = data.byKind
+  const unverified = data.consoleUnverified
   const segments: ShareSegment[] = [
-    { key: 'person', label: 'Person', value: k.person, barClass: 'bg-ok', textClass: 'text-ok', glyph: '●' },
+    { key: 'person', label: 'Person (verified)', value: k.person, barClass: 'bg-ok', textClass: 'text-ok', glyph: '●' },
     { key: 'fold_agent', label: 'Fold agent', value: k.fold_agent, barClass: 'bg-warn', textClass: 'text-warn', glyph: '■' },
     { key: 'mushi_policy', label: 'Mushi policy', value: k.mushi_policy, barClass: 'bg-info', textClass: 'text-info', glyph: '▲' },
-    { key: 'external', label: 'External', value: k.external, barClass: 'bg-fg-secondary', textClass: 'text-fg-secondary', glyph: '◆' },
+    // Counted inside External by the server: shown apart, never twice.
+    ...(unverified === undefined
+      ? []
+      : [{ key: 'console_unverified', label: 'Console (not verified)', value: unverified, barClass: 'bg-danger', textClass: 'text-danger', glyph: '▼' }]),
+    { key: 'external', label: 'External', value: Math.max(0, k.external - (unverified ?? 0)), barClass: 'bg-fg-secondary', textClass: 'text-fg-secondary', glyph: '◆' },
   ]
   return (
     <section aria-label={`Supervision, last ${data.days} days`} className="layout-section" data-testid="fix-supervision">

@@ -89,7 +89,8 @@ const METRIC_LABEL: Record<string, string> = {
   task_time: 'Task time before and after a release',
   high_risk_unread: 'High-risk fixes merged with nobody reading the diff',
   held_shipped_without_person: "Held fixes shipped without a person's decision",
-  decisions_by_person: 'Fix decisions made by a person',
+  // R4-2: a person's decision counts only when a passkey check proved it (person_verified).
+  decisions_by_person: 'Fix decisions made by a verified person',
   ai_vs_hand_regression: 'AI fixes that came back, against hand fixes',
   shipped_clean_by_kind: 'Kinds of report with a shipped-clean rate',
   ambiguous_veto: 'Fixes for unclear diagnoses that shipped (upper bound)',
@@ -120,6 +121,12 @@ export function metricValue(m: PromiseHealthMetric): string {
     const base = m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
     const unknown = m.detail?.unclassified ?? 0
     return unknown > 0 ? `${base} · risk unknown for ${unknown} unread ${unknown === 1 ? 'fix' : 'fixes'}` : base
+  }
+  if (m.id === 'decisions_by_person' && m.unit === 'share') {
+    // R4-2: console decisions nobody proved are not a person's; say how many there were.
+    const unverified = m.detail?.console_unverified ?? 0
+    const base = m.of != null ? `${pct(m.value)} of ${m.of}` : pct(m.value)
+    return unverified > 0 ? `${base} · ${unverified} from the console, not verified` : base
   }
   switch (m.unit) {
     case 'share':

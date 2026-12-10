@@ -5,6 +5,8 @@
  *          fields they differ on, the grader's reason in one line, and the decision in the
  *          same row: "Accept grader's view" / "Keep diagnosis" (lib/judgeReview.ts), or
  *          "Open report" when the server can't offer them. A reviewed row turns into a ✓ pill.
+ *          R4-2: both go through "Verify it's you" first; one saved without it shows
+ *          "Kept (not verified)" and keeps its buttons (lib/judgeReview.ts).
  *          Used by Overview ("Worst disagreements") and Evaluations → Disagreements only.
  */
 
@@ -18,6 +20,8 @@ import { apiErrorText } from '../../lib/apiErrorText'
 import { useToast } from '../../lib/toast'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { disagreementPositions, firstSentence, patchWords, reviewBody, type ReviewChoice, type ReviewRowFields } from '../../lib/judgeReview'
+import { withPersonProof } from '../../lib/personProof'
+import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 
 export interface ReviewRow extends ReviewRowFields {
   id: string
@@ -53,19 +57,41 @@ export function JudgeReviewRows({
   const [busy, setBusy] = useState<string | null>(null)
   // Rows decided this visit show their ✓ at once, before the reload lands.
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set())
+  // Saved this visit without the check: shown as not verified, never as reviewed.
+  const [unverified, setUnverified] = useState<ReadonlySet<string>>(() => new Set())
+  const proof = useVerifyItsYou()
 
   async function decide(row: ReviewRow, choice: ReviewChoice) {
     const body = reviewBody(row, choice)
     if (!body) return
     setBusy(`${row.id}:${choice}`)
     try {
-      const res = await apiFetch(`/v1/admin/reports/${row.report_id}`, { method: 'PATCH', body: JSON.stringify(body) })
+      let proved = false
+      const res = await withPersonProof(
+        proof.ask,
+        {
+          title: choice === 'accept' ? "Verify it's you: accept the grader's view" : "Verify it's you: keep the diagnosis",
+          action: 'review the grader',
+          items: [row.report_summary?.trim() || 'Untitled report'],
+          gate: false,
+        },
+        (withProof) => {
+          proved = withProof
+          return apiFetch(`/v1/admin/reports/${row.report_id}`, { method: 'PATCH', body: JSON.stringify({ ...body, ...(withProof ? { personProof: true } : {}) }) })
+        },
+      )
+      if (!res) return
       if (!res.ok) {
         toast.error(choice === 'accept' ? "Could not apply the grader's view" : 'Could not keep the diagnosis', apiErrorText(res.error, 'Try again in a moment.'))
         return
       }
-      setDone((prev) => new Set(prev).add(row.id))
-      toast.success(choice === 'accept' ? "Applied the grader's view" : 'Kept the diagnosis')
+      if (proved) {
+        setDone((prev) => new Set(prev).add(row.id))
+        toast.success(choice === 'accept' ? "Applied the grader's view" : 'Kept the diagnosis')
+      } else {
+        setUnverified((prev) => new Set(prev).add(row.id))
+        toast.info(choice === 'accept' ? "Applied the grader's view, not counted as reviewed" : 'Kept the diagnosis, not counted as reviewed', 'You did not verify it was you.')
+      }
       onChanged()
     } catch {
       toast.error('Could not save', 'Check your connection and try again.')
@@ -76,9 +102,11 @@ export function JudgeReviewRows({
 
   return (
     <ol className="list-none divide-y divide-edge-subtle p-0" data-testid={testId}>
+      {proof.dialog}
       {/* Rows still waiting for a decision first; a row decided this visit stays put until the reload. */}
       {unreviewedFirst(rows).map((r) => {
         const reviewed = r.reviewed || done.has(r.id)
+        const notVerified = !reviewed && (r.reviewed_unverified === true || unverified.has(r.id))
         const accept = reviewed ? null : reviewBody(r, 'accept')
         const keep = reviewed ? null : reviewBody(r, 'keep')
         const reason = firstSentence(r.judge_reasoning)
@@ -114,6 +142,11 @@ export function JudgeReviewRows({
                 <StatusPill status="passed" label="Reviewed" />
               ) : (
                 <>
+                  {notVerified ? (
+                    <span className="text-2xs font-medium text-fg-secondary" data-testid="judge-review-unverified">
+                      Kept (not verified)
+                    </span>
+                  ) : null}
                   {accept ? (
                     <Btn kind="save"
                       size="sm"
