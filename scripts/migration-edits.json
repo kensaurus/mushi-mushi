@@ -1,6 +1,14 @@
 {
   "$comment": "Applied migrations whose code was edited after their first commit (scripts/check-migration-edits.mjs, MB-119). Each pins the code hash it has now and says why hosted is fine. A fix to an applied migration is a new migration, not an entry here.",
   "edits": {
+    "deploy/helm/migrations/20261216190100_guest_app_rows_read_only.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-10, review r5, edited the same day before the lead applies it): the project_members insert/update policies now also need the row to be 'viewer' or its user on the app's team (private.app_row_role_allowed). Hosted and self-host first run this version.",
+      "hash": "28b01c371b94e0dc"
+    },
+    "packages/server/supabase/migrations/20261216190100_guest_app_rows_read_only.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-10, review r5, edited the same day before the lead applies it): the project_members insert/update policies now also need the row to be 'viewer' or its user on the app's team (private.app_row_role_allowed). Hosted and self-host first run this version.",
+      "hash": "28b01c371b94e0dc"
+    },
     "deploy/helm/migrations/20261216190000_viewer_rows_cannot_write.sql": {
       "reason": "Not applied anywhere when edited (written and edited on 2026-12-10, review r5, before the lead applies it): the lead asked to drop the inventory_proposals_member_read policy (team members read through inventory_proposals_member_select). Hosted and self-host first run this version.",
       "hash": "da7ffd85215be529"

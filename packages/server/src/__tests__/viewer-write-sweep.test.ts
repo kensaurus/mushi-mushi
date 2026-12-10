@@ -29,12 +29,13 @@ const GUEST_ADMIN = 'c0000000-0000-4000-8000-000000000006'
 /** Controls: on the team; they must keep the owner's writes (catches a gate that refuses too much). */
 const TEAM_ADMIN = 'c0000000-0000-4000-8000-000000000007'
 const TEAM_MEMBER_APP_ADMIN = 'c0000000-0000-4000-8000-000000000008'
+const TEAM_MEMBER = 'c0000000-0000-4000-8000-000000000009'
 const P1 = 'b0000000-0000-4000-8000-000000000001'
 const R1 = 'd0000000-0000-4000-8000-000000000001'
 const F1 = 'e0000000-0000-4000-8000-000000000001'
 const OTHER_ID = 'f0000000-0000-4000-8000-000000000009'
 
-type Identity = 'session' | 'accountKey' | 'teamViewer' | 'teamViewerKey' | 'guestAdmin' | 'guestAdminKey' | 'owner' | 'teamAdmin' | 'teamMemberAppAdmin'
+type Identity = 'session' | 'accountKey' | 'teamViewer' | 'teamViewerKey' | 'guestAdmin' | 'guestAdminKey' | 'owner' | 'teamAdmin' | 'teamMemberAppAdmin' | 'teamMember'
 const state = vi.hoisted(() => ({ db: null as unknown, identity: 'session' as string }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
@@ -53,7 +54,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', async (importOriginal) => {
   const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
   const pass = async (c: { set: (k: string, v: unknown) => void; req: { method: string } }, next: () => Promise<void>) => {
     const id = state.identity
-    c.set('userId', { owner: OWNER, teamAdmin: TEAM_ADMIN, teamMemberAppAdmin: TEAM_MEMBER_APP_ADMIN }[id] ?? (id.startsWith('teamViewer') ? TEAM_VIEWER : id.startsWith('guestAdmin') ? GUEST_ADMIN : VIEWER))
+    c.set('userId', { owner: OWNER, teamAdmin: TEAM_ADMIN, teamMemberAppAdmin: TEAM_MEMBER_APP_ADMIN, teamMember: TEAM_MEMBER }[id] ?? (id.startsWith('teamViewer') ? TEAM_VIEWER : id.startsWith('guestAdmin') ? GUEST_ADMIN : VIEWER))
     c.set('userEmail', 'viewer@example.com')
     if (id === 'accountKey' || id.endsWith('Key')) {
       c.set('authMethod', 'apiKey')
@@ -110,6 +111,7 @@ function seed(): FakeDb {
         { organization_id: T, user_id: TEAM_VIEWER, role: 'viewer', created_at: now },
         { organization_id: T, user_id: TEAM_ADMIN, role: 'admin', created_at: now },
         { organization_id: T, user_id: TEAM_MEMBER_APP_ADMIN, role: 'member', created_at: now },
+        { organization_id: T, user_id: TEAM_MEMBER, role: 'member', created_at: now },
       ],
       projects: [{ id: P1, name: 'checked app', slug: 'checked-app', owner_id: OWNER, organization_id: T, created_at: now }],
       project_members: [
@@ -299,11 +301,16 @@ const NAMED = [
 /** Every identity that must change nothing: viewers of the app or the team, and guests whatever their app role. */
 const REFUSED_IDENTITIES = ['session', 'accountKey', 'teamViewer', 'teamViewerKey', 'guestAdmin', 'guestAdminKey'] as const
 
-/** App-admin writes gated by an owner/admin app row (canManageProjectSdkConfig): R1. */
+/**
+ * App-admin writes: gated by canManageProjectSdkConfig / projectConfigDenied (app owner, team
+ * owner/admin, or an owner/admin app row of a team member above viewer), as on master. R1.
+ */
 const APP_ADMIN_WRITES = new Set<string>([
   'POST /v1/admin/projects/:id/identity-secret',
   'DELETE /v1/admin/projects/:id/identity-secret',
   'PUT /v1/admin/projects/:id/assistant',
+  'PUT /v1/admin/projects/:id/sdk-config',
+  'POST /v1/admin/lessons/:id/approve',
 ])
 
 let ownerChanged = new Set<string>()
@@ -365,6 +372,16 @@ describe('a viewer changes nothing through any changing api route', () => {
   it('controls: a team admin changes what the owner changes; a team member with an admin app row keeps app-admin writes', async () => {
     const admin = new Set((await sweep('teamAdmin')).findings.map((f) => `${f.method} ${f.path}`))
     const memberAppAdmin = new Set((await sweep('teamMemberAppAdmin')).findings.map((f) => `${f.method} ${f.path}`))
+    const member = new Set((await sweep('teamMember')).findings.map((f) => `${f.method} ${f.path}`))
+    // Not vacuous: the owner does change the app-admin writes in this run.
+    expect([...APP_ADMIN_WRITES].filter((k) => !ownerChanged.has(k))).toEqual([])
+    // A plain team member keeps every member-level write: what a team member with an admin app row
+    // changes, less the writes that row (or a team owner/admin role) gates.
+    const memberLevel = [...memberAppAdmin].filter((k) => !APP_ADMIN_WRITES.has(k))
+    expect(memberLevel.length).toBeGreaterThan(40)
+    const memberLost = memberLevel.filter((k) => !member.has(k))
+    console.info(`[viewer-write-sweep] team member changes ${member.size} of ${memberLevel.length} member-level writes; lost: ${memberLost.join(' | ') || 'none'}`)
+    expect(memberLost).toEqual([])
     const adminMissing = [...ownerChanged].filter((k) => !admin.has(k))
     const memberMissing = [...APP_ADMIN_WRITES].filter((k) => ownerChanged.has(k) && !memberAppAdmin.has(k))
     console.info(`[viewer-write-sweep] team admin changes ${admin.size}, member+app-admin ${memberAppAdmin.size}; admin missing: ${adminMissing.join(' | ') || 'none'}; member missing: ${memberMissing.join(' | ') || 'none'}`)

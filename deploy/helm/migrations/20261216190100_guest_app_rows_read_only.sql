@@ -15,6 +15,11 @@
 --     rows): an owner/admin app row counts only for the app's owner or a team member above
 --     viewer.
 -- project_access_roles (plural) calls project_access_role, so it follows.
+-- And the project_members insert/update policies (who may add or change an app row, latest
+-- definition 20261209180200) keep their manager check and also need the new or changed row to be
+-- 'viewer', or its user on the app's team, or the app to have no team: a manager cannot make an
+-- outsider an admin, member or owner of one app (private.app_row_role_allowed). Deleting stays as
+-- it was (managers, and anyone their own row).
 --
 -- Production when written (lead, 2026-12-10): no app rows of people off the team, no app owners
 -- who are only team members, no active bound keys whose owner is only a team member: nothing
@@ -99,3 +104,42 @@ AS $$
       )
   );
 $$;
+
+-- An app row a manager may write: 'viewer' for anyone; another role only for someone on the
+-- app's team (or on an app with no team). Security definer: the manager need not see the target's
+-- team membership under RLS.
+CREATE OR REPLACE FUNCTION private.app_row_role_allowed(p_project_id uuid, p_user_id uuid, p_role text)
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $$
+  SELECT p_role = 'viewer' OR EXISTS (
+    SELECT 1
+    FROM public.projects p
+    WHERE p.id = p_project_id
+      AND (
+        p.organization_id IS NULL
+        OR EXISTS (
+          SELECT 1 FROM public.organization_members om
+           WHERE om.organization_id = p.organization_id
+             AND om.user_id = p_user_id
+        )
+      )
+  );
+$$;
+
+REVOKE ALL ON FUNCTION private.app_row_role_allowed(uuid, uuid, text) FROM public, anon;
+GRANT EXECUTE ON FUNCTION private.app_row_role_allowed(uuid, uuid, text) TO authenticated, service_role;
+
+DROP POLICY IF EXISTS owners_insert_project_members ON public.project_members;
+CREATE POLICY owners_insert_project_members ON public.project_members
+  FOR INSERT TO authenticated
+  WITH CHECK (private.is_project_manager(project_id) AND private.app_row_role_allowed(project_id, user_id, role));
+
+DROP POLICY IF EXISTS owners_update_project_members ON public.project_members;
+CREATE POLICY owners_update_project_members ON public.project_members
+  FOR UPDATE TO authenticated
+  USING (private.is_project_manager(project_id))
+  WITH CHECK (private.is_project_manager(project_id) AND private.app_row_role_allowed(project_id, user_id, role));
