@@ -455,6 +455,57 @@ export async function downloadScreensZip(
   return { saved: files.length, failed }
 }
 
+// ── One read URL per picture while it lives ─────────────────────────────────
+
+/** A kept URL is swapped for the new one when it has less than this left (time to view, then zip). */
+const SHOT_URL_MIN_LEFT_MS = 10 * 60_000
+/** Assumed life of a URL whose token cannot be read (the server signs for an hour). */
+const SHOT_URL_FALLBACK_MS = 50 * 60_000
+const SHOT_URL_KEEP_MAX = 1000
+/** Read URLs this tab holds, by object (the URL without its token). */
+const shotUrls = new Map<string, { url: string; expiresAt: number }>()
+
+/** When a signed URL's token expires (ms), or null when the token cannot be read. */
+function signedUrlExpiry(url: string): number | null {
+  try {
+    const token = new URL(url).searchParams.get('token')
+    const part = token?.split('.')[1]
+    if (!part) return null
+    const exp = (JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: unknown }).exp
+    return typeof exp === 'number' ? exp * 1000 : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The same URL for each picture across reloads, while the one this tab
+ * already holds still has time left. Every load of the Screens page signs new
+ * URLs, and a new token is a new download: each picture was downloaded about
+ * 13 times a day (storage egress, 2026-12-02). Keyed by the object, so a
+ * different check's picture is never confused with this one.
+ */
+export function keepShotUrls(shots: Readonly<Record<string, string>> | undefined, now = Date.now()): Record<string, string> | undefined {
+  if (!shots) return shots
+  const out: Record<string, string> = {}
+  for (const [key, url] of Object.entries(shots)) {
+    const object = url.split('?')[0]!
+    const kept = shotUrls.get(object)
+    if (kept && kept.expiresAt - now >= SHOT_URL_MIN_LEFT_MS) {
+      out[key] = kept.url
+      continue
+    }
+    shotUrls.delete(object)
+    shotUrls.set(object, { url, expiresAt: signedUrlExpiry(url) ?? now + SHOT_URL_FALLBACK_MS })
+    out[key] = url
+  }
+  for (const object of shotUrls.keys()) {
+    if (shotUrls.size <= SHOT_URL_KEEP_MAX) break
+    shotUrls.delete(object)
+  }
+  return out
+}
+
 // ── A failed upload can be tried again with the same files ─────────────────
 
 /** The last upload this tab started, kept in memory (never stored) so "Try again" needs no new drop. */
