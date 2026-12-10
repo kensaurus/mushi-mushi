@@ -30,6 +30,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ActiveFiltersRail, type ActiveFilter } from '../components/ActiveFiltersRail'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
+import { claimBatchProof } from '../lib/personProof'
+import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import type { FixTimelineEvent } from '../components/FixGitGraph'
@@ -232,6 +234,7 @@ export function FixesPage() {
   const urlBucket = bucketFromUrl(urlStatus, tabParam)
   const [statusBucket, setStatusBucket] = useState<StatusBucket>(urlBucket)
   const toast = useToast()
+  const proof = useVerifyItsYou()
 
   useEffect(() => {
     setStatusBucket(urlBucket)
@@ -735,6 +738,24 @@ export function FixesPage() {
   // serial loop shows honest "3 / 8 merged…" progress as each PR lands.
   const mergeSelected = useCallback(async () => {
     if (selectedMergeable.length === 0) return
+    // R4-2: a merge records who decided it. One "Verify it's you" covers every fix listed here; a
+    // high-risk one needs it (the server refuses it otherwise), the rest merge unverified without it.
+    const answer = await proof.ask({
+      title: `Verify it's you: merge ${selectedMergeable.length} ${pluralize(selectedMergeable.length, 'pull request', 'pull requests')}`,
+      action: 'merge these fixes',
+      items: selectedMergeable.map((f) => `${f.pr_number ? `#${f.pr_number} ` : ''}${f.summary?.trim() || f.report_id.slice(0, 8)}`),
+      gate: false,
+    })
+    if (answer === 'cancelled') return
+    let personProofId: string | undefined
+    if (answer === 'verified') {
+      const claimed = await claimBatchProof('merge_batch', selectedMergeable.map((f) => f.id))
+      if (!claimed.ok) {
+        toast.push({ tone: 'warning', message: `Nothing merged: ${claimed.error}` })
+        return
+      }
+      personProofId = claimed.proofId
+    }
     setBulkBusy(true)
     setMergeFailures([])
     let ok = 0
@@ -742,7 +763,7 @@ export function FixesPage() {
     for (let i = 0; i < selectedMergeable.length; i++) {
       const fix = selectedMergeable[i]
       setBulkProgress(`Merging ${i + 1} / ${selectedMergeable.length}…`)
-      const result = await mergeFixAttempt(fix.id, 'squash')
+      const result = await mergeFixAttempt(fix.id, 'squash', personProofId ? { personProofId } : {})
       if (result.ok) {
         ok += 1
         setSelectedIds((prev) => {
@@ -763,7 +784,7 @@ export function FixesPage() {
       toast.push({ tone: 'warning', message: `Merged ${ok} · ${failures.length} did not merge; the reasons are listed above the table` })
     }
     void loadFixes()
-  }, [selectedMergeable, loadFixes, toast])
+  }, [selectedMergeable, loadFixes, toast, proof.ask])
 
   const retrySelected = useCallback(async (agent: RetryAgent, payer?: string) => {
     if (selectedFailed.length === 0) return
@@ -1343,6 +1364,7 @@ export function FixesPage() {
           </p>
         </ConfirmDialog>
       ) : null}
+      {proof.dialog}
     </div>
   )
 }

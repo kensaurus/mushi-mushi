@@ -32,7 +32,7 @@ export interface MergeFixResult {
 export async function mergeFixAttempt(
   fixId: string,
   mergeMethod: MergeMethod = 'squash',
-  opts: { override?: boolean; overrideReason?: string; personProof?: boolean } = {},
+  opts: { override?: boolean; overrideReason?: string; personProof?: boolean; personProofId?: string } = {},
 ): Promise<MergeFixResult> {
   const res = await apiFetch<{
     merged?: boolean
@@ -45,6 +45,8 @@ export async function mergeFixAttempt(
       ...(opts.override ? { override: true } : {}),
       ...(opts.overrideReason ? { overrideReason: opts.overrideReason } : {}),
       ...(opts.personProof ? { personProof: true } : {}),
+      // One item of a batch proved once (claimBatchProof, R4-2).
+      ...(opts.personProofId ? { personProofId: opts.personProofId } : {}),
       ...automationField(),
     }),
   })

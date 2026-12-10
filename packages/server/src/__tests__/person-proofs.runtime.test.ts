@@ -153,6 +153,21 @@ describe('migration 20261216180000', () => {
     expect(await claim(S_NOUV, 'mfa/webauthn', ago(0))).toEqual({ ok: false, code: 'no_user_verification' })
   })
 
+  it('a proved batch is spent one listed item at a time, once each, by the same person, for its purpose', async () => {
+    const at = ago(7)
+    const batch = (await db.query<{ r: Claim }>(`select public.claim_person_proof($1, $2, 'mfa/webauthn', $3::timestamptz, 'merge_batch', $4::jsonb) as r`, [U, S_OLD, at, JSON.stringify([A1, A2])])).rows[0]!.r
+    expect(batch.ok).toBe(true)
+    const use = async (item: string, user = U, purpose = 'merge_batch') =>
+      (await db.query<{ r: Claim }>('select public.use_person_proof_item($1, $2, $3, $4) as r', [user, batch.proof_id, item, purpose])).rows[0]!.r
+    expect(await use(A1)).toMatchObject({ ok: true })
+    expect(await use(A1)).toEqual({ ok: false, code: 'proof_used' })
+    expect(await use(A3)).toEqual({ ok: false, code: 'not_fresh' })
+    expect(await use(A2, OTHER)).toEqual({ ok: false, code: 'not_fresh' })
+    expect(await use(A2, U, 'merge')).toEqual({ ok: false, code: 'not_fresh' })
+    await db.query(`update public.person_proofs set created_at = now() - interval '11 minutes' where id = $1`, [batch.proof_id])
+    expect(await use(A2)).toEqual({ ok: false, code: 'not_fresh' })
+  })
+
   it('person_factors lists each factor and whether it counts now', async () => {
     const list = (await db.query<{ r: Array<{ id: string; counts: boolean }> }>('select public.person_factors($1) as r', [U])).rows[0]!.r
     expect(Object.fromEntries(list.filter((f) => [F_OLD, F_NEW, F_TOTP, F_NOUV].includes(f.id)).map((f) => [f.id, f.counts]))).toEqual({ [F_OLD]: true, [F_NEW]: true, [F_TOTP]: true, [F_NOUV]: true })
@@ -193,9 +208,9 @@ describe('migration 20261216180000', () => {
   })
 
   it('every new table and function is service-role only', async () => {
-    const grants = (await db.query<{ grantee: string; table_name: string }>(`select grantee, table_name from information_schema.role_table_grants where table_name in ('person_proofs', 'person_factor_trust') and grantee in ('anon', 'authenticated')`)).rows
+    const grants = (await db.query<{ grantee: string; table_name: string }>(`select grantee, table_name from information_schema.role_table_grants where table_name in ('person_proofs', 'person_factor_trust', 'person_proof_uses') and grantee in ('anon', 'authenticated')`)).rows
     expect(grants).toEqual([])
-    const rls = (await db.query<{ relname: string; relrowsecurity: boolean }>(`select relname, relrowsecurity from pg_class where relname in ('person_proofs', 'person_factor_trust') order by 1`)).rows
-    expect(rls).toEqual([{ relname: 'person_factor_trust', relrowsecurity: true }, { relname: 'person_proofs', relrowsecurity: true }])
+    const rls = (await db.query<{ relname: string; relrowsecurity: boolean }>(`select relname, relrowsecurity from pg_class where relname in ('person_proofs', 'person_factor_trust', 'person_proof_uses') order by 1`)).rows
+    expect(rls).toEqual([{ relname: 'person_factor_trust', relrowsecurity: true }, { relname: 'person_proof_uses', relrowsecurity: true }, { relname: 'person_proofs', relrowsecurity: true }])
   })
 })

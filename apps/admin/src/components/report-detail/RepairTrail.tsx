@@ -26,6 +26,19 @@ const FIXED_BY: Readonly<Record<string, string>> = {
 }
 
 /** Who merged or folded the shipped fix (fix_decisions, ADR 0124). */
+/**
+ * How the decider was known (fix_decisions.actor_evidence, read beside the view). A console
+ * decision nobody verified, or one stored before the check existed (console_session), is never
+ * "a person": it says so.
+ */
+function decidedWords(kind: string | null, evidence: string | null | undefined): string | null {
+  if (!kind) return null
+  if (evidence === 'console_unverified' || evidence === 'console_session') return 'merged in the console (not verified)'
+  if (kind === 'person' && evidence === 'person_verified') return 'merged by a person (verified)'
+  if (kind === 'person' && evidence === 'github_login') return 'merged by a GitHub account'
+  return DECIDED_BY[kind] ?? null
+}
+
 const DECIDED_BY: Readonly<Record<string, string>> = {
   person: 'merged by a person',
   fold_agent: 'shipped in a batch',
@@ -61,7 +74,7 @@ function Step({ done, label, at, hint }: { done: boolean; label: string; at: str
 export function RepairTrail({ repair, timeZone }: { repair: ReportRepairView | null | undefined; timeZone?: string }) {
   if (!repair?.path || !FIXED_BY[repair.path]) return null
   const fixed = repair.path !== 'none'
-  const decided = repair.path === 'agent_fix' && repair.decided_by ? DECIDED_BY[repair.decided_by] : null
+  const decided = repair.path === 'agent_fix' ? decidedWords(repair.decided_by, repair.decided_evidence) : null
   const told = repair.visibility ? TOLD[repair.visibility] : null
   const noticed = repair.initiator ? NOTICED_BY[repair.initiator] : null
 

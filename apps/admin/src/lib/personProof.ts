@@ -264,6 +264,19 @@ export function proofReasonWords(code: string | null | undefined): string {
   }
 }
 
+const PERSON_PROOF_BATCH_PATH = '/v1/admin/me/person-proof/batch'
+
+/**
+ * One check for a batch the person saw listed, spent one item per request (the Fixes page's
+ * "Merge now" on several fixes): call right after the dialog verified; each request then sends
+ * `personProofId`. Items are the ids those requests send. Good for 10 minutes, each item once.
+ */
+export async function claimBatchProof(purpose: 'merge_batch', items: readonly string[]): Promise<{ ok: true; proofId: string } | { ok: false; error: string }> {
+  const res = await apiFetch<{ proofId?: string }>(PERSON_PROOF_BATCH_PATH, { method: 'POST', body: JSON.stringify({ purpose, items }) })
+  if (res.ok && typeof res.data?.proofId === 'string') return { ok: true, proofId: res.data.proofId }
+  return { ok: false, error: res.error?.message ?? "Mushi Mushi could not check that it was you. Try again." }
+}
+
 /** What the dialog shows and offers. */
 export interface ProofAsk {
   /** The dialog's title: what the person is about to do. */

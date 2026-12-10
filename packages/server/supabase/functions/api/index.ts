@@ -1194,7 +1194,7 @@ forwardToApiMore(['/v1/admin/projects/:id/promise-health']);
 // held-fixes.ts: Shipped past a hold and a person's decision on a held fix (review r3 P0-2, D22); api's upload budget.
 forwardToApiMore(['/v1/admin/projects/:id/held-fixes', '/v1/admin/projects/:id/held-fixes/:attemptId/decide', '/v1/admin/projects/:id/held-fixes/decide-batch']);
 // person-proof.ts: a person's passkeys and their new-factor alerts (R4-2); api's upload budget.
-forwardToApiMore(['/v1/admin/me/person-proof', '/v1/admin/me/person-proof/confirm']);
+forwardToApiMore(['/v1/admin/me/person-proof', '/v1/admin/me/person-proof/confirm', '/v1/admin/me/person-proof/batch']);
 // breakdown-labels.ts (ADR 0138: the Judge page's blind labels) and acceptance-checks.ts (D20: the
 // bug page's acceptance check); api's and api-loop's upload budgets, 2026-12-09.
 forwardToApiMore([

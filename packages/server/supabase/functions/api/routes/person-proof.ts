@@ -11,6 +11,10 @@
  *        never counts (claim_person_proof).
  *   POST /v1/admin/me/person-proof/confirm  { token }
  *        The emailed link: the signed-in person confirms their new factor so it counts now.
+ *   POST /v1/admin/me/person-proof/batch  { purpose: 'merge_batch', items: [id, …] }
+ *        One fresh check for a batch the person saw listed, spent one item per request (the Fixes
+ *        page's "Merge now" sends `personProofId` with each merge). Answers { proofId }, or 403
+ *        PERSON_PROOF_REQUIRED with the reason.
  *
  *   Console sessions only (jwtAuth). Served by api-more (api's upload budget); `api` forwards.
  */
@@ -23,8 +27,8 @@ import { log } from '../../_shared/logger.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
 import { sendTransactionalEmail } from '../../_shared/email.ts'
 import { buildBudgetAlertEmail } from '../../_shared/usage-alert-email.ts'
-import { alertNewFactors, confirmFactor, personFactors, type FactorAlertDeps } from '../../_shared/person-proof-db.ts'
-import { PROOF_WINDOW_S } from '../../_shared/person-proof.ts'
+import { alertNewFactors, BATCH_PROOF_PURPOSES, claimPersonProof, confirmFactor, personFactors, type FactorAlertDeps } from '../../_shared/person-proof-db.ts'
+import { PERSON_PROOF_REQUIRED, PROOF_ITEMS_MAX, PROOF_WINDOW_S, proofRefusalMessage } from '../../_shared/person-proof.ts'
 
 type Ctx = Context<{ Variables: Variables }>
 
@@ -62,6 +66,21 @@ export function registerPersonProofRoutes(app: Hono<{ Variables: Variables }>): 
         alertsSent: alerted,
       },
     })
+  })
+
+  app.post('/v1/admin/me/person-proof/batch', jwtAuth, async (c: Ctx) => {
+    const db = getServiceClient()
+    const body = (await c.req.json().catch(() => null)) as { purpose?: unknown; items?: unknown } | null
+    const purpose = (BATCH_PROOF_PURPOSES as readonly unknown[]).includes(body?.purpose) ? (body!.purpose as (typeof BATCH_PROOF_PURPOSES)[number]) : null
+    const items = Array.isArray(body?.items) ? [...new Set(body!.items.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 200))] : []
+    if (!purpose || items.length === 0 || items.length > PROOF_ITEMS_MAX) {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: `Send a purpose and 1 to ${PROOF_ITEMS_MAX} items.` } }, 400)
+    }
+    const proof = await claimPersonProof(c, db, { purpose, items })
+    if (!proof.ok) {
+      return c.json({ ok: false, error: { code: PERSON_PROOF_REQUIRED, reason: proof.code, message: proofRefusalMessage(proof.code, 'to do this') } }, 403)
+    }
+    return c.json({ ok: true, data: { proofId: proof.proofId, items } })
   })
 
   app.post('/v1/admin/me/person-proof/confirm', jwtAuth, async (c: Ctx) => {

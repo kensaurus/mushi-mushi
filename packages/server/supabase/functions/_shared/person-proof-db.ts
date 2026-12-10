@@ -101,6 +101,32 @@ export async function claimPersonProof(c: Context, db: unknown, opts: ClaimOptio
   }
 }
 
+/** The purposes a proved batch of separate requests may be spent for (use_person_proof_item). */
+export const BATCH_PROOF_PURPOSES = ['merge_batch'] as const
+export type BatchProofPurpose = (typeof BATCH_PROOF_PURPOSES)[number]
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Spend one item of a proved batch (R4-2): the console claimed one proof for the batch the person
+ * saw listed (POST /v1/admin/me/person-proof/batch), and each request of the batch spends it for its
+ * own item, once, within 10 minutes. Only the same person's console session. Never throws.
+ */
+export async function useProofItem(c: Context, db: unknown, proofId: unknown, item: string, purpose: BatchProofPurpose): Promise<ProofOutcome> {
+  if (c.get('authMethod') !== 'jwt') return { ok: false, code: 'not_console' }
+  const userId = c.get('userId') as string | undefined
+  if (!userId) return { ok: false, code: 'not_console' }
+  if (typeof proofId !== 'string' || !UUID.test(proofId)) return { ok: false, code: 'not_fresh' }
+  try {
+    const { data, error } = await (db as RpcDb).rpc('use_person_proof_item', { p_user: userId, p_proof: proofId, p_item: item, p_purpose: purpose })
+    if (error) return { ok: false, code: 'unavailable' }
+    // A batch proof was a passkey or a code; the method is not needed past this point.
+    return proofOutcomeOf(data, 'mfa/webauthn')
+  } catch {
+    return { ok: false, code: 'unavailable' }
+  }
+}
+
 /** sha256 hex of a token (only the hash is stored). */
 export async function tokenHash(token: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))

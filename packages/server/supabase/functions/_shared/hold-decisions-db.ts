@@ -21,6 +21,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { changeRisk } from './quality-gate.ts'
+import { isUnverifiedConsole } from './person-proof.ts'
 import { mushiReportIds } from './release-ship.ts'
 import {
   HOLD_DECISION_COLUMNS,
@@ -97,6 +98,11 @@ export interface HeldShipView {
   person: HoldState
   decidedAt: string | null
   note: string | null
+  /**
+   * R4-2: the latest decision on this head that nobody proved ('console_unverified', or a
+   * pre-proof 'console_session'): recorded, never a person's, so `person` stays null. Null otherwise.
+   */
+  unverified: { outcome: 'fine' | 'needs_fix'; decidedAt: string | null; note: string | null } | null
   /** The report regressed or was reopened after the ship. */
   cameBack: boolean
   /** Not shipped yet (the fix a Mushi check pointed to before its batch merged). */
@@ -213,6 +219,9 @@ export async function loadHeldShips(
       person,
       decidedAt: person ? ship.decision?.decidedAt ?? null : null,
       note: person ? ship.decision?.note ?? null : null,
+      unverified: !person && ship.decision?.outcome && isUnverifiedConsole(ship.decision.evidence) && (ship.decision.headSha ?? null) === (a.commit_sha ?? null)
+        ? { outcome: ship.decision.outcome, decidedAt: ship.decision.decidedAt ?? null, note: ship.decision.note ?? null }
+        : null,
       cameBack,
       pending,
     })

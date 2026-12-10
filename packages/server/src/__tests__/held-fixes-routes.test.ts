@@ -112,7 +112,7 @@ function app() {
   return a
 }
 const post = (body: unknown, ua = 'Mozilla/5.0 (Windows NT 10.0) Chrome/131') => ({ method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'User-Agent': ua } })
-type List = { rows: Array<{ attemptId: string; high: boolean; areas: string[]; person: string | null; diffUrl: string | null; reviewSummary: string | null; reportTitle: string | null }>; counts: Record<string, number> }
+type List = { rows: Array<{ attemptId: string; high: boolean; areas: string[]; person: string | null; unverified?: unknown; diffUrl: string | null; reviewSummary: string | null; reportTitle: string | null }>; counts: Record<string, number> }
 const list = async (q = '') => ((await (await app().request(`/v1/admin/projects/${P}/held-fixes${q}`)).json()) as { data: List }).data
 
 describe('GET held-fixes', () => {
@@ -204,7 +204,7 @@ describe('R4-2: a person\'s proof', () => {
     expect((db.table('fix_hold_decisions') as Array<Record<string, unknown>>)[0]).toMatchObject({ outcome: 'needs_fix', evidence: 'console_unverified' })
     expect((db.table('fix_events') as Array<Record<string, unknown>>)[0]!.label).toContain('not verified')
     // holdState reads only person_verified: the list still says nobody decided.
-    expect((await list()).rows.find((r) => r.attemptId === LOW)).toMatchObject({ person: null })
+    expect((await list()).rows.find((r) => r.attemptId === LOW)).toMatchObject({ person: null, unverified: { outcome: 'needs_fix', note: 'The redirect still loops on Safari.' } })
   })
 
   it('decides a listed batch with one verification', async () => {

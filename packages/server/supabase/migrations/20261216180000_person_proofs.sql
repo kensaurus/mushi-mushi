@@ -33,6 +33,9 @@
 --                           each MFA verify), its age or confirmation, and for
 --                           a passkey the user-verification flag Supabase
 --                           stored with its last assertion when it is readable.
+--   person_proof_uses, use_person_proof_item()
+--                           one check for a listed batch of separate requests
+--                           (bulk merge): each item spent once, within 10 min.
 --   person_factors()        the caller's factors and where each stands, for the
 --                           console's Security page and the alert.
 --   note_person_factor_alert(), mark_person_factor_alerted(), confirm_person_factor()
@@ -61,6 +64,8 @@
 -- Rollback (only the edge functions read these objects):
 --   drop function if exists public.claim_person_proof(uuid, uuid, text, timestamptz, text, jsonb);
 --   drop function if exists public.person_factors(uuid);
+--   drop function if exists public.use_person_proof_item(uuid, uuid, text, text);
+--   drop table if exists public.person_proof_uses;
 --   drop function if exists public.note_person_factor_alert(uuid, uuid, text);
 --   drop function if exists public.mark_person_factor_alerted(uuid, uuid);
 --   drop function if exists public.confirm_person_factor(uuid, text);
@@ -330,6 +335,56 @@ $function$;
 
 revoke all on function public.claim_person_proof(uuid, uuid, text, timestamptz, text, jsonb) from public, anon, authenticated;
 grant execute on function public.claim_person_proof(uuid, uuid, text, timestamptz, text, jsonb) to service_role;
+
+-- ── 1b. One check for a listed batch of separate requests ────────────────────
+-- A bulk action that runs one request per item (the Fixes page's "Merge now") claims one proof for
+-- the batch the person saw listed (claim_person_proof, items), then each request spends it for its
+-- own item, once, within 10 minutes. An item not listed, a second use, another person's proof, or
+-- an older one is refused.
+
+create table if not exists public.person_proof_uses (
+  proof_id uuid not null references public.person_proofs(id) on delete cascade,
+  item text not null check (char_length(item) between 1 and 200),
+  used_at timestamptz not null default now(),
+  primary key (proof_id, item)
+);
+
+alter table public.person_proof_uses enable row level security;
+revoke all on public.person_proof_uses from anon, authenticated;
+
+comment on table public.person_proof_uses is
+  'R4-2: each item of a proved batch spent once (person_proofs.items); service role only.';
+
+create or replace function public.use_person_proof_item(p_user uuid, p_proof uuid, p_item text, p_purpose text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare
+  v_ok boolean;
+begin
+  select true into v_ok
+    from public.person_proofs p
+   where p.id = p_proof
+     and p.user_id = p_user
+     and p.purpose = p_purpose
+     and p.created_at > now() - interval '10 minutes'
+     and p.items ? p_item;
+  if v_ok is null then
+    return jsonb_build_object('ok', false, 'code', 'not_fresh');
+  end if;
+  insert into public.person_proof_uses (proof_id, item) values (p_proof, p_item)
+  on conflict (proof_id, item) do nothing;
+  if not found then
+    return jsonb_build_object('ok', false, 'code', 'proof_used');
+  end if;
+  return jsonb_build_object('ok', true, 'proof_id', p_proof);
+end;
+$function$;
+
+revoke all on function public.use_person_proof_item(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute on function public.use_person_proof_item(uuid, uuid, text, text) to service_role;
 
 -- ── 2. fix_decisions: person_verified with its proof ────────────────────────
 

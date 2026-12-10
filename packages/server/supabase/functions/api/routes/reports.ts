@@ -1314,10 +1314,17 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       // (migration 20261215100000). null on any error, the view not applied yet included.
       db
         .from('report_repair')
-        .select('initiator, repairer, path, timing, visibility, decided_by, shipped_at, live_at, repaired_at, told_merged_at, told_fixed_at')
+        .select('initiator, repairer, path, timing, visibility, decided_by, fix_attempt_id, shipped_at, live_at, repaired_at, told_merged_at, told_fixed_at')
         .eq('report_id', reportId)
         .maybeSingle(),
     ]);
+    // R4-2: how the decider was known, so the page tells a verified person from a console nobody
+    // proved. Its own read of fix_decisions (the view stays as it is); an error leaves it out.
+    const repairRow = (repairRes.error ? null : repairRes.data) as { fix_attempt_id?: string | null; decided_evidence?: string | null } | null;
+    if (repairRow?.fix_attempt_id) {
+      const { data: ev } = await db.from('fix_decisions').select('actor_evidence').eq('fix_attempt_id', repairRow.fix_attempt_id).maybeSingle();
+      repairRow.decided_evidence = (ev as { actor_evidence?: string | null } | null)?.actor_evidence ?? null;
+    }
     // F4: whether each open PR conflicts with its base (ci-sync, migration 20261215130100). Its own
     // read, so a database without the columns still serves the page (an error leaves them out).
     const fixRows = (fixesRes.data ?? []) as Array<Record<string, unknown>>;

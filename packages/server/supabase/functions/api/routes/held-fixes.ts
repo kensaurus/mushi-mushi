@@ -232,7 +232,7 @@ async function decideOne(
     action: 'fix.reviewed',
     resourceType: 'fix_attempt',
     resourceId: at.id,
-    metadata: { hold_decision: decision.outcome, head_sha: at.commit_sha, shipped: !!at.shipped_at, batch_pr: at.merged_via_pr_number, verdict: held.verdict, evidence: verified ? 'person_verified' : 'console_unverified', ...(proofId ? { proof_id: proofId } : {}) },
+    metadata: { hold_decision: decision.outcome, head_sha: at.commit_sha, shipped: !!at.shipped_at, batch_pr: at.merged_via_pr_number, verdict: held.verdict, evidence: proofId ? 'person_verified' : 'console_unverified', ...(proofId ? { proof_id: proofId } : {}) },
   })
   if (refused) return refused
   const rec = await recordHoldDecision(db, { attemptId: at.id, outcome: decision.outcome, userId, note: decision.note, proofId })
@@ -255,7 +255,7 @@ async function decideOne(
     detail: decision.note,
     at: new Date().toISOString(),
     dedupe_key: `hold_decision:${at.id}:${at.commit_sha ?? 'none'}:${decision.outcome}:${verified ? 'v' : 'u'}`,
-    payload: { hold_decision: decision.outcome, head_sha: at.commit_sha, shipped, evidence: verified ? 'person_verified' : 'console_unverified' },
+    payload: { hold_decision: decision.outcome, head_sha: at.commit_sha, shipped, evidence: proofId ? 'person_verified' : 'console_unverified' },
   }).then(() => undefined, () => undefined)
 
   let reopened = false

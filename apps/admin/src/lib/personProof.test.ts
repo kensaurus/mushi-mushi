@@ -32,6 +32,7 @@ vi.mock('./supabase', () => ({
 
 import {
   addPasskey,
+  claimBatchProof,
   confirmFactor,
   factorStateWords,
   isFactorConfirmToken,
@@ -211,5 +212,19 @@ describe('withPersonProof', () => {
     expect(await withPersonProof(ask, REQ, run)).toEqual(refused('factor_new'))
     expect(ask).toHaveBeenCalledTimes(1)
     expect(run).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('claimBatchProof', () => {
+  it('posts the listed items once and returns the proof id', async () => {
+    auth.apiFetch.mockResolvedValueOnce({ ok: true, data: { proofId: 'p-9', items: ['a', 'b'] } })
+    expect(await claimBatchProof('merge_batch', ['a', 'b'])).toEqual({ ok: true, proofId: 'p-9' })
+    const [path, opts] = auth.apiFetch.mock.calls.at(-1)! as [string, { method: string; body: string }]
+    expect(path).toBe('/v1/admin/me/person-proof/batch')
+    expect(JSON.parse(opts.body)).toEqual({ purpose: 'merge_batch', items: ['a', 'b'] })
+  })
+  it('passes the server\'s refusal words through', async () => {
+    auth.apiFetch.mockResolvedValueOnce({ ok: false, error: { code: 'PERSON_PROOF_REQUIRED', reason: 'not_fresh', message: "Verify it's you with your passkey to do this." } })
+    expect(await claimBatchProof('merge_batch', ['a'])).toEqual({ ok: false, error: "Verify it's you with your passkey to do this." })
   })
 })

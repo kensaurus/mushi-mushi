@@ -47,7 +47,7 @@ const mocks = vi.hoisted(() => ({
   auth: { method: 'jwt' as string },
   role: { value: 'member' as string | null },
   /** R4-2: the console sent a fresh passkey proof with every request unless a test says otherwise. */
-  proof: { want: true, outcome: { ok: true, proofId: 'proof-1', method: 'mfa/webauthn' } as Record<string, unknown> },
+  proof: { want: true, outcome: { ok: true, proofId: 'proof-1', method: 'mfa/webauthn' } as Record<string, unknown>, batchUses: [] as Array<{ proofId: unknown; item: string; purpose: string }> },
 }))
 
 let db: FakeDb
@@ -79,7 +79,11 @@ vi.mock('../../supabase/functions/_shared/person-proof.ts', async (importOrigina
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, wantsProof: () => mocks.proof.want }
 })
-vi.mock('../../supabase/functions/_shared/person-proof-db.ts', () => ({ claimPersonProof: async () => mocks.proof.outcome }))
+vi.mock('../../supabase/functions/_shared/person-proof-db.ts', () => ({
+  claimPersonProof: async () => mocks.proof.outcome,
+  // One item of a batch proved once ("Merge now" on several fixes).
+  useProofItem: async (_c: unknown, _db: unknown, proofId: unknown, item: string, purpose: string) => (mocks.proof.batchUses.push({ proofId, item, purpose }), mocks.proof.outcome),
+}))
 vi.mock('../../supabase/functions/_shared/entitlements.ts', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, requireFeature: () => async (_c: unknown, next: () => Promise<void>) => next() }
@@ -213,6 +217,7 @@ const RERUN = `/v1/admin/fixes/${FIX}/review`
 beforeEach(() => {
   mocks.proof.want = true
   mocks.proof.outcome = { ok: true, proofId: 'proof-1', method: 'mfa/webauthn' }
+  mocks.proof.batchUses = []
   mocks.merge.mockReset().mockResolvedValue({ merged: true, alreadyMerged: false, sha: 'mergesha' })
   mocks.tested.mockReset().mockResolvedValue(true)
   mocks.checks.mockReset().mockResolvedValue(GREEN_CI)
@@ -298,6 +303,19 @@ describe('POST /v1/admin/fixes/:id/merge — the review gate', () => {
     expect(used.status).toBe(403)
     expect(used.json.error.reason).toBe('proof_used')
     expect(mocks.merge).not.toHaveBeenCalled()
+  })
+
+  it('a batch proof ("Merge now" on several fixes) is spent for this fix and lets Merge anyway through', async () => {
+    db = makeDb({ fix_attempts: [attempt()], fix_reviews: [review()] })
+    mocks.role.value = 'owner'
+    mocks.proof.want = false
+    const res = await call('POST', MERGE, { override: true, overrideReason: 'Read it; fine.', personProofId: '7000000f-0000-4000-8000-0000000000aa' })
+    expect(res.status).toBe(200)
+    expect(mocks.proof.batchUses).toEqual([{ proofId: '7000000f-0000-4000-8000-0000000000aa', item: FIX, purpose: 'merge_batch' }])
+    mocks.proof.outcome = { ok: false, code: 'proof_used' }
+    const spent = await call('POST', MERGE, { override: true, overrideReason: 'Read it; fine.', personProofId: '7000000f-0000-4000-8000-0000000000aa' })
+    expect(spent.status).toBe(403)
+    expect(spent.json.error.reason).toBe('proof_used')
   })
 
   it('"Merge anyway" from a console driven by automation is refused before anything merges', async () => {

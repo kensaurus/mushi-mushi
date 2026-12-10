@@ -66,6 +66,20 @@ describe('RepairTrail', () => {
     expect(comprehensionProblems(container)).toEqual([])
   })
 
+  // R4-2: a console merge nobody verified with a passkey never reads as a person's.
+  it('says whether the person who merged was verified', () => {
+    render({ ...AI_FIX, decided_evidence: 'person_verified' })
+    expect(byTestId('repair-fixed')!.textContent).toContain('merged by a person (verified)')
+    render({ ...AI_FIX, decided_by: 'external', decided_evidence: 'console_unverified' })
+    expect(byTestId('repair-fixed')!.textContent).toContain('merged in the console (not verified)')
+    // Stored before the check existed: also not verified.
+    render({ ...AI_FIX, decided_by: 'person', decided_evidence: 'console_session' })
+    expect(byTestId('repair-fixed')!.textContent).toContain('merged in the console (not verified)')
+    render({ ...AI_FIX, decided_by: 'person', decided_evidence: 'github_login' })
+    expect(byTestId('repair-fixed')!.textContent).toContain('merged by a GitHub account')
+    expect(comprehensionProblems(container)).toEqual([])
+  })
+
   it('marks a fix not seen in the app yet, and a reporter told once or not at all', () => {
     render({ ...AI_FIX, live_at: null, visibility: 'acknowledged', decided_by: 'fold_agent' })
     expect(byTestId('repair-fixed')!.textContent).toContain('shipped in a batch')

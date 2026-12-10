@@ -37,6 +37,8 @@ export interface HeldFixRow {
   person: HoldPerson
   decidedAt: string | null
   note: string | null
+  /** R4-2: a decision on this head nobody verified: recorded, not counted (null otherwise; absent from older servers). */
+  unverified?: { outcome: 'fine' | 'needs_fix'; decidedAt: string | null; note: string | null } | null
   cameBack: boolean
   pending: boolean
 }
@@ -62,9 +64,11 @@ export function heldRowState(r: Pick<HeldFixRow, 'person'>): StatusWordState {
 }
 
 /** "fine", "needs a fix", or what is still owed, in plain words. */
-export function heldPersonWords(r: Pick<HeldFixRow, 'person' | 'pending'>): string {
-  if (r.person === 'cleared') return 'A person said fine'
-  if (r.person === 'needs_fix') return 'A person said it needs a fix'
+export function heldPersonWords(r: Pick<HeldFixRow, 'person' | 'pending' | 'unverified'>): string {
+  if (r.person === 'cleared') return 'A person said fine (verified)'
+  if (r.person === 'needs_fix') return 'A person said it needs a fix (verified)'
+  // R4-2: saved in the console without the check: shown, not counted, still waiting for a person.
+  if (r.unverified?.outcome === 'needs_fix') return 'Someone in the console said it needs a fix (not verified), so it still waits for a verified person'
   return r.pending ? 'Waiting in a batch: a person decides before it merges' : 'Nobody read it yet'
 }
 
