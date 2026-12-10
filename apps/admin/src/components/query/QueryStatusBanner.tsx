@@ -3,6 +3,7 @@
  * PURPOSE: NL query health — errors, freshness, saved prompts, schema drift.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn, RelativeTime } from '../ui'
 import { StatusBannerShell } from '../StatusBannerShell'
 import type { QueryStats, QueryTabId } from './types'
@@ -18,14 +19,7 @@ export function QueryStatusBanner({ stats, onTab, onViewErrors }: Props) {
 
   if (!stats.projectId) {
     return (
-      <StatusBannerShell
-        tone="warn"
-        title="No project selected"
-        subtitle="Queries are scoped per project — pick an app in the header switcher before asking questions."
-        action={
-          <Btn kind="open" to="/projects" size="sm" variant="ghost">Go to Projects</Btn>
-        }
-      />
+      <NoAppState layout="banner" purpose="ask questions about its bugs" />
     )
   }
 

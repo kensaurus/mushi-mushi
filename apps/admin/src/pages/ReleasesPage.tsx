@@ -16,6 +16,7 @@
  *          while batch PRs had shipped all week.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useState, useCallback, useEffect, useMemo } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -157,7 +158,7 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
 
   const handleDraft = useCallback(async () => {
     if (!version.trim()) { toast.error('Enter a version number'); return }
-    if (!projectId) { toast.error('Select a project first'); return }
+    if (!projectId) { toast.error('Pick an app at the top first'); return }
     setLoading(true)
     try {
       const windowEnd = new Date()
@@ -830,12 +831,7 @@ export function ReleasesPage() {
 
     {activeTab === 'draft' && (
       !activeProjectId ? (
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Releases are scoped to the active project. Pick one in the header to generate a draft."
-        />
+        <NoAppState purpose="draft its next release" />
       ) : (
         <DraftForm onCreated={reloadAll} projectName={projectName} canEdit={canEditProject} />
       )
@@ -843,12 +839,7 @@ export function ReleasesPage() {
 
     {(activeTab === 'drafts' || activeTab === 'published') && (
       !activeProjectId ? (
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Releases are scoped to the active project. Pick one in the header to view drafts and published changelogs."
-        />
+        <NoAppState purpose="see its drafts and published changelogs" />
       ) : (
         <ReleasesList
           status={activeTab === 'drafts' ? 'draft' : 'published'}
@@ -869,12 +860,7 @@ export function ReleasesPage() {
 
     {activeTab === 'store' && (
       !activeProjectId ? (
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Store checks are per app. Pick one in the header."
-        />
+        <NoAppState purpose="run its store checks" />
       ) : (
         <>
           <StorePanel projectId={activeProjectId} />

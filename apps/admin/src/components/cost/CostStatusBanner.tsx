@@ -3,6 +3,7 @@
  * PURPOSE: LLM spend health — telemetry gaps, spikes, BYOK, failed calls.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn, RelativeTime } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { OperationChip } from '../OperationChip'
@@ -23,13 +24,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
 
   if (!stats.projectId) {
     return (
-      <StatusBannerShell
-        tone="warn"
-        title={'Pick a project first'}
-        subtitle={
-          'AI spend is tracked per app — choose one in the header.'
-        }
-      />
+      <NoAppState layout="banner" purpose="see its AI spend" />
     )
   }
 

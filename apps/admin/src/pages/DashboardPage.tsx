@@ -13,6 +13,7 @@
  *          only; each section is a component in components/home/*.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { usePageData } from '../lib/usePageData'
@@ -26,7 +27,7 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { useAuth } from '../lib/auth'
 import { firstMergedFixMilestone, firstMergedFixSignal } from '../components/dashboard/firstMergedFix'
 import { Confetti } from '../components/Confetti'
-import { EmptySectionMessage, FreshnessPill, RefreshIconButton } from '../components/ui'
+import { FreshnessPill, RefreshIconButton } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -260,7 +261,7 @@ function HomeToday() {
       {error && !data ? (
         <PageLoadError error={error} onRetry={reload} resource="Home" endpoint="/v1/admin/projects/:id/home" />
       ) : !activeProjectId && setup.resolved && !setup.loading ? (
-        <EmptySectionMessage text="Pick an app in the switcher at the top to see how it is doing." />
+        <NoAppState purpose="see how it is doing" />
       ) : !data || !activeProjectId ? (
         <HomeSkeleton />
       ) : (

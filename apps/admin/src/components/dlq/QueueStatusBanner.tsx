@@ -3,6 +3,7 @@
  * PURPOSE: Processing queue posture — dead letter, failed, circuit breaker, stalled, healthy.
  */
 
+import { NoAppState } from '../NoAppState'
 import { deadLetterHint, scopedHref } from '../../lib/humanPageHints'
 import { StatusBannerShell } from '../StatusBannerShell'
 import { StatusBannerAction } from '../StatusBannerAction'
@@ -35,12 +36,7 @@ export function QueueStatusBanner({
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title="No projects — queue empty"
-        subtitle="Create a project before reports enter the pipeline."
-        action={<StatusBannerAction label="Go to Setup" to="/onboarding" tone="info" />}
-      />
+      <NoAppState layout="banner" fallback="none" purpose="see the reports waiting to be read" />
     )
   }
 

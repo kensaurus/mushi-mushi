@@ -2,6 +2,7 @@
  * Skill pipeline posture banner — failed runs, awaiting check-in, catalog empty.
  */
 
+import { NoAppState } from '../NoAppState'
 import { formatRelative } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { scopedHref } from '../../lib/humanPageHints'
@@ -22,14 +23,7 @@ export function SkillsStatusBanner({ stats, onTab }: Props) {
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Pick a project first'}
-        subtitle="Skill pipelines run per app — choose one in the header."
-        action={
-          <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="run skill pipelines on its bugs" />
     )
   }
 

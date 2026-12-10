@@ -3,6 +3,7 @@
  * PURPOSE: Prompt Lab posture — thin dataset, A/B untested, promote ready, healthy.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Btn } from '../ui'
 import { StatusBannerShell } from '../StatusBannerShell'
 import type { PromptLabStats, PromptLabTabId } from './PromptLabStatsTypes'
@@ -19,14 +20,7 @@ export function PromptLabStatusBanner({ stats, onTab, onRefresh, refreshing }: P
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title="No projects yet: AI prompts are idle"
-        subtitle="Create a project before authoring prompt candidates."
-        action={
-          <Btn kind="open" to="/onboarding" size="sm" variant="ghost">Go to Setup</Btn>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="try new AI prompts on its bugs" />
     )
   }
 

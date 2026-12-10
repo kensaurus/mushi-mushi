@@ -1,0 +1,64 @@
+/**
+ * FILE: apps/admin/src/components/NoAppState.tsx
+ * PURPOSE: The one state for a page that needs an app and has none picked (words in
+ *          lib/noAppCopy.ts). With no apps in the team: "No apps yet" and "Add your first app";
+ *          with apps: "Choose an app" in the switcher. Two shapes, one model:
+ *            - `empty` (default): the page body's empty state;
+ *            - `banner`: a page's status banner slot.
+ *          It is this screen's next step, so it claims the slot and the layout's next-step strip
+ *          stands down instead of saying the same thing in other words.
+ */
+
+import { useSetupStatus } from '../lib/useSetupStatus'
+import { useClaimNextStep } from '../lib/useNextStep'
+import { appPresence, noAppCopy } from '../lib/noAppCopy'
+import { asUserRetry } from '../lib/userRetry'
+import { StatusBannerShell } from './StatusBannerShell'
+import { Btn, EmptyState } from './ui'
+
+export interface NoAppStateProps {
+  /** Finishes "Add your first app to …", e.g. "see its design system". No full stop. */
+  purpose?: string
+  layout?: 'empty' | 'banner'
+  /**
+   * What the page's own fresh read already says (its stats: "this team has no apps"), used only
+   * while the app list has not answered. Without it, an unanswered list reads as loading.
+   */
+  fallback?: 'none' | 'some'
+}
+
+export function NoAppState({ purpose, layout = 'empty', fallback }: NoAppStateProps) {
+  const setup = useSetupStatus()
+  const listed = appPresence(setup)
+  const presence = (listed === 'loading' || listed === 'error') && fallback ? fallback : listed
+  const copy = noAppCopy(presence, purpose)
+  useClaimNextStep('page', presence !== 'loading')
+
+  const action = copy.action ? (
+    <Btn kind="open" to={copy.action.to} size="sm" variant="primary" data-testid="no-app-add">
+      {copy.action.label}
+    </Btn>
+  ) : copy.retry ? (
+    <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => asUserRetry(setup.reload)}>
+      Try again
+    </Btn>
+  ) : null
+
+  if (layout === 'banner') {
+    return (
+      <div data-testid="no-app-state" data-presence={presence}>
+        <StatusBannerShell
+          tone={presence === 'error' ? 'warn' : 'info'}
+          title={copy.title}
+          subtitle={copy.description ?? undefined}
+          action={action}
+        />
+      </div>
+    )
+  }
+  return (
+    <div data-testid="no-app-state" data-presence={presence}>
+      <EmptyState title={copy.title} description={copy.description ?? undefined} action={action ?? undefined} />
+    </div>
+  )
+}

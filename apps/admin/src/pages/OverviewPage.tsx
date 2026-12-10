@@ -17,6 +17,7 @@
  * page falls back to the report-count tones — see `healthToneFor`.
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { Link } from 'react-router-dom'
 import { useMemo } from 'react'
 import { usePageData } from '../lib/usePageData'
@@ -195,12 +196,7 @@ export function OverviewPage() {
             }}
           />
         ) : (
-          <Card className="px-4 py-8 text-center text-sm text-fg-faint">
-            <p className="font-medium text-fg-muted">No projects connected yet</p>
-            <p className="mt-1 text-xs">
-              <Link to="/onboarding" className="text-brand hover:underline">Create your first project →</Link>
-            </p>
-          </Card>
+          <NoAppState fallback="none" purpose="see how it is doing" />
         )
       )}
       {data && data.length > 0 && (

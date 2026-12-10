@@ -38,10 +38,11 @@
  *       scorecard, ADR 0067/0073, plus a signed picture per screen).
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, EmptyState, Loading, PageColumns, SegmentedControl, StatLine } from '../components/ui'
+import { Badge, Btn, Loading, PageColumns, SegmentedControl, StatLine } from '../components/ui'
 import { ScoreHistogram } from '../components/charts/ScoreHistogram'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -110,7 +111,7 @@ export function ScreensPage() {
     return (
       <div className="flex flex-1 flex-col">
         <PageHeaderBar title="Screens" />
-        <EmptyState title="Pick an app" description="Choose an app at the top to see its screens." />
+        <NoAppState purpose="see its screens" />
       </div>
     )
   }

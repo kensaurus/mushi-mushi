@@ -103,7 +103,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       title: 'About managing apps',
       whatIsIt: 'Each app (one app or environment) holds its own bugs, fixes, reports and integrations in Mushi Mushi.',
       useCases: [
-        'Create a project for your main app (takes 30 seconds)',
+        'Add your main app (takes 30 seconds)',
         'Add a separate project for staging so test bugs don\'t mix with real ones',
         'Generate an API key here, send a test report, and confirm SDK heartbeat before production',
       ],

@@ -1,3 +1,4 @@
+import { NoAppState } from '../components/NoAppState'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
@@ -26,7 +27,6 @@ import {
   type QueryTabId,
   type TeamRow,
 } from '../components/query/types'
-import { NextStep } from '../components/NextStep'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import {
@@ -351,12 +351,7 @@ export function QueryPage() {
           helpUseCases={copy?.help?.useCases ?? []}
           helpHowToUse={copy?.help?.howToUse ?? 'Use the Ask tab to run queries. History pins favorites. Schema lists approved tables.'}
         />
-        <NextStep
-          variant="inline"
-          requires={['project']}
-          emptyTitle="Select a project"
-          emptyDescription="Queries are scoped per project — pick mushi-mushi (or your app) first."
-        />
+        <NoAppState purpose="ask questions about its bugs" />
       </div>
     )
   }

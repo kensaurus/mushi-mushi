@@ -11,13 +11,14 @@
  *          One list split by hairlines (ADR 0099), no card per row; plain words (ADR 0084).
  */
 
+import { NoAppState } from '../components/NoAppState'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Btn, EmptyState, SegmentedControl, Textarea } from '../components/ui'
+import { Btn, SegmentedControl, Textarea } from '../components/ui'
 import { StatusWord } from '../components/ui/StatusWord'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
@@ -52,7 +53,7 @@ export function FixesHeldPage() {
     return (
       <div className={PAGE_CONTENT_STACK}>
         <PageHeaderBar title="Shipped past a hold" />
-        <EmptyState title="No app selected" description="Pick an app at the top to see the held fixes that shipped." />
+        <NoAppState purpose="see the held fixes that shipped" />
       </div>
     )
   }

@@ -3,6 +3,7 @@
  * PURPOSE: Health posture — LLM errors, fallbacks, cron failures, idle, healthy.
  */
 
+import { NoAppState } from '../NoAppState'
 import { usePageCopy } from '../../lib/copy'
 import { cronErrorsHint, llmErrorsHint, scopedHref } from '../../lib/humanPageHints'
 import { StatusBannerShell } from '../StatusBannerShell'
@@ -41,16 +42,7 @@ export function HealthStatusBanner({
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Create a project before vitals appear'}
-        subtitle={
-          'LLM latency and cron job status show up once the pipeline runs.'
-        }
-        action={
-          <StatusBannerAction label={actions.setup ?? 'Go to Setup'} to="/onboarding" tone="info" />
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="see how the pipeline runs for it" />
     )
   }
 

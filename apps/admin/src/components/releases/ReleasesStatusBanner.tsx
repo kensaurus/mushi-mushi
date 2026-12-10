@@ -3,6 +3,7 @@
  * PURPOSE: Release pipeline posture — drafts pending, no fixes, empty, healthy history.
  */
 
+import { NoAppState } from '../NoAppState'
 import { Link } from 'react-router-dom'
 import { Btn } from '../ui'
 import { usePageCopy } from '../../lib/copy'
@@ -27,18 +28,7 @@ export function ReleasesStatusBanner({
 
   if (!stats.hasAnyProject) {
     return (
-      <StatusBannerShell
-        tone="info"
-        title={'Create a project first'}
-        subtitle={
-          'Pick an app before drafting changelogs or crediting reporters.'
-        }
-        action={
-          <Link to="/onboarding">
-            <Btn kind="open" size="sm" variant="ghost">{actions.setup ?? 'Go to Setup'}</Btn>
-          </Link>
-        }
-      />
+      <NoAppState layout="banner" fallback="none" purpose="draft changelogs and credit the people who report bugs" />
     )
   }
 

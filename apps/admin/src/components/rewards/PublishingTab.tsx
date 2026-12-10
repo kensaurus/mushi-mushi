@@ -9,6 +9,7 @@
  *   org doesn't have the entitlement.
  */
 
+import { NoAppState } from '../NoAppState'
 import { useState, useCallback, useEffect, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { plainApiError } from '../../lib/humanizeApiError'
@@ -360,10 +361,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
 
   if (!projectId) {
     return (
-      <EmptyState
-        title="No project selected"
-        description="Select a project from the top bar to manage its marketplace listing."
-      />
+<NoAppState purpose="manage its marketplace listing" />
     )
   }
 

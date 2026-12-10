@@ -288,7 +288,7 @@ describe('SkillPipelinesPage sources form', () => {
 })
 
 describe('SkillPipelinesPage while an app is already selected', () => {
-  const projectPrompt = /No project selected|Pick a project first|Go to Setup|Open setup cockpit/
+  const projectPrompt = /No project selected|Pick a project first|Go to Setup|Open setup cockpit|No apps yet|Choose an app|Add your first app/
 
   it('catalog does not ask to pick a project or open setup while stats are still out', () => {
     state.catalog = () => ({

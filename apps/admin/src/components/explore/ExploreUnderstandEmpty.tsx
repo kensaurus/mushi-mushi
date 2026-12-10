@@ -24,13 +24,13 @@ export function ExploreUnderstandEmpty({ error, onRetry }: Props) {
       </p>
       <p className="text-xs text-fg-muted">
         {isForbidden
-          ? 'Your account is not a member of this project. Pick a different project from the top bar or ask an admin for access.'
+          ? 'Your account is not a member of this app. Pick a different app at the top or ask an admin for access.'
           : error.message}
       </p>
       <div className="flex flex-wrap gap-2">
         {isForbidden && (
           <Btn kind="open" to="/projects" size="sm" variant="primary">
-              Switch project
+              See your apps
             </Btn>
         )}
         {isIndex && (
