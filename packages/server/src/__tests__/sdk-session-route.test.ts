@@ -140,3 +140,48 @@ describe('POST /v1/sdk/session client time', () => {
     expect(stored).toBeLessThan(before + 60_000)
   })
 })
+
+describe('POST /v1/sdk/session rage_clicks (D26)', () => {
+  const sessions = () => (fake as unknown as { tables: Record<string, Array<Record<string, unknown>>> }).tables.end_user_sessions
+
+  it('session_start with 0 marks a session that counts rage clicks; without it the column stays unset', async () => {
+    await send({ session_id: 'sess-new', kind: 'session_start', route: '/', rage_clicks: 0 })
+    await send({ session_id: 'sess-old', kind: 'session_start', route: '/' })
+    expect(sessions().find((s) => s.session_id === 'sess-new')?.rage_clicks).toBe(0)
+    expect(sessions().find((s) => s.session_id === 'sess-old')).not.toHaveProperty('rage_clicks')
+  })
+
+  it('heartbeat and session_end write the running total; an event without it keeps the stored one', async () => {
+    await send({ kind: 'session_heartbeat', rage_clicks: 2 })
+    expect(row().rage_clicks).toBe(2)
+    await send({ kind: 'session_end', rage_clicks: 5 })
+    expect(row().rage_clicks).toBe(5)
+    await send({ kind: 'session_heartbeat' })
+    expect(row().rage_clicks).toBe(5)
+  })
+
+  for (const bad of [-1, 1.5, 10_001, '3']) {
+    it(`rejects rage_clicks ${JSON.stringify(bad)} with a 422`, async () => {
+      const res = await send({ kind: 'session_end', rage_clicks: bad })
+      expect(res.status).toBe(422)
+    })
+  }
+
+  it('writes the session without the count while the column does not exist yet', async () => {
+    let calls = 0
+    fake = makeFakeDb(
+      { end_user_sessions: [{ project_id: PROJECT, session_id: SESSION, page_view_count: 7, end_user_id: null }], session_page_views: [] },
+      {
+        failWrite: (table) =>
+          table === 'end_user_sessions' && calls++ === 0
+            ? { code: 'PGRST204', message: "Could not find the 'rage_clicks' column of 'end_user_sessions' in the schema cache" }
+            : null,
+      },
+    )
+    const res = await send({ kind: 'session_end', rage_clicks: 4 })
+    expect(res.status).toBe(200)
+    expect(calls).toBe(2)
+    expect(row().ended_at).toBeTruthy()
+    expect(row()).not.toHaveProperty('rage_clicks')
+  })
+})

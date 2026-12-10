@@ -75,11 +75,13 @@ export function reviewedAfterGrade(categoryConfirmedAt: string | null | undefine
 }
 
 /**
- * Disagreements that ask a person (r7.2 signal audit): the grader says the category is wrong, the
- * diagnosis is overconfident, or the report is noise. Every other reason (vague repro, a wrong or
- * missing component, small severity moves) is a nit: it stays in the weekly grade, not the badge.
+ * Disagreements that ask a person (r7.2 signal audit): the diagnosis is overconfident, or the
+ * report is noise. Every other reason (vague repro, a wrong or missing component, small severity
+ * moves) is a nit: it stays in the weekly grade, not the badge. A wrong category no longer asks a
+ * person (review r3 P1-4, 2026-12-10): the category does not decide agreement, the breakdown code
+ * has its own grade, so an older grade that disagreed on the category alone stops counting here.
  */
-export const SUBSTANTIVE_DISAGREEMENT_REASONS = ['wrong_category', 'overconfident', 'noise'] as const
+export const SUBSTANTIVE_DISAGREEMENT_REASONS = ['overconfident', 'noise'] as const
 /** Days the badge and the Checks count look back. */
 export const SUBSTANTIVE_DISAGREEMENT_DAYS = 14
 
@@ -108,6 +110,29 @@ export function isSubstantiveDisagreement(row: GradedDisagreement, reportSeverit
   const to = severityRank((row.suggested_correction as { severity?: unknown } | null)?.severity)
   const from = severityRank(reportSeverity)
   return to !== null && from !== null && Math.abs(to - from) >= 2
+}
+
+/**
+ * The verdict judge-batch stores, with the category taken out of it (review r3 P1-4, 2026-12-10,
+ * lead, on the owner's delegation): the prompt says the category never decides agreement, and
+ * this holds a grader that still disagrees "wrong_category" to it. Such a disagreement stays one
+ * only when its correction also names another area, or a severity 2 or more ranks away (then it
+ * is filed under that reason); otherwise it is an agreement. The suggested correction is stored as
+ * it came either way, and the category itself is never changed here.
+ */
+export function categoryFreeVerdict(
+  grade: { classification_agreed: boolean | null; disagreement_reason?: string | null; suggested_correction?: unknown },
+  report: ReportNow,
+): { classification_agreed: boolean | null; disagreement_reason: string | null } {
+  if (grade.classification_agreed !== false) return { classification_agreed: grade.classification_agreed, disagreement_reason: null }
+  const reason = grade.disagreement_reason ?? null
+  if (reason !== 'wrong_category') return { classification_agreed: false, disagreement_reason: reason }
+  const patch = graderPatch(grade.suggested_correction, report)
+  if (patch?.component) return { classification_agreed: false, disagreement_reason: 'wrong_component' }
+  const to = severityRank(patch?.severity)
+  const from = severityRank(report.severity)
+  if (to !== null && from !== null && Math.abs(to - from) >= 2) return { classification_agreed: false, disagreement_reason: 'wrong_severity' }
+  return { classification_agreed: true, disagreement_reason: null }
 }
 
 type Read<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>

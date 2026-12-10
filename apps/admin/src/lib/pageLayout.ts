@@ -66,3 +66,22 @@ export const CARD_GRID = 'grid grid-cols-1 gap-x-4 gap-y-2 @xl:grid-cols-2 @4xl:
 // The header sits 12 px over what it heads (its tabs, its numbers): the full 24 px read as a
 // gap between two sections (ADR 0081, 2026-12-02).
 export const PAGE_CONTENT_STACK = 'flex w-full min-w-0 flex-col gap-6 [&>[data-page-header]]:-mb-3'
+
+/**
+ * Desktop is not a wide phone (owner, 2026-12-10: "why is everything simply stacked on top of each
+ * other aligned to the left?"). A page body is a main column and, from a 56rem body (a 1280 px
+ * screen with the sidebar open), an aside of 20rem beside it: filters, context, how it works and
+ * the secondary panels. Below that it is today's single column, the aside after the main column.
+ * The `@container` is on PageColumns' wrapper, never on this grid (a container query never matches
+ * its own element), and the base is `grid-cols-1` so a wide child cannot grow an implicit track.
+ * check:page-layout C7 measures the result at 1440.
+ */
+export const PAGE_COLUMNS_GRID = 'grid grid-cols-1 items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_var(--container-aside)] @4xl:gap-x-8'
+
+/**
+ * Rows that line up (ADR 0081, 2026-12-10): mark · title · meta · actions, each in its own column
+ * from `sm`, the columns shared by every row of the list (subgrid), so every title starts at the
+ * same x and every action ends at the right edge. On a phone a row wraps: mark and title, then
+ * meta and actions.
+ */
+export const LIST_ROWS_GRID = 'grid grid-cols-1 divide-y divide-rule-subtle sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]'

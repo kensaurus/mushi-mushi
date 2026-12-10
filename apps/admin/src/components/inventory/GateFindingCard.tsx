@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Btn } from '../ui'
+import { Btn, ListRow, ROW_SUB_CUT } from '../ui'
 import { Card } from '../../components/ui'
 import { gateLabel, ruleLabel } from '../../lib/gateLabels'
 
@@ -62,10 +62,42 @@ export function GateFindingCard({
     </>
   )
   if (inGroup) {
+    // One line, the ListRow every console list uses (2026-12-10; four lines a finding made the audit a
+    // tall left column): severity and rule, the message with its file under it, the actions at the
+    // right edge. The row opens on click: the whole message and file, and the check and rule behind it.
+    const where = f.file_path ? `${f.file_path}${f.line != null ? `:${f.line}` : ''}` : null
     return (
-      <div className="space-y-1 py-2 text-2xs" data-testid="gate-finding-row">
-        {body}
-      </div>
+      <ListRow
+        data-testid="gate-finding-row"
+        toggleLabel={`More on: ${f.message}`}
+        mark={
+          <span
+            className={`max-w-40 truncate text-2xs uppercase tracking-wide sm:max-w-52 ${f.severity === 'error' ? 'text-danger' : f.severity === 'info' ? 'text-fg-muted' : 'text-warn'}`}
+            title={f.rule_id ?? undefined}
+          >
+            {f.severity ?? 'info'}
+            {f.rule_id ? ` · ${ruleLabel(f.rule_id)}` : ''}
+          </span>
+        }
+        title={<p className={`text-xs font-normal ${ROW_SUB_CUT}`} title={f.message}>{f.message}</p>}
+        sub={where ? <span className="text-2xs text-fg-muted" title={where}>{where}</span> : null}
+        actions={
+          <>
+            {f.file_path && onOpenFile && (
+              <Btn external kind="open" size="sm" variant="ghost" type="button" onClick={() => onOpenFile(f.file_path!, f.line ?? null)} className="!text-2xs">
+                Open file
+              </Btn>
+            )}
+            {action}
+          </>
+        }
+        detail={
+          <p className="text-2xs text-fg-muted">
+            {f.gate ? gateLabel(f.gate) : 'Check'}
+            {f.rule_id ? ` · rule ${f.rule_id}` : ''}
+          </p>
+        }
+      />
     )
   }
   return <Card className="p-3 text-2xs space-y-1">{body}</Card>

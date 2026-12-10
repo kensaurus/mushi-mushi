@@ -768,6 +768,8 @@ describe('waiting reports by cause', () => {
     expect(g.group.label).toBe('1 PR: Mushi held a revert: a person decides')
     expect(g.group.actions).toEqual(['keep_fix'])
     expect(g.group.items[0]).toMatchObject({ id: 'h1', title: 'Raise the framework floor', prNumber: 666, repo: 'acme/app', reportId: 'r-h1', lastError: expect.stringMatching(/security fix/) })
+    // Listed and stuck, not counted: the stage says which of its stuck it does not count (lead's walk 2026-12-10).
+    expect(g.stage).toMatchObject({ count: 0, stuck: 1, stuckApart: 1 })
   })
 
   it('reports set aside by an expiry are listed as done with Undo, never as stuck', () => {

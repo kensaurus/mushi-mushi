@@ -455,6 +455,65 @@ export async function downloadScreensZip(
   return { saved: files.length, failed }
 }
 
+// ── One read URL per picture while it lives ─────────────────────────────────
+
+/** A kept URL is swapped for the new one when it has less than this left (time to view, then zip). */
+const SHOT_URL_MIN_LEFT_MS = 10 * 60_000
+/** Assumed life of a URL whose token cannot be read (the server signs for an hour). */
+const SHOT_URL_FALLBACK_MS = 50 * 60_000
+const SHOT_URL_KEEP_MAX = 1000
+/** Read URLs this tab holds, by object (the URL without its token). */
+const shotUrls = new Map<string, { url: string; expiresAt: number }>()
+
+/** When a signed URL's token expires (ms), or null when the token cannot be read. */
+function signedUrlExpiry(url: string): number | null {
+  try {
+    const token = new URL(url).searchParams.get('token')
+    const part = token?.split('.')[1]
+    if (!part) return null
+    const exp = (JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: unknown }).exp
+    return typeof exp === 'number' ? exp * 1000 : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The same URL for each picture across reloads, while the one this tab
+ * already holds still has time left. Every load of the Screens page signs new
+ * URLs, and a new token is a new download: each picture was downloaded about
+ * 13 times a day (storage egress, 2026-12-02). Keyed by the object, so a
+ * different check's picture is never confused with this one.
+ *
+ * Only a check that has ended (`ended`): while one runs, a page can be captured
+ * again under the same name, and a kept URL would show the old picture from
+ * the browser's cache. Its URLs are passed through and never kept.
+ */
+export function keepShotUrls(
+  shots: Readonly<Record<string, string>> | undefined,
+  opts: { ended: boolean; now?: number },
+): Record<string, string> | undefined {
+  if (!shots || !opts.ended) return shots
+  const now = opts.now ?? Date.now()
+  const out: Record<string, string> = {}
+  for (const [key, url] of Object.entries(shots)) {
+    const object = url.split('?')[0]!
+    const kept = shotUrls.get(object)
+    if (kept && kept.expiresAt - now >= SHOT_URL_MIN_LEFT_MS) {
+      out[key] = kept.url
+      continue
+    }
+    shotUrls.delete(object)
+    shotUrls.set(object, { url, expiresAt: signedUrlExpiry(url) ?? now + SHOT_URL_FALLBACK_MS })
+    out[key] = url
+  }
+  for (const object of shotUrls.keys()) {
+    if (shotUrls.size <= SHOT_URL_KEEP_MAX) break
+    shotUrls.delete(object)
+  }
+  return out
+}
+
 // ── A failed upload can be tried again with the same files ─────────────────
 
 /** The last upload this tab started, kept in memory (never stored) so "Try again" needs no new drop. */
@@ -663,7 +722,8 @@ export async function uploadScreens(
     const s = byKey.get(u.page) ?? byKey.get(pageKeyOf(u.page))
     // Never skip a picture quietly: a screen with no upload would be reviewed blind.
     if (!s) throw new Error(`The server named a screen this upload does not have (${u.page.slice(0, 80)}). Start over and try again.`)
-    const put = await fetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: s.file })
+    // Storage keeps the Cache-Control it is sent (else no-cache), so the Screens page can read the picture from the browser's cache.
+    const put = await fetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=31536000' }, body: s.file })
     if (!put.ok) throw new Error(`Screen ${s.key} was not stored (${put.status}). Try again.`)
     shotNames.set(u.page, [u.name])
     onProgress({ step: 'uploading', done: ++up, total })

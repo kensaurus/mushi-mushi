@@ -19,6 +19,7 @@ import { Link } from 'react-router-dom'
 import { useMarkPageEmpty } from '../../lib/pageHelpContext'
 import { Btn } from './forms'
 import { Card } from './layout'
+import { PageEmpty } from './page-layout'
 
 /** @public */
 export type FirstStepAction =
@@ -42,6 +43,12 @@ export interface PageFirstStepProps {
   icon?: ReactNode
   /** Set false when the card sits inside a page that has other data. */
   marksPageEmpty?: boolean
+  /**
+   * `page`: the page (or view) has nothing else, so the step is centred in the space the content
+   * would fill (PageEmpty, 2026-12-10), never a card at the top left of an empty screen. `inline`
+   * (default): a card among the page's other content.
+   */
+  placement?: 'inline' | 'page'
   'data-testid'?: string
 }
 
@@ -52,9 +59,21 @@ export function PageFirstStep({
   learnMore,
   icon,
   marksPageEmpty = true,
+  placement = 'inline',
   'data-testid': testId = 'page-first-step',
 }: PageFirstStepProps) {
   useMarkPageEmpty(marksPageEmpty)
+  if (placement === 'page') {
+    return (
+      <PageEmpty
+        title={title}
+        sentence={sentence}
+        action={<FirstStepButton action={action} />}
+        secondary={learnMore ? <LearnMoreLink link={learnMore} /> : null}
+        data-testid={testId}
+      />
+    )
+  }
   return (
     <Card className="border-dashed p-4 sm:p-5" data-testid={testId}>
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

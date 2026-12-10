@@ -104,7 +104,7 @@ function findNestedSections(source: string): LayoutBoxHit[] {
 }
 
 /** Hand-rolled neutral boxes (`border` + `rounded-md` or larger) outside the primitives, all files. */
-const MAX_LAYOUT_BOXES = 191
+const MAX_LAYOUT_BOXES = 188
 /** Per file, what the `mushi-mushi/no-layout-box` lint rule allows (eslint.config.js reads it too). */
 const BASELINE = JSON.parse(readFileSync(join(__dirname, 'flat-layout-baseline.json'), 'utf8')) as Record<string, number>
 /** `<Card>` / `<Section>` written inside another one in the same file. */

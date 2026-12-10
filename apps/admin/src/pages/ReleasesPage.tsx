@@ -1,11 +1,19 @@
 /**
  * FILE: apps/admin/src/pages/ReleasesPage.tsx
- * PURPOSE: Release management — status, then "What you shipped" (a timeline
- *          of the app's releases with the fixes in each and how many
- *          reporters were told), then tabs: Drafts | Published | New draft |
- *          Batch | App stores, readout at the foot. A release's drawer ends
- *          with "Ship it": its Security proof and its release kit, with
- *          store uploads as approval requests (Plan 025 P4-P6, ADR 0074).
+ * PURPOSE: Releases, in the order a person checks them:
+ *            1. What is live (DeployTimeline): the newest deploy that worked,
+ *               fixes merged but not live yet, then each deploy with its
+ *               commit, PR, OK or failed, and the fixes it carried (Live or
+ *               Confirmed, each opening its report). From stored deploys only.
+ *            2. Release notes: their status, the latest notes with how many
+ *               reporters were told, then tabs: Drafts | Published | New
+ *               draft | Batch | App stores, readout at the foot. A release's
+ *               drawer ends with "Ship it": its Security proof and its release
+ *               kit, with store uploads as approval requests (Plan 025 P4-P6,
+ *               ADR 0074).
+ *          Lead's walk 2026-12-10: the page led with "Your app is at 0.1.787"
+ *          (a bug report five days old) and three seven-month-old test notes,
+ *          while batch PRs had shipped all week.
  */
 
 import { useState, useCallback, useEffect, useMemo } from 'react'
@@ -42,6 +50,7 @@ import { ReleasesProvenanceReadout } from '../components/releases/ReleasesProven
 import { AutoReleaseCard } from '../components/releases/AutoReleaseCard'
 import { ReleaseBatchTab } from '../components/releases/ReleaseBatchTab'
 import { ReleaseTimeline, type TimelineRelease } from '../components/releases/ReleaseTimeline'
+import { DeployTimeline, useDeployTimeline } from '../components/releases/DeployTimeline'
 import { SecurityProofPanel } from '../components/releases/SecurityProofPanel'
 import { ReleaseKitBuilder } from '../components/releases/ReleaseKitBuilder'
 import {
@@ -630,6 +639,8 @@ export function ReleasesPage() {
     lastFetchedAt: statsFetchedAt,
     isValidating: statsValidating,
   } = usePageData<ReleasesStats>('/v1/admin/releases/stats')
+  // What is live leads the page: read with the stats, so the page draws once (no layout shift).
+  const deploys = useDeployTimeline(Boolean(activeProjectId))
   const stats = statsWithProjectPresence(statsData, EMPTY_RELEASES_STATS)
   // All zeros: the status block is the one empty state with the one Draft button.
   const emptyFirstStep = Boolean(statsData) && releasesFirstStep(stats)
@@ -641,13 +652,15 @@ export function ReleasesPage() {
     ? `/v1/admin/releases?limit=100`
     : null
 
+  // Drafts and Published filter one list: a tab change between them is not a new read. Keyed on the
+  // tab, the list was read twice on every visit (the landing tab moves once the stats arrive).
   const {
     data,
     loading: listLoading,
     error: listError,
     reload: reloadList,
     isValidating: listValidating,
-  } = usePageData<Release[]>(listPath, { deps: [activeProjectId, activeTab] })
+  } = usePageData<Release[]>(listPath, { deps: [activeProjectId] })
 
   // release_credits has no project_id column: it stays unfiltered (housekeeping P1.10).
   useRealtimeReload(['releases', { table: 'release_credits' }], () => {
@@ -683,10 +696,12 @@ export function ReleasesPage() {
     [setSearchParams],
   )
 
+  const reloadDeploys = deploys.reload
   const reloadAll = useCallback(() => {
     reloadStats()
     reloadList()
-  }, [reloadStats, reloadList])
+    reloadDeploys()
+  }, [reloadStats, reloadList, reloadDeploys])
 
   const tabOptions = useMemo(
     () =>
@@ -721,7 +736,7 @@ export function ReleasesPage() {
     criticalCount: stats.draftCount,
   })
 
-  if (statsLoading && !statsData) {
+  if ((statsLoading && !statsData) || (deploys.loading && !deploys.data && !deploys.error)) {
     return (
       <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading releases">
         <div className="h-8 w-48 rounded bg-surface-raised" />
@@ -764,6 +779,12 @@ export function ReleasesPage() {
           </Btn>
         )}
       </PageHeaderBar>
+
+      {activeProjectId ? <DeployTimeline data={deploys.data} loading={deploys.loading} error={deploys.error} /> : null}
+
+      <h2 className="pt-2 text-sm font-semibold text-fg" id="release-notes">
+        Release notes
+      </h2>
 
       <PagePosture
         slots={[

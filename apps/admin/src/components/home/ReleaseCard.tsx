@@ -3,7 +3,8 @@
  * PURPOSE: What is shipping and what is waiting, as pictures:
  *            - the release stations and the train on the tracks
  *              (components/release/ReleaseStations, shared with Fixes) and
- *              the newest version seen, by a deploy check or a bug report;
+ *              what is live (the newest deploy that worked), then the version
+ *              a bug report carried, labelled apart (LiveLine);
  *            - open bugs as one bar by severity: the rows the Bugs page's
  *              Open chip lists (server _shared/open-bugs.ts). "waiting for
  *              a fix" is Pipeline's Triaged stage, past diagnosis and with
@@ -13,7 +14,7 @@
 import { Link } from 'react-router-dom'
 import { RelativeTime, Section } from '../ui'
 import { ReleaseStations, ReleaseTrainLine } from '../release/ReleaseStations'
-import { SEVERITIES, SEVERITY_LABEL, appVersionLabel, type HomeRelease, type HomeSection, type SeverityKey } from '../../lib/projectHome'
+import { SEVERITIES, SEVERITY_LABEL, appVersionLabel, liveDeployLabel, type HomeRelease, type HomeSection, type LiveDeploy, type SeenInApp, type SeverityKey } from '../../lib/projectHome'
 import { severityTrafficBg } from '../../lib/severityTraffic'
 import { HomeSectionBody } from './HomeSectionBody'
 import { stuckViewHref } from '../../lib/stuckView'
@@ -90,7 +91,9 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
                 )}
               </p>
               <p className="sm:text-right">
-                {r.lastSeen?.seenIn === 'report' ? (
+                {r.live !== undefined ? (
+                  <LiveLine live={r.live} seenInApp={r.seenInApp ?? null} />
+                ) : r.lastSeen?.seenIn === 'report' ? (
                   // A bug report carried a newer version than the last deploy check (live walk 2026-12-01:
                   // "1.105.0 seen live 2 months ago" while 1.117.0 reports came in that week).
                   <Link to="/releases" className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center" data-testid="home-release-last-seen">
@@ -110,6 +113,30 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
         )}
       </HomeSectionBody>
     </Section>
+  )
+}
+
+/**
+ * What is live, from the deploy (server liveDeployFrom), then what the app reported, labelled apart.
+ * Home said "Version 0.1.787 seen in a bug report 5 days ago" while commit 13856c5 had been live since
+ * that morning (lead's walk, 2026-12-10): a report's version is old news, never "the version".
+ */
+function LiveLine({ live, seenInApp }: { live: LiveDeploy | null; seenInApp: SeenInApp | null }) {
+  return (
+    <span className="inline-flex flex-col gap-0.5 sm:items-end" data-testid="home-release-live">
+      {live ? (
+        <Link to="/releases" className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+          <span className="font-medium text-fg">{liveDeployLabel(live)}</span> is live, deployed <RelativeTime value={live.at} />
+        </Link>
+      ) : (
+        <span className="text-fg-muted">No deploy seen yet.</span>
+      )}
+      {seenInApp && seenInApp.version !== live?.version ? (
+        <span className="text-2xs text-fg-muted" data-testid="home-release-seen-in-app">
+          {appVersionLabel(seenInApp.version)} seen in a bug report <RelativeTime value={seenInApp.at} />
+        </span>
+      ) : null}
+    </span>
   )
 }
 

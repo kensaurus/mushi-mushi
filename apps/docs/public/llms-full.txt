@@ -6570,6 +6570,7 @@ never says "Fixed" about a bug. See [Evidence, not confidence](/concepts/evidenc
 
 The **Promise health** section of [Triage grading](/admin/judge#promise-health) shows, for
 each of the seven promises, the numbers that check it and whether each was measured lately.
+A number nothing computes yet is listed as planned and never counted.
 
 ## Five ways of working
 
@@ -8843,6 +8844,7 @@ and returns `false` until the provider has initialised.
 | `propertyAllowlist` | `[]` | Property keys that may pass the PII key filter (below). |
 | `surface` | `'web'` | Stamped on every event as `$surface`. One of `web`, `console`, `docs`, `cli`, `mcp`, `server`, `mobile`. |
 | `idleTimeoutMs` | `0` (never) | How long a visible tab can go without a click, key, scroll, touch or pointer move before it stops counting: its once-a-minute session heartbeat stops. The next input carries on the same session if its last request was within this time, otherwise starts a new one. A tab back from hidden follows the same rule. `0` keeps a visible tab counting for as long as it is open. `1_800_000` (30 minutes) is the usual choice. Floor is 60,000 ms. |
+| `rageCounts` | `true` | Counts rage clicks (three quick clicks on the same spot) in each session and sends the total with the session's own requests. Only the number is sent. See [Rage clicks per session](#rage-clicks-per-session). `false` stops counting. |
 
 ## Event names and properties
 
@@ -8887,6 +8889,30 @@ a host app sends them. The SDK attaches `$surface` and, in a browser,
 - Do Not Track and Global Privacy Control are respected by default; turn that
   off only if your own policy covers it.
 - Sampling is per person, not per event.
+
+### Rage clicks per session
+
+The web SDK counts rage clicks in each session: three quick clicks on the
+same spot. It skips clicks people make on purpose, like selecting text,
+pressing a `+` button or playing media. The Judge page uses the count to
+show **Rage taps per 1,000 visits** under promise N2.
+
+- **What is sent:** one number per session, `rage_clicks`. It is never which
+  button, what it said, the page address or where on the screen.
+- **When:** `session_start` carries `0`, so a quiet session counts as a
+  measured zero. After the first rage click, the next heartbeat or
+  `session_end` carries the running total. A rage click never sends a request
+  of its own.
+- **Gate:** the same as sessions. Nothing is sent when `analytics.enabled` is
+  false, under Do Not Track or Global Privacy Control, for bots, before
+  consent, or with `trackSessions: false`.
+- **Prompt:** it counts whether or not the rage-click prompt
+  (`proactive.rageClick`) is on, and it counts before any prompt limit.
+- **Off:** set `analytics: { rageCounts: false }`. Sessions from older SDKs and
+  from apps that turned it off are left out of the per-1,000 number. They are
+  never counted as zero.
+- **Mobile:** React Native has no rage-click detection, so its sessions are
+  not counted.
 
 ## Batching and delivery
 
@@ -10214,6 +10240,7 @@ mushi releases edit <releaseId> --body-file notes.md
 mushi releases publish <releaseId> --yes         # resolves the fixed reports and messages each credited reporter
 mushi releases delete <releaseId> --yes          # drafts only
 mushi releases stats
+mushi releases deploys [--limit 10]              # what is live, fixes merged but not live yet, each deploy and its fixes
 ```
 
 ---
@@ -18997,6 +19024,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | --- | --- | --- | --- |
 | `MUSHI_OPERATOR_USER_IDS` | Optional | — | — |
 | `MUSHI_RELEASE_SHIP_SWEEP` | Optional | `on` | "off" holds ci-sync's release-ship sweep (closed fixes that shipped inside a batch). Set it before a deploy that changes how ships are found, run the release_ships dry run, then unset it. Default: on. |
+| `MUSHI_EXPECTATION_FILL` | Optional | `on` | "off" holds ci-sync's expectation fill (the review contract of a fix whose own PR Mushi's check never read, made from the fix's file list). Default: on. |
 | `KENSAURUS_OPS_URL` | Optional | — | Providers &amp; AI routes (/providers, operators only): the kensaurus-ops API and its console token. Both unset: the route answers 404. See docs/operators/providers-ai-routes.md. |
 | `KENSAURUS_OPS_CONSOLE_TOKEN` | Optional | — | — |
 | `MUSHI_FRESH_EYES_EMAIL_DOMAIN` | Optional | — | Fresh-eyes test accounts (ADR 0053): the email domain; one no mailbox answers on. Default synthetic.kensaur.us. |
@@ -24057,14 +24085,14 @@ description: Every REST route an API key can call, generated from the server cod
 
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
-- **The contract** (OpenAPI 2.1.0): 67 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
+- **The contract** (OpenAPI 2.1.0): 68 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
 - **The reference**: every other route an API key or nobody can call (420 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
 | Status | Routes | Meaning |
 | --- | ---: | --- |
-| `contract` | 58 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
+| `contract` | 59 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
 | `contract-debt` | 357 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
@@ -24101,6 +24129,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | POST | `/v1/admin/projects/{id}/security-check/verify` | Re-test one security finding | mcp:write, console session |
 | GET | `/v1/admin/projects/{id}/sentry/policy` | What Mushi does with this app’s Sentry issues | mcp:read, console session |
 | PUT | `/v1/admin/projects/{id}/sentry/policy` | Change the Sentry policy | mcp:write, console session |
+| GET | `/v1/admin/releases/deploys` | What is live, and what each deploy carried | mcp:read, console session |
 | GET | `/v1/admin/reports` | List recent reports | mcp:read, console session |
 | GET | `/v1/admin/reports/{id}` | Get a single report | mcp:read, console session |
 | POST | `/v1/admin/telegram/bind-code` | Mint a one-time /start code that binds a Telegram chat to this project (10 min) | console session |
@@ -28085,6 +28114,7 @@ read says **Not checked yet**, never 0.
 | **Pull requests** | Every fix branch and pull request, with CI | `/repo` |
 | **Progress** | Every bug on its way to a merged fix, step by step | `/pipeline` |
 | **Timeline** | Your app release by release | `/timeline` |
+| **Shipped past a hold** | Fixes the AI review held that shipped inside a batch with no person deciding, risky ones first, each with its diff and two choices: **I read it: fine**, or **Needs a fix** (with a note; it reopens the bug) | |
 
 To-do (`/inbox`) is retired. Its link opens this queue.
 
@@ -28305,8 +28335,16 @@ queue on the Fixes page; otherwise it stays a draft until you mark it ready on
 GitHub. "Decide for me" and release trains never mark a draft ready themselves.
 
 **Review gate:** while the PR's latest Opus review says **hold**, the merge is
-refused unless a team member (not a viewer) overrides it in the console with a
-reason. API keys (CLI, MCP) cannot override.
+refused unless an owner or admin overrides it in the console with a reason.
+API keys (CLI, MCP) and a browser driven by automation cannot override.
+
+On the bug's page, a fix the review held or asked to change shows **Merge
+anyway** beside the disabled Merge. Write one line saying why; Mushi Mushi
+keeps it with the merge. A change in a high-risk area first opens its diff on
+the page and says why: Merge anyway turns on once you have read it for a
+minute, or reviewed it on GitHub. The page has one **Ask for changes**: it
+starts from the review's findings, which you can edit, and it says so when the
+automatic review changes have used up their rounds.
 
 **Merge methods:** squash (default), merge commit, or rebase — chosen in the confirm
 popover.
@@ -28528,9 +28566,16 @@ It checks:
   text, and any changed number in plan or pricing configuration. The check
   lists each fact before and after, side by side, for you to confirm.
 - **Folded fixes:** a pull request that lists `Mushi report: <id>` lines waits
-  while a folded fix's latest AI review said hold or fix first, until its
-  description says how that was resolved: add a line
-  `Resolved <first 8 characters of the id>: <what changed>`.
+  while a folded fix's latest AI review said hold or fix first, until a person
+  decides it in Mushi Mushi: the check links to the fix under Fixes, **Shipped
+  past a hold**, where you choose **I read it: fine** or **Needs a fix**. Only a
+  signed-in person in the console decides; an API key, MCP or an agent's
+  browser cannot. A line `Resolved <first 8 characters of the id>: <what changed>`
+  in the description still helps the person decide, but it does not clear the
+  hold. The decision counts for the fix's current commit: a new commit needs a
+  new decision. A folded fix that touches a high-risk area (the database, CI,
+  dependencies, sign-in, payments, server functions and the like) also waits
+  until a person has read its diff, here or on GitHub.
 
 Each pull request reads **OK**, **Needs you** (held, with the reason and every
 problem by file and line), **Not checked** (and why, for example no worker
@@ -28548,7 +28593,10 @@ The switch has three settings, and a change asks why (audited):
   rebase or a refresh from main); the check then says "Carried from" and the
   earlier commit. Any changed line, or a screen, CI or folded-fix hold, waits
   for a person again.
-- **Report only:** every pull request is checked and shown; nothing waits.
+- **Report only:** every pull request is checked and shown; nothing waits,
+  except a Mushi fix the AI review held: until a person decides it, the check
+  fails on GitHub in this mode too. That hold is Mushi Mushi's own person check
+  on its fixes, not your pull request policy.
 - **Off** (the default).
 
 The safe order: turn on **Report only**, wait for the check to show on one real pull
@@ -29778,9 +29826,10 @@ auto-fix. A row with no correction to offer, a report filed under a reporter's o
 On the **Overview** tab, **Promise health** checks Mushi Mushi against its own
 [experience promise](/concepts/experience-promise). It has one row for each of the seven
 promises (N1 Intent first to N7 Join what was felt with what was seen), with a status word
-and "N of M measured lately". Under each row are the numbers that check it, for example
-"Reports with a breakdown", "Reporters told "fixed" before the fix was live" or "High-risk
-fixes merged with nobody reading the diff".
+and, right beside it, how many of its numbers were checked ("1 of 2 checked") or are planned
+("1 planned"). Under each row are the numbers that check it, for example "Reports with a
+breakdown", "Reporters told "fixed" before the fix was live", "High-risk fixes merged with
+nobody reading the diff" or "Held fixes shipped without a person's decision".
 
 - A number shows its value over its own window: 7 days for reports, 14 days for grades
   (the same as this page's header), 30 days for repairs and closes.
@@ -29788,15 +29837,22 @@ fixes merged with nobody reading the diff".
   to do, that number reads 0% and **Needs you**, not Not checked.
 - A number that misses its bar reads **Needs you**. One that meets it reads **OK** only if
   it was measured in the last 7 days.
-- A number nothing computes yet says **Not computed yet**. A computed number whose window
-  had nothing to measure reads **Not checked**, so an empty week never looks like a good one.
-- A promise reads **Needs you** when any of its numbers does, and **OK** only when every
-  one of its numbers is OK. A promise with a number nothing computes yet is never OK. When
-  some numbers are OK and the rest have no value yet, it reads **Not checked**, and "N of M
-  measured lately" says how many were.
+- A number nothing computes yet says **Planned**. It stays on the list but never counts for
+  or against its promise. A computed number whose window had nothing to measure reads
+  **Not checked**, so an empty week never looks like a good one.
+- A promise reads **Needs you** when any of its computed numbers does, and **OK** when every
+  computed number is OK, for example "OK · 1 planned". When some are OK and the rest have no
+  value yet, it reads **Not checked**, and "1 of 2 checked" beside it says how many were.
+- Most breakdowns start as a first read: Mushi Mushi's quick sort of a report, which nobody
+  has checked yet. Each count of a kind of breakdown, the share of reports with a breakdown
+  and the grader's breakdown agreement say how many were first reads and how many were
+  checked ("first read 5 · checked 1"). A count made only of first reads reads
+  **Not checked**, with its numbers still shown.
 
 Among the numbers: "Diagnoses the grader agreed with" (this page's header agreement, target
 80%), "User reports closed without a fix and without telling the reporter" (30 days, target
+none), "Held fixes shipped without a person's decision" (a fix the AI review held that shipped
+inside a batch pull request with no person deciding; 30 days, out of every fix shipped, target
 none) and "Slowest response to a tap, in reports" (the 95th percentile of the INP the SDK
 attached to reports; a sample of moments someone reported, so it has no target).
 
@@ -32442,9 +32498,32 @@ The Releases page in Mushi Mushi drafts changelogs for each version of your app,
 crediting the reporters whose bug reports were fixed. Publishing tells each credited
 reporter that their fix shipped.
 
-The status line starts with your app's version as Home shows it ("Your app is at 1.117.0"):
-the release list below holds notes you published, which can be older. **Live, all time**
-counts the same bugs as the Live chip on Bugs: closed as fixed, not necessarily confirmed.
+The page answers three questions in order: what is live, what went out in it, and did it work.
+
+## What is live
+
+The first section reads the deploys Mushi Mushi already records for your app: GitHub
+deployments to production, and deploy workflow runs on your main branch. It makes no GitHub
+call when the page opens.
+
+- **What is live** is the newest deploy that worked, named by its version, or by its commit
+  when the deploy recorded none, with the PR it came from when Mushi Mushi knows it.
+- A version a bug report carried is shown under it as "seen in a bug report". It can be days
+  old, so it is never called the live version.
+- **Merged, not live yet** lists fixes that merged with no deploy seen since. Each opens its
+  report.
+- **Deploys, last 30 days** lists one row per deploy, newest first: **OK**, or **Needs you**
+  when its deploy run failed (with a link to the run). Each row shows its commit, its PR, and
+  the fixes it carried, each **Live** (in production) or **Confirmed** (in production and proved
+  to work). Click a fix to open its report.
+
+From a terminal, `mushi releases deploys` prints the same answer.
+
+## Release notes
+
+Below the deploys are your release notes. Their status line counts drafts and published notes;
+**Bugs closed, all time** counts the same bugs as the Live chip on Bugs: closed as fixed, not
+necessarily confirmed.
 
 The tabs are **Drafts**, **Published**, **Draft** (generate a new one), **Batch** and
 **App stores**.

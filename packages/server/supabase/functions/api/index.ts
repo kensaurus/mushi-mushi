@@ -342,6 +342,15 @@ const ADMIN_ALLOWED_HEADERS = [
 /** Browser-visible response headers for admin apiFetch correlation. */
 const ADMIN_EXPOSE_HEADERS = ['X-Request-Id'];
 
+/**
+ * Preflight cache lifetime for the console's entries. apiFetch's custom
+ * headers force an OPTIONS before every console call; without a max-age
+ * each one paid an extra edge round trip (egress audit, 2026-12-02).
+ * Browsers cap it lower (Chrome: 2 h). The value matches the public one in
+ * _shared/cors.ts; the origin policy stays separate.
+ */
+const ADMIN_CORS_MAX_AGE_SECONDS = 86_400;
+
 /** Tracing headers the SDK widget adds on top of the console's set. */
 const WIDGET_TRACE_HEADERS = ['baggage', 'sentry-trace'];
 
@@ -359,6 +368,7 @@ app.use(
     origin: '*',
     allowHeaders: [...ADMIN_ALLOWED_HEADERS, ...WIDGET_TRACE_HEADERS],
     allowMethods: ['GET', 'POST', 'OPTIONS'],
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 app.use(
@@ -367,6 +377,7 @@ app.use(
     origin: '*',
     allowHeaders: [...ADMIN_ALLOWED_HEADERS, ...WIDGET_TRACE_HEADERS],
     allowMethods: ['GET', 'OPTIONS'],
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 
@@ -406,6 +417,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 
@@ -417,6 +429,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 // Super-admin diagnostic endpoints (e.g. /v1/super-admin/users) are JWT-authed
@@ -432,6 +445,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 app.use(
@@ -446,6 +460,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 app.use(
@@ -461,6 +476,7 @@ app.use(
     // rendered from the admin app.
     allowMethods: ['GET', 'POST', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 // /v1/support/* is admin-surfaced (apps/admin renders the "Need help?" panel
@@ -479,6 +495,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 // /v1/marketplace/* is admin-surfaced (apps/admin renders it on /marketplace)
@@ -496,6 +513,7 @@ app.use(
     exposeHeaders: ADMIN_EXPOSE_HEADERS,
     allowMethods: ['GET', 'POST', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 
@@ -520,6 +538,7 @@ app.use(
     ],
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
+    maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
 
@@ -748,6 +767,7 @@ registerSyncRoutes(app);
 // releases.ts (release notes and the SDK's credits): served by api-loop (api size budget, 2026-12-02).
 forwardToApiLoop([
   '/v1/admin/releases/stats',
+  '/v1/admin/releases/deploys',
   '/v1/admin/releases',
   '/v1/admin/releases/auto-release',
   '/v1/admin/releases/draft',
@@ -980,8 +1000,10 @@ forwardToApiExt(['/v1/admin/byok/anthropic/models']);
 forwardToApiRepo(['/v1/admin/projects/:pid/sdk-upgrade', '/v1/admin/projects/:pid/sdk-upgrade/*']);
 // ux-cloud.ts: served by api-loop (api upload budget, release 15).
 forwardToApiLoop(['/v1/admin/projects/:pid/ux-runs/cloud']);
-forwardToApiLoop([
-  // ux-runs.ts; deploy size limit, 2026-10-22 (api-ext); api-loop since 2026-11-27.
+// The cloud start above stays in api-loop and is matched first.
+forwardToApiRepo([
+  // ux-runs.ts; deploy size limit, 2026-10-22 (api-ext); api-loop since 2026-11-27; api-repo since 2026-12-10
+  // (the api-loop upload budget).
   '/v1/admin/projects/:pid/ux-runs',
   '/v1/admin/projects/:pid/ux-runs/:runId',
   '/v1/admin/projects/:pid/ux-runs/:runId/merge',
@@ -1169,6 +1191,8 @@ forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thu
 forwardToApiLoop(['/v1/admin/projects/:id/experience/heat']);
 // promise-health.ts: the Judge page's Promise health (owner's review 2026-12-09, P1-8); api's and api-ext's upload budgets.
 forwardToApiMore(['/v1/admin/projects/:id/promise-health']);
+// held-fixes.ts: Shipped past a hold and a person's decision on a held fix (review r3 P0-2, D22); api's upload budget.
+forwardToApiMore(['/v1/admin/projects/:id/held-fixes', '/v1/admin/projects/:id/held-fixes/:attemptId/decide']);
 // breakdown-labels.ts (ADR 0138: the Judge page's blind labels) and acceptance-checks.ts (D20: the
 // bug page's acceptance check); api's and api-loop's upload budgets, 2026-12-09.
 forwardToApiMore([

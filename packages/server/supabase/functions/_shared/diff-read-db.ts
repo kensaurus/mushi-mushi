@@ -20,6 +20,7 @@ import {
   foldMemberWords,
   isDiffReadDetail,
   needFromExpectation,
+  batchMemberNeed,
   type AttentionEvidenceRow,
   type DiffReadNeed,
   type DiffReadRefusal,
@@ -217,13 +218,15 @@ interface FoldMemberRow {
   pr_number: number | null
   commit_sha: string | null
   expectation?: unknown
+  files_changed?: unknown
 }
 
 /**
  * The gate on a fold or release PR that lists Mushi fixes ("Mushi report:"
  * lines, ADR 0123): each member that needs a read needs its own, on the
- * member's own head. A member with no stored expectation takes the fold's
- * own diff: when the fold as a whole needs a read, so does it.
+ * member's own head. The need is diff-read-gate.ts batchMemberNeed (review r3
+ * P0-2, lead 2026-12-10): the check's contract, else the member's own file list
+ * (fixRisk; no list counts as high), else the fold's own diff, as before.
  */
 export async function diffReadGateForFold(
   db: SupabaseClient,
@@ -233,7 +236,7 @@ export async function diffReadGateForFold(
   if (ids.length === 0) return null
   const { data, error } = await db
     .from('fix_attempts')
-    .select('id, report_id, pr_number, commit_sha, expectation, created_at')
+    .select('id, report_id, pr_number, commit_sha, expectation, files_changed, created_at')
     .eq('project_id', input.projectId)
     .in('report_id', ids)
     .order('created_at', { ascending: false })
@@ -262,7 +265,13 @@ export async function diffReadGateForFold(
   for (const id of ids) {
     const member = byReport.get(id)
     if (!member) continue
-    const need = needFromExpectation(member.expectation as { risk?: unknown; riskAreas?: unknown } | null) ?? (await foldWide())
+    const files = Array.isArray(member.files_changed) ? (member.files_changed as unknown[]).filter((f): f is string => typeof f === 'string') : null
+    const exp = member.expectation as { risk?: unknown; riskAreas?: unknown; from?: unknown } | null
+    // diff-read-gate.ts batchMemberNeed: the check's contract, else the member's own files (fixRisk; none
+    // counts as high), else the fold's diff, as before. The fold's diff is read only when it can decide.
+    const own = batchMemberNeed(exp, files, null)
+    const checked = !!exp && exp.from !== 'file_list' && needFromExpectation(exp) !== null
+    const need = own.required || checked ? own : batchMemberNeed(exp, files, await foldWide())
     if (!need.required) continue
     const evidence = await readDiffReadEvidence(db, {
       projectId: input.projectId,

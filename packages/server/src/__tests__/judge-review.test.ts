@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { graderPatch, isSubstantiveDisagreement, reviewedAfterGrade } from '../../supabase/functions/_shared/judge-review.ts'
+import { categoryFreeVerdict, graderPatch, isSubstantiveDisagreement, reviewedAfterGrade } from '../../supabase/functions/_shared/judge-review.ts'
 
 const now = { category: 'bug', severity: 'low', component: 'Checkout' }
 
@@ -76,14 +76,14 @@ describe('judge routes use the review helper', () => {
 
 describe('isSubstantiveDisagreement (r7.2): only what asks a person counts', () => {
   const d = (reason: string | null, severity?: string) => ({ classification_agreed: false, disagreement_reason: reason, suggested_correction: severity ? { severity } : null })
-  it('counts a wrong category, overconfidence and noise; not nits or agreements', () => {
-    expect(isSubstantiveDisagreement(d('wrong_category'), 'high')).toBe(true)
+  it('counts overconfidence and noise; not a category, nits or agreements', () => {
     expect(isSubstantiveDisagreement(d('overconfident'), 'high')).toBe(true)
     expect(isSubstantiveDisagreement(d('noise'), null)).toBe(true)
-    for (const r of ['vague_repro', 'wrong_component', 'missing_component', 'underconfident', 'other', null]) {
+    // Review r3 P1-4: the category does not decide agreement, so an older category-only grade stops counting.
+    for (const r of ['wrong_category', 'vague_repro', 'wrong_component', 'missing_component', 'underconfident', 'other', null]) {
       expect(isSubstantiveDisagreement(d(r), 'high')).toBe(false)
     }
-    expect(isSubstantiveDisagreement({ ...d('wrong_category'), classification_agreed: true }, 'high')).toBe(false)
+    expect(isSubstantiveDisagreement({ ...d('overconfident'), classification_agreed: true }, 'high')).toBe(false)
   })
   it('wrong_severity counts at 2+ ranks either way, never when a side is unknown', () => {
     expect(isSubstantiveDisagreement(d('wrong_severity', 'critical'), 'medium')).toBe(true)
@@ -91,5 +91,37 @@ describe('isSubstantiveDisagreement (r7.2): only what asks a person counts', () 
     expect(isSubstantiveDisagreement(d('wrong_severity', 'high'), 'medium')).toBe(false)
     expect(isSubstantiveDisagreement(d('wrong_severity', 'urgent'), 'low')).toBe(false)
     expect(isSubstantiveDisagreement(d('wrong_severity', 'high'), null)).toBe(false)
+  })
+})
+
+describe('categoryFreeVerdict (review r3 P1-4): the category never decides agreement', () => {
+  const now = { category: 'confusing', severity: 'medium', component: 'LoginForm' }
+  const g = (reason: string | null, correction: unknown, agreed: boolean | null = false) => ({ classification_agreed: agreed, disagreement_reason: reason, suggested_correction: correction })
+
+  it('turns a category-only disagreement into an agreement', () => {
+    expect(categoryFreeVerdict(g('wrong_category', { category: 'bug', severity: null, component: null }), now)).toEqual({ classification_agreed: true, disagreement_reason: null })
+    // One severity rank is a note, not a disagreement, as the prompt says.
+    expect(categoryFreeVerdict(g('wrong_category', { category: 'bug', severity: 'high', component: null }), now)).toEqual({ classification_agreed: true, disagreement_reason: null })
+    // A hedge is not an area.
+    expect(categoryFreeVerdict(g('wrong_category', { category: 'bug', severity: null, component: 'unknown, unconfirmed' }), now)).toEqual({ classification_agreed: true, disagreement_reason: null })
+  })
+
+  it('keeps it a disagreement when the correction also moves the area or the severity two ranks', () => {
+    expect(categoryFreeVerdict(g('wrong_category', { category: 'bug', component: 'PasswordReset' }), now)).toEqual({ classification_agreed: false, disagreement_reason: 'wrong_component' })
+    expect(categoryFreeVerdict(g('wrong_category', { category: 'bug', severity: 'critical' }), now)).toEqual({ classification_agreed: false, disagreement_reason: 'wrong_severity' })
+  })
+
+  it('leaves every other verdict as the grader gave it', () => {
+    expect(categoryFreeVerdict(g('noise', null), now)).toEqual({ classification_agreed: false, disagreement_reason: 'noise' })
+    expect(categoryFreeVerdict(g('vague_repro', null, true), now)).toEqual({ classification_agreed: true, disagreement_reason: null })
+    expect(categoryFreeVerdict(g(null, null, null), now)).toEqual({ classification_agreed: null, disagreement_reason: null })
+  })
+
+  it('judge-batch stores this verdict, not the raw one', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/judge-batch/index.ts'), 'utf8')
+    expect(src).toMatch(/const verdict = categoryFreeVerdict\(evaluation, \{/)
+    expect(src).toContain('classification_agreed: verdict.classification_agreed,')
+    expect(src).toContain('disagreement_reason: verdict.disagreement_reason,')
+    expect(src).not.toMatch(/classification_agreed: evaluation\.classification_agreed/)
   })
 })

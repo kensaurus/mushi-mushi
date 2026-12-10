@@ -18,8 +18,9 @@ import { useLocation } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Card, Btn, Callout, Section, ErrorAlert } from '../components/ui'
+import { Card, Btn, Callout, PageColumns, Section, ErrorAlert } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { PageLoadError } from '../components/PageLoadError'
 import { apiFetch, invalidateApiCache } from '../lib/supabase'
 import { describeApiError } from '../lib/humanizeApiError'
 import { usePageData } from '../lib/usePageData'
@@ -214,6 +215,8 @@ export function FullStackAuditPage() {
   const statsPath = projectId ? `/v1/admin/fullstack-audit/stats?project_id=${projectId}` : null
   const {
     data: auditStatsData,
+    loading: statsLoading,
+    error: statsError,
     lastFetchedAt: statsFetchedAt,
     isValidating: statsValidating,
     reload: reloadStats,
@@ -227,6 +230,12 @@ export function FullStackAuditPage() {
   const findingsPath = projectId ? `/v1/admin/inventory/${encodeURIComponent(projectId)}/findings` : null
   const { data: findingsData } = usePageData<GateFindingsPayload>(findingsPath, { deps: [projectId, findingsKey] })
   const topFinding = findingsData ? latestOpenFindings(findingsData)[0] ?? null : null
+  // The aside's two reads, the same paths its cards read at the same moment (apiFetch folds them
+  // into one request each). The aside shows once both have answered: shown one at a time, the
+  // second pushed the first down the page as it loaded (C6 layout shift, 2026-12-10).
+  const holesRead = usePageData<unknown>(projectId ? `/v1/admin/projects/${projectId}/vulnerabilities` : null)
+  const dbRead = usePageData<unknown>(projectId ? `/v1/admin/projects/${projectId}/db-advisors` : null)
+  const asideReady = !(holesRead.loading && !holesRead.data) && !(dbRead.loading && !dbRead.data)
   const unfinished = unfinishedChecks(findingsData)
   const status = auditStatsData ? auditStatus(auditStats, unfinished) : null
   const unknownCounts = auditStats.topPriority === 'unknown'
@@ -237,7 +246,8 @@ export function FullStackAuditPage() {
     const target = location.hash.slice(1)
     if (!projectId || (target !== 'dependency-holes' && !target.startsWith('check-'))) return
     document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [location.hash, location.key, projectId, findingsData])
+    // #dependency-holes exists once the aside has filled.
+  }, [location.hash, location.key, projectId, findingsData, asideReady])
 
   const runAudit = useCallback(async () => {
     if (!projectId) return
@@ -307,13 +317,38 @@ export function FullStackAuditPage() {
           action={topFinding ? <CopyFixPromptButton finding={topFinding} variant="primary" label="Copy fix prompt for the top finding" /> : undefined}
           data-testid="audit-status"
         />
+      ) : projectId && statsError ? (
+        // The counts did not load: say so, with a retry, never a "Counting…" line that stays up.
+        <PageLoadError resource="the audit counts" error={statsError} endpoint={statsPath ?? undefined} onRetry={reloadStats} />
+      ) : projectId && statsLoading ? (
+        // The status line's place, held while the counts load: it appearing later pushed the whole
+        // page down (C6 layout shift, 2026-12-10).
+        <PageStatus ariaLabel="Audit status" tone="neutral" sentence="Counting the open findings…" data-testid="audit-status-loading" />
       ) : null}
 
       {error && <ErrorAlert title="The audit failed" message={error} onRetry={projectId ? () => void runAudit() : undefined} />}
 
       {result && <AuditResultCard result={result} />}
 
+      {/* Desktop (2026-12-10): the open findings in the main column; the dependency holes and the
+          linked database's health beside them, instead of three long sections down the left. */}
       {projectId && (
+      <PageColumns
+        asideLabel="Dependencies and database"
+        aside={
+          <>
+            {!asideReady && <p className="text-sm text-fg-muted" role="status">Reading your dependencies and database…</p>}
+            {/* Mounted from the start, so each card's read is the page's one request; shown once both answered. */}
+            <div className={asideReady ? 'flex min-w-0 flex-col gap-6' : 'hidden'} data-testid="audit-aside-cards">
+              <div id="dependency-holes" className="scroll-mt-4">
+                {/* Upgrades per package, with scan, dismiss and a fix prompt (vuln-watch, ADR 0038). Moved here from Code size. */}
+                <KnownHolesCard projectId={projectId} />
+              </div>
+              <DatabaseHealthCard projectId={projectId} />
+            </div>
+          </>
+        }
+      >
         <Section title="Open findings by check">
           <p className="mb-2 text-xs text-fg-muted">
             The newest run of every check, with the file, line and rule behind each count.
@@ -327,18 +362,8 @@ export function FullStackAuditPage() {
             totalsShownAbove={!!status && !unknownCounts}
           />
         </Section>
+      </PageColumns>
       )}
-
-      {projectId ? (
-        <div id="dependency-holes" className="scroll-mt-4">
-          {/* Upgrades per package, with scan, dismiss and a fix prompt (vuln-watch, ADR 0038). Moved here from Code size. */}
-          <KnownHolesCard projectId={projectId} />
-        </div>
-      ) : null}
-
-      {/* The linked Supabase project's grade, size, cache and advisors, with advice (2026-10-31).
-          Below the open findings: errors first, setup after (2026-11-18). */}
-      {projectId && <DatabaseHealthCard projectId={projectId} />}
 
       {projectId ? (
         <PagePosture

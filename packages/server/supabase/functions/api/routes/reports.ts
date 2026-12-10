@@ -76,7 +76,7 @@ import {
   reportWindowStartIso,
 } from '../../_shared/report-list-filters.ts';
 import { notParked } from '../../_shared/restricted-reports.ts';
-import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
+import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, CHECKED_BREAKDOWN_SOURCES, parseBreakdownByFilter, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
 import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
 import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } from '../../_shared/live-proof.ts';
 
@@ -690,6 +690,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (!reporterKindFilter.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: reporterKindFilter.message } }, 400);
     const breakdownCodes = breakdown.codes;
     const reporterKind = reporterKindFilter.kind;
+    // `breakdown_by=checked` (review r3): only checked breakdowns, as Home's grid counts them.
+    const breakdownBy = parseBreakdownByFilter(c.req.query('breakdown_by'));
+    if (!breakdownBy.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: breakdownBy.message } }, 400);
 
     // Every filter but the page, in one place: the list and its chip counts
     // (`facets=1`) read the same rows. `skip` lifts the filters a chip sets.
@@ -726,6 +729,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (area) query = query.eq('area_tag', area);
       if (breakdownCodes) query = breakdownCodes.length === 1 ? query.eq('eb_primary', breakdownCodes[0]) : query.in('eb_primary', breakdownCodes);
       if (reporterKind) query = query.eq('reporter_kind', reporterKind);
+      if (breakdownBy.checkedOnly) query = query.in('experience->>source', [...CHECKED_BREAKDOWN_SOURCES]);
       if (windowDays != null) query = query.gte('created_at', reportWindowStartIso(windowDays));
       if (sdkPackageParam) query = query.eq('sdk_package', sdkPackageParam);
       const orGroups: string[] = [];
@@ -827,8 +831,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     type ListResult = { data: Array<Record<string, unknown>> | null; count: number | null; error: { message: string; code?: string } | null };
     const listed = listRes as ListResult;
     // A breakdown filter on a database before 20261213300000: say so, not a 500.
-    if (listed.error && (breakdownCodes || reporterKind) && isMissingColumnError(listed.error)) {
-      return c.json({ ok: false, error: { code: 'MIGRATION_PENDING', message: breakdownCodes ? MIGRATION_PENDING_MESSAGE : REPORTER_KIND_PENDING_MESSAGE } }, 409);
+    if (listed.error && (breakdownCodes || breakdownBy.checkedOnly || reporterKind) && isMissingColumnError(listed.error)) {
+      return c.json({ ok: false, error: { code: 'MIGRATION_PENDING', message: breakdownCodes || breakdownBy.checkedOnly ? MIGRATION_PENDING_MESSAGE : REPORTER_KIND_PENDING_MESSAGE } }, 409);
     }
     if (listed.error) return dbError(c, listed.error);
     let reports = listed.data;
@@ -836,7 +840,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // ADR 0075 §10: an app with no real report yet shows its test, sample and
     // seed reports (tagged Test), so the sample diagnosis is one click away.
     // They still enter no count: the chip counts (`facets`) stay real-only.
-    const otherFilters = Boolean(category || userCategory || component || reporter || area || breakdownCodes || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
+    const otherFilters = Boolean(category || userCategory || component || reporter || area || breakdownCodes || breakdownBy.checkedOnly || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
     const testFallback = showTestFallback(facets, { otherFilters, rows: (reports ?? []).length });
     if (testFallback) {
       const fb = (await applyFilters(listQuery(), { nonReal: true })) as ListResult;

@@ -151,6 +151,13 @@ export interface PipelineStage {
   stuck: number
   /** Of `count`, fix runs that failed (tone `failed`): not stuck work (J8b). */
   failed?: number
+  /**
+   * Of `stuck`, items the stage lists but does not count: a held or open revert is a decision about a
+   * fix the Merged or Deployed groups already count (NOT_COUNTED_IN_STAGE). `stuck` keeps them, so
+   * Pipeline's Stuck total is unchanged; a release station shows them apart ("1 revert stuck"), so
+   * "Merged, not deployed yet 0" never reads "all stuck" (lead's walk, 2026-12-10).
+   */
+  stuckApart?: number
   oldestAt: string | null
   groups: PipelineGroup[]
 }
@@ -1179,6 +1186,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       // stuck, never a second merge (F23: "Keep the fix" on 5 dropped Merged from 6 to 1).
       count: mine.reduce((n, g) => n + (NOT_COUNTED_IN_STAGE.has(g.id) ? 0 : g.count), 0),
       stuck: stuckGroups.reduce((n, g) => n + g.count, 0),
+      stuckApart: stuckGroups.reduce((n, g) => n + (NOT_COUNTED_IN_STAGE.has(g.id) ? g.count : 0), 0),
       failed: mine.filter((g) => g.tone === 'failed').reduce((n, g) => n + g.count, 0),
       oldestAt: oldest,
       groups: mine,

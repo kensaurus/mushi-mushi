@@ -1,0 +1,321 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/hold-decisions-db.ts
+ * PURPOSE: A person's decision on a fix the AI review held (review r3 P0-2; D22 as changed by the
+ *          lead, on the owner's delegation, 2026-12-10): the reads the Mushi check, the timeline
+ *          and the console share, and the one writer (record_hold_decision, migration
+ *          20261216150000). The rules themselves are pure, in fold-holds.ts.
+ *
+ *   readHoldDecisions   the fix_hold_decisions rows of some attempts. A read that fails
+ *                       (the migration not applied yet, a network error) is an empty map, so every
+ *                       held member reads as undecided: deny by default.
+ *   recordHoldDecision  write a person's "fine" or "needs a fix". Only the console route calls it,
+ *                       after it checked the session is a person's.
+ *   loadHeldShips       the console list: fixes that shipped inside a batch past a hold, with the
+ *                       risk of their files, the AI review's summary and where they stand.
+ *   foldHeldRefusal    a fold merged through Mushi (gated-merge.ts) with a held member no person
+ *                       decided is refused, never overridable.
+ *   batchChecksCarrying the pull requests whose Mushi check names an attempt in its Folded fixes
+ *                       item (to check them again after a person decided).
+ */
+
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { changeRisk } from './quality-gate.ts'
+import { mushiReportIds } from './release-ship.ts'
+import {
+  HOLD_DECISION_COLUMNS,
+  HOLD_DECISION_TABLE,
+  heldShipOrder,
+  holdDecisionFromRow,
+  holdState,
+  isHeldBatchShip,
+  isHeldVerdict,
+  type HeldShipRow,
+  type HoldDecision,
+  type HoldState,
+} from './fold-holds.ts'
+
+/** The hold decisions of these attempts (fix_hold_decisions), by attempt id. Never throws; empty on any error. */
+export async function readHoldDecisions(db: SupabaseClient, attemptIds: readonly string[]): Promise<Map<string, HoldDecision>> {
+  const out = new Map<string, HoldDecision>()
+  const ids = [...new Set(attemptIds.filter(Boolean))]
+  if (ids.length === 0) return out
+  try {
+    const { data, error } = await db.from(HOLD_DECISION_TABLE).select(HOLD_DECISION_COLUMNS).in('fix_attempt_id', ids).limit(ids.length)
+    if (error) return out
+    for (const r of (data ?? []) as Array<Record<string, unknown>>) {
+      const d = holdDecisionFromRow(r)
+      if (d && typeof r.fix_attempt_id === 'string') out.set(r.fix_attempt_id, d)
+    }
+  } catch {
+    // Undecided, every one.
+  }
+  return out
+}
+
+export type HoldOutcome = 'fine' | 'needs_fix'
+
+/** Write a person's decision. Returns the RPC's word ('inserted', 'updated', 'no_attempt') or an error. */
+export async function recordHoldDecision(
+  db: SupabaseClient,
+  input: { attemptId: string; outcome: HoldOutcome; userId: string; note: string | null },
+): Promise<{ ok: true; result: string } | { ok: false; error: string }> {
+  const { data, error } = await db.rpc('record_hold_decision', {
+    p_fix_attempt_id: input.attemptId,
+    p_outcome: input.outcome,
+    p_user: input.userId,
+    p_note: input.note,
+  })
+  if (error) return { ok: false, error: String(error.message ?? 'record_hold_decision failed').slice(0, 200) }
+  return { ok: true, result: typeof data === 'string' ? data : 'updated' }
+}
+
+/** One row of the console's "Shipped past a hold" list. */
+export interface HeldShipView {
+  attemptId: string
+  reportId: string
+  reportTitle: string | null
+  prNumber: number | null
+  prUrl: string | null
+  /** The fix's diff on GitHub (its pull request's Files tab). */
+  diffUrl: string | null
+  batchPrNumber: number | null
+  batchPrUrl: string | null
+  shippedAt: string | null
+  verdict: 'hold' | 'fix_first' | null
+  reviewSummary: string | null
+  high: boolean
+  /** What a high-risk change touches, in plain words ("sign-in", "dependencies"). */
+  areas: string[]
+  /** The files that made it high-risk (at most 8). */
+  highFiles: string[]
+  /** Where it stands with a person on its shipped head. */
+  person: HoldState
+  decidedAt: string | null
+  note: string | null
+  /** The report regressed or was reopened after the ship. */
+  cameBack: boolean
+  /** Not shipped yet (the fix a Mushi check pointed to before its batch merged). */
+  pending: boolean
+}
+
+/** Days the list reads back. */
+export const HELD_SHIPS_DAYS = 30
+const HELD_SHIPS_MAX = 400
+
+const reviewUrl = (prUrl: string | null) => (prUrl && /\/pull\/\d+$/.test(prUrl) ? `${prUrl}/files` : prUrl)
+
+/**
+ * The held fixes that shipped inside a batch in the last `days` days, high-risk first (the same
+ * path classifier as the quality gate, quality-gate.ts changeRisk, on fix_attempts.files_changed),
+ * then the ones nobody read yet. `focus`: one attempt to include even when it has not shipped (the
+ * fix a Mushi check's "Decide it here" link points to).
+ */
+export async function loadHeldShips(
+  db: SupabaseClient,
+  projectId: string,
+  opts: { now?: Date; days?: number; focus?: string | null } = {},
+): Promise<{ rows: HeldShipView[]; counts: { shipped: number; unreviewed: number; high: number; highUnreviewed: number } }> {
+  const now = opts.now ?? new Date()
+  const since = new Date(now.getTime() - (opts.days ?? HELD_SHIPS_DAYS) * 86_400_000).toISOString()
+  const cols = 'id, report_id, pr_number, pr_url, merged_via_pr_number, merged_via_pr_url, shipped_at, commit_sha, files_changed, regressed_at'
+  const { data, error } = await db
+    .from('fix_attempts')
+    .select(cols)
+    .eq('project_id', projectId)
+    .not('merged_via_pr_number', 'is', null)
+    .gte('shipped_at', since)
+    .order('shipped_at', { ascending: false })
+    .limit(HELD_SHIPS_MAX)
+  if (error) throw new Error(`held ships read failed: ${error.message}`)
+  type A = { id: string; report_id: string; pr_number: number | null; pr_url: string | null; merged_via_pr_number: number | null; merged_via_pr_url: string | null; shipped_at: string | null; commit_sha: string | null; files_changed: unknown; regressed_at: string | null }
+  const attempts = [...((data ?? []) as A[])]
+  if (opts.focus && !attempts.some((a) => a.id === opts.focus)) {
+    const { data: f } = await db.from('fix_attempts').select(cols).eq('project_id', projectId).eq('id', opts.focus).maybeSingle()
+    if (f) attempts.push(f as A)
+  }
+  if (attempts.length === 0) return { rows: [], counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0 } }
+  const ids = attempts.map((a) => a.id)
+  const reviews = new Map<string, { verdict: string; summary: string | null }>()
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data: r } = await db
+      .from('fix_reviews')
+      .select('fix_attempt_id, verdict, summary, completed_at')
+      .in('fix_attempt_id', ids.slice(i, i + 100))
+      .eq('status', 'completed')
+      .not('verdict', 'is', null)
+      .order('completed_at', { ascending: false })
+      .limit(1000)
+    for (const x of (r ?? []) as Array<{ fix_attempt_id: string; verdict: string; summary: string | null }>) {
+      if (!reviews.has(x.fix_attempt_id)) reviews.set(x.fix_attempt_id, { verdict: x.verdict, summary: x.summary })
+    }
+  }
+  const held = attempts.filter((a) => isHeldVerdict(reviews.get(a.id)?.verdict))
+  const decisions = await readHoldDecisions(db, held.map((a) => a.id))
+  const reportIds = [...new Set(held.map((a) => a.report_id))]
+  const reports = new Map<string, { title: string | null; cameBackAt: string | null }>()
+  for (let i = 0; i < reportIds.length; i += 100) {
+    const { data: r } = await db.from('reports').select('id, summary, description, reopened_at, regressed_at').in('id', reportIds.slice(i, i + 100))
+    for (const x of (r ?? []) as Array<{ id: string; summary: string | null; description: string | null; reopened_at: string | null; regressed_at: string | null }>) {
+      const later = [x.reopened_at, x.regressed_at].filter((t): t is string => !!t).sort().pop() ?? null
+      reports.set(x.id, { title: (x.summary ?? x.description ?? '').trim().slice(0, 160) || null, cameBackAt: later })
+    }
+  }
+  const regressedAttempts = new Set<string>()
+  if (held.length > 0) {
+    const { data: g } = await db.from('fix_regressions').select('fix_attempt_id').in('fix_attempt_id', held.map((a) => a.id).slice(0, 400))
+    for (const x of (g ?? []) as Array<{ fix_attempt_id: string }>) regressedAttempts.add(x.fix_attempt_id)
+  }
+  const rows: HeldShipView[] = []
+  let shipped = 0
+  let unreviewed = 0
+  let high = 0
+  let highUnreviewed = 0
+  for (const a of held) {
+    const review = reviews.get(a.id)!
+    const files = Array.isArray(a.files_changed) ? a.files_changed.filter((f): f is string => typeof f === 'string') : []
+    const ship: HeldShipRow = { attemptId: a.id, prNumber: a.pr_number, mergedViaPrNumber: a.merged_via_pr_number, shippedAt: a.shipped_at, verdict: review.verdict, headSha: a.commit_sha, decision: decisions.get(a.id) ?? null, filesChanged: files }
+    const isShip = isHeldBatchShip(ship)
+    const pending = !a.shipped_at
+    // A focus fix that has not shipped is shown for its decision; anything else must be a batch ship.
+    if (!isShip && !(pending && a.id === opts.focus)) continue
+    // An empty file list is no evidence of low risk: changeRisk([]) is medium, and the person reads it.
+    const risk = files.length > 0 ? changeRisk(files.map((filename) => ({ filename, patch: null })), true) : null
+    const isHigh = risk?.tier === 'high'
+    const person = holdState(ship.decision, a.commit_sha)
+    const report = reports.get(a.report_id)
+    const cameBack = !!a.regressed_at || regressedAttempts.has(a.id) || (!!a.shipped_at && !!report?.cameBackAt && report.cameBackAt > a.shipped_at)
+    if (isShip) {
+      shipped++
+      if (person === null) unreviewed++
+      if (isHigh) high++
+      if (isHigh && person === null) highUnreviewed++
+    }
+    rows.push({
+      attemptId: a.id,
+      reportId: a.report_id,
+      reportTitle: report?.title ?? null,
+      prNumber: a.pr_number,
+      prUrl: a.pr_url,
+      diffUrl: reviewUrl(a.pr_url),
+      batchPrNumber: a.merged_via_pr_number,
+      batchPrUrl: a.merged_via_pr_url,
+      shippedAt: a.shipped_at,
+      verdict: review.verdict === 'hold' || review.verdict === 'fix_first' ? review.verdict : null,
+      reviewSummary: review.summary ? review.summary.trim().slice(0, 600) : null,
+      high: isHigh,
+      areas: isHigh ? [...new Set(risk!.high.map((h) => h.what))] : [],
+      highFiles: isHigh ? risk!.high.map((h) => h.file).slice(0, 8) : [],
+      person,
+      decidedAt: person ? ship.decision?.decidedAt ?? null : null,
+      note: person ? ship.decision?.note ?? null : null,
+      cameBack,
+      pending,
+    })
+  }
+  rows.sort((x, y) => {
+    // The fix a check's link opened comes first.
+    if (opts.focus && (x.attemptId === opts.focus) !== (y.attemptId === opts.focus)) return x.attemptId === opts.focus ? -1 : 1
+    return heldShipOrder({ high: x.high, unreviewed: x.person === null, shippedAt: x.shippedAt }, { high: y.high, unreviewed: y.person === null, shippedAt: y.shippedAt })
+  })
+  return { rows, counts: { shipped, unreviewed, high, highUnreviewed } }
+}
+
+/**
+ * The pull requests whose newest-stored Mushi check names the attempt in its Folded fixes item
+ * (evidence heldAttemptIds), at most `limit`: a person's decision checks the open ones again
+ * (checkPullNow skips a closed or merged one).
+ */
+export async function batchChecksCarrying(db: SupabaseClient, projectId: string, attemptId: string, limit = 3): Promise<Array<{ repo: string; prNumber: number }>> {
+  try {
+    const { data, error } = await db
+      .from('pr_checks')
+      .select('id, repo, pr_number, updated_at')
+      .eq('project_id', projectId)
+      // A JSON string: postgrest-js sends an array as a Postgres array literal (`cs.{…}`), which a
+      // jsonb column refuses, and the catch below would then quietly re-check nothing.
+      .contains('checks', JSON.stringify([{ id: 'folded_fixes', evidence: { heldAttemptIds: [attemptId] } }]))
+      .order('updated_at', { ascending: false })
+      .limit(20)
+    if (error) return []
+    const seen = new Set<string>()
+    const out: Array<{ repo: string; prNumber: number }> = []
+    for (const r of (data ?? []) as Array<{ id: string; repo: string; pr_number: number }>) {
+      const key = `${r.repo}#${r.pr_number}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ repo: r.repo, prNumber: r.pr_number })
+      if (out.length >= limit) break
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+/** Why a fold merged through Mushi is refused: a held member no person decided (D22). Never overridable. */
+export interface HoldRefusal {
+  code: 'HOLD_NOT_DECIDED'
+  message: string
+  overridable: false
+}
+
+/**
+ * The gate on a fold or release PR merged through Mushi (gated-merge.ts, the Pull requests page):
+ * every listed member whose latest AI review said hold or fix first needs a person's "fine" on its
+ * own head (fold-holds.ts personClearedHold). An override with a reason is the rubber stamp this rule
+ * stops, so it cannot pass it. A read that fails refuses (deny by default). Null when it may merge.
+ */
+export async function foldHeldRefusal(
+  db: SupabaseClient,
+  input: { projectId: string; prNumber: number; body: string | null | undefined },
+): Promise<HoldRefusal | null> {
+  const ids = mushiReportIds(input.body).slice(0, 60)
+  if (ids.length === 0) return null
+  const unreadable: HoldRefusal = { code: 'HOLD_NOT_DECIDED', message: 'Mushi could not read whether a person decided the held fixes this pull request carries, so it does not merge it; it tries again.', overridable: false }
+  const { data, error } = await db
+    .from('fix_attempts')
+    .select('id, report_id, pr_number, commit_sha, created_at')
+    .eq('project_id', input.projectId)
+    .in('report_id', ids)
+    .order('created_at', { ascending: false })
+    .limit(300)
+  if (error) return unreadable
+  // The attempt this PR ships, per report, chosen as the Mushi check chooses it (pr-check-db.ts
+  // foldedFixes), so the check and a console merge agree: its own PR's, else one the description names
+  // (#495), else the report's newest. A hold on an older attempt is not this change's (#505).
+  type Member = { id: string; report_id: string; pr_number: number | null; commit_sha: string | null }
+  const named = new Set([...(input.body ?? '').matchAll(/(?<![\w/&])#(\d{1,6})\b/g)].map((m) => Number(m[1])))
+  const listOf = new Map<string, Member[]>()
+  for (const a of (data ?? []) as Member[]) listOf.set(a.report_id, [...(listOf.get(a.report_id) ?? []), a])
+  const members: Array<[string, Member]> = []
+  for (const [reportId, list] of listOf) {
+    const m = list.find((a) => a.pr_number === input.prNumber) ?? list.find((a) => a.pr_number != null && named.has(a.pr_number)) ?? list[0]
+    if (m) members.push([reportId, m])
+  }
+  if (members.length === 0) return null
+  const { data: reviews, error: reviewErr } = await db
+    .from('fix_reviews')
+    .select('fix_attempt_id, verdict, completed_at')
+    .in('fix_attempt_id', members.map(([, m]) => m.id))
+    .eq('status', 'completed')
+    .not('verdict', 'is', null)
+    .order('completed_at', { ascending: false })
+    .limit(600)
+  if (reviewErr) return unreadable
+  const latest = new Map<string, string>()
+  for (const r of (reviews ?? []) as Array<{ fix_attempt_id: string; verdict: string }>) if (!latest.has(r.fix_attempt_id)) latest.set(r.fix_attempt_id, r.verdict)
+  const held = members.filter(([, m]) => isHeldVerdict(latest.get(m.id)))
+  if (held.length === 0) return null
+  const decisions = await readHoldDecisions(db, held.map(([, m]) => m.id))
+  const open = held.filter(([, m]) => holdState(decisions.get(m.id), m.commit_sha) !== 'cleared')
+  if (open.length === 0) return null
+  const [reportId, first] = open[0]!
+  const said = holdState(decisions.get(first.id), first.commit_sha) === 'needs_fix'
+  return {
+    code: 'HOLD_NOT_DECIDED',
+    message: said
+      ? `A person said the fix for report ${reportId.slice(0, 8)} needs a fix. Take it out of this pull request, or ship a new fix for it first.`
+      : `The AI review held the fix for report ${reportId.slice(0, 8)}${open.length > 1 ? ` and ${open.length - 1} more` : ''}, and no person decided it. A person decides in Mushi Mushi (Fixes, Shipped past a hold) before this pull request merges.`,
+    overridable: false,
+  }
+}

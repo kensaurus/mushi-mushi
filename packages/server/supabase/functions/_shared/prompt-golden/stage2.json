@@ -1,7 +1,7 @@
 {
   "id": "stage2-golden",
   "stage": "stage2",
-  "revision": 2,
+  "revision": 3,
   "synthetic": true,
   "description": "Synthetic Stage 1 extractions and sanitized evidence for the Stage 2 deep analysis (Stage 2 never sees raw report text). Every URL is on example.test. Expected labels list every acceptable answer. Cases with eb_primary also score the experience breakdown (ADR 0131); reporterFeeling is the reporter's optional \"What happened?\" choice.",
   "minScore": 0.7,
@@ -195,6 +195,28 @@
         "reporterFeeling": "nothing_happened"
       },
       "expected": { "category": ["bug"], "severity": ["medium", "high", "low"], "eb_primary": ["ack"] }
+    },
+    {
+      "id": "s2-sentry-background-job-none",
+      "input": {
+        "source": "sentry",
+        "sentryUsers": 0,
+        "extraction": { "symptom": "The nightly export job times out after 300 s", "action": "A scheduled background job (cron.export-nightly) ran", "expected": "The nightly export finishes", "actual": "TimeoutError after 300 s; no user-facing page or request involved", "category": "bug", "severity": "medium", "confidence": 0.8 },
+        "environment": { "url": "unknown", "platform": "node", "viewport": { "width": 0, "height": 0 } },
+        "evidence": { "console": { "errorCount": 1, "warnCount": 0, "topErrorTypes": ["TimeoutError"] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["bug", "slow"], "severity": ["low", "medium", "high"], "eb_primary": ["none"] }
+    },
+    {
+      "id": "s2-sentry-checkout-crash-dead",
+      "input": {
+        "source": "sentry",
+        "sentryUsers": 14,
+        "extraction": { "symptom": "The checkout page failed to render: an unhandled TypeError reading 'items'", "action": "Opening the checkout page", "expected": "The checkout page shows the cart and the payment form", "actual": "Unhandled TypeError (handled=no); the page failed to render", "category": "bug", "severity": "high", "confidence": 0.85 },
+        "environment": { "url": "https://shop.example.test/checkout", "platform": "javascript", "viewport": { "width": 0, "height": 0 } },
+        "evidence": { "console": { "errorCount": 1, "warnCount": 0, "topErrorTypes": ["TypeError"] }, "network": { "failureCount": 0, "statusBuckets": {}, "topMethods": [] } }
+      },
+      "expected": { "category": ["bug"], "severity": ["high", "critical"], "eb_primary": ["dead"] }
     }
   ]
 }

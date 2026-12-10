@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * "What you shipped": the app's releases newest first, each with its fixes
+ * "Latest release notes" (under Releases' "Release notes"): newest first, each with its fixes
  * and how many reporters were told. A missing credit summary reads
  * "unknown", never "0 told"; a draft says who is still to be told.
  */

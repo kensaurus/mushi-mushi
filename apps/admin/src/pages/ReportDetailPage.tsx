@@ -78,6 +78,7 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { FixCiFeedback } from '../components/fixes/FixCiFeedback'
 import { ReportFixActions } from '../components/report-detail/ReportFixActions'
 import { AskForChanges } from '../components/fixes/AskForChanges'
+import { MergeAnyway } from '../components/fixes/MergeAnyway'
 import { foldMergedOf, ReportShippedIn } from '../components/report-detail/ReportShippedIn'
 import { ReportTriageBar } from '../components/report-detail/ReportTriageBar'
 import { FeltBrokeSawStrip } from '../components/report-detail/FeltBrokeSawStrip'
@@ -784,10 +785,15 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
             onChanged={onReload}
             statusInHeader={Boolean(bugState)}
             // F5: when the review says not to merge, its findings and "Ask for changes" (the same PR continues).
-            askForChanges={<AskForChanges fix={{ id: latestFix.id, project_id: report.project_id, pr_url: latestFix.pr_url ?? undefined, pr_number: latestFix.pr_number ?? undefined, pr_state: latestFix.pr_state ?? 'open', merged_at: latestFix.merged_at ?? null }} onDone={onReload} />}
+            // One "Ask for changes" (report eac8064d): it starts from the review's findings, and the person edits them.
+            askForChanges={({ prefill }) => <AskForChanges fix={{ id: latestFix.id, project_id: report.project_id, pr_url: latestFix.pr_url ?? undefined, pr_number: latestFix.pr_number ?? undefined, pr_state: latestFix.pr_state ?? 'open', merged_at: latestFix.merged_at ?? null }} onDone={onReload} prefill={prefill} />}
           >
             {mergeTarget && mergeHold ? (
-              <MergeHoldNote reason={mergeHold} />
+              <>
+                <MergeHoldNote reason={mergeHold} />
+                {/* D22 (report eac8064d): the review held it; a person who read it can still merge it, with a reason. */}
+                {bugState?.state === 'needs_you' && mergeTarget.pr_url ? <MergeAnyway fixId={mergeTarget.id} prUrl={mergeTarget.pr_url} onMerged={handleMerged} /> : null}
+              </>
             ) : mergeTarget ? (
           <MergeFixPreflight
             fixId={mergeTarget.id}

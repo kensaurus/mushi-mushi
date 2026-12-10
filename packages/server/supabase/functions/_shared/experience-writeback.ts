@@ -121,7 +121,9 @@ function keptStoredKeys(report: ExperienceTarget, written: Experience): Record<s
     ? (report.experience as Record<string, unknown>)
     : {}
   const kept: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(stored)) if (!(k in written)) kept[k] = v
+  // first_read_input describes the first read being replaced, so it never outlives it: only a
+  // first read writes it (normalizeExperience), and any other writer's breakdown drops it.
+  for (const [k, v] of Object.entries(stored)) if (!(k in written) && k !== 'first_read_input') kept[k] = v
   return kept
 }
 
@@ -219,9 +221,12 @@ export function signalExperienceColumns(row: ExperienceTarget & {
  * (EB_FAMILY), never asked of the model. Written only when the report has no breakdown yet.
  *
  * The intent comes from Stage 1's extraction (intentFromExtraction), as Stage 2 stores it: the
- * live quick sort carries `action` and `expected` itself, so `extraction` defaults to it; the
- * backfill's breakdown-only answer does not, so it passes the report's `extracted_symptoms`.
- * Before 2026-12-09 this path stored no intent, so N1 read 0% on reports that had one.
+ * quick sort carries `action` and `expected` itself, so `extraction` defaults to it (live Stage 1
+ * and the backfill both pass the full answer). Before 2026-12-09 this path stored no intent, so
+ * N1 read 0% on reports that had one.
+ *
+ * Every first read written here was read from the report itself (`first_read_input: 'body'`):
+ * live Stage 1, and since review r3 (2026-12-10) the backfill too, which sends the live prompt.
  */
 export function stage1ExperienceColumns(classification: unknown, report: ExperienceTarget, extraction: unknown = classification): ExperienceColumns | null {
   const c = (classification && typeof classification === 'object' ? classification : {}) as Record<string, unknown>
@@ -236,6 +241,7 @@ export function stage1ExperienceColumns(classification: unknown, report: Experie
       evidence,
       p_raw: null,
       p_method: null,
+      first_read_input: 'body',
     },
     'stage1',
     report,
@@ -288,17 +294,28 @@ type Warn = (msg: string, meta?: Record<string, unknown>) => void
  * Write the columns to one report. Best effort: returns false and logs on any
  * error (a missing column before the migration included), never throws.
  * `onlyIfEmpty` writes only when the report has no code yet (Signals).
+ * `onlyIfFirstRead` (the backfill's redo) writes only while the report still carries that Stage 1
+ * first read, the same code from source `stage1`, so a diagnosis or a person's label that landed
+ * in between wins; it returns whether a row was actually changed.
  */
 export async function writeExperience(
   db: SupabaseClient,
   reportId: string,
   cols: ExperienceColumns,
   warn: Warn,
-  opts: { onlyIfEmpty?: boolean } = {},
+  opts: { onlyIfEmpty?: boolean; onlyIfFirstRead?: EbCode } = {},
 ): Promise<boolean> {
   try {
     let q = db.from('reports').update(cols).eq('id', reportId)
     if (opts.onlyIfEmpty) q = q.is('eb_primary', null)
+    if (opts.onlyIfFirstRead) {
+      const { data, error } = await q.eq('eb_primary', opts.onlyIfFirstRead).eq('experience->>source', 'stage1').select('id')
+      if (error) {
+        warn('Experience breakdown not stored', { reportId, err: error.message, code: error.code ?? null })
+        return false
+      }
+      return (data ?? []).length > 0
+    }
     const { error } = await q
     if (error) {
       warn('Experience breakdown not stored', { reportId, err: error.message, code: error.code ?? null })

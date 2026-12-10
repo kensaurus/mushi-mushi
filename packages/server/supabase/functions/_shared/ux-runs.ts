@@ -12,6 +12,14 @@
  */
 
 export const UX_CAPTURES_BUCKET = 'ux-captures'
+/**
+ * Cache lifetime stored on a capture (`cacheControl`, seconds). A capture is
+ * written once per run, and every read goes through a signed URL whose token
+ * is part of the cache key, so a long lifetime never shows a stale picture
+ * for longer than one URL lives. Without it Storage stores `no-cache` or one
+ * hour, and the browser downloads the PNG again (storage egress, 2026-12-02).
+ */
+export const UX_CAPTURE_CACHE_SECONDS = '31536000'
 export const UX_LOOP_REPORTER = 'ux-loop'
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,79}\/(?:before|after|diff|iter(?:[1-9]|1[0-9]|20)-(?:after|diff))-(?:desktop|mobile)\.png$/

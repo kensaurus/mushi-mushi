@@ -73,10 +73,10 @@ const PIPELINE_LINKS: PipelineLink[] = [
 
 /** The summary line's last word, from the chip's status. */
 const SDK_STATE_WORD: Record<string, string> = {
-  latest: 'Up to date',
+  'latest stable': 'Latest stable',
   update: 'Update available',
   deprecated: 'Deprecated',
-  installed: 'Ahead of npm',
+  'ahead of stable (prerelease)': 'Ahead of stable (prerelease)',
 }
 
 // Small grace period so the popover stays open while the cursor is in
@@ -157,7 +157,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
   const verClass = chip.upgrade ? UPDATE_VER : SDK_VER
   // The resolved chip status, in words — used for the tooltip and the
   // accessible name as well as the visible label, so a deprecated,
-  // catalog-ahead ("Installed"), or unresolved ("SDK unverified") app is
+  // catalog-ahead ("Prerelease"), or unresolved ("SDK unverified") app is
   // never announced as "latest" (review finding 1, PR #1288). `chip.upgrade`
   // alone collapses those four non-upgrade states into one.
   const chipStatusWord =
@@ -165,23 +165,23 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
       ? 'update'
       : chip.label === 'SDK deprecated'
         ? 'deprecated'
-        : chip.label === 'Installed'
-          ? 'installed'
+        : chip.label === 'Prerelease'
+          ? 'ahead of stable (prerelease)'
           : chip.label === 'SDK unverified'
             ? `unverified, ${chip.versionSource}`
-            : 'latest'
+            : 'latest stable'
   const chipTitle =
-    chip.packageName === '@mushi-mushi/web'
-      ? `Latest @mushi-mushi/web release ${chip.version} · Admin app ${__APP_VERSION__} · ${__BUILD_SHA__}. Your project's installed SDK is on Connect.`
+    chip.label === 'Prerelease'
+      ? `${chip.packageName} ${chip.version} in this app is ahead of the latest stable ${chip.stableVersion ?? ''} (a prerelease).${chip.packageName === '@mushi-mushi/web' ? '' : ` Web SDK ${latestWeb} is a different release line.`}`
+      : chip.packageName === '@mushi-mushi/web'
+      ? `Latest stable @mushi-mushi/web release ${chip.version} · Admin app ${__APP_VERSION__} · ${__BUILD_SHA__}. Your project's installed SDK is on Connect.`
       : chip.label === 'SDK update'
         ? `${chip.packageName} can update to ${chip.version}. Web SDK ${latestWeb} is a different release line.`
         : chip.label === 'SDK deprecated'
           ? `${chip.packageName} ${chip.version} is deprecated for this app. Web SDK ${latestWeb} is a different release line.`
-          : chip.label === 'Installed'
-            ? `${chip.packageName} ${chip.version} is installed, ahead of the published catalog. Web SDK ${latestWeb} is a different release line.`
-            : chip.label === 'SDK unverified'
+          : chip.label === 'SDK unverified'
               ? `${chip.packageName} status could not be verified for this app yet (${chip.versionSource === 'installed' ? `installed ${chip.version}` : `published ${chip.version}; no installed version reported`}). Web SDK ${latestWeb} is a different release line.`
-              : `${chip.packageName} ${chip.version} is the latest for this app. Web SDK ${latestWeb} is a different release line.`
+              : `${chip.packageName} ${chip.version} is the latest stable release for this app. Web SDK ${latestWeb} is a different release line.`
   // Hover opens the popover before the click lands, so a plain toggle closed
   // it again and the chip seemed to open nothing. A click right after a
   // hover-open keeps it open.

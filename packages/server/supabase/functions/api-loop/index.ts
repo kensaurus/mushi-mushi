@@ -44,7 +44,7 @@ import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
-import { registerUxRunsRoutes } from '../api/routes/ux-runs.ts'
+import { proxyToFunction } from '../_shared/edge-proxy.ts'
 import { registerUxCloudRoutes } from '../api/routes/ux-cloud.ts'
 import { registerFreshEyesRoutes } from '../api/routes/fresh-eyes.ts'
 import { registerUxScorecardRoutes } from '../api/routes/ux-scorecard.ts'
@@ -76,6 +76,7 @@ import { registerJourneyRoutes } from '../api/routes/journeys.ts'
 import { registerBugTrailRoutes } from '../api/routes/bug-trail.ts'
 import { registerRewardsRoutes } from '../api/routes/rewards.ts'
 import { registerReleasesRoutes } from '../api/routes/releases.ts'
+import { registerReleaseDeploysRoutes } from '../api/routes/release-deploys.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 import { registerPromptGovernanceRoutes } from '../api/routes/prompt-lab-governance.ts'
 import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
@@ -97,8 +98,8 @@ app.onError(sentryHonoErrorHandler)
 app.use('*', requestLoggingMiddleware())
 app.use('/v1/*', stdioMcpUsage())
 
-// UX runs (ADR 0020), first-time user tests (ADR 0053), the UX scorecard (ADR 0067).
-registerUxRunsRoutes(app)
+// First-time user tests (ADR 0053), the UX scorecard (ADR 0067). UX runs (ADR 0020) moved to api-repo on
+// 2026-12-10, when the deploy timeline and the r3 batch took api-loop 44 KB past its upload budget.
 registerFreshEyesRoutes(app)
 registerUxScorecardRoutes(app)
 // The iteration timeline (ADR 0072).
@@ -140,6 +141,8 @@ registerConnectionsRoutes(app)
 // 2026-12-02: rewards, releases and the OpenAPI document moved from api (upload budget). work.ts was
 // here from 2026-12-02 until release 8 (2026-12-06), when it moved to api-more (api-loop's budget).
 registerRewardsRoutes(app)
+// The deploy timeline (2026-12-10): before releases.ts, so "deploys" is never read as a release id.
+registerReleaseDeploysRoutes(app)
 registerReleasesRoutes(app)
 registerOpenApiRoute(app)
 // Prompt Lab golden-set checks, approvals, proposals and drift (ADR 0089, 2026-12-02).
@@ -171,6 +174,25 @@ registerUxCloudRoutes(app)
 registerLessonsRoutes(app)
 registerExperienceHeatRoutes(app)
 registerAccountsRegisterRoutes(app)
+
+// UX runs moved to api-repo on 2026-12-10 for this function's upload budget. The previous `api` still
+// sends them here: while a deploy runs (api goes last) and after a rollback of api alone. Registered
+// last, so the cloud start (ux-cloud.ts, above) keeps /ux-runs/cloud. Remove after the next release.
+for (const path of [
+  '/v1/admin/projects/:pid/ux-runs',
+  '/v1/admin/projects/:pid/ux-runs/:runId',
+  '/v1/admin/projects/:pid/ux-runs/:runId/merge',
+  '/v1/admin/projects/:pid/ux-runs/:runId/pull-request',
+  '/v1/admin/projects/:pid/ux-runs/:runId/surfaces/:key/report',
+  '/v1/admin/projects/:pid/ux-runs/:runId/uploads',
+]) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-loop(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

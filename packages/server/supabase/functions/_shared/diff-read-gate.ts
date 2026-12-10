@@ -19,6 +19,7 @@
  */
 
 import { changeRisk } from './quality-gate.ts'
+import { fixRisk } from './expectation-contract.ts'
 
 interface DiffFile {
   filename: string
@@ -72,12 +73,61 @@ export function diffReadNeed(files: readonly DiffFile[], complete: boolean): Dif
   return { required, areas: required ? orderAreas(areas) : [] }
 }
 
-/** The same question from a stored expectation contract (ADR 0124): null when there is none to read. */
-export function needFromExpectation(e: { risk?: unknown; riskAreas?: unknown } | null | undefined): DiffReadNeed | null {
+/**
+/**
+ * The same question from a file list without patches (fix_attempts.files_changed): the path
+ * classifier only, so a deleting line is not seen. Null when there is no list to read.
+ */
+export function needFromPaths(paths: readonly string[] | null | undefined): DiffReadNeed | null {
+  const list = (paths ?? []).filter((p): p is string => typeof p === 'string' && p.length > 0)
+  if (list.length === 0) return null
+  return diffReadNeed(list.map((filename) => ({ filename, patch: null })), true)
+}
+
+/**
+ * The same question from a stored expectation contract (ADR 0124): null when there is none to read.
+ * A contract made from the fix's recorded file list (`from: 'file_list'`, expectation-fill.ts) counts
+ * only when it says high (lead, 2026-12-10, review r3 P0-2): it can make a gate stricter, never looser.
+ * A file-list contract of low or medium risk reads as none, so the gate falls back to what it read
+ * before such contracts existed (the diff Mushi's check read, or the fold's own diff).
+ */
+export function needFromExpectation(e: { risk?: unknown; riskAreas?: unknown; from?: unknown } | null | undefined): DiffReadNeed | null {
   if (!e || (e.risk !== 'low' && e.risk !== 'medium' && e.risk !== 'high')) return null
+  if (e.from === 'file_list' && e.risk !== 'high') return null
   if (e.risk !== 'high') return { required: false, areas: [] }
   const areas = Array.isArray(e.riskAreas) ? e.riskAreas.filter((a): a is string => typeof a === 'string') : []
   return { required: true, areas: orderAreas(areas) }
+}
+
+/**
+ * ADR 0132 for one member of a batch (the Mushi check's Folded fixes and a fold merged through
+ * Mushi; review r3 P0-2, lead 2026-12-10). fix_attempts.expectation was empty on 4,646 of 4,648
+ * attempts, so the member's own risk comes from `fixRisk` (expectation-contract.ts): the check's
+ * contract, else its recorded file list. Deny by default:
+ *   - a contract the check wrote decides, as before;
+ *   - otherwise a high-risk file list needs a read, and so does a fix with no file list at all
+ *     (nothing to read the risk from, like an unread diff in changeRisk);
+ *   - otherwise the batch's own diff decides, as it did before (`batchNeed`): never looser.
+ */
+export function batchMemberNeed(
+  expectation: { risk?: unknown; riskAreas?: unknown; from?: unknown } | null | undefined,
+  files: readonly (string | null)[] | null | undefined,
+  batchNeed: DiffReadNeed | null,
+): DiffReadNeed {
+  const checked = expectation && expectation.from !== 'file_list' ? needFromExpectation(expectation) : null
+  if (checked) return checked
+  // The file-list contract and the list as it is now can disagree (the list grew after the fill): the higher wins.
+  const fromContract = expectation?.from === 'file_list' ? fixRisk(expectation.risk, null) : null
+  const fromFiles = fixRisk(null, files)
+  const rank = { low: 0, medium: 1, high: 2 } as const
+  const tier = fromContract && fromFiles ? (rank[fromContract] >= rank[fromFiles] ? fromContract : fromFiles) : fromContract ?? fromFiles
+  if (tier === null) return { required: true, areas: ['files Mushi could not read'] }
+  if (tier === 'high') {
+    const own = needFromPaths((files ?? []).filter((f): f is string => typeof f === 'string'))
+    const stored = Array.isArray(expectation?.riskAreas) ? (expectation!.riskAreas as unknown[]).filter((a): a is string => typeof a === 'string') : []
+    return { required: true, areas: own?.areas.length ? own.areas : orderAreas(stored) }
+  }
+  return batchNeed?.required ? batchNeed : { required: false, areas: [] }
 }
 
 export interface AttentionEvidenceRow {
