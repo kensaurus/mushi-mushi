@@ -59,9 +59,10 @@ auto-fix. A row with no correction to offer, a report filed under a reporter's o
 On the **Overview** tab, **Promise health** checks Mushi Mushi against its own
 [experience promise](/concepts/experience-promise). It has one row for each of the seven
 promises (N1 Intent first to N7 Join what was felt with what was seen), with a status word
-and "N of M measured lately". Under each row are the numbers that check it, for example
-"Reports with a breakdown", "Reporters told "fixed" before the fix was live" or "High-risk
-fixes merged with nobody reading the diff".
+and, right beside it, how many of its numbers were checked ("1 of 2 checked") or are planned
+("1 planned"). Under each row are the numbers that check it, for example "Reports with a
+breakdown", "Reporters told "fixed" before the fix was live", "High-risk fixes merged with
+nobody reading the diff" or "Held fixes shipped without a person's decision".
 
 - A number shows its value over its own window: 7 days for reports, 14 days for grades
   (the same as this page's header), 30 days for repairs and closes.
@@ -69,15 +70,22 @@ fixes merged with nobody reading the diff".
   to do, that number reads 0% and **Needs you**, not Not checked.
 - A number that misses its bar reads **Needs you**. One that meets it reads **OK** only if
   it was measured in the last 7 days.
-- A number nothing computes yet says **Not computed yet**. A computed number whose window
-  had nothing to measure reads **Not checked**, so an empty week never looks like a good one.
-- A promise reads **Needs you** when any of its numbers does, and **OK** only when every
-  one of its numbers is OK. A promise with a number nothing computes yet is never OK. When
-  some numbers are OK and the rest have no value yet, it reads **Not checked**, and "N of M
-  measured lately" says how many were.
+- A number nothing computes yet says **Planned**. It stays on the list but never counts for
+  or against its promise. A computed number whose window had nothing to measure reads
+  **Not checked**, so an empty week never looks like a good one.
+- A promise reads **Needs you** when any of its computed numbers does, and **OK** when every
+  computed number is OK, for example "OK · 1 planned". When some are OK and the rest have no
+  value yet, it reads **Not checked**, and "1 of 2 checked" beside it says how many were.
+- Most breakdowns start as a first read: Mushi Mushi's quick sort of a report, which nobody
+  has checked yet. Each count of a kind of breakdown, the share of reports with a breakdown
+  and the grader's breakdown agreement say how many were first reads and how many were
+  checked ("first read 5 · checked 1"). A count made only of first reads reads
+  **Not checked**, with its numbers still shown.
 
 Among the numbers: "Diagnoses the grader agreed with" (this page's header agreement, target
 80%), "User reports closed without a fix and without telling the reporter" (30 days, target
+none), "Held fixes shipped without a person's decision" (a fix the AI review held that shipped
+inside a batch pull request with no person deciding; 30 days, out of every fix shipped, target
 none) and "Slowest response to a tap, in reports" (the 95th percentile of the INP the SDK
 attached to reports; a sample of moments someone reported, so it has no target).
 
