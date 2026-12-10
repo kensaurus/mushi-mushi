@@ -124,7 +124,9 @@ describe('the diagnosis and fix-worker prompts pass it in', () => {
   const src = (p: string) => readFileSync(resolve(__dirname, '../../supabase/functions', p), 'utf8')
 
   it('fast-filter (Stage 1) quotes; classify-report (Stage 2) does not', () => {
-    const ff = src('fast-filter/index.ts')
+    // fast-filter's live path and its backfill share one input builder (review r3 P0-1).
+    expect(src('fast-filter/index.ts')).toMatch(/await buildStage1Input\(db, projectId, scrubbedReport, /)
+    const ff = src('fast-filter/stage1-input.ts')
     expect(ff).toMatch(/const nativePlaybook = await nativePlaybookForReport\(db, \{ \.\.\.scrubbedReport, project_id: projectId \}, \{ quoteEvidence: true \}\)/)
     // The prompts are built in _shared since the prompt builders moved there.
     expect(ff).toContain('buildStage1UserPrompt(scrubbedReport, nativePlaybook)')

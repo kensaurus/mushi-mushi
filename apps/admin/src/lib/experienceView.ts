@@ -52,6 +52,10 @@ export interface ExperienceHeatRow {
   code: EbCode
   reporter_kind: HeatReporterKind
   n: number
+  /** Of n: Stage 1's first reads, not checked yet (review r3). Absent from an older server. */
+  first_read?: number
+  /** Of n: checked breakdowns (the diagnosis, a person, the reporter, a fixed rule). */
+  checked?: number
 }
 
 export interface ExperienceHeatData {
@@ -121,6 +125,9 @@ interface FlowBreaksCell {
   top: EbCode
   /** The Bugs list that shows exactly these n reports. */
   href: string
+  /** Of n: first reads and checked breakdowns; null when the server sent no split. */
+  firstRead: number | null
+  checked: number | null
 }
 
 interface FlowBreaksRow {
@@ -138,35 +145,72 @@ export interface FlowBreaksModel {
   max: number
 }
 
+/** True when the server says which breakdowns are first reads: only then can the grid filter by it. */
+export function heatHasSplit(data: Pick<ExperienceHeatData, 'rows'> | null | undefined): boolean {
+  return (data?.rows ?? []).some((r) => typeof r.first_read === 'number' && typeof r.checked === 'number')
+}
+
+/** A cell's split in words, for its hover text: "first read 2 · checked 1". */
+export function cellSplitWords(cell: Pick<FlowBreaksCell, 'firstRead' | 'checked'>): string | null {
+  return cell.firstRead === null || cell.checked === null ? null : `first read ${cell.firstRead} · checked ${cell.checked}`
+}
+
 /** The Bugs list for one cell, with the filters the server counted with.
  * @internal Exported for tests.
  */
-export function flowBreaksHref(opts: { area: string; breakdown: string; days: number; scope: HeatScope }): string {
+export function flowBreaksHref(opts: { area: string; breakdown: string; days: number; scope: HeatScope; checkedOnly?: boolean }): string {
   const p = new URLSearchParams()
   p.set('status', 'active')
   p.set('days', String(opts.days))
   p.set('area', opts.area)
   p.set('breakdown', opts.breakdown)
   if (opts.scope === 'users') p.set('reporter_kind', 'end_user')
+  // The list counts what the cell counts: checked breakdowns only (server `breakdown_by`).
+  if (opts.checkedOnly) p.set('breakdown_by', 'checked')
   return `/reports?${p.toString()}`
 }
 
-/** Area rows × family columns, worst area first; at most `limit` rows. */
-export function flowBreaksModel(data: Pick<ExperienceHeatData, 'rows' | 'days'>, scope: HeatScope, limit = 8): FlowBreaksModel {
+/** One code's count inside a cell, with its split (null: the server sent none). */
+interface CodeCount {
+  n: number
+  firstRead: number | null
+  checked: number | null
+}
+
+/**
+ * Area rows × family columns, worst area first; at most `limit` rows. `checkedOnly` (review r3)
+ * counts checked breakdowns only, and every cell links to the list of exactly those.
+ */
+export function flowBreaksModel(
+  data: Pick<ExperienceHeatData, 'rows' | 'days'>,
+  scope: HeatScope,
+  limit = 8,
+  checkedOnly = false,
+): FlowBreaksModel {
   const kept = data.rows.filter((r) => r.family !== 'N' && (scope === 'everyone' || r.reporter_kind === 'end_user'))
-  const byArea = new Map<string, Map<BreakdownFamily, Map<EbCode, number>>>()
+  const byArea = new Map<string, Map<BreakdownFamily, Map<EbCode, CodeCount>>>()
+  const split = (v: number | undefined) => (typeof v === 'number' ? v : null)
+  const add = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b)
   let noArea = 0
   let total = 0
   for (const r of kept) {
-    total += r.n
+    // Checked only: a row's own number is its checked count (0 when the server sent no split).
+    const n = checkedOnly ? (split(r.checked) ?? 0) : r.n
+    if (n === 0) continue
+    total += n
     if (!r.area) {
-      noArea += r.n
+      noArea += n
       continue
     }
     const fam = r.family as BreakdownFamily
-    const families = byArea.get(r.area) ?? new Map<BreakdownFamily, Map<EbCode, number>>()
-    const codes = families.get(fam) ?? new Map<EbCode, number>()
-    codes.set(r.code, (codes.get(r.code) ?? 0) + r.n)
+    const families = byArea.get(r.area) ?? new Map<BreakdownFamily, Map<EbCode, CodeCount>>()
+    const codes = families.get(fam) ?? new Map<EbCode, CodeCount>()
+    const was = codes.get(r.code) ?? { n: 0, firstRead: 0, checked: 0 }
+    codes.set(r.code, {
+      n: was.n + n,
+      firstRead: add(was.firstRead, checkedOnly ? 0 : split(r.first_read)),
+      checked: add(was.checked, split(r.checked)),
+    })
     families.set(fam, codes)
     byArea.set(r.area, families)
   }
@@ -178,13 +222,17 @@ export function flowBreaksModel(data: Pick<ExperienceHeatData, 'rows' | 'days'>,
       const codes = families.get(fam)
       if (!codes) continue
       let n = 0
+      let firstRead: number | null = 0
+      let checked: number | null = 0
       let top: EbCode | null = null
       for (const [code, c] of codes) {
-        n += c
-        if (top === null || c > (codes.get(top) ?? 0)) top = code
+        n += c.n
+        firstRead = add(firstRead, c.firstRead)
+        checked = add(checked, c.checked)
+        if (top === null || c.n > (codes.get(top)?.n ?? 0)) top = code
       }
       if (!top || n === 0) continue
-      cells[fam] = { n, top, href: flowBreaksHref({ area, breakdown: fam, days: data.days, scope }) }
+      cells[fam] = { n, top, href: flowBreaksHref({ area, breakdown: fam, days: data.days, scope, checkedOnly }), firstRead, checked }
       rowTotal += n
       max = Math.max(max, n)
     }

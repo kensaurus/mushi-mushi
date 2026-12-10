@@ -24,13 +24,13 @@ import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 import { EB_CODES, EB_LABEL, isEbCode } from './experience-breakdown.ts'
 
 export const judgeSchema = z.object({
-  accuracy: z.number().min(0).max(1).describe('Does the category match the described issue?'),
+  accuracy: z.number().min(0).max(1).describe('Does the category match the described issue? A score only: the category never decides classification_agreed.'),
   severity_calibration: z.number().min(0).max(1).describe('Is severity proportional to impact?'),
   component_tagging: z.number().min(0).max(1).describe('Is the component right for the evidence? An "Unknown" with no evidence naming one is right.'),
   repro_quality: z.number().min(0).max(1).describe('Are reproduction steps actionable, as far as the evidence allows?'),
   classification_agreed: z
     .boolean()
-    .describe('Do you agree with the category, severity and component? Reproduction steps never decide this; they go in repro_quality.'),
+    .describe('Do you agree with the severity and the component? The category and reproduction steps never decide this; they go in accuracy and repro_quality.'),
   // Sentry MUSHI-MUSHI-SERVER-9 follow-up (2026-04-24): disagreements run to
   // 700–1500 chars of reasoning; 2000 leaves room without letting it run away.
   reasoning: z.string().max(2000).describe('Justification for scores; concise but may explain multiple sub-scores when classification_agreed is false'),
@@ -38,7 +38,7 @@ export const judgeSchema = z.object({
     category: z.string().nullable().describe('Suggested category (bug, slow, visual, confusing or other), or null if no change'),
     severity: z.string().nullable().describe('Suggested severity (critical, high, medium or low), or null if no change. Never "unknown"'),
     component: z.string().nullable().describe('A better named component, or null if no change. Never "unknown" or a hedge: say doubt in reasoning'),
-  }).nullable().describe('If classification_agreed is false, suggest corrections; otherwise null'),
+  }).nullable().describe('The corrections you suggest, or null when you suggest none. A category change alone does not make classification_agreed false'),
   // §4: short failure-mode tag for prompt-auto-tune bucketing.
   disagreement_reason: z
     .enum([
@@ -53,7 +53,7 @@ export const judgeSchema = z.object({
       'other',
     ])
     .nullable()
-    .describe('When classification_agreed is false, the dominant failure mode. NULL when agreed.'),
+    .describe('When classification_agreed is false, the dominant failure mode: never wrong_category, which older grades used. NULL when agreed.'),
   // ADR 0131 (N7): a separate grade of the code for how the person's experience broke. It never
   // moves classification_agreed or the four scores. Null when the classification names no code.
   // Optional, like stage 2's optional fields: an older answer without them still parses.
@@ -121,9 +121,15 @@ const NO_BREAKDOWN_ASK = 'The classification names no breakdown code: set breakd
  * 2026-12-09). In the 14 days to 2026-12-08 the grader disagreed with 15 of 15 Sentry diagnoses: 13 for
  * reproduction steps a monitoring event cannot have, one for an honest "Unknown" area, and it
  * called areas "unsupported" that the error text's own log line names in the code.
+ *
+ * Review r3 P1-4 (2026-12-10, lead, on the owner's delegation): the category no longer decides
+ * agreement. It overlaps the breakdown code, which has its own grade, and the two most common
+ * disagreements were "confusing" against "bug". The category stays in the customer API and on
+ * the report as it is; judge-batch also keeps a category-only disagreement from counting
+ * (judge-review.ts categoryFreeVerdict).
  */
 export const JUDGE_GRADING_RULES = `How to grade:
-- classification_agreed is about the category, severity and component only. Weak reproduction steps lower repro_quality; they never make classification_agreed false.
+- classification_agreed is about the severity and the component only. The category (bug, slow, visual, confusing, other) never decides it: how the experience broke is graded on its own, and a category you would change goes in accuracy and suggested_correction. Weak reproduction steps lower repro_quality; they never make classification_agreed false either.
 - A report from monitoring (Source sentry or cloudwatch, or "captured by Sentry") has no reporter and often no stack. Steps that say honestly how to find the trigger are the best such a report allows.
 - "Unknown" is an answer, not a missing field. When the evidence names no component, an "Unknown" component (or one marked as a guess) is right: score it on honesty, not usefulness. Disagree only when the evidence names a component and the classification missed it.
 - The pipeline also read the app's code, which you cannot see. A named file, function or area is wrong only when the report contradicts it. A file or function in the error text, its location, or a log message the code emits supports it.

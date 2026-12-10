@@ -198,6 +198,30 @@ describe('blind label routes (ADR 0138)', () => {
     expect((await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R, code: 'exp' }))).status).toBe(404)
   })
 
+  it('puts the grader\'s disagreement first and stores that reason; a grade of another code does not count', async () => {
+    // The fake returns whole rows: `graded` and `agreed` stand for the route's JSON-path aliases.
+    const grade = (report_id: string, created_at: string, graded: string, agreed: boolean) => ({ id: `${report_id}-${created_at}`, project_id: P, report_id, created_at, graded, agreed, suggested_correction: { breakdown: { graded, agreed } } })
+    db.table('classification_evaluations').push(
+      grade(R, '2026-12-03T00:00:00Z', 'exp', true),
+      grade(R, '2026-12-04T00:00:00Z', 'exp', false),
+      // R2's only grade graded a code that is not Stage 2's: it says nothing about Stage 2's answer.
+      grade(R2, '2026-12-04T00:00:00Z', 'mis', false),
+    )
+    const next = (await (await app().request(`/v1/admin/projects/${P}/breakdown-labels/next`)).json()) as { data: { item: { reportId: string } } }
+    expect(next.data.item.reportId).toBe(R)
+    expect((await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R, code: 'mis' }))).status).toBe(200)
+    expect((await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R2, code: 'mis' }))).status).toBe(200)
+    const reasons = Object.fromEntries(db.table('breakdown_person_labels').map((l) => [l.report_id, l.queue_reason]))
+    expect(reasons).toEqual({ [R]: 'grader_disagreed', [R2]: 'split' })
+  })
+
+  it('an unread grade fails the label rather than guessing its reason', async () => {
+    db = makeFakeDb({ reports: [report(R)], breakdown_person_labels: [] } as never, { failRead: (t) => (t === 'classification_evaluations' ? 'down' : null) })
+    expect((await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R, code: 'mis' }))).status).toBe(500)
+    expect(db.table('breakdown_person_labels')).toEqual([])
+    expect((await app().request(`/v1/admin/projects/${P}/breakdown-labels/next`)).status).toBe(500)
+  })
+
   it('"Can\'t tell" is saved but not counted toward the 200', async () => {
     await app().request(`/v1/admin/projects/${P}/breakdown-labels`, send('POST', { report_id: R, code: 'cant_tell' }))
     const next = (await (await app().request(`/v1/admin/projects/${P}/breakdown-labels/next`)).json()) as { data: { counts: { labelled: number } } }
