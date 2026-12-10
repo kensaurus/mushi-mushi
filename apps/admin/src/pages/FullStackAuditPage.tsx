@@ -20,6 +20,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Card, Btn, Callout, PageColumns, Section, ErrorAlert } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { PageLoadError } from '../components/PageLoadError'
 import { apiFetch, invalidateApiCache } from '../lib/supabase'
 import { describeApiError } from '../lib/humanizeApiError'
 import { usePageData } from '../lib/usePageData'
@@ -214,6 +215,8 @@ export function FullStackAuditPage() {
   const statsPath = projectId ? `/v1/admin/fullstack-audit/stats?project_id=${projectId}` : null
   const {
     data: auditStatsData,
+    loading: statsLoading,
+    error: statsError,
     lastFetchedAt: statsFetchedAt,
     isValidating: statsValidating,
     reload: reloadStats,
@@ -314,7 +317,10 @@ export function FullStackAuditPage() {
           action={topFinding ? <CopyFixPromptButton finding={topFinding} variant="primary" label="Copy fix prompt for the top finding" /> : undefined}
           data-testid="audit-status"
         />
-      ) : projectId ? (
+      ) : projectId && statsError ? (
+        // The counts did not load: say so, with a retry, never a "Counting…" line that stays up.
+        <PageLoadError resource="the audit counts" error={statsError} endpoint={statsPath ?? undefined} onRetry={reloadStats} />
+      ) : projectId && statsLoading ? (
         // The status line's place, held while the counts load: it appearing later pushed the whole
         // page down (C6 layout shift, 2026-12-10).
         <PageStatus ariaLabel="Audit status" tone="neutral" sentence="Counting the open findings…" data-testid="audit-status-loading" />

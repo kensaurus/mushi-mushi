@@ -16,6 +16,7 @@ import {
   SegmentedControl,
   Btn,
   ErrorAlert,
+  ListRows,
   Loading,
   PageColumns,
 } from '../components/ui'
@@ -589,7 +590,7 @@ export function InventoryPage() {
                     {gateLabel(g.gate)}
                     <span className="text-2xs font-normal text-fg-muted tabular-nums">{g.findings.length}</span>
                   </h3>
-                  <div className="divide-y divide-edge-subtle">
+                  <ListRows aria-label={`${gateLabel(g.gate)} findings`}>
                     {g.findings.slice(0, showAllFindings ? undefined : 40).map((f) => (
                       <GateFindingCard
                         key={f.id}
@@ -608,7 +609,7 @@ export function InventoryPage() {
                         }
                       />
                     ))}
-                  </div>
+                  </ListRows>
                   {!showAllFindings && g.findings.length > 40 && (
                     <Btn kind="open" glyph="down" type="button" size="sm" variant="ghost" onClick={() => setShowAllFindings(true)}>
                       Show {g.findings.length - 40} more

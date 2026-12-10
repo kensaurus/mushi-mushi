@@ -25,7 +25,7 @@ The reference is Security: `apps/admin/src/pages/SecurityPage.tsx` and `apps/adm
 | Code, SQL, prompts | `components/ui/CodeBlock.tsx` |
 | Pick one of two or three | `SegmentedControl` from `components/ui` |
 | Fold away | `components/ui/Details.tsx` |
-| Main column and aside, one-line rows, number cells, a centred empty page | `PageColumns`, `ListRows`/`ListRow`, `StatCells`, `PageEmpty` from `components/ui` (DESIGN-SYSTEM.md "One page layout") |
+| Main column and aside, one-line rows, a card grid, a centred empty page | `PageColumns`, `ListRows`/`ListRow`, `CardGrid`, `PageEmpty` from `components/ui` (DESIGN-SYSTEM.md "One page layout") |
 | What a page is for | `kind` in `lib/navRegistry.ts`: `status`, `list`, `detail`, `settings` or `workspace` |
 
 Do not add a second version of any of these.

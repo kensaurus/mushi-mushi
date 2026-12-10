@@ -41,7 +41,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, EmptyState, Loading, PageColumns, SegmentedControl, StatCells } from '../components/ui'
+import { Badge, Btn, EmptyState, Loading, PageColumns, SegmentedControl, StatLine } from '../components/ui'
 import { ScoreHistogram } from '../components/charts/ScoreHistogram'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -461,10 +461,10 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             onCheckAgain={() => set({ view: 'add' })}
             onCheckMoved={checkThere}
           />
-          {/* The check's numbers as cells across the width (2026-12-10: they were a line of text, and
-              five 100 px tiles before that). Each cell's sub-line is the hover text and is read after
-              the number; Serious and On many screens open the list below, filtered. */}
-          <StatCells
+          {/* The check's numbers on one line across the page, above its columns (ADR 0081; they were five
+              tiles 100 px tall). Each tile's sub-line is the hover text and is read after the number;
+              Serious and On many screens open the list below, filtered. */}
+          <StatLine
             data-testid="screens-summary"
             label={again ? `This check in numbers, from ${screensDate(run.started_at)}` : 'This check in numbers'}
             items={[
@@ -474,13 +474,11 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                   value: summary.screens,
                   detail: [summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null].filter(Boolean).join(' · '),
                 },
-                // ADR 0133 / P2-12: how the screens did is the spread over the bands, never one typical number.
-                {
-                  key: 'typical',
-                  label: 'How the screens did',
-                  value: screensBandsLine(bands),
-                  detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time)` : `${summary.screens} ${summary.screens === 1 ? 'screen' : 'screens'} scored`}`,
-                },
+                // ADR 0133 / P2-12: how the screens did is the spread over the three bands, one entry each,
+                // never one typical number.
+                { key: 'need-work', label: '1–4 need work', value: bands.needsWork, dot: bands.needsWork > 0 ? 'danger' : undefined, detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time)` : `${summary.screens} ${summary.screens === 1 ? 'screen' : 'screens'} scored`}` },
+                { key: 'ok', label: '5–6 OK with problems', value: bands.ok, dot: bands.ok > 0 ? 'warn' : undefined },
+                { key: 'good', label: '7–10 good', value: bands.good, dot: bands.good > 0 ? 'ok' : undefined },
                 // R6: how often the review was right, from your marks on every check.
                 { key: 'accuracy', label: 'Marked findings that were real', value: accuracy.value, detail: accuracy.detail },
                 // Problems to fix, counted once each (not once per screen): the list below, filtered. Marked "not a problem" is not counted.

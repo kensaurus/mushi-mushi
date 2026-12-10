@@ -66,11 +66,12 @@ export function PageColumns({ children, aside, asideLabel = 'More on this page',
 
 /* ── ListRows / ListRow ─────────────────────────────────────────────────── */
 
-export function ListRows({ children, className = '', 'aria-label': ariaLabel, 'data-testid': testId }: { children: ReactNode; className?: string; 'aria-label'?: string; 'data-testid'?: string }) {
+export function ListRows({ children, className = '', ordered = false, 'aria-label': ariaLabel, 'data-testid': testId }: { children: ReactNode; className?: string; /** A ranked list (worst first): an `<ol>`. */ ordered?: boolean; 'aria-label'?: string; 'data-testid'?: string }) {
+  const List = ordered ? 'ol' : 'ul'
   return (
-    <ul className={`${LIST_ROWS_GRID} ${className}`} aria-label={ariaLabel} data-testid={testId}>
+    <List className={`${LIST_ROWS_GRID} ${className}`} aria-label={ariaLabel} data-testid={testId}>
       {children}
-    </ul>
+    </List>
   )
 }
 
@@ -96,9 +97,13 @@ export interface ListRowProps {
   /** Name of the toggle for assistive tech: "More on <title>". */
   toggleLabel?: string
   className?: string
+  /** The row's anchor (`#cause-…`), for links to it. */
+  id?: string
   'data-testid'?: string
   /** Extra attributes for tests and styling (`data-state`). */
   dataState?: string
+  /** More `data-*` attributes on the row (`{ finding: key }` → `data-finding`). */
+  data?: Record<string, string | undefined>
 }
 
 // A click on these, or anywhere in the open detail (a person reading it), never toggles the row.
@@ -108,7 +113,7 @@ const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="
  * One row of a ListRows: one line from sm. A click anywhere on the row that is not a link or a
  * control opens its detail; the ▸ toggle does the same for keyboards and screen readers.
  */
-export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen = false, toggleLabel, className = '', 'data-testid': testId, dataState }: ListRowProps) {
+export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen = false, toggleLabel, className = '', id: anchor, 'data-testid': testId, dataState, data }: ListRowProps) {
   // null: the person has not toggled the row, so the page's wish (defaultOpen) decides.
   const [toggled, setToggled] = useState<boolean | null>(null)
   const open = toggled ?? defaultOpen
@@ -125,17 +130,21 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
   }
   return (
     <li
-      className={`flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:col-span-full sm:grid sm:grid-cols-subgrid ${hasDetail ? 'cursor-pointer' : ''} ${className}`}
+      className={`group/row flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:col-span-full sm:grid sm:grid-cols-subgrid ${hasDetail ? 'cursor-pointer' : ''} ${className}`}
       onClick={onRowClick}
       data-list-row=""
       data-open={hasDetail ? (open ? 'true' : 'false') : undefined}
+      id={anchor}
       data-testid={testId}
       data-state={dataState}
+      {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >
       <span className="flex shrink-0 items-center gap-1.5 empty:hidden sm:empty:block">{mark}</span>
       <div className="min-w-0 flex-1 basis-48 sm:basis-auto">
-        <div className="min-w-0 truncate text-sm font-medium text-fg max-sm:line-clamp-2 max-sm:whitespace-normal">{title}</div>
-        {sub != null && sub !== false ? <div className="min-w-0 truncate text-xs text-fg-secondary">{sub}</div> : null}
+        {/* One line until the row opens (two on a phone); open, the whole title shows. */}
+        <div className={`min-w-0 text-sm font-medium text-fg ${open ? 'wrap-break-word' : 'truncate max-sm:line-clamp-2 max-sm:whitespace-normal'}`}>{title}</div>
+        {/* Cut to one line until the row opens; open, the whole line shows (ROW_SUB_OPEN for a child that cuts itself). */}
+        {sub != null && sub !== false ? <div className={`min-w-0 text-xs text-fg-secondary ${open ? 'wrap-break-word' : 'truncate'}`}>{sub}</div> : null}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs text-fg-secondary empty:hidden max-sm:basis-full sm:justify-end sm:empty:block">{meta}</div>
       <div className="flex shrink-0 items-center justify-end gap-1.5 max-sm:ml-auto">
@@ -162,6 +171,9 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
     </li>
   )
 }
+
+/** For a `sub` child that cuts itself (a `<p>`): one line while the row is closed, whole once it opens. */
+export const ROW_SUB_CUT = 'truncate group-data-[open=true]/row:whitespace-normal group-data-[open=true]/row:wrap-break-word'
 
 /* ── Card grid ──────────────────────────────────────────────────────────── */
 

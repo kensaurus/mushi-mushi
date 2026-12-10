@@ -19,8 +19,8 @@
  *        fails when fewer than LIMITS.reach of its inked lines reach: most of the page is one left
  *        column over less than 60 % of the width. Baseline 2026-12-10, master → this branch, same
  *        fixtures: Fixes 0.42 → 0.54, UX scorecard 0.46 → 0.62, Screens 0.39 → 0.51, Security
- *        0.46 → 0.62 (six findings 0.23 → 0.63), Personas 0.37 → 0.88, User stories 0.36 → 0.59,
- *        Full-stack audit 0.20 → 0.93. A stray right-aligned pill lifts only its own lines; an
+ *        0.46 → 0.62 (six findings 0.23 → 0.63), First-time user test 0.48 → 0.88, Personas
+ *        0.37 → 0.88, User stories 0.36 → 0.58, Full-stack audit 0.20 → 0.93. A stray right-aligned pill lifts only its own lines; an
  *        aside, rows whose actions sit at the right edge, or a card grid that fills the width
  *        lift the whole view.
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
@@ -174,10 +174,10 @@ async function appClock(ctx, shuffle = 0) {
   }
 }
 
-/** One page, one fresh browser context: the default view at 1440, its calls, then the same view at 390. */
 /**
- * C7: how much of the body's ink sits right of the column's 60 % line, at the current width. Runs in
- * the page. `parts` counts the root's visible children after the header plus its lists and tables.
+ * C7: the share of the body's 8 px lines whose ink reaches right of the column's 60 % mark, at the
+ * current width. Runs in the page. `parts` counts the root's visible children after the header, or 2
+ * when it holds two or more lists or tables.
  */
 function desktopUse(line) {
   const main = document.querySelector('main')
@@ -242,6 +242,7 @@ function desktopUse(line) {
   return { reach: bands.size ? round(reach.size / bands.size) : null, parts: Math.max(children, lists >= 2 ? 2 : 0) }
 }
 
+/** One page, one fresh browser context: the default view at 1440, its calls, then the same view at 390. */
 async function measure(browser, base, route, fixture, shell, shots = null, shuffle = 0) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
   const clock = await appClock(ctx, shuffle)

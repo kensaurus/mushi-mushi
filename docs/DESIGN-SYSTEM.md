@@ -132,14 +132,16 @@ class strings in `lib/pageLayout.ts`:
 | Part | Use | Desktop | Phone (390) |
 | --- | --- | --- | --- |
 | Header row | `PageHeaderBar`: title, posture, primary action at the right | one row | actions wrap under |
-| Key numbers | `StatCells` (the `StatLine` items, drawn number first, hairline cells) | one 44 px band across the width | two cells a row |
+| Key numbers | `StatLine` (ADR 0081), on its own line above the columns | one line across the page | wraps |
 | Body | `PageColumns`: the page's job in the main column, an `aside` for context, filters, history and secondary panels | from a 56rem body (`@4xl`, a 1280 px screen with the sidebar open), main + `--container-aside` (20rem) | one column, aside after main; `asideFirst` puts it first when it says what the main column is about (which check, which run, the page map) |
 | Lists | `ListRows` + `ListRow`: mark · title (its reason on one muted line) · meta · actions, columns shared by every row (subgrid) | one line a row; detail opens on a click on the row or its ▸ | wraps: mark and title, then meta and actions |
 | Card collections | `CardGrid`: `CARD_GRID` read from its own `@container` wrapper | 2 columns from a 36rem container, 3 from 56rem | one column |
 | Empty page or view | `PageEmpty`, or `PageFirstStep placement="page"` | centred in the body, one sentence, one next step | the same |
 
 - A row's warning (checks failing, a stopped fix) is a chip in its meta column and its full
-  sentence in the row's detail, open from the start (`defaultOpen`): never hidden.
+  sentence in the row's detail, open from the start (`defaultOpen`, read on every render, so a
+  warning that arrives with a reload opens its row): never hidden. An open row shows its whole
+  title and line; a click inside its detail never closes it.
 - The aside holds nothing the page's next step needs. Its track is reserved from the first render,
   so content loading into it never shifts the main column. Two cards that each load on their own
   in one aside are mounted together and shown once both have answered (Full-stack audit): shown
@@ -209,10 +211,7 @@ kind of ai slop". This overrides the card rules below where they disagree.
   full page or a main column beside an aside).
 - Buttons and tabs are at least 40 px tall on a phone and 32 px on a desktop (`Btn`,
   `SegmentedControl` and `MoreActionsMenu` do this).
-- A page's few numbers are one `StatLine` (ADR 0081) when they sit in a line beside other
-  text; a page's key numbers, the strip under its header, are `StatCells` (2026-12-10): the same
-  `StatLineItem`s, the number first and bold in hairline cells across the width, one 44 px band.
-  In both: label and value, a dot
+- A page's few numbers are one `StatLine` (ADR 0081): label and value at body size, a dot
   for the tone, the old tile's sub-line as `detail` (hover text, and spoken). A number
   that filters is a toggle (`onClick`, `active`); one that opens a list is a link (`to`,
   `linkText`). `StatCard` tiles are for dashboards that chart many numbers. A snapshot with

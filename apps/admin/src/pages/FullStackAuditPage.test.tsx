@@ -18,6 +18,9 @@ import type { FullstackAuditStats } from '../components/fullstack-audit/Fullstac
 
 const mocks = vi.hoisted(() => ({
   stats: null as FullstackAuditStats | null,
+  statsLoading: false,
+  statsError: null as string | null,
+  statsReload: vi.fn(),
   findings: null as unknown,
 }))
 
@@ -25,7 +28,7 @@ vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(), invalidateApiCache: vi.fn
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     const base = { reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null, errorCode: null }
-    if (path?.startsWith('/v1/admin/fullstack-audit/stats')) return { ...base, data: mocks.stats }
+    if (path?.startsWith('/v1/admin/fullstack-audit/stats')) return { ...base, data: mocks.stats, loading: mocks.statsLoading, error: mocks.statsError, reload: mocks.statsReload }
     if (path?.startsWith('/v1/admin/inventory/p1/findings')) return { ...base, data: mocks.findings }
     return { ...base, data: null }
   },
@@ -137,6 +140,27 @@ describe('findingFixPrompt', () => {
 })
 
 describe('FullStackAuditPage', () => {
+  it('holds the status line\'s place only while the counts load; a failed read says so with Retry (2026-12-10)', async () => {
+    mocks.stats = null
+    mocks.findings = FINDINGS
+    mocks.statsLoading = true
+    mocks.statsError = null
+    await render()
+    expect(host.querySelector('[data-testid="audit-status-loading"]')!.textContent).toContain('Counting the open findings')
+    act(() => root.unmount())
+    root = createRoot(host)
+    mocks.statsLoading = false
+    mocks.statsError = 'Network error'
+    await render()
+    // Never a "Counting…" line that stays up when the read failed.
+    expect(host.querySelector('[data-testid="audit-status-loading"]')).toBeNull()
+    expect(host.querySelector('[data-testid="audit-status"]')).toBeNull()
+    const retry = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!
+    await act(async () => retry.click())
+    expect(mocks.statsReload).toHaveBeenCalled()
+    mocks.statsError = null
+  })
+
   it('leads with the status sentence and copies a fix prompt for the worst finding', async () => {
     mocks.stats = STATS
     mocks.findings = FINDINGS

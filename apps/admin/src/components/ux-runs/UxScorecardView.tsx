@@ -12,7 +12,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, ListRow, ListRows, Loading, PageColumns, PageEmpty, Sparkline, StatCells, ScoreBadge } from '../ui'
+import { Badge, ListRow, ListRows, Loading, PageColumns, PageEmpty, Sparkline, StatLine, ScoreBadge } from '../ui'
 import { formatRelative } from '../ui/metrics'
 import { PageLoadError } from '../PageLoadError'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -115,9 +115,9 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
     <div className="flex flex-col gap-4">
       {d.run.error && <p className="text-xs text-danger">{d.run.error}</p>}
 
-      {/* The run's numbers as cells across the width (2026-12-10), not four 100 px tiles. The spread
-          over the three bands is three cells, never one typical number (review P2-12, ADR 0133). */}
-      <StatCells
+      {/* The run's numbers on one line above the columns (ADR 0081), not four 100 px tiles. The spread
+          over the three bands is three entries, never one typical number (review P2-12, ADR 0133). */}
+      <StatLine
         label="This scorecard in numbers"
         data-testid="ux-scorecard-numbers"
         items={[

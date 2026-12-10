@@ -7,7 +7,6 @@
  *            container query on a wrapper (never on the grid it sizes) and one column below;
  *          - ListRow is one line whose detail opens on a click on the row or its toggle, never
  *            on a click on a link or control inside it;
- *          - StatCells draw the numbers as cells: a link says where it goes, a filter is pressed;
  *          - PageEmpty and PageFirstStep placement="page" centre one next step.
  */
 import { act, type ReactNode } from 'react'
@@ -15,7 +14,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ListRow, ListRows, PageColumns, PageEmpty, CardGrid } from './page-layout'
-import { StatCells } from './stat-line'
 import { PageFirstStep } from './page-first-step'
 import { PAGE_COLUMNS_GRID, LIST_ROWS_GRID, CARD_GRID } from '../../lib/pageLayout'
 
@@ -166,38 +164,6 @@ describe('ListRow', () => {
     expect(host.querySelector('[data-testid="detail"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="b"] [data-testid="list-row-toggle"]')).toBeNull()
     expect(host.querySelector('[data-testid="b"]')!.hasAttribute('data-open')).toBe(false)
-  })
-})
-
-describe('StatCells', () => {
-  it('draws each number as a cell: value, label, detail spoken; a link says where it goes; a filter is pressed', () => {
-    const onClick = vi.fn()
-    render(
-      <StatCells
-        label="This check in numbers"
-        data-testid="cells"
-        items={[
-          { key: 'screens', label: 'Scored screens', value: 12, detail: 'No duplicates' },
-          { key: 'serious', label: 'Serious problems', value: 3, dot: 'danger', to: '/screens?causes=serious', linkText: 'Show the serious problems' },
-          { key: 'many', label: 'On many screens', value: 2, onClick, active: true },
-        ]}
-      />,
-    )
-    const list = host.querySelector('ul[aria-label="This check in numbers"]')!
-    expect(list.querySelectorAll('li')).toHaveLength(3)
-    expect(host.querySelector('[data-testid="cells"]')!.textContent).toContain('No duplicates')
-    const link = list.querySelector('a')!
-    expect(link.getAttribute('href')).toBe('/screens?causes=serious')
-    expect(link.textContent).toContain('Show the serious problems')
-    const toggle = list.querySelector('button')!
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
-    act(() => toggle.click())
-    expect(onClick).toHaveBeenCalledTimes(1)
-  })
-
-  it('no numbers, no strip', () => {
-    render(<StatCells label="Nothing" items={[]} data-testid="cells" />)
-    expect(host.querySelector('[data-testid="cells"]')).toBeNull()
   })
 })
 

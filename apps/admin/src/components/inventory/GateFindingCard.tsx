@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Btn } from '../ui'
+import { Btn, ListRow } from '../ui'
 import { Card } from '../../components/ui'
 import { gateLabel, ruleLabel } from '../../lib/gateLabels'
 
@@ -62,36 +62,42 @@ export function GateFindingCard({
     </>
   )
   if (inGroup) {
-    // One line from sm (2026-12-10; four lines a finding made the audit a tall left column): the
-    // severity and rule in a fixed column, the message with its file under it, the actions at the
-    // row's right edge. The whole message is the hover text. On a phone the parts wrap.
-    const sevLabel = `${f.severity ?? 'info'}${f.rule_id ? ` · ${ruleLabel(f.rule_id)}` : ''}`
+    // One line, the ListRow every console list uses (2026-12-10; four lines a finding made the audit a
+    // tall left column): severity and rule, the message with its file under it, the actions at the
+    // right edge. The row opens on click: the whole message and file, and the check and rule behind it.
+    const where = f.file_path ? `${f.file_path}${f.line != null ? `:${f.line}` : ''}` : null
     return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-2xs sm:flex-nowrap" data-testid="gate-finding-row">
-        <span
-          className={`shrink-0 truncate uppercase tracking-wide max-sm:basis-full sm:w-52 ${f.severity === 'error' ? 'text-danger' : f.severity === 'info' ? 'text-fg-muted' : 'text-warn'}`}
-          title={f.rule_id ?? undefined}
-        >
-          {sevLabel}
-        </span>
-        <span className="min-w-0 flex-1 basis-48">
-          <span className="block truncate text-xs text-fg" title={f.message}>{f.message}</span>
-          {f.file_path && (
-            <span className="block truncate text-fg-muted" title={`${f.file_path}${f.line != null ? `:${f.line}` : ''}`}>
-              {f.file_path}
-              {f.line != null ? `:${f.line}` : ''}
-            </span>
-          )}
-        </span>
-        <span className="flex shrink-0 flex-wrap items-center justify-end gap-2 max-sm:ml-auto">
-          {f.file_path && onOpenFile && (
-            <Btn external kind="open" size="sm" variant="ghost" type="button" onClick={() => onOpenFile(f.file_path!, f.line ?? null)} className="!text-2xs">
-              Open file
-            </Btn>
-          )}
-          {action}
-        </span>
-      </div>
+      <ListRow
+        data-testid="gate-finding-row"
+        toggleLabel={`More on: ${f.message}`}
+        mark={
+          <span
+            className={`max-w-52 truncate text-2xs uppercase tracking-wide ${f.severity === 'error' ? 'text-danger' : f.severity === 'info' ? 'text-fg-muted' : 'text-warn'}`}
+            title={f.rule_id ?? undefined}
+          >
+            {f.severity ?? 'info'}
+            {f.rule_id ? ` · ${ruleLabel(f.rule_id)}` : ''}
+          </span>
+        }
+        title={<span className="text-xs font-normal" title={f.message}>{f.message}</span>}
+        sub={where ? <span className="text-2xs text-fg-muted" title={where}>{where}</span> : null}
+        actions={
+          <>
+            {f.file_path && onOpenFile && (
+              <Btn external kind="open" size="sm" variant="ghost" type="button" onClick={() => onOpenFile(f.file_path!, f.line ?? null)} className="!text-2xs">
+                Open file
+              </Btn>
+            )}
+            {action}
+          </>
+        }
+        detail={
+          <p className="text-2xs text-fg-muted">
+            {f.gate ? gateLabel(f.gate) : 'Check'}
+            {f.rule_id ? ` · rule ${f.rule_id}` : ''}
+          </p>
+        }
+      />
     )
   }
   return <Card className="p-3 text-2xs space-y-1">{body}</Card>

@@ -28,7 +28,7 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Btn, EmptySectionMessage, FreshnessPill, Badge, PageColumns, PageEmpty } from '../components/ui'
+import { Btn, EmptySectionMessage, FreshnessPill, Badge, ListRow, ListRows, PageColumns, PageEmpty, ROW_SUB_CUT } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { ProposedFix, proposedFixContent } from '../components/fixes/ProposedFix'
@@ -114,7 +114,20 @@ export function FixesQueuePage() {
         />
       ) : (
         // Desktop (2026-12-10): the queue in the main column, how fixes were supervised beside it.
-        <PageColumns asideLabel="Fixes: supervision" aside={data.supervision ? <FixSupervisionStrip data={data.supervision} /> : null}>
+        // With no supervision read, the aside still holds its place and says so (no jump when it arrives).
+        <PageColumns
+          asideLabel="Fixes: supervision"
+          aside={
+            data.supervision ? (
+              <FixSupervisionStrip data={data.supervision} />
+            ) : (
+              <section aria-label="Supervision" className="layout-section" data-testid="fix-supervision-unread">
+                <h2 className="mb-1 text-sm font-semibold text-fg">Supervision</h2>
+                <p className="text-xs text-fg-muted">Not checked yet.</p>
+              </section>
+            )
+          }
+        >
           {/* The section headings carry the same counts; the sentence is for screen readers (ADR 0081). */}
           <p className="sr-only" data-testid="fixes-queue-headline">{headline}</p>
           {/* One cause said once (ADR 0131 N3/N4): a repo check that refuses every fix push. */}
@@ -139,11 +152,11 @@ export function FixesQueuePage() {
                 {count === 0 ? (
                   <EmptySectionMessage text={s.empty ?? ''} />
                 ) : (
-                  <ul className="divide-y divide-rule-subtle">
+                  <ListRows aria-label={s.title}>
                     {rows.map((row, i) => (
                       <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} primary={i === 0} />
                     ))}
-                  </ul>
+                  </ListRows>
                 )}
                 {rows.length < allRows.length ? (
                   <button
@@ -175,41 +188,31 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
   const bugPath = reportDetailPath(row.report_id, projectId, { from: 'fixes' })
   const state = row.bug_state
   const fix = row.attempt ? proposedFixContent(row.attempt) : null
-  const [open, setOpen] = useState(false)
-  const detailId = `fixes-queue-fix-${row.report_id}`
+  const question = !state.repo_check ? agentQuestionParts(state) : null
+  // One line a bug (2026-12-10): its state, its title, its one line, its next step at the row's right
+  // edge. The proposed fix (or the agent log) opens with the row, and so does the whole line.
   return (
-    <li className="py-1.5" data-testid="fixes-queue-row" data-state={state.state}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
-        {/* A fixed column as wide as the widest label ("Writing the fix"), so every title starts at
-            the same x at 1024+ (lead 2026-12-06); on a phone the label sits on its own line. */}
-        <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold max-sm:basis-full sm:w-30">
+    <ListRow
+      data-testid="fixes-queue-row"
+      dataState={state.state}
+      toggleLabel={`${fix === 'fix' ? 'Proposed fix' : fix ? 'Agent log' : 'More'}: ${row.title ?? 'this bug'}`}
+      mark={
+        <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold">
           {queueRowLabel(state)}
         </Badge>
-        {/* Up to two lines, the whole title on hover; never cut to one line beside the buttons (Screens check 2026-12-05). */}
-        <Link
-          to={bugPath}
-          title={row.title ?? undefined}
-          className="min-w-0 flex-1 basis-48 line-clamp-2 wrap-break-word text-sm font-medium text-fg hover:underline"
-        >
-          {/* One plain line (lib/plainTitle): the bug's own long description stays on hover and in the bug. */}
+      }
+      title={
+        // The whole title on hover; one plain line (lib/plainTitle), the bug's own long description stays in the bug.
+        <Link to={bugPath} title={row.title ?? undefined} className="text-sm font-medium text-fg hover:underline">
           {row.title ? <TitleWithId text={bugTitle(row.title, Number.POSITIVE_INFINITY)} /> : 'Untitled bug'}
         </Link>
-        {/* The agent answered: the decision sits on the row (item 28), so the bug need not be opened. */}
-        <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full">
-          {state.agent_verdict ? (
-            <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} saysFixed={agentSaysFixed(state)} quietClose={sentryQuietClose(state)} onDone={onChanged} lead={primary} question={state.agent_reason ?? null} />
-          ) : (
-            <MainAction state={state} bugPath={bugPath} primary={primary} />
-          )}
-        </div>
-      </div>
-      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 sm:flex-nowrap sm:pl-33">
-        {/* Two lines, never cut mid-sentence on one (Screens check 2026-12-05: "Decision text is cut off"). */}
-        {!state.repo_check && agentQuestionParts(state) ? (
+      }
+      sub={
+        question ? (
           // The agent's question, drawn: its words as a quote and a Paused mark (owner 2026-12-08, "text wall").
-          <AgentQuestion {...agentQuestionParts(state)!} fullLine={state.line} className="flex-1" />
+          <AgentQuestion {...question} fullLine={state.line} />
         ) : (
-          <p className="min-w-0 flex-1 wrap-break-word text-xs text-fg-secondary text-pretty line-clamp-2" title={state.line}>
+          <p className={ROW_SUB_CUT} title={state.line}>
             {/* A row a repo check stopped points at the note above it instead of repeating it (ADR 0131 N3/N4). */}
             {state.repo_check ? (
               repoCheckRowLine(state.repo_check)
@@ -219,30 +222,18 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
               state.line
             )}
           </p>
-        )}
-        {fix ? (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={detailId}
-            onClick={() => setOpen((v) => !v)}
-            // A 32 px target that does not grow the line (-my-1.5); 40 px on a phone.
-            className="-my-1.5 inline-flex min-h-8 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-fg-secondary hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:my-0 max-sm:min-h-10"
-            data-testid="fixes-queue-fix-toggle"
-          >
-            <span aria-hidden="true" className={`inline-block motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>
-              ▸
-            </span>
-            {fix === 'fix' ? 'Proposed fix' : 'Agent log'}
-          </button>
-        ) : null}
-      </div>
-      {open && row.attempt ? (
-        <div id={detailId} className="pb-1 sm:pl-33">
-          <ProposedFix attempt={row.attempt} bare />
-        </div>
-      ) : null}
-    </li>
+        )
+      }
+      actions={
+        // The agent answered: the decision sits on the row (item 28), so the bug need not be opened.
+        state.agent_verdict ? (
+          <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} saysFixed={agentSaysFixed(state)} quietClose={sentryQuietClose(state)} onDone={onChanged} lead={primary} question={state.agent_reason ?? null} />
+        ) : (
+          <MainAction state={state} bugPath={bugPath} primary={primary} />
+        )
+      }
+      detail={fix && row.attempt ? <ProposedFix attempt={row.attempt} bare /> : null}
+    />
   )
 }
 
