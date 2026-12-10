@@ -421,8 +421,13 @@ the owner's decision (review r3 P0-3, 2026-12-10). No entry has been accepted by
   the 21 first reads the grader saw were Sentry events, and it called most of them `none` while
   Stage 1 named a break. On the 50-report sample the grader agrees with 76% of first reads read from
   the report text, so the gap was a missing rule, not a bad model.
-- **Written in:** `packages/server/supabase/functions/_shared/judge-prompt.ts` (`BREAKDOWN_ASK`),
-  `packages/server/supabase/functions/fast-filter/stage1-prompt.ts`; [validation.md](validation.md).
+- **Written in:** `packages/server/supabase/functions/_shared/monitoring-impact.ts`
+  (`MONITORING_BREAKDOWN_RULE`, the one wording that Stage 1, Stage 2 and the grader all use; a test
+  keeps them equal), `_shared/judge-prompt.ts`, `fast-filter/stage1-prompt.ts`; Sentry's affected-user
+  and event counts are stored at ingest (`sentryUserCount`, `sentryEventCount`) and shown to the
+  prompts, an unknown count said to be unknown, never 0; [validation.md](validation.md). An unhandled
+  error alone is not `dead`: only one shown to stop the page (an error boundary or a retry leaves a
+  next step).
 - **Status:** proposed — not yet accepted by the owner
 - **Decision-makers:** lead (Claude), on the owner's delegation ("implement for me", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r3 asked which basis the grader uses)
