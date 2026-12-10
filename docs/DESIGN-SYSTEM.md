@@ -153,7 +153,7 @@ class strings in `lib/pageLayout.ts`:
   developer-details foot, cut into 8 px lines. A line reaches when some of its ink ends right of
   the column's 60 % mark. A view with two or more parts fails when fewer than half
   (`LIMITS.reach`) of its inked lines reach: most of the page is one left column over less than
-  60 % of the width. On 2026-12-10 the eight pages read 0.20–0.48 before and 0.51–0.93 after.
+  60 % of the width. On 2026-12-10 the ten measured views read 0.20–0.48 on master and 0.52–0.93 after.
 
 ### Flat, ruled and dense (ADR 0099)
 

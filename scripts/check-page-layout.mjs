@@ -18,11 +18,11 @@
  *        (visible children of the page root after the header, or two or more lists or tables)
  *        fails when fewer than LIMITS.reach of its inked lines reach: most of the page is one left
  *        column over less than 60 % of the width. Baseline 2026-12-10, master → this branch, same
- *        fixtures: Fixes 0.42 → 0.54, UX scorecard 0.46 → 0.62, Screens 0.39 → 0.51, Security
- *        0.46 → 0.62 (six findings 0.23 → 0.63), First-time user test 0.48 → 0.88, Personas
- *        0.37 → 0.88, User stories 0.36 → 0.58, Full-stack audit 0.20 → 0.93. A stray right-aligned pill lifts only its own lines; an
- *        aside, rows whose actions sit at the right edge, or a card grid that fills the width
- *        lift the whole view.
+ *        fixtures: Fixes 0.41 → 0.53, Fix progress 0.44 → 0.77, UX scorecard 0.46 → 0.61, Screens
+ *        0.39 → 0.52, Security 0.46 → 0.62 (six findings 0.23 → 0.63), First-time user test
+ *        0.48 → 0.88, Personas 0.39 → 0.88, User stories 0.36 → 0.58, Full-stack audit 0.20 → 0.93.
+ *        A stray right-aligned pill lifts only its own lines; an aside, rows whose actions sit at the
+ *        right edge, or a card grid that fills the width lift the whole view.
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
  *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
