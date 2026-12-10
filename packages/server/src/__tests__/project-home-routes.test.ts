@@ -329,6 +329,7 @@ describe('GET /v1/admin/projects/:id/home', () => {
     db.table('reports').push({ id: '20000000-0000-4000-8000-0000000000ee', project_id: P, created_at: ago(120), status: 'new', severity: 'low', app_version: '0.1.787' })
     const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
     expect(d.release.data.live).toMatchObject({ commit: sha, version: null, at: ago(2) })
+    expect(d.app.data.live.at).toBe(ago(2))
     expect(d.app.data.live).toMatchObject({ commit: sha, version: null })
     expect(d.release.data.seenInApp).toMatchObject({ version: '0.1.787', seenIn: 'report' })
   })

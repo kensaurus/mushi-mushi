@@ -20,7 +20,10 @@
  *   - The fixes a deploy carried are the fixes whose live_commit is that deploy's commit (the first
  *     deploy that contained the fix). Each says Live, or Confirmed at E4 (reports.status
  *     'verified', ADR 0139).
- *   - Not live yet: fixes merged or shipped in the window with no deploy seen since.
+ *   - Not live yet: fixes merged or shipped in the window with no deploy seen since. An app with no
+ *     live site (projects.no_live_site, J7) never deploys: its merged fixes are done, listed as
+ *     "merged" and never as waiting, the rule Home's "Fixes merged (no live site)" station follows.
+ *     lazycow-studio had 5 merged fixes the timeline would have called "not live yet" forever.
  *   - The PR on a deploy row is known only when a fix merged through it (merged_via_pr_number) or a
  *     release batch did (release_trains.merge_sha); otherwise the row links the commit.
  *
@@ -117,6 +120,10 @@ interface DeployTimeline {
   /** Deploys in the window beyond `deploys`. */
   moreDeploys: number
   notLiveYet: TimelineFix[]
+  /** The owner said the app has no live site: nothing deploys, so merged fixes are done (`merged`). */
+  noLiveSite: boolean
+  /** With no live site: the fixes merged in the window (otherwise empty; they are in `notLiveYet`). */
+  merged: TimelineFix[]
   /** The connected repo, for commit links ("https://github.com/o/r"); null when none. */
   repoUrl: string | null
   windowDays: number
@@ -151,6 +158,8 @@ export interface DeployTimelineInput {
   /** Newest reports that carried a version (app_version / sentry_release). */
   versionReports: ReadonlyArray<{ created_at: string; app_version?: string | null; sentry_release?: string | null }>
   repoUrl: string | null
+  /** projects.no_live_site: the app has no live site, so nothing waits for a deploy. */
+  noLiveSite?: boolean
 }
 
 export function buildDeployTimeline(input: DeployTimelineInput): DeployTimeline {
@@ -222,13 +231,16 @@ export function buildDeployTimeline(input: DeployTimelineInput): DeployTimeline 
   }
 
   rows.sort((a, b) => b.at.localeCompare(a.at))
+  const noLiveSite = input.noLiveSite === true
   return {
     live: liveDeployFrom(input.observations.filter((o) => isLiveObservation(o))),
     // Reports only: the version users' apps reported, labelled as such. A deploy is `live`.
     seenInApp: latestSeenVersion(null, input.versionReports),
     deploys: rows.slice(0, DEPLOY_TIMELINE_MAX),
     moreDeploys: Math.max(0, rows.length - DEPLOY_TIMELINE_MAX),
-    notLiveYet,
+    notLiveYet: noLiveSite ? [] : notLiveYet,
+    noLiveSite,
+    merged: noLiveSite ? notLiveYet : [],
     repoUrl: repoWebUrl(input.repoUrl),
     windowDays: DEPLOY_TIMELINE_DAYS,
   }

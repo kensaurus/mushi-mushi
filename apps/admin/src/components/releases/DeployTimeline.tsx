@@ -59,6 +59,10 @@ export interface DeployTimelineData {
   deploys: DeployRow[]
   moreDeploys: number
   notLiveYet: TimelineFix[]
+  /** The app has no live site (Home's "Fixes merged (no live site)"): merged fixes are done. Absent from an older server. */
+  noLiveSite?: boolean
+  /** With no live site: the fixes merged in the window. */
+  merged?: TimelineFix[]
   repoUrl: string | null
   windowDays: number
   /** Reads the server could not do; the page names them instead of showing nothing. */
@@ -73,6 +77,8 @@ const FIX_HINT: Record<TimelineFix['state'], string> = {
   live: 'In production. Nobody has confirmed it works for people yet.',
   merged: 'Merged. No deploy that contains it has been seen yet.',
 }
+/** With no live site a merged fix is done: no amber, no "waiting for a deploy". */
+const MERGED_DONE_HINT = 'Merged. This app has no live site, so the fix is done.'
 
 /** @internal Exported for tests. A link to a commit or PR on GitHub, or null when the repo is unknown. */
 export function commitHref(repoUrl: string | null, sha: string): string | null {
@@ -92,10 +98,10 @@ function Ext({ href, children, className = '' }: { href: string | null; children
   )
 }
 
-function FixLine({ fix, repoUrl }: { fix: TimelineFix; repoUrl: string | null }) {
+function FixLine({ fix, repoUrl, done = false }: { fix: TimelineFix; repoUrl: string | null; done?: boolean }) {
   return (
     <li className="flex min-w-0 items-center gap-2 text-xs" data-testid="release-deploy-fix">
-      <Badge tone={FIX_TONE[fix.state]} title={FIX_HINT[fix.state]} className="shrink-0">
+      <Badge tone={done ? 'ok' : FIX_TONE[fix.state]} title={done ? MERGED_DONE_HINT : FIX_HINT[fix.state]} className="shrink-0">
         {FIX_WORD[fix.state]}
       </Badge>
       <Link to={`/reports/${fix.reportId}`} className="min-w-0 truncate text-fg hover:underline" title={fix.title}>
@@ -110,13 +116,13 @@ function FixLine({ fix, repoUrl }: { fix: TimelineFix; repoUrl: string | null })
   )
 }
 
-function FixList({ fixes, more = 0, repoUrl }: { fixes: TimelineFix[]; more?: number; repoUrl: string | null }) {
+function FixList({ fixes, more = 0, repoUrl, done = false }: { fixes: TimelineFix[]; more?: number; repoUrl: string | null; done?: boolean }) {
   const [all, setAll] = useState(false)
   const shown = all ? fixes : fixes.slice(0, FIRST_FIXES)
   return (
     <ul className="mt-1 space-y-0.5 pl-5">
       {shown.map((f) => (
-        <FixLine key={f.reportId} fix={f} repoUrl={repoUrl} />
+        <FixLine key={f.reportId} fix={f} repoUrl={repoUrl} done={done} />
       ))}
       {!all && fixes.length > FIRST_FIXES ? (
         <li>
@@ -162,7 +168,7 @@ function DeployLine({ row, repoUrl }: { row: DeployRow; repoUrl: string | null }
 }
 
 /** The one line that says what is live. */
-function LiveSummary({ data }: { data: Pick<DeployTimelineData, 'live' | 'seenInApp' | 'deploys' | 'repoUrl'> }) {
+function LiveSummary({ data }: { data: Pick<DeployTimelineData, 'live' | 'seenInApp' | 'deploys' | 'repoUrl' | 'noLiveSite'> }) {
   const { live, seenInApp, repoUrl } = data
   const liveRow = live?.commit ? data.deploys.find((d) => d.ok && d.commit.startsWith(live.commit!.slice(0, 7))) : undefined
   return (
@@ -183,6 +189,11 @@ function LiveSummary({ data }: { data: Pick<DeployTimelineData, 'live' | 'seenIn
             ) : null}
             .
           </span>
+        </p>
+      ) : data.noLiveSite ? (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm">
+          <StatusWord state="ok" title="You said this app has no live site." />
+          <span>This app has no live site, so a merged fix is done.</span>
         </p>
       ) : (
         <p className="flex flex-wrap items-center gap-x-2 text-sm">
@@ -237,6 +248,14 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
         </div>
       ) : null}
 
+      {data.noLiveSite && (data.merged?.length ?? 0) > 0 ? (
+        <div data-testid="release-merged-no-site">
+          <h3 className="text-xs font-semibold text-fg-secondary">Merged, last {data.windowDays} days ({data.merged!.length})</h3>
+          <FixList fixes={data.merged!} repoUrl={data.repoUrl} done />
+        </div>
+      ) : null}
+
+      {data.noLiveSite && data.deploys.length === 0 ? null : (
       <div>
         <h3 className="text-xs font-semibold text-fg-secondary">
           Deploys, last {data.windowDays} days ({data.deploys.length + data.moreDeploys}
@@ -265,6 +284,7 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
           </Btn>
         ) : null}
       </div>
+      )}
 
       {data.unread && data.unread.length > 0 ? (
         <p className="text-2xs text-warn-foreground">Could not read: {data.unread.join(', ')}. Refresh to try again.</p>

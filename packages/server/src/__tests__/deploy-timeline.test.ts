@@ -87,7 +87,8 @@ describe('buildDeployTimeline', () => {
     ])
     // The short sha a GitHub deployment records is not a version.
     expect(t.deploys[0]!.version).toBeNull()
-    expect(t.live).toMatchObject({ commit: B, version: null })
+    // What is live says the time its row says: the first sighting, not the 01:40 re-check.
+    expect(t.live).toMatchObject({ commit: B, version: null, at: '2026-12-10T01:26:18Z' })
   })
 
   it('what is live is the newest deploy, even one older than the window', () => {
@@ -187,7 +188,16 @@ describe('buildDeployTimeline', () => {
 
   it('an app that records no deploys says so: no rows, nothing live', () => {
     const t = buildDeployTimeline(input())
-    expect(t).toMatchObject({ live: null, deploys: [], notLiveYet: [], moreDeploys: 0, windowDays: 30 })
+    expect(t).toMatchObject({ live: null, deploys: [], notLiveYet: [], moreDeploys: 0, windowDays: 30, noLiveSite: false, merged: [] })
+  })
+
+  // Home's rule (buildStations noLiveSite, J7): lazycow-studio had 5 merged fixes this list would have
+  // called "not live yet" forever, beside Home's "Fixes merged (no live site)".
+  it('an app with no live site lists its merged fixes as done, never as not live yet', () => {
+    const t = buildDeployTimeline(input({ noLiveSite: true, attempts: [attempt('f3', 'r3', { shipped_at: '2026-12-09T00:00:00Z', merged_via_pr_number: 12 })] }))
+    expect(t.notLiveYet).toEqual([])
+    expect(t.noLiveSite).toBe(true)
+    expect(t.merged).toMatchObject([{ reportId: 'r3', state: 'merged', prNumber: 12 }])
   })
 })
 

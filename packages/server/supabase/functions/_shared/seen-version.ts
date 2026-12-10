@@ -55,20 +55,39 @@ export interface LiveDeploy {
 /**
  * THE live deploy: the newest observation, by time, that worked in production. Every reader (Home's
  * Release line and app card, the Releases timeline) takes it from here. Never the highest version:
- * a deploy is live because it is the newest, whatever its number.
+ * a deploy is live because it is the newest, whatever its number. Its time is when that commit was
+ * first seen live, the time its row on the Releases timeline shows: a GitHub deployment and the
+ * deploy run of one commit are recorded minutes apart, and a later re-check must not read as a
+ * newer deploy.
  */
 export function liveDeployFrom(
   rows: ReadonlyArray<{ observed_at: string; observed_version: string | null; observed_commit?: string | null; ok: boolean; environment?: string | null; source?: string | null }>,
 ): LiveDeploy | null {
-  let best: LiveDeploy | null = null
-  for (const r of rows) {
-    if (!r.ok) continue
+  const live = rows.filter((r) => {
+    if (!r.ok) return false
     const env = (r.environment ?? '').trim().toLowerCase()
-    if (env && env !== 'production' && env !== 'prod' && env !== 'live') continue
+    return !env || env === 'production' || env === 'prod' || env === 'live'
+  })
+  let best: LiveDeploy | null = null
+  for (const r of live) {
     const commit = r.observed_commit ?? null
     const version = deployVersion(r.observed_version, commit)
     if (!commit && !version) continue
     if (!best || Date.parse(r.observed_at) > Date.parse(best.at)) best = { at: r.observed_at, commit, version, source: r.source ?? 'deploy' }
+  }
+  if (!best?.commit) return best
+  // The same commit, seen by another source or re-checked: the first sighting is when it went live.
+  const sha = best.commit.toLowerCase()
+  const sameCommit = (c: string) => c.length >= 7 && (sha.startsWith(c) || c.startsWith(sha))
+  for (const r of live) {
+    const c = (r.observed_commit ?? '').toLowerCase()
+    if (!sameCommit(c)) continue
+    best = {
+      ...best,
+      at: Date.parse(r.observed_at) < Date.parse(best.at) ? r.observed_at : best.at,
+      commit: c.length > (best.commit ?? '').length ? (r.observed_commit as string) : best.commit,
+      version: best.version ?? deployVersion(r.observed_version, r.observed_commit),
+    }
   }
   return best
 }

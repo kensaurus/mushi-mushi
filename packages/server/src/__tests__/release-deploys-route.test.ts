@@ -120,3 +120,15 @@ describe('GET /v1/admin/releases/deploys', () => {
     expect(readFileSync(resolve(FN, 'api/routes/release-deploys.ts'), 'utf8')).not.toMatch(/github\.ts|ghFetch|api\.github\.com/)
   })
 })
+
+describe('GET /v1/admin/releases/deploys for an app with no live site', () => {
+  it('lists merged fixes as done, never as not live yet (Home: "Fixes merged (no live site)")', async () => {
+    const db = seed()
+    db.table('projects').push({ id: P, name: 'App', no_live_site: true })
+    db.table('fix_attempts').push({ id: 'f3', project_id: P, report_id: 'r1', pr_number: 7, pr_url: null, merged_at: new Date().toISOString(), shipped_at: null, live_at: null, live_commit: null, merge_commit_sha: null, merged_via_pr_number: null, merged_via_pr_url: null })
+    state.db = db
+    const { body } = await get()
+    expect(body.data.noLiveSite).toBe(true)
+    expect(body.data.notLiveYet).toEqual([])
+  })
+})

@@ -50,7 +50,7 @@ export function registerReleaseDeploysRoutes(app: Hono<{ Variables: Variables }>
     const now = new Date()
     const since = new Date(now.getTime() - DEPLOY_TIMELINE_DAYS * 86_400_000).toISOString()
 
-    const [observations, newestLive, attempts, ciJobs, trains, versionReports, repo] = await Promise.all([
+    const [observations, newestLive, attempts, ciJobs, trains, versionReports, repo, site] = await Promise.all([
       db.from('deploy_observations').select(OBSERVATION_COLUMNS).eq('project_id', pid).gte('observed_at', since).order('observed_at', { ascending: false }).limit(1000),
       // What is live may be older than the window: the newest deploy that worked, whenever it ran.
       db.from('deploy_observations').select(OBSERVATION_COLUMNS).eq('project_id', pid).eq('ok', true).not('observed_commit', 'is', null).order('observed_at', { ascending: false }).limit(5),
@@ -60,6 +60,8 @@ export function registerReleaseDeploysRoutes(app: Hono<{ Variables: Variables }>
       db.from('release_trains').select('pr_number, merge_sha, repo').eq('project_id', pid).gte('created_at', since).not('merge_sha', 'is', null).limit(200),
       db.from('reports').select('created_at, app_version, sentry_release').eq('project_id', pid).or('app_version.not.is.null,sentry_release.not.is.null').order('created_at', { ascending: false }).limit(20),
       db.from('project_repos').select('repo_url').eq('project_id', pid).order('is_primary', { ascending: false }).order('created_at', { ascending: true }).limit(1).maybeSingle(),
+      // Home's rule (buildStations noLiveSite): an app with no live site never deploys.
+      db.from('projects').select('no_live_site').eq('id', pid).maybeSingle(),
     ])
     if (observations.error) return dbError(c, observations.error)
     if (attempts.error) return dbError(c, attempts.error)
@@ -74,6 +76,7 @@ export function registerReleaseDeploysRoutes(app: Hono<{ Variables: Variables }>
     if (ciJobs.error) unread.push('failed deploy runs')
     if (trains.error) unread.push('release batches')
     if (versionReports.error) unread.push('versions seen in the app')
+    if (site.error) unread.push('whether the app has a live site')
 
     const timeline = buildDeployTimeline({
       now,
@@ -84,6 +87,7 @@ export function registerReleaseDeploysRoutes(app: Hono<{ Variables: Variables }>
       trains: (trains.error ? [] : trains.data ?? []) as TimelineTrainRow[],
       versionReports: (versionReports.error ? [] : versionReports.data ?? []) as Array<{ created_at: string; app_version: string | null; sentry_release: string | null }>,
       repoUrl: repo.error ? null : ((repo.data as { repo_url?: string | null } | null)?.repo_url ?? null),
+      noLiveSite: !site.error && (site.data as { no_live_site?: boolean | null } | null)?.no_live_site === true,
     })
     return c.json({ ok: true, data: { ...timeline, projectId: pid, unread } })
   })

@@ -74,6 +74,12 @@ describe('what is live is a deploy, by time; a sha is never a version', () => {
       { observed_at: '2026-12-10T03:00:00Z', observed_version: null, observed_commit: 'eeeeeeeeee', ok: false, environment: 'production', source: 'workflow_run' },
     ])
     expect(live).toEqual({ at: '2026-12-10T01:27:00Z', commit: SHA, version: null, source: 'github_deployment' })
+    // Re-checked later, or seen by its deploy run first: live since the first sighting.
+    const rechecked = liveDeployFrom([
+      { observed_at: '2026-12-10T01:26:11Z', observed_version: null, observed_commit: SHA, ok: true, environment: 'production', source: 'workflow_run' },
+      { observed_at: '2026-12-10T04:00:00Z', observed_version: '13856c5', observed_commit: SHA.slice(0, 10), ok: true, environment: 'production', source: 'github_deployment' },
+    ])
+    expect(rechecked).toMatchObject({ at: '2026-12-10T01:26:11Z', commit: SHA, version: null })
     expect(liveDeployFrom([])).toBeNull()
     expect(liveDeployFrom([{ observed_at: '2026-12-10T01:27:00Z', observed_version: 'v2.0.0', ok: true }])).toMatchObject({ version: 'v2.0.0', commit: null })
   })

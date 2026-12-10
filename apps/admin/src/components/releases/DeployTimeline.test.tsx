@@ -161,6 +161,15 @@ describe('DeployTimeline', () => {
     expect(host.querySelector('a[href="/connect"]')).not.toBeNull()
   })
 
+  it('an app with no live site: merged fixes are done, no deploy section, no "not live yet"', () => {
+    state.data = timeline({ live: null, deploys: [], seenInApp: null, noLiveSite: true, merged: [{ reportId: 'r3', title: 'Lost draft', state: 'merged', prNumber: 12, prUrl: null, at: '2026-12-09T00:00:00Z' }] })
+    render()
+    expect(byTestId('release-live')!.textContent).toContain('This app has no live site, so a merged fix is done.')
+    expect(byTestId('release-merged-no-site')!.textContent).toContain('MergedLost draft#12')
+    expect(byTestId('release-not-live')).toBeNull()
+    expect(host.textContent).not.toMatch(/Deploys, last|No deploy seen yet/)
+  })
+
   it('names a read the server could not do', () => {
     state.data = timeline({ unread: ['failed deploy runs'] })
     render()
