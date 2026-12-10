@@ -146,11 +146,13 @@ const PASSKEYS_UNAVAILABLE = 'Passkeys are not available here. Use an authentica
 
 /**
  * Supabase Auth refused passkeys as a second step: hosted answers 422 "Enabling of MFA with
- * WebAuthn not currently supported" (2026-12-10). Not the browser's NotSupportedError.
+ * WebAuthn not currently supported" (2026-12-10). Read from the words, not the status: Supabase
+ * Auth answers 422 for other enrolment refusals too (a name taken, too many factors). Not the
+ * browser's NotSupportedError.
  */
 function isPasskeysRefused(err: unknown): boolean {
-  const e = err as { message?: unknown; status?: unknown } | null
-  return e?.status === 422 || /not currently supported|mfa with webauthn/i.test(typeof e?.message === 'string' ? e.message : '')
+  const e = err as { message?: unknown } | null
+  return /not currently supported|mfa with webauthn/i.test(typeof e?.message === 'string' ? e.message : '')
 }
 
 /** A failed passkey or Supabase Auth call, in plain words. */
@@ -159,7 +161,7 @@ function authErrorWords(err: unknown, fallback: string): string {
   const text = `${typeof e?.code === 'string' ? e.code : ''} ${typeof e?.name === 'string' ? e.name : ''} ${typeof e?.message === 'string' ? e.message : ''}`
   if (/NotAllowed|abort|cancel|timed? ?out/i.test(text)) return 'The passkey check was cancelled or timed out. Try again.'
   if (isNeedsTwoStep(err)) {
-    return 'Supabase asks you to verify with the authenticator app or passkey you already have first. Verify it is you, then try again.'
+    return 'Supabase asks for your second step first. Reload the page, verify it is you, then try again.'
   }
   if (isPasskeysRefused(err)) return PASSKEYS_UNAVAILABLE
   if (/InvalidState|already registered|excluded/i.test(text)) return 'This passkey is already added to your account.'
