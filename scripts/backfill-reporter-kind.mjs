@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
  * One-off, operator-run backfill of reports.reporter_kind (20261207140000) on rows stored before
- * the insert trigger existed. It uses the trigger's own SQL rules (public.report_reporter_kind_of),
- * so a backfilled row reads exactly as a new row would.
+ * the insert trigger existed. It uses the trigger's own SQL rules (public.report_reporter_kind_of,
+ * then the team check public.report_reporter_on_team of 20261216200000: an end user's report
+ * written by a member of the app's organization is the operator's), so a backfilled row reads
+ * exactly as a new row would. Needs migration 20261216200000 applied first.
  *
  * Safe on a small database host:
  *   - at most 500 rows per statement, one statement per transaction, with a pause between;
@@ -29,12 +31,15 @@ export function batchSql(batch) {
     'begin;',
     'set local session_replication_role = replica;',
     'with todo as (',
-    '  select id from public.reports where reporter_kind is null order by id limit ' + n,
+    '  select id, public.report_reporter_kind_of(',
+    "           source, custom_metadata ->> 'source', custom_metadata ->> 'filed_via',",
+    "           environment ->> 'platform', proactive_trigger) as kind",
+    '    from public.reports where reporter_kind is null order by id limit ' + n,
     '), done as (',
     '  update public.reports r',
-    '     set reporter_kind = public.report_reporter_kind_of(',
-    "           r.source, r.custom_metadata ->> 'source', r.custom_metadata ->> 'filed_via',",
-    "           r.environment ->> 'platform', r.proactive_trigger)",
+    "     set reporter_kind = case when todo.kind = 'end_user'",
+    '                               and public.report_reporter_on_team(r.project_id, r.reporter_user_id, r.end_user_id)',
+    "                              then 'operator' else todo.kind end",
     '    from todo where r.id = todo.id',
     '  returning r.id',
     ')',

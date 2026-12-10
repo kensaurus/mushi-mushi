@@ -323,6 +323,24 @@ describe('migration 20261216200000_reporter_kind_team_members on Postgres', () =
     expect((await kindOf(o)).reporter_kind).toBe('operator')
   })
 
+  it("the operator backfill (scripts/backfill-reporter-kind.mjs) applies the team check, as the trigger does", async () => {
+    const member = await seedRow('widget', MEMBER)
+    const outsider = await seedRow('widget', OUTSIDER)
+    const sentry = await seedRow('sentry', MEMBER)
+    // Rows stored before the trigger existed: no kind yet (the update trigger fires only on the reporter columns).
+    await db.query(`update public.reports set reporter_kind = null where id = any($1::int[])`, [[member, outsider, sentry]])
+    const stampedBefore = (await kindOf(member)).updated_at.toISOString()
+    const { batchSql } = await import('../../../../scripts/backfill-reporter-kind.mjs')
+    await db.exec(batchSql(500))
+    expect((await kindOf(member)).reporter_kind).toBe('operator')
+    expect((await kindOf(outsider)).reporter_kind).toBe('end_user')
+    expect((await kindOf(sentry)).reporter_kind).toBe('machine')
+    // The backfill writes under session_replication_role = replica: updated_at is not stamped.
+    expect((await kindOf(member)).updated_at.toISOString()).toBe(stampedBefore)
+    const left = await db.query<{ n: number }>(`select count(*)::int as n from public.reports where reporter_kind is null`)
+    expect(left.rows[0]?.n).toBe(0)
+  })
+
   it('only the service role may call the team check', async () => {
     const can = async (role: string) =>
       (await db.query<{ ok: boolean }>(`select has_function_privilege('${role}', 'public.report_reporter_on_team(uuid, text, uuid)', 'execute') as ok`)).rows[0]?.ok
