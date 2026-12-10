@@ -67,9 +67,6 @@ function normalizeIdleTimeout(value: unknown): number {
 /** What counts as someone using the page. */
 const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'scroll', 'touchstart'] as const;
 
-/** Most rage clicks one session reports; the server's column has the same bound. */
-const MAX_RAGE_CLICKS = 10_000;
-
 // ─── State ───────────────────────────────────────────────────────────────────
 
 let _client: MushiApiClient | null = null;
@@ -129,11 +126,28 @@ function userAgent(): string | null {
   return navigator.userAgent ?? null;
 }
 
+/**
+ * The rage total a request carries: 0 on session_start (the count starts over, and says this
+ * session counts them); the running total on session_end when above 0, and on a heartbeat when
+ * it grew since last sent. A total, never a delta: the server keeps the latest, so a second hide
+ * or a lost request cannot double-count. page_view never carries it.
+ */
+function rageFor(kind: MushiSessionEventPayload['kind']): number | undefined {
+  if (_rageClicks === null) return undefined;
+  if (kind === 'session_start') return (_rageClicks = _rageSent = 0);
+  if (_rageClicks && (kind === 'session_end' || (kind === 'session_heartbeat' && _rageClicks !== _rageSent))) {
+    return (_rageSent = _rageClicks);
+  }
+  return undefined;
+}
+
 function buildPayload(
   kind: MushiSessionEventPayload['kind'],
   extra?: Partial<MushiSessionEventPayload>,
 ): MushiSessionEventPayload {
+  const rage = rageFor(kind);
   return {
+    ...(rage === undefined ? {} : { rage_clicks: rage }),
     kind,
     session_id: getSessionId(),
     ts: now(),
@@ -145,27 +159,6 @@ function buildPayload(
     sdk_version: _sdkVersion,
     ...extra,
   };
-}
-
-/** A new session: its rage count starts at 0, and session_start says it counts them. */
-function startPayload(extra: Partial<MushiSessionEventPayload>): MushiSessionEventPayload {
-  if (_rageClicks !== null) {
-    _rageClicks = 0;
-    _rageSent = 0;
-    return buildPayload('session_start', { ...extra, rage_clicks: 0 });
-  }
-  return buildPayload('session_start', extra);
-}
-
-/**
- * The running rage total for a heartbeat (only when it grew since it was last sent) or a
- * session_end (whenever above 0). A total, never a delta: the server keeps the latest, so a
- * second hide or a lost request cannot double-count.
- */
-function rageTotal(always: boolean): Partial<MushiSessionEventPayload> {
-  if (!_rageClicks || (!always && _rageClicks === _rageSent)) return {};
-  _rageSent = _rageClicks;
-  return { rage_clicks: _rageClicks };
 }
 
 function send(payload: MushiSessionEventPayload): void {
@@ -193,7 +186,7 @@ function scheduleHeartbeat(): void {
       _idleStopped = true;
       return;
     }
-    send(buildPayload('session_heartbeat', { route: currentRoute(), ...rageTotal(false) }));
+    send(buildPayload('session_heartbeat', { route: currentRoute() }));
   }, HEARTBEAT_INTERVAL_MS);
 }
 
@@ -215,7 +208,7 @@ function resumeSession(): void {
   _pageViewCount = 1;
   _lastRoute = currentRoute();
   _endSent = false;
-  send(startPayload({ route: _lastRoute }));
+  send(buildPayload('session_start', { route: _lastRoute }));
 }
 
 // Module-level for the same reason as onHide below: a re-init adds the same function once.
@@ -251,7 +244,7 @@ function sendSessionEnd(): void {
   // move last_seen_at to this moment and count the whole idle stretch as time on the page.
   if (_idleStopped) return;
   _endSent = true;
-  send(buildPayload('session_end', { route: currentRoute(), ...rageTotal(true) }));
+  send(buildPayload('session_end', { route: currentRoute() }));
   // The page is going away (or hidden): nothing to keep alive until it is back.
   clearHeartbeat();
 }
@@ -266,7 +259,7 @@ function activate(): void {
     _started = true;
     _pageViewCount = 1;
     _lastRoute = currentRoute();
-    send(startPayload({ route: _lastRoute, referrer: referrerOrigin() }));
+    send(buildPayload('session_start', { route: _lastRoute, referrer: referrerOrigin() }));
   } else {
     scheduleHeartbeat();
   }
@@ -412,7 +405,8 @@ export function trackPageView(route?: string): void {
  */
 export function noteRageClick(): void {
   if (_rageClicks === null || !_active) return;
-  _rageClicks = Math.min(MAX_RAGE_CLICKS, _rageClicks + 1);
+  // The server's bound (end_user_sessions.rage_clicks): past it the request would be refused.
+  if (_rageClicks < 1e4) _rageClicks++;
 }
 
 /** Set the identity heartbeats carry: a SHA-256 hex of the host user id, never the raw id. */
