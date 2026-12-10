@@ -171,6 +171,9 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
       recentDisagreements: null as number | null,
       /** Recent disagreements a person has not reviewed yet; null when that read failed. */
       recentToReview: null as number | null,
+      /** Recent disagreements that needed a person, and how many of those were reviewed after their grade; null when that read failed. */
+      recentNeedingReview: null as number | null,
+      recentReviewed: null as number | null,
       /** Recent grades that graded how the experience broke (ADR 0131), and how many agreed; null when the read failed. */
       recentBreakdownGraded: null as number | null,
       recentBreakdownAgreed: null as number | null,
@@ -278,13 +281,22 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
     // Recent disagreements nobody has reviewed yet (Accept / Keep on /judge set the category):
     // the page's "Review N". Null when the read fails, so the page falls back to the plain count.
     let recentToReview: number | null = null;
+    // Review r4 (2026-12-10, lead, on the owner's delegation): how many needed a person and how many
+    // of those were reviewed after their grade, so the page can tell "none needed review" from
+    // "all were reviewed". A 0 to review alone said "You reviewed them all" when nothing needed it.
+    // Null together with recentToReview. Rows past REVIEW_CHECK_CAP count as not reviewed.
+    let recentNeedingReview: number | null = null;
+    let recentReviewed: number | null = null;
     const toReviewRows = substantiveRes
       ? substantiveRes.filter((r): r is { reportId: string; gradedAt: string } => Boolean(r.reportId))
       : agreement?.recentDisagreementRows ?? null;
     if (toReviewRows) {
       const pending = toReviewRows.slice(0, REVIEW_CHECK_CAP);
-      if (pending.length === 0) recentToReview = 0;
-      else {
+      if (pending.length === 0) {
+        recentToReview = 0;
+        recentNeedingReview = 0;
+        recentReviewed = 0;
+      } else {
         // Ids in chunks of 100: 300 UUIDs in one `.in()` is an ~11 KB URL some gateways refuse.
         const ids = [...new Set(pending.map((p) => p.reportId))];
         const chunks: string[][] = [];
@@ -297,6 +309,8 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
           const at = new Map(confirmed.map((r) => [r.id, r.category_confirmed_at]));
           const open = pending.filter((p) => !reviewedAfterGrade(at.get(p.reportId), p.gradedAt)).length;
           recentToReview = open + Math.max(0, toReviewRows.length - pending.length);
+          recentNeedingReview = toReviewRows.length;
+          recentReviewed = pending.length - open;
         }
       }
     }
@@ -412,6 +426,8 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
         recentEvaluations: agreement?.recentEvaluations ?? null,
         recentDisagreements: agreement?.recentDisagreements ?? null,
         recentToReview,
+        recentNeedingReview,
+        recentReviewed,
         recentBreakdownGraded: agreement?.recentBreakdownGraded ?? null,
         recentBreakdownAgreed: agreement?.recentBreakdownAgreed ?? null,
         personBreakdown: personRes

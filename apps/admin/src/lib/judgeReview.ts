@@ -51,6 +51,19 @@ export interface JudgeLead {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
+/**
+ * Why nothing is left to review, in words that are true (review r4, 2026-12-10): "You reviewed them
+ * all" showed when none of the disagreements needed a person (category-only or one-rank severity
+ * ones no longer do), and it named who reviewed, which the page does not know. With an older server
+ * that sends no counts, "None of them need your review." is true either way.
+ */
+function nothingToReview(stats: JudgeStats): string {
+  const needing = stats.recentNeedingReview ?? 0
+  const reviewed = stats.recentReviewed ?? 0
+  if (needing <= 0 || reviewed < needing) return 'None of them need your review.'
+  return needing === 1 ? 'The 1 that needed review was reviewed.' : `All ${needing} that needed review were reviewed.`
+}
+
 /** The status line: what is wrong, then the one thing to do. */
 export function judgeLead(stats: JudgeStats): JudgeLead {
   const recent = stats.recentEvaluations != null && stats.recentDisagreements != null
@@ -76,7 +89,7 @@ export function judgeLead(stats: JudgeStats): JudgeLead {
   if (graded === 0) return { ...base, tone: 'neutral', sentence: `Nothing was graded ${windowWords}.` }
   if (disagreed === 0) return { ...base, tone: 'ok', sentence: `The grader agreed with all ${plural(graded, 'diagnosis', 'diagnoses')} ${windowWords}.` }
   const head = `${disagreed} of ${plural(graded, 'diagnosis', 'diagnoses')} ${windowWords} disagreed with the grader.`
-  if (toReview === 0) return { ...base, tone: 'ok', sentence: `${head} You reviewed them all.` }
+  if (toReview === 0) return { ...base, tone: 'ok', sentence: `${head} ${nothingToReview(stats)}` }
   const tail = toReview < disagreed ? ` ${toReview} still need${toReview === 1 ? 's' : ''} your review before you merge ${toReview === 1 ? 'its fix' : 'their fixes'}.` : ' Review them before merging those fixes.'
   return { ...base, tone: agreementPct != null && agreementPct < 60 ? 'danger' : 'warn', sentence: `${head}${tail}` }
 }
