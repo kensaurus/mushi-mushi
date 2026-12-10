@@ -32867,6 +32867,29 @@ plan's diagnoses. Each row has two buttons:
 A signal leaves the tab 14 days after it arrived. The row is kept, and its page still opens.
 A guess that already had a fix sent before Signals existed stays on Bugs with its pull request.
 
+### What Signals collects
+
+The top of the tab lists each place a signal can come from, so an empty list says why it is
+empty:
+
+| Source | Collected when |
+| --- | --- |
+| Rage clicks (web SDK) | Your web app runs Mushi Mushi web SDK 1.47 or later. These are counted per session, not listed. The line says how many of this week's sessions counted them. |
+| Rage and dead clicks (Sentry) | Sentry is connected and bringing issues in. |
+| Slow pages, noise titles, issues under your minimum (Sentry) | The same, with the Sentry settings that file these here. |
+| Code audit | The code audit has run on the app. A run that finds nothing leaves no trace, so after 30 days with no finding the line says it cannot tell whether it ran. |
+
+Each line is one of: **not collected** (and what it needs), **collecting, none found**, a
+count, or **could not read** (try again). "Could not read" never means none were found.
+
+### Signals that keep coming back
+
+Below the list, **Keeps coming back** adds up the last 30 days, signals that already left
+the list included: "Arrived on 9 of the last 30 days, first 28 days ago, most recently
+2 days ago". Signals of one cause count together (the same group, or the same headline in
+the same app). Days are your own days. A Sentry issue arrives once, however often it happens
+after. The list shows counts only, no likelihoods.
+
 ## The counts on this page
 
 | Count | What it counts |

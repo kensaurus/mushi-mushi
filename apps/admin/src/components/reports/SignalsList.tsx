@@ -233,23 +233,17 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
         until you promote it. Each leaves after 14 days.
       </p>
       {lines.length > 0 && (
-        <dl
-          className="mb-3 grid grid-cols-1 gap-y-0.5 text-xs sm:grid-cols-[auto_1fr] sm:gap-x-3"
-          aria-label="What is collected"
-          data-testid="mushi-signals-sources"
-        >
+        <ul className="mb-3 space-y-0.5 text-xs" aria-label="What is collected" data-testid="mushi-signals-sources">
           {lines.map((l) => (
-            <div key={l.id} className="contents" data-testid="mushi-signal-source" data-state={l.tone}>
-              <dt className="font-medium text-fg-secondary">
-                <span aria-hidden="true" className={TONE_CLASS[l.tone]}>
-                  {l.glyph}
-                </span>{' '}
-                {l.label}
-              </dt>
-              <dd className={l.tone === 'error' ? 'text-danger' : 'text-fg-muted'}>{l.text}</dd>
-            </div>
+            <li key={l.id} data-testid="mushi-signal-source" data-state={l.tone}>
+              <span aria-hidden="true" className={TONE_CLASS[l.tone]}>
+                {l.glyph}
+              </span>{' '}
+              <span className="font-medium text-fg-secondary">{l.label}:</span>{' '}
+              <span className={l.tone === 'error' ? 'text-danger' : 'text-fg-muted'}>{l.text}</span>
+            </li>
           ))}
-        </dl>
+        </ul>
       )}
       {trailLines.length > 0 && (
         <ul className="mb-3 space-y-0.5 text-xs text-fg-muted" aria-label="Signals that left" data-testid="mushi-signals-trail">
@@ -332,7 +326,7 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
           <h3 className="mb-1 text-xs font-semibold text-fg-secondary">
             Keeps coming back: the last 30 days, signals that left the list included
           </h3>
-          <ul className="divide-y divide-edge-subtle rounded-md border border-edge-subtle bg-surface-raised">
+          <ul className="divide-y divide-edge-subtle border-y border-edge-subtle">
             {back.rows.map((r) => (
               <li key={`${r.group.projectId}:${r.group.leadId}`} className="px-3 py-2" data-testid="mushi-signal-coming-back-row">
                 <Link

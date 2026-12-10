@@ -32,6 +32,7 @@ export interface CollectionSource {
   lastAt?: string | null
 }
 
+/** One cause's guesses over the window. @internal Exported for tests. */
 export interface PersistenceGroup {
   projectId: string
   projectName: string | null
@@ -153,7 +154,7 @@ function sourceText(s: CollectionSource, now: number): { text: string; tone: Sou
   return { text: `${plural(s.found ?? 0, 'signal')} in ${days}${parts.length > 1 ? ` (${parts.join(', ')})` : ''}.`, tone: 'found' }
 }
 
-/** One line per source the tab can have. @internal Exported for tests. */
+/** One line per source the tab can have. */
 export function sourceLines(sources: readonly CollectionSource[] | null | undefined, now = Date.now()): SourceLine[] {
   return (sources ?? []).map((s) => {
     const { text, tone } = sourceText(s, now)
@@ -164,7 +165,6 @@ export function sourceLines(sources: readonly CollectionSource[] | null | undefi
 /**
  * The empty list's words, from what is collected. "No signals." alone said
  * nothing about whether anything was looked for.
- * @internal Exported for tests.
  */
 export function emptyCopy(sources: readonly CollectionSource[] | null | undefined): { title: string; description: string } {
   if (!sources || sources.length === 0) {
@@ -203,7 +203,6 @@ interface ComingBackRow {
  * the last 30 days, first 28 days ago, most recently 2 days ago". Days are the viewer's
  * own. A Sentry issue is one row however often it happens again, so a day
  * here is a day a new guess arrived.
- * @internal Exported for tests.
  */
 export function comingBack(
   persistence: SignalPersistence | null | undefined,
