@@ -52,7 +52,7 @@ describe('migration 20261216130000', () => {
 
   it('never writes the ADR 0124 record of who decided the ship', async () => {
     expect(await decide(SHIPPED, 'fine')).toBe('inserted')
-    expect((await db.query<Record<string, unknown>>('select * from public.fix_decisions')).rows).toEqual([{ fix_attempt_id: SHIPPED, decided_by_kind: 'fold_agent' }])
+    expect((await db.query<Record<string, unknown>>('select * from public.fix_decisions')).rows).toEqual([{ fix_attempt_id: SHIPPED, decided_by_kind: 'fold_agent', override: null, override_reason: null }])
   })
 
   it('refuses an unknown outcome or no person; an unknown fix is no_attempt; only console_session evidence', async () => {
@@ -61,6 +61,13 @@ describe('migration 20261216130000', () => {
     await expect(decide(OPEN, 'fine', null)).rejects.toThrow(/a person decides/)
     expect(await decide('20000000-0000-4000-8000-0000000000ff', 'fine')).toBe('no_attempt')
     await expect(db.exec(`update public.fix_hold_decisions set evidence = 'github_login' where fix_attempt_id = '${OPEN}'`)).rejects.toThrow(/evidence/)
+  })
+
+  it('"Merge anyway": fix_decisions.override takes merge_over_review only, and a reason of at most 500 characters', async () => {
+    await db.exec(`update public.fix_decisions set override = 'merge_over_review', override_reason = 'read it' where fix_attempt_id = '${SHIPPED}'`)
+    await expect(db.exec(`update public.fix_decisions set override = 'anything' where fix_attempt_id = '${SHIPPED}'`)).rejects.toThrow(/override/)
+    await expect(db.exec(`update public.fix_decisions set override_reason = repeat('x', 501) where fix_attempt_id = '${SHIPPED}'`)).rejects.toThrow(/override_reason/)
+    await db.exec(`update public.fix_decisions set override = null, override_reason = null where fix_attempt_id = '${SHIPPED}'`)
   })
 
   it('only the service role may call it or read the table', async () => {

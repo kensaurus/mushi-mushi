@@ -33,9 +33,18 @@
 --                          current head). Service role only; the edge API checks
 --                          the session is a person's first.
 --
+--   fix_decisions.override / override_reason
+--                          "Merge anyway": a person merged a fix past the AI
+--                          review's hold or "fix first" from the console, with a
+--                          one-line reason ('merge_over_review'). Set only on the
+--                          person's own merge decision (decided_by_kind person,
+--                          console_session); the rest of the ADR 0124 row is as
+--                          record_fix_decision wrote it.
+--
 -- Rollback (only the edge functions read these objects):
 --   drop function if exists public.record_hold_decision(uuid, text, uuid, text);
 --   drop table if exists public.fix_hold_decisions;
+--   alter table public.fix_decisions drop column if exists override, drop column if exists override_reason;
 -- =============================================================================
 
 create table if not exists public.fix_hold_decisions (
@@ -108,3 +117,12 @@ $function$;
 
 revoke all on function public.record_hold_decision(uuid, text, uuid, text) from public, anon, authenticated;
 grant execute on function public.record_hold_decision(uuid, text, uuid, text) to service_role;
+
+-- ── "Merge anyway" on the person's merge decision ───────────────────────────
+
+alter table public.fix_decisions
+  add column if not exists override text check (override in ('merge_over_review')),
+  add column if not exists override_reason text check (override_reason is null or char_length(override_reason) <= 500);
+
+comment on column public.fix_decisions.override is
+  'merge_over_review: a person merged this fix past the AI review''s hold or "fix first" from the console (Merge anyway, D22), with override_reason. Only on a person''s console_session merge decision.';
