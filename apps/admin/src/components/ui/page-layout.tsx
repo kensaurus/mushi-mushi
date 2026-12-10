@@ -14,7 +14,7 @@
  */
 
 import { useId, useState, type MouseEvent, type ReactNode } from 'react'
-import { AUTO_CARD_GRID, LIST_ROWS_GRID, PAGE_COLUMNS_GRID } from '../../lib/pageLayout'
+import { CARD_GRID, LIST_ROWS_GRID, PAGE_COLUMNS_GRID } from '../../lib/pageLayout'
 
 /* ── PageColumns ────────────────────────────────────────────────────────── */
 
@@ -25,6 +25,13 @@ export interface PageColumnsProps {
   aside?: ReactNode
   /** Names the aside for assistive tech ("Personas: presets and test accounts"). */
   asideLabel?: string
+  /**
+   * The aside comes first in the page's order: on a phone it sits above the main column, and a
+   * screen reader or the Tab key reaches it first; on a desktop it still sits on the right. For
+   * an aside that says what the main column is about (which check, which run, the page map), so
+   * a phone keeps the order it had before the columns. The DOM sets the order, never CSS `order`.
+   */
+  asideFirst?: boolean
   'data-testid'?: string
 }
 
@@ -32,20 +39,26 @@ export interface PageColumnsProps {
  * Main column plus aside. The aside's track exists from the first render whenever `aside` is given,
  * so content that loads into it never shifts the main column (C6). Without an aside it is a stack.
  */
-export function PageColumns({ children, aside, asideLabel = 'More on this page', 'data-testid': testId }: PageColumnsProps) {
+export function PageColumns({ children, aside, asideLabel = 'More on this page', asideFirst = false, 'data-testid': testId }: PageColumnsProps) {
   const hasAside = aside != null && aside !== false
+  // Both placed on row 1 from @4xl, so the DOM order (aside first or last) never moves them on a desktop.
+  const main = (
+    <div className="flex min-w-0 flex-col gap-6 @4xl:col-start-1 @4xl:row-start-1" data-page-main="">
+      {children}
+    </div>
+  )
+  const side = hasAside ? (
+    <aside aria-label={asideLabel} className="flex min-w-0 flex-col gap-6 @4xl:col-start-2 @4xl:row-start-1" data-page-aside="">
+      {aside}
+    </aside>
+  ) : null
   return (
     // The container is this wrapper; the grid inside reads it (container-query-self-trap).
     <div className="@container min-w-0" data-page-columns="" data-testid={testId}>
       <div className={hasAside ? PAGE_COLUMNS_GRID : 'grid grid-cols-1'}>
-        <div className="flex min-w-0 flex-col gap-6" data-page-main="">
-          {children}
-        </div>
-        {hasAside ? (
-          <aside aria-label={asideLabel} className="flex min-w-0 flex-col gap-6" data-page-aside="">
-            {aside}
-          </aside>
-        ) : null}
+        {asideFirst ? side : null}
+        {main}
+        {asideFirst ? null : side}
       </div>
     </div>
   )
@@ -74,7 +87,11 @@ export interface ListRowProps {
   actions?: ReactNode
   /** What the row holds beyond its line. Shown when the row opens (a click on the row or its toggle). */
   detail?: ReactNode
-  /** Start open (a row the page wants seen). */
+  /**
+   * Open until the person toggles it (a row the page wants seen, such as one with a warning). Read
+   * on every render, so a warning that arrives with a reload opens its row; once the person has
+   * opened or closed the row, their choice holds.
+   */
   defaultOpen?: boolean
   /** Name of the toggle for assistive tech: "More on <title>". */
   toggleLabel?: string
@@ -84,14 +101,18 @@ export interface ListRowProps {
   dataState?: string
 }
 
-const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="dialog"]'
+// A click on these, or anywhere in the open detail (a person reading it), never toggles the row.
+const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="button"], [role="menuitem"], [role="dialog"], [data-list-row-detail]'
 
 /**
  * One row of a ListRows: one line from sm. A click anywhere on the row that is not a link or a
  * control opens its detail; the ▸ toggle does the same for keyboards and screen readers.
  */
 export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen = false, toggleLabel, className = '', 'data-testid': testId, dataState }: ListRowProps) {
-  const [open, setOpen] = useState(defaultOpen)
+  // null: the person has not toggled the row, so the page's wish (defaultOpen) decides.
+  const [toggled, setToggled] = useState<boolean | null>(null)
+  const open = toggled ?? defaultOpen
+  const toggle = () => setToggled(!open)
   const id = useId()
   const hasDetail = detail != null && detail !== false
   const onRowClick = (e: MouseEvent<HTMLElement>) => {
@@ -100,7 +121,7 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
     if (target.closest(INTERACTIVE)) return
     // A text selection is not a click.
     if (window.getSelection?.()?.toString()) return
-    setOpen((v) => !v)
+    toggle()
   }
   return (
     <li
@@ -125,7 +146,7 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
             aria-expanded={open}
             aria-controls={id}
             aria-label={toggleLabel ?? 'More'}
-            onClick={() => setOpen((v) => !v)}
+            onClick={toggle}
             className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-10"
             data-testid="list-row-toggle"
           >
@@ -144,12 +165,18 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
 
 /* ── Card grid ──────────────────────────────────────────────────────────── */
 
-/** Cards that fill the width: as many 18rem-or-wider columns as fit (AUTO_CARD_GRID). */
+/**
+ * Cards that follow the space they are given (CARD_GRID, ADR 0125): 2 columns from a 36rem
+ * container, 3 from 56rem, so a lone last card keeps the width of the cards above it. The
+ * container is the wrapper, never the list (container-query-self-trap).
+ */
 export function CardGrid({ children, className = '', 'data-testid': testId }: { children: ReactNode; className?: string; 'data-testid'?: string }) {
   return (
-    <ul className={`${AUTO_CARD_GRID} ${className}`} data-testid={testId}>
-      {children}
-    </ul>
+    <div className="@container min-w-0">
+      <ul className={`${CARD_GRID} ${className}`} data-testid={testId}>
+        {children}
+      </ul>
+    </div>
   )
 }
 

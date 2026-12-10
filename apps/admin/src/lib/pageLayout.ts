@@ -85,10 +85,3 @@ export const PAGE_COLUMNS_GRID = 'grid grid-cols-1 items-start gap-6 @4xl:grid-c
  * meta and actions.
  */
 export const LIST_ROWS_GRID = 'grid grid-cols-1 divide-y divide-rule-subtle sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]'
-
-/**
- * Card collections fill the width (2026-12-10): as many 18rem-or-wider columns as fit, never two
- * cards in the left half of a wide screen. A lone card keeps its column width, so it does not
- * stretch across the page either.
- */
-export const AUTO_CARD_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3'

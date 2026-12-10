@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ListRow, ListRows, PageColumns, PageEmpty, CardGrid } from './page-layout'
 import { StatCells } from './stat-line'
 import { PageFirstStep } from './page-first-step'
-import { PAGE_COLUMNS_GRID, LIST_ROWS_GRID, AUTO_CARD_GRID } from '../../lib/pageLayout'
+import { PAGE_COLUMNS_GRID, LIST_ROWS_GRID, CARD_GRID } from '../../lib/pageLayout'
 
 let host: HTMLDivElement
 let root: Root
@@ -55,6 +55,21 @@ describe('PageColumns', () => {
     const aside = grid.children[1]!
     expect(aside.tagName).toBe('ASIDE')
     expect(aside.getAttribute('aria-label')).toBe('More on fixes')
+  })
+
+  it('asideFirst puts the aside first in reading order and still on the right from 56rem', () => {
+    render(
+      <PageColumns asideFirst aside={<p>Which check</p>}>
+        <p>Problems</p>
+      </PageColumns>,
+    )
+    const grid = host.querySelector('[data-page-columns] > div')!
+    // DOM order is reading, Tab and phone order: the aside first.
+    expect(grid.children[0]!.tagName).toBe('ASIDE')
+    expect(grid.children[1]!.hasAttribute('data-page-main')).toBe(true)
+    // Desktop places both on row 1, the aside in column 2, whatever the DOM order.
+    expect(classes(grid.children[0]!)).toEqual(expect.arrayContaining(['@4xl:col-start-2', '@4xl:row-start-1']))
+    expect(classes(grid.children[1]!)).toEqual(expect.arrayContaining(['@4xl:col-start-1', '@4xl:row-start-1']))
   })
 
   it('without an aside it is one column and draws no empty aside', () => {
@@ -114,6 +129,30 @@ describe('ListRow', () => {
 
     // A click on the row's plain text closes it.
     act(() => (host.querySelector('[data-testid="row"] .truncate.text-xs') as HTMLElement).click())
+    expect(host.querySelector('[data-testid="detail"]')).toBeNull()
+  })
+
+  it('stays open while the person reads its detail: a click inside the detail never closes it', () => {
+    render(row())
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="list-row-toggle"]')!.click())
+    act(() => host.querySelector<HTMLElement>('[data-testid="detail"]')!.click())
+    expect(host.querySelector('[data-testid="detail"]')).not.toBeNull()
+  })
+
+  it('a warning that arrives with a reload opens its row; the person\'s own choice then holds', () => {
+    const one = (warned: boolean) => (
+      <ListRows>
+        <ListRow data-testid="a" title="Open table" detail={<p data-testid="detail">Checks failing</p>} defaultOpen={warned} />
+      </ListRows>
+    )
+    render(one(false))
+    expect(host.querySelector('[data-testid="detail"]')).toBeNull()
+    // The same row (same key) re-renders with a warning: it opens.
+    render(one(true))
+    expect(host.querySelector('[data-testid="detail"]')).not.toBeNull()
+    // The person closes it; a later render with the warning still there leaves it closed.
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="list-row-toggle"]')!.click())
+    render(one(true))
     expect(host.querySelector('[data-testid="detail"]')).toBeNull()
   })
 
@@ -178,9 +217,11 @@ describe('empty pages and card grids', () => {
     expect(box.textContent).toContain('Or write the map file yourself')
   })
 
-  it('CardGrid fills the width with as many 18rem columns as fit', () => {
+  it('CardGrid is the one card grid (CARD_GRID), reading a container on its wrapper', () => {
     render(<CardGrid data-testid="grid"><li>One</li></CardGrid>)
-    expect(host.querySelector('[data-testid="grid"]')!.getAttribute('class')).toContain(AUTO_CARD_GRID)
-    expect(AUTO_CARD_GRID).toContain('repeat(auto-fill,minmax(min(100%,18rem),1fr))')
+    const list = host.querySelector('[data-testid="grid"]')!
+    expect(list.getAttribute('class')).toContain(CARD_GRID)
+    expect(classes(list)).not.toContain('@container')
+    expect(classes(list.parentElement)).toContain('@container')
   })
 })

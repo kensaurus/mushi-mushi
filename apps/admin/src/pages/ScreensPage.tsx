@@ -506,6 +506,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
           {/* Desktop (2026-12-10): what to fix and the map in the main column; which check this is,
               its score spread and how it compares beside them. */}
           <PageColumns
+            // First in reading order, so a phone keeps the order this page had before its columns.
+            asideFirst
             asideLabel="This check"
             aside={
               <section aria-label="This check" className="layout-section flex min-w-0 flex-col gap-2">

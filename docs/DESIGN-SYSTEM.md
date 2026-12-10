@@ -133,9 +133,9 @@ class strings in `lib/pageLayout.ts`:
 | --- | --- | --- | --- |
 | Header row | `PageHeaderBar`: title, posture, primary action at the right | one row | actions wrap under |
 | Key numbers | `StatCells` (the `StatLine` items, drawn number first, hairline cells) | one 44 px band across the width | two cells a row |
-| Body | `PageColumns`: the page's job in the main column, an `aside` for context, filters, history and secondary panels | from a 56rem body (`@4xl`, a 1280 px screen with the sidebar open), main + `--container-aside` (20rem) | one column, aside after main |
+| Body | `PageColumns`: the page's job in the main column, an `aside` for context, filters, history and secondary panels | from a 56rem body (`@4xl`, a 1280 px screen with the sidebar open), main + `--container-aside` (20rem) | one column, aside after main; `asideFirst` puts it first when it says what the main column is about (which check, which run, the page map) |
 | Lists | `ListRows` + `ListRow`: mark · title (its reason on one muted line) · meta · actions, columns shared by every row (subgrid) | one line a row; detail opens on a click on the row or its ▸ | wraps: mark and title, then meta and actions |
-| Card collections | `CardGrid` (`AUTO_CARD_GRID`) | as many 18rem columns as fit | one column |
+| Card collections | `CardGrid`: `CARD_GRID` read from its own `@container` wrapper | 2 columns from a 36rem container, 3 from 56rem | one column |
 | Empty page or view | `PageEmpty`, or `PageFirstStep placement="page"` | centred in the body, one sentence, one next step | the same |
 
 - A row's warning (checks failing, a stopped fix) is a chip in its meta column and its full
@@ -202,10 +202,15 @@ kind of ai slop". This overrides the card rules below where they disagree.
   `design-system/page-width.test.ts`); prose stays readable with `max-w-reading`. Side panels
   use `w-panel` (30 rem).
 - Card lists use `CARD_GRID` (`lib/pageLayout.ts`), the same columns as `AlertCards`, so a
-  lone last card sits under the first card above at its width, never half width.
+  lone last card sits under the first card above at its width, never half width. `CardGrid`
+  renders it inside its own `@container`, so the columns follow the space the list is given (a
+  full page or a main column beside an aside).
 - Buttons and tabs are at least 40 px tall on a phone and 32 px on a desktop (`Btn`,
   `SegmentedControl` and `MoreActionsMenu` do this).
-- A page's few numbers are one `StatLine` (ADR 0081): label and value at body size, a dot
+- A page's few numbers are one `StatLine` (ADR 0081) when they sit in a line beside other
+  text; a page's key numbers, the strip under its header, are `StatCells` (2026-12-10): the same
+  `StatLineItem`s, the number first and bold in hairline cells across the width, one 44 px band.
+  In both: label and value, a dot
   for the tone, the old tile's sub-line as `detail` (hover text, and spoken). A number
   that filters is a toggle (`onClick`, `active`); one that opens a list is a link (`to`,
   `linkText`). `StatCard` tiles are for dashboards that chart many numbers. A snapshot with

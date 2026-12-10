@@ -137,6 +137,8 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
 
       {/* Desktop (2026-12-10): causes and pages in the main column; which run this is beside them. */}
       <PageColumns
+        // First in reading order, so a phone keeps the order this page had before its columns.
+        asideFirst
         asideLabel="This scorecard run"
         aside={
           <section aria-labelledby="ux-run" className="layout-section flex flex-col gap-2 text-xs text-fg-secondary">

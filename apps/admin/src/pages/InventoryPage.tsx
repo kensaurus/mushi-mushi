@@ -534,6 +534,8 @@ export function InventoryPage() {
         // Desktop (2026-12-10): the stories in the main column; the page-by-page map beside them, as
         // the index of the app (it opens the same actions), instead of both stacked down the page.
         <PageColumns
+          // First in reading order, so a phone keeps the order this page had before its columns.
+          asideFirst
           asideLabel="Your app, page by page"
           aside={
             <>

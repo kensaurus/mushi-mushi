@@ -97,6 +97,8 @@ export function FreshEyesPanel({ projectId }: { projectId: string }) {
           one and every past test sit beside it ("Start a test" above scrolls to the form). Before,
           the form stretched across the page and the history was wedged between it and the steps. */}
       <PageColumns
+        // First in reading order, so a phone keeps the order this page had before its columns.
+        asideFirst
         asideLabel="Run a test and past tests"
         aside={
           list.data ? (
