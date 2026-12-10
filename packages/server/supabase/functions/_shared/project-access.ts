@@ -100,33 +100,40 @@ export async function accessibleProjectIds(
   const writing = inWriteRequest()
   const ids = await fanoutMemo(userId, `accessibleProjectIds:${opts.strict ? 'strict' : 'lenient'}${writing ? ':write' : ''}`, async () => {
     const all = await readAccessibleProjectIds(db, userId, opts)
-    return writing ? withoutViewerApps(db, userId, all, opts) : all
+    return writing ? writableApps(db, userId, all) : all
   })
   // An account key limited to some projects sees only those (ADR 0026).
   return limitToKeyProjects(userId, [...ids])
 }
 
 /**
- * Review r5 (lead, on the owner's delegation): a changing request reaches no app where the caller
- * is a viewer, so a route that scopes a write by this list can never write as a viewer. One
- * `project_access_roles` call (the same owner, team, app-row order as every access check); a failed
- * read throws ProjectAccessReadError.
+ * Review r5 (lead, on the owner's delegation): in a changing request an app is reachable only by
+ * its owner (projects.owner_id) or a member of its team above viewer. A viewer (of the team or of
+ * one app) and a guest (an app row without the team, whatever its role) change nothing. Two reads,
+ * the team one shared with memberTeams in a fan-out; a failed read throws ProjectAccessReadError
+ * (503 / Sentry), never an empty list an owner would read as "no access".
  */
-async function withoutViewerApps(
+export async function writableApps(
   db: ReturnType<typeof getServiceClient>,
   userId: string,
-  ids: string[],
-  opts: AccessReadOptions,
+  ids: readonly string[],
 ): Promise<string[]> {
-  // Every service client has rpc; only a test double may not (it then answers as before).
-  if (ids.length === 0 || typeof db.rpc !== 'function') return ids
-  const res = await db.rpc('project_access_roles', { p_user_id: userId, p_project_ids: ids })
-  // A failed read is an error (503 / Sentry), never an empty list: an owner must not read a DB blip
-  // as "no access" (security review r5).
-  checkRead(res, 'project_access_roles', { ...opts, strict: true })
-  const rows = (Array.isArray(res.data) ? res.data : []) as Array<{ project_id?: string; role?: string | null }>
-  const writable = new Set(rows.filter((r) => r.role && r.role !== 'viewer').map((r) => r.project_id))
-  return ids.filter((id) => writable.has(id))
+  if (ids.length === 0) return []
+  const [apps, teams] = await Promise.all([
+    db.from('projects').select('id, organization_id, owner_id').in('id', [...ids]),
+    fanoutMemo(userId, 'organizationMemberRoles', async () =>
+      await db.from('organization_members').select('organization_id, role').eq('user_id', userId),
+    ),
+  ])
+  checkRead(apps, 'projects', { strict: true })
+  checkRead(teams, 'organization_members', { strict: true })
+  const writer = new Set(((teams.data ?? []) as Array<{ organization_id: string; role: string }>).filter((m) => m.role !== 'viewer').map((m) => m.organization_id))
+  const ok = new Set(
+    ((apps.data ?? []) as Array<{ id: string; organization_id: string | null; owner_id: string | null }>)
+      .filter((p) => p.owner_id === userId || (p.organization_id && writer.has(p.organization_id)))
+      .map((p) => p.id),
+  )
+  return ids.filter((id) => ok.has(id))
 }
 
 /**

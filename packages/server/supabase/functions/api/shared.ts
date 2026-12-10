@@ -10,6 +10,7 @@ import { reportError } from '../_shared/sentry.ts';
 import {
   accessibleProjectIds as _accessibleProjectIds,
   accessibleProjectIdsInOrganization as _accessibleProjectIdsInOrganization,
+  writableApps,
   ownedProjectIds as _ownedProjectIds,
   ProjectAccessReadError,
   type AccessReadOptions,
@@ -330,8 +331,13 @@ export async function userCanAccessProject(
 ): Promise<ProjectAccess> {
   // An account key limited to some projects reaches only those (ADR 0026).
   // Checked on every call, before the cache: the limit belongs to the request.
-  return forRequest(await reachProject(db, userId, projectId));
+  const a = await reachProject(db, userId, projectId);
+  // In a changing request only the app's owner or a team member above viewer reaches it (review r5).
+  return a.allowed && inWriteRequest() && !(await writableApps(db, userId, [projectId])).length ? { allowed: false, role: null } : a;
 }
+
+/** The guest rule's refusal (review r5): not on the app's team, so look but do not change. */
+const GUEST_WRITE = "You are not on this app's team, so you can look at it but not change it. Ask a team owner to add you to the team.";
 
 /** {@link userCanAccessProject} without the changing-request rule: the role the caller holds. */
 async function reachProject(
@@ -348,16 +354,6 @@ async function reachProject(
   return answer;
 }
 
-/**
- * Review r5 (lead, on the owner's delegation): in a changing request (any method but GET, HEAD,
- * OPTIONS; request-write-scope.ts) a viewer role reaches nothing, whatever the route checks
- * after, for a console session and an account key alike. Viewers stay read only by construction.
- */
-const GUEST_WRITE = "You are not on this app's team, so you can look at it but not change it. Ask a team owner to add you to the team.";
-
-function forRequest(a: ProjectAccess): ProjectAccess {
-  return a.role === 'viewer' && inWriteRequest() ? { allowed: false, role: null } : a;
-}
 
 /** An "allowed" answer kept on this worker, for an API key's read only. */
 function keptAccess(userId: string, projectId: string): ProjectAccess | null {
@@ -539,7 +535,7 @@ export async function callerCanAccessProjects(
       continue;
     }
     const hit = keptAccess(userId, projectId);
-    if (hit) out.set(projectId, forRequest(hit));
+    if (hit) out.set(projectId, hit);
     else misses.push(projectId);
   }
   if (misses.length === 0) return out;
@@ -549,9 +545,22 @@ export async function callerCanAccessProjects(
   const read = shared[0] ? null : await readMany(misses);
   for (const [i, projectId] of misses.entries()) {
     const answer = { ...(shared[i] ?? read!.get(projectId)!) };
-    out.set(projectId, forRequest(answer));
+    out.set(projectId, answer);
     keepAccess(userId, projectId, answer);
   }
+  return writeScoped(db, userId, out);
+}
+
+/** {@link writableApps} over a several-apps answer, in a changing request (review r5). */
+async function writeScoped(
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  out: Map<string, ProjectAccess>,
+): Promise<Map<string, ProjectAccess>> {
+  if (!inWriteRequest()) return out;
+  const reached = [...out].filter(([, a]) => a.allowed).map(([id]) => id);
+  const ok = new Set(await writableApps(db, userId, reached));
+  for (const id of reached) if (!ok.has(id)) out.set(id, { allowed: false, role: null });
   return out;
 }
 
@@ -1230,21 +1239,39 @@ export async function assertTargetProjectAccess(
   const requestedOrg = requestedOrganizationId(c);
   const { data: row } = await db
     .from('projects')
-    .select('organization_id')
+    .select('organization_id, owner_id')
     .eq('id', projectId)
     .maybeSingle();
   if (requestedOrg && row?.organization_id && requestedOrg !== row.organization_id) {
     return { ok: false, response: jsonForbidden(c, 'Project is not in the active organization') };
   }
+  // The guest rule (security review r5, C2): someone not on the app's team gets the app with no
+  // team, and changes nothing unless they own the app, whatever their app row's role.
+  let organizationId = (row?.organization_id as string | null) ?? null;
+  if (organizationId && !(await memberTeams(db, userId)).has(organizationId)) {
+    if (row?.owner_id !== userId && (inWriteRequest() || isWriteMethod(c.req.method))) {
+      return { ok: false, response: jsonForbidden(c, GUEST_WRITE) };
+    }
+    organizationId = null;
+  }
 
   c.set('projectId', projectId);
-  if (row?.organization_id) c.set('organizationId', row.organization_id);
-  return {
-    ok: true,
-    projectId,
-    organizationId: (row?.organization_id as string | null) ?? null,
-    role: access.role,
-  };
+  if (organizationId) c.set('organizationId', organizationId);
+  return { ok: true, projectId, organizationId, role: access.role };
+}
+
+/**
+ * Team-level changes (plan, checkout, billing portal, spend cap, alert email) need an owner or
+ * admin of the team itself, never just a role on one of its apps (security review r5, C2).
+ */
+export async function requireTeamAdmin(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+  organizationId: string | null,
+): Promise<Response | null> {
+  const role = organizationId ? (await memberTeams(db, userId)).get(organizationId) : null;
+  return role === 'owner' || role === 'admin' ? null : jsonForbidden(c, "Only the team's owners and admins can change its billing.");
 }
 
 /**

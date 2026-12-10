@@ -16,7 +16,7 @@ import {
 import { log } from '../../_shared/logger.ts';
 import { diagnosisOverageBillable } from '../../_shared/billing-rules.ts';
 import { projectHasOwnLlmKey } from '../../_shared/byok.ts';
-import { assertTargetProjectAccess, callerProjectIds, memberTeams, requireProjectAdmin } from '../shared.ts';
+import { assertTargetProjectAccess, callerProjectIds, dbError, memberTeams, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
 
 /** Stripe price IDs of the annual (flat-rate, no overage) base prices. */
 function annualBasePriceIds(): Set<string> {
@@ -707,8 +707,10 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     try {
       capOrg = await organizationIdForProject(db, projectId);
     } catch (err) {
-      return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
+      return dbError(c, { message: err instanceof Error ? err.message : String(err) });
     }
+    const capNotTeamAdmin = await requireTeamAdmin(c, db, userId, capOrg);
+    if (capNotTeamAdmin) return capNotTeamAdmin;
 
     // The team's live subscription(s). `.select()` returns the rows touched,
     // so a team with no paid plan is caught without a second read.
@@ -721,9 +723,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
           .select('stripe_subscription_id')
       : { data: [] as Array<{ stripe_subscription_id: string }>, error: null };
 
-    if (error) {
-      return c.json({ ok: false, error: error.message }, 500);
-    }
+    if (error) return dbError(c, error);
 
     if ((capped?.length ?? 0) === 0) {
       return c.json(
@@ -785,6 +785,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       'Only organization owners and admins can change where quota alerts go.',
     );
     if (emailForbidden) return emailForbidden;
+    // Quota alerts are the team's (one pooled quota): its owners and admins choose where they go.
+    const emailNotTeamAdmin = await requireTeamAdmin(c, db, userId, await organizationIdForProject(db, projectId));
+    if (emailNotTeamAdmin) return emailNotTeamAdmin;
 
     const { error } = await db
       .from('project_settings')
@@ -793,9 +796,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
         { onConflict: 'project_id' },
       );
 
-    if (error) {
-      return c.json({ ok: false, error: error.message }, 500);
-    }
+    if (error) return dbError(c, error);
 
     return c.json({ ok: true, alert_email: trimmed.length > 0 ? trimmed : null });
   });

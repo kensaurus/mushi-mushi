@@ -24,13 +24,15 @@ const VP = 'a0000000-0000-4000-8000-0000000000a3'
 const OWNER = 'c0000000-0000-4000-8000-000000000001'
 const VIEWER = 'c0000000-0000-4000-8000-000000000004'
 const TEAM_VIEWER = 'c0000000-0000-4000-8000-000000000005'
+/** Not on the team; an ADMIN row on the app (the guest rule: writes nothing whatever the role). */
+const GUEST_ADMIN = 'c0000000-0000-4000-8000-000000000006'
 const P1 = 'b0000000-0000-4000-8000-000000000001'
 const R1 = 'd0000000-0000-4000-8000-000000000001'
 const F1 = 'e0000000-0000-4000-8000-000000000001'
 const OTHER_ID = 'f0000000-0000-4000-8000-000000000009'
 
-type Identity = 'session' | 'accountKey' | 'teamViewer' | 'owner'
-const state = vi.hoisted(() => ({ db: null as unknown, identity: 'session' as 'session' | 'accountKey' | 'teamViewer' | 'owner' }))
+type Identity = 'session' | 'accountKey' | 'teamViewer' | 'teamViewerKey' | 'guestAdmin' | 'guestAdminKey' | 'owner'
+const state = vi.hoisted(() => ({ db: null as unknown, identity: 'session' as string }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
   getServiceClient: () => state.db,
@@ -47,9 +49,10 @@ vi.mock('../../supabase/functions/_shared/auth.ts', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
   const pass = async (c: { set: (k: string, v: unknown) => void; req: { method: string } }, next: () => Promise<void>) => {
-    c.set('userId', state.identity === 'owner' ? OWNER : state.identity === 'teamViewer' ? TEAM_VIEWER : VIEWER)
+    const id = state.identity
+    c.set('userId', id === 'owner' ? OWNER : id.startsWith('teamViewer') ? TEAM_VIEWER : id.startsWith('guestAdmin') ? GUEST_ADMIN : VIEWER)
     c.set('userEmail', 'viewer@example.com')
-    if (state.identity === 'accountKey') {
+    if (id === 'accountKey' || id.endsWith('Key')) {
       c.set('authMethod', 'apiKey')
       c.set('isOrgScopedKey', true)
       c.set('apiKeyId', 'k-viewer')
@@ -107,6 +110,7 @@ function seed(): FakeDb {
       project_members: [
         { project_id: P1, user_id: OWNER, role: 'owner' },
         { project_id: P1, user_id: VIEWER, role: 'viewer', invited_by: OWNER },
+        { project_id: P1, user_id: GUEST_ADMIN, role: 'admin', invited_by: OWNER },
       ],
       project_settings: [{ project_id: P1, autofix_enabled: true }],
       reports: [{ id: R1, project_id: P1, status: 'new', severity: 'high', summary: 'Broken', description: 'x', created_at: now }],
@@ -286,6 +290,9 @@ const NAMED = [
   'POST /v1/admin/inventory/:projectId/map-from-live', 'POST /v1/admin/projects/:id/recipe/changes',
 ]
 
+/** Every identity that must change nothing: viewers of the app or the team, and guests whatever their app role. */
+const REFUSED_IDENTITIES = ['session', 'accountKey', 'teamViewer', 'teamViewerKey', 'guestAdmin', 'guestAdminKey'] as const
+
 let ownerChanged = new Set<string>()
 let ownerStatus = new Map<string, number>()
 const viewerFindings = new Map<string, Finding[]>()
@@ -306,8 +313,15 @@ describe('a viewer changes nothing through any changing api route', () => {
     expect(ownerChanged.size).toBeGreaterThan(60)
   }, 600_000)
 
-  for (const identity of ['session', 'accountKey', 'teamViewer'] as const) {
-    const who = { session: 'console session of a viewer of one app', accountKey: 'that viewer\'s account key with every scope', teamViewer: 'console session of a viewer on the team' }[identity]
+  for (const identity of REFUSED_IDENTITIES) {
+    const who = {
+      session: 'console session of a viewer of one app',
+      accountKey: 'that viewer\'s account key with every scope',
+      teamViewer: 'console session of a viewer on the team',
+      teamViewerKey: 'a team viewer\'s account key with every scope',
+      guestAdmin: 'console session of a guest with an ADMIN row on the app (not on the team)',
+      guestAdminKey: 'that guest\'s account key with every scope',
+    }[identity]
     it(`as a ${who}: no row, no outside call, no database work`, async () => {
       const { count, findings, statuses, answered, statusOf } = await sweep(identity)
       viewerFindings.set(identity, findings)
@@ -337,7 +351,7 @@ describe('a viewer changes nothing through any changing api route', () => {
     // (b) Every route the owner changes something through refuses every viewer identity outright.
     const refusedAll = new Set([401, 403, 404])
     const notRefused = [...ownerChanged].flatMap((k) =>
-      ['session', 'accountKey', 'teamViewer'].filter((id) => !refusedAll.has(viewerStatus.get(id)?.get(k) ?? 0)).map((id) => `${k} (${id} ${viewerStatus.get(id)?.get(k)})`),
+      REFUSED_IDENTITIES.filter((id) => !refusedAll.has(viewerStatus.get(id)?.get(k) ?? 0)).map((id) => `${k} (${id} ${viewerStatus.get(id)?.get(k)})`),
     ).filter((k) => !OWN_ROW_ROUTES.has(k.split(' (')[0]!))
     expect(notRefused).toEqual([])
     const proven = [...ownerChanged].filter((k) => [...viewerFindings.values()].every((fs) => !fs.some((f) => `${f.method} ${f.path}` === k)))
@@ -353,7 +367,7 @@ describe('a viewer changes nothing through any changing api route', () => {
     const refused = new Set([401, 403, 404])
     for (const k of named) {
       expect(ownerChanged.has(k) || !refused.has(ownerStatus.get(k) ?? 0), `${k}: owner ${ownerStatus.get(k)}`).toBe(true)
-      for (const id of ['session', 'accountKey', 'teamViewer']) expect(refused.has(viewerStatus.get(id)?.get(k) ?? 0), `${k}: ${id} ${viewerStatus.get(id)?.get(k)}`).toBe(true)
+      for (const id of REFUSED_IDENTITIES) expect(refused.has(viewerStatus.get(id)?.get(k) ?? 0), `${k}: ${id} ${viewerStatus.get(id)?.get(k)}`).toBe(true)
     }
   })
 })

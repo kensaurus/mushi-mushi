@@ -2239,9 +2239,13 @@ function handleInitialize(params: Record<string, unknown>, ctx: CallContext): un
 // ── Tasks extension + voice confirmation gate ───────────────────────────────
 
 function taskStoreFor(ctx: CallContext): McpTaskStore {
+  // Only a key bound to one project acts as that project's owner; a ?project= pin on a console
+  // session or an account key narrows the reach and the caller's role still decides (review r5).
+  const bound = ctx.apiKeyId && ctx.projectIdHint && !ctx.pinnedProjectId ? ctx.projectIdHint : undefined
   return createSupabaseTaskStore({
     db: getServiceClient(),
     projectIdHint: ctx.projectIdHint,
+    boundProjectId: bound,
     ownerUserId: ctx.ownerUserId,
   })
 }

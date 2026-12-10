@@ -351,6 +351,10 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       return c.json({ ok: false, error: { code: 'OWNER_CANNOT_LEAVE', message: 'You own this app. Give it to someone else before you leave it.' } }, 409);
     }
     const { data, error } = await db.from('project_members').delete().eq('project_id', projectId).eq('user_id', userId).select('project_id');
+    // The removal trigger finds no one to hand your part to (the team has no other owner).
+    if (error && /cannot_remove_last_owner/.test(error.message ?? '')) {
+      return c.json({ ok: false, error: { code: 'NO_HEIR', message: "This app's team has no owner to take over what you hold. Ask the team to add an owner first." } }, 409);
+    }
     if (error) return dbError(c, error);
     if (!data?.length) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'You are not on this app.' } }, 404);
     return c.json({ ok: true, data: { left: true } });

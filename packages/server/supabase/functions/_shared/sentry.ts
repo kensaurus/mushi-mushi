@@ -191,16 +191,10 @@ export function sentryHonoErrorHandler(err: Error, c: Context): Response {
         err_message: dbDiagnosticMessage(err.message),
       }),
     )
-    return c.json(
-      {
-        ok: false,
-        error: {
-          code: 'DB_ERROR',
-          message: SAFE_DB_MESSAGE,
-          ...(requestId ? { requestId } : {}),
-        },
-      },
-      500,
+    // A 503 with Retry-After, as withSentry answers: the client retries a platform blip (review r5).
+    return new Response(
+      JSON.stringify({ ok: false, error: { code: 'DB_ERROR', message: SAFE_DB_MESSAGE, ...(requestId ? { requestId } : {}) } }),
+      { status: 503, headers: { 'Content-Type': 'application/json', 'Retry-After': '60' } },
     )
   }
 

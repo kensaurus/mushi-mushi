@@ -32,6 +32,7 @@ import {
   dbError,
   memberTeams,
   ownedProjectIds,
+  requireTeamAdmin,
   requireProjectAdmin,
   resolveOwnedProject,
 } from '../shared.ts';
@@ -1617,6 +1618,8 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       .eq('id', body.project_id)
       .maybeSingle();
     const organizationId = projectRef?.organization_id ?? null;
+    const notTeamAdmin = await requireTeamAdmin(c, db, userId, organizationId);
+    if (notTeamAdmin) return notTeamAdmin;
     // A plan belongs to the team, so checkout needs one (projects.organization_id
     // is NOT NULL; a miss means the project row is gone).
     if (!organizationId) {
@@ -1891,6 +1894,8 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     let customer: Awaited<ReturnType<typeof orgCustomer>> = null;
     try {
       const portalOrg = await organizationIdForProject(db, body.project_id);
+      const notTeamAdmin = await requireTeamAdmin(c, db, userId, portalOrg);
+      if (notTeamAdmin) return notTeamAdmin;
       customer = portalOrg ? await orgCustomer(db, portalOrg) : null;
     } catch (err) {
       return dbError(c, { message: err instanceof Error ? err.message : String(err) });

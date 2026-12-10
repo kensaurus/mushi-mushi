@@ -94,6 +94,8 @@ beforeAll(async () => {
     import('../../supabase/functions/api/routes/lifecycle-emails.ts').then((m) => m.registerLifecycleEmailRoutes),
     import('../../supabase/functions/api/routes/codebase-understand.ts').then((m) => m.registerCodebaseUnderstandRoutes),
     import('../../supabase/functions/api/routes/reports.ts').then((m) => m.registerReportsRoutes),
+    import('../../supabase/functions/api/routes/billing-change-plan.ts').then((m) => m.registerBillingChangePlanRoutes),
+    import('../../supabase/functions/api/routes/repo-digest.ts').then((m) => m.registerRepoDigestRoutes),
   ])
   const navMeta = await import('../../supabase/functions/api/routes/workspace-nav-meta.ts')
   app = new Hono()
@@ -535,11 +537,8 @@ describe('round 3: account keys, task writes, GETs that write, own rows', () => 
   it('a failed team read is an error, never "not on the team"', async () => {
     const fail = makeFakeDb({ organization_members: [] }, { failRead: (t) => (t === 'organization_members' ? 'boom' : null) })
     await expect(shared.memberTeams(fail as never, VIEWER)).rejects.toThrow(/organization_members/)
-    const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
-    const rolesFail = makeFakeDb({ projects: [{ id: P1, owner_id: T_OWNER, organization_id: T }], project_members: [{ project_id: P1, user_id: VIEWER, role: 'owner' }] }, { rpcError: (fn) => (fn === 'project_access_roles' ? { code: 'XX000', message: 'down' } : null) })
-    await runForRequestMethod('POST', async () => {
-      await expect(access.accessibleProjectIds(rolesFail as never, VIEWER)).rejects.toThrow(/project_access_roles/)
-    })
+    const appsFail = makeFakeDb({ organization_members: [] }, { failRead: (t) => (t === 'projects' ? 'down' : null) })
+    await expect(access.writableApps(appsFail as never, VIEWER, [P1])).rejects.toThrow(/projects/)
   })
 
   it('W1: a team viewer files no connector action', async () => {
@@ -589,5 +588,78 @@ describe('round 3: account keys, task writes, GETs that write, own rows', () => 
     const res = await call(VIEWER, 'PUT', '/v1/admin/me/lifecycle-emails', { enabled: false })
     expect(res.status).toBe(200)
     expect(db.tables.lifecycle_email_optout).toEqual([expect.objectContaining({ user_id: VIEWER })])
+  })
+})
+
+// Security review r5 round 4.
+describe('round 4: guests write nothing whatever their app role; team billing needs the team', () => {
+  const asGuestAdmin = () => {
+    ;(db.tables.project_members as Array<{ user_id: string; role: string }>).find((m) => m.user_id === VIEWER)!.role = 'admin'
+  }
+  const BILLING_WRITES: Array<[string, string, Record<string, unknown>]> = [
+    ['POST', '/v1/admin/billing/checkout', { project_id: P1, email: 'a@example.com', plan_id: 'pro' }],
+    ['POST', '/v1/admin/billing/portal', { project_id: P1 }],
+    ['POST', '/v1/admin/billing/change-plan', { project_id: P1, plan_id: 'pro', billing_interval: 'monthly' }],
+    ['PUT', '/v1/admin/billing/spend-cap', { project_id: P1, spend_cap_usd: 1 }],
+    ['PUT', '/v1/admin/billing/alert-email', { project_id: P1, alert_email: 'x@example.com' }],
+  ]
+
+  for (const key of [false, true]) {
+    it(`C2: a guest with an admin app row (${key ? 'account key' : 'console'}) changes no team billing`, async () => {
+      asGuestAdmin()
+      asAccountKey = key
+      const before = JSON.stringify(db.tables)
+      for (const [method, path, body] of BILLING_WRITES) {
+        const res = await call(VIEWER, method, path, body, onApp)
+        expect([401, 403, 404], `${method} ${path}: ${res.status}`).toContain(res.status)
+      }
+      expect(JSON.stringify(db.tables)).toBe(before)
+    })
+  }
+
+  it('C2: an app owner not on the team changes no team billing', async () => {
+    ;(db.tables.projects as Array<{ id: string; owner_id: string }>).find((p) => p.id === P1)!.owner_id = VIEWER
+    const before = JSON.stringify(db.tables)
+    for (const [method, path, body] of BILLING_WRITES) {
+      const res = await call(VIEWER, method, path, body, onApp)
+      expect([401, 403, 404], `${method} ${path}: ${res.status}`).toContain(res.status)
+    }
+    expect(JSON.stringify(db.tables)).toBe(before)
+  })
+
+  it('C2: assertTargetProjectAccess gives a guest the app with no team and refuses its writes', async () => {
+    asGuestAdmin()
+    const read = (await shared.assertTargetProjectAccess(ctx() as never, db as never, VIEWER, P1)) as unknown as { ok: boolean; organizationId: string | null }
+    expect(read).toMatchObject({ ok: true, organizationId: null })
+    const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
+    const write = await runForRequestMethod('POST', () => shared.assertTargetProjectAccess(ctx({ method: 'POST' }) as never, db as never, VIEWER, P1)) as unknown as { ok: boolean }
+    expect(write.ok).toBe(false)
+  })
+
+  it('a guest admin reaches no app in a changing request (single check and list)', async () => {
+    asGuestAdmin()
+    const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
+    await runForRequestMethod('POST', async () => {
+      expect(await shared.callerCanAccessProject(ctx({ method: 'POST' }) as never, db as never, VIEWER, P1)).toEqual({ allowed: false, role: null })
+      expect(await access.accessibleProjectIds(db as never, VIEWER)).toEqual([])
+    })
+    expect(await shared.callerCanAccessProject(ctx() as never, db as never, VIEWER, P1)).toEqual({ allowed: true, role: 'admin' })
+  })
+
+  it('leaving answers 409 when the team has no owner to take over', async () => {
+    const del = db.from.bind(db)
+    db.from = ((t: string) => t === 'project_members'
+      ? { delete: () => ({ eq: () => ({ eq: () => ({ select: async () => ({ data: null, error: { code: 'P0001', message: 'cannot_remove_last_owner' } }) }) }) }) }
+      : del(t)) as never
+    const res = await call(VIEWER, 'DELETE', `/v1/admin/projects/${P1}/membership`)
+    expect(res.status).toBe(409)
+    expect(res.json.error.code).toBe('NO_HEIR')
+  })
+
+  it('a viewer gets a digest someone made, never builds one with the app\'s GitHub token', async () => {
+    const missing = await call(VIEWER, 'GET', `/v1/admin/projects/${P1}/codebase/digest`, undefined, onApp)
+    expect(missing.status).toBe(404)
+    expect(missing.json.error.code).toBe('NOT_BUILT')
+    expect(db.tables.repo_digest_cache ?? []).toEqual([])
   })
 })

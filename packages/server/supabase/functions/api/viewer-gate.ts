@@ -8,7 +8,7 @@
  */
 import type { Context } from 'npm:hono@4'
 import type { getServiceClient } from '../_shared/db.ts'
-import { ProjectAccessReadError } from '../_shared/project-access.ts'
+import { writableApps } from '../_shared/project-access.ts'
 
 export function denyViewerWrite(
   c: Context,
@@ -29,12 +29,9 @@ export function denyViewerWrite(
 }
 
 /**
- * True when `userId` is a viewer on every one of `projectIds` (review r5): such a caller is given
- * read-only keys. A failed read throws (503 / Sentry), never a silent answer.
+ * True when `userId` may change none of `projectIds` (review r5): a viewer, or a guest, everywhere.
+ * Such a caller is given read-only keys. A failed read throws (503 / Sentry), never a silent answer.
  */
 export async function viewerOnly(db: ReturnType<typeof getServiceClient>, userId: string, projectIds: string[]): Promise<boolean> {
-  if (projectIds.length === 0) return false
-  const { data, error } = await db.rpc('project_access_roles', { p_user_id: userId, p_project_ids: projectIds })
-  if (error) throw new ProjectAccessReadError('project_access_roles', error)
-  return !((data ?? []) as Array<{ role?: string | null }>).some((r) => r.role && r.role !== 'viewer')
+  return projectIds.length > 0 && (await writableApps(db, userId, projectIds)).length === 0
 }

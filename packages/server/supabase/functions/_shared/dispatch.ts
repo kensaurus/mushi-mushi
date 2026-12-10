@@ -101,24 +101,27 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
       .select('owner_id, organization_id')
       .eq('id', input.projectId)
       .maybeSingle()
+    // Review r5: the app's owner, or a team member above viewer. A viewer, and someone with only an
+    // app row on a team they are not on (a guest), dispatches nothing.
     let allowed = !!project && (project as { owner_id?: string }).owner_id === input.userId
-    if (!allowed && project && (project as { organization_id?: string | null }).organization_id) {
+    const teamApp = Boolean(project && (project as { organization_id?: string | null }).organization_id)
+    if (!allowed && teamApp) {
       const { data: orgMember } = await db
         .from('organization_members')
         .select('role')
         .eq('organization_id', (project as { organization_id: string }).organization_id)
         .eq('user_id', input.userId)
         .maybeSingle()
-      if (orgMember) allowed = true
+      if (orgMember && (orgMember as { role?: string }).role !== 'viewer') allowed = true
     }
-    if (!allowed) {
+    if (!allowed && project && !teamApp) {
       const { data: projMember } = await db
         .from('project_members')
         .select('role')
         .eq('user_id', input.userId)
         .eq('project_id', input.projectId)
         .maybeSingle()
-      if (projMember) allowed = true
+      if (projMember && (projMember as { role?: string }).role !== 'viewer') allowed = true
     }
     if (!allowed) {
       return { ok: false, code: 'FORBIDDEN', message: 'Not a member of this project' }

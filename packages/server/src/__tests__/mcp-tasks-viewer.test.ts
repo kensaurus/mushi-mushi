@@ -56,6 +56,37 @@ describe('hosted MCP tasks: a viewer reads, never cancels or confirms', () => {
     expect(await store.transitionVoiceSession(SESSION, 'confirmed', MEMBER)).toBe(true)
   })
 
+  // Round 4, C1: a ?project= pin narrows the reach and never grants (console JWT or account key).
+  for (const [who, user] of [['a viewer of the app', VIEWER], ['a team viewer', TEAM_VIEWER]] as const) {
+    it(`${who}, pinned to the app (?project=), still cancels and confirms nothing`, async () => {
+      const d = db()
+      const store = createSupabaseTaskStore({ db: d as never, ownerUserId: user, projectIdHint: APP })
+      expect((await store.getJob(JOB))?.id).toBe(JOB)
+      expect(await store.cancelJob(JOB, 'x')).toBeNull()
+      expect(await store.transitionVoiceSession(SESSION, 'cancelled', user)).toBe(false)
+      expect(d.table('fix_dispatch_jobs')[0]).toMatchObject({ status: 'queued' })
+      expect(d.table('voice_intake_sessions')[0]).toMatchObject({ status: 'awaiting_confirm' })
+    })
+  }
+
+  it('a key bound to the app acts as its owner, as before; pinned elsewhere it reaches nothing', async () => {
+    const d = db()
+    const bound = createSupabaseTaskStore({ db: d as never, ownerUserId: VIEWER, boundProjectId: APP })
+    expect((await bound.cancelJob(JOB, 'stop'))?.status).toBe('cancelled')
+    const other = createSupabaseTaskStore({ db: db() as never, ownerUserId: MEMBER, projectIdHint: 'b0000000-0000-4000-8000-0000000000ff' })
+    expect(await other.getJob(JOB)).toBeNull()
+  })
+
+  it('a pinned team member cancels', async () => {
+    const store = createSupabaseTaskStore({ db: db() as never, ownerUserId: MEMBER, projectIdHint: APP })
+    expect((await store.cancelJob(JOB, 'stop'))?.status).toBe('cancelled')
+  })
+
+  it('only a key bound to one project skips the role check (mcp/index.ts taskStoreFor)', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/mcp/index.ts'), 'utf8')
+    expect(src).toContain('const bound = ctx.apiKeyId && ctx.projectIdHint && !ctx.pinnedProjectId ? ctx.projectIdHint : undefined')
+  })
+
   it('a stranger cannot move a session by its id alone', async () => {
     const d = db()
     const store = createSupabaseTaskStore({ db: d as never, ownerUserId: 'c0000000-0000-4000-8000-0000000000ff' })
