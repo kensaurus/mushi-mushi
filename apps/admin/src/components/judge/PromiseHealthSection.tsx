@@ -10,11 +10,19 @@
  *
  *          Its own read (GET /v1/admin/projects/:id/promise-health), so the Judge page's other
  *          calls stay as they are.
+ *
+ *          Review r7: Home's "Your users / Everyone" switch (experienceView.ts HEAT_SCOPES), Your
+ *          users by default; the server sends both counts in one answer, so switching reads
+ *          nothing (S2). On the Mushi Mushi app itself (isMushiSelfProject) it asks for N4's
+ *          "Mushi Mushi's own displays" too (S1).
  */
 
-import { Section } from '../ui'
+import { useState } from 'react'
+import { Section, SegmentedControl } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
 import { usePageData } from '../../lib/usePageData'
+import { HEAT_SCOPES, type HeatScope } from '../../lib/experienceView'
+import { isMushiSelfProject } from '../../lib/projectMushiEnv'
 import {
   PROMISE_NAME,
   isPlanned,
@@ -30,7 +38,8 @@ import {
 } from '../../lib/promiseHealth'
 
 export function PromiseHealthSection({ projectId }: { projectId: string | null }) {
-  const q = usePageData<PromiseHealthData>(projectId ? `/v1/admin/projects/${projectId}/promise-health` : null)
+  const path = projectId ? `/v1/admin/projects/${projectId}/promise-health${isMushiSelfProject(projectId) ? '?own_displays=1' : ''}` : null
+  const q = usePageData<PromiseHealthData>(path)
   if (!projectId || (!q.data && !q.error)) return null
   return <PromiseHealthView data={q.data ?? null} failed={Boolean(q.error) && !q.data} />
 }
@@ -76,11 +85,23 @@ function PromiseRow({ p }: { p: PromiseHealthRow }) {
 
 /** @internal Exported for tests: the section for a given answer. */
 export function PromiseHealthView({ data, failed = false }: { data: PromiseHealthData | null; failed?: boolean }) {
+  const [scope, setScope] = useState<HeatScope>('users')
+  // An older server sends one count over every report and no switch.
+  const canSwitch = Boolean(data?.everyone)
+  const promises = data ? (scope === 'everyone' && data.everyone ? data.everyone : data.promises) : []
   return (
-    <Section title="Promise health">
+    <Section
+      title="Promise health"
+      action={
+        canSwitch ? (
+          <SegmentedControl<HeatScope> size="sm" value={scope} options={HEAT_SCOPES} onChange={setScope} ariaLabel="Whose reports to count" />
+        ) : undefined
+      }
+    >
       <p className="mb-2 text-xs text-fg-muted">
         Each promise, the numbers that check it, and whether each produced a value in the last {data?.freshDays ?? 7} days.
         A planned number is listed but not counted. A first read is Mushi Mushi's quick sort of a report that nobody has checked yet.
+        {canSwitch ? (scope === 'users' ? " Numbers from reports count your app's users only." : " Numbers from reports count everyone's: your team's, agents' and machines' too.") : null}
       </p>
       {failed || !data ? (
         <div className="flex items-center gap-2 text-sm" data-testid="promise-health-failed">
@@ -88,8 +109,8 @@ export function PromiseHealthView({ data, failed = false }: { data: PromiseHealt
           <span className="text-fg-secondary">Promise health could not be read. Refresh the page to try again.</span>
         </div>
       ) : (
-        <ul className="divide-y divide-edge-subtle" data-testid="promise-health">
-          {data.promises.map((p) => (
+        <ul className="divide-y divide-edge-subtle" data-testid="promise-health" data-audience={canSwitch ? scope : 'everyone'}>
+          {promises.map((p) => (
             <PromiseRow key={p.promise} p={p} />
           ))}
         </ul>

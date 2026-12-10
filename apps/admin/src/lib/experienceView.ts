@@ -119,6 +119,24 @@ export function coverageSentence(c: BreakdownCoverageData | null | undefined): {
 /** `users`: what the app's own users reported. `everyone`: the team, agents and machines too. */
 export type HeatScope = 'users' | 'everyone'
 
+/**
+ * The console's one "Your users / Everyone" switch: Home's "Where flow breaks" and the Judge page's
+ * Promise health (review r7 S2) show these two choices, Your users first and by default.
+ */
+export const HEAT_SCOPES = [
+  { id: 'users', label: 'Your users' },
+  { id: 'everyone', label: 'Everyone' },
+] as const satisfies ReadonlyArray<{ id: HeatScope; label: string }>
+
+/**
+ * Who a scope counts: Your users is the stored reporter_kind end_user only (the Bugs list's
+ * `reporter_kind=end_user`); Everyone is every report. The server's promise health counts by the
+ * same rule (`_shared/promise-health.ts` inAudience).
+ */
+function inHeatScope(kind: string | null | undefined, scope: HeatScope): boolean {
+  return scope === 'everyone' || kind === 'end_user'
+}
+
 interface FlowBreaksCell {
   n: number
   /** The worst code in the cell: its label is the cell's hover text. */
@@ -187,7 +205,7 @@ export function flowBreaksModel(
   limit = 8,
   checkedOnly = false,
 ): FlowBreaksModel {
-  const kept = data.rows.filter((r) => r.family !== 'N' && (scope === 'everyone' || r.reporter_kind === 'end_user'))
+  const kept = data.rows.filter((r) => r.family !== 'N' && inHeatScope(r.reporter_kind, scope))
   const byArea = new Map<string, Map<BreakdownFamily, Map<EbCode, CodeCount>>>()
   const split = (v: number | undefined) => (typeof v === 'number' ? v : null)
   const add = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b)
