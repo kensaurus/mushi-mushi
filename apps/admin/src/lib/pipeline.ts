@@ -517,7 +517,7 @@ const HELD_REVERTS_PATH = '/v1/admin/quality/held-reverts'
 export type ProveFixes = (fixIds: string[]) => Promise<ProofAnswer>
 
 /** Actions whose server path records who decided (ADR 0124): only these ask for a person's check. */
-export const DECIDING_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close'])
+const DECIDING_ACTIONS: ReadonlySet<PipelineAction> = new Set(['close'])
 
 /** "Not counted as yours" on a closed fix nobody verified, with why when a check was refused. */
 function decidedWords(data: { decidedBy?: string; proof?: string } | undefined): string {

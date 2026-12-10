@@ -32,13 +32,14 @@ import {
 /** Items listed in the dialog before it scrolls. */
 const ITEMS_SHOWN_MAX = 50
 
-export const SECURITY_SETTINGS_PATH = '/settings?tab=security'
+const SECURITY_SETTINGS_PATH = '/settings?tab=security'
 
 interface Props {
   request: ProofAsk
   onDone: (answer: ProofAnswer) => void
 }
 
+/** @internal Exported for tests; call sites use useVerifyItsYou. */
 export function VerifyItsYouDialog({ request, onDone }: Props) {
   const [status, setStatus] = useState<PersonProofStatus | null>(null)
   const [readError, setReadError] = useState<string | null>(null)

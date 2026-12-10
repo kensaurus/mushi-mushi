@@ -99,7 +99,7 @@ export interface DecideResult {
 
 type DecideData = { reopened?: boolean; rechecked?: number[]; verified?: boolean }
 
-/** The decide request itself; `personProof` after "Verify it's you". A new request each call. */
+/** Record a person's decision ("needs_fix" needs a note); `personProof` after "Verify it's you". A new request each call. */
 export function decideHeldFixRequest(projectId: string, attemptId: string, outcome: 'fine' | 'needs_fix', note: string | null, personProof = false): Promise<ApiResult<DecideData>> {
   return apiFetch<DecideData>(`/v1/admin/projects/${projectId}/held-fixes/${attemptId}/decide`, {
     method: 'POST',
@@ -112,15 +112,10 @@ export function decideResultOf(res: ApiResult<DecideData>): DecideResult {
   return { ok: true, reopened: res.data?.reopened ?? false, rechecked: res.data?.rechecked ?? [], verified: res.data?.verified === true }
 }
 
-/** Record a person's decision. "needs_fix" needs a note (what is wrong). */
-export async function decideHeldFix(projectId: string, attemptId: string, outcome: 'fine' | 'needs_fix', note: string | null, personProof = false): Promise<DecideResult> {
-  return decideResultOf(await decideHeldFixRequest(projectId, attemptId, outcome, note, personProof))
-}
-
 /** At most this many in one check (the server's PROOF_ITEMS_MAX). */
 export const HELD_BATCH_MAX = 50
 
-export interface BatchItemResult {
+interface BatchItemResult {
   attemptId: string
   ok: boolean
   verified?: boolean

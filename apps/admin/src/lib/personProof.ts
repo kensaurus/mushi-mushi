@@ -16,13 +16,14 @@
 import { apiFetch, supabase, syncAccessToken } from './supabase'
 
 /** The server's code when an action needs a person's proof. */
-export const PERSON_PROOF_REQUIRED = 'PERSON_PROOF_REQUIRED'
+const PERSON_PROOF_REQUIRED = 'PERSON_PROOF_REQUIRED'
 
 /** Why a proof was refused (the server's ProofRefusal). */
-export type ProofReason = 'not_console' | 'not_fresh' | 'no_factor' | 'factor_new' | 'no_user_verification' | 'proof_used' | 'unavailable'
+type ProofReason = 'not_console' | 'not_fresh' | 'no_factor' | 'factor_new' | 'no_user_verification' | 'proof_used' | 'unavailable'
 
 const REASONS: ReadonlySet<string> = new Set(['not_console', 'not_fresh', 'no_factor', 'factor_new', 'no_user_verification', 'proof_used', 'unavailable'])
 
+/** @internal Exported for tests. One passkey or authenticator app, as the server lists it. */
 export interface PersonFactor {
   id: string
   type: 'webauthn' | 'totp'
@@ -46,11 +47,11 @@ export interface PersonProofStatus {
   alertsSent: number
 }
 
-export const PERSON_PROOF_PATH = '/v1/admin/me/person-proof'
+const PERSON_PROOF_PATH = '/v1/admin/me/person-proof'
 const PERSON_PROOF_CONFIRM_PATH = '/v1/admin/me/person-proof/confirm'
 
 /** A new factor counts this long after Mushi Mushi emailed about it (the server's FACTOR_COOL_OFF_MS). */
-export const FACTOR_COOL_OFF_MS = 24 * 3600_000
+const FACTOR_COOL_OFF_MS = 24 * 3600_000
 
 /**
  * The person's passkeys and authenticator apps. Never cached: a passkey added or removed through
@@ -61,16 +62,17 @@ export const FACTOR_COOL_OFF_MS = 24 * 3600_000
 export async function readPersonProofStatus(): Promise<{ ok: true; status: PersonProofStatus } | { ok: false; error: string }> {
   const res = await apiFetch<PersonProofStatus>(PERSON_PROOF_PATH, { cache: 'no-store', scope: 'none' })
   if (!res.ok || !res.data) return { ok: false, error: res.error?.message ?? 'Mushi Mushi could not read your passkeys. Try again.' }
-  const factors = Array.isArray(res.data.factors) ? res.data.factors : []
+  const d = res.data as Partial<PersonProofStatus>
+  const factors = Array.isArray(d.factors) ? d.factors : []
   return {
     ok: true,
     status: {
       factors,
-      hasFactor: res.data.hasFactor ?? factors.length > 0,
-      canProve: res.data.canProve ?? factors.some((f) => f.counts),
-      pending: Array.isArray(res.data.pending) ? res.data.pending : factors.filter((f) => !f.counts),
-      windowSeconds: res.data.windowSeconds ?? 120,
-      alertsSent: res.data.alertsSent ?? 0,
+      hasFactor: typeof d.hasFactor === 'boolean' ? d.hasFactor : factors.length > 0,
+      canProve: typeof d.canProve === 'boolean' ? d.canProve : factors.some((f) => f.counts),
+      pending: Array.isArray(d.pending) ? d.pending : factors.filter((f) => !f.counts),
+      windowSeconds: typeof d.windowSeconds === 'number' ? d.windowSeconds : 120,
+      alertsSent: typeof d.alertsSent === 'number' ? d.alertsSent : 0,
     },
   }
 }
@@ -111,7 +113,7 @@ export function factorAddedWords(iso: string): string {
 }
 
 /** A failed passkey or Supabase Auth call, in plain words. */
-export function authErrorWords(err: unknown, fallback: string): string {
+function authErrorWords(err: unknown, fallback: string): string {
   const e = err as { message?: unknown; code?: unknown; name?: unknown } | null
   const text = `${typeof e?.code === 'string' ? e.code : ''} ${typeof e?.name === 'string' ? e.name : ''} ${typeof e?.message === 'string' ? e.message : ''}`
   if (/NotAllowed|abort|cancel|timed? ?out/i.test(text)) return 'The passkey check was cancelled or timed out. Try again.'
@@ -204,6 +206,7 @@ export interface ProofResult {
 }
 
 /**
+ * @internal Exported for tests; withPersonProof is the caller.
  * Did the server refuse for want of a person's proof? The code, or (a merge gate's 409 answers
  * with its first failed gate's code) a refusal whose only gate is the proof.
  */
@@ -215,7 +218,7 @@ export function isPersonProofRequired(res: ProofResult | null | undefined): bool
   return gates.every((g) => (g as { code?: unknown } | null)?.code === PERSON_PROOF_REQUIRED)
 }
 
-/** The refusal's reason, when the server sent one. */
+/** @internal Exported for tests. The refusal's reason, when the server sent one. */
 export function proofReasonOf(res: ProofResult | null | undefined): ProofReason | null {
   const r = res?.error?.reason
   return typeof r === 'string' && REASONS.has(r) ? (r as ProofReason) : null
