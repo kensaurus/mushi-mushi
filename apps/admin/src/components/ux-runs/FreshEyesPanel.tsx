@@ -28,7 +28,7 @@
 
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Btn, Callout, Card, CodeValue, EmptyState, Input, Loading, PageColumns, SegmentedControl, Sparkline } from '../ui'
+import { Btn, Callout, Card, CodeValue, Input, Loading, PageColumns, PageEmpty, SegmentedControl, Sparkline } from '../ui'
 import { formatRelative } from '../ui/metrics'
 import { PageLoadError } from '../PageLoadError'
 import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
@@ -93,12 +93,24 @@ export function FreshEyesPanel({ projectId }: { projectId: string }) {
 
       {list.data && <FreshEyesStatus data={list.data} latest={latest} runCount={runs.length} />}
 
-      {/* Desktop (2026-12-10): the next test and the one picked in the main column; every past test and
-          the trend beside them, instead of a narrow list wedged between the form and the steps. */}
+      {/* Desktop (2026-12-10): the test you are reading fills the main column; the form for the next
+          one and every past test sit beside it ("Start a test" above scrolls to the form). Before,
+          the form stretched across the page and the history was wedged between it and the steps. */}
       <PageColumns
-        asideLabel="Past first-time user tests"
+        asideLabel="Run a test and past tests"
         aside={
-          runs.length > 0 ? (
+          list.data ? (
+          <>
+          <RunNowCard
+            key={projectId}
+            projectId={projectId}
+            data={list.data}
+            onQueued={(id) => {
+              setChosen(id)
+              list.reload()
+            }}
+          />
+          {runs.length > 0 && (
           <nav aria-label="First-time user tests" className="flex min-w-0 flex-col gap-2">
             {trend.length > 1 && (
               <div className="flex items-center justify-between gap-2 rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1" data-testid="fresh-eyes-trend">
@@ -112,22 +124,13 @@ export function FreshEyesPanel({ projectId }: { projectId: string }) {
               ))}
             </ul>
           </nav>
+          )}
+          </>
           ) : null
         }
       >
-        {list.data && (
-          <RunNowCard
-            key={projectId}
-            projectId={projectId}
-            data={list.data}
-            onQueued={(id) => {
-              setChosen(id)
-              list.reload()
-            }}
-          />
-        )}
         {list.data && runs.length === 0 && (
-          <EmptyState title="No tests yet" description="Each test shows here with every step the visitor took, its screenshot, how long the app made them wait, and what stopped them." />
+          <PageEmpty title="No tests yet" sentence="Each test shows here with every step the visitor took, its screenshot, how long the app made them wait, and what stopped them. Start one with Run now." />
         )}
         {runs.length > 0 && detail.error && <PageLoadError error={detail.error} resource="this test" endpoint={`${listPath}/${runId}`} onRetry={detail.reload} />}
         {runs.length > 0 && detail.data && (
@@ -351,14 +354,15 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
   ]
 
   return (
-    <Card id="fresh-eyes-run-now" className="flex scroll-mt-4 flex-col gap-3 p-3" data-testid="fresh-eyes-run-now">
+    // A container: its fields sit two a row when the card is wide, one a row in the page's aside.
+    <Card id="fresh-eyes-run-now" className="@container flex scroll-mt-4 flex-col gap-3 p-3" data-testid="fresh-eyes-run-now">
       {/* The computer's state and its fix lead the page (FreshEyesStatus above); the card only
           says who runs the test once it can run (2026-11-19, moved out of the card). */}
       <h2 className="text-sm font-semibold text-fg">Run a first-time user test</h2>
 
       <PersonaPicker personas={personas} value={persona?.id ?? null} onChange={pickPersona} />
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
         <Input
           label="Start page"
           value={url}
@@ -450,7 +454,7 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
             {blocker}
           </span>
         )}
-        {queued && <span className="text-2xs text-fg-secondary">Started. It shows below and updates by itself.</span>}
+        {queued && <span className="text-2xs text-fg-secondary">Started. It shows in the list of tests and updates by itself.</span>}
         {queued && reservedUsd != null && (
           <span className="text-2xs text-fg-muted" data-testid="fresh-eyes-reserved">
             Holding up to {formatUsd(reservedUsd)} of AI budget for this test; what it does not use comes back when it ends.
