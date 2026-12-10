@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: 20261216131700_session_rage_clicks
+-- Migration: 20261216170500_session_rage_clicks
 -- Purpose:   Promise N2's "Rage clicks per 1,000 sessions" had no input: the web
 --            SDK's rage-click detector only opened the widget, and nothing
 --            reached the server unless the person then sent a report (review r3

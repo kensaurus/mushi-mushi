@@ -64,7 +64,7 @@ type WriteResult = { error: { message: string } | null };
 
 /**
  * Run a session write with the rage count, and once more without it when the column does not
- * exist yet (an API deployed before migration 20261216131700, or a self-host that has not
+ * exist yet (an API deployed before migration 20261216170500, or a self-host that has not
  * migrated): the session's own write must never be lost to the count.
  */
 async function withRageCount<T extends WriteResult>(
