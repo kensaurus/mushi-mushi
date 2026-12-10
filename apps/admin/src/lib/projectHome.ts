@@ -68,7 +68,11 @@ export interface NeedsYouItem {
   id: string
   impact: number
   text: string
-  action: ConnectHint
+  /**
+   * `external`: `to` is a full https address, opened in a new tab (the operator's stale-decisions
+   * row links to GitHub, lib/delegatedDecisions.ts). Server rows are console routes.
+   */
+  action: ConnectHint & { external?: boolean }
   /** The number in `text` (the Fixes queue row), for "+3 since you last looked". */
   count?: number
   /** What to do about each Cursor key, when automatic fixes are already stopped. */
