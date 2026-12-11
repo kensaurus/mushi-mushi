@@ -5,7 +5,7 @@
  *          agent's own account is named as the agent's, never a person's.
  */
 import { describe, expect, it } from 'vitest'
-import { heldPersonWords } from './heldFixes'
+import { heldPersonWords, riskLine } from './heldFixes'
 
 describe('heldPersonWords', () => {
   it('names a verified person', () => {
@@ -21,5 +21,12 @@ describe('heldPersonWords', () => {
     const agent = { outcome: 'needs_fix' as const, decidedAt: null, note: 'x', evidence: 'agent_account' as const }
     expect(heldPersonWords({ person: null, pending: false, unverified: agent })).toBe('An agent account (Claude) said it needs a fix, so it still waits for a person')
     expect(heldPersonWords({ person: null, pending: false, unverified: { ...agent, evidence: 'console_unverified' } })).toContain('(not verified)')
+  })
+})
+
+describe('riskLine for a fix with no stored file list (r8 #2a)', () => {
+  it('says the risk is unknown and to read the diff, never "High risk" with no areas', () => {
+    expect(riskLine({ high: true, riskUnknown: true, areas: [], highFiles: [] })).toBe('Risk unknown: no file list was stored for this fix. Read the diff.')
+    expect(riskLine({ high: false, areas: [], highFiles: [] })).toBeNull()
   })
 })

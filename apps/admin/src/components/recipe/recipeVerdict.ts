@@ -65,12 +65,16 @@ export function recipeVerdict(input: {
   detectors: readonly VerdictDetector[] | null
   /** Hole rows that ship to users (dev-only packages left out). */
   holes: number
+  /** Development-only hole rows, said beside the tile so it agrees with the risk check's count (review r8 #7). */
+  devOnlyHoles?: number
   /** Blueprint cards that need a look, worst first. */
   behind: ReadonlyArray<{ key: string; label: string }>
+  /** Every blueprint finding (lib/checkCardStatus.ts blueprintFindings): Checks' App blueprint number. */
+  blueprintFindings?: number
   /** Drawn under the holes number (the page's severity bar). */
   holesVisual?: ReactNode
 }): RecipeVerdict {
-  const { detectors, holes, behind, holesVisual } = input
+  const { detectors, holes, behind, holesVisual, devOnlyHoles = 0 } = input
   const problems = rankProblems((detectors ?? []).filter((d) => d.state === 'finding' || d.state === 'error'))
   const found = problems.filter((d) => d.state === 'finding')
   const unfinished = problems.filter((d) => d.state === 'error')
@@ -78,8 +82,19 @@ export function recipeVerdict(input: {
 
   const metrics: PageStatusMetric[] = []
   if (found.length > 0) metrics.push({ label: found.length === 1 ? 'Risk check not met' : 'Risk checks not met', value: found.length, tone: radarOverall(found)?.tone ?? 'warn' })
-  if (holes > 0) metrics.push({ label: holes === 1 ? 'Dependency with holes' : 'Dependencies with holes', value: holes, tone: 'danger', ...(holesVisual ? { visual: holesVisual } : {}) })
-  if (behind.length > 0) metrics.push({ label: behind.length === 1 ? 'Setup item to check' : 'Setup items to check', value: behind.length, tone: 'warn' })
+  if (holes > 0) {
+    const all = holes + devOnlyHoles
+    const hint = devOnlyHoles > 0
+      ? `Packages with known holes that ship to your users. ${devOnlyHoles} more ${devOnlyHoles === 1 ? 'is' : 'are'} development-only; the risk check below lists all ${all}.`
+      : 'Packages with known holes that ship to your users.'
+    metrics.push({ label: holes === 1 ? 'Shipped package with holes' : 'Shipped packages with holes', value: holes, tone: 'danger', hint, ...(holesVisual ? { visual: holesVisual } : {}) })
+  }
+  if (behind.length > 0) {
+    // Checks counts this page's findings, not its parts: say that number here (review r8 #7: "77 findings" vs "4").
+    const found = input.blueprintFindings ?? 0
+    const hint = found > 0 ? `Parts of the blueprint to look at. Together the parts have ${found} ${found === 1 ? 'finding' : 'findings'}, the number Checks shows for App blueprint.` : undefined
+    metrics.push({ label: behind.length === 1 ? 'Setup item to check' : 'Setup items to check', value: behind.length, tone: 'warn', ...(hint ? { hint } : {}) })
+  }
 
   if (problems.length > 0) {
     const worst = problems[0]!

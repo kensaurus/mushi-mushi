@@ -58,6 +58,10 @@ interface EntitlementResponse {
 
 export interface UseEntitlementsResult {
   planId: string
+  /**
+   * The plan's name as the server answered it, for the active app's team. Empty while the read
+   * is out or failed: a surface never says "You're on Free" from a guess (walk r8 #6).
+   */
   planName: string
   isSuperAdmin: boolean
   /** True for Mushi operators (internal growth / company dashboards). Defaults false. */
@@ -99,7 +103,7 @@ export function useEntitlements(): UseEntitlementsResult {
     if (!data) {
       return {
         planId: 'free_cloud',
-        planName: 'Free',
+        planName: '',
         isSuperAdmin: false,
         isOperator: false,
         canCloseAccount: false,

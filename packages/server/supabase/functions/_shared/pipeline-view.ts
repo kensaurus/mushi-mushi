@@ -142,6 +142,12 @@ export interface PipelineGroup {
    * Absent when no check explains it.
    */
   rootCause?: { checkId: string; count: number }
+  /**
+   * `count` by app, over every item before the list is cut to MAX_ITEMS_PER_GROUP (r8 #3: Apps read
+   * its own "stuck" rule, 5, where Home and Fix progress said 12). Absent where every item is listed
+   * (one item per app): count the items then (console lib/pipelineSignals.ts stuckByProject).
+   */
+  byProject?: Record<string, number>
 }
 
 export interface PipelineStage {
@@ -687,6 +693,13 @@ interface GroupSpec {
   settings?: { label: string; to: string } | null
 }
 
+/** How many of `items` each app has. */
+function countByProject(items: readonly { projectId: string }[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const i of items) out[i.projectId] = (out[i.projectId] ?? 0) + 1
+  return out
+}
+
 /** Groups listed in a stage but not counted in it (buildPipeline's stage count). */
 const NOT_COUNTED_IN_STAGE: ReadonlySet<string> = new Set(['expired', 'revert_held', 'revert_open'])
 
@@ -711,6 +724,7 @@ class Groups {
         settings: spec.settings ?? null,
         items: items.slice(0, MAX_ITEMS_PER_GROUP),
         ages: ageBuckets(items.map((i) => i.since), now),
+        byProject: countByProject(items),
       }
     })
   }
@@ -1546,6 +1560,8 @@ export function intakeGroup(summary: IntakeSummary | null, names: Map<string, st
     actions: [],
     settings: SDK_HEALTH_LINK,
     items,
+    // One item per app, but `count` is reports: each app's own refusals.
+    byProject: Object.fromEntries(hit.map((a) => [a.projectId, a.rejected])),
   }
 }
 
@@ -1659,5 +1675,6 @@ export function localInfraGroup(claims: InfraClaimRow[], titles: Map<string, str
     settings: WORKERS_SETTING,
     items: items.slice(0, MAX_ITEMS_PER_GROUP),
     ages: ageBuckets(items.map((i) => i.since), now),
+    byProject: countByProject(items),
   }
 }

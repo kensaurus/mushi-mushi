@@ -964,9 +964,17 @@ describe('cloudfront-mushi-console-router (mushi.kensaur.us)', () => {
   });
 
   it('passes files through so a missing asset stays a real error', () => {
-    for (const uri of ['/assets/index-abc.js', '/sw.js', '/version.json', '/favicon.svg', '/manifest.webmanifest']) {
+    for (const uri of ['/assets/index-abc.js', '/sw.js', '/version.json', '/favicon.svg', '/favicon.ico', '/manifest.webmanifest']) {
       assert.equal(handler(on(uri)).uri, uri, uri);
     }
+  });
+
+  // Walk r8 #32: browsers ask for /favicon.ico on their own; passed through to a bucket with
+  // no such file it was a 403 and a console error on most pages. The console ships one.
+  it('has a /favicon.ico to pass through', () => {
+    const ico = readFileSync(join(__dirname, '..', 'apps', 'admin', 'public', 'favicon.ico'));
+    assert.deepEqual([...ico.subarray(0, 4)], [0, 0, 1, 0], 'an ICO file header');
+    assert.ok(ico.readUInt16LE(4) >= 1, 'at least one image');
   });
 
   it('sends any other host (the raw cloudfront.net name) to mushi.kensaur.us', () => {

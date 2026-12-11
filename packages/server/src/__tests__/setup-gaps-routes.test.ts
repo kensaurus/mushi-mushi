@@ -297,7 +297,9 @@ describe('GET /v1/admin/doctor platform checks', () => {
     state.env = { SLACK_CLIENT_ID: 'secret-id-value', LINEAR_OAUTH_CLIENT_ID: 'l', LINEAR_OAUTH_CLIENT_SECRET: 'm' }
     const res = await get('/v1/admin/doctor')
     const checks = byId(res.json.data.checks.map((c: { name: string }) => ({ ...c, id: c.name })))
-    expect(checks.get('platform_slack_oauth')).toMatchObject({ status: 'fail', summary: expect.stringContaining('SLACK_CLIENT_SECRET is not set') })
+    // Walk r8 #34: the summary is plain words; the missing names are in the fix line.
+    expect(checks.get('platform_slack_oauth')).toMatchObject({ status: 'fail', summary: expect.stringMatching(/server secrets? (is|are) not set/) })
+    expect(checks.get('platform_slack_oauth')!.hint).toContain('SLACK_CLIENT_SECRET')
     expect(checks.get('platform_slack_oauth')!.hint).toContain('docs/operators/platform-setup-checks.md')
     expect(checks.get('platform_linear_oauth')!.status).toBe('pass')
     expect(JSON.stringify(res.json)).not.toContain('secret-id-value')

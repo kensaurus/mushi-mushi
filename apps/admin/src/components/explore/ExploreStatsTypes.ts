@@ -38,7 +38,10 @@ export interface ExploreStats {
   indexingEnabled: boolean | null
   repoUrl: string | null
   hasWebhookSecret: boolean
+  /** Whole-file rows: a file split into symbols has none, so this undercounts files. */
   indexedFiles: number
+  /** Code files the last sweep indexed (the status banner's number); null before a sweep measured it. */
+  codeFilesIndexed?: number | null
   symbolCount: number
   withEmbeddings: number
   layers: Record<ExploreLayerKey, number>

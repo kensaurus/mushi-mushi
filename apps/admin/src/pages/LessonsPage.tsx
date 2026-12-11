@@ -828,6 +828,11 @@ export function LessonsPage() {
     refreshNavCounts()
   }, [reloadStats])
   const stats = { ...EMPTY_LESSONS_STATS, ...statsData }
+  // The server said this team has no app: the no-app banner is the page. The tabs' empty states
+  // ("No rules in use yet") read as an app checked and found empty (Screens check r8, run b8b5a817,
+  // /lessons: "The empty-result messages imply an app's lessons and rules were checked when no app
+  // is selected"). Only on an answer: a loading or failed read keeps the tabs.
+  const noApps = statsData != null && statsData.hasAnyProject === false
   // Every mode lands on the work tab that matches the posture; the URL wins.
   const postureTab = resolveLessonsLandingTab(stats)
   const activeTab: LessonsTabId = explicitLessonsTab(tabParam) ?? (postureTab === 'overview' ? 'lessons' : postureTab)
@@ -941,6 +946,8 @@ export function LessonsPage() {
         ]}
       />
 
+      {noApps ? null : (
+        <>
       <SegmentedControl<LessonsTabId> appearance="tabs"
       size="sm"
       ariaLabel="Lessons sections"
@@ -954,6 +961,8 @@ export function LessonsPage() {
       {activeTab === 'query' && <QuerySimTab lessonCount={stats.activeLessons} />}
 
       <LessonsReadout stats={stats} fetchedAt={statsFetchedAt} isValidating={statsValidating} />
+        </>
+      )}
     </div>
   )
 }

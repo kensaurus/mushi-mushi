@@ -75,14 +75,25 @@ its approval start over.
 An acceptance check counts toward Confirmed only after **a person** approved it. The AI
 wrote the check, so a person looks at it once and says it tests the right thing.
 
-- **Made from the bug page:** the person who clicked **Make an acceptance check** approved it.
-- **Made by triage:** it needs an approval. The bug page says **Counts once a person
-  approves it.** Click **Approve** on the bug page, approve it in the review queue on
-  **Scheduled tests**, or turn it on there.
+Every check needs this approval, also one you made on the bug page: you approve it once
+you can see what it looks for. The bug page says **Counts once a person approves it.**
+Click **Approve** on the bug page, approve it in the review queue on **Scheduled tests**,
+or turn it on there.
 
-Mushi Mushi records who approved it and when. Only a person signed in to the console can
-approve. The CLI, the MCP tools and API keys can approve a check so it runs, but that
-does not make it count. Viewers can't approve.
+Approving asks you to **verify it's you** first, with the 6-digit code from your
+authenticator app (or a passkey, where your server offers passkeys). This is the same
+check as for other person decisions. It stops an agent that uses your signed-in browser
+from approving for you. Add an authenticator app in **Settings → Security** first.
+
+Mushi Mushi records who approved it and when. It refuses the approval when:
+
+- there is no fresh check that it is you;
+- the browser reports that a program drives it;
+- the account is an AI agent's own account;
+- it comes from the CLI, the MCP tools or an API key. They can still approve and run
+  other tests.
+
+Viewers can't approve.
 
 A check no person approved still runs and shows its results. Its failures after the deploy
 still count against the fix. Only its passes count for nothing.

@@ -64,6 +64,19 @@ export interface WhoFixesData {
   generatedAt: string
   accounts: WhoFixesAccount[]
   apps: WhoFixesApp[]
+  /** Apps the caller can open on a team they are not on: not listed, their team's accounts stay private. */
+  hidden?: number
+}
+
+/**
+ * What the section says when it lists no app. "No app yet. Add one" was false for a person given
+ * one app of another team (Screens check 2026-12-11, r8: /credits with mushi-mushi open).
+ * @internal Exported for tests.
+ */
+export function whoFixesEmptyLine(data: Pick<WhoFixesData, 'hidden'>): string {
+  const n = data.hidden ?? 0
+  if (n === 0) return 'No app yet. Add one, and this shows who fixes its bugs.'
+  return `${n === 1 ? 'The app you can open belongs' : `The ${n} apps you can open belong`} to a team you are not on, so who fixes ${n === 1 ? 'its' : 'their'} bugs and who pays is shown to that team only.`
 }
 
 /** A link inside the console: the one place a step is done. */

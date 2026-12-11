@@ -18,7 +18,7 @@
 import { Link } from 'react-router-dom'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { StatusMark, StatusPill } from '../signal/StatusMark'
-import { cloudAccounts, accountStateLine, workerLogins, whoFixesRows, type WhoFixesData } from '../../lib/whoFixes'
+import { cloudAccounts, accountStateLine, workerLogins, whoFixesEmptyLine, whoFixesRows, type WhoFixesData } from '../../lib/whoFixes'
 import type { WorkLanesData } from '../../lib/workers'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { FixAgentChoice } from '../settings/FixAgentChoice'
@@ -46,7 +46,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
   const keys = cloudAccounts(data)
   const logins = workerLogins(lanes)
   const blocked = rows.filter((r) => !r.canFix).length
-  if (rows.length === 0) return <p className="text-xs text-fg-muted">No app yet. Add one, and this shows who fixes its bugs.</p>
+  if (rows.length === 0) return <p className="text-xs text-fg-muted" data-testid="who-fixes-empty">{whoFixesEmptyLine(data)}</p>
   const status = (
     <p className="flex items-center gap-2 text-sm font-medium text-fg" data-testid="who-fixes-status">
       <StatusMark status={blocked > 0 ? 'failed' : 'passed'} />

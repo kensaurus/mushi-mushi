@@ -101,7 +101,14 @@ describe('buildPromiseHealth', () => {
     const h = buildPromiseHealth({ ...EMPTY, repair: [early, onTime] }, NOW)
     expect(metricOf(h, 'told_fixed_before_live').metric).toMatchObject({ value: 1, of: 2, state: 'needs_you' })
     expect(metricOf(h, 'reporter_told').metric).toMatchObject({ value: 1, of: 2, state: 'ok' })
-    expect(metricOf(h, 'repair_paths').metric).toMatchObject({ value: 2, detail: { agent_fix: 2, owner_fix: 0, none: 0 } })
+    expect(metricOf(h, 'repair_paths').metric).toMatchObject({ value: 2, detail: { agent_fix: 2, owner_fix: 0, none: 0, with_fix: 2 } })
+  })
+
+  // r8 #1: the bugs with a fix are the Timeline's number (report-repair.ts withFixInWindow); a dismissal is not one.
+  it('repair_paths says how many of its closes had a fix, by the Timeline\'s rule', () => {
+    const row = (path: string, d: number): HealthRepairRow => ({ initiator: 'user', path, visibility: 'silent', repaired_at: daysAgo(d), shipped_at: null, live_at: null, told_fixed_at: null })
+    const h = buildPromiseHealth({ ...EMPTY, repair: [row('agent_fix', 1), row('owner_fix', 2), row('none', 3), row('agent_fix', 40)] }, NOW)
+    expect(metricOf(h, 'repair_paths').metric).toMatchObject({ value: 3, detail: { agent_fix: 1, owner_fix: 1, none: 1, with_fix: 2 } })
   })
 
   it('the 7-day notice for an app with no deploy signal, and a hand fix, are not early', () => {
@@ -346,9 +353,10 @@ describe('buildPromiseHealth', () => {
     expect(metricOf(buildPromiseHealth({ ...EMPTY, rageSessions: null }, NOW), 'rage_clicks_per_1000_sessions').metric).toMatchObject({ computed: true, value: null, state: 'not_checked' })
   })
 
-  it("the judge's breakdown agreement is a share of the last 7 days' grades", () => {
-    const h = buildPromiseHealth({ ...EMPTY, breakdownGrades: [{ created_at: daysAgo(1), agreed: true, reporter_kind: 'end_user' }, { created_at: daysAgo(2), agreed: false, reporter_kind: 'end_user' }] }, NOW)
-    expect(metricOf(h, 'breakdown_agreement').metric).toMatchObject({ value: 0.5, of: 2, state: 'ok' })
+  it("the judge's breakdown agreement is a share of the grader's window (14 days, as the Judge header; review r8)", () => {
+    const h = buildPromiseHealth({ ...EMPTY, breakdownGrades: [{ created_at: daysAgo(1), agreed: true, reporter_kind: 'end_user' }, { created_at: daysAgo(10), agreed: false, reporter_kind: 'end_user' }] }, NOW)
+    expect(metricOf(h, 'breakdown_agreement').metric).toMatchObject({ value: 0.5, of: 2, state: 'ok', windowDays: 14 })
+    expect(metricOf(h, 'diagnosis_agreement').metric.windowDays).toBe(metricOf(h, 'breakdown_agreement').metric.windowDays)
   })
 })
 

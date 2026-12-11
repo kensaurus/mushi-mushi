@@ -64,6 +64,7 @@ import {
   sdkSignal,
   shouldAutoCapture,
   siteSignal,
+  edgeCanarySummary,
   SITE_WATCH_CONNECT,
   SITE_WATCH_HREF,
   THUMBNAIL_AUTO_GAP_MS,
@@ -113,6 +114,7 @@ import { openBugsQuery } from '../../_shared/open-bugs.ts'
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from '../../_shared/judge-agreement.ts'
+import { readLiveUrl } from '../../_shared/live-url.ts'
 
 const hlog = log.child('project-home')
 
@@ -334,7 +336,7 @@ export async function readProjectHome(
     ).catch(() => null),
     rows<{ started_at: string | null }>(
       'sessions series',
-      db.from('end_user_sessions').select('started_at').eq('project_id', id).gte('started_at', priorStart).order('started_at', { ascending: true }).limit(rowCap),
+      db.from('end_user_sessions').select('started_at').eq('project_id', id).eq('is_bot', false).gte('started_at', priorStart).order('started_at', { ascending: true }).limit(rowCap),
     ).catch(() => null),
   ])
   const uncapped = <T,>(list: T[] | null) => (list && list.length < rowCap ? list : null)
@@ -384,9 +386,9 @@ export async function readProjectHome(
     return keys.filter((k) => !k.is_active && k.revoked_seen_at != null).map((k) => ({ scopes: k.scopes, revoked_seen_at: k.revoked_seen_at ?? null }))
   }))
   const watchP = settle(
-    one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null }>(
+    one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null; last_summary: { blocked?: number | null } | null }>(
       'site_watches',
-      db.from('site_watches').select('base_url, status, last_checked_at, last_error').eq('project_id', id).maybeSingle(),
+      db.from('site_watches').select('base_url, status, last_checked_at, last_error, last_summary').eq('project_id', id).maybeSingle(),
     ),
   )
   // The pages the site-watch page lists: filed findings only (ADR 0029).
@@ -518,8 +520,16 @@ export async function readProjectHome(
       const [watch, broken, latencies, keyRows, noLiveSite] = await Promise.all([watchP, brokenP, latenciesP, keysP, noLiveSiteP])
       if (!watch.ok) return errorSignal('site', 'Site up', SITE_WATCH_HREF, watch.error)
       if (!broken.ok) return errorSignal('site', 'Site up', SITE_WATCH_HREF, broken.error)
+      // Edge canaries only when there is no watch (r8 walk #50): one read, and none for an app with a watch.
+      const canaries = watch.value
+        ? null
+        : await rows<{ fail_streak: number | null; last_checked_at: string | null }>(
+            'edge_canaries',
+            db.from('edge_canaries').select('fail_streak, last_checked_at').eq('project_id', id).eq('enabled', true).limit(200),
+          ).then(edgeCanarySummary).catch(() => null)
       return siteSignal({
         watch: watch.value,
+        canaries,
         brokenPages: broken.value.length,
         medianLatencyMs: median(latencies.map((r) => r.latency_ms).filter((x): x is number => typeof x === 'number')),
         now,
@@ -634,7 +644,8 @@ export async function readProjectHome(
   // ── Week, activity ──
   const weekP = timed('week', settle(
     (async () => {
-      const sessions = () => db.from('end_user_sessions').select('id', { count: 'exact', head: true }).eq('project_id', id)
+      // App sessions (_shared/app-sessions.ts): not bots, the same rows Signals, Judge and Overview count.
+      const sessions = () => db.from('end_user_sessions').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('is_bot', false)
       // Visits in [start, end) from the shared series rows (MB-089), else a head count; a missing
       // table (the SDK session tracker is optional) reads as null and hides the row.
       const sessionsIn = async (what: string, start: string, end?: string): Promise<number | null> => {
@@ -802,7 +813,8 @@ export async function readProjectHome(
   const origins = keys.ok ? keys.value.map((k) => k.last_seen_origin) : []
   const liveUrl = pickLiveUrl({
     watch: watch.ok ? watch.value?.base_url ?? null : null,
-    audit: liveUrls.ok ? liveUrls.value[0]?.base_url ?? liveUrls.value[1]?.crawler_base_url ?? null : null,
+    audit: liveUrls.ok ? liveUrls.value[0]?.base_url ?? null : null,
+    crawler: liveUrls.ok ? liveUrls.value[1]?.crawler_base_url ?? null : null,
     origins,
   })
 
@@ -1045,19 +1057,9 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
     if ('response' in p) return p.response
     if (p.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot take a new screenshot.' } }, 403)
     const id = p.project.id
-    const [watch, audit, settings, fc] = await Promise.all([
-      db.from('site_watches').select('base_url').eq('project_id', id).maybeSingle(),
-      db.from('site_audits').select('base_url').eq('project_id', id).maybeSingle(),
-      db.from('project_settings').select('crawler_base_url').eq('project_id', id).maybeSingle(),
-      deps.resolveFirecrawl(db, id).catch(() => null),
-    ])
-    const { data: keys } = await db.from('project_api_keys').select('last_seen_origin').eq('project_id', id)
-    const pageUrl = pickLiveUrl({
-      watch: (watch.data?.base_url as string | undefined) ?? null,
-      audit: (audit.data?.base_url as string | undefined) ?? (settings.data?.crawler_base_url as string | null | undefined) ?? null,
-      origins: ((keys ?? []) as Array<{ last_seen_origin: string | null }>).map((k) => k.last_seen_origin),
-    })
-    if (!pageUrl) return c.json({ ok: false, error: { code: 'NO_LIVE_URL', message: 'Add your live site address first (site watch or site audit).' } }, 409)
+    // The live address Home's card shows, read the one way (live-url.ts, r8 walk #22).
+    const [pageUrl, fc] = await Promise.all([readLiveUrl(db, id), deps.resolveFirecrawl(db, id).catch(() => null)])
+    if (!pageUrl) return c.json({ ok: false, error: { code: 'NO_LIVE_URL', message: "Add your live site address first: your app's web address in Settings, the site watch or the site audit." } }, 409)
     if (!assertSafeOutboundUrl(pageUrl).ok) return c.json({ ok: false, error: { code: 'UNSAFE_URL', message: 'The live site address is not a public https address.' } }, 400)
     if (!fc || fc.source !== 'byok') {
       return c.json({ ok: false, error: { code: 'FIRECRAWL_KEY_REQUIRED', message: 'Add your own Firecrawl key in Settings → Web tools. Mushi never uses its own key for this.' } }, 409)

@@ -12,7 +12,7 @@
  *
  *   - A deploy is one commit seen live in production: the GitHub deployment and the deploy workflow
  *     run of the same commit are one row, at the first time either was seen (209 observations were
- *     about 135 commits). The rule for "a deploy" is fix-live.ts's isLiveObservation, so the timeline
+ *     about 135 commits). The rule for "a deploy" is live-observation.ts's isLiveObservation, so the timeline
  *     and the live sweep never disagree.
  *   - A failed deploy is a deploy workflow run that failed (ci_jobs, fix-live.ts
  *     failedDeployRunsFromJobs): deploy_observations only holds the ones that worked. A failed run
@@ -30,7 +30,8 @@
  * Pure: the route reads the rows and passes them in; vitest imports this file directly.
  */
 
-import { failedDeployRunsFromJobs, isLiveObservation, sameCommit, type CiJobRow } from './fix-live.ts'
+import { failedDeployRunsFromJobs, sameCommit, type CiJobRow } from './fix-live.ts'
+import { isLiveObservation } from './live-observation.ts'
 import { deployVersion, latestSeenVersion, liveDeployFrom, type LiveDeploy, type SeenVersion } from './seen-version.ts'
 
 /** How far back the timeline reads. fix-live checks merged fixes for 30 days too. */

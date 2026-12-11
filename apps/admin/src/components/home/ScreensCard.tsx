@@ -24,7 +24,9 @@ export function screensHomeLine(data: Pick<UxScorecardData, 'run' | 'summary'> |
   if (!run || run.status !== 'done') return null
   const bands = data?.summary?.bands ?? run.counts?.bands ?? null
   const screens = data?.summary?.screens ?? run.saved ?? run.counts?.scored ?? null
-  const when = consoleDate(run.finished_at ?? run.started_at, { time: true, now })
+  // The time that names a check is when it started: Screens says "Check from 5 Dec 13:31".
+  // Home read the finish ("last check 5 Dec 13:39") for the same check (walk r8 #46).
+  const when = consoleDate(run.started_at ?? run.finished_at, { time: true, now })
   const count = screens ? `${screens} ${screens === 1 ? 'screen' : 'screens'}` : null
   const lead = bands ? [screensBandsLine(bands), count].filter(Boolean).join(', ') : (count ?? 'Not scored yet')
   return `${lead} · last check ${when}`

@@ -89,6 +89,17 @@ describe('code map status (explore stats)', () => {
     expect(d.topPriorityLabel).toMatch(/^Partly indexed: 3 files so far; how much of the repository that is has not been measured yet\./)
   })
 
+  it('review r8 #8: codeFilesIndexed is the sweep\'s count (the banner\'s), beside the whole-file rows', async () => {
+    // The walk: banner "5,000 of 6,577 code files" above "Files 1141 Indexed file rows".
+    currentDb = fakeDb({ ...REPO, index_files_indexed: 5000, index_files_eligible: 6577, index_coverage_state: 'capped' }, BACKEND_ONLY, 1141)
+    const d = (await exploreStats()) as unknown as { indexedFiles: number; codeFilesIndexed: number | null; topPriorityLabel: string }
+    expect(d.indexedFiles).toBe(1141)
+    expect(d.codeFilesIndexed).toBe(5000)
+    expect(d.topPriorityLabel).toContain('5,000 of 6,577 code files')
+    currentDb = fakeDb({ ...REPO, index_files_indexed: null, index_files_eligible: null, index_coverage_state: null }, BACKEND_ONLY, 3)
+    expect(((await exploreStats()) as unknown as { codeFilesIndexed: number | null }).codeFilesIndexed).toBeNull()
+  })
+
   it('a covered repository is ready', async () => {
     currentDb = fakeDb({ ...REPO, last_indexed_at: new Date().toISOString(), index_files_indexed: 372, index_files_eligible: 372, index_coverage_state: 'complete' }, [{ file_path: 'ui/js/home.js', language: 'javascript' }], 372)
     const d = await exploreStats()

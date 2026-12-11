@@ -274,6 +274,18 @@ export function liveDeployLabel(live: Pick<LiveDeploy, 'commit' | 'version'>): s
 }
 
 /**
+ * Whether the card's picture shows what is live now. The badge names the live deploy, the picture
+ * was taken on its own day: "Commit 3568c91" sat above "Picture taken 3 days ago" for a commit
+ * deployed an hour before (r8 walk #20). A picture older than the live deploy says so.
+ */
+export function pictureIsBeforeLive(capturedAt: string | null | undefined, live: Pick<LiveDeploy, 'at'> | null | undefined): boolean {
+  if (!capturedAt || !live?.at) return false
+  const shot = Date.parse(capturedAt)
+  const deployed = Date.parse(live.at)
+  return Number.isFinite(shot) && Number.isFinite(deployed) && shot < deployed
+}
+
+/**
  * An app version as words: "Version 36", "Version 1.117.0". A bare "36" beside the platform chips
  * read as an unexplained count (ADR 0131, live walk 2026-12-08, finding 7). A leading "v" is dropped
  * so it does not read "Version v1.2".

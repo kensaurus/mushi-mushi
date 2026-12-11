@@ -20,7 +20,7 @@ import {
 } from 'react'
 import type { useWhatsNew } from './WhatsNew'
 import { usePublishedVersion } from '../lib/publishedVersion'
-import { versionChipModel, type VersionChipModel } from '../lib/sdkVersionCompare'
+import { chipVersionPending, versionChipModel, type VersionChipModel } from '../lib/sdkVersionCompare'
 import type { SdkStatus } from './SdkVersionBadge'
 import { headerDropdownPanelClass } from '../lib/appChrome'
 import { formatStamp } from '../lib/buildInfo'
@@ -141,18 +141,25 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
   const [open, setOpen] = useState(false)
   const isRnApp = projectSdk?.packageName === '@mushi-mushi/react-native'
   // The build constant goes stale after each npm release; the catalog doesn't.
-  const latestWeb = usePublishedVersion('@mushi-mushi/web', __SDK_WEB_VERSION__)
+  // null until the catalog answers: never the build-time guess in its place (Screens check r8).
+  const latestWebRead = usePublishedVersion('@mushi-mushi/web', __SDK_WEB_VERSION__)
   // Only an RN app shows the RN line now (the popover lists the headline packages and the app's
   // own SDK), so the RN catalog is read for an RN app only, open or not.
-  const latestRn = usePublishedVersion('@mushi-mushi/react-native', __SDK_RN_VERSION__, isRnApp)
+  const latestRnRead = usePublishedVersion('@mushi-mushi/react-native', __SDK_RN_VERSION__, isRnApp)
+  // The chip's number comes from a catalog read it is still waiting for: say nothing yet.
+  const waiting = chipVersionPending({ isRnApp, observedVersion: projectSdk?.observedVersion, webVersion: latestWebRead, rnVersion: latestRnRead })
+  const latestWeb = latestWebRead ?? '…'
+  const latestRn = latestRnRead ?? '…'
+  const webLine = latestWebRead ? ` Web SDK ${latestWebRead} is a different release line.` : ''
   const chip: VersionChipModel = versionChipModel({
     sdkPackage: projectSdk?.packageName,
     observedVersion: projectSdk?.observedVersion,
     latestVersion: projectSdk?.latestVersion,
     backendStatus: projectSdk?.status,
-    webVersion: latestWeb,
-    rnVersion: latestRn,
+    webVersion: latestWebRead ?? '',
+    rnVersion: latestRnRead ?? '',
   })
+  const shownVersion = waiting ? '…' : chip.version
   const labelClass = chip.upgrade ? UPDATE_LABEL : SDK_LABEL
   const verClass = chip.upgrade ? UPDATE_VER : SDK_VER
   // The resolved chip status, in words — used for the tooltip and the
@@ -170,18 +177,19 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           : chip.label === 'SDK unverified'
             ? `unverified, ${chip.versionSource}`
             : 'latest stable'
-  const chipTitle =
-    chip.label === 'Prerelease'
-      ? `${chip.packageName} ${chip.version} in this app is ahead of the latest stable ${chip.stableVersion ?? ''} (a prerelease).${chip.packageName === '@mushi-mushi/web' ? '' : ` Web SDK ${latestWeb} is a different release line.`}`
+  const chipTitle = waiting
+    ? 'Reading the published SDK version…'
+    : chip.label === 'Prerelease'
+      ? `${chip.packageName} ${chip.version} in this app is ahead of the latest stable ${chip.stableVersion ?? ''} (a prerelease).${chip.packageName === '@mushi-mushi/web' ? '' : `${webLine}`}`
       : chip.packageName === '@mushi-mushi/web'
       ? `Latest stable @mushi-mushi/web release ${chip.version} · Admin app ${__APP_VERSION__} · ${__BUILD_SHA__}. Your project's installed SDK is on Connect.`
       : chip.label === 'SDK update'
-        ? `${chip.packageName} can update to ${chip.version}. Web SDK ${latestWeb} is a different release line.`
+        ? `${chip.packageName} can update to ${chip.version}.${webLine}`
         : chip.label === 'SDK deprecated'
-          ? `${chip.packageName} ${chip.version} is deprecated for this app. Web SDK ${latestWeb} is a different release line.`
+          ? `${chip.packageName} ${chip.version} is deprecated for this app.${webLine}`
           : chip.label === 'SDK unverified'
-              ? `${chip.packageName} status could not be verified for this app yet (${chip.versionSource === 'installed' ? `installed ${chip.version}` : `published ${chip.version}; no installed version reported`}). Web SDK ${latestWeb} is a different release line.`
-              : `${chip.packageName} ${chip.version} is the latest stable release for this app. Web SDK ${latestWeb} is a different release line.`
+              ? `${chip.packageName} status could not be verified for this app yet (${chip.versionSource === 'installed' ? `installed ${chip.version}` : `published ${chip.version}; no installed version reported`}).${webLine}`
+              : `${chip.packageName} ${chip.version} is the latest stable release for this app.${webLine}`
   // Hover opens the popover before the click lands, so a plain toggle closed
   // it again and the chip seemed to open nothing. A click right after a
   // hover-open keeps it open.
@@ -267,7 +275,14 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
         aria-haspopup="dialog"
         // Starts with the words on the chip, "Latest stable 1.45.0, Admin 0.1.794" (WCAG 2.5.3,
         // Screens axe 2026-12-10); the package and what the chip opens follow.
-        aria-label={`${chip.label} ${chip.version}, Admin ${__APP_VERSION__}. ${chip.packageName} ${chipStatusWord} ${chip.version}. Versions and release notes${whatsNew.hasUnread ? ', new updates available' : ''}`}
+        aria-label={
+          waiting
+            ? // Starts with the words on the chip (WCAG 2.5.3); "…" is not a word.
+              `${chip.label}, Admin ${__APP_VERSION__}. SDK version loading. Versions and release notes${whatsNew.hasUnread ? ', new updates available' : ''}`
+            : `${chip.label} ${chip.version}, Admin ${__APP_VERSION__}. ${chip.packageName} ${chipStatusWord} ${chip.version}. Versions and release notes${whatsNew.hasUnread ? ', new updates available' : ''}`
+        }
+        aria-busy={waiting || undefined}
+        data-sdk-version={waiting ? 'loading' : chip.version}
         title={chipTitle}
         className={`group relative inline-flex min-w-0 max-w-full items-center gap-1.5 h-6 px-2 rounded-sm hover:bg-surface-overlay motion-safe:transition-[transform,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
           open ? 'bg-surface-overlay' : ''
@@ -280,7 +295,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           title={chip.packageName}
         >
           <span className={labelClass}>{chip.compactLabel} </span>
-          <span className={verClass}>{chip.version}</span>
+          <span className={verClass}>{shownVersion}</span>
         </span>
         {/* The compact span above is aria-hidden; these are the words the name starts with. */}
         <span
@@ -293,7 +308,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           className="hidden lg:inline text-2xs tabular-nums leading-none"
           title={chip.packageName}
         >
-          <span className={verClass}>{chip.version}</span>
+          <span className={verClass}>{shownVersion}</span>
         </span>
         {/* The admin build number is a diagnostic, not a glance-value: it cost
             ~90px of permanent header width next to the SDK version embedders
@@ -340,7 +355,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
             <span title="This console">Admin</span> <span className="tabular-nums">{__APP_VERSION__}</span>
             <span className="text-fg-faint"> · </span>
             <span title={chip.packageName === '@mushi-mushi/react-native' ? `${chip.packageName} for this app` : `${chip.packageName} on npm, what you embed`}>SDK</span>{' '}
-            <span className="tabular-nums">{chip.version}</span>
+            <span className="tabular-nums">{shownVersion}</span>
             <span className="text-fg-faint"> · </span>
             {/* The SDK's state in words (the chip's colour alone said it before). */}
             <span data-testid="version-sdk-state">{SDK_STATE_WORD[chipStatusWord] ?? 'Not checked'}</span>

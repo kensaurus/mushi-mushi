@@ -72,7 +72,7 @@ const ESTABLISHED: Fixture = {
  * stops automatic fixes piling up faster than anyone reviews them. +3 controls
  * and +31 words on 2026-11-30 (ADR 0075 §5): the autonomy dial, one control
  * with three positions (Diagnose only / when I ask / confident diagnoses). It
- * replaces nothing on this page: before it, whether Mushi fixed bugs on its own
+ * replaces nothing on this page: before it, whether Mushi Mushi fixed bugs on its own
  * was a hidden side effect of the Integrations autofix switch.
  */
 // +1 control and +9 words (2026-12-01): "Your app's web address" on General, the owner's direct

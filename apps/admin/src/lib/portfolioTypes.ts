@@ -47,6 +47,12 @@ export interface PortfolioCard {
   openReports: number
   sdk: SdkSkewEntry[]
   latestRelease: { version: string; publishedAt: string | null } | null
+  /**
+   * The newest production deploy (server live-observation.ts). Release age reads the newer of it
+   * and `latestRelease` (lib/appSignals.ts lastShipOf, r8 #10). Null: none recorded. Absent: the read
+   * failed (or an older server): release age is not read, never the release row alone.
+   */
+  lastDeploy?: { at: string; label: string | null } | null
   radar: PortfolioRadarColumn
   spend: PortfolioSpendColumn
   /** Columns of this card whose read failed or was cut short: unknown, not empty. */

@@ -36,4 +36,13 @@ describe('latestAutoDecideChanges', () => {
     expect(m.get('p1')).toEqual({ on: false, by: 'ke***@example.com', at: '2026-12-05T05:43:00Z', reason: 'pause during the audit' })
     expect(m.get('p2')).toEqual({ on: true, by: null, at: '2026-12-05T02:00:00Z', reason: null })
   })
+
+  // Walk r8 #41: a console change logs the user id, no email, so the panel read "Turned on by someone".
+  it('names the person from their id when the row has no email', () => {
+    const m = latestAutoDecideChanges(
+      [{ project_id: 'p1', actor_email: null, actor_id: 'u1', created_at: '2026-12-09T13:53:00Z', metadata: { auto_decide_enabled: true, reason: 'back on' } }],
+      new Map([['u1', { name: 'Alex Kim' }]]),
+    )
+    expect(m.get('p1')?.by).toBe('Alex Kim')
+  })
 })

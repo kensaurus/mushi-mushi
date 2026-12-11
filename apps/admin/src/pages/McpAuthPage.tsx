@@ -81,6 +81,10 @@ function assignRedirect(url: string): boolean {
 type PageState = 'loading' | 'ready' | 'approving' | 'redirecting' | 'denied' | 'complete' | 'error'
 
 /** Status sentence for the consent page. Copy only — it does not change the approve, deny, or error screens. */
+/** @internal Exported for tests. The page opened without the request its sign-in link carries. */
+export const MCP_AUTH_NO_REQUEST =
+  'This link has no sign-in request in it. Start the connection again from your editor: use its MCP settings, or in Claude Code run `claude mcp login mushi`.'
+
 function mcpAuthStatusLine(state: PageState, errorMessage: string | null, needsChoice = false): { tone: PageStatusTone; sentence: string } {
   switch (state) {
     case 'loading':
@@ -164,7 +168,9 @@ export function McpAuthPage() {
   useEffect(() => {
     if (!txn) {
       setState('error')
-      setErrorMessage('Missing transaction id. Restart the connection from your MCP client (e.g. `claude mcp login mushi`).')
+      // Plain words, no internal name (Screens check r8, run b8b5a817, /mcp-auth: "The error exposes a
+      // technical transaction ID"; "only gives a concrete example for Claude").
+      setErrorMessage(MCP_AUTH_NO_REQUEST)
       return
     }
     let cancelled = false

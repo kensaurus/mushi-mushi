@@ -99,7 +99,13 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
     return (
       <PageStatus
         tone="neutral"
-        sentence="None of your keys has an expiry date yet. Add one to a Cursor key in Settings → AI keys and Mushi Mushi can spend it on your bugs before it lapses."
+        // With no key at all, "None of your keys has an expiry date" spoke of keys that do not exist
+        // (Screens check r8, run b8b5a817, /credits: "the leading key message gives the wrong setup sequence").
+        sentence={
+          keys.length === 0
+            ? 'No Cursor key yet, so no credits can lapse. Add one in Settings → AI keys with its expiry date, and Mushi Mushi can spend it on your bugs before then.'
+            : 'None of your keys has an expiry date yet. Add one to a Cursor key in Settings → AI keys and Mushi Mushi can spend it on your bugs before it lapses.'
+        }
         ariaLabel="Expiring credits"
         data-testid="credit-countdowns"
       />

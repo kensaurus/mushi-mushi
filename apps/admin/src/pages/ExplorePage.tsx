@@ -57,7 +57,7 @@ import { ExploreUnderstandEmpty } from '../components/explore/ExploreUnderstandE
 import { ExploreSearchBar } from '../components/explore/ExploreSearchBar'
 import { LAYER_COLORS, LAYER_LABELS, LAYER_ORDER } from '../components/explore/exploreLayers'
 import { ExploreStatusBanner } from '../components/explore/ExploreStatusBanner'
-import { layerTileText } from '../lib/exploreCounts'
+import { codeFilesCount, layerTileText } from '../lib/exploreCounts'
 import { ExploreAtlasGuide } from '../components/explore/ExploreAtlasGuide'
 import { PageLoadError } from '../components/PageLoadError'
 import { apiFetch } from '../lib/supabase'
@@ -146,9 +146,9 @@ function buildIndexRows(stats: ExploreStats): DetailRowItem[] {
     },
     {
       label: 'Indexed files',
-      value: stats.indexedFiles.toLocaleString(),
+      value: codeFilesCount(stats).value.toLocaleString(),
       mono: true,
-      tone: stats.indexedFiles > 0 ? 'ok' : 'warn',
+      tone: codeFilesCount(stats).value > 0 ? 'ok' : 'warn',
     },
     {
       label: 'Symbols',
@@ -664,13 +664,16 @@ export function ExplorePage() {
     activeTab === 'heat' ||
     activeTab === 'search'
 
-  const uiTile = layerTileText(stats.layers?.ui, stats.indexedFiles, uiLayerDetail())
-  const backendTile = layerTileText(stats.layers?.backend, stats.indexedFiles, backendLayerDetail())
+  // The layers are classified from the whole-file rows; when the Files tile counts the swept files, they say so.
+  const codeFiles = codeFilesCount(stats)
+  const layerOpts = codeFiles.measured ? { codeFiles: codeFiles.value } : {}
+  const uiTile = layerTileText(stats.layers?.ui, stats.indexedFiles, uiLayerDetail(), layerOpts)
+  const backendTile = layerTileText(stats.layers?.backend, stats.indexedFiles, backendLayerDetail(), layerOpts)
 
   usePublishPageContext({
     route: '/explore',
     title: 'Code map',
-    summary: `${activeTabMeta.label} · ${stats.indexedFiles} files · ${stats.withEmbeddings} embedded`,
+    summary: `${activeTabMeta.label} · ${codeFilesCount(stats).value} files · ${stats.withEmbeddings} embedded`,
     filters: { tab: activeTab, density },
     criticalCount: stats.topPriority === 'error' ? 1 : 0,
     questions: [
@@ -1112,8 +1115,8 @@ export function ExplorePage() {
         <StatGrid minCol={isWorkbenchTab ? '8.5rem' : '10.5rem'}>
           <StatCard
             label={copy?.statLabels?.files ?? 'Files'}
-            value={stats.indexedFiles}
-            accent={stats.indexedFiles > 0 ? 'text-fg' : undefined}
+            value={codeFilesCount(stats).value}
+            accent={codeFilesCount(stats).value > 0 ? 'text-fg' : undefined}
             tooltip={indexedFilesTooltip(stats)}
             detail={indexedFilesDetail(stats)}
             to={exploreLinks.files}

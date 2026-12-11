@@ -215,24 +215,9 @@ export function reportEvidence(report: AssessableReport & { experience?: unknown
   return { level, label: EVIDENCE_LABEL[level], qualifier: qualifierFor(p), signs, provisional: isProvisional(level), contradiction }
 }
 
-/**
- * The evidence a list row can show: only what the write-back stored (a list row does not carry the
- * screenshot or the logs). Null when the row has no stored grade (written before ADR 0133).
- */
-export function storedEvidence(experience: unknown): EvidenceView | null {
-  const exp = obj(experience)
-  const g = obj(exp.grade)
-  if (!isLevel(g.level)) return null
-  const signs = SIGN_KINDS.filter((k) => Array.isArray(g.signs) && g.signs.includes(k))
-  const p = typeof exp.p === 'number' ? exp.p : null
-  return {
-    level: g.level,
-    label: EVIDENCE_LABEL[g.level],
-    qualifier: qualifierFor(p),
-    signs,
-    provisional: isProvisional(g.level),
-    contradiction: nonEmpty(g.contradiction) ? String(g.contradiction).trim() : null,
-  }
+/** The server graded the report (ADR 0133 write-back): its stored grade has a level. */
+function hasStoredGrade(experience: unknown): boolean {
+  return isLevel(obj(obj(experience).grade).level)
 }
 
 /**
@@ -260,7 +245,7 @@ export function happenedEvidence(report: AssessableReport & { experience?: unkno
  * written before then has no stored signs, and a list row alone would undercount (no logs).
  */
 export function gradedHappenedEvidence(report: AssessableReport & { experience?: unknown }): EvidenceView | null {
-  return storedEvidence(report.experience) ? happenedEvidence(report) : null
+  return hasStoredGrade(report.experience) ? happenedEvidence(report) : null
 }
 
 /** "Two kinds of evidence agree", or with a calibrated p "Likely, two kinds of evidence agree". */

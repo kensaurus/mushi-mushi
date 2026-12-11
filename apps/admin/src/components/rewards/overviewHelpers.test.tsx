@@ -30,6 +30,14 @@ describe('rewardsHeaderChip', () => {
     expect(rewardsHeaderChip({ entitled: true, projectEnabled: true, hasProject: true })).toEqual({ label: 'On for this app', tone: 'active' })
     expect(rewardsHeaderChip({ entitled: false, projectEnabled: true, hasProject: true }).tone).toBe('readonly')
   })
+
+  // Walk r8 #6: "Free — read-only" on a Studio team. The chip names the plan the server
+  // answered and claims nothing while that read is out.
+  it('names the real plan, never an assumed Free', () => {
+    expect(rewardsHeaderChip({ entitled: false, projectEnabled: true, hasProject: true, planName: 'Builder' }).label).toBe('Builder — read-only')
+    expect(rewardsHeaderChip({ entitled: false, projectEnabled: true, hasProject: true }).label).not.toContain('Free')
+    expect(rewardsHeaderChip({ entitled: false, projectEnabled: true, hasProject: true, planName: 'Free', planLoading: true })).toEqual({ label: 'Checking plan…', tone: 'off' })
+  })
 })
 
 describe('tierEmptyMessage', () => {

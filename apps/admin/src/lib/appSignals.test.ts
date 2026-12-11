@@ -6,13 +6,15 @@
 import { describe, expect, it } from 'vitest'
 import type { PortfolioCard } from './portfolioTypes'
 import type { SetupProject } from './useSetupStatus'
-import { appAlerts, appKey, appSignals, lastCheckIns, rankApps, rankingSentence, shortAge } from './appSignals'
+import { appAlerts, appKey, appSignals, lastCheckIns, lastShipOf, rankApps, rankingSentence, shortAge } from './appSignals'
 
 const NOW = Date.parse('2026-11-18T12:00:00Z')
 const hoursAgo = (h: number) => new Date(NOW - h * 3600_000).toISOString()
 
 const card = (over: Partial<PortfolioCard>): PortfolioCard => ({
   projectId: over.name ?? 'p',
+  // The deploys were read and none was recorded (absent = not read, r8 follow-up 6).
+  lastDeploy: null,
   name: 'p',
   slug: null,
   kind: 'app',
@@ -64,6 +66,26 @@ describe('appSignals', () => {
     // Missing from the setup list: unknown, not "never checked in".
     expect(blank.checkIn.freshness).toBe('unknown')
     expect(blank.releaseAgeDays).toBeNull()
+  })
+
+  // Console walk r8 (2026-12-11, #10): "Release age mushi-mushi 204d" from v3.0.0 / "v2.0.0 Browser Test" /
+  // "v1.5.0 QA Test Release" while the app deployed 1 h before. The newest ship counts, deploy or release.
+  it('reads release age from the newest ship (a deploy an hour ago beats a release 204 days ago)', () => {
+    const old = { version: 'v3.0.0', publishedAt: hoursAgo(24 * 204) }
+    const deployed = appSignals(card({ name: 'm', latestRelease: old, lastDeploy: { label: '3568c91', at: hoursAgo(1) } }), NONE, NOW)
+    expect(deployed.releaseAgeDays).toBe(0)
+    expect(lastShipOf({ latestRelease: old, lastDeploy: { label: '3568c91', at: hoursAgo(1) } })).toEqual({ kind: 'deploy', label: '3568c91', at: hoursAgo(1) })
+    // A release newer than the last deploy wins.
+    expect(lastShipOf({ latestRelease: { version: 'v4', publishedAt: hoursAgo(2) }, lastDeploy: { label: 'abc1234', at: hoursAgo(30) } })).toMatchObject({ kind: 'release', label: 'v4' })
+    // Neither dated: no age.
+    expect(appSignals(card({ name: 'n', latestRelease: { version: 'v1', publishedAt: null }, lastDeploy: null }), NONE, NOW).releaseAgeDays).toBeNull()
+    // No deploy recorded (read): the release is the newest ship.
+    expect(appSignals(card({ name: 'o', latestRelease: old }), NONE, NOW).releaseAgeDays).toBe(204)
+    // r8 follow-up 6: the deploys were not read (no lastDeploy sent): not read, never the 204-day release alone.
+    const unread = { ...card({ name: 'u', latestRelease: old }) }
+    delete unread.lastDeploy
+    expect(lastShipOf(unread)).toBe('unread')
+    expect(appSignals(unread, NONE, NOW).releaseAgeDays).toBeNull()
   })
 
   it('a failed risk check and an unreadable one are unknown, never "no risks"', () => {

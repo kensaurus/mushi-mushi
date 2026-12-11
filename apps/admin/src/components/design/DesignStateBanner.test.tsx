@@ -3,7 +3,7 @@ import { reconcileDesignState } from './DesignStateBanner'
 
 describe('reconcileDesignState (audit 2026-10-20, B7)', () => {
   it('an OK scan above token issues reads as drift and names the count', () => {
-    const out = reconcileDesignState({ state: 'ok', reason: 'Code follows your design tokens (off-system score 0/100).' }, 200)
+    const out = reconcileDesignState({ state: 'ok', reason: 'Code follows your design tokens (drift score 0/100).' }, 200)
     expect(out.state).toBe('drift')
     expect(out.reason).toContain('200 token issues')
   })
@@ -22,14 +22,16 @@ describe('reconcileDesignState (audit 2026-10-20, B7)', () => {
     const out = reconcileDesignState(
       {
         state: 'drift',
-        reason: '3 hard-coded styles to swap for your design tokens (off-system score 42/100). Open the Design system page for each one.',
+        reason: '3 hard-coded styles marked warn or error to swap for your design tokens (drift score 42/100). Open the Design system page for each one.',
       },
       0,
     )
     expect(out.state).toBe('drift')
     expect(out.reason).toBe(
-      '3 hard-coded styles to swap for your design tokens (off-system score 42/100). See each one under Deviance on this page.',
+      '3 hard-coded styles marked warn or error to swap for your design tokens (drift score 42/100). See each one under Hard-coded styles by file.',
     )
+    // Screens check r8 (run f27bd011, /design): it pointed at "Deviance", a heading the page does not show.
+    expect(out.reason).not.toContain('Deviance')
     expect(out.reason).not.toContain('Open the Design system page')
   })
 
@@ -39,7 +41,7 @@ describe('reconcileDesignState (audit 2026-10-20, B7)', () => {
       0,
     )
     expect(out.reason).toBe(
-      'Design tokens are read, but the design check has not run yet. Run the deviance check on this page.',
+      'Design tokens are read, but the design check has not run yet. Press Check for drift on this page.',
     )
   })
 })

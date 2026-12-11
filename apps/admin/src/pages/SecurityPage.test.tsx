@@ -219,6 +219,24 @@ describe('SecurityPage', () => {
     expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/security-check/verify', body: JSON.stringify({ reportId: 'r1' }) }])
   })
 
+  it('Findings never says "in the checks that ran" when no check ran (r8 walk #11, kensaur.us)', () => {
+    // Not connected: "Connect Supabase first" is the only empty state.
+    state.data = response({ supabaseConnected: false, lastRun: null })
+    render()
+    expect(host.textContent).toContain('Connect Supabase first')
+    expect(host.textContent).not.toContain('No open Supabase findings in the checks that ran')
+    expect(host.querySelector('[data-testid="security-no-open"]')).toBeNull()
+    // Connected, never run: not checked yet, never "no open findings".
+    state.data = response({ lastRun: null })
+    render()
+    expect(host.querySelector('[data-testid="security-not-checked-yet"]')!.textContent).toContain('No check has run on this app yet.')
+    expect(host.textContent).not.toContain('No open findings')
+    // A finished run with nothing open: the claim is true now.
+    state.data = response()
+    render()
+    expect(host.querySelector('[data-testid="security-no-open"]')!.textContent).toContain('No open Supabase findings in the checks that ran.')
+  })
+
   it('with nothing found it lists what was not checked and never says "secure"', () => {
     state.data = response()
     render('history')

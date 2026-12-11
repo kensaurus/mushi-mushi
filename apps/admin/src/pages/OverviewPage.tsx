@@ -33,7 +33,7 @@ import { BarSparkline } from '../components/charts'
 import { relTime } from '../components/dashboard/types'
 import { IconGauge } from '../components/icons'
 import { HEARTBEAT_HINT } from '../lib/heartbeat'
-import { HEALTH_BADGE_TONE, HEALTH_RANK, healthBadgeLabel, healthToneFor, splitBySessions, type HealthTone } from '../lib/overviewView'
+import { HEALTH_BADGE_TONE, HEALTH_RANK, healthBadgeLabel, healthToneFor, sessionDayBars, sessionsLine, splitBySessions, type HealthTone, type SessionDayPoint } from '../lib/overviewView'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { FirstDiagnosisInline } from '../components/onboarding/FirstDiagnosisScreen'
@@ -44,10 +44,6 @@ import type { PortfolioResponse } from '../lib/portfolioTypes'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-interface DauPoint {
-  day: string
-  dau: number
-}
 
 interface ProjectCard {
   project_id: string
@@ -66,7 +62,7 @@ interface ProjectCard {
    *  know nothing and must not claim the project is disconnected. `null` = the
    *  RPC ran and reports no key has ever authenticated. */
   last_seen_at?: string | null
-  dau_spark: DauPoint[]
+  dau_spark: SessionDayPoint[]
 }
 
 const HEALTH_BADGE_HINT: Record<HealthTone, string | undefined> = {
@@ -154,7 +150,8 @@ export function OverviewPage() {
               <StatGrid>
                 <StatCard label="Projects" value={fmt(portfolioTotals.projectCount)} />
                 <StatCard label="Sessions (7d)" value={fmt(portfolioTotals.totalSessions)} />
-                <StatCard label="Users (7d)" value={fmt(portfolioTotals.totalUsers)} />
+                {/* Distinct device keys, as User activity's "Unique devices": not people (review r8 #13). */}
+                <StatCard label="Devices (7d)" value={fmt(portfolioTotals.totalUsers)} />
                 <StatCard label="Open bugs" value={fmt(portfolioTotals.totalOpen)} />
                 {portfolioTotals.totalCritical > 0 && (
                   <StatCard
@@ -291,7 +288,9 @@ function NoSessionsList({ cards, recipeWorst }: { cards: ProjectCard[]; recipeWo
 // ─── Project health card ──────────────────────────────────────────────────────
 
 function ProjectHealthCard({ card, recipeWorst }: { card: ProjectCard; recipeWorst: ElementState | null }) {
-  const dauValues = (card.dau_spark ?? []).map((p) => p.dau)
+  const bars = sessionDayBars(card.dau_spark ?? [])
+  const dauValues = bars.values
+  const line = sessionsLine(card.sessions_7d, card.users_7d)
   const healthTone = healthToneFor(card)
   const badge = healthBadgeLabel(card, healthTone, recipeWorst)
   const hasSessions = card.sessions_7d > 0
@@ -343,16 +342,16 @@ function ProjectHealthCard({ card, recipeWorst }: { card: ProjectCard; recipeWor
         )}
       </div>
 
-      {/* Sessions a day; the ringed last bar is today so far. */}
+      {/* Sessions a day this week (devices from an older RPC); the ringed last bar is today so far. */}
       {hasSessions && dauValues.length > 0 && (
         <div className="mt-3 px-4">
           <BarSparkline
             values={dauValues}
             height={32}
-            ariaLabel={`Sessions a day, last ${dauValues.length} days; the last bar is today so far`}
-            barTitles={(card.dau_spark ?? []).map((p, i, all) => `${p.day}: ${p.dau} sessions${i === all.length - 1 ? ' (today so far)' : ''}`)}
+            ariaLabel={`${bars.unit === 'sessions' ? 'Sessions' : 'Devices'} a day, last ${dauValues.length} days; the last bar is today so far`}
+            barTitles={(card.dau_spark ?? []).map((p, i, all) => `${p.day}: ${dauValues[i]} ${bars.unit}${i === all.length - 1 ? ' (today so far)' : ''}`)}
           />
-          <p className="mt-1 text-3xs text-fg-faint">Sessions a day, last {dauValues.length} d · last bar is today so far</p>
+          <p className="mt-1 text-3xs text-fg-faint">{bars.unit === 'sessions' ? 'Sessions' : 'Devices'} a day, last {dauValues.length} d · last bar is today so far</p>
         </div>
       )}
 
@@ -365,12 +364,8 @@ function ProjectHealthCard({ card, recipeWorst }: { card: ProjectCard; recipeWor
             className="inline-flex min-h-6 items-center gap-4 rounded-sm hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
             title="Open User activity for this app"
           >
-            <span>
-              <span className="font-medium text-fg">{fmt(card.sessions_7d)}</span> sessions
-            </span>
-            <span>
-              <span className="font-medium text-fg">{fmt(card.users_7d)}</span> users
-            </span>
+            <span className="font-medium text-fg">{line.sessions}</span>
+            <span>{line.devices}</span>
           </Link>
         ) : (
           <span className="inline-flex min-h-6 items-center text-fg-faint" data-testid="overview-no-sessions">

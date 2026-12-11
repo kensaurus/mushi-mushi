@@ -534,6 +534,29 @@ describe('POST /v1/admin/projects/:id/home/thumbnail', () => {
     expect(second.status).toBe(429)
     expect(state.captures).toEqual(['https://glot.it'])
   })
+
+  // r8 walk #22: the thumbnail reads the live address the way Home shows it (live-url.ts), so an
+  // app known only from its SDK's origin is pictured, and one with no address at all says where to add one.
+  it('takes the picture of the address Home shows, the SDK origin included', async () => {
+    const { app, db } = setup()
+    state.firecrawl = { key: 'fc-own', source: 'byok' }
+    db.tables.site_watches = []
+    db.tables.site_audits = []
+    db.tables.project_settings = []
+    ;(db.tables.project_api_keys as Array<Record<string, unknown>>).forEach((k) => { k.last_seen_origin = 'https://kensaur.us' })
+    const res = await app.call('POST', '/v1/admin/projects/:id/home/thumbnail')
+    expect(res.status).toBe(200)
+    expect(state.captures).toEqual(['https://kensaur.us'])
+    ;(db.tables.project_api_keys as Array<Record<string, unknown>>).forEach((k) => { k.last_seen_origin = null })
+    const none = setup()
+    state.firecrawl = { key: 'fc-own', source: 'byok' }
+    none.db.tables.site_watches = []
+    none.db.tables.site_audits = []
+    none.db.tables.project_settings = []
+    ;(none.db.tables.project_api_keys as Array<Record<string, unknown>>).forEach((k) => { k.last_seen_origin = null })
+    const missing = await none.app.call('POST', '/v1/admin/projects/:id/home/thumbnail')
+    expect(missing.body.error).toMatchObject({ code: 'NO_LIVE_URL', message: expect.stringContaining("your app's web address in Settings") })
+  })
 })
 
 // ADR 0128: Home's First steps follow the starting point the caller picked, only for an app in the
@@ -731,6 +754,20 @@ describe('GET /home: one read where two said the same (MB-089)', () => {
     expect(health.sdk.headline).toBe('A revoked key is still in use')
   })
 
+  it('an app with no watch but enabled edge canaries reads them, not "Not watched" (r8 walk #50)', async () => {
+    const { app, db } = setup()
+    db.tables.site_watches = []
+    db.tables.edge_canaries = [
+      { project_id: P, enabled: true, fail_streak: 0, last_checked_at: ago(0.01) },
+      { project_id: P, enabled: false, fail_streak: 5, last_checked_at: ago(0.01) },
+      { project_id: 'other-project', enabled: true, fail_streak: 5, last_checked_at: ago(0.01) },
+    ]
+    const res = await app.call('GET', '/v1/admin/projects/:id/home')
+    const health = Object.fromEntries((res.body.data!.health.data as Array<{ id: string }>).map((h) => [h.id, h])) as Record<string, { headline: string; detail: string | null }>
+    expect(health.site.headline).toBe('Up')
+    expect(health.site.detail).toBe('1 edge check answered as expected. Its pages are not watched.')
+  })
+
   for (const column of ['no_live_site', 'revoked_seen_at']) {
     it(`a database without ${column} still answers Home, losing only that line`, async () => {
       const { app, db } = setup({ failRead: (t) => (t === '__missing_column__' ? { code: '42703', message: `column ${column} does not exist` } : null) })
@@ -794,7 +831,7 @@ describe('GET /home: the person\'s own gates (owner-gates.ts)', () => {
     const alerted = setup()
     state.factors = [totp({ alerted_at: ago(3) }), totp({ id: 'f2', alerted_at: ago(1) })]
     const [g] = (await gates(alerted.app))!
-    expect(g).toMatchObject({ id: 'gate_authenticator', state: 'waiting', alertedAt: ago(3), action: { label: 'Open Security', to: '/settings?tab=security' } })
+    expect(g).toMatchObject({ id: 'gate_authenticator', state: 'waiting', alertedAt: ago(3), action: { label: 'Open Settings › Security', to: '/settings?tab=security' } })
     const silent = setup()
     state.factors = [totp({})]
     const [h] = (await gates(silent.app))!

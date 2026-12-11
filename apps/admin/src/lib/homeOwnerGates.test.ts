@@ -24,6 +24,13 @@ describe('heldShipsGate', () => {
     expect(heldShipsGate(counts(4, 2), P)!.text).toBe('4 fixes shipped past a hold, not read yet, 2 of them high risk.')
   })
 
+  // Console walk r8 (2026-12-11, #2a): a held fix with no stored file list counted as low risk ("16"
+  // where 18 were). The server counts it with high risk and apart; Home and Holds name both parts.
+  it('names the fixes with no file list apart from the known high-risk ones, never as low risk', () => {
+    const c = { counts: { shipped: 62, unreviewed: 62, high: 21, highUnreviewed: 21, riskUnknown: 5, riskUnknownUnreviewed: 5 } }
+    expect(heldShipsGate(c, P)!.text).toBe('62 fixes shipped past a hold, not read yet, 16 of them high risk, 5 with no file list (risk unknown).')
+  })
+
   it('no row when every one was read, or when the counts were not sent', () => {
     expect(heldShipsGate(counts(0, 0), P)).toBeNull()
     expect(heldShipsGate({}, P)).toBeNull()
@@ -41,7 +48,7 @@ describe('heldCountsPath', () => {
 
 describe('ownerGateRows', () => {
   const add = { id: 'gate_authenticator' as const, state: 'none' as const, text: 'Add your authenticator app.', action: { label: 'Add it', to: '/settings?tab=security' } }
-  const decisions = { id: 'delegated_decisions', impact: 0, text: '2 decisions…', action: { label: 'Read and answer', to: 'https://github.com/x', external: true } }
+  const decisions = { id: 'delegated_decisions', impact: 0, text: '2 decisions…', action: { label: 'Read on GitHub', to: 'https://github.com/x', external: true } }
 
   it('orders the authenticator app, the held fixes, then the decisions', () => {
     const rows = ownerGateRows([add], heldShipsGate(counts(2, 1), P), decisions)
@@ -60,11 +67,11 @@ describe('ownerGateRows', () => {
   })
 
   it('a waiting authenticator app says when it counts (24 h after the email), in local time; never announced, the server words', () => {
-    const [waiting] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', alertedAt: '2026-12-11T05:00:00Z', text: 'server', action: { label: 'Open Security', to: '/settings?tab=security' } }], null, decisions)
+    const [waiting] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', alertedAt: '2026-12-11T05:00:00Z', text: 'server', action: { label: 'Open Settings › Security', to: '/settings?tab=security' } }], null, decisions)
     expect(waiting.text).toMatch(/^Your new authenticator app counts from .+\. Confirm it from the email to use it now\.$/)
     const local = new Date('2026-12-12T05:00:00Z').toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
     expect(waiting.text).toContain(local)
-    const [silent] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', alertedAt: null, text: 'Your new authenticator app does not count yet. Open Settings › Security to finish adding it.', action: { label: 'Open Security', to: '/settings?tab=security' } }], null, decisions)
+    const [silent] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', alertedAt: null, text: 'Your new authenticator app does not count yet. Open Settings › Security to finish adding it.', action: { label: 'Open Settings › Security', to: '/settings?tab=security' } }], null, decisions)
     expect(silent.text).toBe('Your new authenticator app does not count yet. Open Settings › Security to finish adding it.')
   })
 })

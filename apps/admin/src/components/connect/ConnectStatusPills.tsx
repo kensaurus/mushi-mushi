@@ -100,3 +100,20 @@ export function connectStepState(connected: boolean, lastSeenAt: string | null |
   if (!connected) return 'open'
   return sdkFreshness(lastSeenAt, now) === 'cold' ? 'silent' : 'done'
 }
+
+/**
+ * The step a person should do next: the first one not done. While that step is still being checked
+ * there is none yet: the Screens check (2026-12-11, r8) saw "1. Report button · Lets users report bugs
+ * in one tap · Start" on load for an app that had checked in 5 minutes before.
+ */
+export function nextConnectStep<K extends string>(steps: ReadonlyArray<{ key: K }>, done: Readonly<Record<K, boolean>>, checking: Readonly<Record<K, boolean>>): K | null {
+  const first = steps.find((s) => !done[s.key])
+  return first && !checking[first.key] ? first.key : null
+}
+
+/** A step row's verb: never "Start" on a step whose state is still being read. */
+export function connectStepVerb(s: { open: boolean; done: boolean; next: boolean; checking: boolean; verbObject: string }): string | null {
+  if (s.open) return 'Hide'
+  if (s.checking) return null
+  return s.done ? `Change ${s.verbObject}` : s.next ? 'Start' : 'Open'
+}

@@ -4,7 +4,7 @@
  * threshold inputs refuse what the server would refuse.
  */
 import { describe, expect, it } from 'vitest'
-import { cfrRateWords, cfrSourceWord, changeFailureSummary, checkThreshold, driftRows, driftSummary, earlyChanges, openStops, parseWidgetVersions, ringStatusLine, safetyStatusLine, scopeLabel, widgetStatusLine, type SafetyView, type SwitchState } from './safetyStops'
+import { cfrRateWords, cfrSourceWord, changeFailureSummary, checkThreshold, driftRows, driftSummary, earlyChanges, lastChangeLine, openStops, parseWidgetVersions, ringStatusLine, safetyStatusLine, scopeLabel, widgetStatusLine, type SafetyView, type SwitchState } from './safetyStops'
 
 const off: SwitchState = { fix: false, dispatch: false, merge: false, llm: false, reason: null, updatedAt: null }
 const stop = (over: Record<string, unknown> = {}) => ({ id: 's1', scope: 'project', cause: 'regressions', message: 'm', tripped_at: '2026-12-01T00:00:00Z', reset_at: null, reset_reason: null, ...over })
@@ -108,5 +108,20 @@ describe('fixes that broke something (ADR 0122)', () => {
     expect(changeFailureSummary({ windowDays: 30, watchDays: 7, rows: [row, { ...row, model: 'unknown', failed: 0, shipped: 3, watching: 0, rate: 0 }] })).toMatch(/^2 of 12 fixes shipped in the last 30 days broke something within 7 days/)
     expect(changeFailureSummary({ windowDays: 30, watchDays: 7, rows: [] })).toBe('No fix shipped in the last 30 days.')
     expect(changeFailureSummary(null)).toMatch(/could not read/)
+  })
+})
+
+// Walk r8 #35: "Last reason: MB-050 lift: 24 h since 12-07 03:36Z restart … r19 f3af0bb27 live",
+// one raw line with no date. It now reads "Last changed <console date>", folding a long note.
+describe('lastChangeLine', () => {
+  const now = new Date(2026, 11, 11, 12, 0)
+  it('dates the change in the console format and folds a long reason', () => {
+    const long = 'MB-050 lift: 24 h since 12-07 03:36Z restart with no restart, 268 db.memory.sample all ok (min 1343/3824 MB avail, swap <=219 MB), 6 explained single 5xx, r19 f3af0bb27 live'
+    const line = lastChangeLine({ reason: long, updatedAt: new Date(2026, 11, 10, 3, 36).toISOString() }, now)
+    expect(line).toEqual({ head: 'Last changed 10 Dec 03:36', reason: long, long: true })
+  })
+  it('keeps a short reason on one line, and says nothing without a reason', () => {
+    expect(lastChangeLine({ reason: 'Paused for the release', updatedAt: null }, now)).toEqual({ head: 'Last change', reason: 'Paused for the release', long: false })
+    expect(lastChangeLine({ reason: '  ', updatedAt: null }, now)).toBeNull()
   })
 })

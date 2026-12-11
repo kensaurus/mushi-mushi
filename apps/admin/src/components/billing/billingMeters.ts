@@ -5,7 +5,7 @@
  *          instead of four tiles of raw ratios.
  *
  *          Fixes are counted as merged fix PRs. The old tile showed
- *          "Fixes · period 4/0": fixes_succeeded is written when any Mushi fix
+ *          "Fixes · period 4/0": fixes_succeeded is written when any Mushi Mushi fix
  *          PR merges, fixes_attempted only by the server fix agent, so local
  *          `mushi work` and editor fixes were merged but never "attempted"
  *          (report 1c802df2). No meter ever shows a numerator larger than its

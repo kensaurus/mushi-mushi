@@ -21,6 +21,7 @@ import {
 import { knownProjectTeam, landingTeamId, readProjectDirectory } from '../lib/crossTeamProject'
 import { GUEST_ROLE } from '../lib/orgPermissions'
 import { checkEnv, type InstanceMode } from '../lib/env'
+import { COMPLIMENTARY_NOTE } from '../lib/useActivePlan'
 import { useCreateOrganization } from '../lib/useCreateOrganization'
 import { headerDropdownPanelClass } from '../lib/appChrome'
 import { HeaderContextChip, HeaderContextChipSkeleton, headerChipName } from './ui/chrome'
@@ -71,10 +72,10 @@ const PLAN_NAMES: Record<string, string> = {
 export function orgPillLabel(org: OrganizationSummary, mode: InstanceMode = checkEnv().mode): string {
   // A guest sees an app in this team, not its plan (review r5).
   if (org.role === GUEST_ROLE) return 'Guest'
-  // "Studio · free", not "comp": the abbreviation read as a code (journey
-  // walk, 2026-11-28). "free" keeps a comp team from reading as paid.
+  // "Studio · no charge", not "comp": the abbreviation read as a code (journey
+  // walk, 2026-11-28), and not "Studio · free": that read as a second plan (walk r8 #6).
   const plan = org.plan_id ?? ''
-  if (org.billing_mode === 'complimentary') return `${PLAN_NAMES[plan] ?? plan} · free`
+  if (org.billing_mode === 'complimentary') return `${PLAN_NAMES[plan] ?? plan} · ${COMPLIMENTARY_NOTE}`
   if (mode === 'self-hosted') return 'Self-hosted'
   return PLAN_NAMES[plan] ?? plan
 }

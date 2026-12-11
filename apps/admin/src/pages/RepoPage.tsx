@@ -19,6 +19,7 @@ import { apiFetch } from '../lib/supabase'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
+import { NoAppState } from '../components/NoAppState'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { ErrorAlert, EmptyState, Btn, Card, CodeValue, DefinitionChips, DisclosurePanel, RelativeTime, SegmentedControl, type DefinitionChipItem } from '../components/ui'
@@ -386,6 +387,9 @@ export function RepoPage() {
     [copy?.tabLabels, repoStats.totalBranches, activity],
   )
 
+  // No app, nothing to read: `load` returns before its first read, so the skeleton stayed up for good
+  // (Screens check r8, run b8b5a817, /fixes Pull requests: "still shows placeholders after 15.2 seconds").
+  if (!activeProjectId) return <NoAppState purpose="see the pull requests its fixes open" />
   if (loading && !overview) return <TableSkeleton rows={6} columns={4} showFilters label="Loading repo view" />
   // A refresh that fails keeps the page (and Clean up's choices) on screen; the error shows above it.
   if (error && !overview) return <ErrorAlert message={error} onRetry={reload} />

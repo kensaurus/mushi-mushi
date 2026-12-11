@@ -23,7 +23,8 @@ export interface ClaimsReport extends AssessableReport {
   status?: string | null
   stage2_model?: string | null
   live_confirmation?: LiveConfirmation | null
-  bug_state?: Pick<BugState, 'state'> | null
+  /** `action.kind` 'review_pr' on needs_you: a fix PR is open and waits for a person. */
+  bug_state?: (Pick<BugState, 'state'> & { action?: Pick<BugState['action'], 'kind'> | null }) | null
 }
 
 export interface ClaimLine {
@@ -101,6 +102,10 @@ function fixed(report: ClaimsReport): ClaimLine {
     case 'drafting': return line('A fix is on the way', false)
     case 'ready_to_review': return line('A fix waits for review', false)
     case 'fix_failed': return line('The last fix failed', false)
+    // A fix PR is open and waits for your decision (review asked for changes, a scope to check, …).
+    // It fell through to "No fix yet" beside "Merge PR" (r8 walk #27, report 17d139cb).
+    case 'needs_you': if (report.bug_state?.action?.kind === 'review_pr') return line('A fix waits for your decision', false)
+      break
     case 'closed': return line(status === 'dismissed' ? 'Dismissed' : 'Closed, not confirmed', status !== 'dismissed', status === 'dismissed' ? null : notConfirmed)
   }
   // An API older than the console sends no bug_state: the status says as much as it can.

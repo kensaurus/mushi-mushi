@@ -13,7 +13,7 @@ vi.mock('./supabase', () => ({
   },
 }))
 
-import { ageLabel, openerSplit, openerSummary, outcomeSummary, paceRate, pipelinePace, runPipelineAction, type DispatcherStatus, type PipelineStage } from './pipeline'
+import { ageLabel, openerSplit, openerSummary, openerSummaryLine, outcomeSummary, paceRate, pipelinePace, runPipelineAction, type DispatcherStatus, type PipelineStage } from './pipeline'
 
 beforeEach(() => {
   state.posts = []
@@ -141,6 +141,12 @@ describe('pipeline helpers', () => {
     expect(state.posts.map((p) => (p.body as { fixIds: string[] }).fixIds.length)).toEqual([10, 10, 10])
     expect(out).toHaveLength(30)
     expect(out.every((r) => !r.ok && r.message === 'Server down.')).toBe(true)
+  })
+
+  // Console walk r8 (2026-12-11, #5): "Who opens fixes: server 0 · local 0" beside "Merged, 7 d 19".
+  it('openerSummaryLine names its unit (apps) and window (24 h)', () => {
+    expect(openerSummaryLine({ server: 0, local: 0, nobody: 1, total: 1 }, false)).toBe('Apps that opened a fix, last 24 h: server 0 apps · your computer 0 apps (of 1)')
+    expect(openerSummaryLine({ server: 1, local: 2, nobody: 1, total: 4 }, true)).toBe('Apps that opened a fix, last 24 h: server 1 app · your computer 2 apps · none 1 app (of 4)')
   })
 
   it('openerSummary counts apps by who opened a fix in 24 h', () => {

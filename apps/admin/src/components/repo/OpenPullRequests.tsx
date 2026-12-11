@@ -11,7 +11,7 @@
  *       a fix needing a person's read is refused with PERSON_PROOF_REQUIRED; "Verify it's you"
  *       opens and the merge is sent again with `personProof: true`.)
  * Nothing merges on its own (ADR 0017): a person reads the confirmation and clicks Confirm.
- * A Mushi fix PR shows its AI review (ADR 0030); a hold disables Merge here and
+ * A Mushi Mushi fix PR shows its AI review (ADR 0030); a hold disables Merge here and
  * points to the fix, whose merge dialog shows the findings and the override.
  * Every merge runs the server's gates on the PR head (ADR 0088); a refusal
  * lists them, and an owner or admin can merge anyway with a reason.
@@ -57,7 +57,7 @@ export interface OpenPullRequest {
   baseRef: string
   updatedAt: string
   checks: UxPullRequest['checks']
-  /** The AI review when this PR is a Mushi fix (ADR 0030). */
+  /** The AI review when this PR is a Mushi Mushi fix (ADR 0030). */
   review?: {
     state: FixReviewState
     label: string
@@ -132,7 +132,7 @@ export function openPrMergeBlocker(pr: Pick<OpenPullRequest, 'checks' | 'review'
 export type OpenPrGroup = 'mergeable' | 'needs_fix' | 'hold' | 'waiting'
 
 /**
- * What a person can do with this PR now. A Mushi fix PR is mergeable on an
+ * What a person can do with this PR now. A Mushi Mushi fix PR is mergeable on an
  * Opus "merge" about its latest commit (countDefinitions "Ready to merge");
  * a PR Opus did not review merges on its checks alone, as before (ADR 0030).
  * @internal Exported for tests only.
@@ -262,7 +262,7 @@ export function OpenPullRequests({
   )
 }
 
-/** The fix an open Mushi fix PR belongs to, in the shape "Ask for changes" reads: the list holds open PRs only. */
+/** The fix an open Mushi Mushi fix PR belongs to, in the shape "Ask for changes" reads: the list holds open PRs only. */
 function askForChangesFix(projectId: string, pr: OpenPullRequest, fixId: string) {
   return {
     id: fixId,
@@ -379,7 +379,7 @@ function OpenPullRequestRow({
               Merge
             </Btn>
           )}
-          {/* A review path beside Merge (user walk 2026-12-06): the same dialog as the fix panel, for a Mushi fix PR. */}
+          {/* A review path beside Merge (user walk 2026-12-06): the same dialog as the fix panel, for a Mushi Mushi fix PR. */}
           {!merged && pr.review?.fixId && (
             <AskForChanges fix={askForChangesFix(projectId, pr, pr.review.fixId)} onDone={onMerged} />
           )}

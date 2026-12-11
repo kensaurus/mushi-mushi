@@ -6,6 +6,7 @@
 import { Badge, RelativeTime, SegmentedControl, EmptyState } from '../ui'
 import type { SessionRow } from './types'
 import { MODE_TONE } from './types'
+import { withoutAddresses } from '../../lib/format'
 
 type SessionMode = 'all' | 'search' | 'scrape'
 type SessionAge = 'all' | '24h' | '7d'
@@ -154,8 +155,8 @@ export function ResearchSessionTable({
                     }`}
                   >
                     {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-                    <td className="max-w-[32ch] truncate px-3 py-2 font-medium text-fg" title={s.query}>
-                      {s.query}
+                    <td className="max-w-[32ch] truncate px-3 py-2 font-medium text-fg" title={withoutAddresses(s.query)}>
+                      {withoutAddresses(s.query)}
                     </td>
                     <td className="px-3 py-2">
                       <Badge className={MODE_TONE[s.mode]}>{s.mode}</Badge>

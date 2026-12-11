@@ -826,7 +826,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       <BugGuardLine projectId={report.project_id ?? null} reportId={report.id} />
 
       {/* D20: the acceptance check made from the report's criteria, and whether it can prove the fix. */}
-      <AcceptanceCheckLine projectId={report.project_id ?? null} reportId={report.id} />
+      <AcceptanceCheckLine projectId={report.project_id ?? null} reportId={report.id} byPerson={sourceKind === 'user' || sourceKind === 'test' || sourceKind === 'backlog'} />
 
       {/* The answer first: plain-English diagnosis + paste-ready fix prompt.
           Delivers the brand sub-promise as one surface at the top; the

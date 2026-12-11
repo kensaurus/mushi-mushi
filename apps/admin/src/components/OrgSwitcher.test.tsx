@@ -22,9 +22,11 @@ describe('orgPillLabel', () => {
     expect(orgPillLabel(team({ plan_id: 'pro' }), 'self-hosted')).toBe('Self-hosted')
   })
 
-  it('says a complimentary team is free, in words, either way', () => {
-    expect(orgPillLabel(team({ billing_mode: 'complimentary', plan_id: 'pro' }), 'cloud')).toBe('Studio · free')
-    expect(orgPillLabel(team({ billing_mode: 'complimentary', plan_id: 'pro' }), 'self-hosted')).toBe('Studio · free')
+  // Walk r8 #6: "Studio · free" read as two plans, Studio and Free.
+  it('says a complimentary team costs nothing without naming a second plan', () => {
+    expect(orgPillLabel(team({ billing_mode: 'complimentary', plan_id: 'pro' }), 'cloud')).toBe('Studio · no charge')
+    expect(orgPillLabel(team({ billing_mode: 'complimentary', plan_id: 'pro' }), 'self-hosted')).toBe('Studio · no charge')
+    expect(orgPillLabel(team({ billing_mode: 'complimentary', plan_id: 'pro' }), 'cloud')).not.toMatch(/\bfree\b/i)
   })
 })
 

@@ -406,7 +406,7 @@ function harness(seed: Array<Record<string, unknown>> = [], opts: { failReports?
 describe('processCheck records suspects, files nothing', () => {
   it('a newly broken page is a suspect: one row, no report', async () => {
     const h = harness()
-    expect(await h.check([ok(`${BASE}/terms`), broken('/pair')], 'c1')).toEqual({ broken: 1, suspects: 1, resolved: 0 })
+    expect(await h.check([ok(`${BASE}/terms`), broken('/pair')], 'c1')).toEqual({ broken: 1, suspects: 1, resolved: 0, blocked: 0 })
     expect(h.reports).toHaveLength(0)
     expect(h.pages).toEqual([
       expect.objectContaining({ url: `${BASE}/pair`, problem: 'http_error', confirmed_at: null, fail_streak: 1, last_failed_check_id: 'c1' }),
@@ -434,7 +434,7 @@ describe('processCheck records suspects, files nothing', () => {
   it('a page that is fine again closes a filed finding and drops a suspect', async () => {
     const h = harness([filedRow('f1', '/pair')])
     await h.check([broken('/other')], 'c1')
-    expect(await h.check([ok(`${BASE}/pair`), ok(`${BASE}/other`)], 'c2')).toEqual({ broken: 0, suspects: 0, resolved: 1 })
+    expect(await h.check([ok(`${BASE}/pair`), ok(`${BASE}/other`)], 'c2')).toEqual({ broken: 0, suspects: 0, resolved: 1, blocked: 0 })
     expect(h.pages.every((p) => p.resolved_at === '2026-10-21T01:35:00.000Z')).toBe(true)
   })
 
@@ -449,7 +449,7 @@ describe('processCheck records suspects, files nothing', () => {
 
   it('stays quiet while a filed page is still broken', async () => {
     const h = harness([filedRow('f1', '/pair')])
-    expect(await h.check([broken('/pair')], 'c1')).toEqual({ broken: 1, suspects: 0, resolved: 0 })
+    expect(await h.check([broken('/pair')], 'c1')).toEqual({ broken: 1, suspects: 0, resolved: 0, blocked: 0 })
     h.confirm.mockResolvedValue(loaded('', 500))
     expect(await h.settle()).toMatchObject({ scrapes: 0, filed: 0 })
     expect(h.reports).toHaveLength(0)
@@ -458,7 +458,8 @@ describe('processCheck records suspects, files nothing', () => {
   it('two checks blocked by an antibot error do not file that the page does not load', async () => {
     const h = harness()
     const blocked = { url: `${BASE}/x`, status: 'error' as const, statusCode: null, error: 'PDF scrape was prevented by anti-bot' }
-    await h.check([blocked], 'c1')
+    // Counted as not checked (inconclusive), never dropped silently (report 7ad68429, r8 walk (b)).
+    expect(await h.check([blocked, ok(`${BASE}/terms`)], 'c1')).toEqual({ broken: 0, suspects: 0, resolved: 0, blocked: 1 })
     h.later()
     await h.check([blocked], 'c2')
     expect(await h.settle()).toMatchObject({ filed: 0 })
@@ -700,7 +701,7 @@ describe('review fixes 2026-10-21 (PR #533)', () => {
     expect(h.pages[0]).toMatchObject({ inconclusive_checks: 1, confirm_attempts: sw.CONFIRM_ATTEMPTS_PER_CHECK })
 
     // The page did not change, so Firecrawl's judge did not run: `same`.
-    expect(await h.check([same('/shop')], 'c2')).toEqual({ broken: 1, suspects: 1, resolved: 0 })
+    expect(await h.check([same('/shop')], 'c2')).toEqual({ broken: 1, suspects: 1, resolved: 0, blocked: 0 })
     expect(h.pages[0]).toMatchObject({ resolved_at: null, last_failed_check_id: 'c2', confirm_attempts: 0 })
 
     for (let i = 1; i < sw.CONFIRM_ATTEMPTS_PER_CHECK; i++) {
@@ -825,7 +826,7 @@ describe('review fixes 2026-10-21 (PR #533)', () => {
 
   it('a filed judged finding stays open on `same`, so it does not file again on the next change', async () => {
     const h = harness([{ ...filedRow('f1', '/shop'), problem: 'judged_broken' }])
-    expect(await h.check([same('/shop')], 'c1')).toEqual({ broken: 1, suspects: 0, resolved: 0 })
+    expect(await h.check([same('/shop')], 'c1')).toEqual({ broken: 1, suspects: 0, resolved: 0, blocked: 0 })
     expect(h.pages[0]!.resolved_at).toBeNull()
   })
 
@@ -887,7 +888,7 @@ describe('review fixes 2026-10-21 (PR #533)', () => {
     const legacy = { ...filedRow('L1', '/pair'), confirmed_at: null }
     const h = harness([legacy])
     h.confirm.mockResolvedValue(loaded('', 500))
-    expect(await h.check([broken('/pair')], 'c1')).toEqual({ broken: 1, suspects: 0, resolved: 0 })
+    expect(await h.check([broken('/pair')], 'c1')).toEqual({ broken: 1, suspects: 0, resolved: 0, blocked: 0 })
     expect(await h.settle()).toEqual({ scrapes: 0, dismissed: 0, confirmed: 0, filed: 0 })
     expect(h.reports).toHaveLength(0)
     expect(sw.isFiled(legacy)).toBe(true)

@@ -175,6 +175,15 @@ describe('buildAlerts', () => {
     expect(buildAlerts(s, NOW)).toEqual([expect.objectContaining({ id: 'apps-loss', tab: 'spend', metric: { value: '$3.00', unit: 'lost' } })])
     expect(buildAlerts(snap(), NOW)).toEqual([])
   })
+
+  // Walk r8 #44: "Losing money … <$0.01 lost" sat among the alerts.
+  it('raises no alert for a loss under $1 in 24 h; the spend grid still marks it', () => {
+    const tiny = { since: AT, liability_micro: 0, rows: [{ app: 'kensaur.us', provider: 'openai', calls: 3, errors: 0, cost_micro: 4_000, sell_micro: 0 }] }
+    expect(buildAlerts(snap({ spend: { last_24h: tiny, last_30d: { since: AT, rows: [], liability_micro: 0 } } }), NOW)).toEqual([])
+    expect(buildSpendGrid(tiny).cells.get(cellKey('kensaur.us', 'openai'))).toMatchObject({ loss: true })
+    const dollar = { ...tiny, rows: [{ ...tiny.rows[0]!, cost_micro: 1_000_000 }] }
+    expect(buildAlerts(snap({ spend: { last_24h: dollar, last_30d: { since: AT, rows: [], liability_micro: 0 } } }), NOW)[0]).toMatchObject({ id: 'apps-loss', metric: { value: '$1.00' } })
+  })
 })
 
 describe('buildSpendGrid', () => {

@@ -52,12 +52,29 @@ describe('loadHeldShips countsOnly (Home, review r7 S5)', () => {
     const from = vi.spyOn(db, 'from')
     const counts = await loadHeldShips(db as never, P, { now: NOW, countsOnly: true })
     expect(counts.counts).toEqual(full.counts)
-    expect(counts.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1 })
+    expect(counts.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0 })
     expect(counts.rows).toEqual([])
     expect(full.rows).toHaveLength(2)
     const tables = from.mock.calls.map((c) => c[0])
     expect(tables).not.toContain('reports')
     expect(tables).not.toContain('fix_regressions')
+  })
+
+  // Console walk r8 (2026-12-11, #2a): PRs #1421 and #1415 stored no file list and counted as not high
+  // risk, so the page said 16 high risk where 18 were. Unknown is never low: it counts with high, and apart.
+  it('counts a held ship with no stored file list as high risk, and as risk unknown', async () => {
+    const NOFILES = '6000000e-0000-4000-8000-000000000005'
+    const NULLFILES = '6000000e-0000-4000-8000-000000000006'
+    const s = seed()
+    s.fix_attempts.push(attempt(NOFILES, { files_changed: [] }), attempt(NULLFILES, { files_changed: null }))
+    s.fix_reviews.push(review(NOFILES, 'hold'), review(NULLFILES, 'fix_first'))
+    const full = await loadHeldShips(makeFakeDb(s) as never, P, { now: NOW })
+    expect(full.counts).toEqual({ shipped: 4, unreviewed: 4, high: 3, highUnreviewed: 3, riskUnknown: 2, riskUnknownUnreviewed: 2 })
+    const unknown = full.rows.filter((r) => r.riskUnknown)
+    expect(unknown.map((r) => r.attemptId).sort()).toEqual([NOFILES, NULLFILES].sort())
+    for (const r of unknown) expect(r).toMatchObject({ high: true, areas: [], highFiles: [] })
+    // High risk and unknown come before the low-risk fix.
+    expect(full.rows.at(-1)!.attemptId).toBe(LOW)
   })
 
   it('a review read that fails throws: never "0 shipped past a hold" for a list it could not read', async () => {

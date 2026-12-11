@@ -167,9 +167,9 @@ describe('revert PRs', () => {
 })
 
 describe('stuckViewHref', () => {
-  it('opens "What\'s stuck" for one app or every app', () => {
-    expect(stuckViewHref('p 1')).toBe('/pipeline?project=p%201&view=stuck#whats-stuck')
-    expect(stuckViewHref(null)).toBe('/pipeline?view=stuck#whats-stuck')
+  it('opens "What\'s stuck" for one app or every app, at its canonical address (r8 #48: the /pipeline redirect dropped the anchor)', () => {
+    expect(stuckViewHref('p 1')).toBe('/fixes?view=pipeline&project=p%201#whats-stuck')
+    expect(stuckViewHref(null)).toBe('/fixes?view=pipeline#whats-stuck')
   })
 })
 

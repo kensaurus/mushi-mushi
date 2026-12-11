@@ -31,6 +31,7 @@ import { Badge, CodeValue } from './ui'
 import { SignalChip } from './report-detail/ReportSurface'
 import { CHIP_TONE, prStateTone } from '../lib/chipTone'
 import { readVizToken } from '../lib/vizTokens'
+import { foldCiEvents } from '../lib/ciEventFold'
 
 export interface FixTimelineEvent {
   // Lock-step with the DB constraint on `fix_events.kind`
@@ -184,7 +185,7 @@ const LEFT_X = 14
 const RIGHT_X = 60
 
 export function FixGitGraph({
-  events,
+  events: rawEvents,
   prUrl,
   prNumber,
   prState,
@@ -210,6 +211,8 @@ export function FixGitGraph({
     return `${repoBase}/tree/${encodeURIComponent(branchName)}`
   }, [repoBase, branchName])
   const checksUrl = useMemo(() => (prUrl ? `${prUrl}/checks` : null), [prUrl])
+  // One CI row per commit, each check named once and the checks page linked once (r8 walk #27).
+  const events = useMemo(() => foldCiEvents(rawEvents ?? []), [rawEvents])
 
   if (!events || events.length === 0) {
     return (

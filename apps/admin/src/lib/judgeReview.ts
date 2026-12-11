@@ -125,6 +125,20 @@ export function breakdownAgreement(stats: JudgeStats): { pct: number; agreed: nu
   return { pct: Math.round((Math.min(agreed, graded) / graded) * 100), agreed: Math.min(agreed, graded), graded }
 }
 
+/**
+ * The breakdown line under the header's "Agreed 11/14 79%" (review r8 #28): the same diagnoses, a
+ * different part of them. The header grades the diagnosis (category, severity, area); this line
+ * grades only how the experience broke, so the two percentages can differ and the line says why.
+ */
+export function breakdownAgreementNote(b: { pct: number; agreed: number; graded: number }, windowDays: number): { lead: string; value: string; detail: string; note: string } {
+  return {
+    lead: 'How the experience broke:',
+    value: `${b.pct}% agreed`,
+    detail: `(${b.agreed} of ${b.graded}) · last ${windowDays} days`,
+    note: 'Agreed above grades the category, severity and area. This line grades only how the experience broke, on the same diagnoses.',
+  }
+}
+
 /** Below this many corrected reports there is no rate, only the count. */
 const PERSON_AGREEMENT_MIN = 10
 

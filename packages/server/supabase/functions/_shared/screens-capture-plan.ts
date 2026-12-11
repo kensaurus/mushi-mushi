@@ -18,6 +18,7 @@ import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from './llm-r
 import { UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
 import { captureBudgetPages, capturePagePlan, captureScreensKnown, exploreVisitorRoutes, newWebCaptureProgress, newWorkerCaptureProgress, webCaptureUrl, type ExploreBudget, type WorkerCaptureProgress } from './screens-capture-queue.ts'
 import { expireQueuedCaptures, openWorkerCapture, type CaptureRunRow } from './screens-capture-io.ts'
+import { canonicalRoute } from './app-sessions.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -39,7 +40,12 @@ export async function pageVisits(db: Db, projectId: string, now: Date): Promise<
     return []
   }
   const n = new Map<string, number>()
-  for (const r of (data ?? []) as Array<{ route: string | null }>) if (r.route) n.set(r.route, (n.get(r.route) ?? 0) + 1)
+  // One page, one path: the console's old base path folds into its page (review r8 #30).
+  for (const r of (data ?? []) as Array<{ route: string | null }>) {
+    if (!r.route) continue
+    const route = canonicalRoute(r.route)
+    n.set(route, (n.get(route) ?? 0) + 1)
+  }
   return [...n].map(([route, visits]) => ({ route, visits }))
 }
 

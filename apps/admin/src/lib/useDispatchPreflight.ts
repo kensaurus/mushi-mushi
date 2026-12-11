@@ -158,7 +158,9 @@ export function useDispatchPreflight(projectId: string | null | undefined): Pref
   }, [projectId, fetchOnce, startPollFallback, stopPollFallback])
 
   return {
-    loading: state.loading,
+    // No app, nothing to read: the effect never fetches, so the initial `loading: true` never
+    // cleared and Connect's GitHub step said "Checking…" forever (Screens check r8, 12-09 run).
+    loading: projectId ? state.loading : false,
     ready: state.ready,
     checks: state.checks,
     failing: state.checks.filter((c) => !c.ready),

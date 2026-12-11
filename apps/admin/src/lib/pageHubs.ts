@@ -163,13 +163,17 @@ export function lockedHubView(hub: PageHub, raw: string | null, viewer: HubViewe
   return visibleViews(hub, viewer).some((v) => v.id === view.id) ? null : view
 }
 
-/** `/activity?project=x` → `/portfolio?project=x&view=users`, keeping every other param. */
-export function hubRedirectTarget(hub: PageHub, viewId: string, search: string): string {
+/**
+ * `/activity?project=x` → `/portfolio?project=x&view=users`, keeping every other param and the
+ * `#anchor` (r8 #48: `/pipeline?…#whats-stuck` landed at the top of Fix progress without it).
+ */
+export function hubRedirectTarget(hub: PageHub, viewId: string, search: string, hash = ''): string {
   const params = new URLSearchParams(search)
   if (viewId === hub.views[0].id) params.delete('view')
   else params.set('view', viewId)
   const qs = params.toString()
-  return qs ? `${hub.path}?${qs}` : hub.path
+  const anchor = hash && hash !== '#' ? (hash.startsWith('#') ? hash : `#${hash}`) : ''
+  return `${qs ? `${hub.path}?${qs}` : hub.path}${anchor}`
 }
 
 /**

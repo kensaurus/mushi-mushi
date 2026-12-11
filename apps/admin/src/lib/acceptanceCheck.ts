@@ -75,12 +75,17 @@ export function canRunNow(check: AcceptanceCheckView): boolean {
   return check.enabled && check.approvalStatus === 'approved' && (check.state === 'waiting_first' || check.state === 'cannot_run' || check.state === 'waiting_after' || check.state === 'failing_after')
 }
 
-/** The line shown before a check exists; null when there is nothing to offer. */
-export function offerLine(r: AcceptanceCheckResponse): string | null {
+/**
+ * The line shown before a check exists; null when there is nothing to offer. `byPerson` false: a
+ * check, Sentry or an alarm filed the report, so no reporter wrote its criteria (r8 walk #50: "The
+ * reporter wrote one acceptance criterion" on an edge-canary report, "No user · Mushi Mushi check").
+ */
+export function offerLine(r: AcceptanceCheckResponse, byPerson = true): string | null {
   if (!r.ready || r.check || r.criteria.length === 0) return null
+  const count = r.criteria.length === 1 ? 'one acceptance criterion' : `${r.criteria.length} acceptance criteria`
   const what = r.criteriaFrom === 'reporter'
-    ? `The reporter wrote ${r.criteria.length === 1 ? 'one acceptance criterion' : `${r.criteria.length} acceptance criteria`}.`
-    : 'No acceptance criteria. Mushi Mushi can check what the reporter expected.'
+    ? byPerson ? `The reporter wrote ${count}.` : `This report lists ${count}.`
+    : byPerson ? 'No acceptance criteria. Mushi Mushi can check what the reporter expected.' : 'No acceptance criteria. Mushi Mushi can check what the report expected.'
   if (!r.siteAddressSet) return `${what} Set your app's web address in Settings to make a check from them.`
   if (r.liveAt) return `${what} The fix is already live, so a check made now can't prove it. It can still guard against the bug coming back.`
   return `${what} A check made from them runs once now. It counts only if it fails before the fix goes live.`

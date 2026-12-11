@@ -73,21 +73,17 @@ describe('acceptanceStoryRow', () => {
   const base = {
     projectId: 'p1', reportId: 'r1234567-aaaa', summary: 'SQL shown first', criteria: ['the table is shown before any SQL'],
     targetUrl: 'https://app.example.com/fix', approvalStatus: 'approved' as const, automationMode: 'auto' as const,
-    generationModel: 'm', approvedBy: null as string | null, approvedAt: null as string | null,
+    generationModel: 'm',
   }
-  const PERSON = '6000000d-0000-4000-8000-000000000000'
   const YAML = 'htmlOnly: true\nassertContains: ["View SQL"]\n'
-  it('a person who asked on the bug page is its approver; a check triage made has none', () => {
-    expect(acceptanceStoryRow({ ...base, firecrawlActions: YAML, approvedBy: PERSON, approvedAt: '2026-12-10T00:00:00.000Z' })).toMatchObject({
-      acceptance_approved_by: PERSON, acceptance_approved_at: '2026-12-10T00:00:00.000Z',
-    })
-    // auto mode: approved to run, but no person approved it, so it does not count yet.
-    expect(acceptanceStoryRow({ ...base, firecrawlActions: YAML })).toMatchObject({ approval_status: 'approved', enabled: true, acceptance_approved_by: null, acceptance_approved_at: null })
-  })
-  it('fails closed on an approver that is not a person\'s id, or no time', () => {
-    for (const [by, at] of [['system', '2026-12-10T00:00:00.000Z'], ['', '2026-12-10T00:00:00.000Z'], [PERSON, null], [PERSON, 'not a date']] as const) {
-      expect(acceptanceStoryRow({ ...base, firecrawlActions: YAML, approvedBy: by, approvedAt: at })).toMatchObject({ acceptance_approved_by: null, acceptance_approved_at: null })
+  it('a new check is never approved for E4, even one a person asked for on the bug page (2026-12-11)', () => {
+    // Turned on and run at once, but it counts only after the bug page's Approve with a person's check.
+    for (const approvalStatus of ['approved', 'pending_review'] as const) {
+      expect(acceptanceStoryRow({ ...base, approvalStatus, firecrawlActions: YAML })).toMatchObject({ approval_status: approvalStatus, acceptance_approved_by: null, acceptance_approved_at: null })
     }
+    // An approver passed in anyway (an old caller) is ignored.
+    const legacy = { ...base, firecrawlActions: YAML, approvedBy: '6000000d-0000-4000-8000-000000000000', approvedAt: '2026-12-10T00:00:00.000Z' }
+    expect(acceptanceStoryRow(legacy as never)).toMatchObject({ acceptance_approved_by: null, acceptance_approved_at: null })
   })
   it('a runnable cloud row, flagged as an acceptance check, run daily', () => {
     const row = acceptanceStoryRow({ ...base, firecrawlActions: 'actions:\n  - type: wait\n    milliseconds: 500\nmustNotContain: ["CREATE POLICY"]\n' })

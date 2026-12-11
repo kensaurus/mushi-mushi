@@ -163,7 +163,7 @@ Questions: [Discussions](https://github.com/kensaurus/mushi-mushi/discussions). 
 
 SDKs, CLI, MCP server and plugins are [MIT](./LICENSE). The server and console are [AGPLv3](./packages/server/LICENSE): run and change them freely. If you offer a changed version as a service, publish your changes or get a [commercial license](./docs/legal/COMMERCIAL-LICENSE.md). [Enterprise features](./packages/server/ee/LICENSE) are paid for production use. The name and logo follow the [trademark policy](./docs/legal/TRADEMARK.md). [Why it is set up this way](./docs/adr/0036-licensing-posture.md) · [Vision](./docs/VISION.md)
 
-<sub>Repo at a glance (run `pnpm docs-stats`): ~850K TS lines · ~3,600 source files · 45 workspace / 37 npm packages · 83 edge functions · 749 SQL migrations · 19 pipeline agents.</sub>
+<sub>Repo at a glance (run `pnpm docs-stats`): ~850K TS lines · ~3,700 source files · 45 workspace / 37 npm packages · 83 edge functions · 750 SQL migrations · 19 pipeline agents.</sub>
 
 ### More apps from the same maker
 

@@ -41,6 +41,8 @@
  * arguments: vitest imports this file directly.
  */
 
+import { isLiveObservation } from './live-observation.ts'
+
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 
@@ -54,8 +56,6 @@ const LIVE_BATCH = 30
 const MAX_COMPARES = 6
 
 type LiveSource = 'github_deployment' | 'version_json' | 'webhook' | 'workflow_run'
-const LIVE_SOURCES: ReadonlySet<string> = new Set(['github_deployment', 'version_json', 'webhook', 'workflow_run'])
-const PRODUCTION = new Set(['production', 'prod', 'live'])
 
 /** @internal Exported for unit tests. */
 export interface DeployEvidence {
@@ -317,13 +317,6 @@ export function newDeployObservations(runs: readonly DeployRun[], known: Readonl
   return out
 }
 
-/**
- * A production deploy that worked and names its commit: what proves a fix live here, and what the
- * Releases timeline (deploy-timeline.ts) lists as a deploy. One rule for both.
- */
-export function isLiveObservation(r: { observed_commit: string | null; source: string; environment: string | null; ok: boolean }): boolean {
-  return r.ok && !!r.observed_commit && LIVE_SOURCES.has(r.source) && (!r.environment || PRODUCTION.has(r.environment.trim().toLowerCase()))
-}
 
 /** Production deploys that can prove a fix live, oldest first. @internal Exported for unit tests. */
 export function liveEvidence(rows: ReadonlyArray<{ observed_at: string; observed_commit: string | null; source: string; environment: string | null; ok: boolean }>): DeployEvidence[] {

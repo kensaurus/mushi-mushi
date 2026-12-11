@@ -212,7 +212,7 @@ describe('OpenPullRequests', () => {
     expect(host.textContent).toContain('Merged')
   })
 
-  // ADR 0030: a Mushi fix PR shows its AI review; a hold blocks Merge here.
+  // ADR 0030: a Mushi Mushi fix PR shows its AI review; a hold blocks Merge here.
   it('shows the review of a fix PR and keeps Merge off for a hold', () => {
     const held = { ...pr(9, [check('gate', 'success')]), review: { state: 'hold', label: 'AI review: hold', fixId: null, verdict: 'hold' } }
     expect(openPrMergeBlocker(held as never)).toBe('The AI review says hold: open the fix to read the findings.')
@@ -286,7 +286,7 @@ describe('Ask for changes beside Merge', () => {
     act(() => root.render(createElement(MemoryRouter, null, createElement(OpenPullRequests, { projectId: P }))))
   }
 
-  it('a Mushi fix PR row offers it next to Merge, and it opens the same dialog', async () => {
+  it('a Mushi Mushi fix PR row offers it next to Merge, and it opens the same dialog', async () => {
     renderRouted([fixPr(21, FIX)])
     const ask = host.querySelector('[data-testid="fix-ask-for-changes"]') as HTMLButtonElement | null
     expect(ask?.textContent).toBe('Ask for changes')
@@ -297,7 +297,7 @@ describe('Ask for changes beside Merge', () => {
     expect(document.querySelector('[data-testid="fix-ask-for-changes-text"]')).not.toBeNull()
   })
 
-  it('a PR that is not a Mushi fix, or one just merged here, does not offer it', async () => {
+  it('a PR that is not a Mushi Mushi fix, or one just merged here, does not offer it', async () => {
     renderRouted([fixPr(22, null)])
     expect(host.querySelector('[data-testid="fix-ask-for-changes"]')).toBeNull()
 

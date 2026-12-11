@@ -72,7 +72,7 @@ async function render(page: () => ReturnType<typeof ActivityPage>) {
 }
 
 describe('Home views', () => {
-  it('Daily Active Users shows date and user-count axes and each day\'s value', async () => {
+  it('Devices a day shows date and device-count axes and each day\'s value (review r8: it counts devices, not people)', async () => {
     data.byPath = {
       '/v1/admin/activity': {
         window_days: 30,
@@ -106,7 +106,9 @@ describe('Home views', () => {
     expect(table?.textContent).toContain('4')
     expect(table?.textContent).toContain('12')
     expect(table?.textContent).toContain('7')
-    expect(container.querySelector('[aria-label="Daily active users, last 30 days"]')).toBeTruthy()
+    expect(container.querySelector('[aria-label="Devices a day, last 30 days"]')).toBeTruthy()
+    expect(text).toContain('Devices a day — last 30d')
+    expect(text).not.toContain('Daily Active Users')
   })
 
   it('User activity names the window its session counts cover', async () => {

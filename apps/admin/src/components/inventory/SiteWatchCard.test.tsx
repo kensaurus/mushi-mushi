@@ -24,7 +24,7 @@ vi.mock('../../lib/usePageData', () => ({
   usePageData: () => ({ data: mocks.data, loading: mocks.loading, error: mocks.error, reload: mocks.reload }),
 }))
 
-import { SiteWatchCard } from './SiteWatchCard'
+import { SiteWatchCard, siteWatchBlockedLine } from './SiteWatchCard'
 import { CI_READ_TIMEOUT_MS } from '../../lib/ciReadTimeout'
 
 const WATCH = {
@@ -37,6 +37,16 @@ const WATCH = {
   last_error: null,
   estimated_credits_per_month: 900,
 }
+
+describe('siteWatchBlockedLine', () => {
+  // Report 7ad68429, r8 walk (b): blocked pages were dropped, so the card read "Nothing broken".
+  it('names pages the bot protection stopped as not checked; nothing when none', () => {
+    expect(siteWatchBlockedLine(2)).toBe("2 pages were not checked: the site's bot protection stopped the check. ")
+    expect(siteWatchBlockedLine(1)).toBe("1 page was not checked: the site's bot protection stopped the check. ")
+    expect(siteWatchBlockedLine(0)).toBe('')
+    expect(siteWatchBlockedLine(undefined)).toBe('')
+  })
+})
 
 describe('SiteWatchCard', () => {
   let container: HTMLDivElement

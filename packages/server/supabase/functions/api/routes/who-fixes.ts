@@ -139,8 +139,11 @@ export function registerWhoFixesRoutes(app: Hono<{ Variables: Variables }>): voi
     // Fix accounts are a team's (its keys, owners' keys, review follow-ups): only apps of teams the
     // caller is on (review r5). Someone given one app of another team sees nothing of its team here.
     const teams = await memberTeams(db, userId)
-    const projects = ((projectsRes.data ?? []) as Array<{ id: string; name: string; organization_id: string | null }>)
-      .filter((p) => !p.organization_id || teams.has(p.organization_id))
+    const readable = (projectsRes.data ?? []) as Array<{ id: string; name: string; organization_id: string | null }>
+    const projects = readable.filter((p) => !p.organization_id || teams.has(p.organization_id))
+    // Apps the caller can open but whose team they are not on: counted, so an empty list never reads
+    // "No app yet" beside the app they have open (Screens check 2026-12-11, r8: /credits).
+    const hidden = readable.length - projects.length
     const settings = new Map(((settingsRes.data ?? []) as Array<Record<string, unknown>>).map((s) => [String(s.project_id), s]))
     const repoOf = new Map<string, string>()
     for (const r of (reposRes.data ?? []) as Array<{ project_id: string; repo_url: string | null; is_primary: boolean | null }>) {
@@ -281,6 +284,6 @@ export function registerWhoFixesRoutes(app: Hono<{ Variables: Variables }>): voi
     if (serverAnswer) {
       accounts.push({ id: SERVER_ACCOUNT_ID, kind: 'server', label: null, keyHint: null, appName: null, spendDown: false, ...integrationsKeyState(serverAnswer, now) })
     }
-    return c.json({ ok: true, data: { generatedAt: now.toISOString(), accounts, apps } })
+    return c.json({ ok: true, data: { generatedAt: now.toISOString(), accounts, apps, hidden } })
   })
 }

@@ -234,7 +234,12 @@ export function HealthSnapshotStrip({
       sentence={
         lead.sentence ?? (
           <span className="text-fg-muted">
-            Mushi Mushi’s own AI calls and jobs are fine. Your app’s uptime and errors are on{' '}
+            {/* No call in the window is nothing to judge, not "fine" (Screens check r8, run b8b5a817,
+                /health: "AI calls are called fine even though there were no calls to assess"). */}
+            {noCalls
+              ? 'Mushi Mushi made no AI calls in this window, so there is nothing to judge yet. Its own jobs are fine.'
+              : 'Mushi Mushi’s own AI calls and jobs are fine.'}{' '}
+            Your app’s uptime and errors are on{' '}
             <Link to="/dashboard" className="underline underline-offset-2 hover:text-fg">
               Home
             </Link>

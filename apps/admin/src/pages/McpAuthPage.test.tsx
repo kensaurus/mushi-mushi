@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const apiFetch = vi.fn()
 vi.mock('../lib/supabase', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }))
 
-import { McpAuthPage } from './McpAuthPage'
+import { MCP_AUTH_NO_REQUEST, McpAuthPage } from './McpAuthPage'
 import { comprehensionProblems } from '../lib/comprehension'
 import { ACTIVE_PROJECT_STORAGE_KEY } from '../lib/activeProject'
 
@@ -76,6 +76,17 @@ async function renderAt(entry: string) {
   })
   await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
 }
+
+describe('McpAuthPage — opened without a request', () => {
+  // Screens check r8 (run b8b5a817, /mcp-auth): "Missing transaction id" named an internal id.
+  it('says in plain words that the link has no request, and how to start again from any editor', async () => {
+    await renderAt('/mcp-auth')
+    const text = host.textContent ?? ''
+    expect(text).toContain(MCP_AUTH_NO_REQUEST)
+    expect(text.toLowerCase()).not.toContain('transaction')
+    expect(MCP_AUTH_NO_REQUEST).toContain('MCP settings')
+  })
+})
 
 describe('McpAuthPage — a request that is no longer pending', () => {
   async function renderWith(txn: Record<string, unknown>) {

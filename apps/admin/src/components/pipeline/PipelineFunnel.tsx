@@ -25,6 +25,30 @@ export function diagnosedStuckParts(s: Pick<PipelineStage, 'stuck' | 'groups'>):
   return { waiting, stuck: Math.max(0, s.stuck - waiting) }
 }
 
+/**
+ * @internal Exported for tests. A stage's stuck words: the lead is always the stage's whole stuck
+ * count, so the boxes add up to the page's "Stuck" total and to "What's stuck" (needsYouCount, one
+ * stuck definition: every group with tone stuck). The part says what kind some of them are.
+ * The Diagnosed box read "8 stuck · 1 waiting over 3 days" while What's stuck listed 5 + 3 + 1 there
+ * and Home said "9 stuck" (console walk r8, 2026-12-11, #4).
+ *   - `decide`: some need a decision (coloured); false when every one is the waiting backlog.
+ *   - `part`: "1 of them waiting over 3 days for a fix" (Diagnosed), "1 of them a revert to decide"
+ *     (a held revert, counted at Merged but stuck: server stuckApart).
+ */
+export function stageStuckWords(s: Pick<PipelineStage, 'id' | 'stuck' | 'stuckApart' | 'groups'>): { lead: string; part: string | null; decide: boolean } | null {
+  if (s.stuck <= 0) return null
+  const lead = `${s.stuck} stuck`
+  if (s.id === 'triaged') {
+    const { waiting } = diagnosedStuckParts(s)
+    if (waiting <= 0) return { lead, part: null, decide: true }
+    return { lead, part: waiting === s.stuck ? 'all waiting over 3 days for a fix' : `${waiting} of them waiting over 3 days for a fix`, decide: waiting < s.stuck }
+  }
+  const apart = Math.min(s.stuck, s.stuckApart ?? 0)
+  if (apart <= 0) return { lead, part: null, decide: true }
+  const reverts = apart === 1 ? 'a revert' : 'reverts'
+  return { lead, part: apart === s.stuck ? `${apart === 1 ? 'a revert' : 'all reverts'} to decide` : `${apart} of them ${reverts} to decide`, decide: true }
+}
+
 interface Props {
   stages: PipelineStage[]
   /** Apps by who opened a fix in 24 h, shown on the Fix PR stage. */
@@ -56,12 +80,15 @@ const GRID_COLS: Record<number, string> = {
 }
 
 /**
+ * @internal Exported for tests.
  * Which stages get a box. An empty stage was a full box reading "0 · empty" (7 of 8 on a quiet
  * app, round-2 review 2026-11-18): when at least two stages are empty they fold into one line
  * under the boxes. A selected stage keeps its box.
  */
-function splitEmptyStages<T extends { id: string; count: number }>(stages: readonly T[], selected: string | null): { boxes: T[]; empty: T[] } {
-  const empty = stages.filter((s) => s.count === 0 && s.id !== selected)
+export function splitEmptyStages<T extends { id: string; count: number; stuck: number }>(stages: readonly T[], selected: string | null): { boxes: T[]; empty: T[] } {
+  // A stage with stuck work is never "empty": Merged counts a held revert apart (count 0, stuck 1), and
+  // folding it here hid the 12th stuck item behind "Empty now: 7 Merged" (r8 #4).
+  const empty = stages.filter((s) => s.count === 0 && s.stuck === 0 && s.id !== selected)
   if (empty.length < 2) return { boxes: [...stages], empty: [] }
   return { boxes: stages.filter((s) => !empty.includes(s)), empty }
 }
@@ -86,6 +113,7 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
           // Square-root width: one busy stage (the backlog) must not shrink every other bar to nothing.
           const width = s.count > 0 ? Math.max(4, Math.sqrt(s.count / max) * 100) : 0
           const stuckShare = s.count > 0 ? Math.min(100, (s.stuck / s.count) * 100) : 0
+          const words = stageStuckWords(s)
           return (
             <li key={s.id} className="min-w-0" data-tone={tone ?? 'neutral'}>
               <button
@@ -125,15 +153,11 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                   </span>
                 </span>
                 <span className="flex min-h-4 flex-wrap items-center gap-x-1.5 text-3xs">
-                  {s.stuck > 0 && s.id === 'triaged' ? (
+                  {words ? (
                     <span className="flex flex-wrap items-center gap-x-1.5" data-testid={`pipeline-stage-${s.id}-stuck`}>
-                      {diagnosedStuckParts(s).stuck > 0 ? <span className={`font-bold ${tone ? TONE_INK[tone] : 'text-fg'}`}>{diagnosedStuckParts(s).stuck} stuck</span> : null}
-                      {/* The backlog: bugs no fix has started on. Waiting, not a person's to-do: never coloured. */}
-                      {diagnosedStuckParts(s).waiting > 0 ? <span className="font-semibold text-fg-secondary">{diagnosedStuckParts(s).waiting} waiting over 3 days</span> : null}
-                    </span>
-                  ) : s.stuck > 0 ? (
-                    <span className={`font-bold ${tone ? TONE_INK[tone] : 'text-fg'}`} data-testid={`pipeline-stage-${s.id}-stuck`}>
-                      {s.stuck} stuck
+                      {/* Only work that needs a decision takes the colour; the waiting backlog stays plain. */}
+                      <span className={`font-bold ${words.decide ? (tone ? TONE_INK[tone] : 'text-fg') : 'text-fg-secondary'}`}>{words.lead}</span>
+                      {words.part ? <span className="font-semibold text-fg-secondary">{' '}· {words.part}</span> : null}
                     </span>
                   ) : s.count > 0 ? (
                     <span className="text-fg-secondary">flowing</span>

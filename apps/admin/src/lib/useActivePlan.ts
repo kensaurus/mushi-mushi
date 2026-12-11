@@ -105,6 +105,12 @@ interface BillingResponse {
  */
 export const PAID_PLAN_IDS: ReadonlySet<string> = new Set(['indie', 'starter', 'pro', 'enterprise'])
 
+/**
+ * Said beside the plan on a complimentary team (header badge, team switcher): one plan, billed
+ * at nothing. Never "free": "Studio · free" read as two plans, Studio and Free (walk r8 #6).
+ */
+export const COMPLIMENTARY_NOTE = 'no charge'
+
 export interface UseActivePlanResult {
   plan: ActivePlanSummary | null
   loading: boolean

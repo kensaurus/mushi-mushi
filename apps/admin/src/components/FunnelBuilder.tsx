@@ -16,6 +16,7 @@ import { useState, type FormEvent } from 'react'
 import { Btn, Card, Input, SelectField } from './ui'
 import { ContainedBlock } from './report-detail/ReportSurface'
 import { CHIP_TONE } from '../lib/chipTone'
+import { eventLabel } from '../lib/analyticsLists'
 import {
   FUNNEL_MAX_STEPS,
   FUNNEL_WINDOWS,
@@ -113,7 +114,7 @@ export function FunnelBuilder({
                 {i > 0 && <span className="text-fg-faint text-xs" aria-hidden="true">→</span>}
                 <span className={`${CHIP_BASE} ${CHIP_TONE.neutral}`}>
                   <span className="tabular-nums text-fg-faint">{i + 1}</span>
-                  <span>{name}</span>
+                  <span title={name}>{eventLabel(name)}</span>
                   <button
                     type="button"
                     onClick={() => setSteps(moveStep(steps, i, i - 1))}
@@ -162,7 +163,7 @@ export function FunnelBuilder({
                 className={`${CHIP_BASE} ${CHIP_TONE.neutral} hover:text-fg disabled:opacity-40`}
                 title={full ? `Funnels take at most ${FUNNEL_MAX_STEPS} steps` : `Add ${name}`}
               >
-                + {name}
+                + {eventLabel(name)}
               </button>
             ))}
           </div>

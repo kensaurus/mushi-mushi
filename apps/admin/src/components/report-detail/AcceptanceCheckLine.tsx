@@ -2,14 +2,19 @@
  * The bug page's acceptance check line (delegated decision D20, 2026-12-09): the report's
  * acceptance criteria, the check made from them, and what it can prove, in one dense block.
  * "Make an acceptance check" creates it and runs it once at once; it must fail before the fix
- * goes live to count. A check triage made on its own counts only once a person approves it
- * ("Approve", which also runs one waiting in review). The triage setting lives in Settings →
- * Web tools; this block links there. Hidden when there is nothing to show.
+ * goes live to count. A check counts only once a person approves it ("Approve", which also runs
+ * one waiting in review), made here or at triage. Since 2026-12-11 the approval goes through
+ * "Verify it's you" first (a passkey or authenticator check, no way past it): an agent driving
+ * the browser cannot approve. The triage setting lives in Settings → Web tools; this block links
+ * there. Hidden when there is nothing to show.
  */
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
+import { automationField } from '../../lib/automatedBrowser'
+import { withPersonProof } from '../../lib/personProof'
+import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import {
@@ -34,20 +39,28 @@ const FAIL_WORDS: Readonly<Record<string, string>> = {
   FORBIDDEN: "Viewers can't make or approve acceptance checks.",
 }
 
-export function AcceptanceCheckLine({ projectId, reportId }: { projectId: string | null; reportId: string }) {
+/** `byPerson` false: a check, Sentry or an alarm filed the report, so there is no reporter to name. */
+export function AcceptanceCheckLine({ projectId, reportId, byPerson = true }: { projectId: string | null; reportId: string; byPerson?: boolean }) {
   const path = projectId ? `/v1/admin/projects/${projectId}/reports/${reportId}/acceptance-check` : null
   const { data, reload } = usePageData<AcceptanceCheckResponse>(path)
   const toast = useToast()
+  const proof = useVerifyItsYou()
   const [busy, setBusy] = useState(false)
   if (!projectId || !data || !data.ready) return null
   const check = data.check
-  const offer = offerLine(data)
+  const offer = offerLine(data, byPerson)
   if (!check && !offer) return null
 
-  const run = async (label: string, steps: Array<() => Promise<{ ok: boolean; error?: { code?: string; message?: string } | null }>>, done: string) => {
+  type StepResult = { ok: boolean; error?: { code?: string; message?: string } | null }
+  // A step answers null when the person cancelled: nothing was sent, nothing to say.
+  const run = async (label: string, steps: Array<() => Promise<StepResult | null>>, done: string) => {
     setBusy(true)
     for (const step of steps) {
       const res = await step()
+      if (!res) {
+        setBusy(false)
+        return
+      }
       if (!res.ok) {
         setBusy(false)
         toast.error(`Could not ${label}.`, FAIL_WORDS[res.error?.code ?? ''] ?? res.error?.message ?? undefined)
@@ -59,18 +72,27 @@ export function AcceptanceCheckLine({ projectId, reportId }: { projectId: string
     reload()
   }
   const base = `/v1/admin/projects/${projectId}`
-  const make = () => run('make the check', [() => apiFetchMutate(`${base}/reports/${reportId}/acceptance-check`, { method: 'POST', body: '{}' })], 'Acceptance check made. Its first run has started.')
+  const make = () => run('make the check', [() => apiFetchMutate(`${base}/reports/${reportId}/acceptance-check`, { method: 'POST', body: '{}' })], 'Acceptance check made. Its first run has started. Approve it so it counts.')
   const runNow = (sid: string) =>
     run('run the check', [() => apiFetchMutate(`${base}/qa-stories/${sid}/run`, { method: 'POST', body: '{}' })], 'The check is running.')
-  // Records who approved it and when; a check with no first result yet also runs once now.
-  const approve = (waiting: boolean) =>
-    run('approve the check', [() => apiFetchMutate(`${base}/reports/${reportId}/acceptance-check/approve`, { method: 'POST', body: '{}' })],
+  // Records who approved it and when; a check with no first result yet also runs once now. The
+  // server refuses an approval without a person's fresh check, so ask for it first, in one step.
+  const approve = (waiting: boolean, name: string) =>
+    run('approve the check', [() => withPersonProof(
+      proof.ask,
+      { title: "Verify it's you: approve the acceptance check", action: 'approve an acceptance check', items: [name], gate: true },
+      (withProof) => apiFetchMutate(`${base}/reports/${reportId}/acceptance-check/approve`, {
+        method: 'POST',
+        body: JSON.stringify({ ...(withProof ? { personProof: true } : {}), ...automationField() }),
+      }),
+    )],
       waiting ? 'Approved. Its first run has started.' : 'Approved. It now counts.')
 
   const criteria = check?.criteria.length ? check.criteria : data.criteria
   const line = check ? ACCEPTANCE_STATE_LINE[check.state] : null
   return (
     <div className="mb-3 space-y-1 text-sm" data-testid="acceptance-check-line">
+      {proof.dialog}
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">Acceptance check</span>
         {line ? (
@@ -90,7 +112,7 @@ export function AcceptanceCheckLine({ projectId, reportId }: { projectId: string
           </Btn>
         )}
         {check && data.canApprove && (check.state === 'needs_approval' || needsPersonApproval(check)) && (
-          <Btn kind="run" size="sm" variant="ghost" loading={busy} onClick={() => void approve(!check.firstResult)}>
+          <Btn kind="run" size="sm" variant="ghost" loading={busy} onClick={() => void approve(!check.firstResult, check.name)} data-testid="acceptance-approve">
             {check.state === 'needs_approval' ? 'Approve and run' : 'Approve'}
           </Btn>
         )}
@@ -103,7 +125,7 @@ export function AcceptanceCheckLine({ projectId, reportId }: { projectId: string
       {criteria.length > 0 && (
         <details className="text-fg-secondary">
           <summary className="cursor-pointer select-none">
-            {data.criteriaFrom === 'expected' && !check?.criteria.length ? 'What the reporter expected' : `Criteria (${criteria.length})`}
+            {data.criteriaFrom === 'expected' && !check?.criteria.length ? (byPerson ? 'What the reporter expected' : 'What the report expected') : `Criteria (${criteria.length})`}
             {check?.targetUrl ? <span className="text-fg-muted"> · checks {check.targetUrl}</span> : null}
           </summary>
           <ul className="ml-4 list-disc">

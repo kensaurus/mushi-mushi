@@ -4,17 +4,17 @@
  *          one name, and a zero part is left out rather than shown as "0".
  */
 import { describe, expect, it } from 'vitest'
-import { agentSaysFixed, fixQueueHeadline, queueRowsShown, queueRowLabel, sentryQuietClose } from './fixQueue'
+import { agentSaysFixed, fixQueueHeadline, queueRowsShown, queueRowLabel, sentryQuietClose, showAllLabel } from './fixQueue'
 
 describe('fixQueueHeadline', () => {
   it('names each count once, in the order the page reads', () => {
     expect(fixQueueHeadline({ needs_you: 2, working: 1, done: 6 })).toBe(
-      '2 bugs need you. 1 fix is being written. 6 bugs with a Mushi fix shipped in the last 30 days.',
+      '2 bugs need you. 1 fix is being written. 6 bugs with a Mushi Mushi fix shipped in the last 30 days.',
     )
   })
 
   it('says nothing needs you, and leaves out empty parts', () => {
-    expect(fixQueueHeadline({ needs_you: 0, working: 0, done: 1 })).toBe('Nothing needs you. 1 bug with a Mushi fix shipped in the last 30 days.')
+    expect(fixQueueHeadline({ needs_you: 0, working: 0, done: 1 })).toBe('Nothing needs you. 1 bug with a Mushi Mushi fix shipped in the last 30 days.')
     expect(fixQueueHeadline({ needs_you: 1, working: 0, done: 0 })).toBe('1 bug needs you.')
   })
 })
@@ -74,5 +74,13 @@ describe('a verdict row whose Sentry issue went quiet (F8, owner walk 2026-12-09
     expect(sentryQuietClose(quiet('archived'))).toBe('dismissed')
     expect(sentryQuietClose(quiet('resolved'))).toBe('fixed')
     expect(sentryQuietClose({ agent_verdict: 'not_actionable', sentry_quiet: null })).toBeNull()
+  })
+})
+
+// Console walk r8 (2026-12-11, #1): "Shipped by a Mushi fix, last 30 days 74" over "Show all 50".
+describe('showAllLabel', () => {
+  it('never calls a cut list "all"', () => {
+    expect(showAllLabel(50, 74)).toBe('Show the newest 50 of 74')
+    expect(showAllLabel(12, 12)).toBe('Show all 12')
   })
 })

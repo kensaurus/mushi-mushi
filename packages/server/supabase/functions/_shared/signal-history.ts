@@ -27,11 +27,12 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { readRageCounts, SESSION_WEEK_DAYS, sessionWindowStartIso } from './app-sessions.ts'
 
 /** How far back the tab adds guesses up. */
 export const SIGNAL_HISTORY_DAYS = 30
-/** The rage-click window, the same 7 days as Promise health N2 (promise-health-db.ts). */
-export const RAGE_WINDOW_DAYS = 7
+/** The rage-click window: "this week", today and the 6 days before (app-sessions.ts), as Home and Judge N2. */
+export const RAGE_WINDOW_DAYS = SESSION_WEEK_DAYS
 /** The first web SDK that counts rage clicks per session (changeset session-rage-counts, D26). */
 export const RAGE_COUNT_SDK_VERSION = '1.47'
 /** Sentry auto-import runs every 15 minutes; a day without one means it is not running for the app. */
@@ -235,18 +236,9 @@ export interface SignalHistory {
 type Db = SupabaseClient
 
 async function readRage(db: Db, ids: string[], now: number): Promise<RageInput | null> {
-  const since = new Date(now - RAGE_WINDOW_DAYS * 86_400_000).toISOString()
-  const base = () => db.from('end_user_sessions').select('id', { count: 'exact', head: true }).in('project_id', ids).gte('started_at', since).eq('is_bot', false)
-  const [all, counted, rage] = await Promise.all([
-    base(),
-    base().not('rage_clicks', 'is', null),
-    // Sessions with a rage click are few; a page of 1,000 is plenty, and more reads as unreadable.
-    db.from('end_user_sessions').select('rage_clicks').in('project_id', ids).gte('started_at', since).eq('is_bot', false).gt('rage_clicks', 0).limit(1000),
-  ])
-  if (all.error || counted.error || rage.error) return null
-  const rows = (rage.data ?? []) as Array<{ rage_clicks: number | null }>
-  if (rows.length >= 1000) return null
-  return { sessions: all.count ?? 0, counted: counted.count ?? 0, rageClicks: rows.reduce((n, r) => n + (r.rage_clicks ?? 0), 0) }
+  // The same reader and window as Judge N2 (review r8 #13): both said "this week" over different starts.
+  const c = await readRageCounts(db, ids, sessionWindowStartIso(RAGE_WINDOW_DAYS, new Date(now)))
+  return c ? { sessions: c.sessions, counted: c.counted, rageClicks: c.rageClicks } : null
 }
 
 async function readSentryLink(db: Db, ids: string[], now: number): Promise<SentryLink | null> {

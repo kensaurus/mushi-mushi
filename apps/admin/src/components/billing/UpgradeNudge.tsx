@@ -167,10 +167,10 @@ export function UpgradeBanner({
             </span>{' '}
             <span aria-hidden className="text-fg-faint">·</span> {tagline}
           </p>
-          {density === 'comfy' && (
+          {density === 'comfy' && ent.planName && (
             <p className="text-2xs text-fg-muted mt-0.5">
               You're on{' '}
-              <span className="font-medium text-fg">{ent.planName ?? 'your current plan'}</span>.
+              <span className="font-medium text-fg">{ent.planName}</span>.
             </p>
           )}
         </div>

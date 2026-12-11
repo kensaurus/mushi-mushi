@@ -13,7 +13,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mockState = vi.hoisted(() => ({ tracked: 0, events: [] as unknown[], devices: [] as unknown[] }))
+const mockState = vi.hoisted(() => ({ tracked: 0, events: [] as unknown[], devices: [] as unknown[], eventsLoading: false, statsLoading: false }))
 
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ has: () => false, isSuperAdmin: false, canEditProject: true }) }))
@@ -24,13 +24,14 @@ vi.mock('../lib/usePageData', () => ({
     const base = { reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null }
     if (!path) return { ...base, data: null }
     if (path.startsWith('/v1/admin/anti-gaming/stats')) {
+      if (mockState.statsLoading) return { ...base, loading: true, data: null }
       return {
         ...base,
         data: { hasAnyProject: true, projectId: 'p1', projectName: 'kensaur.us', trackedDevices: mockState.tracked, flaggedDevices: 0, crossAccountDevices: 0, totalReports: 4, topPriority: 'waiting', topPriorityLabel: null, topPriorityTo: null },
       }
     }
     if (path.startsWith('/v1/admin/anti-gaming/devices')) return { ...base, data: { devices: mockState.devices } }
-    if (path.startsWith('/v1/admin/anti-gaming/events')) return { ...base, data: { events: mockState.events } }
+    if (path.startsWith('/v1/admin/anti-gaming/events')) return mockState.eventsLoading ? { ...base, loading: true, data: null } : { ...base, data: { events: mockState.events } }
     return { ...base, data: null }
   },
 }))
@@ -39,7 +40,9 @@ vi.mock('../components/PageHeaderBar', () => ({
 }))
 vi.mock('../components/PagePosture', () => ({
   POSTURE_PRIORITY: { status: 0 },
-  PagePosture: ({ slots }: { slots: Array<{ children: unknown }> }) => createElement('div', null, ...slots.map((s) => s.children as never)),
+  // Like the real one: a slot with show: false is left out.
+  PagePosture: ({ slots }: { slots: Array<{ show?: boolean; children: unknown }> }) =>
+    createElement('div', null, ...slots.filter((s) => s.show !== false).map((s) => s.children as never)),
 }))
 
 import { AntiGamingPage } from './AntiGamingPage'
@@ -85,6 +88,37 @@ describe('AntiGamingPage with no tracked device', () => {
     expect(host.textContent).not.toContain('No anti-gaming events yet.')
     expect(host.textContent).not.toContain('No tracked devices yet.')
     expect(host.querySelector('.border-dashed')).toBeNull()
+  })
+
+  // Screens check r8 (run f27bd011, /anti-gaming): "No anti-gaming events yet." showed before events loaded.
+  it('says events are loading, never "none yet", before the first read answers', async () => {
+    mockState.tracked = 3
+    mockState.eventsLoading = true
+    try {
+      await act(async () => {
+        root.render(createElement(MemoryRouter, null, createElement(ToastProvider, null, createElement(AntiGamingPage))))
+      })
+      expect(host.textContent).not.toContain('No anti-gaming events yet.')
+      expect(host.querySelector('#anti-gaming-events [aria-label="Loading events"], #anti-gaming-events [role="status"]')).not.toBeNull()
+    } finally {
+      mockState.eventsLoading = false
+    }
+  })
+
+  // Screens check r8 (run f27bd011, /anti-gaming): with an app picked, the banner read the page's empty
+  // default stats (hasAnyProject false) before its read answered and said there was no app.
+  it('shows no no-app state while the picked app\'s stats are still loading', async () => {
+    mockState.statsLoading = true
+    try {
+      await act(async () => {
+        root.render(createElement(MemoryRouter, null, createElement(ToastProvider, null, createElement(AntiGamingPage))))
+      })
+      expect(host.querySelector('[data-testid="no-app-state"]')).toBeNull()
+      expect(host.textContent).not.toContain('No apps yet')
+      expect(host.textContent).not.toContain('Choose an app')
+    } finally {
+      mockState.statsLoading = false
+    }
   })
 
   it('keeps the filter in words once a device is tracked', async () => {

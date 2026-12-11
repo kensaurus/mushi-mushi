@@ -150,9 +150,9 @@ export function initSentry(): void {
       'AbortError',
       'The operation was aborted',
       'cancelled',
-      // Deploy-race: an in-flight chunk request lands after we ship a new
-      // build and the old hash is gone. The user gets an automatic reload
-      // on next nav; nothing for us to fix.
+      // Deploy-race or CDN blip: a page's chunk failed to download. The
+      // route boundary reloads once by itself and then offers "Try again"
+      // (lib/chunkReload.ts); nothing for us to fix.
       'ChunkLoadError',
       'Loading chunk',
       'Failed to fetch dynamically imported module',

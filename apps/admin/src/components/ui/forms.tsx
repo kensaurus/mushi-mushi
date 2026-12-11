@@ -7,6 +7,7 @@ import { ACTION_INTENT_VARIANT, type ActionIntent } from '../../lib/actionIntent
 import { BUTTON_KINDS, strengthOf, type ButtonGlyph, type ButtonKind, type ButtonStrength } from '../../lib/buttonKind'
 import { ButtonGlyphIcon } from './button-glyph'
 import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS, TAB_STRIP_CLASS } from '../../lib/appChrome'
+import { useEdgeFade } from '../../lib/useEdgeFade'
 
 
 /* ── FilterSelect ───────────────────────────────────────────────────────── */
@@ -104,9 +105,24 @@ export function SegmentedControl<T extends string>({
   className = '',
   appearance = 'segments',
 }: SegmentedControlProps<T>) {
+  // Tabs: a right-edge fade while more tabs sit past the edge, like TabbedSubNav (walk r8 #47:
+  // at 390 px the Fixes tabs stopped at "Progress" with nothing saying the strip scrolls).
+  const fade = useEdgeFade<HTMLDivElement>(`${appearance}:${options.length}`)
+  // The chosen tab is brought into the strip's view (a link to ?view=holds opened with the
+  // chosen tab off screen). Only the strip scrolls, never the page.
+  useEffect(() => {
+    const strip = fade.ref.current
+    if (appearance !== 'tabs' || !strip) return
+    const tab = strip.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (!tab) return
+    const s = strip.getBoundingClientRect()
+    const t = tab.getBoundingClientRect()
+    if (t.left < s.left) strip.scrollLeft += t.left - s.left
+    else if (t.right > s.right) strip.scrollLeft += t.right - s.right
+  }, [appearance, value, fade.ref])
   if (appearance === 'tabs') {
     return (
-      <div role="tablist" aria-label={ariaLabel ?? label} aria-disabled={disabled || undefined} data-segment-appearance="tabs" className={`${TAB_STRIP_CLASS} ${disabled ? 'opacity-40 ' : ''}${className}`}>
+      <div ref={fade.ref} data-more={fade.more || undefined} role="tablist" aria-label={ariaLabel ?? label} aria-disabled={disabled || undefined} data-segment-appearance="tabs" className={`${TAB_STRIP_CLASS} ${fade.className} ${disabled ? 'opacity-40 ' : ''}${className}`}>
         {options.map((opt) => {
           const active = opt.id === value
           return (

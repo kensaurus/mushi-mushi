@@ -17,6 +17,7 @@ vi.mock('../../lib/usePageData', () => ({
 }))
 
 import { BugClusterList, clusterFixState } from './BugClusterList'
+import { usePageCopy } from '../../lib/copy'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -60,6 +61,16 @@ describe('BugClusterList', () => {
     render()
     expect(host.querySelector('#graph-clusters')).toBeNull()
     expect(host.textContent).toBe('')
+  })
+
+  // Screens check r8 (run f27bd011, /graph): "2 more on the Backend tab" while the tab bar said "Sync debug".
+  it('names the tab the rest are on with the label the tab bar shows', () => {
+    state.groups = Array.from({ length: 10 }, (_, i) => ({ id: `g${i}`, title: `Group ${i}`, canonical_report_id: `r${i}`, report_count: 2, reports: [] }))
+    render()
+    const tab = usePageCopy('/graph')?.tabLabels?.backend
+    expect(tab).toBe('All groups')
+    expect(host.textContent).toContain(`2 more on the ${tab} tab, with merge.`)
+    expect(host.textContent).not.toContain('Backend tab')
   })
 
   it('reads the fix state from the reports', () => {

@@ -8,6 +8,8 @@
  *          the one action each state needs. A check that passed first says it doesn't count. A
  *          check no person approved says it counts once a person approves it, and Approve records
  *          who (the lead's decision 2026-12-09). The triage setting is a link to Settings.
+ *          2026-12-11 (D20 tightened): Approve asks "Verify it's you" first, with no way past it,
+ *          and sends `personProof: true`; cancelling sends nothing.
  */
 
 import { act, createElement } from 'react'
@@ -23,8 +25,20 @@ const { pageData, apiFetchMutate, toast, reload } = vi.hoisted(() => ({
   reload: vi.fn(),
 }))
 vi.mock('../../lib/usePageData', () => ({ usePageData: () => ({ data: pageData.current, reload }) }))
-vi.mock('../../lib/supabase', () => ({ apiFetchMutate }))
+vi.mock('../../lib/supabase', async (orig) => ({ ...(await orig<Record<string, unknown>>()), apiFetchMutate, syncAccessToken: vi.fn(async () => undefined) }))
 vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
+// A person with a passkey that counts, on a server that offers passkeys: "Verify" checks at once.
+vi.mock('../../lib/personProof', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  readPersonProofStatus: vi.fn(async () => ({
+    ok: true,
+    status: {
+      factors: [{ id: 'f1', type: 'webauthn', name: 'Laptop', createdAt: '2026-12-01T00:00:00Z', alertedAt: '2026-12-01T00:00:00Z', confirmedAt: null, counts: true }],
+      hasFactor: true, canProve: true, pending: [], windowSeconds: 120, alertsSent: 0, passkeys: true, agent: false,
+    },
+  })),
+  verifyItsYou: vi.fn(async () => ({ ok: true })),
+}))
 
 import { AcceptanceCheckLine } from './AcceptanceCheckLine'
 
@@ -56,6 +70,24 @@ const render = (data: AcceptanceCheckResponse | null) => {
   act(() => root.render(createElement(MemoryRouter, null, createElement(AcceptanceCheckLine, { projectId: 'p1', reportId: 'r1' }))))
 }
 const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes(name))
+/** The "Verify it's you" dialog is portaled to the page body. */
+const dialog = (id: string) => document.body.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
+const settle = async () => {
+  await act(async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve()
+  })
+}
+/** Press a button that asks for proof, then pass "Verify it's you". */
+const approveAndVerify = async (name: string) => {
+  await act(async () => { button(name)!.click() })
+  await settle()
+  expect(apiFetchMutate).not.toHaveBeenCalled()
+  // A gate: no "Save without verifying".
+  expect(dialog('verify-its-you-skip')).toBeNull()
+  await act(async () => { (dialog('verify-its-you-go') as HTMLButtonElement).click() })
+  await settle()
+}
+const sentBody = (i = 0) => JSON.parse((apiFetchMutate.mock.calls[i]![1] as { body: string }).body) as Record<string, unknown>
 
 describe('AcceptanceCheckLine', () => {
   it('offers to make a check from the reporter\'s criteria, and makes it', async () => {
@@ -65,6 +97,16 @@ describe('AcceptanceCheckLine', () => {
     await act(async () => { button('Make an acceptance check')!.click() })
     expect(apiFetchMutate).toHaveBeenCalledWith('/v1/admin/projects/p1/reports/r1/acceptance-check', expect.objectContaining({ method: 'POST' }))
     expect(toast.success).toHaveBeenCalled()
+  })
+
+  it('names no reporter when a check filed the report (r8 walk #50, report 561d9f4b "No user · Mushi Mushi check")', () => {
+    pageData.current = { ...base, criteria: ['https://kensaur.us/cheezu answers 200'] }
+    act(() => root.render(createElement(MemoryRouter, null, createElement(AcceptanceCheckLine, { projectId: 'p1', reportId: 'r1', byPerson: false }))))
+    expect(container.textContent).toContain('This report lists one acceptance criterion.')
+    expect(container.textContent).not.toContain('The reporter wrote')
+    pageData.current = { ...base, criteriaFrom: 'expected', criteria: ['It answers 200'] }
+    act(() => root.render(createElement(MemoryRouter, null, createElement(AcceptanceCheckLine, { projectId: 'p1', reportId: 'r1', byPerson: false }))))
+    expect(container.textContent).not.toMatch(/the reporter/i)
   })
 
   it('says why it cannot prove a fix that is already live, and asks for an address when none is set', () => {
@@ -105,19 +147,42 @@ describe('AcceptanceCheckLine', () => {
     expect(container.textContent).toContain('Waiting for a person to approve it.')
     // The state line already asks for it: no second line.
     expect(container.querySelector('[data-testid="acceptance-needs-person"]')).toBeNull()
-    await act(async () => { button('Approve and run')!.click() })
+    await approveAndVerify('Approve and run')
     expect(apiFetchMutate.mock.calls.map((c) => [c[0], (c[1] as { method: string }).method])).toEqual([
       ['/v1/admin/projects/p1/reports/r1/acceptance-check/approve', 'POST'],
     ])
+    expect(sentBody()).toMatchObject({ personProof: true })
     expect(toast.success).toHaveBeenCalledWith('Approved. Its first run has started.')
   })
 
   it('a check triage made in auto mode runs, but counts once a person approves it', async () => {
     render({ ...base, check: check({ state: 'caught_bug', approvedAt: null, firstResult: { status: 'failed', at: '2026-12-01T00:00:00Z', runId: null } }) })
     expect(container.querySelector('[data-testid="acceptance-needs-person"]')?.textContent).toBe('Counts once a person approves it.')
-    await act(async () => { button('Approve')!.click() })
+    await approveAndVerify('Approve')
     expect(apiFetchMutate).toHaveBeenCalledWith('/v1/admin/projects/p1/reports/r1/acceptance-check/approve', expect.objectContaining({ method: 'POST' }))
+    expect(sentBody()).toMatchObject({ personProof: true })
     expect(toast.success).toHaveBeenCalledWith('Approved. It now counts.')
+  })
+
+  it('Approve asks "Verify it\'s you" first and names the check; cancelling sends nothing', async () => {
+    render({ ...base, check: check({ state: 'caught_bug', name: 'Acceptance: SQL shown first', approvedAt: null, firstResult: { status: 'failed', at: '2026-12-01T00:00:00Z', runId: null } }) })
+    await act(async () => { button('Approve')!.click() })
+    await settle()
+    expect(dialog('verify-its-you-items')?.textContent).toContain('Acceptance: SQL shown first')
+    expect(dialog('verify-its-you-skip')).toBeNull()
+    await act(async () => { (dialog('verify-its-you-cancel') as HTMLButtonElement).click() })
+    await settle()
+    expect(apiFetchMutate).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('a refusal for an agent\'s account shows the server\'s words and is not asked again', async () => {
+    apiFetchMutate.mockResolvedValue({ ok: false, error: { code: 'AGENT_ACCOUNT', reason: 'agent_account', message: "A person approves an acceptance check; this account is an agent's." } })
+    render({ ...base, check: check({ state: 'caught_bug', approvedAt: null, firstResult: { status: 'failed', at: '2026-12-01T00:00:00Z', runId: null } }) })
+    await approveAndVerify('Approve')
+    expect(apiFetchMutate).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith('Could not approve the check.', "A person approves an acceptance check; this account is an agent's.")
   })
 
   it('an approved check says nothing about approval; a check that can never count is not offered for approval', () => {

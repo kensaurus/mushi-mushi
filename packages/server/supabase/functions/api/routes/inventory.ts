@@ -55,6 +55,7 @@ import {
 } from '../../_shared/inventory-guards.ts'
 import { ownedProjectIds, callerProjectIds, resolveOwnedProject, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { acceptanceApprovalGate, stampsAcceptanceApproval, type AcceptanceApprovalRow } from '../../_shared/acceptance-approval.ts'
 
 interface IngestBody {
   yaml?: string
@@ -1913,6 +1914,26 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         return c.json({ ok: false, error: { code: 'INVALID_STATUS', message: 'status must be approved or rejected' } }, 400)
       }
 
+      // D20: approving an acceptance check here is its approval for E4, so it passes the person
+      // gate first (2026-12-11, acceptance-approval.ts): never an agent's account, an automated
+      // console or an API key (CLI, MCP), and only with a fresh passkey or authenticator check.
+      // Read before writing, so a refusal changes nothing. 42703: the migration is pending.
+      let stamp = false
+      if (body.status === 'approved') {
+        const { data: cur, error: readErr } = await db
+          .from('qa_stories')
+          .select('acceptance_check, acceptance_approved_at')
+          .eq('id', qaStoryId)
+          .eq('project_id', projectId)
+          .maybeSingle()
+        if (readErr && readErr.code !== '42703') return dbError(c, readErr)
+        if (!readErr && stampsAcceptanceApproval(cur as AcceptanceApprovalRow | null, { approve: true })) {
+          const gate = await acceptanceApprovalGate(c, db, body, qaStoryId)
+          if (!gate.ok) return c.json({ ok: false, error: gate.error }, gate.status)
+          stamp = true
+        }
+      }
+
       const { error } = await db
         .from('qa_stories')
         .update({ approval_status: body.status, enabled: body.status === 'approved' })
@@ -1920,10 +1941,8 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         .eq('project_id', projectId)
 
       if (error) return dbError(c, error)
-      // D20: a person approving an acceptance check here is its approval, so it can count for E4.
-      // Only a console session: an API key (CLI, MCP, an agent) never is (fail closed). The first
-      // approval stands; 42703 means the migration is pending and there is nothing to stamp.
-      if (body.status === 'approved' && scope.authMethod === 'jwt') {
+      // The first approval stands.
+      if (stamp) {
         const { error: stampErr } = await db
           .from('qa_stories')
           .update({ acceptance_approved_by: scope.userId, acceptance_approved_at: new Date().toISOString() })

@@ -194,7 +194,7 @@ describe('MergeQueuePanel', () => {
     mocks.saved = []
     await render()
     await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: true, autoDecideChange: { on: true, by: 'ke***@example.com', at: '2026-12-05T01:40:00Z', reason: 'trusted reviews' } }])
-    expect(host.querySelector('[data-testid="auto-decide-change"]')?.textContent).toContain('Turned on by ke***@example.com')
+    expect(host.querySelector('[data-testid="auto-decide-change"]')?.textContent).toContain('by ke***@example.com')
     expect(host.querySelector('[data-testid="auto-decide-change"]')?.textContent).toContain(': trusted reviews.')
     const sw = host.querySelector('button[role="switch"][aria-label="Let Mushi Mushi merge approved fixes and close held ones"]') as HTMLButtonElement
     await act(async () => sw.click())
@@ -207,7 +207,7 @@ describe('MergeQueuePanel', () => {
     await render()
     await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: false, autoDecideChange: { on: false, by: 'ke***@example.com', at: '2026-12-05T05:43:00Z', reason: 'owner 2026-12-05: pause auto-merge during the full pipeline audit' } }])
     const by = host.querySelector('[data-testid="auto-decide-paused-by"]')!
-    expect(by.textContent).toContain('Paused by ke***@example.com on 5 Dec')
+    expect(by.textContent).toMatch(/^Paused 5 Dec \d\d:\d\d by ke\*\*\*@example\.com/)
     expect(by.textContent).toContain(': owner 2026-12-05: pause auto-merge during the full pipeline audit.')
   })
 

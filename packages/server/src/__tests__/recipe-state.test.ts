@@ -91,6 +91,16 @@ describe('design', () => {
   it('a refresh error newer than the snapshot is error', () => {
     expect(state({ ...base, snapshotAt: TEN_DAYS_AGO, lastError: { at: HOUR_AGO, message: 'token revoked' } })).toBe('error')
   })
+  // Screens check r8 (run f27bd011, /design): the page said "59 places … Hard-coded styles 59" and this
+  // line "36 hard-coded styles … (off-system score 2/100)". Both were true: 36 is the open warn and error
+  // findings, the page counts every place the scan found (23 more at info). The line says what it counts,
+  // and calls the score by the page's name for it.
+  it('the drift line says it counts warn and error findings, and names the drift score', () => {
+    const r = deriveElementState({ ...base, openFindings: 36, score: 2 }, NOW)
+    expect(r.state).toBe('drift')
+    expect(r.reason).toBe('36 hard-coded styles marked warn or error to swap for your design tokens (drift score 2/100). Open the Design system page for each one.')
+    expect(deriveElementState(base, NOW).reason).toBe('Code follows your design tokens (drift score 4/100).')
+  })
   it('tokens but no scan yet is unknown, never ok', () => {
     expect(state({ ...base, runAt: null, runStatus: null, score: null })).toBe('unknown')
   })

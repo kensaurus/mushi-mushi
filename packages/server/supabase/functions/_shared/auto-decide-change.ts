@@ -38,7 +38,12 @@ export interface AutoDecideChange {
 
 /** The latest Decide-for-me change of each app, from audit rows (newest first or any order). */
 export function latestAutoDecideChanges(
-  rows: ReadonlyArray<{ project_id: string | null; actor_email: string | null; created_at: string; metadata: unknown }>,
+  rows: ReadonlyArray<{ project_id: string | null; actor_email: string | null; actor_id?: string | null; created_at: string; metadata: unknown }>,
+  /**
+   * Names for actor ids (user-display.ts). A console change logs the user id and no email, so
+   * the panel read "Turned on by someone" (walk r8 #41); the name wins over a masked address.
+   */
+  names?: ReadonlyMap<string, { name: string | null }>,
 ): Map<string, AutoDecideChange> {
   const out = new Map<string, AutoDecideChange>()
   for (const r of rows) {
@@ -48,7 +53,7 @@ export function latestAutoDecideChanges(
     if (prev && Date.parse(prev.at) >= Date.parse(r.created_at)) continue
     out.set(r.project_id, {
       on: m.auto_decide_enabled,
-      by: maskAddress(r.actor_email),
+      by: (r.actor_id ? names?.get(r.actor_id)?.name : null) ?? maskAddress(r.actor_email),
       at: r.created_at,
       reason: typeof m.reason === 'string' && m.reason.trim() ? m.reason.trim() : null,
     })

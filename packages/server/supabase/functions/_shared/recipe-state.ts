@@ -171,9 +171,9 @@ export function deriveElementState(input: ElementInput, now: Date = new Date()):
       if (isStale(input.runAt, now, STALE_DAYS.design)) return { state: 'unknown', reason: 'The last design check is more than a week old. Run it again from the Design system page.' }
       if (input.score == null) return { state: 'unknown', reason: 'The last design check found no code to score.' }
       if (input.openFindings > 0) {
-        return { state: 'drift', reason: `${plural(input.openFindings, 'hard-coded style')} to swap for your design tokens (off-system score ${input.score}/100). Open the Design system page for each one.` }
+        return { state: 'drift', reason: `${plural(input.openFindings, 'hard-coded style')} marked warn or error to swap for your design tokens (drift score ${input.score}/100). Open the Design system page for each one.` }
       }
-      return { state: 'ok', reason: `Code follows your design tokens (off-system score ${input.score}/100).` }
+      return { state: 'ok', reason: `Code follows your design tokens (drift score ${input.score}/100).` }
     }
 
     case 'routes': {

@@ -4,7 +4,9 @@
  *          labels (ADR 0138), on a fake database:
  *   - the check's state comes from its first result and the runs since the fix went live;
  *   - a restricted report shows none of its words;
- *   - a person approves a check once (who and when); only an owner or admin changes the triage setting;
+ *   - a person approves a check once (who and when), with a fresh check that it is them (2026-12-11;
+ *     every refusal is in acceptance-approval-paths.test.ts); only an owner or admin changes the
+ *     triage setting;
  *   - the label queue returns Stage 1's extract only, never a code or a summary, and takes the
  *     labeller from the session; one label per person per report.
  */
@@ -92,6 +94,19 @@ describe('acceptance check routes (D20)', () => {
     expect(data.check.state).toBe('confirmed')
   })
 
+  // r8 walk #22: one checks address (check-address.ts). An empty saved field falls through to the
+  // monitor's, as the check itself reads it; with neither, the offer asks for one.
+  it('says the site address is set exactly when the check has an address to run against', async () => {
+    const set = async () => ((await (await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check`)).json()) as { data: { siteAddressSet: boolean } }).data.siteAddressSet
+    expect(await set()).toBe(true)
+    const row = db.table('project_settings')[0] as Record<string, unknown>
+    row.crawler_base_url = '  '
+    row.synthetic_monitor_target_url = 'https://monitor.example.com'
+    expect(await set()).toBe(true)
+    row.synthetic_monitor_target_url = null
+    expect(await set()).toBe(false)
+  })
+
   it('a restricted report shows none of its words', async () => {
     ;(db.table('reports')[0] as Record<string, unknown>).restricted_at = '2026-12-06T00:00:00Z'
     const res = await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check`)
@@ -108,7 +123,12 @@ describe('acceptance check routes (D20)', () => {
     expect((await read()).canApprove).toBe(true)
 
     role = 'member'
-    const res = await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check/approve`, send('POST', {}))
+    // Without a person's fresh check the approval is refused and nothing changes (2026-12-11).
+    const refused = await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check/approve`, send('POST', {}))
+    expect(refused.status).toBe(403)
+    expect(story.acceptance_approved_at).toBeNull()
+    proofState.outcome = { ok: true, proofId: 'proof-1', method: 'totp' }
+    const res = await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check/approve`, send('POST', { personProof: true }))
     expect(res.status).toBe(200)
     expect(story).toMatchObject({ acceptance_approved_by: 'user-a', approval_status: 'approved', enabled: true })
     const at = story.acceptance_approved_at as string
@@ -124,6 +144,7 @@ describe('acceptance check routes (D20)', () => {
   })
 
   it('approving a check that waits in review turns it on and runs it once now', async () => {
+    proofState.outcome = { ok: true, proofId: 'proof-1', method: 'totp' }
     Object.assign(db.table('qa_stories')[0] as Record<string, unknown>, {
       approval_status: 'pending_review', enabled: false, acceptance_baseline_status: null, acceptance_baseline_at: null, acceptance_approved_at: null,
     })

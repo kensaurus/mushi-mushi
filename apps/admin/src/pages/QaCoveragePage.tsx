@@ -33,6 +33,9 @@ import { RunStrip, type RunStripDay } from '../components/qa-coverage/RunStrip'
 import { usePageData } from '../lib/usePageData'
 import { useToast } from '../lib/toast'
 import { apiFetch } from '../lib/supabase'
+import { automationField } from '../lib/automatedBrowser'
+import { withPersonProof } from '../lib/personProof'
+import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import {
   Card,
   Btn,
@@ -517,6 +520,7 @@ function StoryDrawer({
   onStoryChanged: () => void
 }) {
   const { success: toastSuccess, error: toastError } = useToast()
+  const proof = useVerifyItsYou()
   // Viewers read runs; the API refuses their run, edit and delete.
   const { canEditProject } = useEntitlements()
   const { data: story, reload: reloadStory } = usePageData<QaStoryFull>(
@@ -599,11 +603,19 @@ function StoryDrawer({
   const patchStory = useCallback(
     async (patch: Record<string, unknown>, field: 'target' | 'enabled' | 'provider', okMessage: string) => {
       setSavingField(field)
-      const res = await apiFetch(`/v1/admin/projects/${projectId}/qa-stories/${storyId}`, {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      })
+      // Turning on an acceptance check no person approved yet is its approval (D20): the server
+      // then asks for "Verify it's you", and only then. Other tests never see the dialog.
+      const res = await withPersonProof(
+        proof.ask,
+        { title: "Verify it's you: approve the acceptance check", action: 'approve an acceptance check', items: [story?.name ?? 'This test'], gate: true },
+        (withProof) => apiFetch(`/v1/admin/projects/${projectId}/qa-stories/${storyId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ ...patch, ...(withProof ? { personProof: true } : {}), ...automationField() }),
+        }),
+        { upfront: false },
+      )
       setSavingField(null)
+      if (!res) return
       if (!res.ok) {
         toastError(res.error?.message ?? 'Could not save the story. Try again.')
         return
@@ -613,7 +625,7 @@ function StoryDrawer({
       reloadStory()
       onStoryChanged()
     },
-    [projectId, storyId, toastError, toastSuccess, reloadStory, onStoryChanged],
+    [projectId, storyId, story?.name, proof.ask, toastError, toastSuccess, reloadStory, onStoryChanged],
   )
 
   const deleteStory = useCallback(async () => {
@@ -644,6 +656,8 @@ function StoryDrawer({
   ) : undefined
 
   return (
+    <>
+    {proof.dialog}
     <Drawer
       open
       onClose={onClose}
@@ -840,6 +854,7 @@ function StoryDrawer({
         />
       ) : null}
     </Drawer>
+    </>
   )
 }
 
@@ -870,6 +885,7 @@ export function QaCoveragePage() {
   const { has, canEditProject } = useEntitlements()
   const inventoryEnabled = has('inventory_v2')
   const { success: toastSuccess, error: toastError } = useToast()
+  const proof = useVerifyItsYou()
   const [searchParams, setSearchParams] = useSearchParams()
   const highlightId = searchParams.get('highlight') ?? searchParams.get('story') ?? ''
   // ?story= opens the drawer directly (e.g. from Slack "View run" links).
@@ -1016,11 +1032,23 @@ export function QaCoveragePage() {
     setApprovingIds((prev) => new Set(prev).add(storyId))
     // Optimistic: hide the row immediately so the list updates without waiting for the API
     setOptimisticHiddenIds((prev) => new Set(prev).add(storyId))
-    const res = await apiFetch(`/v1/admin/inventory/${projectId}/stories/${storyId}/approval`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    })
+    // Approving an acceptance check is its approval (D20): the server then asks for "Verify it's
+    // you", and only then. Cancelled: nothing changed, so the row comes back.
+    const name = (pendingData?.stories ?? []).find((s) => s.id === storyId)?.name ?? 'This test'
+    const res = await withPersonProof(
+      proof.ask,
+      { title: "Verify it's you: approve the acceptance check", action: 'approve an acceptance check', items: [name], gate: true },
+      (withProof) => apiFetch(`/v1/admin/inventory/${projectId}/stories/${storyId}/approval`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, ...(withProof ? { personProof: true } : {}), ...automationField() }),
+      }),
+      { upfront: false },
+    )
     setApprovingIds((prev) => { const n = new Set(prev); n.delete(storyId); return n })
+    if (!res) {
+      setOptimisticHiddenIds((prev) => { const n = new Set(prev); n.delete(storyId); return n })
+      return
+    }
     if (res.ok) {
       toastSuccess(status === 'approved' ? 'Test approved and enabled' : 'Test rejected and turned off')
       reloadPending()
@@ -1030,10 +1058,11 @@ export function QaCoveragePage() {
       setOptimisticHiddenIds((prev) => { const n = new Set(prev); n.delete(storyId); return n })
       toastError(res.error?.message ?? 'Failed to update approval')
     }
-  }, [projectId, reload, reloadPending, toastSuccess, toastError])
+  }, [projectId, pendingData, proof.ask, reload, reloadPending, toastSuccess, toastError])
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-qa-coverage">
+      {proof.dialog}
       <PageHeaderBar
         title="Scheduled tests"
         icon={<IconQaCoverage />}

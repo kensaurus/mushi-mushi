@@ -63,3 +63,32 @@ describe('summarizeSupervision byAuthor', () => {
     expect(summarizeSupervision([d('a1')], [], null, null).byAuthor).toBeNull()
   })
 })
+
+// Console walk r8 (2026-12-11, #2): "Shipped unread 7/7 (30 d)" on the queue while Fixes › Shipped past a
+// hold said 62 shipped past a hold. 71 of 78 shipped fixes went out in a batch PR with no decision row.
+describe('summarizeSupervision with the shipped attempts', () => {
+  const read = (id: string, at: string) => ({ fix_attempt_id: id, source: 'github_review_comment', actor_kind: 'person', dwell_bucket: null, state: null, at })
+  it('counts every shipped attempt once; one with no merge or fold decision is unread unless read before it shipped', () => {
+    const s = summarizeSupervision(
+      [d('a1'), d('a1'), d('r1', 'rejected', 'external')],
+      [read('b2', '2026-12-01T00:00:00Z'), read('b3', '2026-12-09T00:00:00Z')],
+      new Set(['b1']),
+      null,
+      null,
+      [{ id: 'a1', shipped_at: '2026-12-05T00:00:00Z' }, { id: 'b1', shipped_at: '2026-12-06T00:00:00Z' }, { id: 'b2', shipped_at: '2026-12-06T00:00:00Z' }, { id: 'b3', shipped_at: '2026-12-06T00:00:00Z' }],
+    )
+    expect(s.shipped).toBe(4)
+    expect(s.noDecision).toBe(3)
+    // a1: decided, nobody read it; b1: nobody read it; b3 was read after it shipped. b2 was read first.
+    expect(s.shippedUnread).toBe(3)
+    expect(s.regressed).toBe(1)
+    // Who decided stays the decisions: the batch ships are their own count, not a kind.
+    expect(s.byKind).toEqual({ person: 2, agent: 0, fold_agent: 0, mushi_policy: 0, external: 1 })
+  })
+
+  it('without the attempts, keeps the decisions-only count and no noDecision', () => {
+    const s = summarizeSupervision([d('a1')], [], null)
+    expect(s.shipped).toBe(1)
+    expect('noDecision' in s).toBe(false)
+  })
+})

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { problemPhrase, rankProblems, recipeVerdict, type VerdictDetector } from './recipeVerdict'
 import { checkFixPrompt } from '../portfolio/RadarPanel'
+import { holesSplit, holesSplitWords } from './dependencyHoles'
+import { blueprintFindings } from '../../lib/checkCardStatus'
 
 const det = (over: Partial<VerdictDetector>): VerdictDetector => ({ ruleId: 'x', title: 'A check passes', state: 'ok', findings: [], ...over })
 
@@ -20,7 +22,7 @@ describe('recipeVerdict', () => {
     expect(v.sentence).toBe('3 risk checks need you. Start here: 15 dependencies have known security holes (and 2 more below).')
     expect(v.metrics.map((m) => [m.label, m.value])).toEqual([
       ['Risk checks not met', 2],
-      ['Dependencies with holes', 15],
+      ['Shipped packages with holes', 15],
     ])
     expect(v.next).toEqual({ kind: 'fix-holes' })
   })
@@ -76,7 +78,32 @@ describe('checkFixPrompt', () => {
 describe('recipeVerdict holes visual', () => {
   it('draws the visual under the holes number only', () => {
     const v = recipeVerdict({ detectors: [det({ ruleId: 'known_vulnerable_dependency', state: 'finding', findings: [{ severity: 'error' }] })], holes: 3, behind: [], holesVisual: 'bar' })
-    expect(v.metrics.find((m) => m.label === 'Dependencies with holes')?.visual).toBe('bar')
+    expect(v.metrics.find((m) => m.label === 'Shipped packages with holes')?.visual).toBe('bar')
     expect(v.metrics.find((m) => m.label === 'Risk check not met')?.visual).toBeUndefined()
+  })
+})
+
+describe('review r8 #7: the holes tile agrees with the risk check and Health', () => {
+  it('says the tile counts shipped packages and how many more are development-only', () => {
+    // The walk: tile "Dependency with holes 1" beside the risk check's "4 upgrades to make" and Health's "4 packages".
+    const v = recipeVerdict({ detectors: [det({ ruleId: 'known_vulnerable_dependency', state: 'finding', findings: [{ severity: 'error' }] })], holes: 1, devOnlyHoles: 3, behind: [] })
+    const tile = v.metrics.find((m) => m.label === 'Shipped package with holes')!
+    expect(tile.value).toBe(1)
+    expect(tile.hint).toBe('Packages with known holes that ship to your users. 3 more are development-only; the risk check below lists all 4.')
+  })
+
+  it("names Checks' App blueprint number beside the setup items (77 findings vs 4 parts)", () => {
+    const behind = [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }, { key: 'd', label: 'D' }]
+    const elements = [{ state: 'drift', findingsCount: 70 }, { state: 'error', findingsCount: 7 }, { state: 'ok', findingsCount: 5 }, { state: 'unknown', findingsCount: 2 }]
+    expect(blueprintFindings(elements)).toBe(77)
+    const v = recipeVerdict({ detectors: [], holes: 0, behind, blueprintFindings: blueprintFindings(elements) })
+    expect(v.metrics.find((m) => m.label === 'Setup items to check')?.hint).toBe('Parts of the blueprint to look at. Together the parts have 77 findings, the number Checks shows for App blueprint.')
+  })
+
+  it('one split for every page', () => {
+    const rows = [{ dev: false }, { dev: true }, { dev: true }, { dev: true }]
+    expect(holesSplit(rows)).toEqual({ all: 4, shipped: 1, devOnly: 3 })
+    expect(holesSplitWords(holesSplit(rows))).toBe('1 ships to your users, 3 are development-only')
+    expect(holesSplitWords(holesSplit([{ dev: false }]))).toBe('')
   })
 })

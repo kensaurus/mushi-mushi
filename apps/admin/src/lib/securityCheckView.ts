@@ -157,6 +157,19 @@ export function lastRunStopped(run: NonNullable<SecurityCheckResponse['lastRun']
   return run.summary?.sentence?.trim() || 'The last check stopped with an error. Scan again.'
 }
 
+/**
+ * What Findings says when nothing is open (N4, ADR 0118). "No open findings in the checks that ran"
+ * is true only after a check finished: the r8 walk (2026-12-11) found it under "Connect Supabase
+ * first" on an app no check ever ran on. Null when the page's Connect state already says it.
+ */
+export function noOpenFindings(d: SecurityCheckResponse | null): { title: string; sentence: string; ran: boolean } | null {
+  if (!d?.available || !d.supabaseConnected) return null
+  if (d.running) return { title: 'Checking now', sentence: 'A check is running. Open findings appear here when it finishes.', ran: false }
+  if (!d.lastRun) return { title: 'Not checked yet', sentence: 'No check has run on this app yet. Scan now to see what is open.', ran: false }
+  if (d.lastRun.status === 'error') return { title: 'Not checked', sentence: lastRunStopped(d.lastRun), ran: false }
+  return { title: 'No open findings', sentence: 'No open Supabase findings in the checks that ran. History says what ran.', ran: true }
+}
+
 export function statusLine(d: SecurityCheckResponse | null): { tone: 'danger' | 'warn' | 'info' | 'neutral'; text: string } {
   if (!d) return { tone: 'neutral', text: 'Loading the security check.' }
   if (!d.available) return { tone: 'neutral', text: 'The security check is not set up on this server yet.' }

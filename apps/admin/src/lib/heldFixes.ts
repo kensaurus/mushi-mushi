@@ -16,6 +16,8 @@ import { apiFetch } from './supabase'
 import type { ApiResult } from './apiEnvelope'
 import { automationField } from './automatedBrowser'
 import type { StatusWordState } from './statusWords'
+import type { HeldCounts } from './heldCounts'
+export { heldRiskWords } from './heldCounts'
 
 type HoldPerson = 'cleared' | 'needs_fix' | null
 
@@ -31,7 +33,10 @@ export interface HeldFixRow {
   shippedAt: string | null
   verdict: 'hold' | 'fix_first' | null
   reviewSummary: string | null
+  /** High risk, or risk unknown: a person reads it either way. */
   high: boolean
+  /** No file list was stored, so the risk is unknown (r8 #2a); absent from an older server. */
+  riskUnknown?: boolean
   areas: string[]
   highFiles: string[]
   person: HoldPerson
@@ -50,7 +55,7 @@ export interface HeldFixesData {
   projectId: string
   days: number
   rows: HeldFixRow[]
-  counts: { shipped: number; unreviewed: number; high: number; highUnreviewed: number }
+  counts: HeldCounts
 }
 
 export type HeldFilter = 'unread' | 'all'
@@ -91,7 +96,8 @@ export function verdictWords(v: HeldFixRow['verdict']): string {
 }
 
 /** "High risk: sign-in, dependencies (src/lib/auth/session.ts and 2 more)". */
-export function riskLine(r: Pick<HeldFixRow, 'high' | 'areas' | 'highFiles'>): string | null {
+export function riskLine(r: Pick<HeldFixRow, 'high' | 'areas' | 'highFiles' | 'riskUnknown'>): string | null {
+  if (r.riskUnknown) return 'Risk unknown: no file list was stored for this fix. Read the diff.'
   if (!r.high) return null
   const areas = r.areas.slice(0, 3).join(', ') || 'a sensitive area'
   const first = r.highFiles[0]

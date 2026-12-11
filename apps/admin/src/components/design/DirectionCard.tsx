@@ -60,7 +60,7 @@ function DevianceLine({ direction }: { direction: DesignDirection }) {
     return <p className="text-xs text-fg-muted">Not scanned — only the active direction is scanned.</p>
   }
   const d = direction.deviance
-  if (!d) return <p className="text-xs text-fg-muted">Not scanned yet. Run a deviance check from the Tokens view.</p>
+  if (!d) return <p className="text-xs text-fg-muted">Not scanned yet. Press Check for drift in the Tokens view.</p>
   if (d.status === 'running') return <p className="text-xs text-fg-muted">A scan is running.</p>
   if (d.score === null) {
     return (
@@ -71,7 +71,7 @@ function DevianceLine({ direction }: { direction: DesignDirection }) {
   }
   return (
     <p className="text-xs text-fg-secondary">
-      Deviance score <span className="font-mono text-sm font-semibold text-fg">{Math.round(d.score)}</span> / 100 (lower
+      Drift score <span className="font-mono text-sm font-semibold text-fg">{Math.round(d.score)}</span> / 100 (lower
       is better) · {d.status}
     </p>
   )
@@ -306,7 +306,7 @@ export function DirectionCard({
         <p className="mt-1 text-2xs text-fg-faint">+{direction.assets.length - MAX_ASSETS} more assets</p>
       )}
 
-      <Heading>Deviance</Heading>
+      <Heading>Drift</Heading>
       <DevianceLine direction={direction} />
 
       <Heading>Actions</Heading>

@@ -27,7 +27,7 @@ import { EMPTY_STORAGE_STATS, type StorageStats, type StorageTabId } from '../co
 import { Card, Btn, Badge, ErrorAlert, Input, InfoHint, SecretInput, SelectField, SegmentedControl } from '../components/ui'
 import { StatusPill, type RunStatus } from '../components/signal/StatusMark'
 import { relativeTime } from '../lib/setupGuideSteps'
-import { isStaleCheck, sortStorageCards, sortUsageRows, storageFieldsFor, storageProblems } from '../lib/storageView'
+import { isStaleCheck, plainStorageError, sortStorageCards, sortUsageRows, storageFieldsFor, storageProblems } from '../lib/storageView'
 import { SettingDefaultActions } from '../components/settings/SettingDefaultActions'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -626,7 +626,7 @@ export function StoragePage() {
             )}
 
             {existing && s.last_health_error ? (
-              <p className="mt-2 text-2xs text-danger">Last error: {s.last_health_error}</p>
+              <p className="mt-2 text-2xs text-danger">Last error: {plainStorageError(s.last_health_error, s.provider)}</p>
             ) : null}
 
             {existing && debugSteps && debugSteps.length > 0 && (

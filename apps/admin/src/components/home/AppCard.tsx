@@ -15,7 +15,7 @@ import { Badge, Btn, Card, RelativeTime, Skeleton } from '../ui'
 import { ProjectFavicon } from '../ProjectFavicon'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { appVersionLabel, liveDeployLabel, siteLabel, type HomeApp, type HomeSection, type Platform } from '../../lib/projectHome'
+import { appVersionLabel, liveDeployLabel, pictureIsBeforeLive, siteLabel, type HomeApp, type HomeSection, type Platform } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
 import { imageLooksBlank } from '../../lib/blankImage'
 import { consoleDate } from '../../lib/format'
@@ -162,6 +162,7 @@ function AppCardBody({ app, projectId, canEdit, onRefreshed }: { app: HomeApp; p
         {shot?.capturedAt && (
           <p className="text-2xs text-fg-faint">
             Picture taken <RelativeTime value={shot.capturedAt} />
+            {pictureIsBeforeLive(shot.capturedAt, app.live) && app.live ? `, before ${liveDeployLabel(app.live)} went live` : null}
           </p>
         )}
         {app.thumbnailState.lastError && !shot && <p className="text-2xs text-warn-foreground">Last screenshot failed: {app.thumbnailState.lastError}</p>}

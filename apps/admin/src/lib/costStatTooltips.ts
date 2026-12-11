@@ -1,6 +1,8 @@
 /**
  * FILE: apps/admin/src/lib/costStatTooltips.ts
  * PURPOSE: Human-readable StatCard tooltips for the LLM Cost "At a glance" strip.
+ *          Plain words only: no table or column names (walk r8 #33: "Sums cost_usd on every
+ *          llm_invocations row", "Legacy llm_cost_usd rows").
  */
 
 import type { MetricTooltipData } from '../components/ui'
@@ -23,7 +25,7 @@ export function totalLoggedTooltip(stats: CostStats): MetricTooltipData {
       {
         label: 'Counted from',
         kind: 'counted',
-        body: 'Sums cost_usd on every llm_invocations row (one row per edge-function LLM call). When cost_usd is missing, Mushi Mushi estimates from input/output tokens and the model price table. Legacy llm_cost_usd rows are merged into the same total.',
+        body: 'Adds up the cost Mushi Mushi records for every AI call it makes for this app. When a call has no cost recorded, it is estimated from the words sent and received and the model\'s price. Older cost records, from before each call was logged, are in the same total.',
       },
       {
         label: 'Takeaway',
@@ -35,7 +37,7 @@ export function totalLoggedTooltip(stats: CostStats): MetricTooltipData {
       ? {
           callout: {
             tone: 'info' as const,
-            text: `${stats.ledgerCount.toLocaleString()} legacy llm_cost_usd rows are included so historical spend is not lost during migration.`,
+            text: `${stats.ledgerCount.toLocaleString()} older cost record${stats.ledgerCount === 1 ? '' : 's'}, from before each call was logged, ${stats.ledgerCount === 1 ? 'is' : 'are'} included so past spend is not lost.`,
           },
         }
       : {}),
@@ -43,8 +45,8 @@ export function totalLoggedTooltip(stats: CostStats): MetricTooltipData {
 }
 
 export function totalLoggedDetail(stats: CostStats): string {
-  const legacy = stats.ledgerCount > 0 ? ` + ${stats.ledgerCount.toLocaleString()} legacy` : ''
-  return `${stats.invocationCount.toLocaleString()} invocations${legacy}`
+  const legacy = stats.ledgerCount > 0 ? ` + ${stats.ledgerCount.toLocaleString()} older record${stats.ledgerCount === 1 ? '' : 's'}` : ''
+  return `${stats.invocationCount.toLocaleString()} AI call${stats.invocationCount === 1 ? '' : 's'}${legacy}`
 }
 
 export function spend24hTooltip(stats: CostStats): MetricTooltipData {
@@ -61,7 +63,7 @@ export function spend24hTooltip(stats: CostStats): MetricTooltipData {
       },
       {
         label: 'Counted from',
-        body: 'Every llm_invocations row whose created_at falls within the last 24 hours contributes its cost_usd (or token-based estimate). Legacy ledger rows in the same window are included.',
+        body: 'Every AI call made in the last 24 hours adds its recorded cost (or its estimate). Older cost records in the same window are included.',
       },
       {
         label: 'Takeaway',
@@ -108,7 +110,7 @@ export function topDriverTooltip(stats: CostStats): MetricTooltipData {
         },
         {
           label: 'Counted from',
-          body: 'Groups rows by operation — function_name, or function_name:stage when a pipeline stage is logged (e.g. classify-report:triage). The label with the highest summed cost_usd wins.',
+          body: 'Groups AI calls by the step that made them (for example classify-report:triage, the triage step of classifying a report). The step with the highest total cost wins.',
         },
         {
           label: 'Takeaway',
@@ -131,7 +133,7 @@ export function topDriverTooltip(stats: CostStats): MetricTooltipData {
       },
       {
         label: 'Counted from',
-        body: 'Each llm_invocations row is tagged with function_name and optional stage. Costs roll up per operation string; the card shows the function name before the colon.',
+        body: 'Each AI call records the step that made it. Costs add up per step; the card shows the step\'s name before the colon.',
       },
       {
         label: 'Takeaway',
@@ -155,7 +157,7 @@ export function operationsTooltip(stats: CostStats): MetricTooltipData {
       },
       {
         label: 'Counted from',
-        body: 'Unique operation strings from llm_invocations and legacy ledger rows in the 30-day window — function_name or function_name:stage (e.g. fix-worker:draft-pr).',
+        body: 'The different steps that made an AI call in the last 30 days, older cost records included (for example fix-worker:draft-pr).',
       },
       {
         label: 'Takeaway',
@@ -197,7 +199,7 @@ export function keySourceTooltip(stats: CostStats): MetricTooltipData {
       },
       {
         label: 'Counted from',
-        body: 'Each llm_invocations row stores key_source. Rows in the last 24h with key_source=byok count toward BYOK; all others count as platform. Legacy ledger rows do not carry key_source and are excluded.',
+        body: 'Each AI call records which key paid for it. Calls in the last 24 hours on your own key count as yours; all others count as Mushi Mushi\'s keys. Older cost records do not say which key paid and are left out.',
       },
       {
         label: 'Takeaway',

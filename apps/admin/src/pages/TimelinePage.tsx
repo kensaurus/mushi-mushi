@@ -35,7 +35,7 @@ import { apiFetchMutate } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { FIXED_NAMES } from '../lib/numberNames'
-import { formatCost, judgeLine, reuseShare, scoreDelta, seriesOf, suggestVersion, type TimelineData, type TimelinePoint } from '../lib/timeline'
+import { formatCost, judgeLine, reuseShare, SCREEN_CHECKS_COST, scoreDelta, screensImprovedTile, seriesOf, suggestVersion, typicalScoreDetail, type TimelineData, type TimelinePoint } from '../lib/timeline'
 
 const KEEP_OPTIONS = [12, 24, 48, 96] as const
 
@@ -84,7 +84,7 @@ function ProjectTimeline({ projectId }: { projectId: string }) {
         title="Timeline"
         projectScope={appName}
         helpTitle="What is the Timeline?"
-        helpWhatIsIt="How your app got better, release by release: the bugs each release fixed, the screens your coding agent improved, the scorecard's average, what the AI checks cost, and a screenshot of every screen for each release so you can drag between the before and the after."
+        helpWhatIsIt="How your app got better, release by release: the bugs each release carried a fix for, the screens your coding agent improved, the scorecard's average, what the AI checks cost, and a screenshot of every screen for each release so you can drag between the before and the after."
         helpHowToUse="Run mushi-ux scorecard --sync (or a UX run) on your computer, then press Pin current screens to keep this release's screenshots. Pick a release on the rail to see what it closed; pick a screen to compare its releases. Pinned shots are kept for the last releases you choose below; mark one Keep forever to keep it beyond that."
         helpFlowPath="/timeline"
       />
@@ -206,32 +206,34 @@ function MonthCards({ data }: { data: TimelineData }) {
   const scoreTrend = seriesOf(data.points, 'score')
   const costTrend = seriesOf(data.points, 'cost')
   const share = reuseShare(m.judged, m.cached)
+  const improved = screensImprovedTile(m)
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {/* Each tile names its window and unit (live walk 2026-12-01: "1 run this month" beside a list of 13, "Bugs fixed 214" beside Fixes' 7). */}
       <StatCard
-        label={FIXED_NAMES.marked30d}
-        value={m.reports_closed}
-        detail={`${m.releases} release${m.releases === 1 ? '' : 's'} in 30 days`}
-        hint="Bugs marked fixed in the last 30 days, however they were fixed. Fixes counts only bugs a Mushi fix closed."
+        label={FIXED_NAMES.withFix30d}
+        value={m.reports_closed ?? '–'}
+        detail={m.reports_closed == null ? 'Not checked: the fixes could not be read. Refresh to try again.' : `${m.releases} release${m.releases === 1 ? '' : 's'} in 30 days`}
+        hint="Bugs whose fix reached your main branch, or that someone marked fixed, in the last 30 days. Judge counts the same bugs. Fixes › Queue lists only the Mushi Mushi fixes among them. Not confirmed yet."
       />
       <StatCard
         label="Screens improved, 30 days"
-        value={m.screens_improved}
-        detail={`${m.runs} check${m.runs === 1 ? '' : 's'} in 30 days${data.points.length > 0 ? ` · ${data.points.length} on the rail, all time` : ''}`}
+        value={improved.value}
+        detail={improved.detail}
+        hint="Screens whose score rose 2 or more points after a new version, the list under What changed. Worse counts the ones that fell."
       />
       <StatCard
         label="Typical score"
         value={scoreTrend.length ? `${scoreTrend[scoreTrend.length - 1]}/10` : '–'}
-        detail={scoreTrend.length > 1 ? `from ${scoreTrend[0]}/10` : scoreTrend.length === 1 ? 'only one check has a score so far' : 'no check has a score yet'}
-        hint="The middle score of the screens in the newest check, out of 10, worked out the way Screens does it."
+        detail={typicalScoreDetail(data.points)}
+        hint="The middle score of the screens in the newest check, out of 10, worked out the way Screens does it. The date is the first scored check on the rail."
         trend={scoreTrend.length > 1 ? scoreTrend : undefined}
       />
       <StatCard
-        label="AI cost, 30 days"
+        label={SCREEN_CHECKS_COST.label}
         value={formatCost(m.cost_usd)}
         detail={share != null ? `${share}% of scores reused at no cost` : 'no AI checks this month'}
-        hint="What the UX checks spent on model calls. A page that has not changed reuses its earlier score instead of a new call."
+        hint={`${SCREEN_CHECKS_COST.hint} A page that has not changed reuses its earlier score instead of a new call.`}
         trend={costTrend.length > 1 ? costTrend : undefined}
       />
     </div>
@@ -253,7 +255,7 @@ function MonthChanges({ data }: { data: TimelineData }) {
       <div className="grid gap-3 md:grid-cols-2">
         {m.top_reports.length > 0 && (
           <Card className="flex flex-col gap-1.5 p-3">
-            <h3 className="text-xs font-semibold text-fg">Live</h3>
+            <h3 className="text-xs font-semibold text-fg">With a fix</h3>
             <ul className="flex flex-col gap-1">
               {m.top_reports.map((r) => (
                 <li key={r.id} className="truncate text-xs">
@@ -263,7 +265,7 @@ function MonthChanges({ data }: { data: TimelineData }) {
                 </li>
               ))}
             </ul>
-            {m.reports_closed > m.top_reports.length && <p className="text-2xs text-fg-muted">and {m.reports_closed - m.top_reports.length} more</p>}
+            {m.reports_closed != null && m.reports_closed > m.top_reports.length && <p className="text-2xs text-fg-muted">and {m.reports_closed - m.top_reports.length} more</p>}
           </Card>
         )}
         {movers.length > 0 && (
@@ -362,7 +364,7 @@ function PointDetail({
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1">
-          <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">{isRelease ? 'Bugs fixed in this release' : 'Bugs fixed since the last check'}</span>
+          <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">{isRelease ? 'Bugs with a fix in this release' : 'Bugs with a fix since the last check'}</span>
           {point.reports.length ? (
             <ul className="flex flex-col gap-0.5">
               {point.reports.map((r) => (
@@ -372,10 +374,10 @@ function PointDetail({
                   </Link>
                 </li>
               ))}
-              {point.reports_closed > point.reports.length && <li className="text-2xs text-fg-muted">and {point.reports_closed - point.reports.length} more</li>}
+              {point.reports_closed != null && point.reports_closed > point.reports.length && <li className="text-2xs text-fg-muted">and {point.reports_closed - point.reports.length} more</li>}
             </ul>
           ) : (
-            <span className="text-xs text-fg-secondary">None recorded</span>
+            <span className="text-xs text-fg-secondary">{point.reports_closed == null ? 'Not checked: the fixes could not be read. Refresh to try again.' : 'None recorded'}</span>
           )}
         </div>
         <div className="flex flex-col gap-1">

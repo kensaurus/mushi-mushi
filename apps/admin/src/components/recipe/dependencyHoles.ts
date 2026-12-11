@@ -160,3 +160,20 @@ export function fixAllHolesPrompt(rows: readonly HoleRow[]): string {
     .filter(Boolean)
     .join('\n\n')
 }
+
+/**
+ * One split of the open holes for every page (review r8 #7): App blueprint's tile counted the
+ * packages that ship to users ("Dependency with holes 1") while its own risk check and Health ›
+ * Code size counted every package ("4 upgrades", "4 packages"). Each now says both.
+ */
+export function holesSplit(items: ReadonlyArray<{ dev: boolean }>): { all: number; shipped: number; devOnly: number } {
+  const devOnly = items.filter((i) => i.dev).length
+  return { all: items.length, shipped: items.length - devOnly, devOnly }
+}
+
+/** "1 ships to your users, 3 are development-only"; empty when there is no split to say. */
+export function holesSplitWords(s: { shipped: number; devOnly: number }): string {
+  if (s.devOnly === 0) return ''
+  const shipped = `${s.shipped} ${s.shipped === 1 ? 'ships' : 'ship'} to your users`
+  return `${shipped}, ${s.devOnly} ${s.devOnly === 1 ? 'is' : 'are'} development-only`
+}

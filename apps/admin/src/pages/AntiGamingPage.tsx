@@ -534,6 +534,9 @@ export function AntiGamingPage() {
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
+            // With an app picked, the banner waits for that app's stats: before they answer, the
+            // empty default (hasAnyProject false) made it say there was no app (Screens check r8).
+            show: !projectId || shellStatsData != null,
             children: (
               <AntiGamingStatusBanner
                 stats={shellStats}
@@ -749,7 +752,11 @@ export function AntiGamingPage() {
           </div>
         }
       >
-        {events.length === 0 ? (
+        {/* Loading is not "none yet" (N4): the empty line said "No anti-gaming events yet." before the
+            first read answered (Screens check r8, run f27bd011, /anti-gaming). */}
+        {eventsQuery.loading && !eventsQuery.data ? (
+          <TableSkeleton rows={4} columns={3} showFilters={false} label="Loading events" />
+        ) : events.length === 0 ? (
           <FlatEmptyLine
             text="No anti-gaming events yet."
             hint={eventFilter ? 'Try a different event type.' : 'Events appear when devices are flagged or unflagged.'}

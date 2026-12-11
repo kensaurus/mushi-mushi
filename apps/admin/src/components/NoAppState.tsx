@@ -15,6 +15,7 @@ import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useClaimNextStep } from '../lib/useNextStep'
 import { appPresence, noAppCopy, type AppPresence } from '../lib/noAppCopy'
+import { getActiveProjectIdSnapshot } from '../lib/activeProject'
 import { asUserRetry } from '../lib/userRetry'
 import { StatusBannerShell } from './StatusBannerShell'
 import { Btn, EmptyState } from './ui'
@@ -70,7 +71,12 @@ export function NoAppState({ purpose, layout = 'empty', fallback }: NoAppStatePr
   const shownHere = useShownOnce()
   const setup = useSetupStatus()
   const listed = appPresence(setup)
-  const presence = (listed === 'loading' || listed === 'error') && fallback ? fallback : listed
+  // An app picked in this browser is evidence the team has apps: while the list has not answered,
+  // a page's "none" (often its empty default stats, not an answer) never wins over it. Spam & abuse
+  // said "No apps yet … Add your first app" under "Loading team" with mushi-mushi picked (Screens
+  // check r8, run f27bd011, /anti-gaming: "false empty states while app and event data are loading").
+  const pageSaysNone = fallback === 'none' && getActiveProjectIdSnapshot() == null
+  const presence = (listed === 'loading' || listed === 'error') && fallback && (fallback !== 'none' || pageSaysNone) ? fallback : listed
   const copy = noAppCopy(presence, purpose)
   useClaimNextStep('page', presence !== 'loading')
 

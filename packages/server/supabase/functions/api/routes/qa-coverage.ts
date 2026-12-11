@@ -32,6 +32,7 @@ import { boundKeyTargetsOtherProject } from '../../_shared/bound-key.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { dbError, ownedProjectIds, jsonError, userCanAccessProject } from '../shared.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
+import { acceptanceApprovalGate, stampsAcceptanceApproval, type AcceptanceApprovalRow } from '../../_shared/acceptance-approval.ts';
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts';
 
 /** Days in each story's pass/fail strip on /qa-coverage. */
@@ -597,6 +598,26 @@ export function registerQaCoverageRoutes(app: Hono<{ Variables: Variables }>): v
 
     if (Object.keys(patch).length === 0) return jsonError(c, 'VALIDATION_ERROR', 'Nothing to update', 400);
 
+    // D20: turning on an acceptance check no person approved yet is its approval for E4, so it
+    // passes the person gate first (2026-12-11, acceptance-approval.ts): never an agent's account
+    // or an automated console, and only with a fresh passkey or authenticator check. Read before
+    // writing, so a refusal changes nothing. 42703: the migration is pending.
+    let stamp = false;
+    if (patch.enabled === true) {
+      const { data: cur, error: readErr } = await db
+        .from('qa_stories')
+        .select('acceptance_check, acceptance_approved_at')
+        .eq('id', sid)
+        .eq('project_id', pid)
+        .maybeSingle();
+      if (readErr && readErr.code !== '42703') return dbError(c, readErr);
+      if (!readErr && stampsAcceptanceApproval(cur as AcceptanceApprovalRow | null, { enable: true })) {
+        const gate = await acceptanceApprovalGate(c, db, raw, sid);
+        if (!gate.ok) return c.json({ ok: false, error: gate.error }, gate.status);
+        stamp = true;
+      }
+    }
+
     const { data, error } = await db
       .from('qa_stories')
       .update(patch)
@@ -605,10 +626,9 @@ export function registerQaCoverageRoutes(app: Hono<{ Variables: Variables }>): v
       .select()
       .single();
     if (error) return dbError(c, error);
-    // D20: a person turning an acceptance check on from the console approves it, so it can count
-    // for E4. The first approval stands; 42703 means the migration is pending.
+    // The person passed the gate above: stamp who and when. The first approval stands.
     const row = data as { acceptance_check?: boolean; acceptance_approved_at?: string | null } | null;
-    if (patch.enabled === true && row?.acceptance_check === true && !row.acceptance_approved_at) {
+    if (stamp && row?.acceptance_check === true && !row.acceptance_approved_at) {
       const at = new Date().toISOString();
       const { error: stampErr } = await db
         .from('qa_stories')

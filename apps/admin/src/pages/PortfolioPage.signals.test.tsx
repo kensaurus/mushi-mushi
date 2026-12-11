@@ -37,6 +37,9 @@ const card = (over: Partial<PortfolioCard>): PortfolioCard => ({
   openReports: 0,
   sdk: [{ projectId: 'p', package: '@mushi-mushi/web', version: '1.33.0', latest: '1.33.0', status: 'current', reason: 'Latest.' }],
   latestRelease: { version: 'v1.0.0', publishedAt: hoursAgo(24 * 3) },
+  // The deploys were read and none was found, so release age falls back to the release (77f0a40db:
+  // a card with no lastDeploy at all now means the deploys could not be read, shown as '?').
+  lastDeploy: null,
   radar: { checkedAt: hoursAgo(5), status: 'pass', open: { error: 0, warn: 0, info: 0 }, unchecked: 0, errored: 0 },
   spend: { llmUsd30d: 0, llmCalls30d: 0, partial: false, autofixCapUsd: null, monthlyLlmBudgetUsd: null, capsKnown: true },
   unreadable: [],
@@ -59,7 +62,8 @@ const portfolio = (cards: PortfolioCard[]): PortfolioResponse => ({
 
 const CARDS = [
   card({ projectId: 'calm', name: 'calm-app', openReports: 1 }),
-  card({ projectId: 'glot', name: 'glot.it', openReports: 3, ciFailsToday: 4 }),
+  // A known production deploy three days ago: release age counts it (r8 #10).
+  card({ projectId: 'glot', name: 'glot.it', openReports: 3, ciFailsToday: 4, lastDeploy: { at: hoursAgo(24 * 3), label: 'web' } }),
   card({ projectId: 'yen', name: 'yen-yen', openReports: 12, radar: { checkedAt: hoursAgo(5), status: 'fail', open: { error: 2, warn: 1, info: 0 }, unchecked: 0, errored: 0 } }),
   card({ projectId: 'twm', name: 'twm', openReports: 2 }),
 ]
@@ -198,6 +202,7 @@ describe('Apps signals', () => {
     expect(cell('ci').className).toContain('ci-fail-5')
     expect(cell('sdk').textContent).toBe('latest')
     expect(cell('release').textContent).toBe('3d')
+    expect(cell('release').getAttribute('title')).toBe('Deploy web shipped 3 days ago')
     // Checked in 12 minutes ago: live, with the ok shape.
     expect(cell('checkin').textContent).toBe('12m')
     expect(cell('checkin').querySelector('svg[data-tone="ok"]')).not.toBeNull()
@@ -207,6 +212,17 @@ describe('Apps signals', () => {
     expect(text('[data-testid="portfolio-signal-grid-legend"]')).toContain('no data')
     // No subtitle that repeats the Open bugs column under the app's name.
     expect(container.querySelector('[data-testid="heat-row-yen"] th')!.textContent).toBe('yen-yen')
+  })
+
+  // 77f0a40db: when the deploys could not be read, release age says so instead of falling back to an
+  // old release (the 204-day test release of r8 #10).
+  it('says release age is not known when the deploys were not read', async () => {
+    state.data = portfolio([...CARDS, card({ projectId: 'unread', name: 'unread-app', openReports: 1, lastDeploy: undefined })])
+    await render()
+    const release = container.querySelector('[data-testid="heat-row-unread"] [data-col="release"]')!
+    expect(release.textContent).toBe('?')
+    expect(release.getAttribute('title')).toContain('the deploys could not be read')
+    expect(container.querySelector('[data-testid="heat-row-glot"] [data-col="release"]')!.textContent).toBe('3d')
   })
 
   it('leads with alert cards for the worst three, one action each, and a ranking headline', async () => {

@@ -36,9 +36,10 @@ import { BarCell } from '../components/signal/BarCell'
 import { CopyPromptButton } from '../components/gates/CopyFixPromptButton'
 import type { RadarView } from '../lib/radarTypes'
 import type { KnownHolesView } from '../components/code-health/KnownHolesCard'
-import { fixAllHolesPrompt, holeRowsFromFindings, holeRowsFromGroups, type HoleRow } from '../components/recipe/dependencyHoles'
+import { fixAllHolesPrompt, holeRowsFromFindings, holeRowsFromGroups, holesSplit, type HoleRow } from '../components/recipe/dependencyHoles'
 import { DEPENDENCY_RULE, recipeVerdict } from '../components/recipe/recipeVerdict'
 import { elementsBehindWorst } from '../components/recipe/recipeState'
+import { blueprintFindings } from '../lib/checkCardStatus'
 
 const RecipeFlow = lazy(() =>
   import('../components/recipe/RecipeFlow').then((m) => ({ default: m.RecipeFlow })),
@@ -96,12 +97,15 @@ function ProjectRecipe({ projectId }: { projectId: string }) {
   const holes = useMemo(() => dependencyRows(vulns.data, radar.data), [vulns.data, radar.data])
   const verdict = useMemo(() => {
     const shipped = holes?.filter((r) => !r.dev) ?? []
-    // Under "Dependencies with holes": how many of them are critical or high, as a bar (2026-11-19).
+    const split = holesSplit(holes ?? [])
+    // Under "Shipped packages with holes": how many of them are critical or high, as a bar (2026-11-19).
     const serious = shipped.filter((r) => r.severity === 'critical' || r.severity === 'high').length
     return recipeVerdict({
       detectors: radar.data?.detectors ?? null,
       holes: shipped.length,
+      devOnlyHoles: split.devOnly,
       behind: data ? elementsBehindWorst(elements).map((e) => ({ key: e.key, label: e.label })) : [],
+      blueprintFindings: data ? blueprintFindings(elements) : 0,
       holesVisual: shipped.length > 0 ? <BarCell value={serious} max={shipped.length} tone="danger" label={`${serious} of ${shipped.length} critical or high`} /> : undefined,
     })
   }, [radar.data, holes, data, elements])

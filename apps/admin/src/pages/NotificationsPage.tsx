@@ -44,6 +44,7 @@ import {
 } from '../components/notifications/types'
 import { chipToneKeyOf } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
+import { pageSaysNoApp } from '../lib/noAppCopy'
 
 const TABS: Array<{ id: NotificationTabId; label: string; description: string }> = [
   {
@@ -271,7 +272,7 @@ export function NotificationsPage() {
             // One status row: the summary below carries the count and the action.
             // The banner only speaks when that row is hidden (quick mode) or there is no app.
             priority: POSTURE_PRIORITY.status,
-            show: !stats.hasAnyProject,
+            show: pageSaysNoApp({ projectId: activeProjectId, answered: statsData != null, hasAnyProject: stats.hasAnyProject }),
             children: (
               <NotificationsStatusBanner
                 stats={stats}

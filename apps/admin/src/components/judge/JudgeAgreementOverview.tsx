@@ -20,7 +20,7 @@ import { useState } from 'react'
 import { Loading, Section } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { judgeEvaluationsPath } from '../../lib/judgeFilters'
-import { AGREEMENT_TARGET_PCT, type PeopleAgreement } from '../../lib/judgeReview'
+import { AGREEMENT_TARGET_PCT, breakdownAgreementNote, type PeopleAgreement } from '../../lib/judgeReview'
 import { MiniInlineBar } from '../ui/metrics'
 import { STATUS_FILL, type RunStatus } from '../signal/StatusMark'
 import { JudgeReviewRows, type ReviewRow } from './JudgeReviewRows'
@@ -165,6 +165,7 @@ export function JudgeAgreementOverview({
     judgeEvaluationsPath({ sort: 'score_asc', page: 1, pageSize: 3, disagreementOnly: true, prompt: null, from: range.from, to: range.to }),
   )
   const points = agreementPoints(weeks)
+  const breakdownNote = breakdown ? breakdownAgreementNote(breakdown, windowDays) : null
   const rows = worst.data?.evaluations ?? []
   // One graded week is the status line's number already: no chart until there are two.
   const single = points.length === 1
@@ -172,13 +173,12 @@ export function JudgeAgreementOverview({
   return (
     <div className={`grid min-w-0 gap-3 [&>*]:min-w-0 ${single ? '' : 'lg:grid-cols-2'}`} data-testid="judge-agreement-overview">
       {breakdown ? (
-        <p className="m-0 flex items-center gap-1.5 text-xs text-fg-secondary lg:col-span-2" data-testid="judge-breakdown-agreement">
+        <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-fg-secondary lg:col-span-2" data-testid="judge-breakdown-agreement">
           <span className={`inline-block size-2 rounded-full ${STATUS_FILL[agreementStatus(breakdown.pct)]}`} aria-hidden="true" />
-          <span>How the experience broke:</span>
-          <span className="font-semibold tabular-nums">{breakdown.pct}% agreed</span>
-          <span className="text-fg-muted tabular-nums">
-            ({breakdown.agreed} of {breakdown.graded}) · last {windowDays} days
-          </span>
+          <span>{breakdownNote!.lead}</span>
+          <span className="font-semibold tabular-nums">{breakdownNote!.value}</span>
+          <span className="text-fg-muted tabular-nums">{breakdownNote!.detail}</span>
+          <span className="basis-full text-fg-muted" data-testid="judge-breakdown-agreement-note">{breakdownNote!.note}</span>
         </p>
       ) : null}
       {people ? <PeopleAgreementLine people={people} /> : null}

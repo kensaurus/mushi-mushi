@@ -21,6 +21,7 @@ vi.mock('../../lib/usePageData', () => ({
 }))
 
 import { DeployTimeline, DEPLOYS_PATH, commitHref, useDeployTimeline, type DeployRow, type DeployTimelineData } from './DeployTimeline'
+import { olderDeploysLabel } from '../../lib/deployTimeline'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -153,6 +154,18 @@ describe('DeployTimeline', () => {
     expect(all('release-deploy-row')).toHaveLength(9)
   })
 
+  // Console walk r8 (2026-12-11, #9): "Deploys, last 30 days (139)", 6 rows and "Show 34 older deploys" = 40.
+  it('says the list holds the newest 40 when the server counted more, and says the rest are not listed', () => {
+    state.data = timeline({ deploys: Array.from({ length: 40 }, (_, i) => row({ commit: `${String(i).padStart(2, '0')}${'a'.repeat(38)}`, at: `2026-12-01T00:${String(59 - i).padStart(2, '0')}:00Z` })), moreDeploys: 99 })
+    render()
+    expect(host.textContent).toContain('Deploys, last 30 days (139)')
+    const more = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('older deploys'))!
+    expect(more.textContent).toBe('Show 34 older deploys (the newest 40 of 139 are listed)')
+    act(() => more.click())
+    expect(all('release-deploy-row')).toHaveLength(40)
+    expect(byTestId('release-deploys-unlisted')!.textContent).toBe('99 older deploys are counted above but not listed.')
+  })
+
   it('with no deploy, says so and what Mushi Mushi reads; with no repo, where to connect it', () => {
     state.data = timeline({ live: null, deploys: [], seenInApp: null, repoUrl: null })
     render()
@@ -179,5 +192,16 @@ describe('DeployTimeline', () => {
   it('links commits only when the repo is known', () => {
     expect(commitHref(REPO, SHA)).toBe(`${REPO}/commit/${SHA}`)
     expect(commitHref(null, SHA)).toBeNull()
+  })
+})
+
+describe('olderDeploysLabel (console walk r8 #9)', () => {
+  it('says how many of the total the list holds when the server counted more than it listed', () => {
+    // The walk: 40 listed, 99 counted but not listed, 139 in all, 6 drawn first.
+    expect(olderDeploysLabel(40, 99)).toBe('Show 34 older deploys (the newest 40 of 139 are listed)')
+  })
+  it('stays short when the list holds every deploy', () => {
+    expect(olderDeploysLabel(9, 0)).toBe('Show 3 older deploys')
+    expect(olderDeploysLabel(7, 0)).toBe('Show 1 older deploy')
   })
 })

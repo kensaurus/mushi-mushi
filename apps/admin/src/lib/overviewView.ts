@@ -107,3 +107,32 @@ export function splitBySessions<T extends Pick<OverviewCardCounts, 'sessions_7d'
   for (const c of cards) (c.sessions_7d > 0 ? active : idle).push(c)
   return { active, idle }
 }
+
+/** One day of a card's sparkline (org_portfolio_summary dau_spark). */
+export interface SessionDayPoint {
+  day: string
+  /** App sessions that UTC day (migration 20261216211000); absent from an older RPC. */
+  sessions?: number
+  /** Distinct devices that day. */
+  dau: number
+}
+
+/**
+ * The card's "Sessions a day" bars. Review r8 #13: the bars counted devices (dau) under a
+ * "Sessions a day" label, over a rolling 168 hours that spans 8 day buckets. With the new RPC
+ * they count sessions per day over this week's 7 days and add up to the card's session count.
+ * An older RPC sends devices only: then the bars say devices.
+ */
+export function sessionDayBars(spark: readonly SessionDayPoint[]): { values: number[]; unit: 'sessions' | 'devices' } {
+  const sessions = spark.length > 0 && spark.every((p) => typeof p.sessions === 'number')
+  return { values: spark.map((p) => (sessions ? p.sessions! : p.dau)), unit: sessions ? 'sessions' : 'devices' }
+}
+
+/**
+ * "941 sessions this week · 74 devices": the window said, and devices called devices, as User
+ * activity calls them (users_7d counts distinct device keys, not people; review r8 #13).
+ */
+export function sessionsLine(sessions7d: number, devices7d: number): { sessions: string; devices: string } {
+  const n = (v: number, one: string, many: string) => `${v.toLocaleString('en-US')} ${v === 1 ? one : many}`
+  return { sessions: `${n(sessions7d, 'session', 'sessions')} this week`, devices: n(devices7d, 'device', 'devices') }
+}

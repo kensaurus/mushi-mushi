@@ -8,6 +8,8 @@
  *          same approach as `charts.tsx` — no charting dependency.
  */
 
+import { eventLabel } from '../../lib/analyticsLists'
+
 export interface FunnelBarStep {
   name: string
   /** People who reached this step (in order, within the window). */
@@ -67,7 +69,7 @@ export function FunnelBars({ steps, caption, className = '' }: FunnelBarsProps) 
               <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                 <span className="flex min-w-0 items-baseline gap-2">
                   <span className="w-4 shrink-0 text-right tabular-nums text-fg-faint">{i + 1}</span>
-                  <span className="truncate font-mono text-fg" title={step.name}>{step.name}</span>
+                  <span className="truncate text-fg" title={step.name}>{eventLabel(step.name)}</span>
                 </span>
                 <span className="flex shrink-0 items-baseline gap-3 tabular-nums text-fg-muted">
                   <span className="text-fg">{step.entered.toLocaleString()}</span>
@@ -94,8 +96,8 @@ export function FunnelBars({ steps, caption, className = '' }: FunnelBarsProps) 
       </ol>
       {!caption && (
         <p className="mt-2 text-2xs tabular-nums text-fg-muted">
-          {overall.toFixed(1)}% of people who did <span className="font-mono">{steps[0].name}</span> reached{' '}
-          <span className="font-mono">{steps[steps.length - 1].name}</span>.
+          {overall.toFixed(1)}% of people who did {eventLabel(steps[0].name)} reached{' '}
+          {eventLabel(steps[steps.length - 1].name)}.
         </p>
       )}
     </figure>

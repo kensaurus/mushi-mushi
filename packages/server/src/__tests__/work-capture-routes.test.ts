@@ -306,6 +306,14 @@ describe('signed-in pages of a website', () => {
     }
   })
 
+  it('review r8: a web capture with no sign-in asked for records has_account false, never leaves it unknown', async () => {
+    const s = setup({ ux_runs: [webQueued({ account_granted_by: null, account_grant_until: null })] })
+    const { laneId } = await register(s.app, ['screens_web'])
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    expect(res.body.data.claim.capture).toMatchObject({ platform: 'web', account: null })
+    expect(s.db.tables.ux_runs![0]!.has_account).toBe(false)
+  })
+
   it("takes the pages signed out, and says why, when the grant is not this computer owner's", async () => {
     const { mint, fe } = minting()
     const s = setup({ ux_runs: [webQueued({ account_granted_by: '0f000000-0000-4000-8000-0000000000bb' })], ...accountsOn }, APK, fe)

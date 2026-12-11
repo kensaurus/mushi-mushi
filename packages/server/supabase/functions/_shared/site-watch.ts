@@ -1183,6 +1183,11 @@ export interface ProcessResult {
   suspects: number;
   /** Filed findings that loaded cleanly again. */
   resolved: number;
+  /**
+   * Pages whose crawl a bot wall stopped (`crawlerAntibotError`): not checked, so inconclusive.
+   * Counted so the console can say so instead of reading "Up" (report 7ad68429, r8 walk (b)).
+   */
+  blocked: number;
 }
 
 interface FindingRow {
@@ -1247,7 +1252,7 @@ export async function processCheck(
   checkId: string,
 ): Promise<ProcessResult> {
   const nowIso = deps.now().toISOString();
-  const result: ProcessResult = { broken: 0, suspects: 0, resolved: 0 };
+  const result: ProcessResult = { broken: 0, suspects: 0, resolved: 0, blocked: 0 };
 
   const { data: existingRows, error: readErr } = await db
     .from('site_watch_pages')
@@ -1260,6 +1265,7 @@ export async function processCheck(
     const problem = classifyPage(page);
     const row = existing.get(page.url);
     if (!problem && crawlerAntibotError(page.error)) {
+      result.blocked++;
       // Says nothing about the page. A real finding stays open. An unfiled
       // load error from an earlier antibot block is dropped so it cannot
       // file "does not load" on the next settle.

@@ -27,6 +27,15 @@ function pointSpan(kind: TimelinePoint['kind']): string {
   return kind === 'run' ? 'in this run' : kind === 'unreleased' ? 'since the last release' : 'in this release'
 }
 
+/**
+ * @internal Exported for tests. A stop's bugs, by the month tile's rule and word (r8 follow-up, ADR
+ * 0139: "128 fixed in this run" counted reports.fixed_at and said "fixed" beside "Bugs with a fix,
+ * last 30 days"). Null when there are none or the repairs were not read (the stop's detail says which).
+ */
+export function stopFixWords(p: Pick<TimelinePoint, 'reports_closed' | 'kind'>): string | null {
+  return p.reports_closed ? `${p.reports_closed} with a fix ${pointSpan(p.kind)}` : null
+}
+
 export function TimelineRail({ points, selected, onSelect }: { points: TimelinePoint[]; selected: number; onSelect: (i: number) => void }) {
   const listRef = useRef<HTMLOListElement>(null)
   useEffect(() => {
@@ -70,7 +79,7 @@ export function TimelineRail({ points, selected, onSelect }: { points: TimelineP
                   <span className="text-2xs text-fg-muted">{formatRelative(p.at)}</span>
                   <span className="flex flex-wrap gap-x-2 text-2xs text-fg-secondary">
                     {/* Each count says its period (#11: "21 improved" sat beside "0 improved, 30 days"). */}
-                    {p.reports_closed > 0 && <span>{p.reports_closed} fixed {pointSpan(p.kind)}</span>}
+                    {stopFixWords(p) && <span>{stopFixWords(p)}</span>}
                     {p.improved_screens > 0 && <span>{p.improved_screens} improved {pointSpan(p.kind)}</span>}
                     {p.score != null && <span>{p.score}/10</span>}
                     {p.cost_usd != null && <span>{formatCost(p.cost_usd)}</span>}

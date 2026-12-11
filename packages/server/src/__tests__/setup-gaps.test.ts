@@ -232,7 +232,9 @@ describe('platform checks', () => {
     const gaps = platformGaps((n) => !!env[n])
     const slack = gaps.find((g) => g.id === 'platform_slack_oauth')!
     expect(slack).toMatchObject({ status: 'gap', audience: 'platform', projectId: null, missing: ['SLACK_CLIENT_SECRET'] })
-    expect(slack.summary).toBe('SLACK_CLIENT_SECRET is not set on the server, so "Add to Slack" for every app fails.')
+    expect(slack.summary).toBe('A server secret is not set, so "Add to Slack" for every app fails.')
+    // Walk r8 #34: the line a person reads names no env var; the names stay in `missing` for the fix.
+    expect(slack.summary).not.toMatch(/[A-Z]+_[A-Z_]+/)
     expect(gaps.find((g) => g.id === 'platform_linear_oauth')!.status).toBe('ok')
     expect(JSON.stringify(gaps)).not.toMatch(/"x"|"y"|"a"|"b"/)
   })

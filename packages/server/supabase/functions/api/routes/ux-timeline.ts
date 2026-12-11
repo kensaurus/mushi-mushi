@@ -34,6 +34,7 @@ import {
   timelineSurfaceKey,
   UX_BASELINE_DEFAULT_KEEP,
   validVersion,
+  TIMELINE_MONTH_DAYS,
   type PageScoreRow,
   type TimelineBaselineRow,
   type TimelineReleaseRow,
@@ -41,6 +42,7 @@ import {
   type TimelineRunRow,
 } from '../../_shared/ux-timeline.ts'
 import { runBuild } from '../../_shared/ux-scorecard-stats.ts'
+import { FIX_REPAIR_PATHS } from '../../_shared/report-repair.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const tlog = log.child('ux-timeline')
@@ -84,6 +86,39 @@ async function timelineSettings(db: Db, projectId: string): Promise<{ keep_relea
   return { keep_releases: Number.isFinite(n) && n >= 1 ? n : UX_BASELINE_DEFAULT_KEEP, auto_pin: row?.ux_baseline_auto_pin === true }
 }
 
+/**
+ * The bugs with a fix (r8 #1 and its follow-up): report_repair rows whose path is a fix, since
+ * `since`. The rail's stops and the month tile both count these (report-repair.ts hasFix), never
+ * reports.fixed_at. Null when the view could not be read: the stops and the tile say Not checked.
+ */
+async function readFixes(db: Db, projectId: string, since: string): Promise<TimelineReportRow[] | null> {
+  const { data, error } = await db
+    .from('report_repair')
+    .select('report_id, path, repaired_at')
+    .eq('project_id', projectId)
+    .in('path', [...FIX_REPAIR_PATHS])
+    .gte('repaired_at', since)
+    .order('repaired_at', { ascending: false })
+    .limit(2000)
+  if (error) {
+    tlog.warn('could not read the repairs', { err: error.message })
+    return null
+  }
+  return ((data ?? []) as Array<{ report_id: string; path: string | null; repaired_at: string | null }>).map((r) => ({ id: r.report_id, title: 'Report', path: r.path, repaired_at: r.repaired_at }))
+}
+
+/** The titles of the reports the timeline shows (at most 5 a stop), read once after it is built. */
+async function fillTitles(db: Db, tl: ReturnType<typeof buildTimeline>): Promise<void> {
+  const lists = [...tl.points.map((p) => p.reports), tl.month.top_reports]
+  const ids = [...new Set(lists.flat().map((r) => r.id))]
+  const titles = new Map<string, string>()
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await db.from('reports').select('id, summary').in('id', ids.slice(i, i + 200))
+    for (const r of (data ?? []) as Array<{ id: string; summary: string | null }>) titles.set(r.id, (r.summary ?? 'Report').slice(0, 200))
+  }
+  for (const list of lists) for (const r of list) r.title = titles.get(r.id) ?? r.title
+}
+
 /** Everything the rail needs, read in parallel. */
 async function readTimeline(db: Db, projectId: string) {
   const [rel, runsRes, base] = await Promise.all([
@@ -119,18 +154,19 @@ async function readTimeline(db: Db, projectId: string) {
   }
   const releases = ((rel.data ?? []) as TimelineReleaseRow[]).map((r) => ({ ...r, fixed_report_ids: (r.fixed_report_ids ?? []).filter((id) => existing.has(id)) }))
   const oldest = [...runs.map((r) => r.started_at), ...releases.map((r) => r.created_at)].sort()[0] ?? new Date(Date.now() - 90 * 864e5).toISOString()
-  const [pages, kept, fixed] = await Promise.all([
+  // The month tile needs 30 days of repairs even when the rail starts later.
+  const monthStart = new Date(Date.now() - TIMELINE_MONTH_DAYS * 864e5).toISOString()
+  const [pages, kept, fixes] = await Promise.all([
     scorecardIds.length
       ? db.from('ux_surfaces').select('run_id, surface_key, kind, path, label, score').in('run_id', scorecardIds).not('score', 'is', null).limit(5000)
       : Promise.resolve({ data: [], error: null }),
     loopIds.length
       ? db.from('ux_iterations').select('run_id, surface_id').in('run_id', loopIds).eq('outcome', 'accepted').limit(5000)
       : Promise.resolve({ data: [], error: null }),
-    db.from('reports').select('id, summary, fixed_at').eq('project_id', projectId).not('fixed_at', 'is', null).gte('fixed_at', oldest).order('fixed_at', { ascending: false }).limit(500),
+    readFixes(db, projectId, oldest < monthStart ? oldest : monthStart),
   ])
   if (pages.error) return { error: pages.error }
   if (kept.error) return { error: kept.error }
-  if (fixed.error) return { error: fixed.error }
   const startedById = new Map(runs.map((r) => [r.id, r.started_at]))
   // The build each run shows: a page's move counts for users only across two builds.
   const buildById = new Map(runs.map((r) => [r.id, runBuild(r)]))
@@ -148,7 +184,7 @@ async function readTimeline(db: Db, projectId: string) {
     releases,
     // The typical score (median, out of 10, typical-score.ts), as Screens shows it; the field keeps its old name (U4, live walk 2026-12-01).
     runs: runs.map((r) => ({ ...r, mean_score: typicalScore(scoresByRun.get(r.id) ?? []), improved: improvedByRun.get(r.id)?.size ?? 0 })),
-    reports: ((fixed.data ?? []) as Array<{ id: string; summary: string | null; fixed_at: string }>).map((r): TimelineReportRow => ({ id: r.id, title: (r.summary ?? 'Report').slice(0, 200), fixed_at: r.fixed_at })),
+    reports: fixes,
     baselines: (base.data ?? []) as TimelineBaselineRow[],
     pageScores,
   }
@@ -169,6 +205,7 @@ export function registerUxTimelineRoutes(app: Hono<{ Variables: Variables }>): v
     const read = await readTimeline(db, a.projectId)
     if ('error' in read) return dbError(c, read.error)
     const tl = buildTimeline({ ...read, now: new Date() })
+    await fillTitles(db, tl)
     const settings = await timelineSettings(db, a.projectId)
     const compact = c.req.query('compact') === '1'
     // The overview signs one thumbnail per screen (its newest desktop shot); a screen's frames come from /surfaces/:key.

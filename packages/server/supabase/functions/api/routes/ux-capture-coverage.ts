@@ -33,9 +33,10 @@ import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
 import { readWorkerCaptureProgress, SCREENS_EXPLORE_FLAG } from '../../_shared/screens-capture-queue.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
-import { coverageSummary, parseCoverageUpload, reconcileCoverage, type CoverageRow } from '../../_shared/screen-coverage.ts'
+import { coverageRunSignedIn, coverageSummary, parseCoverageUpload, reconcileCoverage, type CoverageRow } from '../../_shared/screen-coverage.ts'
 import { log } from '../../_shared/logger.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
+import { canonicalRoute } from '../../_shared/app-sessions.ts'
 
 const RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -58,7 +59,8 @@ async function visitorRoutes(db: Db, projectId: string, now: Date): Promise<stri
     .order('ts', { ascending: false })
     .limit(VISITS_READ)
   if (error) return []
-  return [...new Set(((data ?? []) as Array<{ route: string | null }>).map((r) => r.route).filter((r): r is string => typeof r === 'string' && r.startsWith('/')))]
+  // One page, one path: the console's old base path folds into its page (review r8 #30).
+  return [...new Set(((data ?? []) as Array<{ route: string | null }>).map((r) => r.route).filter((r): r is string => typeof r === 'string' && r.startsWith('/')).map(canonicalRoute))]
 }
 
 const basePathOf = (startUrl: string | null | undefined): string | null => {
@@ -163,7 +165,8 @@ export function registerUxCaptureCoverageRoutes(app: Hono<{ Variables: Variables
       ok: true,
       data: {
         available: true,
-        run: rr ? { runId: rr.local_run_id, persona, at: rr.started_at, signedIn: rr.has_account === true } : null,
+        // null: the run did not record whether it signed in (older runs, local uploads), never "signed out".
+        run: rr ? { runId: rr.local_run_id, persona, at: rr.started_at, signedIn: coverageRunSignedIn(rr.has_account) } : null,
         summary: coverageSummary(list, null),
         rows: list.map(({ persona_id: _p, ...x }) => x),
       },

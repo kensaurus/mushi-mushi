@@ -6,6 +6,14 @@
 
 import type { CiRunnerNodeData } from './ciMapLayout'
 
+/**
+ * The job-hooks command with the docs' example folder, and what to change in it. It read
+ * `--dir <runner dir>` with no word on what that is (Screens check r8, run b8b5a817, /ci:
+ * "the runner directory placeholder needs an explanation").
+ */
+export const RUNNER_HOOKS_COMMAND = 'mushi runner hooks install --dir ~/actions-runner'
+export const RUNNER_DIR_NOTE = 'Change ~/actions-runner to the folder your GitHub runner is installed in.'
+
 const RUNNER_STATUS = {
   busy: { word: 'Busy', dot: 'bg-info', why: 'Running a job now.' },
   online: { word: 'Idle', dot: 'bg-ok', why: 'Online and waiting for a job.' },

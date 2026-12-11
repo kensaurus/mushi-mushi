@@ -182,7 +182,9 @@ export function SsoPage() {
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
-            show: ssoUnlocked,
+            // The banner reads the stats: before they answer, their empty default (hasAnyProject
+            // false) made it say there was no app (Screens check r8, the same rule as Spam & abuse).
+            show: ssoUnlocked && statsData != null,
             children: (
               <SsoStatusBanner
                 stats={stats}

@@ -94,23 +94,26 @@ describe('overlay rules checker', () => {
 })
 
 describe('version popover', () => {
-  function openPopover(unreadCount = 0) {
+  // Async: the chip shows its version once the (mocked) catalog read answers (Screens check r8).
+  async function openPopover(unreadCount = 0) {
     const whatsNew = { entries: [], hasUnread: unreadCount > 0, unreadCount, open: false, openPanel: vi.fn(), closePanel: () => {}, newest: '' }
-    act(() => {
+    await act(async () => {
       root!.render(createElement(VersionBadge, { whatsNew, projectSdk: null }))
+      await Promise.resolve()
+      await Promise.resolve()
     })
     const trigger = container.querySelector('button[aria-haspopup="dialog"]') as HTMLButtonElement
     act(() => trigger.click())
     return { trigger, whatsNew, panel: container.querySelector('[role="dialog"]') as HTMLElement }
   }
 
-  it('keeps the overlay rules', () => {
-    const { panel } = openPopover()
+  it('keeps the overlay rules', async () => {
+    const { panel } = await openPopover()
     expect(overlayProblems(panel)).toEqual([])
   })
 
-  it('leads with one summary line and says the unread count', () => {
-    const { panel, whatsNew } = openPopover(3)
+  it('leads with one summary line and says the unread count', async () => {
+    const { panel, whatsNew } = await openPopover(3)
     expect(panel.querySelector('[data-testid="version-summary"]')?.textContent).toBe('Admin 0.1.794 · SDK 1.41.0 · Latest stable')
     const whatsNewLink = panel.querySelector('[data-testid="version-whats-new"]') as HTMLButtonElement
     expect(whatsNewLink.textContent).toBe("What's new · 3 unread →")
@@ -118,8 +121,8 @@ describe('version popover', () => {
     expect(whatsNew.openPanel).toHaveBeenCalledTimes(1)
   })
 
-  it('has no explanatory sentences: packages are a name/version list, pipelines one row of links', () => {
-    const { panel } = openPopover()
+  it('has no explanatory sentences: packages are a name/version list, pipelines one row of links', async () => {
+    const { panel } = await openPopover()
     expect(panel.textContent).not.toMatch(/SDK = |Admin = |release line/)
     // The four most embedded packages, not all 23 (lead 2026-12-06); the rest are one link away.
     expect([...panel.querySelectorAll('[data-testid="version-packages"] dt')].map((d) => d.textContent)).toEqual(['core', 'web', 'react', 'cli'])
@@ -135,8 +138,8 @@ describe('version popover', () => {
     ])
   })
 
-  it('closes on Esc and gives focus back to the chip', () => {
-    const { trigger } = openPopover()
+  it('closes on Esc and gives focus back to the chip', async () => {
+    const { trigger } = await openPopover()
     act(() => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })

@@ -18,6 +18,7 @@ import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
 import { useToast } from '../lib/toast'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { consoleDate } from '../lib/format'
 import {
   SWITCH_LABELS,
   THRESHOLD_LABELS,
@@ -29,6 +30,7 @@ import {
   driftSummary,
   earlyChanges,
   openStops,
+  lastChangeLine,
   parseWidgetVersions,
   ringStatusLine,
   safetyStatusLine,
@@ -152,8 +154,22 @@ const EVENT_WORDS: Record<string, string> = {
   widget_switch_changed: 'Widget switch changed',
 }
 
+/** The console's own date format ("11 Dec 09:00"), never the browser's locale string (walk r8 #42). */
 function when(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  return consoleDate(iso, { time: true })
+}
+
+/** A switch's last change: its date, and the reason, folded when it runs long (walk r8 #35). */
+function LastChange({ state }: { state: { reason: string | null; updatedAt: string | null } }) {
+  const line = lastChangeLine(state)
+  if (!line) return null
+  if (!line.long) return <p className="text-xs text-fg-secondary">{line.head}: {line.reason}</p>
+  return (
+    <details className="text-xs text-fg-secondary">
+      <summary className="cursor-pointer select-none">{line.head} · why</summary>
+      <p className="mt-1 whitespace-pre-wrap break-words">{line.reason}</p>
+    </details>
+  )
 }
 
 function StopRow({ stop, canManage, onReset }: { stop: SafetyStop; canManage: boolean; onReset: (id: string, reason: string) => Promise<void> }) {
@@ -236,7 +252,7 @@ function SwitchEditor({
           </li>
         ))}
       </ul>
-      {state.reason && <p className="text-xs text-fg-secondary">Last reason: {state.reason}</p>}
+      <LastChange state={state} />
       {canEdit && changed && (
         <div className="space-y-2">
           <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />
@@ -350,7 +366,7 @@ function WidgetSwitchEditor({
           onChange={(e) => setVersions(e.target.value)}
         />
       )}
-      {state.reason && <p className="text-xs text-fg-secondary">Last reason: {state.reason}</p>}
+      <LastChange state={state} />
       {canEdit && changed && (
         <div className="space-y-2">
           <Input label="Why?" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 5 characters" />

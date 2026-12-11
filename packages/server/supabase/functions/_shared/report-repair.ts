@@ -106,6 +106,24 @@ function visibilityOf(path: RepairPath | null, initiator: RepairActor | null, f:
   return 'silent'
 }
 
+/**
+ * "Bugs with a fix, last N days": the one rule Judge (Promise health N3) and the Timeline use (console
+ * walk r8, 2026-12-11, #1: Timeline "Live, last 30 days 139" read reports.fixed_at, Judge "Bugs
+ * repaired 149" counted the `none` path too, beside the Fixes queue's 74). A report whose repair path
+ * is a fix (`agent_fix`, a fix that reached the default branch; `owner_fix`, marked fixed by the team)
+ * and whose repair time falls in the window. Never "fixed" in the console (ADR 0139: not confirmed).
+ */
+export const FIX_REPAIR_PATHS: ReadonlySet<RepairPath> = new Set<RepairPath>(['agent_fix', 'owner_fix'])
+
+/** A report whose repair path is a fix, with its repair time: one "bug with a fix" at `repaired_at`. */
+export function hasFix(r: { path: string | null; repaired_at: string | null }): r is { path: RepairPath; repaired_at: string } {
+  return !!r.path && FIX_REPAIR_PATHS.has(r.path as RepairPath) && !!r.repaired_at && Number.isFinite(Date.parse(r.repaired_at))
+}
+
+export function withFixInWindow<T extends { path: string | null; repaired_at: string | null }>(rows: readonly T[], days: number, now: number): T[] {
+  return rows.filter((r) => hasFix(r) && now - Date.parse(r.repaired_at as string) <= days * 86_400_000)
+}
+
 /** The repair axes of one report. Mirrors the SQL of public.report_repair. */
 export function deriveReportRepair(f: RepairFacts): ReportRepair {
   const initiator = (f.reporter_kind && INITIATOR_OF_REPORTER_KIND[f.reporter_kind]) || null

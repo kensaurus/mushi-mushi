@@ -34,6 +34,7 @@ import {
   setupSignal,
   shouldAutoCapture,
   siteSignal,
+  edgeCanarySummary,
   waitingBySeverity,
   type CiJobRow,
   type HealthSignal,
@@ -86,12 +87,43 @@ describe('siteSignal', () => {
     expect(ok.detail).toContain('820 ms')
   })
 
-  // Report e25f588f: "Up" beside "Updated now" on an 11-hour-old check read as current.
-  it('says the site was up at the last check when that check is hours old', () => {
-    const old = siteSignal({ watch: { ...watch, last_checked_at: ago(11 * H) }, brokenPages: 0, medianLatencyMs: null, now: NOW })
-    expect(old.light).toBe('good')
+  // Report e25f588f: "Up" beside "Updated now" on an 11-hour-old check read as current. r8 walk
+  // (#21, (c)): "Up at last check · Checked 23 hours ago" was still drawn green; a stale pass is
+  // neutral, never green.
+  it('says the site was up at the last check when that check is hours old, with no green mark', () => {
+    const old = siteSignal({ watch: { ...watch, last_checked_at: ago(23 * H) }, brokenPages: 0, medianLatencyMs: null, now: NOW })
+    expect(old.light).toBe('off')
     expect(old.headline).toBe('Up at last check')
-    expect(siteSignal({ watch, brokenPages: 0, medianLatencyMs: null, now: NOW }).headline).toBe('Up')
+    const fresh = siteSignal({ watch, brokenPages: 0, medianLatencyMs: null, now: NOW })
+    expect(fresh).toMatchObject({ headline: 'Up', light: 'good' })
+  })
+
+  // Report 7ad68429, r8 walk (b): pages the site's bot protection stopped were dropped and the
+  // light read "Up". They were not checked: inconclusive, said as such.
+  it('pages a bot wall stopped are not checked, never "Up"', () => {
+    const s = siteSignal({ watch: { ...watch, last_summary: { blocked: 3 } }, brokenPages: 0, medianLatencyMs: null, now: NOW })
+    expect(s).toMatchObject({ light: 'warn', headline: '3 pages not checked' })
+    expect(s.detail).toContain('stopped the check on 3 pages, so they were not checked')
+    // A broken page still leads.
+    expect(siteSignal({ watch: { ...watch, last_summary: { blocked: 3 } }, brokenPages: 1, medianLatencyMs: null, now: NOW }).headline).toBe('1 page broken')
+  })
+
+  // r8 walk #50: kensaur.us Home read "Not watched" while its edge canaries ran and filed report 561d9f4b.
+  it('an app with edge canaries and no page watch is checked at its edge, not "Not watched"', () => {
+    const canaries = edgeCanarySummary([
+      { fail_streak: 0, last_checked_at: ago(H) },
+      { fail_streak: 3, last_checked_at: ago(2 * H) },
+      { fail_streak: 1, last_checked_at: null },
+    ])
+    expect(canaries).toEqual({ count: 3, failing: 1, lastCheckedAt: ago(H) })
+    const failing = siteSignal({ watch: null, canaries, brokenPages: 0, medianLatencyMs: null, now: NOW })
+    expect(failing).toMatchObject({ status: 'ok', light: 'bad', headline: '1 edge check failing' })
+    expect(failing.headline).not.toBe('Not watched')
+    expect(failing.connect?.label).toBe('Watch its pages too')
+    const passing = siteSignal({ watch: null, canaries: { ...canaries!, failing: 0 }, brokenPages: 0, medianLatencyMs: null, now: NOW })
+    expect(passing).toMatchObject({ light: 'good', headline: 'Up', detail: '3 edge checks answered as expected. Its pages are not watched.' })
+    expect(edgeCanarySummary([])).toBeNull()
+    expect(siteSignal({ watch: null, canaries: null, brokenPages: 0, medianLatencyMs: null, now: NOW }).headline).toBe('Not watched')
   })
 })
 
@@ -631,6 +663,10 @@ describe('app info', () => {
     expect(pickLiveUrl({ watch: 'https://a.app', audit: 'https://b.app', origins: [] })).toBe('https://a.app')
     expect(pickLiveUrl({ watch: null, audit: null, origins: ['http://localhost:5173', 'https://c.app'] })).toBe('https://c.app')
     expect(pickLiveUrl({ watch: null, audit: null, origins: ['http://c.app'] })).toBeNull()
+    // One order for every caller (r8 walk #22): watch, audit, Settings' address, declared, SDK origin.
+    expect(pickLiveUrl({ watch: null, audit: null, crawler: 'https://s.app', declared: ['https://d.app'], origins: ['https://c.app'] })).toBe('https://s.app')
+    expect(pickLiveUrl({ watch: null, audit: null, crawler: null, declared: [null, 'https://d.app'], origins: ['https://c.app'] })).toBe('https://d.app')
+    expect(pickLiveUrl({ watch: null, audit: null, declared: ['not a url'], origins: ['https://c.app'] })).toBe('https://c.app')
   })
 
   it('captures on view only with the watch on, an own key, and a stale capture', () => {

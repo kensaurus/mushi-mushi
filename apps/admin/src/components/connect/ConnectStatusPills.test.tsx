@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { connectPills, connectStepState, sdkIsBehind } from './ConnectStatusPills'
+import { connectPills, connectStepState, connectStepVerb, nextConnectStep, sdkIsBehind } from './ConnectStatusPills'
 import { SDK_HEALTH_ANCHOR } from '../../lib/sdkHealth'
 
 const NOW = Date.parse('2026-10-27T12:00:00Z')
@@ -77,6 +77,24 @@ describe('connectPills', () => {
 })
 
 // Scorecard 2026-12-02: every step had a green tick, whatever its last call. A step silent for a week is not done.
+describe('nextConnectStep and connectStepVerb', () => {
+  // Screens check 2026-12-11 (r8): on load, "1. Report button · Lets users report bugs in one tap · Start"
+  // for an app that had checked in 5 minutes before.
+  const steps = [{ key: 'sdk' as const }, { key: 'editor' as const }, { key: 'github' as const }]
+  const none = { sdk: false, editor: false, github: false }
+  it('no step is next while the first open one is still being checked', () => {
+    expect(nextConnectStep(steps, none, { ...none, sdk: true })).toBeNull()
+    expect(nextConnectStep(steps, none, none)).toBe('sdk')
+    expect(nextConnectStep(steps, { ...none, sdk: true }, { ...none, github: true })).toBe('editor')
+  })
+  it('a step being checked offers no verb, never Start', () => {
+    expect(connectStepVerb({ open: false, done: false, next: false, checking: true, verbObject: 'app key' })).toBeNull()
+    expect(connectStepVerb({ open: false, done: false, next: true, checking: false, verbObject: 'app key' })).toBe('Start')
+    expect(connectStepVerb({ open: false, done: true, next: false, checking: false, verbObject: 'app key' })).toBe('Change app key')
+    expect(connectStepVerb({ open: true, done: false, next: false, checking: true, verbObject: 'app key' })).toBe('Hide')
+  })
+})
+
 describe('connectStepState', () => {
   it('ticks a step only while it still calls Mushi', () => {
     expect(connectStepState(true, '2026-10-27T02:00:00Z', NOW)).toBe('done')

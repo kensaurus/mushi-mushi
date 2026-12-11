@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/pipeline/StuckCausesPanel.tsx
- * PURPOSE: "What's stuck" (Fix progress, `/pipeline?view=stuck#whats-stuck`):
+ * PURPOSE: "What's stuck" (Fix progress, `/fixes?view=pipeline#whats-stuck`, lib/stuckView.ts):
  *          one row per cause in plain words, with its count, how long the
  *          oldest has waited, the apps, what else would remove the cause, and
  *          ONE button that clears it. The button asks first and says exactly

@@ -130,7 +130,7 @@ const ESTABLISHED: Fixture = {
 /** Ratchet: the established app's count after ADR 0069 (lower it when it drops). */
 const ESTABLISHED_CONTROLS = 11
 
-const state = vi.hoisted(() => ({ fx: null as unknown as Fixture }))
+const state = vi.hoisted(() => ({ fx: null as unknown as Fixture, loading: new Set<string>() }))
 const pageData = (data: unknown) => ({ data, loading: false, error: null, errorMessage: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() })
 
 function dataFor(path: string): unknown {
@@ -146,7 +146,7 @@ function dataFor(path: string): unknown {
 }
 
 vi.mock('../lib/usePageData', () => ({
-  usePageData: (path: string | null) => pageData(path ? dataFor(path) : null),
+  usePageData: (path: string | null) => (path && state.loading.has(path) ? { ...pageData(null), loading: true } : pageData(path ? dataFor(path) : null)),
 }))
 vi.mock('../lib/supabase', () => ({
   apiFetch: vi.fn(async (path: string) => ({ ok: true, data: dataFor(path) })),
@@ -233,6 +233,7 @@ describe('Connect control budget (ADR 0069)', () => {
     })) as unknown as typeof window.matchMedia
     Element.prototype.scrollIntoView ??= function scrollIntoView() {}
     try { localStorage.clear() } catch { /* no storage */ }
+    state.loading.clear()
   })
 
   afterEach(() => {
@@ -280,6 +281,21 @@ describe('Connect control budget (ADR 0069)', () => {
     expect(container.querySelector('[data-testid="sdk-health-panel"]')).toBeNull()
     // Home's "Set up the SDK" link still lands, on the report button step.
     expect(step('sdk').querySelector('#connect-sdk-health')).not.toBeNull()
+  })
+
+  // Screens check 2026-12-11 (r8): on load, "1. Report button · Lets users report bugs in one tap · Start"
+  // for an app that had checked in 5 minutes before. While its apps load, no step is offered.
+  it('offers no Start while the app is still loading, then marks the checked-in step done', async () => {
+    state.loading.add('/v1/admin/projects')
+    await mountConnect(ESTABLISHED)
+    expect(step('sdk').textContent).toContain('Checking…')
+    expect(step('sdk').textContent).not.toContain('Start')
+    expect(step('sdk').textContent).not.toContain('Lets users report bugs in one tap')
+    state.loading.clear()
+    act(() => root.unmount())
+    root = createRoot(container)
+    await mountConnect(ESTABLISHED)
+    expect(step('sdk').textContent).toContain('App checked in 1h ago')
   })
 
   it('keeps every step reachable on a brand-new app', async () => {

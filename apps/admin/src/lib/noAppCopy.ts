@@ -44,6 +44,16 @@ export function appPresence(setup: AppPresenceInput): AppPresence {
   return setup.error ? 'error' : 'loading'
 }
 
+/**
+ * Whether a page's own stats say "no app": only once its read answered, when an app is picked.
+ * Before then the stats are the page's empty default (hasAnyProject false), not an answer, and a
+ * banner gated on them said "Choose an app" over the app in the switcher (Screens check r8, run
+ * f27bd011). With no app picked there is no read to wait for.
+ */
+export function pageSaysNoApp(input: { projectId: string | null; answered: boolean; hasAnyProject: boolean }): boolean {
+  return !input.hasAnyProject && (input.projectId == null || input.answered)
+}
+
 export interface NoAppCopy {
   title: string
   description: string | null

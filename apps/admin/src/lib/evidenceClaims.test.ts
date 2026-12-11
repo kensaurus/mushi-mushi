@@ -78,6 +78,14 @@ describe('evidenceClaims', () => {
       expect(fixed({ bug_state: { state: 'new' } }).text).toBe('No fix yet')
     })
 
+    it('an open fix PR that waits for you is never "No fix yet" (r8 walk #27, report 17d139cb)', () => {
+      // The live row: status classified, needs_you with "Open PR #1442" as its action.
+      const waiting = fixed({ status: 'classified', bug_state: { state: 'needs_you', action: { kind: 'review_pr' } } })
+      expect(waiting.text).toBe('A fix waits for your decision')
+      // needs_you with no PR (read the evidence) still has no fix.
+      expect(fixed({ status: 'classified', bug_state: { state: 'needs_you', action: { kind: 'triage' } } }).text).toBe('No fix yet')
+    })
+
     it('without bug_state (an older API), the status says as much as it can', () => {
       expect(fixed({ status: 'fixed' }).text).toBe('Live, not confirmed yet')
       expect(fixed({ status: 'fixing' }).text).toBe('A fix is on the way')

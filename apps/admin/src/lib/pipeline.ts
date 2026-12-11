@@ -88,6 +88,8 @@ export interface PipelineGroup {
    * lib/pipelineSignals.ts buckets the listed items instead.
    */
   ages?: [number, number, number, number]
+  /** `count` by app, over every item before the list is cut (r8 #3). Absent where every item is listed. */
+  byProject?: Record<string, number>
 }
 
 export interface PipelineStage {
@@ -273,6 +275,18 @@ export function openerSummary(dispatchers: DispatcherStatus[]): { server: number
     if (!s && !l) nobody++
   }
   return { server, local, nobody, total: dispatchers.length }
+}
+
+/**
+ * The "Who opens fixes" line in words that carry their unit and window. "server 0 · local 0" sat
+ * beside "Merged, 7 d 19" and Home's "21 fix PRs opened this week" and read as a count of fixes
+ * (console walk r8, 2026-12-11, #5): it counts APPS that opened a fix in the last 24 HOURS (a
+ * local lane includes MCP/editor fixes, server LOCAL_AGENTS). `withNobody` false when the
+ * "Apps no one fixes" tile already says that number.
+ */
+export function openerSummaryLine(o: { server: number; local: number; nobody: number; total: number }, withNobody: boolean): string {
+  const apps = (n: number) => `${n} ${n === 1 ? 'app' : 'apps'}`
+  return `Apps that opened a fix, last 24 h: server ${apps(o.server)} · your computer ${apps(o.local)}${withNobody ? ` · none ${apps(o.nobody)}` : ''} (of ${o.total})`
 }
 
 /**

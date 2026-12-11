@@ -8,8 +8,10 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import {
   isOwnSiteUrl,
+  loadSiteAddresses,
   isThirdPartyHost,
   knownSiteHosts,
   movedSiteOrigin,
@@ -165,5 +167,24 @@ describe('an app that moved to another origin', () => {
     expect(movedSiteOrigin('https://kensaur.us/x', seen, new Date('2026-12-20T00:00:00Z'))).toBeNull()
     expect(movedSiteOrigin(null, seen, now)).toBeNull()
     expect(movedSiteOrigin('not a url', seen, now)).toBeNull()
+  })
+})
+
+describe('loadSiteAddresses', () => {
+  // r8 walk #22: the stored address is the one every check runs against (check-address.ts); an
+  // empty saved field falls through to the monitor's, as the acceptance check reads it.
+  it('stores the saved web address, else the monitor address, never a blank', async () => {
+    const P = 'p1'
+    const db = makeFakeDb({
+      project_settings: [{ project_id: P, crawler_base_url: '', synthetic_monitor_target_url: 'https://monitor.example.com' }],
+      site_watches: [{ project_id: P, base_url: 'https://watch.example.com' }],
+      site_audits: [],
+      story_map_runs: [],
+      project_api_keys: [],
+      reports: [],
+    } as never)
+    const src = await loadSiteAddresses(db as never, P)
+    expect(src.stored).toBe('https://monitor.example.com')
+    expect(src.configured).toContain('https://watch.example.com')
   })
 })

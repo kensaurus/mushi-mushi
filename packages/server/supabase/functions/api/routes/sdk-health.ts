@@ -25,6 +25,7 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
 import { publicFetch } from '../../_shared/safe-fetch.ts'
+import { readLiveUrl } from '../../_shared/live-url.ts'
 import {
   getDefaultHead,
   listActionsNames,
@@ -125,19 +126,16 @@ async function readRepo(repo: RecipeRepo): Promise<RepoRead> {
   return { repo, sha: head.sha, files, workflows }
 }
 
-/** The first known live site address: recipe deploy targets, then Site watch, then the site audit. */
+/**
+ * The app's live address, the one Home shows (live-url.ts), with the recipe's deploy targets as the
+ * addresses the app declares. r8 walk #22: this read only the recipe, the watch and the audit, so
+ * kensaur.us, known to Home from its SDK's origin, read "No live site address is known".
+ * The policy is read over https only.
+ */
 async function siteUrl(db: Db, projectId: string): Promise<string | null> {
-  const [snap, watch, audit] = await Promise.all([
-    db.from('app_recipe_snapshots').select('manifest').eq('project_id', projectId).eq('is_current', true).maybeSingle(),
-    db.from('site_watches').select('base_url').eq('project_id', projectId).maybeSingle(),
-    db.from('site_audits').select('base_url').eq('project_id', projectId).maybeSingle(),
-  ])
-  const candidates = [
-    ...siteUrlsFromManifest((snap.data as { manifest?: unknown } | null)?.manifest ?? null),
-    (watch.data as { base_url?: string } | null)?.base_url,
-    (audit.data as { base_url?: string } | null)?.base_url,
-  ]
-  return candidates.find((u): u is string => typeof u === 'string' && /^https:\/\//i.test(u)) ?? null
+  const recipe = db.from('app_recipe_snapshots').select('manifest').eq('project_id', projectId).eq('is_current', true).maybeSingle()
+  const url = await readLiveUrl(db, projectId, recipe.then((r) => siteUrlsFromManifest((r.data as { manifest?: unknown } | null)?.manifest ?? null)))
+  return url && /^https:\/\//i.test(url) ? url : null
 }
 
 interface UpgradeJobRow {

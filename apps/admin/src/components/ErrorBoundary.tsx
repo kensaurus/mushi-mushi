@@ -33,6 +33,7 @@ import { useLocation } from 'react-router-dom'
 import { Sentry } from '../lib/sentry'
 import { EditorialErrorState } from './EditorialErrorState'
 import { CRASH_GUIDE } from '../lib/fieldGuide'
+import { claimAutoReload, isChunkLoadError, reloadPage, sessionMarkerStore } from '../lib/chunkReload'
 
 interface Props {
   children: ReactNode
@@ -54,6 +55,8 @@ interface Props {
 
 interface State {
   error: Error | null
+  /** A page's code failed to download and the page is reloading by itself (walk r8 #31). */
+  reloading: boolean
 }
 
 function resetKeysChanged(
@@ -66,13 +69,21 @@ function resetKeysChanged(
 }
 
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null }
+  state: State = { error: null, reloading: false }
 
-  static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error): Partial<State> {
     return { error }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    // A page's code failed to download (CDN 503, a deploy removed the old file, the network
+    // dropped): reload once by itself. lib/chunkReload.ts keeps it to once a minute, so a
+    // chunk that keeps failing shows "Try again" instead of looping.
+    if (isChunkLoadError(error) && claimAutoReload(sessionMarkerStore())) {
+      this.setState({ reloading: true })
+      reloadPage()
+      return
+    }
     console.error('[mushi:admin] ErrorBoundary caught render error', {
       error: error.message,
       stack: error.stack,
@@ -89,11 +100,36 @@ export class ErrorBoundary extends Component<Props, State> {
     // Only ever transitions error → null, and only when a key actually
     // changed, so this cannot loop.
     if (this.state.error && resetKeysChanged(prevProps.resetKeys, this.props.resetKeys)) {
-      this.setState({ error: null })
+      this.setState({ error: null, reloading: false })
     }
   }
 
   render() {
+    if (this.state.error && this.state.reloading) {
+      return (
+        <p role="status" className="px-6 py-16 text-center text-sm text-fg-muted">
+          Loading this page again…
+        </p>
+      )
+    }
+    if (this.state.error && isChunkLoadError(this.state.error)) {
+      return (
+        <EditorialErrorState
+          as={this.props.source === 'app-shell' ? 'main' : 'section'}
+          eyebrow="Error · download"
+          mascot={CRASH_GUIDE}
+          headline={
+            <>
+              This page did not <em>load</em>.
+            </>
+          }
+          // Only the two actions below: try again (a full reload) or go home.
+          lead="The console could not download this page. The network may have dropped, or a new version shipped a moment ago. Try again; nothing you saved is lost."
+          primary={{ href: '/', label: 'Try again', onClick: reloadPage }}
+          secondary={{ href: '/', label: 'Back to home' }}
+        />
+      )
+    }
     if (this.state.error) {
       if (this.props.fallback) return this.props.fallback
 
@@ -117,22 +153,18 @@ export class ErrorBoundary extends Component<Props, State> {
             </>
           }
           // Copy MUST describe only the actions actually rendered below:
-          // a "Back to home" + "Open docs" pair. With `resetKeys` wired
+          // a "Back to home" + "Try again" (full reload) pair. With `resetKeys` wired
           // (RouteErrorBoundary), "Back to home" genuinely recovers because
           // the pathname change clears the error — before that it was an
           // in-app navigation into the same stuck boundary.
-          lead="The console caught a render error and stopped before it could cascade. Head back home or check the docs — your last save is safe and we've already received the crash report."
+          lead="The console caught a render error and stopped before it could cascade. Head back home or try again — your last save is safe and we've already received the crash report."
           detail={
             <code className="break-words">
               {this.state.error.message || 'Unknown error'}
             </code>
           }
           primary={{ href: '/', label: 'Back to home' }}
-          secondary={{
-            href: 'https://kensaur.us/mushi-mushi/docs/',
-            label: 'Open docs',
-            external: true,
-          }}
+          secondary={{ href: '/', label: 'Try again', onClick: reloadPage }}
         />
       )
     }

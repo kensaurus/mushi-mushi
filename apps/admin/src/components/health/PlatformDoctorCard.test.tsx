@@ -46,7 +46,7 @@ beforeEach(() => {
     checks: [
       { name: 'recovery_token', status: 'pass', label: 'Background job token', summary: 'internal_caller_token configured.' },
       { name: 'platform_linear_oauth', status: 'pass', summary: 'Set.' },
-      { name: 'platform_slack_oauth', status: 'fail', summary: 'SLACK_CLIENT_SECRET is not set on the server, so "Add to Slack" for every app fails.', hint: 'Set SLACK_CLIENT_SECRET as function secrets.' },
+      { name: 'platform_slack_oauth', status: 'fail', summary: 'A server secret is not set, so "Add to Slack" for every app fails.', hint: 'Set SLACK_CLIENT_SECRET as function secrets.' },
       { name: `codebase_index:${UUID}`, status: 'warn', label: 'Code index', projectId: UUID, appName: 'glot.it', summary: 'Index stalled.', hint: 'Re-index it.' },
       { name: 'observability', status: 'info', label: 'Tracing and error tracking', summary: 'Langfuse: off; Sentry: off.' },
     ],
@@ -83,8 +83,18 @@ describe('PlatformDoctorCard', () => {
       'doctor-check-platform_linear_oauth',
       'doctor-check-recovery_token',
     ])
-    expect(host.textContent).toContain('SLACK_CLIENT_SECRET is not set')
+    expect(host.textContent).toContain('A server secret is not set')
     expect(host.textContent).toContain('only you see this')
+  })
+
+  // Walk r8 #34: the fix names server secrets and a docs path; it is folded under the row.
+  it('folds each fix under "How to fix", closed', async () => {
+    state.superAdmin = true
+    await render()
+    const fix = host.querySelector('[data-testid="doctor-fix-platform_slack_oauth"]') as HTMLDetailsElement
+    expect(fix.open).toBe(false)
+    expect(fix.querySelector('summary')!.textContent).toBe('How to fix')
+    expect(fix.textContent).toContain('SLACK_CLIENT_SECRET')
   })
 
   it('a per-app row leads with the app name and the label, never the uuid', async () => {

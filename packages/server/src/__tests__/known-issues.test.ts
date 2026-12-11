@@ -65,6 +65,18 @@ describe('the search query for a report', () => {
     expect(q).toBe('TypeError: Cannot read properties of undefined (reading map) at')
   })
 
+  // Walk r8 #40: Research listed "TypeError: error sending request from 10.32.49.242 for
+  // (104.18.38.10:443): …", a server's private address, sent to Firecrawl as the query.
+  it('drops IP addresses and their ports, and the brackets they leave empty', async () => {
+    const q = await queryFor({
+      description: null,
+      customMetadata: { source: 'widget' },
+      consoleLogs: [{ level: 'error', message: 'TypeError: error sending request from 10.32.49.242 for (104.18.38.10:443): client error (SendRequest): connection error: connection reset' }],
+    })
+    expect(q).toBe('TypeError: error sending request from for : client error (SendRequest): connection error: connection reset')
+    expect(q).not.toMatch(/\d+\.\d+\.\d+\.\d+|\(\s+\)/)
+  })
+
   it('has nothing to search for feedback without an error, or a one-word error', async () => {
     expect(await queryFor({ description: 'Please add dark mode', customMetadata: null, consoleLogs: [] })).toBeNull()
     expect(await queryFor({ description: null, customMetadata: null, consoleLogs: [{ level: 'error', message: 'oops' }] })).toBeNull()

@@ -50,6 +50,7 @@ import { codeHealthErrorsHint, codeHealthNoDataHint, codeHealthWarningsHint } fr
 import { pluralizeWithCount, consoleDate } from '../lib/format'
 import { CHIP_TONE, LINK_ACCENT } from '../lib/chipTone'
 import { StatusGlyph } from '../components/signal/StatusGlyph'
+import { holesSplit, holesSplitWords } from '../components/recipe/dependencyHoles'
 
 // ── Types (mirrors code-health.ts response shapes) ────────────────────────────
 
@@ -128,9 +129,12 @@ export function codeSizeStatus(summary: CodeHealthSummary): { tone: PageStatusTo
  */
 export function dependencyHolesLine(view: Pick<KnownHolesView, 'available' | 'groups' | 'lastRun'> | null | undefined): { problem: boolean; text: string; link: string } | null {
   if (!view?.available) return null
-  const open = view.groups.filter((g) => g.status === 'open').length
+  const openGroups = view.groups.filter((g) => g.status === 'open')
+  const open = openGroups.length
   if (open > 0) {
-    return { problem: true, text: `${pluralizeWithCount(open, 'package')} in your dependencies ${open === 1 ? 'has' : 'have'} known security holes.`, link: 'Fix them on Full-stack audit' }
+    // Which of them ship, as App blueprint's tile counts them (review r8 #7: "1" there, "4" here).
+    const split = holesSplitWords(holesSplit(openGroups))
+    return { problem: true, text: `${pluralizeWithCount(open, 'package')} in your dependencies ${open === 1 ? 'has' : 'have'} known security holes${split ? ` (${split})` : ''}.`, link: 'Fix them on Full-stack audit' }
   }
   return {
     problem: false,

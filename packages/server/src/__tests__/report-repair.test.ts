@@ -16,6 +16,7 @@ import {
   REPAIR_TIMINGS,
   REPAIR_VISIBILITIES,
   deriveReportRepair,
+  withFixInWindow,
 } from '../../supabase/functions/_shared/report-repair.ts'
 
 const MIGRATION = readFileSync(resolve(__dirname, '../../supabase/migrations/20261215100000_report_repair_view.sql'), 'utf8')
@@ -157,5 +158,16 @@ describe('the view and the doc agree with this module', () => {
     expect(MIGRATION).toMatch(/revoke all on public\.report_repair from anon, authenticated;/)
     expect(MIGRATION).not.toMatch(/grant select on public\.report_repair to[^;]*\banon\b/)
     expect(MIGRATION).toMatch(/with \(security_invoker = true\)/)
+  })
+})
+
+// Console walk r8 (2026-12-11, #1): Timeline "Live, last 30 days 139" (reports.fixed_at) and Judge
+// "Bugs repaired 149" (every path, none too) for one app. One rule now gives both their number.
+describe('withFixInWindow: "Bugs with a fix, last N days"', () => {
+  const now = Date.parse('2026-12-11T00:00:00Z')
+  const r = (path: string | null, daysAgo: number | null) => ({ path, repaired_at: daysAgo == null ? null : new Date(now - daysAgo * 86_400_000).toISOString() })
+  it('counts a fix path (agent or owner) repaired inside the window, never a dismissal or an open report', () => {
+    const rows = [r('agent_fix', 1), r('owner_fix', 29), r('none', 2), r(null, 2), r('agent_fix', 31), r('agent_fix', null)]
+    expect(withFixInWindow(rows, 30, now)).toEqual([rows[0], rows[1]])
   })
 })

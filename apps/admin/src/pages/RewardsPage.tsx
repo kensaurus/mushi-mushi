@@ -40,7 +40,7 @@ import {
 
 export function RewardsPage() {
   const orgId = useActiveOrgSignal()
-  const { has } = useEntitlements()
+  const { has, planName, loading: planLoading } = useEntitlements()
   const rewardsEnabled = has('rewards_program')
   const canEdit = rewardsEnabled
 
@@ -75,6 +75,8 @@ export function RewardsPage() {
     entitled: rewardsEnabled,
     projectEnabled: rewardsStats.projectRewardsEnabled,
     hasProject: rewardsStats.projectId != null,
+    planName,
+    planLoading,
   })
   const enableRewards =
     canEdit && rewardsStats.projectId
@@ -83,7 +85,8 @@ export function RewardsPage() {
   // "Off" is the page status's own sentence; its button rides there instead of a second banner.
   const offInStatus = rewardsEnabled && rewardsStats.topPriority === 'project_disabled' && enableRewards != null
   // A healthy program is said by the status line; the banner is for what needs you.
-  const showBanner = !offInStatus && !(rewardsEnabled && rewardsStats.topPriority === 'healthy')
+  // While the plan read is out the page claims no lock (walk r8 #6: "read-only on Free" on a Studio team).
+  const showBanner = !planLoading && !offInStatus && !(rewardsEnabled && rewardsStats.topPriority === 'healthy')
 
   // Off is said once, by the status line, with its one button: no "Off for this app" chip
   // beside it and no second switch card on Settings (2026-11-18: said 3-4 times per tab).
@@ -95,7 +98,7 @@ export function RewardsPage() {
   const showHeaderChip = !offInStatus
 
   const showHobbyInline =
-    !rewardsEnabled && rewardsStats.organizationId != null && rewardsStats.topPriority !== 'no_org'
+    !planLoading && !rewardsEnabled && rewardsStats.organizationId != null && rewardsStats.topPriority !== 'no_org'
 
   if (param && param !== active) {
     const qs = new URLSearchParams(searchParams)
@@ -135,6 +138,7 @@ export function RewardsPage() {
               <RewardsStatusBanner
                 stats={rewardsStats}
                 rewardsEntitlement={rewardsEnabled}
+                planName={planName}
                 onTab={setActive}
                 onRefresh={reloadRewardsStats}
                 refreshing={rewardsStatsValidating}

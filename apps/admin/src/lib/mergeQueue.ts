@@ -12,6 +12,7 @@
  */
 
 import { apiFetch } from './supabase'
+import { consoleDate } from './format'
 import { automationField } from './automatedBrowser'
 
 export type MergeQueueState = 'queued' | 'waiting' | 'resolving' | 'blocked' | 'merged' | 'removed'
@@ -169,4 +170,19 @@ export async function restoreToMergeQueue(id: string) {
 export function mergedToday<T extends Pick<MergeQueueRow, 'state' | 'merged_at'>>(rows: T[], now: Date): T[] {
   const since = now.getTime() - 24 * 3600_000
   return rows.filter((r) => r.state === 'merged' && (!r.merged_at || Date.parse(r.merged_at) >= since))
+}
+
+/**
+ * "Turned on 9 Dec 22:53 by Alex Kim: why." Walk r8 #41: "Turned on by someone on 9 Dec
+ * 22:53: … Owner delegated 2026-12-09.." The server now names the person from their id; with
+ * no name the line leaves "by" out rather than say "someone", and a reason that already ends a
+ * sentence gets no second period.
+ */
+export function autoDecideChangeLine(change: { on: boolean; by: string | null; at: string; reason: string | null }, now?: Date): string {
+  const when = consoleDate(change.at, { time: true, now })
+  const who = change.by ? ` by ${change.by}` : ''
+  const reason = change.reason?.trim()
+  // Pausing takes a reason only if given; turning on always has one (auto-decide-change.ts).
+  const tail = reason ? `: ${reason}${/[.!?…]$/.test(reason) ? '' : '.'}` : change.on ? '.' : ' (no reason given).'
+  return `${change.on ? 'Turned on' : 'Paused'}${when ? ` ${when}` : ''}${who}${tail}`
 }

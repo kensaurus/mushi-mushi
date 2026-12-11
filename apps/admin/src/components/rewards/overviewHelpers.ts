@@ -9,11 +9,20 @@
 const DAY_MS = 86_400_000
 
 /** The header chip: plan, then this app's switch. */
-export function rewardsHeaderChip(input: { entitled: boolean; projectEnabled: boolean; hasProject: boolean }): {
+export function rewardsHeaderChip(input: {
+  entitled: boolean
+  projectEnabled: boolean
+  hasProject: boolean
+  /** The plan the server answered (useEntitlements().planName); never assumed to be Free. */
+  planName?: string
+  /** The plan read is still out: say so, never "read-only" (walk r8 #6). */
+  planLoading?: boolean
+}): {
   label: string
   tone: 'active' | 'off' | 'readonly'
 } {
-  if (!input.entitled) return { label: 'Free — read-only', tone: 'readonly' }
+  if (input.planLoading) return { label: 'Checking plan…', tone: 'off' }
+  if (!input.entitled) return { label: `${input.planName || 'Your plan'} — read-only`, tone: 'readonly' }
   if (!input.hasProject) return { label: 'No app picked', tone: 'off' }
   return input.projectEnabled ? { label: 'On for this app', tone: 'active' } : { label: 'Off for this app', tone: 'off' }
 }

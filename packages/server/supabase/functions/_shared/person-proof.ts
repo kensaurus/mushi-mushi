@@ -13,8 +13,9 @@
  * PROOF_WINDOW_S old, and only once (person_proofs, unique per user, method and timestamp).
  *
  * A console decision without proof is still recorded, as 'console_unverified', and never counts as
- * a person anywhere. Only three actions refuse without proof (the gates): a hold's "fine", Merge
- * anyway, and a console merge ADR 0132 asks a person's diff read for.
+ * a person anywhere. The actions that refuse without proof (the gates) include a hold's "fine", Merge
+ * anyway, a console merge ADR 0132 asks a person's diff read for, and an acceptance check's
+ * approval (D20, 2026-12-11: acceptance-approval.ts).
  *
  * Pure: no Deno or database imports, so vitest imports it directly. The claim is person-proof-db.ts.
  */
@@ -114,6 +115,7 @@ const PERSON_DOES: Readonly<Record<string, string>> = {
   'to merge past the review': 'A person merges past the review',
   'to merge a high-risk fix': 'A person merges a high-risk fix',
   'to approve a high-risk merge': 'A person approves a high-risk merge',
+  'to approve an acceptance check': 'A person approves an acceptance check',
 }
 
 /** The plain message an AI agent's own account gets at a person gate. */

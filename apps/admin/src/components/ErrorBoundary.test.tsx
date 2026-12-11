@@ -9,9 +9,16 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { ErrorBoundary, RouteErrorBoundary } from './ErrorBoundary'
+import type * as ChunkReload from '../lib/chunkReload'
 
 vi.mock('../lib/sentry', () => ({
   Sentry: { captureException: vi.fn(), captureMessage: vi.fn() },
+}))
+
+const reloadPage = vi.fn()
+vi.mock('../lib/chunkReload', async (importOriginal) => ({
+  ...(await importOriginal<typeof ChunkReload>()),
+  reloadPage: () => reloadPage(),
 }))
 
 const FALLBACK = 'Something'
@@ -150,5 +157,65 @@ describe('ErrorBoundary', () => {
     const BoomSpy = (): ReactNode => boomSpy()
     renderWithKey('b', createElement(BoomSpy))
     expect(boomSpy).toHaveBeenCalled()
+  })
+})
+
+// Walk r8 #31: a CloudFront 503 on /fullstack-audit's chunk left "Something broke … Failed to
+// fetch dynamically imported module" with no retry. The boundary reloads once by itself, then
+// (within a minute of that) shows "Try again" instead of looping.
+describe('ErrorBoundary on a chunk that failed to download', () => {
+  function ChunkBoom(): ReactNode {
+    throw new TypeError('Failed to fetch dynamically imported module: https://x/assets/FullStackAuditPage-abc.js')
+  }
+  function render(): HTMLDivElement {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(ErrorBoundary, { source: 'test', children: createElement(ChunkBoom) })))
+    })
+    return container
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    window.sessionStorage.clear()
+    reloadPage.mockClear()
+  })
+  afterEach(() => {
+    document.body.innerHTML = ''
+    vi.restoreAllMocks()
+  })
+
+  it('reloads the page once by itself', () => {
+    const container = render()
+    expect(reloadPage).toHaveBeenCalledTimes(1)
+    expect(container.textContent).toContain('Loading this page again')
+    expect(container.textContent).not.toContain('Something broke')
+  })
+
+  it('a second failure right after shows Try again instead of reloading again', () => {
+    render()
+    document.body.innerHTML = ''
+    reloadPage.mockClear()
+    const container = render()
+    expect(reloadPage).not.toHaveBeenCalled()
+    expect(container.textContent).toContain('This page did not load')
+    const retry = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Try again')
+    expect(retry).toBeTruthy()
+    act(() => retry!.click())
+    expect(reloadPage).toHaveBeenCalledTimes(1)
+  })
+
+  it('a render crash keeps its page and also offers Try again', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(ErrorBoundary, { source: 'test', children: createElement(Boom) })))
+    })
+    expect(reloadPage).not.toHaveBeenCalled()
+    expect(container.textContent).toContain('Something')
+    expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'Try again')).toBe(true)
   })
 })
