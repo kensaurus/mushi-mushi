@@ -10,7 +10,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CompareSlider } from './CompareSlider'
-import { TimelineRail } from './TimelineRail'
+import { TimelineRail, stopFixWords } from './TimelineRail'
 import { defaultPair, formatCost, judgeLine, pointTone, reuseShare, scoreDelta, seriesOf, sliderStep, suggestVersion, type TimelinePoint } from '../../lib/timeline'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -138,7 +138,9 @@ describe('timeline controls', () => {
     await act(async () => render())
     const current = host.querySelector('[aria-current="step"]') as HTMLButtonElement
     expect(current.textContent).toContain('1.1.0')
-    expect(current.textContent).toContain('2 fixed')
+    // r8 follow-up (ADR 0139): the month tile's word and rule, never "fixed".
+    expect(current.textContent).toContain('2 with a fix in this release')
+    expect(current.textContent).not.toContain('fixed')
     expect(current.textContent).toContain('$0.31')
     await act(async () => {
       current.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
@@ -146,5 +148,14 @@ describe('timeline controls', () => {
     expect(picked).toBe(2)
     expect(host.querySelector('[aria-current="step"]')?.textContent).toContain('Unreleased')
     expect((host.querySelector('input[aria-label="Scrub through releases and runs"]') as HTMLInputElement).value).toBe('2')
+  })
+})
+
+describe('stopFixWords (r8 follow-up)', () => {
+  it('says the stop\'s bugs with a fix and its span; nothing for none or not read', () => {
+    expect(stopFixWords({ reports_closed: 128, kind: 'run' })).toBe('128 with a fix in this run')
+    expect(stopFixWords({ reports_closed: 1, kind: 'unreleased' })).toBe('1 with a fix since the last release')
+    expect(stopFixWords({ reports_closed: 0, kind: 'release' })).toBeNull()
+    expect(stopFixWords({ reports_closed: null, kind: 'release' })).toBeNull()
   })
 })

@@ -6,7 +6,7 @@
  * skipped, and the next key as the one that fixes and pays.
  */
 import { describe, expect, it } from 'vitest'
-import { accountStateLine, cloudAccounts, whoFixesRows, workerLogins, type WhoFixesData } from './whoFixes'
+import { accountStateLine, cloudAccounts, whoFixesEmptyLine, whoFixesRows, workerLogins, type WhoFixesData } from './whoFixes'
 import type { WorkerHost, WorkerLane, WorkLanesData } from './workers'
 
 const NOW = Date.parse('2026-12-04T10:00:00Z')
@@ -207,6 +207,17 @@ describe('whoFixesRows', () => {
       ],
     }
     expect(whoFixesRows(data, null, NOW).map((r) => r.followups)).toEqual(['Not known just now', 'Team key (shared)'])
+  })
+})
+
+describe('whoFixesEmptyLine', () => {
+  // Screens check 2026-12-11 (r8): "No app yet. Add one" on /credits with mushi-mushi open, for a person
+  // given that one app of another team (the route lists only apps of the caller's own teams).
+  it('never says "No app yet" when the caller has an app open on another team', () => {
+    expect(whoFixesEmptyLine({ hidden: 1 })).toBe('The app you can open belongs to a team you are not on, so who fixes its bugs and who pays is shown to that team only.')
+    expect(whoFixesEmptyLine({ hidden: 1 })).not.toContain('No app yet')
+    expect(whoFixesEmptyLine({ hidden: 0 })).toBe('No app yet. Add one, and this shows who fixes its bugs.')
+    expect(whoFixesEmptyLine({})).toContain('No app yet')
   })
 })
 

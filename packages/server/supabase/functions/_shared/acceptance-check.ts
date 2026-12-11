@@ -108,13 +108,7 @@ export interface AcceptanceStoryInput {
   approvalStatus: 'approved' | 'pending_review'
   automationMode: 'auto' | 'review' | 'approve'
   generationModel: string
-  /** The person who asked for it on the bug page; null when triage made it (it then needs an approval to count). */
-  approvedBy: string | null
-  /** When they asked (ISO). */
-  approvedAt: string | null
 }
-
-const PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** The qa_stories row, or null when the model's actions cannot run in the cloud. */
 export function acceptanceStoryRow(input: AcceptanceStoryInput): Record<string, unknown> | null {
@@ -124,7 +118,6 @@ export function acceptanceStoryRow(input: AcceptanceStoryInput): Record<string, 
   // A check with nothing to look for always passes: it could never fail first.
   if (!spec.assertContains?.length && !spec.mustNotContain?.length) return null
   const summary = (input.summary ?? '').trim()
-  const approved = Boolean(input.approvedBy && PERSON_ID.test(input.approvedBy) && input.approvedAt && Number.isFinite(Date.parse(input.approvedAt)))
   return {
     project_id: input.projectId,
     name: summary ? `Acceptance: ${summary.slice(0, 100)}` : `Acceptance check for report ${input.reportId.slice(0, 8)}`,
@@ -143,10 +136,11 @@ export function acceptanceStoryRow(input: AcceptanceStoryInput): Record<string, 
     generation_model: input.generationModel,
     acceptance_check: true,
     acceptance_criteria: input.criteria,
-    // Only a real person's id counts as an approval ('system' or a malformed id would fail the
-    // uuid column, or worse, count without a person): fail closed to "needs an approval".
-    acceptance_approved_by: approved ? input.approvedBy : null,
-    acceptance_approved_at: approved ? input.approvedAt : null,
+    // Never approved for E4 at birth, not even when a person asked for it on the bug page: the
+    // approval is the bug page's Approve, with a fresh check that it is a person
+    // (acceptance-approval.ts, 2026-12-11), once they can see what the check looks for.
+    acceptance_approved_by: null,
+    acceptance_approved_at: null,
     // acceptance_script_at stays null: no run can predate the story, and a time from this clock
     // compared with the database's could drop the first run.
   }

@@ -52,8 +52,10 @@ export function platformGaps(envHas: (name: string) => boolean): PlatformGap[] {
       audience: 'platform',
       status: missing.length ? 'gap' : 'ok',
       title: g.names.join(' + '),
+      // Plain words first (walk r8 #34); the names are the fix, and the doctor's fix line,
+      // folded under the row, carries them (api/routes/doctor.ts).
       summary: missing.length
-        ? `${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not set on the server, so ${g.feature} fails.`
+        ? `${missing.length === 1 ? 'A server secret is' : `${missing.length} server secrets are`} not set, so ${g.feature} fails.`
         : `Set. ${g.feature[0].toUpperCase()}${g.feature.slice(1)} can work.`,
       fixHref: PLATFORM_SECRETS_DOC,
       missing,

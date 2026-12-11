@@ -66,7 +66,7 @@ import {
   groupAuditRuns,
   type AuditGroup,
 } from '../lib/auditView'
-import { consoleDate } from '../lib/format'
+import { consoleDate, consoleTimeSpan } from '../lib/format'
 
 interface AuditEntry {
   id: string
@@ -229,16 +229,9 @@ function isExpandable(g: AuditGroup<AuditEntry>): boolean {
   return g.entries.length > 1 || Boolean(g.first.metadata && Object.keys(g.first.metadata).length > 0)
 }
 
-/** Newest time; a run of several shows its span ("10/30 11:33 AM – 4:09 PM"). */
+/** Newest time; a run of several shows its span ("30 Oct 11:33–16:09"), in the console's format. */
 function AuditGroupTime({ group }: { group: AuditGroup<AuditEntry> }) {
-  const newest = new Date(group.first.created_at)
-  const oldest = new Date(group.entries[group.entries.length - 1].created_at)
-  const text =
-    group.entries.length > 1 && newest.toDateString() === oldest.toDateString()
-      ? `${newest.toLocaleDateString()} ${oldest.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} – ${newest.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
-      : group.entries.length > 1
-        ? `${oldest.toLocaleDateString()} – ${newest.toLocaleDateString()}`
-        : newest.toLocaleString()
+  const text = consoleTimeSpan(group.entries[group.entries.length - 1].created_at, group.first.created_at)
   return (
     <time dateTime={group.first.created_at} className="text-2xs text-fg-muted tabular-nums whitespace-nowrap">
       {text}

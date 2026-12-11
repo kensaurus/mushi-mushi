@@ -26,6 +26,36 @@ export interface PageViewRow {
   ts: string
 }
 
+/** A visit's first page, from its session row (end_user_sessions.entry_route, started_at). */
+export interface VisitEntryRow {
+  session_id: string
+  entry_route: string | null
+  started_at: string
+}
+
+/**
+ * Every visit with its first page (review r8 #13). The SDK records the first page on the session
+ * row and sends a page view only when the route changes, so the page views alone left out every
+ * first page: a one-page visit was missing, "Pages per visit" was one short, and "Leave after one
+ * page" counted visits that had moved once. The first page is added as a view at the session's
+ * start, unless the visit's earliest view already is that page (an older SDK sent it).
+ */
+export function withEntryPages(views: readonly PageViewRow[], entries: readonly VisitEntryRow[]): PageViewRow[] {
+  const first = new Map<string, PageViewRow>()
+  for (const v of views) {
+    const f = first.get(v.session_id)
+    if (!f || Date.parse(v.ts) < Date.parse(f.ts)) first.set(v.session_id, v)
+  }
+  const out: PageViewRow[] = []
+  for (const e of entries) {
+    if (!e.entry_route) continue
+    const f = first.get(e.session_id)
+    if (f && normalizeRoute(f.route) === normalizeRoute(e.entry_route)) continue
+    out.push({ session_id: e.session_id, route: e.entry_route, ts: e.started_at })
+  }
+  return [...out, ...views]
+}
+
 /** One page of a site scan, as stored in `site_structure_scans.pages`. */
 export interface ScannedPage {
   path: string

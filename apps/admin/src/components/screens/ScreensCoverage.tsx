@@ -22,6 +22,7 @@ import { usePageData } from '../../lib/usePageData'
 import { FilterChip } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
 import type { StatusWordState } from '../../lib/statusWords'
+import { screensDate } from '../../lib/uxScorecard'
 
 type CoverageStatus = 'reached' | 'redirected' | 'needs_sign_in' | 'needs_role' | 'needs_example' | 'not_found' | 'error' | 'orphan' | 'not_in_code' | 'not_tried'
 
@@ -39,8 +40,8 @@ export interface CoverageRow {
 /** What GET /ux-captures/coverage answers. */
 export interface CoverageData {
   available: boolean
-  /** signedIn: the claim made a test account; without one the run explored signed out. */
-  run: { runId: string; persona: string | null; at: string; signedIn: boolean } | null
+  /** signedIn: the claim made a test account (true) or not (false); null when the run did not record it. */
+  run: { runId: string; persona: string | null; at: string; signedIn: boolean | null } | null
   summary: { appRoutes: number; reached: number; publicPages: number; counts: Record<CoverageStatus, number>; line: string } | null
   rows: CoverageRow[]
 }
@@ -92,8 +93,21 @@ export function coverageRows(rows: readonly CoverageRow[], filter: CoverageStatu
     .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (a.route_key < b.route_key ? -1 : a.route_key > b.route_key ? 1 : 0))
 }
 
-/** @internal Exported for tests only. Pure: who the run explored as, said once before the line. */
-export function coverageScope(run: { persona: string | null; signedIn: boolean }): string {
+/**
+ * @internal Exported for tests only. Pure: which check made the map and who it explored as, said
+ * once before the line. With the run's start it names that check (review r8 #24): the map can come
+ * from a later signed-out check than the one "This check" below describes, and "1 of 75 app routes
+ * reached" above "72 of 72 screens" read as a contradiction.
+ */
+export function coverageScope(run: { persona: string | null; signedIn: boolean | null; at?: string | null }, opts: { timeZone?: string } = {}): string {
+  // null is not signed out: the run did not record whether it signed in (review r8 follow-up).
+  if (run.at) {
+    const who = run.persona ? ` as ${run.persona}` : ''
+    const when = screensDate(run.at, { time: true, ...opts })
+    if (run.signedIn == null) return `Route map from the check of ${when}${who}, sign-in not recorded`
+    return `Route map from the ${run.signedIn ? 'signed-in' : 'signed-out'} check of ${when}${who}`
+  }
+  if (run.signedIn == null) return run.persona ? `Your app as ${run.persona}, sign-in not recorded` : 'Your app, sign-in not recorded'
   if (!run.signedIn) return run.persona ? `Your app as ${run.persona}, signed out` : 'Your app, signed out'
   return run.persona ? `Your app as ${run.persona}` : 'Your app, signed in'
 }

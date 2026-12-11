@@ -43,6 +43,7 @@ import {
   restoreToMergeQueue,
   saveReleaseSettings,
   trainLine,
+  autoDecideChangeLine,
   type MergeQueueRow,
   type ReleaseMode,
   type ReleaseSettings,
@@ -52,7 +53,6 @@ import { QualityGateSettings } from './QualityGateSettings'
 import { PrCheckLink } from './PrCheckSettings'
 import { ReleaseRollbackList } from './ReleaseRollbackList'
 import { useIdleGatedReload } from '../../lib/userIdle'
-import { consoleDate } from '../../lib/format'
 
 /** A queue row's state as a mark: moving rows run, held rows fail until someone acts. */
 const QUEUE_ROW_STATUS: Record<MergeQueueRow['state'], RunStatus> = {
@@ -359,8 +359,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       )}
       {release?.autoDecideChange?.on && release.autoDecide && (
         <p className="text-2xs text-fg-muted wrap-anywhere" data-testid="auto-decide-change">
-          Turned on by {release.autoDecideChange.by ?? 'someone'} on {consoleDate(release.autoDecideChange.at, { time: true })}
-          {release.autoDecideChange.reason ? `: ${release.autoDecideChange.reason}` : ''}.
+          {autoDecideChangeLine(release.autoDecideChange)}
         </p>
       )}
       {release?.autoDecide && (
@@ -393,8 +392,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           <span>Mushi queues and closes nothing on its own. Only fixes a person queues can merge, and each still needs the AI review, CI and the quality gate.</span>
           {release.autoDecideChange && !release.autoDecideChange.on && (
             <span className="basis-full text-fg-muted wrap-anywhere" data-testid="auto-decide-paused-by">
-              Paused by {release.autoDecideChange.by ?? 'someone'} on {consoleDate(release.autoDecideChange.at, { time: true })}
-              {release.autoDecideChange.reason ? `: ${release.autoDecideChange.reason}` : ' (no reason given)'}.
+              {autoDecideChangeLine(release.autoDecideChange)}
             </span>
           )}
         </p>

@@ -64,6 +64,21 @@ async function render(key: SpendDownKeyStatus) {
 }
 
 describe('CreditCountdowns', () => {
+  // Screens check r8 (run b8b5a817, /credits): with no key it said "None of your keys has an expiry date yet".
+  it('with no key at all, says there is none instead of speaking of your keys', async () => {
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(CreditCountdowns, { keys: [], balance: null, canManageOrg: true, now: NOW, onChanged: vi.fn() })))
+    })
+    const text = container.textContent ?? ''
+    expect(text).toContain('No Cursor key yet, so no credits can lapse.')
+    expect(text).not.toContain('None of your keys')
+  })
+
+  it('with keys but no expiry date, says none has one', async () => {
+    const text = await render({ ...KEY, creditsExpireAt: null } as SpendDownKeyStatus)
+    expect(text).toContain('None of your keys has an expiry date yet.')
+  })
+
   it('does not ask someone to turn on a key only its owner can change', async () => {
     const text = await render(KEY)
     expect(text).toContain('spend-down is off.')

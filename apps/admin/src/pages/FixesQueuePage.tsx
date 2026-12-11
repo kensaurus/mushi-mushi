@@ -39,7 +39,7 @@ import { TitleWithId } from '../components/TitleWithId'
 import { bugTitle } from '../lib/plainTitle'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
-import { agentSaysFixed, fixQueueHeadline, sentryQuietClose, queueRowLabel, queueRowsShown, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
+import { agentSaysFixed, fixQueueHeadline, sentryQuietClose, queueRowLabel, queueRowsShown, showAllLabel, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { FIXED_NAMES } from '../lib/numberNames'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
 import { chipToneKeyOf } from '../lib/chipTone'
@@ -170,7 +170,7 @@ export function FixesQueuePage() {
                     className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10"
                     data-testid="fixes-queue-show-all"
                   >
-                    Show all {allRows.length}
+                    {showAllLabel(allRows.length, count)}
                   </button>
                 ) : allRows.length < count ? (
                   <p className="text-2xs text-fg-muted">

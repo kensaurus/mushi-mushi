@@ -103,6 +103,20 @@ export function lastCheckIns(projects: readonly SetupProject[] | null | undefine
   return out
 }
 
+/**
+ * The app's newest ship: the newer of its newest production deploy and its newest dated release.
+ * Release age reads it (console walk r8, 2026-12-11, #10: "204d" from three seven-month-old test
+ * releases while mushi-mushi deployed an hour before). 'unread' when the deploys were not read (the
+ * server sent no `lastDeploy`): the release alone could be months older than the app (follow-up 6).
+ */
+export function lastShipOf(card: Pick<PortfolioCard, 'lastDeploy' | 'latestRelease'>): { kind: 'deploy' | 'release'; label: string | null; at: string } | null | 'unread' {
+  if (card.lastDeploy === undefined) return 'unread'
+  const d = card.lastDeploy ? { kind: 'deploy' as const, ...card.lastDeploy } : null
+  const r = card.latestRelease?.publishedAt ? { kind: 'release' as const, label: card.latestRelease.version, at: card.latestRelease.publishedAt } : null
+  if (!d || !r) return d ?? r
+  return Date.parse(d.at) >= Date.parse(r.at) ? d : r
+}
+
 /** @internal Exported for tests; the page uses rankApps. One app's signals, score and reasons. */
 export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, string | null>, now: number): AppSignals {
   const reasons: AppReason[] = []
@@ -193,7 +207,8 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
         : (card.sdk[0]?.reason ?? 'No SDK has reported yet')
   if (behind) reasons.push({ id: 'sdk', title: 'SDK out of date', short: `SDK ${behind.version} → ${behind.latest}`, metric: { value: behind.latest ?? '?', unit: 'SDK out' }, to: '/connect', weight: 2 })
 
-  const shipped = card.latestRelease?.publishedAt ? Date.parse(card.latestRelease.publishedAt) : NaN
+  const ship = lastShipOf(card)
+  const shipped = ship && ship !== 'unread' ? Date.parse(ship.at) : NaN
   const releaseAgeDays = Number.isFinite(shipped) ? Math.max(0, Math.floor((now - shipped) / DAY_MS)) : null
 
   reasons.sort((a, b) => b.weight - a.weight)

@@ -147,6 +147,8 @@ Deno.serve(
                 ...(check.summary ?? {}),
                 broken: r.broken,
                 suspects: r.suspects,
+                // Not checked: the site's bot protection stopped the crawl (inconclusive, never a pass).
+                blocked: r.blocked,
                 actualCredits: check.actualCredits ?? null,
               },
               last_error: null,

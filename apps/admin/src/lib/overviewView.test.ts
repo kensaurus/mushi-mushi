@@ -4,7 +4,7 @@
  * open-bug count was painted amber like a warning.
  */
 import { describe, expect, it } from 'vitest'
-import { HEALTH_BADGE_TONE, healthBadgeLabel, healthToneFor, splitBySessions } from './overviewView'
+import { HEALTH_BADGE_TONE, healthBadgeLabel, healthToneFor, sessionDayBars, sessionsLine, splitBySessions } from './overviewView'
 
 const RECENT = new Date().toISOString()
 const card = (over: Partial<Parameters<typeof healthToneFor>[0]> = {}) => ({
@@ -56,5 +56,20 @@ describe('Healthy beside the recipe', () => {
     expect(healthBadgeLabel(c, 'ok', 'error')).toBeNull()
     // A real problem badge still shows whatever the recipe says.
     expect(healthBadgeLabel(card({ critical_reports: 1 }), 'critical', 'drift')).toBe('1 critical')
+  })
+})
+
+describe('review r8 #13: one session count, said with its window', () => {
+  it('the card says "this week" and calls device keys devices, as User activity does', () => {
+    expect(sessionsLine(941, 74)).toEqual({ sessions: '941 sessions this week', devices: '74 devices' })
+    expect(sessionsLine(1, 1)).toEqual({ sessions: '1 session this week', devices: '1 device' })
+  })
+
+  it('the bars count sessions a day and add up to the week; an older RPC draws devices, named so', () => {
+    const week = [3, 5, 8, 13, 21, 34, 55].map((n, i) => ({ day: `2026-12-0${i + 5}`, sessions: n, dau: 1 }))
+    const bars = sessionDayBars(week)
+    expect(bars).toEqual({ values: [3, 5, 8, 13, 21, 34, 55], unit: 'sessions' })
+    expect(bars.values.reduce((a, b) => a + b, 0)).toBe(139)
+    expect(sessionDayBars([{ day: '2026-12-05', dau: 4 }])).toEqual({ values: [4], unit: 'devices' })
   })
 })

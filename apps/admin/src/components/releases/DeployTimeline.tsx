@@ -18,6 +18,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { usePageData } from '../../lib/usePageData'
 import { pluralizeWithCount } from '../../lib/format'
+import { DEPLOY_FIRST_ROWS, olderDeploysLabel } from '../../lib/deployTimeline'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { CONFIRMED_WORD, LIVE_WORD } from '../../lib/doneWords'
 import { appVersionLabel, liveDeployLabel, type LiveDeploy, type SeenInApp } from '../../lib/projectHome'
@@ -26,8 +27,6 @@ import { StatusWord } from '../ui/StatusWord'
 
 /** @internal Exported for tests. */
 export const DEPLOYS_PATH = '/v1/admin/releases/deploys'
-/** Deploy rows shown before "Show older deploys". */
-const FIRST_ROWS = 6
 /** Fixes listed on a row before "N more". */
 const FIRST_FIXES = 3
 
@@ -250,7 +249,7 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
   }
   if (!data) return null
 
-  const rows = showAll ? data.deploys : data.deploys.slice(0, FIRST_ROWS)
+  const rows = showAll ? data.deploys : data.deploys.slice(0, DEPLOY_FIRST_ROWS)
   const failed = data.deploys.filter((d) => !d.ok).length
 
   return (
@@ -295,9 +294,14 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
             ))}
           </ListRows>
         )}
-        {!showAll && data.deploys.length > FIRST_ROWS ? (
+        {showAll && data.moreDeploys > 0 ? (
+          <p className="mt-1 text-2xs text-fg-muted" data-testid="release-deploys-unlisted">
+            {pluralizeWithCount(data.moreDeploys, 'older deploy is', 'older deploys are')} counted above but not listed.
+          </p>
+        ) : null}
+        {!showAll && data.deploys.length > DEPLOY_FIRST_ROWS ? (
           <Btn kind="bring" glyph="none" size="sm" variant="ghost" className="mt-1" onClick={() => setShowAll(true)}>
-            Show {pluralizeWithCount(data.deploys.length - FIRST_ROWS, 'older deploy', 'older deploys')}
+            {olderDeploysLabel(data.deploys.length, data.moreDeploys)}
           </Btn>
         ) : null}
       </div>

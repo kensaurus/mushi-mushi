@@ -23,6 +23,7 @@
 
 import type { NeedsYouItem, OwnerGateItem } from './projectHome'
 import { factorCountsFrom } from './personProof'
+import { heldRiskWords, type HeldCounts } from './heldCounts'
 
 /**
  * Needs you rows whose action needs "Verify it's you" (an authenticator app): approving a merge
@@ -33,7 +34,7 @@ const PERSON_GATED: ReadonlySet<string> = new Set(['approvals_waiting', 'fixes_n
 
 /** GET …/held-fixes?view=counts: the counts Fixes › Shipped past a hold shows. */
 export interface HeldShipCounts {
-  counts?: { shipped: number; unreviewed: number; high: number; highUnreviewed: number }
+  counts?: HeldCounts
 }
 
 /** The path Home reads for the held-fixes row; null for someone who cannot act on them. */
@@ -54,7 +55,7 @@ export function heldShipsGate(data: HeldShipCounts | null, projectId: string): N
     id: 'gate_held_ships',
     impact: 0,
     count: n,
-    text: `${n} ${n === 1 ? 'fix' : 'fixes'} shipped past a hold, not read yet, ${c.highUnreviewed} of them high risk.`,
+    text: `${n} ${n === 1 ? 'fix' : 'fixes'} shipped past a hold, not read yet, ${heldRiskWords(c)}.`,
     action: { label: 'Read them', to: `/fixes?view=holds&project=${encodeURIComponent(projectId)}` },
   }
 }

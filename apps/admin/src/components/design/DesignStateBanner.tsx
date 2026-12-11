@@ -30,9 +30,9 @@ const SOURCE_LABEL: Record<RecipeHistoryEntry['source'], string> = {
  * Longer phrases come first so a shorter one cannot match inside them.
  */
 const DESIGN_PAGE_COPY: ReadonlyArray<readonly [string, string]> = [
-  ['Open the Design system page for each one.', 'See each one under Deviance on this page.'],
-  ['Run it again from the Design system page.', 'Run the deviance check again on this page.'],
-  ['Run it from the Design system page.', 'Run the deviance check on this page.'],
+  ['Open the Design system page for each one.', 'See each one under Hard-coded styles by file.'],
+  ['Run it again from the Design system page.', 'Press Check for drift on this page.'],
+  ['Run it from the Design system page.', 'Press Check for drift on this page.'],
 ]
 
 function reasonOnDesignPage(reason: string): string {

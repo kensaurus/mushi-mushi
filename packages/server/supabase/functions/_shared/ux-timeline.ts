@@ -16,6 +16,7 @@
 
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
 import { compareSemver } from './sdk-version-compare.ts'
+import { hasFix, withFixInWindow } from './report-repair.ts'
 
 export const UX_BASELINE_DEFAULT_KEEP = 24
 /** Screenshots one pin request copies (120 screens × 2 viewports). */
@@ -208,10 +209,16 @@ export interface TimelineRunRow {
   improved: number
 }
 
+/**
+ * A report_repair row: the rail's stops and the month count "bugs with a fix" by one rule
+ * (report-repair.ts hasFix / withFixInWindow), at the repair time. r8 follow-up: the stops read
+ * reports.fixed_at and said "fixed" while the month tile read the repairs.
+ */
 export interface TimelineReportRow {
   id: string
   title: string
-  fixed_at: string
+  path: string | null
+  repaired_at: string | null
 }
 
 export interface TimelineBaselineRow {
@@ -247,7 +254,8 @@ export interface TimelinePoint {
   /** Mean page score of the newest scorecard run in the window. */
   score: number | null
   improved_screens: number
-  reports_closed: number
+  /** Bugs with a fix at this stop (a release's own list, else the repairs since the stop before); null: the repairs were not read. */
+  reports_closed: number | null
   reports: Array<{ id: string; title: string }>
   baselines: number
 }
@@ -277,9 +285,22 @@ export interface TimelineSurface {
 export interface TimelineMonth {
   since: string
   releases: number
-  reports_closed: number
+  /**
+   * Bugs with a fix in the last 30 days, by the rule Judge's Promise health uses (report-repair.ts
+   * withFixInWindow; console walk r8, 2026-12-11, #1: it read reports.fixed_at, 139, beside Judge's
+   * 149 and the queue's 74). Null when the repairs could not be read: never a made-up 0.
+   */
+  reports_closed: number | null
   top_reports: Array<{ id: string; title: string }>
+  /** Screens an improve run kept a change on (loop runs), this month. */
   screens_improved: number
+  /**
+   * Every screen whose score rose (up) or fell (down) by TIMELINE_MOVE_MIN or more across a new
+   * version this month: all of them, where `movers` lists the top five (review r8 #16: "Screens
+   * improved 0" sat beside two screens that rose 2 points).
+   */
+  screens_up: number
+  screens_down: number
   runs: number
   cost_usd: number | null
   judged: number
@@ -387,7 +408,8 @@ export function railReleases(releases: readonly TimelineReleaseRow[], baselines:
 export function buildTimeline(input: {
   releases: readonly TimelineReleaseRow[]
   runs: readonly TimelineRunRow[]
-  reports: readonly TimelineReportRow[]
+  /** report_repair rows (rows without a fix path are left out here); null when they could not be read. */
+  reports: readonly TimelineReportRow[] | null
   baselines: readonly TimelineBaselineRow[]
   pageScores: readonly PageScoreRow[]
   now: Date
@@ -396,7 +418,8 @@ export function buildTimeline(input: {
     .map((r) => ({ ...r, at: r.published_at ?? r.created_at }))
     .sort((a, b) => ms(a.at) - ms(b.at))
   const runs = [...input.runs].filter((r) => r.status !== 'running' && r.status !== 'queued').sort((a, b) => ms(a.started_at) - ms(b.started_at))
-  const reports = [...input.reports].sort((a, b) => ms(a.fixed_at) - ms(b.fixed_at))
+  const read = input.reports !== null
+  const reports = (input.reports ?? []).filter(hasFix).map((r) => ({ ...r, at: r.repaired_at as string })).sort((a, b) => ms(a.at) - ms(b.at))
   const rail: Timeline['rail'] = releases.length ? 'releases' : 'runs'
   const points: TimelinePoint[] = []
   const reportById = new Map(reports.map((r) => [r.id, r]))
@@ -411,21 +434,21 @@ export function buildTimeline(input: {
       for (const r of runs) if (ms(r.started_at) > prev && ms(r.started_at) <= at) addRun(p, r, newest)
       // The release's own list wins; without one, the reports fixed since the previous release.
       const listed = (rel.fixed_report_ids ?? []).filter((id) => !claimed.has(id))
-      const ids = listed.length ? listed : reports.filter((r) => ms(r.fixed_at) > prev && ms(r.fixed_at) <= at && !claimed.has(r.id)).map((r) => r.id)
+      const ids = listed.length ? listed : reports.filter((r) => ms(r.at) > prev && ms(r.at) <= at && !claimed.has(r.id)).map((r) => r.id)
       for (const id of ids) claimed.add(id)
-      p.reports_closed = ids.length
+      p.reports_closed = listed.length || read ? ids.length : null
       p.reports = ids.map((id) => ({ id, title: reportById.get(id)?.title ?? 'Report' })).slice(0, 5)
       points.push(p)
       prev = at
     }
     const after = runs.filter((r) => ms(r.started_at) > prev)
-    const fixedAfter = reports.filter((r) => ms(r.fixed_at) > prev && !claimed.has(r.id))
+    const fixedAfter = reports.filter((r) => ms(r.at) > prev && !claimed.has(r.id))
     if (after.length || fixedAfter.length) {
-      const last = [...after.map((r) => r.started_at), ...fixedAfter.map((r) => r.fixed_at)].sort((a, b) => ms(a) - ms(b)).at(-1)!
+      const last = [...after.map((r) => r.started_at), ...fixedAfter.map((r) => r.at)].sort((a, b) => ms(a) - ms(b)).at(-1)!
       const p = emptyPoint({ id: 'unreleased', kind: 'unreleased', at: last, label: 'Unreleased', title: 'Since the last release', status: null, version: null })
       const newest = { at: -Infinity }
       for (const r of after) addRun(p, r, newest)
-      p.reports_closed = fixedAfter.length
+      p.reports_closed = read ? fixedAfter.length : null
       p.reports = fixedAfter.slice(-5).reverse().map((r) => ({ id: r.id, title: r.title }))
       points.push(p)
     }
@@ -435,8 +458,8 @@ export function buildTimeline(input: {
       const at = ms(r.started_at)
       const p = emptyPoint({ id: `run:${r.id}`, kind: 'run', at: r.started_at, label: r.started_at.slice(0, 10), title: r.kind === 'scorecard' ? 'Screens check' : r.kind === 'fresh_eyes' ? 'First-time user test' : 'UX run', status: r.status, version: null })
       addRun(p, r, { at: -Infinity })
-      const fixed = reports.filter((x) => ms(x.fixed_at) > prev && ms(x.fixed_at) <= at)
-      p.reports_closed = fixed.length
+      const fixed = reports.filter((x) => ms(x.at) > prev && ms(x.at) <= at)
+      p.reports_closed = read ? fixed.length : null
       p.reports = fixed.slice(-5).reverse().map((x) => ({ id: x.id, title: x.title }))
       points.push(p)
       prev = at
@@ -482,19 +505,20 @@ export function buildTimeline(input: {
   }
   const surfaces = [...byKey.values()].sort((a, b) => b.frames.length - a.frames.length || a.label.localeCompare(b.label))
 
-  return { points: shown, surfaces, month: monthSummary(input, releases, runs, reports), rail }
+  return { points: shown, surfaces, month: monthSummary(input, releases, runs, read ? reports : null), rail }
 }
 
 function monthSummary(
   input: { pageScores: readonly PageScoreRow[]; now: Date },
   releases: ReadonlyArray<TimelineReleaseRow & { at: string }>,
   runs: readonly TimelineRunRow[],
-  reports: readonly TimelineReportRow[],
+  /** The fix rows, oldest first; null when the repairs were not read. */
+  fixes: ReadonlyArray<TimelineReportRow & { at: string }> | null,
 ): TimelineMonth {
   const since = new Date(input.now.getTime() - TIMELINE_MONTH_DAYS * 24 * 60 * 60 * 1000)
   const sinceMs = since.getTime()
   const inMonth = runs.filter((r) => ms(r.started_at) >= sinceMs)
-  const fixed = reports.filter((r) => ms(r.fixed_at) >= sinceMs)
+  const fixed = fixes ? withFixInWindow(fixes, TIMELINE_MONTH_DAYS, input.now.getTime()) : null
   let cost: number | null = null
   let judged = 0
   let cached = 0
@@ -528,9 +552,11 @@ function monthSummary(
   return {
     since: since.toISOString(),
     releases: releases.filter((r) => ms(r.at) >= sinceMs).length,
-    reports_closed: fixed.length,
-    top_reports: fixed.slice(-5).reverse().map((r) => ({ id: r.id, title: r.title })),
+    reports_closed: fixed ? fixed.length : null,
+    top_reports: (fixed ?? []).slice(-5).reverse().map((r) => ({ id: r.id, title: r.title })),
     screens_improved: inMonth.reduce((n, r) => n + r.improved, 0),
+    screens_up: movers.filter((m) => m.to > m.from).length,
+    screens_down: movers.filter((m) => m.to < m.from).length,
     runs: inMonth.length,
     cost_usd: cost,
     judged,

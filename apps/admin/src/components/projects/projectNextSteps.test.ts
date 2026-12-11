@@ -122,19 +122,19 @@ describe('the public demo app', () => {
 
 describe('rankProjectNeeds (fresh-eyes review 2026-11-18: 9 stuck sat above 129)', () => {
   it('puts the most stuck first, the healthy after, and the demo last', () => {
-    const stuck = (id: string, n: number) => project({ id, name: id, slug: id, pdca_bottleneck_label: `${n} reports still unfixed`, pdca_bottleneck_count: n })
+    const stuck = (id: string) => project({ id, name: id, slug: id })
     const rows = rankProjectNeeds([
       project({ id: 'demo', name: 'Mushi demo (sample data)', slug: 'mushi-demo' }),
-      stuck('lets-talk', 9),
+      stuck('lets-talk'),
       project({ id: 'calm', name: 'calm' }),
-      stuck('solo-boss-cloud', 129),
-    ])
+      stuck('solo-boss-cloud'),
+    ], new Map([['lets-talk', 9], ['solo-boss-cloud', 129], ['demo', 3]]))
     expect(rows.map((r) => r.project.id)).toEqual(['solo-boss-cloud', 'lets-talk', 'calm', 'demo'])
     expect(rows.map((r) => r.stuck)).toEqual([129, 9, 0, null])
   })
 
   it('leaves the stuck count unknown for an app that is not connected, never 0', () => {
-    const [row] = rankProjectNeeds([project({ active_key_count: 0, api_keys: [] })])
+    const [row] = rankProjectNeeds([project({ active_key_count: 0, api_keys: [] })], new Map([['p1', 4]]))
     expect(row!.status.tone).toBe('inactive')
     expect(row!.stuck).toBeNull()
   })

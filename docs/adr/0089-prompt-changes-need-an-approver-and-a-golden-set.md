@@ -181,5 +181,5 @@ every report is read. Before this ADR:
 **Note 2026-12-09 (review r2 P0-B).** The judge's grading rules moved into the user prompt, where a
 managed template cannot drop them, after 15 of 15 Sentry diagnoses disagreed with the grader. The
 route served gpt-6.1-terra, which scored 0.43 on the judge set with the old prompt and 1.0 with the
-new; Sonnet 1.0 → 1.0 (23 cases, 7 new). Approved by the lead on the owner's delegation (D21, D22).
+new; Sonnet 1.0 → 1.0 (23 cases, 7 new). Approved by the lead on the owner's delegation (D21).
 The eval record measures the default model only; recording the route's judge model is a follow-up.

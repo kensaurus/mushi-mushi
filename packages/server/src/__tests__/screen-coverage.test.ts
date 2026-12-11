@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   coverageRouteKey,
+  coverageRunSignedIn,
   coverageSummary,
   isPublicOnly,
   keyMatches,
@@ -195,5 +196,14 @@ describe('the hook persona traits', () => {
     await requestHookAccount('https://hooks.example.com/mushi', 'mtah_secret', { ...input, persona: { name: 'Alice', locale: 'en-US' } }, { fetchImpl, resolver: null })
     expect(JSON.parse(bodies[0]!).persona).toEqual({ name: 'Alice', locale: 'en-US', traits: { state: 'returning' } })
     expect(JSON.parse(bodies[1]!).persona).toEqual({ name: 'Alice', locale: 'en-US' })
+  })
+})
+
+describe('review r8 follow-up: a run that did not record its sign-in', () => {
+  it('is unknown (null), never signed out', () => {
+    expect(coverageRunSignedIn(true)).toBe(true)
+    expect(coverageRunSignedIn(false)).toBe(false)
+    expect(coverageRunSignedIn(null)).toBeNull()
+    expect(coverageRunSignedIn(undefined)).toBeNull()
   })
 })

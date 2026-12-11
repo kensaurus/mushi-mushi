@@ -19,6 +19,8 @@ import { apiFetch } from './supabase'
 const SEMVER_RE = /^\d+\.\d+\.\d+$/
 const TIMEOUT_MS = 2_500
 const cache = new Map<string, Promise<string | null>>()
+/** Versions already read this page session, so a remount shows the answer, not a wait. */
+const answered = new Map<string, string>()
 
 /**
  * The catalog's version when it is a plain semver, else the fallback.
@@ -62,27 +64,33 @@ export function getPublishedVersion(pkg: string): Promise<string | null> {
 }
 
 /**
- * The published version of `pkg`; `fallback` until (or unless) the catalog
- * answers. `enabled` (default `true`) defers the network call entirely until
- * it flips true — a caller that doesn't display this package's version yet
- * shouldn't start fetching it (review finding 3, PR #1288).
+ * The published version of `pkg`, or `null` while the catalog has not answered: a value shown
+ * before it is read is a guess. The header chip showed the build constant (1.46.0, a prerelease
+ * during the npm soak) and then flipped to the catalog's 1.45.0 (Screens check r8, run b8b5a817,
+ * /projects: "The displayed latest SDK version changes from 1.46.0 to 1.45.0 during load").
+ * `fallback` is used only once the read failed or gave no plain version, and while `enabled` is
+ * false. `enabled` (default `true`) defers the network call until it flips true: a caller that
+ * doesn't display this package's version yet shouldn't fetch it (review finding 3, PR #1288).
  */
-export function usePublishedVersion(pkg: string, fallback: string, enabled = true): string {
-  const [version, setVersion] = useState(fallback)
+export function usePublishedVersion(pkg: string, fallback: string, enabled = true): string | null {
+  const [version, setVersion] = useState<string | null>(() => answered.get(pkg) ?? null)
   useEffect(() => {
     if (!enabled) return
     let alive = true
     void getPublishedVersion(pkg).then((v) => {
-      if (alive) setVersion(pickPublishedVersion(v, fallback))
+      const picked = pickPublishedVersion(v, fallback)
+      if (v != null) answered.set(pkg, picked)
+      if (alive) setVersion(picked)
     })
     return () => {
       alive = false
     }
   }, [pkg, fallback, enabled])
-  return version
+  return enabled ? version : fallback
 }
 
 /** @internal Exported for unit tests only. */
 export function resetPublishedVersionCacheForTests(): void {
   cache.clear()
+  answered.clear()
 }

@@ -75,6 +75,15 @@ describe('recordAiScan', () => {
     expect(JSON.stringify(run.summary)).not.toContain('Upload the logs')
   })
 
+  it('a run that read part of the repo says "in the part it read", never "in the checks that ran" (r8 walk #12)', async () => {
+    const partial = { ...ALL, llm_calls: false }
+    const listed = await rec.recordAiScan(seed() as never, P, input(scanAiFiles([INJECTION]).findings, partial), deps)
+    expect(listed.sentence).toBe('Nothing to fix in the part it read; 1 worth a look.')
+    const none = await rec.recordAiScan(seed() as never, P, input([], partial), deps)
+    expect(none.sentence).toBe('Nothing found in the part it read.')
+    expect((await rec.recordAiScan(seed() as never, P, input([]), deps)).sentence).toBe('Nothing found in the checks that ran.')
+  })
+
   it('does not file twice, keeps a dismissed key dismissed, and reopens a proven-closed one', async () => {
     const db = seed()
     const found = scanAiFiles([UNPINNED]).findings

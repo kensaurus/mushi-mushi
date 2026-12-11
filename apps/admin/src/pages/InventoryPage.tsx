@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useEntitlements } from '../lib/useEntitlements'
+import { useUpgradeTarget } from '../lib/upgradeTarget'
 import { usePageData } from '../lib/usePageData'
 import { useToast } from '../lib/toast'
 import { usePageCopy } from '../lib/copy'
@@ -174,6 +175,8 @@ export function InventoryPage() {
   const toast = useToast()
   const projectId = useActiveProjectId()
   const { has, loading: entLoading, planName } = useEntitlements()
+  // The plan that unlocks User stories, named on the lock (Screens check f27bd011).
+  const inventoryUpgrade = useUpgradeTarget('inventory_v2')
   const copy = usePageCopy('/inventory')
   // The tab lives in `?tab=` so links (Settings → Spend-down, Home's site
   // map, this page's own first step) open it, also while already here.
@@ -432,7 +435,7 @@ export function InventoryPage() {
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-inventory">
         <PageHeaderBar title="User stories" projectScope={null} />
-        <UpgradePrompt flag="inventory_v2" currentPlan={planName} />
+        <UpgradePrompt flag="inventory_v2" currentPlan={planName} upgradeTo={inventoryUpgrade} />
       </div>
     )
   }

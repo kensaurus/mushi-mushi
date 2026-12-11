@@ -132,6 +132,20 @@ describe('LessonsPage recurring patterns', () => {
 })
 
 describe('LessonsPage round-2 sweep', () => {
+  // Screens check r8 (run b8b5a817, /lessons): with no app the tabs still said "No rules in use yet",
+  // as if an app had been checked. The no-app banner is the page.
+  it('with no app, shows the no-app banner and no empty results', async () => {
+    mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: false }
+    mocks.clusters = []
+    await render('/lessons?tab=lessons')
+    const text = host.textContent ?? ''
+    expect(host.querySelector('[data-testid="no-app-state"]')).not.toBeNull()
+    expect(text).toContain('No apps yet')
+    expect(text).not.toContain('No rules in use yet')
+    expect(text).not.toContain('No recurring patterns yet')
+    expect(host.querySelector('[role="tablist"]')).toBeNull()
+  })
+
   it('with nothing learned yet, says it once in a sans heading and shows no 0 tiles', async () => {
     mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, topPriority: 'no_lessons' }
     mocks.clusters = []

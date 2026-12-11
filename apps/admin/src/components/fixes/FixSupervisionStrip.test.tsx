@@ -42,6 +42,14 @@ describe('FixSupervisionStrip', () => {
     expect(bar.getAttribute('aria-label')).toBe('Who decided each fix: Person (verified) 2, Fold agent 7, Mushi policy 3, Console (not verified) 3, External 1')
   })
 
+  // Console walk r8 (2026-12-11, #2): "Shipped unread 7/7" while 78 fixes shipped, 71 in batches nobody decided.
+  it('counts the fixes shipped in a batch with no decision, in Shipped unread and as their own deciders segment', () => {
+    act(() => root.render(createElement(FixSupervisionStrip, { data: { ...data, shipped: 78, shippedUnread: 76, noDecision: 71, byKind: { person: 0, agent: 0, fold_agent: 0, mushi_policy: 3, external: 4 }, consoleUnverified: 4, regressed: 1 } })))
+    expect(host.querySelector('[data-testid="fix-supervision-unread"]')!.textContent).toBe('76/78')
+    const bar = host.querySelector('[data-testid="stacked-share-bar"]')!
+    expect(bar.getAttribute('aria-label')).toBe('Who decided each fix: Person (verified) 0, Agent (Claude) 0, Fold agent 0, Mushi policy 3, Console (not verified) 4, External 0, No decision recorded 71')
+  })
+
   it("counts an agent's own account apart, as Agent (Claude), never as a person (R4-2)", () => {
     act(() => root.render(createElement(FixSupervisionStrip, { data: { ...data, byKind: { ...data.byKind, agent: 2 } } })))
     const bar = host.querySelector('[data-testid="stacked-share-bar"]')!

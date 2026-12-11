@@ -17,6 +17,7 @@ import { usePageData } from '../../lib/usePageData'
 import { reportGroupLabel, reportGroupSeverity, type ReportGroupLike } from '../../lib/reportGroupDisplay'
 import { severityTone } from '../../lib/chipTone'
 import { pluralize } from '../../lib/format'
+import { usePageCopy } from '../../lib/copy'
 
 interface ClusterGroup extends ReportGroupLike {
   report_count: number
@@ -38,6 +39,9 @@ export function clusterFixState(g: Pick<ClusterGroup, 'reports'>): { label: stri
 
 export function BugClusterList() {
   const { data, loading } = usePageData<{ groups: ClusterGroup[] }>('/v1/admin/groups')
+  // The tab's own label, from the same copy entry the tab bar reads: this line named a "Backend tab"
+  // while the tab said "Sync debug" (Screens check r8, run f27bd011, /graph).
+  const allGroupsTab = usePageCopy('/graph')?.tabLabels?.backend ?? 'All groups'
   const clusters = (data?.groups ?? []).filter((g) => g.report_count > 1).sort((a, b) => b.report_count - a.report_count)
 
   // Nothing shares a cause: no card at all. The status line above already says "0 bug groups"
@@ -75,7 +79,7 @@ export function BugClusterList() {
           })}
           {clusters.length > MAX_SHOWN && (
             <li className="py-2 text-2xs text-fg-muted">
-              {clusters.length - MAX_SHOWN} more on the Backend tab, with merge.
+              {clusters.length - MAX_SHOWN} more on the {allGroupsTab} tab, with merge.
             </li>
           )}
         </ul>

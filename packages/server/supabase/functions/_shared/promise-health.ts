@@ -72,6 +72,7 @@ import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { aggregateBreakdownCoverage } from './experience-read.ts'
 import { heldShipsWithoutPerson, type HeldShipRow } from './fold-holds.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_BAR, type JudgeGradeRow } from './judge-agreement.ts'
+import { withFixInWindow } from './report-repair.ts'
 
 export const PROMISE_IDS = ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'] as const
 export type PromiseId = (typeof PROMISE_IDS)[number]
@@ -280,7 +281,10 @@ export interface OwnDisplaysInput {
  */
 export interface HealthRageSessions {
   windowDays: number
+  /** Visits whose SDK counted rage taps: the rate's denominator. */
   sessions: number
+  /** Every app session in the window (Signals' "of N sessions"); absent from an older reader. */
+  allSessions?: number
   rageClicks: number
   lastAt: string | null
 }
@@ -472,7 +476,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   const rs = input.rageSessions
   const rage = rs
     ? metric('rage_clicks_per_1000_sessions', 'rate', rs.sessions > 0 ? Math.round((rs.rageClicks / rs.sessions) * 10_000) / 10 : null,
-      rs.sessions, rs.windowDays, rs.sessions > 0 ? rs.lastAt : null, now, null, { detail: { rage_clicks: rs.rageClicks } })
+      rs.sessions, rs.windowDays, rs.sessions > 0 ? rs.lastAt : null, now, null, { detail: { rage_clicks: rs.rageClicks, ...(rs.allSessions != null ? { all_sessions: rs.allSessions } : {}) } })
     : unreadable('rage_clicks_per_1000_sessions', 'rate', 7)
 
   // N7: share of the window's reports with a breakdown, counted by the same function as Home's
@@ -501,8 +505,9 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   } else {
     const repaired = repair.filter((r) => r.path && inWindow(r.repaired_at, pd, now))
     const by = (p: string) => repaired.filter((r) => r.path === p).length
+    // `with_fix`: the bugs with a fix in the window, by the Timeline's rule (report-repair.ts withFixInWindow, r8 #1).
     repairPaths = metric('repair_paths', 'count', repaired.length, null, pd, maxIso(repaired.map((r) => r.repaired_at)), now, null, {
-      detail: { agent_fix: by('agent_fix'), owner_fix: by('owner_fix'), none: by('none') },
+      detail: { agent_fix: by('agent_fix'), owner_fix: by('owner_fix'), none: by('none'), with_fix: withFixInWindow(repair, pd, now).length },
     })
     const userFixes = repaired.filter((r) => r.initiator === 'user' && (r.path === 'agent_fix' || r.path === 'owner_fix') && r.visibility)
     const told = userFixes.filter((r) => r.visibility !== 'silent')
@@ -606,11 +611,13 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // Its split says how many graded breakdowns were first reads (review r3 P0-1.3): by the report's
   // source now, so the first-read count is a floor (a first read checked since counts as checked).
   const grades = input.breakdownGrades ? input.breakdownGrades.filter((g) => inAudience(g.reporter_kind, audience)) : null
-  // Its `reports` is the audience's graded reports, not the window's reports.
+  // Its `reports` is the audience's graded reports, not the window's reports. Its window is the
+  // grader's (JUDGE_AGREEMENT_DAYS, as the diagnosis agreement beside it and the Judge header's "How
+  // the experience broke" line): it read 7 days beside their 14 (review r8 follow-up).
   const agreement = forAudience(grades
-    ? metric('breakdown_agreement', 'share', share(grades.filter((g) => g.agreed).length, grades.length), grades.length, rd,
+    ? metric('breakdown_agreement', 'share', share(grades.filter((g) => g.agreed).length, grades.length), grades.length, jd,
       maxIso(grades.map((g) => g.created_at)), now, null, { detail: sourceSplit(grades) })
-    : unreadable('breakdown_agreement', 'share', rd), audience, grades)
+    : unreadable('breakdown_agreement', 'share', jd), audience, grades)
 
   const code = (id: string, c: string) => tag(codeCount(id, c, reports, rd, now))
   // N4's own displays: only when the reads were asked for it (the Mushi Mushi app itself).

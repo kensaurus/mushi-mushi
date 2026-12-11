@@ -374,6 +374,15 @@ function newest(elements: ObservedElement[]): string | null {
 }
 
 /** Recipe, design, or CI: the element's own last check, never a pass without a time. */
+/**
+ * The blueprint's findings: every finding on a part that drifted or errored. Checks' App blueprint
+ * card shows this number ("77 findings") and App blueprint says it beside its setup items, so the
+ * two pages count one thing (review r8 #7).
+ */
+export function blueprintFindings(elements: ReadonlyArray<{ state: string; findingsCount: number }>): number {
+  return elements.reduce((sum, el) => sum + (el.state === 'drift' || el.state === 'error' ? el.findingsCount : 0), 0)
+}
+
 function statusFromElements(elements: ObservedElement[], fallbackSetup: string, now: number): CheckCardView {
   if (elements.length === 0) return NOT_CHECKED
   if (elements.every((el) => el.state === 'not_connected')) return notSetUp(elements[0]?.setupTo || fallbackSetup)
@@ -386,8 +395,8 @@ function statusFromElements(elements: ObservedElement[], fallbackSetup: string, 
   const at = newest(elements.filter((el) => (RANK[el.state] ?? 0) === (RANK[worst.state] ?? 0))) ?? newest(elements)
   if (worst.state === 'error') return failed(at, now)
   if (worst.state === 'drift') {
-    const n = elements.reduce((sum, el) => sum + (el.state === 'drift' || el.state === 'error' ? el.findingsCount : 0), 0)
-    return findings(n, at, now)
+    // The same sum App blueprint names beside its setup items (blueprintFindings above).
+    return findings(blueprintFindings(elements), at, now)
   }
   if (worst.state === 'not_connected') return notSetUp(worst.setupTo || fallbackSetup)
   if (worst.state === 'ok') {

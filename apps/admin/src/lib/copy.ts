@@ -1016,7 +1016,9 @@ const PAGE_COPY: Record<string, PageCopy> = {
     tabLabels: {
       overview: 'Summary',
       explore: 'Map',
-      backend: 'Sync debug',
+      // Plain words for what the tab holds: every group (with merge), plus sync and tag details.
+      // Bug clusters' "N more on the … tab" reads this same label (Screens check r8, /graph).
+      backend: 'All groups',
     },
     help: {
       title: 'About bug clusters',
@@ -1025,10 +1027,10 @@ const PAGE_COPY: Record<string, PageCopy> = {
       useCases: [
         'Red banner = fragile components (≥3 incoming affects edges)',
         'Explore tab: canvas, table, or inventory surface — click nodes for blast radius',
-        'Backend tab: Apache AGE sync status and ontology groups',
+        'All groups tab: every group, with merge, plus graph sync status and tags',
       ],
       howToUse:
-        'Overview for posture. Explore for quick views (Fragile, Regressions, Fixes). Backend when debugging sync drift.',
+        'Overview for posture. Explore for quick views (Fragile, Regressions, Fixes). All groups to merge groups or check graph sync.',
     },
   },
   '/fixes': {

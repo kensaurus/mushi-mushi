@@ -22,6 +22,16 @@ const SCREENS_MAX_PER_UPLOAD = 60
  */
 export const SCREENS_MAX_PER_CHECK = 200
 
+/**
+ * The "Screen size" choices, in one order for every check on the add drawer: the signed-out
+ * and signed-in checks listed them in opposite orders (walk r8 #25). Each check keeps its own
+ * default choice.
+ */
+export const SCREEN_SIZE_OPTIONS = [
+  { id: 'phone', label: 'Phone size' },
+  { id: 'desktop', label: 'Computer size' },
+] as const
+
 /** @internal Exported for tests only. Pure: the parts a check is sent in, in order. */
 export function uploadParts<T>(screens: readonly T[], size = SCREENS_MAX_PER_UPLOAD): T[][] {
   const out: T[][] = []

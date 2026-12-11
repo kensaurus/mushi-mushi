@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom'
 import { appLink, openApp } from '../../lib/openApp'
 import type { Project } from './project-models'
 import { rankProjectNeeds, type ProjectVerdictTone } from './projectNextSteps'
+import { stuckViewHref } from '../../lib/stuckView'
 import { BulkUpgradeToolbar, SdkUpgradeCell, useBulkSdkUpgrade, type BulkUpgradeProject } from './BulkSdkUpgradePanel'
 import { ProjectFavicon } from '../ProjectFavicon'
 import { Card } from '../ui'
@@ -94,8 +95,9 @@ function toBulk(p: Project): BulkUpgradeProject {
   }
 }
 
-export function ProjectNextStepsPanel({ projects }: { projects: Project[] }) {
-  const rows = rankProjectNeeds(projects)
+/** `stuckBy`: each app's share of Fix progress's Stuck (lib/pipelineSignals.ts stuckByProject); null while not read. */
+export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: Project[]; stuckBy?: ReadonlyMap<string, number> | null }) {
+  const rows = rankProjectNeeds(projects, stuckBy)
   const bulkRows = new Map(rows.filter((r) => r.status.tone !== 'sample' && r.project.primary_repo?.repo_url).map((r) => [r.project.id, toBulk(r.project)] as const))
   const bulk = useBulkSdkUpgrade([...bulkRows.values()])
   if (projects.length === 0) return null
@@ -124,7 +126,6 @@ export function ProjectNextStepsPanel({ projects }: { projects: Project[] }) {
             const { project, status, stuck } = row
             const verdict = VERDICT[status.tone]
             const upgrade = status.steps.find((s) => s.id === 'upgrade-sdk') ?? null
-            const backlog = status.steps.find((s) => s.id === 'work-backlog') ?? null
             const others = stepsOf(row)
             const bulkProject = bulkRows.get(project.id)
             return (
@@ -162,14 +163,14 @@ export function ProjectNextStepsPanel({ projects }: { projects: Project[] }) {
                     <SdkCell project={project} updateTo={upgrade?.to ?? null} />
                   )}
                 </span>
-                <span role="cell" className="flex min-w-0 items-center gap-1.5" title={project.pdca_bottleneck_label ?? undefined} data-testid={`project-needs-stuck-${project.id}`}>
+                <span role="cell" className="flex min-w-0 items-center gap-1.5" data-testid={`project-needs-stuck-${project.id}`}>
                   <span className="text-3xs text-fg-muted sm:hidden">Stuck</span>
                   {stuck == null ? (
                     <NoData label="Stuck count not known yet" />
-                  ) : backlog && stuck > 0 ? (
-                    // The bar opens "What's stuck" for this app: one link per row instead of a column.
+                  ) : stuck > 0 ? (
+                    // The bar opens "What's stuck" for this app, where the same number is split by cause.
                     <Link
-                      to={backlog.to}
+                      to={stuckViewHref(project.id)}
                       className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                       aria-label={`Open what's stuck: ${stuck} stuck in ${project.name}`}
                       data-testid={`project-needs-inbox-${project.id}`}

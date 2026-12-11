@@ -7,7 +7,10 @@
  *        (test-gen-from-report, mode acceptance, origin console)
  *   POST /v1/admin/projects/:id/reports/:reportId/acceptance-check/approve  a person approves the
  *        check (records who and when) and, with no first result yet, runs it now. Only an approved
- *        check counts for E4 (the lead's decision 2026-12-09)
+ *        check counts for E4 (the lead's decision 2026-12-09). Since 2026-12-11 the approval needs
+ *        a fresh passkey or authenticator check, and an agent's account or an automated console is
+ *        refused (acceptance-approval.ts, the rule of every person decision)
+ *   "Make an acceptance check" never approves it: the person approves it here once they see it.
  *   GET|PUT /v1/admin/projects/:id/acceptance-checks/settings        { mode: off | review | auto }:
  *        whether triage makes one for reports with criteria (default off). Settings → Web tools;
  *        an owner or admin changes it
@@ -24,7 +27,9 @@ import { parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { acceptanceState, criteriaForCheck, isAcceptanceMode } from '../../_shared/acceptance-check.ts'
 import { earliestLiveAt } from '../../_shared/live-proof.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { checkAddress } from '../../_shared/check-address.ts'
 import { queueAcceptanceRun } from '../../_shared/acceptance-run.ts'
+import { acceptanceApprovalGate, stampsAcceptanceApproval } from '../../_shared/acceptance-approval.ts'
 
 type Ctx = Context<{ Variables: Variables }>
 type Db = ReturnType<typeof getServiceClient>
@@ -114,7 +119,8 @@ export function registerAcceptanceCheckRoutes(app: Hono<{ Variables: Variables }
         ready,
         mode: isAcceptanceMode(s.acceptance_check_mode) ? s.acceptance_check_mode : 'off',
         canApprove: a.role !== 'viewer',
-        siteAddressSet: Boolean((s.crawler_base_url ?? '').trim() || (s.synthetic_monitor_target_url ?? '').trim()),
+        // The address the check runs against (check-address.ts), read as the check reads it.
+        siteAddressSet: checkAddress(s) !== null,
         criteria: source?.criteria ?? [],
         criteriaFrom: source?.from ?? null,
         liveAt,
@@ -166,6 +172,13 @@ export function registerAcceptanceCheckRoutes(app: Hono<{ Variables: Variables }
     const wasOn = story.approval_status === 'approved' && story.enabled === true
     // Approved by a person once already, and on: nothing to do. The first person and time stand.
     if (wasOn && story.acceptance_approved_at) return c.json({ ok: true, data: { qaStoryId: story.id, approvedAt: story.acceptance_approved_at, runId: null } })
+    // The approval itself: a person, with a fresh check, before anything is written (2026-12-11).
+    let proofId: string | null = null
+    if (stampsAcceptanceApproval(story, { approve: true })) {
+      const gate = await acceptanceApprovalGate(c, db, await c.req.json().catch(() => null), story.id)
+      if (!gate.ok) return c.json({ ok: false, error: gate.error }, gate.status)
+      proofId = gate.proofId
+    }
     const approvedAt = story.acceptance_approved_at ?? new Date().toISOString()
     const { error } = await db
       .from('qa_stories')
@@ -176,7 +189,7 @@ export function registerAcceptanceCheckRoutes(app: Hono<{ Variables: Variables }
       })
       .eq('id', story.id)
     if (error) return err(c, 'DB_ERROR', 'Could not approve the check.', 500)
-    await logAudit(db, a.projectId, userId, 'inventory.status_changed', 'qa_story', story.id, { report_id: rid.value, acceptance_check: true, approved: true })
+    await logAudit(db, a.projectId, userId, 'inventory.status_changed', 'qa_story', story.id, { report_id: rid.value, acceptance_check: true, approved: true, ...(proofId ? { evidence: 'person_verified', proof_id: proofId } : {}) })
     // It was off and has no first result yet: run it now, so it can fail before the fix goes live.
     const runId = !wasOn && !story.acceptance_baseline_status ? await queueRun(db, a.projectId, story.id, story.browser_provider) : null
     return c.json({ ok: true, data: { qaStoryId: story.id, approvedAt, runId } })

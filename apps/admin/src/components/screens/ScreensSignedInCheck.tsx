@@ -17,6 +17,7 @@ import { useEffect, useState } from 'react'
 import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
+import { SCREEN_SIZE_OPTIONS } from '../../lib/screens'
 import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
 import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../../lib/useFocusRefresh'
 import { asUserRetry } from '../../lib/userRetry'
@@ -91,10 +92,7 @@ export function signedInView(s: SignedInState, projectId: string): SignedInView 
   return { blocker, status, running, computer }
 }
 
-const SIZES = [
-  { id: 'desktop', label: 'Computer size' },
-  { id: 'phone', label: 'Phone size' },
-] as const
+const SIZES = SCREEN_SIZE_OPTIONS
 
 export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string; onOpen: (runId: string) => void }) {
   const q = usePageData<SignedInState>(`/v1/admin/projects/${projectId}/ux-captures/signed-in`)

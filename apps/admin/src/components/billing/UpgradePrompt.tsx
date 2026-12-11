@@ -31,6 +31,7 @@ import { useToast } from '../../lib/toast'
 import { trackSelf } from '../../lib/track'
 import type { FeatureFlag, UpgradeTarget } from '../../lib/useEntitlements'
 import { ENTERPRISE_MAILTO, isSalesLedPlan, SALES_EMAIL } from '../../lib/salesContact'
+import { needsPlanLine } from '../../lib/upgradeTarget'
 
 /** Funnel: `upgrade_clicked { plan }` — `plan` is the target plan id, or
  *  `view_plans` when no specific target was resolved. */
@@ -172,8 +173,9 @@ export function UpgradePrompt({ flag, currentPlan, upgradeTo }: InlineProps) {
     <div className="rounded-xl border border-brand/30 bg-brand/5 p-6 shadow-sm">
       <div className="flex flex-col gap-1">
         {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-        <p className="text-2xs uppercase tracking-[0.18em] text-brand font-semibold">
-          Locked on your current plan
+        <p className="text-2xs uppercase tracking-[0.18em] text-brand font-semibold" data-testid="upgrade-prompt-needs">
+          {/* The plan that unlocks it, from the plan catalog, when the caller passed it. */}
+          {upgradeTo ? needsPlanLine(upgradeTo) : 'Locked on your current plan'}
         </p>
         <h2 className="text-xl font-semibold text-fg">{copy.title}</h2>
         <p className="text-sm text-fg-muted">{copy.tagline}</p>

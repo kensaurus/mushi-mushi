@@ -378,3 +378,11 @@ export function coverageSummary(rows: readonly CoverageRow[], persona: string | 
   if (publicPages) parts.push(`${publicPages} public page${publicPages === 1 ? '' : 's'}`)
   return { appRoutes, reached, publicPages, counts, line: parts.join(' · ') }
 }
+
+/**
+ * Whether a coverage run signed in: ux_runs.has_account as recorded, null when it was not (older
+ * runs, local uploads). The map read null as signed out (review r8 follow-up).
+ */
+export function coverageRunSignedIn(hasAccount: unknown): boolean | null {
+  return typeof hasAccount === 'boolean' ? hasAccount : null
+}

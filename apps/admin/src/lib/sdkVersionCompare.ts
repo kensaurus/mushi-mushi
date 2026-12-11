@@ -122,6 +122,22 @@ export function aheadOfStable(installed: string | null | undefined, stable: stri
   return compareSemver(installed.replace(/^v/i, ''), stable.replace(/^v/i, '')) > 0
 }
 
+/**
+ * Whether the header chip's number still waits on a catalog read (null = not answered yet). A web
+ * (or unknown) app's chip shows the published web version, so it waits for that read; an RN app's
+ * chip shows its own installed version when one is known, else the published RN version. While
+ * pending the chip shows no number, never the build-time guess (Screens check r8, run b8b5a817).
+ */
+export function chipVersionPending(input: {
+  isRnApp: boolean
+  observedVersion?: string | null
+  webVersion: string | null
+  rnVersion: string | null
+}): boolean {
+  if (!input.isRnApp) return input.webVersion == null
+  return !input.observedVersion && input.rnVersion == null
+}
+
 export function versionChipModel(input: {
   sdkPackage?: string | null
   observedVersion?: string | null

@@ -11,8 +11,8 @@
 //
 // `requireFeature(flag)` is a Hono middleware that:
 //   1. Resolves the active project (from `c.get('projectId')` for
-//      API-key callers, else from `projects.owner_id = userId` for JWT
-//      callers — the same projection every existing handler uses).
+//      API-key callers, else the console's X-Mushi-Project-Id when the
+//      caller can open that app, else their open team's oldest app).
 //   2. Resolves the active billing subscription via
 //      `resolvePlanForScope` → `_shared/org-billing.ts` (single source of truth shared with
 //      `quota.ts` and the BillingPage).
@@ -91,6 +91,9 @@ export async function organizationHasPlanFeature(
   return (plan.feature_flags as Record<string, unknown> | undefined)?.[flag] === true
 }
 
+/** The value when it is shaped like a UUID; else null (a bad value never reaches Postgres). */
+const uuidOf = (v?: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null)
+
 /**
  * Resolve the caller's active project + plan in one round trip.
  *
@@ -119,16 +122,30 @@ export async function resolveActiveEntitlement(
       .from('organization_members')
       .select('organization_id')
       .eq('user_id', userId)
-
     const orgIds = (memberships ?? []).map((m) => m.organization_id).filter(Boolean)
-    let projectQuery = db.from('projects').select('id, organization_id').limit(1)
-    if (orgIds.length > 0) {
-      projectQuery = projectQuery.in('organization_id', orgIds)
-    } else {
-      projectQuery = projectQuery.eq('owner_id', userId)
+
+    // The app this request is about. Without it this picked "any one project"
+    // and an owner of a Free team and a Studio team read Free on SSO, Weekly
+    // insights and Rewards while Billing said Studio (walk r8 #6). The address
+    // (`:projectId`, then `?project_id` / `?projectId`) names the app a handler
+    // writes to, so it wins over the console's X-Mushi-Project-Id: a Studio app
+    // in the header never unlocks a write to a Free team's app. Trusted only for
+    // an app in one of the caller's teams or one they own; an address that fails
+    // that is refused (null), never swapped for another app. Its one read
+    // replaces the "any project" read, so the call costs no more.
+    const explicit = uuidOf(c.req.param('projectId')) ?? uuidOf(c.req.query('project_id') ?? c.req.query('projectId'))
+    const wanted = explicit ?? uuidOf(c.req.header('x-mushi-project-id'))
+    const cols = 'id, organization_id, owner_id'
+    let { data: project } = wanted ? await db.from('projects').select(cols).eq('id', wanted).maybeSingle() : { data: null }
+    if (project && !orgIds.includes(project.organization_id) && project.owner_id !== userId) project = null
+    if (!project) {
+      if (explicit) return null
+      // No app named: the caller's oldest app, in a fixed order, so two reads never
+      // answer from two different teams.
+      const q = db.from('projects').select(cols).order('created_at').limit(1)
+      ;({ data: project } = await (orgIds.length > 0 ? q.in('organization_id', orgIds) : q.eq('owner_id', userId)).maybeSingle())
+      if (!project) return null
     }
-    const { data: project } = await projectQuery.single()
-    if (!project) return null
     projectId = project.id as string
     organizationId = (project.organization_id as string | null) ?? undefined
   }
@@ -196,7 +213,7 @@ interface EntitlementErrorBody {
  */
 export function requireFeature(flag: FeatureFlag) {
   return async function middleware(c: Context, next: Next) {
-    const entitlement = await resolveActiveEntitlement(c)
+    let entitlement = await resolveActiveEntitlement(c)
 
     if (!entitlement) {
       const body: EntitlementErrorBody = {
@@ -209,23 +226,25 @@ export function requireFeature(flag: FeatureFlag) {
       return c.json(body, 404)
     }
 
-    if (entitlement.hasFeature(flag)) {
+    // A team's own route (/v1/org/:id/…) is gated on that team's plan, never on
+    // the open app's: a Studio app open in the console must not unlock inviting
+    // people to a Free team (r8 review).
+    const team = c.req.path.startsWith('/v1/org/') ? uuidOf(c.req.param('id')) : null
+    if (team && team !== entitlement.organizationId) {
+      const plan = await resolvePlanForScope(getServiceClient(), { organizationId: team })
+      entitlement = { ...entitlement, plan, hasFeature: (f) => plan.feature_flags?.[f] === true }
+    }
+
+    // v2 dogfood: inventory routes also open for named accounts without waiting
+    // for Stripe plan rows to refresh in every dev DB snapshot.
+    if (
+      entitlement.hasFeature(flag) ||
+      (flag === 'inventory_v2' && INVENTORY_V2_DOGFOOD_EMAILS.has((c.get('userEmail') as string | undefined)?.toLowerCase?.() ?? ''))
+    ) {
       c.set('entitlement', entitlement)
       c.set('projectId', entitlement.projectId)
       await next()
       return
-    }
-
-    // v2 dogfood: unlock inventory routes for named accounts without waiting
-    // for Stripe plan rows to refresh in every dev DB snapshot.
-    if (flag === 'inventory_v2') {
-      const email = (c.get('userEmail') as string | undefined)?.toLowerCase?.() ?? ''
-      if (email && INVENTORY_V2_DOGFOOD_EMAILS.has(email)) {
-        c.set('entitlement', entitlement)
-        c.set('projectId', entitlement.projectId)
-        await next()
-        return
-      }
     }
 
     const upgradePlan = await minimumPlanFor(flag)

@@ -106,7 +106,9 @@ function ScoreRow({ row, selected, onOpen, anyGrades }: { row: StageRow; selecte
           )}
         </span>
         <span className="min-w-0 text-fg-secondary">
-          <span className="text-fg-faint sm:sr-only">Testing: </span>
+          {/* "Test version", not "Testing": a test at 0% is not being tested (r8 walk #26: "Steps testing 0"
+              beside "Testing: v2-experiment · Not started"). */}
+          <span className="text-fg-faint sm:sr-only">Test version: </span>
           {row.candidate ? (
             <VersionCell p={row.candidate} anyGrades={anyGrades} />
           ) : (
@@ -153,7 +155,7 @@ export function PromptScoreboard({
         <div aria-hidden className={`${ROW_GRID} hidden border-b border-edge-subtle font-medium text-fg-muted sm:grid`} data-testid="prompt-scoreboard-head">
           <span>Prompt</span>
           <span>In use</span>
-          <span>Testing</span>
+          <span>Test version</span>
           <span>Status</span>
         </div>
         <ul className="list-none divide-y divide-edge-subtle p-0">

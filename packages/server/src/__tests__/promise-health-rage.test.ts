@@ -43,9 +43,20 @@ describe('promise health: rage clicks per 1,000 sessions from end_user_sessions'
   it('sums the counted sessions of the last 7 days, without bots or sessions that did not count', async () => {
     const db = makeFakeDb({ end_user_sessions: SEED })
     const inputs = await loadPromiseHealthInputs(db as never, P, NOW)
-    expect(inputs.rageSessions).toEqual({ windowDays: 7, sessions: 4, rageClicks: 4, lastAt: at(0.5) })
+    // allSessions: every app session this week, the older-SDK one too (Signals' "of N sessions").
+    expect(inputs.rageSessions).toEqual({ windowDays: 7, sessions: 4, allSessions: 5, rageClicks: 4, lastAt: at(0.5) })
     const m = buildPromiseHealth(inputs, NOW).promises.find((p) => p.promise === 'N2')!.metrics[0]!
     expect(m).toMatchObject({ id: 'rage_clicks_per_1000_sessions', value: 1000, of: 4, state: 'ok' })
+  })
+
+  it('review r8 #13: counts the week Signals and Home count (UTC midnight, today included), not the last 168 hours', async () => {
+    // 2026-12-03T18:00Z is inside the last 168 hours of 2026-12-10T12:00Z but before this week's start, 2026-12-04T00:00Z.
+    const edge = [session({ rage_clicks: 2, started_at: '2026-12-03T18:00:00Z' }), session({ rage_clicks: 1, started_at: '2026-12-04T00:00:00Z' })]
+    const db = makeFakeDb({ end_user_sessions: edge })
+    const inputs = await loadPromiseHealthInputs(db as never, P, NOW)
+    expect(inputs.rageSessions).toMatchObject({ sessions: 1, allSessions: 1, rageClicks: 1 })
+    const m = buildPromiseHealth(inputs, NOW).promises.find((p) => p.promise === 'N2')!.metrics[0]!
+    expect(m.detail).toMatchObject({ all_sessions: 1 })
   })
 
   it('a failed read is null (Not checked), never a zero', async () => {

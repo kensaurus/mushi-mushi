@@ -61,7 +61,8 @@ function waitingRow(decisions: readonly DelegatedDecision[], now: Date): NeedsYo
     impact: 0,
     count: n,
     text,
-    action: { label: 'Read and answer', to: `${DOC_URL}#${oldest.d.anchor}`, external: true },
+    // The answer is written on GitHub; the console has no place to answer (r8 walk #17).
+    action: { label: 'Read on GitHub', to: `${DOC_URL}#${oldest.d.anchor}`, external: true },
   }
 }
 

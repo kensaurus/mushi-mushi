@@ -65,7 +65,9 @@ export function distinctEventsLabel(summary: EventCatalogueSource): string {
  * first). Same word, two windows.
  */
 export function peopleWindowDetail(identified: string, windowDays: number): string {
-  return `active in the last ${windowDays}d · ${identified} identified`
+  // Review r8 #14: User activity says "signed in during a visit"; this group also has people with
+  // only server events (a sign-up), so it says so and the two numbers never read as one.
+  return `with an event in the last ${windowDays}d · ${identified} named, server events too`
 }
 
 /** The People list's heading: everyone ever seen, with how many are on screen. */
@@ -79,4 +81,21 @@ export function peopleListTitle(shown: number, more: boolean): string {
  */
 export function retentionTitle(cohorts: number, weeks: number): string {
   return `Weekly retention · ${cohorts} ${cohorts === 1 ? 'cohort' : 'cohorts'} in the last ${weeks} weeks`
+}
+
+/**
+ * An event name as a person reads it: "report_opened" → "Report opened", "fixMerged" → "Fix
+ * merged", "$pageview" → "Pageview". The name the app sends stays the value (funnel steps,
+ * pickers, queries) and the tooltip, so a developer can still find it in their code. Walk r8 #37:
+ * Users & funnels listed report_opened, diagnosis_viewed, fix_merged as raw identifiers.
+ */
+export function eventLabel(name: string): string {
+  const words = name
+    .replace(/^\$+/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_.:\-/]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : name
 }

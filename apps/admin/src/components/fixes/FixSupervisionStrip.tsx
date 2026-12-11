@@ -27,7 +27,10 @@ import { StackedShareBar, type ShareSegment } from '../charts/StackedShareBar'
 
 export interface FixSupervision {
   days: number
+  /** Every fix shipped in the window, batch ships included (r8 #2); an older server counts decided ones only. */
   shipped: number
+  /** Of `shipped`, fixes with no merge or fold decision recorded (a batch ship, or a PR merged outside); absent from an older server. */
+  noDecision?: number
   shippedUnread: number | null
   /** `agent`: an AI agent's own account (R4-2); absent from an older server. */
   byKind: { person: number; agent?: number; fold_agent: number; mushi_policy: number; external: number }
@@ -91,6 +94,9 @@ export function FixSupervisionStrip({ data }: { data: FixSupervision | null | un
       ? []
       : [{ key: 'console_unverified', label: 'Console (not verified)', value: unverified, barClass: 'bg-danger', textClass: 'text-danger', glyph: '▼' }]),
     { key: 'external', label: 'External', value: Math.max(0, k.external - (unverified ?? 0)), barClass: 'bg-fg-secondary', textClass: 'text-fg-secondary', glyph: '◆' },
+    // Shipped with no merge or fold decision recorded (r8 #2: "Shipped unread 7/7" left 71 of 78 out): a batch
+    // ship, or a PR merged outside Mushi Mushi (85 of 422 across all apps, 2026-12-11). Not a kind of decider.
+    ...(data.noDecision ? [{ key: 'no_decision', label: 'No decision recorded', value: data.noDecision, barClass: 'bg-fg-faint', textClass: 'text-fg-secondary', glyph: '○' }] : []),
   ]
   return (
     <section aria-label={`Supervision, last ${data.days} days`} className="layout-section" data-testid="fix-supervision">

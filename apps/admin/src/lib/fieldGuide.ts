@@ -165,7 +165,7 @@ export const NOT_FOUND_GUIDE: GuideLine = {
   line: "This page isn't in my field notes. Head back, or look up its new name in the docs.",
 }
 
-/** Render crash: the boundary offers "Back to home" and "Open docs". */
+/** Render crash: the boundary offers "Back to home" and "Try again". */
 export const CRASH_GUIDE: GuideLine = {
   pose: 'oops',
   line: "That crash is on us, not you. Head back home and carry on; your saved work is safe.",

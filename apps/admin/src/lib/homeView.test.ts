@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ctaTarget, dedupeHomeSections, groupHomeKeys, healthDisplayTone, healthWithoutRepeatedConnects, homeCardsWithContent, splitWeekRows } from './homeView'
+import { ctaTarget, dedupeHomeSections, groupHomeKeys, healthDisplayTone, healthLightWord, healthWithoutRepeatedConnects, homeCardsWithContent, splitWeekRows } from './homeView'
 import type { HealthSignal, HomeRelease, HomeSection, ProjectHome, WeekRow } from './projectHome'
 
 const ok = <T,>(data: T): HomeSection<T> => ({ status: 'ok', data, connect: null, error: null })
@@ -159,5 +159,16 @@ describe('one button per place', () => {
     expect(busy).toEqual({ release: true, sitemap: true, week: true, activity: true })
     // A bug count that could not be read is a problem to show.
     expect(homeCardsWithContent({ release: ok({ ...emptyRelease, waiting: null, waitingError: 'timeout' }), sitemap: failed, week: failed, activity: failed }).release).toBe(true)
+  })
+})
+
+describe('healthLightWord', () => {
+  // r8 (c): a stale pass has no green mark; "No signal" beside "Up at last check" contradicted it.
+  it('a light with no mark but a past check reads "Not current"; nothing behind it stays "No signal"', () => {
+    expect(healthLightWord({ light: 'off', status: 'ok', at: '2026-12-10T09:00:00Z' })).toBe('Not current')
+    expect(healthLightWord({ light: 'off', status: 'not_connected', at: null })).toBe('No signal')
+    expect(healthLightWord({ light: 'off', status: 'ok', at: null })).toBe('No signal')
+    expect(healthLightWord({ light: 'good', status: 'ok', at: '2026-12-10T09:00:00Z' })).toBe('Good')
+    expect(healthLightWord({ light: 'good', status: 'error', at: null })).toBe('Unknown')
   })
 })

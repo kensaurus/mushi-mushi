@@ -27,7 +27,7 @@ interface SiteWatch {
   page_limit: number
   status: 'active' | 'paused' | 'error'
   last_checked_at: string | null
-  last_summary: { totalPages?: number; actualCredits?: number | null } | null
+  last_summary: { totalPages?: number; actualCredits?: number | null; blocked?: number | null } | null
   last_error: string | null
   estimated_credits_per_month: number | null
 }
@@ -76,6 +76,17 @@ function pathOf(url: string): string {
   } catch {
     return url
   }
+}
+
+/**
+ * Pages the site's bot protection stopped: not checked, so said, never folded into "Nothing broken"
+ * (report 7ad68429, r8 walk (b)). Empty when none.
+ * @internal Exported for tests.
+ */
+export function siteWatchBlockedLine(blocked: number | null | undefined): string {
+  const n = Math.max(0, Number(blocked ?? 0) || 0)
+  if (n === 0) return ''
+  return `${n} ${n === 1 ? 'page was' : 'pages were'} not checked: the site's bot protection stopped the check. `
 }
 
 export function SiteWatchCard({ projectId }: { projectId: string }) {
@@ -233,7 +244,7 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
           </p>
           <p>
             {lastChecked
-              ? `Last check ${lastChecked}: ${summary?.totalPages ?? 0} pages. ${
+              ? `Last check ${lastChecked}: ${summary?.totalPages ?? 0} pages. ${siteWatchBlockedLine(summary?.blocked)}${
                   openCount > 0 ? `${openCount} broken right now.` : 'Nothing broken right now.'
                 }`
               : 'No check read yet. The next daily check runs at 01:30 UTC, or press Check now.'}

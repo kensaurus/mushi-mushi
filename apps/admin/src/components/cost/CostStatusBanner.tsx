@@ -112,8 +112,8 @@ export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
     return (
       <StatusBannerShell
         tone="info"
-        title={'Legacy cost rows only'}
-        subtitle="New telemetry writes to llm_invocations. Legacy rows are merged into totals until fully migrated."
+        title={'Older cost records only'}
+        subtitle="Only cost records from before each AI call was logged exist for this app. They count in the totals; new AI calls are logged one by one."
       />
     )
   }

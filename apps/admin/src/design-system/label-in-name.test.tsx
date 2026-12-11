@@ -140,10 +140,17 @@ describe('header chrome on every page', () => {
     expect(labelInNameProblems(container)).toEqual([])
   })
 
-  it('the versions chip, with and without unread notes, and its open popover', () => {
+  it('the versions chip, with and without unread notes, and its open popover', async () => {
     for (const unread of [0, 2]) {
       const whatsNew = { entries: [], hasUnread: unread > 0, unreadCount: unread, open: false, openPanel: vi.fn(), closePanel: () => {}, newest: '' }
       render(createElement(VersionBadge, { whatsNew, projectSdk: null }))
+      // The chip shows no version until the catalog read answers (Screens check r8); its loading
+      // name passes too. The mocked read gives no version, so the chip then names the build's.
+      expect(labelInNameProblems(container)).toEqual([])
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
       const trigger = container.querySelector('button[aria-haspopup="dialog"]') as HTMLButtonElement
       expect(trigger.getAttribute('aria-label')).toMatch(/^Latest stable 1\.41\.0, Admin 0\.1\.794\. /)
       expect(labelInNameProblems(container)).toEqual([])
