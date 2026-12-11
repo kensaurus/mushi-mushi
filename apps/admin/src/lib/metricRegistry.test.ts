@@ -32,6 +32,12 @@ import { FIXED_NAMES } from './numberNames'
 import { heldRiskWords } from './heldCounts'
 import { lastShipOf } from './appSignals'
 import { releaseProgress, stationsFromStages } from './releaseStations'
+import { sessionDayBars, sessionsLine } from './overviewView'
+import { journeyVisitsDetail } from './numberNames'
+import { codeFilesCount } from './exploreCounts'
+import { screensImprovedTile } from './timeline'
+import { blueprintFindings } from './checkCardStatus'
+import { holesSplit, holesSplitWords } from '../components/recipe/dependencyHoles'
 
 const SRC = join(__dirname, '..')
 const SERVER = join(__dirname, '../../../../packages/server/supabase/functions')
@@ -146,6 +152,139 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
     ],
     forbidden: [{ file: 'lib/appSignals.ts', pattern: /const shipped = card\.latestRelease\?\.publishedAt/, why: 'release age from 7-month-old test releases (r8 #10)' }],
   },
+  // ── r8-numbers-usage (review r8 #13 #14 #30 #7 #8 #15 #16) ────────────────────────────────
+  // One app session: an end_user_sessions row that is not a bot. One N-day window: UTC midnight
+  // N-1 days ago, today included (_shared/app-sessions.ts sessionWindowStartIso = the report windows).
+  {
+    id: 'app_sessions_week',
+    name: 'App sessions, this week (not bots; today and the 6 days before, from UTC midnight)',
+    server: '_shared/app-sessions.ts sessionWindowStartIso(7) + is_bot false: Home week table, Signals, Judge N2 (readRageCounts), org_portfolio_summary sessions_7d',
+    shows: [{ file: 'pages/OverviewPage.tsx', uses: 'sessionsLine', from: 'lib/overviewView' }, { file: 'pages/OverviewPage.tsx', uses: 'sessionDayBars', from: 'lib/overviewView' }],
+    forbidden: [
+      { file: 'pages/OverviewPage.tsx', pattern: /\.map\(\(p\) => p\.dau\)/, why: 'the "Sessions a day" bars drew devices over 8 day buckets (r8 #13)' },
+      { file: 'pages/OverviewPage.tsx', pattern: /<\/span> sessions\n/, why: '"941 sessions" with no window beside Home\'s "this week" 750 (r8 #13)' },
+    ],
+    serverChecks: [
+      { file: '_shared/app-sessions.ts', pattern: /return reportWindowStartIso\(days, now\)/, why: 'the session week is the report week' },
+      { file: 'api/routes/project-home.ts', pattern: /select\('started_at'\)\.eq\('project_id', id\)\.eq\('is_bot', false\)/, why: 'Home counted bots (r8 #13)' },
+      { file: 'api/routes/project-home.ts', pattern: /count: 'exact', head: true \}\)\.eq\('project_id', id\)\.eq\('is_bot', false\)/, why: "Home's fallback head count leaves bots out too" },
+      { file: '_shared/signal-history.ts', pattern: /readRageCounts\(db, ids, sessionWindowStartIso\(RAGE_WINDOW_DAYS/, why: 'Signals counted the last 168 hours (942 beside 750, r8 #13)' },
+      { file: '_shared/promise-health-db.ts', pattern: /readRageSessions\(db, projectId, reportWindowStartIso\(SESSION_DAYS, now\)\)/, why: 'Judge N2 counted the last 168 hours' },
+      { file: '../migrations/20261216211000_one_session_definition.sql', pattern: /v_window_start timestamptz := \(date_trunc\('day', now\(\) at time zone 'utc'\) - interval '6 days'\) at time zone 'utc';/, why: "Overview's week is the same 7 days" },
+    ],
+  },
+  {
+    id: 'sessions_30d',
+    name: 'Sessions, last 30 days (not bots; from UTC midnight, today included)',
+    server: 'project_activity_summary (migration 20261216211000): v_window_start at UTC midnight N-1 days ago, not now() minus N days',
+    shows: [],
+    serverChecks: [{ file: '../migrations/20261216211000_one_session_definition.sql', pattern: /- \(greatest\(coalesce\(p_window_days, 30\), 1\) - 1\) \* interval '1 day'\) at time zone 'utc';/, why: 'User activity used a rolling 30 days' }],
+  },
+  {
+    id: 'devices',
+    name: 'Devices (distinct device keys), this week or 30 days',
+    server: 'org_portfolio_summary users_7d and project_activity_summary unique_devices / dau_series: count(distinct reporter_token_hash)',
+    shows: [{ file: 'pages/OverviewPage.tsx', uses: 'sessionsLine', from: 'lib/overviewView' }],
+    forbidden: [
+      { file: 'pages/OverviewPage.tsx', pattern: /label="Users \(7d\)"|<\/span> users\n/, why: 'device keys read as users (r8 #13)' },
+      { file: 'pages/ActivityPage.tsx', pattern: /Daily Active Users|Daily active users/, why: 'the chart counts devices a day, not people' },
+    ],
+  },
+  {
+    id: 'signed_in_visit',
+    name: 'Signed in during a visit, last 30 days (user token or identify() in that session)',
+    server: 'project_activity_summary: coalesce(session end_user_id, the end_user_id of a product event in the same session)',
+    shows: [{ file: 'pages/ActivityPage.tsx', uses: 'signedInPeople', from: 'lib/numberNames' }, { file: 'pages/ActivityPage.tsx', uses: 'PEOPLE_HINTS', from: 'lib/numberNames' }],
+    forbidden: [{ file: 'pages/ActivityPage.tsx', pattern: /\$\{fmt\(data\.identified_users\)\} identified/, why: '"0 identified" beside Users & funnels\' 10 (r8 #14)' }],
+    serverChecks: [{ file: '../migrations/20261216211000_one_session_definition.sql', pattern: /coalesce\(s\.end_user_id, n\.end_user_id\) as person_id/, why: 'identify() in a visit names the person' }],
+  },
+  {
+    id: 'named_people',
+    name: 'People named by the app, with an event in the window (server events too)',
+    server: 'product_events_summary identified: distinct person with an end_user_id, calendar window',
+    shows: [{ file: 'pages/AnalyticsPage.tsx', uses: 'peopleWindowDetail', from: 'lib/analyticsLists' }, { file: 'pages/AnalyticsPage.tsx', uses: 'PEOPLE_HINTS', from: 'lib/numberNames' }],
+    forbidden: [{ file: 'lib/analyticsLists.ts', pattern: /\$\{identified\} identified`/, why: 'one word ("identified") for two different groups (r8 #14)' }],
+  },
+  {
+    id: 'journey_visits',
+    name: 'Journey visits: app sessions over the chosen days, each with its first page',
+    server: 'api/routes/journeys.ts: session_page_views plus each session\'s entry_route (journey-map.ts withEntryPages); visits = every app session in the window',
+    shows: [{ file: 'pages/JourneysPage.tsx', uses: 'journeyVisitsDetail', from: 'lib/numberNames' }, { file: 'pages/JourneysPage.tsx', uses: 'VISIT_NAMES', from: 'lib/numberNames' }],
+    forbidden: [{ file: 'pages/JourneysPage.tsx', pattern: /visitsWithViews|Visits with page views/, why: 'the map saw only the 21 of 1,130 visits that opened a second page (r8 #13)' }],
+    serverChecks: [
+      { file: 'api/routes/journeys.ts', pattern: /withEntryPages\(viewsRes\.rows, entries\)/, why: 'every visit is drawn with its first page' },
+      { file: 'api/routes/journeys.ts', pattern: /const since = sessionWindowStartIso\(days, now\)/, why: 'the session window' },
+    ],
+  },
+  {
+    id: 'rage_counted_visits',
+    name: 'Visits that count rage taps, this week (web SDK 1.47 or later)',
+    server: '_shared/app-sessions.ts readRageCounts: one reader for Signals ("23 of 942 sessions") and Judge N2 ("27 of 952 visits")',
+    shows: [],
+    serverChecks: [
+      { file: '_shared/signal-history.ts', pattern: /readRageCounts\(/, why: 'Signals reads the one reader' },
+      { file: '_shared/promise-health-db.ts', pattern: /readRageCounts\(db, \[projectId\], since\)/, why: 'Judge reads the one reader' },
+    ],
+  },
+  {
+    id: 'screen_checks_cost_30d',
+    name: "Screen checks' AI cost, 30 days (a part of AI spend)",
+    server: '_shared/ux-timeline.ts monthSummary cost_usd: ux_runs.cost_usd of the month\'s runs (the same calls are llm_invocations stage ux-scorecard in AI spend)',
+    shows: [{ file: 'pages/TimelinePage.tsx', uses: 'SCREEN_CHECKS_COST', from: 'lib/timeline' }],
+    forbidden: [{ file: 'pages/TimelinePage.tsx', pattern: /label="AI cost, 30 days"/, why: '"AI cost $2.66" beside AI spend "$11.53" (r8 #15)' }],
+  },
+  {
+    id: 'screens_improved_30d',
+    name: 'Screens improved, 30 days (score up 2+ points after a new version)',
+    server: '_shared/ux-timeline.ts monthSummary screens_up / screens_down: every mover across two builds, before the top-5 slice',
+    shows: [{ file: 'pages/TimelinePage.tsx', uses: 'screensImprovedTile', from: 'lib/timeline' }, { file: 'pages/TimelinePage.tsx', uses: 'typicalScoreDetail', from: 'lib/timeline' }],
+    forbidden: [{ file: 'pages/TimelinePage.tsx', pattern: /value=\{m\.screens_improved\}/, why: 'improve-loop changes (0) beside two screens that rose 2 points (r8 #16)' }],
+    serverChecks: [{ file: '_shared/ux-timeline.ts', pattern: /screens_up: movers\.filter\(\(m\) => m\.to > m\.from\)\.length/, why: 'counted before the top-5 slice' }],
+  },
+  {
+    id: 'code_files_indexed',
+    name: 'Code files indexed (the last index sweep)',
+    server: 'api/routes/project-codebase.ts codeFilesIndexed = project_repos.index_files_indexed (the status banner\'s number)',
+    shows: [
+      { file: 'pages/ExplorePage.tsx', uses: 'codeFilesCount', from: 'lib/exploreCounts' },
+      { file: 'lib/statTooltips/explore.ts', uses: 'codeFilesCount', from: 'lib/exploreCounts' },
+    ],
+    forbidden: [{ file: 'pages/ExplorePage.tsx', pattern: /value=\{stats\.indexedFiles\}/, why: '"Files 1141" whole-file rows under "5,000 of 6,577 code files" (r8 #8)' }],
+    serverChecks: [{ file: 'api/routes/project-codebase.ts', pattern: /primaryRepo\?\.index_files_indexed/, why: 'the sweep count, not the whole-file rows' }],
+  },
+  {
+    id: 'shipped_holes',
+    name: 'Packages with known holes, split into shipped and development-only',
+    server: 'GET /vulnerabilities open hole groups and their dev flag; one split, components/recipe/dependencyHoles.ts holesSplit',
+    shows: [
+      { file: 'pages/RecipePage.tsx', uses: 'holesSplit', from: 'components/recipe/dependencyHoles' },
+      { file: 'pages/CodeHealthPage.tsx', uses: 'holesSplit', from: 'components/recipe/dependencyHoles' },
+      { file: 'pages/CodeHealthPage.tsx', uses: 'holesSplitWords', from: 'components/recipe/dependencyHoles' },
+    ],
+    forbidden: [{ file: 'components/recipe/recipeVerdict.ts', pattern: /'Dependency with holes'|'Dependencies with holes'/, why: '"Dependency with holes 1" beside "4 upgrades" and "4 packages" (r8 #7)' }],
+  },
+  {
+    id: 'blueprint_findings',
+    name: 'App blueprint findings (every finding on a part that drifted or errored)',
+    server: 'GET /recipe elements: findingsCount of drift and error elements; one sum, lib/checkCardStatus.ts blueprintFindings',
+    shows: [
+      { file: 'pages/RecipePage.tsx', uses: 'blueprintFindings', from: 'lib/checkCardStatus' },
+      { file: 'lib/checkCardStatus.ts', uses: 'blueprintFindings', from: 'lib/checkCardStatus' },
+    ],
+    forbidden: [{ file: 'lib/checkCardStatus.ts', pattern: /const n = elements\.reduce\(/, why: 'Checks summed the findings itself (77) while App blueprint led with 4 parts (r8 #7)' }],
+  },
+  {
+    id: 'page_paths',
+    name: "One page, one path (the console's old base path folded)",
+    server: "_shared/app-sessions.ts canonicalRoute and SQL public.app_route_key: '/mushi-mushi/admin/x' counts as '/x' (ADR 0091)",
+    shows: [],
+    serverChecks: [
+      { file: '_shared/project-home.ts', pattern: /canonicalRoute\(path\)/, why: "Home's page list" },
+      { file: 'api/routes/journeys.ts', pattern: /route: canonicalRoute\(v\.route\)/, why: 'Journeys' },
+      { file: 'api/routes/ux-capture-coverage.ts', pattern: /\.map\(canonicalRoute\)/, why: "the coverage map's visitor routes" },
+      { file: '../migrations/20261216211000_one_session_definition.sql', pattern: /public\.app_route_key\(pv\.route\) as route/, why: "User activity's top pages (r8 #30)" },
+    ],
+  },
 ]
 
 const read = (root: string, file: string) => readFileSync(join(root, file), 'utf8')
@@ -221,5 +360,25 @@ describe('metric registry: the selectors agree on the walk fixture', () => {
     const now = Date.parse('2026-12-11T12:00:00Z')
     const iso = (h: number) => new Date(now - h * 3600_000).toISOString()
     expect(lastShipOf({ lastDeploy: { at: iso(1), label: '3568c91' }, latestRelease: { version: 'v3.0.0', publishedAt: iso(24 * 204) } })).toMatchObject({ kind: 'deploy' })
+  })
+
+  it("usage (r8 #13 #7 #8 #16): the walk's numbers read as one source each", () => {
+    // Overview: the week's sessions and the bars under them are one count.
+    const week = [80, 120, 140, 130, 150, 160, 161].map((n, i) => ({ day: `2026-12-0${i + 5}`, sessions: n, dau: 10 }))
+    const bars = sessionDayBars(week)
+    expect(bars.values.reduce((a, b) => a + b, 0)).toBe(941)
+    expect(sessionsLine(941, 74)).toEqual({ sessions: '941 sessions this week', devices: '74 devices' })
+    // Journeys: every visit drawn, so the tile needs no "of N".
+    expect(journeyVisitsDetail({ drawn: 1130, all: 1130, days: 30, sampled: false })).toBe('last 30 days')
+    // Explore: the Files tile is the banner's 5,000, not the 1,141 whole-file rows.
+    expect(codeFilesCount({ indexedFiles: 1141, codeFilesIndexed: 5000 }).value).toBe(5000)
+    // Recipe / Health: 4 packages, 1 shipped.
+    const split = holesSplit([{ dev: false }, { dev: true }, { dev: true }, { dev: true }])
+    expect(split).toEqual({ all: 4, shipped: 1, devOnly: 3 })
+    expect(holesSplitWords(split)).toBe('1 ships to your users, 3 are development-only')
+    // Checks / Recipe: 77 findings on the parts that drifted or errored.
+    expect(blueprintFindings([{ state: 'drift', findingsCount: 70 }, { state: 'error', findingsCount: 7 }, { state: 'ok', findingsCount: 5 }])).toBe(77)
+    // Timeline: 2 screens up and 3 down after a new version, not the improve loop's 0.
+    expect(screensImprovedTile({ screens_improved: 0, runs: 10, movers: [], screens_up: 2, screens_down: 3 }).value).toBe('2')
   })
 })
