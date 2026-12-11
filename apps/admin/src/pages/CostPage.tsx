@@ -22,7 +22,6 @@ import {
   ActionPillRow,
   ContainedBlock,
   InlineProof,
-  SignalChip,
 } from '../components/report-detail/ReportSurface'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
 import { buildDailySpendSeries, formatShortDay } from '../components/cost/dailySpendSeries'
