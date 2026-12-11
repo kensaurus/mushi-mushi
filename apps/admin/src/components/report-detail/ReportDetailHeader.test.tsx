@@ -171,3 +171,18 @@ describe('header title and chips (round-3 sweep 2026-11-19)', () => {
     expect(container.textContent).not.toMatch(/\bBug\b/)
   })
 })
+
+// Walk r8 #39: "Session: ms_mxcwc · view all" showed a raw id to everyone.
+describe('session chip', () => {
+  const sessionChip = () => Array.from(container.querySelectorAll('span')).find((s) => s.textContent === 'Session:')?.nextElementSibling
+  it('says what the link does, without the id, for a person', () => {
+    act(() => root.render(createElement(MemoryRouter, null, createElement(ReportDetailHeader, { report: report({ session_id: 'ms_mxcwc_123456', status: 'classified' }), reporterShort: 'abc123' }))))
+    expect(sessionChip()?.textContent).toBe('all reports from this visit')
+    expect(sessionChip()?.closest('a')?.getAttribute('title')).toContain('ms_mxcwc_123456')
+  })
+  it('keeps the short id for an operator', () => {
+    act(() => root.render(createElement(MemoryRouter, null, createElement(ReportDetailHeader, { report: report({ session_id: 'ms_mxcwc_123456', status: 'classified' }), reporterShort: 'abc123', showInternals: true }))))
+    expect(sessionChip()?.textContent).toBe('ms_mxcwc · view all')
+  })
+})
+

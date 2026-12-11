@@ -153,8 +153,11 @@ export function ReportDetailHeader({
               title={`All reports from session ${report.session_id}`}
               to={`/reports?session=${encodeURIComponent(report.session_id)}`}
             >
-              <span className="font-mono">{report.session_id.slice(0, 8)}</span>{' '}
-              <span className="text-fg-faint">· view all</span>
+              {/* A session id ("ms_mxcwc") is not a word a person reads (walk r8 #39): the
+                  chip says what the link does; operators keep the short id, like the
+                  reporter's, and everyone has the full id on hover. */}
+              {showInternals ? <><span className="font-mono">{report.session_id.slice(0, 8)}</span>{' '}</> : null}
+              <span className={showInternals ? 'text-fg-faint' : ''}>{showInternals ? '· view all' : 'all reports from this visit'}</span>
             </MetaChip>
           )}
           {pageRoute && (
