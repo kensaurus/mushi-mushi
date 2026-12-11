@@ -18,6 +18,7 @@
  */
 
 import type { getServiceClient } from './db.ts'
+import { checkAddress } from './check-address.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -325,10 +326,12 @@ export async function loadSiteAddresses(db: Db, projectId: string): Promise<Site
   const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
   const crawler = str(s.crawler_base_url)
   const monitor = str(s.synthetic_monitor_target_url)
+  // The stored address is the one every check runs against (check-address.ts, r8 walk #22).
+  const stored = checkAddress(s)
   const configured = [crawler, monitor, str((watch.data as { base_url?: unknown } | null)?.base_url), str((audit.data as { base_url?: unknown } | null)?.base_url), str((crawl.data as { base_url?: unknown } | null)?.base_url)]
     .filter((x): x is string => !!x)
   return {
-    stored: crawler ?? monitor,
+    stored,
     configured: [...new Set(configured)],
     sdkOrigins: ((keys.data ?? []) as Array<{ last_seen_origin: string | null }>).map((k) => k.last_seen_origin).filter((x): x is string => !!x),
     sdkSeen: sdkSeenOf(keys.data),

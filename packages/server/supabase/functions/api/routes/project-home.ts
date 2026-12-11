@@ -114,6 +114,7 @@ import { openBugsQuery } from '../../_shared/open-bugs.ts'
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from '../../_shared/judge-agreement.ts'
+import { readLiveUrl } from '../../_shared/live-url.ts'
 
 const hlog = log.child('project-home')
 
@@ -1056,20 +1057,9 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
     if ('response' in p) return p.response
     if (p.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot take a new screenshot.' } }, 403)
     const id = p.project.id
-    const [watch, audit, settings, fc] = await Promise.all([
-      db.from('site_watches').select('base_url').eq('project_id', id).maybeSingle(),
-      db.from('site_audits').select('base_url').eq('project_id', id).maybeSingle(),
-      db.from('project_settings').select('crawler_base_url').eq('project_id', id).maybeSingle(),
-      deps.resolveFirecrawl(db, id).catch(() => null),
-    ])
-    const { data: keys } = await db.from('project_api_keys').select('last_seen_origin').eq('project_id', id)
-    const pageUrl = pickLiveUrl({
-      watch: (watch.data?.base_url as string | undefined) ?? null,
-      audit: (audit.data?.base_url as string | undefined) ?? null,
-      crawler: (settings.data?.crawler_base_url as string | null | undefined) ?? null,
-      origins: ((keys ?? []) as Array<{ last_seen_origin: string | null }>).map((k) => k.last_seen_origin),
-    })
-    if (!pageUrl) return c.json({ ok: false, error: { code: 'NO_LIVE_URL', message: 'Add your live site address first (site watch or site audit).' } }, 409)
+    // The live address Home's card shows, read the one way (live-url.ts, r8 walk #22).
+    const [pageUrl, fc] = await Promise.all([readLiveUrl(db, id), deps.resolveFirecrawl(db, id).catch(() => null)])
+    if (!pageUrl) return c.json({ ok: false, error: { code: 'NO_LIVE_URL', message: "Add your live site address first: your app's web address in Settings, the site watch or the site audit." } }, 409)
     if (!assertSafeOutboundUrl(pageUrl).ok) return c.json({ ok: false, error: { code: 'UNSAFE_URL', message: 'The live site address is not a public https address.' } }, 400)
     if (!fc || fc.source !== 'byok') {
       return c.json({ ok: false, error: { code: 'FIRECRAWL_KEY_REQUIRED', message: 'Add your own Firecrawl key in Settings → Web tools. Mushi never uses its own key for this.' } }, 409)
