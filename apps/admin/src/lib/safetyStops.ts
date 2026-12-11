@@ -265,20 +265,29 @@ export function checkThreshold(key: string, raw: string, bounds: SafetyView['bou
   return { ok: true, value: n }
 }
 
-/** A reason longer than this folds under its date (an operator's note can run to a paragraph). */
-const LONG_REASON_CHARS = 100
+/** What a switch is set to now, in plain words: the first line under its last change. */
+function switchNowWords(state: SwitchState | WidgetSwitchState): string {
+  if ('paused' in state) {
+    if (!state.paused) return 'The widget is on.'
+    return `The widget is off${state.versions?.length ? ` for SDK ${state.versions.join(', ')}` : ''}.`
+  }
+  const paused = pausedNames(state)
+  return paused.length ? `Paused now: ${paused.join(', ')}.` : 'Nothing is paused now.'
+}
 
 /**
- * The switch's last change, as the page shows it: "Last changed 10 Dec 03:36", the console's
- * date format, and whether the reason is long enough to fold. Walk r8 #35: "Last reason: MB-050
- * lift: 24 h since 12-07 03:36Z restart … r19 f3af0bb27 live" sat in the page as one raw line.
+ * A switch's last change as the page shows it: a plain first line ("Last changed 8 Dec 12:53.
+ * Nothing is paused now.") from the switch's own state, then the note left with the change, kept
+ * as written behind a disclosure labelled raw. The note is free text, often an operator's
+ * ("MB-050 lift: 24 h since 12-07 03:36Z restart … r19 f3af0bb27 live", walk r8/r9 #35), so it
+ * is never the first thing read, short or long.
  */
 export function lastChangeLine(
-  state: { reason: string | null; updatedAt: string | null },
+  state: (SwitchState | WidgetSwitchState) & { reason: string | null; updatedAt: string | null },
   now?: Date,
-): { head: string; reason: string; long: boolean } | null {
-  const reason = state.reason?.trim()
-  if (!reason) return null
+): { head: string; note: string | null } | null {
+  const note = state.reason?.trim() || null
+  if (!note && !state.updatedAt) return null
   const at = consoleDate(state.updatedAt, { time: true, now })
-  return { head: at ? `Last changed ${at}` : 'Last change', reason, long: reason.length > LONG_REASON_CHARS }
+  return { head: `${at ? `Last changed ${at}` : 'Last change'}. ${switchNowWords(state)}`, note }
 }
