@@ -53,9 +53,11 @@ export function SearchButton() {
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3-3" strokeLinecap="round" />
       </svg>
-      <span className="hidden xl:inline">Search</span>
+      {/* The spaces are for axe: it joins side-by-side spans and kbds with none ("SearchCtrlK"), and
+          the name "Search (Ctrl K)" does not hold that (live check of 0.1.835). Flex ignores them. */}
+      <span className="hidden xl:inline">Search</span>{' '}
       <span className="hidden xl:flex items-center gap-0.5 text-2xs text-fg-muted">
-        <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
+        <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>{' '}
         <Kbd>K</Kbd>
       </span>
     </button>

@@ -96,10 +96,13 @@ export function HeaderContextChip({
         >
           {kicker}
         </span>
-      ) : null}
+      ) : null}{' '}
       {/* Wider than before: dropping the kicker word buys ~55px, which goes to
           the name so real project slugs stop truncating mid-word. */}
-      <span className="max-w-[7rem] sm:max-w-[9rem] lg:max-w-[12rem] xl:max-w-[15rem] min-w-0 truncate font-medium inline-flex items-center gap-1">{label}</span>
+      {/* {' '} between the parts: axe joins side-by-side spans with no space ("kenjiStudio · no
+          charge"), which the name "kenji, Studio · no charge — switch team" does not hold (live
+          check of 0.1.835). Flex ignores a text node that is only space. */}
+      <span className="max-w-[7rem] sm:max-w-[9rem] lg:max-w-[12rem] xl:max-w-[15rem] min-w-0 truncate font-medium inline-flex items-center gap-1">{label}</span>{' '}
       {badge != null && badge !== false ? (
         typeof badge === 'string' || typeof badge === 'number' ? (
           <span
