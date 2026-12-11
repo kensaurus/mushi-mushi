@@ -122,7 +122,7 @@ describe('GET held-fixes', () => {
     const data = await list()
     expect(data.rows.map((r) => r.attemptId)).toEqual([HIGH, LOW])
     expect(data.rows[0]).toMatchObject({ high: true, areas: ['sign-in'], person: null, diffUrl: 'https://github.com/acme/app/pull/1414/files', reviewSummary: expect.stringContaining('sign-in redirect'), reportTitle: 'Sign-in loops back to the login page' })
-    expect(data.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1 })
+    expect(data.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0 })
   })
 
   // Review r7 S5: Home's "shipped past a hold" row reads the counts only, the same counts.
