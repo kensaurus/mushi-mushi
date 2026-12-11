@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { consoleDate, consoleTimeSpan, reportHeadline, roundLongDecimals, splitTrackerId, trackerIdLast } from './format'
+import { consoleDate, consoleTimeSpan, reportHeadline, withoutAddresses, roundLongDecimals, splitTrackerId, trackerIdLast } from './format'
 
 describe('roundLongDecimals', () => {
   // Owner's walkthrough, 2026-11-17: "The alarm recorded 15.341893476 GB".
@@ -59,5 +59,15 @@ describe('consoleTimeSpan', () => {
     expect(consoleTimeSpan(t(9, 0), t(9, 1), { now })).toBe('11 Dec 09:00–09:01')
     expect(consoleTimeSpan(t(23, 0, 10), t(9, 1), { now })).toBe('10 Dec – 11 Dec')
     expect(consoleTimeSpan(t(9, 0), t(9, 1), { now })).not.toMatch(/\d+\/\d+\/\d{4}|AM|PM/)
+  })
+})
+
+// Walk r8 #40: Research showed a stored query with a server's private address.
+describe('withoutAddresses', () => {
+  it('replaces IPv4 addresses and ports, nothing else', () => {
+    expect(withoutAddresses('TypeError: error sending request from 10.32.49.242 for (104.18.38.10:443): client error')).toBe(
+      'TypeError: error sending request from an address for (an address): client error',
+    )
+    expect(withoutAddresses('version 1.2.3 failed')).toBe('version 1.2.3 failed')
   })
 })

@@ -126,6 +126,15 @@ export function consoleDate(
 }
 
 /**
+ * Text with IPv4 addresses (and their ports) replaced by "an address". A search stored before
+ * the server scrubbed them (_shared/known-issues.ts) still read "error sending request from
+ * 10.32.49.242 for (104.18.38.10:443)" on Research (walk r8 #40).
+ */
+export function withoutAddresses(text: string): string {
+  return text.replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, 'an address')
+}
+
+/**
  * A run of times in the console's format: one time "11 Dec 09:01"; a run within a day
  * "11 Dec 09:00–09:01"; across days "10 Dec – 11 Dec". The activity log printed the browser's
  * locale ("12/11/2026, 9:01:45 AM") beside "11 Dec 09:00" elsewhere (walk r8 #42).

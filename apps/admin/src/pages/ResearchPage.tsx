@@ -31,6 +31,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { describeApiError } from '../lib/humanizeApiError'
 import { ResearchSnapshotStrip } from '../components/research/ResearchSnapshotStrip'
 import { ResearchReadout } from '../components/research/ResearchReadout'
+import { withoutAddresses } from '../lib/format'
 import {
   EMPTY_RESEARCH_STATS,
   type ResearchStats,
@@ -425,7 +426,7 @@ export function ResearchPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-sm font-medium text-fg">
-                        Results — &ldquo;{active.query}&rdquo;
+                        Results — &ldquo;{withoutAddresses(active.query)}&rdquo;
                       </h3>
                       <InlineProof className="mt-1">
                         Session {active.sessionId.slice(0, 8)}… ·{' '}
