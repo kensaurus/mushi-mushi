@@ -119,7 +119,7 @@ describe('lastChangeLine', () => {
   // Walk r9 #35: opening "why" showed the operator's raw note as the only explanation.
   it('leads with a plain line from the switch state and keeps the note apart, as written', () => {
     const line = lastChangeLine({ ...off, reason: long, updatedAt: new Date(2026, 11, 8, 12, 53).toISOString() }, now)
-    expect(line).toEqual({ head: 'Last changed 8 Dec 12:53. Nothing is paused now.', note: long })
+    expect(line).toEqual({ head: 'Last changed 8 Dec 12:53. None of these is paused now.', note: long })
     expect(line!.head).not.toMatch(/MB-050|db\.memory|f3af0bb27/)
   })
   it('names what is paused, and the widget state, in the first line', () => {

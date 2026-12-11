@@ -272,12 +272,12 @@ function switchNowWords(state: SwitchState | WidgetSwitchState): string {
     return `The widget is off${state.versions?.length ? ` for SDK ${state.versions.join(', ')}` : ''}.`
   }
   const paused = pausedNames(state)
-  return paused.length ? `Paused now: ${paused.join(', ')}.` : 'Nothing is paused now.'
+  return paused.length ? `Paused now: ${paused.join(', ')}.` : 'None of these is paused now.'
 }
 
 /**
  * A switch's last change as the page shows it: a plain first line ("Last changed 8 Dec 12:53.
- * Nothing is paused now.") from the switch's own state, then the note left with the change, kept
+ * None of these is paused now.") from the switch's own state, then the note left with the change, kept
  * as written behind a disclosure labelled raw. The note is free text, often an operator's
  * ("MB-050 lift: 24 h since 12-07 03:36Z restart … r19 f3af0bb27 live", walk r8/r9 #35), so it
  * is never the first thing read, short or long.
