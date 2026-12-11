@@ -114,7 +114,8 @@ const METRIC_LABEL: Record<string, string> = {
   rage_clicks_per_1000_sessions: 'Rage taps per 1,000 visits',
   inp_p95: 'Slowest response to a tap, in reports (95th percentile)',
   lost_input_reports: codeReports('con'),
-  repair_paths: 'Bugs repaired',
+  // r8 #1: it counted closes without a fix too ("Bugs repaired 149" beside Timeline's 139).
+  repair_paths: 'Bugs closed: with a fix, and without one',
   reporter_told: 'Reporters told how their bug was fixed',
   closed_untold: 'User reports closed without a fix and without telling the reporter',
   dead_control_reports: codeReports('dead'),
@@ -175,6 +176,13 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
   if (m.of == null && TOTAL_REQUIRED.has(m.id)) return NO_TOTAL
   if (m.id === 'mushi_own_displays') return `${m.value} open, from ${m.of} ${m.of === 1 ? 'finding' : 'findings'} in the newest signed-in check`
   if (m.id === 'held_shipped_without_person') return `${m.value} of ${m.of} fixes shipped`
+  if (m.id === 'repair_paths') {
+    // The bugs with a fix lead: the Timeline's "Bugs with a fix, last 30 days", by one server rule
+    // (report-repair.ts withFixInWindow, r8 #1). A dismissal is repair path "none" (docs/experience/repair.md).
+    const withFix = m.detail?.with_fix ?? (m.detail?.agent_fix ?? 0) + (m.detail?.owner_fix ?? 0)
+    const without = m.detail?.none ?? Math.max(0, m.value - withFix)
+    return `${withFix} with a fix · ${without} closed without one`
+  }
   if (m.id === 'high_risk_unread') {
     // Unread shipped fixes with no review contract and no file list: their risk is unknown (review r3).
     const base = m.of != null ? `${m.value} of ${m.of}` : `${m.value}`

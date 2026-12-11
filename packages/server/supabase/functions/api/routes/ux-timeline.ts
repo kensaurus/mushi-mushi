@@ -34,13 +34,16 @@ import {
   timelineSurfaceKey,
   UX_BASELINE_DEFAULT_KEEP,
   validVersion,
+  TIMELINE_MONTH_DAYS,
   type PageScoreRow,
   type TimelineBaselineRow,
+  type TimelineMonthFixRow,
   type TimelineReleaseRow,
   type TimelineReportRow,
   type TimelineRunRow,
 } from '../../_shared/ux-timeline.ts'
 import { runBuild } from '../../_shared/ux-scorecard-stats.ts'
+import { FIX_REPAIR_PATHS } from '../../_shared/report-repair.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const tlog = log.child('ux-timeline')
@@ -82,6 +85,34 @@ async function timelineSettings(db: Db, projectId: string): Promise<{ keep_relea
   const row = data as { ux_baseline_keep_releases?: number; ux_baseline_auto_pin?: boolean } | null
   const n = Number(row?.ux_baseline_keep_releases)
   return { keep_releases: Number.isFinite(n) && n >= 1 ? n : UX_BASELINE_DEFAULT_KEEP, auto_pin: row?.ux_baseline_auto_pin === true }
+}
+
+/**
+ * The month's "Bugs with a fix" (r8 #1): the report_repair rows Judge counts, and the newest five
+ * titles. Null when the view could not be read, so the tile says Not checked, never 0.
+ */
+async function readMonthFixes(db: Db, projectId: string): Promise<TimelineMonthFixRow[] | null> {
+  const since = new Date(Date.now() - TIMELINE_MONTH_DAYS * 864e5).toISOString()
+  const { data, error } = await db
+    .from('report_repair')
+    .select('report_id, path, repaired_at')
+    .eq('project_id', projectId)
+    .in('path', [...FIX_REPAIR_PATHS])
+    .gte('repaired_at', since)
+    .order('repaired_at', { ascending: false })
+    .limit(2000)
+  if (error) {
+    tlog.warn('could not read the month repairs', { err: error.message })
+    return null
+  }
+  const rows = (data ?? []) as Array<{ report_id: string; path: string | null; repaired_at: string | null }>
+  const titles = new Map<string, string>()
+  const newest = rows.slice(0, 5).map((r) => r.report_id)
+  if (newest.length) {
+    const { data: t } = await db.from('reports').select('id, summary').in('id', newest)
+    for (const r of (t ?? []) as Array<{ id: string; summary: string | null }>) titles.set(r.id, (r.summary ?? 'Report').slice(0, 200))
+  }
+  return rows.map((r) => ({ id: r.report_id, title: titles.get(r.report_id) ?? 'Report', path: r.path, repaired_at: r.repaired_at }))
 }
 
 /** Everything the rail needs, read in parallel. */
@@ -166,9 +197,9 @@ export function registerUxTimelineRoutes(app: Hono<{ Variables: Variables }>): v
     const db = getServiceClient()
     const a = await access(c, db)
     if (a instanceof Response) return a
-    const read = await readTimeline(db, a.projectId)
+    const [read, monthFixes] = await Promise.all([readTimeline(db, a.projectId), readMonthFixes(db, a.projectId)])
     if ('error' in read) return dbError(c, read.error)
-    const tl = buildTimeline({ ...read, now: new Date() })
+    const tl = buildTimeline({ ...read, monthFixes, now: new Date() })
     const settings = await timelineSettings(db, a.projectId)
     const compact = c.req.query('compact') === '1'
     // The overview signs one thumbnail per screen (its newest desktop shot); a screen's frames come from /surfaces/:key.
