@@ -27,7 +27,7 @@ describe('waitingDecisionsGate', () => {
     // D1 13 days, D10 12 days, D27 1 day: none over 14 days yet, all three waiting.
     expect(row.text).toBe('3 decisions made on your behalf are waiting for your answer (oldest D1, 13 days).')
     expect(row.count).toBe(3)
-    expect(row.action).toEqual({ label: 'Read and answer', to: `${DOC}#d1-stage-2-never-reads-the-raw-report-text`, external: true })
+    expect(row.action).toEqual({ label: 'Read on GitHub', to: `${DOC}#d1-stage-2-never-reads-the-raw-report-text`, external: true })
   })
 
   it('says how many are over 14 days', () => {

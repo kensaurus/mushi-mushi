@@ -95,6 +95,15 @@ describe('ReadyToShipCard', () => {
     expect(comprehensionProblems(host)).toEqual([])
   })
 
+  it('a Not checked row says why first, then what the part that ran found (r8 walk #12)', async () => {
+    await render(verdict(liveWalkRows), { ai_scan: <span>Nothing to fix in the part it read; 4 worth a look.</span> })
+    expect(word('ai_scan')).toBe('Not checked')
+    const line = host.querySelector('[data-testid="ready-to-ship-row-ai_scan"]')!.textContent!
+    expect(line).toContain('It read only part of your repo. Nothing to fix in the part it read; 4 worth a look.')
+    expect(line).not.toContain('in the checks that ran')
+    expect(comprehensionProblems(host)).toEqual([])
+  })
+
   it('a row never says the same sentence twice, and the guard would catch it if it did', async () => {
     await render(verdict([row({ id: 'supabase', label: 'Supabase data', state: 'partial', findings: 2, detail: 'Two open findings were found by the last scan.' })]), {
       supabase: <span>Two open findings were found by the last scan.</span>,

@@ -39,7 +39,8 @@ const FAIL_WORDS: Readonly<Record<string, string>> = {
   FORBIDDEN: "Viewers can't make or approve acceptance checks.",
 }
 
-export function AcceptanceCheckLine({ projectId, reportId }: { projectId: string | null; reportId: string }) {
+/** `byPerson` false: a check, Sentry or an alarm filed the report, so there is no reporter to name. */
+export function AcceptanceCheckLine({ projectId, reportId, byPerson = true }: { projectId: string | null; reportId: string; byPerson?: boolean }) {
   const path = projectId ? `/v1/admin/projects/${projectId}/reports/${reportId}/acceptance-check` : null
   const { data, reload } = usePageData<AcceptanceCheckResponse>(path)
   const toast = useToast()
@@ -47,7 +48,7 @@ export function AcceptanceCheckLine({ projectId, reportId }: { projectId: string
   const [busy, setBusy] = useState(false)
   if (!projectId || !data || !data.ready) return null
   const check = data.check
-  const offer = offerLine(data)
+  const offer = offerLine(data, byPerson)
   if (!check && !offer) return null
 
   type StepResult = { ok: boolean; error?: { code?: string; message?: string } | null }
@@ -124,7 +125,7 @@ export function AcceptanceCheckLine({ projectId, reportId }: { projectId: string
       {criteria.length > 0 && (
         <details className="text-fg-secondary">
           <summary className="cursor-pointer select-none">
-            {data.criteriaFrom === 'expected' && !check?.criteria.length ? 'What the reporter expected' : `Criteria (${criteria.length})`}
+            {data.criteriaFrom === 'expected' && !check?.criteria.length ? (byPerson ? 'What the reporter expected' : 'What the report expected') : `Criteria (${criteria.length})`}
             {check?.targetUrl ? <span className="text-fg-muted"> · checks {check.targetUrl}</span> : null}
           </summary>
           <ul className="ml-4 list-disc">

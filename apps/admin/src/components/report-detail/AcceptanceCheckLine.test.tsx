@@ -99,6 +99,16 @@ describe('AcceptanceCheckLine', () => {
     expect(toast.success).toHaveBeenCalled()
   })
 
+  it('names no reporter when a check filed the report (r8 walk #50, report 561d9f4b "No user · Mushi Mushi check")', () => {
+    pageData.current = { ...base, criteria: ['https://kensaur.us/cheezu answers 200'] }
+    act(() => root.render(createElement(MemoryRouter, null, createElement(AcceptanceCheckLine, { projectId: 'p1', reportId: 'r1', byPerson: false }))))
+    expect(container.textContent).toContain('This report lists one acceptance criterion.')
+    expect(container.textContent).not.toContain('The reporter wrote')
+    pageData.current = { ...base, criteriaFrom: 'expected', criteria: ['It answers 200'] }
+    act(() => root.render(createElement(MemoryRouter, null, createElement(AcceptanceCheckLine, { projectId: 'p1', reportId: 'r1', byPerson: false }))))
+    expect(container.textContent).not.toMatch(/the reporter/i)
+  })
+
   it('says why it cannot prove a fix that is already live, and asks for an address when none is set', () => {
     render({ ...base, liveAt: '2026-12-01T00:00:00Z' })
     expect(container.textContent).toContain("The fix is already live, so a check made now can't prove it.")

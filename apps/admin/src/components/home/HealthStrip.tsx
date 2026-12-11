@@ -9,9 +9,9 @@
 import { isSdkSetupHref } from '../../lib/homeSetupFocus'
 import { Link } from 'react-router-dom'
 import { Btn, PanelHeader, RelativeTime } from '../ui'
-import { LIGHT_WORD, type HealthSignal, type HomeSection } from '../../lib/projectHome'
+import type { HealthSignal, HomeSection } from '../../lib/projectHome'
 import { StatusGlyph, TONE_INK } from '../signal/StatusGlyph'
-import { healthDisplayTone } from '../../lib/homeView'
+import { healthDisplayTone, healthLightWord } from '../../lib/homeView'
 import { HomeSectionBody } from './HomeSectionBody'
 import { homeConnectHref } from '../../lib/homeConnectHref'
 import { DayBars } from '../charts/DayBars'
@@ -138,7 +138,7 @@ function HealthTile({
           title={s.detail ?? undefined}
           data-tone={tone}
         >
-          <StatusGlyph tone={tone} label={s.status === 'error' ? 'Unknown' : LIGHT_WORD[s.light]} />
+          <StatusGlyph tone={tone} label={healthLightWord(s)} />
           <span className="min-w-0 truncate">{s.headline}</span>
         </Link>
         {showHealthDetail(s) && !daily && <p className="line-clamp-1 text-xs leading-snug text-fg-muted">{s.detail}</p>}

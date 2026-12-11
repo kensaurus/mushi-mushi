@@ -11,7 +11,7 @@
  *            - zero rows and unused keys folded to one line each.
  */
 
-import type { ActivityLine, HealthSignal, HomeAccess, HomeSection, NeedsYouItem, ProjectHome, WeekRow } from './projectHome'
+import { LIGHT_WORD, type ActivityLine, type HealthSignal, type HomeAccess, type HomeSection, type NeedsYouItem, type ProjectHome, type WeekRow } from './projectHome'
 import type { SignalTone } from '../components/signal/StatusGlyph'
 
 /**
@@ -128,6 +128,17 @@ export function healthDisplayTone(s: Pick<HealthSignal, 'id' | 'light' | 'headli
   if (s.status === 'error') return 'off'
   if (s.id === 'errors' && s.light === 'good' && !/^none\b/i.test(s.headline)) return 'info'
   return LIGHT_TONE[s.light]
+}
+
+/**
+ * The light's word for screen readers. A passing check that is no longer current has no green mark
+ * (server siteSignal, r8 (c)), and "No signal" beside "Up at last check" contradicted it: it reads
+ * "Not current". A light with nothing behind it (not watched, not applicable) stays "No signal".
+ */
+export function healthLightWord(s: Pick<HealthSignal, 'light' | 'status' | 'at'>): string {
+  if (s.status === 'error') return 'Unknown'
+  if (s.light === 'off' && s.status === 'ok' && s.at) return 'Not current'
+  return LIGHT_WORD[s.light]
 }
 
 /** Rows with something in either week, and the rows that were 0 both weeks. */

@@ -4,7 +4,17 @@
  *          word is "Search" (from xl, where the header has room) and the
  *          accessible name is the same word, so a voice command for the
  *          label on screen hits this button. Cmd/Ctrl+K stays beside it.
+ *
+ *          The name carries the keycaps too: from xl the button shows
+ *          "Search Ctrl K", and a name of "Search" alone failed axe's
+ *          label-content-name-mismatch (serious) on every page (Screens
+ *          check 2026-12-11, r8: /connect, /ci, /credits, /lessons).
  */
+
+/** The accessible name: every word the button shows, so the visible text is part of it (WCAG 2.5.3). */
+export function searchButtonLabel(isMac: boolean): string {
+  return `Search (${isMac ? '⌘' : 'Ctrl'} K)`
+}
 
 import { useEffect, useState } from 'react'
 import { useCommandPalette } from '../lib/useCommandPalette'
@@ -30,7 +40,8 @@ export function SearchButton() {
     <button
       type="button"
       onClick={open}
-      aria-label="Search"
+      aria-label={searchButtonLabel(isMac)}
+      aria-keyshortcuts="Control+K Meta+K"
       // max-sm: 40 px on phones (28 px at 390 CSS px, live walk 2026-12-01). No box (owner 2026-12-06):
       // a borderless trigger like the rest of the header; the keycaps say it is search.
       className="inline-flex items-center justify-center gap-1.5 h-7 w-8 max-sm:h-10 max-sm:w-10 xl:w-auto xl:min-w-36 xl:justify-start rounded-sm px-0 xl:px-2 text-xs text-fg-muted hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 shrink-0"

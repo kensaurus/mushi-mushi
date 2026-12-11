@@ -24,6 +24,25 @@ export function formatSeconds(seconds: number | null | undefined): string {
   return rest === 0 ? `${h} h` : `${h} h ${rest} min`
 }
 
+/** The background sync re-reads CI every 30 s: past this the Now view's data is no longer current. */
+export const CI_NOW_FRESH_S = 120
+
+/**
+ * The Now view's title: "Right now" only while the data is current, else how old it is. The Screens
+ * check (2026-12-11, r8) saw "Updated 6 min ago" above "Right now · Nothing running or waiting.".
+ */
+export function ciNowTitle(at: string | null | undefined, now: number): string {
+  const t = at ? Date.parse(at) : Number.NaN
+  if (!Number.isFinite(t)) return 'Right now'
+  const secs = Math.max(0, (now - t) / 1000)
+  return secs <= CI_NOW_FRESH_S ? 'Right now' : `As of ${formatSeconds(secs)} ago`
+}
+
+/** Whether the Now view's data is current: its headings say "now" only then. */
+export function ciDataIsCurrent(at: string | null | undefined, now: number): boolean {
+  return ciNowTitle(at, now) === 'Right now'
+}
+
 /** 0.873 → "87%"; null → "—". */
 export function formatPercent(rate: number | null | undefined): string {
   if (rate == null || !Number.isFinite(rate)) return '—'

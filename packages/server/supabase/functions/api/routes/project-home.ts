@@ -64,6 +64,7 @@ import {
   sdkSignal,
   shouldAutoCapture,
   siteSignal,
+  edgeCanarySummary,
   SITE_WATCH_CONNECT,
   SITE_WATCH_HREF,
   THUMBNAIL_AUTO_GAP_MS,
@@ -384,9 +385,9 @@ export async function readProjectHome(
     return keys.filter((k) => !k.is_active && k.revoked_seen_at != null).map((k) => ({ scopes: k.scopes, revoked_seen_at: k.revoked_seen_at ?? null }))
   }))
   const watchP = settle(
-    one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null }>(
+    one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null; last_summary: { blocked?: number | null } | null }>(
       'site_watches',
-      db.from('site_watches').select('base_url, status, last_checked_at, last_error').eq('project_id', id).maybeSingle(),
+      db.from('site_watches').select('base_url, status, last_checked_at, last_error, last_summary').eq('project_id', id).maybeSingle(),
     ),
   )
   // The pages the site-watch page lists: filed findings only (ADR 0029).
@@ -518,8 +519,16 @@ export async function readProjectHome(
       const [watch, broken, latencies, keyRows, noLiveSite] = await Promise.all([watchP, brokenP, latenciesP, keysP, noLiveSiteP])
       if (!watch.ok) return errorSignal('site', 'Site up', SITE_WATCH_HREF, watch.error)
       if (!broken.ok) return errorSignal('site', 'Site up', SITE_WATCH_HREF, broken.error)
+      // Edge canaries only when there is no watch (r8 walk #50): one read, and none for an app with a watch.
+      const canaries = watch.value
+        ? null
+        : await rows<{ fail_streak: number | null; last_checked_at: string | null }>(
+            'edge_canaries',
+            db.from('edge_canaries').select('fail_streak, last_checked_at').eq('project_id', id).eq('enabled', true).limit(200),
+          ).then(edgeCanarySummary).catch(() => null)
       return siteSignal({
         watch: watch.value,
+        canaries,
         brokenPages: broken.value.length,
         medianLatencyMs: median(latencies.map((r) => r.latency_ms).filter((x): x is number => typeof x === 'number')),
         now,
@@ -803,7 +812,8 @@ export async function readProjectHome(
   const origins = keys.ok ? keys.value.map((k) => k.last_seen_origin) : []
   const liveUrl = pickLiveUrl({
     watch: watch.ok ? watch.value?.base_url ?? null : null,
-    audit: liveUrls.ok ? liveUrls.value[0]?.base_url ?? liveUrls.value[1]?.crawler_base_url ?? null : null,
+    audit: liveUrls.ok ? liveUrls.value[0]?.base_url ?? null : null,
+    crawler: liveUrls.ok ? liveUrls.value[1]?.crawler_base_url ?? null : null,
     origins,
   })
 
@@ -1055,7 +1065,8 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
     const { data: keys } = await db.from('project_api_keys').select('last_seen_origin').eq('project_id', id)
     const pageUrl = pickLiveUrl({
       watch: (watch.data?.base_url as string | undefined) ?? null,
-      audit: (audit.data?.base_url as string | undefined) ?? (settings.data?.crawler_base_url as string | null | undefined) ?? null,
+      audit: (audit.data?.base_url as string | undefined) ?? null,
+      crawler: (settings.data?.crawler_base_url as string | null | undefined) ?? null,
       origins: ((keys ?? []) as Array<{ last_seen_origin: string | null }>).map((k) => k.last_seen_origin),
     })
     if (!pageUrl) return c.json({ ok: false, error: { code: 'NO_LIVE_URL', message: 'Add your live site address first (site watch or site audit).' } }, 409)
