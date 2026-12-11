@@ -731,6 +731,20 @@ describe('GET /home: one read where two said the same (MB-089)', () => {
     expect(health.sdk.headline).toBe('A revoked key is still in use')
   })
 
+  it('an app with no watch but enabled edge canaries reads them, not "Not watched" (r8 walk #50)', async () => {
+    const { app, db } = setup()
+    db.tables.site_watches = []
+    db.tables.edge_canaries = [
+      { project_id: P, enabled: true, fail_streak: 0, last_checked_at: ago(0.01) },
+      { project_id: P, enabled: false, fail_streak: 5, last_checked_at: ago(0.01) },
+      { project_id: 'other-project', enabled: true, fail_streak: 5, last_checked_at: ago(0.01) },
+    ]
+    const res = await app.call('GET', '/v1/admin/projects/:id/home')
+    const health = Object.fromEntries((res.body.data!.health.data as Array<{ id: string }>).map((h) => [h.id, h])) as Record<string, { headline: string; detail: string | null }>
+    expect(health.site.headline).toBe('Up')
+    expect(health.site.detail).toBe('1 edge check answered as expected. Its pages are not watched.')
+  })
+
   for (const column of ['no_live_site', 'revoked_seen_at']) {
     it(`a database without ${column} still answers Home, losing only that line`, async () => {
       const { app, db } = setup({ failRead: (t) => (t === '__missing_column__' ? { code: '42703', message: `column ${column} does not exist` } : null) })

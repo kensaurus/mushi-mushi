@@ -64,6 +64,7 @@ import {
   sdkSignal,
   shouldAutoCapture,
   siteSignal,
+  edgeCanarySummary,
   SITE_WATCH_CONNECT,
   SITE_WATCH_HREF,
   THUMBNAIL_AUTO_GAP_MS,
@@ -384,9 +385,9 @@ export async function readProjectHome(
     return keys.filter((k) => !k.is_active && k.revoked_seen_at != null).map((k) => ({ scopes: k.scopes, revoked_seen_at: k.revoked_seen_at ?? null }))
   }))
   const watchP = settle(
-    one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null }>(
+    one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null; last_summary: { blocked?: number | null } | null }>(
       'site_watches',
-      db.from('site_watches').select('base_url, status, last_checked_at, last_error').eq('project_id', id).maybeSingle(),
+      db.from('site_watches').select('base_url, status, last_checked_at, last_error, last_summary').eq('project_id', id).maybeSingle(),
     ),
   )
   // The pages the site-watch page lists: filed findings only (ADR 0029).
@@ -518,8 +519,16 @@ export async function readProjectHome(
       const [watch, broken, latencies, keyRows, noLiveSite] = await Promise.all([watchP, brokenP, latenciesP, keysP, noLiveSiteP])
       if (!watch.ok) return errorSignal('site', 'Site up', SITE_WATCH_HREF, watch.error)
       if (!broken.ok) return errorSignal('site', 'Site up', SITE_WATCH_HREF, broken.error)
+      // Edge canaries only when there is no watch (r8 walk #50): one read, and none for an app with a watch.
+      const canaries = watch.value
+        ? null
+        : await rows<{ fail_streak: number | null; last_checked_at: string | null }>(
+            'edge_canaries',
+            db.from('edge_canaries').select('fail_streak, last_checked_at').eq('project_id', id).eq('enabled', true).limit(200),
+          ).then(edgeCanarySummary).catch(() => null)
       return siteSignal({
         watch: watch.value,
+        canaries,
         brokenPages: broken.value.length,
         medianLatencyMs: median(latencies.map((r) => r.latency_ms).filter((x): x is number => typeof x === 'number')),
         now,

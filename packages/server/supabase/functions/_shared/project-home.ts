@@ -101,7 +101,19 @@ export function errorSignal(id: HealthId, label: string, href: string, err: unkn
 }
 
 export interface SiteInput {
-  watch: { base_url: string; status: string; last_checked_at: string | null; last_error: string | null } | null
+  watch: {
+    base_url: string
+    status: string
+    last_checked_at: string | null
+    last_error: string | null
+    /** The last check's counts; `blocked`: pages whose crawl a bot wall stopped (site-watch processCheck). */
+    last_summary?: { blocked?: number | null } | null
+  } | null
+  /**
+   * The edge canaries (ADR 0061), read only when there is no watch: an app with canaries and no
+   * page watch is still checked (r8 walk #50: "Not watched" beside a report a canary filed).
+   */
+  canaries?: { count: number; failing: number; lastCheckedAt: string | null } | null
   /** Open pages the watch confirmed broken. */
   brokenPages: number
   /** Median synthetic check latency over the last 24 h; null when none ran. */
@@ -122,6 +134,7 @@ export function siteSignal(input: SiteInput): HealthSignal {
   if (!w && input.looksLocal) {
     return { ...base, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Looks like a local app. Mark it as having no live site?', at: null, connect: SITE_WATCH_CONNECT, liveSite: 'suggest' }
   }
+  if (!w && input.canaries && input.canaries.count > 0) return edgeOnlySignal(input.canaries, input.now)
   if (!w) {
     return { ...base, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Mushi is not checking your live site yet.', at: null, connect: SITE_WATCH_CONNECT }
   }
@@ -142,11 +155,61 @@ export function siteSignal(input: SiteInput): HealthSignal {
   if (input.now.getTime() - Date.parse(at) > SITE_STALE_MS) {
     return { ...base, status: 'ok', light: 'warn', headline: 'Not checked lately', detail: 'The watch has not reported for over 3 days.', at, connect: null }
   }
+  // A page the site's bot protection stopped was not checked: inconclusive, never a pass
+  // (report 7ad68429; r8: the watch dropped those pages and read "Up").
+  const blocked = Math.max(0, Number(w.last_summary?.blocked ?? 0) || 0)
+  if (blocked > 0) {
+    return {
+      ...base,
+      status: 'ok',
+      light: 'warn',
+      headline: `${plural(blocked, 'page')} not checked`,
+      detail: `Bot protection on ${hostOf(w.base_url)} stopped the check on ${plural(blocked, 'page')}, so ${blocked === 1 ? 'it was' : 'they were'} not checked. No other page is broken.`,
+      at,
+      connect: null,
+    }
+  }
   if (input.medianLatencyMs != null && input.medianLatencyMs > SLOW_MS) {
     return { ...base, status: 'ok', light: 'warn', headline: 'Up, but slow', detail: speed, at, connect: null }
   }
-  const headline = input.now.getTime() - Date.parse(at) > SITE_FRESH_MS ? 'Up at last check' : 'Up'
-  return { ...base, status: 'ok', light: 'good', headline, detail: speed ?? `No broken pages on ${hostOf(w.base_url)}.`, at, connect: null }
+  return upSignal(base, at, input.now, speed ?? `No broken pages on ${hostOf(w.base_url)}.`)
+}
+
+/**
+ * A pass is green only while it is current. Past SITE_FRESH_MS it reads "Up at last check" with a
+ * neutral mark: report e25f588f and the r8 walk (#21) found a check from 23 hours ago drawn green
+ * until it turned 3 days old.
+ */
+function upSignal(base: Pick<HealthSignal, 'id' | 'label' | 'href'>, at: string, now: Date, detail: string | null): HealthSignal {
+  const fresh = now.getTime() - Date.parse(at) <= SITE_FRESH_MS
+  return { ...base, status: 'ok', light: fresh ? 'good' : 'off', headline: fresh ? 'Up' : 'Up at last check', detail, at, connect: null }
+}
+
+/**
+ * The enabled canaries as the site light reads them: how many, how many fail (two runs in a row, the
+ * filing rule in edge-canary.ts), and the newest check. Null when there are none.
+ */
+export function edgeCanarySummary(rows: ReadonlyArray<{ fail_streak: number | null; last_checked_at: string | null }>): SiteInput['canaries'] {
+  if (rows.length === 0) return null
+  const checked = rows.map((r) => r.last_checked_at).filter((x): x is string => !!x).sort()
+  return { count: rows.length, failing: rows.filter((r) => (r.fail_streak ?? 0) >= 2).length, lastCheckedAt: checked[checked.length - 1] ?? null }
+}
+
+/** The light for an app whose only checks are edge canaries: they answer for the site, not its pages. */
+function edgeOnlySignal(c: NonNullable<SiteInput['canaries']>, now: Date): HealthSignal {
+  const base = { id: 'site' as const, label: 'Site up', href: SITE_WATCH_HREF }
+  // The page watch stays off: offer it, named for what it adds.
+  const connect: ConnectHint = { label: 'Watch its pages too', to: SITE_WATCH_CONNECT.to }
+  const pagesOff = 'Its pages are not watched.'
+  const at = c.lastCheckedAt
+  if (c.failing > 0) {
+    return { ...base, status: 'ok', light: 'bad', headline: `${plural(c.failing, 'edge check')} failing`, detail: `${plural(c.failing, 'address', 'addresses')} answered what ${c.failing === 1 ? 'it' : 'they'} should not twice in a row; each is filed as a report. ${pagesOff}`, at, connect }
+  }
+  if (!at) return { ...base, status: 'ok', light: 'busy', headline: 'First check soon', detail: `${plural(c.count, 'edge check')} set up. ${pagesOff}`, at: null, connect }
+  if (now.getTime() - Date.parse(at) > SITE_STALE_MS) {
+    return { ...base, status: 'ok', light: 'warn', headline: 'Not checked lately', detail: `The edge checks have not run for over 3 days. ${pagesOff}`, at, connect }
+  }
+  return { ...upSignal(base, at, now, `${plural(c.count, 'edge check')} answered as expected. ${pagesOff}`), connect }
 }
 
 /**
