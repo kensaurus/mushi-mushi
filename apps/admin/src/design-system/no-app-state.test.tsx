@@ -28,6 +28,7 @@ vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: false }))
 
 import { appPresence, noAppCopy, ADD_FIRST_APP_TO } from '../lib/noAppCopy'
 import { NoAppState } from '../components/NoAppState'
+import { ACTIVE_PROJECT_STORAGE_KEY } from '../lib/activeProject'
 
 const SRC = join(__dirname, '..')
 
@@ -149,6 +150,24 @@ describe('<NoAppState />', () => {
     expect(host.textContent).toContain('Loading your apps')
     render(NoAppState, { purpose: 'see its screens', fallback: 'none' })
     expect(host.textContent).toContain('No apps yet')
+  })
+
+  // Screens check r8 (run f27bd011, /anti-gaming): "No apps yet" under "Loading team" with an app picked.
+  it('never takes a page\'s "none" over an app picked in this browser while the list loads', () => {
+    window.localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, '1000000f-0000-4000-8000-000000000000')
+    try {
+      setup.value = setupWith(null)
+      render(NoAppState, { purpose: 'see its screens', layout: 'banner', fallback: 'none' })
+      expect(host.textContent).toContain('Loading your apps')
+      expect(host.textContent).not.toContain('No apps yet')
+      expect(host.querySelector('[data-testid="no-app-add"]')).toBeNull()
+      // The list's own answer still wins once it is in.
+      setup.value = setupWith([])
+      render(NoAppState, { purpose: 'see its screens', layout: 'banner', fallback: 'none' })
+      expect(host.textContent).toContain('No apps yet')
+    } finally {
+      window.localStorage.removeItem(ACTIVE_PROJECT_STORAGE_KEY)
+    }
   })
 })
 
