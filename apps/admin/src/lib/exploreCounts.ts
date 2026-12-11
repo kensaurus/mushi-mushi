@@ -24,3 +24,14 @@ export function layerTileText(count: number | null | undefined, indexedFiles: nu
   }
   return { value: n, detail: foundDetail, hasCount: true }
 }
+
+/**
+ * The Files tile's number (review r8 #8): the code files the last sweep indexed, as the banner
+ * says them ("5,000 of 6,577 code files"). The whole-file row count (1,141) left out every file
+ * the indexer split into symbols. Falls back to the rows before a sweep measured the files.
+ */
+export function codeFilesCount(stats: { indexedFiles: number; codeFilesIndexed?: number | null }): { value: number; detail: string; measured: boolean } {
+  const swept = stats.codeFilesIndexed
+  if (typeof swept === 'number' && Number.isFinite(swept)) return { value: swept, detail: 'Code files indexed', measured: true }
+  return { value: stats.indexedFiles, detail: 'Indexed file rows', measured: false }
+}

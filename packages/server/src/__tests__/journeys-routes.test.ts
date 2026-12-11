@@ -133,6 +133,7 @@ beforeEach(() => {
       site_audits: [],
       project_settings: [],
       story_map_runs: [],
+      end_user_sessions: [],
     },
     { autoId: true },
   )
@@ -165,6 +166,21 @@ describe('GET /v1/admin/projects/:id/journeys', () => {
     expect(map.nodes.map((n: { path: string }) => n.path).sort()).toEqual(['/', '/pricing'])
     expect(map.findings.filter((f: { kind: string }) => f.kind === 'broken').map((f: { pages: string[] }) => f.pages)).toEqual([['/pricing']])
     expect(res.body.data.scan).toBeNull()
+  })
+
+  it('review r8 #13 #30: says the visits against every app session this week, and folds the old console path', async () => {
+    db.table('session_page_views').push(pv('s0', '/mushi-mushi/admin/pricing', 98))
+    db.table('end_user_sessions').push(
+      { id: 'u1', project_id: P, session_id: 's0', started_at: ago(120), is_bot: false },
+      { id: 'u2', project_id: P, session_id: 'one-page', started_at: ago(60), is_bot: false },
+      { id: 'u3', project_id: P, session_id: 'bot', started_at: ago(60), is_bot: true },
+      { id: 'u4', project_id: P, session_id: 'old', started_at: ago(60 * 24 * 9), is_bot: false },
+      { id: 'u5', project_id: OTHER, session_id: 'x', started_at: ago(60), is_bot: false },
+    )
+    const res = await app.call('GET', '/v1/admin/projects/:id/journeys', { query: { days: '7' } })
+    expect(res.body.data.visits).toBe(2)
+    const paths = res.body.data.map.nodes.map((n: { path: string }) => n.path).sort()
+    expect(paths).toEqual(['/', '/pricing'])
   })
 
   it('reads past the 1,000-row server cap', async () => {

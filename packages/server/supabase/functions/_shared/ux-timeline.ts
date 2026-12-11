@@ -279,7 +279,15 @@ export interface TimelineMonth {
   releases: number
   reports_closed: number
   top_reports: Array<{ id: string; title: string }>
+  /** Screens an improve run kept a change on (loop runs), this month. */
   screens_improved: number
+  /**
+   * Every screen whose score rose (up) or fell (down) by TIMELINE_MOVE_MIN or more across a new
+   * version this month: all of them, where `movers` lists the top five (review r8 #16: "Screens
+   * improved 0" sat beside two screens that rose 2 points).
+   */
+  screens_up: number
+  screens_down: number
   runs: number
   cost_usd: number | null
   judged: number
@@ -531,6 +539,8 @@ function monthSummary(
     reports_closed: fixed.length,
     top_reports: fixed.slice(-5).reverse().map((r) => ({ id: r.id, title: r.title })),
     screens_improved: inMonth.reduce((n, r) => n + r.improved, 0),
+    screens_up: movers.filter((m) => m.to > m.from).length,
+    screens_down: movers.filter((m) => m.to < m.from).length,
     runs: inMonth.length,
     cost_usd: cost,
     judged,

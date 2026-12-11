@@ -241,6 +241,13 @@ describe('JudgeAgreementOverview: how the experience broke', () => {
     expect(line.textContent).toContain('(6 of 8) · last 14 days')
   })
 
+  it('review r8 #28: says why it differs from the header\'s Agreed (79% beside 36%)', () => {
+    mocks.evaluations = []
+    draw({ pct: 36, agreed: 5, graded: 14 })
+    const note = host.querySelector('[data-testid="judge-breakdown-agreement-note"]')!
+    expect(note.textContent).toBe('Agreed above grades the category, severity and area. This line grades only how the experience broke, on the same diagnoses.')
+  })
+
   it('is absent when no grade graded a breakdown', () => {
     mocks.evaluations = []
     draw(null)

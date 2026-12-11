@@ -334,7 +334,7 @@ export async function readProjectHome(
     ).catch(() => null),
     rows<{ started_at: string | null }>(
       'sessions series',
-      db.from('end_user_sessions').select('started_at').eq('project_id', id).gte('started_at', priorStart).order('started_at', { ascending: true }).limit(rowCap),
+      db.from('end_user_sessions').select('started_at').eq('project_id', id).eq('is_bot', false).gte('started_at', priorStart).order('started_at', { ascending: true }).limit(rowCap),
     ).catch(() => null),
   ])
   const uncapped = <T,>(list: T[] | null) => (list && list.length < rowCap ? list : null)
@@ -634,7 +634,8 @@ export async function readProjectHome(
   // ── Week, activity ──
   const weekP = timed('week', settle(
     (async () => {
-      const sessions = () => db.from('end_user_sessions').select('id', { count: 'exact', head: true }).eq('project_id', id)
+      // App sessions (_shared/app-sessions.ts): not bots, the same rows Signals, Judge and Overview count.
+      const sessions = () => db.from('end_user_sessions').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('is_bot', false)
       // Visits in [start, end) from the shared series rows (MB-089), else a head count; a missing
       // table (the SDK session tracker is optional) reads as null and hides the row.
       const sessionsIn = async (what: string, start: string, end?: string): Promise<number | null> => {

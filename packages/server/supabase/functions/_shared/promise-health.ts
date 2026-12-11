@@ -280,7 +280,10 @@ export interface OwnDisplaysInput {
  */
 export interface HealthRageSessions {
   windowDays: number
+  /** Visits whose SDK counted rage taps: the rate's denominator. */
   sessions: number
+  /** Every app session in the window (Signals' "of N sessions"); absent from an older reader. */
+  allSessions?: number
   rageClicks: number
   lastAt: string | null
 }
@@ -472,7 +475,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   const rs = input.rageSessions
   const rage = rs
     ? metric('rage_clicks_per_1000_sessions', 'rate', rs.sessions > 0 ? Math.round((rs.rageClicks / rs.sessions) * 10_000) / 10 : null,
-      rs.sessions, rs.windowDays, rs.sessions > 0 ? rs.lastAt : null, now, null, { detail: { rage_clicks: rs.rageClicks } })
+      rs.sessions, rs.windowDays, rs.sessions > 0 ? rs.lastAt : null, now, null, { detail: { rage_clicks: rs.rageClicks, ...(rs.allSessions != null ? { all_sessions: rs.allSessions } : {}) } })
     : unreadable('rage_clicks_per_1000_sessions', 'rate', 7)
 
   // N7: share of the window's reports with a breakdown, counted by the same function as Home's

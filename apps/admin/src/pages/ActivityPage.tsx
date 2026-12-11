@@ -24,6 +24,7 @@ import { LineSparkline } from '../components/charts'
 import { ChartAccessibleSummary, sparklineSummaryRows } from '../components/charts/ChartAccessibleSummary'
 import { IconHealth } from '../components/icons'
 import { identitySplit, type UserSplitPayload } from '../lib/activityIdentitySplit'
+import { PEOPLE_HINTS, signedInPeople } from '../lib/numberNames'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -129,7 +130,8 @@ export function ActivityPage() {
                 <StatCard
                   label={`Unique devices (${data.window_days}d)`}
                   value={fmt(data.unique_devices)}
-                  detail={`${fmt(data.identified_users)} identified`}
+                  detail={signedInPeople(fmt(data.identified_users))}
+                  hint={PEOPLE_HINTS.activity}
                 />
                 <StatCard
                   label="Avg page views"

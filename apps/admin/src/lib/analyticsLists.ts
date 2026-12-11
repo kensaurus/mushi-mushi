@@ -65,7 +65,8 @@ export function distinctEventsLabel(summary: EventCatalogueSource): string {
  * first). Same word, two windows.
  */
 export function peopleWindowDetail(identified: string, windowDays: number): string {
-  return `active in the last ${windowDays}d · ${identified} identified`
+  // "signed in", as User activity says it (review r8 #14): one word for a person the app named.
+  return `with an event in the last ${windowDays}d · ${identified} signed in`
 }
 
 /** The People list's heading: everyone ever seen, with how many are on screen. */

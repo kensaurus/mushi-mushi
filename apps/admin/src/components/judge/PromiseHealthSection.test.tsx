@@ -17,7 +17,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { PromiseHealthView } from './PromiseHealthSection'
-import { metricScope, metricSplit, metricValue, promiseCount, type PromiseHealthData, type PromiseHealthMetric, type PromiseHealthRow } from '../../lib/promiseHealth'
+import { metricScope, metricSplit, metricValue, noUserReportsLine, promiseCount, type PromiseHealthData, type PromiseHealthMetric, type PromiseHealthRow } from '../../lib/promiseHealth'
 import { comprehensionProblems, visibleText } from '../../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -196,7 +196,9 @@ describe('PromiseHealthView', () => {
     }
     // With a total they read as before.
     expect(metricValue(m('held_shipped_without_person', { value: 2, of: 5 }))).toBe('2 of 5 fixes shipped')
-    expect(metricValue(m('rage_clicks_per_1000_sessions', { unit: 'rate', value: 0, of: 25 }))).toBe('0, from 25 visits (no target yet)')
+    expect(metricValue(m('rage_clicks_per_1000_sessions', { unit: 'rate', value: 0, of: 25 }))).toBe('0, from 25 visits that count rage taps (no target yet)')
+    // Review r8 #13: against every visit this week, as Signals says "23 of 942 sessions".
+    expect(metricValue(m('rage_clicks_per_1000_sessions', { unit: 'rate', value: 0, of: 27, detail: { rage_clicks: 0, all_sessions: 952 } }))).toBe('0, from 27 of 952 visits that count rage taps (no target yet)')
     expect(metricValue(m('mushi_own_displays', { value: 1, of: 1, windowDays: 14 }))).toBe('1 open, from 1 finding in the newest signed-in check')
   })
 
@@ -230,7 +232,7 @@ describe('PromiseHealthView', () => {
     render({ ...DATA, promises: DATA.promises.map((p) => (p === n2 ? { ...n2, metrics: [rage, ...n2.metrics.slice(1)] } : p)) })
     const line = container.querySelector('[data-metric="rage_clicks_per_1000_sessions"]')!
     expect(line.textContent).toContain('Rage taps per 1,000 visits')
-    expect(line.textContent).toContain('4.2, from 3,100 visits (no target yet)')
+    expect(line.textContent).toContain('4.2, from 3,100 visits that count rage taps (no target yet)')
     expect(line.textContent).not.toContain('%')
     expect(comprehensionProblems(container)).toEqual([])
   })
@@ -281,6 +283,21 @@ describe('PromiseHealthView', () => {
     const line = container.querySelector('[data-metric="intent_share"]')!.textContent!
     expect(line).toContain('Not measured: no reports from your users in 7 days')
     expect(line).not.toContain('0%')
+  })
+
+  it('review r8 #28: "no reports from your users" is said once for the section, with the next step', () => {
+    const empty = (id: string, unit: PromiseHealthMetric['unit']) => m(id, { unit, value: null, of: 0, audience: 'users', reports: 0, state: 'not_checked' })
+    const ids = ['intent_share', 'inp_p95', 'lost_input_reports', 'dead_control_reports', 'mismatch_reports', 'body_reports', 'habit_reports', 'breakdown_coverage']
+    const promises = DATA.promises.map((p, i) => (i === 0 ? { ...p, metrics: ids.map((id) => empty(id, id === 'intent_share' || id === 'breakdown_coverage' ? 'share' : 'count')) } : p))
+    render({ ...DATA, promises })
+    const text = container.textContent ?? ''
+    expect(text.match(/no reports from your users/gi)?.length).toBe(1)
+    expect(container.querySelector('[data-testid="promise-health-no-user-reports"]')!.textContent).toContain(
+      'No reports from your users in the last 7 days, so 8 numbers that count reports are not measured. Choose Everyone to count reports from your team, agents and checks too.',
+    )
+    for (const id of ids) expect(container.querySelector(`[data-metric="${id}"]`)!.textContent).toContain('Not measured')
+    expect(noUserReportsLine(DATA.promises)).toBeNull()
+    expect(comprehensionProblems(container)).toEqual([])
   })
 
   it("review r7 S1: N4 counts Mushi Mushi's own displays from a signed-in Screens check, or says it needs one", () => {

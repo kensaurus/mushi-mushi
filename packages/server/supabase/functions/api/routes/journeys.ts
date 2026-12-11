@@ -34,6 +34,7 @@ import { firecrawlBatchScrapeOwnSite, firecrawlBatchStatus, firecrawlMapOwnSite 
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 import { pickCrawlUrls } from '../../_shared/crawl-urls.ts'
 import { readAllPages } from '../../_shared/paged-read.ts'
+import { canonicalRoute, sessionWindowStartIso } from '../../_shared/app-sessions.ts'
 import { isLocalOrigin, normalizeRoute } from '../../_shared/project-home.ts'
 import {
   boilerplateLines,
@@ -81,6 +82,11 @@ export interface JourneysResponse {
   /** On-demand visit recording (SDK `trackSessions: 'on-demand'`); `until` null = off. */
   recording: { until: string | null; sampleRate: number }
   map: JourneyMap
+  /**
+   * Every app session in the window (_shared/app-sessions.ts), so "visits that opened another
+   * page" (map.stats.sessions) is said against all of them (review r8 #13). Null when unread.
+   */
+  visits: number | null
 }
 
 interface ScanRow {
@@ -259,9 +265,10 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
   // A running scan moves on here: the batch is checked and, once Firecrawl
   // has finished, its pages are saved before the map below reads them.
   await advanceScan(db, projectId, now).catch((err) => log.warn('journeys: scan check failed', { projectId, err: err instanceof Error ? err.message : String(err) }))
-  const since = new Date(now.getTime() - days * 86_400_000).toISOString()
+  // The session window every page uses: today and the days before, from UTC midnight (app-sessions.ts).
+  const since = sessionWindowStartIso(days, now)
   const until = new Date(now.getTime() + 5 * 60_000).toISOString()
-  const [viewsRes, latestRes, doneRes, brokenRes, liveUrl, recordingRes] = await Promise.all([
+  const [viewsRes, latestRes, doneRes, brokenRes, liveUrl, recordingRes, visitsRes] = await Promise.all([
     // A bare .limit() stops at PostgREST max_rows (1,000); page through it.
     readAllPages<PageViewRow>(
       (lo, hi, count) =>
@@ -295,6 +302,7 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
     db.from('site_watch_pages').select('url').eq('project_id', projectId).is('resolved_at', null).or('confirmed_at.not.is.null,report_id.not.is.null').limit(200),
     liveUrlFor(db, projectId),
     db.from('project_settings').select('journey_recording_until, journey_recording_sample').eq('project_id', projectId).maybeSingle(),
+    db.from('end_user_sessions').select('id', { count: 'exact', head: true }).eq('project_id', projectId).eq('is_bot', false).gte('started_at', since),
   ])
   // Before the recording migration lands the columns are missing; the map still loads.
   if (recordingRes.error) log.warn('journeys: recording read failed', { projectId, err: recordingRes.error.message })
@@ -303,7 +311,9 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
   // The watch is optional; without it the map just has no broken pages.
   if (brokenRes.error) log.warn('journeys: site_watch_pages read failed', { projectId, err: brokenRes.error.message })
 
-  const views = viewsRes.rows
+  // A page view is sent only when the route changes, so these are the visits that opened another page.
+  // One page, one path: the console's old base path folds into its page (review r8 #30).
+  const views = viewsRes.rows.map((v) => ({ ...v, route: canonicalRoute(v.route) }))
   const done = doneRes.data as ScanRow | null
   const latest = latestRes.data as ScanRow | null
   const map = buildJourneyMap({
@@ -320,6 +330,7 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
     mapScan: done ? toSummary(done) : null,
     recording: recordingOf(recordingRes.error ? null : (recordingRes.data as RecordingRow | null), now),
     map,
+    visits: visitsRes.error ? null : (visitsRes.count ?? 0),
   }
 }
 
