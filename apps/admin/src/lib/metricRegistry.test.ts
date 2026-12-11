@@ -113,7 +113,7 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
     id: 'deploys_30d',
     name: 'Deploys, last 30 days',
     server: '_shared/deploy-timeline.ts buildDeployTimeline (distinct production commits, live-observation.ts); lists 40, counts all',
-    shows: [{ file: 'components/releases/DeployTimeline.tsx', uses: 'olderDeploysLabel', from: 'components/releases/DeployTimeline' }],
+    shows: [{ file: 'components/releases/DeployTimeline.tsx', uses: 'olderDeploysLabel', from: 'lib/deployTimeline' }],
     forbidden: [{ file: 'components/releases/DeployTimeline.tsx', pattern: /Show \{pluralizeWithCount\(data\.deploys\.length - FIRST_ROWS/, why: '6 + "34 older" under "139" (r8 #9)' }],
   },
   {
