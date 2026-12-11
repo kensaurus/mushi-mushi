@@ -1,4 +1,5 @@
 import { usePageData } from '../../lib/usePageData'
+import { withAgentNames } from '../../lib/fixAgentName'
 import { EmptyState, RelativeTime, Badge } from '../ui'
 import type { UnifiedTimelineEntry, UnifiedTimelineLane } from './types'
 
@@ -81,7 +82,7 @@ export function UnifiedTimelineCard({ reportId }: { reportId: string }) {
             </Badge>
             <div className="min-w-0 flex-1">
               <div className="text-2xs font-medium text-fg leading-snug wrap-anywhere">
-                {entry.title}
+                {withAgentNames(entry.title)}
                 {/* A triage job's title already says its state ("Quick check failed"). */}
                 {entry.status && entry.lane !== 'pipeline' ? (
                   <span className="ml-1 text-fg-muted font-normal">· {entry.status}</span>

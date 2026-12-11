@@ -109,7 +109,7 @@ describe('label-in-name checker', () => {
   it('flags the team chip as Screens found it: a name that leads with "Team:" and drops the plan', () => {
     const chip = html('<button class="inline-flex" aria-label="Team: Personal workspace — switch team"><span>Personal workspace</span><span>Free</span></button>')
     expect(labelInNameProblems(chip)).toEqual([
-      'button shows "Personal workspace Free" but is named "Team: Personal workspace — switch team"',
+      'button shows "Personal workspaceFree" but is named "Team: Personal workspace — switch team"',
     ])
   })
 

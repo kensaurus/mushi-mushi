@@ -95,7 +95,20 @@ describe('the checker reads what axe reads', () => {
 
   it("an image's alt is shown text: the old app switcher fails", () => {
     const chip = html('<button class="inline-flex" aria-label="mushi-mushi — switch app"><img alt="mushi-mushi icon" src="x.png"><span>mushi-mushi</span></button>')
-    expect(labelInNameProblems(chip)).toEqual(['button shows "mushi-mushi icon mushi-mushi" but is named "mushi-mushi — switch app"'])
+    expect(labelInNameProblems(chip)).toEqual(['button shows "mushi-mushi iconmushi-mushi" but is named "mushi-mushi — switch app"'])
+  })
+
+  // Live check of 0.1.835 (axe-core 4.12 in the page): five header controls still failed, because the
+  // old checker counted a flex item, or a span with a `block` class, as its own word. axe goes by
+  // the tag alone, so CSS never adds a space; only a space in the markup does.
+  it('flex items and block spans still run together; a space in the markup separates them', () => {
+    const search = html('<button class="inline-flex" aria-label="Search (Ctrl K)"><span>Search</span><span class="flex"><kbd>Ctrl</kbd><kbd>K</kbd></span></button>')
+    expect(labelInNameProblems(search)).toEqual(['button shows "SearchCtrlK" but is named "Search (Ctrl K)"'])
+    const account = html('<button aria-label="ann@example.com, email — account"><span class="block">ann@example.com</span><span class="block">email</span></button>')
+    expect(labelInNameProblems(account)).toEqual(['button shows "ann@example.comemail" but is named "ann@example.com, email — account"'])
+    const spaced = html('<button class="inline-flex" aria-label="Search (Ctrl K)"><span>Search</span> <span class="flex"><kbd>Ctrl</kbd> <kbd>K</kbd></span></button>')
+    expect(readableText(spaced.firstElementChild!)).toBe('Search Ctrl K')
+    expect(labelInNameProblems(spaced)).toEqual([])
   })
 
   it('sr-only text is not on screen, so it is not shown text', () => {

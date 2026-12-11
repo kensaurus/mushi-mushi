@@ -438,6 +438,8 @@ export function SidebarUserCard({ user, signOut, menuTop }: SidebarUserCardProps
               >
                 {user?.email ?? 'No email'}
               </span>
+              {/* {' '}: two block spans still run together for axe ("…@gmail.comemail"), and the
+                  name "…@gmail.com, email — …" does not hold that (live check of 0.1.835). */}{' '}
               <span className="mt-0.5 block"><ProviderChip provider={provider} /></span>
             </span>
             <ChevronGlyph

@@ -304,12 +304,15 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
         >
           <span className={labelClass}>{chip.label}</span>
         </span>
+        {/* {' '} between the shown parts: axe joins side-by-side spans with no space
+            ("Prerelease1.46.0"), which the name "Prerelease 1.46.0, Admin …" does not hold (live
+            check of 0.1.835). The button is a flex box, so the space is not laid out. */}{' '}
         <span
           className="hidden lg:inline text-2xs tabular-nums leading-none"
           title={chip.packageName}
         >
           <span className={verClass}>{shownVersion}</span>
-        </span>
+        </span>{' '}
         {/* The admin build number is a diagnostic, not a glance-value: it cost
             ~90px of permanent header width next to the SDK version embedders
             actually watch. Full detail stays one hover away in the popover
@@ -322,7 +325,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
           title="This admin console (Vite SPA) — not the customer-facing SDK"
         >
           <span className={ADMIN_LABEL}>Admin</span>
-        </span>
+        </span>{' '}
         <span
           className="hidden 2xl:inline text-2xs tabular-nums leading-none"
           title="Admin console build"

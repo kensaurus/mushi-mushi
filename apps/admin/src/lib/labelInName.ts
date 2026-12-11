@@ -10,7 +10,8 @@
  *          The words a person reads are the control's text outside `aria-hidden` and `hidden`
  *          parts (what axe calls the visible text). jsdom has no layout, so a span shown only at
  *          one breakpoint counts at every width: the name has to hold at all of them.
- *          Case, punctuation and spacing are ignored, as axe ignores them.
+ *          Case and punctuation are ignored, as axe ignores them. Spaces are not: two inline
+ *          elements side by side read as one word (see standsApart).
  */
 
 const CONTROLS =
@@ -21,22 +22,23 @@ export function nameWords(s: string): string {
   return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
-/** Phrasing elements: inline, so two of them side by side read as one word ("mushi" + "mushi"). */
-const INLINE_TAGS = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'cite', 'code', 'data', 'dfn', 'em', 'i', 'img', 'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'var'])
-/** Unconditional display utilities (no breakpoint prefix): jsdom has no layout, so the class decides. */
-const BLOCK_CLASS = /(?:^|\s)(?:block|flex|grid|table|list-item)(?:\s|$)/
-const LAYOUT_PARENT_CLASS = /(?:^|\s)(?:flex|inline-flex|grid|inline-grid)(?:\s|$)/
+/**
+ * Phrasing elements (HTML's phrasing content): axe's subtreeText joins two of them side by side
+ * with no space, so "mushi" + "mushi" is one word, "mushimushi". Every other element is padded
+ * with a space on each side.
+ */
+const INLINE_TAGS = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'br', 'button', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'i', 'img', 'input', 'ins', 'kbd', 'label', 'mark', 'meter', 'output', 'progress', 'q', 's', 'samp', 'select', 'small', 'span', 'strong', 'sub', 'sup', 'textarea', 'time', 'u', 'var', 'wbr'])
 
 /**
- * Whether `e` stands apart from its neighbours as its own word: a block-level element, or any
- * child of a flex or grid box (its items are laid out as blocks). Two inline spans with no space
- * between them run together, as axe reads them: the logo's "mushi" + "mushi" is "mushimushi",
- * which the name "Mushi Mushi home" does not contain (Screens check, walk r9).
+ * Whether `e` stands apart from its neighbours as its own word. axe decides by the tag alone
+ * (axe-core 4.12 subtree-text.js appendAccessibleText): CSS plays no part. The live check of
+ * 0.1.835 found what the old version of this test missed by counting a flex item or a `block`
+ * span as its own word: an inline-flex button with <span>Search</span><kbd>Ctrl</kbd><kbd>K</kbd>
+ * reads "SearchCtrlK" to axe, which "Search (Ctrl K)" does not contain. Put a space between them
+ * in the markup ({' '} in JSX): flex and grid boxes do not lay out a text node that is only space.
  */
 function standsApart(e: Element): boolean {
-  if (!INLINE_TAGS.has(e.tagName.toLowerCase())) return true
-  if (BLOCK_CLASS.test(e.getAttribute('class') ?? '')) return true
-  return LAYOUT_PARENT_CLASS.test(e.parentElement?.getAttribute('class') ?? '')
+  return !INLINE_TAGS.has(e.tagName.toLowerCase())
 }
 
 /**

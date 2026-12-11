@@ -61,22 +61,24 @@ function PageNodeInner({ data }: NodeProps) {
         type="button"
         onClick={() => sel?.onSelect(selected ? null : node.path)}
         aria-pressed={selected}
-        aria-label={`${node.path}: ${node.visits} visits${issue ? `, ${KIND_LABEL[issue]}` : ''}`}
+        // No aria-label: the name is what the node shows (path, visits, leave rate, clicks, finding).
+        // A shorter label left out words on screen, which axe's label-in-name rule fails (live check of
+        // 0.1.835). The {' '} between parts keep them separate words in that name.
         title={node.path}
         className={`nodrag nopan flex h-full w-full flex-col justify-between overflow-hidden rounded-md border bg-surface-raised px-2.5 py-1.5 text-left shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${border}`}
       >
         {/* Share of all views as a thin bar along the top. */}
         <span aria-hidden className="absolute inset-x-0 top-0 h-0.5 bg-brand/70" style={{ width: `${Math.max(2, Math.round(share * 100))}%` }} />
         <span className="flex min-w-0 items-center gap-1">
-          {isRoot && <Badge tone="brand" className="shrink-0">START</Badge>}
-          {node.broken && <Badge tone="danger" className="shrink-0">BROKEN</Badge>}
+          {isRoot && <Badge tone="brand" className="shrink-0">START</Badge>}{' '}
+          {node.broken && <Badge tone="danger" className="shrink-0">BROKEN</Badge>}{' '}
           <span className={`min-w-0 truncate text-fg ${JOURNEY_LABEL_CLASS}`}>{node.path}</span>
-        </span>
+        </span>{' '}
         <span className="flex items-center gap-2 text-xs leading-tight text-fg-muted">
-          <span>{node.visits} {node.visits === 1 ? 'visit' : 'visits'}</span>
-          {node.exitRate != null && <span>{percent(node.exitRate)} leave</span>}
+          <span>{node.visits} {node.visits === 1 ? 'visit' : 'visits'}</span>{' '}
+          {node.exitRate != null && <span>{percent(node.exitRate)} leave</span>}{' '}
           {node.depth != null && node.depth > 0 && <span>{node.depth} clicks</span>}
-        </span>
+        </span>{' '}
         <span className="min-w-0 truncate text-xs leading-tight">
           {issue ? (
             <span className={severity === 'high' ? 'text-danger' : severity === 'medium' ? 'text-warn' : 'text-fg-faint'}>

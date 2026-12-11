@@ -103,7 +103,9 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
         {/* "Studio · no charge", not "Admin Studio": "Admin" read as a role or a
             second product (journey walk, 2026-11-28). Not "Studio · free" either: "free"
             read as a second plan, the Free plan (walk r8 #6). */}
-        <span className={sidebar ? 'truncate font-semibold text-fg-secondary' : ''}>{plan.displayName}</span>
+        {/* {' '}: axe joins side-by-side spans with no space ("Studio· no charge"), which the name
+            "Studio · no charge. …" does not hold (live check of 0.1.835). Flex ignores the space. */}
+        <span className={sidebar ? 'truncate font-semibold text-fg-secondary' : ''}>{plan.displayName}</span>{' '}
         {sidebar ? (
           <span className="text-fg-muted text-2xs shrink-0">· {COMPLIMENTARY_NOTE}</span>
         ) : (
@@ -134,7 +136,7 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
       className={`inline-flex items-center font-medium motion-safe:transition-opacity hover:brightness-110 min-w-0 ${tone} ${densityClasses(sidebar)}`}
     >
       <span aria-hidden="true" className={`leading-none shrink-0 ${sidebar ? 'scale-90' : ''}`}>{glyph}</span>
-      <span className={sidebar ? 'truncate min-w-0' : ''}>{label}</span>
+      <span className={sidebar ? 'truncate min-w-0' : ''}>{label}</span>{' '}
       {plan.overQuota && (
         <span className="ml-0.5 shrink-0 text-2xs font-bold text-danger-foreground" aria-label="Over quota">
           !

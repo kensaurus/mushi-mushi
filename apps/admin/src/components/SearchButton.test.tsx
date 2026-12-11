@@ -9,6 +9,7 @@ vi.mock('../lib/useCommandPalette', () => ({ useCommandPalette: () => ({ open: v
 
 import { SearchButton } from './SearchButton'
 import { searchButtonLabel } from '../lib/searchButtonLabel'
+import { labelInNameProblems, readableText } from '../lib/labelInName'
 
 let host: HTMLDivElement
 let root: Root
@@ -32,8 +33,11 @@ describe('SearchButton', () => {
   it('its accessible name contains every word it shows, keycaps included', () => {
     act(() => root.render(createElement(SearchButton)))
     const button = host.querySelector('button')!
-    const shown = [...button.querySelectorAll('span, kbd')].filter((el) => el.children.length === 0).map((el) => el.textContent ?? '').join(' ')
+    // Read as axe reads it: side-by-side spans and kbds join with no space unless the markup has one
+    // (live check of 0.1.835 found "SearchCtrlK" when this test joined them with spaces itself).
+    const shown = readableText(button)
     expect(curate(shown)).toBe('search ctrl k')
+    expect(labelInNameProblems(host)).toEqual([])
     expect(curate(button.getAttribute('aria-label') ?? '')).toContain(curate(shown))
     expect(curate(searchButtonLabel(true))).toContain('search ⌘ k')
   })
