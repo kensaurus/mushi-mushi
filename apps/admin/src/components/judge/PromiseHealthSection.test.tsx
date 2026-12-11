@@ -281,8 +281,10 @@ describe('PromiseHealthView', () => {
     const n1 = DATA.promises[0]!
     render({ ...DATA, promises: [{ ...n1, state: 'not_checked', metrics: [empty('intent_share', 'share'), n1.metrics[1]!] }, ...DATA.promises.slice(1)] })
     const line = container.querySelector('[data-metric="intent_share"]')!.textContent!
-    expect(line).toContain('Not measured: no reports from your users in 7 days')
+    // Review r8 #28: the reason is said once for the section; the row says only "Not measured".
+    expect(line).toContain('Not measured')
     expect(line).not.toContain('0%')
+    expect(container.querySelector('[data-testid="promise-health-no-user-reports"]')!.textContent).toContain('No reports from your users in the last 7 days, so 1 number that counts reports is not measured.')
   })
 
   it('review r8 #28: "no reports from your users" is said once for the section, with the next step', () => {
