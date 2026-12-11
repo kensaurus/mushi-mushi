@@ -31,6 +31,7 @@ import { reportDetailPath } from '../lib/reportUrl'
 import { relativeTime } from '../lib/setupGuideSteps'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { withPersonProof } from '../lib/personProof'
+import { renderInlineCode } from '../components/qa-coverage/QaProviderGuideCard'
 import {
   batchOutcomeWords,
   decideHeldBatchRequest,
@@ -270,7 +271,14 @@ export function HeldRow({
           {risk}
         </p>
       ) : null}
-      {row.reviewSummary ? <p className="mt-0.5 line-clamp-3 text-xs text-fg">{row.reviewSummary}</p> : null}
+      {row.reviewSummary ? (
+        // The AI review's own words, labelled as such (walk r9 #38: "Passing the `fix_events` HTTP
+        // status…" read as Mushi Mushi's sentence). Same label as FixReviewSummary; code in <code>.
+        <p className="mt-0.5 line-clamp-3 text-xs text-fg" data-testid="fixes-held-review">
+          <span className="text-fg-faint">AI reviewer: </span>
+          {renderInlineCode(row.reviewSummary)}
+        </p>
+      ) : null}
       {row.note ? <p className="mt-0.5 text-xs text-fg-secondary">Note: {row.note}</p> : null}
       {row.person === null ? (
         <div className="mt-1 flex flex-wrap items-start gap-2">

@@ -42,6 +42,7 @@ import { ConfirmDialog, PromptDialog } from '../components/ConfirmDialog'
 import { plainApiError } from '../lib/humanizeApiError'
 import { useMergedErrors } from '../lib/useMergedErrors'
 import { pluralizeWithCount, consoleDate } from '../lib/format'
+import { isE2eTestHandle, withheldWaitWords } from '../lib/withheldRedemption'
 import { IconEye, IconChevronUp, IconFlag, IconFlagOff, IconRewards } from '../components/icons'
 import {
   ContainedBlock,
@@ -1102,9 +1103,16 @@ function WithheldRedemptionRow({
           )}
           <span className="text-2xs text-fg-faint">{redemption.points_spent.toLocaleString()} pts</span>
         </div>
-        <p className="text-2xs text-fg-faint">
+        <p className="text-2xs text-fg-faint" data-testid="withheld-redemption-age">
           Requested {consoleDate(redemption.requested_at)}
+          {withheldWaitWords(redemption.requested_at) ? ` · ${withheldWaitWords(redemption.requested_at)}` : ''}
         </p>
+        {isE2eTestHandle(redemption.mushi_testers?.public_handle) ? (
+          // Walk r9 #45: not a live payout waiting on you today; the decision stays the operator's.
+          <p className="text-2xs text-fg-secondary" data-testid="withheld-redemption-test">
+            The handle is the end-to-end test suite's, so this looks like a test account&apos;s request, not a person&apos;s.
+          </p>
+        ) : null}
       </div>
       <div className="flex gap-1.5 flex-shrink-0">
         <Btn kind="send" glyph="pay" size="sm" variant="primary" disabled={!!acting} onClick={() => setConfirming('approve')}>

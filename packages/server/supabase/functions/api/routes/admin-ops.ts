@@ -1338,11 +1338,13 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     let unknownCount = 0;
     let neverProbedCount = 0;
     for (const row of settings) {
-      const status = row.health_status as string;
-      if (status === 'healthy') healthyCount += 1;
-      else if (status === 'degraded') degradedCount += 1;
-      else if (status === 'failing') failingCount += 1;
-      else unknownCount += 1;
+      // A failing or degraded result from a check over 7 days old counts as unchecked, so the
+      // sidebar badge agrees with the page (console lib/storageView currentHealth; walk r9 #36).
+      const s = row.health_status !== 'healthy' && Date.parse(row.last_health_check_at) < Date.now() - 6048e5 ? '' : row.health_status;
+      if (s === 'healthy') healthyCount++;
+      else if (s === 'degraded') degradedCount++;
+      else if (s === 'failing') failingCount++;
+      else unknownCount++;
       if (!row.last_health_check_at) neverProbedCount += 1;
     }
 
