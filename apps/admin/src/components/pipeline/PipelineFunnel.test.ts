@@ -6,7 +6,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { diagnosedStuckParts } from './PipelineFunnel'
+import { diagnosedStuckParts, splitEmptyStages, stageStuckWords } from './PipelineFunnel'
+import { needsYouCount } from '../../lib/pipelineSignals'
 
 const group = (id: string, count: number, tone: 'stuck' | 'moving' | 'done' = 'stuck') => ({ id, count, tone }) as never
 
@@ -15,5 +16,41 @@ describe('diagnosedStuckParts', () => {
     expect(diagnosedStuckParts({ stuck: 2, groups: [group('waiting_pr_closed', 1), group('waiting_run_failed', 1)] })).toEqual({ waiting: 0, stuck: 2 })
     expect(diagnosedStuckParts({ stuck: 5, groups: [group('no_fix_old', 3), group('waiting_pr_closed', 2), group('no_fix', 4, 'moving')] })).toEqual({ waiting: 3, stuck: 2 })
     expect(diagnosedStuckParts({ stuck: 3, groups: [group('no_fix_old', 3)] })).toEqual({ waiting: 3, stuck: 0 })
+  })
+})
+
+// Console walk r8 (2026-12-11, #4): header "Stuck 12", What's stuck 2 + 5 + 3 + 1 + 1, Home "9 stuck",
+// but the boxes read "8 stuck · 1 waiting" + "2 stuck" and Merged (count 0, a held revert) sat under
+// "Empty now", so the visible parts summed to 11.
+describe('the stage boxes add up to the Stuck total (r8 #4)', () => {
+  const g = (id: string, count: number, stage: string) => ({ id, count, tone: 'stuck', stage, items: [] }) as never
+  const stages = [
+    { id: 'reported', label: 'Reported', count: 0, stuck: 0, oldestAt: null, groups: [] },
+    { id: 'triaged', label: 'Diagnosed', count: 13, stuck: 9, oldestAt: null, groups: [g('waiting_pr_closed', 5, 'triaged'), g('parked_after_tries', 3, 'triaged'), g('no_fix_old', 1, 'triaged')] },
+    { id: 'pr', label: 'Fix being written', count: 0, stuck: 0, oldestAt: null, groups: [] },
+    { id: 'review', label: 'In review', count: 2, stuck: 2, oldestAt: null, groups: [g('agent_decide', 2, 'review')] },
+    { id: 'ci', label: 'Tests', count: 0, stuck: 0, oldestAt: null, groups: [] },
+    { id: 'train', label: 'Waiting to merge', count: 0, stuck: 0, oldestAt: null, groups: [] },
+    { id: 'merged', label: 'Merged', count: 0, stuck: 1, stuckApart: 1, oldestAt: null, groups: [g('revert_held', 1, 'merged')] },
+    { id: 'deployed', label: 'Deployed', count: 19, stuck: 0, oldestAt: null, groups: [] },
+  ] as never as Parameters<typeof needsYouCount>[0]
+
+  it('shows every stuck stage as a box and leads each with its whole stuck count', () => {
+    const { boxes, empty } = splitEmptyStages(stages, null)
+    expect(empty.map((s) => s.id)).toEqual(['reported', 'pr', 'ci', 'train'])
+    expect(boxes.map((s) => s.id)).toContain('merged')
+    const leads = boxes.map((s) => stageStuckWords(s)).filter((w) => w !== null).map((w) => Number.parseInt(w!.lead, 10))
+    expect(leads).toEqual([9, 2, 1])
+    expect(leads.reduce((a, b) => a + b, 0)).toBe(needsYouCount(stages).total)
+    expect(needsYouCount(stages).total).toBe(12)
+  })
+
+  it('names the parts inside the lead, never beside it', () => {
+    const [, diagnosed, , review, , , merged] = stages
+    expect(stageStuckWords(diagnosed!)).toEqual({ lead: '9 stuck', part: '1 of them waiting over 3 days for a fix', decide: true })
+    expect(stageStuckWords(review!)).toEqual({ lead: '2 stuck', part: null, decide: true })
+    expect(stageStuckWords(merged!)).toEqual({ lead: '1 stuck', part: 'a revert to decide', decide: true })
+    expect(stageStuckWords({ id: 'triaged', stuck: 3, groups: [g('no_fix_old', 3, 'triaged')] } as never)).toEqual({ lead: '3 stuck', part: 'all waiting over 3 days for a fix', decide: false })
+    expect(stageStuckWords({ id: 'deployed', stuck: 0, groups: [] } as never)).toBeNull()
   })
 })

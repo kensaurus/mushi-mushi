@@ -661,7 +661,9 @@ describe('PipelinePage signals (2026-11-18)', () => {
     triaged.stuck = 900
     await render()
     expect(q('pipeline-stage-triaged')!.closest('li')!.getAttribute('data-tone')).toBe('neutral')
-    expect(q('pipeline-stage-triaged-stuck')!.textContent).toBe('900 waiting over 3 days')
+    // The lead is the stage's whole stuck count (r8 #4: the boxes add up to "Stuck"); the backlog is its named part, uncoloured.
+    expect(q('pipeline-stage-triaged-stuck')!.textContent).toBe('900 stuck · all waiting over 3 days for a fix')
+    expect(q('pipeline-stage-triaged-stuck')!.querySelector('.font-bold')!.className).toContain('text-fg-secondary')
     // It needs you, as Home counts it: one "Need you" age row adding up to the status number,
     // never a second row with an impossible "0–3 d" bucket (round-2 review, 2026-11-18).
     expect(q('pipeline-age-need-you-total')!.textContent).toBe('905')
