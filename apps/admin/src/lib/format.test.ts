@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { consoleDate, consoleTimeSpan, reportHeadline, withoutAddresses, roundLongDecimals, splitTrackerId, trackerIdLast } from './format'
+import { consoleDate, consoleTimeSpan, reportHeadline, withConsoleDates, withoutAddresses, roundLongDecimals, splitTrackerId, trackerIdLast } from './format'
 
 describe('roundLongDecimals', () => {
   // Owner's walkthrough, 2026-11-17: "The alarm recorded 15.341893476 GB".
@@ -71,5 +71,16 @@ describe('withoutAddresses', () => {
       'TypeError: error sending request from an address for (an address): client error',
     )
     expect(withoutAddresses('version 1.2.3 failed')).toBe('version 1.2.3 failed')
+  })
+})
+
+// Walk r8 #34: the server doctor said "(last sweep 2026-12-10T02:19:29.515+00:00)".
+describe('withConsoleDates', () => {
+  it('turns ISO timestamps in server text into the console format, and leaves the rest', () => {
+    const now = new Date(2026, 11, 11)
+    const iso = new Date(2026, 11, 10, 2, 19, 29, 515).toISOString()
+    expect(withConsoleDates(`Partly indexed: 5,000 of 6,577 files (last sweep ${iso}).`, { now })).toBe('Partly indexed: 5,000 of 6,577 files (last sweep 10 Dec 02:19).')
+    expect(withConsoleDates('last sweep 2026-12-10T02:19:29.515+00:00', { now })).not.toMatch(/\d{4}-\d\d-\d\dT/)
+    expect(withConsoleDates('version 1.2.3, 2026 items', { now })).toBe('version 1.2.3, 2026 items')
   })
 })

@@ -133,8 +133,8 @@ export async function resolveActiveEntitlement(
     // an app in one of the caller's teams or one they own; an address that fails
     // that is refused (null), never swapped for another app. Its one read
     // replaces the "any project" read, so the call costs no more.
-    const explicit = uuidOf(c.req?.param?.('projectId')) ?? uuidOf(c.req?.query?.('project_id') ?? c.req?.query?.('projectId'))
-    const wanted = explicit ?? uuidOf(c.req?.header?.('x-mushi-project-id'))
+    const explicit = uuidOf(c.req.param('projectId')) ?? uuidOf(c.req.query('project_id') ?? c.req.query('projectId'))
+    const wanted = explicit ?? uuidOf(c.req.header('x-mushi-project-id'))
     const cols = 'id, organization_id, owner_id'
     let { data: project } = wanted ? await db.from('projects').select(cols).eq('id', wanted).maybeSingle() : { data: null }
     if (project && !orgIds.includes(project.organization_id) && project.owner_id !== userId) project = null
@@ -229,29 +229,22 @@ export function requireFeature(flag: FeatureFlag) {
     // A team's own route (/v1/org/:id/…) is gated on that team's plan, never on
     // the open app's: a Studio app open in the console must not unlock inviting
     // people to a Free team (r8 review).
-    const team = c.req?.path?.startsWith('/v1/org/') ? uuidOf(c.req?.param?.('id')) : null
+    const team = c.req.path.startsWith('/v1/org/') ? uuidOf(c.req.param('id')) : null
     if (team && team !== entitlement.organizationId) {
       const plan = await resolvePlanForScope(getServiceClient(), { organizationId: team })
-      entitlement = { ...entitlement, organizationId: team, plan, hasFeature: (f) => plan.feature_flags?.[f] === true }
+      entitlement = { ...entitlement, plan, hasFeature: (f) => plan.feature_flags?.[f] === true }
     }
 
-    if (entitlement.hasFeature(flag)) {
+    // v2 dogfood: inventory routes also open for named accounts without waiting
+    // for Stripe plan rows to refresh in every dev DB snapshot.
+    if (
+      entitlement.hasFeature(flag) ||
+      (flag === 'inventory_v2' && INVENTORY_V2_DOGFOOD_EMAILS.has((c.get('userEmail') as string | undefined)?.toLowerCase?.() ?? ''))
+    ) {
       c.set('entitlement', entitlement)
       c.set('projectId', entitlement.projectId)
       await next()
       return
-    }
-
-    // v2 dogfood: unlock inventory routes for named accounts without waiting
-    // for Stripe plan rows to refresh in every dev DB snapshot.
-    if (flag === 'inventory_v2') {
-      const email = (c.get('userEmail') as string | undefined)?.toLowerCase?.() ?? ''
-      if (email && INVENTORY_V2_DOGFOOD_EMAILS.has(email)) {
-        c.set('entitlement', entitlement)
-        c.set('projectId', entitlement.projectId)
-        await next()
-        return
-      }
     }
 
     const upgradePlan = await minimumPlanFor(flag)

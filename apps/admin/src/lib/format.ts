@@ -126,6 +126,15 @@ export function consoleDate(
 }
 
 /**
+ * Server text with ISO timestamps in the console's format: the server doctor said "(last sweep
+ * 2026-12-10T02:19:29.515+00:00)" (walk r8 #34). Formatted here, in the viewer's time zone,
+ * rather than in the server line (the `api` function is at its upload budget).
+ */
+export function withConsoleDates(text: string, opts: { now?: Date } = {}): string {
+  return text.replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?/g, (iso) => consoleDate(iso, { time: true, now: opts.now }) || iso)
+}
+
+/**
  * Text with IPv4 addresses (and their ports) replaced by "an address". A search stored before
  * the server scrubbed them (_shared/known-issues.ts) still read "error sending request from
  * 10.32.49.242 for (104.18.38.10:443)" on Research (walk r8 #40).
