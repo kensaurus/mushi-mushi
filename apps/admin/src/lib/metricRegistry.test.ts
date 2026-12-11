@@ -458,7 +458,7 @@ describe('metric registry: the selectors agree on the walk fixture', () => {
     expect(lead.sentence).toMatch(/^3 scheduled jobs need you: 2 failed/)
     // NEW 11: one deploy, one age on Home, Apps and Progress.
     const now = Date.parse('2026-12-11T03:56:37Z')
-    expect(deployAge('2026-12-09T14:56:37Z', now)).toMatchObject({ short: '37 h', words: '37 hours ago', days: 1 })
+    expect(deployAge('2026-12-09T14:56:37Z', now)).toMatchObject({ short: '37h', words: '37 hours ago', days: 1 })
     // #7: the 89 findings stand beside the setup items on App blueprint, not only behind the (i).
     const v = recipeVerdict({ detectors: [], holes: 0, behind: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }, { key: 'd', label: 'D' }], blueprintFindings: 89 })
     expect(v.metrics.map((m) => m.label)).toContain('Setup items to check, 89 findings in all')

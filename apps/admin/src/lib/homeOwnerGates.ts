@@ -10,7 +10,7 @@
  *               lead's decision, on the owner's delegation, 2026-12-11): fixes shipped past a hold
  *               not read yet, decisions waiting, or a Needs you row whose action needs a fresh
  *               check (PERSON_GATED). Nothing to sign off: no row, no nag.
- *            2. Fixes shipped past a hold, not read yet, with the high-risk count (the counts
+ *            2. Fixes shipped past a hold and not read since, with the high-risk count (the counts
  *               Fixes › Shipped past a hold shows).
  *            3. Mushi Mushi's own decisions waiting for an answer (platform operator, Mushi
  *               Mushi app only: lib/delegatedDecisions.ts).

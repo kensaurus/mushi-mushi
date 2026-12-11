@@ -16,7 +16,7 @@ export interface UsersMetrics {
 }
 
 /**
- * Review r9 NEW 2 (2026-12-11): "Total signups 26 … Every account ever created, all time" was 29
+ * Review r9 NEW 2 (2026-12-11): "Total signups 26", described as every account since the start, was 29
  * that morning. Closing an account deletes it, and the daily sweep deletes Mushi Mushi's own 24-hour
  * test accounts, which the number counted until migration 20261216220000. It is the accounts open
  * now, test accounts left out, and it can go down; the name and the words say so.

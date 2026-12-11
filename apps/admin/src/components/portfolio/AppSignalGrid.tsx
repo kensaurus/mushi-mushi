@@ -72,9 +72,9 @@ function signalCells(r: AppSignals, now: number): Record<string, HeatCellValue> 
       : r.releaseAgeDays == null
         ? { value: null, display: 'none', title: r.card.latestRelease ? `Release ${r.card.latestRelease.version}: no ship date` : 'No deploy or release recorded' }
         : (() => {
-            // The same rounding as Home and Progress (lib/deployAge.ts, review r9 NEW 11): "37 h", not "1d".
-            const age = ship && ship !== 'unread' ? deployAge(ship.at, now) : null
-            return { value: r.releaseAgeDays, display: age?.short ?? `${r.releaseAgeDays} d`, title: `${shipName} shipped ${age?.words ?? `${r.releaseAgeDays} days ago`}` }
+            // The same rounding as Home and Progress (lib/deployAge.ts, review r9 NEW 11): "37h", not "1d".
+            const age = ship ? deployAge(ship.at, now) : null
+            return { value: r.releaseAgeDays, display: age?.short ?? '?', title: `${shipName} shipped ${age?.words ?? `${r.releaseAgeDays} days ago`}` }
           })()
   const ci: HeatCellValue = r.ciFailsToday
     ? { value: r.ciFailsToday.value, display: `${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? '+' : ''}`, title: `CI failures today: ${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? ' or more' : ''}` }
