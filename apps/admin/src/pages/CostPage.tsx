@@ -214,7 +214,7 @@ export function CostPage() {
           helpTitle={copy?.help?.title ?? 'About AI cost tracking'}
           helpWhatIsIt={
             copy?.help?.whatIsIt ??
-            'Every LLM call is logged in llm_invocations with token counts and cost_usd. Legacy llm_cost_usd rows are merged into totals.'
+            'Every AI call Mushi Mushi makes for your app is logged with its size and cost. Older cost records, from before each call was logged, are in the totals.'
           }
           helpUseCases={
             copy?.help?.useCases ?? [
@@ -260,7 +260,7 @@ export function CostPage() {
         helpTitle={copy?.help?.title ?? 'About AI cost tracking'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
-          'Every LLM call is logged in llm_invocations with token counts and cost_usd. Legacy llm_cost_usd rows are merged into totals.'
+          'Every AI call Mushi Mushi makes for your app is logged with its size and cost. Older cost records, from before each call was logged, are in the totals.'
         }
         helpUseCases={
           copy?.help?.useCases ?? [

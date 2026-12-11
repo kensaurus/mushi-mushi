@@ -24,7 +24,7 @@ export function totalSignupsTooltip(metrics: UsersMetrics | null | undefined): M
 
   return metricTip(
     'Total registered Mushi Mushi accounts across the entire platform (super-admin view).',
-    'GET /v1/super-admin/users metrics — counts auth.users / platform signups all-time.',
+    'Every account ever created on Mushi Mushi, all time.',
     takeaway,
   )
 }
@@ -44,7 +44,7 @@ export function paidUsersTooltip(metrics: UsersMetrics | null | undefined): Metr
 
   return metricTip(
     'Accounts on a paid plan (Builder or above) with active billing.',
-    'Counts users with entitlements or subscription_tier indicating paid status from billing sync.',
+    'Accounts whose plan, as billing last reported it, is a paid one.',
     takeaway,
   )
 }
@@ -81,7 +81,7 @@ export function signups7dTooltip(metrics: UsersMetrics | null | undefined): Metr
 
   return metricTip(
     'New account registrations in the rolling last 7 days (UTC).',
-    'Counts users where signed_up_at falls within the last 7 days.',
+    'Accounts created in the last 7 days.',
     takeaway,
   )
 }
@@ -100,7 +100,7 @@ export function signups30dTooltip(metrics: UsersMetrics | null | undefined): Met
 
   return metricTip(
     'New account registrations in the rolling last 30 days (UTC).',
-    'Counts users where signed_up_at falls within the last 30 days.',
+    'Accounts created in the last 30 days.',
     takeaway,
   )
 }
@@ -119,7 +119,7 @@ export function churn30dTooltip(metrics: UsersMetrics | null | undefined): Metri
 
   return metricTip(
     'Paid accounts that cancelled or downgraded to free in the last 30 days.',
-    'Counts subscription cancellations or tier downgrades with effective_at in the last 30 days.',
+    'Paid plans cancelled or moved to a cheaper plan in the last 30 days.',
     takeaway,
     churn > 0
       ? { tone: 'warn', text: `${churn} churn event${churn === 1 ? '' : 's'} in 30d — check Billing for details.` }

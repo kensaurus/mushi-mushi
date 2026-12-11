@@ -540,7 +540,7 @@ describe('codebaseIndexDoctorCheck', () => {
     expect(check.name).toBe('codebase_index:p1')
     expect(check.status).toBe('warn')
     expect(check.summary).toContain('Index stalled: 10 of 20 files indexed')
-    expect(check.summary).toContain(`last sweep ${NOW}`)
+    expect(check.summary).toContain('last sweep 3 Oct 12:00 UTC')
     expect(check.summary).toContain('Reason: the last sweep indexed no new file; 4 chunk embedding(s) failed')
     expect(check.summary).not.toContain('Index issue')
     expect(check.summary).not.toContain('stalled: the last')
@@ -558,7 +558,10 @@ describe('codebaseIndexDoctorCheck', () => {
     expect(codebaseIndexDoctorCheck('p1', { ...base, index_coverage_state: 'capped' }).hint).toContain('higher plan')
     const done = codebaseIndexDoctorCheck('p1', { ...base, index_files_indexed: 20, index_coverage_state: 'complete', last_indexed_at: NOW })
     expect(done.status).toBe('pass')
-    expect(done.summary).toBe(`Indexed: 20 of 20 files indexed (last sweep ${NOW}).`)
+    expect(done.summary).toBe('Indexed: 20 of 20 files indexed (last sweep 3 Oct 12:00 UTC).')
+    // Walk r8 #34: never the raw timestamp.
+    expect(done.summary).not.toContain(NOW)
+    expect(done.summary).not.toMatch(/\d{4}-\d{2}-\d{2}T/)
   })
 
   it('each row carries the app name and a human label, so the console never leads with the uuid', () => {

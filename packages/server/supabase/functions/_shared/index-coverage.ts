@@ -539,9 +539,21 @@ export function codebaseIndexDoctorCheck(
   return { ...codebaseIndexVerdict(repo), name: `codebase_index:${projectId}`, label: 'Code index', projectId, appName, fixHref: '/explore' }
 }
 
+/**
+ * "10 Dec 02:19 UTC": the console's day-month-time, in UTC (a server line has no viewer time
+ * zone). The doctor said "(last sweep 2026-12-10T02:19:29.515+00:00)" (walk r8 #34).
+ */
+export function sweepTimeLabel(iso: string): string {
+  const d = new Date(iso)
+  if (!Number.isFinite(d.getTime())) return 'an unknown time'
+  const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return `${day} ${d.toISOString().slice(11, 16)} UTC`
+}
+
 function codebaseIndexVerdict(repo: IndexDoctorRepo | null | undefined): Pick<IndexDoctorCheck, 'status' | 'summary' | 'hint'> {
   // A partial sweep (plan cap, or still filling) sets index_swept_at only.
-  const sweptAt = repo ? latestIso(repo.last_indexed_at, repo.index_swept_at) : null
+  const sweptIso = repo ? latestIso(repo.last_indexed_at, repo.index_swept_at) : null
+  const sweptAt = sweptIso ? sweepTimeLabel(sweptIso) : null
   if (!repo || !sweptAt) {
     return {
       status: 'fail',
