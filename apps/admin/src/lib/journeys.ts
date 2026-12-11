@@ -96,7 +96,7 @@ export interface JourneysData {
   /** On-demand visit recording window (SDK `trackSessions: 'on-demand'`); `until` null = off. */
   recording: { until: string | null; sampleRate: number }
   map: JourneyMap
-  /** Every app session in the window (review r8 #13); null when unread, absent from an older server. */
+  /** Every app session in the window (review r8 #13); null when unread: the map then has only visits that opened another page. */
   visits?: number | null
 }
 

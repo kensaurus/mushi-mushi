@@ -291,7 +291,7 @@ describe('PromiseHealthView', () => {
     const empty = (id: string, unit: PromiseHealthMetric['unit']) => m(id, { unit, value: null, of: 0, audience: 'users', reports: 0, state: 'not_checked' })
     const ids = ['intent_share', 'inp_p95', 'lost_input_reports', 'dead_control_reports', 'mismatch_reports', 'body_reports', 'habit_reports', 'breakdown_coverage']
     const promises = DATA.promises.map((p, i) => (i === 0 ? { ...p, metrics: ids.map((id) => empty(id, id === 'intent_share' || id === 'breakdown_coverage' ? 'share' : 'count')) } : p))
-    render({ ...DATA, promises })
+    render({ ...DATA, audience: 'users', promises, everyone: DATA.promises })
     const text = container.textContent ?? ''
     expect(text.match(/no reports from your users/gi)?.length).toBe(1)
     expect(container.querySelector('[data-testid="promise-health-no-user-reports"]')!.textContent).toContain(
@@ -299,6 +299,8 @@ describe('PromiseHealthView', () => {
     )
     for (const id of ids) expect(container.querySelector(`[data-metric="${id}"]`)!.textContent).toContain('Not measured')
     expect(noUserReportsLine(DATA.promises)).toBeNull()
+    // No switch on screen (an older server): no "Choose Everyone".
+    expect(noUserReportsLine(promises, { canSwitch: false })).toBe('No reports from your users in the last 7 days, so 8 numbers that count reports are not measured.')
     expect(comprehensionProblems(container)).toEqual([])
   })
 

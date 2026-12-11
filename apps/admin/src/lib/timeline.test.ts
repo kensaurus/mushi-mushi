@@ -34,9 +34,9 @@ describe('Typical score says where its "from" comes from', () => {
 })
 
 describe('the cost tile is the screen checks\' own', () => {
-  it('says it is not AI spend', () => {
+  it('says it is the screen checks\' part of AI spend', () => {
     expect(SCREEN_CHECKS_COST.label).toBe("Screen checks' AI cost, 30 days")
     expect(SCREEN_CHECKS_COST.hint).toContain('AI spend')
-    expect(SCREEN_CHECKS_COST.hint).toContain('do not overlap')
+    expect(SCREEN_CHECKS_COST.hint).toContain('these included')
   })
 })

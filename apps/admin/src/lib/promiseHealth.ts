@@ -234,13 +234,14 @@ function noUserReports(m: PromiseHealthMetric): boolean {
  * no number is in that state. Reports your team, agents and Mushi Mushi's checks filed are left out
  * of Your users on purpose (Home's switch): the sentence says where they are counted.
  */
-export function noUserReportsLine(promises: readonly PromiseHealthRow[]): string | null {
+export function noUserReportsLine(promises: readonly PromiseHealthRow[], opts: { canSwitch?: boolean } = {}): string | null {
   const rows = promises.flatMap((p) => p.metrics).filter((m) => !isPlanned(m) && noUserReports(m))
   if (rows.length === 0) return null
   const days = [...new Set(rows.map((m) => m.windowDays ?? 7))]
   const window = days.length === 1 ? `in the last ${days[0]} days` : 'in their windows'
   const n = rows.length
-  return `No reports from your users ${window}, so ${n === 1 ? '1 number that counts reports is' : `${n} numbers that count reports are`} not measured. Choose Everyone to count reports from your team, agents and checks too.`
+  const next = opts.canSwitch === false ? '' : ' Choose Everyone to count reports from your team, agents and checks too.'
+  return `No reports from your users ${window}, so ${n === 1 ? '1 number that counts reports is' : `${n} numbers that count reports are`} not measured.${next}`
 }
 
 /**

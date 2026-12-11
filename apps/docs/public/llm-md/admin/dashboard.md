@@ -92,8 +92,8 @@ The page list counts page views in the last 7 days. The week table's **App
 sessions** row counts the visits your app started, leaving out bots. "This week"
 is today and the 6 days before it, counted from midnight UTC. Overview, Signals
 and Promise health count sessions over the same 7 days, so they show the same
-number. The Journey optimizer counts **Visits that opened another page**, out of
-all visits. A visit that stays on one page sends no page view.
+number. The Journey optimizer counts the same **Visits**, each with the first page
+it opened, over the days you pick.
 
 While a setup step is still open, the setup card at the top of Home names the step and
 its fix, and Needs you shows only what else waits.

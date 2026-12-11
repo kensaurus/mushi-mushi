@@ -126,6 +126,7 @@ import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 import { codeRoutesFromFiles, CODE_ROUTE_FILES_MAX } from '../../_shared/code-routes.ts'
 import { canDo, providerCannotMessage } from '../../_shared/web-fetch-provider.ts'
 import { readScreenshot } from '../../_shared/screenshot-read.ts'
+import { canonicalRoute } from '../../_shared/app-sessions.ts'
 
 const slog = log.child('ux-site-check')
 const CHECKS_PER_HOUR = 6
@@ -795,7 +796,8 @@ async function pageVisits(db: Db, projectId: string, now: Date): Promise<PageVis
     return []
   }
   const { visits, leftOut } = browserPageVisits(
-    (views.data ?? []) as Array<{ route: string | null; session_id: string | null }>,
+    // One page, one path: the console's old base path folds into its page (review r8 #30).
+    ((views.data ?? []) as Array<{ route: string | null; session_id: string | null }>).map((v) => ({ ...v, route: v.route ? canonicalRoute(v.route) : v.route })),
     (sessions.data ?? []) as Array<{ session_id: string; user_agent: string | null }>,
   )
   if (leftOut) slog.debug('page visits outside a browser left out', { projectId, leftOut })

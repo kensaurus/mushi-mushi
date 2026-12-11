@@ -91,7 +91,7 @@ export function PromiseHealthView({ data, failed = false }: { data: PromiseHealt
   const canSwitch = Boolean(data?.everyone)
   const promises = data ? (scope === 'everyone' && data.everyone ? data.everyone : data.promises) : []
   // Said once for the whole section, not under each number (review r8 #28).
-  const noUserReports = noUserReportsLine(promises)
+  const noUserReports = noUserReportsLine(promises, { canSwitch })
   return (
     <Section
       title="Promise health"

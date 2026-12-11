@@ -24,7 +24,7 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { JOURNEY_DAYS, journeyScoreStat, journeySdkState, journeyStartHints, journeysPath, percent, type JourneyDays, type JourneysData } from '../lib/journeys'
-import { VISIT_NAMES, visitsWithViewsDetail } from '../lib/numberNames'
+import { journeyVisitsDetail, VISIT_NAMES } from '../lib/numberNames'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
 
 const SCAN_POLL_MS = LIVE_RUN_POLL_MS
@@ -114,12 +114,12 @@ function JourneysBody({ projectId }: { projectId: string }) {
         <>
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
             <StatCard label="Journey score" value={score.value} detail={score.detail} accent={SCORE_ACCENT[score.tone]} hint="100 means no problems found. Each problem lowers it: fix-first ones the most. It needs a site scan first." />
-            {/* Visits that opened another page, said against every app session (review r8 #13: "21" beside Home's 750 and User activity's 1.1k). */}
+            {/* Every visit with its first page: the app sessions Home and User activity count (review r8 #13: "21" beside 750 and 1.1k). */}
             <StatCard
-              label={VISIT_NAMES.visitsWithViews}
+              label={VISIT_NAMES.journeyVisits}
               value={map.stats.sessions}
-              detail={hasVisits || (data.visits ?? 0) > 0 ? visitsWithViewsDetail({ all: data.visits, days: data.days, sampled: map.stats.sampled }) : 'SDK not sending page views'}
-              hint="The SDK sends a page view when a visitor moves to another page, so a visit that stays on one page is not counted here. Home and User activity count every visit."
+              detail={hasVisits ? journeyVisitsDetail({ drawn: map.stats.sessions, all: data.visits, days: data.days, sampled: map.stats.sampled }) : 'SDK not sending visits'}
+              hint="App sessions in the window, as Home and User activity count them, each with the first page it opened."
             />
             <StatCard label="Pages per visit" value={map.stats.avgPagesPerSession ?? '—'} detail={`${map.stats.pageViews} page views`} />
             <StatCard label="Leave after one page" value={percent(map.stats.bounceRate)} detail="visits that saw one page" />

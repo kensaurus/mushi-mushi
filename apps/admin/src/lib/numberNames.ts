@@ -20,9 +20,10 @@
  *                   "This week" is 7 such days on every page: Home's week table, Overview's
  *                   cards, Signals and Judge N2. User activity says its 30.
  *     pageViews7d   page views of the listed pages, last 7 days (Home's page list)
- *     visitsWithViews  visits that opened another page (Journey optimizer). The SDK sends a
- *                   page view only when the route changes, so a one-page visit sends none:
- *                   21 of 1,130 visits, not "visits with page views".
+ *     journeyVisits the Journey optimizer's visits: the same app sessions, each drawn with
+ *                   its first page (the session row holds it; the SDK sends a page view only
+ *                   when the route changes). Before r8 the map saw only the 21 of 1,130 visits
+ *                   that opened another page.
  */
 
 export const FIXED_NAMES = {
@@ -35,13 +36,19 @@ export const FIXED_NAMES = {
 
 export const VISIT_NAMES = {
   pageViews7d: 'page views in the last 7 days',
-  visitsWithViews: 'Visits that opened another page',
+  journeyVisits: 'Visits',
 } as const
 
-/** "of 1,130 visits, last 30 days": the Journey optimizer's visits said against every app session. */
-export function visitsWithViewsDetail(input: { all: number | null | undefined; days: number; sampled: boolean }): string {
-  const of = input.all != null ? `of ${input.all.toLocaleString('en-US')} ${input.all === 1 ? 'visit' : 'visits'}, ` : ''
-  return `${of}last ${input.days} days${input.sampled ? ' (from the latest 10,000 page views)' : ''}`
+/**
+ * The Journey optimizer's Visits detail. Normally "last 30 days". When the map drew fewer visits
+ * than there were (a capped read), it says how many of them; with no session rows (an older server)
+ * the map has only the visits that opened another page, and it says that.
+ */
+export function journeyVisitsDetail(input: { drawn: number; all: number | null | undefined; days: number; sampled: boolean }): string {
+  const window = `last ${input.days} days`
+  if (input.all == null) return `that opened another page, ${window}`
+  if (input.drawn < input.all) return `${input.drawn.toLocaleString('en-US')} of ${input.all.toLocaleString('en-US')} drawn, ${window}${input.sampled ? ' (the latest 10,000)' : ''}`
+  return window
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -65,7 +72,7 @@ export const PEOPLE_HINTS = {
   funnels: 'Everyone with a tracked event in the window, server events such as a sign-up too. User activity counts only the people named during a visit.',
 } as const
 
-/** "8 signed in": people the app named. */
+/** "8 signed in during a visit": people the app named in a session (User activity). */
 export function signedInPeople(n: string): string {
-  return `${n} signed in`
+  return `${n} signed in during a visit`
 }

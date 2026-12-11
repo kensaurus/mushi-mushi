@@ -15,6 +15,7 @@ vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.f
 import { canonicalRoute, sessionWindowStartIso, SESSION_WEEK_DAYS } from '../../supabase/functions/_shared/app-sessions.ts'
 import { reportWindowStartIso } from '../../supabase/functions/_shared/report-list-filters.ts'
 import { buildSitemap } from '../../supabase/functions/_shared/project-home.ts'
+import { buildJourneyMap, withEntryPages } from '../../supabase/functions/_shared/journey-map.ts'
 
 const FILE = '20261216211000_one_session_definition.sql'
 const sql = readFileSync(resolve(__dirname, '../../supabase/migrations', FILE), 'utf8')
@@ -112,6 +113,28 @@ describe('one path per page', () => {
     expect(view.pages.find((p) => p.path === '/reports')?.views).toBe(3)
     expect(view.pages.find((p) => p.path === '/dashboard')?.views).toBe(2)
     expect(view.totalPages).toBe(2)
+  })
+})
+
+describe('Journeys draws every visit with its first page', () => {
+  it('adds each visit\'s first page from its session row, never twice', () => {
+    // Prod 2026-12-11: in 0 of 21 visits was the first page-view row the entry page.
+    const views = [
+      { session_id: 'a', route: '/pricing', ts: '2026-12-10T10:01:00Z' },
+      { session_id: 'b', route: '/', ts: '2026-12-10T11:00:00Z' },
+      { session_id: 'b', route: '/plans', ts: '2026-12-10T11:01:00Z' },
+    ]
+    const entries = [
+      { session_id: 'a', entry_route: '/', started_at: '2026-12-10T10:00:00Z' },
+      { session_id: 'b', entry_route: '/?ref=x', started_at: '2026-12-10T11:00:00Z' },
+      { session_id: 'c', entry_route: '/', started_at: '2026-12-10T12:00:00Z' },
+      { session_id: 'd', entry_route: null, started_at: '2026-12-10T12:00:00Z' },
+    ]
+    const all = withEntryPages(views, entries)
+    expect(all).toHaveLength(5)
+    const map = buildJourneyMap({ views: all, viewsSampled: false, scan: null, brokenUrls: [], now: new Date('2026-12-11T00:00:00Z') })
+    // a: / → /pricing; b: / → /plans; c: one page. Before: 2 visits, 1.5 pages each, 50% "left after one page".
+    expect(map.stats).toMatchObject({ sessions: 3, pageViews: 5, avgPagesPerSession: 1.67, bounceRate: 0.33 })
   })
 })
 

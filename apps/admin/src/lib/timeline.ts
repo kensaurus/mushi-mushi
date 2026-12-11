@@ -205,8 +205,12 @@ export function typicalScoreDetail(points: readonly Pick<TimelinePoint, 'score' 
   return `from ${first.score}/10${day ? ` on ${day}` : ''}`
 }
 
-/** The UX checks' own model cost. Not AI spend: those calls are not in the AI spend ledger (review r8 #15). */
+/**
+ * The UX checks' own model cost (review r8 #15: "AI cost, 30 days $2.66" beside AI spend's
+ * "$11.53"). AI spend counts every model call, these included (llm_invocations stage
+ * ux-scorecard), so this is a part of it, recorded with each check.
+ */
 export const SCREEN_CHECKS_COST = {
   label: "Screen checks' AI cost, 30 days",
-  hint: "What Screens checks spent on model calls, recorded with each check. AI spend (Team, AI spend) counts Mushi Mushi's other AI work, such as diagnoses and fix reviews, so the two numbers do not overlap.",
+  hint: 'Only what Screens checks spent on model calls, as recorded with each check. AI spend (Team, AI spend) counts every model call Mushi Mushi makes for this app, these included.',
 } as const

@@ -45,6 +45,8 @@ import {
   type JourneyMap,
   type PageViewRow,
   type ScannedPage,
+  type VisitEntryRow,
+  withEntryPages,
 } from '../../_shared/journey-map.ts'
 import { callerCanAccessProject, dbError, parseUuidParam } from '../shared.ts'
 
@@ -83,8 +85,9 @@ export interface JourneysResponse {
   recording: { until: string | null; sampleRate: number }
   map: JourneyMap
   /**
-   * Every app session in the window (_shared/app-sessions.ts), so "visits that opened another
-   * page" (map.stats.sessions) is said against all of them (review r8 #13). Null when unread.
+   * Every app session in the window (_shared/app-sessions.ts). The map draws each with its first
+   * page, so map.stats.sessions equals this unless the reads were capped (review r8 #13). Null when
+   * the session rows could not be read: then the map has only the visits that opened another page.
    */
   visits: number | null
 }
@@ -302,7 +305,21 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
     db.from('site_watch_pages').select('url').eq('project_id', projectId).is('resolved_at', null).or('confirmed_at.not.is.null,report_id.not.is.null').limit(200),
     liveUrlFor(db, projectId),
     db.from('project_settings').select('journey_recording_until, journey_recording_sample').eq('project_id', projectId).maybeSingle(),
-    db.from('end_user_sessions').select('id', { count: 'exact', head: true }).eq('project_id', projectId).eq('is_bot', false).gte('started_at', since),
+    // Every visit's first page (the session row holds it; page views start at the second page).
+    readAllPages<VisitEntryRow>(
+      (lo, hi, count) =>
+        db
+          .from('end_user_sessions')
+          .select('session_id, entry_route, started_at', { count })
+          .eq('project_id', projectId)
+          .eq('is_bot', false)
+          .gte('started_at', since)
+          .lte('started_at', until)
+          .order('started_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(lo, hi),
+      { what: 'end_user_sessions', maxRows: VIEW_SAMPLE },
+    ).then((r) => ({ ok: true as const, ...r }), (err: unknown) => ({ ok: false as const, err })),
   ])
   // Before the recording migration lands the columns are missing; the map still loads.
   if (recordingRes.error) log.warn('journeys: recording read failed', { projectId, err: recordingRes.error.message })
@@ -311,14 +328,17 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
   // The watch is optional; without it the map just has no broken pages.
   if (brokenRes.error) log.warn('journeys: site_watch_pages read failed', { projectId, err: brokenRes.error.message })
 
-  // A page view is sent only when the route changes, so these are the visits that opened another page.
+  // Each visit's first page plus its page views (journey-map.ts withEntryPages, review r8 #13). Without
+  // the session rows (an older self-host, a failed read) the map is the page views alone, as before.
+  if (!visitsRes.ok) log.warn('journeys: visit entries read failed', { projectId, err: visitsRes.err instanceof Error ? visitsRes.err.message : String(visitsRes.err) })
+  const entries = visitsRes.ok ? visitsRes.rows : []
   // One page, one path: the console's old base path folds into its page (review r8 #30).
-  const views = viewsRes.rows.map((v) => ({ ...v, route: canonicalRoute(v.route) }))
+  const views = withEntryPages(viewsRes.rows, entries).map((v) => ({ ...v, route: canonicalRoute(v.route) }))
   const done = doneRes.data as ScanRow | null
   const latest = latestRes.data as ScanRow | null
   const map = buildJourneyMap({
     views,
-    viewsSampled: viewsRes.truncated,
+    viewsSampled: viewsRes.truncated || (visitsRes.ok && visitsRes.truncated),
     scan: done ? { rootPath: rootPathOf(done.base_url), pages: Array.isArray(done.pages) ? done.pages : [] } : null,
     brokenUrls: ((brokenRes.data ?? []) as Array<{ url: string }>).map((r) => r.url),
     now,
@@ -330,7 +350,7 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
     mapScan: done ? toSummary(done) : null,
     recording: recordingOf(recordingRes.error ? null : (recordingRes.data as RecordingRow | null), now),
     map,
-    visits: visitsRes.error ? null : (visitsRes.count ?? 0),
+    visits: visitsRes.ok ? (visitsRes.total ?? visitsRes.rows.length) : null,
   }
 }
 
