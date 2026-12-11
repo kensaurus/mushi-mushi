@@ -59,6 +59,8 @@ describe('consoleTimeSpan', () => {
     expect(consoleTimeSpan(t(9, 0), t(9, 1), { now })).toBe('11 Dec 09:00–09:01')
     expect(consoleTimeSpan(t(23, 0, 10), t(9, 1), { now })).toBe('10 Dec – 11 Dec')
     expect(consoleTimeSpan(t(9, 0), t(9, 1), { now })).not.toMatch(/\d+\/\d+\/\d{4}|AM|PM/)
+    // A run inside one minute reads as that minute, never "09:01–09:01".
+    expect(consoleTimeSpan(t(9, 1), new Date(2026, 11, 11, 9, 1, 40).toISOString(), { now })).toBe('11 Dec 09:01')
   })
 })
 

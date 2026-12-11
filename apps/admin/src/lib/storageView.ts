@@ -44,12 +44,16 @@ export function plainStorageError(raw: string | null, provider?: StorageProvider
   // The row's storage now takes no access keys (Mushi Mushi's built-in storage, or Google Cloud
   // with a service account): the error is from a check of an earlier setup, and "add the keys"
   // would be wrong advice. glot.it, 2026-12-11: provider supabase, error from 19 May.
-  if (provider && !storageFieldsFor({ provider, region: null, endpoint: null, kms_key_id: null, access_key_vault_ref: null, secret_key_vault_ref: null }).accessKeys) {
+  // Only an access-key error: Google Cloud's service account is a vault secret too, and its
+  // failure is real, not stale.
+  const aboutAccessKeys = /access_key|secret_key/i.test(m[1]!)
+  if (aboutAccessKeys && provider && !storageFieldsFor({ provider, region: null, endpoint: null, kms_key_id: null, access_key_vault_ref: null, secret_key_vault_ref: null }).accessKeys) {
     return 'This error is from an earlier setup that used access keys; this storage does not use them. Run the health check again.'
   }
+  if (!aboutAccessKeys) return 'A saved key for this storage is missing. Add it on the Storage page, then run the health check again.'
   const parts = m[1]!.toLowerCase()
-  const access = parts.includes('access')
-  const secret = parts.includes('secret')
+  const access = parts.includes('access_key')
+  const secret = parts.includes('secret_key')
   if ((access && secret) || (!access && !secret)) {
     return 'The access key ID and the secret access key are missing. Add both on the Storage page, then run the health check again.'
   }

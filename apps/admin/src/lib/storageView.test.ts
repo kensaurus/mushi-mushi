@@ -55,6 +55,10 @@ describe('plainStorageError', () => {
       'This error is from an earlier setup that used access keys; this storage does not use them. Run the health check again.',
     )
     expect(plainStorageError('Missing vault secret: access_key+secret_key', 's3')).toContain('Add both on the Storage page')
+    // A Google Cloud service-account failure is real, never called stale.
+    expect(plainStorageError('Missing vault secret: service_account_json', 'gcs')).toBe(
+      'A saved key for this storage is missing. Add it on the Storage page, then run the health check again.',
+    )
     const out = storageProblems([row('g', { provider: 'supabase', health_status: 'failing', last_health_error: 'Missing vault secret: access_key+secret_key' })], (id) => names[id])
     expect(out[0]!.error).toContain('Run the health check again')
   })

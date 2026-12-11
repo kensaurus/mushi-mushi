@@ -10,10 +10,10 @@ import { describe, it, expect, vi } from 'vitest'
 const FREE = { id: 'free_cloud', display_name: 'Free', feature_flags: { teams: false, intelligence_reports: false } }
 const STUDIO = { id: 'pro', display_name: 'Studio', feature_flags: { teams: true, intelligence_reports: true } }
 
-const STUDIO_ORG = '5de684b4-f64a-49e4-9973-4756ecbe5809'
-const FREE_ORG = 'b93d837a-ce45-4b19-a3e2-21ea423fe44d'
+const STUDIO_ORG = 'aaaaaaaa-0000-4000-8000-000000000001'
+const FREE_ORG = 'aaaaaaaa-0000-4000-8000-000000000002'
 const STUDIO_APP = '11111111-1111-4111-8111-111111111111'
-const FREE_APP = '583290b5-712a-4fa1-9b7b-33c872a8735d'
+const FREE_APP = 'bbbbbbbb-0000-4000-8000-000000000002'
 const OTHER_APP = '99999999-9999-4999-8999-999999999999'
 
 const OWN_APP = '77777777-7777-4777-8777-777777777777'

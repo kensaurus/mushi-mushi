@@ -376,7 +376,7 @@ export function BillingUsageBar({
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-edge-subtle/60 pt-2 text-2xs text-fg-muted">
         <span>{appName} this period</span>
         {appFacts.map((f) => (
-          <span key={f.label} title={f.label === 'AI cost' ? 'Spent on AI calls this billing month, from llm_invocations.cost_usd' : undefined}>
+          <span key={f.label} title={f.label === 'AI cost' ? 'Spent on AI calls this billing month, from the cost recorded with each call' : undefined}>
             <span aria-hidden="true" className="mr-2">·</span>
             {f.label}{' '}
             <span className={`tabular-nums font-medium ${f.zero ? 'text-fg-faint' : 'text-fg'}`}>{f.value}</span>

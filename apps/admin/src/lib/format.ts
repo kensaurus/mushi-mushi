@@ -148,7 +148,8 @@ export function consoleTimeSpan(oldest: string, newest: string, opts: { now?: Da
   const dayB = consoleDate(b, { now: opts.now })
   if (dayA !== dayB) return `${dayA} – ${dayB}`
   const hm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  return `${dayB} ${hm(a)}–${hm(b)}`
+  // Entries within one minute (five audit rows in one second) read as one time, not "13:53–13:53".
+  return hm(a) === hm(b) ? `${dayB} ${hm(b)}` : `${dayB} ${hm(a)}–${hm(b)}`
 }
 
 /**
