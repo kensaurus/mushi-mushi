@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ciDataIsCurrent,
   ciNowTitle,
   CI_OUTCOME_META,
   NO_RUNNER_LANE,
@@ -474,5 +475,7 @@ describe('ciNowTitle', () => {
     expect(ciNowTitle('2026-12-11T00:16:30Z', now)).toBe('Right now')
     expect(ciNowTitle('2026-12-11T00:11:00Z', now)).toBe('As of 6 min ago')
     expect(ciNowTitle(null, now)).toBe('Right now')
+    expect(ciDataIsCurrent('2026-12-11T00:11:00Z', now)).toBe(false)
+    expect(ciDataIsCurrent('2026-12-11T00:16:30Z', now)).toBe(true)
   })
 })

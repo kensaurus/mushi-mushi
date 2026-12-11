@@ -38,6 +38,11 @@ export function ciNowTitle(at: string | null | undefined, now: number): string {
   return secs <= CI_NOW_FRESH_S ? 'Right now' : `As of ${formatSeconds(secs)} ago`
 }
 
+/** Whether the Now view's data is current: its headings say "now" only then. */
+export function ciDataIsCurrent(at: string | null | undefined, now: number): boolean {
+  return ciNowTitle(at, now) === 'Right now'
+}
+
 /** 0.873 → "87%"; null → "—". */
 export function formatPercent(rate: number | null | undefined): string {
   if (rate == null || !Number.isFinite(rate)) return '—'
