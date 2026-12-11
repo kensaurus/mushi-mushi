@@ -8542,15 +8542,15 @@ Mushi Mushi's npm packages ship on independent semver tracks (see [npm](https://
 
 | Package | Version |
 | --- | --- |
-| @mushi-mushi/core, @mushi-mushi/web | 1.46.x |
+| @mushi-mushi/core, @mushi-mushi/web | 1.47.x |
 | @mushi-mushi/react | 1.41.x |
 | @mushi-mushi/react-native | 0.26.x |
-| @mushi-mushi/cli | 0.49.x |
+| @mushi-mushi/cli | 0.50.x |
 | @mushi-mushi/mcp | 0.36.x |
 | @mushi-mushi/capacitor | 1.2.x |
 | @mushi-mushi/node | 1.3.x |
 | @mushi-mushi/angular, @mushi-mushi/vue, @mushi-mushi/svelte | 1.0.x |
-| mushi-mushi (launcher) | 1.46.x |
+| mushi-mushi (launcher) | 1.47.x |
 
 See [Project ID & API keys](/concepts/credentials) for credential formats (project UUID, and the one `mushi_…` key format every SDK and the MCP server share).
 
@@ -25572,7 +25572,7 @@ the flag only marks the device for review.
 
 ## The page
 
-- **Tiles:** Tracked devices, Flagged, Cross-account, Total reports.
+- **Tiles:** Tracked devices, Flagged, Cross-account, Reports received (test reports included; Bugs and Progress leave them out).
 - **Device list:** switch between flagged and all tracked devices, group by **Flat**,
   **Date** or **Status** (Cross-account, Flagged, Tracked), and search by fingerprint,
   token, IP or reason. Open a row for its details.
@@ -28112,8 +28112,11 @@ fixes, coding agents and merges (AI calls and triage keep running). Owners and a
 change them; everyone else sees the links. See [Automatic safety stops](/admin/safety-stops).
 
 A strip shows how the app's AI fixes were supervised over the last 30 days:
-**Shipped unread** (shipped with nobody reading the diff, out of all shipped), **Decided by**
-(a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi), **Regressed**
+**Shipped before a person read it** (shipped with nobody reading the diff first, out of all
+shipped), **Shipped with no decision** (shipped in a batch or merged outside, with no merge or fold
+decision recorded, out of all shipped), **N decisions, by** (every merge, fold, rejection and close
+in the window, by a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi;
+the parts add up to N), **Regressed**
 (shipped fixes the regression watch flagged), **Fixed by hand** (fixes a person made in their
 own pull request) and **Regressed by maker** (AI fixes against hand fixes). With fewer than 10
 watched fixes on a side, the cell says "few" next to the count. A number Mushi Mushi could not
@@ -35561,7 +35564,7 @@ Six stat cards at the top of the page:
 
 | Metric | Description |
 |--------|-------------|
-| **Total signups** | All-time user count |
+| **Accounts open now** | Accounts open now. Closed accounts and Mushi Mushi's own 24-hour test accounts are not counted, so it can go down |
 | **Paid users** | Users on a paid plan |
 | **MRR (USD)** | Monthly recurring revenue |
 | **Signups · 7d** | New signups in the last 7 days |

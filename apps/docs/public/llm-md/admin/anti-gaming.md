@@ -35,7 +35,7 @@ the flag only marks the device for review.
 
 ## The page
 
-- **Tiles:** Tracked devices, Flagged, Cross-account, Total reports.
+- **Tiles:** Tracked devices, Flagged, Cross-account, Reports received (test reports included; Bugs and Progress leave them out).
 - **Device list:** switch between flagged and all tracked devices, group by **Flat**,
   **Date** or **Status** (Cross-account, Flagged, Tracked), and search by fingerprint,
   token, IP or reason. Open a row for its details.
