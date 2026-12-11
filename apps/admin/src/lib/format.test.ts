@@ -66,10 +66,15 @@ describe('consoleTimeSpan', () => {
 
 // Walk r8 #40: Research showed a stored query with a server's private address.
 describe('withoutAddresses', () => {
-  it('replaces IPv4 addresses and ports, nothing else', () => {
+  it('replaces IPv4 addresses and ports with "[address]", nothing else', () => {
     expect(withoutAddresses('TypeError: error sending request from 10.32.49.242 for (104.18.38.10:443): client error')).toBe(
-      'TypeError: error sending request from an address for (an address): client error',
+      'TypeError: error sending request from [address] for ([address]): client error',
     )
+    // Walk r9 #40: the hand-scrubbed row read "error sending request from for (): client error".
+    expect(withoutAddresses('TypeError: error sending request from  for (): client error (SendRequest)')).toBe(
+      'TypeError: error sending request from [address] for ([address]): client error (SendRequest)',
+    )
+    expect(withoutAddresses('subscribe() failed')).toBe('subscribe() failed')
     expect(withoutAddresses('version 1.2.3 failed')).toBe('version 1.2.3 failed')
   })
 })
