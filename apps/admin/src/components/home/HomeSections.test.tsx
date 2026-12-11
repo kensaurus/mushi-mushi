@@ -718,6 +718,15 @@ describe('AppCard', () => {
     expect(byTestId('home-app-version')).toBeNull()
   })
 
+  it('a picture taken before the live deploy says so (r8 walk #20: "Commit 3568c91" above "Picture taken 3 days ago")', async () => {
+    const live = { at: '2026-12-11T08:00:00Z', commit: '3568c9130aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', version: null, source: 'github_deployment' }
+    const shot = (capturedAt: string) => ({ url: 'https://x.supabase.co/sign/a.png', capturedAt, pageUrl: 'https://kensaur.us/mushi-mushi/' })
+    await render(createElement(AppCard, { section: ok(app({ live, thumbnail: shot('2026-12-08T09:00:00Z') })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    expect(byTestId('home-app-card')!.textContent).toContain(', before Commit 3568c91 went live')
+    await render(createElement(AppCard, { section: ok(app({ live, thumbnail: shot('2026-12-11T09:00:00Z') })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    expect(byTestId('home-app-card')!.textContent).not.toContain('went live')
+  })
+
   it('names a site under a path by its path, not just the domain', async () => {
     await render(createElement(AppCard, { section: ok(app({ name: 'mushi-mushi', liveUrl: 'https://kensaur.us/mushi-mushi/' })), projectId: P, canEdit: false, onRefreshed: () => {} }))
     expect(byTestId('home-app-card')!.textContent).toContain('kensaur.us/mushi-mushi')
