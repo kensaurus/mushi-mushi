@@ -14,11 +14,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ unlocked: false }))
+const mocks = vi.hoisted(() => ({ unlocked: false, stats: null as unknown }))
 
 vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true })) }))
 vi.mock('../lib/usePageData', () => ({
-  usePageData: () => ({ data: null, reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null }),
+  usePageData: (path: string) => ({ data: path === '/v1/admin/sso/stats' ? mocks.stats : null, reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null }),
 }))
 vi.mock('../lib/useEntitlements', () => ({
   useEntitlements: () => ({ has: () => mocks.unlocked, loading: false, planName: 'Studio' }),
@@ -69,9 +69,19 @@ describe('SsoPage on a plan without SSO', () => {
 
   it('keeps the status banner and snapshot once SSO is unlocked', () => {
     mocks.unlocked = true
+    mocks.stats = { hasAnyProject: true }
     render()
     expect(host.querySelector('[data-testid="upgrade-prompt"]')).toBeNull()
     expect(host.querySelector('[data-testid="sso-status-banner"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="sso-snapshot"]')).not.toBeNull()
+    mocks.stats = null
+  })
+
+  // Screens check r8: a banner fed the empty default before its read answers says "no app".
+  it('holds the status banner until the stats answer', () => {
+    mocks.unlocked = true
+    mocks.stats = null
+    render()
+    expect(host.querySelector('[data-testid="sso-status-banner"]')).toBeNull()
   })
 })
