@@ -36,6 +36,12 @@ describe('screensHomeLine', () => {
     expect(screensHomeLine(old, now)).toMatch(/^35 screens · last check /)
   })
 
+  // Walk r8 #46: Home "last check 5 Dec 13:39" beside Screens "Check from 5 Dec 13:31", one check.
+  it('dates the check by its start, as Screens does', () => {
+    const r = run({ started_at: new Date(2026, 11, 5, 13, 31).toISOString(), finished_at: new Date(2026, 11, 5, 13, 39).toISOString() })
+    expect(screensHomeLine({ run: r } as unknown as Data, now)).toMatch(/last check 5 Dec 13:31$/)
+  })
+
   it('draws nothing before a finished check', () => {
     expect(screensHomeLine(null, now)).toBeNull()
     expect(screensHomeLine({ run: null } as unknown as Data, now)).toBeNull()
