@@ -63,8 +63,15 @@ describe('an app that moved', () => {
 
 describe('afterDeployLine (check again after each deploy)', () => {
   it('says what repeats, how often and the cost, for an owner or admin', () => {
-    expect(afterDeployLine({ on: false, kind: 'site', why: null }, true, '$1.33')).toEqual({ text: 'About 10 minutes after each production deploy, at most once a day, Mushi checks your website again. Each check costs at most $1.33.', enabled: true })
-    expect(afterDeployLine({ on: true, kind: 'signed_in', why: null }, true, '$1.33').text).toContain('its signed-in pages, on your computer')
+    expect(afterDeployLine({ on: false, kind: 'site', why: null }, true, '$1.33')).toEqual({ text: 'About 10 minutes after each production deploy, at most once a day, Mushi Mushi runs your website again, signed out. Each check costs at most $1.33.', enabled: true })
+  })
+
+  // Walk r8 #25: under "Check my website" (signed out) the line said "Mushi checks its
+  // signed-in pages, on your computer again", which read as this card's own check.
+  it('in the signed-out card, says when the check that repeats is the signed-in one', () => {
+    const t = afterDeployLine({ on: true, kind: 'signed_in', why: null }, true, '$1.33').text
+    expect(t).not.toContain('its signed-in pages')
+    expect(t).toContain('your signed-in check again, on your computer (your newest check, not this signed-out one)')
   })
 
   it('cannot be turned on when the last check is one Mushi cannot repeat, and says why', () => {

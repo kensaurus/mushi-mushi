@@ -29,6 +29,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
+import { SCREEN_SIZE_OPTIONS } from '../../lib/screens'
 
 interface SiteCheckInfo {
   /** The stored address, or null. */
@@ -63,9 +64,15 @@ interface AfterDeployState {
  */
 export function afterDeployLine(s: AfterDeployState, canSave: boolean, cap: string): { text: string; enabled: boolean } {
   if (!canSave) return { text: s.on ? 'On. Only an owner or admin can change it.' : 'Only an owner or admin can turn this on.', enabled: false }
-  if (!s.kind && !s.on) return { text: s.why ?? 'Mushi cannot repeat your last check by itself.', enabled: false }
-  const what = s.kind === 'signed_in' ? 'its signed-in pages, on your computer' : 'your website'
-  return { text: `About 10 minutes after each production deploy, at most once a day, Mushi checks ${what} again. Each check costs at most ${cap}.`, enabled: true }
+  if (!s.kind && !s.on) return { text: s.why ?? 'Mushi Mushi cannot repeat your last check by itself.', enabled: false }
+  // One setting repeats the newest website check, signed out or signed in, and it sits in the
+  // signed-out card: say which one repeats, in full (walk r8 #25: "checks its signed-in pages,
+  // on your computer" under "Check my website", signed out).
+  const what =
+    s.kind === 'signed_in'
+      ? 'your signed-in check again, on your computer (your newest check, not this signed-out one)'
+      : 'your website again, signed out'
+  return { text: `About 10 minutes after each production deploy, at most once a day, Mushi Mushi runs ${what}. Each check costs at most ${cap}.`, enabled: true }
 }
 
 function AfterDeployToggle({ projectId, state, canSave, cap, onChanged }: { projectId: string; state: AfterDeployState; canSave: boolean; cap: string; onChanged: () => void }) {
@@ -103,10 +110,7 @@ interface Advance {
   scopeLabel?: string | null
 }
 
-const VIEWPORTS = [
-  { id: 'phone', label: 'Phone size' },
-  { id: 'desktop', label: 'Computer size' },
-] as const
+const VIEWPORTS = SCREEN_SIZE_OPTIONS
 
 /** "22 Oct" in the viewer's time zone. */
 function shortDay(iso: string): string {
