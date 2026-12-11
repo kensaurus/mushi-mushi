@@ -646,6 +646,15 @@ describe('AccessCard', () => {
     expect(hrefs()).not.toContain('/team?view=audit')
   })
 
+  // Walk r8 #18: "All 10 keys →" opened /projects ("Active keys 84", every app, no list).
+  it('"All N keys" opens this app\'s own key list, and "Create a key" its Make key row', async () => {
+    await render(createElement(AccessCard, { section: ok(access()), auditLog: false }))
+    expect(hrefs()).toContain(`/projects?tab=list#keys-${P}`)
+    expect(hrefs()).not.toContain('/projects')
+    await render(createElement(AccessCard, { section: ok(access({ keys: [], keysTotal: 0 })), auditLog: false }))
+    expect(hrefs()).toContain(`/projects?tab=list#mint-key-${P}`)
+  })
+
   // Lead's walk 2026-12-10: the app ran the 1.46.0 prerelease while stable was 1.45.0.
   it('an SDK ahead of the latest stable reads Ahead of stable (prerelease), never Up to date', async () => {
     await render(createElement(AccessCard, { section: ok(access({ sdk: { package: '@mushi-mushi/web', version: '1.46.0', latest: '1.45.0', status: 'up-to-date' } } as never)), auditLog: false }))

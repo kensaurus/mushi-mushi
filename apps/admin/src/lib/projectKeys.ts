@@ -104,3 +104,21 @@ export async function rotateProjectKey(
     },
   }
 }
+
+/**
+ * Where one app's keys are listed: its row on Projects › Your apps, with the keys open. Home's
+ * "All 10 keys →" opened /projects, whose headline "Active keys 84" counts every app and lists
+ * none (walk r8 #18); the row's "Keys (10)" counts the same active keys Home does.
+ */
+export function appKeysAnchorId(projectId: string): string {
+  return `keys-${projectId}`
+}
+
+export function appKeysHref(projectId: string): string {
+  return `/projects?tab=list#${appKeysAnchorId(projectId)}`
+}
+
+/** Where to make an app's first key: its "Make key" row on Projects › Your apps. */
+export function appMintKeyHref(projectId: string): string {
+  return `/projects?tab=list#mint-key-${projectId}`
+}

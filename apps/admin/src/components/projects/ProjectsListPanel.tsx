@@ -7,7 +7,7 @@
  */
 
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Card,
   Btn,
@@ -24,7 +24,7 @@ import { ProjectBottleneckCard } from './ProjectBottleneckCard'
 import { ProjectStoreName } from './ProjectStoreName'
 import { RevealedKeyCard } from '../RevealedKeyCard'
 import { SdkInstallCard } from '../SdkInstallCard'
-import { clientSnippetKey } from '../../lib/projectKeys'
+import { appKeysAnchorId, clientSnippetKey } from '../../lib/projectKeys'
 import { AssistantConfigCard } from '../AssistantConfigCard'
 import { IdentitySecretCard } from '../IdentitySecretCard'
 import { SdkHealthSummary } from '../SdkHealthSummary'
@@ -141,6 +141,7 @@ export function ProjectsListPanel({
   onReload,
 }: ProjectsListPanelProps) {
   const navigate = useNavigate()
+  const location = useLocation()
   return (
   <section aria-label="Your apps" className="flex min-w-0 max-w-full flex-col gap-3 overflow-x-clip" data-testid="projects-list">
     {activeProjectId && (
@@ -463,8 +464,14 @@ export function ProjectsListPanel({
             const visibleActiveCount = visibleKeys.filter(
               (k) => !k.revoked,
             ).length
+            // Home's "All N keys →" lands here, open (walk r8 #18).
+            const keysId = appKeysAnchorId(project.id)
             return (
-              <details className={`mx-3 mb-3 mt-0 pt-2 ${canManageProject(project) ? '' : 'border-t border-edge-subtle'}`}>
+              <details
+                id={keysId}
+                open={location.hash === `#${keysId}` || undefined}
+                className={`mx-3 mb-3 mt-0 scroll-mt-chrome pt-2 ${canManageProject(project) ? '' : 'border-t border-edge-subtle'}`}
+              >
                 <summary className="cursor-pointer select-none list-none">
                   <span title={`${visibleKeys.length} keys · ${visibleActiveCount} active`}>
                     <SignalChip tone="neutral" className="hover:text-fg">
