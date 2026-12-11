@@ -309,11 +309,14 @@ export async function recordAiScan(db: Db, projectId: string, input: AiRunInput,
   for (const s of AI_SCANNERS) {
     if (!input.complete[s] && !notChecked.some((n) => n.startsWith(SCANNER_LABEL[s]))) notChecked.push(`${SCANNER_LABEL[s]}: this run did not read every file, so nothing it found closed.`)
   }
+  // A run that read part of the repo found nothing only in that part (N4, r8 walk #12: "Not checked"
+  // above "Nothing to fix in the checks that ran").
+  const where = AI_SCANNERS.some((s) => !input.complete[s]) ? 'in the part it read' : 'in the checks that ran'
   const sentence = actionable.length
     ? `${actionable.length} to fix${worth.length ? `, ${worth.length} worth a look` : ''}.`
     : worth.length
-      ? `Nothing to fix in the checks that ran; ${worth.length} worth a look.`
-      : 'Nothing found in the checks that ran.'
+      ? `Nothing to fix ${where}; ${worth.length} worth a look.`
+      : `Nothing found ${where}.`
   const summary: AiRunSummary = {
     runId,
     origin: input.origin,

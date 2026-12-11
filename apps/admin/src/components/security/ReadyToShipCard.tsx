@@ -41,10 +41,12 @@ function rowTarget(r: ShipRow, search: string): { to: string; linkText: string }
 /** `details` replaces a row's sentence (the page passes its own, more exact, check status lines). */
 export function ReadyToShipCard({ verdict, details = {} }: { verdict: ShipVerdict; details?: Partial<Record<ShipRowId, ReactNode>> }) {
   const { search } = useLocation()
+  // Why a row is not checked comes first, before what the part that ran found (r8 walk #12:
+  // "Not checked · Nothing to fix in the checks that ran; 4 worth a look").
   const sentence = (r: ShipRow) => (
     <>
+      {details[r.id] && r.note ? <><CommandText text={r.note} />{' '}</> : null}
       {details[r.id] ?? <CommandText text={r.detail} />}
-      {details[r.id] && r.note ? <> <CommandText text={r.note} /></> : null}
     </>
   )
   return (

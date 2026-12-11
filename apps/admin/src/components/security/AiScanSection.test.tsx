@@ -303,8 +303,17 @@ describe('aiScanView', () => {
   })
 
   it('nothing found never reads as secure', () => {
-    const s = aiStatusLine(response({ findings: [], lastRun: { ...response().lastRun!, summary: { ...response().lastRun!.summary!, sentence: 'Nothing found in the checks that ran.' } } }))
+    // A run that read everything (the fixture's run read part of the repo: see the r8 test below).
+    const s = aiStatusLine(response({ findings: [], lastRun: { ...response().lastRun!, summary: { ...response().lastRun!.summary!, complete: { agent_rules: true, mcp_config: true, llm_calls: true }, sentence: 'Nothing found in the checks that ran.' } } }))
     expect(s).toEqual({ text: 'Nothing found in the checks that ran.', tone: 'neutral' })
+  })
+
+  it('a run that read part of the repo says "in the part it read", even when its stored sentence says otherwise (r8 walk #12)', () => {
+    const base = response().lastRun!
+    const partial = { ...base, summary: { ...base.summary!, complete: { agent_rules: true, mcp_config: true, llm_calls: false }, sentence: 'Nothing to fix in the checks that ran; 1 worth a look.' } }
+    const s = aiStatusLine(response({ findings: [], lastRun: partial }))
+    expect(s.text).not.toContain('in the checks that ran')
+    expect(s.text).toMatch(/^Nothing (to fix|found) in the part it read/)
   })
 
   it('accepting keeps every other choice', () => {

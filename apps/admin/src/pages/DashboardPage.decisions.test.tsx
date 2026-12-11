@@ -185,7 +185,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
       'https://github.com/kensaurus/mushi-mushi/blob/master/docs/experience/delegated-decisions.md#d1-stage-2-never-reads-the-raw-report-text',
     )
     expect(link.getAttribute('target')).toBe('_blank')
-    expect(link.textContent).toContain('Read and answer')
+    expect(link.textContent).toContain('Read on GitHub')
     // It leads, above the bug, outside the five rows; the bug row stays.
     expect(gateIds()).toEqual(['home-needs-you-delegated_decisions'])
     const bugs = Array.from(container.querySelectorAll('[data-testid="home-needs-you"] > li')).map((li) => li.getAttribute('data-testid'))
@@ -213,7 +213,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
 
   it("a waiting authenticator app says when it starts to count, in this browser's time", async () => {
     home.ownerGates = [
-      { id: 'gate_authenticator', state: 'waiting', alertedAt: '2026-12-23T05:00:00Z', text: 'server words', action: { label: 'Open Security', to: '/settings?tab=security' } },
+      { id: 'gate_authenticator', state: 'waiting', alertedAt: '2026-12-23T05:00:00Z', text: 'server words', action: { label: 'Open Settings › Security', to: '/settings?tab=security' } },
     ]
     // Something needs it: a fix shipped past a hold, not read yet.
     heldCounts.data = { counts: { shipped: 1, unreviewed: 1, high: 0, highUnreviewed: 0 } }

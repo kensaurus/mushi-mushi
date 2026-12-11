@@ -138,6 +138,12 @@ export function aiStatusLine(data: AiScanResponse | null): { text: string; tone:
   const high = active.filter((f) => f.severity === 'high').length
   const worth = worthALook(data.lastRun.summary, filedAiKeys(data.findings ?? [])).length
   if (active.length) return { text: `${active.length} to fix${high ? `, ${high} high` : ''}${worth ? `, ${worth} worth a look` : ''}.`, tone: high ? 'danger' : 'warn' }
+  // A run that read only part of the repo proves nothing about the rest (N4). Runs stored before
+  // r8 say "in the checks that ran" beside a "Not checked" row (walk #12), so the line is built here.
+  const complete = data.lastRun.summary?.complete
+  if (complete && Object.values(complete).some((c) => !c)) {
+    return { text: worth ? `Nothing to fix in the part it read; ${worth} worth a look.` : 'Nothing found in the part it read.', tone: 'neutral' }
+  }
   return { text: data.lastRun.summary?.sentence ?? 'Nothing found in the checks that ran.', tone: 'neutral' }
 }
 

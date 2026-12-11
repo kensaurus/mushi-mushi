@@ -104,7 +104,7 @@ describe('PromptScoreboard', () => {
     const rows = [...host.querySelectorAll('li button')]
     expect(rows[0]!.textContent).toContain('Diagnosis')
     expect(rows[0]!.textContent).toContain('In use: v3 · 71%')
-    expect(rows[0]!.textContent).toContain('Testing: v4 · 77%')
+    expect(rows[0]!.textContent).toContain('Test version: v4 · 77%')
     expect(rows[1]!.textContent).toContain('Grading')
     act(() => (rows[1] as HTMLButtonElement).click())
     expect(onOpen).toHaveBeenCalledWith('judge')
@@ -117,7 +117,7 @@ describe('PromptScoreboard', () => {
       judge: [v('judge', 'v1', { is_active: true })],
     }
     act(() => root.render(createElement(PromptScoreboard, { stages: ['stage1', 'fix', 'judge'], grouped: g, selected: 'stage1', onOpen: vi.fn() })))
-    expect(host.querySelector('[data-testid="prompt-scoreboard-head"]')?.textContent).toBe('PromptIn useTestingStatus')
+    expect(host.querySelector('[data-testid="prompt-scoreboard-head"]')?.textContent).toBe('PromptIn useTest versionStatus')
     const group = host.querySelector('[data-testid="prompt-scoreboard-baseline"]')
     expect(group?.querySelector('summary')?.textContent).toContain('2 prompts')
     // Nothing on the page is graded: the status line says so once, rows do not repeat it
@@ -127,6 +127,15 @@ describe('PromptScoreboard', () => {
     expect(group?.querySelectorAll('li button')).toHaveLength(2)
   })
 
+  it('a test version at 0% is never called "Testing" (r8 walk #26: "Steps testing 0" beside "Testing: v2-experiment")', () => {
+    const g = { fix: [v('fix', 'v1-baseline', { is_active: true }), v('fix', 'v2-experiment', { is_candidate: true, traffic_percentage: 0 })] }
+    act(() => root.render(createElement(PromptScoreboard, { stages: ['fix'], grouped: g, selected: null, onOpen: vi.fn() })))
+    const row = host.querySelector('li button')!.textContent!
+    expect(row).toContain('Test version: v2-experiment')
+    expect(row).toContain('Not started: gets no reports')
+    expect(host.textContent).not.toContain('Testing:')
+  })
+
   it('names the missing grade per version once some version on the page has one', () => {
     const g = {
       stage1: [v('stage1', 'v1', { is_active: true, avg_judge_score: 0.8 }), v('stage1', 'v2', { is_candidate: true, traffic_percentage: 10 })],
@@ -134,7 +143,7 @@ describe('PromptScoreboard', () => {
       judge: [v('judge', 'v1', { is_active: true })],
     }
     act(() => root.render(createElement(PromptScoreboard, { stages: ['stage1', 'fix', 'judge'], grouped: g, selected: 'stage1', onOpen: vi.fn() })))
-    expect(host.textContent).toContain('Testing: v2 · no grades yet')
+    expect(host.textContent).toContain('Test version: v2 · no grades yet')
     expect(host.querySelector('[data-testid="prompt-scoreboard-baseline"] summary')?.textContent).toContain('In use only, no grades yet')
   })
 
