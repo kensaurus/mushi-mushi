@@ -126,6 +126,23 @@ export function consoleDate(
 }
 
 /**
+ * A run of times in the console's format: one time "11 Dec 09:01"; a run within a day
+ * "11 Dec 09:00–09:01"; across days "10 Dec – 11 Dec". The activity log printed the browser's
+ * locale ("12/11/2026, 9:01:45 AM") beside "11 Dec 09:00" elsewhere (walk r8 #42).
+ */
+export function consoleTimeSpan(oldest: string, newest: string, opts: { now?: Date } = {}): string {
+  const a = new Date(oldest)
+  const b = new Date(newest)
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return consoleDate(newest, { time: true, now: opts.now })
+  if (a.getTime() === b.getTime()) return consoleDate(newest, { time: true, now: opts.now })
+  const dayA = consoleDate(a, { now: opts.now })
+  const dayB = consoleDate(b, { now: opts.now })
+  if (dayA !== dayB) return `${dayA} – ${dayB}`
+  const hm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  return `${dayB} ${hm(a)}–${hm(b)}`
+}
+
+/**
  * A report's headline: the part before " — " when the classifier wrote "what — more detail"
  * ("The GET /api/calendar request failed… — The request produced a PrismaClientKnownRequestError…"
  * said one fact twice in every row, 2026-11-16). The whole text stays the tooltip. A short

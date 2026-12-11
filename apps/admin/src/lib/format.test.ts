@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { consoleDate, reportHeadline, roundLongDecimals, splitTrackerId, trackerIdLast } from './format'
+import { consoleDate, consoleTimeSpan, reportHeadline, roundLongDecimals, splitTrackerId, trackerIdLast } from './format'
 
 describe('roundLongDecimals', () => {
   // Owner's walkthrough, 2026-11-17: "The alarm recorded 15.341893476 GB".
@@ -47,5 +47,17 @@ describe('consoleDate', () => {
     expect(consoleDate(null)).toBe('')
     expect(consoleDate('')).toBe('')
     expect(consoleDate('not a date')).toBe('')
+  })
+})
+
+// Walk r8 #42: the activity log printed "12/11/2026, 9:01:45 AM" beside "11 Dec 09:00" elsewhere.
+describe('consoleTimeSpan', () => {
+  const now = new Date(2026, 11, 11, 12)
+  const t = (h: number, m: number, day = 11) => new Date(2026, 11, day, h, m).toISOString()
+  it('one time, a run within a day, and a run across days, all in the console format', () => {
+    expect(consoleTimeSpan(t(9, 1), t(9, 1), { now })).toBe('11 Dec 09:01')
+    expect(consoleTimeSpan(t(9, 0), t(9, 1), { now })).toBe('11 Dec 09:00–09:01')
+    expect(consoleTimeSpan(t(23, 0, 10), t(9, 1), { now })).toBe('10 Dec – 11 Dec')
+    expect(consoleTimeSpan(t(9, 0), t(9, 1), { now })).not.toMatch(/\d+\/\d+\/\d{4}|AM|PM/)
   })
 })
