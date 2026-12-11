@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "id": "2026-12-11-one-plan-everywhere",
+      "date": "2026-12-11",
+      "title": "Console · Your plan reads the same on every page",
+      "summary": "Team, SSO, Compliance, Billing, Weekly insights, Rewards and the header now read the plan of the app or team you are working on, so the console no longer says Free on one page and Studio on another. A locked page names the plan that unlocks it (\"Needs Studio or higher\"). A page whose code failed to download reloads once by itself, then offers Try again. Metric help and error text no longer show table names, internal addresses or raw timestamps."
+    },
+    {
+      "id": "2026-12-11-empty-and-loading-states",
+      "date": "2026-12-11",
+      "title": "Console · A new workspace gets a next step, not a spinner",
+      "summary": "With no app yet, Connect, Fixes › Pull requests, Lessons, Anti-gaming, Notifications and SSO show the no-app state with \"Add your first app\" instead of a checking state that never ends or an empty list. Health says Mushi Mushi made no AI calls when there were none, instead of calling them fine. The Design page gives one count of hard-coded styles with its level, and the CI page explains the runner folder in its command."
+    },
+    {
       "id": "2026-12-11-one-number-everywhere",
       "date": "2026-12-11",
       "title": "Console · The same number reads the same on every page",
