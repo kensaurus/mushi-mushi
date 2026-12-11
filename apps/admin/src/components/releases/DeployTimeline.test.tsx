@@ -20,7 +20,7 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { DeployTimeline, DEPLOYS_PATH, commitHref, useDeployTimeline, type DeployRow, type DeployTimelineData } from './DeployTimeline'
+import { DeployTimeline, DEPLOYS_PATH, commitHref, olderDeploysLabel, useDeployTimeline, type DeployRow, type DeployTimelineData } from './DeployTimeline'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -191,5 +191,16 @@ describe('DeployTimeline', () => {
   it('links commits only when the repo is known', () => {
     expect(commitHref(REPO, SHA)).toBe(`${REPO}/commit/${SHA}`)
     expect(commitHref(null, SHA)).toBeNull()
+  })
+})
+
+describe('olderDeploysLabel (console walk r8 #9)', () => {
+  it('says how many of the total the list holds when the server counted more than it listed', () => {
+    // The walk: 40 listed, 99 counted but not listed, 139 in all, 6 drawn first.
+    expect(olderDeploysLabel(40, 99)).toBe('Show 34 older deploys (the newest 40 of 139 are listed)')
+  })
+  it('stays short when the list holds every deploy', () => {
+    expect(olderDeploysLabel(9, 0)).toBe('Show 3 older deploys')
+    expect(olderDeploysLabel(7, 0)).toBe('Show 1 older deploy')
   })
 })
