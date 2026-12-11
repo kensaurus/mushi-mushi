@@ -8,20 +8,13 @@
 
 import { PageFirstStep } from './ui'
 import { usePageData } from '../lib/usePageData'
-import type { BillingResponse, PlanCatalog } from './billing/types'
+import type { BillingResponse } from './billing/types'
+import { cheapestPlanWith } from '../lib/upgradeTarget'
 import type { HubView } from '../lib/pageHubs'
 
 /** The plans tab of Billing, a view of Team (`/billing` redirects there). */
 const PLANS_HREF = '/team?view=billing&tab=plans'
 
-/** The cheapest active plan that includes the flag, by catalog order. */
-function cheapestPlanWith(plans: readonly PlanCatalog[] | undefined, flag: string): PlanCatalog | null {
-  return (
-    [...(plans ?? [])]
-      .filter((p) => p.active !== false && p.feature_flags?.[flag] === true)
-      .sort((a, b) => a.position - b.position || a.monthly_price_usd - b.monthly_price_usd)[0] ?? null
-  )
-}
 
 export function LockedHubView({ view, currentPlan }: { view: HubView; currentPlan: string }) {
   const billing = usePageData<BillingResponse>('/v1/admin/billing')
