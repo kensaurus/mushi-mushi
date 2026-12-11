@@ -351,7 +351,8 @@ export function StoragePage() {
     reloadAll()
   }
 
-  const criticalCount = stats.failingCount + (stats.neverProbedCount > 0 && stats.activeProjectConfigured ? 1 : 0)
+  // Failing buckets by currentHealth (an old failed check is not counted; walk r9 #36).
+  const criticalCount = (settings.length ? teamCounts.failing : stats.failingCount) + (stats.neverProbedCount > 0 && stats.activeProjectConfigured ? 1 : 0)
 
   usePublishPageContext({
     route: '/storage',
