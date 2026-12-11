@@ -506,8 +506,9 @@ closes nothing on its own, and only fixes a person queues can merge.
 
 Turning **Decide for me** on asks why (5 to 300 characters); turning it off
 takes a reason if you give one. The reason goes into the audit log, and the
-panel says who changed it last, when and why: "Paused by ke\*\*\*@example.com on
-5 Dec 14:43: pause auto-merge during the audit".
+panel says when it changed last, who changed it and why: "Paused 5 Dec 14:43 by
+Kenji Sakuramoto: pause auto-merge during the audit." When the person has no name
+on file, it shows a masked address, or leaves "by" out.
 
 #### Mushi check on every pull request
 
