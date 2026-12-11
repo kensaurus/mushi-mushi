@@ -409,6 +409,8 @@ describe('tests in the list', () => {
     expect(timeline.querySelectorAll('img')).toHaveLength(2)
     // The steps are a strip with a wait/reading bar each; the history marks the test reached.
     expect(timeline.querySelectorAll('[data-testid="fresh-eyes-steps"] > li')).toHaveLength(2)
+    // The strip scrolls sideways: a keyboard reaches it even when no step has a screenshot link (axe, Screens check r8).
+    expect(timeline.querySelector('[data-testid="fresh-eyes-steps"]')!.getAttribute('tabindex')).toBe('0')
     expect(host.querySelector('[data-testid="fresh-eyes-history"] button')!.getAttribute('data-status')).toBe('passed')
     expect(host.querySelector('[data-testid="fresh-eyes-status"]')!.textContent).toContain('2 of 3 visitors reached the goal')
     expect(timeline.textContent).toContain('Reached the goal in 1 steps')
