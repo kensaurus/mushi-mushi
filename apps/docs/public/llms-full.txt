@@ -25361,14 +25361,14 @@ counts for the same window.
 | Section | Meaning |
 |---------|---------|
 | **Sessions (30d)** | Sessions in the window |
-| **Unique devices (30d)** | Unique devices |
+| **Unique devices (30d)** | Unique devices, and how many people your app named during a visit (signed in) |
 | **Avg page views** / **Avg session** | Page views per session and session length |
-| **Daily Active Users — last 30d** | Daily active users for the window |
+| **Devices a day — last 30d** | Distinct devices that visited each day |
 | **Who uses the app** (or **Sessions by sign-in**) | Identified vs anonymous traffic |
 | **Open reports** | Open, Critical and High counts, each linking to the filtered bug list |
 | **Top pages by views** | Routes ranked by page views |
 
-The window is fixed at **30 days**.
+The window is fixed at **30 days**: today and the 29 days before it, counted from midnight UTC. Bots are left out.
 
 **Idle tabs.** A session's length runs from its first request to its last. By default an
 open, visible tab sends a heartbeat each minute for as long as it stays open, so a tab left
@@ -27034,8 +27034,11 @@ pages use their own names: **Apps with work waiting** on Apps, and **Something t
 look at** on the dot beside More pages.
 
 The page list counts page views in the last 7 days. The week table's **App
-sessions** row counts sessions your app started. The Journey optimizer counts
-**Visits with page views**, so the three numbers differ by design.
+sessions** row counts the visits your app started, leaving out bots. "This week"
+is today and the 6 days before it, counted from midnight UTC. Overview, Signals
+and Promise health count sessions over the same 7 days, so they show the same
+number. The Journey optimizer counts the same **Visits**, each with the first page
+it opened, over the days you pick.
 
 While a setup step is still open, the setup card at the top of Home names the step and
 its fix, and Needs you shows only what else waits.
@@ -30934,9 +30937,9 @@ that switch the active app and open **User activity**, **Bugs** (or **Open bugs*
 
 | Element | Meaning |
 |---------|---------|
-| **Portfolio totals** | Aggregated 7-day sessions / users and open-ticket counts across projects |
-| **Project cards** | Per-project `sessions_7d`, `users_7d`, open + critical reports, last report time |
-| **DAU sparkline** | Daily active users for the last week on that project |
+| **Portfolio totals** | Sessions and devices this week, and open-ticket counts, across projects |
+| **Project cards** | Per-project sessions and devices this week, open + critical reports, last report time |
+| **Sessions a day** | Sessions per day this week on that project; the bars add up to the card's count |
 | **Health tone** | Critical if any critical reports; then not connected (no SDK heartbeat ever) or silent (heartbeat stopped); warn if open reports &gt; 5; quiet if no sessions in 7 days; otherwise ok |
 | **Footer links** | Switch the active app, then open User activity, Bugs, Home or Recipe |
 

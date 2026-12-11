@@ -163,12 +163,13 @@ const NO_TOTAL = 'Not checked: the total was not read'
  * The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". Below the
  * first-read gate a breakdown count's number is its checked reports only (review r7 S4).
  */
-export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRST_READ_SPECIES_SHOWN): string {
+export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRST_READ_SPECIES_SHOWN, opts: { noUserReportsSaid?: boolean } = {}): string {
   if (!m.computed) return ''
   const familyOnly = familyOnlySplit(m, speciesShown)
   if (familyOnly) return m.of != null ? `${familyOnly.checked} checked, out of ${m.of} with a breakdown` : `${familyOnly.checked} checked`
   // Review r7: an audience with no reports, and N4's own displays without a signed-in check, are not measured.
-  if (m.value == null && m.audience === 'users' && m.reports === 0 && m.id !== 'breakdown_agreement') return `Not measured: no reports from your users in ${m.windowDays ?? 7} days`
+  // Review r8 #28: when the section already said why (noUserReportsLine), the row only says so.
+  if (noUserReports(m)) return opts.noUserReportsSaid ? 'Not measured' : `Not measured: no reports from your users in ${m.windowDays ?? 7} days`
   if (m.value == null && m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'Not measured: needs a signed-in Screens check'
   if (m.value == null) return m.of === 0 ? 'Nothing measured yet' : 'No value lately'
   // A number whose total was not read is not shown against a made-up 0 (review r7, r7-gates' guard).
@@ -200,10 +201,13 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
         return `AI ${pct(m.value)} of ${m.of} · hand ${hand == null ? 'no fixes watched' : pct(hand)}`
       }
       if (m.id === 'rage_clicks_per_1000_sessions') {
-        // A count per 1,000 visits, not a share; no target yet (decision D26).
+        // A count per 1,000 visits, not a share; no target yet (decision D26). `of` is the visits whose
+        // SDK counted rage taps, said against every visit this week as Signals says it (review r8 #13).
         if (m.of == null) return NO_TOTAL
         const visits = m.of
-        return `${m.value}, from ${visits.toLocaleString('en-US')} ${visits === 1 ? 'visit' : 'visits'} (no target yet)`
+        const all = m.detail?.all_sessions
+        const of = typeof all === 'number' ? ` of ${all.toLocaleString('en-US')}` : ''
+        return `${m.value}, from ${visits.toLocaleString('en-US')}${of} ${visits === 1 && !of ? 'visit' : 'visits'} that count rage taps (no target yet)`
       }
       if (m.id === 'ambiguous_veto') {
         const confident = m.detail?.confident_rate
@@ -217,6 +221,27 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
     default:
       return m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
   }
+}
+
+/** A report number over "Your users" with no user reports in its window (not the grader's agreement). */
+function noUserReports(m: PromiseHealthMetric): boolean {
+  return m.computed && m.value == null && m.audience === 'users' && m.reports === 0 && m.id !== 'breakdown_agreement'
+}
+
+/**
+ * Review r8 #28: "Not measured: no reports from your users in 7 days" stood under 8 numbers. The
+ * section says it once, with the next step; each of those rows then reads "Not measured". Null when
+ * no number is in that state. Reports your team, agents and Mushi Mushi's checks filed are left out
+ * of Your users on purpose (Home's switch): the sentence says where they are counted.
+ */
+export function noUserReportsLine(promises: readonly PromiseHealthRow[], opts: { canSwitch?: boolean } = {}): string | null {
+  const rows = promises.flatMap((p) => p.metrics).filter((m) => !isPlanned(m) && noUserReports(m))
+  if (rows.length === 0) return null
+  const days = [...new Set(rows.map((m) => m.windowDays ?? 7))]
+  const window = days.length === 1 ? `in the last ${days[0]} days` : 'in their windows'
+  const n = rows.length
+  const next = opts.canSwitch === false ? '' : ' Choose Everyone to count reports from your team, agents and checks too.'
+  return `No reports from your users ${window}, so ${n === 1 ? '1 number that counts reports is' : `${n} numbers that count reports are`} not measured.${next}`
 }
 
 /**

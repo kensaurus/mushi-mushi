@@ -19,7 +19,7 @@
  *                       (`fix_attempts.expectation->>risk`), else the fix's recorded file list's by
  *                       the same rule (expectation-contract.ts fixRisk; review r3: the contract was
  *                       missing on every fix shipped in 30 days); a fix with neither is unclassified
- *   judge grades        classification_evaluations, last 7 days, the breakdown grade with the
+ *   judge grades        classification_evaluations, last 14 days (the grader's window), the breakdown grade with the
  *                       graded report's breakdown source now; and last 14 days, every grade's
  *                       classification_agreed (the Judge page's header)
  *   held ships          fixes shipped in the last 30 days (fix_attempts.shipped_at): whether inside
@@ -29,8 +29,8 @@
  *   user closes         end users' reports dismissed in the last 30 days, and whether a close
  *                       message was sent (reporter_notifications)
  *   nightly fit         fix_outcome_strata (all apps) and its newest cron_runs row
- *   rage sessions       end_user_sessions started in the last 7 days, not bots (as the activity
- *                       RPCs count sessions), whose SDK counted rage clicks (rage_clicks not null)
+ *   rage sessions       app sessions of the last 7 days (app-sessions.ts: today and the 6 days
+ *                       before, not bots), all and those whose SDK counted rage clicks
  *   own displays        only when asked (the Mushi Mushi app itself, review r7 S1): the newest
  *                       signed-in Screens check in 14 days whose causes were grouped, and its
  *                       findings that are open reports (by pattern_key, as Screens files and
@@ -40,6 +40,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
 import { reportWindowStartIso } from './report-list-filters.ts'
+import { readRageCounts, SESSION_WEEK_DAYS } from './app-sessions.ts'
 import { laneForKind } from './report-signal.ts'
 import { loadFixSupervision, loadVerifiedIds, summarizeSupervision } from './fix-supervision.ts'
 import { storedBreakdownAgreed } from './judge-breakdown.ts'
@@ -54,9 +55,7 @@ const REPORT_DAYS = 7
 const REPAIR_DAYS = 30
 const SUPERVISION_DAYS = 30
 const CLOSE_DAYS = 30
-const SESSION_DAYS = 7
-/** Sessions with a rage click read to sum them; past it the sum is unknown, so not shown. */
-const MAX_RAGE_ROWS = 20_000
+const SESSION_DAYS = SESSION_WEEK_DAYS
 const PAGE = 1000
 /** At most this many reports are read; past it the shares are over the newest MAX_REPORTS. */
 const MAX_REPORTS = 5000
@@ -313,34 +312,13 @@ async function readUserCloses(db: SupabaseClient, projectId: string, since: stri
 }
 
 /**
- * N2's rage-click input: a head count of the sessions that counted, the rows with at least one
- * rage click (few) summed in pages, and the newest session's start. Any failed part, or more
- * rage sessions than MAX_RAGE_ROWS, is null: a partial sum would understate the rate.
+ * N2's rage-click input: Signals' reader (app-sessions.ts readRageCounts) over the same window,
+ * so "27 visits" here and "23 of 942 sessions" there cannot count different weeks (review r8 #13).
+ * `sessions` is the visits that counted rage taps; `allSessions` every app session in the window.
  */
 async function readRageSessions(db: SupabaseClient, projectId: string, since: string): Promise<HealthRageSessions | null> {
-  const counted = () => db.from('end_user_sessions')
-  const [total, newest] = await Promise.all([
-    counted().select('id', { count: 'exact', head: true })
-      .eq('project_id', projectId).gte('started_at', since).eq('is_bot', false).not('rage_clicks', 'is', null),
-    counted().select('started_at')
-      .eq('project_id', projectId).gte('started_at', since).eq('is_bot', false).not('rage_clicks', 'is', null)
-      .order('started_at', { ascending: false }).limit(1),
-  ])
-  if (total.error || newest.error) return null
-  let rageClicks = 0
-  for (let from = 0; ; from += PAGE) {
-    if (from >= MAX_RAGE_ROWS) return null
-    const { data, error } = await counted().select('rage_clicks')
-      .eq('project_id', projectId).gte('started_at', since).eq('is_bot', false).gt('rage_clicks', 0)
-      .order('started_at', { ascending: false })
-      .range(from, from + PAGE - 1)
-    if (error) return null
-    const page = (data ?? []) as Array<{ rage_clicks: number | null }>
-    for (const r of page) rageClicks += r.rage_clicks ?? 0
-    if (page.length < PAGE) break
-  }
-  const lastAt = ((newest.data ?? []) as Array<{ started_at: string }>)[0]?.started_at ?? null
-  return { windowDays: SESSION_DAYS, sessions: total.count ?? 0, rageClicks, lastAt }
+  const c = await readRageCounts(db, [projectId], since)
+  return c ? { windowDays: SESSION_DAYS, sessions: c.counted, allSessions: c.sessions, rageClicks: c.rageClicks, lastAt: c.lastAt } : null
 }
 
 /** A report closed for good: its finding no longer shows on the screen it was about. */
@@ -425,13 +403,14 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
     safe(loadFixSupervision(db, projectId, now), null),
     safe(readHighRisk(db, projectId, iso(SUPERVISION_DAYS), t), { high: null, lastAt: null }),
-    safe(readGrades(db, projectId, iso(REPORT_DAYS)), null),
+    // The grader's window, as the Judge header and the diagnosis agreement (review r8 follow-up).
+    safe(readGrades(db, projectId, iso(JUDGE_AGREEMENT_DAYS)), null),
     safe(readJudgeGrades(db, projectId, iso(JUDGE_AGREEMENT_DAYS)), null),
     safe(readUserCloses(db, projectId, iso(CLOSE_DAYS)), null),
     safe(readHeldShips(db, projectId, iso(SUPERVISION_DAYS)), null),
     safe(readStrata(db), null),
     safe(readAmbiguousRefusal(db), null),
-    safe(readRageSessions(db, projectId, iso(SESSION_DAYS)), null),
+    safe(readRageSessions(db, projectId, reportWindowStartIso(SESSION_DAYS, now)), null),
     opts.ownDisplays ? safe(readOwnDisplays(db, projectId, iso(OWN_DISPLAYS_DAYS)), null) : Promise.resolve(undefined),
   ])
   return {

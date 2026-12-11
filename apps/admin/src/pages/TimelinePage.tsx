@@ -35,7 +35,7 @@ import { apiFetchMutate } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { FIXED_NAMES } from '../lib/numberNames'
-import { formatCost, judgeLine, reuseShare, scoreDelta, seriesOf, suggestVersion, type TimelineData, type TimelinePoint } from '../lib/timeline'
+import { formatCost, judgeLine, reuseShare, SCREEN_CHECKS_COST, scoreDelta, screensImprovedTile, seriesOf, suggestVersion, typicalScoreDetail, type TimelineData, type TimelinePoint } from '../lib/timeline'
 
 const KEEP_OPTIONS = [12, 24, 48, 96] as const
 
@@ -206,6 +206,7 @@ function MonthCards({ data }: { data: TimelineData }) {
   const scoreTrend = seriesOf(data.points, 'score')
   const costTrend = seriesOf(data.points, 'cost')
   const share = reuseShare(m.judged, m.cached)
+  const improved = screensImprovedTile(m)
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {/* Each tile names its window and unit (live walk 2026-12-01: "1 run this month" beside a list of 13, "Bugs fixed 214" beside Fixes' 7). */}
@@ -217,21 +218,22 @@ function MonthCards({ data }: { data: TimelineData }) {
       />
       <StatCard
         label="Screens improved, 30 days"
-        value={m.screens_improved}
-        detail={`${m.runs} check${m.runs === 1 ? '' : 's'} in 30 days${data.points.length > 0 ? ` · ${data.points.length} on the rail, all time` : ''}`}
+        value={improved.value}
+        detail={improved.detail}
+        hint="Screens whose score rose 2 or more points after a new version, the list under What changed. Worse counts the ones that fell."
       />
       <StatCard
         label="Typical score"
         value={scoreTrend.length ? `${scoreTrend[scoreTrend.length - 1]}/10` : '–'}
-        detail={scoreTrend.length > 1 ? `from ${scoreTrend[0]}/10` : scoreTrend.length === 1 ? 'only one check has a score so far' : 'no check has a score yet'}
-        hint="The middle score of the screens in the newest check, out of 10, worked out the way Screens does it."
+        detail={typicalScoreDetail(data.points)}
+        hint="The middle score of the screens in the newest check, out of 10, worked out the way Screens does it. The date is the first scored check on the rail."
         trend={scoreTrend.length > 1 ? scoreTrend : undefined}
       />
       <StatCard
-        label="AI cost, 30 days"
+        label={SCREEN_CHECKS_COST.label}
         value={formatCost(m.cost_usd)}
         detail={share != null ? `${share}% of scores reused at no cost` : 'no AI checks this month'}
-        hint="What the UX checks spent on model calls. A page that has not changed reuses its earlier score instead of a new call."
+        hint={`${SCREEN_CHECKS_COST.hint} A page that has not changed reuses its earlier score instead of a new call.`}
         trend={costTrend.length > 1 ? costTrend : undefined}
       />
     </div>

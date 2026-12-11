@@ -225,6 +225,18 @@ describe('buildTimeline', () => {
       { key: 'home', label: 'Home', from: 4, to: 8, from_version: '1.3.0', to_version: '1.4.0' },
       { key: 'pay', label: 'Pay', from: 7, to: 5, from_version: '1.3.0', to_version: '1.4.0' },
     ])
+    // Review r8 #16: the tile counts the same moves, all of them (movers lists the top five).
+    expect(tl.month).toMatchObject({ screens_up: 1, screens_down: 1 })
+  })
+
+  it('review r8 #16: counts every screen that moved, past the five it lists', () => {
+    const pageScores = Array.from({ length: 7 }, (_, i) => [
+      { run_id: 'a', started_at: '2026-11-02T00:00:00Z', surface_key: `s${i}`, label: `S${i}`, score: 4, build: '1.3.0' },
+      { run_id: 'b', started_at: '2026-11-20T00:00:00Z', surface_key: `s${i}`, label: `S${i}`, score: i < 6 ? 7 : 1, build: '1.4.0' },
+    ]).flat()
+    const tl = buildTimeline({ releases: [], runs: [], reports: [], baselines: [], pageScores, now })
+    expect(tl.month.movers).toHaveLength(5)
+    expect(tl.month).toMatchObject({ screens_up: 6, screens_down: 1, screens_improved: 0 })
   })
 })
 

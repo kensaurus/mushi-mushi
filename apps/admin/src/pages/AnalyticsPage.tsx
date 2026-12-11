@@ -63,6 +63,7 @@ import {
   type FunnelDefinition,
 } from '../lib/funnelBuilder'
 import { distinctEventsLabel, eventCatalogue, mergePeoplePage, peopleListTitle, peopleWindowDetail, retentionTitle } from '../lib/analyticsLists'
+import { PEOPLE_HINTS } from '../lib/numberNames'
 
 // ─── Types (server contract) ─────────────────────────────────────────────────
 
@@ -207,6 +208,7 @@ export function AnalyticsPage() {
                   label="People"
                   value={fmt(summary.data.persons)}
                   detail={peopleWindowDetail(fmt(summary.data.identified), summary.data.window_days)}
+                  hint={PEOPLE_HINTS.funnels}
                 />
                 <StatCard
                   label="Anonymous"

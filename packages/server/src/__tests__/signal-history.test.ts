@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+import { loadPromiseHealthInputs } from '../../supabase/functions/_shared/promise-health-db.ts'
 import {
   PERSISTENCE_LIMIT,
   SENTRY_IMPORT_FRESH_MS,
@@ -148,6 +149,21 @@ describe('readSignalHistory', () => {
     first_at: '2026-11-25T10:12:00+00:00',
     last_at: '2026-11-29T19:23:06.135+00:00',
   }
+
+  it("review r8 #13: Signals' week is Home's and Judge N2's (UTC midnight, today included), from one reader", async () => {
+    const now = Date.parse('2026-12-11T00:25:00Z')
+    // The walk ran at 00:25 UTC: the last 168 hours reach back to 4 Dec, this week starts 5 Dec 00:00.
+    const edge = [
+      { id: 'e1', project_id: P, started_at: '2026-12-04T06:00:00Z', is_bot: false, rage_clicks: 0 },
+      { id: 'e2', project_id: P, started_at: '2026-12-05T00:00:00Z', is_bot: false, rage_clicks: 0 },
+      { id: 'e3', project_id: P, started_at: '2026-12-10T23:00:00Z', is_bot: false, rage_clicks: null },
+    ]
+    const db = makeFakeDb({ end_user_sessions: edge, projects: [{ id: P, organization_id: null }], project_settings: [] }, { rpc: () => [] })
+    const h = await readSignalHistory(db as never, [P], now)
+    expect(byId(h.collection).sdk_rage).toMatchObject({ sessions: 2, counted: 1 })
+    const ph = await loadPromiseHealthInputs(makeFakeDb({ end_user_sessions: edge }) as never, P, new Date(now))
+    expect(ph.rageSessions).toMatchObject({ sessions: 1, allSessions: 2 })
+  })
 
   it('reads every part, and the RPCs get the 30-day window', async () => {
     const db = makeFakeDb(

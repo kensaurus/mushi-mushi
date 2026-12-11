@@ -57,6 +57,11 @@ describe('code size and schema empty states', () => {
       text: '3 packages in your dependencies have known security holes.',
       link: 'Fix them on Full-stack audit',
     })
+    // Review r8 #7: which of them ship, as App blueprint's tile counts them.
+    const d = (dev: boolean) => ({ status: 'open', dev }) as never
+    expect(dependencyHolesLine({ available: true, groups: [d(false), d(true), d(true), d(true)], lastRun: null } as never)?.text).toBe(
+      '4 packages in your dependencies have known security holes (1 ships to your users, 3 are development-only).',
+    )
     expect(dependencyHolesLine({ available: true, groups: [g('dismissed')], lastRun: { at: 'x' } } as never)?.problem).toBe(false)
     expect(dependencyHolesLine({ available: false, groups: [], lastRun: null } as never)).toBeNull()
   })

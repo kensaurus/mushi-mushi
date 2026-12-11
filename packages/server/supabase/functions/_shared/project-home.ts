@@ -16,6 +16,7 @@
 
 import type { PipelineStage } from './pipeline-view.ts'
 import { revokedKeyInUse } from './revoked-key.ts'
+import { canonicalRoute } from './app-sessions.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
 import { JUDGE_AGREEMENT_BAR, JUDGE_AGREEMENT_DAYS, judgeAgreementNeedsYou } from './judge-agreement.ts'
 
@@ -794,7 +795,9 @@ function sitemapPath(raw: string): string | null {
     const inner = normalizeRoute(raw.slice(at + 1))
     if (inner && inner !== '/') return `/#${inner}`
   }
-  return normalizeRoute(raw)
+  // One page, one path: the console's old base path folds into its page (review r8 #30, ADR 0091).
+  const path = normalizeRoute(raw)
+  return path ? canonicalRoute(path) : null
 }
 
 export interface SitemapInput {
