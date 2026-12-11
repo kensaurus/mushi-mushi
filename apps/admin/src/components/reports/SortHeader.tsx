@@ -59,10 +59,13 @@ export function SortHeader({
         type="button"
         onClick={() => onSort(field)}
         className={`inline-flex items-center gap-1 hover:text-fg ${active ? 'text-fg' : 'text-fg-faint'} ${btnCls}`}
-        aria-label={fullLabel ? `Sort by ${fullLabel}` : `Sort by ${label}`}
+        // The shown words first, then the long form (WCAG 2.5.3): "Sort by Action, and how long ago…"
+        // did not hold the shown "Action · age" (axe, live check of 0.1.835). The arrow is decoration:
+        // aria-sort on the th already says the direction.
+        aria-label={fullLabel ? `Sort by ${label}: ${fullLabel}` : `Sort by ${label}`}
       >
         {labelNode}
-        {arrow && <span className="text-2xs leading-none">{arrow}</span>}
+        {arrow && <span aria-hidden="true" className="text-2xs leading-none">{arrow}</span>}
       </button>
     </th>
   )

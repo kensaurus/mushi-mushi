@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-11-names-match-for-voice-control",
+      "date": "2026-12-11",
+      "title": "Console · Voice control finds the header controls by what they show",
+      "summary": "The account menu, plan badge, Search, SDK version and team switcher now have names that hold the words on them as screen readers and voice control read them, on every page. An earlier fix checked this in a way that counted side-by-side words as separate when assistive tools read them as one; the check now reads them the same way. The Bugs list's sort button and each Journeys map node are named with the words they show, and a report's timeline names the fix agent instead of its internal id."
+    },
+    {
       "id": "2026-12-11-figures-add-up",
       "date": "2026-12-11",
       "title": "Console · Each figure adds up to the total beside it",

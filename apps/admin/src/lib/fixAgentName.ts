@@ -65,18 +65,19 @@ export function fixAgentName(a: FixAgentFields): string {
   return kind ?? model ?? 'Not recorded'
 }
 
-/**
- * Stored event text with the agent's id in it, in the agent's name: the fix-worker writes
- * "Dispatched to cursor_cloud" (_shared/agent-adapters.ts recordCloudAgentDispatched), and the
- * report page printed it as stored (walk r9 NEW 10). Mapped where it is shown, so rows already
- * stored read right too. Text with no known id is returned as it is.
- */
 /** fixAgentKind inside a sentence: "via your coding agent", never "via Your coding agent". */
 export function fixAgentInSentence(a: FixAgentFields): string | null {
   const kind = fixAgentKind(a)
   return kind?.startsWith('Your ') ? `your ${kind.slice(5)}` : kind
 }
 
+/**
+ * Stored event text with the agent's id in it, in the agent's name: the fix-worker writes
+ * "Dispatched to cursor_cloud" (_shared/agent-adapters.ts recordCloudAgentDispatched), and the
+ * report page printed it as stored (walk r9 NEW 10: the branch graph; the r9 re-walk: the
+ * report timeline). Mapped where it is shown, so rows already stored read right too. Text with
+ * no known id is returned as it is.
+ */
 export function withAgentNames(text: string): string {
   return text.replace(/^(Dispatched to )([a-z_]+)$/, (whole, lead: string, id: string) => (KIND_NAME[id] ? `${lead}${KIND_NAME[id]}` : whole))
 }

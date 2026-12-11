@@ -232,7 +232,7 @@ export function ReportsTable({
               />
               <SortHeader
                 label="Action · age"
-                fullLabel="Action, and how long ago it came in (sort by age)"
+                fullLabel="the action, and how long ago it came in; sorts by age"
                 field="created_at"
                 current={sort}
                 dir={dir}
