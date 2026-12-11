@@ -9,12 +9,12 @@ import { agentSaysFixed, fixQueueHeadline, queueRowsShown, queueRowLabel, sentry
 describe('fixQueueHeadline', () => {
   it('names each count once, in the order the page reads', () => {
     expect(fixQueueHeadline({ needs_you: 2, working: 1, done: 6 })).toBe(
-      '2 bugs need you. 1 fix is being written. 6 bugs with a Mushi fix shipped in the last 30 days.',
+      '2 bugs need you. 1 fix is being written. 6 bugs with a Mushi Mushi fix shipped in the last 30 days.',
     )
   })
 
   it('says nothing needs you, and leaves out empty parts', () => {
-    expect(fixQueueHeadline({ needs_you: 0, working: 0, done: 1 })).toBe('Nothing needs you. 1 bug with a Mushi fix shipped in the last 30 days.')
+    expect(fixQueueHeadline({ needs_you: 0, working: 0, done: 1 })).toBe('Nothing needs you. 1 bug with a Mushi Mushi fix shipped in the last 30 days.')
     expect(fixQueueHeadline({ needs_you: 1, working: 0, done: 0 })).toBe('1 bug needs you.')
   })
 })
