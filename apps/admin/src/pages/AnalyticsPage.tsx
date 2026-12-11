@@ -62,7 +62,7 @@ import {
   saveFunnel,
   type FunnelDefinition,
 } from '../lib/funnelBuilder'
-import { distinctEventsLabel, eventCatalogue, mergePeoplePage, peopleListTitle, peopleWindowDetail, retentionTitle } from '../lib/analyticsLists'
+import { distinctEventsLabel, eventCatalogue, eventLabel, mergePeoplePage, peopleListTitle, peopleWindowDetail, retentionTitle } from '../lib/analyticsLists'
 
 // ─── Types (server contract) ─────────────────────────────────────────────────
 
@@ -301,8 +301,8 @@ function OverviewTab({ data }: { data: EventsSummary }) {
             {data.top_events.map((e, i) => (
               <li key={e.name} className="flex items-center gap-3 text-xs">
                 <span className="w-4 shrink-0 text-right text-fg-faint">{i + 1}</span>
-                <span className="w-44 shrink-0 truncate font-mono text-fg-muted" title={e.name}>
-                  {e.name}
+                <span className="w-44 shrink-0 truncate text-fg-secondary" title={e.name}>
+                  {eventLabel(e.name)}
                 </span>
                 <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-edge">
                   <div className="h-full rounded-full bg-brand/60" style={{ width: `${maxCount > 0 ? (e.count / maxCount) * 100 : 0}%` }} />
@@ -412,7 +412,7 @@ function PathsTab({ availableEvents }: { availableEvents: string[] }) {
         <SelectField label="What happens after…" id="paths-from-event" value={fromEvent} onChange={(e) => setFromEvent(e.target.value)}>
           {availableEvents.map((name) => (
             <option key={name} value={name}>
-              {name}
+              {eventLabel(name)}
             </option>
           ))}
         </SelectField>
@@ -425,7 +425,7 @@ function PathsTab({ availableEvents }: { availableEvents: string[] }) {
       )}
       {paths.data && (
         <Section
-          title={`Next step after ${paths.data.from_event}`}
+          title={`Next step after ${eventLabel(paths.data.from_event)}`}
           freshness={{ at: paths.lastFetchedAt, isValidating: paths.isValidating }}
         >
           {paths.data.next.length === 0 ? (
@@ -434,25 +434,25 @@ function PathsTab({ availableEvents }: { availableEvents: string[] }) {
             <>
               <BarSparkline
                 values={paths.data.next.map((n) => n.count)}
-                xLabels={paths.data.next.map((n) => n.name)}
-                barTitles={paths.data.next.map((n) => `${n.name}: ${fmt(n.count)} (${n.pct.toFixed(1)}%)`)}
+                xLabels={paths.data.next.map((n) => eventLabel(n.name))}
+                barTitles={paths.data.next.map((n) => `${eventLabel(n.name)}: ${fmt(n.count)} (${n.pct.toFixed(1)}%)`)}
                 height={72}
                 showAxes
                 showBarLabels
-                ariaLabel={`Next events after ${paths.data.from_event}`}
+                ariaLabel={`Next events after ${eventLabel(paths.data.from_event)}`}
               />
               <ol className="mt-3 space-y-1">
                 {paths.data.next.map((n, i) => (
                   <li key={n.name} className="flex items-center gap-3 text-xs">
                     <span className="w-4 shrink-0 text-right text-fg-faint">{i + 1}</span>
-                    <span className="flex-1 truncate font-mono text-fg-muted">{n.name}</span>
+                    <span className="flex-1 truncate text-fg-secondary" title={n.name}>{eventLabel(n.name)}</span>
                     <span className="w-14 text-right tabular-nums text-fg">{fmt(n.count)}</span>
                     <span className="w-14 text-right tabular-nums text-fg-faint">{n.pct.toFixed(1)}%</span>
                   </li>
                 ))}
               </ol>
               <p className="mt-2 text-2xs text-fg-faint">
-                {fmt(paths.data.total)} sessions had <span className="font-mono">{paths.data.from_event}</span>.
+                {fmt(paths.data.total)} sessions had {eventLabel(paths.data.from_event)}.
               </p>
             </>
           )}
@@ -522,7 +522,7 @@ function PeopleTab() {
                           </span>
                         </DataTableCell>
                         <DataTableCell>
-                          <span className="font-mono text-fg-muted">{p.last_event ?? '—'}</span>
+                          <span className="text-fg-secondary" title={p.last_event ?? undefined}>{p.last_event ? eventLabel(p.last_event) : '—'}</span>
                         </DataTableCell>
                         <DataTableCell align="right">
                           <span className="tabular-nums">{fmt(p.event_count)}</span>
@@ -573,7 +573,7 @@ function RetentionTab({ availableEvents }: { availableEvents: string[] }) {
           <option value="">Any event</option>
           {availableEvents.map((name) => (
             <option key={name} value={name}>
-              {name}
+              {eventLabel(name)}
             </option>
           ))}
         </SelectField>

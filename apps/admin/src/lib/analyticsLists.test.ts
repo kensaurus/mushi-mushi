@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { distinctEventsLabel, eventCatalogue, mergePeoplePage, peopleListTitle, peopleWindowDetail, retentionTitle } from './analyticsLists'
+import { distinctEventsLabel, eventCatalogue, eventLabel, mergePeoplePage, peopleListTitle, peopleWindowDetail, retentionTitle } from './analyticsLists'
 
 const person = (id: string | null, first = '2026-10-01T00:00:00Z', name: string | null = null) => ({
   end_user_id: id,
@@ -50,5 +50,19 @@ describe('people and retention labels say their window', () => {
   it('counts the cohorts shown, not the weeks asked for', () => {
     expect(retentionTitle(3, 8)).toBe('Weekly retention · 3 cohorts in the last 8 weeks')
     expect(retentionTitle(1, 8)).toBe('Weekly retention · 1 cohort in the last 8 weeks')
+  })
+})
+
+// Walk r8 #37: Users & funnels listed raw identifiers (report_opened, diagnosis_viewed, fix_merged).
+describe('eventLabel', () => {
+  it('reads an event name as words', () => {
+    expect(eventLabel('report_opened')).toBe('Report opened')
+    expect(eventLabel('diagnosis_viewed')).toBe('Diagnosis viewed')
+    expect(eventLabel('fixMerged')).toBe('Fix merged')
+    expect(eventLabel('$pageview')).toBe('Pageview')
+    expect(eventLabel('checkout.step-2')).toBe('Checkout step 2')
+  })
+  it('keeps a name it cannot turn into words', () => {
+    expect(eventLabel('$')).toBe('$')
   })
 })

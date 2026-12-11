@@ -80,3 +80,20 @@ export function peopleListTitle(shown: number, more: boolean): string {
 export function retentionTitle(cohorts: number, weeks: number): string {
   return `Weekly retention · ${cohorts} ${cohorts === 1 ? 'cohort' : 'cohorts'} in the last ${weeks} weeks`
 }
+
+/**
+ * An event name as a person reads it: "report_opened" → "Report opened", "fixMerged" → "Fix
+ * merged", "$pageview" → "Pageview". The name the app sends stays the value (funnel steps,
+ * pickers, queries) and the tooltip, so a developer can still find it in their code. Walk r8 #37:
+ * Users & funnels listed report_opened, diagnosis_viewed, fix_merged as raw identifiers.
+ */
+export function eventLabel(name: string): string {
+  const words = name
+    .replace(/^\$+/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_.:\-/]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : name
+}
