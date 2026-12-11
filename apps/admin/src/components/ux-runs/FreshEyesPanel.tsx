@@ -661,8 +661,15 @@ function SessionTimeline({ session, shots, designedStop = false }: { session: Fr
         <SessionTimeSplit session={session} />
       </Card>
       {/* The steps as a strip: screenshot, what the visitor did, and how long the app made them
-          wait and read, on one scale (2026-11-19: a long text column per step). */}
-      <ol className="flex gap-2 overflow-x-auto pb-1" aria-label="Steps the visitor took" data-testid="fresh-eyes-steps">
+          wait and read, on one scale (2026-11-19: a long text column per step). It scrolls sideways, so
+          a keyboard can focus it: a step with no screenshot has no link inside (axe
+          scrollable-region-focusable, Screens check r8, run f27bd011, /first-user-test). */}
+      <ol
+        className="flex gap-2 overflow-x-auto pb-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+        aria-label="Steps the visitor took"
+        tabIndex={0}
+        data-testid="fresh-eyes-steps"
+      >
         {session.steps.map((st, i) => {
           const notes = stepNotes(st)
           const url = st.shot ? shots[st.shot] : undefined

@@ -49,6 +49,7 @@ import { useScrollToHash } from '../lib/useScrollToHash'
 import { Mascot } from '../components/mascot/Mascot'
 import { editorConnectGuide } from '../lib/fieldGuide'
 import { connectedEditor } from '../lib/connectEditor'
+import { NoAppState } from '../components/NoAppState'
 
 interface ProjectRepoLite {
   repo_url: string | null
@@ -363,8 +364,9 @@ export function ConnectPage() {
         ]}
       />
 
-      {/* The field guide's next step, once the MCP state is known. */}
-      {mcpStatsQuery.data && !mcpStatsQuery.loading ? (
+      {/* The field guide's next step, once the MCP state is known. With no app the no-app state
+          below is the one next step, so the guide's "Pick or create an app first" stands down. */}
+      {activeProjectId && mcpStatsQuery.data && !mcpStatsQuery.loading ? (
         <Mascot {...editorConnectGuide(mcpStats.topPriority, { appCheckedIn: Boolean(sdkLastSeenAt) })} size="sm" data-testid="connect-editor-guide" />
       ) : null}
 
@@ -382,6 +384,12 @@ export function ConnectPage() {
         </HelpBanner>
       )}
 
+      {/* Every step connects to an app. With none picked, the page sent a person with no app to the
+          switcher and left GitHub on "Checking…", with no way to add one (Screens check r8, run
+          b8b5a817): now the shared no-app state, whose one action adds the first app. */}
+      {!activeProjectId ? <NoAppState purpose="connect its report button, your editor and GitHub" /> : null}
+
+      {activeProjectId ? (
       <ol className="divide-y divide-edge-subtle rounded-md border border-edge-subtle bg-surface" aria-label="Connect your app" data-testid="connect-steps">
         {steps.map((step, i) => {
           const open = expanded === step.key
@@ -417,6 +425,7 @@ export function ConnectPage() {
           )
         })}
       </ol>
+      ) : null}
 
       {project && sdkCheckedIn ? (
         <SdkUpkeep project={project} preflight={preflight} />

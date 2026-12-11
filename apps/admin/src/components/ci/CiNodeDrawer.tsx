@@ -18,7 +18,7 @@ import { ciActivity, formatPercent, formatSeconds, runnerFamily, runnerKey } fro
 import { GITHUB_HOST_ID, GITHUB_RUNNER_ID, GITHUB_RUNNERS_NAME, UNKNOWN_HOST_ID } from './ciMapContext'
 import { CiJobOutcomeChip } from './CiJobOutcomeChip'
 import { ActivityBars, ChipRow, DrawerSection, Facts, Gauge, RecentJobs, StatTiles, StatusLine } from './CiDrawerParts'
-import { runnerStatus } from './ciRunnerStatus'
+import { RUNNER_DIR_NOTE, RUNNER_HOOKS_COMMAND, runnerStatus } from './ciRunnerStatus'
 import { MUSHI_VERIFY_JOB_NOTE, isMushiVerifyJob } from '../../lib/verifyView'
 
 interface Props {
@@ -304,7 +304,7 @@ function content(o: CiOverview, nodeId: string, onSelect: Select, onDebug?: (job
         <>
           <p className="text-xs text-fg-secondary">
             On the machine that hosts them, run <code className="font-mono">mushi runner key</code>, then{' '}
-            <code className="font-mono">mushi runner hooks install --dir &lt;runner dir&gt;</code>, to fill this in.
+            <code className="font-mono">{RUNNER_HOOKS_COMMAND}</code>, to fill this in. {RUNNER_DIR_NOTE}
           </p>
           <DrawerSection title="Runners">
             <ChipRow

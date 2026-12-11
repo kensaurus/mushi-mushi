@@ -97,7 +97,7 @@ const GRAPH_TABS: Array<{ id: GraphTabId; label: string; description: string }> 
   },
   {
     id: 'backend',
-    label: 'Backend',
+    label: 'All groups',
     description: 'Apache AGE sync status, ontology tags, and node groups for advanced debugging.',
   },
 ]
@@ -434,7 +434,7 @@ export function GraphPage() {
         label: copy?.tabLabels?.explore ?? 'Explore',
         count: stats.nodeCount > 0 ? stats.nodeCount : undefined,
       },
-      { id: 'backend' as const, label: copy?.tabLabels?.backend ?? 'Backend' },
+      { id: 'backend' as const, label: copy?.tabLabels?.backend ?? 'All groups' },
     ],
     [stats, copy?.tabLabels],
   )
@@ -637,7 +637,7 @@ export function GraphPage() {
         }
         helpHowToUse={
           copy?.help?.howToUse ??
-          'Overview for posture. Explore for canvas/table/surface. Backend tab shows AGE sync and ontology debug info.'
+          'Overview for posture. Explore for canvas/table/surface. All groups lists every group, with merge, and graph sync status.'
         }
       >
         <FreshnessPill
