@@ -30,7 +30,7 @@
 
 import { NoAppState } from '../components/NoAppState'
 import { agentCreditsTitle, useAgentCredits } from '../lib/agentCredits'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -45,6 +45,7 @@ import { usePageData } from '../lib/usePageData'
 import { usePublishPageContext } from '../lib/pageContext'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useNow } from '../lib/useNow'
+import { useScrollToHash } from '../lib/useScrollToHash'
 import { useToast } from '../lib/toast'
 import { FunnelLegend, PipelineFunnel } from '../components/pipeline/PipelineFunnel'
 import { PipelineGroups, isClosingAction, sectionOf, sectionRun } from '../components/pipeline/PipelineGroups'
@@ -109,6 +110,8 @@ export function PipelinePage() {
   const path = scope === 'project' && projectId ? `/v1/admin/pipeline?projectId=${encodeURIComponent(projectId)}` : '/v1/admin/pipeline'
   const page = usePageData<PipelineData>(tab === 'pipeline' ? path : null, { scope: scope === 'all' ? 'enumeration' : 'project' })
   const { data, reload } = page
+  // "See what is stuck" (Home, All apps) opens #whats-stuck: react-router does not scroll to it (r8 #48).
+  useScrollToHash(tab === 'pipeline' && !!data)
   // Your own worker lanes, for "Send to my local worker" on report groups, and the Workers tab's
   // problem count on both tabs. The same path the Workers tab body reads (This app: that app's),
   // so the tab's count and the body come from one response: the tab said "Workers (2 problems)"
@@ -222,15 +225,9 @@ export function PipelinePage() {
     },
     [searchParams],
   )
-  // Home's and All apps' "Stuck N" link here with ?view=stuck: bring the causes into view once the data is in.
-  // Once per visit: a reload after an action must not jump the page back up.
-  const viewStuck = searchParams.get('view') === 'stuck'
-  const scrolledToStuck = useRef(false)
-  useEffect(() => {
-    if (!viewStuck || !data || scrolledToStuck.current) return
-    scrolledToStuck.current = true
-    document.getElementById('whats-stuck')?.scrollIntoView?.({ block: 'start' })
-  }, [viewStuck, data])
+  // Home's and All apps' "Stuck N" open #whats-stuck (lib/stuckView.ts): useScrollToHash above brings it
+  // into view once the data is in. A `?view=stuck` here never arrived: `view` is the Fixes hub's own
+  // param, so the /pipeline redirect replaced it with `view=pipeline` (r8 #48).
   const openers = useMemo(() => (data?.dispatchers ? openerSummary(data.dispatchers) : null), [data])
   const openerParts = useMemo(() => (data?.dispatchers ? openerSplit(data.dispatchers) : null), [data])
   // How fast fixes land and how long the waiting bugs take at that pace (2026-11-16).

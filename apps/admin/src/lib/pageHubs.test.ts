@@ -30,6 +30,9 @@ describe('page hubs', () => {
     expect(hubRedirectTarget(APPS_HUB, 'users', '?project=p1')).toBe('/portfolio?project=p1&view=users')
     expect(hubRedirectTarget(HEALTH_HUB, 'code', '')).toBe('/health?view=code')
     expect(hubRedirectTarget(TEAM_HUB, 'members', '?tab=roles')).toBe('/team?tab=roles')
+    // r8 #48: Home's "See what is stuck" lost #whats-stuck on the way through /pipeline.
+    expect(hubRedirectTarget(FIXES_HUB, 'pipeline', '?project=p1', '#whats-stuck')).toBe('/fixes?project=p1&view=pipeline#whats-stuck')
+    expect(hubRedirectTarget(HEALTH_HUB, 'code', '', '#')).toBe('/health?view=code')
     expect(legacyHubRoutes().map((r) => r.path).sort()).toEqual(
       ['/activity', '/analytics', '/anomalies', '/audit', '/billing', '/code-health', '/compliance', '/cost', '/drift', '/growth', '/inbox', '/intelligence', '/organization/members', '/overview', '/pipeline', '/prs', '/pull-requests', '/repo', '/sso', '/storage', '/timeline', '/to-do', '/todo'].sort(),
     )

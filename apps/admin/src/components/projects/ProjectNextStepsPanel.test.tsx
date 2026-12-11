@@ -131,7 +131,7 @@ describe('round 2 (2026-11-18): one link per row, no repeated "Open inbox →", 
       project({ id: 'glot', name: 'glot', pdca_bottleneck_label: '58 reports still unfixed', pdca_bottleneck_count: 58 }),
     ])
     // "What's stuck" on Fix progress, the causes and their one-click fixes (live walk 2026-12-01).
-    expect(host.querySelector('[data-testid="project-needs-inbox-solo"]')!.getAttribute('href')).toBe('/pipeline?project=solo&view=stuck#whats-stuck')
+    expect(host.querySelector('[data-testid="project-needs-inbox-solo"]')!.getAttribute('href')).toBe('/fixes?view=pipeline&project=solo#whats-stuck')
     expect(host.textContent).not.toContain('Open inbox')
     // A stuck count needs you; it is not a failure: amber, never red.
     expect(host.querySelector('[data-testid="project-needs-stuck-solo"] [data-testid="bar-cell-fill"]')!.className).toContain('bg-warn')

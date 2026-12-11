@@ -63,8 +63,8 @@ export function PageHubView({ hub, render }: { hub: PageHub; render: Record<stri
   )
 }
 
-/** A retired route: open its hub view, query kept. */
+/** A retired route: open its hub view, query and #anchor kept. */
 export function HubRedirect({ hub, viewId }: { hub: PageHub; viewId: string }) {
-  const { search } = useLocation()
-  return <Navigate to={hubRedirectTarget(hub, viewId, search)} replace />
+  const { search, hash } = useLocation()
+  return <Navigate to={hubRedirectTarget(hub, viewId, search, hash)} replace />
 }
