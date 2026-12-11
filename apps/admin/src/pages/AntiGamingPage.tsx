@@ -534,6 +534,9 @@ export function AntiGamingPage() {
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
+            // With an app picked, the banner waits for that app's stats: before they answer, the
+            // empty default (hasAnyProject false) made it say there was no app (Screens check r8).
+            show: !projectId || shellStatsData != null,
             children: (
               <AntiGamingStatusBanner
                 stats={shellStats}
