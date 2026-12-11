@@ -169,7 +169,7 @@ function LastChange({ state }: { state: Parameters<typeof lastChangeLine>[0] }) 
       {line.note ? (
         <details>
           <summary className="cursor-pointer select-none">The note left with this change (raw text)</summary>
-          <p className="mt-1 whitespace-pre-wrap break-words font-mono text-2xs">{line.note}</p>
+          <p className="mt-1 whitespace-pre-wrap break-words">{line.note}</p>
         </details>
       ) : null}
     </div>
