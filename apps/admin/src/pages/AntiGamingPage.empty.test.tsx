@@ -13,7 +13,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mockState = vi.hoisted(() => ({ tracked: 0, events: [] as unknown[], devices: [] as unknown[] }))
+const mockState = vi.hoisted(() => ({ tracked: 0, events: [] as unknown[], devices: [] as unknown[], eventsLoading: false }))
 
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ has: () => false, isSuperAdmin: false, canEditProject: true }) }))
@@ -30,7 +30,7 @@ vi.mock('../lib/usePageData', () => ({
       }
     }
     if (path.startsWith('/v1/admin/anti-gaming/devices')) return { ...base, data: { devices: mockState.devices } }
-    if (path.startsWith('/v1/admin/anti-gaming/events')) return { ...base, data: { events: mockState.events } }
+    if (path.startsWith('/v1/admin/anti-gaming/events')) return mockState.eventsLoading ? { ...base, loading: true, data: null } : { ...base, data: { events: mockState.events } }
     return { ...base, data: null }
   },
 }))
@@ -85,6 +85,21 @@ describe('AntiGamingPage with no tracked device', () => {
     expect(host.textContent).not.toContain('No anti-gaming events yet.')
     expect(host.textContent).not.toContain('No tracked devices yet.')
     expect(host.querySelector('.border-dashed')).toBeNull()
+  })
+
+  // Screens check r8 (run f27bd011, /anti-gaming): "No anti-gaming events yet." showed before events loaded.
+  it('says events are loading, never "none yet", before the first read answers', async () => {
+    mockState.tracked = 3
+    mockState.eventsLoading = true
+    try {
+      await act(async () => {
+        root.render(createElement(MemoryRouter, null, createElement(ToastProvider, null, createElement(AntiGamingPage))))
+      })
+      expect(host.textContent).not.toContain('No anti-gaming events yet.')
+      expect(host.querySelector('#anti-gaming-events [aria-label="Loading events"], #anti-gaming-events [role="status"]')).not.toBeNull()
+    } finally {
+      mockState.eventsLoading = false
+    }
   })
 
   it('keeps the filter in words once a device is tracked', async () => {
