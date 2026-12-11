@@ -23,7 +23,7 @@ import { Btn, Callout, Card, ErrorAlert, Section, SegmentedControl, Skeleton, St
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { JOURNEY_DAYS, journeyScoreStat, journeySdkState, journeyStartHints, journeysPath, percent, type JourneyDays, type JourneysData } from '../lib/journeys'
+import { JOURNEY_DAYS, journeyScoreStat, journeySdkState, journeyStartHints, journeysPath, pageChangesNote, percent, type JourneyDays, type JourneysData } from '../lib/journeys'
 import { journeyVisitsDetail, VISIT_NAMES } from '../lib/numberNames'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
 
@@ -97,6 +97,7 @@ function JourneysBody({ projectId }: { projectId: string }) {
   const hasScan = data.mapScan != null
   const hasAnything = map.nodes.length > 0
   const score = journeyScoreStat(map.score, map.findings.length, hasScan)
+  const pagesNote = pageChangesNote(data)
 
   return (
     <>
@@ -121,10 +122,16 @@ function JourneysBody({ projectId }: { projectId: string }) {
               detail={hasVisits ? journeyVisitsDetail({ drawn: map.stats.sessions, all: data.visits, days: data.days, sampled: map.stats.sampled }) : 'SDK not sending visits'}
               hint="App sessions in the window, as Home and User activity count them, each with the first page it opened."
             />
-            <StatCard label="Pages per visit" value={map.stats.avgPagesPerSession ?? '—'} detail={`${map.stats.pageViews} page views`} />
-            <StatCard label="Leave after one page" value={percent(map.stats.bounceRate)} detail="visits that saw one page" />
+            <StatCard label="Pages per visit" value={pagesNote ? pagesNote.tile : (map.stats.avgPagesPerSession ?? '—')} detail={pagesNote ? pagesNote.detail : `${map.stats.pageViews} page views`} />
+            <StatCard label="Leave after one page" value={pagesNote ? pagesNote.tile : percent(map.stats.bounceRate)} detail={pagesNote ? pagesNote.detail : 'visits that saw one page'} />
             <StatCard label="Pages" value={map.stats.pages} detail={hasScan ? `${data.mapScan!.pageCount} scanned` : 'from visits only'} />
           </div>
+
+          {pagesNote && (
+            <Callout tone="warn" label="Not measured">
+              {pagesNote.sentence}
+            </Callout>
+          )}
 
           {!hasVisits && (
             <Callout tone="info" label="Map from the site scan only">

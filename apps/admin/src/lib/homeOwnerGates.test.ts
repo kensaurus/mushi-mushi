@@ -18,17 +18,17 @@ describe('heldShipsGate', () => {
       id: 'gate_held_ships',
       impact: 0,
       count: 1,
-      text: '1 fix shipped past a hold, not read yet, 0 of them high risk.',
+      text: '1 fix shipped past a hold, not read since it shipped, 0 of them high risk.',
       action: { label: 'Read them', to: `/fixes?view=holds&project=${P}` },
     })
-    expect(heldShipsGate(counts(4, 2), P)!.text).toBe('4 fixes shipped past a hold, not read yet, 2 of them high risk.')
+    expect(heldShipsGate(counts(4, 2), P)!.text).toBe('4 fixes shipped past a hold, not read since they shipped, 2 of them high risk.')
   })
 
   // Console walk r8 (2026-12-11, #2a): a held fix with no stored file list counted as low risk ("16"
   // where 18 were). The server counts it with high risk and apart; Home and Holds name both parts.
   it('names the fixes with no file list apart from the known high-risk ones, never as low risk', () => {
     const c = { counts: { shipped: 62, unreviewed: 62, high: 21, highUnreviewed: 21, riskUnknown: 5, riskUnknownUnreviewed: 5 } }
-    expect(heldShipsGate(c, P)!.text).toBe('62 fixes shipped past a hold, not read yet, 16 of them high risk, 5 with no file list (risk unknown).')
+    expect(heldShipsGate(c, P)!.text).toBe('62 fixes shipped past a hold, not read since they shipped, 16 of them high risk, 5 with no file list (risk unknown).')
   })
 
   it('no row when every one was read, or when the counts were not sent', () => {

@@ -95,8 +95,18 @@ describe('AppSignalGrid', () => {
     await act(async () => root.render(createElement(MemoryRouter, null, createElement(AppSignalGrid, { rows: rankApps([unread, read], new Map(), NOW), now: NOW }))))
     const cell = (app: string) => [...host.querySelectorAll(`[data-testid="signal-stack-${app}"] dt`)].find((d) => d.textContent === 'Release age')!.nextElementSibling!
     expect(cell('u').textContent).toContain('?')
-    expect(cell('u').textContent).not.toContain('204d')
-    expect(cell('r').textContent).toContain('0d')
+    expect(cell('u').textContent).not.toContain('204')
+    // One rounding with Home and Progress (lib/deployAge.ts, review r9 NEW 11): an hour, not "0d".
+    expect(cell('r').textContent).toContain('1 h')
+  })
+
+  // Review r9 NEW 11: kensaur.us's deploy of 37 hours before read "Release age 1d" here, "deployed
+  // 2 days ago" on Home and "37 h ago" on Progress.
+  it('shows a 37-hour-old deploy as 37 h, the age Home and Progress say', async () => {
+    const r = card('k', { lastDeploy: { at: new Date(NOW - 37 * 3600_000).toISOString(), label: '0724324' } })
+    await act(async () => root.render(createElement(MemoryRouter, null, createElement(AppSignalGrid, { rows: rankApps([r], new Map(), NOW), now: NOW }))))
+    const cell = [...host.querySelectorAll('[data-testid="signal-stack-k"] dt')].find((d) => d.textContent === 'Release age')!.nextElementSibling!
+    expect(cell.textContent).toContain('37 h')
   })
 
   it('stacks each app as labelled cells for a narrow screen, every signal kept', async () => {

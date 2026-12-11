@@ -26,6 +26,7 @@ import { HeatGrid, columnMax, heatCellClass, type HeatCellValue, type HeatColumn
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { useLinked } from '../signal/linkedHighlight'
 import { appKey, lastShipOf, shortAge, type AppSignals } from '../../lib/appSignals'
+import { deployAge } from '../../lib/deployAge'
 import { appLink, openApp } from '../../lib/openApp'
 
 /** Top reasons that no column of the grid shows, so the row names them under the app. */
@@ -70,7 +71,11 @@ function signalCells(r: AppSignals, now: number): Record<string, HeatCellValue> 
       ? { value: null, tone: 'off', display: '?', title: 'Release age: the deploys could not be read, so the newest ship is not known. Refresh to try again.' }
       : r.releaseAgeDays == null
         ? { value: null, display: 'none', title: r.card.latestRelease ? `Release ${r.card.latestRelease.version}: no ship date` : 'No deploy or release recorded' }
-        : { value: r.releaseAgeDays, display: `${r.releaseAgeDays}d`, title: `${shipName} shipped ${r.releaseAgeDays} days ago` }
+        : (() => {
+            // The same rounding as Home and Progress (lib/deployAge.ts, review r9 NEW 11): "37 h", not "1d".
+            const age = ship && ship !== 'unread' ? deployAge(ship.at, now) : null
+            return { value: r.releaseAgeDays, display: age?.short ?? `${r.releaseAgeDays} d`, title: `${shipName} shipped ${age?.words ?? `${r.releaseAgeDays} days ago`}` }
+          })()
   const ci: HeatCellValue = r.ciFailsToday
     ? { value: r.ciFailsToday.value, display: `${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? '+' : ''}`, title: `CI failures today: ${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? ' or more' : ''}` }
     : { value: null, title: r.card.unreadable.includes('ci') ? "CI failures today: could not be read" : 'CI failures today: no repo connected, or not known yet' }

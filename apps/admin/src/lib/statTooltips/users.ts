@@ -15,22 +15,30 @@ export interface UsersMetrics {
   churn_last_30d: number
 }
 
+/**
+ * Review r9 NEW 2 (2026-12-11): "Total signups 26 … Every account ever created, all time" was 29
+ * that morning. Closing an account deletes it, and the daily sweep deletes Mushi Mushi's own 24-hour
+ * test accounts, which the number counted until migration 20261216220000. It is the accounts open
+ * now, test accounts left out, and it can go down; the name and the words say so.
+ */
+export const OPEN_ACCOUNTS_LABEL = 'Accounts open now'
+
 export function totalSignupsTooltip(metrics: UsersMetrics | null | undefined): MetricTooltipData {
   const total = metrics?.total_users ?? 0
   const takeaway =
     total > 0
-      ? `${total.toLocaleString()} Mushi Mushi account${total === 1 ? '' : 's'} registered platform-wide.`
-      : 'No signups recorded yet — metrics populate after the first user registers.'
+      ? `${total.toLocaleString()} Mushi Mushi account${total === 1 ? '' : 's'} open now.`
+      : 'No accounts yet. This fills in after the first person signs up.'
 
   return metricTip(
-    'Total registered Mushi Mushi accounts across the entire platform (super-admin view).',
-    'Every account ever created on Mushi Mushi, all time.',
+    'Mushi Mushi accounts across the whole platform (super-admin view).',
+    "Every account open now. A closed account is deleted, so it leaves this count; Mushi Mushi's own 24-hour test accounts are never counted. The number can go down.",
     takeaway,
   )
 }
 
 export function totalSignupsDetail(): string {
-  return 'All-time platform signups'
+  return 'Closed and test accounts not counted'
 }
 
 export function paidUsersTooltip(metrics: UsersMetrics | null | undefined): MetricTooltipData {

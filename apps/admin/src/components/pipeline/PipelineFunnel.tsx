@@ -46,7 +46,10 @@ export function stageStuckWords(s: Pick<PipelineStage, 'id' | 'stuck' | 'stuckAp
   const apart = Math.min(s.stuck, s.stuckApart ?? 0)
   if (apart <= 0) return { lead, part: null, decide: true }
   const reverts = apart === 1 ? 'a revert' : 'reverts'
-  return { lead, part: apart === s.stuck ? `${apart === 1 ? 'a revert' : 'all reverts'} to decide` : `${apart} of them ${reverts} to decide`, decide: true }
+  // Review r9 NEW 6: "MERGED 0 · 1 stuck · a revert to decide" read as one stuck item out of none.
+  // A held revert is listed here but its bug counts at another stage: the part says so.
+  const elsewhere = apart === 1 ? 'its bug counts in another stage' : 'their bugs count in other stages'
+  return { lead, part: apart === s.stuck ? `${apart === 1 ? 'a revert' : 'all reverts'} to decide, ${elsewhere}` : `${apart} of them ${reverts} to decide, ${elsewhere}`, decide: true }
 }
 
 interface Props {

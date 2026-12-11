@@ -15,6 +15,7 @@ import {
   internalPaths,
   minhash,
   ownWords,
+  pageChangeCheck,
   routeVariants,
   similarity,
   SIG_SIZE,
@@ -265,5 +266,24 @@ describe('scan helpers', () => {
     expect(prompt).toContain('Journey optimizer found: Dead end on /report.')
     expect(prompt).toContain('- /report')
     expect(prompt).toContain('What to change: Add a next step.')
+  })
+})
+
+// Review r9 NEW 5 (2026-12-11): mushi-mushi, 30 days: 1,149 visits, 70 page views; of the visits of 5
+// minutes or more, 66 counted one page on the SDK's own counter (they averaged about three hours).
+describe('pageChangeCheck', () => {
+  const t0 = Date.parse('2026-12-10T00:00:00Z')
+  const visit = (min: number, pages: number | null) => ({ session_id: `s${Math.random()}`, entry_route: '/', started_at: new Date(t0).toISOString(), last_seen_at: new Date(t0 + min * 60_000).toISOString(), page_view_count: pages })
+
+  it("says page changes are missing on the walk's numbers", () => {
+    const rows = [...Array.from({ length: 66 }, () => visit(178, 1)), visit(157, 3), visit(98, 4), visit(98, 4), visit(90, 16)]
+    expect(pageChangeCheck(rows)).toEqual({ longVisits: 70, longOnePage: 66, missing: true })
+  })
+
+  it('stays quiet for an app whose long visits move between pages, or with too few long visits', () => {
+    expect(pageChangeCheck(Array.from({ length: 20 }, (_, i) => visit(30, i % 2 ? 1 : 5))).missing).toBe(false)
+    expect(pageChangeCheck(Array.from({ length: 9 }, () => visit(60, 1))).missing).toBe(false)
+    // Short visits and rows without the SDK's count are not evidence.
+    expect(pageChangeCheck([...Array.from({ length: 30 }, () => visit(2, 1)), ...Array.from({ length: 30 }, () => visit(60, null))])).toEqual({ longVisits: 0, longOnePage: 0, missing: false })
   })
 })

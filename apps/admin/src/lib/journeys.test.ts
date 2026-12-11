@@ -3,7 +3,7 @@
  * and the common paths rank by visits so they read without the flow map.
  */
 import { describe, expect, it } from 'vitest'
-import { journeyScoreStat, journeySdkState, journeyStartHints, rankedPaths } from './journeys'
+import { journeyScoreStat, journeySdkState, journeyStartHints, pageChangesNote, rankedPaths, type JourneyMap } from './journeys'
 
 describe('journeyScoreStat', () => {
   it('says not scanned yet, never "100 · no problems found", before a scan', () => {
@@ -59,3 +59,22 @@ describe('journeyStartHints', () => {
   })
 })
 
+// Review r9 NEW 5 (2026-12-11): "Pages per visit 1.06 · Leave after one page 98%" while 66 visits of
+// about three hours each counted one page.
+describe('pageChangesNote', () => {
+  const stats = (missing: boolean): JourneyMap['stats'] => ({ sessions: 1132, pageViews: 1200, pages: 40, avgPagesPerSession: missing ? null : 1.06, bounceRate: missing ? null : 0.98, sampled: false, ...(missing ? { pageChangesMissing: true } : {}) })
+  const map = (missing: boolean) => ({ stats: stats(missing), score: 0, rootPath: '/', nodes: [], edges: [], flows: [], findings: [] })
+
+  it('says not measured, with the walk numbers and a next step, when page changes are not arriving', () => {
+    const note = pageChangesNote({ map: map(true), pageChanges: { longVisits: 70, longOnePage: 66, missing: true } })!
+    expect(note.tile).toBe('Not measured')
+    expect(note.sentence).toContain('66 of the 70 visits that lasted 5 minutes or more recorded only their first page')
+    expect(note.sentence).toContain('Next step')
+    expect(note.sentence).not.toMatch(/98%|1\.06/)
+  })
+
+  it('stays out of the way when page changes arrive, or an older server did not check', () => {
+    expect(pageChangesNote({ map: map(false), pageChanges: { longVisits: 70, longOnePage: 4, missing: false } })).toBeNull()
+    expect(pageChangesNote({ map: map(false) })).toBeNull()
+  })
+})

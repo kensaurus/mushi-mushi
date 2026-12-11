@@ -38,6 +38,12 @@ import { codeFilesCount } from './exploreCounts'
 import { screensImprovedTile } from './timeline'
 import { blueprintFindings } from './checkCardStatus'
 import { holesSplit, holesSplitWords } from '../components/recipe/dependencyHoles'
+import { deciderSegments } from '../components/fixes/FixSupervisionStrip'
+import { healthLead } from '../components/health/HealthSnapshotStrip'
+import { summarizeScheduledJobs, type ScheduledJobRow } from '../components/health/scheduledJobs'
+import { deployAge } from './deployAge'
+import { heldCountsLine } from './heldCounts'
+import { recipeVerdict } from '../components/recipe/recipeVerdict'
 
 const SRC = join(__dirname, '..')
 const SERVER = join(__dirname, '../../../../packages/server/supabase/functions')
@@ -106,6 +112,8 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
     shows: [
       { file: 'pages/FixesQueuePage.tsx', uses: 'FIXED_NAMES', from: 'lib/numberNames' },
       { file: 'pages/FixesQueuePage.tsx', uses: 'showAllLabel', from: 'lib/fixQueue' },
+      // Review r9 #1: the line that places it inside Timeline and Judge's "Bugs with a fix".
+      { file: 'pages/FixesQueuePage.tsx', uses: 'MUSHI_FIX_SCOPE', from: 'lib/numberNames' },
     ],
     forbidden: [{ file: 'pages/FixesQueuePage.tsx', pattern: /Show all \{allRows\.length\}/, why: '"Show all 50" under 74 (r8 #1)' }],
   },
@@ -118,19 +126,28 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
   },
   {
     id: 'held_unread_high',
-    name: 'Shipped past a hold, not read yet, high risk (no file list counts as unknown, never low)',
-    server: '_shared/hold-decisions-db.ts loadHeldShips counts (high includes riskUnknown)',
+    name: 'Shipped past a hold, not read since it shipped, high risk (no file list counts as unknown, never low)',
+    server: '_shared/hold-decisions-db.ts loadHeldShips counts (high includes riskUnknown); a part of the 30-day shipped fixes (fix_attempts.shipped_at)',
     shows: [
-      { file: 'pages/FixesHeldPage.tsx', uses: 'heldRiskWords', from: 'lib/heldFixes' },
+      { file: 'pages/FixesHeldPage.tsx', uses: 'heldCountsLine', from: 'lib/heldFixes' },
+      { file: 'pages/FixesHeldPage.tsx', uses: 'HELD_SCOPE', from: 'lib/heldFixes' },
       { file: 'lib/homeOwnerGates.ts', uses: 'heldRiskWords', from: 'lib/heldCounts' },
+    ],
+    forbidden: [
+      { file: 'pages/FixesHeldPage.tsx', pattern: /not read yet, \$\{heldRiskWords/, why: '"62 not read yet" read as Supervision\'s "Shipped unread 78/78" (r9 #2)' },
+      { file: 'lib/homeOwnerGates.ts', pattern: /shipped past a hold, not read yet/, why: 'Home said the same words for a read after shipping (r9 #2)' },
     ],
     serverChecks: [{ file: '_shared/hold-decisions-db.ts', pattern: /const isHigh = unknownRisk \|\|/, why: 'an empty file list is not low risk (r8 #2a)' }],
   },
   {
     id: 'shipped_unread',
-    name: 'Shipped unread (every fix shipped in 30 days, batch ships included)',
+    name: 'Shipped before a person read it (every fix shipped in 30 days, batch ships included)',
     server: '_shared/fix-supervision.ts summarizeSupervision with the shipped attempts (fix_attempts.shipped_at)',
-    shows: [],
+    shows: [{ file: 'components/fixes/FixSupervisionStrip.tsx', uses: 'deciderSegments', from: 'components/fixes/FixSupervisionStrip' }],
+    forbidden: [
+      { file: 'components/fixes/FixSupervisionStrip.tsx', pattern: /key: 'no_decision'/, why: 'undecided ships drawn as a decider: 0+0+7+3+4+1+71 = 86 beside 78 (r9 NEW 4)' },
+      { file: 'components/fixes/FixSupervisionStrip.tsx', pattern: />Shipped unread</, why: '"Shipped unread" read as Holds\' "not read yet" (r9 #2)' },
+    ],
     serverChecks: [
       { file: '_shared/fix-supervision.ts', pattern: /ships\.error \? null : shipRows/, why: 'the strip counts shipped attempts, not decisions only (7/7 beside 62, r8 #2)' },
       { file: '_shared/promise-health-db.ts', pattern: /shipRows\.filter\(\(a\) => highIds\.has\(a\.id\)\)/, why: "Judge's N6 counts the same shipped fixes" },
@@ -273,6 +290,50 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
     ],
     forbidden: [{ file: 'lib/checkCardStatus.ts', pattern: /const n = elements\.reduce\(/, why: 'Checks summed the findings itself (77) while App blueprint led with 4 parts (r8 #7)' }],
   },
+  // ── r9-numbers (review r9 #29, NEW 2, NEW 3, NEW 11) ───────────────────────────────────────
+  {
+    id: 'reports_received',
+    name: 'Reports received, all time, test reports included (Bugs and Progress leave test reports out)',
+    server: 'api/routes/admin-ops.ts anti-gaming status: a head count of every reports row; Bugs and Progress use report_dismissal_breakdown (lane bug, no test or sample source)',
+    shows: [{ file: 'pages/AntiGamingPage.tsx', uses: 'REPORTS_RECEIVED', from: 'lib/numberNames' }],
+    forbidden: [{ file: 'pages/AntiGamingPage.tsx', pattern: /label="Total reports"|received from tracked devices/, why: '"Total reports 402" beside "84 of 401 bugs", described as tracked-device reports (r9 #29)' }],
+  },
+  {
+    id: 'open_accounts',
+    name: 'Accounts open now (closed and synthetic test accounts not counted)',
+    server: 'super_admin_metrics (migration 20261216220000): auth.users less synthetic_accounts',
+    shows: [
+      { file: 'components/users/UsersSnapshotStrip.tsx', uses: 'OPEN_ACCOUNTS_LABEL', from: 'lib/statTooltips/users' },
+      { file: 'components/users/UsersReadout.tsx', uses: 'OPEN_ACCOUNTS_LABEL', from: 'lib/statTooltips/users' },
+    ],
+    forbidden: [{ file: 'lib/statTooltips/users.ts', pattern: /Every account ever created/, why: '"all time" over a count that fell 29 → 26 (r9 NEW 2)' }],
+    serverChecks: [{ file: '../migrations/20261216220000_super_admin_metrics_open_accounts.sql', pattern: /not exists \(select 1 from public\.synthetic_accounts s where s\.user_id = u\.id\)/, why: 'the 24-hour test accounts the sweep deletes are not counted' }],
+  },
+  {
+    id: 'jobs_need_you',
+    name: 'Scheduled jobs that need you (failed or overdue)',
+    server: '_shared/scheduled-jobs.ts word "Needs you"; the doctor card counts the same rows',
+    shows: [{ file: 'pages/HealthPage.tsx', uses: 'summarizeScheduledJobs', from: 'components/health/scheduledJobs' }],
+    serverChecks: [{ file: '_shared/doctor-checks.ts', pattern: /const needs = rows\.filter\(\(r\) => r\.word === 'Needs you'\)/, why: 'the card counts every Needs you row, failed and late' }],
+  },
+  {
+    id: 'deploy_age',
+    name: 'Deploy age (newest live production deploy, whole units rounded down)',
+    server: '_shared/live-observation.ts isLiveObservation: Home liveDeployFrom, Apps loadLastDeploys and Progress lastDeploy',
+    shows: [
+      { file: 'components/home/ReleaseCard.tsx', uses: 'DeployAgeText', from: 'components/release/DeployAgeText' },
+      { file: 'components/releases/DeployTimeline.tsx', uses: 'DeployAgeText', from: 'components/release/DeployAgeText' },
+      { file: 'pages/PipelinePage.tsx', uses: 'deployAge', from: 'lib/deployAge' },
+      { file: 'components/portfolio/AppSignalGrid.tsx', uses: 'deployAge', from: 'lib/deployAge' },
+      { file: 'lib/appSignals.ts', uses: 'deployAge', from: 'lib/deployAge' },
+    ],
+    forbidden: [
+      { file: 'pages/PipelinePage.tsx', pattern: /ageLabel\(p\.lastDeploy\.at/, why: '"37 h" beside Home\'s "2 days" (r9 NEW 11)' },
+      { file: 'components/home/ReleaseCard.tsx', pattern: /deployed <RelativeTime|seen live <RelativeTime/, why: 'formatRelative rounds 37 h up to 2 days (r9 NEW 11)' },
+      { file: 'components/portfolio/AppSignalGrid.tsx', pattern: /display: `\$\{r\.releaseAgeDays\}d`/, why: '"1d" beside "37 h" (r9 NEW 11)' },
+    ],
+    serverChecks: [{ file: 'api/routes/pipeline.ts', pattern: /d\.ok === false \|\| isLiveObservation\(/, why: 'Progress read the newest row of any kind' }],
+  },
   {
     id: 'page_paths',
     name: "One page, one path (the console's old base path folded)",
@@ -380,5 +441,26 @@ describe('metric registry: the selectors agree on the walk fixture', () => {
     expect(blueprintFindings([{ state: 'drift', findingsCount: 70 }, { state: 'error', findingsCount: 7 }, { state: 'ok', findingsCount: 5 }])).toBe(77)
     // Timeline: 2 screens up and 3 down after a new version, not the improve loop's 0.
     expect(screensImprovedTile({ screens_improved: 0, runs: 10, movers: [], screens_up: 2, screens_down: 3 }).value).toBe('2')
+  })
+
+  it("r9: the walk's numbers add up, and each pair of numbers says how it relates", () => {
+    // NEW 4: the deciders are the 15 decisions, apart from the 71 undecided ships out of 78.
+    const sup = { days: 30, shipped: 78, shippedUnread: 78, noDecision: 71, byKind: { person: 0, agent: 0, fold_agent: 7, mushi_policy: 3, external: 5 }, consoleUnverified: 4, regressed: 1 }
+    const { segments, total } = deciderSegments(sup)
+    expect(segments.reduce((n, x) => n + x.value, 0)).toBe(total)
+    expect(total).toBe(15)
+    // #2: 62 held ships are read after shipping; the strip counts reads before.
+    expect(heldCountsLine({ shipped: 62, unreviewed: 62, high: 18, highUnreviewed: 18 })).toContain('not read since they shipped')
+    // NEW 3: the banner's total is the doctor card's (every Needs you row).
+    const job = (key: string, late: boolean): ScheduledJobRow => ({ key, jobname: key, schedule: '0 * * * *', word: 'Needs you', tone: late ? 'warn' : 'danger', reason: '', lastRunAt: null, failed: !late, late })
+    const jobs = summarizeScheduledJobs([job('a', false), job('b', false), job('cron-history-prune', true), { ...job('ok', false), word: 'OK', tone: 'ok' }])
+    const lead = healthLead({ stats: { errorRatePct: 0, fallbackRatePct: 0, totalCalls: 1 }, failing: jobs.failing, overdue: jobs.overdue, window: '24h' })
+    expect(lead.sentence).toMatch(/^3 scheduled jobs need you: 2 failed/)
+    // NEW 11: one deploy, one age on Home, Apps and Progress.
+    const now = Date.parse('2026-12-11T03:56:37Z')
+    expect(deployAge('2026-12-09T14:56:37Z', now)).toMatchObject({ short: '37 h', words: '37 hours ago', days: 1 })
+    // #7: the 89 findings stand beside the setup items on App blueprint, not only behind the (i).
+    const v = recipeVerdict({ detectors: [], holes: 0, behind: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }, { key: 'd', label: 'D' }], blueprintFindings: 89 })
+    expect(v.metrics.map((m) => m.label)).toContain('Setup items to check, 89 findings in all')
   })
 })

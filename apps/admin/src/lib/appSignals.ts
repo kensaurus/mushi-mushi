@@ -30,6 +30,7 @@ import { sdkFreshness, type SdkFreshness } from './heartbeat'
 import { appProblems, appUrgency, urgencyRank } from '../components/portfolio/portfolioView'
 import type { SignalAlert } from '../components/signal/AlertCards'
 import { appLink } from './openApp'
+import { deployAge } from './deployAge'
 
 const DAY_MS = 86_400_000
 
@@ -208,8 +209,8 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
   if (behind) reasons.push({ id: 'sdk', title: 'SDK out of date', short: `SDK ${behind.version} → ${behind.latest}`, metric: { value: behind.latest ?? '?', unit: 'SDK out' }, to: '/connect', weight: 2 })
 
   const ship = lastShipOf(card)
-  const shipped = ship && ship !== 'unread' ? Date.parse(ship.at) : NaN
-  const releaseAgeDays = Number.isFinite(shipped) ? Math.max(0, Math.floor((now - shipped) / DAY_MS)) : null
+  // One rounding for a deploy's age on every page (lib/deployAge.ts, review r9 NEW 11).
+  const releaseAgeDays = ship && ship !== 'unread' ? (deployAge(ship.at, now)?.days ?? null) : null
 
   reasons.sort((a, b) => b.weight - a.weight)
   const score = reasons.reduce((n, r) => n + r.weight, 0)
