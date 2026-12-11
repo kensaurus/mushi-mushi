@@ -72,6 +72,7 @@ import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { aggregateBreakdownCoverage } from './experience-read.ts'
 import { heldShipsWithoutPerson, type HeldShipRow } from './fold-holds.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_BAR, type JudgeGradeRow } from './judge-agreement.ts'
+import { withFixInWindow } from './report-repair.ts'
 
 export const PROMISE_IDS = ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'] as const
 export type PromiseId = (typeof PROMISE_IDS)[number]
@@ -504,8 +505,9 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   } else {
     const repaired = repair.filter((r) => r.path && inWindow(r.repaired_at, pd, now))
     const by = (p: string) => repaired.filter((r) => r.path === p).length
+    // `with_fix`: the bugs with a fix in the window, by the Timeline's rule (report-repair.ts withFixInWindow, r8 #1).
     repairPaths = metric('repair_paths', 'count', repaired.length, null, pd, maxIso(repaired.map((r) => r.repaired_at)), now, null, {
-      detail: { agent_fix: by('agent_fix'), owner_fix: by('owner_fix'), none: by('none') },
+      detail: { agent_fix: by('agent_fix'), owner_fix: by('owner_fix'), none: by('none'), with_fix: withFixInWindow(repair, pd, now).length },
     })
     const userFixes = repaired.filter((r) => r.initiator === 'user' && (r.path === 'agent_fix' || r.path === 'owner_fix') && r.visibility)
     const told = userFixes.filter((r) => r.visibility !== 'silent')

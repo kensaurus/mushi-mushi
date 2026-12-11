@@ -179,6 +179,32 @@ describe('GET /v1/admin/orgs/:orgId/portfolio', () => {
     expect(data.cards.find((c: { name: string }) => c.name === 'yen-yen').kind).toBe('app')
   })
 
+  // Console walk r8 (2026-12-11, #10): "Release age mushi-mushi 204d" from three seven-month-old test
+  // releases while the app deployed an hour before. The newest production deploy wins; a preview
+  // deploy or a failed one does not count; an app with only a release keeps it.
+  it('gives each card its newest production deploy; a preview or failed deploy does not count', async () => {
+    const hAgo = (h: number) => new Date(NOW.getTime() - h * 3600_000).toISOString()
+    const { app } = harness(seed({
+      releases: [
+        { id: 'r1', project_id: pid(1), version: 'v3.0.0', published_at: hAgo(24 * 204), created_at: hAgo(24 * 204) },
+        { id: 'r2', project_id: pid(2), version: 'v1.2.0', published_at: hAgo(24 * 9), created_at: hAgo(24 * 9) },
+      ],
+      deploy_observations: [
+        { project_id: pid(1), observed_at: hAgo(1), observed_commit: '3568c9130abc', observed_version: null, source: 'github_deployment', environment: 'production', ok: true },
+        { project_id: pid(1), observed_at: hAgo(0.5), observed_commit: 'feedbeef', observed_version: null, source: 'github_deployment', environment: 'preview', ok: true },
+        { project_id: pid(2), observed_at: hAgo(2), observed_commit: 'badc0de', observed_version: null, source: 'github_deployment', environment: 'production', ok: false },
+      ],
+    }))
+    const res = await app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)
+    const card = (id: string) => res.body.data.cards.find((c: { projectId: string }) => c.projectId === id)
+    // The console takes the newer of lastDeploy and latestRelease (apps/admin lib/appSignals.ts lastShipOf).
+    expect(card(pid(1)).lastDeploy).toEqual({ label: '3568c91', at: hAgo(1) })
+    expect(card(pid(1)).latestRelease).toEqual({ version: 'v3.0.0', publishedAt: hAgo(24 * 204) })
+    expect(card(pid(2)).lastDeploy).toBeNull()
+    expect(card(pid(2)).latestRelease).toEqual({ version: 'v1.2.0', publishedAt: hAgo(24 * 9) })
+    expect(card(pid(3)).lastDeploy).toBeNull()
+  })
+
   it('a card whose recipe cannot be composed reads error; the page still answers', async () => {
     const real = compose.composeRecipe
     const { app } = harness(seed(), {

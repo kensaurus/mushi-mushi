@@ -113,6 +113,15 @@ describe('PromiseHealthView', () => {
     expect(container.querySelector('[data-metric="inp_p95"]')!.textContent).toContain('184 ms, from 8 reports')
   })
 
+  // Console walk r8 (2026-12-11, #1): "Bugs repaired 149" counted 13 closes without a fix, beside
+  // Timeline's "Live, last 30 days 139". The bugs with a fix (Timeline's number, one server rule) lead.
+  it('N3 names the bugs with a fix and the closes without one, never one "repaired" total', () => {
+    const repair = m('repair_paths', { value: 149, of: null, windowDays: 30, detail: { agent_fix: 79, owner_fix: 57, none: 13, with_fix: 136 } })
+    expect(metricValue(repair)).toBe('136 with a fix · 13 closed without one')
+    // An older server without with_fix: the two fix paths.
+    expect(metricValue(m('repair_paths', { value: 4, of: null, windowDays: 30, detail: { agent_fix: 3, owner_fix: 1, none: 0 } }))).toBe('4 with a fix · 0 closed without one')
+  })
+
   it('a partly checked promise keeps the shared words: Not checked, with how many computed numbers were checked beside it', () => {
     render(DATA)
     const n2 = rows()[1]

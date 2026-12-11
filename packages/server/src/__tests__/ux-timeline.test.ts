@@ -105,12 +105,24 @@ describe('buildTimeline', () => {
       reports: [{ id: 'b1', title: 'Save button does nothing', fixed_at: '2026-11-15T00:00:00Z' }],
       baselines: [],
       pageScores: [],
+      // r8 #1: the month counts bugs with a fix by Judge's rule; a dismissal (path none) and an older fix are not in it.
+      monthFixes: [
+        { id: 'b1', title: 'Save button does nothing', path: 'agent_fix', repaired_at: '2026-11-15T00:00:00Z' },
+        { id: 'd1', title: 'Not a bug', path: 'none', repaired_at: '2026-11-16T00:00:00Z' },
+        { id: 'o1', title: 'Old fix', path: 'owner_fix', repaired_at: '2026-10-01T00:00:00Z' },
+      ],
       now,
     })
     expect(tl.rail).toBe('runs')
     expect(tl.points.map((p) => p.id)).toEqual(['run:r1', 'run:r2'])
     expect(tl.points[1]).toMatchObject({ cost_usd: 0.42, judged: 3, cached: 9, score: 7.3, reports_closed: 1 })
-    expect(tl.month).toMatchObject({ runs: 2, cost_usd: 1.52, reports_closed: 1, judged: 3, cached: 9 })
+    expect(tl.month).toMatchObject({ runs: 2, cost_usd: 1.52, reports_closed: 1, judged: 3, cached: 9, top_reports: [{ id: 'b1', title: 'Save button does nothing' }] })
+  })
+
+  it('says Not checked (null), never 0, when the month\'s repairs were not read', () => {
+    const tl = buildTimeline({ releases: [], runs: [], reports: [{ id: 'b1', title: 'x', fixed_at: '2026-11-15T00:00:00Z' }], baselines: [], pageScores: [], monthFixes: null, now })
+    expect(tl.month.reports_closed).toBeNull()
+    expect(tl.month.top_reports).toEqual([])
   })
 
   it('puts runs and reports on the release they shipped in, and later work on Unreleased', () => {

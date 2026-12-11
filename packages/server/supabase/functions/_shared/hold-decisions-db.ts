@@ -90,7 +90,10 @@ export interface HeldShipView {
   shippedAt: string | null
   verdict: 'hold' | 'fix_first' | null
   reviewSummary: string | null
+  /** High risk, or risk unknown (no stored file list): either way a person reads it. */
   high: boolean
+  /** No file list was stored, so its risk is unknown; `high` is true and `areas` is empty. */
+  riskUnknown: boolean
   /** What a high-risk change touches, in plain words ("sign-in", "dependencies"). */
   areas: string[]
   /** The files that made it high-risk (at most 8). */
@@ -109,6 +112,16 @@ export interface HeldShipView {
   cameBack: boolean
   /** Not shipped yet (the fix a Mushi check pointed to before its batch merged). */
   pending: boolean
+}
+
+/** The list's counts. `high` includes `riskUnknown` (no file list stored): unknown is never low. */
+export interface HeldShipCounts {
+  shipped: number
+  unreviewed: number
+  high: number
+  highUnreviewed: number
+  riskUnknown: number
+  riskUnknownUnreviewed: number
 }
 
 /** Days the list reads back. */
@@ -131,7 +144,7 @@ export async function loadHeldShips(
   db: SupabaseClient,
   projectId: string,
   opts: { now?: Date; days?: number; focus?: string | null; countsOnly?: boolean } = {},
-): Promise<{ rows: HeldShipView[]; counts: { shipped: number; unreviewed: number; high: number; highUnreviewed: number } }> {
+): Promise<{ rows: HeldShipView[]; counts: HeldShipCounts }> {
   const now = opts.now ?? new Date()
   const since = new Date(now.getTime() - (opts.days ?? HELD_SHIPS_DAYS) * 86_400_000).toISOString()
   const cols = 'id, report_id, pr_number, pr_url, merged_via_pr_number, merged_via_pr_url, shipped_at, commit_sha, files_changed, regressed_at'
@@ -150,7 +163,7 @@ export async function loadHeldShips(
     const { data: f } = await db.from('fix_attempts').select(cols).eq('project_id', projectId).eq('id', opts.focus).maybeSingle()
     if (f) attempts.push(f as A)
   }
-  if (attempts.length === 0) return { rows: [], counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0 } }
+  if (attempts.length === 0) return { rows: [], counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0, riskUnknown: 0, riskUnknownUnreviewed: 0 } }
   const ids = attempts.map((a) => a.id)
   const reviews = new Map<string, { verdict: string; summary: string | null }>()
   for (let i = 0; i < ids.length; i += 100) {
@@ -191,6 +204,8 @@ export async function loadHeldShips(
   let unreviewed = 0
   let high = 0
   let highUnreviewed = 0
+  let riskUnknown = 0
+  let riskUnknownUnreviewed = 0
   for (const a of held) {
     const review = reviews.get(a.id)!
     const files = Array.isArray(a.files_changed) ? a.files_changed.filter((f): f is string => typeof f === 'string') : []
@@ -199,9 +214,12 @@ export async function loadHeldShips(
     const pending = !a.shipped_at
     // A focus fix that has not shipped is shown for its decision; anything else must be a batch ship.
     if (!isShip && !(pending && a.id === opts.focus)) continue
-    // An empty file list is no evidence of low risk: changeRisk([]) is medium, and the person reads it.
-    const risk = files.length > 0 ? changeRisk(files.map((filename) => ({ filename, patch: null })), true) : null
-    const isHigh = risk?.tier === 'high'
+    // An empty file list is no evidence of low risk: changeRisk([]) is medium. Unknown needs a person,
+    // so it counts with high risk, and apart (console walk r8, 2026-12-11, #2a: PRs #1421 and #1415
+    // were high risk with no stored list, and the page said 16 where 18 were).
+    const unknownRisk = files.length === 0
+    const risk = unknownRisk ? null : changeRisk(files.map((filename) => ({ filename, patch: null })), true)
+    const isHigh = unknownRisk || risk?.tier === 'high'
     const person = holdState(ship.decision, a.commit_sha)
     const report = reports.get(a.report_id)
     // The one rule for "the fix no longer stands" (fix-report-truth.ts isFixUndone; review r7 S1). A
@@ -213,6 +231,8 @@ export async function loadHeldShips(
       if (person === null) unreviewed++
       if (isHigh) high++
       if (isHigh && person === null) highUnreviewed++
+      if (unknownRisk) riskUnknown++
+      if (unknownRisk && person === null) riskUnknownUnreviewed++
     }
     if (opts.countsOnly) continue
     rows.push({
@@ -228,8 +248,9 @@ export async function loadHeldShips(
       verdict: review.verdict === 'hold' || review.verdict === 'fix_first' ? review.verdict : null,
       reviewSummary: review.summary ? review.summary.trim().slice(0, 600) : null,
       high: isHigh,
-      areas: isHigh ? [...new Set(risk!.high.map((h) => h.what))] : [],
-      highFiles: isHigh ? risk!.high.map((h) => h.file).slice(0, 8) : [],
+      riskUnknown: unknownRisk,
+      areas: risk?.tier === 'high' ? [...new Set(risk.high.map((h) => h.what))] : [],
+      highFiles: risk?.tier === 'high' ? risk.high.map((h) => h.file).slice(0, 8) : [],
       person,
       decidedAt: person ? ship.decision?.decidedAt ?? null : null,
       note: person ? ship.decision?.note ?? null : null,
@@ -246,7 +267,7 @@ export async function loadHeldShips(
     if (opts.focus && (x.attemptId === opts.focus) !== (y.attemptId === opts.focus)) return x.attemptId === opts.focus ? -1 : 1
     return heldShipOrder({ high: x.high, unreviewed: x.person === null, shippedAt: x.shippedAt }, { high: y.high, unreviewed: y.person === null, shippedAt: y.shippedAt })
   })
-  return { rows, counts: { shipped, unreviewed, high, highUnreviewed } }
+  return { rows, counts: { shipped, unreviewed, high, highUnreviewed, riskUnknown, riskUnknownUnreviewed } }
 }
 
 /**

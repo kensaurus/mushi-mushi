@@ -16,6 +16,7 @@
 
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
 import { compareSemver } from './sdk-version-compare.ts'
+import { withFixInWindow } from './report-repair.ts'
 
 export const UX_BASELINE_DEFAULT_KEEP = 24
 /** Screenshots one pin request copies (120 screens × 2 viewports). */
@@ -214,6 +215,14 @@ export interface TimelineReportRow {
   fixed_at: string
 }
 
+/** A report_repair row for the month's "Bugs with a fix" (report-repair.ts withFixInWindow, r8 #1). */
+export interface TimelineMonthFixRow {
+  id: string
+  title: string
+  path: string | null
+  repaired_at: string | null
+}
+
 export interface TimelineBaselineRow {
   id: string
   surface_key: string
@@ -277,7 +286,12 @@ export interface TimelineSurface {
 export interface TimelineMonth {
   since: string
   releases: number
-  reports_closed: number
+  /**
+   * Bugs with a fix in the last 30 days, by the rule Judge's Promise health uses (report-repair.ts
+   * withFixInWindow; console walk r8, 2026-12-11, #1: it read reports.fixed_at, 139, beside Judge's
+   * 149 and the queue's 74). Null when the repairs could not be read: never a made-up 0.
+   */
+  reports_closed: number | null
   top_reports: Array<{ id: string; title: string }>
   /** Screens an improve run kept a change on (loop runs), this month. */
   screens_improved: number
@@ -398,6 +412,8 @@ export function buildTimeline(input: {
   reports: readonly TimelineReportRow[]
   baselines: readonly TimelineBaselineRow[]
   pageScores: readonly PageScoreRow[]
+  /** The month's repairs (report_repair); absent or null when not read. */
+  monthFixes?: readonly TimelineMonthFixRow[] | null
   now: Date
 }): Timeline {
   const releases = railReleases(input.releases, input.baselines, input.now)
@@ -490,19 +506,18 @@ export function buildTimeline(input: {
   }
   const surfaces = [...byKey.values()].sort((a, b) => b.frames.length - a.frames.length || a.label.localeCompare(b.label))
 
-  return { points: shown, surfaces, month: monthSummary(input, releases, runs, reports), rail }
+  return { points: shown, surfaces, month: monthSummary(input, releases, runs), rail }
 }
 
 function monthSummary(
-  input: { pageScores: readonly PageScoreRow[]; now: Date },
+  input: { pageScores: readonly PageScoreRow[]; monthFixes?: readonly TimelineMonthFixRow[] | null; now: Date },
   releases: ReadonlyArray<TimelineReleaseRow & { at: string }>,
   runs: readonly TimelineRunRow[],
-  reports: readonly TimelineReportRow[],
 ): TimelineMonth {
   const since = new Date(input.now.getTime() - TIMELINE_MONTH_DAYS * 24 * 60 * 60 * 1000)
   const sinceMs = since.getTime()
   const inMonth = runs.filter((r) => ms(r.started_at) >= sinceMs)
-  const fixed = reports.filter((r) => ms(r.fixed_at) >= sinceMs)
+  const fixed = input.monthFixes ? withFixInWindow(input.monthFixes, TIMELINE_MONTH_DAYS, input.now.getTime()).sort((a, b) => ms(a.repaired_at ?? '') - ms(b.repaired_at ?? '')) : null
   let cost: number | null = null
   let judged = 0
   let cached = 0
@@ -536,8 +551,8 @@ function monthSummary(
   return {
     since: since.toISOString(),
     releases: releases.filter((r) => ms(r.at) >= sinceMs).length,
-    reports_closed: fixed.length,
-    top_reports: fixed.slice(-5).reverse().map((r) => ({ id: r.id, title: r.title })),
+    reports_closed: fixed ? fixed.length : null,
+    top_reports: (fixed ?? []).slice(-5).reverse().map((r) => ({ id: r.id, title: r.title })),
     screens_improved: inMonth.reduce((n, r) => n + r.improved, 0),
     screens_up: movers.filter((m) => m.to > m.from).length,
     screens_down: movers.filter((m) => m.to < m.from).length,

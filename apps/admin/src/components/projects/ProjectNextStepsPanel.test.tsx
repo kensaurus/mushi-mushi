@@ -51,11 +51,12 @@ function project(overrides: Partial<Project> = {}): Project {
   }
 }
 
-function render(projects: Project[]): HTMLElement {
+/** Each app's share of Fix progress's Stuck (lib/pipelineSignals.ts stuckByProject); empty: nothing stuck. */
+function render(projects: Project[], stuck: Record<string, number> = {}): HTMLElement {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
-  act(() => root.render(createElement(MemoryRouter, null, createElement(ProjectNextStepsPanel, { projects }))))
+  act(() => root.render(createElement(MemoryRouter, null, createElement(ProjectNextStepsPanel, { projects, stuckBy: new Map(Object.entries(stuck)) }))))
   return host
 }
 
@@ -65,7 +66,7 @@ describe('ProjectNextStepsPanel', () => {
       project({ id: 'lets', name: 'lets-talk', sdk_version: '1.35.0', sdk_status: 'outdated', pdca_bottleneck_label: '9 reports still unfixed', pdca_bottleneck_count: 9 }),
       project({ id: 'kens', name: 'kensaur.us' }),
       project({ id: 'solo', name: 'solo-boss-cloud', sdk_version: '1.33.3', sdk_status: 'outdated', pdca_bottleneck_label: '129 reports still unfixed', pdca_bottleneck_count: 129 }),
-    ])
+    ], { lets: 9, solo: 129 })
     const rows = [...host.querySelectorAll('[data-testid^="project-needs-row-"]')].map((r) => r.getAttribute('data-testid'))
     expect(rows).toEqual(['project-needs-row-solo', 'project-needs-row-lets', 'project-needs-row-kens'])
     expect(host.querySelector('[data-testid="project-needs-stuck-solo"]')!.textContent).toContain('129')
@@ -129,9 +130,9 @@ describe('round 2 (2026-11-18): one link per row, no repeated "Open inbox →", 
     const host = render([
       project({ id: 'solo', name: 'solo', pdca_bottleneck_label: '129 reports still unfixed', pdca_bottleneck_count: 129 }),
       project({ id: 'glot', name: 'glot', pdca_bottleneck_label: '58 reports still unfixed', pdca_bottleneck_count: 58 }),
-    ])
+    ], { solo: 129, glot: 58 })
     // "What's stuck" on Fix progress, the causes and their one-click fixes (live walk 2026-12-01).
-    expect(host.querySelector('[data-testid="project-needs-inbox-solo"]')!.getAttribute('href')).toBe('/pipeline?project=solo&view=stuck#whats-stuck')
+    expect(host.querySelector('[data-testid="project-needs-inbox-solo"]')!.getAttribute('href')).toBe('/fixes?view=pipeline&project=solo#whats-stuck')
     expect(host.textContent).not.toContain('Open inbox')
     // A stuck count needs you; it is not a failure: amber, never red.
     expect(host.querySelector('[data-testid="project-needs-stuck-solo"] [data-testid="bar-cell-fill"]')!.className).toContain('bg-warn')
@@ -152,15 +153,29 @@ describe('round 2 (2026-11-18): one link per row, no repeated "Open inbox →", 
 
   it('stuckAppsSummary counts the apps with stuck reports and names the worst, from the table rows', () => {
     const rows = rankProjectNeeds([
-      project({ id: 'a', name: 'a', pdca_bottleneck_label: 'x', pdca_bottleneck_count: 10 }),
-      project({ id: 'b', name: 'b', pdca_bottleneck_label: 'x', pdca_bottleneck_count: 129 }),
+      project({ id: 'a', name: 'a' }),
+      project({ id: 'b', name: 'b' }),
       project({ id: 'c', name: 'c' }),
       project({ id: 'd', name: 'd', active_key_count: 0, api_keys: [] }),
-    ])
+    ], new Map([['a', 10], ['b', 129], ['d', 4]]))
     const s = stuckAppsSummary(rows)
     expect(s.apps).toBe(2)
     expect(s.reports).toBe(139)
     expect(s.worst?.project.id).toBe('b')
-    expect(stuckAppsSummary(rankProjectNeeds([project({ id: 'c' })]))).toEqual({ apps: 0, reports: 0, worst: null })
+    expect(stuckAppsSummary(rankProjectNeeds([project({ id: 'c' })], new Map()))).toEqual({ apps: 0, reports: 0, worst: null })
+  })
+
+  // Console walk r8 (2026-12-11, #3): Apps said mushi-mushi 5 and kensaur.us 0 stuck (the server's PDCA
+  // bottleneck count) while Home and Fix progress said 12 and 2, and the bar linked to the page saying 12.
+  it('shows each app\'s share of Fix progress\'s Stuck, not the bottleneck label\'s count; unknown while unread', () => {
+    const apps = [
+      project({ id: 'mm', name: 'mushi-mushi', pdca_bottleneck_label: '5 reports still unfixed after an auto-fix attempt', pdca_bottleneck_count: 5 }),
+      project({ id: 'ku', name: 'kensaur.us' }),
+    ]
+    const host = render(apps, { mm: 12, ku: 2 })
+    expect(host.querySelector('[data-testid="project-needs-stuck-mm"]')!.textContent).toContain('12')
+    expect(host.querySelector('[data-testid="project-needs-stuck-ku"]')!.textContent).toContain('2')
+    expect(host.querySelector('[data-testid="project-needs-inbox-ku"]')!.getAttribute('href')).toBe('/fixes?view=pipeline&project=ku#whats-stuck')
+    expect(rankProjectNeeds(apps, null).map((r) => r.stuck)).toEqual([null, null])
   })
 })

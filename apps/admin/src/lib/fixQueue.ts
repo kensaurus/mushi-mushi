@@ -8,7 +8,7 @@
  *   - "N bugs need you"  counts.needs_you: bugs whose status is Needs you, Ready to
  *                 review or Fix failed. Home, the Fixes queue and the sidebar
  *                 badge all show this number.
- *   - "bugs fixed by a Mushi fix in the last 30 days"  counts.done: bugs whose
+ *   - "bugs fixed by a Mushi Mushi fix in the last 30 days"  counts.done: bugs whose
  *                 Mushi fix PR merged in the shared 30-day fix window. Not
  *                 "bugs fixed": the Timeline and Releases count bugs marked
  *                 fixed however they were fixed (lib/numberNames.ts).
@@ -49,7 +49,7 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** "2 bugs need you. 1 fix is being written. 6 bugs with a Mushi fix shipped in the last 30 days." Zero parts are left out. */
+/** "2 bugs need you. 1 fix is being written. 6 bugs with a Mushi Mushi fix shipped in the last 30 days." Zero parts are left out. */
 export function fixQueueHeadline(counts: FixQueueCounts): string {
   const parts: string[] = []
   parts.push(counts.needs_you > 0 ? `${plural(counts.needs_you, 'bug needs', 'bugs need')} you.` : 'Nothing needs you.')
@@ -67,6 +67,15 @@ const DONE_PREVIEW = 3
  */
 export function queueRowsShown<T>(section: 'needs_you' | 'working' | 'done', rows: readonly T[], expanded: boolean): readonly T[] {
   return section === 'done' && !expanded ? rows.slice(0, DONE_PREVIEW) : rows
+}
+
+/**
+ * The button that opens a section's hidden rows. The server lists at most `limit` rows but counts
+ * them all, so "Show all 50" under "74" read as the whole list (console walk r8, 2026-12-11, #1).
+ * It names the total and, when the list is cut, how many of them it shows.
+ */
+export function showAllLabel(listed: number, count: number): string {
+  return listed < count ? `Show the newest ${listed} of ${count}` : `Show all ${count}`
 }
 
 /**

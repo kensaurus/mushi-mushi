@@ -56,7 +56,8 @@ interface TimelineSurfaceSummary {
 interface TimelineMonth {
   since: string
   releases: number
-  reports_closed: number
+  /** Bugs with a fix in 30 days (server report-repair.ts withFixInWindow, Judge's rule); null: not read. */
+  reports_closed: number | null
   top_reports: Array<{ id: string; title: string }>
   /** Screens an improve run kept a change on (loop runs). */
   screens_improved: number

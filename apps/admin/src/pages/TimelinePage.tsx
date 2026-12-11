@@ -211,10 +211,10 @@ function MonthCards({ data }: { data: TimelineData }) {
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {/* Each tile names its window and unit (live walk 2026-12-01: "1 run this month" beside a list of 13, "Bugs fixed 214" beside Fixes' 7). */}
       <StatCard
-        label={FIXED_NAMES.marked30d}
-        value={m.reports_closed}
-        detail={`${m.releases} release${m.releases === 1 ? '' : 's'} in 30 days`}
-        hint="Bugs marked fixed in the last 30 days, however they were fixed. Fixes counts only bugs a Mushi fix closed."
+        label={FIXED_NAMES.withFix30d}
+        value={m.reports_closed ?? '–'}
+        detail={m.reports_closed == null ? 'Not checked: the fixes could not be read. Refresh to try again.' : `${m.releases} release${m.releases === 1 ? '' : 's'} in 30 days`}
+        hint="Bugs whose fix reached your main branch, or that someone marked fixed, in the last 30 days. Judge counts the same bugs. Fixes › Queue lists only the Mushi Mushi fixes among them. Not confirmed yet."
       />
       <StatCard
         label="Screens improved, 30 days"
@@ -255,7 +255,7 @@ function MonthChanges({ data }: { data: TimelineData }) {
       <div className="grid gap-3 md:grid-cols-2">
         {m.top_reports.length > 0 && (
           <Card className="flex flex-col gap-1.5 p-3">
-            <h3 className="text-xs font-semibold text-fg">Live</h3>
+            <h3 className="text-xs font-semibold text-fg">With a fix</h3>
             <ul className="flex flex-col gap-1">
               {m.top_reports.map((r) => (
                 <li key={r.id} className="truncate text-xs">
@@ -265,7 +265,7 @@ function MonthChanges({ data }: { data: TimelineData }) {
                 </li>
               ))}
             </ul>
-            {m.reports_closed > m.top_reports.length && <p className="text-2xs text-fg-muted">and {m.reports_closed - m.top_reports.length} more</p>}
+            {m.reports_closed != null && m.reports_closed > m.top_reports.length && <p className="text-2xs text-fg-muted">and {m.reports_closed - m.top_reports.length} more</p>}
           </Card>
         )}
         {movers.length > 0 && (
