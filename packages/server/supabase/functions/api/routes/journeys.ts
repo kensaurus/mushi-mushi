@@ -47,6 +47,7 @@ import {
   type PageViewRow,
   type ScannedPage,
   type VisitEntryRow,
+  pageChangeCheck,
   withEntryPages,
 } from '../../_shared/journey-map.ts'
 import { callerCanAccessProject, dbError, parseUuidParam } from '../shared.ts'
@@ -91,6 +92,8 @@ export interface JourneysResponse {
    * the session rows could not be read: then the map has only the visits that opened another page.
    */
   visits: number | null
+  /** Review r9 NEW 5: visits of 5 minutes or more, how many recorded one page, and whether page changes are not arriving. */
+  pageChanges: { longVisits: number; longOnePage: number; missing: boolean }
 }
 
 interface ScanRow {
@@ -311,7 +314,7 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
       (lo, hi, count) =>
         db
           .from('end_user_sessions')
-          .select('session_id, entry_route, started_at', { count })
+          .select('session_id, entry_route, started_at, last_seen_at, page_view_count', { count })
           .eq('project_id', projectId)
           .eq('is_bot', false)
           .gte('started_at', since)
@@ -337,7 +340,10 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
   const views = withEntryPages(viewsRes.rows, entries).map((v) => ({ ...v, route: canonicalRoute(v.route) }))
   const done = doneRes.data as ScanRow | null
   const latest = latestRes.data as ScanRow | null
+  // Review r9 NEW 5: long visits that recorded one page mean page changes are not arriving.
+  const pageChanges = pageChangeCheck(entries)
   const map = buildJourneyMap({
+    pageChangesMissing: pageChanges.missing,
     views,
     viewsSampled: viewsRes.truncated || (visitsRes.ok && visitsRes.truncated),
     scan: done ? { rootPath: rootPathOf(done.base_url), pages: Array.isArray(done.pages) ? done.pages : [] } : null,
@@ -352,6 +358,7 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
     recording: recordingOf(recordingRes.error ? null : (recordingRes.data as RecordingRow | null), now),
     map,
     visits: visitsRes.ok ? (visitsRes.total ?? visitsRes.rows.length) : null,
+    pageChanges,
   }
 }
 

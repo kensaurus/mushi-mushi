@@ -39,6 +39,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Btn, Callout, PageColumns, PageStatus, Section, SegmentedControl, type PageStatusMetrics } from '../components/ui'
 import { StackedShareBar } from '../components/charts/StackedShareBar'
 import { IconAlertTriangle, IconBolt, IconNetwork, IconReleases, IconShieldCheck } from '../components/icons'
+import { deployAge } from '../lib/deployAge'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useProjectScope, useSetProjectScopeMode } from '../lib/projectScope'
 import { usePageData } from '../lib/usePageData'
@@ -362,7 +363,7 @@ export function PipelinePage() {
           ))}
         {p.lastDeploy ? (
           <span>
-            last deploy seen {ageLabel(p.lastDeploy.at, now)} ago{p.lastDeploy.version ? ` (${p.lastDeploy.version})` : ''}
+            last deploy seen {deployAge(p.lastDeploy.at, now)?.words ?? 'at an unknown time'}{p.lastDeploy.version ? ` (${p.lastDeploy.version})` : ''}
             {!p.lastDeploy.ok && ' and it failed'}
           </span>
         ) : (

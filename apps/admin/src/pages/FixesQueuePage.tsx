@@ -40,7 +40,7 @@ import { bugTitle } from '../lib/plainTitle'
 import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
 import { agentSaysFixed, fixQueueHeadline, sentryQuietClose, queueRowLabel, queueRowsShown, showAllLabel, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
-import { FIXED_NAMES } from '../lib/numberNames'
+import { FIXED_NAMES, MUSHI_FIX_SCOPE } from '../lib/numberNames'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
 import { chipToneKeyOf } from '../lib/chipTone'
 import { FixSupervisionStrip, type FixSupervision } from '../components/fixes/FixSupervisionStrip'
@@ -154,6 +154,11 @@ export function FixesQueuePage() {
                     </span>
                   )}
                 </h2>
+                {s.id === 'done' && (
+                  <p className="mb-1 text-2xs text-fg-muted" data-testid="fixes-queue-done-scope">
+                    {MUSHI_FIX_SCOPE}
+                  </p>
+                )}
                 {count === 0 ? (
                   <EmptySectionMessage text={s.empty ?? ''} />
                 ) : (

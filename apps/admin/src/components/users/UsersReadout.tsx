@@ -18,6 +18,7 @@ import { EndpointCodeRow, ReadoutSection, ReadoutPanel } from '../readout'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import type { UsersStats } from './UsersStatsTypes'
 import { IconBilling, IconGlobe } from '../icons'
+import { OPEN_ACCOUNTS_LABEL } from '../../lib/statTooltips/users'
 
 function fmtMrr(n: number): string {
   if (n >= 1) return `$${n.toFixed(2)}`
@@ -36,10 +37,10 @@ export function UsersReadout({ stats, fetchedAt, isValidating }: Props) {
   const usersApi = `${RESOLVED_EXTERNAL_API_URL}/v1/super-admin/users`
 
   const rows: DetailRowItem[] = !stats
-    ? ['Total signups', 'Paid users', 'MRR', 'Signups (7d / 30d)', 'Churn (30d)'].map((label) => ({ label, value: '—', tone: 'muted' as const }))
+    ? [OPEN_ACCOUNTS_LABEL, 'Paid users', 'MRR', 'Signups (7d / 30d)', 'Churn (30d)'].map((label) => ({ label, value: '—', tone: 'muted' as const }))
     : [
     {
-      label: 'Total signups',
+      label: OPEN_ACCOUNTS_LABEL,
       value: String(stats.total_users),
       tone: stats.total_users > 0 ? 'info' : 'muted',
     },

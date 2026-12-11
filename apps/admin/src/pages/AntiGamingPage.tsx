@@ -51,6 +51,7 @@ import {
 } from '../components/report-detail/ReportSurface'
 import { CHIP_TONE } from '../lib/chipTone'
 import { shortReporterKey } from '../lib/reporterKey'
+import { REPORTS_RECEIVED } from '../lib/numberNames'
 import { PageLoadError } from '../components/PageLoadError'
 
 /** An empty section as one plain line (2026-11-18 sweep: dashed cards sat inside cards). */
@@ -576,9 +577,9 @@ export function AntiGamingPage() {
           meaning="Devices that have submitted reports under more than one reporter token in the same window. A common abuse signal — but also fires for shared NAT."
         />
         <KpiTile
-          label="Total reports"
+          label={REPORTS_RECEIVED.label}
           value={stats.totalReports}
-          meaning="All reports received from tracked devices. Compare with Home's report count to see whether spam is inflating it."
+          meaning={REPORTS_RECEIVED.meaning}
         />
         </div>
       )}

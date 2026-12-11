@@ -290,8 +290,9 @@ describe('PromiseHealthView', () => {
     const n1 = DATA.promises[0]!
     render({ ...DATA, promises: [{ ...n1, state: 'not_checked', metrics: [empty('intent_share', 'share'), n1.metrics[1]!] }, ...DATA.promises.slice(1)] })
     const line = container.querySelector('[data-metric="intent_share"]')!.textContent!
-    // Review r8 #28: the reason is said once for the section; the row says only "Not measured".
-    expect(line).toContain('Not measured')
+    // Review r8 #28: the full reason is said once for the section. Review r9 #28: the row still says
+    // why in short (a bare "Not measured" ×9 was not understandable where it stood).
+    expect(line).toContain('Not measured: no user reports')
     expect(line).not.toContain('0%')
     expect(container.querySelector('[data-testid="promise-health-no-user-reports"]')!.textContent).toContain('No reports from your users in the last 7 days, so 1 number that counts reports is not measured.')
   })
@@ -306,7 +307,7 @@ describe('PromiseHealthView', () => {
     expect(container.querySelector('[data-testid="promise-health-no-user-reports"]')!.textContent).toContain(
       'No reports from your users in the last 7 days, so 8 numbers that count reports are not measured. Choose Everyone to count reports from your team, agents and checks too.',
     )
-    for (const id of ids) expect(container.querySelector(`[data-metric="${id}"]`)!.textContent).toContain('Not measured')
+    for (const id of ids) expect(container.querySelector(`[data-metric="${id}"]`)!.textContent).toContain('Not measured: no user reports')
     expect(noUserReportsLine(DATA.promises)).toBeNull()
     // No switch on screen (an older server): no "Choose Everyone".
     expect(noUserReportsLine(promises, { canSwitch: false })).toBe('No reports from your users in the last 7 days, so 8 numbers that count reports are not measured.')

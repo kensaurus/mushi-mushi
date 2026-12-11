@@ -38,8 +38,9 @@ import {
   decideHeldFixRequest,
   decideResultOf,
   HELD_BATCH_MAX,
+  HELD_SCOPE,
+  heldCountsLine,
   heldItemWords,
-  heldRiskWords,
   heldPersonWords,
   heldRowState,
   heldRowsShown,
@@ -133,7 +134,7 @@ export function FixesHeldPage() {
           </h2>
           <span className="text-xs tabular-nums text-fg-secondary" data-testid="fixes-held-counts">
             {counts
-              ? `${counts.shipped} shipped past a hold, ${counts.unreviewed} not read yet, ${heldRiskWords(counts)}`
+              ? heldCountsLine(counts)
               : 'Not checked: the server sent the list without its counts'}
           </span>
           <SegmentedControl<HeldFilter>
@@ -152,6 +153,11 @@ export function FixesHeldPage() {
             </Btn>
           ) : null}
         </div>
+        {counts ? (
+          <p className="mb-1 text-2xs text-fg-muted" data-testid="fixes-held-scope">
+            {HELD_SCOPE}
+          </p>
+        ) : null}
         {batchMessage ? (
           <p className="mb-1 text-xs text-fg-secondary" role="status" data-testid="fixes-held-batch-message">
             {batchMessage}
