@@ -87,6 +87,7 @@ export function ScreensStatusLine({
   scoreProps,
   onCheckAgain,
   onCheckMoved,
+  againLabel = 'Check again',
 }: {
   again: CheckAgain | null
   moved: { from: string; to: string; lastSeenFrom: string; lastSeenTo: string } | null
@@ -100,6 +101,8 @@ export function ScreensStatusLine({
   scoreProps: ScoreScreensProps
   onCheckAgain: () => void
   onCheckMoved: (to: string) => void
+  /** Words for this check's next step. A folder upload does not say "Check again". */
+  againLabel?: string
 }) {
   const lead = statusLead({ stale: !!(again || moved), budget: budgetLeft > 0, early: !!early, alike: alike.length > 0, launch: !!launch })
   if (!lead) return null
@@ -146,7 +149,7 @@ export function ScreensStatusLine({
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
         <span className="font-medium">{moved ? `This check looked at ${plainAddress(moved.from)}. Your app runs at ${plainAddress(moved.to)} now.` : again!.line}</span>
         <Btn kind="run" glyph="refresh" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => (moved ? onCheckMoved(moved.to) : onCheckAgain())} data-testid="screens-check-again">
-          {moved ? `Check ${plainAddress(moved.to)}` : 'Check again'}
+          {moved ? `Check ${plainAddress(moved.to)}` : againLabel}
         </Btn>
       </p>
       {mutedLine([detail ? `${detail} ` : null, extras])}

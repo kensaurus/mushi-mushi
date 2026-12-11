@@ -63,7 +63,7 @@ import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, keepShotUrls, lastAttemptFor } from '../lib/screens'
-import { afterDeployOf, checkAgain, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
+import { afterDeployOf, checkAgain, checkAgainNext, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
 import { screensBandsLine,
   accuracyLabel,
   causeCounted,
@@ -190,6 +190,12 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     if (q.data) setKept(q.data)
   }, [q.data])
   const data = q.data ?? kept
+  const reviewing = data?.reviewing ?? null
+  useEffect(() => {
+    if (!reviewing) return
+    const t = setInterval(() => q.reload(), 4000)
+    return () => clearInterval(t)
+  }, [reviewing?.runId, reviewing?.scored, reviewing?.step, q.reload])
   const run = data?.run ?? null
   const screens: MapScreen[] = useMemo(() => {
     if (!data) return []
@@ -268,13 +274,14 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const setup = (open: boolean) => (
     <ScreensSetupDrawer
       open={open}
-      onClose={() => { setSetupDismissed(true); set({ view: null, site: null, retry: null }) }}
+      onClose={() => { setSetupDismissed(true); set({ view: null, site: null, retry: null, step: null }) }}
       projectId={projectId}
       appName={appName}
       lead={!!failedLine}
       filesReady={filesReady}
       siteRetry={siteRetry}
       prefill={params.get('site')}
+      focus={params.get('step')}
       pickNonce={pickNonce}
       captureRetry={captureRetry}
       initial={params.get('retry') === '1' ? retryFiles : null}
@@ -292,6 +299,13 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   if (q.loading && !data) return <div className={PAGE_CONTENT_STACK}>{header()}<Loading text="Loading screens…" /></div>
   if (q.error && !data) return <div className={PAGE_CONTENT_STACK}>{header()}<PageLoadError error={q.error} resource="screens" endpoint={`/v1/admin/projects/${projectId}/ux-scorecard`} onRetry={q.reload} /></div>
 
+  const reviewingLine = reviewing ? (
+    <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-fg-secondary" role="status" data-testid="screens-upload-review">
+      <span className="inline-block h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" aria-hidden />
+      <span>{reviewing.step === 'group' ? 'Writing the summary…' : `Reviewing ${reviewing.scored} of ${reviewing.total}.`}</span>
+      <span className="text-fg-muted">You can leave this page: the review carries on.</span>
+    </p>
+  ) : null
   // First visit (or only checks that saved nothing): how to add screens, in the drawer.
   const noScreens = !run || (run.saved === 0 && !runId)
   if (noScreens || view === 'add') {
@@ -300,6 +314,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       <div className={PAGE_CONTENT_STACK}>
         {header(setupOpen ? null : <Btn kind="open" size="sm" onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Set up checks</Btn>)}
         {run ? tabs : null}
+        {reviewingLine}
         {failedLine}
         {!run || run.saved === 0 ? (
           <div>
@@ -371,6 +386,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // Out of date: 3 days old, or one of this check's own problems was fixed since (not any merged fix).
   const fixedFindings = data!.causes.filter((c) => causeFixedSince(c, run.started_at)).length
   const again = runId ? null : checkAgain(run.started_at, { fixes: data!.fixesSince?.count ?? 0, fixedFindings })
+  const againNext = checkAgainNext(run)
   // Where the app runs now, when this check looked where it used to (ADR 0091 moved the console).
   const moved = runId ? null : (data!.moved ?? null)
   // A check that finished but left pages or the grouping out says so (live re-score 2026-12-04).
@@ -385,7 +401,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // Not grouped, nothing to count: the problem tiles say so instead of 0 (hhtp 2026-12-05: "Serious
   // problems 0" above pages marked "2 serious").
   const notGrouped = !!early?.ungrouped && data!.causes.length === 0
-  const checkThere = (to: string) => set({ view: 'add', site: to })
+  const checkThere = (to: string) => set({ view: 'add', site: to, step: null })
   // One status line, one main action. A launch-only capture has no filled button of its own.
   const noticeLead = statusLead({ stale: !!(again || moved), budget: budgetLeft > 0, early: !!early, alike: alike.length > 0, launch: !!launch })
   // A finished check is offered with "Open"; a stopped or failed one reloads so its line shows.
@@ -431,11 +447,12 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             onDownload={() => void zip()}
           />
           {/* One dark button: the status line's action leads instead. */}
-          <Btn kind="open" size="sm" variant={noticeQuiet || (noticeLead && noticeLead !== 'launch') ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Check new screens</Btn>
+          <Btn kind="open" size="sm" variant={noticeQuiet || (noticeLead && noticeLead !== 'launch') ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add', step: null }) }}>Check new screens</Btn>
         </>,
       )}
       {tabs}
       {failedLine}
+      {reviewingLine}
       {runningLine}
       {readyLine}
       {/* ADR 0137: how much of the app the newest explore run reached; nothing while the flag is off. */}
@@ -461,7 +478,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             launch={launch}
             quiet={noticeQuiet}
             scoreProps={scoreProps}
-            onCheckAgain={() => set({ view: 'add' })}
+            againLabel={againNext.label}
+            onCheckAgain={() => set({ view: 'add', step: againNext.flow === 'site' ? null : againNext.flow === 'signed_in' ? 'signed-in' : againNext.flow === 'phone' ? 'phone' : 'upload' })}
             onCheckMoved={checkThere}
           />
           {/* A test account with no apps saw every page empty: say so before any score reads as the app's (review r4). */}

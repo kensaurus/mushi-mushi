@@ -19,6 +19,7 @@ vi.mock('./supabase', () => ({
       return { ok: true, data: { runId: '20261204-120000-ab12', uploads: pages.map((p) => ({ page: p.facts.key, name: `${p.facts.key}/settled.png`, signedUrl: `https://storage.example/${p.facts.key}` })) } }
     }
     if (path.endsWith('/score')) return { ok: true, data: { score: { overall: 7 } } }
+    if (path.endsWith('/review')) return { ok: true, data: { status: 'done' } }
     return { ok: true, data: {} }
   }),
 }))
@@ -46,10 +47,22 @@ describe('a check sent in parts', () => {
     expect(posts[0]!.body).toMatchObject({ totalPages: 130 })
     expect(posts[0]!.body.runId).toBeUndefined()
     expect(posts.slice(1).every((c) => c.body.runId === '20261204-120000-ab12' && c.body.totalPages === undefined)).toBe(true)
-    expect(calls.filter((c) => c.path.endsWith('/score')).length).toBe(130)
-    const close = calls.find((c) => c.path === '/v1/admin/projects/p1/ux-scorecard/20261204-120000-ab12' && c.body.status === 'done')!
-    expect(close.body).toMatchObject({ fromSaved: true, pages: [] })
+    expect(calls.filter((c) => c.path.endsWith('/score'))).toEqual([])
+    expect(calls.some((c) => c.path === '/v1/admin/projects/p1/ux-scorecard/20261204-120000-ab12/review')).toBe(true)
     expect(r).toMatchObject({ runId: '20261204-120000-ab12', reviewed: 130, errors: [] })
+  })
+
+  // mushi-report: 7e8b054a-6842-4f4e-8d18-a85f225cedbe
+  it('asks the server to review the folder and does not score screens in this page', async () => {
+    const steps: string[] = []
+    const r = await uploadScreens('p1', [screen(1), screen(2)], { platform: 'web', app: 'demo' }, (p) => steps.push(p.step))
+    expect(calls.filter((c) => c.path.endsWith('/score'))).toEqual([])
+    expect(calls.filter((c) => c.path.endsWith('/group'))).toEqual([])
+    expect(calls.find((c) => c.body.status === 'done')).toBeUndefined()
+    const review = calls.find((c) => c.path === '/v1/admin/projects/p1/ux-scorecard/20261204-120000-ab12/review')
+    expect(review?.body).toMatchObject({ app: 'demo' })
+    expect(r).toMatchObject({ runId: '20261204-120000-ab12', reviewed: 2, errors: [] })
+    expect(steps.at(-1)).toBe('done')
   })
 
   it('sends a small check in one part, closing with its pages as before', async () => {
@@ -57,8 +70,7 @@ describe('a check sent in parts', () => {
     const posts = calls.filter((c) => c.path === '/v1/ux/captures')
     expect(posts.length).toBe(1)
     expect(posts[0]!.body.totalPages).toBeUndefined()
-    const close = calls.find((c) => c.body.status === 'done')!
-    expect((close.body.pages as unknown[]).length).toBe(2)
-    expect(close.body.fromSaved).toBeUndefined()
+    expect(calls.some((c) => c.path.endsWith('/review'))).toBe(true)
+    expect(calls.find((c) => c.body.status === 'done')).toBeUndefined()
   })
 })

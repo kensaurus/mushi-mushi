@@ -42,6 +42,16 @@ export function humanizeFixError(
   const m = raw.toLowerCase();
   const { category } = context;
 
+  // Stop this fix, on the bug page, while a fix is drafting.
+  if (m.startsWith('stopped from the bug page')) {
+    return {
+      title: 'This fix was stopped.',
+      hint: 'You stopped it from the bug page. Send it again if you still want a fix.',
+      severity: 'soft',
+      raw,
+    };
+  }
+
   // Cursor: invalid model slug
   const invalidModelMatch = raw.match(/Cursor API error 400.*invalid_model.*'([^']+)'/i);
   if (invalidModelMatch || category === 'cursor_invalid_model') {

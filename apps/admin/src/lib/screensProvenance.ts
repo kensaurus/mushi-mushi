@@ -104,6 +104,26 @@ export interface CheckAgain {
  * app's fixes since) only words it. Null while the check is current. Leads the
  * page with "Check again"; its scores read as from before.
  */
+export type CheckAgainFlow = 'site' | 'signed_in' | 'upload' | 'phone'
+
+/**
+ * What "Check again" should do for this check. A folder upload cannot be
+ * repeated from the site setup, so the button names the upload. A website
+ * check keeps "Check again".
+ */
+export function checkAgainNext(run: {
+  start_url?: string | null
+  siteCheck?: unknown
+  appCapture?: unknown
+  platform?: string | null
+}): { label: string; flow: CheckAgainFlow } {
+  if (run.platform && run.platform !== 'web') return { label: 'Capture again', flow: 'phone' }
+  if (run.siteCheck) return { label: 'Check again', flow: 'site' }
+  if (run.appCapture) return { label: 'Run the signed-in check', flow: 'signed_in' }
+  if (run.start_url) return { label: 'Check again', flow: 'site' }
+  return { label: 'Upload new screenshots', flow: 'upload' }
+}
+
 export function checkAgain(
   startedAt: string | null | undefined,
   since: { fixes?: number | null; fixedFindings?: number | null } | null | undefined,

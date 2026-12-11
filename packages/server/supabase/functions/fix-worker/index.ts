@@ -236,6 +236,7 @@ import { personAnswerBlock } from '../_shared/person-answer.ts';
 import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRagQuery, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 import { codeMapGapReason } from '../_shared/code-map-status.ts';
+import { reasonForNoChange } from '../_shared/no-change-reason.ts';
 import { resolveRequestedAgent } from '../_shared/fix-agent-choice.ts';
 
 /** The report columns the fix reads (one report, or each report of a combined fix). */
@@ -1439,12 +1440,13 @@ ${
       let fix: FixOutput = firstFix;
       // The model found nothing to change (files: []): an honest "needs a
       // person", recorded as that verdict, never padded into a guard.
+      const symptom = `${(report as { summary?: string | null }).summary ?? ''}`.trim() || `${(report as { description?: string | null }).description ?? ''}`.trim().slice(0, 240) || null;
       const noChange = (f: FixOutput) =>
         recordNoChangeVerdict(db, trace, dispatch, fixAttemptId, requestedAgent, f, {
           llm_model: usedModel,
           llm_input_tokens: inputTokens,
           llm_output_tokens: outputTokens,
-        });
+        }, symptom);
       if (fix.files.length === 0) {
         llmSpan.end({ model: usedModel, inputTokens, outputTokens, latencyMs: Date.now() - llmStart });
         return await noChange(fix);
@@ -3074,8 +3076,10 @@ async function recordNoChangeVerdict(
   agent: string,
   fix: FixOutput,
   fields: Record<string, unknown>,
+  symptom: string | null,
 ): Promise<Response> {
-  const reason = fix.rationale.replace(/\s+/g, ' ').trim().slice(0, 400);
+  const said = reasonForNoChange(fix.rationale.replace(/\s+/g, ' ').trim(), symptom);
+  const reason = said.slice(0, 400);
   // UW-IDX: a model that found nothing to change in a partly indexed repository says how much it saw.
   const gap = await codeMapGapFor(db, dispatch.project_id);
   const error = noPrErrorText({ category: 'needs_human', reason: gap ? `${reason} ${gap}` : reason });

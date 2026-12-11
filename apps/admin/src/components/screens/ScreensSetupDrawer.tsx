@@ -5,6 +5,7 @@
  *          in this drawer and not on the Screens status view.
  */
 
+import { useEffect } from 'react'
 import { Card } from '../ui'
 import { Drawer } from '../Drawer'
 import { ScreensAdd, type LastBuild } from './ScreensAdd'
@@ -22,6 +23,7 @@ export function ScreensSetupDrawer({
   filesReady,
   siteRetry,
   prefill,
+  focus = null,
   pickNonce,
   captureRetry,
   initial,
@@ -43,6 +45,8 @@ export function ScreensSetupDrawer({
   filesReady: boolean
   siteRetry: SiteRetry | null
   prefill: string | null
+  /** `upload` scrolls the folder form into view. A site check leaves this empty. */
+  focus?: string | null
   pickNonce: number
   captureRetry: (CaptureRetry & { forRun: string }) | null
   initial: PreparedScreens | null
@@ -56,6 +60,10 @@ export function ScreensSetupDrawer({
   /** Remounts the folder picker when a failed check asks for the same files again. */
   retryKey?: string
 }) {
+  useEffect(() => {
+    if (!open || focus !== 'upload') return
+    document.getElementById('screens-setup-upload')?.scrollIntoView?.()
+  }, [open, focus])
   return (
     <Drawer open={open} onClose={onClose} title="Set up checks" width="lg">
       <div className="flex flex-col gap-4 px-4 py-3">
@@ -63,7 +71,7 @@ export function ScreensSetupDrawer({
         <ScreensSiteCheck projectId={projectId} primary={!lead && !filesReady} retry={siteRetry} prefill={prefill} onDone={onSiteDone} onFailed={onSiteFailed} />
         <ScreensSignedInCheck projectId={projectId} onOpen={onSignedIn} />
         <ScreensAutoCapture projectId={projectId} retry={captureRetry} />
-        <Card className="flex flex-col gap-4 p-4 sm:p-5">
+        <Card id="screens-setup-upload" className="flex flex-col gap-4 p-4 sm:p-5">
           <div>
             <h3 className="text-base font-semibold text-fg">Add your own screenshots</h3>
             <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">Drop a folder of pictures from a phone, an emulator or a capture script.</p>

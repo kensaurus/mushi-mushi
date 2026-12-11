@@ -7,8 +7,9 @@
  *
  *          Reading dropped files, dedupe, the map's sections and a zip writer
  *          are pure; uploadScreens drives the ADR 0073 routes the CLI uses
- *          (`POST /v1/ux/captures`, a PUT per shot, score, group, close) with
- *          the console session, so no key has to be minted to add screens.
+ *          (`POST /v1/ux/captures`, a PUT per shot, then the server reviews
+ *          the folder) with the console session, so no key has to be minted
+ *          to add screens. Closing the tab does not stop that review.
  */
 
 import { apiFetch, apiFetchMutate } from './supabase'
@@ -690,7 +691,6 @@ export async function uploadScreens(
 ): Promise<{ runId: string; reviewed: number; errors: string[] }> {
   const total = screens.length
   onProgress({ step: 'sending', done: 0, total })
-  const startedAt = new Date().toISOString()
   // One check, sent in parts of 60: the first part opens it for every screen (and holds their budget), the rest add to it.
   const parts = uploadParts(screens)
   let runId = ''
@@ -728,49 +728,30 @@ export async function uploadScreens(
     shotNames.set(u.page, [u.name])
     onProgress({ step: 'uploading', done: ++up, total })
   }
-  const errors: string[] = []
-  const scores = new Map<string, unknown>()
-  let reviewed = 0
-  const labels = screens.map((s) => s.facts.label)
-  let next = 0
-  const worker = async () => {
-    while (next < screens.length) {
-      const s = screens[next++]!
-      const ask = () =>
-        apiFetchMutate<{ score?: { overall: number } }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/score`, {
-          method: 'POST',
-          body: JSON.stringify({ facts: s.facts, shots: shotNames.get(s.key) ?? [], app: opts.app ?? 'this app', other_pages: labels.filter((l) => l !== s.facts.label), ...(s.shotHash ? { shot_hash: s.shotHash } : {}) }),
-        })
-      let r = await ask()
-      if (!r.ok && r.error?.code !== 'RUN_BUDGET_SPENT') r = await ask()
-      if (r.ok && r.data?.score) scores.set(s.key, r.data.score)
-      else errors.push(`${s.facts.label}: ${r.error?.message ?? 'not reviewed'}`)
-      onProgress({ step: 'reviewing', done: ++reviewed, total })
-    }
-  }
-  await Promise.all([worker(), worker(), worker()])
-  onProgress({ step: 'grouping', done: total, total })
-  const grouped = await apiFetchMutate<{ causes?: unknown[] }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/group`, { method: 'POST', body: '{}' })
-  const causes = grouped.ok ? (grouped.data?.causes ?? []) : []
-  if (!grouped.ok) errors.push(`grouping: ${grouped.error?.message ?? 'failed'}`)
-  const first = screens[0]!.facts.viewport
-  const closed = await apiFetchMutate(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}`, {
-    method: 'PUT',
-    body: JSON.stringify({
-      status: 'done',
-      viewport: `${first.width}x${first.height}`,
-      scored_by: 'server',
-      started_at: startedAt,
-      finished_at: new Date().toISOString(),
-      error: null,
-      // A check sent in parts closes from the pages the server holds; one part sends them, as before.
-      ...(parts.length > 1
-        ? { pages: [], fromSaved: true }
-        : { pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.key) ?? null, shots: shotNames.get(s.key) ?? [], ...(scores.has(s.key) ? {} : { error: 'Not reviewed.' }) })) }),
-      causes,
-    }),
+  // The pictures are stored. The server reviews them, and keeps going if this page closes.
+  onProgress({ step: 'reviewing', done: 0, total })
+  const startedReview = await apiFetchMutate<{ status?: string; scored?: number; total?: number }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/review`, {
+    method: 'POST',
+    body: JSON.stringify({ app: opts.app ?? 'this app' }),
   })
-  if (!closed.ok) errors.push(`closing: ${closed.error?.message ?? 'failed'}`)
+  if (!startedReview.ok) throw new Error(startedReview.error?.message ?? 'The review did not start. Try again.')
+  let status = startedReview.data?.status ?? 'running'
+  let scored = startedReview.data?.scored ?? 0
+  while (status === 'running' || status === 'queued') {
+    await new Promise((r) => setTimeout(r, 1500))
+    const read = await apiFetch<{ run?: { status?: string } | null; reviewing?: { scored: number; total: number; step?: string } | null }>(
+      `/v1/admin/projects/${projectId}/ux-scorecard?run=${encodeURIComponent(runId)}`,
+    )
+    if (!read.ok) continue
+    const rev = read.data?.reviewing
+    if (rev?.step === 'group') onProgress({ step: 'grouping', done: rev.total, total: rev.total })
+    else if (rev) {
+      scored = rev.scored
+      onProgress({ step: 'reviewing', done: scored, total: rev.total || total })
+    }
+    status = read.data?.run?.status ?? status
+  }
+  const reviewed = status === 'done' ? (typeof startedReview.data?.scored === 'number' ? Math.max(startedReview.data.scored, scored) : scored || total) : scored
   onProgress({ step: 'done', done: total, total })
-  return { runId, reviewed: scores.size, errors }
+  return { runId, reviewed, errors: status === 'done' ? [] : ['The review stopped before every screen was scored.'] }
 }

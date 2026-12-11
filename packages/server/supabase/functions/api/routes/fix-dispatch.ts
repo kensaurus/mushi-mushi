@@ -34,6 +34,7 @@ import { logAudit } from '../../_shared/audit.ts';
 import { createExternalIssue } from '../../_shared/integrations.ts';
 import { getActivePlugins, dispatchPluginEvent } from '../../_shared/plugins.ts';
 import { cancelCloudAgentAttempt, validateAgentOverride } from '../../_shared/agent-adapters.ts';
+import { stopDraftingFix } from '../../_shared/stop-drafting-fix.ts';
 import { checkAutofixBudget } from '../../_shared/autofix-budget.ts';
 import { getAvailableTags } from '../../_shared/ontology.ts';
 import { executeNaturalLanguageQuery } from '../../_shared/nl-query.ts';
@@ -684,6 +685,30 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
     const access = await callerCanAccessProject(c, db, userId, job.project_id);
     if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
     return c.json({ ok: true, data: job });
+  });
+
+  // Stop this fix, on the bug page, while it is still drafting.
+  app.post('/v1/admin/reports/:id/stop-fix', jwtAuth, async (c) => {
+    const reportId = c.req.param('id') ?? '';
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reportId)) {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Bad report id' } }, 400);
+    }
+    const userId = c.get('userId') as string;
+    const db = getServiceClient();
+    const { data: report } = await db.from('reports').select('project_id').eq('id', reportId).maybeSingle();
+    if (!report) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
+    const access = await callerCanAccessProject(c, db, userId, (report as { project_id: string }).project_id);
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
+    if (access.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot stop a fix.' } }, 403);
+    try {
+      const r = await stopDraftingFix(db, reportId, { cancelCloud: cancelCloudAgentAttempt });
+      if (r.missing) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
+      if (!r.stopped) return c.json({ ok: false, error: { code: 'NOT_RUNNING', message: 'No fix is drafting on this bug.' } }, 409);
+      return c.json({ ok: true, data: { stopped: true } });
+    } catch (err) {
+      log.warn('stop-fix failed', { reportId, err: String(err).slice(0, 300) });
+      return c.json({ ok: false, error: { code: 'STOP_FAILED', message: 'The fix could not be stopped. Try again in a moment.' } }, 503);
+    }
   });
 
   // Wave S (2026-04-23): the admin UI has had a "Cancel" button on inflight

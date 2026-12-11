@@ -70,7 +70,8 @@ import { newLocalRunId } from '../../_shared/fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { firecrawlMapOwnSite, firecrawlScreenshotOwnSite, resolveFirecrawl, type FirecrawlScrapeResult } from '../../_shared/firecrawl.ts'
 import { MONITOR_USER_AGENT, tagMonitorUrl } from '../../_shared/monitor-url.ts'
-import { scorecardShotPath, scorecardSurfaceKey, scorecardSurfaceRow } from '../../_shared/ux-scorecard-io.ts'
+import { readUploadReviewProgress, scorecardShotPath, scorecardSurfaceKey, scorecardSurfaceRow, uploadReviewIdle, uploadShotNames, type UploadReviewProgress } from '../../_shared/ux-scorecard-io.ts'
+import { handoffUploadReview, UPLOAD_REVIEW_LEASE_MS, type UploadReviewPage } from '../../_shared/upload-review-drive.ts'
 import { UX_SCORECARD_PROMPT_VERSION } from '../../_shared/ux-scorecard.ts'
 import { shotHashOfBytes } from '../../_shared/ux-score-cache.ts'
 import {
@@ -254,6 +255,8 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
 
   app.post('/v1/admin/projects/:pid/ux-site-check/:runId/advance', jwtAuth, async (c) => advance(app, c, deps))
   app.post('/v1/admin/projects/:pid/ux-site-check/:runId/cancel', jwtAuth, async (c) => cancel(c))
+  // A folder's review. The page uploads the pictures, then this runs on the server.
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/review', jwtAuth, async (c) => startUploadReview(c, deps))
 
   // pg_cron, every minute: every running check no loop holds gets one again.
   app.post('/v1/internal/ux-site-check/tick', async (c) => {
@@ -287,12 +290,16 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
     }
     // No background runtime (a self-hosted server): the tick drives the checks itself before it answers.
     if (inline.length) await Promise.all(inline.map((id) => driveSiteCheck(db, id, deps).catch((err) => slog.error('site check loop failed', { run: id, err: String(err).slice(0, 300) }))))
+    const uploads = await resumeUploadReviews(db, deps).catch((err) => {
+      slog.warn('upload review tick failed', { err: String(err instanceof Error ? err.message : err).slice(0, 300) })
+      return 0
+    })
     // Apps that asked to be checked again after each deploy (screens-recheck.ts).
     const rechecked = await recheckAfterDeploys(db, deps, now).catch((err) => {
       slog.warn('re-check after deploys failed', { err: String(err instanceof Error ? err.message : err).slice(0, 300) })
       return 0
     })
-    return c.json({ ok: true, data: { picked, stopped, rechecked } }, 202)
+    return c.json({ ok: true, data: { picked, stopped, rechecked, uploads } }, 202)
   })
 }
 
@@ -1035,6 +1042,123 @@ async function surfacesFor(db: Db, runRowId: string): Promise<SurfaceRow[]> {
     const shots = Array.isArray(r.thumbs?.scorecard) ? (r.thumbs!.scorecard as unknown[]).filter((n): n is string => typeof n === 'string') : []
     return { path: r.path, label: r.label, facts: r.facts, scorecard: r.scorecard, note: r.note, shots }
   })
+}
+
+// ── A folder's review, on the server ────────────────────────────────────────
+
+async function loadUploadPages(db: Db, runRowId: string): Promise<UploadReviewPage[]> {
+  const { data, error } = await db.from('ux_surfaces').select('path, label, facts, score, thumbs').eq('run_id', runRowId).limit(200)
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Array<{ path: string; label: string | null; facts: unknown; score: number | null; thumbs: unknown }>).map((r) => ({
+    key: r.path,
+    label: r.label ?? r.path,
+    facts: r.facts,
+    shots: uploadShotNames(r.thumbs),
+    scored: r.score != null,
+  }))
+}
+
+function uploadHooks(
+  db: Db,
+  run: { id: string; project_id: string; local_run_id: string; started_at: string },
+  app: string,
+  own: OwnCall,
+  seen: { at: string },
+) {
+  let claimAt = seen.at
+  return {
+    load: () => loadUploadPages(db, run.id),
+    score: async (page: UploadReviewPage, otherLabels: string[]) => {
+      const r = await own(`/v1/admin/projects/${run.project_id}/ux-scorecard/${run.local_run_id}/score`, { facts: page.facts, shots: page.shots, app, other_pages: otherLabels })
+      return { ok: r.ok }
+    },
+    group: async () => {
+      const r = await own(`/v1/admin/projects/${run.project_id}/ux-scorecard/${run.local_run_id}/group`, {})
+      const causes = r.ok ? (((r.data as { causes?: unknown[] } | null)?.causes ?? []) as unknown[]) : []
+      return { ok: r.ok, causes, message: r.message }
+    },
+    close: async (causes: unknown[], error: string | null) => {
+      const r = await own(
+        `/v1/admin/projects/${run.project_id}/ux-scorecard/${run.local_run_id}`,
+        { status: 'done', viewport: '1440x900', scored_by: 'server', started_at: run.started_at, finished_at: new Date().toISOString(), error, pages: [], fromSaved: true, causes },
+        'PUT',
+      )
+      return r.ok
+    },
+    save: async (p: { scored: number; total: number; step: 'score' | 'group' }) => {
+      const at = new Date().toISOString()
+      const progress: UploadReviewProgress = { kind: 'upload_review', app, total: p.total, scored: p.scored, step: p.step, leaseUntil: new Date(Date.now() + UPLOAD_REVIEW_LEASE_MS).toISOString() }
+      const { data, error } = await db.from('ux_runs').update({ current_progress: progress, updated_at: at }).eq('id', run.id).eq('updated_at', claimAt).eq('status', 'running').select('id')
+      if (error) throw new Error(error.message)
+      if (!data || !(data as unknown[]).length) throw new Error('lost')
+      claimAt = at
+    },
+  }
+}
+
+async function startUploadReview(c: Ctx, deps: SiteCheckDeps): Promise<Response> {
+  const userId = c.get('userId') as string
+  const projectId = c.req.param('pid')!
+  const localRunId = c.req.param('runId')!
+  const db = getServiceClient()
+  const access = await callerCanAccessProject(c, db, userId, projectId)
+  if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
+  if (access.role === 'viewer') return jsonError(c, 'FORBIDDEN', 'Viewers cannot start a review.', 403)
+  const body = (await c.req.json().catch(() => null)) as { app?: unknown } | null
+  const app = typeof body?.app === 'string' && body.app.trim() ? body.app.trim().slice(0, 80) : 'this app'
+  const { data, error } = await db
+    .from('ux_runs')
+    .select('id, local_run_id, status, project_id, created_by, started_at, current_progress, updated_at')
+    .eq('project_id', projectId)
+    .eq('local_run_id', localRunId)
+    .eq('kind', 'scorecard')
+    .maybeSingle()
+  if (error) return dbError(c, error)
+  const run = data as { id: string; local_run_id: string; status: string; project_id: string; created_by: string | null; started_at: string; current_progress: unknown; updated_at: string } | null
+  if (!run) return jsonError(c, 'NOT_FOUND', 'That check is not on this app.', 404)
+  if (run.status !== 'running' && run.status !== 'queued') return jsonError(c, 'NOT_RUNNING', 'That check is already finished.', 409)
+  const existing = readUploadReviewProgress(run.current_progress)
+  if (existing && !uploadReviewIdle(run.updated_at, existing.leaseUntil, new Date())) {
+    return c.json({ ok: true, data: { status: 'running', scored: existing.scored, total: existing.total } }, 202)
+  }
+  if (!run.created_by) return jsonError(c, 'NOT_RUNNING', 'The person who uploaded these screens is no longer a member.', 409)
+  const pages = await loadUploadPages(db, run.id)
+  const scored = pages.filter((p) => p.scored).length
+  const progress: UploadReviewProgress = { kind: 'upload_review', app, total: pages.length, scored, step: 'score', leaseUntil: new Date(Date.now() + UPLOAD_REVIEW_LEASE_MS).toISOString() }
+  const at = new Date().toISOString()
+  const { data: took, error: leaseErr } = await db.from('ux_runs').update({ status: 'running', current_progress: progress, updated_at: at }).eq('id', run.id).eq('updated_at', run.updated_at).in('status', ['running', 'queued']).select('id')
+  if (leaseErr) return dbError(c, leaseErr)
+  if (!took || !(took as unknown[]).length) return c.json({ ok: true, data: { status: 'running', scored, total: pages.length } }, 202)
+  const hooks = uploadHooks(db, run, app, deps.ownAs(run.created_by), { at })
+  const bg = deps.background()
+  const handed = handoffUploadReview(hooks, bg ? (p) => bg(p.catch((err) => slog.error('upload review failed', { run: run.id, err: String(err).slice(0, 300) }))) : null)
+  if (!handed.inline) return c.json({ ok: true, data: { status: 'running', scored, total: pages.length } }, 202)
+  const result = await handed.inline
+  return c.json({ ok: true, data: { status: result.status === 'done' ? 'done' : 'running', scored: result.scored, total: result.total } })
+}
+
+async function resumeUploadReviews(db: Db, deps: SiteCheckDeps): Promise<number> {
+  const now = new Date()
+  const { data, error } = await db
+    .from('ux_runs')
+    .select('id, local_run_id, project_id, created_by, started_at, current_progress, updated_at')
+    .eq('kind', 'scorecard')
+    .eq('status', 'running')
+    .eq('current_progress->>kind', 'upload_review')
+    .order('updated_at', { ascending: true })
+    .limit(5)
+  if (error) throw new Error(error.message)
+  let n = 0
+  for (const run of (data ?? []) as Array<{ id: string; local_run_id: string; project_id: string; created_by: string | null; started_at: string; current_progress: unknown; updated_at: string }>) {
+    const p = readUploadReviewProgress(run.current_progress)
+    if (!p || !run.created_by || !uploadReviewIdle(run.updated_at, p.leaseUntil, now)) continue
+    const hooks = uploadHooks(db, run, p.app, deps.ownAs(run.created_by), { at: run.updated_at })
+    const bg = deps.background()
+    const handed = handoffUploadReview(hooks, bg ? (job) => bg(job.catch((err) => slog.error('upload review failed', { run: run.id, err: String(err).slice(0, 300) }))) : null)
+    if (handed.inline) await handed.inline.catch((err) => slog.error('upload review failed', { run: run.id, err: String(err).slice(0, 300) }))
+    n += 1
+  }
+  return n
 }
 
 // ── Calling the scorecard's own routes ──────────────────────────────────────

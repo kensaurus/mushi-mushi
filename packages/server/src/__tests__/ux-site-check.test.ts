@@ -677,7 +677,7 @@ describe('the server runs the check by itself', () => {
     state.internalOk = true
     const r = await call('POST /v1/internal/ux-site-check/tick')
     expect(r.status).toBe(202)
-    expect(r.body.data).toEqual({ picked: 1, stopped: 1, rechecked: 0 })
+    expect(r.body.data).toEqual({ picked: 1, stopped: 1, rechecked: 0, uploads: 0 })
     expect(db.tables.ux_runs!.find((x) => x.id === 'stale')).toMatchObject({ status: 'failed', error: expect.stringMatching(/more than 3 hours/) })
     expect(loops).toHaveLength(1)
     await Promise.all(loops)

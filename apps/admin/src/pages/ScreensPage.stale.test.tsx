@@ -124,6 +124,21 @@ describe('Screens with an out-of-date check', () => {
     expect(path).toContain('view=add')
   })
 
+  // mushi-report: a4076e99-2bc4-4a6b-ba1f-39b16c4c6caa
+  it('an uploaded check names the next step and opens the folder upload', () => {
+    const r = { ...run(new Date(Date.now() - 12 * DAY).toISOString()), start_url: null, siteCheck: null, appCapture: null, platform: 'web', capture_source: 'other' }
+    state.data = scorecard({ run: r, runs: [r] })
+    mount()
+    const again = byTest('screens-check-again')!
+    expect(again.textContent).toBe('Upload new screenshots')
+    expect(again.textContent).not.toBe('Check again')
+    act(() => again.click())
+    const q = new URLSearchParams(path.split('?')[1])
+    expect(q.get('view')).toBe('add')
+    expect(q.get('step')).toBe('upload')
+    expect(document.body.textContent).toContain('Add your own screenshots')
+  })
+
   it('offers to check where a moved app runs now', () => {
     state.data = scorecard({
       moved: { from: 'https://kensaur.us/mushi-mushi/admin/', to: 'https://mushi.kensaur.us', lastSeenFrom: '2026-10-22T00:52:06Z', lastSeenTo: new Date().toISOString() },

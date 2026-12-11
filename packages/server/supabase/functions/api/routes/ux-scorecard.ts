@@ -88,6 +88,7 @@ import {
   savedRowsAsPages,
   isRunningStatus,
   uploadReviewState,
+  readUploadReviewProgress,
   uploadShotNames,
   keepThumbs,
   parseCauses,
@@ -892,10 +893,13 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const runningCheck = list.find((r) => isRunningStatus(r.status) && !!readSiteCheckProgress(r.current_progress))
     const runningProgress = runningCheck ? readSiteCheckProgress(runningCheck.current_progress) : null
     const checking = runningCheck && runningProgress ? { runId: runningCheck.local_run_id, startedAt: runningCheck.started_at, ...siteCheckStatus(runningProgress) } : null
-    if (!run) return c.json({ ok: true, data: { run: null, runs: [], rows: [], causes: [], reports: [], viewport, checking } })
+    const reviewingRun = list.find((r) => isRunningStatus(r.status) && readUploadReviewProgress(r.current_progress))
+    const reviewingProgress = reviewingRun ? readUploadReviewProgress(reviewingRun.current_progress) : null
+    const reviewing = reviewingRun && reviewingProgress ? { runId: reviewingRun.local_run_id, scored: reviewingProgress.scored, total: reviewingProgress.total, step: reviewingProgress.step } : null
+    if (!run) return c.json({ ok: true, data: { run: null, runs: [], rows: [], causes: [], reports: [], viewport, checking, reviewing } })
     // ?lite=1 (Home's one line): the headline check only, from its stored counts. The full read (pages, the
     // trend, causes, marks) took 2.4 s and was the last thing Home waited on (Screens check 2026-12-05).
-    if (c.req.query('lite') === '1') return c.json({ ok: true, data: { run: strip(run), runs: [], rows: [], causes: [], reports: [], viewport, checking } })
+    if (c.req.query('lite') === '1') return c.json({ ok: true, data: { run: strip(run), runs: [], rows: [], causes: [], reports: [], viewport, checking, reviewing } })
     const older = list.filter((r) => r.started_at < run.started_at).map((r) => r.id)
     const [pagesRes, histRes, reportsRes] = await Promise.all([
       db.from('ux_surfaces').select('path, label, score, scorecard, facts, status, note, thumbs, capture_hash').eq('run_id', run.id).order('path').limit(200),
@@ -1091,6 +1095,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         viewport,
         rubricVersion: version,
         checking,
+        reviewing,
         // The share of marked findings that were real, every check (R6).
         accuracy: markAccuracy(marks.values()),
         // Fixes that merged after this check started: its scores predate them (owner 2026-12-04).

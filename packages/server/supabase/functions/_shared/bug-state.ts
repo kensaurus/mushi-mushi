@@ -37,6 +37,7 @@ import {
   type TruthAttempt,
 } from './fix-report-truth.ts'
 import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
+import { NO_CAUSE_ASK, restatesReportSummary } from './no-change-reason.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
@@ -294,6 +295,8 @@ export interface BugStateReport extends FixOfferInput {
    * report-auto-budget.ts): its budget is spent, or the AI review thinks it may already be fixed.
    */
   auto_paused?: AutoPause | null
+  /** The report's summary, or a short description: a no-change answer that only repeats it is not the question. */
+  summary?: string | null
 }
 
 /** Statuses a report reaches only after the pipeline (or a person) classified it. */
@@ -328,6 +331,14 @@ export const BUG_STATE_LIST_COLUMNS = [
 
 function obj(v: unknown): Record<string, unknown> | null {
   return v != null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+}
+
+/** The report's own words, so a no-change answer can be compared with them. Summary first, else the start of the description. */
+function symptomOf(row: Record<string, unknown>): string | null {
+  const summary = typeof row.summary === 'string' ? row.summary.trim() : ''
+  if (summary) return summary.slice(0, 400)
+  const description = typeof row.description === 'string' ? row.description.trim() : ''
+  return description ? description.slice(0, 240) : null
 }
 
 function num(v: unknown): number | null {
@@ -388,6 +399,7 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     reopened_at: typeof row.reopened_at === 'string' ? row.reopened_at : null,
     // A stop from before the last reopen no longer applies (a reopen starts a fresh budget).
     auto_paused: activeAutoPause(row.auto_paused ?? meta?.auto_paused ?? null, typeof row.reopened_at === 'string' ? row.reopened_at : null),
+    summary: symptomOf(row),
     signal:
       reportLane({
         lane: typeof row.lane === 'string' ? row.lane : null,
@@ -779,6 +791,14 @@ export const SORTED_LABEL = 'Sorted'
 /** @internal Exported for unit tests only. */
 export const SORTED_LINE = 'Mushi Mushi sorted this report but has not diagnosed its cause. Read the evidence, then copy the fix prompt into your editor or send it to a coding agent below.'
 
+/** A no-change answer that only repeats the report is replaced before the page quotes it. */
+function agentErrorForPage(category: string, error: string | null | undefined, summary: string | null | undefined): string | null | undefined {
+  if (category !== 'needs_human' && category !== 'not_actionable') return error
+  const head = agentReasonHead(error)
+  if (head && restatesReportSummary(head, summary)) return NO_CAUSE_ASK
+  return error
+}
+
 function failedState(
   report: BugStateReport,
   truth: ReportFixTruth,
@@ -802,13 +822,14 @@ function failedState(
   if (AGENT_VERDICT_CATEGORIES.has(category)) {
     // The same answer twice in a row: Mushi stops retrying it (repeated-verdict.ts), and says so.
     const repeated = repeatedAgentVerdict(attempts) === category
-    const line = repeated ? `${verdictLine(category, latest.error)} ${REPEATED_VERDICT_NOTE}` : verdictLine(category, latest.error)
+    const shown = agentErrorForPage(category, latest.error, report.summary)
+    const line = repeated ? `${verdictLine(category, shown)} ${REPEATED_VERDICT_NOTE}` : verdictLine(category, shown)
     // Its notes say the default branch already has it: the row offers "It is fixed: close" first (F10).
     const alreadyDone = (category === 'needs_human' || category === 'not_actionable') && ALREADY_DONE.test(latest.error ?? '')
     return {
       ...make('needs_you', line, { kind: 'triage', label: 'Read the notes' }, fixOffered),
       agent_verdict: category,
-      agent_reason: agentReasonHead(latest.error),
+      agent_reason: agentReasonHead(shown),
       ...(repeated ? { agent_repeated: true } : {}),
       ...(alreadyDone ? { close_offered: true } : {}),
     }

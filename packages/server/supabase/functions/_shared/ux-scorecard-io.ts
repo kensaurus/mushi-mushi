@@ -356,11 +356,9 @@ export function uploadShotNames(thumbs: unknown): string[] {
 }
 
 /**
- * Pure: how far the review of a folder of screenshots got. The console page
- * that uploaded the folder reviews it (lib/screens.ts uploadScreens); when
- * that page closes, the check stays running with nobody reviewing it. Null
- * for anything else: a finished check, or one the server or a worker drives
- * (it has its own progress).
+ * Pure: how far the review of a folder of screenshots got when the page that
+ * uploaded it was still the one scoring. A server review sets current_progress
+ * and this returns null. Null for a finished check too.
  */
 export function uploadReviewState(
   run: { status: string; started_at: string; current_progress?: unknown },
@@ -371,6 +369,42 @@ export function uploadReviewState(
   const scored = pages.filter((p) => p.score != null).length
   const last = Math.max(Date.parse(run.started_at) || 0, ...pages.map((p) => (p.score != null && p.updated_at ? Date.parse(p.updated_at) || 0 : 0)))
   return { scored, total: pages.length, stalled: now.getTime() - last > UPLOAD_REVIEW_STALL_MS }
+}
+
+/** Progress a server-side folder review stores on the run. */
+export interface UploadReviewProgress {
+  kind: 'upload_review'
+  app: string
+  total: number
+  scored: number
+  step: 'score' | 'group'
+  leaseUntil: string | null
+}
+
+/** Pure: the server review on a run, or null. */
+export function readUploadReviewProgress(v: unknown): UploadReviewProgress | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null
+  const p = v as { kind?: unknown; app?: unknown; total?: unknown; scored?: unknown; step?: unknown; leaseUntil?: unknown }
+  if (p.kind !== 'upload_review') return null
+  return {
+    kind: 'upload_review',
+    app: typeof p.app === 'string' && p.app.trim() ? p.app.trim().slice(0, 80) : 'this app',
+    total: typeof p.total === 'number' && p.total >= 0 ? p.total : 0,
+    scored: typeof p.scored === 'number' && p.scored >= 0 ? p.scored : 0,
+    step: p.step === 'group' ? 'group' : 'score',
+    leaseUntil: typeof p.leaseUntil === 'string' ? p.leaseUntil : null,
+  }
+}
+
+/** Pure: a server review no loop holds, so the minute tick may take it. */
+export function uploadReviewIdle(updatedAt: string | null | undefined, leaseUntil: string | null, now: Date): boolean {
+  if (leaseUntil) {
+    const until = Date.parse(leaseUntil)
+    if (Number.isFinite(until) && until > now.getTime()) return false
+  }
+  const at = Date.parse(updatedAt ?? '')
+  if (!Number.isFinite(at)) return true
+  return now.getTime() - at >= 90_000
 }
 
 /** Pure: the ux_surfaces row of one page. */

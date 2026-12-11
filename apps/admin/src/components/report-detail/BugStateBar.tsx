@@ -30,6 +30,7 @@
 
 import { useState } from 'react'
 import { Btn, Badge } from '../ui'
+import { apiFetch } from '../../lib/supabase'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Textarea } from '../ui/forms'
 import { AgentVerdictChoices } from '../fixes/AgentVerdictChoices'
@@ -97,16 +98,30 @@ function jumpTo(id: string) {
 
 export function BugStateBar(props: Props) {
   const { bugState, dispatchBusy, hasCodeLocation = true } = props
-  const live = dispatchBusy && bugState.state !== 'ready_to_review'
-  const noCode = !live && bugState.action.kind === 'fix' && !hasCodeLocation
-  const label = live ? 'Drafting' : bugStateLabel(bugState)
-  const tone = BUG_STATE_TONE[live ? 'drafting' : bugState.state] ?? BUG_STATE_TONE.new
+  const reportId = props.decide?.reportId ?? null
+  const [stopping, setStopping] = useState(false)
+  const [stoppedNote, setStoppedNote] = useState<string | null>(null)
+  const live = !stoppedNote && dispatchBusy && bugState.state !== 'ready_to_review'
+  const drafting = !stoppedNote && (live || bugState.state === 'drafting')
+  const noCode = !live && !drafting && bugState.action.kind === 'fix' && !hasCodeLocation
+  const showDrafting = !stoppedNote && (live || bugState.state === 'drafting')
+  const label = stoppedNote ? 'Stopped' : showDrafting ? 'Drafting' : bugStateLabel(bugState)
+  const tone = BUG_STATE_TONE[stoppedNote ? 'fix_failed' : showDrafting ? 'drafting' : bugState.state] ?? BUG_STATE_TONE.new
   // The server's line always leads (2026-12-01): swapping the whole line for
   // the no-code reason hid "PR #1613 was closed without merging" behind "a
   // fix agent can't act on it", under a card that called the same PR ready.
   // With nothing to change, its first sentence stays and the reason follows
   // instead of the server's "Copy the fix prompt" advice.
-  const line = live ? 'A coding agent is writing a fix. This usually takes a few minutes.' : noCode ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : bugState.line
+  const line = stoppedNote ?? (live ? 'A coding agent is writing a fix. This usually takes a few minutes.' : noCode ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : bugState.line)
+  const stopFix = async () => {
+    if (!reportId || stopping) return
+    setStopping(true)
+    const r = await apiFetch(`/v1/admin/reports/${reportId}/stop-fix`, { method: 'POST', body: '{}' })
+    setStopping(false)
+    if (!r.ok) return
+    setStoppedNote('This fix was stopped.')
+    props.decide?.onDone()
+  }
   const verdict = !live && bugState.agent_verdict && props.decide ? props.decide : null
   const reason = verdict && bugState.agent_reason && !line.includes(bugState.agent_reason) ? bugState.agent_reason : null
 
@@ -116,7 +131,7 @@ export function BugStateBar(props: Props) {
       className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2.5"
       aria-label="Bug status"
       data-testid="bug-state-bar"
-      data-state={live ? 'drafting' : bugState.state}
+      data-state={stoppedNote ? 'stopped' : showDrafting ? 'drafting' : bugState.state}
     >
       <Badge
         // Below sm the mark pushes the main button to the row's end; the line takes its own row (finding 8).
@@ -134,7 +149,15 @@ export function BugStateBar(props: Props) {
           {!live && !noCode && repeatedAnswerText(bugState) ? <RepeatedAnswer text={repeatedAnswerText(bugState)!} fullLine={line} /> : line}
         </p>
       )}
-      {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}
+      {drafting && reportId ? (
+        <Btn size="sm" kind="run" variant="ghost" onClick={() => void stopFix()} disabled={stopping} data-testid="bug-state-stop">
+          {stopping ? 'Stopping…' : 'Stop this fix'}
+        </Btn>
+      ) : live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? (
+        <ReopenButton onReopen={props.onReopen} />
+      ) : (
+        <MainAction {...props} noCode={noCode} />
+      )}
       {!live && !verdict && bugState.state === 'fix_failed' ? <FailedExtras {...props} /> : null}
       {/* The earlier fix as history, never as the bug's state (review r3 P1-1: "Live since 7 Dec" on a reopened bug). */}
       {bugState.reopened ? (

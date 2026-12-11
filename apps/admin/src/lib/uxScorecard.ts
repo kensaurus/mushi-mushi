@@ -352,6 +352,8 @@ export interface UxScorecardData {
   oldRule?: boolean
   /** A website check still running (batch 4): one line on Overview, never the overview itself. */
   checking?: UxCheckingNow | null
+  /** A folder review the server is running. The page only shows this. */
+  reviewing?: { runId: string; scored: number; total: number; step: string } | null
   /** The app's marked findings, every check (R6); absent on an older server. */
   accuracy?: UxScorecardAccuracy | null
   /**

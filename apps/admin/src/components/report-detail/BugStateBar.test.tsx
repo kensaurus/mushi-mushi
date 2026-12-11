@@ -228,10 +228,27 @@ describe('BugStateBar', () => {
     expect(buttons()).toHaveLength(0)
   })
 
-  it("this page's own running dispatch reads Drafting, with no button", () => {
-    render(FAILED, { dispatchBusy: true })
+  it("this page's own running dispatch reads Drafting and can stop the fix", () => {
+    render(FAILED, { dispatchBusy: true, decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
     expect(q('bug-state-chip')?.textContent).toBe('Drafting')
-    expect(buttons()).toHaveLength(0)
+    expect(q('bug-state-stop')?.textContent).toBe('Stop this fix')
+  })
+
+  // mushi-report: c87a84a3-eeeb-4321-90e8-49e4026014fb
+  it('shows Stop this fix while a fix is drafting, stops it, and then says it was stopped', async () => {
+    const onDone = vi.fn()
+    render(
+      { state: 'drafting', label: 'Drafting', line: 'A coding agent is writing a fix. This usually takes a few minutes.', action: { kind: 'none', label: '' }, fix_offered: true },
+      { decide: { reportId: 'r1', projectId: 'p1', onDone } },
+    )
+    const stop = q('bug-state-stop') as HTMLButtonElement
+    expect(stop?.textContent).toBe('Stop this fix')
+    await act(async () => {
+      stop.click()
+    })
+    expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1/stop-fix', expect.objectContaining({ method: 'POST' }))
+    expect(q('bug-state-line')?.textContent).toContain('This fix was stopped.')
+    expect(onDone).toHaveBeenCalled()
   })
 
   // Re-check 2026-12-01 (R19): "Your decision" had only "Read the notes"; the Queue row had the decision.

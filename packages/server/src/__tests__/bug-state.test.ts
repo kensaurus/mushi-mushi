@@ -56,6 +56,13 @@ function stateOf(
 }
 
 describe('the live contradiction (2026-11-30)', () => {
+  // mushi-report: c87a84a3-eeeb-4321-90e8-49e4026014fb
+  it('a fix stopped from the bug page says it was stopped', () => {
+    const s = stateOf(PERSON, [attempt({ status: 'failed', error: 'Stopped from the bug page.', failure_category: 'stopped' })])
+    expect(s.state).toBe('fix_failed')
+    expect(s.line).toContain('This fix was stopped.')
+  })
+
   it('a failed attempt with no PR and no check run is Fix failed with one Retry', () => {
     const s = stateOf({ ...PERSON, status: 'classified' }, [attempt({ error: 'Agent exited 1', check_run_conclusion: null, pr_url: null })])
     expect(s.state).toBe('fix_failed')
@@ -539,6 +546,16 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     const line = 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
     expect(verdictLine('needs_human', `${NEEDS}The supplied files do not contain the admin components or styles that render these routes. Provide the shared admin typography rules.`)).toBe(line)
     expect(verdictLine('needs_human', `${NEEDS}The fix is not in the provided files.`)).toBe(line)
+  })
+
+  // mushi-report: 818d37be-b55d-4dac-ae8e-18cf29cdbc73
+  it('a no-change answer that only restates the report summary is not the question', () => {
+    const summary = 'returns 500 when the handler throws'
+    const s = stateOf({ ...PERSON, summary }, [attempt({ failure_category: 'needs_human', error: `Agent says this needs a person: ${summary}` })])
+    expect(s.line).not.toContain(summary)
+    expect(s.line).toMatch(/no cause/)
+    expect(s.line).toMatch(/reproduction|log line|decision/)
+    expect(s.agent_reason ?? '').not.toContain(summary)
   })
 
   it('a real decision quotes the agent, past its "I changed nothing"', () => {
