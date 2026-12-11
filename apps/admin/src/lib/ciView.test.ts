@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ciNowTitle,
   CI_OUTCOME_META,
   NO_RUNNER_LANE,
   buildCiQueue,
@@ -463,5 +464,15 @@ describe('githubFoldLine', () => {
   it('says the folded jobs are the extra ones, and points at the failures shown', () => {
     expect(githubFoldLine([lane(10), lane(3)], 2)).toBe("13 more jobs on GitHub's machines, none of them failed (2 failed jobs are shown above) · show each row")
     expect(githubFoldLine([lane(1)], 0)).toBe("1 more job on GitHub's machines, none failed · show each row")
+  })
+})
+
+describe('ciNowTitle', () => {
+  // Screens check 2026-12-11 (r8): "Updated 6 min ago" above "Right now · Nothing running or waiting.".
+  const now = Date.parse('2026-12-11T00:17:00Z')
+  it('says "Right now" only while the data is current, else how old it is', () => {
+    expect(ciNowTitle('2026-12-11T00:16:30Z', now)).toBe('Right now')
+    expect(ciNowTitle('2026-12-11T00:11:00Z', now)).toBe('As of 6 min ago')
+    expect(ciNowTitle(null, now)).toBe('Right now')
   })
 })
