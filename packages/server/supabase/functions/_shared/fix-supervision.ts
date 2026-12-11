@@ -67,7 +67,7 @@ interface FixSupervision {
    * Shipped past a hold's "62 shipped past a hold".
    */
   shipped: number
-  /** Of `shipped`, fixes that shipped with no merge or fold decision recorded (a batch ship); absent when the attempts were not given. */
+  /** Of `shipped`, fixes that shipped with no merge or fold decision recorded (a batch ship, or a PR merged outside Mushi Mushi); absent when the attempts were not given. */
   noDecision?: number
   /** Of those, how many no person read before the decision; null when attention could not be read. */
   shippedUnread: number | null

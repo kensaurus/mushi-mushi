@@ -31,6 +31,7 @@ import { splitEmptyStages, stageStuckWords } from '../components/pipeline/Pipeli
 import { FIXED_NAMES } from './numberNames'
 import { heldRiskWords } from './heldCounts'
 import { lastShipOf } from './appSignals'
+import { releaseProgress, stationsFromStages } from './releaseStations'
 
 const SRC = join(__dirname, '..')
 const SERVER = join(__dirname, '../../../../packages/server/supabase/functions')
@@ -193,6 +194,8 @@ describe('metric registry: the selectors agree on the walk fixture', () => {
   const g = (id: string, stage: PipelineStage['id'], count: number, byProject: Record<string, number>): PipelineGroup =>
     ({ id, stage, tone: 'stuck', label: id, count, oldestAt: null, actions: [], settings: null, items: [], byProject }) as PipelineGroup
   const stages: PipelineStage[] = [
+    // Refused reports are stuck too (Reported stage); Home's Waiting station holds them.
+    { id: 'reported', label: 'Reported', count: 3, stuck: 3, oldestAt: null, groups: [g('intake_rejected', 'reported', 3, { mm: 3 })] },
     { id: 'triaged', label: 'Diagnosed', count: 13, stuck: 9, oldestAt: null, groups: [g('waiting_pr_closed', 'triaged', 5, { mm: 5 }), g('parked_after_tries', 'triaged', 3, { mm: 3 }), g('no_fix_old', 'triaged', 1, { mm: 1 })] },
     { id: 'review', label: 'In review', count: 2, stuck: 2, oldestAt: null, groups: [g('agent_decide', 'review', 2, { mm: 2 })] },
     { id: 'train', label: 'Waiting to merge', count: 0, stuck: 0, oldestAt: null, groups: [] },
@@ -200,9 +203,11 @@ describe('metric registry: the selectors agree on the walk fixture', () => {
     { id: 'ci', label: 'Tests', count: 0, stuck: 0, oldestAt: null, groups: [] },
   ]
 
-  it('stuck: the header, the stage boxes and the per-app split are one number (12)', () => {
+  it('stuck: the header, the stage boxes, Home\'s stations and the per-app split are one number', () => {
     const total = needsYouCount(stages).total
-    expect(total).toBe(12)
+    expect(total).toBe(15)
+    // Home's "N stuck." line (ReleaseCard releaseStuckLine) adds the stations' stuck and the reverts.
+    expect(releaseProgress(stationsFromStages(stages)).stuck).toBe(total)
     const boxes = splitEmptyStages(stages, null).boxes
     expect(boxes.reduce((n, s) => n + (stageStuckWords(s) ? Number.parseInt(stageStuckWords(s)!.lead, 10) : 0), 0)).toBe(total)
     expect(stuckByProject(stages).get('mm')).toBe(total)
