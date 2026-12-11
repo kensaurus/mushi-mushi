@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { intervalLabel, isActiveQueueRow, mergeQueueSummary, mergedToday, prLink, trainLine } from './mergeQueue'
+import { autoDecideChangeLine, intervalLabel, isActiveQueueRow, mergeQueueSummary, mergedToday, prLink, trainLine } from './mergeQueue'
 
 describe('merge queue copy', () => {
   it('summarises the queue in one line, leaving empty parts out', () => {
@@ -41,5 +41,22 @@ describe('mergedToday', () => {
       { id: 'd', state: 'queued' as const, merged_at: null },
     ]
     expect(mergedToday(rows, now).map((r) => r.id)).toEqual(['a', 'c'])
+  })
+})
+
+// Walk r8 #41: "Turned on by someone on 9 Dec 22:53: … Owner delegated 2026-12-09.."
+describe('autoDecideChangeLine', () => {
+  const at = new Date(2026, 11, 9, 22, 53).toISOString()
+  const now = new Date(2026, 11, 11)
+  it('names the person when known, never "someone", and ends one sentence with one period', () => {
+    expect(autoDecideChangeLine({ on: true, by: 'Kenji Sakuramoto', at, reason: 'Daily train, 15 max. Owner delegated 2026-12-09.' }, now)).toBe(
+      'Turned on 9 Dec 22:53 by Kenji Sakuramoto: Daily train, 15 max. Owner delegated 2026-12-09.',
+    )
+    const unnamed = autoDecideChangeLine({ on: true, by: null, at, reason: 'back on' }, now)
+    expect(unnamed).toBe('Turned on 9 Dec 22:53: back on.')
+    expect(unnamed).not.toContain('someone')
+  })
+  it('says a pause had no reason', () => {
+    expect(autoDecideChangeLine({ on: false, by: null, at, reason: null }, now)).toBe('Paused 9 Dec 22:53 (no reason given).')
   })
 })

@@ -29,6 +29,7 @@ import { denyViewerWrite } from '../viewer-gate.ts';
 import { proofStateOf } from '../../_shared/fix-verify.ts';
 import { settleClosedQueueRows } from '../../_shared/merge-queue-settle.ts';
 import { autoDecideReason, latestAutoDecideChanges } from '../../_shared/auto-decide-change.ts';
+import { resolveUserDisplays } from '../../_shared/user-display.ts';
 import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from '../../_shared/fix-decisions.ts';
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts';
 import { wantsProof } from '../../_shared/person-proof.ts';
@@ -246,13 +247,19 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     // Who turned Decide for me on or off last, when, and why (shown on the panel).
     const { data: changeRows } = await db
       .from('audit_logs')
-      .select('project_id, actor_email, created_at, metadata')
+      .select('project_id, actor_email, actor_id, created_at, metadata')
       .in('project_id', projectIds)
       .eq('resource_type', 'release_settings')
       .not('metadata->>auto_decide_enabled', 'is', null)
       .order('created_at', { ascending: false })
       .limit(200);
-    const changes = latestAutoDecideChanges((changeRows ?? []) as Array<{ project_id: string | null; actor_email: string | null; created_at: string; metadata: unknown }>);
+    const changeList = (changeRows ?? []) as Array<{ project_id: string | null; actor_email: string | null; actor_id: string | null; created_at: string; metadata: unknown }>;
+    // Name the person when the row logged only their id (a console change): one lookup per person.
+    const changeNames = await resolveUserDisplays(
+      db as unknown as Parameters<typeof resolveUserDisplays>[0],
+      changeList.filter((r) => !r.actor_email).map((r) => r.actor_id),
+    ).catch(() => new Map());
+    const changes = latestAutoDecideChanges(changeList, changeNames);
     const proofs = await rowProofs(db, current);
     return c.json({
       ok: true,
