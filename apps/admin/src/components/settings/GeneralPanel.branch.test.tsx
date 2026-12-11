@@ -137,6 +137,8 @@ describe('GeneralPanel with a legacy branch pattern', () => {
     mocks.settings = { fix_branch_template: DEFAULT }
     await render()
     expect(container.querySelector('#web-address')!.textContent).toContain('Screens and acceptance checks run against it.')
+    // One line, no (i): the whole purpose shows (splitPurpose keeps 90 characters or fewer whole).
+    expect(container.querySelector('#web-address')!.textContent).toContain('Home links your watched site, if any.')
   })
 
   // Release flag self_close_account: only those the server lets close an account see the card.
