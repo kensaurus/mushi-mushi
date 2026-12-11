@@ -325,14 +325,13 @@ export async function loadSiteAddresses(db: Db, projectId: string): Promise<Site
   const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
   const crawler = str(s.crawler_base_url)
   const monitor = str(s.synthetic_monitor_target_url)
-  // The stored address is the one every check runs against: the same rule as check-address.ts
-  // checkAddress (saved address, else the monitor's; blank is none, as str() reads it). Not imported:
-  // `api` uploads this file and has under 1 KB of upload room (r8).
-  const stored = crawler ?? monitor
   const configured = [crawler, monitor, str((watch.data as { base_url?: unknown } | null)?.base_url), str((audit.data as { base_url?: unknown } | null)?.base_url), str((crawl.data as { base_url?: unknown } | null)?.base_url)]
     .filter((x): x is string => !!x)
   return {
-    stored,
+    // The address every check runs against: the same rule as check-address.ts checkAddress (saved
+    // address, else the monitor's; blank is none, as str() reads it). Not imported: `api` uploads
+    // this file and has under 1 KB of upload room (r8).
+    stored: crawler ?? monitor,
     configured: [...new Set(configured)],
     sdkOrigins: ((keys.data ?? []) as Array<{ last_seen_origin: string | null }>).map((k) => k.last_seen_origin).filter((x): x is string => !!x),
     sdkSeen: sdkSeenOf(keys.data),
