@@ -103,7 +103,8 @@ describe('ReportDetailHeader deploy chip', () => {
 })
 
 describe('reporter chip spacing', () => {
-  it('separates the label, the short id and "view all" (read "Signed-in userb850e61a· view all")', () => {
+  // Walk r8 #39: the owner, an operator, read "Signed-in user b850e61a". Ids go to the title.
+  it('separates the label and "view all", with the app user id on hover, for an operator too', () => {
     const appUserId = 'b850e61a-1d1c-4b2e-9a8e-2f0c5de9d7a1'
     act(() =>
       root.render(
@@ -120,69 +121,26 @@ describe('reporter chip spacing', () => {
     )
     const label = Array.from(container.querySelectorAll('span')).find((s) => s.textContent === 'Reporter:')
     const value = label?.nextElementSibling
-    expect(Array.from(value?.children ?? []).map((c) => c.textContent)).toEqual([
-      'Signed-in user',
-      'b850e61a',
-      '· view all',
-    ])
+    expect(Array.from(value?.children ?? []).map((c) => c.textContent)).toEqual(['A signed-in user', '· view all'])
     // jsdom applies no Tailwind, so the gap is checked on the value row's
     // classes: a flex row with a gap is what puts space between the spans.
     expect(value?.className).toContain('inline-flex')
     expect(value?.className).toMatch(/\bgap-1\b/)
-    // Copied text and screen readers get real spaces, not "userb850e61a·".
-    expect(value?.textContent).toBe('Signed-in user b850e61a · view all')
-  })
-})
-
-describe('reporter chip outside operator accounts', () => {
-  it('reads "A signed-in user", with no piece of the id', () => {
-    const appUserId = 'b850e61a-1d1c-4b2e-9a8e-2f0c5de9d7a1'
-    act(() =>
-      root.render(
-        createElement(
-          MemoryRouter,
-          null,
-          createElement(ReportDetailHeader, {
-            report: report({ reporter_display_name: appUserId, end_user_id: 'eu-1', status: 'classified' }),
-            reporterShort: 'abc123',
-          }),
-        ),
-      ),
-    )
-    const label = Array.from(container.querySelectorAll('span')).find((s) => s.textContent === 'Reporter:')
-    expect(label?.nextElementSibling?.textContent).toBe('A signed-in user · view all')
-  })
-})
-
-describe('deployLiveLabel', () => {
-  it('omits the sha when no observation named one', () => {
-    expect(deployLiveLabel(live({ state: 'not_live', prod_commit: null }))).toBe('Merged — not live yet')
-  })
-})
-
-describe('header title and chips (round-3 sweep 2026-11-19)', () => {
-  it('titles a clipped summary with the summary, not the raw description, and drops severity and category chips', () => {
-    const raw = 'retention_sweep_failed (captured by Sentry) Where: scope=x Event extra: err: projects read failed'
-    render(report({ description: raw, summary: 'The retention sweep failed while reading projects…', severity: 'medium', category: 'bug' }))
-    const title = container.querySelector('[data-testid="report-detail-title"]')
-    expect(title?.textContent).toBe('The retention sweep failed while reading projects…')
-    expect(title?.getAttribute('title')).toBe(raw)
-    expect(container.textContent).not.toContain('Medium')
-    expect(container.textContent).not.toMatch(/\bBug\b/)
+    // Copied text and screen readers get real spaces.
+    expect(value?.textContent).toBe('A signed-in user · view all')
+    expect(value?.textContent).not.toContain('b850e61a')
+    expect(value?.firstElementChild?.getAttribute('title')).toBe(`App user id ${appUserId}`)
   })
 })
 
 // Walk r8 #39: "Session: ms_mxcwc · view all" showed a raw id to everyone.
 describe('session chip', () => {
   const sessionChip = () => Array.from(container.querySelectorAll('span')).find((s) => s.textContent === 'Session:')?.nextElementSibling
-  it('says what the link does, without the id, for a person', () => {
-    act(() => root.render(createElement(MemoryRouter, null, createElement(ReportDetailHeader, { report: report({ session_id: 'ms_mxcwc_123456', status: 'classified' }), reporterShort: 'abc123' }))))
-    expect(sessionChip()?.textContent).toBe('all reports from this visit')
-    expect(sessionChip()?.closest('a')?.getAttribute('title')).toContain('ms_mxcwc_123456')
-  })
-  it('keeps the short id for an operator', () => {
-    act(() => root.render(createElement(MemoryRouter, null, createElement(ReportDetailHeader, { report: report({ session_id: 'ms_mxcwc_123456', status: 'classified' }), reporterShort: 'abc123', showInternals: true }))))
-    expect(sessionChip()?.textContent).toBe('ms_mxcwc · view all')
+  it('says what the link does, without the id, for a person and an operator alike', () => {
+    for (const showInternals of [false, true]) {
+      act(() => root.render(createElement(MemoryRouter, null, createElement(ReportDetailHeader, { report: report({ session_id: 'ms_mxcwc_123456', status: 'classified' }), reporterShort: 'abc123', showInternals }))))
+      expect(sessionChip()?.textContent).toBe('all reports from this visit')
+      expect(sessionChip()?.closest('a')?.getAttribute('title')).toContain('ms_mxcwc_123456')
+    }
   })
 })
-

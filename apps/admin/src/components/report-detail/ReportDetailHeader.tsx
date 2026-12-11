@@ -46,7 +46,11 @@ export function ReportDetailHeader({
       ?? (report.environment as { url?: string } | null)?.url,
   )
   const glow = severityGlowClass(report.severity)
-  const reporter = reporterLabel(report, reporterShort, { showIds: showInternals })
+  // Walk r8 #39: the owner (an operator) read "Signed-in user b850e61a" and "Session: ms_mxcwc".
+  // Ids are not words: the chips say who and what in plain words for everyone, and an operator
+  // finds the ids on hover.
+  const reporter = reporterLabel(report, reporterShort)
+  const reporterTitle = reporter.title ?? (showInternals && reporterShort ? `Reporter token ${reporterShort}` : null)
   // Where it came from. An alarm, a setup task or a check has no person
   // behind it: the Reporter chip says what filed it (owner's walkthrough,
   // 2026-11-17: a CloudWatch alarm read "Reporter: A user").
@@ -129,7 +133,7 @@ export function ReportDetailHeader({
             // to open /reports?reporter=null, an empty list.
             to={filedBy ? undefined : (reporterReportsHref(report) ?? undefined)}
           >
-            <span className="max-w-48 truncate" title={filedBy?.hint ?? reporter.title ?? undefined}>
+            <span className="max-w-48 truncate" title={filedBy?.hint ?? reporterTitle ?? undefined}>
               {filedBy ? `No user · ${reportSourceLabel(sourceRow)}` : reporter.text}
             </span>
             {/* Real spaces as well as the flex gap: copied text and screen
@@ -154,10 +158,8 @@ export function ReportDetailHeader({
               to={`/reports?session=${encodeURIComponent(report.session_id)}`}
             >
               {/* A session id ("ms_mxcwc") is not a word a person reads (walk r8 #39): the
-                  chip says what the link does; operators keep the short id, like the
-                  reporter's, and everyone has the full id on hover. */}
-              {showInternals ? <><span className="font-mono">{report.session_id.slice(0, 8)}</span>{' '}</> : null}
-              <span className={showInternals ? 'text-fg-faint' : ''}>{showInternals ? '· view all' : 'all reports from this visit'}</span>
+                  chip says what the link does; the id is in its title. */}
+              <span>all reports from this visit</span>
             </MetaChip>
           )}
           {pageRoute && (
