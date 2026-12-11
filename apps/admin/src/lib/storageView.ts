@@ -31,6 +31,26 @@ export interface StorageProblem {
   checkedAt: string | null
 }
 
+/**
+ * A stored health error in plain words. Checks before the plain message (server
+ * _shared/storage-credential-message.ts) stored "Missing vault secret: access_key+secret_key",
+ * and a row keeps its last error until the next check: glot.it showed it 206 days on (walk r8
+ * #36). Those read as the same sentence the server writes now; any other error is shown as is.
+ */
+export function plainStorageError(raw: string | null): string | null {
+  if (!raw) return raw
+  const m = /^missing vault secret:?\s*(.*)$/i.exec(raw.trim())
+  if (!m) return raw
+  const parts = m[1]!.toLowerCase()
+  const access = parts.includes('access')
+  const secret = parts.includes('secret')
+  if ((access && secret) || (!access && !secret)) {
+    return 'The access key ID and the secret access key are missing. Add both on the Storage page, then run the health check again.'
+  }
+  if (access) return 'The access key ID is missing. Add it on the Storage page, then run the health check again.'
+  return 'The secret access key is missing. Add it on the Storage page, then run the health check again.'
+}
+
 /** Saved buckets that failed or are having trouble: failing first, then by name. */
 export function storageProblems(settings: readonly StorageRowLike[], nameOf: (projectId: string) => string): StorageProblem[] {
   return settings
@@ -39,7 +59,7 @@ export function storageProblems(settings: readonly StorageRowLike[], nameOf: (pr
       projectId: s.project_id,
       name: nameOf(s.project_id),
       status: s.health_status,
-      error: s.last_health_error,
+      error: plainStorageError(s.last_health_error),
       checkedAt: s.last_health_check_at,
     }))
     .sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'failing' ? -1 : 1))

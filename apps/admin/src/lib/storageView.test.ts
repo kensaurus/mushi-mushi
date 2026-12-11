@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  plainStorageError,
   isStaleCheck,
   sortStorageCards,
   sortUsageRows,
@@ -24,15 +25,33 @@ describe('storageProblems', () => {
       [
         row('y', { health_status: 'degraded' }),
         row('a', { health_status: 'healthy' }),
-        row('g', { health_status: 'failing', last_health_error: 'Missing vault secret' }),
+        row('g', { health_status: 'failing', last_health_error: 'Bucket not found' }),
         row('b', { health_status: 'unknown' }),
       ],
       (id) => names[id],
     )
     expect(out.map((p) => [p.name, p.status, p.error])).toEqual([
-      ['glot.it', 'failing', 'Missing vault secret'],
+      ['glot.it', 'failing', 'Bucket not found'],
       ['yen-yen', 'degraded', null],
     ])
+  })
+})
+
+// Walk r8 #36: "glot.it bucket — Missing vault secret: access_key+secret_key" (an error stored
+// by an older check) is shown in the words the server writes today.
+describe('plainStorageError', () => {
+  it('says which key is missing, never "vault secret" or a column name', () => {
+    expect(plainStorageError('Missing vault secret: access_key+secret_key')).toBe(
+      'The access key ID and the secret access key are missing. Add both on the Storage page, then run the health check again.',
+    )
+    expect(plainStorageError('Missing vault secret: secret_key')).toContain('The secret access key is missing')
+    expect(plainStorageError('Missing vault secret: access_key')).toContain('The access key ID is missing')
+    const out = storageProblems([row('g', { health_status: 'failing', last_health_error: 'Missing vault secret: access_key+secret_key' })], (id) => names[id])
+    expect(out[0]!.error).not.toMatch(/vault|access_key|secret_key/)
+  })
+  it('leaves any other error as it is', () => {
+    expect(plainStorageError('Bucket not found')).toBe('Bucket not found')
+    expect(plainStorageError(null)).toBeNull()
   })
 })
 
