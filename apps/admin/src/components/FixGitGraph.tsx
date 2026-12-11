@@ -32,6 +32,7 @@ import { SignalChip } from './report-detail/ReportSurface'
 import { CHIP_TONE, prStateTone } from '../lib/chipTone'
 import { readVizToken } from '../lib/vizTokens'
 import { foldCiEvents } from '../lib/ciEventFold'
+import { withAgentNames } from '../lib/fixAgentName'
 
 export interface FixTimelineEvent {
   // Lock-step with the DB constraint on `fix_events.kind`
@@ -157,7 +158,7 @@ function tooltipFor(
   agentModel?: string | null,
 ): string {
   const parts = [kindLabel(e.kind)]
-  if (e.label && e.label !== parts[0]) parts.push(e.label)
+  if (e.label && e.label !== parts[0]) parts.push(withAgentNames(e.label))
   // A CI label already names the conclusion; its `ok` status cannot tell
   // "skipped" from "success", so it stays a colour only (report ea4e16cd).
   const isCi = e.kind === 'ci_started' || e.kind === 'ci_resolved'
@@ -437,7 +438,7 @@ export function FixGitGraph({
               <div className="min-w-0 flex-1">
                 <div className="flex items-start gap-1.5 sm:items-center">
                   <span className="min-w-0 wrap-break-word text-xs font-medium leading-tight text-fg sm:truncate">
-                    {e.label}
+                    {withAgentNames(e.label)}
                   </span>
                   <span
                     className={`shrink-0 rounded-sm ${CHIP_TONE.neutral} px-1 py-px text-3xs tabular-nums`}

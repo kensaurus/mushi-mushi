@@ -317,6 +317,10 @@ export interface DeployRow {
   observed_version: string | null
   ok: boolean | null
   observed_at: string
+  /** For the per-app "last deploy seen" (live-observation.ts); absent in older reads. */
+  observed_commit?: string | null
+  source?: string
+  environment?: string | null
 }
 
 export interface PipelineInput {

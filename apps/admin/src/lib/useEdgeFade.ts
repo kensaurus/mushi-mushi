@@ -1,24 +1,79 @@
 /**
  * FILE: apps/admin/src/lib/useEdgeFade.ts
- * PURPOSE: A right-edge fade on a horizontal strip while more of it sits past the edge
- *          (fresh-eyes 2026-11-18: tab strips were cut off on a phone, "Digest", "Weekly insi…",
- *          with no hint that they scroll). The fade goes once the end is in view.
+ * PURPOSE: The one overflow behaviour for a horizontal strip (tab strips, section bars, lanes):
+ *          a fade at each edge that has more past it, and the chosen tab brought into the strip's
+ *          view. Tab strips also draw an arrow over a faded edge (components/ui/StripScrollCue).
  *
- *   const fade = useEdgeFade<HTMLUListElement>(tabs.length)
- *   <ul ref={fade.ref} className={`overflow-x-auto ${fade.className}`}>…</ul>
+ *          History: fresh-eyes 2026-11-18 cut tabs on a phone ("Digest", "Weekly insi…") → a
+ *          right fade. Walk r9 (2026-12-11): at 390 px the fade alone read as a word cut off
+ *          ("Progres", "Settin", "User activit"), so tab strips now show an arrow too, and a
+ *          strip scrolled to its chosen tab fades and marks its left edge as well.
+ *
+ *   const fade = useEdgeFade<HTMLUListElement>(tabs.length, { selected: activeId })
+ *   <StripScrollFrame fade={fade}>
+ *     <ul ref={fade.ref} className={`overflow-x-auto ${fade.className}`}>…</ul>
+ *   </StripScrollFrame>
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
-const EDGE_FADE_CLASS = '[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)]'
+// Whole literals, so Tailwind finds them. 2rem: the width of the arrow that sits over the fade.
+const FADE_RIGHT = '[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)]'
+const FADE_LEFT = '[mask-image:linear-gradient(to_right,transparent,black_2rem)]'
+const FADE_BOTH = '[mask-image:linear-gradient(to_right,transparent,black_2rem,black_calc(100%-2rem),transparent)]'
 
-export function useEdgeFade<T extends HTMLElement>(dep: unknown = null): { ref: React.RefObject<T | null>; more: boolean; className: string } {
+/** The mask for a strip with more past its left (`less`) and/or right (`more`) edge. @internal Exported for tests only. */
+export function edgeFadeClass(less: boolean, more: boolean): string {
+  if (less && more) return FADE_BOTH
+  if (more) return FADE_RIGHT
+  if (less) return FADE_LEFT
+  return ''
+}
+
+export interface EdgeFade<T extends HTMLElement> {
+  ref: React.RefObject<T | null>
+  /** More of the strip sits past its right edge. */
+  more: boolean
+  /** The strip is scrolled: part of it sits past its left edge. */
+  less: boolean
+  className: string
+  /** Scrolls the strip most of its own width left (-1) or right (1). */
+  page: (dir: -1 | 1) => void
+}
+
+/** Moves `strip` so `item` is inside it. Only the strip scrolls, never the page. */
+function scrollItemIntoStrip(strip: HTMLElement, item: HTMLElement) {
+  const s = strip.getBoundingClientRect()
+  const t = item.getBoundingClientRect()
+  if (t.left < s.left) strip.scrollLeft += t.left - s.left
+  else if (t.right > s.right) strip.scrollLeft += t.right - s.right
+}
+
+export function useEdgeFade<T extends HTMLElement>(
+  dep: unknown = null,
+  opts: {
+    /**
+     * The chosen tab's id: when it changes, the tab marked `aria-selected="true"` (or a segment
+     * marked `aria-checked="true"`) is brought into the strip's view. A link to `?view=holds` opened
+     * with the chosen tab off screen. A strip given `selected` also marks its left edge once
+     * scrolled (it can open scrolled to its chosen tab); one without (the Explore lanes) marks only
+     * the right edge.
+     */
+    selected?: unknown
+  } = {},
+): EdgeFade<T> {
   const ref = useRef<T | null>(null)
   const [more, setMore] = useState(false)
+  const [less, setLess] = useState(false)
+  const track = 'selected' in opts
+  const { selected } = opts
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const update = () => setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
+    const update = () => {
+      setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
+      setLess(el.scrollLeft > 2)
+    }
     update()
     el.addEventListener('scroll', update, { passive: true })
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
@@ -28,5 +83,22 @@ export function useEdgeFade<T extends HTMLElement>(dep: unknown = null): { ref: 
       ro?.disconnect()
     }
   }, [dep])
-  return { ref, more, className: more ? EDGE_FADE_CLASS : '' }
+  useEffect(() => {
+    const el = ref.current
+    if (!track || !el) return
+    const item = el.querySelector<HTMLElement>('[aria-selected="true"], [aria-checked="true"]')
+    if (!item) return
+    scrollItemIntoStrip(el, item)
+    setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
+    setLess(el.scrollLeft > 2)
+  }, [track, selected, dep])
+  const page = useCallback((dir: -1 | 1) => {
+    const el = ref.current
+    if (!el) return
+    const by = Math.max(80, Math.round(el.clientWidth * 0.7)) * dir
+    if (typeof el.scrollBy === 'function') el.scrollBy({ left: by, behavior: 'smooth' })
+    else el.scrollLeft += by
+  }, [])
+  const left = track && less
+  return { ref, more, less: left, className: edgeFadeClass(left, more), page }
 }

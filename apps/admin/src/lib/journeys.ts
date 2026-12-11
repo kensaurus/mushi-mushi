@@ -69,6 +69,8 @@ export interface JourneyMap {
     avgPagesPerSession: number | null
     bounceRate: number | null
     sampled: boolean
+    /** Page changes are not arriving (server pageChangeCheck): pages per visit and leave rates are not measured. */
+    pageChangesMissing?: boolean
   }
   score: number
   rootPath: string
@@ -98,6 +100,8 @@ export interface JourneysData {
   map: JourneyMap
   /** Every app session in the window (review r8 #13); null when unread: the map then has only visits that opened another page. */
   visits?: number | null
+  /** Review r9 NEW 5: visits of 5 minutes or more, how many recorded one page; absent from an older server. */
+  pageChanges?: { longVisits: number; longOnePage: number; missing: boolean }
 }
 
 export const JOURNEY_DAYS = ['7', '30', '90'] as const
@@ -218,6 +222,22 @@ export function rankedPaths(
     .sort((a, b) => b.sessions - a.sessions)
     .slice(0, limit)
     .map((f) => ({ ...f, share: totalSessions > 0 ? Math.min(1, f.sessions / totalSessions) : null }))
+}
+
+/**
+ * Review r9 NEW 5 (2026-12-11): the console's Journeys read "Pages per visit 1.06 · Leave after one page
+ * 98%" while 66 visits of about three hours each counted one page: the SDK was not sending page changes.
+ * When the server says so, the two tiles read "Not measured" and one line says why (N4, ADR 0118).
+ * Null when page changes are arriving (or an older server did not check).
+ */
+export function pageChangesNote(data: Pick<JourneysData, 'pageChanges' | 'map'>): { tile: string; detail: string; sentence: string } | null {
+  const pc = data.pageChanges
+  if (!data.map.stats.pageChangesMissing || !pc) return null
+  return {
+    tile: 'Not measured',
+    detail: 'page changes are not arriving',
+    sentence: `Page changes are not arriving: ${pc.longOnePage} of the ${pc.longVisits} visits that lasted 5 minutes or more recorded only their first page. Pages per visit and the pages people leave from are not measured until they do. Next step: send this page as a bug report, so the Mushi Mushi team can look at why.`,
+  }
 }
 
 export function percent(n: number | null): string {

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { Btn, Badge, ErrorAlert } from '../ui'
+import { Btn, Badge, ErrorAlert, SegmentedControl } from '../ui'
 import { Modal } from '../Modal'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
@@ -250,19 +250,20 @@ export function ProposalReviewModal({
         <SummaryStat label="Backend ops" value={summary.backendCallCount} tone="neutral" />
       </div>
 
-      {/* Tabs */}
-      <div className="-mx-4 px-4 border-b border-edge-subtle bg-surface-raised flex gap-0">
-        <TabButton active={tab === 'stories'} onClick={() => setTab('stories')}>
-          Stories <span className="ml-1.5 text-fg-faint tabular-nums">{summary.storyCount}</span>
-        </TabButton>
-        <TabButton active={tab === 'rationale'} onClick={() => setTab('rationale')}>
-          Why these stories
-        </TabButton>
-        <TabButton active={tab === 'yaml'} onClick={() => setTab('yaml')}>
-          YAML{' '}
-          <span className="ml-1.5 text-fg-faint">{isDraft ? 'editable' : 'read-only'}</span>
-        </TabButton>
-      </div>
+      {/* The console's one tab strip (ui/forms SegmentedControl tabs): a tablist with the shared
+          overflow fade and arrows. The hand-rolled buttons were tabs outside any tablist, with no
+          overflow cue (walk r9 NEW 8). */}
+      <SegmentedControl<ModalTab>
+        appearance="tabs"
+        ariaLabel="Proposal sections"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { id: 'stories', label: 'Stories', count: summary.storyCount },
+          { id: 'rationale', label: 'Why these stories' },
+          { id: 'yaml', label: 'YAML', count: isDraft ? 'editable' : 'read-only' },
+        ]}
+      />
 
       {/* Validation banner */}
       {validationIssues && (
@@ -388,38 +389,6 @@ function SummaryStat({
       <p className={`text-xl font-semibold tabular-nums leading-none ${c.value}`}>{value}</p>
       {detail && <p className={`text-2xs mt-0.5 ${c.label}`}>{detail}</p>}
     </div>
-  )
-}
-
-function TabButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  // Active state uses underline + color shift, not a full pill background,
-  // to avoid the H1 active-state mass mismatch.
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={`relative px-3 py-2 text-xs font-medium transition-opacity ${
-        active ? 'text-fg' : 'text-fg-muted hover:text-fg'
-      }`}
-    >
-      {children}
-      <span
-        aria-hidden
-        className={`absolute left-2 right-2 -bottom-px h-0.5 rounded-full transition-opacity ${
-          active ? 'bg-brand' : 'bg-transparent'
-        }`}
-      />
-    </button>
   )
 }
 

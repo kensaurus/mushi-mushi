@@ -45,6 +45,7 @@
 import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
+import { isLiveObservation } from '../../_shared/live-observation.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
@@ -278,7 +279,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
       .gte('created_at', since7)
       .order('created_at', { ascending: false })
       .limit(1000),
-    db.from('deploy_observations').select('project_id, observed_version, ok, observed_at').in('project_id', projectIds).gte('observed_at', since14).limit(500),
+    db.from('deploy_observations').select('project_id, observed_version, ok, observed_at, observed_commit, source, environment').in('project_id', projectIds).gte('observed_at', since14).limit(500),
     // Older agent verdicts stay listed while their report is open (pipeline-view verdictStillOpen).
     db
       .from('fix_attempts')
@@ -402,7 +403,12 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   return {
     generatedAt: now.toISOString(),
     projects: ((projectsRes.data ?? []) as Array<{ id: string; name: string }>).map((p) => {
-      const last = deploys.filter((d) => d.project_id === p.id).sort((a, b) => b.observed_at.localeCompare(a.observed_at))[0];
+      // Review r9 NEW 11: the newest live production deploy (live-observation.ts, the rule Home and
+      // Apps' release age read), or a newer deploy check that failed; never a preview or a row with
+      // no commit, so one deploy reads one age on all three pages.
+      const last = deploys
+        .filter((d) => d.project_id === p.id && (d.ok === false || isLiveObservation({ ...d, ok: d.ok === true, observed_commit: d.observed_commit ?? null, source: d.source ?? '', environment: d.environment ?? null })))
+        .sort((a, b) => b.observed_at.localeCompare(a.observed_at))[0];
       return { id: p.id, name: p.name, lastDeploy: last ? { at: last.observed_at, version: last.observed_version, ok: last.ok !== false } : null };
     }),
     stages: withDispatch,

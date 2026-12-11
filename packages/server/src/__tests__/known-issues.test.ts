@@ -67,14 +67,16 @@ describe('the search query for a report', () => {
 
   // Walk r8 #40: Research listed "TypeError: error sending request from 10.32.49.242 for
   // (104.18.38.10:443): …", a server's private address, sent to Firecrawl as the query.
-  it('drops IP addresses and their ports, and the brackets they leave empty', async () => {
+  // Walk r9 #40: deleting them left "error sending request from for (): …" on Research; each
+  // address now reads "[address]" where it stood.
+  it('replaces IP addresses and their ports with "[address]"', async () => {
     const q = await queryFor({
       description: null,
       customMetadata: { source: 'widget' },
       consoleLogs: [{ level: 'error', message: 'TypeError: error sending request from 10.32.49.242 for (104.18.38.10:443): client error (SendRequest): connection error: connection reset' }],
     })
-    expect(q).toBe('TypeError: error sending request from for : client error (SendRequest): connection error: connection reset')
-    expect(q).not.toMatch(/\d+\.\d+\.\d+\.\d+|\(\s+\)/)
+    expect(q).toBe('TypeError: error sending request from [address] for ([address]): client error (SendRequest): connection error: connection reset')
+    expect(q).not.toMatch(/\d+\.\d+\.\d+\.\d+|\(\s*\)|from\s+for/)
   })
 
   it('has nothing to search for feedback without an error, or a one-word error', async () => {

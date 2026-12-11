@@ -22,6 +22,7 @@ import {
   usersNavBadge,
   integrationsNavBadge,
   workersNavBadge,
+  storageNavBadge,
 } from './extendedNavMeta'
 import { EMPTY_NAV_STAT_SLICES, type NavStatSlices } from './extendedNavMeta'
 
@@ -432,5 +433,19 @@ describe('workersNavBadge (ADR 0048 amendment 2026-10-28)', () => {
       label: '3 local worker problems: glot: a run has held an agent space for 4 h',
     })
     expect(workersNavBadge({ flags: 1, danger: 0, top: null })).toMatchObject({ tone: 'warn', label: '1 local worker problem' })
+  })
+})
+
+// Walk r9 #36: the open app's stored status ('failing', from a check 206 days old) lit the badge
+// even when the server counted that old check as unchecked. The badge reads the counts only.
+describe('storageNavBadge', () => {
+  const slice = (over: Partial<NonNullable<NavStatSlices['storage']>>): NavStatSlices['storage'] => ({ failingCount: 0, degradedCount: 0, neverProbedCount: 0, activeProjectHealthStatus: 'unknown', ...over })
+  it('shows nothing for an old failure the counts left out', () => {
+    expect(storageNavBadge(slice({ activeProjectHealthStatus: 'failing' }))).toBeNull()
+    expect(storageNavBadge(slice({ activeProjectHealthStatus: 'degraded' }))).toBeNull()
+  })
+  it('counts current failures and trouble', () => {
+    expect(storageNavBadge(slice({ failingCount: 2, activeProjectHealthStatus: 'failing' }))).toMatchObject({ count: 2, tone: 'danger' })
+    expect(storageNavBadge(slice({ degradedCount: 1 }))).toMatchObject({ count: 1, tone: 'warn' })
   })
 })

@@ -133,7 +133,7 @@ describe('AskForChanges', () => {
     expect(q('fix-ask-for-changes-text')).toBeNull()
   })
 
-  it('can send it to Mushi cloud instead', async () => {
+  it("can send it to the app's cloud agent instead", async () => {
     state.mutate = { ok: true, data: { via: 'cloud', lane: null, groups: [{ leadReportId: 'r1', reportIds: ['r1'] }], skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } } }
     await render(OPEN)
     await click(q('fix-ask-for-changes'))
@@ -178,14 +178,14 @@ describe('where the redo runs', () => {
     return fixRedoHeadline(res.data)
   }
 
-  it('names Cursor when the app fixes with the Cursor Cloud agent', async () => {
+  it('names Cursor Cloud when the app fixes with the Cursor Cloud agent', async () => {
     expect(await line({ via: 'cloud', lane: null, agent: 'cursor_cloud' })).toBe(
-      'Pull request #1435 closed. Redoing it with your changes for 1 finding, on Cursor.',
+      'Pull request #1435 closed. Redoing it with your changes for 1 finding, on Cursor Cloud.',
     )
   })
-  it("names Mushi cloud for Mushi Mushi's own fix worker", async () => {
+  it("names Mushi Mushi's own fix worker by its one name (walk r9 NEW 10: not \"Mushi cloud\")", async () => {
     expect(await line({ via: 'cloud', lane: null, agent: 'claude_code' })).toBe(
-      'Pull request #1435 closed. Redoing it with your changes for 1 finding, on Mushi cloud.',
+      'Pull request #1435 closed. Redoing it with your changes for 1 finding, on Mushi Mushi (Claude).',
     )
   })
   it('names the worker lane for a fix on your own machine', async () => {
@@ -209,18 +209,18 @@ describe('AskForChanges cloud choice', () => {
     expect(state.reads).toContain('/v1/admin/projects/p1/fix-agent')
   })
 
-  it('names Cursor when the app fixes with the Cursor Cloud agent', async () => {
+  it('names Cursor Cloud when the app fixes with the Cursor Cloud agent', async () => {
     state.agent = 'cursor_cloud'
     await render(OPEN)
     await click(q('fix-ask-for-changes'))
-    expect(q('fix-ask-cloud-label')!.textContent).toBe('Cursor')
-    expect(document.body.textContent).toContain('The worker that made it (Cursor if none did)')
+    expect(q('fix-ask-cloud-label')!.textContent).toBe('Cursor Cloud')
+    expect(document.body.textContent).toContain('The worker that made it (Cursor Cloud if none did)')
   })
 
-  it("names Mushi cloud for Mushi Mushi's own fix worker", async () => {
+  it("names Mushi Mushi's own fix worker by its one name (walk r9 NEW 10: not \"Mushi cloud\")", async () => {
     await render(OPEN)
     await click(q('fix-ask-for-changes'))
-    expect(q('fix-ask-cloud-label')!.textContent).toBe('Mushi cloud')
+    expect(q('fix-ask-cloud-label')!.textContent).toBe('Mushi Mushi (Claude)')
   })
 
   it('uses a neutral name when the agent is not known', async () => {

@@ -19,6 +19,7 @@
 import { StatLineSection, useStatLineItems } from '../ui'
 import type { UsersStats } from './UsersStatsTypes'
 import {
+  OPEN_ACCOUNTS_LABEL,
   churn30dDetail,
   churn30dTooltip,
   mrrDetail,
@@ -67,7 +68,7 @@ export function UsersSnapshotStrip({
 }
 
 const METRIC_LABELS = [
-  { key: 'total-signups', label: 'Total signups' },
+  { key: 'total-signups', label: OPEN_ACCOUNTS_LABEL },
   { key: 'paid-users', label: 'Paid users' },
   { key: 'mrr', label: 'MRR (USD)' },
   { key: 'signups-7d', label: 'Signups · 7d' },
@@ -80,7 +81,7 @@ const UNAVAILABLE_TILES = METRIC_LABELS.map((t) => ({ ...t, value: 'Unavailable'
 
 function loadedTiles(stats: UsersStats) {
   return [
-    { key: 'total-signups', label: 'Total signups', value: stats.total_users ?? '—', tooltip: totalSignupsTooltip(stats), detail: totalSignupsDetail(), to: usersLinks.totalSignups },
+    { key: 'total-signups', label: OPEN_ACCOUNTS_LABEL, value: stats.total_users ?? '—', tooltip: totalSignupsTooltip(stats), detail: totalSignupsDetail(), to: usersLinks.totalSignups },
     { key: 'paid-users', label: 'Paid users', value: stats.paid_users ?? '—', tooltip: paidUsersTooltip(stats), detail: paidUsersDetail(stats), to: usersLinks.paidUsers },
     { key: 'mrr', label: 'MRR (USD)', value: `$${stats.mrr_usd.toLocaleString()}`, tooltip: mrrTooltip(stats), detail: mrrDetail(), to: usersLinks.mrr },
     { key: 'signups-7d', label: 'Signups · 7d', value: stats.signups_last_7d ?? '—', tooltip: signups7dTooltip(stats), detail: signups7dDetail(), to: usersLinks.signups7d },

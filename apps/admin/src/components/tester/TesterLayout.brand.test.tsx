@@ -30,6 +30,7 @@ vi.mock('../RouteProgress', () => ({ RouteProgress: () => null }))
 vi.mock('./TesterWelcomeEnroll', () => ({ TesterWelcomeEnroll: () => null }))
 
 import { TesterLayout } from './TesterLayout'
+import { labelInNameProblems } from '../../lib/labelInName'
 
 let root: Root | null = null
 let container: HTMLDivElement | null = null
@@ -59,6 +60,8 @@ describe('the tester portal brand', () => {
     expect(link?.getAttribute('href')).toBe('https://kensaur.us/mushi-mushi')
     expect(link?.getAttribute('aria-label')).toBe('Mushi Mushi home')
     expect(link?.querySelector('img')?.getAttribute('alt')).toBe('')
-    expect(link?.textContent).toBe('mushimushi')
+    // Two words to axe, one wordmark on screen; the name starts with them (walk r9).
+    expect(link?.textContent).toBe('mushi mushi')
+    expect(labelInNameProblems(link!)).toEqual([])
   })
 })

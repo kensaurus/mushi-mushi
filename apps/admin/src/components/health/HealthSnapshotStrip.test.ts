@@ -61,12 +61,22 @@ describe('healthLead (2026-11-19: what is wrong, then one button)', () => {
   })
 
   it('puts a failed job first, then a high failed-call share, then an overdue job', () => {
-    const lead = healthLead({ stats: { ...calm, errorRatePct: 9 }, failing: ['judge-batch'], overdue: ['intelligence-report'], window: '24h' })
+    const lead = healthLead({ stats: { ...calm, errorRatePct: 9 }, failing: ['judge-batch'], overdue: [], window: '24h' })
     expect(lead.sentence).toBe('1 scheduled job failed on its last run: Triage grading.')
     expect(lead.tone).toBe('danger')
     const calls = healthLead({ stats: { ...calm, errorRatePct: 9 }, failing: [], overdue: ['intelligence-report'], window: '1h' })
     expect(calls.sentence).toBe('9% of AI calls failed in the last 1h, usually a provider outage or an expired key.')
     expect(calls.action).toEqual({ kind: 'tab', tab: 'llm', label: 'See failed calls' })
+  })
+
+  // Review r9 NEW 3 (2026-12-11): the banner said "2 scheduled jobs failed on their last run" while the
+  // doctor card said "3 scheduled jobs need you", the third (cron-history-prune) late. Both read the same
+  // rows (summarizeScheduledJobs: failing + overdue = every "Needs you" row); the line now counts both.
+  it('with failed and overdue jobs, counts every job that needs you and names each part', () => {
+    const lead = healthLead({ stats: { ...calm, errorRatePct: 9 }, failing: ['judge-batch', 'data-retention'], overdue: ['cron-history-prune'], window: '24h' })
+    expect(lead.sentence).toBe('3 scheduled jobs need you: 2 failed on their last run (Triage grading, Data clean-up), 1 is overdue (cron-history-prune).')
+    expect(lead.tone).toBe('danger')
+    expect(lead.action).toEqual({ kind: 'tab', tab: 'cron', label: 'Open jobs' })
   })
 
   it('has no sentence and no button when all is well', () => {

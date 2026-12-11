@@ -169,8 +169,11 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
 
   return (
     <Card  className="px-3 py-2.5 mb-3">
-      <div className="flex items-center justify-between gap-2 mb-1.5">
-        <div className="flex items-center gap-2">
+      {/* Wraps, and the model id breaks anywhere: an id like "grok-4.7?reasoning_effort=xhigh&context=500k"
+          has no space to break at, and on one unshrinkable line it pushed the report page past
+          390 px with a sideways scrollbar (walk r9 NEW 9). */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5" data-testid="fix-progress-head">
+        <div className="flex min-w-0 items-center gap-2">
           {/* Only a live dispatch gets a chip. Idle read "Not started" beside a failed
               attempt, and a finished dispatch's "Completed" beside red CI: the page
               header owns the bug's state (BugStateBar, ADR 0075 §4). */}
@@ -186,9 +189,9 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
             Fix progress
           </span>
         </div>
-        <div className="flex items-center gap-3 text-2xs">
-          {latest?.llm_model && <span className="font-mono text-fg-faint">{latest.llm_model}</span>}
-          {tokenStr && <span className="text-fg-faint">{tokenStr}</span>}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-2xs">
+          {latest?.llm_model && <span className="min-w-0 font-mono text-fg-faint wrap-anywhere" data-testid="fix-progress-model">{latest.llm_model}</span>}
+          {tokenStr && <span className="whitespace-nowrap text-fg-faint">{tokenStr}</span>}
         </div>
       </div>
 

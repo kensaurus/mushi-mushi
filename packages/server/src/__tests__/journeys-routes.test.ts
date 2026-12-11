@@ -190,6 +190,22 @@ describe('GET /v1/admin/projects/:id/journeys', () => {
     expect(map.nodes.find((n: { path: string; reloads?: number }) => n.path === '/')?.reloads ?? 0).toBe(0)
   })
 
+  // Review r9 NEW 5 (2026-12-11): the console's own Journeys read "Leave after one page 98%" while 66
+  // visits of about three hours each counted one page on the SDK's own counter: page changes were not
+  // arriving. The map says not measured, and lists no exit finding, instead of a leave rate.
+  it('says page changes are not arriving when long visits recorded one page, and counts no exits', async () => {
+    const long = Array.from({ length: 12 }, (_, i) => ({ id: `l${i}`, project_id: P, session_id: `long${i}`, entry_route: '/login', started_at: ago(200), last_seen_at: ago(20), page_view_count: 1, is_bot: false }))
+    db.table('end_user_sessions').push(...long)
+    const res = await app.call('GET', '/v1/admin/projects/:id/journeys', { query: { days: '7' } })
+    expect(res.body.data.pageChanges).toEqual({ longVisits: 12, longOnePage: 12, missing: true })
+    const map = res.body.data.map
+    expect(map.stats.pageChangesMissing).toBe(true)
+    expect(map.stats.bounceRate).toBeNull()
+    expect(map.stats.avgPagesPerSession).toBeNull()
+    expect(map.nodes.every((n: { exitRate: number | null }) => n.exitRate === null)).toBe(true)
+    expect(map.findings.some((f: { kind: string }) => f.kind === 'high_exit' || f.kind === 'dead_end')).toBe(false)
+  })
+
   it('reads past the 1,000-row server cap', async () => {
     const rows = Array.from({ length: 1500 }, (_, i) => ({ id: `big-${String(i).padStart(4, '0')}`, project_id: P, session_id: `b${i}`, route: '/', ts: ago(10 + i / 100) }))
     state.db = makeFakeDb({ ...{ session_page_views: rows, site_structure_scans: [], site_watch_pages: [], site_watches: [], site_audits: [], project_settings: [], story_map_runs: [] } }, { maxRows: 1000 })

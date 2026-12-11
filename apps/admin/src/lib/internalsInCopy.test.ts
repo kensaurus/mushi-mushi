@@ -42,4 +42,14 @@ describe('metric tooltips name no tables, columns or routes', () => {
     const all = [users.totalSignupsTooltip(m), users.paidUsersTooltip(m), users.mrrTooltip(m), users.signups7dTooltip(m), users.signups30dTooltip(m), users.churn30dTooltip(m)].flatMap(texts)
     for (const t of all) expect(t, t).not.toMatch(INTERNAL)
   })
+
+  // Review r9 NEW 2: "Every account ever created, all time" stood over a number that fell 29 → 26.
+  it('Users: the account count says it is the open accounts and that it can go down', () => {
+    const m = { total_users: 24, paid_users: 0, mrr_usd: 0, signups_last_7d: 5, signups_last_30d: 9, churn_last_30d: 0 }
+    expect(users.OPEN_ACCOUNTS_LABEL).toBe('Accounts open now')
+    const words = texts(users.totalSignupsTooltip(m)).join(' ')
+    expect(words).not.toMatch(/ever created|all time|all-time/i)
+    expect(words).toContain('can go down')
+    expect(users.totalSignupsDetail()).toBe('Closed and test accounts not counted')
+  })
 })

@@ -18,12 +18,15 @@ import { EndpointCodeRow, ReadoutSection, ReadoutPanel } from '../readout'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import type { StorageStats } from './types'
 import { storageVerdict } from './storageVerdict'
+import { currentHealth, type StorageHealth } from '../../lib/storageView'
 import { IconGlobe, IconHealth } from '../icons'
 
 interface Props {
   stats: StorageStats
   fetchedAt: string | null
   isValidating?: boolean
+  /** Team counts by currentHealth (lib/storageView storageHealthCounts); the server's counts read an old failure as failing. */
+  teamCounts?: { working: number; trouble: number; failing: number; old: number }
 }
 
 function healthTone(status: string): DetailRowItem['tone'] {
@@ -33,8 +36,11 @@ function healthTone(status: string): DetailRowItem['tone'] {
   return 'muted'
 }
 
-export function StorageReadout({ stats, fetchedAt, isValidating }: Props) {
+export function StorageReadout({ stats, fetchedAt, isValidating, teamCounts }: Props) {
   if (!stats.projectId) return null
+  const health = currentHealth(stats.activeProjectHealthStatus as StorageHealth, stats.lastHealthCheckAt)
+  const oldFailure = health === 'unknown' && stats.activeProjectHealthStatus !== 'unknown'
+  const team = teamCounts ?? { working: stats.healthyCount, trouble: stats.degradedCount, failing: stats.failingCount, old: 0 }
 
   const statsApi = `${RESOLVED_EXTERNAL_API_URL}/v1/admin/storage/stats`
 
@@ -45,7 +51,7 @@ export function StorageReadout({ stats, fetchedAt, isValidating }: Props) {
         ? `${storageVerdict(stats).chip} · ${stats.activeProjectProvider}`
         : 'Built-in storage (nothing to check)',
       // Not checked is not passing: the built-in storage reads muted, never green.
-      tone: stats.activeProjectConfigured ? healthTone(String(stats.activeProjectHealthStatus)) : 'muted',
+      tone: stats.activeProjectConfigured ? healthTone(health) : 'muted',
       wrap: true,
     },
     {
@@ -55,8 +61,11 @@ export function StorageReadout({ stats, fetchedAt, isValidating }: Props) {
     },
     {
       label: 'Apps with their own bucket',
-      value: stats.configuredCount === 0 ? 'None' : `${stats.healthyCount} working · ${stats.degradedCount} having trouble · ${stats.failingCount} failing`,
-      tone: stats.failingCount > 0 ? 'danger' : stats.degradedCount > 0 ? 'warn' : 'ok',
+      value:
+        stats.configuredCount === 0
+          ? 'None'
+          : `${team.working} working · ${team.trouble} having trouble · ${team.failing} failing${team.old ? ` · ${team.old} not checked for over a week` : ''}`,
+      tone: team.failing > 0 ? 'danger' : team.trouble > 0 ? 'warn' : team.old > 0 ? 'muted' : 'ok',
       wrap: true,
     },
     {
@@ -71,8 +80,8 @@ export function StorageReadout({ stats, fetchedAt, isValidating }: Props) {
     },
     {
       label: 'Latest failure',
-      value: stats.latestFailureError ?? 'None',
-      tone: stats.latestFailureError ? 'danger' : 'ok',
+      value: stats.latestFailureError ? `${oldFailure ? 'From a check over a week old: ' : ''}${stats.latestFailureError}` : 'None',
+      tone: stats.latestFailureError ? (oldFailure ? 'muted' : 'danger') : 'ok',
       wrap: true,
     },
   ]

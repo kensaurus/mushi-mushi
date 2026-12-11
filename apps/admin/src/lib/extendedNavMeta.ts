@@ -886,21 +886,27 @@ export function complianceNavBadge(
   return null
 }
 
+/**
+ * The counts only: they include the open app's bucket, and the server counts a failure from a
+ * check over 7 days old as unchecked (_shared/storage-secrets.ts countedHealth), as the page does.
+ * The open app's raw status is the stored one, so reading it here lit the badge for glot.it from a
+ * check 206 days old (walk r9 #36).
+ */
 export function storageNavBadge(stats: NavStatSlices['storage']): WorkspaceNavBadge | null {
   if (!stats) return null
-  if (stats.failingCount > 0 || stats.activeProjectHealthStatus === 'failing') {
-    const count = Math.max(stats.failingCount, 1)
+  if (stats.failingCount > 0) {
+    const count = stats.failingCount
     return attentionBadge(
       count,
       'danger',
       `${count} storage backend${count === 1 ? '' : 's'} failing`,
     )
   }
-  if (stats.degradedCount > 0 || stats.activeProjectHealthStatus === 'degraded') {
+  if (stats.degradedCount > 0) {
     return attentionBadge(
-      Math.max(stats.degradedCount, 1),
+      stats.degradedCount,
       'warn',
-      `${stats.degradedCount || 1} storage backend${stats.degradedCount === 1 ? '' : 's'} degraded`,
+      `${stats.degradedCount} storage backend${stats.degradedCount === 1 ? '' : 's'} degraded`,
     )
   }
   if (stats.neverProbedCount > 0) {

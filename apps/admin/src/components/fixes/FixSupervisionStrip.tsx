@@ -20,6 +20,14 @@
  *              cell says "few" beside the count; it never shows a percentage.
  *          Data: `supervision` on GET /v1/admin/fixes/queue. A number the
  *          server could not read is "Not checked yet", never 0.
+ *
+ * Console walk r9 (2026-12-11, NEW 4): the deciders bar summed 0+0+7+3+4+1+71 = 86 beside "Shipped
+ * unread 78/78". The server's byKind counts every decision in the window (merges, folds, rejections,
+ * closes: 15), while "No decision recorded" (71) counts shipped fixes; one bar mixed the two. Now the
+ * bar holds the decisions only and says their total, and the shipped fixes with no decision are their
+ * own cell over shipped. Each part adds up to the total it is drawn against.
+ * Review r9 #2: "Shipped unread" read as Holds' "not read yet". This one counts a read BEFORE the
+ * fix shipped; Holds counts a read AFTER it shipped. The label says "before".
  */
 
 import { BarCell } from '../signal/BarCell'
@@ -79,8 +87,11 @@ function regressionCell(side: AuthorSide, label: string, testId: string) {
   )
 }
 
-export function FixSupervisionStrip({ data }: { data: FixSupervision | null | undefined }) {
-  if (!data) return null
+/**
+ * @internal Exported for tests. The deciders bar: every decision in the window by who made it, and
+ * their total. Never the shipped fixes with no decision: those are not decisions (r9 NEW 4).
+ */
+export function deciderSegments(data: Pick<FixSupervision, 'byKind' | 'consoleUnverified'>): { segments: ShareSegment[]; total: number } {
   const k = data.byKind
   const unverified = data.consoleUnverified
   const segments: ShareSegment[] = [
@@ -94,10 +105,13 @@ export function FixSupervisionStrip({ data }: { data: FixSupervision | null | un
       ? []
       : [{ key: 'console_unverified', label: 'Console (not verified)', value: unverified, barClass: 'bg-danger', textClass: 'text-danger', glyph: '▼' }]),
     { key: 'external', label: 'External', value: Math.max(0, k.external - (unverified ?? 0)), barClass: 'bg-fg-secondary', textClass: 'text-fg-secondary', glyph: '◆' },
-    // Shipped with no merge or fold decision recorded (r8 #2: "Shipped unread 7/7" left 71 of 78 out): a batch
-    // ship, or a PR merged outside Mushi Mushi (85 of 422 across all apps, 2026-12-11). Not a kind of decider.
-    ...(data.noDecision ? [{ key: 'no_decision', label: 'No decision recorded', value: data.noDecision, barClass: 'bg-fg-faint', textClass: 'text-fg-secondary', glyph: '○' }] : []),
   ]
+  return { segments, total: segments.reduce((n, s) => n + s.value, 0) }
+}
+
+export function FixSupervisionStrip({ data }: { data: FixSupervision | null | undefined }) {
+  if (!data) return null
+  const { segments, total } = deciderSegments(data)
   return (
     <section aria-label={`Supervision, last ${data.days} days`} className="layout-section" data-testid="fix-supervision">
       <h2 className="mb-1 flex items-baseline gap-2 text-sm font-semibold text-fg">
@@ -106,13 +120,21 @@ export function FixSupervisionStrip({ data }: { data: FixSupervision | null | un
       </h2>
       <dl className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-2xs">
         <div className="flex items-center gap-2">
-          <dt className="text-fg-secondary">Shipped unread</dt>
-          <dd data-testid="fix-supervision-unread">{ratio(data.shippedUnread, data.shipped, 'danger', 'Shipped without a person reading the diff')}</dd>
+          <dt className="text-fg-secondary">Shipped before a person read it</dt>
+          <dd data-testid="fix-supervision-unread">{ratio(data.shippedUnread, data.shipped, 'danger', 'Shipped without a person reading the diff first')}</dd>
         </div>
+        {data.noDecision !== undefined && (
+          <div className="flex items-center gap-2">
+            <dt className="text-fg-secondary">Shipped with no decision</dt>
+            <dd data-testid="fix-supervision-no-decision">{ratio(data.noDecision, data.shipped, 'warn', 'Shipped in a batch or merged outside, with no merge or fold decision recorded')}</dd>
+          </div>
+        )}
         <div className="flex min-w-60 flex-1 items-center gap-2 sm:max-w-md">
-          <dt className="shrink-0 text-fg-secondary">Decided by</dt>
+          <dt className="shrink-0 text-fg-secondary" data-testid="fix-supervision-deciders-label">
+            {total === 1 ? '1 decision, by' : `${total} decisions, by`}
+          </dt>
           <dd className="min-w-0 flex-1" data-testid="fix-supervision-deciders">
-            <StackedShareBar segments={segments} ariaLabel="Who decided each fix" />
+            <StackedShareBar segments={segments} ariaLabel={`Who made the ${total} ${total === 1 ? 'decision' : 'decisions'} (merges, folds, rejections, closes)`} />
           </dd>
         </div>
         <div className="flex items-center gap-2">

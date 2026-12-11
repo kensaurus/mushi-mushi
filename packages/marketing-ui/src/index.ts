@@ -29,6 +29,8 @@ export type {
 export { MarketingFooter } from './MarketingFooter'
 export { KensaurusPortfolioTable } from './KensaurusPortfolioTable'
 export { KENSAURUS_FAMILY, familyPagesFor } from './kensaurus/family'
+/** The spine's app list: the console names an ops-registry app id ("how-to-talk-to-girls") by its brand. */
+export { KENSAURUS_APPS } from './kensaurus/spine/apps.generated'
 export type { KensaurusFamily, KensaurusFamilyApp, KensaurusFamilyPage } from './kensaurus/family'
 export { StatusPill } from './StatusPill'
 export type { StatusPillProps } from './StatusPill'

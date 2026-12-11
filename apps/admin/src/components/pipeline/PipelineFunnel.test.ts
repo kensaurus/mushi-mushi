@@ -49,7 +49,9 @@ describe('the stage boxes add up to the Stuck total (r8 #4)', () => {
     const [, diagnosed, , review, , , merged] = stages
     expect(stageStuckWords(diagnosed!)).toEqual({ lead: '9 stuck', part: '1 of them waiting over 3 days for a fix', decide: true })
     expect(stageStuckWords(review!)).toEqual({ lead: '2 stuck', part: null, decide: true })
-    expect(stageStuckWords(merged!)).toEqual({ lead: '1 stuck', part: 'a revert to decide', decide: true })
+    // Review r9 NEW 6: "MERGED 0 · 1 stuck · a revert to decide" read as one stuck out of none.
+    expect(stageStuckWords(merged!)).toEqual({ lead: '1 stuck', part: 'a revert to decide, its bug counts in another stage', decide: true })
+    expect(stageStuckWords({ id: 'merged', stuck: 3, stuckApart: 2, groups: [] } as never)!.part).toBe('2 of them reverts to decide, their bugs count in other stages')
     expect(stageStuckWords({ id: 'triaged', stuck: 3, groups: [g('no_fix_old', 3, 'triaged')] } as never)).toEqual({ lead: '3 stuck', part: 'all waiting over 3 days for a fix', decide: false })
     expect(stageStuckWords({ id: 'deployed', stuck: 0, groups: [] } as never)).toBeNull()
   })

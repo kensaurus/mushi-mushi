@@ -70,7 +70,8 @@ describe('BeforeAfterCard', () => {
 
   it('still says what the fix changed and links its PR', () => {
     const after = render().querySelector('[data-testid="before-after-after"]')!
-    expect(after.textContent).toContain('2 files changed, 12 lines — via mcp')
+    // The agent's name, in a sentence (walk r9 NEW 10: it printed the raw id "mcp").
+    expect(after.textContent).toContain('2 files changed, 12 lines — via your coding agent')
     expect(after.querySelector('a[href="https://example.test/pr/485"]')).not.toBeNull()
   })
 

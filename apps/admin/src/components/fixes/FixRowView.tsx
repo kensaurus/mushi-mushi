@@ -28,14 +28,8 @@ import { fixRowDomId } from '../../lib/fixDeepLink'
 import { plainTitle } from '../../lib/plainTitle'
 import { canLinkShippedIn, shippedInPr } from '../../lib/shippedIn'
 import { ShippedInLink } from './ShippedInForm'
+import { fixAgentKind } from '../../lib/fixAgentName'
 
-const AGENT_LABEL: Record<string, string> = {
-  cursor_cloud: 'Cursor',
-  claude_code_agent: 'Claude',
-  // An agent on someone's machine: `mushi work` (local Cursor CLI) or one
-  // reporting through MCP's submit_fix_result.
-  mcp: 'Local agent',
-}
 
 interface ActionLabels {
   openPr?: string
@@ -67,7 +61,9 @@ function useFixRowModel(fix: FixAttempt) {
   const stopped = needsAttention(fix)
   return {
     stripe: fixStatusStripeClass(fix),
-    agentShort: AGENT_LABEL[fix.agent] ?? fix.agent,
+    // The one agent name (lib/fixAgentName): its own list lacked `claude_code`, and All attempts
+    // showed the raw id "claude_code" (walk r9 NEW 10).
+    agentShort: fixAgentKind(fix) ?? 'Agent not recorded',
     superseded,
     stopped,
     headline: stopped || (!superseded && fix.error) ? failureHeadline(fix) : null,

@@ -91,7 +91,9 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
       <Link
         to="/billing"
         title={tooltip}
-        aria-label={`Admin account with ${plan.displayName} entitlements. ${usageHint ?? ''} Open billing.`}
+        // The name starts with the words on the badge (WCAG 2.5.3, Screens axe check walk r9: it
+        // began "Admin account with Studio entitlements" beside "Studio · no charge").
+        aria-label={`${plan.displayName} · ${COMPLIMENTARY_NOTE}. Admin account with ${plan.displayName} entitlements. ${usageHint ? `${usageHint}. ` : ''}Open billing.`}
         data-tour-id="plan-badge"
         className={`inline-flex items-center font-medium motion-safe:transition-opacity min-w-0 ${
           sidebar ? COMPLIMENTARY_TONE : `${COMPLIMENTARY_TONE_HEADER} hover:brightness-110`
@@ -126,7 +128,8 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
     <Link
       to="/billing"
       title={tooltip}
-      aria-label={`Current plan: ${label}. ${usageHint ?? ''} Open billing.`}
+      // The shown words first (WCAG 2.5.3): the plan, then the warning the badge shows, if any.
+      aria-label={`${label}${plan.overQuota ? ', over quota' : plan.usagePct != null && plan.usagePct >= 80 ? `, ${plan.usagePct}% used` : ''}. Current plan. ${usageHint ? `${usageHint}. ` : ''}Open billing.`}
       data-tour-id="plan-badge"
       className={`inline-flex items-center font-medium motion-safe:transition-opacity hover:brightness-110 min-w-0 ${tone} ${densityClasses(sidebar)}`}
     >

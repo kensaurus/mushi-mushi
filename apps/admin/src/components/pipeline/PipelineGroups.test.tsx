@@ -11,7 +11,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PipelineGroup, PipelineItem } from '../../lib/pipeline'
-import { PipelineGroups, actionSections, groupAgeBucket, groupSignalTone, sectionBlocks, sectionOf, sectionRun } from './PipelineGroups'
+import { PipelineGroups, actionSections, countWords, groupAgeBucket, groupSignalTone, sectionBlocks, sectionOf, sectionRun } from './PipelineGroups'
 import { appBadgeName } from './TrainHistory'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -291,5 +291,15 @@ describe('PipelineGroups age grading and sections (2026-11-22)', () => {
     })
     expect(q(host, 'pipeline-action-section-rerun_ci-run')).toBeNull()
     expect(q(host, 'pipeline-action-section-rerun_ci-above')!.textContent).toBe('Runs from Start here, above')
+  })
+})
+
+// Review r9 NEW 6 (2026-12-11): Progress read "Other: 1 group, 1 items".
+describe('section heading counts', () => {
+  it('says one group, one item and one report in the singular', () => {
+    expect(`Other: ${countWords(1, 'group')}, ${countWords(1, 'item')}`).toBe('Other: 1 group, 1 item')
+    expect(countWords(1, 'report')).toBe('1 report')
+    expect(countWords(2, 'item')).toBe('2 items')
+    expect(countWords(0, 'group')).toBe('0 groups')
   })
 })

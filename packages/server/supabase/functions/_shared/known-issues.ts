@@ -56,10 +56,8 @@ function normalizeErrorText(text: string): string {
   const GONE = '\u0000';
   return text
     .replace(/https?:\/\/\S+/g, GONE)
-    // An IPv4 address with its port ("from 10.32.49.242 for (104.18.38.10:443)", a Deno fetch
-    // error): it differs per occurrence, and a server's private address is not for a third-party
-    // search nor for the Research list that shows the query (walk r8 #40).
-    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, GONE)
+    // An IPv4 address and port reads "[address]": not for Firecrawl or Research (walk r8 #40, r9).
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '[address]')
     .replace(/[^\s@"'<>()]+@[^\s@"'<>()]+\.[A-Za-z]{2,}/g, GONE)
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, GONE)
     .replace(/\b[0-9a-f]{12,}\b/gi, GONE)

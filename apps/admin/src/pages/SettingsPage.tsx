@@ -321,10 +321,9 @@ function SettingsPageBody({
         ]}
       />
 
-      <div
-        className="[&>div::-webkit-scrollbar]:hidden [&>div]:[scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%_-_1.5rem),transparent)] sm:[mask-image:none]"
-        data-testid="settings-tab-strip"
-      >
+      {/* The tabs scroll with their own fade and arrows (ui/strip-scroll). The mask that sat here
+          stayed on below sm even with the strip scrolled to its end (walk r9). */}
+      <div data-testid="settings-tab-strip">
         <SegmentedControl appearance="tabs"
           value={active}
           onChange={setActive}

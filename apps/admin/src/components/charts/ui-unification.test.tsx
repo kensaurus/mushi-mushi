@@ -22,11 +22,35 @@ function assertAccessibleTableOutsideRoleImg(html: string) {
 }
 
 describe('ChartAccessibleSummary helpers', () => {
-  it('sparklineSummaryRows pairs days with values', () => {
-    expect(sparklineSummaryRows(['2026-06-01', '2026-06-02'], [3, 5])).toEqual([
-      { period: '2026-06-01', value: 3 },
-      { period: '2026-06-02', value: 5 },
+  it('sparklineSummaryRows pairs days with values, the days in the console date format', () => {
+    const now = new Date('2026-12-11T00:00:00Z')
+    expect(sparklineSummaryRows(['2026-06-01', '2026-06-02'], [3, 5], { now })).toEqual([
+      { period: '1 Jun', value: 3 },
+      { period: '2 Jun', value: 5 },
     ])
+  })
+
+  // Walk r8/r9 #43: the Devices-a-day table read "2026-11-12T00:00:00+00:00" to a screen reader.
+  it('reads a UTC day key as its UTC day, never the ISO text (and not the day before west of UTC)', () => {
+    const now = new Date('2026-12-11T00:00:00Z')
+    const rows = sparklineSummaryRows(['2026-11-12T00:00:00+00:00', '2025-12-31T00:00:00Z'], [4, 2], { now })
+    expect(rows).toEqual([
+      { period: '12 Nov', value: 4 },
+      { period: '31 Dec 2025', value: 2 },
+    ])
+    expect(JSON.stringify(rows)).not.toMatch(/\d{4}-\d{2}-\d{2}T/)
+  })
+
+  it('keeps a label that is not a day key', () => {
+    expect(sparklineSummaryRows(['Week 3'], [1])).toEqual([{ period: 'Week 3', value: 1 }])
+  })
+
+  // A table ignores sr-only's 1 px width; the wrapper keeps the hidden table from widening the page.
+  it('holds its table in an sr-only box', () => {
+    const html = renderToStaticMarkup(
+      <ChartAccessibleSummary caption="Devices a day" columns={[{ key: 'period', label: 'Date' }]} rows={[{ period: '12 Nov' }]} />,
+    )
+    expect(html.startsWith('<div class="sr-only"><table class="sr-only">')).toBe(true)
   })
 
   it('sparklineSummaryRows falls back when days are missing', () => {

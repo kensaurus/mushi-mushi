@@ -102,16 +102,18 @@ describe('readyToShip', () => {
     const partial = ai({ lastRun: { ...ai().lastRun!, summary: { ...ai().lastRun!.summary!, complete: { agent_rules: true, mcp_config: true, llm_calls: false } } } })
     const v = readyToShip(all({ ai: { data: partial } }))
     const r = row(v, 'ai_scan')
-    expect(r).toMatchObject({ state: 'partial', findings: 0, detail: 'Nothing found in the part it read. It read only part of your repo.' })
-    // The command lives once, in the AI and agents section, never in a status line.
-    expect(r.note).toBe('It read only part of your repo.')
+    // Walk r9 #12: what was not read comes first, then what the part it read found.
+    expect(r).toMatchObject({ state: 'partial', findings: 0, detail: 'It read only part of your repo: 10 files for model calls in your code; the rest is not checked. In the part it read: nothing found.' })
+    // The command lives once, in the AI and agents section, never in a status line. No note: the
+    // page's own AI line leads with the same sentence.
+    expect(r.note).toBeUndefined()
     expect(shipRowWord(r)).toBe('not_checked')
     // Never "Ready": the verdict names the check that ran in part.
     expect(v).toMatchObject({ state: 'not_proven', headline: 'Not proven ready: 1 not checked, 4 OK.' })
     // What it did find stays in the row.
     const withFinding = ai({ lastRun: partial.lastRun, findings: [{ reportId: 'm', key: 'k', ruleId: null, title: 'MCP server runs an unpinned package', why: null, fix: null, severity: 'medium', scanner: 'mcp_config', file: '.mcp.json', line: 3, owasp: [], state: 'open', proof: null, updatedAt: null }] })
     const found = readyToShip(all({ ai: { data: withFinding } }))
-    expect(row(found, 'ai_scan')).toMatchObject({ state: 'partial', findings: 1, detail: '1 smaller finding. It read only part of your repo.' })
+    expect(row(found, 'ai_scan')).toMatchObject({ state: 'partial', findings: 1, detail: 'It read only part of your repo: 10 files for model calls in your code; the rest is not checked. In the part it read: 1 smaller finding.' })
     // Its finding needs you; the headline counts it instead of saying nothing blocks.
     expect(shipRowWord(row(found, 'ai_scan'))).toBe('needs_you')
     expect(found.headline).toBe('Not proven ready: 1 needs you, 4 OK.')

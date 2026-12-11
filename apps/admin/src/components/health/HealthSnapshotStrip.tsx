@@ -67,10 +67,16 @@ export function healthLead(input: {
     return jobs.length === 1 && runnable ? { kind: 'run', job: runnable, label: 'Run now' } : { kind: 'tab', tab: 'cron', label: 'Open jobs' }
   }
   if (failing.length > 0) {
+    const failed = `${failing.length === 1 ? '1 scheduled job' : `${failing.length} scheduled jobs`} failed on ${failing.length === 1 ? 'its' : 'their'} last run: ${names(failing)}.`
+    // Review r9 NEW 3: the banner said "2 failed" while the doctor card (the same rows' "Needs you")
+    // said "3 scheduled jobs need you", adding a late job. With both, the line counts both, so its
+    // total is the card's and the parts add up to it.
+    if (overdue.length === 0) return { sentence: failed, tone: 'danger', action: jobAction(failing) }
+    const all = failing.length + overdue.length
     return {
-      sentence: `${failing.length === 1 ? '1 scheduled job' : `${failing.length} scheduled jobs`} failed on ${failing.length === 1 ? 'its' : 'their'} last run: ${names(failing)}.`,
+      sentence: `${all} scheduled jobs need you: ${failing.length} failed on ${failing.length === 1 ? 'its' : 'their'} last run (${names(failing)}), ${overdue.length} ${overdue.length === 1 ? 'is' : 'are'} overdue (${names(overdue)}).`,
       tone: 'danger',
-      action: jobAction(failing),
+      action: { kind: 'tab', tab: 'cron', label: 'Open jobs' },
     }
   }
   if (stats.errorRatePct > ERROR_CRIT_PCT) {

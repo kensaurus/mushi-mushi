@@ -449,7 +449,8 @@ describe('ProvidersPage routes', () => {
     ])
     // One fresh read before the writes and one after, not one per write.
     expect(state.reads.slice(readsBefore)).toEqual(['/v1/admin/kensaurus/ops?fresh=1', '/v1/admin/kensaurus/ops?fresh=1'])
-    expect(state.toasts).toEqual([{ tone: 'success', title: 'Saved to all 3 features of glot-it.' }])
+    // No project in this fixture: the spine's brand names the ops id glot-it (walk r9 #23).
+    expect(state.toasts).toEqual([{ tone: 'success', title: 'Saved to all 3 features of glot.it.' }])
     expect(d('[data-testid="chain-editor"]')).toBeNull()
   })
 
@@ -625,7 +626,7 @@ describe('ProvidersPage routes: batch, Sol and the off pill (2026-11-21)', () =>
       },
     ])
     expect(state.reads.slice(readsBefore)).toEqual(['/v1/admin/kensaurus/ops?fresh=1', '/v1/admin/kensaurus/ops?fresh=1'])
-    expect(state.toasts).toEqual([{ tone: 'success', title: 'Saved to all 3 features of glot-it.' }])
+    expect(state.toasts).toEqual([{ tone: 'success', title: 'Saved to all 3 features of glot.it.' }])
   })
 
   it('a stale batch saves nothing and says so, with no part-way report', async () => {
@@ -646,7 +647,7 @@ describe('ProvidersPage routes: batch, Sol and the off pill (2026-11-21)', () =>
     state.writeQueue = [{ ok: false, error: { code: 'validation_failed', message: 'Unknown action.' } }]
     await click(d('[data-testid="chain-save"]'))
     expect(state.writes.map((w) => w.action)).toEqual(['batch', 'upsert_route', 'upsert_route', 'upsert_route'])
-    expect(state.toasts).toEqual([{ tone: 'success', title: 'Saved to all 3 features of glot-it.' }])
+    expect(state.toasts).toEqual([{ tone: 'success', title: 'Saved to all 3 features of glot.it.' }])
   })
 
   it('picking Sol moves reasoning effort none to low, says so, and saves the new effort', async () => {

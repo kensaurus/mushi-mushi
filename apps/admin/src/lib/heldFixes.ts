@@ -17,7 +17,7 @@ import type { ApiResult } from './apiEnvelope'
 import { automationField } from './automatedBrowser'
 import type { StatusWordState } from './statusWords'
 import type { HeldCounts } from './heldCounts'
-export { heldRiskWords } from './heldCounts'
+export { HELD_SCOPE, heldCountsLine, heldRiskWords } from './heldCounts'
 
 type HoldPerson = 'cleared' | 'needs_fix' | null
 

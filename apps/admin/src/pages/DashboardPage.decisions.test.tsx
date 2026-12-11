@@ -206,7 +206,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     await mount(true, '2026-12-23T08:00:00Z')
     expect(gateIds()).toEqual(['home-needs-you-gate_authenticator', 'home-needs-you-gate_held_ships', 'home-needs-you-delegated_decisions'])
     const held = container.querySelector('[data-testid="home-needs-you-gate_held_ships"]')!
-    expect(held.textContent).toContain('3 fixes shipped past a hold, not read yet, 1 of them high risk.')
+    expect(held.textContent).toContain('3 fixes shipped past a hold, not read since they shipped, 1 of them high risk.')
     expect(held.querySelector('a')!.getAttribute('href')).toBe(`/fixes?view=holds&project=${PROJECT}`)
     expect(container.querySelector('[data-testid="home-needs-you-gate_authenticator"] a')!.getAttribute('href')).toBe('/settings?tab=security')
   })

@@ -11,6 +11,7 @@
 
 import { apiFetch } from './supabase'
 import type { StatusSeverity } from './chipTone'
+import { fixAgentInSentence } from './fixAgentName'
 
 export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
 export type QualityCheckStatus = 'pass' | 'fail' | 'needs_person' | 'not_checked' | 'not_needed'
@@ -152,7 +153,8 @@ export const CHECK_META: Record<QualityCheckStatus, { glyph: string; word: strin
   not_needed: { glyph: '·', word: 'Not needed', tone: 'neutral' },
 }
 
-const AGENT_LABEL: Record<string, string> = { cursor: 'Cursor', claude: 'Claude Code', codex: 'Codex', mcp: 'an agent through MCP', cursor_cloud: 'Cursor cloud' }
+/** The local worker's engines (`mushi work`); a fix agent id is named by lib/fixAgentName. */
+const AGENT_LABEL: Record<string, string> = { cursor: 'Cursor', claude: 'Claude Code', codex: 'Codex' }
 
 /**
  * "Cursor · grok-4.7 · lane solo-boss", or with "model not recorded". When the
@@ -160,7 +162,7 @@ const AGENT_LABEL: Record<string, string> = { cursor: 'Cursor', claude: 'Claude 
  * for Cursor · grok-4.7) · lane solo-boss".
  */
 export function madeByLine(madeBy: FixQualityView['madeBy']): string {
-  const agent = (a: string | null | undefined) => (a ? AGENT_LABEL[a] ?? a : null)
+  const agent = (a: string | null | undefined) => (a ? AGENT_LABEL[a] ?? fixAgentInSentence({ agent: a }) : null)
   const ran = [agent(madeBy.agent), madeBy.model].filter(Boolean).join(' · ')
   const asked = madeBy.asked ? [agent(madeBy.asked.agent), madeBy.asked.model].filter(Boolean).join(' · ') : ''
   const parts = [asked ? `ran on ${ran || 'another agent'} (lane asked for ${asked})` : ran || null, madeBy.lane ? `lane ${madeBy.lane}` : null].filter(Boolean)

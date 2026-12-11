@@ -33,3 +33,17 @@ describe('storageVerdict', () => {
     expect(storageVerdict(stats({ projectId: null }))).toMatchObject({ chip: 'No app picked', action: null })
   })
 })
+
+// Walk r9 #36: the open app's verdict said "failed its last check" from a check 206 days old.
+describe('storageVerdict with an old check', () => {
+  const now = Date.parse('2026-12-11T00:00:00Z')
+  it('says how old the failed check is and asks for a new one, not "Needs attention"', () => {
+    const v = storageVerdict(stats({ activeProjectConfigured: true, activeProjectProvider: 'supabase', activeProjectHealthStatus: 'failing', lastHealthCheckAt: '2026-05-19T00:00:00Z' }), now)
+    expect(v).toMatchObject({ tone: 'info', chip: 'Not checked yet', action: 'reprobe' })
+    expect(v.sentence).toBe("yen-yen's supabase bucket has not been checked for 206 days. Its last check had a problem; check it again to see if it still does.")
+  })
+  it('a failure from yesterday still needs attention', () => {
+    const v = storageVerdict(stats({ activeProjectConfigured: true, activeProjectProvider: 's3', activeProjectHealthStatus: 'failing', lastHealthCheckAt: '2026-12-10T00:00:00Z' }), now)
+    expect(v).toMatchObject({ tone: 'danger', chip: 'Needs attention' })
+  })
+})

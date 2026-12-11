@@ -11,12 +11,15 @@
  *   - QA 94: a status link without `tab=attempts` landed on Overview.
  */
 
+import { fixAgentKind } from './fixAgentName'
+
 /** Agents a console retry can request (a subset of ALLOWED_AGENT_OVERRIDES). */
+// Each agent by its one name (lib/fixAgentName), as the attempt rows beside this picker name it.
 export const RETRY_AGENT_OPTIONS = [
   { value: 'auto', label: 'Project default agent' },
-  { value: 'claude_code', label: 'Mushi Mushi fix worker (Claude)' },
-  { value: 'cursor_cloud', label: 'Cursor Cloud agent' },
-  { value: 'github_cloud_agent', label: 'GitHub Copilot coding agent' },
+  { value: 'claude_code', label: fixAgentKind({ agent: 'claude_code' })! },
+  { value: 'cursor_cloud', label: fixAgentKind({ agent: 'cursor_cloud' })! },
+  { value: 'github_cloud_agent', label: fixAgentKind({ agent: 'github_cloud_agent' })! },
 ] as const
 export type RetryAgent = (typeof RETRY_AGENT_OPTIONS)[number]['value']
 

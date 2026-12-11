@@ -21,7 +21,29 @@ export function nameWords(s: string): string {
   return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
-/** The text a person reads on `el`: every text node outside aria-hidden or hidden parts. */
+/** Phrasing elements: inline, so two of them side by side read as one word ("mushi" + "mushi"). */
+const INLINE_TAGS = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'cite', 'code', 'data', 'dfn', 'em', 'i', 'img', 'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'var'])
+/** Unconditional display utilities (no breakpoint prefix): jsdom has no layout, so the class decides. */
+const BLOCK_CLASS = /(?:^|\s)(?:block|flex|grid|table|list-item)(?:\s|$)/
+const LAYOUT_PARENT_CLASS = /(?:^|\s)(?:flex|inline-flex|grid|inline-grid)(?:\s|$)/
+
+/**
+ * Whether `e` stands apart from its neighbours as its own word: a block-level element, or any
+ * child of a flex or grid box (its items are laid out as blocks). Two inline spans with no space
+ * between them run together, as axe reads them: the logo's "mushi" + "mushi" is "mushimushi",
+ * which the name "Mushi Mushi home" does not contain (Screens check, walk r9).
+ */
+function standsApart(e: Element): boolean {
+  if (!INLINE_TAGS.has(e.tagName.toLowerCase())) return true
+  if (BLOCK_CLASS.test(e.getAttribute('class') ?? '')) return true
+  return LAYOUT_PARENT_CLASS.test(e.parentElement?.getAttribute('class') ?? '')
+}
+
+/**
+ * The text a person reads on `el`: every text node outside aria-hidden, hidden and sr-only parts
+ * (sr-only text is not on screen), plus the alt text of an image that is not hidden, as axe reads
+ * it (the app switcher's favicon alt "mushi-mushi icon" was part of its visible text).
+ */
 export function readableText(el: Element): string {
   const parts: string[] = []
   const walk = (node: Node) => {
@@ -32,10 +54,14 @@ export function readableText(el: Element): string {
     if (node.nodeType !== 1) return
     const e = node as Element
     if (e.getAttribute('aria-hidden') === 'true' || e.hasAttribute('hidden')) return
+    if ((e.getAttribute('class') ?? '').split(/\s+/).includes('sr-only')) return
     const tag = e.tagName.toLowerCase()
     if (tag === 'svg' || tag === 'title' || tag === 'style' || tag === 'script') return
+    const apart = standsApart(e)
+    if (apart) parts.push(' ')
+    if (tag === 'img') parts.push(e.getAttribute('alt') ?? '')
     for (const child of Array.from(e.childNodes)) walk(child)
-    parts.push(' ')
+    if (apart) parts.push(' ')
   }
   for (const child of Array.from(el.childNodes)) walk(child)
   return parts.join('').replace(/\s+/g, ' ').trim()

@@ -11,7 +11,6 @@
 
 import { useSearchParams } from 'react-router-dom'
 import { SegmentedControl } from '../ui'
-import { useEdgeFade } from '../../lib/useEdgeFade'
 import { HEALTH_HUB } from '../../lib/pageHubs'
 import type { HealthTabId } from './HealthStatsTypes'
 
@@ -82,10 +81,10 @@ export function HealthSectionsBar({
   const [params, setParams] = useSearchParams()
   const value = resolveHealthSection(params)
   const options = healthSectionOptions(tabLabels, counts)
-  // Phone: the bar scrolls with a fade at the edge, never a raw scrollbar.
-  const fade = useEdgeFade<HTMLDivElement>(options.length)
+  // Phone: the bar scrolls with SegmentedControl's own fade and arrows, never a raw scrollbar. Its
+  // old wrapper fade never showed: the control's inner strip was the one that scrolled (walk r9).
   return (
-    <div ref={fade.ref} className={`max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${fade.className}`} data-testid="health-sections">
+    <div className="max-w-full" data-testid="health-sections">
       <SegmentedControl<HealthSection>
         size="sm"
         scrollable

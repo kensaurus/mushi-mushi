@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   logError: vi.fn(),
   logWarn: vi.fn(),
   reportError: vi.fn(),
+  diff: vi.fn(() => ({ added: [] as string[], removed: [] as string[], modified: [] as string[] })),
 }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => h.db }))
@@ -27,7 +28,7 @@ vi.mock('../../supabase/functions/_shared/supabase-mcp-client.ts', () => ({
   resolveSupabasePat: h.resolvePat,
   hashSchema: async () => 'hash',
   schemaShape: (t: unknown) => t,
-  diffSchemaShapes: () => ({ added: [], removed: [], modified: [] }),
+  diffSchemaShapes: () => h.diff(),
 }))
 
 /**
@@ -151,5 +152,51 @@ describe('backend-drift-scanner status', () => {
       expect(r.status).toBe(200)
       expect(r.body.data).toMatchObject({ errors: 0, failed: [] })
     }
+  })
+})
+
+/**
+ * One linked project whose schema changed: the previous snapshot has another hash, and
+ * h.diff names the tables. Records the status the scanner wrote on its schema_drift run.
+ */
+function driftDb() {
+  const written: { status?: string; findings: string[] } = { findings: [] }
+  return {
+    written,
+    from(table: string) {
+      const q: Record<string, unknown> = {}
+      for (const m of ['select', 'not', 'eq', 'order', 'limit']) q[m] = () => q
+      q.returns = async () => ({ data: [{ project_id: 'id-a', supabase_project_ref: 'a', projects: { id: 'id-a', name: 'a' } }], error: null })
+      q.maybeSingle = async () => ({ data: table === 'backend_schema_snapshots' ? { id: 's1', schema_hash: 'old', schema_json: [], captured_at: new Date().toISOString() } : null, error: null })
+      q.insert = (row: { severity?: string }) => {
+        if (table === 'gate_findings') written.findings.push(row.severity ?? '')
+        const done = Promise.resolve({ error: null })
+        return Object.assign(done, { select: () => ({ single: async () => ({ data: { id: 'run1' }, error: null }) }) })
+      }
+      q.update = (row: { status?: string }) => {
+        if (table === 'gate_runs') written.status = row.status
+        return { eq: async () => ({ error: null }) }
+      }
+      return q
+    },
+  }
+}
+
+describe('backend-drift-scanner run status (walk r9 NEW 1)', () => {
+  it('changed and added tables are warnings and notes: the run is warn, not fail', async () => {
+    h.diff.mockReturnValue({ added: ['t_new'], removed: [], modified: ['t_a', 't_b'] })
+    const db = driftDb()
+    h.db = db
+    expect((await scan()).status).toBe(200)
+    expect(db.written.findings.sort()).toEqual(['info', 'warn', 'warn'])
+    expect(db.written.status).toBe('warn')
+  })
+
+  it('a removed table is an error finding: the run fails', async () => {
+    h.diff.mockReturnValue({ added: [], removed: ['t_gone'], modified: ['t_a'] })
+    const db = driftDb()
+    h.db = db
+    await scan()
+    expect(db.written.status).toBe('fail')
   })
 })

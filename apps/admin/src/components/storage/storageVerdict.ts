@@ -12,6 +12,7 @@
  */
 
 import type { StorageStats } from './types'
+import { currentHealth, type StorageHealth } from '../../lib/storageView'
 
 type StorageAction = 'configure' | 'probe' | 'reprobe'
 
@@ -24,7 +25,9 @@ export interface StorageVerdict {
   action: StorageAction | null
 }
 
-export function storageVerdict(stats: StorageStats): StorageVerdict {
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export function storageVerdict(stats: StorageStats, now: number = Date.now()): StorageVerdict {
   const app = stats.projectName ?? 'This app'
   if (!stats.projectId) {
     return { tone: 'warn', chip: 'No app picked', sentence: 'Pick an app in the header to see where its screenshots are stored.', action: null }
@@ -38,7 +41,19 @@ export function storageVerdict(stats: StorageStats): StorageVerdict {
     }
   }
   const provider = stats.activeProjectProvider
-  switch (stats.activeProjectHealthStatus) {
+  const stored = stats.activeProjectHealthStatus as StorageHealth
+  // A failure from a check over a week old is not today's state (lib/storageView currentHealth,
+  // walk r9 #36): say how old it is and ask for a new check.
+  if (currentHealth(stored, stats.lastHealthCheckAt, now) === 'unknown' && stored !== 'unknown') {
+    const days = Math.floor((now - Date.parse(stats.lastHealthCheckAt!)) / DAY_MS)
+    return {
+      tone: 'info',
+      chip: 'Not checked yet',
+      sentence: `${app}'s ${provider} bucket has not been checked for ${days} days. Its last check had a problem; check it again to see if it still does.`,
+      action: 'reprobe',
+    }
+  }
+  switch (stored) {
     case 'failing':
       return {
         tone: 'danger',

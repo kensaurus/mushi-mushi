@@ -109,8 +109,12 @@ export function HeaderContextChip({
             // Secondary words after a hairline, not a tag inside the chip's own
             // border: a box in a box read as a highlighter (ADR 0077). Sentence
             // case: the uppercase "STUDIO · FREE" shouted.
+            // Whole words, never cut: the badge is a short fixed set (a plan name, "· no charge",
+            // "Self-hosted", "Guest"), and a 6.5rem cap read "Studio · no charg" at 1440 (walk
+            // r9 NEW 7). The team name beside it is the part that truncates.
             data-tone={badgeTone ?? 'neutral'}
-            className={`${badgeHiddenBelowXl ? 'hidden xl:inline-flex' : 'inline-flex'} h-4 max-w-[5rem] xl:max-w-[6.5rem] items-center truncate border-l border-edge-subtle pl-1.5 text-2xs font-medium text-fg-muted shrink-0`}
+            data-chip-badge
+            className={`${badgeHiddenBelowXl ? 'hidden xl:inline-flex' : 'inline-flex'} h-4 items-center whitespace-nowrap border-l border-edge-subtle pl-1.5 text-2xs font-medium text-fg-muted shrink-0`}
           >
             {badge}
           </span>

@@ -135,12 +135,15 @@ export function withConsoleDates(text: string, opts: { now?: Date } = {}): strin
 }
 
 /**
- * Text with IPv4 addresses (and their ports) replaced by "an address". A search stored before
- * the server scrubbed them (_shared/known-issues.ts) still read "error sending request from
- * 10.32.49.242 for (104.18.38.10:443)" on Research (walk r8 #40).
+ * Text with IPv4 addresses (and their ports) as "[address]", the words the server stores since r9
+ * (_shared/known-issues.ts). A search stored before the scrub read "error sending request from
+ * 10.32.49.242 for (104.18.38.10:443)" (walk r8 #40); one scrubbed by hand then read "from  for
+ * ():" (walk r9 #40), so that emptied form gets its placeholders back.
  */
 export function withoutAddresses(text: string): string {
-  return text.replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, 'an address')
+  return text
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '[address]')
+    .replace(/\bfrom\s+for\s*\(\s*\)/g, 'from [address] for ([address])')
 }
 
 /**

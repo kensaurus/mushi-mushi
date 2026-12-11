@@ -20,6 +20,7 @@ import { HomeSectionBody } from './HomeSectionBody'
 import { stuckViewHref } from '../../lib/stuckView'
 import { releaseProgress } from '../../lib/releaseStations'
 import { StatusGlyph } from '../signal/StatusGlyph'
+import { DeployAgeText } from '../release/DeployAgeText'
 
 /** The traffic-light fill for a severity ("not rated yet" is the palette's unscored grey). */
 function severityBar(s: SeverityKey): string {
@@ -101,7 +102,7 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
                   </Link>
                 ) : r.lastDeploy ? (
                   <Link to="/releases" className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
-                    {r.lastDeploy.ok ? (r.lastDeploy.version ? appVersionLabel(r.lastDeploy.version) : 'A deploy') : 'A deploy check failed'} seen live <RelativeTime value={r.lastDeploy.at} />
+                    {r.lastDeploy.ok ? (r.lastDeploy.version ? appVersionLabel(r.lastDeploy.version) : 'A deploy') : 'A deploy check failed'} seen live <DeployAgeText at={r.lastDeploy.at} />
                   </Link>
                 ) : (
                   <span className="text-fg-muted">No deploy seen yet.</span>
@@ -126,7 +127,7 @@ function LiveLine({ live, seenInApp }: { live: LiveDeploy | null; seenInApp: See
     <span className="inline-flex flex-col gap-0.5 sm:items-end" data-testid="home-release-live">
       {live ? (
         <Link to="/releases" className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
-          <span className="font-medium text-fg">{liveDeployLabel(live)}</span> is live, deployed <RelativeTime value={live.at} />
+          <span className="font-medium text-fg">{liveDeployLabel(live)}</span> is live, deployed <DeployAgeText at={live.at} />
         </Link>
       ) : (
         <span className="text-fg-muted">No deploy seen yet.</span>

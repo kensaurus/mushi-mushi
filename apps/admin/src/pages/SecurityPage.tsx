@@ -39,7 +39,7 @@
  */
 
 import { NoAppState } from '../components/NoAppState'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -656,7 +656,15 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
           <p className="text-fg-secondary wrap-break-word">{evidenceLine(f)}</p>
           {backOpen && (
             <p className="text-fg" data-testid="security-new-since-accepted">
-              Back open: you accepted it for the objects it named then, and the scan now also finds {f.newSinceAccepted!.join(', ')}. Accept it again if {f.newSinceAccepted!.length === 1 ? 'this one is' : 'these are'} meant to be this way too.
+              {/* Mushi Mushi's sentence; the names are the app's own database objects, shown as names (walk r9 #38). */}
+              Back open: you accepted it for the database objects it named then. It now also names {f.newSinceAccepted!.length === 1 ? '1 more' : `${f.newSinceAccepted!.length} more`}:{' '}
+              {f.newSinceAccepted!.map((name, i) => (
+                <Fragment key={name}>
+                  {i > 0 ? ', ' : null}
+                  <code className="rounded-sm bg-surface-overlay px-1 font-mono text-xs">{name}</code>
+                </Fragment>
+              ))}
+              . Accept it again if {f.newSinceAccepted!.length === 1 ? 'this one is' : 'these are'} meant to be this way too.
             </p>
           )}
           {f.prChecks && (

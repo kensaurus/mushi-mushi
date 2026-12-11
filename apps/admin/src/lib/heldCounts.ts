@@ -27,3 +27,18 @@ export function heldRiskWords(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnknow
   const known = `${c.highUnreviewed - unknown} of them high risk`
   return unknown > 0 ? `${known}, ${unknown} with no file list (risk unknown)` : known
 }
+
+/**
+ * Review r9 #2: Holds' "62 shipped past a hold, 62 not read yet" sat beside Queue › Supervision's
+ * "Shipped unread 78/78" and read as one count. They are two:
+ *   - Supervision counts a read BEFORE the fix shipped, over every fix shipped in 30 days (78);
+ *   - Holds counts a read AFTER it shipped ("I read it" on this page), over the held fixes that
+ *     shipped in the same 30 days (62, a part of the 78: both read fix_attempts.shipped_at).
+ * This page's words say "since they shipped"; Supervision's say "before".
+ */
+export function heldCountsLine(c: HeldCounts): string {
+  return `${c.shipped} shipped past a hold, ${c.unreviewed} not read since ${c.unreviewed === 1 ? 'it' : 'they'} shipped, ${heldRiskWords(c)}`
+}
+
+/** The line under it: where the held fixes sit among all shipped fixes. */
+export const HELD_SCOPE = "A part of the fixes shipped in the last 30 days. Fixes › Supervision counts the fixes shipped before a person read them; this page counts a read after shipping."

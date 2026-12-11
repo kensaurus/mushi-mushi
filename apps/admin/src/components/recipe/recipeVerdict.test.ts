@@ -97,7 +97,12 @@ describe('review r8 #7: the holes tile agrees with the risk check and Health', (
     const elements = [{ state: 'drift', findingsCount: 70 }, { state: 'error', findingsCount: 7 }, { state: 'ok', findingsCount: 5 }, { state: 'unknown', findingsCount: 2 }]
     expect(blueprintFindings(elements)).toBe(77)
     const v = recipeVerdict({ detectors: [], holes: 0, behind, blueprintFindings: blueprintFindings(elements) })
-    expect(v.metrics.find((m) => m.label === 'Setup items to check')?.hint).toBe('Parts of the blueprint to look at. Together the parts have 77 findings, the number Checks shows for App blueprint.')
+    // Review r9 #7: the total is in the visible label, not only behind the (i).
+    const tile = v.metrics.find((m) => m.label === 'Setup items to check, 77 findings in all')!
+    expect(tile.value).toBe(4)
+    expect(tile.hint).toBe('Parts of the blueprint to look at. Together the parts have 77 findings, the number Checks shows for App blueprint.')
+    // No findings: the plain label.
+    expect(recipeVerdict({ detectors: [], holes: 0, behind, blueprintFindings: 0 }).metrics[0]!.label).toBe('Setup items to check')
   })
 
   it('one split for every page', () => {

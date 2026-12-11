@@ -24,6 +24,7 @@ import { CONFIRMED_WORD, LIVE_WORD } from '../../lib/doneWords'
 import { appVersionLabel, liveDeployLabel, type LiveDeploy, type SeenInApp } from '../../lib/projectHome'
 import { Badge, Btn, Card, ErrorAlert, ListRow, ListRows, RelativeTime, Skeleton } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
+import { DeployAgeText } from '../release/DeployAgeText'
 
 /** @internal Exported for tests. */
 export const DEPLOYS_PATH = '/v1/admin/releases/deploys'
@@ -196,7 +197,7 @@ function LiveSummary({ data }: { data: Pick<DeployTimelineData, 'live' | 'seenIn
             <Ext href={live.commit ? commitHref(repoUrl, live.commit) : null} className="font-semibold">
               {liveDeployLabel(live)}
             </Ext>{' '}
-            is live, deployed <RelativeTime value={live.at} />
+            is live, deployed <DeployAgeText at={live.at} />
             {liveRow?.prNumber ? (
               <>
                 {' '}

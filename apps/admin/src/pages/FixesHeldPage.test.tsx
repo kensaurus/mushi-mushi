@@ -116,6 +116,14 @@ describe('HeldRow', () => {
     expect(container.querySelector('[data-status-word]')!.getAttribute('data-status-word')).toBe('needs_you')
   })
 
+  // Walk r9 #38: "Passing the `fix_events` HTTP status…" read as Mushi Mushi's own sentence.
+  it("labels the AI review's own words and shows code in it as code", () => {
+    render([row({ reviewSummary: 'Hold this PR. Passing the `fix_events` HTTP status to the error handler fixes the 525.' })])
+    const p = container.querySelector('[data-testid="fixes-held-review"]')!
+    expect(p.textContent).toBe('AI reviewer: Hold this PR. Passing the fix_events HTTP status to the error handler fixes the 525.')
+    expect(p.querySelector('code')!.textContent).toBe('fix_events')
+  })
+
   it('"I read it: fine" verifies it is you first, then sends the decision with the proof, and says so when the browser is driven by automation', async () => {
     const done = vi.fn()
     render([row()], done)
