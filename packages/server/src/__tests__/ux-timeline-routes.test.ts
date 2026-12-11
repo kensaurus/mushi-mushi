@@ -129,6 +129,7 @@ beforeEach(() => {
     ],
     ux_surfaces: [],
     reports: [],
+    report_repair: [],
     releases: [],
     ux_baselines: [],
     ux_iterations: [],
@@ -263,6 +264,33 @@ describe('timeline routes', () => {
     const points = res.body.data!.points as Array<{ id: string; runs: string[]; cost_usd: number | null }>
     expect(points.map((p) => p.id)).toEqual(['run:run-old'])
     expect(points[0]).toMatchObject({ runs: ['20261120-091500-zz11'], cost_usd: 0.3 })
+  })
+
+  // r8 follow-up: the stop's "N with a fix" and the month tile read the same report_repair rows, with titles.
+  it('counts the bugs with a fix on each stop from the repairs, never a dismissal, and names them', async () => {
+    // Dates relative to now, so the 30-day month never drifts: the done run 5 days ago, one fix the day
+    // before it (on its stop), one after it (Unreleased-like: after the last stop, so on no run stop).
+    const runOld = db.table('ux_runs')[1]
+    const savedStart = runOld.started_at
+    runOld.started_at = new Date(Date.now() - 5 * 864e5).toISOString()
+    const recent = new Date(Date.now() - 2 * 864e5).toISOString()
+    const before = new Date(Date.now() - 6 * 864e5).toISOString()
+    db.table('report_repair').push(
+      { report_id: 'rep-1', project_id: P, path: 'agent_fix', repaired_at: before },
+      { report_id: 'rep-2', project_id: P, path: 'owner_fix', repaired_at: recent },
+      { report_id: 'rep-3', project_id: P, path: 'none', repaired_at: before },
+    )
+    db.table('reports').push({ id: 'rep-1', project_id: P, summary: 'Save does nothing' }, { id: 'rep-2', project_id: P, summary: 'Typo' })
+    const res = await app.call('GET', '/v1/admin/projects/:pid/timeline', { pid: P }, undefined, { compact: '1' })
+    expect(res.status).toBe(200)
+    const data = res.body.data as { points: Array<{ id: string; reports_closed: number | null; reports: Array<{ id: string; title: string }> }>; month: { reports_closed: number | null; top_reports: Array<{ id: string; title: string }> } }
+    expect(data.points[0]).toMatchObject({ id: 'run:run-old', reports_closed: 1, reports: [{ id: 'rep-1', title: 'Save does nothing' }] })
+    // Both fixes are inside 30 days (newest first); the dismissal is in neither.
+    expect(data.month.reports_closed).toBe(2)
+    expect(data.month.top_reports).toEqual([{ id: 'rep-2', title: 'Typo' }, { id: 'rep-1', title: 'Save does nothing' }])
+    db.table('report_repair').length = 0
+    db.table('reports').length = 0
+    runOld.started_at = savedStart
   })
 
   // Re-check 2026-12-01 night (#17): glot.it's May releases each listed one deleted demo report.
