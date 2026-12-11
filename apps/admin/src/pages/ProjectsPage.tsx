@@ -13,6 +13,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { useSendTestReport } from '../lib/useSendTestReport'
 import { usePageData } from '../lib/usePageData'
+import type { PipelineData } from '../lib/pipeline'
+import { stuckByProject } from '../lib/pipelineSignals'
+import { stuckViewHref } from '../lib/stuckView'
 import { usePublishPageContext } from '../lib/pageContext'
 import { tabbedPageTitle } from '../lib/pageTitle'
 import { usePageCopy } from '../lib/copy'
@@ -213,6 +216,10 @@ export function ProjectsPage() {
     '/v1/admin/projects/stats',
     { scope: 'enumeration' },
   )
+  // Each app's stuck count is its share of Fix progress's Stuck (one rule, r8 #3: this table read the
+  // server's PDCA bottleneck instead, mushi-mushi 5 beside Home's 12). One page read, Overview only.
+  const pipeline = usePageData<PipelineData>(activeTab === 'overview' ? '/v1/admin/pipeline' : null, { scope: 'enumeration' })
+  const stuckBy = useMemo(() => (pipeline.data ? stuckByProject(pipeline.data.stages) : null), [pipeline.data])
   // Deep links such as the MCP banner's #mint-key-<id> land once the list is in.
   useScrollToHash(!loading)
   const activeOrgId = useActiveOrgId()
@@ -260,7 +267,7 @@ export function ProjectsPage() {
   // we're surfacing here.
   const adminHost = data?.admin_host ?? null
   // The same rows as the overview table, so the banner and the table agree.
-  const stuck = useMemo(() => stuckAppsSummary(rankProjectNeeds(projects)), [projects])
+  const stuck = useMemo(() => stuckAppsSummary(rankProjectNeeds(projects, stuckBy)), [projects, stuckBy])
 
   usePublishPageContext({
     route: '/projects',
@@ -742,13 +749,13 @@ export function ProjectsPage() {
               title={`${stuck.apps} ${stuck.apps === 1 ? 'app has' : 'apps have'} stuck reports`}
               subtitle={`${stuck.worst.project.name} has the most (${stuck.worst.stuck}).`}
               action={
-                <Btn kind="open" to="/inbox" size="sm" variant="primary" data-testid="projects-stuck-open-inbox">
-                  Open inbox
+                <Btn kind="open" to={stuckViewHref(null)} size="sm" variant="primary" data-testid="projects-stuck-open-inbox">
+                  See what is stuck
                 </Btn>
               }
             />
             </div>
-          ) : stats.topPriority === 'healthy' ? (
+          ) : stats.topPriority === 'healthy' && stuckBy ? (
             <RecommendedAction
               tone="success"
               title={projectsAllClearCopy(stats).title}
@@ -756,7 +763,7 @@ export function ProjectsPage() {
               cta={{ label: 'Open Reports', to: '/reports' }}
             />
           ) : null}
-          <ProjectNextStepsPanel projects={projects} />
+          <ProjectNextStepsPanel projects={projects} stuckBy={stuckBy} />
         </div>
       )}
 

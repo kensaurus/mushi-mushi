@@ -10,7 +10,7 @@ import type { PipelineGroup, PipelineItem, PipelineStage } from './pipeline'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isClosingAction } from '../components/pipeline/PipelineGroups'
-import { CLOSING_ACTIONS, groupPrimary, needYouAges, needsYouCount, needsYouGroups, primaryAction, stageTones, stuckAges } from './pipelineSignals'
+import { CLOSING_ACTIONS, groupPrimary, needYouAges, needsYouCount, needsYouGroups, primaryAction, stageTones, stuckAges, stuckByProject } from './pipelineSignals'
 
 const NOW = Date.parse('2026-11-18T12:00:00Z')
 const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString()
@@ -182,5 +182,24 @@ describe('CLOSING_ACTIONS', () => {
     const src = readFileSync(join(__dirname, '../components/pipeline/PipelineGroups.tsx'), 'utf8')
     expect(src).not.toMatch(/new Set\(\[\s*'close'/)
     expect(src).toMatch(/import \{[^}]*\bCLOSING_ACTIONS\b[^}]*\} from '\.\.\/\.\.\/lib\/pipelineSignals'/)
+  })
+})
+
+// Console walk r8 (2026-12-11, #3): Apps' "stuck reports" read the server's PDCA bottleneck (mushi-mushi 5,
+// kensaur.us 0) while Home and Fix progress said 12 and 2. Apps now splits the one Stuck total by app.
+describe('stuckByProject', () => {
+  it('splits needsYouCount by app, using the server\'s per-app counts over a cut list, and adds up to the total', () => {
+    const stages = [
+      stage('reported', 5, [group({ id: 'intake_rejected', stage: 'reported', count: 5, items: [item('intake:mm', { projectId: 'mm' })], byProject: { mm: 3, ku: 2 } })]),
+      stage('triaged', 109, [
+        // 105 stuck on mm, but only 100 listed: byProject has the whole count.
+        group({ id: 'no_fix_old', stage: 'triaged', count: 105, items: Array.from({ length: 100 }, (_, i) => item(`b${i}`, { projectId: 'mm' })), byProject: { mm: 105 } }),
+        group({ id: 'waiting_pr_closed', stage: 'triaged', count: 4, items: [item('w1', { projectId: 'mm' }), item('w2', { projectId: 'ku' }), item('w3', { projectId: 'ku' }), item('w4', { projectId: 'ku' })] }),
+        group({ id: 'no_fix', stage: 'triaged', tone: 'moving', count: 7, items: [item('n1', { projectId: 'ku' })], byProject: { ku: 7 } }),
+      ]),
+    ]
+    const by = stuckByProject(stages)
+    expect(Object.fromEntries(by)).toEqual({ mm: 109, ku: 5 })
+    expect([...by.values()].reduce((a, b) => a + b, 0)).toBe(needsYouCount(stages).total)
   })
 })

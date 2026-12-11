@@ -88,6 +88,8 @@ export interface PipelineGroup {
    * lib/pipelineSignals.ts buckets the listed items instead.
    */
   ages?: [number, number, number, number]
+  /** `count` by app, over every item before the list is cut (r8 #3). Absent where every item is listed. */
+  byProject?: Record<string, number>
 }
 
 export interface PipelineStage {
