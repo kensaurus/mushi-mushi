@@ -677,8 +677,11 @@ export function Layout({ children }: { children: ReactNode }) {
                   className="flex items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <img src={brandMark} alt="" aria-hidden="true" width={24} height={24} className="size-6 shrink-0" draggable={false} />
-                  <span>
-                    <span className="text-brand">mushi</span>
+                  {/* Two words to a screen reader and axe, one wordmark on screen: flex items drop
+                      the space between them. As "mushimushi" the text was not in the link's
+                      name, "Mushi Mushi home" (Screens axe label-content-name-mismatch, walk r9). */}
+                  <span className="inline-flex">
+                    <span className="text-brand">mushi</span>{' '}
                     <span className="text-fg-secondary">mushi</span>
                   </span>
                 </a>

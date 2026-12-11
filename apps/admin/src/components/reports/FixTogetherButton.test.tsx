@@ -85,7 +85,7 @@ describe('FixTogetherButton', () => {
     const radios = [...who.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
     expect(radios.map((r) => [r.checked, r.disabled])).toEqual([[true, false], [false, true], [false, false]])
     expect(who.textContent).toContain('Your worker: glot-a')
-    expect(who.textContent).toContain('update Mushi on that machine to use it')
+    expect(who.textContent).toContain('update Mushi Mushi on that machine to use it')
     expect(who.textContent).toContain('Mushi Mushi (Claude)')
   })
 

@@ -72,7 +72,6 @@ export function ProjectFavicon({
 }: ProjectFaviconProps) {
   const domain = resolveProjectDomain({ ...source, icon_url })
   const chipSize = size + 8
-  const label = `${source.project_name} icon`
 
   // The app's own icon first, then its site favicons: core returns only
   // icon_url when one is set, so a broken store URL would skip the favicon.
@@ -126,7 +125,10 @@ export function ProjectFavicon({
         // An app icon fills its tile; a favicon sits inside it.
         width={src === iconFirst[0] ? chipSize : size}
         height={src === iconFirst[0] ? chipSize : size}
-        alt={label}
+        // Decorative: the icon always sits beside the app's name, inside an aria-hidden tile. An
+        // alt of "<app> icon" read into the app switcher's visible text ("mushi-mushi icon
+        // mushi-mushi"), so its name no longer matched (Screens axe check, walk r9).
+        alt=""
         draggable={false}
         referrerPolicy="no-referrer"
         onError={advance}
@@ -135,7 +137,6 @@ export function ProjectFavicon({
           if (isUntrustedFaviconUrl(img.src) || isLikelyGenericFavicon(img)) advance();
         }}
       />
-      <span className="sr-only">{label}</span>
     </span>
   )
 }

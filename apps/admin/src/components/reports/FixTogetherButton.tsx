@@ -154,7 +154,7 @@ function FixTogetherDialog({ projectId, reportIds, titleOf, onStarted, onClose }
                 <input type="radio" name="fix-together-who" checked={picked === l.id} disabled={!can || busy} onChange={() => setChoice(l.id)} />
                 <span className="text-fg">{hosts.get(l.hostId)?.mine ? `Your worker: ${l.name}` : `Team worker: ${l.name}`}</span>
                 {!hosts.get(l.hostId)?.mine && hosts.get(l.hostId)?.hostname && <span className="text-xs text-fg-muted">on {hosts.get(l.hostId)!.hostname}</span>}
-                {!can && <span className="text-xs text-fg-muted">update Mushi on that machine to use it</span>}
+                {!can && <span className="text-xs text-fg-muted">update Mushi Mushi on that machine to use it</span>}
               </label>
             )
           })}
