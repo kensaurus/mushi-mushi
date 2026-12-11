@@ -83,13 +83,16 @@ function Avatar({ avatarUrl, provider, initials, className = 'h-7 w-7' }: Avatar
   }
   // Fallback: provider-tinted disc with initials. Each provider gets a distinct
   // hue so an operator with two accounts can tell them apart at a glance.
+  // The initials are drawn by CSS (::before from data-initials), not a text node: axe's
+  // label-content-name-mismatch counts every text node on screen, aria-hidden ones too, so "CL"
+  // read as "CLclaude-lead-agent@…", which the button's name does not hold. Accounts with no
+  // picture failed it on every page (signed-in Screens check of 0.1.836).
   return (
     <span
       aria-hidden="true"
-      className={`${className} inline-flex shrink-0 items-center justify-center rounded-full text-3xs font-semibold ring-1 ${AVATAR_TONE[provider]}`}
-    >
-      {initials}
-    </span>
+      data-initials={initials}
+      className={`${className} inline-flex shrink-0 items-center justify-center rounded-full text-3xs font-semibold ring-1 before:content-[attr(data-initials)] ${AVATAR_TONE[provider]}`}
+    />
   )
 }
 

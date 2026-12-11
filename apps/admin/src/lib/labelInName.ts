@@ -12,6 +12,12 @@
  *          one breakpoint counts at every width: the name has to hold at all of them.
  *          Case and punctuation are ignored, as axe ignores them. Spaces are not: two inline
  *          elements side by side read as one word (see standsApart).
+ *
+ *          Not modelled here: axe's label-content-name-mismatch takes its visible text from every
+ *          text node on screen, aria-hidden ones included (visibleVirtual). jsdom cannot tell which
+ *          breakpoint shows a span, so this checker skips aria-hidden parts. Decorative letters on a
+ *          named control are drawn by CSS instead (the avatar's initials: data-initials + ::before,
+ *          SidebarUserCard.labelInName.test.tsx).
  */
 
 const CONTROLS =
