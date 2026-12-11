@@ -20,7 +20,8 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { DeployTimeline, DEPLOYS_PATH, commitHref, olderDeploysLabel, useDeployTimeline, type DeployRow, type DeployTimelineData } from './DeployTimeline'
+import { DeployTimeline, DEPLOYS_PATH, commitHref, useDeployTimeline, type DeployRow, type DeployTimelineData } from './DeployTimeline'
+import { olderDeploysLabel } from '../../lib/deployTimeline'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
