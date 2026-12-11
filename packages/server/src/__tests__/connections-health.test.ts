@@ -77,6 +77,23 @@ describe('Connections', () => {
     expect(buildConnections(input({ ...one, health: [probe] })).apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
   })
 
+  // mushi-report: 5a140227-63e2-4b38-97de-e777efac8531
+  it('a Cursor fix agent with an active project key is set up, so the app and the attention count stay clear', () => {
+    const one = {
+      projects: [{ id: A, name: 'lazycow-studio', canManage: true }],
+      settings: [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' }],
+      repos: [{ project_id: A, repo_url: 'https://github.com/acme/lazycow', is_primary: true, github_app_installation_id: 5 }],
+      health: [{ project_id: A, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 }],
+      cursorReady: new Set([A]),
+    }
+    const ready = buildConnections(input(one))
+    expect(ready.apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
+    expect(ready.needsAttention).toBe(0)
+    const noKey = buildConnections(input({ ...one, cursorReady: new Set() }))
+    expect(noKey.apps[0]!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent is set up.' })
+    expect(noKey.needsAttention).toBe(1)
+  })
+
   it('Sentry: refused credentials are a problem with a reconnect button', () => {
     const r = buildConnections(input({
       projects: [{ id: A, name: 'Alpha', canManage: true }],

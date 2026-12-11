@@ -58,6 +58,19 @@ describe('fix states as marks', () => {
     expect(fixRunStatus(null)).toBe('idle')
   })
 
+  // mushi-report: 078fccc7-1c3a-488b-b8f2-253c499594f7
+  it('labels Ask for changes on a finished fix with an open pull request', () => {
+    render(fix({
+      status: 'completed',
+      project_id: 'p1',
+      pr_url: 'https://github.com/o/r/pull/1415',
+      pr_number: 1415,
+      pr_state: 'open',
+      merged_at: null,
+    }))
+    expect(host.querySelector('[data-testid="fix-ask-for-changes"]')?.textContent).toBe('Ask for changes')
+  })
+
   it('a row draws its state as a pill', () => {
     render(fix({ status: 'failed', check_run_conclusion: 'failure' }))
     expect(pills()).toEqual(expect.arrayContaining([['failed', 'Failed']]))

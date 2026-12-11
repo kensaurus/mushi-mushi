@@ -6,8 +6,9 @@
  *
  *   GET  /v1/admin/projects/:id/fixes/:fixId/ask-options
  *   → { continues, runner, builtin, lanes: [{ id, name, ready }], laneId, startWith, repoId }
- *     What the dialog offers. `continues` false: asking closes the pull
- *     request, as before. `startWith`: the Cursor account that paid for the
+ *     What the dialog offers. `continues` false: this app does not continue
+ *     pull requests yet. The dialog says so and leaves the pull request open.
+ *     Start over is what closes it. `startWith`: the Cursor account that paid for the
  *     fix ('integrations' = the app's own Cursor connection).
  *
  *   POST /v1/admin/projects/:id/fixes/ask

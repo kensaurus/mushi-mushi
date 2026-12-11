@@ -47,7 +47,10 @@ import { adoptOutsideFixPr, type OutsidePrPayload } from '../_shared/outside-fix
 import { findFoldingPr, shipCheckClosedFix, shipScanMergedPr, type ShipAttemptRow } from '../_shared/fix-release-ship.ts';
 import { ShipGithub, toPullFacts } from '../_shared/release-ship-github.ts';
 import { requeueReviewForNewHead } from '../_shared/fix-review-db.ts';
-import { canonicalPrUrl } from '../_shared/pr-substance.ts';
+import { canonicalPrUrl, parsePullRequestUrl } from '../_shared/pr-substance.ts';
+import { commentOnPullRequest } from '../_shared/github-pr.ts';
+import { handleGithubCursorComment, type GithubCursorCommentPayload } from '../_shared/cursor-pr-comment.ts';
+import { releaseFlagOn } from '../_shared/rollout.ts';
 import { classifyIndexerError } from '../_shared/sweep-error-classifier.ts';
 import { fetchRepoTreeWithBranchFallback, lookupBranchHeadSha } from '../_shared/github-branch.ts';
 import { isAdvisoryCheckRun, parseGithubRepoUrl, platformGithubTokenFor, resolveProjectGithubToken as resolveCiGithubToken } from '../_shared/github.ts';
@@ -557,6 +560,34 @@ async function recordReviewsOnDecision(
   if (!token) return;
   const reviews = await fetchPullReviews((u, i) => fetch(u, i), token, repo, n);
   await recordAttention(db, reviewRowsFromList(attempt, reviews, mushiAppSlug()));
+}
+
+/** Wake the ask worker. The next tick starts it if this call does not land. */
+async function kickChangeAsks(): Promise<void> {
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) return;
+  await fetch(`${url}/functions/v1/review-followup`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ asksOnly: true }),
+    signal: AbortSignal.timeout(2_000),
+  }).catch(() => undefined);
+}
+
+/** Say why on the pull request. Best effort: a missing token leaves the ask stored and the reply unsent. */
+async function replyToCursorComment(
+  db: ReturnType<typeof getDb>,
+  prUrl: string,
+  projectId: string,
+  installationId: number | null,
+  text: string,
+): Promise<void> {
+  const ref = parsePullRequestUrl(prUrl);
+  if (!ref) return;
+  const token = await resolveCiGithubToken(db, projectId, installationId).catch(() => null);
+  if (!token) return;
+  await commentOnPullRequest(token, { owner: ref.owner, repo: ref.repo }, ref.number, text);
 }
 
 /**
@@ -2659,6 +2690,21 @@ app.post('/webhooks-github-indexer', async (c) => {
     const routed = await routeGithubShipEvent(getDb(), event, JSON.parse(raw) as GithubShipPayload);
     if (routed.projectIds[0]) await auditRow.setProject(routed.projectIds[0]);
     return c.json(routed.body, routed.status);
+  }
+
+  // A @cursor comment on a pull request Mushi started. Runs when the App sends issue_comment.
+  if (event === 'issue_comment') {
+    const payload = JSON.parse(raw) as GithubCursorCommentPayload & { installation?: { id?: number } };
+    const installationId = payload.installation?.id ?? null;
+    runInBackground(
+      handleGithubCursorComment(getDb() as never, payload, {
+        continues: (projectId) => releaseFlagOn(getDb() as never, projectId, 'ask_continues_pr').catch(() => false),
+        kick: kickChangeAsks,
+        reply: (prUrl, projectId, text) => replyToCursorComment(getDb(), prUrl, projectId, installationId, text),
+      }),
+      'cursor-pr-comment',
+    );
+    return c.json({ ok: true, accepted: 'issue_comment' }, 202);
   }
 
   if (event !== 'push' && event !== 'installation_repositories') {

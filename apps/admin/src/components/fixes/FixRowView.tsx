@@ -28,6 +28,7 @@ import { fixRowDomId } from '../../lib/fixDeepLink'
 import { plainTitle } from '../../lib/plainTitle'
 import { canLinkShippedIn, shippedInPr } from '../../lib/shippedIn'
 import { ShippedInLink } from './ShippedInForm'
+import { AskForChanges, canAskForChanges } from './AskForChanges'
 
 const AGENT_LABEL: Record<string, string> = {
   cursor_cloud: 'Cursor',
@@ -57,6 +58,8 @@ interface Props {
   /** Locks the checkbox while a bulk action runs against its start-time selection. */
   selectionDisabled?: boolean
   actionLabels?: ActionLabels
+  /** Refresh the list after Ask for changes sends, or Start over begins. */
+  onRefreshed?: () => void
 }
 
 /** What a row says about its fix, read against the report's current state. */
@@ -293,6 +296,7 @@ function FixRowActions({
   onToggle,
   onRetry,
   actionLabels,
+  onRefreshed,
 }: {
   fix: FixAttempt
   model: FixRowModel
@@ -301,6 +305,7 @@ function FixRowActions({
   onToggle: () => void
   onRetry: () => void
   actionLabels?: ActionLabels
+  onRefreshed?: () => void
 }) {
   const labels = rowLabels(actionLabels)
   return (
@@ -336,6 +341,7 @@ function FixRowActions({
           {fix.pr_number ? `${labels.openPr} #${fix.pr_number}` : labels.openPr}
         </a>
       )}
+      {canAskForChanges(fix) && !isInFlight ? <AskForChanges fix={fix} onDone={onRefreshed} /> : null}
       <button
         type="button"
         onClick={onToggle}
@@ -360,6 +366,7 @@ function FixRowViewInner({
   onSelectChange,
   selectionDisabled = false,
   actionLabels,
+  onRefreshed,
 }: Props) {
   const model = useFixRowModel(fix)
   const { flash, style } = useFixRowMotion(fix, index)
@@ -397,7 +404,7 @@ function FixRowViewInner({
       <td className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 align-middle text-right tabular-nums whitespace-nowrap`}>
         <RelativeTime value={fix.started_at} className="text-2xs text-fg-muted" />
       </td>
-      <td className={`${FIXES_TABLE_COL.action} ${TABLE_CELL.pxMeta} py-2 align-middle text-right whitespace-nowrap`}>
+      <td className={`${FIXES_TABLE_COL.action} ${TABLE_CELL.pxMeta} py-2 align-middle text-right whitespace-normal`}>
         <FixRowActions
           fix={fix}
           model={model}
@@ -406,6 +413,7 @@ function FixRowViewInner({
           onToggle={onToggle}
           onRetry={onRetry}
           actionLabels={actionLabels}
+          onRefreshed={onRefreshed}
         />
       </td>
     </tr>
@@ -430,6 +438,7 @@ function FixRowCardInner({
   onSelectChange,
   selectionDisabled = false,
   actionLabels,
+  onRefreshed,
   children,
 }: Props & { children?: ReactNode }) {
   const model = useFixRowModel(fix)
@@ -469,6 +478,7 @@ function FixRowCardInner({
                 onToggle={onToggle}
                 onRetry={onRetry}
                 actionLabels={actionLabels}
+                onRefreshed={onRefreshed}
               />
             </div>
           </div>

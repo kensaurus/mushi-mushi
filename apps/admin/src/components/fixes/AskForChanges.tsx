@@ -9,8 +9,9 @@
  *          Start over is its own step, reached from this dialog: it closes
  *          the pull request and does the fix again (POST .../fixes/redo),
  *          and says so before anything happens. An app that does not
- *          continue pull requests yet (release flag ask_continues_pr) only
- *          has that one.
+ *          continue pull requests yet (release flag ask_continues_pr) is
+ *          told that, and the pull request stays open. A missing answer
+ *          does not close it either.
  *
  *          A refusal leaves the pull request open and the text in the box.
  */
@@ -99,13 +100,17 @@ function AskDialog(props: DialogProps) {
   const { fix, projectId, onClose } = props
   const [startOver, setStartOver] = useState(false)
   const options = usePageData<AskOptions>(askOptionsPath(projectId, fix.id), { scope: 'project' })
-  // Only a server that says it continues gets the continue step. Every other answer (an older server) starts over.
-  if (startOver || (options.data && options.data.continues !== true)) return <StartOverDialog {...props} options={options.data ?? null} onBack={startOver ? () => setStartOver(false) : undefined} />
-  if (options.data) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
+  if (startOver) return <StartOverDialog {...props} options={options.data ?? null} onBack={() => setStartOver(false)} />
+  // Only an explicit yes continues. An explicit no explains why and leaves the pull request open.
+  // Anything else (an older server, or a payload with no `continues`) does not close it.
+  if (options.data?.continues === true) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
+  if (options.data?.continues === false) return <CannotContinue onClose={onClose} onStartOver={() => setStartOver(true)} />
   return (
     <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmKind="bring" confirmDisabled={!options.error} onCancel={onClose} onConfirm={() => options.reload()}>
       {options.error ? (
         <p className="mt-3 text-xs text-danger" role="alert" data-testid="fix-ask-options-error">Mushi could not check this pull request. It is still open.</p>
+      ) : options.data ? (
+        <p className="mt-3 text-xs text-fg-muted" role="status" data-testid="fix-ask-options-unknown">Mushi could not tell whether this pull request can be continued. It is still open.</p>
       ) : (
         <p className="mt-3 text-xs text-fg-muted" role="status">Checking this pull request…</p>
       )}
@@ -191,6 +196,17 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
           closes {pr} and does the fix again.
         </p>
       </div>
+    </ConfirmDialog>
+  )
+}
+
+/** The app does not continue pull requests yet. Confirm only opens Start over; it does not close anything. */
+function CannotContinue({ onClose, onStartOver }: { onClose: () => void; onStartOver: () => void }) {
+  return (
+    <ConfirmDialog title="Ask for changes" confirmLabel="Start over" confirmKind="bring" onCancel={onClose} onConfirm={onStartOver}>
+      <p className="mt-3 text-xs text-fg-secondary" data-testid="fix-ask-cannot-continue">
+        This app cannot add to this pull request yet, so it stays open. A @cursor comment on GitHub does not add a commit to a run Mushi started. Start over is a separate step: it closes the pull request and does the fix again.
+      </p>
     </ConfirmDialog>
   )
 }
