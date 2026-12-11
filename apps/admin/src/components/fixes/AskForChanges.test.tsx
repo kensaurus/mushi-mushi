@@ -112,6 +112,29 @@ describe('AskForChanges', () => {
     expect(q('fix-ask-for-changes')).toBeNull()
   })
 
+  // mushi-report: 078fccc7-1c3a-488b-b8f2-253c499594f7
+  // mushi-report: eb263195-1962-473a-803b-19bdfb5039af
+  it('leaves the pull request open, and Start over is the step that says it will close', async () => {
+    await render(OPEN)
+    await click(q('fix-ask-for-changes'))
+    expect(document.body.textContent).toContain('it stays open')
+    expect(document.body.textContent).toContain('A @cursor comment on GitHub does not add a commit')
+    expect(document.body.textContent).not.toContain('starts again from the base branch')
+    expect(state.calls).toEqual([])
+    await click(confirmBtn())
+    expect(document.body.textContent).toContain('This closes pull request #1435 and starts again from the base branch.')
+    expect(state.calls).toEqual([])
+  })
+
+  it('does not close when the answer does not say whether the pull request continues', async () => {
+    state.options = {}
+    await render(OPEN)
+    await click(q('fix-ask-for-changes'))
+    expect(document.body.textContent).toContain('It is still open.')
+    expect(document.body.textContent).not.toContain('starts again from the base branch')
+    expect(state.calls).toEqual([])
+  })
+
   it('takes the text, closes the PR and redoes the fix in one request, then refreshes', async () => {
     state.mutate = {
       ok: true,
@@ -119,7 +142,8 @@ describe('AskForChanges', () => {
     }
     const done = await render(OPEN)
     await click(q('fix-ask-for-changes'))
-    // MB-007: people expect the agent to continue, so the dialog says first what sending does to the PR.
+    await click(confirmBtn())
+    // Start over is its own step, and it says what sending does to the pull request.
     expect(document.body.textContent).toContain('This closes pull request #1435 and starts again from the base branch.')
     expect(document.body.textContent).toContain('does not quote you')
     expect(confirmBtn().disabled).toBe(true)
@@ -137,6 +161,7 @@ describe('AskForChanges', () => {
     state.mutate = { ok: true, data: { via: 'cloud', lane: null, groups: [{ leadReportId: 'r1', reportIds: ['r1'] }], skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } } }
     await render(OPEN)
     await click(q('fix-ask-for-changes'))
+    await click(confirmBtn())
     await click(q('fix-ask-via-cloud'))
     await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, 'Keep it smaller.')
     await click(confirmBtn())
@@ -147,6 +172,7 @@ describe('AskForChanges', () => {
     state.mutate = { ok: false, error: { code: 'WORKER_TOO_OLD', message: 'The machine behind lane solo-boss runs a Mushi CLI that cannot pass your changes to its agent.' } }
     const done = await render(OPEN)
     await click(q('fix-ask-for-changes'))
+    await click(confirmBtn())
     await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, 'Keep Playwright.')
     await click(confirmBtn())
     expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).value).toBe('Keep Playwright.')
@@ -206,6 +232,8 @@ describe('AskForChanges cloud choice', () => {
     await render(OPEN)
     expect(state.reads.every((p) => p === null)).toBe(true)
     await click(q('fix-ask-for-changes'))
+    expect(state.reads.some((p) => p?.endsWith('/fix-agent'))).toBe(false)
+    await click(confirmBtn())
     expect(state.reads).toContain('/v1/admin/projects/p1/fix-agent')
   })
 
@@ -213,6 +241,7 @@ describe('AskForChanges cloud choice', () => {
     state.agent = 'cursor_cloud'
     await render(OPEN)
     await click(q('fix-ask-for-changes'))
+    await click(confirmBtn())
     expect(q('fix-ask-cloud-label')!.textContent).toBe('Cursor')
     expect(document.body.textContent).toContain('The worker that made it (Cursor if none did)')
   })
@@ -220,6 +249,7 @@ describe('AskForChanges cloud choice', () => {
   it("names Mushi cloud for Mushi Mushi's own fix worker", async () => {
     await render(OPEN)
     await click(q('fix-ask-for-changes'))
+    await click(confirmBtn())
     expect(q('fix-ask-cloud-label')!.textContent).toBe('Mushi cloud')
   })
 
@@ -227,6 +257,7 @@ describe('AskForChanges cloud choice', () => {
     state.agent = null
     await render(OPEN)
     await click(q('fix-ask-for-changes'))
+    await click(confirmBtn())
     expect(q('fix-ask-cloud-label')!.textContent).toBe('Cloud agent')
     expect(document.body.textContent).toContain("The worker that made it (the app's cloud agent if none did)")
   })

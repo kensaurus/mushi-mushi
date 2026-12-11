@@ -292,9 +292,9 @@ describe('Ask for changes beside Merge', () => {
     expect(ask?.textContent).toBe('Ask for changes')
     expect(button('Merge')?.parentElement).toBe(ask!.parentElement)
     await act(async () => ask!.click())
-    // MB-007: the dialog says first what sending does to the pull request.
-    expect(document.body.textContent).toContain('This closes pull request #21 and starts again from the base branch.')
-    expect(document.querySelector('[data-testid="fix-ask-for-changes-text"]')).not.toBeNull()
+    // The list's data has no `continues`, so Ask for changes must not close the pull request.
+    expect(document.body.textContent).toContain('It is still open.')
+    expect(document.body.textContent).not.toContain('starts again from the base branch.')
   })
 
   it('a PR that is not a Mushi fix, or one just merged here, does not offer it', async () => {

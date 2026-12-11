@@ -72,11 +72,38 @@ export async function readCursorKeyServes(db: Db, projectId: string): Promise<bo
   if (keys.error) return undefined
   const org = project.data?.organization_id ?? null
   const owner = project.data?.owner_id ?? null
-  const now = Date.now()
-  return (keys.data ?? []).some((k) => {
-    if (k.exhausted_until && Date.parse(k.exhausted_until) > now) return false
-    if (k.project_id) return k.project_id === projectId
-    if (k.organization_id) return k.organization_id === org
-    return !!k.owner_user_id && k.owner_user_id === owner
-  })
+  return (keys.data ?? []).some((k) => cursorKeyServes(k, { id: projectId, organization_id: org, owner_id: owner }))
+}
+
+/** A Cursor key row from byok_keys (AI keys). */
+export interface CursorKeyRow {
+  project_id: string | null
+  organization_id: string | null
+  owner_user_id: string | null
+  exhausted_until?: string | null
+}
+
+/** True when this active key can start a Cursor fix for the app: its own, its team's or its owner's. */
+export function cursorKeyServes(
+  key: CursorKeyRow,
+  project: { id: string; organization_id: string | null; owner_id: string | null },
+  now = Date.now(),
+): boolean {
+  if (key.exhausted_until && Date.parse(key.exhausted_until) > now) return false
+  if (key.project_id) return key.project_id === project.id
+  if (key.organization_id) return key.organization_id === project.organization_id
+  return !!key.owner_user_id && key.owner_user_id === project.owner_id
+}
+
+/** Apps in `projects` that an active Cursor key serves. Home and Connections both use this. */
+export function projectsWithCursorKey(
+  projects: ReadonlyArray<{ id: string; organization_id: string | null; owner_id: string | null }>,
+  keys: ReadonlyArray<CursorKeyRow>,
+  now = Date.now(),
+): Set<string> {
+  const ready = new Set<string>()
+  for (const project of projects) {
+    if (keys.some((k) => cursorKeyServes(k, project, now))) ready.add(project.id)
+  }
+  return ready
 }

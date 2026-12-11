@@ -133,6 +133,7 @@ export function FixesTable({
     onSelectChange: onSelectFix ? (on: boolean) => onSelectFix(fix.id, on) : undefined,
     selectionDisabled,
     actionLabels,
+    onRefreshed,
   })
   const detail = (fix: FixAttempt) => (
     <FixDetailPanel
@@ -168,7 +169,7 @@ export function FixesTable({
           stickyOffsets={FIXES_STICKY_LEAD}
         >
           <table
-            className={`w-full table-fixed border-collapse text-sm ${'min-w-[44rem]'}`}
+            className={`w-full table-fixed border-collapse text-sm ${'min-w-[56rem]'}`}
             aria-label="Fix attempts"
           >
             <colgroup>

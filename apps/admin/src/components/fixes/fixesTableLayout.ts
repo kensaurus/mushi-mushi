@@ -7,7 +7,7 @@ export const FIXES_TABLE_COL = {
   status: 'w-[6.75rem]',
   report: 'w-[28rem]',
   started: 'w-[4.25rem]',
-  action: 'w-[6.5rem]',
+  action: 'w-[14rem]',
 } as const
 
 export { TABLE_CELL }
