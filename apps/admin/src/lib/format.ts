@@ -126,6 +126,42 @@ export function consoleDate(
 }
 
 /**
+ * Server text with ISO timestamps in the console's format: the server doctor said "(last sweep
+ * 2026-12-10T02:19:29.515+00:00)" (walk r8 #34). Formatted here, in the viewer's time zone,
+ * rather than in the server line (the `api` function is at its upload budget).
+ */
+export function withConsoleDates(text: string, opts: { now?: Date } = {}): string {
+  return text.replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?/g, (iso) => consoleDate(iso, { time: true, now: opts.now }) || iso)
+}
+
+/**
+ * Text with IPv4 addresses (and their ports) replaced by "an address". A search stored before
+ * the server scrubbed them (_shared/known-issues.ts) still read "error sending request from
+ * 10.32.49.242 for (104.18.38.10:443)" on Research (walk r8 #40).
+ */
+export function withoutAddresses(text: string): string {
+  return text.replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, 'an address')
+}
+
+/**
+ * A run of times in the console's format: one time "11 Dec 09:01"; a run within a day
+ * "11 Dec 09:00–09:01"; across days "10 Dec – 11 Dec". The activity log printed the browser's
+ * locale ("12/11/2026, 9:01:45 AM") beside "11 Dec 09:00" elsewhere (walk r8 #42).
+ */
+export function consoleTimeSpan(oldest: string, newest: string, opts: { now?: Date } = {}): string {
+  const a = new Date(oldest)
+  const b = new Date(newest)
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return consoleDate(newest, { time: true, now: opts.now })
+  if (a.getTime() === b.getTime()) return consoleDate(newest, { time: true, now: opts.now })
+  const dayA = consoleDate(a, { now: opts.now })
+  const dayB = consoleDate(b, { now: opts.now })
+  if (dayA !== dayB) return `${dayA} – ${dayB}`
+  const hm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  // Entries within one minute (five audit rows in one second) read as one time, not "13:53–13:53".
+  return hm(a) === hm(b) ? `${dayB} ${hm(b)}` : `${dayB} ${hm(a)}–${hm(b)}`
+}
+
+/**
  * A report's headline: the part before " — " when the classifier wrote "what — more detail"
  * ("The GET /api/calendar request failed… — The request produced a PrismaClientKnownRequestError…"
  * said one fact twice in every row, 2026-11-16). The whole text stays the tooltip. A short

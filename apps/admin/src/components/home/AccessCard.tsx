@@ -12,6 +12,7 @@ import { initialsOf, type HomeAccess, type HomeSection, type SdkFreshness } from
 import { HomeSectionBody } from './HomeSectionBody'
 import { groupHomeKeys } from '../../lib/homeView'
 import { aheadOfStable } from '../../lib/sdkVersionCompare'
+import { appKeysHref, appMintKeyHref } from '../../lib/projectKeys'
 
 const SDK_TONE: Record<SdkFreshness, { tone: BadgeTone; text: string }> = {
   'up-to-date': { tone: 'ok', text: 'Up to date' },
@@ -91,9 +92,9 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
               {!a.keysReadable ? (
                 <span className="text-xs text-danger-foreground">Could not read the keys just now.</span>
               ) : a.keys.length === 0 ? (
-                <Link to="/projects" className="text-link hover:underline">Create a key</Link>
+                <Link to={appMintKeyHref(a.projectId)} className="text-link hover:underline">Create a key</Link>
               ) : (
-                <KeyList keys={a.keys} keysTotal={a.keysTotal} />
+                <KeyList keys={a.keys} keysTotal={a.keysTotal} projectId={a.projectId} />
               )}
             </Row>
             {/* On a new app the logs are empty and the sidebar reaches them anyway (ADR 0069). */}
@@ -118,7 +119,7 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
   )
 }
 
-function KeyList({ keys, keysTotal }: { keys: HomeAccess['keys']; keysTotal: number }) {
+function KeyList({ keys, keysTotal, projectId }: { keys: HomeAccess['keys']; keysTotal: number; projectId: string }) {
   const g = groupHomeKeys(keys)
   return (
     <ul className="space-y-1">
@@ -145,7 +146,7 @@ function KeyList({ keys, keysTotal }: { keys: HomeAccess['keys']; keysTotal: num
       )}
       {keysTotal > keys.length && (
         <li>
-          <Link to="/projects" className="text-xs text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+          <Link to={appKeysHref(projectId)} className="text-xs text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
             All {keysTotal} keys →
           </Link>
         </li>

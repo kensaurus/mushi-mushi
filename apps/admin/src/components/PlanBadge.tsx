@@ -11,7 +11,7 @@
  */
 
 import { Link } from 'react-router-dom'
-import { useActivePlan } from '../lib/useActivePlan'
+import { COMPLIMENTARY_NOTE, useActivePlan } from '../lib/useActivePlan'
 import { CHIP_TONE } from '../lib/chipTone'
 import { Badge } from './ui/layout'
 
@@ -98,14 +98,15 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
         } ${densityClasses(sidebar)}`}
       >
         <span aria-hidden="true" className="leading-none shrink-0 text-brand/80 text-2xs">◆</span>
-        {/* "Studio · free", not "Admin Studio": "Admin" read as a role or a
-            second product (journey walk, 2026-11-28). */}
+        {/* "Studio · no charge", not "Admin Studio": "Admin" read as a role or a
+            second product (journey walk, 2026-11-28). Not "Studio · free" either: "free"
+            read as a second plan, the Free plan (walk r8 #6). */}
         <span className={sidebar ? 'truncate font-semibold text-fg-secondary' : ''}>{plan.displayName}</span>
         {sidebar ? (
-          <span className="text-fg-muted text-2xs shrink-0">· free</span>
+          <span className="text-fg-muted text-2xs shrink-0">· {COMPLIMENTARY_NOTE}</span>
         ) : (
           <span aria-hidden="true" className="shrink-0">
-            <Badge tone="neutral">free</Badge>
+            <Badge tone="neutral">{COMPLIMENTARY_NOTE}</Badge>
           </span>
         )}
       </Link>
