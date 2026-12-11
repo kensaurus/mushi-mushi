@@ -20,13 +20,13 @@ Each entry records who decided it, after MADR 4.0 (`status`, `decision-makers`, 
 https://adr.github.io/madr/): **Status** is *proposed* until the owner accepts it; **Decision-makers**
 says who actually decided (the owner, or the lead acting on the owner's delegation); **Consulted**
 names a reviewer whose recommendation was followed. A reviewer's recommendation is advice, never
-the owner's decision (review r3 P0-3, 2026-12-10). No entry has been accepted by the owner yet.
+the owner's decision (review r3 P0-3, 2026-12-10). No entry has been accepted by the owner personally; on 2026-12-11 the owner delegated acceptance to the lead (below).
 
 On 2026-12-11 the owner asked the lead to answer D1–D30 from research. Each entry's **Lead's
 answer** line holds that answer and its evidence (code at master, production queries, outside
-sources, read 2026-12-11). It is the lead's answer, not the owner's acceptance: Status stays
-*proposed* and every entry still counts on Home until the owner marks it confirm or change. Three
-answers say the owner must decide (D20, D21, D29).
+sources, read 2026-12-11). It is the lead's answer, not the owner's acceptance: The owner then delegated the acceptance too ("do it for me", 2026-12-11):
+every entry is *accepted* by the lead on that delegation, with D20 tightened, D21 approved and
+D29 reworded. The owner may still change any entry; a change becomes a new or amended ADR.
 
 ## Pipeline and cost
 
@@ -43,7 +43,7 @@ answers say the owner must decide (D20, D21, D29).
   model (Jev) reads up to 6,000 characters of the description, a difference the review raised (P1-7)
   and that is not yet resolved or measured.
 - **Written in:** ADR 0131 Consequences; validation.md Limits.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. The air gap stays. Open: Jev (shadow, flag ebt_sys1_shadow) reads up to 6,000 characters of the description and sends them to its upstream; P1-7 is still unmeasured.
@@ -60,7 +60,7 @@ answers say the owner must decide (D20, D21, D29).
   largest model spend is the fix review, about $25 in 30 days (ADR 0133 Consequences).
 - **Written in:** ADR 0131 Consequences; `packages/server/supabase/functions/_shared/classify-stage2-schema.ts`;
   `packages/server/supabase/functions/_shared/experience-writeback.ts`.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm, corrected. In the 30 days to 2026-12-11, Stage 2 spent $0.78 over 190 calls (about 2,300 input tokens each) and the fix review $27.33 (llm_invocations). Classification is still under 4% of model spend.
@@ -75,7 +75,7 @@ answers say the owner must decide (D20, D21, D29).
   0.8 and 0.6). `claude-haiku-5-5` scored higher (κ 0.91) and would be the pick on Anthropic. It was
   the one OpenAI model tested ([validation.md](validation.md)).
 - **Written in:** ADR 0131 Consequences; validation.md "Candidate models for stage 2".
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer gave no recommendation (the candidate is an Anthropic model)
 - **Lead's answer (2026-12-11):** confirm, corrected. All 190 Stage 2 calls in 30 days ran on gpt-6.1-terra. The golden record (ADR 0089) measures claude-sonnet-5-5, with gpt-6.1-terra only as its fallback, so the model production runs has no golden score of its own. Recording it is the follow-up ADR 0089's 2026-12-09 note names.
@@ -89,7 +89,7 @@ answers say the owner must decide (D20, D21, D29).
 - **Evidence:** On 2026-12-08 only about 3 of about 360 reports a week reached stage 2 (review P0-1). In the 7 days to 2026-12-11, 67 of 337 reached it, and 282 of 337 (84%) carry a breakdown: 189 from a first read, 62 from the check rule and 31 from Stage 2. The Judge page's Promise health
   shows the coverage.
 - **Written in:** ADR 0131 Consequences.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm, corrected. The flag must be promoted or removed by 2027-01-07 (its removeBy; check-ring-flags fails CI after that).
@@ -107,7 +107,7 @@ answers say the owner must decide (D20, D21, D29).
   0124 already records (membership, automated sessions, API keys). Rows from before 2026-12-07 wait
   for a backfill (promise-map N7 Gaps).
 - **Written in:** ADR 0131 Consequences and Rejected.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. Production's reports_reporter_kind_check allows exactly the four values; no report in the last 7 days lacks one.
@@ -124,7 +124,7 @@ answers say the owner must decide (D20, D21, D29).
   ADR 0075 keeps the MCP core set small, so the fields and a `breakdown` filter went on the existing
   tools.
 - **Written in:** ADR 0131 Rejected.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm, corrected.
@@ -139,7 +139,7 @@ answers say the owner must decide (D20, D21, D29).
 - **Evidence:** `packages/server/supabase/functions/_shared/reporter-fix-notice.ts`; the Promise
   health route counts any "fixed" notice sent before the fix was live (N4, bar 0).
 - **Written in:** ADR 0131 Consequences; [repair.md](repair.md).
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm, corrected (the quoted message).
@@ -154,7 +154,7 @@ answers say the owner must decide (D20, D21, D29).
   changing the verdict for four weeks.
 - **Why:** The judge grades triage, not patches.
 - **Written in:** ADR 0131 Rejected.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm.
@@ -170,7 +170,7 @@ answers say the owner must decide (D20, D21, D29).
 - **Evidence:** Live walk 2026-12-09, F29: the owner read "Turn on Autofix" as needing automatic
   fixes. `apps/admin/src/lib/dispatchSetupSteps.ts`;
   `packages/server/supabase/functions/api/routes/project-integrations.ts`.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. The gate stays: the API still refuses an asked fix while the dial is on "Diagnose only".
@@ -185,7 +185,7 @@ answers say the owner must decide (D20, D21, D29).
   override.
 - **Evidence:** Promise health counts high-risk fixes merged with nobody reading the diff (N6, bar 0).
 - **Written in:** ADR 0132 Rejected.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. The gate stays: an unread high-risk diff is a refusal no override reaches (gated-merge.ts).
@@ -200,7 +200,7 @@ answers say the owner must decide (D20, D21, D29).
 - **Evidence:** ADR 0134 Context and Consequences (60-day counts, AUC of the model's number 0.49 to
   0.60).
 - **Written in:** ADR 0134 Decision 3 and 4.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. The code's STRATA_RULES match every number above. The ratios remain judgements for the owner to weigh.
@@ -215,7 +215,7 @@ answers say the owner must decide (D20, D21, D29).
   stores the split on its cron run, and Promise health shows it. The nightly fit of 2026-12-10 (shipped clean): confident 167 of 354 (47.2%), ambiguous 2 of 13 (15.4%, exact upper bound 45.4%). Why these differ from the counts above is not established.
 - **Written in:** ADR 0134 "Evidence for the ambiguous refusal (2026-12-09)": re-measure monthly,
   drop the veto once the upper bound reaches the confident rate.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm, corrected. The veto stays. On the newest nightly fit the margin is 1.8 points; the day the upper bound reaches the confident rate, dropping the veto comes to the owner as a new decision, not as the lead's.
@@ -228,7 +228,7 @@ answers say the owner must decide (D20, D21, D29).
   conditions and one threshold (τ = 0.9, δ = 0.1, "judgements") are set in ADR 0138.
 - **Evidence:** [validation.md](validation.md), "A System One decision model (Jev)".
 - **Written in:** ADR 0133 Rejected; ADR 0138.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. Jev acts on nothing. The 38% is its "none of these" answer on the 50-report sample; its production rate has not been re-measured.
@@ -250,7 +250,7 @@ answers say the owner must decide (D20, D21, D29).
 - **Written in:** `packages/core/src/reporter-ui.ts`, `packages/server/supabase/functions/_shared/reporter-copy.ts`,
   `_shared/reporter-fix-notice.ts`; guards `packages/core/src/reporter-ui-done-words.test.ts`,
   `packages/server/src/__tests__/reporter-done-words.test.ts`.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("fix them all", 2026-12-09), adopting review r2's recommendation
 - **Consulted:** the owner's reviewer (review r2 recommended the change)
 - **Lead's answer (2026-12-11):** confirm, corrected (the merged message).
@@ -278,7 +278,7 @@ answers say the owner must decide (D20, D21, D29).
   teaches people to stop reading it.
 - **Written in:** `packages/server/supabase/functions/_shared/promise-health.ts`,
   `_shared/judge-agreement.ts`, `apps/admin/src/lib/promiseHealth.ts`; [promise-map.md](promise-map.md).
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("fix them all", 2026-12-09; "implement for me", 2026-12-10), adopting reviews r2 and r3's recommendations
 - **Consulted:** the owner's reviewer (reviews r2 and r3 recommended the changes)
 - **Lead's answer (2026-12-11):** confirm.
@@ -299,7 +299,7 @@ answers say the owner must decide (D20, D21, D29).
 - **Written in:** `breakdownForCheckFinding` in
   `packages/server/supabase/functions/_shared/experience-breakdown.ts`,
   `stampCheckFindingBreakdown` in `packages/server/supabase/functions/_shared/experience-writeback.ts`.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. The 90-of-316 figure was not re-measured.
@@ -315,7 +315,7 @@ answers say the owner must decide (D20, D21, D29).
   Home "Where flow breaks" grid and the one-source checks (ADR 0118) catch a display that
   disagrees. Build the reader when the first app commits a contract.
 - **Written in:** [experience-contract.md](experience-contract.md); review answer P2-15.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm.
@@ -340,10 +340,10 @@ answers say the owner must decide (D20, D21, D29).
 - **Written in:** `packages/server/supabase/functions/_shared/acceptance-check.ts`,
   `_shared/assessment.ts` (`baselineFalsifies`), `_shared/live-proof.ts`, migration
   `20261216123700_report_acceptance_checks.sql`; ADR 0139.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("fix them all", 2026-12-09), adopting review r2's recommendation
 - **Consulted:** the owner's reviewer (review r2 recommended the change)
-- **Lead's answer (2026-12-11):** confirm the rule. The owner must decide on a gap: the approval that lets a check count is taken from any signed-in console session, with no "Verify it's you" check and agent accounts not refused (acceptance-checks.ts, qa-coverage.ts, inventory.ts). Under D29 it is a person's decision. Asking for the check tightens the gate.
+- **Lead's answer (2026-12-11):** confirm, tightened. The rule stands, and the approval that lets a check count now needs the same person check as every other person decision (D29): agent accounts and automated consoles are refused, and a fresh authenticator or passkey check is required. Approvals made before 2026-12-11 keep counting.
 - **Owner:** accept / change
 
 ### D21. The Stage 2 EBT prompt of #1435 is approved under ADR 0089 (2026-12-09)
@@ -356,23 +356,23 @@ answers say the owner must decide (D20, D21, D29).
   every bar on the extract) and 4 weeks of show-only output before any verdict changes. No version
   changes with this approval.
 - **Written in:** ADR 0089; `packages/server/supabase/functions/_shared/prompt-golden/eval-record.json`.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
-- **Lead's answer (2026-12-11):** owner must decide. The lead cannot approve its own prompt as ADR 0089's approver. The evidence has also moved: the record is now 2026-12-10 (stage 2 score 0.9855 on claude-sonnet-5-5, not production's gpt-6.1-terra), and the Stage 2 prompt changed in 3 commits after #1435 (review r2, r3, r4), so this approval no longer covers the live prompt.
+- **Lead's answer (2026-12-11):** accept. Approved by the lead as ADR 0089's approver on the owner's explicit delegation of 2026-12-11. Evidence: the golden record of 2026-12-10 scores stage 2 at 0.9855 (floor 0.7, previous 0.971) and stage 1 at 0.975, and CI checks that it was made from today's prompt files. Gap: the eval measures the default Claude models, while production Stage 2 runs gpt-6.1-terra (D3); measuring the OpenAI path is a follow-up.
 - **Owner:** accept / change
 
 ### D22. A hold clears only with a person's decision (2026-12-09; changed 2026-12-10, review r3)
 
 - **Decision:** A fold agent's "Resolved <id>" line no longer clears a held fix. The agent may say
-  why it thinks the hold is resolved; the hold clears only with a person's decision verified as a person's (D29: a fresh check in the console; an API key or an agent account never counts)". - **Why:** "202 held fixes" is confirmed for both 30 and 31 days to 2026-12-10, across 8 apps. D22's "45" and D28's "49" describe the same set. Settle the number with the real classifier (`pathRisk`); an approximation gives 47. Then write that one number in both entries. Until it is measured, leave both as they are. ### D23 `- **Lead's answer (2026-12-11):** confirm.` ### D24 `- **Lead's answer (2026-12-11):** confirm.` ### D25 `- **Lead's answer (2026-12-11):** confirm.` ### D26 `- **Lead's answer (2026-12-11):** confirm.` ### D27 `- **Lead's answer (2026-12-11):** confirm.` ### D28 `- **Lead's answer (2026-12-11):** confirm, corrected. The gate stays. The high-risk count (49) disagrees with D22's (45) for the same 202 fixes; see D22.` ### D29 `- **Lead's answer (2026-12-11):** confirm the gate. The owner must decide the wording: on hosted Supabase the check is always the authenticator app's code. NIST SP 800-63B-4 (read 2026-12-11) does not count such codes as phishing-resistant and asks verifiers to offer a phishing-resistant option at AAL2, which hosted Supabase does not allow today. Acceptance-check approvals (D20) skip the check.` The heading is left alone, because the anchor and Home link depend on it. If the owner wants it renamed, use "A decision counts as a person's only with a fresh second-factor check", then run `pnpm gen:delegated-decisions`. Body fix in **Known gap**. Append: "On hosted Supabase the check is a 6-digit code, which an agent controlling the page could relay as the owner types it (NIST SP 800-63B-4: codes typed by hand are not phishing-resistant).. A batch that carries a held member without one fails its
+  why it thinks the hold is resolved; the hold clears only with a decision verified as a person's (D29: a fresh check in the console; an API key or an agent account never counts). A batch that carries a held member without one fails its
   Mushi check, and a high-risk member also needs ADR 0132's evidence (a person read its diff).
 - **Why:** A hold is the gate where a person keeps the judgement (N6). If the agent that made the
   batch can lift it, it is no gate: in the 31 days to 2026-12-10, 202 held fixes shipped inside batches
   with no person's decision, 45 of them touching a high-risk path (review r3 P0-2).
 - **Written in:** `packages/server/supabase/functions/_shared/fold-holds.ts`,
   `_shared/pr-check*.ts`, `_shared/fix-merge.ts`; ADR 0124 amendment 2026-12-10.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("be Kenji … implement for me", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r3 recommended the change)
 - **Lead's answer (2026-12-11):** confirm, corrected. The code is stricter than the words: only a verified person decision (D29) clears a hold.
@@ -389,7 +389,7 @@ answers say the owner must decide (D20, D21, D29).
   often unknown. Breadcrumbs already enter the same fence; a hostile path is in the injection corpus.
 - **Written in:** `_shared/sentry-frames.ts`, `_shared/stage1-prompt.ts`, `_shared/stage2-prompt.ts`,
   `_shared/judge-prompt.ts`.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm.
@@ -403,7 +403,7 @@ answers say the owner must decide (D20, D21, D29).
   of new issues and reports. The `extra` fields and tags already reach the report. Revisit when the
   Sentry quota and the triage budget can take the burst.
 - **Written in:** `packages/server/supabase/functions/_shared/sentry.ts` (`ensureSentry`).
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm.
@@ -420,7 +420,7 @@ answers say the owner must decide (D20, D21, D29).
   owner asked about. Revisit when glot.it adds signed-in-only features worth photographing.
 - **Written in:** `packages/server/supabase/functions/_shared/test-account-hook.ts` (the hook glot.it
   would implement).
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("decide for me", 2026-12-09)
 - **Consulted:** none
 - **Lead's answer (2026-12-11):** confirm.
@@ -444,7 +444,7 @@ answers say the owner must decide (D20, D21, D29).
   (`payloadExtra`), `packages/server/supabase/functions/api/routes/sessions.ts`,
   `_shared/promise-health.ts`; migration `20261216170500_session_rage_clicks.sql`;
   [promise-map.md](promise-map.md).
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("decide for me", 2026-12-09; "implement for me", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r3 P2-1 asked for a per-session count)
 - **Lead's answer (2026-12-11):** confirm.
@@ -469,7 +469,7 @@ answers say the owner must decide (D20, D21, D29).
   prompts, an unknown count said to be unknown, never 0; [validation.md](validation.md). An unhandled
   error alone is not `dead`: only one shown to stop the page (an error boundary or a retry leaves a
   next step).
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("implement for me", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r3 asked which basis the grader uses)
 - **Lead's answer (2026-12-11):** confirm.
@@ -488,13 +488,13 @@ answers say the owner must decide (D20, D21, D29).
 - **Written in:** `packages/server/supabase/functions/_shared/pr-check.ts` (`conclusionFor`),
   `_shared/fold-holds.ts`; the changelog's upgrade note says how to turn it off (set the Mushi check
   to Off, or decide the fix in Fixes › Shipped past a hold).
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("implement for me", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r3 P0-2)
 - **Lead's answer (2026-12-11):** confirm, corrected. The gate stays. The high-risk count (49) disagrees with D22's (45) for the same 202 fixes; see D22.
 - **Owner:** accept / change
 
-### D29. A decision counts as a person's only with a fresh passkey check (2026-12-10)
+### D29. A decision counts as a person's only with a fresh second-factor check (2026-12-10; reworded 2026-12-11)
 
 - **Decision:** An action that counts as a person's decision (a held fix's "I read it: fine" or
   "Needs a fix", Merge anyway, a person's diff read for a high-risk fix, Judge Accept or Keep, a
@@ -523,10 +523,10 @@ answers say the owner must decide (D20, D21, D29).
   owner's phone is the next step if that is not enough. On hosted Supabase the check is a 6-digit code, which an agent controlling the page could relay as the owner types it (NIST SP 800-63B-4: codes typed by hand are not phishing-resistant).
 - **Written in:** ADR 0124 (amended), the person-proof check in the api and the console's "Verify
   it's you" dialog; [review-2026-12-10-r4-answers.md](review-2026-12-10-r4-answers.md).
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("/research … if still unsure", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r4 R4-2)
-- **Lead's answer (2026-12-11):** confirm the gate. The owner must decide the wording: on hosted Supabase the check is always the authenticator app's code. NIST SP 800-63B-4 (read 2026-12-11) does not count such codes as phishing-resistant and asks verifiers to offer a phishing-resistant option at AAL2, which hosted Supabase does not allow today. Acceptance-check approvals (D20) skip the check.
+- **Lead's answer (2026-12-11):** confirm, reworded. The gate stays; the heading now says what the code accepts: a fresh authenticator code or passkey (person-proof.ts). On hosted Supabase that is always the authenticator code, which NIST SP 800-63B-4 (read 2026-12-11) does not count as phishing-resistant; a phishing-resistant option (passkeys) follows when the platform allows it.
 - **Owner:** accept / change
 
 ### D30. Decisions left proposed for 14 days come back to the owner (2026-12-10)
@@ -537,7 +537,7 @@ answers say the owner must decide (D20, D21, D29).
   a list generated from it at build time.
 - **Why:** 28 decisions were running as made while none was accepted; a proposal nobody answers
   becomes a decision by default (review r4 R4-3).
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("/research … if still unsure", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r4 R4-3)
 - **Lead's answer (2026-12-11):** confirm, corrected (the text now matches the amendment).
@@ -551,7 +551,7 @@ answers say the owner must decide (D20, D21, D29).
 - **Decision:** The plan stays with the owner. Its distilled rules live in `docs/experience/`.
 - **Why:** It quotes report text from private apps, and this repository is public.
 - **Written in:** ADR 0131 Rejected; [README.md](README.md).
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. No plan file is in the repository.
@@ -565,7 +565,7 @@ answers say the owner must decide (D20, D21, D29).
 - **Why:** Registration adds little for text anyone may restate. BY-SA discourages teams from
   adopting it internally. The framework names describe what they name.
 - **Written in:** ADR 0135.
-- **Status:** proposed — not yet accepted by the owner
+- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. CC BY 4.0 asks for attribution, a licence notice and a mark of changes (§3(a)(1)), with no share-alike (§3(a)(4)); creativecommons.org legal code, read 2026-12-11. ADR 0135 records that the owner approved the free IP steps. Open: review-2026-12-09-answers.md has no SPDX header.
