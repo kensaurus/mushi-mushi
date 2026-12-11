@@ -32,7 +32,7 @@
  *       GET …&refresh=1 (background live sync, then re-read)
  *       GET /v1/admin/ci/compare?project_id=&days=30 → CiCompare (Cost and speed)
  *       GET /v1/admin/ci/placement?project_id= → CiPlacement (Where CI runs, ADR 0037)
- *       GET /v1/admin/fixes?limit=100 (project scope) → "Mushi fix" links
+ *       GET /v1/admin/fixes?limit=100 (project scope) → "Mushi Mushi fix" links
  *       GET/POST /v1/admin/ci/cost-fix-rollout → "Apply to every app" (CiCostFixRollout)
  */
 
@@ -266,7 +266,7 @@ export function CiPage() {
   // Never an endless "Reading your CI…" (390 All apps, 2026-11-18): after 10 s, "not checked" + Retry.
   const firstRead = useReadTimedOut(page.loading && !data && !page.error)
 
-  // "Mushi fix" links for jobs on a fix's PR (this app only).
+  // "Mushi Mushi fix" links for jobs on a fix's PR (this app only).
   const fixes = usePageData<{ fixes: FixAttempt[] }>(scope === 'project' && projectId ? `/v1/admin/fixes?limit=100&project_id=${encodeURIComponent(projectId)}` : null)
   const fixLinks = useMemo(() => buildFixLinks(fixes.data?.fixes ?? []), [fixes.data])
 

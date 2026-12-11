@@ -60,7 +60,7 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** "7 bugs fixed by a Mushi fix in the last 30 days." — the Fixes queue's Done count in words. */
+/** "7 bugs fixed by a Mushi Mushi fix in the last 30 days." — the Fixes queue's Done count in words. */
 export function mushiFixedLine(n: number): string {
   return `${plural(n, 'bug', 'bugs')} with a Mushi Mushi fix shipped in the last 30 days.`
 }

@@ -535,7 +535,7 @@ export function SecurityPage() {
       {confirmFixAll && (
         <ConfirmDialog confirmKind="fix"
           title={`Fix ${plan.fix.length} findings together?`}
-          body={`Mushi fixes every open finding that has a proposed migration in one pull request for you to review before it merges (more than 6 make a second one).${plan.skip.length ? ` ${plan.skip.length} other finding${plan.skip.length === 1 ? ' is' : 's are'} left as ${plan.skip.length === 1 ? 'it is' : 'they are'}; the result says why.` : ''}`}
+          body={`Mushi Mushi fixes every open finding that has a proposed migration in one pull request for you to review before it merges (more than 6 make a second one).${plan.skip.length ? ` ${plan.skip.length} other finding${plan.skip.length === 1 ? ' is' : 's are'} left as ${plan.skip.length === 1 ? 'it is' : 'they are'}; the result says why.` : ''}`}
           confirmLabel="Start the fix"
           onConfirm={fixAll}
           onCancel={() => setConfirmFixAll(false)}
