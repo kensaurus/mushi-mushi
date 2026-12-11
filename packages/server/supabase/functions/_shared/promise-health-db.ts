@@ -19,7 +19,7 @@
  *                       (`fix_attempts.expectation->>risk`), else the fix's recorded file list's by
  *                       the same rule (expectation-contract.ts fixRisk; review r3: the contract was
  *                       missing on every fix shipped in 30 days); a fix with neither is unclassified
- *   judge grades        classification_evaluations, last 7 days, the breakdown grade with the
+ *   judge grades        classification_evaluations, last 14 days (the grader's window), the breakdown grade with the
  *                       graded report's breakdown source now; and last 14 days, every grade's
  *                       classification_agreed (the Judge page's header)
  *   held ships          fixes shipped in the last 30 days (fix_attempts.shipped_at): whether inside
@@ -403,7 +403,8 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
     safe(loadFixSupervision(db, projectId, now), null),
     safe(readHighRisk(db, projectId, iso(SUPERVISION_DAYS), t), { high: null, lastAt: null }),
-    safe(readGrades(db, projectId, iso(REPORT_DAYS)), null),
+    // The grader's window, as the Judge header and the diagnosis agreement (review r8 follow-up).
+    safe(readGrades(db, projectId, iso(JUDGE_AGREEMENT_DAYS)), null),
     safe(readJudgeGrades(db, projectId, iso(JUDGE_AGREEMENT_DAYS)), null),
     safe(readUserCloses(db, projectId, iso(CLOSE_DAYS)), null),
     safe(readHeldShips(db, projectId, iso(SUPERVISION_DAYS)), null),

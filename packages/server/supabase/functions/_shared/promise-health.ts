@@ -609,11 +609,13 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // Its split says how many graded breakdowns were first reads (review r3 P0-1.3): by the report's
   // source now, so the first-read count is a floor (a first read checked since counts as checked).
   const grades = input.breakdownGrades ? input.breakdownGrades.filter((g) => inAudience(g.reporter_kind, audience)) : null
-  // Its `reports` is the audience's graded reports, not the window's reports.
+  // Its `reports` is the audience's graded reports, not the window's reports. Its window is the
+  // grader's (JUDGE_AGREEMENT_DAYS, as the diagnosis agreement beside it and the Judge header's "How
+  // the experience broke" line): it read 7 days beside their 14 (review r8 follow-up).
   const agreement = forAudience(grades
-    ? metric('breakdown_agreement', 'share', share(grades.filter((g) => g.agreed).length, grades.length), grades.length, rd,
+    ? metric('breakdown_agreement', 'share', share(grades.filter((g) => g.agreed).length, grades.length), grades.length, jd,
       maxIso(grades.map((g) => g.created_at)), now, null, { detail: sourceSplit(grades) })
-    : unreadable('breakdown_agreement', 'share', rd), audience, grades)
+    : unreadable('breakdown_agreement', 'share', jd), audience, grades)
 
   const code = (id: string, c: string) => tag(codeCount(id, c, reports, rd, now))
   // N4's own displays: only when the reads were asked for it (the Mushi Mushi app itself).

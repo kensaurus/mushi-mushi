@@ -346,9 +346,10 @@ describe('buildPromiseHealth', () => {
     expect(metricOf(buildPromiseHealth({ ...EMPTY, rageSessions: null }, NOW), 'rage_clicks_per_1000_sessions').metric).toMatchObject({ computed: true, value: null, state: 'not_checked' })
   })
 
-  it("the judge's breakdown agreement is a share of the last 7 days' grades", () => {
-    const h = buildPromiseHealth({ ...EMPTY, breakdownGrades: [{ created_at: daysAgo(1), agreed: true, reporter_kind: 'end_user' }, { created_at: daysAgo(2), agreed: false, reporter_kind: 'end_user' }] }, NOW)
-    expect(metricOf(h, 'breakdown_agreement').metric).toMatchObject({ value: 0.5, of: 2, state: 'ok' })
+  it("the judge's breakdown agreement is a share of the grader's window (14 days, as the Judge header; review r8)", () => {
+    const h = buildPromiseHealth({ ...EMPTY, breakdownGrades: [{ created_at: daysAgo(1), agreed: true, reporter_kind: 'end_user' }, { created_at: daysAgo(10), agreed: false, reporter_kind: 'end_user' }] }, NOW)
+    expect(metricOf(h, 'breakdown_agreement').metric).toMatchObject({ value: 0.5, of: 2, state: 'ok', windowDays: 14 })
+    expect(metricOf(h, 'diagnosis_agreement').metric.windowDays).toBe(metricOf(h, 'breakdown_agreement').metric.windowDays)
   })
 })
 

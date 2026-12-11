@@ -27,3 +27,13 @@ describe('review r8 #8: the Files tile counts what the banner counts', () => {
     expect(codeFilesCount({ indexedFiles: 3 })).toEqual({ value: 3, detail: 'Indexed file rows', measured: false })
   })
 })
+
+describe('review r8 follow-up: the layer tiles say which files they classify', () => {
+  it('names the whole-file rows when the Files tile counts the swept files', () => {
+    // The walk: "Files 5000" beside "UI layer 12", which was 12 of the 1,141 files stored whole.
+    expect(layerTileText(12, 1141, 'Components, pages, screens', { codeFiles: 5000 })).toEqual({ value: 12, detail: 'Components, pages, screens, of the 1,141 files indexed whole', hasCount: true })
+    expect(layerTileText(0, 1141, 'API routes', { codeFiles: 5000 }).detail).toBe('in the 1,141 files indexed whole')
+    // Same set on both tiles: no extra words.
+    expect(layerTileText(7, 52, 'API routes', { codeFiles: 52 })).toEqual({ value: 7, detail: 'API routes', hasCount: true })
+  })
+})

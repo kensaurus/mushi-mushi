@@ -40,8 +40,8 @@ export interface CoverageRow {
 /** What GET /ux-captures/coverage answers. */
 export interface CoverageData {
   available: boolean
-  /** signedIn: the claim made a test account; without one the run explored signed out. */
-  run: { runId: string; persona: string | null; at: string; signedIn: boolean } | null
+  /** signedIn: the claim made a test account (true) or not (false); null when the run did not record it. */
+  run: { runId: string; persona: string | null; at: string; signedIn: boolean | null } | null
   summary: { appRoutes: number; reached: number; publicPages: number; counts: Record<CoverageStatus, number>; line: string } | null
   rows: CoverageRow[]
 }
@@ -99,11 +99,15 @@ export function coverageRows(rows: readonly CoverageRow[], filter: CoverageStatu
  * from a later signed-out check than the one "This check" below describes, and "1 of 75 app routes
  * reached" above "72 of 72 screens" read as a contradiction.
  */
-export function coverageScope(run: { persona: string | null; signedIn: boolean; at?: string | null }, opts: { timeZone?: string } = {}): string {
+export function coverageScope(run: { persona: string | null; signedIn: boolean | null; at?: string | null }, opts: { timeZone?: string } = {}): string {
+  // null is not signed out: the run did not record whether it signed in (review r8 follow-up).
   if (run.at) {
     const who = run.persona ? ` as ${run.persona}` : ''
-    return `Route map from the ${run.signedIn ? 'signed-in' : 'signed-out'} check of ${screensDate(run.at, { time: true, ...opts })}${who}`
+    const when = screensDate(run.at, { time: true, ...opts })
+    if (run.signedIn == null) return `Route map from the check of ${when}${who}, sign-in not recorded`
+    return `Route map from the ${run.signedIn ? 'signed-in' : 'signed-out'} check of ${when}${who}`
   }
+  if (run.signedIn == null) return run.persona ? `Your app as ${run.persona}, sign-in not recorded` : 'Your app, sign-in not recorded'
   if (!run.signedIn) return run.persona ? `Your app as ${run.persona}, signed out` : 'Your app, signed out'
   return run.persona ? `Your app as ${run.persona}` : 'Your app, signed in'
 }

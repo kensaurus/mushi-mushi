@@ -173,7 +173,9 @@ function ActivityDashboard({ data, sdkInstalled }: { data: ActivityData; sdkInst
   const dauSeries = data.dau_series ?? []
   const dauValues = dauSeries.map((p) => p.dau)
   const dauDays = dauSeries.map((p) => p.day)
-  const dauCaption = `Daily active users, last ${data.window_days} days`
+  // The series counts distinct devices a day (reporter keys), not people: Overview and the stats above say
+  // devices too (review r8 #13 follow-up).
+  const dauCaption = `Devices a day, last ${data.window_days} days`
 
   const split = identitySplit(data.user_split)
   const identifiedPct = split.identifiedPct ?? 0
@@ -201,9 +203,9 @@ function ActivityDashboard({ data, sdkInstalled }: { data: ActivityData; sdkInst
         </Card>
       )}
 
-      {/* DAU Sparkline */}
+      {/* Devices a day */}
       {dauValues.length > 0 && (
-        <Section title={`Daily Active Users — last ${data.window_days}d`}>
+        <Section title={`Devices a day — last ${data.window_days}d`}>
           <LineSparkline
             values={dauValues}
             timestamps={dauDays}
@@ -211,14 +213,14 @@ function ActivityDashboard({ data, sdkInstalled }: { data: ActivityData; sdkInst
             showAxes
             showRangeSummary
             valueFormat="count"
-            yAxisCaption="Users"
+            yAxisCaption="Devices"
             ariaLabel={dauCaption}
           />
           <ChartAccessibleSummary
             caption={dauCaption}
             columns={[
               { key: 'period', label: 'Date' },
-              { key: 'value', label: 'Users' },
+              { key: 'value', label: 'Devices' },
             ]}
             rows={sparklineSummaryRows(dauDays, dauValues)}
           />

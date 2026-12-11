@@ -161,12 +161,12 @@ export async function claimCapture(
               return { account: null, refs: [] as string[], note: 'No test account could be made, so the pages were taken signed out.' }
             })
           : { account: null, refs: [] as string[], note: null }
-      if (made.note || made.refs.length || made.account) {
-        await db
-          .from('ux_runs')
-          .update({ ...(made.note ? { detail: (keepDetail ? `${queuedDetail} · ${made.note}` : made.note).slice(0, 300) } : {}), has_account: !!made.account, ...(made.refs.length ? { account_refs: made.refs } : {}) })
-          .eq('id', row.id)
-      }
+      // has_account is written on every web claim, false when none was made: a run left null could
+      // not say whether its pages were signed in (review r8: coverage read null as signed out).
+      await db
+        .from('ux_runs')
+        .update({ ...(made.note ? { detail: (keepDetail ? `${queuedDetail} · ${made.note}` : made.note).slice(0, 300) } : {}), has_account: !!made.account, ...(made.refs.length ? { account_refs: made.refs } : {}) })
+        .eq('id', row.id)
       return { claimId, target: webCaptureClaimTarget(row, p, made.account) }
     }
     const url = await deps.apkUrl(db, lane.project_id, p).catch(() => null)

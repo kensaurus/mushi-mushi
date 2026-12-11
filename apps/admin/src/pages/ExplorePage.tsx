@@ -664,8 +664,11 @@ export function ExplorePage() {
     activeTab === 'heat' ||
     activeTab === 'search'
 
-  const uiTile = layerTileText(stats.layers?.ui, stats.indexedFiles, uiLayerDetail())
-  const backendTile = layerTileText(stats.layers?.backend, stats.indexedFiles, backendLayerDetail())
+  // The layers are classified from the whole-file rows; when the Files tile counts the swept files, they say so.
+  const codeFiles = codeFilesCount(stats)
+  const layerOpts = codeFiles.measured ? { codeFiles: codeFiles.value } : {}
+  const uiTile = layerTileText(stats.layers?.ui, stats.indexedFiles, uiLayerDetail(), layerOpts)
+  const backendTile = layerTileText(stats.layers?.backend, stats.indexedFiles, backendLayerDetail(), layerOpts)
 
   usePublishPageContext({
     route: '/explore',

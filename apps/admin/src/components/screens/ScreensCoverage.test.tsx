@@ -111,6 +111,12 @@ describe('the pure parts', () => {
     expect(coverageScope({ persona: 'Alice', signedIn: true, at: '2026-12-10T06:47:36Z' }, { timeZone: 'Asia/Tokyo' })).toBe('Route map from the signed-in check of 10 Dec 15:47 as Alice')
   })
 
+  it('review r8 follow-up: a run that did not record its sign-in is never called signed out', () => {
+    expect(coverageScope({ persona: null, signedIn: null, at: '2026-12-10T13:15:18Z' }, { timeZone: 'Asia/Tokyo' })).toBe('Route map from the check of 10 Dec 22:15, sign-in not recorded')
+    expect(coverageScope({ persona: 'Alice', signedIn: null })).toBe('Your app as Alice, sign-in not recorded')
+    expect(coverageScope({ persona: null, signedIn: null })).toBe('Your app, sign-in not recorded')
+  })
+
   it('OK only when every app route was reached; Not checked when only the budget left some', () => {
     expect(coverageState({ appRoutes: 3, reached: 3, publicPages: 0, counts: { ...zero, reached: 3 }, line: '' })).toBe('ok')
     expect(coverageState({ appRoutes: 3, reached: 2, publicPages: 0, counts: { ...zero, reached: 2, not_tried: 1 }, line: '' })).toBe('not_checked')

@@ -12,17 +12,24 @@ export interface LayerTileText {
   hasCount: boolean
 }
 
-export function layerTileText(count: number | null | undefined, indexedFiles: number, foundDetail: string): LayerTileText {
+/**
+ * `indexedFiles` is the whole-file row count the layers are classified from. When the Files tile
+ * shows a different number (the swept code files, codeFilesCount), the tile says its own set:
+ * "UI layer 12" counted 12 of 1,141 files stored whole beside "Files 5,000" (review r8 follow-up).
+ */
+export function layerTileText(count: number | null | undefined, indexedFiles: number, foundDetail: string, opts: { codeFiles?: number } = {}): LayerTileText {
   if (indexedFiles <= 0) return { value: 'Not checked', detail: 'Index the repo first', hasCount: false }
+  const rowsOnly = typeof opts.codeFiles === 'number' && opts.codeFiles !== indexedFiles
+  const rows = `${indexedFiles.toLocaleString()} file${indexedFiles === 1 ? '' : 's'} indexed whole`
   const n = count ?? 0
   if (n <= 0) {
     return {
       value: 'None found',
-      detail: `in ${indexedFiles.toLocaleString()} indexed file${indexedFiles === 1 ? '' : 's'}`,
+      detail: rowsOnly ? `in the ${rows}` : `in ${indexedFiles.toLocaleString()} indexed file${indexedFiles === 1 ? '' : 's'}`,
       hasCount: false,
     }
   }
-  return { value: n, detail: foundDetail, hasCount: true }
+  return { value: n, detail: rowsOnly ? `${foundDetail}, of the ${rows}` : foundDetail, hasCount: true }
 }
 
 /**

@@ -27,14 +27,14 @@ counts for the same window.
 | Section | Meaning |
 |---------|---------|
 | **Sessions (30d)** | Sessions in the window |
-| **Unique devices (30d)** | Unique devices |
+| **Unique devices (30d)** | Unique devices, and how many people your app named during a visit (signed in) |
 | **Avg page views** / **Avg session** | Page views per session and session length |
-| **Daily Active Users — last 30d** | Daily active users for the window |
+| **Devices a day — last 30d** | Distinct devices that visited each day |
 | **Who uses the app** (or **Sessions by sign-in**) | Identified vs anonymous traffic |
 | **Open reports** | Open, Critical and High counts, each linking to the filtered bug list |
 | **Top pages by views** | Routes ranked by page views |
 
-The window is fixed at **30 days**.
+The window is fixed at **30 days**: today and the 29 days before it, counted from midnight UTC. Bots are left out.
 
 **Idle tabs.** A session's length runs from its first request to its last. By default an
 open, visible tab sends a heartbeat each minute for as long as it stays open, so a tab left
