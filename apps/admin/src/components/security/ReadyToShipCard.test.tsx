@@ -41,7 +41,7 @@ const word = (id: string) => host.querySelector(`[data-testid="ready-to-ship-row
 /** The 2026-12-05 the-wanting-mind card, as the page builds it. */
 const liveWalkRows = [
   row({ id: 'supabase', label: 'Supabase data', state: 'partial', findings: 5, detail: '5 smaller findings. 3 checks did not run.' }),
-  row({ id: 'ai_scan', label: 'AI and agents', state: 'partial', findings: 0, detail: 'Nothing found in the part it read. It read only part of your repo.', note: 'It read only part of your repo.' }),
+  row({ id: 'ai_scan', label: 'AI and agents', state: 'partial', findings: 0, detail: 'It read only part of your repo (model calls in your code); the rest is not checked. In the part it read: nothing found.' }),
   row({ id: 'probes', label: 'Endpoint probes', state: 'not_checked', detail: 'Your model endpoint is not set up for probes.', href: '/security#endpoint-probes' }),
   row({ id: 'proof', label: 'Security proof in CI', state: 'not_checked', detail: 'No scanner has posted a result yet. Add the security workflow to your repo.', href: '/releases' }),
   row({ id: 'quality', label: 'Quality gate on AI fixes', state: 'ok', detail: 'No open AI fix waits on the gate.', href: '/fixes' }),
@@ -95,11 +95,13 @@ describe('ReadyToShipCard', () => {
     expect(comprehensionProblems(host)).toEqual([])
   })
 
-  it('a Not checked row says why first, then what the part that ran found (r8 walk #12)', async () => {
-    await render(verdict(liveWalkRows), { ai_scan: <span>Nothing to fix in the part it read; 4 worth a look.</span> })
+  it('a Not checked row says what was not read first, then what the part that ran found (r8/r9 walk #12)', async () => {
+    await render(verdict(liveWalkRows), { ai_scan: <span>It read only part of your repo (model calls in your code); the rest is not checked. In the part it read: nothing to fix, 4 worth a look.</span> })
     expect(word('ai_scan')).toBe('Not checked')
     const line = host.querySelector('[data-testid="ready-to-ship-row-ai_scan"]')!.textContent!
-    expect(line).toContain('It read only part of your repo. Nothing to fix in the part it read; 4 worth a look.')
+    expect(line).toContain('It read only part of your repo (model calls in your code); the rest is not checked. In the part it read: nothing to fix, 4 worth a look.')
+    // Said once, not twice.
+    expect(line.split('the rest is not checked').length).toBe(2)
     expect(line).not.toContain('in the checks that ran')
     expect(comprehensionProblems(host)).toEqual([])
   })

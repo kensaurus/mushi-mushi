@@ -99,6 +99,19 @@ const SCANNER_LABEL: Record<AiScanner, string> = {
 
 export const CLI_COMMAND = 'npx mushi-mushi security scan --push'
 
+/**
+ * What a run that read only part of the repo leads with, on the AI and agents section and on
+ * "Ready to ship?" alike (walk r9 #12). Its word stays "Not checked" (ADR 0118: a check that ran
+ * in part proves nothing about the rest), so the line names the part it did not finish and says
+ * the rest is not checked, before what the part it read found. Null when it read everything.
+ */
+export function partialReadNote(complete: Partial<Record<AiScanner, boolean>> | null | undefined): string | null {
+  const cut = (['agent_rules', 'mcp_config', 'llm_calls'] as const).filter((s) => complete?.[s] === false)
+  if (!cut.length) return null
+  const names = cut.map((s) => (/^[A-Z]{2}/.test(SCANNER_LABEL[s]) ? SCANNER_LABEL[s] : SCANNER_LABEL[s].charAt(0).toLowerCase() + SCANNER_LABEL[s].slice(1)))
+  return `It read only part of your repo (${names.join(', ')}); the rest is not checked.`
+}
+
 const ACTIVE: readonly AiState[] = ['open', 'fixing', 'reopened', 'merged_rescan_pending', 'merged_still_open']
 
 /** An example reason for "Meant to be this way?", fitting the kind of finding. */
@@ -139,10 +152,11 @@ export function aiStatusLine(data: AiScanResponse | null): { text: string; tone:
   const worth = worthALook(data.lastRun.summary, filedAiKeys(data.findings ?? [])).length
   if (active.length) return { text: `${active.length} to fix${high ? `, ${high} high` : ''}${worth ? `, ${worth} worth a look` : ''}.`, tone: high ? 'danger' : 'warn' }
   // A run that read only part of the repo proves nothing about the rest (N4). Runs stored before
-  // r8 say "in the checks that ran" beside a "Not checked" row (walk #12), so the line is built here.
-  const complete = data.lastRun.summary?.complete
-  if (complete && Object.values(complete).some((c) => !c)) {
-    return { text: worth ? `Nothing to fix in the part it read; ${worth} worth a look.` : 'Nothing found in the part it read.', tone: 'neutral' }
+  // r8 say "in the checks that ran" beside a "Not checked" row (walk #12), so the line is built
+  // here: what was not read first (partialReadNote), then what the part it read found (r9 #12).
+  const note = partialReadNote(data.lastRun.summary?.complete)
+  if (note) {
+    return { text: `${note} ${worth ? `In the part it read: nothing to fix, ${worth} worth a look.` : 'In the part it read: nothing found.'}`, tone: 'neutral' }
   }
   return { text: data.lastRun.summary?.sentence ?? 'Nothing found in the checks that ran.', tone: 'neutral' }
 }

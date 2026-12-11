@@ -313,7 +313,8 @@ describe('aiScanView', () => {
     const partial = { ...base, summary: { ...base.summary!, complete: { agent_rules: true, mcp_config: true, llm_calls: false }, sentence: 'Nothing to fix in the checks that ran; 1 worth a look.' } }
     const s = aiStatusLine(response({ findings: [], lastRun: partial }))
     expect(s.text).not.toContain('in the checks that ran')
-    expect(s.text).toMatch(/^Nothing (to fix|found) in the part it read/)
+    // Walk r9 #12: the line agrees with its "Not checked" word: what was not read comes first.
+    expect(s.text).toBe('It read only part of your repo (model calls in your code); the rest is not checked. In the part it read: nothing to fix, 1 worth a look.')
   })
 
   it('accepting keeps every other choice', () => {

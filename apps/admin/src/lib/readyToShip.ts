@@ -13,7 +13,7 @@
  */
 
 import { activeFindings, lastRunStopped, type SecurityCheckResponse } from './securityCheckView'
-import { activeAiFindings, type AiScanResponse } from './aiScanView'
+import { activeAiFindings, partialReadNote, type AiScanResponse } from './aiScanView'
 import type { StatusWordState } from './statusWords'
 import type { AiProbesResponse } from './aiProbesView'
 import type { SecurityProofData } from './releaseShipView'
@@ -126,12 +126,14 @@ function aiRow(s: ShipInputs['ai'], now: Date): ShipRow {
     return { ...row, state: 'not_checked', detail: stale, note: stale }
   }
   // A scan that read only part of the repo cannot stand for it (GitHub reads at most 300 source files).
-  const complete = d.lastRun?.summary?.complete
-  if (complete && Object.values(complete).some((c) => !c)) {
+  // Its line says what was not read first, then what the part it read found (walk r9 #12); the same
+  // sentence as the AI and agents section (aiScanView partialReadNote).
+  const partial = partialReadNote(d.lastRun?.summary?.complete)
+  if (partial) {
     // The command that reads all of it is shown once, in the AI and agents section (2026-12-05).
-    const partial = 'It read only part of your repo.'
-    const found = active.length ? `${plural(active.length, 'smaller finding')}. ` : 'Nothing found in the part it read. '
-    return { ...row, state: 'partial', findings: active.length, detail: `${found}${partial}`, note: partial }
+    const found = active.length ? `In the part it read: ${plural(active.length, 'smaller finding')}.` : 'In the part it read: nothing found.'
+    // No `note`: the page's own AI line (aiStatusLine) leads with the same sentence.
+    return { ...row, state: 'partial', findings: active.length, detail: `${partial} ${found}` }
   }
   return active.length ? { ...row, state: 'to_fix', findings: active.length, detail: `${plural(active.length, 'smaller finding')}, nothing high.` } : { ...row, state: 'ok', detail: 'Nothing found in the checks that ran.' }
 }
