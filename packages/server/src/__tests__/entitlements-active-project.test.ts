@@ -31,6 +31,7 @@ const PROJECTS = [
 
 function projectsQuery() {
   let rows = [...PROJECTS]
+  let max = Infinity
   const q = {
     select: () => q,
     in: (_col: string, ids: string[]) => {
@@ -41,15 +42,16 @@ function projectsQuery() {
       rows = rows.filter((r) => (r as Record<string, unknown>)[col] === v)
       return q
     },
-    order: (_col: string, opts: { ascending: boolean }) => {
-      rows.sort((a, b) => (opts.ascending ? a.created_at.localeCompare(b.created_at) : b.created_at.localeCompare(a.created_at)))
+    order: (_col: string, opts: { ascending?: boolean } = {}) => {
+      rows.sort((a, b) => (opts.ascending !== false ? a.created_at.localeCompare(b.created_at) : b.created_at.localeCompare(a.created_at)))
       return q
     },
+    // Like PostgREST, filters apply whatever order they are chained in: the limit is kept for the end.
     limit: (n: number) => {
-      rows = rows.slice(0, n)
+      max = n
       return q
     },
-    maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
+    maybeSingle: async () => ({ data: rows.slice(0, max)[0] ?? null, error: null }),
     single: async () => ({ data: rows[0] ?? null, error: rows[0] ? null : { message: 'none' } }),
   }
   return q
@@ -128,7 +130,7 @@ describe('resolveActiveEntitlement follows the app the console has open', () => 
   })
 
   it('ignores a header naming an app the caller cannot open', async () => {
-    const e = await resolveActiveEntitlement(ctx({ 'x-mushi-project-id': OTHER_APP, 'x-mushi-org-id': STUDIO_ORG }))
+    const e = await resolveActiveEntitlement(ctx({ 'x-mushi-project-id': OTHER_APP }))
     expect(e?.projectId).toBe(STUDIO_APP)
   })
 
@@ -137,7 +139,7 @@ describe('resolveActiveEntitlement follows the app the console has open', () => 
     expect(e?.projectId).toBe(OWN_APP)
   })
 
-  it('ignores a team header the caller is not on, and picks the oldest app in a fixed order', async () => {
+  it('with no app named, picks the oldest app in a fixed order', async () => {
     const e = await resolveActiveEntitlement(ctx({ 'x-mushi-org-id': '00000000-0000-4000-8000-000000000000' }))
     expect(e?.projectId).toBe(STUDIO_APP)
   })

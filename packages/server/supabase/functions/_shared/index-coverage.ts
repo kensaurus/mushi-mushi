@@ -544,10 +544,9 @@ export function codebaseIndexDoctorCheck(
  * zone). The doctor said "(last sweep 2026-12-10T02:19:29.515+00:00)" (walk r8 #34).
  */
 function sweepTimeLabel(iso: string): string {
-  const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return 'an unknown time'
-  const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  return `${day} ${d.toISOString().slice(11, 16)} UTC`
+  // toUTCString: "Thu, 10 Dec 2026 02:19:29 GMT".
+  const u = new Date(iso).toUTCString()
+  return u === 'Invalid Date' ? 'an unknown time' : `${+u.slice(5, 7)} ${u.slice(8, 11)} ${u.slice(17, 22)} UTC`
 }
 
 function codebaseIndexVerdict(repo: IndexDoctorRepo | null | undefined): Pick<IndexDoctorCheck, 'status' | 'summary' | 'hint'> {

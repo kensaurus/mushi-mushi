@@ -91,13 +91,8 @@ export async function organizationHasPlanFeature(
   return (plan.feature_flags as Record<string, unknown> | undefined)?.[flag] === true
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** The value when it is a UUID; else null. */
-function uuidOf(raw: string | null | undefined): string | null {
-  const v = raw?.trim()
-  return v && UUID_RE.test(v) ? v : null
-}
+/** The value when it is shaped like a UUID; else null (a bad value never reaches Postgres). */
+const uuidOf = (v?: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null)
 
 /**
  * Resolve the caller's active project + plan in one round trip.
@@ -127,7 +122,7 @@ export async function resolveActiveEntitlement(
       .from('organization_members')
       .select('organization_id')
       .eq('user_id', userId)
-    const orgIds = (memberships ?? []).map((m) => m.organization_id).filter(Boolean) as string[]
+    const orgIds = (memberships ?? []).map((m) => m.organization_id).filter(Boolean)
 
     // The app this request is about. Without it this picked "any one project"
     // and an owner of a Free team and a Studio team read Free on SSO, Weekly
@@ -140,38 +135,19 @@ export async function resolveActiveEntitlement(
     // replaces the "any project" read, so the call costs no more.
     const explicit = uuidOf(c.req?.param?.('projectId')) ?? uuidOf(c.req?.query?.('project_id') ?? c.req?.query?.('projectId'))
     const wanted = explicit ?? uuidOf(c.req?.header?.('x-mushi-project-id'))
-    if (wanted) {
-      const { data: row } = await db
-        .from('projects')
-        .select('id, organization_id, owner_id')
-        .eq('id', wanted)
-        .maybeSingle()
-      const app = row as { id: string; organization_id: string | null; owner_id: string | null } | null
-      if (app && ((app.organization_id && orgIds.includes(app.organization_id)) || app.owner_id === userId)) {
-        projectId = app.id
-        organizationId = app.organization_id ?? undefined
-      } else if (explicit) {
-        return null
-      }
-    }
-
-    if (!projectId) {
-      // The team the console has open, when this person is on it; else every team, oldest app
-      // first (a fixed order, so two reads never answer from two different teams).
-      const headerOrg = uuidOf(c.req?.header?.('x-mushi-org-id'))
-      const scopeOrgIds = headerOrg && orgIds.includes(headerOrg) ? [headerOrg] : orgIds
-      const pick = async (ids: string[]) => {
-        let projectQuery = db.from('projects').select('id, organization_id')
-        projectQuery = ids.length > 0 ? projectQuery.in('organization_id', ids) : projectQuery.eq('owner_id', userId)
-        const { data } = await projectQuery.order('created_at', { ascending: true }).limit(1).maybeSingle()
-        return data as { id: string; organization_id: string | null } | null
-      }
-      let project = await pick(scopeOrgIds)
-      if (!project && scopeOrgIds !== orgIds) project = await pick(orgIds)
+    const cols = 'id, organization_id, owner_id'
+    let { data: project } = wanted ? await db.from('projects').select(cols).eq('id', wanted).maybeSingle() : { data: null }
+    if (project && !orgIds.includes(project.organization_id) && project.owner_id !== userId) project = null
+    if (!project) {
+      if (explicit) return null
+      // No app named: the caller's oldest app, in a fixed order, so two reads never
+      // answer from two different teams.
+      const q = db.from('projects').select(cols).order('created_at').limit(1)
+      ;({ data: project } = await (orgIds.length > 0 ? q.in('organization_id', orgIds) : q.eq('owner_id', userId)).maybeSingle())
       if (!project) return null
-      projectId = project.id
-      organizationId = project.organization_id ?? undefined
     }
+    projectId = project.id as string
+    organizationId = (project.organization_id as string | null) ?? undefined
   }
 
   if (!organizationId) {
