@@ -70,6 +70,15 @@ export function queueRowsShown<T>(section: 'needs_you' | 'working' | 'done', row
 }
 
 /**
+ * The button that opens a section's hidden rows. The server lists at most `limit` rows but counts
+ * them all, so "Show all 50" under "74" read as the whole list (console walk r8, 2026-12-11, #1).
+ * It names the total and, when the list is cut, how many of them it shows.
+ */
+export function showAllLabel(listed: number, count: number): string {
+  return listed < count ? `Show the newest ${listed} of ${count}` : `Show all ${count}`
+}
+
+/**
  * The agent says the bug is already fixed: its verdict, or a question whose notes say the default
  * branch already handles it (server bug-state sets close_offered). Its row leads with "It is fixed:
  * close", never "Answer and try again" (owner walk 2026-12-09, F10/F17).

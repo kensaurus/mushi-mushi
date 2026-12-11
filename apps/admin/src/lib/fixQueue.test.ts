@@ -4,7 +4,7 @@
  *          one name, and a zero part is left out rather than shown as "0".
  */
 import { describe, expect, it } from 'vitest'
-import { agentSaysFixed, fixQueueHeadline, queueRowsShown, queueRowLabel, sentryQuietClose } from './fixQueue'
+import { agentSaysFixed, fixQueueHeadline, queueRowsShown, queueRowLabel, sentryQuietClose, showAllLabel } from './fixQueue'
 
 describe('fixQueueHeadline', () => {
   it('names each count once, in the order the page reads', () => {
@@ -74,5 +74,13 @@ describe('a verdict row whose Sentry issue went quiet (F8, owner walk 2026-12-09
     expect(sentryQuietClose(quiet('archived'))).toBe('dismissed')
     expect(sentryQuietClose(quiet('resolved'))).toBe('fixed')
     expect(sentryQuietClose({ agent_verdict: 'not_actionable', sentry_quiet: null })).toBeNull()
+  })
+})
+
+// Console walk r8 (2026-12-11, #1): "Shipped by a Mushi fix, last 30 days 74" over "Show all 50".
+describe('showAllLabel', () => {
+  it('never calls a cut list "all"', () => {
+    expect(showAllLabel(50, 74)).toBe('Show the newest 50 of 74')
+    expect(showAllLabel(12, 12)).toBe('Show all 12')
   })
 })

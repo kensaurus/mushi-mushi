@@ -153,6 +153,18 @@ describe('DeployTimeline', () => {
     expect(all('release-deploy-row')).toHaveLength(9)
   })
 
+  // Console walk r8 (2026-12-11, #9): "Deploys, last 30 days (139)", 6 rows and "Show 34 older deploys" = 40.
+  it('says the list holds the newest 40 when the server counted more, and says the rest are not listed', () => {
+    state.data = timeline({ deploys: Array.from({ length: 40 }, (_, i) => row({ commit: `${String(i).padStart(2, '0')}${'a'.repeat(38)}`, at: `2026-12-01T00:${String(59 - i).padStart(2, '0')}:00Z` })), moreDeploys: 99 })
+    render()
+    expect(host.textContent).toContain('Deploys, last 30 days (139)')
+    const more = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('older deploys'))!
+    expect(more.textContent).toBe('Show 34 older deploys (the newest 40 of 139 are listed)')
+    act(() => more.click())
+    expect(all('release-deploy-row')).toHaveLength(40)
+    expect(byTestId('release-deploys-unlisted')!.textContent).toBe('99 older deploys are counted above but not listed.')
+  })
+
   it('with no deploy, says so and what Mushi Mushi reads; with no repo, where to connect it', () => {
     state.data = timeline({ live: null, deploys: [], seenInApp: null, repoUrl: null })
     render()

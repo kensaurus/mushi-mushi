@@ -28,6 +28,17 @@ import { StatusWord } from '../ui/StatusWord'
 export const DEPLOYS_PATH = '/v1/admin/releases/deploys'
 /** Deploy rows shown before "Show older deploys". */
 const FIRST_ROWS = 6
+/**
+ * @internal Exported for tests. The "older deploys" button. The server lists the newest 40 deploys
+ * and counts the rest (`moreDeploys`), so "Show 34 older deploys" under "Deploys, last 30 days (139)"
+ * read as the whole list (console walk r8, 2026-12-11, #9): it says how many the list holds.
+ */
+export function olderDeploysLabel(listed: number, more: number, firstRows = FIRST_ROWS): string {
+  const hidden = Math.max(0, listed - firstRows)
+  const words = pluralizeWithCount(hidden, 'older deploy', 'older deploys')
+  return more > 0 ? `Show ${words} (the newest ${listed} of ${listed + more} are listed)` : `Show ${words}`
+}
+
 /** Fixes listed on a row before "N more". */
 const FIRST_FIXES = 3
 
@@ -295,9 +306,14 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
             ))}
           </ListRows>
         )}
+        {showAll && data.moreDeploys > 0 ? (
+          <p className="mt-1 text-2xs text-fg-muted" data-testid="release-deploys-unlisted">
+            {pluralizeWithCount(data.moreDeploys, 'older deploy is', 'older deploys are')} counted above but not listed.
+          </p>
+        ) : null}
         {!showAll && data.deploys.length > FIRST_ROWS ? (
           <Btn kind="bring" glyph="none" size="sm" variant="ghost" className="mt-1" onClick={() => setShowAll(true)}>
-            Show {pluralizeWithCount(data.deploys.length - FIRST_ROWS, 'older deploy', 'older deploys')}
+            {olderDeploysLabel(data.deploys.length, data.moreDeploys)}
           </Btn>
         ) : null}
       </div>
