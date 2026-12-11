@@ -59,8 +59,16 @@ interface AuthorSide {
 
 interface FixSupervision {
   days: number
-  /** Fixes merged or folded in the window. */
+  /**
+   * Fixes shipped in the window: merged or folded by a decision, and (when the attempts are given)
+   * every attempt whose change reached the default branch (fix_attempts.shipped_at), batch ships
+   * included. Console walk r8 (2026-12-11, #2): 71 of mushi-mushi's 78 shipped fixes went out inside
+   * a batch PR with no fix_decisions row, so the strip read "Shipped unread 7/7" beside Fixes ›
+   * Shipped past a hold's "62 shipped past a hold".
+   */
   shipped: number
+  /** Of `shipped`, fixes that shipped with no merge or fold decision recorded (a batch ship); absent when the attempts were not given. */
+  noDecision?: number
   /** Of those, how many no person read before the decision; null when attention could not be read. */
   shippedUnread: number | null
   /** Every decision in the window, by who made it (an unverified console decision is external). */
@@ -118,10 +126,23 @@ export function summarizeSupervision(
   authors: AuthorRead | null = null,
   /** R4-2: fixes a verified person decided; when given, a console view counts as a read only for these. */
   verifiedIds: ReadonlySet<string> | null = null,
+  /** Attempts shipped in the window (r8 #2): one with no merge or fold decision ships at its shipped_at, unread unless read before. */
+  shippedAttempts: ReadonlyArray<{ id: string; shipped_at: string | null }> | null = null,
 ): FixSupervision {
   const byKind: Record<DeciderKind, number> = { person: 0, agent: 0, fold_agent: 0, mushi_policy: 0, external: 0 }
   let consoleUnverified = 0
-  const shipped = decisions.filter((d) => d.decision === 'merged' || d.decision === 'folded')
+  let shipped: Array<{ fix_attempt_id: string; decided_at: string }> = decisions.filter((d) => d.decision === 'merged' || d.decision === 'folded')
+  let noDecision: number | undefined
+  if (shippedAttempts) {
+    const at = new Map(shipped.map((d) => [d.fix_attempt_id, d.decided_at]))
+    noDecision = 0
+    for (const a of shippedAttempts) {
+      if (at.has(a.id) || !a.shipped_at) continue
+      at.set(a.id, a.shipped_at)
+      noDecision++
+    }
+    shipped = [...at].map(([fix_attempt_id, decided_at]) => ({ fix_attempt_id, decided_at }))
+  }
   for (const d of decisions) {
     if (!(d.decided_by_kind in byKind)) continue
     if (isUnverifiedConsole(d.actor_evidence)) consoleUnverified++
@@ -155,7 +176,7 @@ export function summarizeSupervision(
     const ai = known.filter((id) => !isHandFix(authors.attempts.get(id)!.agent))
     byAuthor = { hand: sideOf(hand, authors), ai: sideOf(ai, authors) }
   }
-  return { days: SUPERVISION_DAYS, shipped: shipped.length, shippedUnread, byKind, consoleUnverified, regressed, byAuthor }
+  return { days: SUPERVISION_DAYS, shipped: shipped.length, ...(noDecision === undefined ? {} : { noDecision }), shippedUnread, byKind, consoleUnverified, regressed, byAuthor }
 }
 
 function chunk<T>(list: readonly T[], size: number): T[][] {
@@ -189,25 +210,28 @@ export async function loadFixSupervision(db: SupabaseClient, projectId: string, 
   const since = new Date(now.getTime() - SUPERVISION_DAYS * DAY_MS).toISOString()
   // Attention from before the window can still be the read that preceded a decision in it.
   const attentionSince = new Date(now.getTime() - 2 * SUPERVISION_DAYS * DAY_MS).toISOString()
-  const [decisions, attention, regressed] = await Promise.all([
+  const [decisions, attention, regressed, ships] = await Promise.all([
     db.from('fix_decisions').select('fix_attempt_id, decision, decided_by_kind, actor_evidence, decided_at').eq('project_id', projectId).gte('decided_at', since).limit(2000),
     db.from('fix_attention_events').select('fix_attempt_id, source, actor_kind, dwell_bucket, state, at').eq('project_id', projectId).eq('actor_kind', 'person').gte('at', attentionSince).limit(5000),
     db.from('fix_attempts').select('id').eq('project_id', projectId).not('regressed_at', 'is', null).gte('regressed_at', since).limit(2000),
+    db.from('fix_attempts').select('id, shipped_at').eq('project_id', projectId).gte('shipped_at', since).limit(2000),
   ])
   if (decisions.error) return null
   const decisionRows = (decisions.data ?? []) as DecisionRow[]
-  const shippedIds = [...new Set(decisionRows.filter((d) => d.decision === 'merged' || d.decision === 'folded').map((d) => d.fix_attempt_id))]
+  const shipRows = (ships.data ?? []) as Array<{ id: string; shipped_at: string | null }>
+  const shippedIds = [...new Set([...decisionRows.filter((d) => d.decision === 'merged' || d.decision === 'folded').map((d) => d.fix_attempt_id), ...shipRows.map((a) => a.id)])]
   const [authors, verifiedIds] = await Promise.all([
     loadAuthors(db, shippedIds).catch(() => null),
     loadVerifiedIds(db, projectId, decisionRows),
   ])
   return summarizeSupervision(
     decisionRows,
-    // A failed read of the verified holds is a failed read of the reads: never "read".
-    attention.error || !verifiedIds ? null : ((attention.data ?? []) as AttentionRow[]),
+    // A failed read of the verified holds, or of the shipped fixes, is a failed read of the reads: never "read".
+    attention.error || !verifiedIds || ships.error ? null : ((attention.data ?? []) as AttentionRow[]),
     regressed.error ? null : new Set(((regressed.data ?? []) as Array<{ id: string }>).map((r) => r.id)),
     authors,
     verifiedIds,
+    ships.error ? null : shipRows,
   )
 }
 

@@ -69,6 +69,22 @@ describe('promise health: high-risk fixes merged unread (N6)', () => {
     expect(metric).toMatchObject({ value: 0, state: 'not_checked', detail: { unclassified: 2 } })
   })
 
+  // Console walk r8 (2026-12-11, #2): 71 of 78 shipped fixes went out in a batch PR with no
+  // fix_decisions row, so this read "1 of 1" beside Shipped past a hold's 16 high risk.
+  it('counts a fix shipped in a batch with no decision row, unread, at its ship time', async () => {
+    const { inputs, metric } = await highRiskMetric({
+      fix_decisions: [decision('f-decided')],
+      fix_attempts: [
+        fix('f-decided', { files_changed: ['supabase/migrations/20261210_y.sql'], shipped_at: at(2) }),
+        fix('f-batch', { files_changed: ['supabase/migrations/20261210_x.sql'], shipped_at: at(1), merged_via_pr_number: 9 }),
+        fix('f-batch-low', { files_changed: ['src/lib/math.ts'], shipped_at: at(1), merged_via_pr_number: 9 }),
+        fix('f-old', { files_changed: ['supabase/migrations/20261001_z.sql'], shipped_at: at(45) }),
+      ],
+    })
+    expect(inputs.highRisk).toEqual({ shipped: 2, unread: 2, unclassified: 0 })
+    expect(metric).toMatchObject({ value: 2, of: 2, state: 'needs_you' })
+  })
+
   it('an unknown-risk fix a person read changes nothing: the 0 is measured', async () => {
     const { inputs, metric } = await highRiskMetric({
       fix_decisions: [decision('f-none'), decision('f-code')],

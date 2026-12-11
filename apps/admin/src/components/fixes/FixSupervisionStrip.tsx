@@ -27,7 +27,10 @@ import { StackedShareBar, type ShareSegment } from '../charts/StackedShareBar'
 
 export interface FixSupervision {
   days: number
+  /** Every fix shipped in the window, batch ships included (r8 #2); an older server counts decided ones only. */
   shipped: number
+  /** Of `shipped`, fixes that went out in a batch with no merge or fold decision; absent from an older server. */
+  noDecision?: number
   shippedUnread: number | null
   /** `agent`: an AI agent's own account (R4-2); absent from an older server. */
   byKind: { person: number; agent?: number; fold_agent: number; mushi_policy: number; external: number }
@@ -91,6 +94,8 @@ export function FixSupervisionStrip({ data }: { data: FixSupervision | null | un
       ? []
       : [{ key: 'console_unverified', label: 'Console (not verified)', value: unverified, barClass: 'bg-danger', textClass: 'text-danger', glyph: '▼' }]),
     { key: 'external', label: 'External', value: Math.max(0, k.external - (unverified ?? 0)), barClass: 'bg-fg-secondary', textClass: 'text-fg-secondary', glyph: '◆' },
+    // Shipped inside a batch with nobody deciding (r8 #2): "Shipped unread 7/7" left 71 of 78 out.
+    ...(data.noDecision ? [{ key: 'no_decision', label: 'Nobody (shipped in a batch)', value: data.noDecision, barClass: 'bg-fg-faint', textClass: 'text-fg-secondary', glyph: '○' }] : []),
   ]
   return (
     <section aria-label={`Supervision, last ${data.days} days`} className="layout-section" data-testid="fix-supervision">

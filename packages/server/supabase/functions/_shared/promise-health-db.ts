@@ -106,17 +106,23 @@ async function readRepair(db: SupabaseClient, projectId: string, since: string):
  * them could be high risk, so a zero beside them is not a measurement (review r3).
  */
 async function readHighRisk(db: SupabaseClient, projectId: string, since: string, now: number): Promise<{ high: PromiseHealthInputs['highRisk']; lastAt: string | null }> {
-  const decisions = await db
-    .from('fix_decisions')
-    .select('fix_attempt_id, decision, decided_by_kind, actor_evidence, decided_at')
-    .eq('project_id', projectId)
-    .gte('decided_at', since)
-    .order('decided_at', { ascending: false })
-    .limit(2000)
-  if (decisions.error) return { high: null, lastAt: null }
+  // Every fix shipped in the window, not only those with a merge or fold decision: a batch ship
+  // writes none, so this read "1 of 1" while 78 fixes shipped (console walk r8, 2026-12-11, #2).
+  const [decisions, ships] = await Promise.all([
+    db
+      .from('fix_decisions')
+      .select('fix_attempt_id, decision, decided_by_kind, actor_evidence, decided_at')
+      .eq('project_id', projectId)
+      .gte('decided_at', since)
+      .order('decided_at', { ascending: false })
+      .limit(2000),
+    db.from('fix_attempts').select('id, shipped_at').eq('project_id', projectId).gte('shipped_at', since).order('shipped_at', { ascending: false }).limit(2000),
+  ])
+  if (decisions.error || ships.error) return { high: null, lastAt: null }
   const rows = (decisions.data ?? []) as Array<{ fix_attempt_id: string; decision: string; decided_by_kind: string; actor_evidence: string | null; decided_at: string }>
-  const lastAt = rows[0]?.decided_at ?? null
-  const shippedIds = [...new Set(rows.filter((d) => d.decision === 'merged' || d.decision === 'folded').map((d) => d.fix_attempt_id))]
+  const shipRows = (ships.data ?? []) as Array<{ id: string; shipped_at: string | null }>
+  const lastAt = [rows[0]?.decided_at, shipRows[0]?.shipped_at].filter((t): t is string => !!t).sort().pop() ?? null
+  const shippedIds = [...new Set([...rows.filter((d) => d.decision === 'merged' || d.decision === 'folded').map((d) => d.fix_attempt_id), ...shipRows.map((a) => a.id)])]
   if (shippedIds.length === 0) return { high: { shipped: 0, unread: 0, unclassified: 0 }, lastAt }
   const risks = await Promise.all(chunk(shippedIds, ID_CHUNK).map((part) => db.from('fix_attempts').select('id, risk:expectation->>risk, files_changed').in('id', part)))
   if (risks.some((r) => r.error)) return { high: null, lastAt }
@@ -143,8 +149,8 @@ async function readHighRisk(db: SupabaseClient, projectId: string, since: string
   const attentionRows = attention.some((r) => r.error) || !verifiedIds
     ? null
     : attention.flatMap((r) => (r.data ?? []) as Array<{ fix_attempt_id: string; source: string; actor_kind: string; dwell_bucket: string | null; state: string | null; at: string }>)
-  const high = summarizeSupervision(rows.filter((d) => highIds.has(d.fix_attempt_id)), attentionRows, null, null, verifiedIds)
-  const unknown = summarizeSupervision(rows.filter((d) => unknownIds.has(d.fix_attempt_id)), attentionRows, null, null, verifiedIds)
+  const high = summarizeSupervision(rows.filter((d) => highIds.has(d.fix_attempt_id)), attentionRows, null, null, verifiedIds, shipRows.filter((a) => highIds.has(a.id)))
+  const unknown = summarizeSupervision(rows.filter((d) => unknownIds.has(d.fix_attempt_id)), attentionRows, null, null, verifiedIds, shipRows.filter((a) => unknownIds.has(a.id)))
   return { high: { shipped: high.shipped, unread: high.shippedUnread, unclassified: unknown.shippedUnread }, lastAt }
 }
 
