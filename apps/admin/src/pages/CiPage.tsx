@@ -58,6 +58,7 @@ import { PROJECT_SCOPE_QUERY_PARAM, setStoredProjectScopeMode, useProjectScope, 
 import { CiQueueBoard } from '../components/ci/CiQueueBoard'
 import { CiTimeline } from '../components/ci/CiTimeline'
 import { CiNodeDrawer } from '../components/ci/CiNodeDrawer'
+import { RUNNER_DIR_NOTE, RUNNER_HOOKS_COMMAND } from '../components/ci/ciRunnerStatus'
 import { CiAdviceList, CiInfraFailures, CiSlowJobs } from '../components/ci/CiSections'
 import { CiSummary } from '../components/ci/CiSummary'
 import { CiAlertStrip } from '../components/ci/CiAlertStrip'
@@ -437,8 +438,8 @@ export function CiPage() {
       {data && empty && apps !== 'none' && (
         <EmptyState
           title="No CI jobs seen yet"
-          description="Mushi Mushi shows runners once GitHub reports a job for this app's repositories, or once a machine that runs your tests reports in: run these two commands on it."
-          hints={['mushi runner key', 'mushi runner hooks install --dir <runner dir>']}
+          description={`Mushi Mushi shows runners once GitHub reports a job for this app's repositories, or once a machine that runs your tests reports in: run these two commands on it. ${RUNNER_DIR_NOTE}`}
+          hints={['mushi runner key', RUNNER_HOOKS_COMMAND]}
           action={
             <Btn kind="open" size="sm" variant="ghost" href={docsUrl('/operating/ci-runners')}>
               How to set up CI runners

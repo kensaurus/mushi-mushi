@@ -564,7 +564,10 @@ describe('CiPage', () => {
     await render()
     expect(host.textContent).toContain('No CI jobs seen yet')
     expect(host.textContent).toContain('mushi runner key')
-    expect(host.textContent).toContain('mushi runner hooks install --dir <runner dir>')
+    // The folder is a real example with one line on what to change, never a bare "<runner dir>" (Screens check r8).
+    expect(host.textContent).toContain('mushi runner hooks install --dir ~/actions-runner')
+    expect(host.textContent).toContain('Change ~/actions-runner to the folder your GitHub runner is installed in.')
+    expect(host.textContent).not.toContain('<runner dir>')
     expect(host.textContent).not.toContain('mushi runner heartbeat')
     expect(q('ci-queue')).toBeNull()
     expect(host.textContent).not.toContain('Pass rate')
