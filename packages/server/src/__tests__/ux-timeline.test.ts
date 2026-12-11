@@ -102,27 +102,29 @@ describe('buildTimeline', () => {
         run({ id: 'r1', started_at: '2026-11-10T00:00:00Z', cost_usd: 1.1, mean_score: 5 }),
         run({ id: 'r0', started_at: '2026-11-26T00:00:00Z', status: 'running' }),
       ],
-      reports: [{ id: 'b1', title: 'Save button does nothing', fixed_at: '2026-11-15T00:00:00Z' }],
-      baselines: [],
-      pageScores: [],
-      // r8 #1: the month counts bugs with a fix by Judge's rule; a dismissal (path none) and an older fix are not in it.
-      monthFixes: [
+      // r8 #1 and follow-up: the stops and the month count bugs with a fix by Judge's rule (report_repair);
+      // a dismissal (path none) is in neither; a fix older than 30 days is on its stop but not in the month.
+      reports: [
         { id: 'b1', title: 'Save button does nothing', path: 'agent_fix', repaired_at: '2026-11-15T00:00:00Z' },
         { id: 'd1', title: 'Not a bug', path: 'none', repaired_at: '2026-11-16T00:00:00Z' },
         { id: 'o1', title: 'Old fix', path: 'owner_fix', repaired_at: '2026-10-01T00:00:00Z' },
       ],
+      baselines: [],
+      pageScores: [],
       now,
     })
     expect(tl.rail).toBe('runs')
     expect(tl.points.map((p) => p.id)).toEqual(['run:r1', 'run:r2'])
-    expect(tl.points[1]).toMatchObject({ cost_usd: 0.42, judged: 3, cached: 9, score: 7.3, reports_closed: 1 })
+    expect(tl.points[0]).toMatchObject({ reports_closed: 1, reports: [{ id: 'o1', title: 'Old fix' }] })
+    expect(tl.points[1]).toMatchObject({ cost_usd: 0.42, judged: 3, cached: 9, score: 7.3, reports_closed: 1, reports: [{ id: 'b1', title: 'Save button does nothing' }] })
     expect(tl.month).toMatchObject({ runs: 2, cost_usd: 1.52, reports_closed: 1, judged: 3, cached: 9, top_reports: [{ id: 'b1', title: 'Save button does nothing' }] })
   })
 
-  it('says Not checked (null), never 0, when the month\'s repairs were not read', () => {
-    const tl = buildTimeline({ releases: [], runs: [], reports: [{ id: 'b1', title: 'x', fixed_at: '2026-11-15T00:00:00Z' }], baselines: [], pageScores: [], monthFixes: null, now })
+  it('says Not checked (null), never 0, on the stops and the month when the repairs were not read', () => {
+    const tl = buildTimeline({ releases: [], runs: [run({ id: 'r1', started_at: '2026-11-10T00:00:00Z' })], reports: null, baselines: [], pageScores: [], now })
     expect(tl.month.reports_closed).toBeNull()
     expect(tl.month.top_reports).toEqual([])
+    expect(tl.points[0]!.reports_closed).toBeNull()
   })
 
   it('puts runs and reports on the release they shipped in, and later work on Unreleased', () => {
@@ -133,9 +135,9 @@ describe('buildTimeline', () => {
       ],
       runs: [run({ id: 'a', started_at: '2026-11-10T00:00:00Z', kind: 'loop', improved: 2, cost_usd: 0.5 }), run({ id: 'b', started_at: '2026-11-24T00:00:00Z' })],
       reports: [
-        { id: 'b1', title: 'Old bug', fixed_at: '2026-11-03T00:00:00Z' },
-        { id: 'b2', title: 'Checkout spinner', fixed_at: '2026-11-12T00:00:00Z' },
-        { id: 'b3', title: 'Typo on pricing', fixed_at: '2026-11-25T00:00:00Z' },
+        { id: 'b1', title: 'Old bug', path: 'agent_fix', repaired_at: '2026-11-03T00:00:00Z' },
+        { id: 'b2', title: 'Checkout spinner', path: 'agent_fix', repaired_at: '2026-11-12T00:00:00Z' },
+        { id: 'b3', title: 'Typo on pricing', path: 'agent_fix', repaired_at: '2026-11-25T00:00:00Z' },
       ],
       baselines: [
         { id: 'x1', surface_key: 'checkout', path: '/checkout', label: 'Checkout', viewport: 'desktop', version: '1.0.0', release_id: null, run_id: null, score: 5, penalty: null, cost_usd: null, pinned: false, created_at: '2026-11-05T00:00:00Z', capture_path: 'p/baselines/a.png' },

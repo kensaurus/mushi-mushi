@@ -64,11 +64,13 @@ function signalCells(r: AppSignals, now: number): Record<string, HeatCellValue> 
         ? { value: 0, tone: 'ok', display: 'latest', title: `SDK: ${r.sdkNote}` }
         : { value: null, tone: 'off', display: '?', title: `SDK unknown: ${r.sdkNote}` }
   const ship = lastShipOf(r.card)
-  const shipName = ship ? `${ship.kind === 'deploy' ? 'Deploy' : 'Release'}${ship.label ? ` ${ship.label}` : ''}` : `Latest release ${r.card.latestRelease?.version ?? ''}`.trim()
+  const shipName = ship && ship !== 'unread' ? `${ship.kind === 'deploy' ? 'Deploy' : 'Release'}${ship.label ? ` ${ship.label}` : ''}` : ''
   const release: HeatCellValue =
-    r.releaseAgeDays == null
-      ? { value: null, display: 'none', title: r.card.latestRelease ? `Release ${r.card.latestRelease.version}: no ship date` : 'No deploy or release recorded' }
-      : { value: r.releaseAgeDays, display: `${r.releaseAgeDays}d`, title: `${shipName} shipped ${r.releaseAgeDays} days ago` }
+    ship === 'unread'
+      ? { value: null, tone: 'off', display: '?', title: 'Release age: the deploys could not be read, so the newest ship is not known. Refresh to try again.' }
+      : r.releaseAgeDays == null
+        ? { value: null, display: 'none', title: r.card.latestRelease ? `Release ${r.card.latestRelease.version}: no ship date` : 'No deploy or release recorded' }
+        : { value: r.releaseAgeDays, display: `${r.releaseAgeDays}d`, title: `${shipName} shipped ${r.releaseAgeDays} days ago` }
   const ci: HeatCellValue = r.ciFailsToday
     ? { value: r.ciFailsToday.value, display: `${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? '+' : ''}`, title: `CI failures today: ${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? ' or more' : ''}` }
     : { value: null, title: r.card.unreadable.includes('ci') ? "CI failures today: could not be read" : 'CI failures today: no repo connected, or not known yet' }

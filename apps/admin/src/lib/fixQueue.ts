@@ -9,7 +9,7 @@
  *                 review or Fix failed. Home, the Fixes queue and the sidebar
  *                 badge all show this number.
  *   - "bugs fixed by a Mushi Mushi fix in the last 30 days"  counts.done: bugs whose
- *                 Mushi fix PR merged in the shared 30-day fix window. Not
+ *                 Mushi Mushi fix PR merged in the shared 30-day fix window. Not
  *                 "bugs fixed": the Timeline and Releases count bugs marked
  *                 fixed however they were fixed (lib/numberNames.ts).
  */

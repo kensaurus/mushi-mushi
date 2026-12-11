@@ -84,7 +84,7 @@ function ProjectTimeline({ projectId }: { projectId: string }) {
         title="Timeline"
         projectScope={appName}
         helpTitle="What is the Timeline?"
-        helpWhatIsIt="How your app got better, release by release: the bugs each release fixed, the screens your coding agent improved, the scorecard's average, what the AI checks cost, and a screenshot of every screen for each release so you can drag between the before and the after."
+        helpWhatIsIt="How your app got better, release by release: the bugs each release carried a fix for, the screens your coding agent improved, the scorecard's average, what the AI checks cost, and a screenshot of every screen for each release so you can drag between the before and the after."
         helpHowToUse="Run mushi-ux scorecard --sync (or a UX run) on your computer, then press Pin current screens to keep this release's screenshots. Pick a release on the rail to see what it closed; pick a screen to compare its releases. Pinned shots are kept for the last releases you choose below; mark one Keep forever to keep it beyond that."
         helpFlowPath="/timeline"
       />
@@ -364,7 +364,7 @@ function PointDetail({
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1">
-          <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">{isRelease ? 'Bugs fixed in this release' : 'Bugs fixed since the last check'}</span>
+          <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">{isRelease ? 'Bugs with a fix in this release' : 'Bugs with a fix since the last check'}</span>
           {point.reports.length ? (
             <ul className="flex flex-col gap-0.5">
               {point.reports.map((r) => (
@@ -374,10 +374,10 @@ function PointDetail({
                   </Link>
                 </li>
               ))}
-              {point.reports_closed > point.reports.length && <li className="text-2xs text-fg-muted">and {point.reports_closed - point.reports.length} more</li>}
+              {point.reports_closed != null && point.reports_closed > point.reports.length && <li className="text-2xs text-fg-muted">and {point.reports_closed - point.reports.length} more</li>}
             </ul>
           ) : (
-            <span className="text-xs text-fg-secondary">None recorded</span>
+            <span className="text-xs text-fg-secondary">{point.reports_closed == null ? 'Not checked: the fixes could not be read. Refresh to try again.' : 'None recorded'}</span>
           )}
         </div>
         <div className="flex flex-col gap-1">

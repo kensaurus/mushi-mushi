@@ -26,7 +26,8 @@ export interface TimelinePoint {
   cached: number
   score: number | null
   improved_screens: number
-  reports_closed: number
+  /** Bugs with a fix at this stop (server report-repair.ts hasFix, the month tile's rule); null: not read. */
+  reports_closed: number | null
   reports: Array<{ id: string; title: string }>
   baselines: number
 }
