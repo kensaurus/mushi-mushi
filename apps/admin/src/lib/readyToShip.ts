@@ -128,7 +128,7 @@ function aiRow(s: ShipInputs['ai'], now: Date): ShipRow {
   // A scan that read only part of the repo cannot stand for it (GitHub reads at most 300 source files).
   // Its line says what was not read first, then what the part it read found (walk r9 #12); the same
   // sentence as the AI and agents section (aiScanView partialReadNote).
-  const partial = partialReadNote(d.lastRun?.summary?.complete)
+  const partial = partialReadNote(d.lastRun?.summary)
   if (partial) {
     // The command that reads all of it is shown once, in the AI and agents section (2026-12-05).
     const found = active.length ? `In the part it read: ${plural(active.length, 'smaller finding')}.` : 'In the part it read: nothing found.'

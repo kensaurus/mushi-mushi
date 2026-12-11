@@ -314,7 +314,10 @@ describe('aiScanView', () => {
     const s = aiStatusLine(response({ findings: [], lastRun: partial }))
     expect(s.text).not.toContain('in the checks that ran')
     // Walk r9 #12: the line agrees with its "Not checked" word: what was not read comes first.
-    expect(s.text).toBe('It read only part of your repo (model calls in your code); the rest is not checked. In the part it read: nothing to fix, 1 worth a look.')
+    expect(s.text).toBe('It read only part of your repo: 120 files for model calls in your code; the rest is not checked. In the part it read: nothing to fix, 1 worth a look.')
+    // A run stored without file counts names the part, with no number (the repo's total is never stored).
+    const uncounted = { ...partial, summary: { ...partial.summary, scanned: undefined as unknown as typeof partial.summary.scanned } }
+    expect(aiStatusLine(response({ findings: [], lastRun: uncounted })).text).toBe('It read only part of your repo (model calls in your code); the rest is not checked. In the part it read: nothing to fix, 1 worth a look.')
   })
 
   it('accepting keeps every other choice', () => {
