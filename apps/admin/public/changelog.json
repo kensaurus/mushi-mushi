@@ -1,6 +1,24 @@
 {
   "entries": [
     {
+      "id": "2026-12-11-one-number-everywhere",
+      "date": "2026-12-11",
+      "title": "Console · The same number reads the same on every page",
+      "summary": "Numbers that show on several pages now come from one place and agree: stuck bugs (Home, Fix progress, Apps), bugs with a fix in the last 30 days (Timeline, Judge), held fixes not read and how many are high risk (a fix with no file list counts as needing a person), visits this week (Home, Overview, Signals, Judge), people signed in during a visit, and release age (now the newest deploy). Each number says what it counts and over which window, and a list cut short says how many of the total it shows. A check in the console fails when two pages read the same number differently."
+    },
+    {
+      "id": "2026-12-11-not-checked-is-not-nothing",
+      "date": "2026-12-11",
+      "title": "Console · Not checked no longer reads as nothing found",
+      "summary": "Security, AI and agents, Connect and CI now say when a check did not run, is still running, or how old its data is, instead of \"No open findings\". Home's \"Is my site up?\" stops showing green 2 hours after the last pass, counts pages a site's bot protection blocked as not checked, and reads an app's edge checks. Home, Connect and Journeys use one live address; Screens and acceptance checks say they use the web address saved in Settings. An open fix waiting for you no longer reads \"No fix yet\", and each commit's CI checks fold into one row."
+    },
+    {
+      "id": "2026-12-11-acceptance-approval-verified",
+      "date": "2026-12-11",
+      "title": "Bugs · Approving an acceptance check asks you to verify it is you",
+      "summary": "An acceptance check counts toward \"it works now\" only when a person approved it. Approving one now asks for the same quick check as your other sign-offs (an authenticator code or passkey), and agent accounts cannot approve. Making a check no longer approves it at the same time: approve it once you can see what it checks."
+    },
+    {
       "id": "2026-12-11-home-your-gates-first",
       "date": "2026-12-11",
       "title": "Home · What only you can clear comes first",
