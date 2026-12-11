@@ -136,7 +136,8 @@ describe('GeneralPanel with a legacy branch pattern', () => {
   it('says the web address is what Screens and acceptance checks use', async () => {
     mocks.settings = { fix_branch_template: DEFAULT }
     await render()
-    expect(container.querySelector('#web-address')!.textContent).toContain('Screens and acceptance checks run against it.')
+    // Both checks are named; one short line, no (i) (the Settings control and word budget).
+    expect(container.querySelector('#web-address')!.textContent).toContain('Screens and acceptance checks use it.')
   })
 
   // Release flag self_close_account: only those the server lets close an account see the card.

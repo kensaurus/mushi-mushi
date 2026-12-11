@@ -283,8 +283,11 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
     <>
       {/* Every app needs one for Screens; no tab had the field (live walk 2026-12-01: 6 of 8 apps refused). */}
       <SettingsList id="web-address" title="Your app">
-        {/* r8 walk #22: this address is what the checks use; Home shows the watched site first when there is one. */}
-        <SettingsRow title="Web address" purpose="Screens and acceptance checks run against it. Home links the site your watch checks, when there is one.">
+        {/* r8 walk #22: this address is what the checks use; Home shows the watched site first when there is one.
+            One short sentence: a purpose over 90 characters splits behind an (i), one more control, and
+            every word counts against the page's budget (SettingsPage.controls.test.tsx: 37 controls,
+            394 words). Home's own link says which site it opens. */}
+        <SettingsRow title="Web address" purpose="Screens and acceptance checks use it.">
           <Input
             aria-label="Your app's web address"
             containerClassName="max-w-lg"
