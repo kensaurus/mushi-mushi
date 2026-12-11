@@ -26,7 +26,7 @@ const setup = vi.hoisted(() => ({ value: null as unknown }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => setup.value }))
 vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: false })), invalidateApiCache: vi.fn() }))
 
-import { appPresence, noAppCopy, ADD_FIRST_APP_TO } from '../lib/noAppCopy'
+import { appPresence, noAppCopy, pageSaysNoApp, ADD_FIRST_APP_TO } from '../lib/noAppCopy'
 import { NoAppState } from '../components/NoAppState'
 import { ACTIVE_PROJECT_STORAGE_KEY } from '../lib/activeProject'
 
@@ -90,6 +90,17 @@ describe('no-app words (lib/noAppCopy.ts)', () => {
   it('never says "no apps" while the list is loading or failed', () => {
     expect(noAppCopy('loading').title).not.toMatch(/no apps/i)
     expect(noAppCopy('error')).toMatchObject({ title: 'Could not load your apps', retry: true })
+  })
+})
+
+describe('pageSaysNoApp: a page\'s empty default is not an answer', () => {
+  it('with an app picked, says "no app" only once its read answered', () => {
+    expect(pageSaysNoApp({ projectId: 'p1', answered: false, hasAnyProject: false })).toBe(false)
+    expect(pageSaysNoApp({ projectId: 'p1', answered: true, hasAnyProject: false })).toBe(true)
+    expect(pageSaysNoApp({ projectId: 'p1', answered: true, hasAnyProject: true })).toBe(false)
+  })
+  it('with no app picked there is no read to wait for', () => {
+    expect(pageSaysNoApp({ projectId: null, answered: false, hasAnyProject: false })).toBe(true)
   })
 })
 
