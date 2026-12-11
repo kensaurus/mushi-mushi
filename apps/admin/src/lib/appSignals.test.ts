@@ -13,6 +13,8 @@ const hoursAgo = (h: number) => new Date(NOW - h * 3600_000).toISOString()
 
 const card = (over: Partial<PortfolioCard>): PortfolioCard => ({
   projectId: over.name ?? 'p',
+  // The deploys were read and none was recorded (absent = not read, r8 follow-up 6).
+  lastDeploy: null,
   name: 'p',
   slug: null,
   kind: 'app',
@@ -77,8 +79,13 @@ describe('appSignals', () => {
     expect(lastShipOf({ latestRelease: { version: 'v4', publishedAt: hoursAgo(2) }, lastDeploy: { label: 'abc1234', at: hoursAgo(30) } })).toMatchObject({ kind: 'release', label: 'v4' })
     // Neither dated: no age.
     expect(appSignals(card({ name: 'n', latestRelease: { version: 'v1', publishedAt: null }, lastDeploy: null }), NONE, NOW).releaseAgeDays).toBeNull()
-    // An older server without lastDeploy: the release, as before.
+    // No deploy recorded (read): the release is the newest ship.
     expect(appSignals(card({ name: 'o', latestRelease: old }), NONE, NOW).releaseAgeDays).toBe(204)
+    // r8 follow-up 6: the deploys were not read (no lastDeploy sent): not read, never the 204-day release alone.
+    const unread = { ...card({ name: 'u', latestRelease: old }) }
+    delete unread.lastDeploy
+    expect(lastShipOf(unread)).toBe('unread')
+    expect(appSignals(unread, NONE, NOW).releaseAgeDays).toBeNull()
   })
 
   it('a failed risk check and an unreadable one are unknown, never "no risks"', () => {

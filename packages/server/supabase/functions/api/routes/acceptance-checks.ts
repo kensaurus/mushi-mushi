@@ -27,6 +27,7 @@ import { parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { acceptanceState, criteriaForCheck, isAcceptanceMode } from '../../_shared/acceptance-check.ts'
 import { earliestLiveAt } from '../../_shared/live-proof.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { checkAddress } from '../../_shared/check-address.ts'
 import { queueAcceptanceRun } from '../../_shared/acceptance-run.ts'
 import { acceptanceApprovalGate, stampsAcceptanceApproval } from '../../_shared/acceptance-approval.ts'
 
@@ -118,7 +119,8 @@ export function registerAcceptanceCheckRoutes(app: Hono<{ Variables: Variables }
         ready,
         mode: isAcceptanceMode(s.acceptance_check_mode) ? s.acceptance_check_mode : 'off',
         canApprove: a.role !== 'viewer',
-        siteAddressSet: Boolean((s.crawler_base_url ?? '').trim() || (s.synthetic_monitor_target_url ?? '').trim()),
+        // The address the check runs against (check-address.ts), read as the check reads it.
+        siteAddressSet: checkAddress(s) !== null,
         criteria: source?.criteria ?? [],
         criteriaFrom: source?.from ?? null,
         liveAt,

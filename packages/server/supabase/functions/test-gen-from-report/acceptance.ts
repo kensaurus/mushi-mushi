@@ -27,6 +27,7 @@ import { z } from 'npm:zod@3'
 import { openAiProvider } from '../_shared/openai-compat.ts'
 import type { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { checkAddress } from '../_shared/check-address.ts'
 import { withAnthropicOrOpenAi, LlmFailoverError } from '../_shared/llm-failover.ts'
 import { STAGE2_FALLBACK, STAGE2_MODEL, TEST_GEN_EFFORT } from '../_shared/models.ts'
 import { claudeGenerateObject } from '../_shared/claude-messages.ts'
@@ -128,7 +129,9 @@ export async function acceptanceCheckHandler(db: Db, body: AcceptanceBody): Prom
   if (!source) return fail('NO_CRITERIA', 'This report has no acceptance criteria and no expected result to check.', 422)
 
   const pageUrl = typeof (report.environment as { url?: unknown } | null)?.url === 'string' ? (report.environment as { url: string }).url : null
-  const targetUrl = acceptanceTarget(s.crawler_base_url ?? s.synthetic_monitor_target_url ?? null, pageUrl)
+  // The one checks address (check-address.ts): an empty saved field falls through to the monitor's,
+  // as the bug page's offer reads it (it said "set" while this refused, r8).
+  const targetUrl = acceptanceTarget(checkAddress(s), pageUrl)
   if (!targetUrl) return fail('NO_SITE_ADDRESS', "Set your app's web address in Settings first: the check runs against it.", 422)
 
   const since = new Date(Date.now() - 24 * 3_600_000).toISOString()

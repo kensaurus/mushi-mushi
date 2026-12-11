@@ -115,12 +115,13 @@ function visibilityOf(path: RepairPath | null, initiator: RepairActor | null, f:
  */
 export const FIX_REPAIR_PATHS: ReadonlySet<RepairPath> = new Set<RepairPath>(['agent_fix', 'owner_fix'])
 
+/** A report whose repair path is a fix, with its repair time: one "bug with a fix" at `repaired_at`. */
+export function hasFix(r: { path: string | null; repaired_at: string | null }): r is { path: RepairPath; repaired_at: string } {
+  return !!r.path && FIX_REPAIR_PATHS.has(r.path as RepairPath) && !!r.repaired_at && Number.isFinite(Date.parse(r.repaired_at))
+}
+
 export function withFixInWindow<T extends { path: string | null; repaired_at: string | null }>(rows: readonly T[], days: number, now: number): T[] {
-  return rows.filter((r) => {
-    if (!r.path || !FIX_REPAIR_PATHS.has(r.path as RepairPath) || !r.repaired_at) return false
-    const t = Date.parse(r.repaired_at)
-    return Number.isFinite(t) && now - t <= days * 86_400_000
-  })
+  return rows.filter((r) => hasFix(r) && now - Date.parse(r.repaired_at as string) <= days * 86_400_000)
 }
 
 /** The repair axes of one report. Mirrors the SQL of public.report_repair. */

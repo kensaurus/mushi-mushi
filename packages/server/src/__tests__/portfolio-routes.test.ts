@@ -205,6 +205,20 @@ describe('GET /v1/admin/orgs/:orgId/portfolio', () => {
     expect(card(pid(3)).lastDeploy).toBeNull()
   })
 
+  // r8 follow-up 6: a deploy read that fails is unknown (no lastDeploy), never "none recorded" (null),
+  // so the console says release age was not read instead of falling back to an old release row.
+  it('leaves lastDeploy out when the deploys could not be read', async () => {
+    const { app } = harness(seed({
+      releases: [{ id: 'r1', project_id: pid(1), version: 'v3.0.0', published_at: '2026-05-01T00:00:00Z', created_at: '2026-05-01T00:00:00Z' }],
+    }, { failRead: (t) => (t === 'deploy_observations' ? 'timeout' : null) }))
+    const res = await app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)
+    expect(res.status).toBe(200)
+    const card = res.body.data.cards.find((c: { projectId: string }) => c.projectId === pid(1))
+    // undefined here; JSON drops the key on the wire. The console reads both as not read.
+    expect(card.lastDeploy).toBeUndefined()
+    expect(card.latestRelease).toEqual({ version: 'v3.0.0', publishedAt: '2026-05-01T00:00:00Z' })
+  })
+
   it('a card whose recipe cannot be composed reads error; the page still answers', async () => {
     const real = compose.composeRecipe
     const { app } = harness(seed(), {

@@ -94,6 +94,19 @@ describe('acceptance check routes (D20)', () => {
     expect(data.check.state).toBe('confirmed')
   })
 
+  // r8 walk #22: one checks address (check-address.ts). An empty saved field falls through to the
+  // monitor's, as the check itself reads it; with neither, the offer asks for one.
+  it('says the site address is set exactly when the check has an address to run against', async () => {
+    const set = async () => ((await (await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check`)).json()) as { data: { siteAddressSet: boolean } }).data.siteAddressSet
+    expect(await set()).toBe(true)
+    const row = db.table('project_settings')[0] as Record<string, unknown>
+    row.crawler_base_url = '  '
+    row.synthetic_monitor_target_url = 'https://monitor.example.com'
+    expect(await set()).toBe(true)
+    row.synthetic_monitor_target_url = null
+    expect(await set()).toBe(false)
+  })
+
   it('a restricted report shows none of its words', async () => {
     ;(db.table('reports')[0] as Record<string, unknown>).restricted_at = '2026-12-06T00:00:00Z'
     const res = await app().request(`/v1/admin/projects/${P}/reports/${R}/acceptance-check`)

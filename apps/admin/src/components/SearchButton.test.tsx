@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../lib/useCommandPalette', () => ({ useCommandPalette: () => ({ open: vi.fn() }) }))
 
-import { SearchButton, searchButtonLabel } from './SearchButton'
+import { SearchButton } from './SearchButton'
+import { searchButtonLabel } from '../lib/searchButtonLabel'
 
 let host: HTMLDivElement
 let root: Root
