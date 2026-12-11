@@ -69,7 +69,7 @@ const TABS: Array<{ id: CostTabId; label: string; description: string }> = [
   {
     id: 'log',
     label: 'Raw log',
-    description: 'Paginated llm_invocations rows — search, sort, and audit individual calls.',
+    description: 'Every AI call, one per row: search, sort and check each one.',
   },
 ]
 
@@ -358,7 +358,7 @@ export function CostPage() {
                 <h3 className="text-xs font-semibold text-fg">Daily spend</h3>
                 <EmptySectionMessage
                   text="No daily rollups yet."
-                  hint="Ingest a report or run a Health smoke test to generate llm_invocations rows."
+                  hint="Send a report or run a Health smoke test: each AI call it makes is logged here."
                 />
                 <ActionPillRow>
                   <ActionPill to="/health" tone="brand">
@@ -445,11 +445,7 @@ export function CostPage() {
           <Section title="Invocation log">
             <ContainedBlock tone="muted" className="mb-3">
               <InlineProof className="border-0 bg-transparent px-0 py-0">
-                Primary source:{' '}
-                <SignalChip tone="brand" className="font-mono">llm_invocations</SignalChip>
-                · merged with legacy{' '}
-                <SignalChip tone="neutral" className="font-mono">llm_cost_usd</SignalChip>
-                {' '}when searching
+                One row per AI call. A search also finds the older cost records, from before each call was logged.
               </InlineProof>
             </ContainedBlock>
             <CostRawLogTable projectId={activeProjectId} />

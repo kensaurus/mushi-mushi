@@ -49,8 +49,8 @@ describe('autoDecideChangeLine', () => {
   const at = new Date(2026, 11, 9, 22, 53).toISOString()
   const now = new Date(2026, 11, 11)
   it('names the person when known, never "someone", and ends one sentence with one period', () => {
-    expect(autoDecideChangeLine({ on: true, by: 'Kenji Sakuramoto', at, reason: 'Daily train, 15 max. Owner delegated 2026-12-09.' }, now)).toBe(
-      'Turned on 9 Dec 22:53 by Kenji Sakuramoto: Daily train, 15 max. Owner delegated 2026-12-09.',
+    expect(autoDecideChangeLine({ on: true, by: 'Alex Kim', at, reason: 'Daily train, 15 max. Owner delegated 2026-12-09.' }, now)).toBe(
+      'Turned on 9 Dec 22:53 by Alex Kim: Daily train, 15 max. Owner delegated 2026-12-09.',
     )
     const unnamed = autoDecideChangeLine({ on: true, by: null, at, reason: 'back on' }, now)
     expect(unnamed).toBe('Turned on 9 Dec 22:53: back on.')

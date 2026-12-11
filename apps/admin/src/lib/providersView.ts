@@ -25,10 +25,10 @@ import { providerName } from './routeChains'
 
 // ── money ───────────────────────────────────────────────────────────────────
 
-/** The one micro-USD formatter: `$0`, `<$0.01`, `$4.27`, `$1.2k`, `-$3.10`; null → `—`. */
 /** The smallest 24 h loss (cost over sales, micro-USD) that raises a "Losing money" alert: $1. */
 const LOSS_ALERT_MIN_MICRO = 1_000_000
 
+/** The one micro-USD formatter: `$0`, `<$0.01`, `$4.27`, `$1.2k`, `-$3.10`; null → `—`. */
 export function formatMicroUsd(micro: number | null | undefined): string {
   if (micro == null || !Number.isFinite(micro)) return '—'
   if (micro === 0) return '$0'

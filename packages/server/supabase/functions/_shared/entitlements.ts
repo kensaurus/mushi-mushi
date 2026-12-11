@@ -93,10 +93,10 @@ export async function organizationHasPlanFeature(
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** A console tenant header (X-Mushi-Project-Id / X-Mushi-Org-Id) when it is a UUID; else null. */
-function tenantHeader(c: Context, name: string): string | null {
-  const raw = c.req?.header?.(name)?.trim()
-  return raw && UUID_RE.test(raw) ? raw : null
+/** The value when it is a UUID; else null. */
+function uuidOf(raw: string | null | undefined): string | null {
+  const v = raw?.trim()
+  return v && UUID_RE.test(v) ? v : null
 }
 
 /**
@@ -129,30 +129,36 @@ export async function resolveActiveEntitlement(
       .eq('user_id', userId)
     const orgIds = (memberships ?? []).map((m) => m.organization_id).filter(Boolean) as string[]
 
-    // The console names the app it is showing (X-Mushi-Project-Id, the same
-    // header /v1/admin/billing reads). Without it this picked "any one project"
+    // The app this request is about. Without it this picked "any one project"
     // and an owner of a Free team and a Studio team read Free on SSO, Weekly
-    // insights and Rewards while the header and Billing said Studio (walk r8 #6).
-    // Trusted only for an app in one of the caller's teams or one they own; its
-    // one read replaces the "any project" read, so the call costs no more.
-    const headerProject = tenantHeader(c, 'x-mushi-project-id')
-    if (headerProject) {
+    // insights and Rewards while Billing said Studio (walk r8 #6). The address
+    // (`:projectId`, then `?project_id` / `?projectId`) names the app a handler
+    // writes to, so it wins over the console's X-Mushi-Project-Id: a Studio app
+    // in the header never unlocks a write to a Free team's app. Trusted only for
+    // an app in one of the caller's teams or one they own; an address that fails
+    // that is refused (null), never swapped for another app. Its one read
+    // replaces the "any project" read, so the call costs no more.
+    const explicit = uuidOf(c.req?.param?.('projectId')) ?? uuidOf(c.req?.query?.('project_id') ?? c.req?.query?.('projectId'))
+    const wanted = explicit ?? uuidOf(c.req?.header?.('x-mushi-project-id'))
+    if (wanted) {
       const { data: row } = await db
         .from('projects')
         .select('id, organization_id, owner_id')
-        .eq('id', headerProject)
+        .eq('id', wanted)
         .maybeSingle()
       const app = row as { id: string; organization_id: string | null; owner_id: string | null } | null
       if (app && ((app.organization_id && orgIds.includes(app.organization_id)) || app.owner_id === userId)) {
         projectId = app.id
         organizationId = app.organization_id ?? undefined
+      } else if (explicit) {
+        return null
       }
     }
 
     if (!projectId) {
       // The team the console has open, when this person is on it; else every team, oldest app
       // first (a fixed order, so two reads never answer from two different teams).
-      const headerOrg = tenantHeader(c, 'x-mushi-org-id')
+      const headerOrg = uuidOf(c.req?.header?.('x-mushi-org-id'))
       const scopeOrgIds = headerOrg && orgIds.includes(headerOrg) ? [headerOrg] : orgIds
       const pick = async (ids: string[]) => {
         let projectQuery = db.from('projects').select('id, organization_id')
@@ -231,7 +237,7 @@ interface EntitlementErrorBody {
  */
 export function requireFeature(flag: FeatureFlag) {
   return async function middleware(c: Context, next: Next) {
-    const entitlement = await resolveActiveEntitlement(c)
+    let entitlement = await resolveActiveEntitlement(c)
 
     if (!entitlement) {
       const body: EntitlementErrorBody = {
@@ -242,6 +248,15 @@ export function requireFeature(flag: FeatureFlag) {
         },
       }
       return c.json(body, 404)
+    }
+
+    // A team's own route (/v1/org/:id/…) is gated on that team's plan, never on
+    // the open app's: a Studio app open in the console must not unlock inviting
+    // people to a Free team (r8 review).
+    const team = c.req?.path?.startsWith('/v1/org/') ? uuidOf(c.req?.param?.('id')) : null
+    if (team && team !== entitlement.organizationId) {
+      const plan = await resolvePlanForScope(getServiceClient(), { organizationId: team })
+      entitlement = { ...entitlement, organizationId: team, plan, hasFeature: (f) => plan.feature_flags?.[f] === true }
     }
 
     if (entitlement.hasFeature(flag)) {

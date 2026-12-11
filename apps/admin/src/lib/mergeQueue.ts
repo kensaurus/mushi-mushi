@@ -173,7 +173,7 @@ export function mergedToday<T extends Pick<MergeQueueRow, 'state' | 'merged_at'>
 }
 
 /**
- * "Turned on 9 Dec 22:53 by Kenji Sakuramoto: why." Walk r8 #41: "Turned on by someone on 9 Dec
+ * "Turned on 9 Dec 22:53 by Alex Kim: why." Walk r8 #41: "Turned on by someone on 9 Dec
  * 22:53: … Owner delegated 2026-12-09.." The server now names the person from their id; with
  * no name the line leaves "by" out rather than say "someone", and a reason that already ends a
  * sentence gets no second period.

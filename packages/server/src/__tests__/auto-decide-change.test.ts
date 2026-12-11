@@ -41,8 +41,8 @@ describe('latestAutoDecideChanges', () => {
   it('names the person from their id when the row has no email', () => {
     const m = latestAutoDecideChanges(
       [{ project_id: 'p1', actor_email: null, actor_id: 'u1', created_at: '2026-12-09T13:53:00Z', metadata: { auto_decide_enabled: true, reason: 'back on' } }],
-      new Map([['u1', { name: 'Kenji Sakuramoto' }]]),
+      new Map([['u1', { name: 'Alex Kim' }]]),
     )
-    expect(m.get('p1')?.by).toBe('Kenji Sakuramoto')
+    expect(m.get('p1')?.by).toBe('Alex Kim')
   })
 })

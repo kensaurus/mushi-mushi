@@ -87,15 +87,31 @@ vi.mock('../../supabase/functions/_shared/project-org.ts', () => ({
   }),
 }))
 
-const { resolveActiveEntitlement } = await import('../../supabase/functions/_shared/entitlements.ts')
+const { resolveActiveEntitlement, requireFeature } = await import('../../supabase/functions/_shared/entitlements.ts')
 
-function ctx(headers: Record<string, string> = {}) {
+function ctx(
+  headers: Record<string, string> = {},
+  at: { params?: Record<string, string>; query?: Record<string, string>; path?: string } = {},
+) {
   const store = new Map<string, unknown>([['userId', 'user-1']])
-  return {
+  let response: { status: number; body: unknown } | null = null
+  const c = {
     get: (k: string) => store.get(k),
     set: (k: string, v: unknown) => store.set(k, v),
-    req: { header: (name: string) => headers[name.toLowerCase()] },
-  } as unknown as Parameters<typeof resolveActiveEntitlement>[0]
+    req: {
+      path: at.path ?? '/v1/admin/entitlements',
+      method: 'POST',
+      header: (name: string) => headers[name.toLowerCase()],
+      param: (k: string) => at.params?.[k],
+      query: (k: string) => at.query?.[k],
+    },
+    json: (body: unknown, status = 200) => {
+      response = { status, body }
+      return response
+    },
+    response: () => response,
+  }
+  return c as unknown as Parameters<typeof resolveActiveEntitlement>[0] & { response: () => { status: number; body: unknown } | null }
 }
 
 describe('resolveActiveEntitlement follows the app the console has open', () => {
@@ -129,5 +145,43 @@ describe('resolveActiveEntitlement follows the app the console has open', () => 
   it('ignores a malformed header', async () => {
     const e = await resolveActiveEntitlement(ctx({ 'x-mushi-project-id': 'not-a-uuid' }))
     expect(e?.projectId).toBe(STUDIO_APP)
+  })
+
+  // Review r8: a handler writes to the app in its address (`:projectId`, `?project_id`), so the
+  // gate reads that app's plan. A Studio app in the header never unlocks a Free team's app.
+  it('the address wins over the header: Studio header + Free app in the query reads Free', async () => {
+    const studioHeader = { 'x-mushi-project-id': STUDIO_APP }
+    expect((await resolveActiveEntitlement(ctx(studioHeader, { query: { project_id: FREE_APP } })))?.plan.display_name).toBe('Free')
+    expect((await resolveActiveEntitlement(ctx(studioHeader, { query: { projectId: FREE_APP } })))?.plan.display_name).toBe('Free')
+    expect((await resolveActiveEntitlement(ctx(studioHeader, { params: { projectId: FREE_APP } })))?.plan.display_name).toBe('Free')
+  })
+
+  it('refuses an address outside the caller\'s teams instead of falling back to the header', async () => {
+    expect(await resolveActiveEntitlement(ctx({ 'x-mushi-project-id': STUDIO_APP }, { params: { projectId: OTHER_APP } }))).toBeNull()
+  })
+
+  it('a gated write to a Free team\'s app answers 402 with a Studio app open', async () => {
+    const c = ctx({ 'x-mushi-project-id': STUDIO_APP }, { params: { projectId: FREE_APP }, path: `/v1/admin/inventory/${FREE_APP}` })
+    let ran = false
+    await requireFeature('intelligence_reports')(c as never, async () => { ran = true })
+    expect(ran).toBe(false)
+    expect(c.response()?.status).toBe(402)
+  })
+})
+
+describe('team routes are gated on the team in the address', () => {
+  it('inviting to the Free team answers 402 even with a Studio app open', async () => {
+    const c = ctx({ 'x-mushi-project-id': STUDIO_APP }, { params: { id: FREE_ORG }, path: `/v1/org/${FREE_ORG}/invitations` })
+    let ran = false
+    await requireFeature('teams')(c as never, async () => { ran = true })
+    expect(ran).toBe(false)
+    expect(c.response()?.status).toBe(402)
+  })
+
+  it('inviting to the Studio team goes through even with the Free app open', async () => {
+    const c = ctx({ 'x-mushi-project-id': FREE_APP }, { params: { id: STUDIO_ORG }, path: `/v1/org/${STUDIO_ORG}/invitations` })
+    let ran = false
+    await requireFeature('teams')(c as never, async () => { ran = true })
+    expect(ran).toBe(true)
   })
 })
