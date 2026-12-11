@@ -140,6 +140,19 @@ describe('row layout (2026-11-22 design pass)', () => {
   })
 })
 
+// Walk r9 NEW 10: All attempts showed the raw agent id "claude_code"; the row had its own
+// name list without it. It now reads the one list (lib/fixAgentName).
+describe('the agent on a row', () => {
+  it('is named, never the raw id', () => {
+    render(fix({ agent: 'claude_code' }))
+    const agent = host.querySelector('[data-testid="fix-row-payer"]')!
+    expect(agent.textContent).toBe('Mushi Mushi (Claude)')
+    expect(host.textContent).not.toContain('claude_code')
+    render(fix({ agent: 'cursor_cloud', payer_label: 'kensaurus' }))
+    expect(host.querySelector('[data-testid="fix-row-payer"]')!.textContent).toBe('Cursor Cloud · kensaurus')
+  })
+})
+
 describe('a fix that shipped in another PR (F1)', () => {
   const closed = { pr_url: 'https://github.com/o/r/pull/1307', pr_number: 1307, pr_state: 'closed' as const, merged_at: null }
 

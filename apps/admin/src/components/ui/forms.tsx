@@ -8,6 +8,7 @@ import { BUTTON_KINDS, strengthOf, type ButtonGlyph, type ButtonKind, type Butto
 import { ButtonGlyphIcon } from './button-glyph'
 import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS, TAB_STRIP_CLASS } from '../../lib/appChrome'
 import { useEdgeFade } from '../../lib/useEdgeFade'
+import { StripScrollFrame } from './strip-scroll'
 
 
 /* ── FilterSelect ───────────────────────────────────────────────────────── */
@@ -105,24 +106,15 @@ export function SegmentedControl<T extends string>({
   className = '',
   appearance = 'segments',
 }: SegmentedControlProps<T>) {
-  // Tabs: a right-edge fade while more tabs sit past the edge, like TabbedSubNav (walk r8 #47:
-  // at 390 px the Fixes tabs stopped at "Progress" with nothing saying the strip scrolls).
-  const fade = useEdgeFade<HTMLDivElement>(`${appearance}:${options.length}`)
-  // The chosen tab is brought into the strip's view (a link to ?view=holds opened with the
-  // chosen tab off screen). Only the strip scrolls, never the page.
-  useEffect(() => {
-    const strip = fade.ref.current
-    if (appearance !== 'tabs' || !strip) return
-    const tab = strip.querySelector<HTMLElement>('[aria-selected="true"]')
-    if (!tab) return
-    const s = strip.getBoundingClientRect()
-    const t = tab.getBoundingClientRect()
-    if (t.left < s.left) strip.scrollLeft += t.left - s.left
-    else if (t.right > s.right) strip.scrollLeft += t.right - s.right
-  }, [appearance, value, fade.ref])
+  // One overflow behaviour for every strip that scrolls (lib/useEdgeFade, ui/strip-scroll): a
+  // fade and an arrow at each edge with more past it, and the chosen tab or segment brought into
+  // the strip's view (a link to ?view=holds opened with the chosen tab off screen). Walk r8 #47
+  // added the fade; walk r9 found it read as a cut word at 390 px, so the arrow joined it.
+  const fade = useEdgeFade<HTMLDivElement>(`${appearance}:${scrollable}:${options.length}`, { selected: value })
   if (appearance === 'tabs') {
     return (
-      <div ref={fade.ref} data-more={fade.more || undefined} role="tablist" aria-label={ariaLabel ?? label} aria-disabled={disabled || undefined} data-segment-appearance="tabs" className={`${TAB_STRIP_CLASS} ${fade.className} ${disabled ? 'opacity-40 ' : ''}${className}`}>
+      <StripScrollFrame fade={fade} className={className}>
+      <div ref={fade.ref} data-more={fade.more || undefined} role="tablist" aria-label={ariaLabel ?? label} aria-disabled={disabled || undefined} data-segment-appearance="tabs" className={`${TAB_STRIP_CLASS} ${fade.className}${disabled ? ' opacity-40' : ''}`}>
         {options.map((opt) => {
           const active = opt.id === value
           return (
@@ -143,6 +135,7 @@ export function SegmentedControl<T extends string>({
           )
         })}
       </div>
+      </StripScrollFrame>
     )
   }
   const track = (
@@ -200,15 +193,27 @@ export function SegmentedControl<T extends string>({
   if (!label) {
     if (scrollable) {
       return (
-        <div className="max-w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
-          {track}
-        </div>
+        <StripScrollFrame fade={fade}>
+          <div ref={fade.ref} data-more={fade.more || undefined} className={`max-w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${fade.className}`}>
+            {track}
+          </div>
+        </StripScrollFrame>
       )
     }
     return track
   }
+  if (scrollable) {
+    return (
+      <StripScrollFrame fade={fade} className="inline-block">
+        <div ref={fade.ref} data-more={fade.more || undefined} className={`inline-flex max-w-full items-center gap-1.5 overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${fade.className}`}>
+          <span className="shrink-0 text-3xs text-fg-secondary font-semibold">{label}</span>
+          {track}
+        </div>
+      </StripScrollFrame>
+    )
+  }
   return (
-    <div className={`inline-flex max-w-full items-center gap-1.5 ${scrollable ? 'overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]' : 'max-sm:flex-wrap'}`}>
+    <div className="inline-flex max-w-full items-center gap-1.5 max-sm:flex-wrap">
       <span className="shrink-0 text-3xs text-fg-secondary font-semibold">{label}</span>
       {track}
     </div>

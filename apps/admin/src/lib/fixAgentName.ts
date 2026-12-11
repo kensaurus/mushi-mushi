@@ -17,7 +17,10 @@ const KIND_NAME: Readonly<Record<string, string>> = {
   cursor_cloud: 'Cursor Cloud',
   github_cloud_agent: 'GitHub cloud agent',
   anthropic_managed: 'Claude (managed)',
+  // `claude_code` is Mushi Mushi's own fix worker calling Claude (FIX_WORKER_AGENTS on the
+  // server), not the Claude Code CLI; `claude_code_agent` is the Claude Code GitHub workflow.
   claude_code: 'Mushi Mushi (Claude)',
+  claude_code_agent: 'Claude Code',
   rest_fix_worker: 'Mushi Mushi',
   llm: 'Mushi Mushi',
   mcp: 'Your coding agent',
@@ -59,4 +62,14 @@ export function fixAgentName(a: FixAgentFields): string {
   const model = (a.llm_model ?? '').trim() || null
   if (kind && model && model !== kind) return `${kind} · ${model}`
   return kind ?? model ?? 'Not recorded'
+}
+
+/**
+ * Stored event text with the agent's id in it, in the agent's name: the fix-worker writes
+ * "Dispatched to cursor_cloud" (_shared/agent-adapters.ts recordCloudAgentDispatched), and the
+ * report page printed it as stored (walk r9 NEW 10). Mapped where it is shown, so rows already
+ * stored read right too. Text with no known id is returned as it is.
+ */
+export function withAgentNames(text: string): string {
+  return text.replace(/^(Dispatched to )([a-z_]+)$/, (whole, lead: string, id: string) => (KIND_NAME[id] ? `${lead}${KIND_NAME[id]}` : whole))
 }

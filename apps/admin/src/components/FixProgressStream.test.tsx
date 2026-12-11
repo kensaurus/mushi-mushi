@@ -45,6 +45,25 @@ async function renderWith(attempt: Record<string, unknown>, status = 'completed'
 }
 
 describe('FixProgressStream', () => {
+  // Walk r9 NEW 9: at 390 px the report page scrolled sideways. The header row put a model id
+  // with no space in it ("grok-4.7?reasoning_effort=xhigh&context=500k") on one line that
+  // could not shrink. The row now wraps and the id breaks anywhere.
+  it('lets a long model id wrap instead of widening the page on a phone', async () => {
+    const model = 'grok-4.7?reasoning_effort=xhigh&context=500k'
+    await renderWith({ status: 'completed', llm_model: model })
+    await act(async () => {})
+    const head = container.querySelector<HTMLElement>('[data-testid="fix-progress-head"]')!
+    expect(head.className).toMatch(/\bflex-wrap\b/)
+    const id = container.querySelector<HTMLElement>('[data-testid="fix-progress-model"]')!
+    expect(id.textContent).toBe(model)
+    expect(id.className).toMatch(/\bwrap-anywhere\b/)
+    expect(id.className).toMatch(/\bmin-w-0\b/)
+    // Every box between the row and the id can shrink below its content.
+    expect(id.parentElement!.className).toMatch(/\bmin-w-0\b/)
+    expect(id.parentElement!.className).toMatch(/\bflex-wrap\b/)
+    expect((head.firstElementChild as HTMLElement).className).toMatch(/\bmin-w-0\b/)
+  })
+
   it('names the card in plain words, not "PDCA loop"', async () => {
     await renderWith({ status: 'completed' })
     expect(container.textContent).toContain('Fix progress')
