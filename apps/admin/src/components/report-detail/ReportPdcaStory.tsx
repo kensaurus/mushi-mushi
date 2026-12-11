@@ -39,7 +39,7 @@ import { isSampleModel, SAMPLE_EXPLANATION_LABEL } from '../../lib/reportInterna
 import { dispatchSetupSentence, type DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
 import { DispatchSetupLine } from './DispatchSetupLine'
 import { CHIP_TONE } from '../../lib/chipTone'
-import { fixAgentKind } from '../../lib/fixAgentName'
+import { fixAgentInSentence } from '../../lib/fixAgentName'
 
 type StoryState = StageStamp
 
@@ -355,7 +355,7 @@ export function buildStoryNodes(
     headline: doHeadline,
     at: fix?.completed_at ?? fix?.started_at ?? fix?.created_at ?? null,
     details: [
-      fix && fixAgentKind(fix) ? `via ${fixAgentKind(fix)}` : null,
+      fix && fixAgentInSentence(fix) ? `via ${fixAgentInSentence(fix)}` : null,
       fix?.branch || null,
       fix?.lines_changed != null ? `${fix.lines_changed} loc` : null,
     ],

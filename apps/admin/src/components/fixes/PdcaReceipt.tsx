@@ -17,7 +17,7 @@ import { STAMP_VISUAL, type StageStamp } from '../../lib/pdcaStamp'
 import { ACT_BLOCKER_COPY, ACT_BLOCKER_LINK_LABEL, ACT_BLOCKER_STAMP, actBlocker, agentFlaggedFix } from '../../lib/pdcaAct'
 import type { FixAttempt } from './types'
 import type { FixTimelineEvent } from '../FixGitGraph'
-import { fixAgentKind } from '../../lib/fixAgentName'
+import { fixAgentInSentence } from '../../lib/fixAgentName'
 
 interface PdcaReceiptProps {
   fix: FixAttempt
@@ -127,7 +127,7 @@ function buildReceipts(
   const plan: StageReceipt = {
     id: 'plan',
     stamp: 'done',
-    proof: `Sent to ${fixAgentKind(fix) ?? 'an agent'} from report ${fix.report_id.slice(0, 8)}…`,
+    proof: `Sent to ${fixAgentInSentence(fix) ?? 'an agent'} from report ${fix.report_id.slice(0, 8)}…`,
     link: { href: `/reports/${fix.report_id}`, label: 'Open source report' },
   }
 

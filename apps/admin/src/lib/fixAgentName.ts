@@ -70,6 +70,12 @@ export function fixAgentName(a: FixAgentFields): string {
  * report page printed it as stored (walk r9 NEW 10). Mapped where it is shown, so rows already
  * stored read right too. Text with no known id is returned as it is.
  */
+/** fixAgentKind inside a sentence: "via your coding agent", never "via Your coding agent". */
+export function fixAgentInSentence(a: FixAgentFields): string | null {
+  const kind = fixAgentKind(a)
+  return kind?.startsWith('Your ') ? `your ${kind.slice(5)}` : kind
+}
+
 export function withAgentNames(text: string): string {
   return text.replace(/^(Dispatched to )([a-z_]+)$/, (whole, lead: string, id: string) => (KIND_NAME[id] ? `${lead}${KIND_NAME[id]}` : whole))
 }

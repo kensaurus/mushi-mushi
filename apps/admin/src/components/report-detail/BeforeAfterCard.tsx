@@ -19,7 +19,7 @@ import { prStateTone } from '../../lib/chipTone'
 import { shippedInPr } from '../../lib/shippedIn'
 import { foldForAttempt, foldTrailText } from '../../lib/foldView'
 import { useFreshScreenshot } from '../../lib/useFreshScreenshot'
-import { fixAgentKind } from '../../lib/fixAgentName'
+import { fixAgentInSentence } from '../../lib/fixAgentName'
 
 interface Props {
   report: ReportDetail
@@ -142,9 +142,9 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
               {fix.files_changed?.length
                 ? `${fix.files_changed.length} file${fix.files_changed.length === 1 ? '' : 's'} changed${
                     fix.lines_changed != null ? `, ${fix.lines_changed} lines` : ''
-                  }${fixAgentKind(fix) ? ` — via ${fixAgentKind(fix)}` : ''}`
-                : fixAgentKind(fix)
-                  ? `Fix drafted via ${fixAgentKind(fix)}`
+                  }${fixAgentInSentence(fix) ? ` — via ${fixAgentInSentence(fix)}` : ''}`
+                : fixAgentInSentence(fix)
+                  ? `Fix drafted via ${fixAgentInSentence(fix)}`
                   : 'Fix attempt recorded'}
             </InlineProof>
           </div>

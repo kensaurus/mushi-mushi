@@ -3,7 +3,7 @@
  * attempt read "grok-4.7-xhigh", "latest agent mcp" and "…-local-cursor" in three places.
  */
 import { describe, expect, it } from 'vitest'
-import { fixAgentKind, fixAgentName, withAgentNames } from './fixAgentName'
+import { fixAgentInSentence, fixAgentKind, fixAgentName, withAgentNames } from './fixAgentName'
 
 describe('fixAgentName', () => {
   it('the live attempt: the local Cursor worker and its model', () => {
@@ -46,6 +46,12 @@ describe('agent ids are never shown raw', () => {
     // claude_code is Mushi Mushi's own fix worker calling Claude, not the Claude Code CLI.
     expect(fixAgentKind({ agent: 'claude_code' })).toBe('Mushi Mushi (Claude)')
     expect(fixAgentKind({ agent: 'claude_code_agent' })).toBe('Claude Code')
+  })
+
+  it('reads inside a sentence without a capital mid-line', () => {
+    expect(fixAgentInSentence({ agent: 'mcp' })).toBe('your coding agent')
+    expect(fixAgentInSentence({ agent: 'cursor_cloud' })).toBe('Cursor Cloud')
+    expect(fixAgentInSentence({})).toBeNull()
   })
 
   it('names the agent in a stored "Dispatched to" event, and leaves other text alone', () => {
