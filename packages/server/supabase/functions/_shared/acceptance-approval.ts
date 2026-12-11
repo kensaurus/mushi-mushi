@@ -20,9 +20,9 @@ import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from './fix-dec
 import { claimPersonProof, proofRefusalBody } from './person-proof-db.ts'
 
 /** Completes the refusal's words: "A person approves an acceptance check; …". */
-export const ACCEPTANCE_APPROVE_ACTION = 'to approve an acceptance check'
+const ACCEPTANCE_APPROVE_ACTION = 'to approve an acceptance check'
 /** person_proofs.purpose for this decision. */
-export const ACCEPTANCE_APPROVE_PURPOSE = 'acceptance_approve'
+const ACCEPTANCE_APPROVE_PURPOSE = 'acceptance_approve'
 
 /** The story fields that decide whether a write approves it for E4. */
 export interface AcceptanceApprovalRow {
@@ -40,7 +40,7 @@ export function stampsAcceptanceApproval(row: AcceptanceApprovalRow | null | und
   return change.approve === true || change.enable === true
 }
 
-export type AcceptanceGateOutcome =
+type AcceptanceGateOutcome =
   | { ok: true; proofId: string }
   | { ok: false; status: 403; error: { code: string; message: string; reason?: string } }
 
