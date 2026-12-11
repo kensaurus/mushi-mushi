@@ -26,6 +26,9 @@ import { providerName } from './routeChains'
 // ── money ───────────────────────────────────────────────────────────────────
 
 /** The one micro-USD formatter: `$0`, `<$0.01`, `$4.27`, `$1.2k`, `-$3.10`; null → `—`. */
+/** The smallest 24 h loss (cost over sales, micro-USD) that raises a "Losing money" alert: $1. */
+export const LOSS_ALERT_MIN_MICRO = 1_000_000
+
 export function formatMicroUsd(micro: number | null | undefined): string {
   if (micro == null || !Number.isFinite(micro)) return '—'
   if (micro === 0) return '$0'
@@ -394,7 +397,10 @@ export function buildAlerts(snapshot: OpsSnapshot, now: number): ProvidersAlert[
       tab: 'providers',
     })
   }
-  const losing = appTotals(snapshot.spend.last_24h).filter((a) => a.cost > a.sell)
+  // A loss worth a "serious" alert: at least LOSS_ALERT_MIN_MICRO in 24 h. Walk r8 #44: "Losing
+  // money · 2 apps cost more than they sell · <$0.01 lost" ranked a fraction of a cent beside
+  // outages. Smaller losses stay on the Spend tab's grid (each cell still marks its loss).
+  const losing = appTotals(snapshot.spend.last_24h).filter((a) => a.cost - a.sell >= LOSS_ALERT_MIN_MICRO)
   if (losing.length > 0) {
     const worst = [...losing].sort((a, b) => b.cost - b.sell - (a.cost - a.sell))[0]!
     out.push({
