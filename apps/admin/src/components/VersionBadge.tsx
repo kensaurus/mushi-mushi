@@ -277,7 +277,8 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
         // Screens axe 2026-12-10); the package and what the chip opens follow.
         aria-label={
           waiting
-            ? `${chip.label}, version loading, Admin ${__APP_VERSION__}. Versions and release notes${whatsNew.hasUnread ? ', new updates available' : ''}`
+            ? // Starts with the words on the chip (WCAG 2.5.3); "…" is not a word.
+              `${chip.label}, Admin ${__APP_VERSION__}. SDK version loading. Versions and release notes${whatsNew.hasUnread ? ', new updates available' : ''}`
             : `${chip.label} ${chip.version}, Admin ${__APP_VERSION__}. ${chip.packageName} ${chipStatusWord} ${chip.version}. Versions and release notes${whatsNew.hasUnread ? ', new updates available' : ''}`
         }
         aria-busy={waiting || undefined}
@@ -354,7 +355,7 @@ export function VersionBadge({ whatsNew, projectSdk }: VersionBadgeProps) {
             <span title="This console">Admin</span> <span className="tabular-nums">{__APP_VERSION__}</span>
             <span className="text-fg-faint"> · </span>
             <span title={chip.packageName === '@mushi-mushi/react-native' ? `${chip.packageName} for this app` : `${chip.packageName} on npm, what you embed`}>SDK</span>{' '}
-            <span className="tabular-nums">{chip.version}</span>
+            <span className="tabular-nums">{shownVersion}</span>
             <span className="text-fg-faint"> · </span>
             {/* The SDK's state in words (the chip's colour alone said it before). */}
             <span data-testid="version-sdk-state">{SDK_STATE_WORD[chipStatusWord] ?? 'Not checked'}</span>

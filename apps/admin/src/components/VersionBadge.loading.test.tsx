@@ -50,6 +50,7 @@ vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn() }))
 import { apiFetch } from '../lib/supabase'
 import { resetPublishedVersionCacheForTests } from '../lib/publishedVersion'
 import { chipVersionPending } from '../lib/sdkVersionCompare'
+import { labelInNameProblems } from '../lib/labelInName'
 import { VersionBadge } from './VersionBadge'
 
 const BUILD_CONSTANT = '1.40.0'
@@ -99,8 +100,14 @@ describe('header SDK chip while the catalog is read', () => {
     expect(btn.getAttribute('aria-busy')).toBe('true')
     expect(btn.textContent).toContain('…')
     expect(btn.textContent).not.toContain(BUILD_CONSTANT)
-    expect(btn.getAttribute('aria-label')).toContain('version loading')
+    expect(btn.getAttribute('aria-label')).toContain('SDK version loading')
     expect(btn.getAttribute('aria-label')).not.toContain(BUILD_CONSTANT)
+    expect(labelInNameProblems(container)).toEqual([])
+    // The popover's summary line says the same: no number yet.
+    act(() => btn.click())
+    expect(container.querySelector('[data-testid="version-summary"]')!.textContent).toContain('SDK …')
+    expect(container.querySelector('[role="dialog"]')!.textContent).not.toContain(BUILD_CONSTANT)
+    act(() => chipButton().click())
 
     await act(async () => answer({ ok: true, data: { latest: '1.39.0' } }))
     await flush()
