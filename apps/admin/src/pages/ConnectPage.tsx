@@ -384,9 +384,9 @@ export function ConnectPage() {
         </HelpBanner>
       )}
 
-      {/* Every step connects to an app. With none picked the page said "Pick or create an app first",
-          "Select a project above." and GitHub "Checking…" with no way to add one (Screens check r8,
-          run b8b5a817): now the shared no-app state, whose one action adds the first app. */}
+      {/* Every step connects to an app. With none picked, the page sent a person with no app to the
+          switcher and left GitHub on "Checking…", with no way to add one (Screens check r8, run
+          b8b5a817): now the shared no-app state, whose one action adds the first app. */}
       {!activeProjectId ? <NoAppState purpose="connect its report button, your editor and GitHub" /> : null}
 
       {activeProjectId ? (
