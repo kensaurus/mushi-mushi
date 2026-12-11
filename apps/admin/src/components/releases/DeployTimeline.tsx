@@ -18,6 +18,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { usePageData } from '../../lib/usePageData'
 import { pluralizeWithCount } from '../../lib/format'
+import { DEPLOY_FIRST_ROWS, olderDeploysLabel } from '../../lib/deployTimeline'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { CONFIRMED_WORD, LIVE_WORD } from '../../lib/doneWords'
 import { appVersionLabel, liveDeployLabel, type LiveDeploy, type SeenInApp } from '../../lib/projectHome'
@@ -26,19 +27,6 @@ import { StatusWord } from '../ui/StatusWord'
 
 /** @internal Exported for tests. */
 export const DEPLOYS_PATH = '/v1/admin/releases/deploys'
-/** Deploy rows shown before "Show older deploys". */
-const FIRST_ROWS = 6
-/**
- * @internal Exported for tests. The "older deploys" button. The server lists the newest 40 deploys
- * and counts the rest (`moreDeploys`), so "Show 34 older deploys" under "Deploys, last 30 days (139)"
- * read as the whole list (console walk r8, 2026-12-11, #9): it says how many the list holds.
- */
-export function olderDeploysLabel(listed: number, more: number, firstRows = FIRST_ROWS): string {
-  const hidden = Math.max(0, listed - firstRows)
-  const words = pluralizeWithCount(hidden, 'older deploy', 'older deploys')
-  return more > 0 ? `Show ${words} (the newest ${listed} of ${listed + more} are listed)` : `Show ${words}`
-}
-
 /** Fixes listed on a row before "N more". */
 const FIRST_FIXES = 3
 
@@ -261,7 +249,7 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
   }
   if (!data) return null
 
-  const rows = showAll ? data.deploys : data.deploys.slice(0, FIRST_ROWS)
+  const rows = showAll ? data.deploys : data.deploys.slice(0, DEPLOY_FIRST_ROWS)
   const failed = data.deploys.filter((d) => !d.ok).length
 
   return (
@@ -311,7 +299,7 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
             {pluralizeWithCount(data.moreDeploys, 'older deploy is', 'older deploys are')} counted above but not listed.
           </p>
         ) : null}
-        {!showAll && data.deploys.length > FIRST_ROWS ? (
+        {!showAll && data.deploys.length > DEPLOY_FIRST_ROWS ? (
           <Btn kind="bring" glyph="none" size="sm" variant="ghost" className="mt-1" onClick={() => setShowAll(true)}>
             {olderDeploysLabel(data.deploys.length, data.moreDeploys)}
           </Btn>
