@@ -32,7 +32,7 @@
  *       GET …&refresh=1 (background live sync, then re-read)
  *       GET /v1/admin/ci/compare?project_id=&days=30 → CiCompare (Cost and speed)
  *       GET /v1/admin/ci/placement?project_id= → CiPlacement (Where CI runs, ADR 0037)
- *       GET /v1/admin/fixes?limit=100 (project scope) → "Mushi fix" links
+ *       GET /v1/admin/fixes?limit=100 (project scope) → "Mushi Mushi fix" links
  *       GET/POST /v1/admin/ci/cost-fix-rollout → "Apply to every app" (CiCostFixRollout)
  */
 
@@ -78,7 +78,7 @@ import { useNow } from '../lib/useNow'
 import type { CiOverview } from '../lib/ciTypes'
 import { groupCiAdvice } from '../lib/ciAdvice'
 import type { FixAttempt } from '../components/fixes/types'
-import { appRunsOn, buildCiQueue, buildFixLinks, cleanCiOverview, formatSeconds, isCiOverviewEmpty, permissionsNotice } from '../lib/ciView'
+import { appRunsOn, buildCiQueue, buildFixLinks, ciNowTitle, cleanCiOverview, formatSeconds, isCiOverviewEmpty, permissionsNotice } from '../lib/ciView'
 import { useScrollToHash } from '../lib/useScrollToHash'
 
 const CiRunnerMap = lazy(() => import('../components/ci/CiRunnerMap').then((m) => ({ default: m.CiRunnerMap })))
@@ -266,7 +266,7 @@ export function CiPage() {
   // Never an endless "Reading your CI…" (390 All apps, 2026-11-18): after 10 s, "not checked" + Retry.
   const firstRead = useReadTimedOut(page.loading && !data && !page.error)
 
-  // "Mushi fix" links for jobs on a fix's PR (this app only).
+  // "Mushi Mushi fix" links for jobs on a fix's PR (this app only).
   const fixes = usePageData<{ fixes: FixAttempt[] }>(scope === 'project' && projectId ? `/v1/admin/fixes?limit=100&project_id=${encodeURIComponent(projectId)}` : null)
   const fixLinks = useMemo(() => buildFixLinks(fixes.data?.fixes ?? []), [fixes.data])
 
@@ -468,7 +468,7 @@ export function CiPage() {
         )}
         <div className="@container">
         <div className={`grid items-start gap-4 ${NOW_GRID}`} data-testid="ci-now-grid">
-          <Section title="Right now" id="ci-attention" icon={<IconAlertTriangle />} className={`ci-rise ${NOW_MAIN}`}>
+          <Section title={ciNowTitle(data.refreshedAt ?? data.generatedAt ?? null, now)} id="ci-attention" icon={<IconAlertTriangle />} className={`ci-rise ${NOW_MAIN}`}>
             <CiStatusBoard overview={data} fixLinks={fixLinks} groupByApp={byApp} alerts={alerts} onOpenApp={pickApp} />
           </Section>
 

@@ -25,7 +25,7 @@ import type { ReactNode } from 'react'
 import { HeatGrid, columnMax, heatCellClass, type HeatCellValue, type HeatColumn, type HeatRow } from '../signal/HeatGrid'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { useLinked } from '../signal/linkedHighlight'
-import { appKey, shortAge, type AppSignals } from '../../lib/appSignals'
+import { appKey, lastShipOf, shortAge, type AppSignals } from '../../lib/appSignals'
 import { appLink, openApp } from '../../lib/openApp'
 
 /** Top reasons that no column of the grid shows, so the row names them under the app. */
@@ -38,7 +38,7 @@ const COLUMNS: HeatColumn[] = [
   { id: 'bugs', label: 'Open bugs', scale: 'bad', hint: 'Open bug reports. A count cut short shows "+".' },
   { id: 'risks', label: 'Risks', scale: 'bad', hint: 'Open risks from the daily checks: serious plus to look at.' },
   { id: 'sdk', label: 'SDK', scale: 'state', hint: 'The Mushi Mushi SDK against its latest release.' },
-  { id: 'release', label: 'Release age', scale: 'bad', max: RELEASE_AGE_TOP_DAYS, hint: `Days since the latest release shipped; darkest at ${RELEASE_AGE_TOP_DAYS} days.` },
+  { id: 'release', label: 'Release age', scale: 'bad', max: RELEASE_AGE_TOP_DAYS, hint: `Days since the app last shipped: its newest production deploy, else its newest release. Darkest at ${RELEASE_AGE_TOP_DAYS} days.` },
   { id: 'ci', label: 'CI fails today', scale: 'bad', hint: 'CI job failures since midnight UTC. A lost machine or an expired queue is not counted.' },
   { id: 'checkin', label: 'Last check-in', scale: 'state', hint: 'When the SDK last called Mushi Mushi: under 1 hour live, up to 7 days quiet, then silent.' },
 ]
@@ -63,10 +63,14 @@ function signalCells(r: AppSignals, now: number): Record<string, HeatCellValue> 
       : r.sdk === 'current'
         ? { value: 0, tone: 'ok', display: 'latest', title: `SDK: ${r.sdkNote}` }
         : { value: null, tone: 'off', display: '?', title: `SDK unknown: ${r.sdkNote}` }
+  const ship = lastShipOf(r.card)
+  const shipName = ship && ship !== 'unread' ? `${ship.kind === 'deploy' ? 'Deploy' : 'Release'}${ship.label ? ` ${ship.label}` : ''}` : ''
   const release: HeatCellValue =
-    r.releaseAgeDays == null
-      ? { value: null, display: 'none', title: r.card.latestRelease ? `Release ${r.card.latestRelease.version}: no ship date` : 'No release recorded' }
-      : { value: r.releaseAgeDays, display: `${r.releaseAgeDays}d`, title: `Latest release ${r.card.latestRelease?.version ?? ''} shipped ${r.releaseAgeDays} days ago` }
+    ship === 'unread'
+      ? { value: null, tone: 'off', display: '?', title: 'Release age: the deploys could not be read, so the newest ship is not known. Refresh to try again.' }
+      : r.releaseAgeDays == null
+        ? { value: null, display: 'none', title: r.card.latestRelease ? `Release ${r.card.latestRelease.version}: no ship date` : 'No deploy or release recorded' }
+        : { value: r.releaseAgeDays, display: `${r.releaseAgeDays}d`, title: `${shipName} shipped ${r.releaseAgeDays} days ago` }
   const ci: HeatCellValue = r.ciFailsToday
     ? { value: r.ciFailsToday.value, display: `${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? '+' : ''}`, title: `CI failures today: ${r.ciFailsToday.value}${r.ciFailsToday.atLeast ? ' or more' : ''}` }
     : { value: null, title: r.card.unreadable.includes('ci') ? "CI failures today: could not be read" : 'CI failures today: no repo connected, or not known yet' }

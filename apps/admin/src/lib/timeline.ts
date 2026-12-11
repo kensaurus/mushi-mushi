@@ -26,7 +26,8 @@ export interface TimelinePoint {
   cached: number
   score: number | null
   improved_screens: number
-  reports_closed: number
+  /** Bugs with a fix at this stop (server report-repair.ts hasFix, the month tile's rule); null: not read. */
+  reports_closed: number | null
   reports: Array<{ id: string; title: string }>
   baselines: number
 }
@@ -56,9 +57,14 @@ interface TimelineSurfaceSummary {
 interface TimelineMonth {
   since: string
   releases: number
-  reports_closed: number
+  /** Bugs with a fix in 30 days (server report-repair.ts withFixInWindow, Judge's rule); null: not read. */
+  reports_closed: number | null
   top_reports: Array<{ id: string; title: string }>
+  /** Screens an improve run kept a change on (loop runs). */
   screens_improved: number
+  /** Every screen whose score rose / fell 2+ points across a new version (review r8 #16); absent from an older server. */
+  screens_up?: number
+  screens_down?: number
   runs: number
   cost_usd: number | null
   judged: number
@@ -173,3 +179,40 @@ export function sliderStep(key: string, shift: boolean, value: number): number |
   if (key === 'PageUp') return Math.min(100, value + 25)
   return null
 }
+
+/**
+ * The "Screens improved, 30 days" tile (review r8 #16). It counted only the screens an improve run
+ * kept a change on (0), beside "Typical score 8/10 from 6/10" and a list of screens that rose 2
+ * points after a new version. Now: screens whose score rose 2+ points across a new version this
+ * month, the same rule as that list; an older server sends only the top five movers, so the count
+ * is a floor there.
+ */
+export function screensImprovedTile(m: { screens_improved: number; runs: number; movers: ReadonlyArray<{ from: number; to: number }>; screens_up?: number; screens_down?: number }): { value: string; detail: string } {
+  const exact = typeof m.screens_up === 'number'
+  const up = exact ? m.screens_up! : m.movers.filter((x) => x.to > x.from).length
+  const down = typeof m.screens_down === 'number' ? m.screens_down : m.movers.filter((x) => x.to < x.from).length
+  const parts = [`${down} worse`, `${m.runs} check${m.runs === 1 ? '' : 's'}`]
+  if (m.screens_improved > 0) parts.push(`${m.screens_improved} changed by an improve run`)
+  return { value: exact || m.movers.length < 5 ? String(up) : `${up}+`, detail: parts.join(' · ') }
+}
+
+/** "from 6/10 on 21 Nov": the first score on the rail, with its date, so the span is said (review r8 #16). */
+export function typicalScoreDetail(points: readonly Pick<TimelinePoint, 'score' | 'at'>[]): string {
+  const scored = points.filter((p) => p.score != null && Number.isFinite(p.score))
+  if (scored.length === 0) return 'no check has a score yet'
+  if (scored.length === 1) return 'only one check has a score so far'
+  const first = scored[0]!
+  const t = Date.parse(first.at)
+  const day = Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : null
+  return `from ${first.score}/10${day ? ` on ${day}` : ''}`
+}
+
+/**
+ * The UX checks' own model cost (review r8 #15: "AI cost, 30 days $2.66" beside AI spend's
+ * "$11.53"). AI spend counts every model call, these included (llm_invocations stage
+ * ux-scorecard), so this is a part of it, recorded with each check.
+ */
+export const SCREEN_CHECKS_COST = {
+  label: "Screen checks' AI cost, 30 days",
+  hint: 'Only what Screens checks spent on model calls, as recorded with each check. AI spend (Team, AI spend) counts every model call Mushi Mushi makes for this app, these included.',
+} as const

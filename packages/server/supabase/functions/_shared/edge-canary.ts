@@ -119,7 +119,7 @@ export function buildCanaryReport(c: CanaryRow, o: CanaryObservation, verdict: C
       `${verdict.detail}\n\n` +
       'Seen again: it failed twice within this check, and in the check an hour before.\n\n' +
       `Canary: ${c.label}\nURL: ${c.url}\nExpected: ${c.expect_status.join(' or ')}${c.expect_location ? `, Location ${c.expect_location}` : ''}\n\n` +
-      'Found by an edge canary of the live-site watch: a plain request with no redirect followed and no page script, ' +
+      'Found by an edge check: a plain request with no redirect followed and no page script, ' +
       'so it sees exactly what the CDN answers. No user reported this yet.\n\n' +
       `Done when: ${c.url} answers ${c.expect_status.join(' or ')}${c.expect_location ? ` with Location ${c.expect_location}` : ''} (curl -sI '${c.url}').`,
     category: 'bug',

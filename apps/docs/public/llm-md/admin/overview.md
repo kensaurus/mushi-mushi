@@ -26,9 +26,9 @@ that switch the active app and open **User activity**, **Bugs** (or **Open bugs*
 
 | Element | Meaning |
 |---------|---------|
-| **Portfolio totals** | Aggregated 7-day sessions / users and open-ticket counts across projects |
-| **Project cards** | Per-project `sessions_7d`, `users_7d`, open + critical reports, last report time |
-| **DAU sparkline** | Daily active users for the last week on that project |
+| **Portfolio totals** | Sessions and devices this week, and open-ticket counts, across projects |
+| **Project cards** | Per-project sessions and devices this week, open + critical reports, last report time |
+| **Sessions a day** | Sessions per day this week on that project; the bars add up to the card's count |
 | **Health tone** | Critical if any critical reports; then not connected (no SDK heartbeat ever) or silent (heartbeat stopped); warn if open reports &gt; 5; quiet if no sessions in 7 days; otherwise ok |
 | **Footer links** | Switch the active app, then open User activity, Bugs, Home or Recipe |
 

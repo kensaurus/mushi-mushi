@@ -145,7 +145,10 @@ describe('only a proof makes a console person', () => {
       })
     }
     expect(writes.length).toBeGreaterThan(0)
-    for (const w of writes) expect(/(proofId|proof\?\.ok)\s*\?\s*'person_verified'|evidence: 'person_verified', userId: userId \?\? null, proofId/.test(w), w).toBe(true)
+    // Accepted forms: the value chosen by the proof (`proofId ? 'person_verified'`), the shared
+    // writer's call, or an object only spread in when there is a proof (`proofId ? { evidence:
+    // 'person_verified', …}`, the acceptance-check approval's audit row, D20, 2026-12-11).
+    for (const w of writes) expect(/(proofId|proof\?\.ok)\s*\?\s*(\{\s*evidence: )?'person_verified'|evidence: 'person_verified', userId: userId \?\? null, proofId/.test(w), w).toBe(true)
   })
 
   it('every console decider without proof is unverified, never a person', () => {

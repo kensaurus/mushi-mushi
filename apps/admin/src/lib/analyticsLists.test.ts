@@ -42,7 +42,7 @@ describe('event catalogue (QA 290)', () => {
 // Outside review §4.11 (ADR 0075 batch 2): people 2 vs 3, "8 cohorts" above 3.
 describe('people and retention labels say their window', () => {
   it('names the header window and the list as everyone', () => {
-    expect(peopleWindowDetail('1', 7)).toBe('active in the last 7d · 1 identified')
+    expect(peopleWindowDetail('1', 7)).toBe('with an event in the last 7d · 1 named, server events too')
     expect(peopleListTitle(3, false)).toBe('Everyone seen, newest first · 3 shown')
     expect(peopleListTitle(50, true)).toBe('Everyone seen, newest first · 50+ shown')
   })

@@ -60,6 +60,7 @@ export function authenticatorGate(factors: readonly PersonFactor[]): OwnerGateIt
     text: alerted
       ? 'Your new authenticator app counts 24 hours after the email Mushi Mushi sent. Confirm it from the email to use it now.'
       : 'Your new authenticator app does not count yet. Open Settings › Security to finish adding it.',
-    action: { label: 'Open Security', to: SECURITY_SETTINGS_PATH },
+    // Named for where it goes: the sidebar's Security is a different page (r8 walk #19).
+    action: { label: 'Open Settings › Security', to: SECURITY_SETTINGS_PATH },
   }
 }

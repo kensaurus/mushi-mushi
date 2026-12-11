@@ -52,7 +52,7 @@ import { buildCiAppGroups, type CiAppGroup } from '../../lib/ciDebug'
 import { AppGroupSection } from '../ui/app-group'
 import { CiAlertStrip } from './CiAlertStrip'
 import { CiWhyButton } from './CiJobDebug'
-import { fixLinkKey, type CiFixLinks } from '../../lib/ciView'
+import { ciDataIsCurrent, fixLinkKey, type CiFixLinks } from '../../lib/ciView'
 import { ciJobKey, ciJobKeys, ciRepoKey, ciRunnerKey, useCiLink, type CiKey } from '../../lib/ciHighlight'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useNow } from '../../lib/useNow'
@@ -693,6 +693,8 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
   // A column only when there is no shared delay to name: with one, the rows that differ say so beside their name.
   const delayColumn = !common
   const origin = sharedLiveOrigin([...status.running, ...status.waitingJobs])
+  // Old data says no "now": the section above says how old it is (Screens check r8, "Updated 6 min ago").
+  const current = ciDataIsCurrent(overview.refreshedAt ?? overview.generatedAt ?? null, now)
 
   return (
     // The wrapper is the container: a container query never matches the container element itself.
@@ -706,7 +708,7 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
         {/* 1. Which machine is doing what? */}
         <section aria-labelledby="ci-machines-now" className={BOARD_SPAN}>
           <h3 id="ci-machines-now" className={H3}>
-            Machines right now
+            {current ? 'Machines right now' : 'Machines'}
             <span className="flex items-center gap-2 font-normal text-fg-secondary">
               <span className="inline-flex items-center gap-1"><StatusMark status="running" size={9} /> running</span>
               <span className="inline-flex items-center gap-1"><StatusMark status="idle" size={9} /> idle</span>
@@ -733,7 +735,7 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
         {!groupByApp && (
         <section aria-labelledby="ci-running-now" className="min-w-0">
           <h3 id="ci-running-now" className={H3}>
-            Running now
+            {current ? 'Running now' : 'Running'}
             {/* Nothing live: the line below says so; a "0" pill beside it said it twice (round 3). */}
             {(status.running.length > 0 || status.waitingJobs.length > 0) && <StatusPill status="running" label={String(status.running.length)} />}
             {status.waitingJobs.length > 0 && <StatusPill status="waiting" label={`${status.waitingJobs.length} waiting`} />}

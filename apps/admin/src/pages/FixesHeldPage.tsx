@@ -38,6 +38,7 @@ import {
   decideResultOf,
   HELD_BATCH_MAX,
   heldItemWords,
+  heldRiskWords,
   heldPersonWords,
   heldRowState,
   heldRowsShown,
@@ -131,7 +132,7 @@ export function FixesHeldPage() {
           </h2>
           <span className="text-xs tabular-nums text-fg-secondary" data-testid="fixes-held-counts">
             {counts
-              ? `${counts.shipped} shipped past a hold, ${counts.unreviewed} not read yet, ${counts.highUnreviewed} of them high risk`
+              ? `${counts.shipped} shipped past a hold, ${counts.unreviewed} not read yet, ${heldRiskWords(counts)}`
               : 'Not checked: the server sent the list without its counts'}
           </span>
           <SegmentedControl<HeldFilter>

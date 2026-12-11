@@ -32,7 +32,7 @@ import { SdkHealthPanel } from '../components/SdkHealthPanel'
 import { SDK_HEALTH_ANCHOR, type SdkHealthPayload } from '../lib/sdkHealth'
 import { EMPTY_MCP_STATS, type McpStats } from '../components/mcp/types'
 import { ConnectStudio } from '../components/connect/ConnectStudio'
-import { connectPills, sdkIsBehind, connectStepState } from '../components/connect/ConnectStatusPills'
+import { connectPills, sdkIsBehind, connectStepState, connectStepVerb, nextConnectStep } from '../components/connect/ConnectStatusPills'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { GithubConnectionCard, useGithubConnection } from '../components/connect/GithubConnectionCard'
 import { UpdateCenter } from '../components/connect/UpdateCenter'
@@ -227,7 +227,13 @@ export function ConnectPage() {
     editor: connectStepState(done.editor, editor?.lastSeenAt) === 'silent',
     github: false,
   }
-  const firstOpen = steps.find((s) => !done[s.key])?.key ?? null
+  // A step whose state is still being read is neither done nor next (Screens check r8: "Start" on load).
+  const checking: Record<StepKey, boolean> = {
+    sdk: Boolean(activeProjectId) && projectsFeed.loading && !project,
+    editor: stepsLoading,
+    github: github.loading,
+  }
+  const firstOpen = nextConnectStep(steps, done, checking)
   const hashStep = stepForHash(location.hash, sdkCheckedIn)
   // A click opens or closes a step until the next navigation; a link's #hash wins over the
   // default, which is the first step not done yet (none once all three are).
@@ -244,7 +250,7 @@ export function ConnectPage() {
   )
 
   const summary: Record<StepKey, string> = {
-    sdk: done.sdk ? `App checked in ${pillValue('heartbeat')}` : 'Lets users report bugs in one tap',
+    sdk: checking.sdk ? 'Checking…' : done.sdk ? `App checked in ${pillValue('heartbeat')}` : 'Lets users report bugs in one tap',
     editor: stepsLoading
       ? 'Checking…'
       : done.editor
@@ -382,6 +388,7 @@ export function ConnectPage() {
           const isDone = done[step.key]
           const isNext = !isDone && firstOpen === step.key
           const mark: RunStatus = silent[step.key] ? 'slow' : isDone ? 'passed' : isNext ? 'waiting' : 'idle'
+          const verb = connectStepVerb({ open, done: isDone, next: isNext, checking: checking[step.key], verbObject: step.verbObject })
           return (
             <li key={step.key} id={step.id} className="scroll-mt-chrome" data-step={step.key} data-done={isDone || undefined}>
               {/* SDK health links land here until there is an SDK to check. */}
@@ -399,9 +406,7 @@ export function ConnectPage() {
                   {silent[step.key] ? `Silent for over a week: ${summary[step.key]}` : summary[step.key]}
                 </span>
                 {/* The verb names its step: three bare "Change" links read the same (scorecard 2026-12-02). */}
-                <span className="shrink-0 text-2xs font-semibold text-brand">
-                  {open ? 'Hide' : isDone ? `Change ${step.verbObject}` : isNext ? 'Start' : 'Open'}
-                </span>
+                {verb ? <span className="shrink-0 text-2xs font-semibold text-brand">{verb}</span> : null}
               </button>
               {open ? (
                 <div id={`${step.id}-body`} className="border-t border-edge-subtle px-3 py-3">

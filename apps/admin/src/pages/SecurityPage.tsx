@@ -77,6 +77,7 @@ import {
   fixAllPlan,
   laterFindings,
   lastRunStopped,
+  noOpenFindings,
   liveTestsLine,
   notCheckedGroups,
   RESULT_LABEL,
@@ -323,6 +324,7 @@ export function SecurityPage() {
 
   const view = withDecisions(data ?? null, decided)
   const status = statusLine(view)
+  const empty = noOpenFindings(view)
   const missing = (q: { data: unknown; error: string | null }) => Boolean(q.error && !q.data)
   const verdict = readyToShip({
     supabase: { data: view, missing: Boolean(error && !data) },
@@ -456,12 +458,12 @@ export function SecurityPage() {
         </Section>
       )}
 
-      {pageView === 'findings' && data && active.length === 0 && later.length === 0 && (
+      {pageView === 'findings' && empty && active.length === 0 && later.length === 0 && (
         <PageEmpty
-          title="No open findings"
-          sentence="No open Supabase findings in the checks that ran. History says what ran."
-          action={<Link to={securityViewHref('history', location.search)} className={`text-sm font-medium ${LINK_ACCENT}`}>Open History</Link>}
-          data-testid="security-no-open"
+          title={empty.title}
+          sentence={empty.sentence}
+          action={data?.lastRun ? <Link to={securityViewHref('history', location.search)} className={`text-sm font-medium ${LINK_ACCENT}`}>Open History</Link> : undefined}
+          data-testid={empty.ran ? 'security-no-open' : 'security-not-checked-yet'}
         />
       )}
 
@@ -535,7 +537,7 @@ export function SecurityPage() {
       {confirmFixAll && (
         <ConfirmDialog confirmKind="fix"
           title={`Fix ${plan.fix.length} findings together?`}
-          body={`Mushi fixes every open finding that has a proposed migration in one pull request for you to review before it merges (more than 6 make a second one).${plan.skip.length ? ` ${plan.skip.length} other finding${plan.skip.length === 1 ? ' is' : 's are'} left as ${plan.skip.length === 1 ? 'it is' : 'they are'}; the result says why.` : ''}`}
+          body={`Mushi Mushi fixes every open finding that has a proposed migration in one pull request for you to review before it merges (more than 6 make a second one).${plan.skip.length ? ` ${plan.skip.length} other finding${plan.skip.length === 1 ? ' is' : 's are'} left as ${plan.skip.length === 1 ? 'it is' : 'they are'}; the result says why.` : ''}`}
           confirmLabel="Start the fix"
           onConfirm={fixAll}
           onCancel={() => setConfirmFixAll(false)}

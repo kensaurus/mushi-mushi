@@ -75,7 +75,8 @@ describe('ScreensCoverageView', () => {
   it('says how much of the app it reached as the persona, with one status word, and reads cleanly', async () => {
     await render(createElement(ScreensCoverageView, { data: data() }))
     const line = byTestId('screens-coverage-line')!
-    expect(line.textContent).toContain('Your app as Alice (owner):')
+    // Review r8 #24: the line names the check that drew the map (the time is the viewer's zone).
+    expect(line.textContent).toMatch(/Route map from the signed-in check of 9 Dec \d\d:\d\d as Alice \(owner\):/)
     expect(line.textContent).toContain('2 of 4 app routes reached · 1 needs a role · 1 not tried · 1 public page')
     // The persona is named once.
     expect(line.textContent!.split('Alice (owner)').length - 1).toBe(1)
@@ -102,6 +103,18 @@ describe('the pure parts', () => {
     expect(coverageScope({ persona: 'Alice', signedIn: false })).toBe('Your app as Alice, signed out')
     expect(coverageScope({ persona: null, signedIn: true })).toBe('Your app, signed in')
     expect(coverageScope({ persona: null, signedIn: false })).toBe('Your app, signed out')
+  })
+
+  it('review r8 #24: names the check the map came from, so it never reads as "This check"', () => {
+    // The walk: a signed-out check at 22:15 JST drew "1 of 75 app routes reached" above the 15:47 signed-in check's "72 of 72 screens".
+    expect(coverageScope({ persona: null, signedIn: false, at: '2026-12-10T13:15:18Z' }, { timeZone: 'Asia/Tokyo' })).toBe('Route map from the signed-out check of 10 Dec 22:15')
+    expect(coverageScope({ persona: 'Alice', signedIn: true, at: '2026-12-10T06:47:36Z' }, { timeZone: 'Asia/Tokyo' })).toBe('Route map from the signed-in check of 10 Dec 15:47 as Alice')
+  })
+
+  it('review r8 follow-up: a run that did not record its sign-in is never called signed out', () => {
+    expect(coverageScope({ persona: null, signedIn: null, at: '2026-12-10T13:15:18Z' }, { timeZone: 'Asia/Tokyo' })).toBe('Route map from the check of 10 Dec 22:15, sign-in not recorded')
+    expect(coverageScope({ persona: 'Alice', signedIn: null })).toBe('Your app as Alice, sign-in not recorded')
+    expect(coverageScope({ persona: null, signedIn: null })).toBe('Your app, sign-in not recorded')
   })
 
   it('OK only when every app route was reached; Not checked when only the budget left some', () => {

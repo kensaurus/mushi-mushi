@@ -73,7 +73,7 @@ describe('phone header tap targets', () => {
 
   it('the search (command palette) button is 40 by 40 on phones and 28 px from sm up', () => {
     render(createElement(SearchButton))
-    const btn = container.querySelector('button[aria-label="Search"]')
+    const btn = container.querySelector('button[aria-label^="Search"]')
     expectPhoneFloor(btn, 'search')
     expect((btn as HTMLElement).className).toMatch(/(^|\s)h-7(\s|$)/)
   })

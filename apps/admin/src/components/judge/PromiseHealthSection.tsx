@@ -30,6 +30,7 @@ import {
   metricScope,
   metricSplit,
   metricValue,
+  noUserReportsLine,
   promiseCount,
   statusFor,
   type PromiseHealthData,
@@ -44,7 +45,7 @@ export function PromiseHealthSection({ projectId }: { projectId: string | null }
   return <PromiseHealthView data={q.data ?? null} failed={Boolean(q.error) && !q.data} />
 }
 
-function MetricLine({ m }: { m: PromiseHealthMetric }) {
+function MetricLine({ m, noUserReportsSaid }: { m: PromiseHealthMetric; noUserReportsSaid: boolean }) {
   const scope = metricScope(m)
   const split = metricSplit(m)
   const planned = isPlanned(m)
@@ -55,7 +56,7 @@ function MetricLine({ m }: { m: PromiseHealthMetric }) {
         <span className="text-fg-muted" data-testid="promise-health-planned">Planned</span>
       ) : (
         <>
-          <span className={`font-medium tabular-nums ${m.state === 'needs_you' ? 'text-danger' : 'text-fg'}`}>{metricValue(m)}</span>
+          <span className={`font-medium tabular-nums ${m.state === 'needs_you' ? 'text-danger' : 'text-fg'}`}>{metricValue(m, undefined, { noUserReportsSaid })}</span>
           {split ? <span className="tabular-nums text-fg-secondary" data-testid="promise-health-split">{split}</span> : null}
           {scope ? <span className="text-fg-muted">({scope})</span> : null}
         </>
@@ -65,7 +66,7 @@ function MetricLine({ m }: { m: PromiseHealthMetric }) {
 }
 
 /** One promise: its status word with the count right beside it (D15 rev 2), then its numbers. */
-function PromiseRow({ p }: { p: PromiseHealthRow }) {
+function PromiseRow({ p, noUserReportsSaid }: { p: PromiseHealthRow; noUserReportsSaid: boolean }) {
   const count = promiseCount(p)
   return (
     <li className="py-2" data-testid="promise-health-row" data-promise={p.promise} data-state={p.state}>
@@ -76,7 +77,7 @@ function PromiseRow({ p }: { p: PromiseHealthRow }) {
       </div>
       <ul className="mt-1 space-y-0.5 pl-1">
         {p.metrics.map((m) => (
-          <MetricLine key={m.id} m={m} />
+          <MetricLine key={m.id} m={m} noUserReportsSaid={noUserReportsSaid} />
         ))}
       </ul>
     </li>
@@ -89,6 +90,8 @@ export function PromiseHealthView({ data, failed = false }: { data: PromiseHealt
   // An older server sends one count over every report and no switch.
   const canSwitch = Boolean(data?.everyone)
   const promises = data ? (scope === 'everyone' && data.everyone ? data.everyone : data.promises) : []
+  // Said once for the whole section, not under each number (review r8 #28).
+  const noUserReports = noUserReportsLine(promises, { canSwitch })
   return (
     <Section
       title="Promise health"
@@ -109,11 +112,19 @@ export function PromiseHealthView({ data, failed = false }: { data: PromiseHealt
           <span className="text-fg-secondary">Promise health could not be read. Refresh the page to try again.</span>
         </div>
       ) : (
-        <ul className="divide-y divide-edge-subtle" data-testid="promise-health" data-audience={canSwitch ? scope : 'everyone'}>
-          {promises.map((p) => (
-            <PromiseRow key={p.promise} p={p} />
-          ))}
-        </ul>
+        <>
+          {noUserReports ? (
+            <p className="mb-2 flex items-center gap-2 text-xs text-fg-secondary" data-testid="promise-health-no-user-reports">
+              <StatusWord state="not_checked" />
+              <span>{noUserReports}</span>
+            </p>
+          ) : null}
+          <ul className="divide-y divide-edge-subtle" data-testid="promise-health" data-audience={canSwitch ? scope : 'everyone'}>
+            {promises.map((p) => (
+              <PromiseRow key={p.promise} p={p} noUserReportsSaid={noUserReports != null} />
+            ))}
+          </ul>
+        </>
       )}
     </Section>
   )

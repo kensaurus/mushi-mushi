@@ -102,6 +102,22 @@ export function needsYouGroups(stages: readonly PipelineStage[]): PipelineGroup[
   return stages.flatMap((s) => s.groups.filter((g) => g.tone === 'stuck' && g.count > 0)).sort((a, b) => b.count - a.count)
 }
 
+/**
+ * The Stuck total split by app: the same groups as needsYouCount, so each app's number is its share
+ * of Fix progress's "Stuck" and of Home's "N stuck". Apps' table read its own rule (the server's PDCA
+ * bottleneck): mushi-mushi 5 where Home and Fix progress said 12 (console walk r8, 2026-12-11, #3).
+ * A group's own per-app counts (server `byProject`, over items the list cut too) win over its items.
+ */
+export function stuckByProject(stages: readonly PipelineStage[]): Map<string, number> {
+  const out = new Map<string, number>()
+  const add = (id: string, n: number) => out.set(id, (out.get(id) ?? 0) + n)
+  for (const g of needsYouGroups(stages)) {
+    if (g.byProject) for (const [id, n] of Object.entries(g.byProject)) add(id, n)
+    else for (const i of g.items) add(i.projectId, 1)
+  }
+  return out
+}
+
 /** How many items need a person: the sum of `needsYouGroups`, and how many of them failed (not the waiting backlog). */
 export function needsYouCount(stages: readonly PipelineStage[]): { total: number; backlog: number; failing: number } {
   let total = 0

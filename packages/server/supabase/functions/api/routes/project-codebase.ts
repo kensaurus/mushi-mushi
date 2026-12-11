@@ -677,6 +677,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       repoUrl: null as string | null,
       hasWebhookSecret: false,
       indexedFiles: 0,
+      codeFilesIndexed: null as number | null,
       symbolCount: 0,
       withEmbeddings: 0,
       layers: emptyLayers,
@@ -764,7 +765,12 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
 
     const settings = settingsRes.data
     const primaryRepo = primaryRepoRes.data
+    // Whole-file rows only: a file the indexer split into symbols has none, so this undercounts files
+    // (1,141 rows beside "5,000 of 6,577 code files"). Kept for the readiness rules below.
     const indexedFiles = filesCountRes.count ?? 0
+    // The code files indexed, as the last sweep counted them: the banner's number (review r8 #8).
+    const swept = Number(primaryRepo?.index_files_indexed)
+    const codeFilesIndexed = Number.isFinite(swept) && primaryRepo?.index_files_indexed != null ? swept : null
     const symbolCount = symbolsCountRes.count ?? 0
     const withEmbeddings = embeddingsCountRes.count ?? 0
     const codebaseIndexEnabled = !!settings?.codebase_index_enabled
@@ -839,6 +845,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         repoUrl,
         hasWebhookSecret: !!settings?.github_webhook_secret,
         indexedFiles,
+        codeFilesIndexed,
         symbolCount,
         withEmbeddings,
         layers,

@@ -22,6 +22,8 @@ const NOW = Date.parse('2026-11-18T12:00:00Z')
 
 const card = (name: string, over: Partial<PortfolioCard> = {}): PortfolioCard => ({
   projectId: name,
+  // The deploys were read and none was recorded (absent = not read, r8 follow-up 6).
+  lastDeploy: null,
   name,
   slug: null,
   kind: 'app',
@@ -82,6 +84,19 @@ describe('AppSignalGrid', () => {
     expect(note.querySelector('a')!.getAttribute('href')).toBe('/releases')
     // Still drawn: a column every app has.
     expect(wide.querySelector('thead')!.textContent).toContain('CI fails today')
+  })
+
+  // r8 follow-up 6: a failed deploy read is "not read" for release age, never the old release row alone.
+  it('shows release age as not read when the deploys were not read, and the age when they were', async () => {
+    const old = { version: 'v3.0.0', publishedAt: new Date(NOW - 204 * 86_400_000).toISOString() } as PortfolioCard['latestRelease']
+    const unread = card('u', { latestRelease: old })
+    delete unread.lastDeploy
+    const read = card('r', { latestRelease: old, lastDeploy: { at: new Date(NOW - 3600_000).toISOString(), label: '3568c91' } })
+    await act(async () => root.render(createElement(MemoryRouter, null, createElement(AppSignalGrid, { rows: rankApps([unread, read], new Map(), NOW), now: NOW }))))
+    const cell = (app: string) => [...host.querySelectorAll(`[data-testid="signal-stack-${app}"] dt`)].find((d) => d.textContent === 'Release age')!.nextElementSibling!
+    expect(cell('u').textContent).toContain('?')
+    expect(cell('u').textContent).not.toContain('204d')
+    expect(cell('r').textContent).toContain('0d')
   })
 
   it('stacks each app as labelled cells for a narrow screen, every signal kept', async () => {
