@@ -15,7 +15,8 @@
 
 const KIND_NAME: Readonly<Record<string, string>> = {
   cursor_cloud: 'Cursor Cloud',
-  github_cloud_agent: 'GitHub cloud agent',
+  // GitHub's product name (the retry picker and Fix together already said it; walk r9 NEW 10).
+  github_cloud_agent: 'GitHub Copilot coding agent',
   anthropic_managed: 'Claude (managed)',
   // `claude_code` is Mushi Mushi's own fix worker calling Claude (FIX_WORKER_AGENTS on the
   // server), not the Claude Code CLI; `claude_code_agent` is the Claude Code GitHub workflow.

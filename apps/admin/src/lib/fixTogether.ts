@@ -6,6 +6,7 @@
  */
 
 import { apiFetchMutate } from './supabase'
+import { fixAgentKind } from './fixAgentName'
 
 /** Most findings one request takes (the server's TOGETHER_MAX_SELECTED). */
 export const FIX_TOGETHER_MAX = 20
@@ -70,17 +71,15 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * Where a cloud fix runs, by the app's fix agent (fix-agent-choice.ts on the server). Null for an
  * agent this list does not know, or none: the line then says nothing about where rather than guess.
  */
-const CLOUD_RUNNER: Readonly<Record<string, string>> = {
-  claude_code: 'Mushi cloud',
-  rest_fix_worker: 'Mushi cloud',
-  llm: 'Mushi cloud',
-  cursor_cloud: 'Cursor',
-  github_cloud_agent: "GitHub Copilot's coding agent",
-}
+const CLOUD_AGENTS: ReadonlySet<string> = new Set(['claude_code', 'rest_fix_worker', 'llm', 'cursor_cloud', 'github_cloud_agent'])
 
-/** Where a cloud fix runs for this agent, in plain words; null for an unknown agent or none. */
+/**
+ * Where a cloud fix runs for this agent, by the agent's one name (lib/fixAgentName; walk r9 NEW 10:
+ * this list said "Mushi cloud" and "Cursor" where the attempt rows said other names); null for an
+ * unknown agent or none.
+ */
 export function cloudAgentLabel(agent: string | null | undefined): string | null {
-  return agent ? CLOUD_RUNNER[agent] ?? null : null
+  return agent && CLOUD_AGENTS.has(agent) ? fixAgentKind({ agent }) : null
 }
 
 /** The app's fix agent (GET /v1/admin/projects/:id/fix-agent), read before a fix starts. */

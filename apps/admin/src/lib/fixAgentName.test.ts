@@ -23,7 +23,7 @@ describe('fixAgentName', () => {
 
   it('names Mushi Mushi\'s own kinds in plain words', () => {
     expect(fixAgentName({ agent: 'cursor_cloud', llm_model: 'gpt-6.1-sol' })).toBe('Cursor Cloud · gpt-6.1-sol')
-    expect(fixAgentName({ agent: 'github_cloud_agent' })).toBe('GitHub cloud agent')
+    expect(fixAgentName({ agent: 'github_cloud_agent' })).toBe('GitHub Copilot coding agent')
     expect(fixAgentName({ agent: 'claude_code', llm_model: 'claude-sonnet-5-5' })).toBe('Mushi Mushi (Claude) · claude-sonnet-5-5')
   })
 
