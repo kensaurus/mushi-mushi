@@ -150,7 +150,9 @@ export function PrivacyPostureBadge({ compact = false }: Props) {
           ref={badgeRef}
           type="button"
           className="flex items-center gap-1.5 w-full px-2 py-1 rounded-sm hover:bg-surface-raised transition-opacity"
-          aria-label={`${labelLong} — click for details`}
+          // The name starts with the words on the badge (WCAG 2.5.3): it said "AI runs on your own
+          // key — click for details" beside "Your own AI key" (Screens axe check, walk r9).
+          aria-label={`${label}. ${labelLong}. Open details`}
           title={labelLong}
           onClick={() => setPopoverOpen((v) => !v)}
         >

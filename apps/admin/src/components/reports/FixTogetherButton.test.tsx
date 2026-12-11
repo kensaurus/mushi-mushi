@@ -85,8 +85,8 @@ describe('FixTogetherButton', () => {
     const radios = [...who.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
     expect(radios.map((r) => [r.checked, r.disabled])).toEqual([[true, false], [false, true], [false, false]])
     expect(who.textContent).toContain('Your worker: glot-a')
-    expect(who.textContent).toContain('update Mushi on that machine to use it')
-    expect(who.textContent).toContain('Mushi cloud')
+    expect(who.textContent).toContain('update Mushi Mushi on that machine to use it')
+    expect(who.textContent).toContain('Mushi Mushi (Claude)')
   })
 
   it('starts one request and turns into the result: what went in, what was skipped and why', async () => {
@@ -151,7 +151,7 @@ describe('FixTogetherButton', () => {
 describe('the result words', () => {
   const base = { via: 'cloud' as const, lane: null, agent: 'claude_code', skipped: [], splitReason: null, notStarted: [] }
   it('counts pull requests and findings, never fixes', () => {
-    expect(fixTogetherHeadline({ ...base, groups: [{ leadReportId: 'a', reportIds: ['a', 'b', 'c', 'd'] }, { leadReportId: 'e', reportIds: ['e', 'f', 'g'] }] })).toBe('2 pull requests for 7 findings, on Mushi cloud.')
+    expect(fixTogetherHeadline({ ...base, groups: [{ leadReportId: 'a', reportIds: ['a', 'b', 'c', 'd'] }, { leadReportId: 'e', reportIds: ['e', 'f', 'g'] }] })).toBe('2 pull requests for 7 findings, on Mushi Mushi (Claude).')
     expect(fixTogetherHeadline({ ...base, groups: [], notStarted: [{ reportIds: ['a'], reason: 'x' }] })).toBe('Nothing started. See why below.')
   })
   it('numbers the pull requests when there are several', () => {
@@ -169,14 +169,14 @@ describe('FixTogetherButton cloud choice', () => {
     return q('[data-testid="fix-together-cloud-label"]')?.textContent ?? null
   }
 
-  it('names Cursor when the app fixes with the Cursor Cloud agent', async () => {
+  it('names Cursor Cloud when the app fixes with the Cursor Cloud agent', async () => {
     state.agent = 'cursor_cloud'
-    expect(await cloudLabel()).toBe('Cursor')
+    expect(await cloudLabel()).toBe('Cursor Cloud')
   })
 
-  it("names Mushi cloud for Mushi Mushi's own fix worker", async () => {
+  it("names Mushi Mushi's own fix worker by its one name (walk r9 NEW 10: not \"Mushi cloud\")", async () => {
     state.agent = 'claude_code'
-    expect(await cloudLabel()).toBe('Mushi cloud')
+    expect(await cloudLabel()).toBe('Mushi Mushi (Claude)')
   })
 
   it('uses a neutral name when the agent is not known yet', async () => {

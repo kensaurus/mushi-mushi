@@ -99,6 +99,7 @@ vi.mock('./AskMushiSidebar', () => ({ AskMushiSidebar: () => null }))
 vi.mock('./RouteProgress', () => ({ RouteProgress: () => null }))
 
 import { Layout } from './Layout'
+import { labelInNameProblems } from '../lib/labelInName'
 
 let root: Root | null = null
 let container: HTMLDivElement | null = null
@@ -250,7 +251,10 @@ describe('the brand mark links home', () => {
     expect(link.getAttribute('href')).toBe('https://kensaur.us/mushi-mushi')
     expect(link.getAttribute('aria-label')).toBe('Mushi Mushi home')
     expect(link.querySelector('img')?.getAttribute('alt')).toBe('')
-    expect(link.textContent).toBe('mushimushi')
+    // One wordmark on screen, two words to axe and a screen reader: the name starts with them
+    // (WCAG 2.5.3; Screens' axe check flagged "mushimushi" on every page, walk r9).
+    expect(link.textContent).toBe('mushi mushi')
+    expect(labelInNameProblems(link)).toEqual([])
     expect(link.querySelector('a')).toBeNull()
     const beta = container!.querySelector('aside a[href="/feedback"][aria-label="Beta: send feedback"]')
     expect(beta).not.toBeNull()

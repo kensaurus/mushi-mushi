@@ -159,6 +159,8 @@ export function isPlanned(m: PromiseHealthMetric): boolean {
  */
 const TOTAL_REQUIRED: ReadonlySet<string> = new Set(['mushi_own_displays', 'held_shipped_without_person', 'ai_vs_hand_regression', 'rage_clicks_per_1000_sessions', 'ambiguous_veto'])
 const NO_TOTAL = 'Not checked: the total was not read'
+/** A row under the section's one sentence on why (noUserReportsLine): short, and still says why. */
+const NOT_MEASURED_NO_USER_REPORTS = 'Not measured: no user reports'
 
 /**
  * The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". Below the
@@ -169,8 +171,9 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
   const familyOnly = familyOnlySplit(m, speciesShown)
   if (familyOnly) return m.of != null ? `${familyOnly.checked} checked, out of ${m.of} with a breakdown` : `${familyOnly.checked} checked`
   // Review r7: an audience with no reports, and N4's own displays without a signed-in check, are not measured.
-  // Review r8 #28: when the section already said why (noUserReportsLine), the row only says so.
-  if (noUserReports(m)) return opts.noUserReportsSaid ? 'Not measured' : `Not measured: no reports from your users in ${m.windowDays ?? 7} days`
+  // Review r8 #28: when the section already said why (noUserReportsLine), the row says it short.
+  // Review r9 #28: a bare "Not measured" ×9 did not say why where it stood; the short reason does.
+  if (noUserReports(m)) return opts.noUserReportsSaid ? NOT_MEASURED_NO_USER_REPORTS : `Not measured: no reports from your users in ${m.windowDays ?? 7} days`
   if (m.value == null && m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'Not measured: needs a signed-in Screens check'
   if (m.value == null) return m.of === 0 ? 'Nothing measured yet' : 'No value lately'
   // A number whose total was not read is not shown against a made-up 0 (review r7, r7-gates' guard).

@@ -39,6 +39,15 @@ export const FIXED_NAMES = {
   markedAllTime: 'Live, all time',
 } as const
 
+/**
+ * Review r9 #1: the Queue's "74" stood beside Timeline and Judge's "136 with a fix" with nothing to
+ * say how they relate. Live, 2026-12-11 (mushi-mushi, report_repair): 136 = 79 bugs whose fix shipped
+ * + 57 the team marked fixed. The Queue counts the shipped-fix bugs that are still shipped or live
+ * now (74; the 4 others were reopened or re-diagnosed since, 1 counts by its deploy day), so it is
+ * a part of the 136, never the whole. The line under the Queue's heading says so.
+ */
+export const MUSHI_FIX_SCOPE = "Bugs whose Mushi Mushi fix shipped and still holds. Timeline and Judge's \"Bugs with a fix\" also count bugs your team marked fixed."
+
 export const VISIT_NAMES = {
   pageViews7d: 'page views in the last 7 days',
   journeyVisits: 'Visits',
@@ -81,3 +90,17 @@ export const PEOPLE_HINTS = {
 export function signedInPeople(n: string): string {
   return `${n} signed in during a visit`
 }
+
+/**
+ * Review r9 #29: Anti-gaming "Total reports 402" beside Progress "84 of 401 bugs dismissed". The
+ * anti-gaming tile counts every report row of the app (admin-ops.ts, a head count on reports); Bugs
+ * and Progress leave out the console's own test and sample reports (SQL report_dismissal_breakdown:
+ * custom_metadata.source admin_test_report, mushi-marketing-seed, mushi_sample). Live, 2026-12-11,
+ * mushi-mushi: 402 rows, 401 bugs, the one apart a test report. The tile was also described as
+ * "reports received from tracked devices", which it never counted. Its name and meaning now say what
+ * it counts.
+ */
+export const REPORTS_RECEIVED = {
+  label: 'Reports received, test reports included',
+  meaning: "Every report this app has received, all time, your own test and sample reports included. Bugs and Progress leave those out, so their count can be a little lower.",
+} as const

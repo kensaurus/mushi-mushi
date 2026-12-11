@@ -20,6 +20,7 @@ import type {
   SpendDigest,
   SpendHour,
 } from './kensaurusOpsTypes'
+import { KENSAURUS_APPS } from '@mushi-mushi/marketing-ui'
 import { codeName, modelName } from './displayName'
 import { providerName } from './routeChains'
 
@@ -145,30 +146,54 @@ export function incidentCounts(snapshot: OpsSnapshot): Map<string, { total: numb
 const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
 
 /**
- * The console's name for an app the ops registry names by its repo slug
- * ("how-to-talk-to-girls" where every other page says "lets-talk", 2026-11-18). Matches the
- * project's slug or name, ignoring case and punctuation; an app no project matches keeps its slug.
+ * The names the spine manifest (kensaurus-apps.json) gives an ops app id or one of its aliases:
+ * its brand, then its store name. The ops registry names apps by spine id, which can be an old
+ * repo name: "how-to-talk-to-girls" is the app whose brand, project and repo are "lets-talk".
  */
-export function makeAppNamer(projects: ReadonlyArray<{ project_name: string; project_slug: string }>): (app: string) => string {
-  const by = new Map<string, string>()
-  for (const p of projects) {
-    by.set(normName(p.project_slug), p.project_name)
-    by.set(normName(p.project_name), p.project_name)
-  }
-  return (app: string) => by.get(normName(app)) ?? app
+const SPINE_APPS: ReadonlyArray<{ id: string; name: string; brand: string; aliases: readonly string[] }> = KENSAURUS_APPS
+
+function spineNames(app: string): string[] {
+  const key = normName(app)
+  const hit = SPINE_APPS.find((a) => normName(a.id) === key || a.aliases.some((alias) => normName(alias) === key))
+  return hit ? [hit.brand, hit.name] : []
 }
 
-/**
- * The console's project for an ops app slug, matched like makeAppNamer, so a "Used by" chip can
- * carry the app's icon. Null when no project matches (the chip then shows the slug alone).
- */
-export function makeAppProjectFinder<P extends { project_name: string; project_slug: string }>(projects: readonly P[]): (app: string) => P | null {
+/** An ops app id's project: by the project's slug or name, then by the spine's names for the id. */
+function projectFinder<P extends { project_name: string; project_slug: string }>(projects: readonly P[]): (app: string) => P | null {
   const by = new Map<string, P>()
   for (const p of projects) {
     by.set(normName(p.project_slug), p)
     by.set(normName(p.project_name), p)
   }
-  return (app: string) => by.get(normName(app)) ?? null
+  return (app: string) => {
+    const direct = by.get(normName(app))
+    if (direct) return direct
+    for (const name of spineNames(app)) {
+      const hit = by.get(normName(name))
+      if (hit) return hit
+    }
+    return null
+  }
+}
+
+/**
+ * The console's name for an app the ops registry names by its spine id ("how-to-talk-to-girls"
+ * where every other page says "lets-talk": 2026-11-18, and again in walk r9 #23, because the
+ * project's slug is "lets-talk", not the id). Matches the project's slug or name, ignoring case
+ * and punctuation, then the spine's brand for the id; with no project, the spine's brand; with
+ * neither, the id itself.
+ */
+export function makeAppNamer(projects: ReadonlyArray<{ project_name: string; project_slug: string }>): (app: string) => string {
+  const find = projectFinder(projects)
+  return (app: string) => find(app)?.project_name ?? spineNames(app)[0] ?? app
+}
+
+/**
+ * The console's project for an ops app id, matched like makeAppNamer, so a "Used by" chip can
+ * carry the app's icon. Null when no project matches (the chip then shows the name alone).
+ */
+export function makeAppProjectFinder<P extends { project_name: string; project_slug: string }>(projects: readonly P[]): (app: string) => P | null {
+  return projectFinder(projects)
 }
 
 /** A provider state in plain words (the pill beside its glyph). */

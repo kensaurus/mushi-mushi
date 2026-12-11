@@ -93,7 +93,11 @@ export function recipeVerdict(input: {
     // Checks counts this page's findings, not its parts: say that number here (review r8 #7: "77 findings" vs "4").
     const found = input.blueprintFindings ?? 0
     const hint = found > 0 ? `Parts of the blueprint to look at. Together the parts have ${found} ${found === 1 ? 'finding' : 'findings'}, the number Checks shows for App blueprint.` : undefined
-    metrics.push({ label: behind.length === 1 ? 'Setup item to check' : 'Setup items to check', value: behind.length, tone: 'warn', ...(hint ? { hint } : {}) })
+    // Review r9 #7: r8 put the findings total in the (i) hint only, so the page still read "4" beside
+    // Checks' "89 findings". The label says it where the number stands.
+    const base = behind.length === 1 ? 'Setup item to check' : 'Setup items to check'
+    const label = found > 0 ? `${base}, ${found} ${found === 1 ? 'finding' : 'findings'} in all` : base
+    metrics.push({ label, value: behind.length, tone: 'warn', ...(hint ? { hint } : {}) })
   }
 
   if (problems.length > 0) {

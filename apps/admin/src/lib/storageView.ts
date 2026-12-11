@@ -27,6 +27,8 @@ export interface StorageProblem {
   projectId: string
   name: string
   status: 'failing' | 'degraded'
+  /** The check is over a week old: it reads "Not checked yet", not as a current failure (walk r9 #36). */
+  stale: boolean
   error: string | null
   checkedAt: string | null
 }
@@ -61,18 +63,44 @@ export function plainStorageError(raw: string | null, provider?: StorageProvider
   return 'The secret access key is missing. Add it on the Storage page, then run the health check again.'
 }
 
-/** Saved buckets that failed or are having trouble: failing first, then by name. */
-export function storageProblems(settings: readonly StorageRowLike[], nameOf: (projectId: string) => string): StorageProblem[] {
+/**
+ * A stored health status as the page shows it now. Health checks run only when a person asks, so
+ * a bucket keeps its last result for ever: glot.it read "failing" from a check 206 days old (walk
+ * r8 #36). A failure or trouble from a check over a week old proves nothing about today, so it
+ * reads "Not checked yet" (`unknown`), with the old error kept beside it. Every Storage reader
+ * (problem rows, the per-app list, the verdict, the readout) goes through this.
+ */
+export function currentHealth(status: StorageHealth, checkedAt: string | null, now: number = Date.now()): StorageHealth {
+  return (status === 'failing' || status === 'degraded') && isStaleCheck(checkedAt, now) ? 'unknown' : status
+}
+
+/** Saved buckets as counted by currentHealth: `old` is a failure or trouble from an old check. */
+export function storageHealthCounts(settings: readonly StorageRowLike[], now: number = Date.now()): { working: number; trouble: number; failing: number; old: number } {
+  const counts = { working: 0, trouble: 0, failing: 0, old: 0 }
+  for (const s of settings) {
+    const h = currentHealth(s.health_status, s.last_health_check_at, now)
+    if (h === 'healthy') counts.working += 1
+    else if (h === 'degraded') counts.trouble += 1
+    else if (h === 'failing') counts.failing += 1
+    else if (h !== s.health_status) counts.old += 1
+  }
+  return counts
+}
+
+/** Saved buckets that failed or are having trouble: current failures first, then trouble, then old checks; by name. */
+export function storageProblems(settings: readonly StorageRowLike[], nameOf: (projectId: string) => string, now: number = Date.now()): StorageProblem[] {
+  const rank = (p: StorageProblem) => (p.stale ? 2 : p.status === 'failing' ? 0 : 1)
   return settings
     .filter((s): s is StorageRowLike & { health_status: 'failing' | 'degraded' } => s.health_status === 'failing' || s.health_status === 'degraded')
     .map((s) => ({
       projectId: s.project_id,
       name: nameOf(s.project_id),
       status: s.health_status,
+      stale: currentHealth(s.health_status, s.last_health_check_at, now) === 'unknown',
       error: plainStorageError(s.last_health_error, s.provider),
       checkedAt: s.last_health_check_at,
     }))
-    .sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'failing' ? -1 : 1))
+    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
 }
 
 /**
@@ -93,16 +121,14 @@ function storageRank(row: { existing: boolean; health_status: StorageHealth }): 
   }
 }
 
-export function sortStorageCards<T extends { existing: boolean; setting: { health_status: StorageHealth } }>(
+export function sortStorageCards<T extends { existing: boolean; setting: { health_status: StorageHealth; last_health_check_at?: string | null } }>(
   cards: readonly T[],
   nameOf: (card: T) => string,
+  now: number = Date.now(),
 ): T[] {
-  return [...cards].sort(
-    (a, b) =>
-      storageRank({ existing: a.existing, health_status: a.setting.health_status }) -
-        storageRank({ existing: b.existing, health_status: b.setting.health_status }) ||
-      nameOf(a).localeCompare(nameOf(b)),
-  )
+  // Ranked by the status the row shows (currentHealth): an old failure sorts with "not checked yet".
+  const rank = (c: T) => storageRank({ existing: c.existing, health_status: currentHealth(c.setting.health_status, c.setting.last_health_check_at ?? null, now) })
+  return [...cards].sort((a, b) => rank(a) - rank(b) || nameOf(a).localeCompare(nameOf(b)))
 }
 
 export interface StorageFieldSet {

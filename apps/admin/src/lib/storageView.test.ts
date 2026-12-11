@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  currentHealth,
   plainStorageError,
+  storageHealthCounts,
   isStaleCheck,
   sortStorageCards,
   sortUsageRows,
@@ -115,5 +117,36 @@ describe('usage and staleness', () => {
     expect(isStaleCheck('2026-05-19T00:00:00Z', now)).toBe(true)
     expect(isStaleCheck('2026-11-17T00:00:00Z', now)).toBe(false)
     expect(isStaleCheck(null, now)).toBe(false)
+  })
+})
+
+// Walk r9 #36: glot.it read "Needs attention · Missing vault secret … checked 206d ago". Health
+// checks run only when a person asks, so an old failure stays stored; it must read as old.
+describe('an old failed check is not a current failure', () => {
+  const now = Date.parse('2026-12-11T00:00:00Z')
+  const glot = row('g', { provider: 'supabase', health_status: 'failing', last_health_check_at: '2026-05-19T00:00:00Z', last_health_error: 'Missing vault secret: access_key+secret_key' })
+  const fresh = row('a', { health_status: 'failing', last_health_check_at: '2026-12-10T00:00:00Z', last_health_error: 'Bucket not found' })
+
+  it('reads a failure or trouble from a check over a week old as not checked yet', () => {
+    expect(currentHealth('failing', glot.last_health_check_at, now)).toBe('unknown')
+    expect(currentHealth('degraded', glot.last_health_check_at, now)).toBe('unknown')
+    expect(currentHealth('failing', fresh.last_health_check_at, now)).toBe('failing')
+    expect(currentHealth('healthy', glot.last_health_check_at, now)).toBe('healthy')
+    expect(currentHealth('failing', null, now)).toBe('failing')
+  })
+
+  it('keeps the old failure listed, after current ones, marked stale with its plain error', () => {
+    const out = storageProblems([glot, fresh], (id) => names[id], now)
+    expect(out.map((p) => [p.name, p.stale])).toEqual([['alpha', false], ['glot.it', true]])
+    expect(out[1].error).toContain('earlier setup')
+  })
+
+  it('counts the old failure apart from current failures', () => {
+    expect(storageHealthCounts([glot, fresh, row('y', { health_status: 'healthy' })], now)).toEqual({ working: 1, trouble: 0, failing: 1, old: 1 })
+  })
+
+  it('sorts the old failure with the unchecked rows, after a current failure', () => {
+    const cards = [glot, fresh].map((setting) => ({ existing: true, setting }))
+    expect(sortStorageCards(cards, (c) => names[c.setting.project_id], now).map((c) => c.setting.project_id)).toEqual(['a', 'g'])
   })
 })

@@ -1,6 +1,24 @@
 {
   "entries": [
     {
+      "id": "2026-12-11-figures-add-up",
+      "date": "2026-12-11",
+      "title": "Console · Each figure adds up to the total beside it",
+      "summary": "Supervision counts decisions apart from fixes that shipped with no decision, and Holds says its \"not read yet\" count is the part of shipped fixes no person has read since. The Fixes queue says why its count is lower than the Timeline's. Health counts failed and overdue jobs in one line. A deploy reads the same age on Home, Apps and Progress. The Users page shows accounts open now, leaving out 24-hour test accounts, so the number no longer drops. Journeys says Not measured when the app sent too few page changes to compute pages per visit."
+    },
+    {
+      "id": "2026-12-11-old-failures-not-current",
+      "date": "2026-12-11",
+      "title": "Console · An old failed check is not a current failure",
+      "summary": "A Storage check that last failed more than 7 days ago reads Not checked yet, on the page, in its counts and in the sidebar badge. A schema-drift run fails only on an error finding. A partial AI security scan says how many files it read, never a guessed total. Research notes show a removed web address as [address]."
+    },
+    {
+      "id": "2026-12-11-plain-names",
+      "date": "2026-12-11",
+      "title": "Console · Controls are named by the words they show",
+      "summary": "Header controls (logo, privacy badge, plan badge, app icon) have accessible names that start with their visible words, so voice control and screen readers match what you see. Each fix agent has one name everywhere, for example Mushi Mushi (Claude). AI review text is labelled as the AI's words. A safety stop leads with a plain line and keeps the raw note behind a label. Tab strips show arrows when they scroll, and the plan badge is never cut off."
+    },
+    {
       "id": "2026-12-11-one-plan-everywhere",
       "date": "2026-12-11",
       "title": "Console · Your plan reads the same on every page",

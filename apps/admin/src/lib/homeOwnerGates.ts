@@ -10,7 +10,7 @@
  *               lead's decision, on the owner's delegation, 2026-12-11): fixes shipped past a hold
  *               not read yet, decisions waiting, or a Needs you row whose action needs a fresh
  *               check (PERSON_GATED). Nothing to sign off: no row, no nag.
- *            2. Fixes shipped past a hold, not read yet, with the high-risk count (the counts
+ *            2. Fixes shipped past a hold and not read since, with the high-risk count (the counts
  *               Fixes › Shipped past a hold shows).
  *            3. Mushi Mushi's own decisions waiting for an answer (platform operator, Mushi
  *               Mushi app only: lib/delegatedDecisions.ts).
@@ -44,7 +44,8 @@ export function heldCountsPath(projectId: string | null, canAct: boolean): strin
 
 /**
  * The held-fixes row, in the words of Fixes › Shipped past a hold ("N shipped past a hold, N not
- * read yet, N of them high risk"); none when every one was read. Counts the server did not send
+ * read since they shipped, N of them high risk": heldCounts.ts heldCountsLine, review r9 #2); none
+ * when every one was read. Counts the server did not send
  * give no row (the caller marks the read as failed): never "0 not read".
  */
 export function heldShipsGate(data: HeldShipCounts | null, projectId: string): NeedsYouItem | null {
@@ -55,7 +56,7 @@ export function heldShipsGate(data: HeldShipCounts | null, projectId: string): N
     id: 'gate_held_ships',
     impact: 0,
     count: n,
-    text: `${n} ${n === 1 ? 'fix' : 'fixes'} shipped past a hold, not read yet, ${heldRiskWords(c)}.`,
+    text: `${n} ${n === 1 ? 'fix' : 'fixes'} shipped past a hold, not read since ${n === 1 ? 'it' : 'they'} shipped, ${heldRiskWords(c)}.`,
     action: { label: 'Read them', to: `/fixes?view=holds&project=${encodeURIComponent(projectId)}` },
   }
 }

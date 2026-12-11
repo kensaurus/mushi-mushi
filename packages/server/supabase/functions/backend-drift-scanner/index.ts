@@ -31,6 +31,7 @@ import {
   schemaShape,
   type TableInfo,
 } from '../_shared/supabase-mcp-client.ts'
+import { schemaDriftRunStatus } from '../_shared/schema-drift-status.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -159,6 +160,7 @@ async function scanProject(
 
   const diff = diffSummary as { added: string[]; removed: string[]; modified: string[] }
   let inserted = 0
+  let errorFindings = 0
   const insertErrors: string[] = []
 
   // Removed tables are critical — data loss risk.
@@ -171,7 +173,10 @@ async function scanProject(
       message: `Table "${tableName}" was removed from the linked Supabase project. If any frontend code still references it, you will get runtime errors.`,
     })
     if (error) insertErrors.push(error.message)
-    else inserted++
+    else {
+      inserted++
+      errorFindings++
+    }
   }
 
   // Added tables are informational — but flag if no RLS.
@@ -214,7 +219,8 @@ async function scanProject(
   }
 
   await db.from('gate_runs').update({
-    status: insertErrors.length > 0 ? 'error' : inserted > 0 ? 'fail' : 'warn',
+    // `fail` only for an error finding (a removed table), like every other gate.
+    status: schemaDriftRunStatus({ insertErrors: insertErrors.length, errorFindings }),
     summary: {
       added: diff.added.length,
       removed: diff.removed.length,

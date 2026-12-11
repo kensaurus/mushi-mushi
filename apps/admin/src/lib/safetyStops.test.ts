@@ -115,13 +115,18 @@ describe('fixes that broke something (ADR 0122)', () => {
 // one raw line with no date. It now reads "Last changed <console date>", folding a long note.
 describe('lastChangeLine', () => {
   const now = new Date(2026, 11, 11, 12, 0)
-  it('dates the change in the console format and folds a long reason', () => {
-    const long = 'MB-050 lift: 24 h since 12-07 03:36Z restart with no restart, 268 db.memory.sample all ok (min 1343/3824 MB avail, swap <=219 MB), 6 explained single 5xx, r19 f3af0bb27 live'
-    const line = lastChangeLine({ reason: long, updatedAt: new Date(2026, 11, 10, 3, 36).toISOString() }, now)
-    expect(line).toEqual({ head: 'Last changed 10 Dec 03:36', reason: long, long: true })
+  const long = 'MB-050 lift: 24 h since 12-07 03:36Z restart with no restart, 268 db.memory.sample all ok (min 1343/3824 MB avail, swap <=219 MB), 6 explained single 5xx, r19 f3af0bb27 live'
+  // Walk r9 #35: opening "why" showed the operator's raw note as the only explanation.
+  it('leads with a plain line from the switch state and keeps the note apart, as written', () => {
+    const line = lastChangeLine({ ...off, reason: long, updatedAt: new Date(2026, 11, 8, 12, 53).toISOString() }, now)
+    expect(line).toEqual({ head: 'Last changed 8 Dec 12:53. None of these is paused now.', note: long })
+    expect(line!.head).not.toMatch(/MB-050|db\.memory|f3af0bb27/)
   })
-  it('keeps a short reason on one line, and says nothing without a reason', () => {
-    expect(lastChangeLine({ reason: 'Paused for the release', updatedAt: null }, now)).toEqual({ head: 'Last change', reason: 'Paused for the release', long: false })
-    expect(lastChangeLine({ reason: '  ', updatedAt: null }, now)).toBeNull()
+  it('names what is paused, and the widget state, in the first line', () => {
+    expect(lastChangeLine({ ...off, merge: true, llm: true, reason: 'Paused for the release', updatedAt: null }, now)).toEqual({ head: 'Last change. Paused now: merges, AI calls.', note: 'Paused for the release' })
+    expect(lastChangeLine({ paused: true, versions: ['1.42.0'], reason: null, updatedAt: new Date(2026, 11, 10, 3, 36).toISOString() }, now)).toEqual({ head: 'Last changed 10 Dec 03:36. The widget is off for SDK 1.42.0.', note: null })
+  })
+  it('says nothing for a switch never changed', () => {
+    expect(lastChangeLine({ ...off, reason: '  ', updatedAt: null }, now)).toBeNull()
   })
 })

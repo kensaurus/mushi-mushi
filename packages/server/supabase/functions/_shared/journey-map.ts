@@ -31,6 +31,36 @@ export interface VisitEntryRow {
   session_id: string
   entry_route: string | null
   started_at: string
+  /** The SDK's own count of pages in the visit, and its last sign of life (pageChangeCheck). */
+  page_view_count?: number | null
+  last_seen_at?: string | null
+}
+
+/** A visit at least this long that recorded one page is a sign page changes are not arriving. */
+const LONG_VISIT_MS = 5 * 60_000
+/** Long visits needed before the check says anything. */
+const MIN_LONG_VISITS = 10
+/** Share of long visits with one page that means page changes are not arriving. */
+const ONE_PAGE_SHARE_MISSING = 0.8
+
+/**
+ * Review r9 NEW 5 (2026-12-11): Journeys read "Pages per visit 1.06 · Leave after one page 98%" and
+ * "/login 170 visits, 99% leave" for the console itself. The page views join their visits (23 of 23
+ * sessions with views had a session row); the SDK sent almost none: 66 visits that lasted about three
+ * hours each counted one page on the SDK's own counter (page_view_count). One page in a three-hour
+ * visit is not a measurement of leaving. When most long visits recorded one page, page changes are
+ * not arriving, and the map says so instead of counting exits (N4, ADR 0118: not measured is not 0).
+ */
+export function pageChangeCheck(entries: readonly VisitEntryRow[]): { longVisits: number; longOnePage: number; missing: boolean } {
+  let longVisits = 0
+  let longOnePage = 0
+  for (const e of entries) {
+    const span = Date.parse(e.last_seen_at ?? '') - Date.parse(e.started_at)
+    if (!(span >= LONG_VISIT_MS) || e.page_view_count == null) continue
+    longVisits++
+    if (e.page_view_count <= 1) longOnePage++
+  }
+  return { longVisits, longOnePage, missing: longVisits >= MIN_LONG_VISITS && longOnePage / longVisits >= ONE_PAGE_SHARE_MISSING }
 }
 
 /**
@@ -82,6 +112,8 @@ export interface JourneyInput {
   /** URLs or paths the live-site watch found broken and has not resolved. */
   brokenUrls: string[]
   now?: Date
+  /** pageChangeCheck said page changes are not arriving: exits and pages per visit are not measured. */
+  pageChangesMissing?: boolean
 }
 
 // ── Output ──────────────────────────────────────────────────────────────────
@@ -154,9 +186,11 @@ export interface JourneyStats {
   pageViews: number
   pages: number
   avgPagesPerSession: number | null
-  /** Share of sessions that saw one page only; null with no sessions. */
+  /** Share of sessions that saw one page only; null with no sessions, or when page changes are not arriving. */
   bounceRate: number | null
   sampled: boolean
+  /** True when page changes are not arriving (pageChangeCheck): pages per visit, leave rates and exit findings are not measured. */
+  pageChangesMissing?: boolean
 }
 
 export interface JourneyMap {
@@ -326,7 +360,7 @@ export function buildJourneyMap(input: JourneyInput): JourneyMap {
       visits: s?.visits ?? 0,
       entries: s?.entries ?? 0,
       exits: s?.exits ?? 0,
-      exitRate: s && s.sessions > 0 ? round2(s.exits / s.sessions) : null,
+      exitRate: s && s.sessions > 0 && !input.pageChangesMissing ? round2(s.exits / s.sessions) : null,
       inScan: !!page,
       inbound: scan ? inbound.get(path) ?? 0 : null,
       outbound: page ? new Set(page.links.filter((l) => l !== path)).size : null,
@@ -355,7 +389,7 @@ export function buildJourneyMap(input: JourneyInput): JourneyMap {
     })
   }
 
-  for (const [path, s] of stats) {
+  for (const [path, s] of input.pageChangesMissing ? [] : stats) {
     if (s.sessions < MIN_VISITS_FOR_EXIT || NATURAL_END.test(path)) continue
     const rate = s.exits / s.sessions
     if (rate < HIGH_EXIT_RATE) continue
@@ -547,9 +581,10 @@ export function buildJourneyMap(input: JourneyInput): JourneyMap {
       sessions,
       pageViews,
       pages: allPaths.size,
-      avgPagesPerSession: sessions > 0 ? round2(pageViews / sessions) : null,
-      bounceRate: sessions > 0 ? round2(bounces / sessions) : null,
+      avgPagesPerSession: sessions > 0 && !input.pageChangesMissing ? round2(pageViews / sessions) : null,
+      bounceRate: sessions > 0 && !input.pageChangesMissing ? round2(bounces / sessions) : null,
       sampled: input.viewsSampled,
+      ...(input.pageChangesMissing ? { pageChangesMissing: true } : {}),
     },
     score: allPaths.size === 0 ? 0 : Math.max(0, 100 - penalty),
     rootPath,

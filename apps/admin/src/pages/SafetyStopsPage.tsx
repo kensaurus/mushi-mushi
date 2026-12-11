@@ -159,16 +159,20 @@ function when(iso: string): string {
   return consoleDate(iso, { time: true })
 }
 
-/** A switch's last change: its date, and the reason, folded when it runs long (walk r8 #35). */
-function LastChange({ state }: { state: { reason: string | null; updatedAt: string | null } }) {
+/** A switch's last change: a plain line from its state, the note behind a labelled "raw" disclosure (walk r9 #35). */
+function LastChange({ state }: { state: Parameters<typeof lastChangeLine>[0] }) {
   const line = lastChangeLine(state)
   if (!line) return null
-  if (!line.long) return <p className="text-xs text-fg-secondary">{line.head}: {line.reason}</p>
   return (
-    <details className="text-xs text-fg-secondary">
-      <summary className="cursor-pointer select-none">{line.head} · why</summary>
-      <p className="mt-1 whitespace-pre-wrap break-words">{line.reason}</p>
-    </details>
+    <div className="space-y-1 text-xs text-fg-secondary" data-testid="safety-last-change">
+      <p>{line.head}</p>
+      {line.note ? (
+        <details>
+          <summary className="cursor-pointer select-none">The note left with this change (raw text)</summary>
+          <p className="mt-1 whitespace-pre-wrap break-words">{line.note}</p>
+        </details>
+      ) : null}
+    </div>
   )
 }
 

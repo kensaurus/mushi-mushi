@@ -31,6 +31,7 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useEdgeFade } from '../lib/useEdgeFade'
+import { StripScrollFrame } from './ui/strip-scroll'
 import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS } from '../lib/appChrome'
 
 interface TabbedSubNavTab {
@@ -57,9 +58,12 @@ export interface TabbedSubNavProps {
 }
 
 export function TabbedSubNav({ ariaLabel, tabs, trailing, flush = false }: TabbedSubNavProps) {
-  // A right-edge fade while more tabs sit past the edge (lib/useEdgeFade).
-  const fade = useEdgeFade<HTMLUListElement>(tabs.length)
   const location = useLocation()
+  // The shared strip behaviour (lib/useEdgeFade, ui/strip-scroll): a fade and an arrow at each
+  // edge with more past it, and the active tab scrolled into view (walk r9 NEW 8: /ci?view=settings
+  // at 390 px opened with Settings off screen).
+  const activeTo = tabs.find((tab) => (tab.match ?? defaultMatch(tab.to))({ pathname: location.pathname, hash: location.hash, search: location.search }))?.to ?? null
+  const fade = useEdgeFade<HTMLUListElement>(tabs.length, { selected: activeTo })
   return (
     <nav
       aria-label={ariaLabel}
@@ -69,6 +73,7 @@ export function TabbedSubNav({ ariaLabel, tabs, trailing, flush = false }: Tabbe
       {/* overflow-x-auto alone also lets the strip scroll a pixel vertically (the active tab's -mb-px), which drew a stray scrollbar (2026-11-06). */}
       {/* At 390px "Speed and cost" wrapped to three lines, Settings was cut off and a native
           scrollbar with arrows showed (2026-11-07): tabs stay one line, the strip still swipes. */}
+      <StripScrollFrame fade={fade}>
       <ul ref={fade.ref} data-more={fade.more || undefined} className={`flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${fade.className}`} role="tablist">
         {tabs.map((tab) => {
           const isActive = (tab.match ?? defaultMatch(tab.to))({
@@ -106,6 +111,7 @@ export function TabbedSubNav({ ariaLabel, tabs, trailing, flush = false }: Tabbe
           )
         })}
       </ul>
+      </StripScrollFrame>
       {trailing && <div className="pb-1">{trailing}</div>}
     </nav>
   )

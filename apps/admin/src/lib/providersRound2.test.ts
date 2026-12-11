@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { ProviderAccount } from './kensaurusOpsTypes'
-import { groupHistory, makeAppNamer, plainChanges, providerColumns, spendEmptyLine, type HistoryRow } from './providersView'
+import { groupHistory, makeAppNamer, makeAppProjectFinder, plainChanges, providerColumns, spendEmptyLine, type HistoryRow } from './providersView'
 import { checksLine, severityParts } from '../components/gates/GateFindingsSection'
 
 const account = (id: string, status: Partial<NonNullable<ProviderAccount['status']>> | null = null): ProviderAccount =>
@@ -34,6 +34,30 @@ describe('app names', () => {
     ])
     expect(name('how-to-talk-to-girls')).toBe('lets-talk')
     expect(name('Glot.it')).toBe('glot.it')
+    expect(name('bento')).toBe('bento')
+  })
+})
+
+// Walk r9 #23: /providers listed "how-to-talk-to-girls". The ops registry names apps by spine id,
+// and production's project is lets-talk / lets-talk (slug and name), so nothing matched the id.
+// The fixture above used the id as the slug, which hid it. This is the real row.
+describe('app names from the spine', () => {
+  const projects = [
+    { project_name: 'lets-talk', project_slug: 'lets-talk' },
+    { project_name: 'mushi-mushi', project_slug: 'mushi-mushi' },
+  ]
+
+  it('names a spine id by its project, through the spine brand', () => {
+    const name = makeAppNamer(projects)
+    expect(name('how-to-talk-to-girls')).toBe('lets-talk')
+    expect(name('htttg')).toBe('lets-talk')
+    expect(name('mushi')).toBe('mushi-mushi')
+    expect(makeAppProjectFinder(projects)('how-to-talk-to-girls')?.project_slug).toBe('lets-talk')
+  })
+
+  it('a spine app with no project shows its brand, an unknown id stays as it is', () => {
+    const name = makeAppNamer(projects)
+    expect(name('solo-boss')).toBe('一人社長 Solo Boss')
     expect(name('bento')).toBe('bento')
   })
 })

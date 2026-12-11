@@ -643,6 +643,14 @@ export function sectionOf(groups: readonly PipelineGroup[], groupId: string): { 
   return null
 }
 
+/**
+ * @internal Exported for tests. "1 group", "2 items": a section heading's counts (review r9 NEW 6:
+ * "Other: 1 group, 1 items").
+ */
+export function countWords(n: number, one: 'group' | 'item' | 'report'): string {
+  return `${n} ${n === 1 ? one : `${one}s`}`
+}
+
 /** A heading for groups that take the same fix, and the one button that runs it on all of them. */
 function ActionSection({ action, groups, props, markId }: { action: PipelineAction; groups: PipelineGroup[]; props: Props; markId: string | null }) {
   const { ids, reportIds } = sectionRun(groups)
@@ -660,7 +668,7 @@ function ActionSection({ action, groups, props, markId }: { action: PipelineActi
         <p className="text-2xs font-semibold text-fg-secondary" data-testid={`pipeline-action-section-${action}-head`}>
           {label}:{' '}
           <span className="font-normal text-fg-muted">
-            {groups.length} groups, {ids.length} {ids.length === 1 ? 'item' : 'items'}
+            {countWords(groups.length, 'group')}, {countWords(ids.length, 'item')}
             {left > 0 && ` (${left} more can't take it now)`}
           </span>
         </p>
@@ -707,7 +715,7 @@ export function PipelineGroups(props: Props) {
             <p className="px-1 pt-1 text-2xs font-semibold text-fg-secondary">
               {b.label}:{' '}
               <span className="font-normal text-fg-muted">
-                {b.groups.length} groups, {b.groups.reduce((n, g) => n + g.count, 0)} reports, no PR opened
+                {countWords(b.groups.length, 'group')}, {countWords(b.groups.reduce((n, g) => n + g.count, 0), 'report')}, no PR opened
               </span>
             </p>
             <ul className="space-y-1">{b.groups.map(card)}</ul>
@@ -715,7 +723,7 @@ export function PipelineGroups(props: Props) {
         ) : b.headed ? (
           <li key={`other:${i}`} className="space-y-1" data-testid="pipeline-other-section">
             <p className="px-1 pt-1 text-2xs font-semibold text-fg-secondary">
-              Other: <span className="font-normal text-fg-muted">{b.groups.length} {b.groups.length === 1 ? 'group' : 'groups'}, {b.groups.reduce((n, g) => n + g.count, 0)} items</span>
+              Other: <span className="font-normal text-fg-muted">{countWords(b.groups.length, 'group')}, {countWords(b.groups.reduce((n, g) => n + g.count, 0), 'item')}</span>
             </p>
             <ul className="space-y-1">{b.groups.map(card)}</ul>
           </li>
