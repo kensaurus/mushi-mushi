@@ -319,13 +319,11 @@ jobs:
             --exclude "*.css" \
             --exclude "version.json" \
             --exclude "favicon.svg" \
-            --exclude "favicon.ico" \
             --exclude "manifest.webmanifest" \
             --exclude "icons/*"
 
       - name: Sync app icons and manifest to S3 (short cache)
-        # favicon.svg, favicon.ico (browsers ask for it by default; missing, it
-        # was a 403 on every page, walk r8 #32), icons/*.png and manifest.webmanifest keep their names
+        # favicon.svg, icons/*.png and manifest.webmanifest keep their names
         # on every build. Marked immutable for a year, a new app icon
         # (2026-11-17) would stay hidden behind the old one in every browser
         # tab and in the console's app card, which reads favicon.svg. The
@@ -335,7 +333,6 @@ jobs:
             --cache-control "public, max-age=3600, must-revalidate" \
             --exclude "*" \
             --include "favicon.svg" \
-            --include "favicon.ico" \
             --include "manifest.webmanifest" \
             --include "icons/*"
 
