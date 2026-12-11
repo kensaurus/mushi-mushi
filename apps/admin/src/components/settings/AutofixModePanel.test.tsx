@@ -149,7 +149,7 @@ describe('AutofixModePanel', () => {
     await render()
     const choice = container.querySelector('[data-testid="fix-agent-choice"]')!
     expect(choice.querySelectorAll('[role="radio"]')).toHaveLength(3)
-    expect(choice.querySelector('[aria-checked="true"]')?.textContent).toBe('Cursor')
+    expect(choice.querySelector('[aria-checked="true"]')?.textContent).toBe('Cursor Cloud')
   })
 
   it('a refused first save goes back to "Not chosen yet"', async () => {

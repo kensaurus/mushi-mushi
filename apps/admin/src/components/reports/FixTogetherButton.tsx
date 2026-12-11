@@ -63,7 +63,7 @@ function FixTogetherDialog({ projectId, reportIds, titleOf, onStarted, onClose }
   const own = myLanesFor(lanesPage.data, projectId)
   // No lane of your own: the app's lanes on teammates' machines, which you may queue on (2026-12-10).
   const lanes = own.length ? own : appFixLanesFor(lanesPage.data, projectId)
-  // The cloud choice names the app's own fix agent (Cursor, Mushi cloud, …), the one the server will use.
+  // The cloud choice names the app's own fix agent (Cursor Cloud, Mushi Mushi (Claude), …; lib/fixAgentName), the one the server will use.
   const agentPage = usePageData<{ agent?: string | null }>(fixAgentPath(projectId), { scope: 'project' })
   const cloudLabel = cloudChoiceLabel(agentPage.data?.agent)
   const ready = lanes.filter((l) => hosts.get(l.hostId)?.canFixTogether)

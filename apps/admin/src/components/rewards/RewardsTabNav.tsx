@@ -1,14 +1,12 @@
 /**
  * FILE: RewardsTabNav.tsx
- * PURPOSE: Mode-aware tab navigation for Rewards — scrollable SegmentedControl.
+ * PURPOSE: Tab navigation for Rewards — SegmentedControl underline tabs.
  */
 
 import { useMemo } from 'react'
 import { SegmentedControl } from '../ui'
 import type { RewardsTabId } from './types'
 import { REWARDS_TABS } from './rewardsTabs'
-import { useEdgeFade } from '../../lib/useEdgeFade'
-import { useMediaQuery } from '../../lib/useMediaQuery'
 
 interface Props {
   active: RewardsTabId
@@ -21,36 +19,16 @@ export function RewardsTabNav({ active, onChange }: Props) {
     [],
   )
 
-  // A right-edge fade while tabs sit past the edge (2026-11-18: at 390 Quests,
-  // Retention and Settings were off-screen with no hint).
-  const fade = useEdgeFade<HTMLDivElement>(false)
-  // Phone: the nine tabs wrap onto two rows instead of a scroll strip with a grey
-  // scrollbar and tabs cut at both edges (2026-11-19: "Setti", "ladder").
-  const wide = useMediaQuery('(min-width: 640px)', true)
-
-  if (!wide) {
-    return (
-      <SegmentedControl<RewardsTabId> appearance="tabs"
-        ariaLabel="Rewards sections"
-        value={active}
-        options={options}
-        onChange={onChange}
-        size="sm"
-        wrap
-      />
-    )
-  }
-
+  // One tab strip at every width: it scrolls with its own fade and arrows (ui/strip-scroll).
+  // It used to sit in a second scroll box with a thin scrollbar on desktop, and `wrap` on a
+  // phone, which underline tabs ignore (walk r9: every tab strip shares one overflow behaviour).
   return (
-    <div ref={fade.ref} className={`-mx-1 min-w-0 overflow-x-auto pb-1 scroll-smooth [scrollbar-width:thin] ${fade.className}`} data-more={fade.more ? 'true' : undefined}>
-      <SegmentedControl<RewardsTabId> appearance="tabs"
-        ariaLabel="Rewards sections"
-        value={active}
-        options={options}
-        onChange={onChange}
-        size="sm"
-        className="min-w-max"
-      />
-    </div>
+    <SegmentedControl<RewardsTabId> appearance="tabs"
+      ariaLabel="Rewards sections"
+      value={active}
+      options={options}
+      onChange={onChange}
+      size="sm"
+    />
   )
 }

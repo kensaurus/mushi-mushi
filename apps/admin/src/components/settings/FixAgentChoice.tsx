@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { SegmentedControl } from '../ui'
+import { fixAgentKind } from '../../lib/fixAgentName'
 
 type FixAgent = 'claude_code' | 'cursor_cloud' | 'github_cloud_agent'
 
@@ -26,11 +27,11 @@ interface FixAgentState {
   cursor_key?: boolean
 }
 
-const OPTIONS: ReadonlyArray<{ id: FixAgent; label: string }> = [
-  { id: 'claude_code', label: "Mushi Mushi's fixer" },
-  { id: 'cursor_cloud', label: 'Cursor' },
-  { id: 'github_cloud_agent', label: "GitHub's agent" },
-]
+// Each agent by its one name (lib/fixAgentName), the name its fix attempts show (walk r9 NEW 10).
+const OPTIONS: ReadonlyArray<{ id: FixAgent; label: string }> = (['claude_code', 'cursor_cloud', 'github_cloud_agent'] as const).map((id) => ({
+  id,
+  label: fixAgentKind({ agent: id })!,
+}))
 
 const isFixAgent = (v: unknown): v is FixAgent => OPTIONS.some((o) => o.id === v)
 
