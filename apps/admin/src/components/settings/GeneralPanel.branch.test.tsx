@@ -132,6 +132,13 @@ describe('GeneralPanel with a legacy branch pattern', () => {
     }
   })
 
+  // r8 walk #22: the web address is what the checks run against; Home shows the watched site first.
+  it('says the web address is what Screens and acceptance checks use', async () => {
+    mocks.settings = { fix_branch_template: DEFAULT }
+    await render()
+    expect(container.querySelector('#web-address')!.textContent).toContain('Screens and acceptance checks run against it.')
+  })
+
   // Release flag self_close_account: only those the server lets close an account see the card.
   it('shows Close account in Advanced only when the account may close', async () => {
     mocks.settings = { fix_branch_template: DEFAULT }

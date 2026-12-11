@@ -283,7 +283,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
     <>
       {/* Every app needs one for Screens; no tab had the field (live walk 2026-12-01: 6 of 8 apps refused). */}
       <SettingsList id="web-address" title="Your app">
-        <SettingsRow title="Web address" purpose="Screens checks the pages here.">
+        {/* r8 walk #22: this address is what the checks use; Home shows the watched site first when there is one. */}
+        <SettingsRow title="Web address" purpose="Screens and acceptance checks run against it. Home links the site your watch checks, when there is one.">
           <Input
             aria-label="Your app's web address"
             containerClassName="max-w-lg"

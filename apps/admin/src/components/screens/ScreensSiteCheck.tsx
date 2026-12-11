@@ -326,7 +326,8 @@ export function ScreensSiteCheck({
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="flex flex-col gap-1.5 text-sm font-medium text-fg sm:col-span-2">
-          Your site's address
+          {/* The checks address (server check-address.ts), not Home's live site: the label says where it is kept (r8 walk #22). */}
+          Your app's web address (Settings › General)
           <input
             value={url}
             onChange={(e) => setUrl(e.target.value)}

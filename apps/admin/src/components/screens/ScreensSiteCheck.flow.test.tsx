@@ -71,6 +71,8 @@ describe('Check my website with no address saved', () => {
     mount(info({ url: 'https://glot.example', suggested: null }))
     expect(startButton().textContent).toBe('Check my site')
     expect(host.querySelector('[data-testid="screens-site-check-address"]')).toBeNull()
+    // The checks run against the address saved in Settings, not Home's live site: the field says so (r8 walk #22).
+    expect(host.querySelector('input[type="url"]')!.closest('label')!.textContent).toContain("Your app's web address (Settings › General)")
   })
 
   // Live walk 2026-12-01: "Try again" on a failed check only switched tabs.

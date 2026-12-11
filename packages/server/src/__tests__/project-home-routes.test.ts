@@ -534,6 +534,29 @@ describe('POST /v1/admin/projects/:id/home/thumbnail', () => {
     expect(second.status).toBe(429)
     expect(state.captures).toEqual(['https://glot.it'])
   })
+
+  // r8 walk #22: the thumbnail reads the live address the way Home shows it (live-url.ts), so an
+  // app known only from its SDK's origin is pictured, and one with no address at all says where to add one.
+  it('takes the picture of the address Home shows, the SDK origin included', async () => {
+    const { app, db } = setup()
+    state.firecrawl = { key: 'fc-own', source: 'byok' }
+    db.tables.site_watches = []
+    db.tables.site_audits = []
+    db.tables.project_settings = []
+    ;(db.tables.project_api_keys as Array<Record<string, unknown>>).forEach((k) => { k.last_seen_origin = 'https://kensaur.us' })
+    const res = await app.call('POST', '/v1/admin/projects/:id/home/thumbnail')
+    expect(res.status).toBe(200)
+    expect(state.captures).toEqual(['https://kensaur.us'])
+    ;(db.tables.project_api_keys as Array<Record<string, unknown>>).forEach((k) => { k.last_seen_origin = null })
+    const none = setup()
+    state.firecrawl = { key: 'fc-own', source: 'byok' }
+    none.db.tables.site_watches = []
+    none.db.tables.site_audits = []
+    none.db.tables.project_settings = []
+    ;(none.db.tables.project_api_keys as Array<Record<string, unknown>>).forEach((k) => { k.last_seen_origin = null })
+    const missing = await none.app.call('POST', '/v1/admin/projects/:id/home/thumbnail')
+    expect(missing.body.error).toMatchObject({ code: 'NO_LIVE_URL', message: expect.stringContaining("your app's web address in Settings") })
+  })
 })
 
 // ADR 0128: Home's First steps follow the starting point the caller picked, only for an app in the
