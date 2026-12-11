@@ -65,6 +65,8 @@ interface ActionProps {
   /** When true, opens in a new tab with safe `rel`. Use for outbound
    * docs / repo links so the visitor's recovery context is preserved. */
   external?: boolean
+  /** Renders a button that runs this instead of a link (e.g. "Try again" reloads the page). */
+  onClick?: () => void
 }
 
 /**
@@ -89,13 +91,20 @@ function resolveHref(href: string, external?: boolean): string {
   return external ? href : withBasePath(href)
 }
 
-function Action({ href, label, external, kind }: ActionProps & { kind: 'primary' | 'secondary' }) {
+function Action({ href, label, external, onClick, kind }: ActionProps & { kind: 'primary' | 'secondary' }) {
   const base =
     'inline-flex items-center gap-2 rounded-md px-4 py-2.5 font-mono text-3xs font-semibold uppercase tracking-[0.18em] transition motion-safe:hover:-translate-y-0.5'
   const tone =
     kind === 'primary'
       ? 'bg-editorial-ink text-editorial-paper shadow-editorial-key-ink hover:bg-editorial-ink-emphasis'
       : 'border border-editorial-rule bg-editorial-paper text-editorial-ink hover:border-editorial-ink hover:bg-editorial-paper-wash'
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={`${base} ${tone}`}>
+        {label}
+      </button>
+    )
+  }
   return (
     <a
       href={resolveHref(href, external)}
