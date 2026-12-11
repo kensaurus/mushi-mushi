@@ -9,6 +9,8 @@ import type { RewardsStats, RewardsTabId } from './types'
 interface Props {
   stats: RewardsStats
   rewardsEntitlement: boolean
+  /** The plan the server answered; the lock line names it instead of assuming Free. */
+  planName?: string
   onTab?: (tab: RewardsTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
@@ -35,7 +37,7 @@ function tabFromPath(path: string | null): RewardsTabId | null {
   return null
 }
 
-export function RewardsStatusBanner({ stats, rewardsEntitlement, onTab, onRefresh, refreshing, onEnableRewards, enabling }: Props) {
+export function RewardsStatusBanner({ stats, rewardsEntitlement, planName, onTab, onRefresh, refreshing, onEnableRewards, enabling }: Props) {
   const orgLabel = stats.organizationName ?? 'this organization'
   const projectLabel = stats.projectName ?? 'active project'
 
@@ -54,7 +56,7 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, onTab, onRefres
       <StatusBannerShell
         tone="warn"
         title="Rewards program needs Builder or higher"
-        subtitle={`Preview tabs below are read-only on Free — upgrade to edit rules, tiers, and webhooks for ${orgLabel}.`}
+        subtitle={`Preview tabs below are read-only on ${planName || 'your plan'} — upgrade to edit rules, tiers, and webhooks for ${orgLabel}.`}
         action={
           <Btn kind="open" to="/billing" size="sm" variant="ghost">View plans</Btn>
         }

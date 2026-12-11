@@ -32,7 +32,7 @@ export function LockedHubView({ view, currentPlan }: { view: HubView; currentPla
       <PageFirstStep
         title={`${view.label} is available on ${planName}`}
         // The title names the plan; "Enterprise includes compliance" said it again (2026-11-19).
-        sentence={`You are on ${currentPlan}.${plan ? '' : ' See which plan includes it.'}`}
+        sentence={`${currentPlan ? `You are on ${currentPlan}.` : ''}${plan ? '' : ' See which plan includes it.'}`.trim()}
         action={{ label: 'See plans', to: PLANS_HREF }}
         marksPageEmpty={false}
         data-testid="locked-hub-view-card"
