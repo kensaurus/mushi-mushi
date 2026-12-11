@@ -120,7 +120,7 @@ export interface UxPageFacts {
    */
   settleMs: number | null
   /** Serious and critical axe results; null when axe could not run on the page. */
-  axe: { critical: number; serious: number; rules: string[] } | null
+  axe: { critical: number; serious: number; rules: string[]; targets?: Array<{ rule: string; nodes: string[] }> } | null
   overflowX: boolean
   consoleErrors: number
   cls: number

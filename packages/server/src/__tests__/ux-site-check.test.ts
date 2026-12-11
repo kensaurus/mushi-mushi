@@ -475,7 +475,10 @@ describe('POST …/ux-site-check/:runId/advance', () => {
       const { db, call, uploads } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/', 'https://app.example.com/pricing'], 'phone'))] })
       const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
       expect(r.body.data).toMatchObject({ status: 'running', captured: 2, total: 2, step: 'score' })
-      expect(uploads).toEqual([`${P}/run1/scorecard/root/settled.png`, `${P}/run1/scorecard/pricing/settled.png`])
+      // The pages are captured together (Promise.all in advance), so the uploads land in either
+      // order; every page's screenshot must be there. The rows below keep the page order. Compared
+      // in order, this failed PR #1469's CI once (2026-12-11).
+      expect([...uploads].sort()).toEqual([`${P}/run1/scorecard/pricing/settled.png`, `${P}/run1/scorecard/root/settled.png`])
       expect(db.tables.ux_surfaces!.map((s) => s.path)).toEqual(['/', '/pricing'])
       expect((db.tables.ux_runs![0]!.current_progress as { leaseUntil: unknown }).leaseUntil).toBeNull()
     } finally {
