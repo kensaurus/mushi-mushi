@@ -663,6 +663,10 @@ describe('app info', () => {
     expect(pickLiveUrl({ watch: 'https://a.app', audit: 'https://b.app', origins: [] })).toBe('https://a.app')
     expect(pickLiveUrl({ watch: null, audit: null, origins: ['http://localhost:5173', 'https://c.app'] })).toBe('https://c.app')
     expect(pickLiveUrl({ watch: null, audit: null, origins: ['http://c.app'] })).toBeNull()
+    // One order for every caller (r8 walk #22): watch, audit, Settings' address, declared, SDK origin.
+    expect(pickLiveUrl({ watch: null, audit: null, crawler: 'https://s.app', declared: ['https://d.app'], origins: ['https://c.app'] })).toBe('https://s.app')
+    expect(pickLiveUrl({ watch: null, audit: null, crawler: null, declared: [null, 'https://d.app'], origins: ['https://c.app'] })).toBe('https://d.app')
+    expect(pickLiveUrl({ watch: null, audit: null, declared: ['not a url'], origins: ['https://c.app'] })).toBe('https://c.app')
   })
 
   it('captures on view only with the watch on, an own key, and a stale capture', () => {

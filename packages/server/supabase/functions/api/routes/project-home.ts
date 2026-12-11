@@ -811,7 +811,8 @@ export async function readProjectHome(
   const origins = keys.ok ? keys.value.map((k) => k.last_seen_origin) : []
   const liveUrl = pickLiveUrl({
     watch: watch.ok ? watch.value?.base_url ?? null : null,
-    audit: liveUrls.ok ? liveUrls.value[0]?.base_url ?? liveUrls.value[1]?.crawler_base_url ?? null : null,
+    audit: liveUrls.ok ? liveUrls.value[0]?.base_url ?? null : null,
+    crawler: liveUrls.ok ? liveUrls.value[1]?.crawler_base_url ?? null : null,
     origins,
   })
 
@@ -1063,7 +1064,8 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
     const { data: keys } = await db.from('project_api_keys').select('last_seen_origin').eq('project_id', id)
     const pageUrl = pickLiveUrl({
       watch: (watch.data?.base_url as string | undefined) ?? null,
-      audit: (audit.data?.base_url as string | undefined) ?? (settings.data?.crawler_base_url as string | null | undefined) ?? null,
+      audit: (audit.data?.base_url as string | undefined) ?? null,
+      crawler: (settings.data?.crawler_base_url as string | null | undefined) ?? null,
       origins: ((keys ?? []) as Array<{ last_seen_origin: string | null }>).map((k) => k.last_seen_origin),
     })
     if (!pageUrl) return c.json({ ok: false, error: { code: 'NO_LIVE_URL', message: 'Add your live site address first (site watch or site audit).' } }, 409)

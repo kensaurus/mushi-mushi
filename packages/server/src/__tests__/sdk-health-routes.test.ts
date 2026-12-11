@@ -205,6 +205,19 @@ describe('GET /sdk-health', () => {
     expect((await call('POST', TASKS, { kind: 'csp' })).status).toBe(502)
   })
 
+  it('reads the live address Home shows: the SDK origin when no watch or audit is set (r8 walk #22, kensaur.us)', async () => {
+    seed({
+      site_watches: [],
+      project_api_keys: [{ project_id: P, is_active: true, scopes: ['report:write'], last_seen_at: new Date().toISOString(), last_seen_origin: 'https://kensaur.us' }],
+    })
+    const res = await call('GET', HEALTH)
+    expect(res.json.data.siteUrl).toBe('https://kensaur.us')
+    expect(JSON.stringify(res.json.data.notes)).not.toContain('No live site address is known')
+    // With no address anywhere, it says so.
+    seed({ site_watches: [] })
+    expect(JSON.stringify((await call('GET', HEALTH)).json.data.notes)).toContain('No live site address is known')
+  })
+
   it('no repo connected: notes say why', async () => {
     state.repo = false
     const res = await call('GET', HEALTH)

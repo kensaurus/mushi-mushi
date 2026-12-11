@@ -1117,10 +1117,23 @@ export function isLocalOrigin(origin: string): boolean {
   }
 }
 
-/** The app's live address: the watched site, the audited site, then the SDK's public origin. */
-export function pickLiveUrl(c: { watch: string | null; audit: string | null; origins: Array<string | null> }): string | null {
-  if (c.watch) return c.watch
-  if (c.audit) return c.audit
+/**
+ * The app's live address, the one definition (r8 walk #22: Connect said "No live site address is
+ * known" while Home linked kensaur.us ↗; Home, Connect's site-policy check, Journeys and the
+ * thumbnail each picked their own). Order: the watched site, the audited site, the address saved in
+ * Settings (crawler_base_url), an address the app declares (its recipe's deploy targets, the last
+ * story-map crawl), then the public origin its SDK reported from. Read it with `readLiveUrl`
+ * (live-url.ts) unless the caller already holds these rows.
+ */
+export function pickLiveUrl(c: {
+  watch: string | null
+  audit: string | null
+  crawler?: string | null
+  declared?: ReadonlyArray<string | null | undefined>
+  origins: Array<string | null>
+}): string | null {
+  const set = [c.watch, c.audit, c.crawler ?? null, ...(c.declared ?? [])].find((u): u is string => !!u && /^https?:\/\//i.test(u))
+  if (set) return set
   const origin = c.origins.find((o) => !!o && /^https:\/\//i.test(o) && !isLocalOrigin(o))
   return origin ?? null
 }
