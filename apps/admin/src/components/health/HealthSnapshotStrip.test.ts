@@ -136,6 +136,9 @@ describe('error rate with no AI calls', () => {
     const rate = metricValue('Error rate')
     expect(rate?.textContent).toBe('—')
     expect(rate?.className).not.toContain('text-ok')
+    // Screens check r8 (run b8b5a817, /health): the line called the AI calls fine with none to judge.
+    expect(container.textContent).not.toContain('own AI calls and jobs are fine')
+    expect(container.textContent).toContain('Mushi Mushi made no AI calls in this window, so there is nothing to judge yet. Its own jobs are fine.')
   })
 
   it('still shows 0% when calls ran and none failed', async () => {
@@ -150,5 +153,6 @@ describe('error rate with no AI calls', () => {
     const rate = metricValue('Error rate')
     expect(rate?.textContent).toBe('0%')
     expect(rate?.className).toContain('text-ok')
+    expect(container.textContent).toContain('Mushi Mushi’s own AI calls and jobs are fine.')
   })
 })
