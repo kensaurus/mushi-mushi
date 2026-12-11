@@ -59,6 +59,7 @@ import type { Variables } from '../types.ts'
 import { composeRecipe, latestPerGate, loadLatestDesignScans, type ComposeDeps } from './recipe-compose.ts'
 import { defaultRecipeDeps } from './recipe.ts'
 import { openBugsQuery } from '../../_shared/open-bugs.ts'
+import { isLiveObservation } from '../../_shared/live-observation.ts'
 
 const plog = log.child('portfolio')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -483,6 +484,18 @@ async function loadLatestReleases(db: Db, projectIds: string[], errs: ReadErrors
   }
 }
 
+/** Each app's newest production deploy, one read per app (one busy app must not crowd out the rest). */
+async function loadLastDeploys(db: Db, ids: string[]): Promise<Map<string, PortfolioCard['lastDeploy']>> {
+  const out = new Map<string, PortfolioCard['lastDeploy']>()
+  await Promise.all(ids.map(async (id) => {
+    const { data } = await db.from('deploy_observations').select('observed_at, observed_commit, observed_version, source, environment, ok').eq('project_id', id).eq('ok', true).not('observed_commit', 'is', null).order('observed_at', { ascending: false }).limit(5)
+    // deno-lint-ignore no-explicit-any
+    const o = (data as any[] | null)?.find(isLiveObservation)
+    if (o) out.set(id, { at: o.observed_at, label: o.observed_version ?? o.observed_commit.slice(0, 7) })
+  }))
+  return out
+}
+
 /** The card columns a page-level read problem makes unknown for this card. */
 function unreadableFor(projectId: string, errs: readonly PortfolioReadError[], releases: LatestReleases | null): PortfolioReadPart[] {
   const parts = new Set<PortfolioReadPart>()
@@ -546,7 +559,7 @@ export async function buildPortfolio(
 
   const errs: ReadErrors = []
   const since = new Date(now.getTime() - 30 * 86400_000).toISOString()
-  const [runs, sdk, openReports, spend, presence, declaredKind, releases, ciFails] = await Promise.all([
+  const [runs, sdk, openReports, spend, presence, declaredKind, releases, ciFails, deploys] = await Promise.all([
     timed('runs', loadLatestRuns(db, sorted, errs)),
     timed('sdk', loadSdk(db, pageIds, errs)),
     timed('reports', loadOpenReports(db, pageIds, errs)),
@@ -555,6 +568,7 @@ export async function buildPortfolio(
     timed('kind', loadDeclaredKinds(db, pageIds, errs)),
     timed('releases', loadLatestReleases(db, pageIds, errs)),
     timed('ci', loadCiFailsToday(db, pageIds, now, errs)),
+    timed('deploys', loadLastDeploys(db, pageIds).catch(() => null)),
   ])
   const findings = await timed('findings', loadOpenFindings(db, runs, errs))
   const skew = sdk ? sdkSkew(pageIds, sdk.observations, sdk.latest) : []
@@ -580,6 +594,7 @@ export async function buildPortfolio(
       openReports: openReports.get(p.id) ?? 0,
       sdk: sdkEntries,
       latestRelease: releases?.byProject.get(p.id) ?? null,
+      lastDeploy: deploys ? (deploys.get(p.id) ?? null) : undefined,
       radar: radarColumn(radarRuns, findings.filter((f) => f.project_id === p.id && RADAR_COLUMN_GATES.includes(f.gate))),
       spend: spend.get(p.id) ?? { ...EMPTY_SPEND },
       unreadable: unreadableFor(p.id, errs, releases),
