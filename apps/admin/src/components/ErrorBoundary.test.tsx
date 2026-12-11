@@ -9,6 +9,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { ErrorBoundary, RouteErrorBoundary } from './ErrorBoundary'
+import type * as ChunkReload from '../lib/chunkReload'
 
 vi.mock('../lib/sentry', () => ({
   Sentry: { captureException: vi.fn(), captureMessage: vi.fn() },
@@ -16,7 +17,7 @@ vi.mock('../lib/sentry', () => ({
 
 const reloadPage = vi.fn()
 vi.mock('../lib/chunkReload', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../lib/chunkReload')>()),
+  ...(await importOriginal<typeof ChunkReload>()),
   reloadPage: () => reloadPage(),
 }))
 

@@ -40,7 +40,6 @@ import { resolveOrgPlan, resolveProjectBilling } from './org-billing.ts'
 import { log } from './logger.ts'
 import { isSalesLedPlan, SALES_CONTACT_EMAIL } from './billing-rules.ts'
 import { projectOrgRow } from './project-org.ts'
-import { accessibleProjectIds } from './project-access.ts'
 
 export type FeatureFlag =
   | 'sso'
@@ -101,30 +100,6 @@ function tenantHeader(c: Context, name: string): string | null {
 }
 
 /**
- * The app the console has open, when this person may open it. A header naming an app they
- * cannot reach is ignored (never trusted for a plan), and so is a failed access read: the
- * caller then falls back to their own teams.
- */
-async function headerProjectIfAccessible(
-  c: Context,
-  db: ReturnType<typeof getServiceClient>,
-  userId: string,
-): Promise<string | undefined> {
-  const headerProject = tenantHeader(c, 'x-mushi-project-id')
-  if (!headerProject) return undefined
-  try {
-    const ids = await accessibleProjectIds(db, userId)
-    return ids.includes(headerProject) ? headerProject : undefined
-  } catch (err) {
-    log.warn('entitlements_header_project_check_failed', {
-      userId,
-      err: err instanceof Error ? err.message : String(err),
-    })
-    return undefined
-  }
-}
-
-/**
  * Resolve the caller's active project + plan in one round trip.
  *
  * Reads `userId` (always set by `jwtAuth` / `adminOrApiKey`) and
@@ -147,34 +122,50 @@ export async function resolveActiveEntitlement(
   let projectId = c.get('projectId') as string | undefined
   let organizationId = c.get('organizationId') as string | undefined
 
-  // The console names the app it is showing (X-Mushi-Project-Id, the same
-  // header /v1/admin/billing reads). Without it this picked "any one project"
-  // and an owner of a Free team and a Studio team read Free on SSO, Weekly
-  // insights and Rewards while the header and Billing said Studio (walk r8 #6).
-  if (!projectId) projectId = await headerProjectIfAccessible(c, db, userId)
-
   if (!projectId) {
     const { data: memberships } = await db
       .from('organization_members')
       .select('organization_id')
       .eq('user_id', userId)
-
     const orgIds = (memberships ?? []).map((m) => m.organization_id).filter(Boolean) as string[]
-    // The team the console has open, when this person is on it; else every team, oldest app first
-    // (a fixed order, so two reads never answer from two different teams).
-    const headerOrg = tenantHeader(c, 'x-mushi-org-id')
-    const scopeOrgIds = headerOrg && orgIds.includes(headerOrg) ? [headerOrg] : orgIds
-    const pick = async (ids: string[]) => {
-      let projectQuery = db.from('projects').select('id, organization_id')
-      projectQuery = ids.length > 0 ? projectQuery.in('organization_id', ids) : projectQuery.eq('owner_id', userId)
-      const { data } = await projectQuery.order('created_at', { ascending: true }).limit(1).maybeSingle()
-      return data as { id: string; organization_id: string | null } | null
+
+    // The console names the app it is showing (X-Mushi-Project-Id, the same
+    // header /v1/admin/billing reads). Without it this picked "any one project"
+    // and an owner of a Free team and a Studio team read Free on SSO, Weekly
+    // insights and Rewards while the header and Billing said Studio (walk r8 #6).
+    // Trusted only for an app in one of the caller's teams or one they own; its
+    // one read replaces the "any project" read, so the call costs no more.
+    const headerProject = tenantHeader(c, 'x-mushi-project-id')
+    if (headerProject) {
+      const { data: row } = await db
+        .from('projects')
+        .select('id, organization_id, owner_id')
+        .eq('id', headerProject)
+        .maybeSingle()
+      const app = row as { id: string; organization_id: string | null; owner_id: string | null } | null
+      if (app && ((app.organization_id && orgIds.includes(app.organization_id)) || app.owner_id === userId)) {
+        projectId = app.id
+        organizationId = app.organization_id ?? undefined
+      }
     }
-    let project = await pick(scopeOrgIds)
-    if (!project && scopeOrgIds !== orgIds) project = await pick(orgIds)
-    if (!project) return null
-    projectId = project.id
-    organizationId = project.organization_id ?? undefined
+
+    if (!projectId) {
+      // The team the console has open, when this person is on it; else every team, oldest app
+      // first (a fixed order, so two reads never answer from two different teams).
+      const headerOrg = tenantHeader(c, 'x-mushi-org-id')
+      const scopeOrgIds = headerOrg && orgIds.includes(headerOrg) ? [headerOrg] : orgIds
+      const pick = async (ids: string[]) => {
+        let projectQuery = db.from('projects').select('id, organization_id')
+        projectQuery = ids.length > 0 ? projectQuery.in('organization_id', ids) : projectQuery.eq('owner_id', userId)
+        const { data } = await projectQuery.order('created_at', { ascending: true }).limit(1).maybeSingle()
+        return data as { id: string; organization_id: string | null } | null
+      }
+      let project = await pick(scopeOrgIds)
+      if (!project && scopeOrgIds !== orgIds) project = await pick(orgIds)
+      if (!project) return null
+      projectId = project.id
+      organizationId = project.organization_id ?? undefined
+    }
   }
 
   if (!organizationId) {

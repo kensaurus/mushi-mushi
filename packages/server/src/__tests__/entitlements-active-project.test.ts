@@ -5,7 +5,7 @@
  * took any one project (`limit(1)`, no order), which on production was the Free
  * team's app. It now follows the app the console has open, when the caller can open it.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 const FREE = { id: 'free_cloud', display_name: 'Free', feature_flags: { teams: false, intelligence_reports: false } }
 const STUDIO = { id: 'pro', display_name: 'Studio', feature_flags: { teams: true, intelligence_reports: true } }
@@ -16,13 +16,18 @@ const STUDIO_APP = '11111111-1111-4111-8111-111111111111'
 const FREE_APP = '583290b5-712a-4fa1-9b7b-33c872a8735d'
 const OTHER_APP = '99999999-9999-4999-8999-999999999999'
 
+const OWN_APP = '77777777-7777-4777-8777-777777777777'
+const OTHER_ORG = '88888888-8888-4888-8888-888888888888'
+
 const PROJECTS = [
   // The Free team's app is what an unordered `limit(1)` returned on production.
-  { id: FREE_APP, organization_id: FREE_ORG, created_at: '2026-05-18' },
-  { id: STUDIO_APP, organization_id: STUDIO_ORG, created_at: '2026-04-28' },
+  { id: FREE_APP, organization_id: FREE_ORG, owner_id: 'user-1', created_at: '2026-05-18' },
+  { id: STUDIO_APP, organization_id: STUDIO_ORG, owner_id: 'user-1', created_at: '2026-04-28' },
+  // Someone else's team: a header naming it must be ignored.
+  { id: OTHER_APP, organization_id: OTHER_ORG, owner_id: 'user-2', created_at: '2026-01-01' },
+  // No team, owned by the caller (legacy ownership).
+  { id: OWN_APP, organization_id: null as unknown as string, owner_id: 'user-1', created_at: '2026-06-01' },
 ]
-
-const state = { accessible: [FREE_APP, STUDIO_APP] as string[], accessThrows: false }
 
 function projectsQuery() {
   let rows = [...PROJECTS]
@@ -81,12 +86,6 @@ vi.mock('../../supabase/functions/_shared/project-org.ts', () => ({
     data: { organization_id: PROJECTS.find((p) => p.id === id)?.organization_id ?? null },
   }),
 }))
-vi.mock('../../supabase/functions/_shared/project-access.ts', () => ({
-  accessibleProjectIds: async () => {
-    if (state.accessThrows) throw new Error('read failed')
-    return state.accessible
-  },
-}))
 
 const { resolveActiveEntitlement } = await import('../../supabase/functions/_shared/entitlements.ts')
 
@@ -100,11 +99,6 @@ function ctx(headers: Record<string, string> = {}) {
 }
 
 describe('resolveActiveEntitlement follows the app the console has open', () => {
-  beforeEach(() => {
-    state.accessible = [FREE_APP, STUDIO_APP]
-    state.accessThrows = false
-  })
-
   it('reads the Studio plan when the console has the Studio team app open', async () => {
     const e = await resolveActiveEntitlement(ctx({ 'x-mushi-project-id': STUDIO_APP }))
     expect(e?.projectId).toBe(STUDIO_APP)
@@ -122,10 +116,9 @@ describe('resolveActiveEntitlement follows the app the console has open', () => 
     expect(e?.projectId).toBe(STUDIO_APP)
   })
 
-  it('falls back to the open team when the access read fails', async () => {
-    state.accessThrows = true
-    const e = await resolveActiveEntitlement(ctx({ 'x-mushi-project-id': FREE_APP, 'x-mushi-org-id': STUDIO_ORG }))
-    expect(e?.plan.display_name).toBe('Studio')
+  it('trusts a header for an app the caller owns outside any team', async () => {
+    const e = await resolveActiveEntitlement(ctx({ 'x-mushi-project-id': OWN_APP }))
+    expect(e?.projectId).toBe(OWN_APP)
   })
 
   it('ignores a team header the caller is not on, and picks the oldest app in a fixed order', async () => {
