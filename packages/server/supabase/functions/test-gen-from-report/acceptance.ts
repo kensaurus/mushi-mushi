@@ -6,8 +6,9 @@
  *          (the bug is still there) for the check ever to confirm the fix (assessment.ts
  *          baselineFalsifies); the trigger of migration 20261216123700 stamps it on the story.
  *
- *   origin `console`: a person asked on the bug page ("Make an acceptance check"). Approved and run
- *     at once; Stage 1's "expected" may stand in when the reporter wrote no criteria.
+ *   origin `console`: someone asked on the bug page ("Make an acceptance check"). Turned on and run
+ *     at once; Stage 1's "expected" may stand in when the reporter wrote no criteria. It counts for
+ *     E4 only once a person approves it there with a fresh check (2026-12-11), like any other.
  *   origin `triage`: classify-report, only when the project chose it
  *     (`project_settings.acceptance_check_mode` review or auto) and the reporter wrote criteria.
  *     In auto it runs at once, but counts for E4 only after a person approves it on the bug page
@@ -193,9 +194,8 @@ Write the check.`
     approvalStatus: approved ? 'approved' : 'pending_review',
     automationMode: origin === 'console' ? 'approve' : mode === 'auto' ? 'auto' : 'review',
     generationModel: usedModel,
-    // A person asked on the bug page: their request is the approval. Triage's check waits for one.
-    approvedBy: origin === 'console' ? body.triggered_by : null,
-    approvedAt: origin === 'console' ? new Date().toISOString() : null,
+    // No approval for E4 here, even from the bug page: a person approves the check there, with a
+    // fresh check that it is them, once they see it (D20 as tightened 2026-12-11).
   })
   if (!row) return fail('NOT_RUNNABLE', 'Mushi Mushi could not write a check the cloud runner can run on this page.', 422)
 
