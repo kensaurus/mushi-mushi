@@ -5,7 +5,7 @@
  * sentence with a calibrated probability word.
  */
 import { describe, expect, it } from 'vitest'
-import { evidenceSentence, gradedHappenedEvidence, happenedEvidence, reportEvidence, storedEvidence } from './assessment'
+import { evidenceSentence, gradedHappenedEvidence, happenedEvidence, reportEvidence } from './assessment'
 
 describe('reportEvidence', () => {
   it('recounts the signs from the row, so evidence joined later (backend spans) counts', () => {
@@ -32,11 +32,12 @@ describe('reportEvidence', () => {
   })
 })
 
-describe('storedEvidence (a list row)', () => {
-  it('reads the stored grade, or nothing for a row written before ADR 0133', () => {
-    expect(storedEvidence({ grade: { level: 'E0', signs: ['smell'] } })).toMatchObject({ label: 'Guess', signs: [] })
-    expect(storedEvidence({ confidence: 0.95 })).toBeNull()
-    expect(storedEvidence(null)).toBeNull()
+describe('gradedHappenedEvidence (a list row)', () => {
+  // A row the server graded reads its evidence; a row written before ADR 0133 reads nothing, never a guess.
+  it('reads a graded row, or nothing for a row written before ADR 0133', () => {
+    expect(gradedHappenedEvidence({ source: 'widget', description: 'x', experience: { grade: { level: 'E0', signs: ['smell'] } } })).toMatchObject({ label: 'One sign' })
+    expect(gradedHappenedEvidence({ source: 'widget', description: 'x', experience: { confidence: 0.95 } })).toBeNull()
+    expect(gradedHappenedEvidence({ source: 'widget', description: 'x', experience: null })).toBeNull()
   })
 })
 

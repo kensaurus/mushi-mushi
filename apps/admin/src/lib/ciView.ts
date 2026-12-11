@@ -25,7 +25,7 @@ export function formatSeconds(seconds: number | null | undefined): string {
 }
 
 /** The background sync re-reads CI every 30 s: past this the Now view's data is no longer current. */
-export const CI_NOW_FRESH_S = 120
+const CI_NOW_FRESH_S = 120
 
 /**
  * The Now view's title: "Right now" only while the data is current, else how old it is. The Screens

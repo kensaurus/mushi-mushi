@@ -11,14 +11,10 @@
  *          check 2026-12-11, r8: /connect, /ci, /credits, /lessons).
  */
 
-/** The accessible name: every word the button shows, so the visible text is part of it (WCAG 2.5.3). */
-export function searchButtonLabel(isMac: boolean): string {
-  return `Search (${isMac ? '⌘' : 'Ctrl'} K)`
-}
-
 import { useEffect, useState } from 'react'
 import { useCommandPalette } from '../lib/useCommandPalette'
 import { Kbd } from './ui'
+import { searchButtonLabel } from '../lib/searchButtonLabel'
 
 function detectIsMac(): boolean {
   if (typeof navigator === 'undefined') return false
