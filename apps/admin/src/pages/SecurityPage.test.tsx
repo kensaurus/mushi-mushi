@@ -472,7 +472,10 @@ describe('accepting a finding', () => {
   it('a finding back open because new objects appeared since its acceptance names them', () => {
     state.data = response({ findings: [finding({ ruleId: 'supabase_advisor', probe: null, evidence: null, migration: null, target: { kind: 'advisor', name: 'rls_enabled_no_policy' }, newSinceAccepted: ['ai_scan_runs', 'ai_scan_settings'] })] })
     render()
-    expect(host.querySelector('[data-testid="security-new-since-accepted"]')!.textContent).toBe('Back open: you accepted it for the objects it named then, and the scan now also finds ai_scan_runs, ai_scan_settings. Accept it again if these are meant to be this way too.')
+    // Walk r9 #38: the names are database objects, said so and shown as code, not as words.
+    const line = host.querySelector('[data-testid="security-new-since-accepted"]')!
+    expect(line.textContent).toBe('Back open: you accepted it for the database objects it named then. It now also names 2 more: ai_scan_runs, ai_scan_settings. Accept it again if these are meant to be this way too.')
+    expect([...line.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['ai_scan_runs', 'ai_scan_settings'])
   })
 
   it('needs a reason, then accepts and closes its report in one request, and shows the result', async () => {
