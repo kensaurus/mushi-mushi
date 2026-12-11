@@ -625,7 +625,7 @@ describe('Fix all', () => {
     await act(async () => button(document.body, 'Start the fix')!.click())
     expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/fixes/together', body: JSON.stringify({ reportIds: ['f1', 'f2'], via: 'auto' }) }])
     const result = host.querySelector('[data-testid="security-result"]')!
-    expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('One pull request for 1 finding, on Mushi cloud. 3 findings skipped.')
+    expect(host.querySelector('[data-testid="security-result-sentence"]')!.textContent).toBe('One pull request for 1 finding, on Mushi Mushi (Claude). 3 findings skipped.')
     expect(result.textContent).toContain('A fix is already running for it.')
     expect(result.textContent).toContain('the proposed migration only lists options')
     expect(result.textContent).toContain('Nothing to fix: accept it')

@@ -133,7 +133,7 @@ describe('AskForChanges', () => {
     expect(q('fix-ask-for-changes-text')).toBeNull()
   })
 
-  it('can send it to Mushi cloud instead', async () => {
+  it("can send it to the app's cloud agent instead", async () => {
     state.mutate = { ok: true, data: { via: 'cloud', lane: null, groups: [{ leadReportId: 'r1', reportIds: ['r1'] }], skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } } }
     await render(OPEN)
     await click(q('fix-ask-for-changes'))
