@@ -29,9 +29,9 @@ export function isChunkLoadError(err: unknown): boolean {
   return CHUNK_ERROR_PATTERNS.some((re) => re.test(text))
 }
 
-export const CHUNK_RELOAD_KEY = 'mushi:chunk-reload-at'
+const CHUNK_RELOAD_KEY = 'mushi:chunk-reload-at'
 /** Within this long of the last automatic reload, a chunk failure waits for the person. */
-export const CHUNK_RELOAD_WINDOW_MS = 60_000
+const CHUNK_RELOAD_WINDOW_MS = 60_000
 
 type MarkerStore = Pick<Storage, 'getItem' | 'setItem'>
 

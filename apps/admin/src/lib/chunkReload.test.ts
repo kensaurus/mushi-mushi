@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { CHUNK_RELOAD_KEY, CHUNK_RELOAD_WINDOW_MS, claimAutoReload, isChunkLoadError } from './chunkReload'
+import { claimAutoReload, isChunkLoadError } from './chunkReload'
+
+/** The marker and window chunkReload.ts keeps (not exported: only it reads them). */
+const CHUNK_RELOAD_KEY = 'mushi:chunk-reload-at'
+const CHUNK_RELOAD_WINDOW_MS = 60_000
 
 function memoryStore() {
   const m = new Map<string, string>()

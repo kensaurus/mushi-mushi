@@ -543,7 +543,7 @@ export function codebaseIndexDoctorCheck(
  * "10 Dec 02:19 UTC": the console's day-month-time, in UTC (a server line has no viewer time
  * zone). The doctor said "(last sweep 2026-12-10T02:19:29.515+00:00)" (walk r8 #34).
  */
-export function sweepTimeLabel(iso: string): string {
+function sweepTimeLabel(iso: string): string {
   const d = new Date(iso)
   if (!Number.isFinite(d.getTime())) return 'an unknown time'
   const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })

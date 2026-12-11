@@ -266,7 +266,7 @@ export function checkThreshold(key: string, raw: string, bounds: SafetyView['bou
 }
 
 /** A reason longer than this folds under its date (an operator's note can run to a paragraph). */
-export const LONG_REASON_CHARS = 100
+const LONG_REASON_CHARS = 100
 
 /**
  * The switch's last change, as the page shows it: "Last changed 10 Dec 03:36", the console's
