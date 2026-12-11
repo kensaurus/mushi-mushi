@@ -37,10 +37,16 @@ export interface StorageProblem {
  * and a row keeps its last error until the next check: glot.it showed it 206 days on (walk r8
  * #36). Those read as the same sentence the server writes now; any other error is shown as is.
  */
-export function plainStorageError(raw: string | null): string | null {
+export function plainStorageError(raw: string | null, provider?: StorageProvider): string | null {
   if (!raw) return raw
   const m = /^missing vault secret:?\s*(.*)$/i.exec(raw.trim())
   if (!m) return raw
+  // The row's storage now takes no access keys (Mushi Mushi's built-in storage, or Google Cloud
+  // with a service account): the error is from a check of an earlier setup, and "add the keys"
+  // would be wrong advice. glot.it, 2026-12-11: provider supabase, error from 19 May.
+  if (provider && !storageFieldsFor({ provider, region: null, endpoint: null, kms_key_id: null, access_key_vault_ref: null, secret_key_vault_ref: null }).accessKeys) {
+    return 'This error is from an earlier setup that used access keys; this storage does not use them. Run the health check again.'
+  }
   const parts = m[1]!.toLowerCase()
   const access = parts.includes('access')
   const secret = parts.includes('secret')
@@ -59,7 +65,7 @@ export function storageProblems(settings: readonly StorageRowLike[], nameOf: (pr
       projectId: s.project_id,
       name: nameOf(s.project_id),
       status: s.health_status,
-      error: plainStorageError(s.last_health_error),
+      error: plainStorageError(s.last_health_error, s.provider),
       checkedAt: s.last_health_check_at,
     }))
     .sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'failing' ? -1 : 1))

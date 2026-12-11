@@ -626,7 +626,7 @@ export function StoragePage() {
             )}
 
             {existing && s.last_health_error ? (
-              <p className="mt-2 text-2xs text-danger">Last error: {plainStorageError(s.last_health_error)}</p>
+              <p className="mt-2 text-2xs text-danger">Last error: {plainStorageError(s.last_health_error, s.provider)}</p>
             ) : null}
 
             {existing && debugSteps && debugSteps.length > 0 && (

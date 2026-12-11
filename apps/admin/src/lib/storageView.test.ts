@@ -49,6 +49,16 @@ describe('plainStorageError', () => {
     const out = storageProblems([row('g', { health_status: 'failing', last_health_error: 'Missing vault secret: access_key+secret_key' })], (id) => names[id])
     expect(out[0]!.error).not.toMatch(/vault|access_key|secret_key/)
   })
+  // The glot.it row is on the built-in storage (provider supabase), which takes no keys.
+  it('does not ask for keys a storage does not use; it asks for a new check', () => {
+    expect(plainStorageError('Missing vault secret: access_key+secret_key', 'supabase')).toBe(
+      'This error is from an earlier setup that used access keys; this storage does not use them. Run the health check again.',
+    )
+    expect(plainStorageError('Missing vault secret: access_key+secret_key', 's3')).toContain('Add both on the Storage page')
+    const out = storageProblems([row('g', { provider: 'supabase', health_status: 'failing', last_health_error: 'Missing vault secret: access_key+secret_key' })], (id) => names[id])
+    expect(out[0]!.error).toContain('Run the health check again')
+  })
+
   it('leaves any other error as it is', () => {
     expect(plainStorageError('Bucket not found')).toBe('Bucket not found')
     expect(plainStorageError(null)).toBeNull()
