@@ -5,6 +5,8 @@
  *          trend as sentences. Pure, so the page stays thin and this is tested.
  */
 
+import { consoleDate } from './format'
+
 export interface SafetyStop {
   id: string
   scope: string
@@ -261,4 +263,22 @@ export function checkThreshold(key: string, raw: string, bounds: SafetyView['bou
     return { ok: false, message: `Use ${b.integer ? 'a whole number' : 'a number'} from ${b.min} to ${b.max}.` }
   }
   return { ok: true, value: n }
+}
+
+/** A reason longer than this folds under its date (an operator's note can run to a paragraph). */
+export const LONG_REASON_CHARS = 100
+
+/**
+ * The switch's last change, as the page shows it: "Last changed 10 Dec 03:36", the console's
+ * date format, and whether the reason is long enough to fold. Walk r8 #35: "Last reason: MB-050
+ * lift: 24 h since 12-07 03:36Z restart … r19 f3af0bb27 live" sat in the page as one raw line.
+ */
+export function lastChangeLine(
+  state: { reason: string | null; updatedAt: string | null },
+  now?: Date,
+): { head: string; reason: string; long: boolean } | null {
+  const reason = state.reason?.trim()
+  if (!reason) return null
+  const at = consoleDate(state.updatedAt, { time: true, now })
+  return { head: at ? `Last changed ${at}` : 'Last change', reason, long: reason.length > LONG_REASON_CHARS }
 }
