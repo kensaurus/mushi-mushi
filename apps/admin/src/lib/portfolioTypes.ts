@@ -49,7 +49,8 @@ export interface PortfolioCard {
   latestRelease: { version: string; publishedAt: string | null } | null
   /**
    * The newest production deploy (server live-observation.ts). Release age reads the newer of it
-   * and `latestRelease` (lib/appSignals.ts lastShipOf, r8 #10). Absent: an older server, or not read.
+   * and `latestRelease` (lib/appSignals.ts lastShipOf, r8 #10). Null: none recorded. Absent: the read
+   * failed (or an older server): release age is not read, never the release row alone.
    */
   lastDeploy?: { at: string; label: string | null } | null
   radar: PortfolioRadarColumn

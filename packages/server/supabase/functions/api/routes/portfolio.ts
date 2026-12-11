@@ -484,14 +484,14 @@ async function loadLatestReleases(db: Db, projectIds: string[], errs: ReadErrors
   }
 }
 
-/** Each app's newest production deploy, one read per app (one busy app must not crowd out the rest). */
+/** Each app's newest production deploy, one read per app (one busy app must not crowd out the rest). An app whose read failed has no entry: unknown, never none. */
 async function loadLastDeploys(db: Db, ids: string[]): Promise<Map<string, PortfolioCard['lastDeploy']>> {
   const out = new Map<string, PortfolioCard['lastDeploy']>()
   await Promise.all(ids.map(async (id) => {
-    const { data } = await db.from('deploy_observations').select('observed_at, observed_commit, observed_version, source, environment, ok').eq('project_id', id).eq('ok', true).not('observed_commit', 'is', null).order('observed_at', { ascending: false }).limit(5)
+    const { data, error } = await db.from('deploy_observations').select('observed_at, observed_commit, observed_version, source, environment, ok').eq('project_id', id).eq('ok', true).not('observed_commit', 'is', null).order('observed_at', { ascending: false }).limit(5)
     // deno-lint-ignore no-explicit-any
     const o = (data as any[] | null)?.find(isLiveObservation)
-    if (o) out.set(id, { at: o.observed_at, label: o.observed_version ?? o.observed_commit.slice(0, 7) })
+    if (!error) out.set(id, o ? { at: o.observed_at, label: o.observed_version ?? o.observed_commit.slice(0, 7) } : null)
   }))
   return out
 }
@@ -594,7 +594,7 @@ export async function buildPortfolio(
       openReports: openReports.get(p.id) ?? 0,
       sdk: sdkEntries,
       latestRelease: releases?.byProject.get(p.id) ?? null,
-      lastDeploy: deploys ? (deploys.get(p.id) ?? null) : undefined,
+      lastDeploy: deploys?.has(p.id) ? deploys.get(p.id) : undefined,
       radar: radarColumn(radarRuns, findings.filter((f) => f.project_id === p.id && RADAR_COLUMN_GATES.includes(f.gate))),
       spend: spend.get(p.id) ?? { ...EMPTY_SPEND },
       unreadable: unreadableFor(p.id, errs, releases),
