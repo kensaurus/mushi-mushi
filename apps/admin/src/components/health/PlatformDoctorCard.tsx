@@ -105,7 +105,14 @@ function DoctorRow({ check, onFixed }: { check: DoctorCheck; onFixed: () => void
           {check.appName ? <StatusPill status="idle" label={check.appName} /> : null}
         </p>
         <p className="text-xs text-fg-secondary break-words">{check.summary}</p>
-        {showHint ? <p className="mt-0.5 text-2xs text-fg-muted break-words">→ {check.hint}</p> : null}
+        {/* The fix can name server secrets and docs paths (operator detail): folded, so the
+            row reads in plain words (walk r8 #34). */}
+        {showHint ? (
+          <details className="mt-0.5 text-2xs text-fg-muted" data-testid={`doctor-fix-${check.name}`}>
+            <summary className="cursor-pointer select-none">How to fix</summary>
+            <p className="mt-0.5 break-words">{check.hint}</p>
+          </details>
+        ) : null}
       </div>
       {action ? <ActionButton action={action} onFixed={onFixed} /> : null}
     </li>

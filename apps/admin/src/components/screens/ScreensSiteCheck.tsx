@@ -70,9 +70,9 @@ export function afterDeployLine(s: AfterDeployState, canSave: boolean, cap: stri
   // on your computer" under "Check my website", signed out).
   const what =
     s.kind === 'signed_in'
-      ? 'your signed-in check again, on your computer (your newest check, not this signed-out one)'
-      : 'your website again, signed out'
-  return { text: `About 10 minutes after each production deploy, at most once a day, Mushi Mushi runs ${what}. Each check costs at most ${cap}.`, enabled: true }
+      ? 'runs your signed-in check again, on your computer (your newest check, not this signed-out one)'
+      : 'checks your website again, signed out'
+  return { text: `About 10 minutes after each production deploy, at most once a day, Mushi Mushi ${what}. Each check costs at most ${cap}.`, enabled: true }
 }
 
 function AfterDeployToggle({ projectId, state, canSave, cap, onChanged }: { projectId: string; state: AfterDeployState; canSave: boolean; cap: string; onChanged: () => void }) {

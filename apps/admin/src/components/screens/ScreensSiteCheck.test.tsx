@@ -63,7 +63,7 @@ describe('an app that moved', () => {
 
 describe('afterDeployLine (check again after each deploy)', () => {
   it('says what repeats, how often and the cost, for an owner or admin', () => {
-    expect(afterDeployLine({ on: false, kind: 'site', why: null }, true, '$1.33')).toEqual({ text: 'About 10 minutes after each production deploy, at most once a day, Mushi Mushi runs your website again, signed out. Each check costs at most $1.33.', enabled: true })
+    expect(afterDeployLine({ on: false, kind: 'site', why: null }, true, '$1.33')).toEqual({ text: 'About 10 minutes after each production deploy, at most once a day, Mushi Mushi checks your website again, signed out. Each check costs at most $1.33.', enabled: true })
   })
 
   // Walk r8 #25: under "Check my website" (signed out) the line said "Mushi checks its
