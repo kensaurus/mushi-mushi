@@ -66,6 +66,7 @@ import {
   ageLabel,
   openerSplit,
   openerSummary,
+  openerSummaryLine,
   outcomeSummary,
   pipelinePaceFigures,
   retryTrains,
@@ -530,8 +531,7 @@ export function PipelinePage() {
                       Who opens fixes
                       {openers && (
                         <span className="font-normal text-fg-muted">
-                          server {openers.server} · local {openers.local}
-                          {nobodyApps > 0 ? '' : ` · nobody ${openers.nobody}`}
+                          {openerSummaryLine(openers, nobodyApps === 0)}
                           {data.dispatchers.some((d) => d.problem) ? ' · auto-fix cannot start on some apps' : ''}
                         </span>
                       )}

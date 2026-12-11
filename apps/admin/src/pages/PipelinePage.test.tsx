@@ -803,7 +803,9 @@ describe('PipelinePage round-3 review (2026-11-19)', () => {
     expect(q('pipeline-status')!.querySelector('a[href$="#pipeline-openers"]')).not.toBeNull()
     expect(q('pipeline-stage-pr-openers')).toBeNull()
     expect(q('pipeline-pace-quiet')).toBeNull()
-    expect(q('pipeline-openers')!.querySelector('summary')!.textContent).not.toContain('nobody')
+    expect(q('pipeline-openers')!.querySelector('summary')!.textContent).not.toContain(' · none')
+    // r8 #5: the unit (apps) and the window (24 h) are in the line, never bare "server 0 · local 0".
+    expect(q('pipeline-openers')!.querySelector('summary')!.textContent).toContain('Apps that opened a fix, last 24 h: server ')
   })
 
   it('on This app, the Workers tab count reads the same app-scoped response as the tab body', async () => {
