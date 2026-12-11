@@ -27,7 +27,7 @@ import { EMPTY_STORAGE_STATS, type StorageStats, type StorageTabId } from '../co
 import { Card, Btn, Badge, ErrorAlert, Input, InfoHint, SecretInput, SelectField, SegmentedControl } from '../components/ui'
 import { StatusPill, type RunStatus } from '../components/signal/StatusMark'
 import { relativeTime } from '../lib/setupGuideSteps'
-import { isStaleCheck, plainStorageError, sortStorageCards, sortUsageRows, storageFieldsFor, storageProblems } from '../lib/storageView'
+import { currentHealth, isStaleCheck, plainStorageError, sortStorageCards, sortUsageRows, storageFieldsFor, storageHealthCounts, storageProblems } from '../lib/storageView'
 import { SettingDefaultActions } from '../components/settings/SettingDefaultActions'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -297,6 +297,7 @@ export function StoragePage() {
   const sortedCards = useMemo(() => sortStorageCards(cards, (c) => nameOf(c.setting.project_id)), [cards, nameOf])
   // One source for "failing": the saved rows themselves, drawn as rows at the top.
   const problems = useMemo(() => storageProblems(settings, nameOf), [settings, nameOf])
+  const teamCounts = useMemo(() => storageHealthCounts(settings), [settings])
 
   const draftFor = (projectId: string): StorageDraft => drafts[projectId] ?? {}
   const merged = (s: StorageSetting): StorageSetting & StorageSecretDraft => ({ ...s, ...draftFor(s.project_id) })
@@ -442,29 +443,42 @@ export function StoragePage() {
   const problemRows =
     problems.length > 0 ? (
       <ul className="space-y-1.5" aria-label="Storage problems" data-testid="storage-problems">
-        {problems.map((pr) => (
+        {problems.map((pr) => {
+          // A failure from a check over a week old reads "Not checked yet", with its age first
+          // (lib/storageView currentHealth, walk r9 #36).
+          const shown = HEALTH_STATUS[pr.stale ? 'unknown' : pr.status]
+          return (
           <li
             key={pr.projectId}
+            data-stale={pr.stale ? 'yes' : 'no'}
             className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2 text-xs ${
-              pr.status === 'failing' ? 'border-st-failed/55 bg-st-failed-soft' : 'border-st-waiting/50 bg-st-waiting-soft'
+              pr.stale ? 'border-edge-subtle' : pr.status === 'failing' ? 'border-st-failed/55 bg-st-failed-soft' : 'border-st-waiting/50 bg-st-waiting-soft'
             }`}
           >
-            <StatusPill status={HEALTH_STATUS[pr.status].status} label={HEALTH_STATUS[pr.status].label} />
+            <StatusPill status={shown.status} label={shown.label} />
             <span className="min-w-0 flex-1 basis-48 text-fg">
               <span className="font-semibold">{pr.name}</span> bucket
-              {pr.error ? <span className="text-fg-secondary"> — {pr.error}</span> : null}
-              {pr.checkedAt ? (
-                // Wraps: a nowrap run here pushed under the Fix button at 390 (2026-11-19).
-                <span className={`ml-1 text-2xs ${isStaleCheck(pr.checkedAt) ? 'text-warn-foreground' : 'text-fg-muted'}`}>
-                  · checked {relativeTime(pr.checkedAt) ?? consoleDate(pr.checkedAt)}
+              {pr.stale && pr.checkedAt ? (
+                <span className="text-fg-secondary">
+                  {' '}— its last check, {relativeTime(pr.checkedAt) ?? consoleDate(pr.checkedAt)}, had a problem. Check it again.
+                  {pr.error ? <span className="block text-2xs text-fg-muted">That check said: {pr.error}</span> : null}
                 </span>
-              ) : null}
+              ) : (
+                <>
+                  {pr.error ? <span className="text-fg-secondary"> — {pr.error}</span> : null}
+                  {pr.checkedAt ? (
+                    // Wraps: a nowrap run here pushed under the Fix button at 390 (2026-11-19).
+                    <span className="ml-1 text-2xs text-fg-muted">· checked {relativeTime(pr.checkedAt) ?? consoleDate(pr.checkedAt)}</span>
+                  ) : null}
+                </>
+              )}
             </span>
             <Btn kind="open" size="sm" variant="primary" className="shrink-0" onClick={() => setOpenApp(pr.projectId, 'configure')}>
               Fix
             </Btn>
           </li>
-        ))}
+          )
+        })}
       </ul>
     ) : null
 
@@ -710,7 +724,7 @@ export function StoragePage() {
           const name = nameOf(st.project_id)
           const open = openAppId === st.project_id
           const isActive = st.project_id === activeProjectId
-          const health = HEALTH_STATUS[st.health_status]
+          const health = HEALTH_STATUS[currentHealth(st.health_status, st.last_health_check_at)]
           const stale = isStaleCheck(st.last_health_check_at)
           return (
             <li key={st.project_id} className={open ? 'bg-surface-overlay/40' : ''}>
@@ -860,6 +874,7 @@ export function StoragePage() {
           ) : null}
           <StorageReadout
             stats={stats}
+            teamCounts={settings.length ? teamCounts : undefined}
             fetchedAt={statsFetchedAt}
             isValidating={statsValidating}
           />
