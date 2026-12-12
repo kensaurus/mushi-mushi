@@ -15,6 +15,9 @@
  *              api-loop on 2026-12-10, when the deploy timeline and the r3 batch took
  *              api-loop 44 KB past its budget. It freed about 156 KB there and added
  *              about 24 KB here (most of its imports already ship with this function).
+ *            - Code health (code-health.ts: bundle sizes and god files), from api on
+ *              2026-12-12, when the MCP breakdown words took api past its budget
+ *              (it was 26 bytes under). It freed about 8 KB there.
  *          All four are rarely called and carry heavy imports no route left
  *          behind uses, so the move freed about 138 KB in api-ext and 264 KB
  *          in api-more.
@@ -40,6 +43,7 @@ import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerRepoDigestRoutes } from '../api/routes/repo-digest.ts'
 import { registerSdkUpgradeRoutes } from '../api/routes/sdk-upgrade.ts'
 import { registerUxRunsRoutes } from '../api/routes/ux-runs.ts'
+import { registerCodeHealthRoutes } from '../api/routes/code-health.ts'
 
 ensureSentry('api-repo')
 
@@ -59,6 +63,8 @@ registerRepoDigestRoutes(app)
 registerSdkUpgradeRoutes(app)
 // UX runs (ADR 0020): a run's results and uploads, its fix PR, its merge, a finding filed as a report.
 registerUxRunsRoutes(app)
+// Code health (bundle sizes and god files from CI pushes).
+registerCodeHealthRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

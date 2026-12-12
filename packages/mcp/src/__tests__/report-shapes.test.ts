@@ -164,6 +164,32 @@ describe('experience breakdown (ADR 0131)', () => {
     expect(out.reports[0]).toEqual({ id: REPORT_ID, status: 'new', summary: 'Pay does nothing', eb_primary: 'ack', eb_secondary: 'wait', reporter_feeling: null })
   })
 
+  // The api works out `breakdown` (what a person would read for the code, with the first-read
+  // rule); stdio passes it through like the hosted MCP, and leaves the stored codes alone.
+  const breakdown = {
+    kind: 'first_read', words: 'Trust', family_only: true, family: 'T', species_code: 'ack',
+    note: 'First read, not checked yet: only the kind of break is given until first reads agree with checked ones often enough.',
+  }
+
+  it("get_recent_reports passes the api's breakdown object through beside the stored codes", async () => {
+    const row = { id: REPORT_ID, status: 'new', eb_primary: 'ack', eb_secondary: null, breakdown, experience: { source: 'stage1' } }
+    const { stub } = stubFetch({ '/v1/admin/reports': { reports: [row], total: 1 } })
+    const c = await connect(stub)
+    const res = await c.callTool({ name: 'get_recent_reports', arguments: {} })
+    const out = res.structuredContent as { reports: Array<Record<string, unknown>> }
+    expect(out.reports[0]).toEqual({ id: REPORT_ID, status: 'new', eb_primary: 'ack', eb_secondary: null, breakdown })
+  })
+
+  it("get_report_detail and get_fix_context pass the api's breakdown object through", async () => {
+    const detail = { ...DETAIL_ROW, eb_primary: 'ack', eb_secondary: null, breakdown }
+    const { stub } = stubFetch({ [`/v1/admin/reports/${REPORT_ID}`]: detail })
+    const c = await connect(stub)
+    const res = await c.callTool({ name: 'get_report_detail', arguments: { reportId: REPORT_ID } })
+    expect((res.structuredContent as { report: Record<string, unknown> }).report).toMatchObject({ eb_primary: 'ack', breakdown })
+    const fix = await c.callTool({ name: 'get_fix_context', arguments: { reportId: REPORT_ID } })
+    expect((fix.structuredContent as { report: Record<string, unknown> }).report).toMatchObject({ eb_primary: 'ack', breakdown })
+  })
+
   it('get_recent_reports refuses a breakdown that is not a code or a family letter', async () => {
     const { stub, urls } = stubFetch({ '/v1/admin/reports': { reports: [], total: 0 } })
     const c = await connect(stub)

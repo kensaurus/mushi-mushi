@@ -197,7 +197,17 @@ export async function capturePage(
       controls: f.controls,
       ...(earlyFacts && earlyFacts.text !== f.text ? { earlyText: earlyFacts.text.slice(0, 3000) } : {}),
       settleMs,
-      axe: probes ? { serious: serious.length, critical: critical.length, rules: [...serious, ...critical].map((v) => v.id).slice(0, 20) } : null,
+      // targets: the elements each rule flagged (up to 5 selectors a rule). With ids alone, a rule
+      // that fired on every page for the check's test account could not be traced to its element
+      // (label-content-name-mismatch, Screens runs of 2026-12-11).
+      axe: probes
+        ? {
+            serious: serious.length,
+            critical: critical.length,
+            rules: [...serious, ...critical].map((v) => v.id).slice(0, 20),
+            targets: [...serious, ...critical].slice(0, 20).map((v) => ({ rule: v.id, nodes: v.targets.map((t) => t.slice(0, 300)) })),
+          }
+        : null,
       overflowX: probes?.overflowX ?? f.overflowX,
       consoleErrors: consoleErrors.length,
       cls: probes?.cls ?? 0,

@@ -9,7 +9,8 @@
  *              the bug page can say it changed (the 2026-12-10 redo rewrote 43 codes and kept none).
  *          Used by the write-back (experience-writeback.ts), the eval (prompt-eval.ts) and
  *          fast-filter. Kept out of experience-breakdown.ts because `api` loads that file and
- *          does not need these (api upload budget).
+ *          does not need these (api upload budget). The agreement gate (firstReadSpeciesShown)
+ *          lives in breakdown-words.ts, which `api` loads for the report routes.
  *
  * Pure: no Deno, database or zod imports.
  */
@@ -77,26 +78,4 @@ export function nextFirstReadHistory(
   if (source !== 'stage1' || exp.source !== 'stage1' || !isEbCode(from) || from === to) return history
   const why = Array.isArray(exp.evidence) && typeof exp.evidence[0] === 'string' ? exp.evidence[0] : null
   return normalizeFirstReadHistory([...history, { code: from, at, why }])
-}
-
-/** The committed agreement record's shape (first-read-agreement.json). */
-export interface FirstReadAgreementRecord {
-  bar: number
-  minN: number
-  gatePath: string
-  measurements: Array<{ path: string; measuredOn: string; n: number; familiesKappa: number | null }>
-}
-
-/**
- * May a first read be named in full (lead, on the owner's delegation, review r7 S4)? Only the
- * newest measurement on the gate path (stored first reads) counts, and only with at least minN
- * person-written reports and a family κ at or above the bar; anything less is not measured.
- * The console's copy is apps/admin/src/lib/firstReadAgreement.ts speciesWordsAllowed;
- * first-read-r7.test.ts checks the two decide alike.
- */
-export function firstReadSpeciesShown(r: FirstReadAgreementRecord): boolean {
-  const onPath = r.measurements.filter((m) => m.path === r.gatePath).sort((a, b) => b.measuredOn.localeCompare(a.measuredOn))
-  const m = onPath[0]
-  if (!m || !Number.isInteger(m.n) || m.n < r.minN) return false
-  return typeof m.familiesKappa === 'number' && Number.isFinite(m.familiesKappa) && m.familiesKappa >= r.bar
 }
