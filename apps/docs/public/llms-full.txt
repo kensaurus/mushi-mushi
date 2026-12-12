@@ -25572,7 +25572,7 @@ the flag only marks the device for review.
 
 ## The page
 
-- **Tiles:** Tracked devices, Flagged, Cross-account, Total reports.
+- **Tiles:** Tracked devices, Flagged, Cross-account, Reports received (test reports included; Bugs and Progress leave them out).
 - **Device list:** switch between flagged and all tracked devices, group by **Flat**,
   **Date** or **Status** (Cross-account, Flagged, Tracked), and search by fingerprint,
   token, IP or reason. Open a row for its details.
@@ -28112,8 +28112,11 @@ fixes, coding agents and merges (AI calls and triage keep running). Owners and a
 change them; everyone else sees the links. See [Automatic safety stops](/admin/safety-stops).
 
 A strip shows how the app's AI fixes were supervised over the last 30 days:
-**Shipped unread** (shipped with nobody reading the diff, out of all shipped), **Decided by**
-(a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi), **Regressed**
+**Shipped before a person read it** (shipped with nobody reading the diff first, out of all
+shipped), **Shipped with no decision** (shipped in a batch or merged outside, with no merge or fold
+decision recorded, out of all shipped), **N decisions, by** (every merge, fold, rejection and close
+in the window, by a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi;
+the parts add up to N), **Regressed**
 (shipped fixes the regression watch flagged), **Fixed by hand** (fixes a person made in their
 own pull request) and **Regressed by maker** (AI fixes against hand fixes). With fewer than 10
 watched fixes on a side, the cell says "few" next to the count. A number Mushi Mushi could not
@@ -32882,6 +32885,29 @@ plan's diagnoses. Each row has two buttons:
 A signal leaves the tab 14 days after it arrived. The row is kept, and its page still opens.
 A guess that already had a fix sent before Signals existed stays on Bugs with its pull request.
 
+### What Signals collects
+
+The top of the tab lists each place a signal can come from, so an empty list says why it is
+empty:
+
+| Source | Collected when |
+| --- | --- |
+| Rage clicks (web SDK) | Your web app runs Mushi Mushi web SDK 1.47 or later. These are counted per session, not listed. The line says how many of this week's sessions counted them. |
+| Rage and dead clicks (Sentry) | Sentry is connected and bringing issues in. |
+| Slow pages, noise titles, issues under your minimum (Sentry) | The same, with the Sentry settings that file these here. |
+| Code audit | The code audit has run on the app. A run that finds nothing leaves no trace, so after 30 days with no finding the line says it cannot tell whether it ran. |
+
+Each line is one of: **not collected** (and what it needs), **collecting, none found**, a
+count, or **could not read** (try again). "Could not read" never means none were found.
+
+### Signals that keep coming back
+
+Below the list, **Keeps coming back** adds up the last 30 days, signals that already left
+the list included: "Arrived on 9 of the last 30 days, first 28 days ago, most recently
+2 days ago". Signals of one cause count together (the same group, or the same headline in
+the same app). Days are your own days. A Sentry issue arrives once, however often it happens
+after. The list shows counts only, no likelihoods.
+
 ## The counts on this page
 
 | Count | What it counts |
@@ -35561,7 +35587,7 @@ Six stat cards at the top of the page:
 
 | Metric | Description |
 |--------|-------------|
-| **Total signups** | All-time user count |
+| **Accounts open now** | Accounts open now. Closed accounts and Mushi Mushi's own 24-hour test accounts are not counted, so it can go down |
 | **Paid users** | Users on a paid plan |
 | **MRR (USD)** | Monthly recurring revenue |
 | **Signups · 7d** | New signups in the last 7 days |
