@@ -125,6 +125,21 @@ jobs:
         continue-on-error: true
         run: node scripts/unknown-knowns.mjs --summary >> "$GITHUB_STEP_SUMMARY"
 
+      # The same counts on the console's Code size page (owner's review r7 Q10: not only in this log),
+      # through the CI metrics ingest on Mushi Mushi's own app. Advisory and skipped without the key.
+      - name: Unknown knowns to the console (advisory)
+        continue-on-error: true
+        env:
+          MUSHI_SELF_API_ENDPOINT: ${{ secrets.MUSHI_SELF_API_ENDPOINT }}
+          MUSHI_SELF_API_KEY: ${{ secrets.MUSHI_SELF_API_KEY }}
+        run: |
+          if [ -z "$MUSHI_SELF_API_KEY" ]; then echo "MUSHI_SELF_API_KEY is not set: not sent."; exit 0; fi
+          endpoint="${MUSHI_SELF_API_ENDPOINT:-https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api}"
+          node scripts/unknown-knowns.mjs --metrics > "$RUNNER_TEMP/unknown-knowns-metrics.json"
+          curl -sS --fail-with-body --max-time 30 -X POST "${endpoint%/}/v1/ingest/metrics" \
+            -H "Content-Type: application/json" -H "X-Mushi-Api-Key: $MUSHI_SELF_API_KEY" \
+            --data-binary "@$RUNNER_TEMP/unknown-knowns-metrics.json" -o /dev/null -w "ingest HTTP %{http_code}\n"
+
       - name: Summary
         if: steps.digest.outputs.no_releases == 'false'
         env:

@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { BASELINE_PATH, COUNTERS, countText, diff, kindOf, render, tally } from './unknown-knowns.mjs'
+import { BASELINE_PATH, COUNTERS, countText, diff, kindOf, metricsBody, render, tally } from './unknown-knowns.mjs'
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
 
@@ -72,4 +72,19 @@ test('the committed baseline has every counter', () => {
   assert.ok(existsSync(join(ROOT, BASELINE_PATH)))
   const b = JSON.parse(readFileSync(join(ROOT, BASELINE_PATH), 'utf8'))
   for (const c of COUNTERS) assert.equal(typeof b.totals[c], 'number', c)
+})
+
+// Owner's review r7 Q10: the weekly counts go to the console's Code size page through the CI
+// metrics ingest. The ingest accepts names under code_health. and non-negative numbers only.
+test('metricsBody: one code_health.unknown_knowns point per kind, missing kinds as 0', () => {
+  const body = metricsBody({ emptyCatch: 387, todo: 52 }, '2026-12-14T00:00:00.000Z')
+  assert.equal(body.metrics.length, COUNTERS.length)
+  assert.deepEqual(body.metrics.map((m) => m.dimension), COUNTERS)
+  for (const m of body.metrics) {
+    assert.equal(m.metric_name, 'code_health.unknown_knowns')
+    assert.ok(Number.isFinite(m.value) && m.value >= 0)
+    assert.equal(m.ts, '2026-12-14T00:00:00.000Z')
+  }
+  assert.equal(body.metrics.find((m) => m.dimension === 'emptyCatch').value, 387)
+  assert.equal(body.metrics.find((m) => m.dimension === 'tsSuppress').value, 0)
 })

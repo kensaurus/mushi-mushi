@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-12-code-lives-with",
+      "date": "2026-12-12",
+      "title": "Console · Code size shows what the code lives with",
+      "summary": "Code size has a weekly count of the shortcuts the code keeps on purpose: errors caught and dropped, skipped tests, lint rules and type errors switched off, TODO notes and \"known issue\" lines, each with the change since the week before. Until now the count was only in the weekly CI log. For coding agents, the journeys tool now returns every visit in the window and whether page changes are arriving, and the timeline tool says how many screens rose or fell this month."
+    },
+    {
       "id": "2026-12-12-names-hold-the-words-shown",
       "date": "2026-12-12",
       "title": "Console · Every control is named with the words it shows",

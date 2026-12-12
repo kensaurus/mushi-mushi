@@ -48,6 +48,7 @@ import { PageStatus, type PageStatusMetrics, type PageStatusTone } from '../comp
 import { PageFirstStep } from '../components/ui/page-first-step'
 import { codeHealthErrorsHint, codeHealthNoDataHint, codeHealthWarningsHint } from '../lib/humanPageHints'
 import { pluralizeWithCount, consoleDate } from '../lib/format'
+import { changeWords, unknownKnownRows } from '../lib/unknownKnowns'
 import { CHIP_TONE, LINK_ACCENT } from '../lib/chipTone'
 import { StatusGlyph } from '../components/signal/StatusGlyph'
 import { holesSplit, holesSplitWords } from '../components/recipe/dependencyHoles'
@@ -65,6 +66,8 @@ interface BundleTrends {
   web: TrendPoint[]
   godFileCounts: Record<string, TrendPoint[]>
   maxFileLoc: Record<string, TrendPoint[]>
+  /** Absent from servers older than 2026-12-12. */
+  unknownKnowns?: Record<string, TrendPoint[]>
 }
 
 interface GodFileFinding {
@@ -415,7 +418,11 @@ export function CodeHealthPage() {
     return series
   }, [codeHealth])
 
-  const hasAnyData = Boolean(
+  const livesWith = useMemo(() => unknownKnownRows(codeHealth?.trends?.unknownKnowns), [codeHealth])
+
+  // File and bundle sizes from a CI push. The weekly lives-with counts alone are not size data:
+  // with only those, the page says nothing about files being within budget.
+  const hasSizeData = Boolean(
     codeHealth &&
       (codeHealth.latestRunAt ||
         codeHealth.godFiles.length > 0 ||
@@ -423,6 +430,7 @@ export function CodeHealthPage() {
         locTrendSeries.length > 0 ||
         codeHealth.summary.latest_bundle_kb != null),
   )
+  const hasAnyData = hasSizeData || livesWith.length > 0
 
 
   if (!projectId) {
@@ -439,7 +447,7 @@ export function CodeHealthPage() {
     )
   }
 
-  const status = codeHealth && hasAnyData ? codeSizeStatus(codeHealth.summary) : null
+  const status = codeHealth && hasSizeData ? codeSizeStatus(codeHealth.summary) : null
   const oversized = (codeHealth?.godFiles ?? [])
     .filter((f) => f.line != null && f.severity !== 'info')
     .map((f) => ({ id: f.id, path: f.file_path ?? f.rule_id, lines: f.line as number }))
@@ -564,11 +572,37 @@ export function CodeHealthPage() {
               </Section>
             )}
 
-            <div id="god-files" className="scroll-mt-4">
-              <Section title="How to split each file">
-                <GodFileList findings={codeHealth.godFiles} />
+            {hasSizeData && (
+              <div id="god-files" className="scroll-mt-4">
+                <Section title="How to split each file">
+                  <GodFileList findings={codeHealth.godFiles} />
+                </Section>
+              </div>
+            )}
+
+            {/* Owner's review r7 Q10: the weekly unknown-knowns count, here and not only in the CI log. */}
+            {livesWith.length > 0 && (
+              <Section
+                title="What the code lives with"
+                action={
+                  <span className="text-2xs text-fg-faint whitespace-nowrap">
+                    weekly · {consoleDate(livesWith[0]!.at)}
+                  </span>
+                }
+              >
+                <ul className="divide-y divide-edge-subtle/50 text-sm" data-testid="code-lives-with">
+                  {livesWith.map((row) => (
+                    <li key={row.kind} className="flex items-baseline gap-3 px-1 py-1.5">
+                      <span className="min-w-0 flex-1 text-fg-secondary">{row.label}</span>{' '}
+                      <span className="font-semibold tabular-nums text-fg">{row.value}</span>{' '}
+                      <span className="w-20 text-right text-2xs tabular-nums text-fg-muted">
+                        {changeWords(row.change) ?? 'first count'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </Section>
-            </div>
+            )}
           </>
         )}
       </div>
