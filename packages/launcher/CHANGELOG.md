@@ -1,5 +1,16 @@
 # mushi-mushi
 
+## 1.47.0
+
+### Patch Changes
+
+- Updated dependencies [e9a545a]
+- Updated dependencies [13856c5]
+- Updated dependencies [e9a545a]
+  - @mushi-mushi/cli@0.50.0
+  - @mushi-mushi/core@1.47.0
+  - @mushi-mushi/web@1.47.0
+
 ## 1.46.0
 
 ### Patch Changes

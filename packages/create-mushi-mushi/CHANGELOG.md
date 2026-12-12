@@ -1,5 +1,12 @@
 # create-mushi-mushi
 
+## 0.6.27
+
+### Patch Changes
+
+- Updated dependencies [e9a545a]
+  - @mushi-mushi/cli@0.50.0
+
 ## 0.6.26
 
 ### Patch Changes
