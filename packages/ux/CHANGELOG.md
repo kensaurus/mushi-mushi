@@ -1,5 +1,14 @@
 # @mushi-mushi/ux
 
+## 0.7.4
+
+### Patch Changes
+
+- e9a545a: Screenshots uploaded by `mushi ux` (upload, scorecard, `--sync` and Fresh Eyes) and by the MCP `upload_ux_captures` tool (with a folder) now carry `Cache-Control: max-age=31536000`. Storage keeps the header it is sent, and without it every picture was stored as `no-cache`, so the console's Screens page downloaded each screenshot again on every visit.
+- 44de2e9: Screens' explorer reads only real page routes from your code. In a Vite or React Router app, files like `src/pages/ActivityPage.tsx` are components, not the route `/ActivityPage`: a `pages/` folder counts as routes only in a Next.js app (one with `next.config.*`, or a `pages/_app.*`). Strings that are not pages are skipped: unfilled templates (`/${path}`), `{param}` paths, API paths (`/v1/…`, `/api/…`, `/functions/v1/…`, `/rest/v1/…`, `/auth/v1/…`, GitHub's `/repos/…`), files such as `/og.png`, and component names. In a monorepo the routes come from one app: the one whose routes match the pages asked for and the routes visitors reached, so a docs app's catch-all no longer lands on the console's map.
+- 13856c5: Screens' explorer works under a base path: when your app is served under a folder (`/glot-it`), the routes it reads from your code are matched without the folder and visited under it, so it picks the right app and opens the right addresses.
+- cb26cc3: Screens' explorer opens every route it knows before it opens any panel. It loads each route once, without clicking: the code's routes, the sitemap, the routes visitors open, and the links on the pages it reaches, one link per route. A code route with a value in it (`/reports/[id]`) is opened with an address taken from a link the app itself showed. It never makes a value up. This pass stops at 40% of the time box. The rest of the states and time goes to tabs, dialogs, menus and sections, a fair share for each reached page, most-linked pages first. The app shell's controls are clicked once per run, not on every page. Routes still waiting when time runs out are listed as not tried, with the reason.
+
 ## 0.7.3
 
 ### Patch Changes

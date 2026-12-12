@@ -1,5 +1,15 @@
 # @mushi-mushi/react-native
 
+## 0.26.3
+
+### Patch Changes
+
+- 13856c5: The report widget no longer says "Fixed" before the reporter confirms the fix. A fix in the app reads "Fix in the app" and asks "A fix is now in the app — does it work for you?" (Japanese: 「修正がアプリに入りました。直っているか確かめてもらえますか？」). A fix marked done reads "Fix coming in the next update", a release reads "Fix in v1.4", and the fix event in a report's history says what happened: "A fix is now in the app — does it work for you?", "A fix for your report was merged 7 days ago. Tap to tell us if it works for you." or "The developer made a fix for your report. Does it work for you now?". Only a report the reporter confirmed reads "Confirmed fixed". All five languages are updated, as is the "A fix for your bug is ready" notice, in the web widget and the React Native update toast. A report closed after 30 days with no progress now tells its reporter why: "We couldn't get to it for now and closed it. Reply if it still happens."
+- Updated dependencies [13856c5]
+- Updated dependencies [e9a545a]
+  - @mushi-mushi/core@1.47.0
+  - @mushi-mushi/web@1.47.0
+
 ## 0.26.2
 
 ### Patch Changes
