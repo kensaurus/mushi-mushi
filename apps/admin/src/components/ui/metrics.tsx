@@ -612,11 +612,12 @@ export function StatCard(props: StatCardProps) {
 function LinkedStatCard(props: StatCardProps & { to: string }) {
   const { pathname, search } = useLocation()
   const linkText = props.linkText ?? (props.linkLabel ? `Go to ${props.linkLabel}` : statLinkLabel(props.to, `${pathname}${search}`))
-  // The link's name is the tile itself and where it goes ("Serious problems: 34. Show the
-  // serious problems"). The hover swap text is decoration, hidden from assistive tech.
-  const spoken = typeof props.value === 'number' || (typeof props.value === 'string' && props.value.trim())
-    ? `${props.label}: ${props.value}. ${linkText}`
-    : `${props.label}. ${linkText}`
+  // The link's name is the tile's words in the order they show (label, number, change, detail
+  // line), then where it goes: "Files: 5000. Code files indexed. Show Index". Voice control
+  // and axe need the words on screen as one run inside the name (WCAG 2.5.3): a name of
+  // "Files: 5000. Show Index" failed on a card with a detail line (Screens run
+  // 20261212-061113-ffvp). The hover swap text is decoration, hidden from assistive tech.
+  const spoken = statCardName(props, linkText)
   return (
     // The link fills the card: the card used to carry the padding and a
     // pointer cursor, so a click on its edge looked live and did nothing.
@@ -630,6 +631,23 @@ function LinkedStatCard(props: StatCardProps & { to: string }) {
       </Link>
     </Card>
   )
+}
+
+/**
+ * A linked stat card's accessible name: what the card shows, in order, then where it goes.
+ * @internal Exported for tests.
+ */
+export function statCardName(
+  props: Pick<StatCardProps, 'label' | 'value' | 'delta' | 'detail'>,
+  linkText: string,
+): string {
+  const value = typeof props.value === 'number' || (typeof props.value === 'string' && props.value.trim()) ? String(props.value) : null
+  const shown = [
+    value ? `${props.label}: ${value}` : props.label,
+    props.delta ? `${props.delta.positive ? '↑' : '↓'} ${props.delta.value}` : null,
+    props.detail?.trim() || null,
+  ].filter(Boolean)
+  return `${shown.join('. ')}. ${linkText}`
 }
 
 function StatCardBody({ label, value, accent, delta, trend, detail, hint, tooltip, to, linkTo: linkText }: StatCardProps & { linkTo: string | null }) {
@@ -656,6 +674,9 @@ function StatCardBody({ label, value, accent, delta, trend, detail, hint, toolti
           <IconArrowRight size={12} className="stat-card-arrow ml-auto shrink-0 text-brand" />
         ) : null}
       </div>
+      {/* Spaces between the blocks: axe joins side-by-side elements with none ("Files5000Code
+          files indexed"), and the name above keeps them as words. Blocks do not lay them out. */}
+      {' '}
       <div className="flex items-baseline gap-2">
         <div
           className={`text-3xl font-semibold leading-none stat-value stat-card-value ${accent ?? 'text-fg'} ${
@@ -667,7 +688,7 @@ function StatCardBody({ label, value, accent, delta, trend, detail, hint, toolti
           }`}
         >
           {value}
-        </div>
+        </div>{' '}
         {delta && (
           <span className={`text-3xs font-medium font-mono ${delta.positive ? 'text-ok' : 'text-danger'}`}>
             {delta.positive ? '↑' : '↓'} {delta.value}
@@ -679,6 +700,7 @@ function StatCardBody({ label, value, accent, delta, trend, detail, hint, toolti
           </span>
         )}
       </div>
+      {' '}
       {detail ? (
         to ? (
           <div className="mt-2 text-xs leading-snug">

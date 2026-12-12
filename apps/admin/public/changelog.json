@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-12-names-hold-the-words-shown",
+      "date": "2026-12-12",
+      "title": "Console · Every control is named with the words it shows",
+      "summary": "Search, the focus-mode Exit, Tap to talk, Open PR on Apps, each connection tile and each linked number card now have names that hold the words on them, in order, so voice control finds them by what you read. The newest accessibility checker reads keys in brackets as a hint and runs side-by-side words together; names and spacing now match it. The MCP setup snippet can be reached and scrolled with the keyboard."
+    },
+    {
       "id": "2026-12-11-names-match-for-voice-control",
       "date": "2026-12-11",
       "title": "Console · Voice control finds the header controls by what they show",

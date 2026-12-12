@@ -24,8 +24,12 @@ afterEach(() => {
   host.remove()
 })
 
-/** axe's comparison (label-content-name-mismatch): punctuation dropped, spaces folded, lower case. */
-const curate = (s: string) => s.toLowerCase().replace(/[()[\]{}.,:;!?'"]/g, '').replace(/\s+/g, ' ').trim()
+/**
+ * axe-core 4.14's comparison (label-content-name-mismatch): text in parentheses dropped, punctuation
+ * dropped, spaces folded, lower case. 4.12 kept the parenthesised words; 4.14 does not.
+ */
+const curate = (s: string) =>
+  s.replace(/\([^()]*\)/g, '').toLowerCase().replace(/[[\]{}.,:;!?'"]/g, '').replace(/\s+/g, ' ').trim()
 
 describe('SearchButton', () => {
   // Screens check 2026-12-11 (r8): one serious label-content-name-mismatch on every page. From xl the

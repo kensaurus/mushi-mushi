@@ -10,6 +10,7 @@
 
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
 import { installGuard, isGuardNoise, type AllowRule, type GuardLog, type GuardPolicy } from './guard.js'
+import { withBrowserInstall } from './browser-install.js'
 import { ignoreList, ignoreStyle } from './ignore.js'
 import { isFrameworkNoise, runProbes } from './probes.js'
 import type { ProbeResult, ReplayStep, Surface, Viewport } from './types.js'
@@ -100,15 +101,16 @@ export async function openSession(opts: SessionOptions = {}): Promise<BrowserSes
   // the guard must not depend on that: block Service Workers outright.
   const channel = opts.channel === 'chrome' ? { channel: 'chrome' as const } : {}
   if (opts.profileDir) {
-    context = await chromium.launchPersistentContext(opts.profileDir, { headless, serviceWorkers: 'block', ...channel })
+    const profileDir = opts.profileDir
+    context = await withBrowserInstall(() => chromium.launchPersistentContext(profileDir, { headless, serviceWorkers: 'block', ...channel }))
     // A persistent profile cannot spawn contexts: captures run in a second browser seeded from it.
-    browser = await chromium.launch({ headless, ...channel })
+    browser = await withBrowserInstall(() => chromium.launch({ headless, ...channel }))
     closeBrowser = async () => {
       await context.close()
       await browser.close()
     }
   } else {
-    browser = await chromium.launch({ headless, ...channel })
+    browser = await withBrowserInstall(() => chromium.launch({ headless, ...channel }))
     context = await browser.newContext({ serviceWorkers: 'block', ...(opts.locale ? { locale: opts.locale } : {}), ...(opts.storageState ? { storageState: opts.storageState } : {}) })
     closeBrowser = () => browser.close()
   }

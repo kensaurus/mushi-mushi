@@ -98,8 +98,10 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
           onClick={() => (recording ? recorder.stop() : void recorder.start())}
           disabled={disabled || busy || !recorder.supported || recorder.state === 'requesting' || recorder.state === 'stopping'}
           loading={recorder.state === 'requesting' || recorder.state === 'stopping' || busy}
+          // The name is the words on the button ("Tap to talk", "Stop · 0:12"): a name of
+          // "Start recording" did not hold them (WCAG 2.5.3; Screens run 20261212-061113-ffvp).
+          // The title still says why it is off.
           title={micTitle}
-          aria-label={micTitle}
           aria-pressed={recording}
           className="min-w-44 py-3 text-base"
           leadingIcon={<IconMic className="h-4 w-4" />}

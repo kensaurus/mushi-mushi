@@ -18,6 +18,7 @@ vi.mock('../../lib/usePageData', () => ({
 }))
 
 import { ConnectionGrid, useConnectionTiles, type ConnectionGroup } from './ConnectionGrid'
+import { labelInNameProblems } from '../../lib/labelInName'
 import type { GridTile, GridToolId } from './connectionGridModel'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -99,7 +100,11 @@ describe('ConnectionGrid', () => {
     expect(tiles).toHaveLength(12)
     expect(host.querySelectorAll('[data-testid="integrations-group"]')).toHaveLength(5)
     expect(host.querySelector('#integrations-routing')?.textContent).toContain('Issue trackers')
-    expect(host.querySelector('[data-state="attention"]')?.getAttribute('aria-label')).toBe('GitHub: Not working. Open its settings.')
+    // Named by its own words, then where it goes (WCAG 2.5.3; Screens run 20261212-061113-ffvp).
+    const broken = host.querySelector('[data-state="attention"]')!
+    expect(broken.getAttribute('aria-label')).toBeNull()
+    expect(broken.textContent).toMatch(/^GitHub\s*Not working.*Open its settings\.$/)
+    expect(labelInNameProblems(host)).toEqual([])
     // One broken connection: its reason is in the sentence, with no alert
     // cards saying it again (console sweep 2026-10-28).
     expect(host.querySelector('[aria-label="Connection status"]')?.textContent).toMatch(/GitHub is not working: .+/)
@@ -123,7 +128,9 @@ describe('ConnectionGrid', () => {
     const tile = host.querySelector('[data-testid="integration-tile-github"]')!
     // The short word shows (the long one truncated to "CONNECTED · NOT …"); the full one is the tooltip.
     expect(tile.textContent).toContain('Not checked')
-    expect(tile.querySelector('[data-state]')?.getAttribute('aria-label')).toContain('Connected · not checked yet')
+    // Named by its words (the short "Not checked"), then the full state and where it goes.
+    expect(tile.querySelector('[data-state]')?.textContent).toContain('Connected · not checked yet. Open its settings.')
+    expect(labelInNameProblems(tile)).toEqual([])
     expect(tile.textContent).not.toContain('Nothing yet')
     // Nothing broken: the status is the counts as marks, not a sentence.
     expect(host.querySelector('[data-testid="integrations-tally"]')?.textContent).toContain('1 not checked')

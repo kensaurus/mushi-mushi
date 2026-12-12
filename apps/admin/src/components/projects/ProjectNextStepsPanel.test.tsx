@@ -74,8 +74,8 @@ describe('ProjectNextStepsPanel', () => {
     // An up-to-date app offers no SDK update; a behind one opens its bump PR from the SDK cell.
     const solo = host.querySelector('[data-testid="project-needs-row-solo"]')!
     const kens = host.querySelector('[data-testid="project-needs-row-kens"]')!
-    expect([...solo.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toContain('Open SDK bump PR for solo-boss-cloud')
-    expect([...kens.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).not.toContain('Open SDK bump PR for kensaur.us')
+    expect([...solo.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toContain('Open PR: SDK bump for solo-boss-cloud')
+    expect([...kens.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).not.toContain('Open PR: SDK bump for kensaur.us')
     // The repeated sentences are gone.
     expect(host.textContent).not.toContain('things below would make it healthier')
     expect(host.textContent).not.toContain('One click opens a version-bump PR')

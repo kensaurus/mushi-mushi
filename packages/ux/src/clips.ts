@@ -19,6 +19,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Browser, type BrowserContext } from 'playwright'
 import { gotoPatiently, settle, surfaceUrl } from './capture.js'
+import { withBrowserInstall } from './browser-install.js'
 import { installGuard, type AllowRule, type GuardLog } from './guard.js'
 import type { SyncConfig } from './sync.js'
 
@@ -151,14 +152,15 @@ export async function recordClips(opts: RecordClipsOptions): Promise<{ clips: Cl
   // A persistent profile cannot spawn recording contexts: read its storage once, then record in a second browser.
   let storageState: Awaited<ReturnType<BrowserContext['storageState']>> | undefined
   if (opts.profileDir) {
-    const persistent = await chromium.launchPersistentContext(opts.profileDir, { headless, serviceWorkers: 'block', ...channel })
+    const profileDir = opts.profileDir
+    const persistent = await withBrowserInstall(() => chromium.launchPersistentContext(profileDir, { headless, serviceWorkers: 'block', ...channel }))
     try {
       storageState = await persistent.storageState()
     } finally {
       await persistent.close()
     }
   }
-  const browser: Browser = await chromium.launch({ headless, ...channel })
+  const browser: Browser = await withBrowserInstall(() => chromium.launch({ headless, ...channel }))
   try {
     for (const flow of flows) {
       const slug = clipSlug(flow.name)

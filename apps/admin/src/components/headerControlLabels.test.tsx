@@ -167,7 +167,7 @@ describe('desktop header actions', () => {
     )
     expect(search, 'search control').toBeTruthy()
     // The name holds every word the button shows from xl, keycaps too (axe label-content-name-mismatch, r8).
-    expect(search!.getAttribute('aria-label')).toBe('Search (Ctrl K)')
+    expect(search!.getAttribute('aria-label')).toBe('Search Ctrl K')
     // Search keeps its word from xl, as before this change (it fit at 1280px).
     expectXlActionWord(search!, 'Search', 'xl')
   })
@@ -234,7 +234,7 @@ describe('SearchButton', () => {
     const button = container.querySelector('button')
     expect(button).not.toBeNull()
     // Starts with the word on screen; the keycaps shown from xl are part of it too (axe, r8).
-    expect(button!.getAttribute('aria-label')).toBe('Search (Ctrl K)')
+    expect(button!.getAttribute('aria-label')).toBe('Search Ctrl K')
     expectXlActionWord(button!, 'Search', 'xl')
   })
 })

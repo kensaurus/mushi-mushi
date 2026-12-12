@@ -181,8 +181,9 @@ test.describe('Cursor Cloud Agent — Mocked tier', () => {
     await page.goto(`${ADMIN_URL}/integrations`, { waitUntil: 'domcontentloaded' })
 
     // Integrations lists the fix agents under "Fix agent"; Cursor Cloud's tile is named
-    // "Cursor" with its state ("Cursor: Working. Open its settings.").
-    const cursorTile = page.getByRole('button', { name: /^Cursor: .+Open its settings\.$/ })
+    // "Cursor" with its state, named by its own words then where it goes
+    // ("Cursor Working Checked 3 minutes ago Open its settings.").
+    const cursorTile = page.getByRole('button', { name: /^Cursor\b.*Open its settings\.$/ })
     await expect(cursorTile).toBeVisible({ timeout: 20_000 })
   })
 
