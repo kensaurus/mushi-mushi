@@ -1,7 +1,7 @@
 {
   "name": "@mushi-mushi/mcp",
   "mcpName": "io.github.kensaurus/mushi-mushi",
-  "version": "0.36.2",
+  "version": "0.36.3",
   "license": "MIT",
   "description": "The bug button for apps built with AI. MCP server for Cursor, Claude Code and Copilot. Open source.",
   "type": "module",
