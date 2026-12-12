@@ -35,7 +35,6 @@ import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
 import { registerEvolutionRoutes } from './routes/evolution.ts';
-import { registerCodeHealthRoutes } from './routes/code-health.ts';
 import { registerRecipeRoutes } from './routes/recipe.ts';
 import { registerPortfolioRoutes } from './routes/portfolio.ts';
 import { registerFindingExplainRoutes } from './routes/finding-explain.ts';
@@ -914,7 +913,8 @@ forwardToApiExt(['/v1/admin/projects/:id/local-followups', '/v1/admin/fixes/:id/
 forwardToApiExt(['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '/v1/admin/projects/:id/skill-runs/:runId/stop']);
 // search-rank.ts; deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/search-ranks', '/v1/admin/projects/:id/search-ranks/run']);
-registerCodeHealthRoutes(app);
+// code-health.ts: served by api-repo (api upload budget, 2026-12-12: the MCP breakdown words took api past it).
+forwardToApiRepo(['/v1/admin/code-health', '/v1/admin/code-health/stats']);
 registerRecipeRoutes(app);
 registerPortfolioRoutes(app);
 // radar.ts: served by api-more (api upload budget, release 8, 2026-12-06).
