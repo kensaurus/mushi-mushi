@@ -4,7 +4,7 @@
       "id": "2026-12-12-verify-skips-sdk-upgrades",
       "date": "2026-12-12",
       "title": "Console · The verify check skips SDK upgrade PRs",
-      "summary": "The Mushi verify workflow the console adds to your repo no longer runs on the SDK upgrade PRs the console opens. A version bump fixes no bug, so the check could only fail asking for a test. A workflow added before today lacks the new line: open the PR that adds the workflow again to update it."
+      "summary": "The Mushi verify workflow the console adds to your repo no longer runs on the SDK upgrade PRs the console opens. A version bump fixes no bug, so the check could only fail asking for a test. A workflow added before today lacks the new line: add it to your copy (the Verified merge docs show it)."
     },
     {
       "id": "2026-12-12-code-lives-with",

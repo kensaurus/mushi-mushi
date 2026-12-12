@@ -35967,8 +35967,10 @@ your own repo, needs only `contents: read` and `checks: write`, and stops after
   on your default branch;
 - a Mushi Mushi **SDK upgrade** PR (`mushi/sdk-upgrade-…`): a version bump fixes no
   bug, so there is no test to add, and the check would only fail with "no test".
-  A workflow added before 2026-12-12 lacks this line: open the PR that adds the
-  workflow again to update it, or add the line yourself. It never uses `pull_request_target`, so a fork's code never runs
+  A workflow added before 2026-12-12 lacks this line. Add it to your copy, after the
+  `mushi/revert-` line (end that line with `&&`):
+  `!startsWith(github.head_ref, 'mushi/sdk-upgrade')`. The **Open a PR that adds it**
+  button only adds a missing workflow; it does not change one that is there. It never uses `pull_request_target`, so a fork's code never runs
 with your secrets. Mushi Mushi needs no secret in your repo: it reads the check with
 the GitHub access it already has.
 
