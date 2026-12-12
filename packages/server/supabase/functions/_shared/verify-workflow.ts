@@ -60,7 +60,8 @@ jobs:
     # Mushi report, */MUSHI-*: local workers and the LLM fix path), and never a fork:
     # \`on.pull_request.branches\` filters the base branch, so the head is checked here.
     # Never a draft (it runs once the PR is marked ready), a Mushi release train
-    # (mushi/train/*, its fixes were proven on their own PRs) or a revert (mushi/revert-*).
+    # (mushi/train/*, its fixes were proven on their own PRs), a revert (mushi/revert-*) or an
+    # SDK upgrade (mushi/sdk-upgrade-*: a version bump fixes no bug, so there is no test to add).
     if: >-
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -69,7 +70,8 @@ jobs:
        startsWith(github.head_ref, 'copilot/') ||
        contains(github.head_ref, '/MUSHI-')) &&
       !startsWith(github.head_ref, 'mushi/train/') &&
-      !startsWith(github.head_ref, 'mushi/revert-')
+      !startsWith(github.head_ref, 'mushi/revert-') &&
+      !startsWith(github.head_ref, 'mushi/sdk-upgrade')
     # Not "Mushi verify": that name belongs to the check run the action posts.
     name: Mushi verify run
     runs-on: [ubuntu-latest]
