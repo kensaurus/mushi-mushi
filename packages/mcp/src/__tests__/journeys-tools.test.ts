@@ -201,6 +201,17 @@ describe('journeysForAgent / journeyDaysOf', () => {
     expect(on.next.join(' ')).toContain('Recording is on')
   })
 
+  // Review r8 #13 / r9 NEW 5: the route counts every visit and whether page changes arrive; the
+  // agent got neither (follow-up 5, held for the npm soak).
+  it('passes the visit count and the page-change check through', () => {
+    const out = journeysForAgent({ ...journeysData(), visits: 412, pageChanges: { longVisits: 30, longOnePage: 29, missing: true } }) as Record<string, unknown>
+    expect(out.visits).toBe(412)
+    expect(out.pageChanges).toEqual({ longVisits: 30, longOnePage: 29, missing: true })
+    const unread = journeysForAgent({ ...journeysData(), visits: null }) as Record<string, unknown>
+    expect(unread.visits).toBeNull()
+    expect(unread.pageChanges).toBeNull()
+  })
+
   it('checks the recording body the way the route does', () => {
     expect(journeyRecordingBodyOf(168, 1)).toEqual({ ok: true, body: { hours: 168, sample_rate: 1 } })
     expect(journeyRecordingBodyOf(0, undefined)).toEqual({ ok: true, body: { hours: 0 } })
