@@ -61,6 +61,41 @@ export function carriesEveryFile(memberFiles: readonly string[] | null | undefin
   return memberFiles.every((f) => batchFiles.has(f))
 }
 
+/** Files a package manager writes: two PRs touching one says nothing about the same change. */
+const LOCKFILE = /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Gemfile\.lock|composer\.lock|go\.sum)$/
+
+/** @internal Exported for tests. */
+export function isLockfile(path: string): boolean {
+  return LOCKFILE.test(path)
+}
+
+/** The lines a unified diff adds, trimmed, without the `+++` header; empty for no patch. */
+function addedLines(patch: string | null | undefined): string[] {
+  return (patch ?? '').split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1).trim()).filter(Boolean)
+}
+
+/**
+ * carriesEveryFile, and for a lockfile also the change: the batch has to add every line the member
+ * added there. Every dependency PR touches the lockfile, so a file name alone made the console's SDK
+ * upgrade PRs (TWM #515, tsumagoi #1536, Cheezu #507, 2026-12-12) fold a held cross-spawn bump that
+ * none of them contained. A patch Mushi cannot read on either side counts as carried, as before:
+ * this never lets a held fix through on missing evidence.
+ */
+export function carriesEveryChange(
+  member: ReadonlyArray<{ filename: string; patch: string | null }> | null | undefined,
+  batch: ReadonlyMap<string, string | null>,
+): boolean {
+  if (!member || !carriesEveryFile(member.map((f) => f.filename), new Set(batch.keys()))) return false
+  return member.every((f) => {
+    if (!isLockfile(f.filename)) return true
+    const mine = addedLines(f.patch)
+    const theirs = batch.get(f.filename)
+    if (f.patch == null || theirs == null || mine.length === 0) return true
+    const added = new Set(addedLines(theirs))
+    return mine.every((l) => added.has(l))
+  })
+}
+
 /** "kensaurus/mushi-mushi" of a PR URL, lower case; null when it is not a GitHub PR URL. */
 export function repoOfPullUrl(url: string | null | undefined): string | null {
   const m = /github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/\d+/i.exec(url ?? '')
