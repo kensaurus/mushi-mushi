@@ -444,6 +444,7 @@ export function SdkUpgradeCell({ project, bulk }: { project: BulkUpgradeProject;
   }, [mergeToken, state.releaseStatus, state.jobId, mergePr])
 
   const inFlight = IN_FLIGHT.includes(state.status)
+  const openPrWord = inFlight ? 'Opening…' : state.status === 'failed' ? 'Retry PR' : 'Open PR'
   const signalConflict = catalogPrSignalsConflict(project, state.status)
   const hasOpenPr = state.status === 'completed' && Boolean(state.prUrl) && !superseded && prOutcome === 'open'
   const showOpenAction =
@@ -485,10 +486,12 @@ export function SdkUpgradeCell({ project, bulk }: { project: BulkUpgradeProject;
             onClick={() => void createUpgradePr()}
             disabled={inFlight}
             leadingIcon={state.status === 'failed' ? <IconRefresh className="h-3.5 w-3.5" aria-hidden /> : <IconBolt className="h-3.5 w-3.5" aria-hidden />}
-            aria-label={`Open SDK bump PR for ${project.name}`}
+            // The name starts with the words on the button (WCAG 2.5.3): "Open SDK bump PR for …"
+            // did not hold "Open PR" (Screens run 20261212-061113-ffvp).
+            aria-label={`${openPrWord}: SDK bump for ${project.name}`}
             className="whitespace-nowrap"
           >
-            {inFlight ? 'Opening…' : state.status === 'failed' ? 'Retry PR' : 'Open PR'}
+            {openPrWord}
           </Btn>
         )}
         {hasOpenPr && <LockfileRowAction project={project} />}

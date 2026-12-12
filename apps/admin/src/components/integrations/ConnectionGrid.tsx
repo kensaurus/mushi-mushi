@@ -342,7 +342,10 @@ function ConnectionTile({
       <button
         type="button"
         onClick={() => onOpen(tile.id)}
-        aria-label={`${tile.label}: ${fullWord}. Open its settings.`}
+        // Named by its own words (name, state, last check) then where it goes: an aria-label of
+        // "GitHub: Working. Open its settings." did not hold "Checked 31 minutes ago", and axe ran
+        // the blocks together ("GitHubWorkingChecked"); the spaces below keep them apart (WCAG
+        // 2.5.3; Screens run 20261212-061113-ffvp).
         data-state={state}
         data-status={status}
         title={tile.view.detail ?? (word !== fullWord ? fullWord : undefined)}
@@ -351,11 +354,11 @@ function ConnectionTile({
         <span className="flex min-w-0 items-center gap-1.5">
           <BrandIcon brand={tile.brand} size={16} decorative />
           <span className="min-w-0 flex-1 truncate text-xs font-bold text-fg">{tile.label}</span>
-        </span>
+        </span>{' '}
         {/* The state is one pill (mark + word), not a mark plus a separate uppercase caption. */}
         <span className="flex min-w-0">
           <StatusPill status={status} label={word} className="max-w-full truncate" />
-        </span>
+        </span>{' '}
         {tile.lastAt && tile.lastLabel && state !== 'not_connected' ? (
           // Wraps instead of truncating: a 160px tile cut "Last import 14 minutes ago" to
           // "Last import …" and hid the one fact the line is for (2026-11-24).
@@ -363,6 +366,8 @@ function ConnectionTile({
             {tile.lastLabel} <RelativeTime value={tile.lastAt} />
           </span>
         ) : null}
+        {/* After the words on screen: the full state when the pill shows the short one, and where it goes. */}
+        <span className="sr-only"> {word !== fullWord ? `${fullWord}. ` : ''}Open its settings.</span>
       </button>
       {canCheck && (
         <span className="px-2.5 pb-2">
@@ -371,7 +376,8 @@ function ConnectionTile({
             className={CONNECT}
             onClick={() => onCheck!(tile)}
             disabled={checkRunning}
-            aria-label={`Check ${tile.label} now`}
+            // Starts with its words ("Check now"): "Check GitHub now" split them (WCAG 2.5.3).
+            aria-label={`${checkRunning ? 'Checking…' : 'Check now'}: ${tile.label}`}
             data-testid={`integration-check-${tile.id}`}
           >
             {checkRunning ? 'Checking…' : 'Check now'}

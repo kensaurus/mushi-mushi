@@ -203,7 +203,7 @@ describe('P12: merged and closed upgrade PRs (2026-12-04 console walk)', () => {
   it('a PR closed unmerged reads PR closed and offers Open PR again', () => {
     const { labels, text } = render({ ...pr, prState: 'closed', releaseStatus: 'pr_opened' })
     expect(text).toContain('PR closed')
-    expect(labels).toContain('Open SDK bump PR for Site')
+    expect(labels).toContain('Open PR: SDK bump for Site')
     expect(labels).not.toContain('Refresh existing upgrade PR for Site')
   })
 
@@ -238,8 +238,8 @@ describe('up-to-date rows (fresh-eyes review 2026-11-18: "Open PRs (9)" beside 7
       root.render(createElement(MemoryRouter, null, createElement(ProjectNextStepsPanel, { projects: [current, behind] })))
     })
     const rowButtons = Array.from(container.querySelectorAll('button')).map((b) => b.getAttribute('aria-label') ?? '')
-    expect(rowButtons).toContain('Open SDK bump PR for Lets')
-    expect(rowButtons).not.toContain('Open SDK bump PR for Kensaurus')
+    expect(rowButtons).toContain('Open PR: SDK bump for Lets')
+    expect(rowButtons).not.toContain('Open PR: SDK bump for Kensaurus')
     expect(button(/Open PRs \(1\)/)).toBeTruthy()
     act(() => root.unmount())
     container.remove()

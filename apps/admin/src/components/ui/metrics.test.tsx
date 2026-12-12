@@ -4,7 +4,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
-import { MiniInlineBar, RecommendedAction, StatCard } from './metrics'
+import { MiniInlineBar, RecommendedAction, StatCard, statCardName } from './metrics'
+import { labelInNameProblems } from '../../lib/labelInName'
 
 describe('MiniInlineBar', () => {
   it('is a named meter with range values when labeled', () => {
@@ -54,10 +55,22 @@ describe('a linked StatCard', () => {
       </MemoryRouter>,
     )
     const link = host.querySelector('a')!
-    expect(link.getAttribute('aria-label')).toBe('Serious problems: 34. Show the serious problems')
+    expect(link.getAttribute('aria-label')).toBe('Serious problems: 34. High impact, seen on the screen. Show the serious problems')
     const swap = [...host.querySelectorAll('.stat-card-swap-secondary')]
     expect(swap.length).toBeGreaterThan(0)
     for (const el of swap) expect(el.getAttribute('aria-hidden')).toBe('true')
+    // The words on the card, in order, are one run inside the name (WCAG 2.5.3): "Files: 5000. Show
+    // Index" did not hold "Code files indexed" (Screens run 20261212-061113-ffvp, axe-core 4.14).
+    expect(labelInNameProblems(host)).toEqual([])
+    // axe joins side-by-side blocks with no space unless the markup has one ("Files5000Code").
+    const text = [...link.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : '|')).join('')
+    expect(text).toMatch(/\| \|/)
+  })
+
+  it('names a change and a missing value in the order they show', () => {
+    expect(statCardName({ label: 'Files', value: 5000, detail: 'Code files indexed' }, 'Show Index')).toBe('Files: 5000. Code files indexed. Show Index')
+    expect(statCardName({ label: 'Bugs', value: 12, delta: { value: '3', positive: true } }, 'Go to Bugs')).toBe('Bugs: 12. ↑ 3. Go to Bugs')
+    expect(statCardName({ label: 'Bugs', value: '' }, 'Go to Bugs')).toBe('Bugs. Go to Bugs')
   })
 })
 

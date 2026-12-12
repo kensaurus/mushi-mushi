@@ -5,5 +5,7 @@
  *          "Search" alone failed axe's label-content-name-mismatch on every page (Screens check r8).
  */
 export function searchButtonLabel(isMac: boolean): string {
-  return `Search (${isMac ? '⌘' : 'Ctrl'} K)`
+  // No parentheses: axe-core 4.14 drops text in parentheses from the name before comparing, so
+  // "Search (Ctrl K)" compared as "Search" and failed again (Screens run 20261212-061113-ffvp).
+  return `Search ${isMac ? '⌘' : 'Ctrl'} K`
 }
