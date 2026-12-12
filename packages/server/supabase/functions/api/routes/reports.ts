@@ -80,6 +80,7 @@ import {
 import { notParked } from '../../_shared/restricted-reports.ts';
 import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, CHECKED_BREAKDOWN_SOURCES, parseBreakdownByFilter, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
 import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
+import { breakdownWordsOf } from '../../_shared/breakdown-words.ts';
 import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } from '../../_shared/live-proof.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
@@ -868,11 +869,13 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
     // How each row's experience broke (ADR 0131). Its own read, like signal_kind: before
     // migration 20261213300000 the columns are missing and the rows carry nulls.
+    // reporter_kind (migration 20261207140000, older than the breakdown columns) is read only for
+    // the row's `breakdown` object below; it is not added to the row.
     const breakdowns = new Map<string, Record<string, unknown>>();
     if ((reports ?? []).length > 0) {
       const { data: ebRows, error: ebErr } = await db
         .from('reports')
-        .select(BREAKDOWN_COLUMNS)
+        .select(`${BREAKDOWN_COLUMNS}, reporter_kind`)
         .in('id', (reports ?? []).map((r) => (r as { id: string }).id));
       if (ebErr && !isMissingColumnError(ebErr)) log.warn('reports list: breakdown read failed', { err: ebErr.message });
       for (const b of (ebRows ?? []) as unknown as Array<Record<string, unknown> & { id: string }>) breakdowns.set(b.id, b);
@@ -981,9 +984,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         strata,
       });
       const eb = breakdowns.get(rid);
+      // What an agent reads for the breakdown (first read below the agreement gate: family only;
+      // a check's finding: a prediction). Both MCP transports pass it through (report-shapes.ts).
+      const breakdown = eb
+        ? breakdownWordsOf({
+          eb_primary: eb.eb_primary,
+          experience: eb.experience,
+          reporter_kind: eb.reporter_kind,
+          source: src.source ?? null,
+          custom_metadata: src.metadata_source ? { source: src.metadata_source } : null,
+          environment: (r as { environment?: unknown }).environment ?? null,
+        })
+        : null;
       return {
         ...r,
         ...Object.fromEntries(BREAKDOWN_FIELDS.map((f) => [f, eb?.[f] ?? null])),
+        ...(breakdown ? { breakdown } : {}),
         project_name: projectNames.get((r as { project_id: string }).project_id) ?? null,
         dispatch_block,
         bug_state,
@@ -1398,10 +1414,14 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       ? null
       : diagnoseAgainOffer(data.stage2_analysis, await readIndexedFiles(db, data.project_id as string));
 
+    // What an agent reads for the breakdown, beside the stored codes (_shared/breakdown-words.ts).
+    const breakdown = breakdownWordsOf(data as Record<string, unknown>);
+
     return c.json({
       ok: true,
       data: {
         ...data,
+        ...(breakdown ? { breakdown } : {}),
         diagnose_again,
         // Signed now, for at most an hour, after the access check above. A stored link is never returned.
         screenshot_url: await signStoredObject(db, data.project_id as string, data.screenshot_path as string | null),

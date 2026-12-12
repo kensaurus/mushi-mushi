@@ -29,6 +29,9 @@ const REPORT_LIST_FIELDS = [
   // How the experience broke (ADR 0131): codes for tools, never shown to people as-is.
   'eb_primary',
   'eb_secondary',
+  // What a person would read for that code, worked out by the api (_shared/breakdown-words.ts):
+  // { kind, words, family_only, family, species_code, first_read?, note }. Absent with no code.
+  'breakdown',
   'reporter_feeling',
 ] as const
 
@@ -91,6 +94,7 @@ const REPORT_DETAIL_FIELDS = [
   'stage2_analysis',
   'eb_primary',
   'eb_secondary',
+  'breakdown',
   'experience',
   'reporter_feeling',
   'reporter_kind',
