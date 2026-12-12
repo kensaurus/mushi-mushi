@@ -475,11 +475,12 @@ describe('POST …/ux-site-check/:runId/advance', () => {
       const { db, call, uploads } = setup({ runs: [run(newSiteCheckProgress(['https://app.example.com/', 'https://app.example.com/pricing'], 'phone'))] })
       const r = await call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: '20261130-100000-abcd' })
       expect(r.body.data).toMatchObject({ status: 'running', captured: 2, total: 2, step: 'score' })
-      // The pages are captured together (Promise.all in advance), so the uploads land in either
-      // order; every page's screenshot must be there. The rows below keep the page order. Compared
-      // in order, this failed PR #1469's CI once (2026-12-11).
+      // The pages are captured together (Promise.all in advance), so the uploads and the page rows
+      // land in either order (each row is its own upsert; reads do not depend on insert order).
+      // Every page's screenshot and row must be there. Compared in order, the uploads failed PR
+      // #1469's CI once and the rows failed PR #1470's (2026-12-11/12).
       expect([...uploads].sort()).toEqual([`${P}/run1/scorecard/pricing/settled.png`, `${P}/run1/scorecard/root/settled.png`])
-      expect(db.tables.ux_surfaces!.map((s) => s.path)).toEqual(['/', '/pricing'])
+      expect(db.tables.ux_surfaces!.map((s) => s.path).sort()).toEqual(['/', '/pricing'])
       expect((db.tables.ux_runs![0]!.current_progress as { leaseUntil: unknown }).leaseUntil).toBeNull()
     } finally {
       globalThis.fetch = realFetch
