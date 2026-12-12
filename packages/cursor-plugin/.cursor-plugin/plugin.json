@@ -1,7 +1,7 @@
 {
   "name": "mushi-mushi",
   "displayName": "Mushi Mushi",
-  "version": "0.36.2",
+  "version": "0.36.3",
   "description": "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in Cursor. From Cursor: read each report with its screenshot, console and network log, check what else the fix touches, and start a fix. Ships the Mushi Mushi skills for setup, triage, debugging, tests and SDK upgrades.",
   "author": {
     "name": "Mushi Mushi",

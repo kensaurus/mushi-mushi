@@ -1,6 +1,6 @@
 {
   "name": "@mushi-mushi/ux",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "license": "MIT",
   "description": "The bug button for apps built with AI. Local visual UX loop: maps a running app's pages, tabs and dialogs, runs your coding agent on each one against screenshot baselines, and shows before/after diffs, regressions and a pairwise judge.",
   "type": "module",
