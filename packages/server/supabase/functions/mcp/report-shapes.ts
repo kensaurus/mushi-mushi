@@ -529,6 +529,11 @@ export function journeysForAgent(data: Row, opts: JourneysForAgentOptions = {}):
     score: map.score ?? null,
     rootPath: map.rootPath ?? null,
     stats,
+    // Every app visit in the window (null when the visit rows could not be read), and visits of
+    // 5 minutes or more that recorded one page, with whether page changes are not arriving
+    // (review r8 #13, r9 NEW 5). The map's stats.sessions counts only visits it could draw.
+    visits: typeof data.visits === 'number' ? data.visits : null,
+    pageChanges: data.pageChanges && typeof data.pageChanges === 'object' ? data.pageChanges : null,
     scan,
     mapScan,
     recording,

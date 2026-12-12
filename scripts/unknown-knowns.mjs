@@ -26,6 +26,9 @@
  *   node scripts/unknown-knowns.mjs                    table + change since the baseline
  *   node scripts/unknown-knowns.mjs --json             the counts as JSON
  *   node scripts/unknown-knowns.mjs --summary          Markdown for $GITHUB_STEP_SUMMARY
+ *   node scripts/unknown-knowns.mjs --metrics          the body for POST /v1/ingest/metrics: one
+ *                                                      code_health.unknown_knowns point per kind,
+ *                                                      shown on the console's Code size page
  *   node scripts/unknown-knowns.mjs --write-baseline   overwrite the baseline with today's counts
  *
  * Exit code is always 0.
@@ -188,8 +191,17 @@ function readTracked() {
   return files
 }
 
+/** The CI metrics ingest body: one code_health.unknown_knowns point per kind (owner's review r7 Q10). */
+export function metricsBody(totals, ts = new Date().toISOString()) {
+  return { metrics: COUNTERS.map((kind) => ({ metric_name: 'code_health.unknown_knowns', dimension: kind, value: totals?.[kind] ?? 0, ts })) }
+}
+
 function main(argv) {
   const current = tally(readTracked())
+  if (argv.includes('--metrics')) {
+    console.log(JSON.stringify(metricsBody(current.totals)))
+    return
+  }
   if (argv.includes('--write-baseline')) {
     const doc = { measuredOn: new Date().toISOString().slice(0, 10), ...current }
     writeFileSync(join(ROOT, BASELINE_PATH), `${JSON.stringify(doc, null, 2)}\n`)

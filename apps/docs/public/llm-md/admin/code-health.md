@@ -30,6 +30,7 @@ Mushi Mushi only **reads** here: the view never triggers a scan. Data arrives vi
 | **Bundle size over time** | Sparkline per `bundle.*` metric from `metric_series` |
 | **Largest file over time** | The longest file's line count per run, when CI sends it |
 | **How to split each file** | Each oversized file with its split hint |
+| **What the code lives with** | The newest weekly count of each kind of known shortcut (errors caught and dropped, tests skipped, lint rules and type errors switched off, TODO notes, "known issue" lines), with the change since the week before. CI sends one `code_health.unknown_knowns` point per kind; Mushi Mushi's own repo does it from `scripts/unknown-knowns.mjs --metrics` in its weekly digest |
 
 Known security holes in your dependencies are not repeated here: one line links to
 [Full-stack audit](/admin/fullstack-audit), where they are listed and managed.

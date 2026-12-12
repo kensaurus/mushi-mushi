@@ -42,6 +42,12 @@ export interface BundleTrends {
   godFileCounts: Record<string, TrendPoint[]>
   /** code_health.max_file_loc series */
   maxFileLoc: Record<string, TrendPoint[]>
+  /**
+   * code_health.unknown_knowns series keyed by kind (eslintDisable, tsSuppress, skippedTests,
+   * emptyCatch, todo, knownIssue): what the code knows is wrong and lives with, counted weekly by
+   * scripts/unknown-knowns.mjs (owner's review r7 Q10: shown in the console, not only in CI).
+   */
+  unknownKnowns: Record<string, TrendPoint[]>
 }
 
 export interface GodFileFinding {
@@ -238,6 +244,7 @@ export function registerCodeHealthRoutes(app: Hono<{ Variables: Variables }>): v
     const webTrends: TrendPoint[] = []
     const godFileCounts: Record<string, TrendPoint[]> = {}
     const maxFileLoc: Record<string, TrendPoint[]> = {}
+    const unknownKnowns: Record<string, TrendPoint[]> = {}
 
     for (const r of rows) {
       const point: TrendPoint = { ts: r.ts, value: r.value, dimension: r.dimension }
@@ -252,6 +259,8 @@ export function registerCodeHealthRoutes(app: Hono<{ Variables: Variables }>): v
       } else if (r.metric_name === 'code_health.max_file_loc') {
         const dim = r.dimension ?? 'all'
         ;(maxFileLoc[dim] ??= []).push(point)
+      } else if (r.metric_name === 'code_health.unknown_knowns' && r.dimension) {
+        ;(unknownKnowns[r.dimension] ??= []).push(point)
       }
     }
 
@@ -317,6 +326,7 @@ export function registerCodeHealthRoutes(app: Hono<{ Variables: Variables }>): v
         web: webTrends,
         godFileCounts,
         maxFileLoc,
+        unknownKnowns,
       },
       godFiles,
       latestRunAt: latestRun?.completed_at ?? null,
