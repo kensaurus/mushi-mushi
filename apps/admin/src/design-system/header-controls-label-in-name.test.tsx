@@ -39,7 +39,7 @@ vi.mock('../lib/useActivePlan', async (importOriginal) => ({
   useActivePlan: () => ({ plan: state.plan, loading: false, error: null, reload: () => {} }),
 }))
 
-import { labelInNameProblems, readableText } from '../lib/labelInName'
+import { comparedName, labelInNameProblems, readableText } from '../lib/labelInName'
 import { PrivacyPostureBadge } from '../components/PrivacyPostureBadge'
 import { PlanBadge } from '../components/PlanBadge'
 import { ProjectFavicon } from '../components/ProjectFavicon'
@@ -106,9 +106,20 @@ describe('the checker reads what axe reads', () => {
     expect(labelInNameProblems(search)).toEqual(['button shows "SearchCtrlK" but is named "Search (Ctrl K)"'])
     const account = html('<button aria-label="ann@example.com, email — account"><span class="block">ann@example.com</span><span class="block">email</span></button>')
     expect(labelInNameProblems(account)).toEqual(['button shows "ann@example.comemail" but is named "ann@example.com, email — account"'])
-    const spaced = html('<button class="inline-flex" aria-label="Search (Ctrl K)"><span>Search</span> <span class="flex"><kbd>Ctrl</kbd> <kbd>K</kbd></span></button>')
+    const spaced = html('<button class="inline-flex" aria-label="Search Ctrl K"><span>Search</span> <span class="flex"><kbd>Ctrl</kbd> <kbd>K</kbd></span></button>')
     expect(readableText(spaced.firstElementChild!)).toBe('Search Ctrl K')
     expect(labelInNameProblems(spaced)).toEqual([])
+  })
+
+  // Screens run 20261212-061113-ffvp (axe-core 4.14.1 on the worker): the spaced button above, named
+  // "Search (Ctrl K)", failed on every page. 4.14 drops text in parentheses from the name before
+  // comparing, so the name read as "Search"; 4.12 had passed it.
+  it('words in parentheses in the name do not count', () => {
+    const parens = html('<button aria-label="Search (Ctrl K)"><span>Search</span> <kbd>Ctrl</kbd> <kbd>K</kbd></button>')
+    expect(labelInNameProblems(parens)).toEqual(['button shows "Search Ctrl K" but is named "Search (Ctrl K)"'])
+    expect(comparedName('Exit focus mode (Esc (or Cmd .))')).toBe('exit focus mode')
+    const hint = html('<button aria-label="Search (Ctrl K)"><span>Search</span></button>')
+    expect(labelInNameProblems(hint)).toEqual([])
   })
 
   it('sr-only text is not on screen, so it is not shown text', () => {

@@ -106,8 +106,8 @@ test.describe('SERVER-16 regression — integrations PUT (INTEGRATION_KINDS fix)
     await page.goto(`${ADMIN_URL}/integrations`, { waitUntil: 'domcontentloaded' })
     await waitForNoSkeleton(page)
 
-    // The connection grid lists GitHub ("GitHub: <state>. Open its settings."); open its settings.
-    const githubSection = page.getByRole('button', { name: /^GitHub: .*Open its settings\.$/ }).first()
+    // The connection grid lists GitHub ("GitHub <state> … Open its settings."); open its settings.
+    const githubSection = page.getByRole('button', { name: /^GitHub\b.*Open its settings\.$/ }).first()
     await expect(githubSection).toBeVisible({ timeout: 15_000 })
     await githubSection.click()
 

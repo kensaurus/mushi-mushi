@@ -441,8 +441,13 @@ export function McpSetupPanel({
             />
           </div>
           <pre
-            className="mushi-code-block mushi-code-body border border-code-surface-border rounded-sm px-3 py-2 mt-1 text-2xs font-mono overflow-auto whitespace-pre-wrap wrap-anywhere max-h-64 select-all"
+            className="mushi-code-block mushi-code-body border border-code-surface-border rounded-sm px-3 py-2 mt-1 text-2xs font-mono overflow-auto whitespace-pre-wrap wrap-anywhere max-h-64 select-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
             data-testid="mcp-snippet"
+            // It scrolls past 16 rem, so a keyboard has to reach it to read the rest (axe
+            // scrollable-region-focusable, serious; Screens run 20261212-061113-ffvp).
+            tabIndex={0}
+            role="region"
+            aria-label="MCP config to copy"
           >
             {snippet}
           </pre>

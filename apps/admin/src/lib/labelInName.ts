@@ -11,7 +11,8 @@
  *          parts (what axe calls the visible text). jsdom has no layout, so a span shown only at
  *          one breakpoint counts at every width: the name has to hold at all of them.
  *          Case and punctuation are ignored, as axe ignores them. Spaces are not: two inline
- *          elements side by side read as one word (see standsApart).
+ *          elements side by side read as one word (see standsApart). Text in parentheses in the
+ *          name does not count (comparedName), as in axe-core 4.14, which the Screens worker runs.
  *
  *          Not modelled here: axe's label-content-name-mismatch takes its visible text from every
  *          text node on screen, aria-hidden ones included (visibleVirtual). jsdom cannot tell which
@@ -26,6 +27,21 @@ const CONTROLS =
 /** Lower case, letters and digits only, single spaces. */
 export function nameWords(s: string): string {
   return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+}
+
+/**
+ * A name as axe-core 4.14 compares it: text in parentheses is dropped first, nested pairs included
+ * (label-content-name-mismatch's word list, 2026-12-12). "Search (Ctrl K)" compares as "Search", so a
+ * button showing "Search Ctrl K" failed on every page of the Screens check (run 20261212-061113-ffvp)
+ * although axe 4.12 had passed it. Keep words the screen shows out of parentheses in a name.
+ */
+export function comparedName(label: string): string {
+  let s = label
+  for (let prev = ''; prev !== s; ) {
+    prev = s
+    s = s.replace(/\([^()]*\)/g, '')
+  }
+  return nameWords(s)
 }
 
 /**
@@ -88,7 +104,7 @@ export function labelInNameProblems(root: Element): string[] {
     const shown = readableText(el)
     const words = nameWords(shown)
     if (!words) continue
-    if (!nameWords(label).startsWith(words)) problems.push(`${el.tagName.toLowerCase()} shows "${shown}" but is named "${label}"`)
+    if (!comparedName(label).startsWith(words)) problems.push(`${el.tagName.toLowerCase()} shows "${shown}" but is named "${label}"`)
   }
   return problems
 }

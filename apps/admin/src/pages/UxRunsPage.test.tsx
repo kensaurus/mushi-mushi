@@ -227,7 +227,8 @@ describe('UxRunsPage, live progress and choices', () => {
     expect(host.textContent).toContain('Plan: 2 of 3 steps kept')
     expect(host.textContent).toContain('Step 2. Respect reduced motion (not needed)')
     expect(host.textContent).toContain('What the agent did in step 3')
-    expect(host.textContent).toContain('Edits kept2on 1 improved screen')
+    // The stat card's blocks are spaced in the markup, so axe reads them as separate words.
+    expect(host.textContent).toMatch(/Edits kept\s+2\s+on 1 improved screen/)
     expect(host.textContent).toContain('1 screen · 1 improved')
     expect(host.textContent).toContain('enhance-mobile-native-feel')
     expect(host.textContent).not.toContain('Attempt 3')

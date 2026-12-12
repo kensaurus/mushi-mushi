@@ -1020,9 +1020,13 @@ export function Layout({ children }: { children: ReactNode }) {
             onClick={() => setFocusMode(false)}
             className="text-2xs px-1.5 py-0.5 h-auto"
             aria-label="Exit focus mode"
+            aria-keyshortcuts="Escape"
             title="Exit focus mode (Esc or Cmd/Ctrl+.)"
           >
-            Exit <kbd className="ml-1 px-1 py-0.5 rounded-xs border border-edge-subtle text-fg-faint font-mono">Esc</kbd>
+            {/* The keycap is drawn by CSS: axe counts every word on screen, so a text "Esc" read
+                "Exit Esc", which the name "Exit focus mode" does not hold (Screens run
+                20261212-061113-ffvp). aria-keyshortcuts says the key instead. */}
+            Exit <kbd aria-hidden="true" data-key="Esc" className="ml-1 px-1 py-0.5 rounded-xs border border-edge-subtle text-fg-faint font-mono before:content-[attr(data-key)]" />
           </Btn>
         </div>
       )}
