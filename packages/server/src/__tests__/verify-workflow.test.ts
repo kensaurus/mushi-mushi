@@ -25,6 +25,7 @@ import {
   yamlDoubleQuoted,
   yamlLabel,
 } from '../../supabase/functions/_shared/verify-workflow.ts'
+import { UPGRADE_BRANCH_PREFIX } from '../../supabase/functions/_shared/sdk-upgrade-gates.ts'
 
 const TEMPLATE_FILE = resolve(__dirname, '../../../../docs/templates/mushi-verify.yml')
 
@@ -60,10 +61,20 @@ describe('VERIFY_WORKFLOW_TEMPLATE', () => {
     expect(VERIFY_WORKFLOW_TEMPLATE).toContain('    types: [opened, synchronize, reopened, ready_for_review]\n')
     expect(VERIFY_WORKFLOW_TEMPLATE).toContain('      github.event.pull_request.draft == false &&\n')
     expect(VERIFY_WORKFLOW_TEMPLATE).toContain("      !startsWith(github.head_ref, 'mushi/train/') &&\n")
-    expect(VERIFY_WORKFLOW_TEMPLATE).toContain("      !startsWith(github.head_ref, 'mushi/revert-')\n")
+    expect(VERIFY_WORKFLOW_TEMPLATE).toContain("      !startsWith(github.head_ref, 'mushi/revert-') &&\n")
     // The skips sit in the one job's `if:`, so the filled copy keeps them.
     const filled = fillVerifyWorkflow({ verifyRunsOn: ['self-hosted'], verifyTestCommand: 'npx jest {files}' }, { ...DEFAULT_TOOLCHAIN, packageManager: 'npm' })
     for (const line of ['ready_for_review]', 'pull_request.draft == false', "'mushi/train/'", "'mushi/revert-'"]) expect(filled).toContain(line)
+  })
+
+  // 2026-12-12: glot.it's SDK upgrade PR #1736 (a package.json + lockfile bump) went red with
+  // verdict no_test ("Add a test that reproduces the bug"). The console's upgrade branches are
+  // skipped like trains and reverts; the prefix is the one the upgrade worker uses.
+  it('skips the console\'s SDK upgrade branches, by the worker\'s own prefix', () => {
+    expect(UPGRADE_BRANCH_PREFIX).toBe('mushi/sdk-upgrade')
+    expect(VERIFY_WORKFLOW_TEMPLATE).toContain(`      !startsWith(github.head_ref, '${UPGRADE_BRANCH_PREFIX}')\n`)
+    const filled = fillVerifyWorkflow({ verifyRunsOn: ['self-hosted'], verifyTestCommand: 'npx jest {files}' }, { ...DEFAULT_TOOLCHAIN, packageManager: 'npm' })
+    expect(filled).toContain(`!startsWith(github.head_ref, '${UPGRADE_BRANCH_PREFIX}')`)
   })
 })
 
