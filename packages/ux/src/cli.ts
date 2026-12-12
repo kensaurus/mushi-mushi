@@ -34,6 +34,7 @@ import { AGENTS, type AgentName } from './agents.js'
 import { AUDIT_FILE_CAP, auditHome, fileFindings, runAudit, writePending, type ReviewVia } from './audit.js'
 import { openSession } from './capture.js'
 import { parseCaptureRequest } from './capture-request.js'
+import { withBrowserInstall } from './browser-install.js'
 import { runCaptureRequest } from './capture-signed-in.js'
 import { CLIP_LIMITS, DEFAULT_CLIP_VIEWPORT, effectiveClipCaps, fetchClipCaps, parseFlow, recordClips, uploadClips, type ClipFlow } from './clips.js'
 import { startDashboard, startStudio, type LaunchInput } from './dashboard.js'
@@ -139,7 +140,7 @@ program
   .requiredOption('--url <url>', 'Your app, e.g. http://localhost:5173')
   .action(async (o: { url: string }) => {
     const dir = profileDirFor(o.url)
-    const ctx = await chromium.launchPersistentContext(dir, { headless: false })
+    const ctx = await withBrowserInstall(() => chromium.launchPersistentContext(dir, { headless: false }))
     const page = ctx.pages()[0] ?? (await ctx.newPage())
     await page.goto(o.url)
     console.log('Sign in, then close the browser window. The session stays on this machine only.')
