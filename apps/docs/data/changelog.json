@@ -1,13 +1,5 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
-    "highlights": [],
-    "packages": []
-  },
-  {
     "majorMinor": "1.47",
     "headline": null,
     "pending": false,
@@ -1969,7 +1961,7 @@
       },
       {
         "name": "@mushi-mushi/mcp",
-        "version": "0.36.2"
+        "version": "0.36.3"
       }
     ]
   },
@@ -3489,7 +3481,7 @@
       },
       {
         "name": "@mushi-mushi/ux",
-        "version": "0.7.4"
+        "version": "0.7.5"
       },
       {
         "name": "@mushi-mushi/vue",
