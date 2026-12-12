@@ -24255,8 +24255,8 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/code-health` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/code-health/stats` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/code-health` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/code-health/stats` | API key or console session | `contract-debt` | api-repo |
 
 ### admin/codebase
 

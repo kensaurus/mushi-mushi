@@ -593,7 +593,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/code-health.ts"
     },
@@ -604,7 +604,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/code-health.ts"
     },
