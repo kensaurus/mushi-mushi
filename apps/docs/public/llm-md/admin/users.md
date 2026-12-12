@@ -27,7 +27,7 @@ Six stat cards at the top of the page:
 
 | Metric | Description |
 |--------|-------------|
-| **Total signups** | All-time user count |
+| **Accounts open now** | Accounts open now. Closed accounts and Mushi Mushi's own 24-hour test accounts are not counted, so it can go down |
 | **Paid users** | Users on a paid plan |
 | **MRR (USD)** | Monthly recurring revenue |
 | **Signups · 7d** | New signups in the last 7 days |

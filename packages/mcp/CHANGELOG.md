@@ -1,5 +1,15 @@
 # @mushi-mushi/mcp
 
+## 0.36.2
+
+### Patch Changes
+
+- cb26cc3: The docs search covers the new pages: Live until confirmed, the close reasons, Promise health, Screens explore and the Encryption check.
+- e9a545a: Screenshots uploaded by `mushi ux` (upload, scorecard, `--sync` and Fresh Eyes) and by the MCP `upload_ux_captures` tool (with a folder) now carry `Cache-Control: max-age=31536000`. Storage keeps the header it is sent, and without it every picture was stored as `no-cache`, so the console's Screens page downloaded each screenshot again on every visit.
+- Updated dependencies [13856c5]
+- Updated dependencies [e9a545a]
+  - @mushi-mushi/core@1.47.0
+
 ## 0.36.1
 
 ### Patch Changes

@@ -1,5 +1,18 @@
 # @mushi-mushi/web
 
+## 1.47.0
+
+### Minor Changes
+
+- e9a545a: The web SDK now counts rage clicks in each session (three quick clicks on the same spot) and sends the total with the session's own requests, so the Judge page can show rage taps per 1,000 visits. Only the number is sent: never which button, what it said, the page address or where on the screen. A rage click never sends a request of its own. It counts whether or not the rage-click prompt is on, and it follows the same rules as sessions: nothing is sent when analytics is off, under Do Not Track or Global Privacy Control, for bots, before consent, or with `trackSessions: false`. To stop counting, set `analytics: { rageCounts: false }`. New in core: the `payloadExtra` option of `initSessionTracker` adds a host's fields to the session requests (the web SDK adds its rage total there).
+
+### Patch Changes
+
+- 13856c5: The report widget no longer says "Fixed" before the reporter confirms the fix. A fix in the app reads "Fix in the app" and asks "A fix is now in the app — does it work for you?" (Japanese: 「修正がアプリに入りました。直っているか確かめてもらえますか？」). A fix marked done reads "Fix coming in the next update", a release reads "Fix in v1.4", and the fix event in a report's history says what happened: "A fix is now in the app — does it work for you?", "A fix for your report was merged 7 days ago. Tap to tell us if it works for you." or "The developer made a fix for your report. Does it work for you now?". Only a report the reporter confirmed reads "Confirmed fixed". All five languages are updated, as is the "A fix for your bug is ready" notice, in the web widget and the React Native update toast. A report closed after 30 days with no progress now tells its reporter why: "We couldn't get to it for now and closed it. Reply if it still happens."
+- Updated dependencies [13856c5]
+- Updated dependencies [e9a545a]
+  - @mushi-mushi/core@1.47.0
+
 ## 1.46.0
 
 ### Minor Changes

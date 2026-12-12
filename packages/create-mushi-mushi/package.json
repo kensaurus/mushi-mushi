@@ -1,6 +1,6 @@
 {
   "name": "create-mushi-mushi",
-  "version": "0.6.26",
+  "version": "0.6.27",
   "license": "MIT",
   "description": "The bug button for apps built with AI. Same as npx mushi-mushi. Kept so `npm create mushi-mushi` keeps working: it forwards every argument to the same setup wizard, starters (`--template`) and commands.",
   "bin": {
