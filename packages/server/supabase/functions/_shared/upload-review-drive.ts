@@ -1,0 +1,194 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/upload-review-drive.ts
+ * PURPOSE: The server's loop over a folder review (report 7e8b054a: the
+ *          review ran in the console tab and stopped when it closed). Each
+ *          step takes the job's lease (compare-and-set on updated_at) before
+ *          any score call, so two drivers never score the same screen, then
+ *          scores the next screens or groups the causes and closes the run.
+ *
+ * DEPENDENCIES: the scorecard's own routes (score, group, the PUT sync), as
+ *   the member who uploaded (`OwnCall`, given by api/routes/ux-site-check.ts),
+ *   so the rubric, score cache and run budget are an upload's. The rules are
+ *   in upload-review.ts; the HTTP route and the tick in
+ *   api/routes/ux-upload-review.ts.
+ *
+ * NOTES:
+ * - Every stored screen is read (in pages of 500; a run holds at most 200).
+ * - A screen that never gets reviewed is recorded with its reason, on the
+ *   job and on its row, and the closed check names how many.
+ * - Each save hands the lease back: an edge worker shut down between steps
+ *   costs one minute tick, never the lease.
+ */
+
+import type { getServiceClient } from './db.ts'
+import { log } from './logger.ts'
+import { releaseRunBudget } from './llm-reservations.ts'
+import { budgetNotScoredNote } from './ux-captures.ts'
+import { uploadShotNames } from './ux-scorecard-io.ts'
+import { shotHashOf } from './missed-screen.ts'
+import { canStartStep, SITE_CHECK_LEASE_MS } from './ux-site-check.ts'
+import {
+  nextUploadReviewStep,
+  readUploadReviewProgress,
+  recordScoreFailure,
+  uploadReviewCloseError,
+  uploadReviewLeased,
+  UPLOAD_REVIEW_NO_SHOT,
+  type UploadReviewPage,
+  type UploadReviewProgress,
+} from './upload-review.ts'
+
+const dlog = log.child('upload-review-drive')
+export type Db = ReturnType<typeof getServiceClient>
+
+/** One call to a scorecard route as the member who uploaded. */
+export type OwnCall = (path: string, body: unknown, method?: 'POST' | 'PUT') => Promise<{ ok: boolean; data?: unknown; message?: string; code?: string }>
+
+export interface UploadReviewDeps {
+  ownAs: (actorUserId: string) => OwnCall
+  background: () => ((p: Promise<unknown>) => void) | null
+  /** The hash of a page's stored picture (the score cache key), or null. */
+  shotHash: (db: Db, projectId: string, runRowId: string, shots: readonly string[]) => Promise<string | null>
+}
+
+export const UPLOAD_REVIEW_RUN_COLUMNS = 'id, project_id, local_run_id, status, start_url, started_at, updated_at, created_by, current_progress, detail'
+const PAGE_READ = 500
+
+export interface RunRow {
+  id: string
+  project_id: string
+  local_run_id: string
+  status: string
+  start_url: string | null
+  started_at: string
+  updated_at: string
+  created_by: string | null
+  current_progress: unknown
+  detail: string | null
+}
+
+type StoredPage = UploadReviewPage & { hash: string | null }
+
+/** The server's own loop: step after step while one more fits in the edge time limit; out of time, the tick goes on. */
+export async function driveUploadReview(db: Db, runRowId: string, deps: UploadReviewDeps, startedMs = Date.now()): Promise<void> {
+  let owned: string | null = null
+  while (canStartStep(startedMs, Date.now())) {
+    const { data } = await db.from('ux_runs').select(UPLOAD_REVIEW_RUN_COLUMNS).eq('id', runRowId).maybeSingle()
+    const run = data as RunRow | null
+    if (!run || run.status !== 'running') return
+    const r = await stepUploadReview(db, run, deps, owned)
+    if (r.outcome !== 'stepped' || r.status !== 'running' || !r.updatedAt) return
+    owned = r.updatedAt
+  }
+}
+
+export type StepResult = { outcome: 'stepped' | 'held' | 'idle'; status: string; progress: UploadReviewProgress; updatedAt: string | null }
+
+/** One step: take the lease, then score the next screens, or group and close. Each save hands the lease back. */
+export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDeps, ownedUpdatedAt: string | null = null): Promise<StepResult> {
+  const progress = readUploadReviewProgress(run.current_progress)!
+  const now = new Date()
+  if (run.status !== 'running') return { outcome: 'idle', status: run.status, progress, updatedAt: null }
+  if (!run.created_by) {
+    await failRun(db, run, progress, 'The person who uploaded these screens is no longer a member. Upload them again.')
+    return { outcome: 'idle', status: 'failed', progress, updatedAt: null }
+  }
+  if (uploadReviewLeased(progress, now) && run.updated_at !== ownedUpdatedAt) return { outcome: 'held', status: 'running', progress, updatedAt: null }
+  const claimAt = now.toISOString()
+  const { data: took, error: leaseErr } = await db.from('ux_runs').update({ current_progress: { ...progress, leaseUntil: new Date(now.getTime() + SITE_CHECK_LEASE_MS).toISOString() }, updated_at: claimAt }).eq('id', run.id).eq('updated_at', run.updated_at).eq('status', 'running').select('id')
+  if (leaseErr) throw new Error(leaseErr.message)
+  if (!took || !(took as unknown[]).length) return { outcome: 'held', status: 'running', progress, updatedAt: null }
+
+  const own = deps.ownAs(run.created_by)
+  const next: UploadReviewProgress = { ...progress, done: [...progress.done], failed: [...progress.failed], tries: { ...progress.tries }, leaseUntil: null }
+  const save = async (extra: Record<string, unknown> = {}): Promise<string | null> => {
+    const at = new Date().toISOString()
+    const { data } = await db.from('ux_runs').update({ current_progress: next, updated_at: at, ...extra }).eq('id', run.id).eq('updated_at', claimAt).eq('status', 'running').select('id')
+    return data && (data as unknown[]).length ? at : null
+  }
+  try {
+    const pages = await readPages(db, run.id)
+    const step = nextUploadReviewStep(next, pages)
+    if (step.step === 'score') {
+      await scoreScreens(db, run, own, deps, next, step.pages, pages)
+      const at = await save()
+      return { outcome: at ? 'stepped' : 'held', status: 'running', progress: next, updatedAt: at }
+    }
+    if (step.step === 'group') {
+      const grouped = await own(`/v1/admin/projects/${run.project_id}/ux-scorecard/${run.local_run_id}/group`, {})
+      const causes = grouped.ok ? (((grouped.data as { causes?: unknown[] } | null)?.causes ?? []) as unknown[]) : []
+      next.grouped = true
+      // Cancelled while grouping: the run stays stopped.
+      const { data: still } = await db.from('ux_runs').select('status').eq('id', run.id).maybeSingle()
+      if ((still as { status?: string } | null)?.status !== 'running') return { outcome: 'idle', status: (still as { status?: string } | null)?.status ?? 'stopped', progress, updatedAt: null }
+      const closed = await closeRun(run, own, 'done', causes, uploadReviewCloseError(next, grouped.ok ? null : (grouped.message ?? 'failed')))
+      const at = new Date().toISOString()
+      await db.from('ux_runs').update({ current_progress: next, updated_at: at, ...(closed.ok ? {} : { status: 'failed', error: `The check could not be closed: ${closed.message ?? 'failed'}`.slice(0, 1000), finished_at: at }) }).eq('id', run.id)
+      if (!closed.ok) await releaseRunBudget(db, run.id)
+      return { outcome: 'stepped', status: closed.ok ? 'done' : 'failed', progress: next, updatedAt: at }
+    }
+    const at = await save()
+    return { outcome: 'idle', status: 'running', progress: next, updatedAt: at }
+  } catch (err) {
+    const msg = `The review stopped: ${String(err instanceof Error ? err.message : err).slice(0, 300)}`
+    dlog.error('upload review step failed', { projectId: run.project_id, run: run.local_run_id, err: msg })
+    await save({ status: 'failed', error: msg, finished_at: new Date().toISOString() })
+    await releaseRunBudget(db, run.id)
+    return { outcome: 'idle', status: 'failed', progress: next, updatedAt: null }
+  }
+}
+
+/** Score one batch through the scorecard's own route. A spent budget sets every waiting screen aside for "Score the rest". */
+async function scoreScreens(db: Db, run: RunRow, own: OwnCall, deps: UploadReviewDeps, next: UploadReviewProgress, batch: StoredPage[], all: StoredPage[]): Promise<void> {
+  const { data, error } = await db.from('ux_surfaces').select('path, facts').eq('run_id', run.id).in('path', batch.map((p) => p.key))
+  if (error) throw new Error(error.message)
+  const facts = new Map(((data ?? []) as Array<{ path: string; facts: unknown }>).map((r) => [r.path, r.facts]))
+  const labels = all.map((p) => p.label)
+  let spent: string | null = null
+  const setAside = async (key: string, why: string, note: string) => {
+    next.failed.push({ key, why: why.slice(0, 300) })
+    await db.from('ux_surfaces').update({ status: 'blocked', note }).eq('run_id', run.id).eq('path', key).is('score', null)
+  }
+  await Promise.all(
+    batch.map(async (p) => {
+      const f = facts.get(p.key)
+      if (!f || !p.shots.length) return setAside(p.key, UPLOAD_REVIEW_NO_SHOT, `Not reviewed: ${UPLOAD_REVIEW_NO_SHOT}`)
+      const hash = p.hash ?? (await deps.shotHash(db, run.project_id, run.id, p.shots))
+      const r = await own(`/v1/admin/projects/${run.project_id}/ux-scorecard/${run.local_run_id}/score`, { facts: f, shots: p.shots, app: next.app, other_pages: labels.filter((l) => l !== p.label), ...(hash ? { shot_hash: hash } : {}) })
+      if (r.ok) next.done.push(p.key)
+      else if (r.code === 'RUN_BUDGET_SPENT') spent = r.message ?? 'The AI budget held for this check ran out.'
+      else {
+        recordScoreFailure(next, p.key, r.message ?? 'Not reviewed.')
+        if (next.failed.some((x) => x.key === p.key)) await db.from('ux_surfaces').update({ status: 'blocked', note: `Not reviewed: ${(r.message ?? 'the review did not answer').slice(0, 300)}` }).eq('run_id', run.id).eq('path', p.key).is('score', null)
+      }
+    }),
+  )
+  if (!spent) return
+  const handled = new Set([...next.done, ...next.failed.map((x) => x.key)])
+  const note = budgetNotScoredNote(next.done.length)
+  for (const p of all) if (p.status === 'pending' && p.score == null && !handled.has(p.key)) await setAside(p.key, spent, note)
+}
+
+/** Close through the scorecard's own sync, from the pages the server holds: it counts the run and gives back the unused budget. */
+export async function closeRun(run: RunRow, own: OwnCall, status: 'done' | 'stopped', causes: unknown[], error: string | null) {
+  const viewport = /viewport (\d+x\d+)/.exec(run.detail ?? '')?.[1] ?? '1440x900'
+  return own(`/v1/admin/projects/${run.project_id}/ux-scorecard/${run.local_run_id}`, { status, viewport, scored_by: 'server', started_at: run.started_at, finished_at: new Date().toISOString(), error, pages: [], fromSaved: true, causes }, 'PUT')
+}
+
+export async function failRun(db: Db, run: RunRow, p: UploadReviewProgress, why: string): Promise<void> {
+  const at = new Date().toISOString()
+  await db.from('ux_runs').update({ status: 'failed', error: why, finished_at: at, updated_at: at, current_progress: { ...p, leaseUntil: null } }).eq('id', run.id).eq('status', 'running')
+  await releaseRunBudget(db, run.id)
+}
+
+/** Every stored screen of the run, in a stable order (a run holds at most 200; read in pages all the same). */
+export async function readPages(db: Db, runRowId: string): Promise<StoredPage[]> {
+  const out: StoredPage[] = []
+  for (let from = 0; ; from += PAGE_READ) {
+    const { data, error } = await db.from('ux_surfaces').select('path, label, status, score, thumbs').eq('run_id', runRowId).order('path', { ascending: true }).range(from, from + PAGE_READ - 1)
+    if (error) throw new Error(error.message)
+    const rows = (data ?? []) as Array<{ path: string; label: string | null; status: string; score: number | null; thumbs: unknown }>
+    for (const r of rows) out.push({ key: r.path, label: r.label ?? r.path, status: r.status, score: r.score, shots: uploadShotNames(r.thumbs), hash: shotHashOf(r.thumbs) })
+    if (rows.length < PAGE_READ) return out
+  }
+}
