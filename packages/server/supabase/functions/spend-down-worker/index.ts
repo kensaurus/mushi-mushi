@@ -86,8 +86,8 @@ import {
   type SpendDownYieldCache,
 } from '../_shared/spend-down-db.ts'
 import { ownerUserColumnReady, withOwnerUserColumn } from '../_shared/byok-scope.ts'
-import { capsOf, poolForModel, storedUsage } from '../_shared/cursor-usage.ts'
-import { refreshCursorUsage, spendDownPace, type SpendDownPace } from '../_shared/cursor-usage-db.ts'
+import { capsOf, storedUsage } from '../_shared/cursor-usage.ts'
+import { refreshCursorUsage, spendDownPlan, type SpendDownPace } from '../_shared/cursor-usage-db.ts'
 
 const log = rootLog.child('spend-down-worker')
 
@@ -347,7 +347,10 @@ export async function runSpendDownForKey(
   const dispatchedToday = await keyDispatchesToday(db, key.id, now)
   // ADR 0109: pace this account against its own reset and cap (its meter); no reading: the daily count, as before.
   const usage = storedUsage(key.usage_reading)
-  const pace = spendDownPace(usage, poolForModel(key.spend_down_model, usage), now, capsOf(key))
+  // Both of the account's pools when it cannot bill past its plan: the one with more room (spendDownPlan).
+  const plan = spendDownPlan(key.spend_down_model, usage, now, capsOf(key))
+  const pace = plan.pace
+  if (plan.model !== key.spend_down_model) log.info('spend-down.pool', { keyId: key.id, pool: plan.pool, model: plan.model })
   if (pace.state !== 'go') {
     log.info('spend-down.paced', { keyId: key.id, state: pace.state })
     const carried = previousProjects(key.spend_down_last_summary)
@@ -462,7 +465,7 @@ export async function runSpendDownForKey(
         reportId: report.id,
         skipMembershipCheck: true,
         trigger: 'automatic',
-        metadata: spendDownDispatchMetadata(key, { probe }),
+        metadata: spendDownDispatchMetadata({ id: key.id, spend_down_model: plan.model }, { probe }),
       })
       if (res.ok) {
         outcome.dispatched++
