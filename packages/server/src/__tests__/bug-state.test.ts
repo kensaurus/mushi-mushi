@@ -567,6 +567,21 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     expect(s.agent_reason).toBe('Send the server log.')
   })
 
+  it('a paraphrase of the summary is not the decision', () => {
+    const report = { summary: 'Returns 500 when the handler throws' }
+    const error = `${NEEDS}An exception in the handler produces HTTP 500.`
+    expect(agentReasonHead(error, report)).toBeNull()
+    const line = verdictLine('needs_human', error, report)
+    expect(line).not.toMatch(/needs your decision|add what you know|exception in the handler/i)
+    expect(line).toBe('The coding agent found no cause in the code. Read its notes, then decide.')
+  })
+
+  it('a stored echo reason is not quoted as the decision', () => {
+    const report = { summary: 'Returns 500 when the handler throws' }
+    const error = `${NEEDS}Its answer only repeated the report.`
+    expect(verdictLine('needs_human', error, report)).toBe('The coding agent found no cause in the code. Read its notes, then decide.')
+  })
+
   it('a request that uses the report\'s words is kept as the question', () => {
     const report = { summary: 'Returns 500 when the handler throws' }
     expect(verdictLine('needs_human', `${NEEDS}Confirm the handler returns 500 when it throws.`, report)).toBe(

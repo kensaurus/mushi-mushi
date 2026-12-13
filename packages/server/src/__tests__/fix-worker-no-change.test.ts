@@ -7,7 +7,10 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+import type { FixOutput } from '../../supabase/functions/_shared/fix-schema.ts'
 
 const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
 const prompt = src.slice(src.indexOf('const SYSTEM_PROMPT = `'), src.indexOf('`;', src.indexOf('const SYSTEM_PROMPT = `')))
@@ -40,6 +43,37 @@ describe('fix-worker wiring for "no cause found"', () => {
     expect(fn).toContain("failure_category: 'needs_human'")
     expect(fn).toContain("status: 'skipped'")
     expect(fn).toContain("applyNoPrVerdict(db as never")
+  })
+
+  // mushi-report: 818d37be-b55d-4dac-ae8e-18cf29cdbc73
+  it('writes a filtered reason when the rationale only repeats the report', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => undefined }, serve: () => {} })
+    const { recordNoChangeVerdict } = await import('../../supabase/functions/fix-worker/index.ts')
+    const db = makeFakeDb({
+      fix_attempts: [{ id: 'attempt-1' }],
+      fix_dispatch_jobs: [{ id: 'd1' }],
+    })
+    const fix: FixOutput = {
+      summary: 'No cause found',
+      rationale: 'Returns 500 when the handler throws.',
+      files: [],
+      needsHumanReview: true,
+    }
+    const res = await recordNoChangeVerdict(
+      db as never,
+      { end: async () => {} },
+      { id: 'd1', report_id: 'r1', project_id: 'p1' },
+      'attempt-1',
+      'claude',
+      fix,
+      {},
+      { summary: 'Returns 500 when the handler throws' },
+    )
+    expect(res.status).toBe(200)
+    const row = db.table('fix_attempts')[0]
+    expect(row?.failure_category).toBe('needs_human')
+    expect(String(row?.error)).toContain('Its answer only repeated the report.')
+    expect(String(row?.error)).not.toMatch(/handler throws/i)
   })
 })
 

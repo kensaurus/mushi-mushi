@@ -536,7 +536,7 @@ export function verdictLine(category: string, error?: string | null, report?: Re
       if (LARGER_TASK.test(body)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
       // Screens check 2026-12-05 (Fixes, "Missing recovery action for unavailable files"): say which button retries it.
       if (MISSING_FILES.test(body)) return 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
-      if (head) return `The coding agent needs your decision: "${head}"`
+      if (head && !/only repeated the report/i.test(body)) return `The coding agent needs your decision: "${head}"`
       // Every sentence only repeated the report (818d37be): there is no question to quote.
       return agentReasonHead(error)
         ? 'The coding agent found no cause in the code. Read its notes, then decide.'
