@@ -549,6 +549,36 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     expect(verdictLine('needs_human', null)).toBe('The coding agent says a person must decide this. Read its notes, then decide.')
   })
 
+  // mushi-report: 818d37be-b55d-4dac-ae8e-18cf29cdbc73
+  it('a no-change answer that only restates the report summary is never shown as the question', () => {
+    const summary = 'Returns 500 when the handler throws'
+    const s = stateOf({ ...PERSON, summary }, [attempt({ failure_category: 'needs_human', error: `${NEEDS}The endpoint returns 500 when the handler throws.` })])
+    expect(s.state).toBe('needs_you')
+    expect(s.line).not.toMatch(/handler throws/i)
+    expect(s.line).toBe('The coding agent found no cause in the code it read. Add a reproduction or a log line, or decide what to do with this bug.')
+    expect(s.agent_reason).toBeNull()
+  })
+
+  it('past an echo of the report, the agent\'s real ask is the question', () => {
+    const report = { summary: 'Returns 500 when the handler throws', description: null }
+    const error = `${NEEDS}Returns 500 when the handler throws. Send the server log line for one failing request.`
+    expect(verdictLine('needs_human', error, report)).toBe('The coding agent needs your decision: "Send the server log line for one failing request."')
+    const s = stateOf({ ...PERSON, ...report }, [attempt({ failure_category: 'needs_human', error })])
+    expect(s.agent_reason).toBe('Send the server log line for one failing request.')
+  })
+
+  it('a stored "no cause" reason from fix-worker reads as no cause, never as a quote', () => {
+    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `Agent says this needs a person: Found no cause in the code it read; its answer only repeated the report.` })])
+    expect(s.line).toMatch(/^The coding agent found no cause in the code it read\./)
+    expect(s.agent_reason).toBeNull()
+  })
+
+  it('bugStateReportInput carries the summary and the description opening', () => {
+    const r = bugStateReportInput({ status: 'classified', summary: 'Login fails', description: 'x'.repeat(500) })
+    expect(r.summary).toBe('Login fails')
+    expect(r.description).toHaveLength(300)
+  })
+
   it('a file name in the reason is not a sentence end', () => {
     // Live 2026-12-04: Needs you read "The root ." for this reason.
     const reason = `${NEEDS}The root \`.mcp.json\` launches \`mushi-stdio\` with \`@mushi-mushi/mcp@latest\`. Confirm the version.`
