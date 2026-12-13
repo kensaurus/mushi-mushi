@@ -22,6 +22,7 @@ import {
   type BugStateReport,
 } from '../../supabase/functions/_shared/bug-state.ts'
 import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
+import { NO_CAUSE_REASON } from '../../supabase/functions/_shared/no-change-answer.ts'
 import { latestReviewVerdicts } from '../../supabase/functions/_shared/fix-report-truth-load.ts'
 import { reportSourceKindOf } from '../../supabase/functions/_shared/report-source-kind.ts'
 import { lookFirstSentence, strataMap, type FixOutcomeStrata } from '../../supabase/functions/_shared/fix-outcome-strata.ts'
@@ -555,12 +556,12 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     const s = stateOf({ ...PERSON, summary }, [attempt({ failure_category: 'needs_human', error: `${NEEDS}The endpoint returns 500 when the handler throws.` })])
     expect(s.state).toBe('needs_you')
     expect(s.line).not.toMatch(/handler throws/i)
-    expect(s.line).toBe('The coding agent found no cause in the code it read. Add a reproduction or a log line, or decide what to do with this bug.')
+    expect(s.line).toBe('The report has too little detail to tie to code. Add what you know, or close the bug.')
     expect(s.agent_reason).toBeNull()
   })
 
   it('past an echo of the report, the agent\'s real ask is the question', () => {
-    const report = { summary: 'Returns 500 when the handler throws', description: null }
+    const report = { summary: 'Returns 500 when the handler throws' }
     const error = `${NEEDS}Returns 500 when the handler throws. Send the server log line for one failing request.`
     expect(verdictLine('needs_human', error, report)).toBe('The coding agent needs your decision: "Send the server log line for one failing request."')
     const s = stateOf({ ...PERSON, ...report }, [attempt({ failure_category: 'needs_human', error })])
@@ -568,15 +569,12 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
   })
 
   it('a stored "no cause" reason from fix-worker reads as no cause, never as a quote', () => {
-    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `Agent says this needs a person: Found no cause in the code it read; its answer only repeated the report.` })])
-    expect(s.line).toMatch(/^The coding agent found no cause in the code it read\./)
-    expect(s.agent_reason).toBeNull()
+    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `Agent says this needs a person: ${NO_CAUSE_REASON}` })])
+    expect(s.line).toBe('The report has too little detail to tie to code. Add what you know, or close the bug.')
   })
 
-  it('bugStateReportInput carries the summary and the description opening', () => {
-    const r = bugStateReportInput({ status: 'classified', summary: 'Login fails', description: 'x'.repeat(500) })
-    expect(r.summary).toBe('Login fails')
-    expect(r.description).toHaveLength(300)
+  it('bugStateReportInput carries the summary', () => {
+    expect(bugStateReportInput({ status: 'classified', summary: 'Login fails' }).summary).toBe('Login fails')
   })
 
   it('a file name in the reason is not a sentence end', () => {

@@ -237,7 +237,8 @@ import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRa
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 import { codeMapGapReason } from '../_shared/code-map-status.ts';
 import { resolveRequestedAgent } from '../_shared/fix-agent-choice.ts';
-import { noChangeReason, type ReportWords } from '../_shared/no-change-reason.ts';
+import { noChangeReason } from '../_shared/no-change-answer.ts';
+import type { ReportWords } from '../_shared/no-change-reason.ts';
 
 /** The report columns the fix reads (one report, or each report of a combined fix). */
 const REPORT_FIX_COLUMNS =

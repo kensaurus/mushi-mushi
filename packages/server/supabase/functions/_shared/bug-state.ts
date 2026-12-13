@@ -38,7 +38,7 @@ import {
 } from './fix-report-truth.ts'
 import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
-import { NO_CAUSE_LINE, NO_CAUSE_REASON, restatesReport, type ReportWords } from './no-change-reason.ts'
+import { restatesReport, type ReportWords } from './no-change-reason.ts'
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { reportLane } from './report-signal.ts'
@@ -295,9 +295,8 @@ export interface BugStateReport extends FixOfferInput {
    * report-auto-budget.ts): its budget is spent, or the AI review thinks it may already be fixed.
    */
   auto_paused?: AutoPause | null
-  /** The report's summary and description: an agent answer that only repeats them is never quoted as its question. */
+  /** The report's summary: an agent answer that only repeats it is never quoted as its question. */
   summary?: string | null
-  description?: string | null
 }
 
 /** Statuses a report reaches only after the pipeline (or a person) classified it. */
@@ -393,7 +392,6 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     // A stop from before the last reopen no longer applies (a reopen starts a fresh budget).
     auto_paused: activeAutoPause(row.auto_paused ?? meta?.auto_paused ?? null, typeof row.reopened_at === 'string' ? row.reopened_at : null),
     summary: typeof row.summary === 'string' ? row.summary : null,
-    description: typeof row.description === 'string' ? row.description.slice(0, 300) : null,
     signal:
       reportLane({
         lane: typeof row.lane === 'string' ? row.lane : null,
@@ -500,7 +498,7 @@ export function agentReasonHead(error: string | null | undefined, report?: Repor
   // A sentence ends at . ! ? before a space and a capital or digit, never inside
   // a file name: "The root .mcp.json launches ..." once read as "The root ."
   const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])/)
-  const pick = sentences.map((x) => x.trim()).find((x) => x && !NOTHING_CHANGED.test(x) && !(report && restatesReport(x, report))) ?? null
+  const pick = sentences.map((x) => x.trim()).find((x) => x && !NOTHING_CHANGED.test(x) && !restatesReport(x, report)) ?? null
   if (!pick) return null
   return pick.length > 140 ? `${pick.slice(0, 139).trimEnd()}…` : pick
 }
@@ -532,8 +530,7 @@ export function verdictLine(category: string, error?: string | null, report?: Re
       const body = error ?? ''
       if (ALREADY_DONE.test(body)) return ALREADY_DONE_LINE
       // Every sentence only repeated the report (818d37be): nothing to ask the owner.
-      if (body.includes(NO_CAUSE_REASON) || (!head && report && agentReasonHead(error))) return NO_CAUSE_LINE
-      if (THIN_EVIDENCE.test(body)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
+      if (THIN_EVIDENCE.test(body) || (!head && agentReasonHead(error))) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
       if (LARGER_TASK.test(body)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
       // Screens check 2026-12-05 (Fixes, "Missing recovery action for unavailable files"): say which button retries it.
       if (MISSING_FILES.test(body)) return 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
@@ -816,7 +813,7 @@ function failedState(
     return {
       ...make('needs_you', line, { kind: 'triage', label: 'Read the notes' }, fixOffered),
       agent_verdict: category,
-      agent_reason: (latest.error ?? '').includes(NO_CAUSE_REASON) ? null : agentReasonHead(latest.error, report),
+      agent_reason: agentReasonHead(latest.error, report),
       ...(repeated ? { agent_repeated: true } : {}),
       ...(alreadyDone ? { close_offered: true } : {}),
     }
