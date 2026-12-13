@@ -7,8 +7,9 @@
  *
  *          Reading dropped files, dedupe, the map's sections and a zip writer
  *          are pure; uploadScreens drives the ADR 0073 routes the CLI uses
- *          (`POST /v1/ux/captures`, a PUT per shot, score, group, close) with
- *          the console session, so no key has to be minted to add screens.
+ *          (`POST /v1/ux/captures`, a PUT per shot) with the console session,
+ *          so no key has to be minted to add screens, then hands the review
+ *          (score, group, close) to the server (`…/ux-scorecard/:runId/review`).
  */
 
 import { apiFetch, apiFetchMutate } from './supabase'
@@ -550,6 +551,49 @@ export interface UploadProgress {
   step: UploadStep
   done: number
   total: number
+  /** The server reviews the screens: the page only watches, and may be closed. */
+  server?: boolean
+}
+
+/** How often the page asks the server how far a folder's review got. */
+const REVIEW_POLL_MS = 3000
+/** Progress calls that may fail in a row before the page stops watching (the review goes on). */
+const REVIEW_POLL_MISSES = 5
+
+type ReviewAnswer = { status?: string; total?: number; scored?: number; failed?: Array<{ page: string; why: string }>; step?: string }
+
+/**
+ * Hand a stored folder to the server's review (report 7e8b054a: the review ran
+ * in this tab, 2 of 70 after 3 minutes, and stopped when the tab closed), then
+ * watch it. Null when the server did not take it (an older server without the
+ * route): the caller reviews in the page, as before.
+ */
+async function reviewOnServer(projectId: string, runId: string, app: string, total: number, onProgress: (p: UploadProgress) => void, pollMs = REVIEW_POLL_MS): Promise<{ reviewed: number; errors: string[] } | null> {
+  const path = `/v1/admin/projects/${projectId}/ux-scorecard/${encodeURIComponent(runId)}/review`
+  const ask = () => apiFetchMutate<ReviewAnswer>(path, { method: 'POST', body: JSON.stringify({ app }) })
+  let r = await ask()
+  if (!r.ok || !r.data?.status) return null
+  let misses = 0
+  for (;;) {
+    const d = r.ok ? r.data : null
+    if (d?.status) {
+      misses = 0
+      const n = d.total || total
+      const failed = d.failed ?? []
+      if (d.status !== 'running') {
+        onProgress({ step: 'done', done: n, total: n, server: true })
+        if (d.status === 'stopped') return { reviewed: Math.max(0, (d.scored ?? 0) - failed.length), errors: ['The review was stopped.'] }
+        if (d.status !== 'done') return { reviewed: Math.max(0, (d.scored ?? 0) - failed.length), errors: ['The review did not finish. Its reason is shown on the check.'] }
+        return { reviewed: Math.max(0, (d.scored ?? n) - failed.length), errors: failed.map((f) => `${f.page}: ${f.why}`) }
+      }
+      onProgress({ step: d.step === 'group' || d.step === 'done' ? 'grouping' : 'reviewing', done: Math.min(d.scored ?? 0, n), total: n, server: true })
+    } else if (++misses >= REVIEW_POLL_MISSES) {
+      // The server still has it: Screens shows the check running and offers it when it is done.
+      return { reviewed: 0, errors: [] }
+    }
+    await new Promise((res) => setTimeout(res, pollMs))
+    r = await ask()
+  }
 }
 
 /**
@@ -690,12 +734,14 @@ async function closeUploadReview(projectId: string, runId: string, status: 'done
 /**
  * Put screens into a new run and have Claude review them: one run per
  * upload, a capped budget, each screen scored, the causes grouped, the run
- * closed. Returns the run id the page then opens.
+ * closed. Once the pictures are stored the server does the review and this
+ * page only watches; against a server without that route, the page reviews
+ * as before. Returns the run id the page then opens.
  */
 export async function uploadScreens(
   projectId: string,
   screens: readonly PreparedScreen[],
-  opts: { platform: string; device?: string; app?: string; maxCostUsd?: number; build?: ScreensBuild },
+  opts: { platform: string; device?: string; app?: string; maxCostUsd?: number; build?: ScreensBuild; pollMs?: number },
   onProgress: (p: UploadProgress) => void,
 ): Promise<{ runId: string; reviewed: number; errors: string[] }> {
   const total = screens.length
@@ -738,6 +784,9 @@ export async function uploadScreens(
     shotNames.set(u.page, [u.name])
     onProgress({ step: 'uploading', done: ++up, total })
   }
+  // Every picture is stored: the server reviews them, and closing this page no longer stops it.
+  const onServer = await reviewOnServer(projectId, runId, opts.app ?? 'this app', total, onProgress, opts.pollMs)
+  if (onServer) return { runId, ...onServer }
   const errors: string[] = []
   const scores = new Map<string, unknown>()
   let reviewed = 0

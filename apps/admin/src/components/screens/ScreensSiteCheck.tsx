@@ -46,7 +46,8 @@ interface SiteCheckInfo {
   maxPages: number
   perPageUsd: number
   groupUsd: number
-  active: { runId: string; status: string } | null
+  /** A running website check, else a folder under review (`kind: 'upload_review'`, never driven here). */
+  active: { runId: string; status: string; kind?: string } | null
   /** "Check again after each deploy" (ADR 0110 amendment; absent from older servers). */
   afterDeploy?: AfterDeployState
 }
@@ -282,7 +283,7 @@ export function ScreensSiteCheck({
   }
 
   // A check left running (the page was closed) picks up where it stopped: once, when it is first seen.
-  const active = info.data?.active ?? null
+  const active = info.data?.active?.kind === 'upload_review' ? null : (info.data?.active ?? null)
   useEffect(() => {
     if (active && !runId) void drive(active.runId)
   }, [active?.runId])
