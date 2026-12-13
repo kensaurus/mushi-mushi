@@ -279,6 +279,26 @@ function installRoot(real: string): string {
 }
 
 /**
+ * @internal Exported for tests. The extra read-only folders a branch capture's
+ * box shows (ADR 0112): the Playwright browsers and, when MUSHI_UX_BIN names
+ * the capture CLI, the package that CLI belongs to. `mushi-ux` is not one of
+ * the tool binaries toolBinds shows, so a global install under home (its bin a
+ * symlink into `…/node_modules/@mushi-mushi/ux`) stayed hidden and every
+ * capture failed with MODULE_NOT_FOUND before taking a page (glot #1740).
+ * boxMounts still shows only folders under home that safeHomeBind allows.
+ */
+export function screensExtraRo(o: { browsersDir: string | null; uxBin: string | undefined; realpath: (p: string) => string }): string[] {
+  const out: string[] = []
+  if (o.browsersDir) out.push(o.browsersDir)
+  const bin = o.uxBin?.trim()
+  if (bin && isAbsolute(bin)) {
+    const root = installRoot(o.realpath(bin))
+    if (!out.includes(root)) out.push(root)
+  }
+  return out
+}
+
+/**
  * @internal Exported for tests. Host folders under home the sandbox needs to
  * run its tools (a Node from nvm, Claude Code's or the Cursor CLI's install,
  * pnpm), read-only at the same path. Everything else under home stays hidden.
@@ -1260,7 +1280,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     screens: (t, browsersDir) => {
       const d = freshHome('repo')
       const env = { ...repoEnvBox(base, o.passEnv), ...(browsersDir ? { PLAYWRIGHT_BROWSERS_PATH: browsersDir } : {}) }
-      return inHome(d, boxed(d, env, t, browsersDir ? [browsersDir] : []))
+      return inHome(d, boxed(d, env, t, screensExtraRo({ browsersDir, uxBin: base.MUSHI_UX_BIN, realpath })))
     },
     ...agentViews(null),
     forCursorKey: (key) => ({ ...sandbox, ...agentViews(key) }),
