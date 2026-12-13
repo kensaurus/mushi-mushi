@@ -3079,7 +3079,7 @@ export async function recordNoChangeVerdict(
   report: ReportWords,
 ): Promise<Response> {
   // An echo of the report is not the reason stored for the owner (818d37be).
-  const kept = fix.rationale.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])/).map((s) => s.trim()).filter((s) => s && !restatesReport(s, report, false))
+  const kept = fix.rationale.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])/).map((s) => s.trim()).filter((s) => s && !restatesReport(s, report))
   const reason = (kept.join(' ') || 'Its answer only repeated the report.').slice(0, 400);
   // UW-IDX: a model that found nothing to change in a partly indexed repository says how much it saw.
   const gap = await codeMapGapFor(db, dispatch.project_id);

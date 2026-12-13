@@ -22,9 +22,9 @@ describe('a sentence that only repeats the report', () => {
     expect(restatesReport('Does the handler return 500 every time it throws?', REPORT)).toBe(false)
   })
 
-  it('a paraphrase of the summary is screened like an echo, and a request in those words is not', () => {
-    expect(restatesReport('An exception in the handler produces HTTP 500.', REPORT)).toBe(true)
-    expect(restatesReport('Confirm the handler returns 500 when it throws.', REPORT)).toBe(false)
+  it('a sentence that shares a few of the report\'s words but says something new is kept', () => {
+    expect(restatesReport('The login button uses a disabled prop.', { summary: 'Login button does nothing on Safari' })).toBe(false)
+    expect(restatesReport('An exception in the handler produces HTTP 500.', REPORT)).toBe(false)
   })
 
   it('a sentence that names what was read is not an echo', () => {
