@@ -583,6 +583,8 @@ export interface FolderUploadResult {
   contact?: 'lost'
   /** The server could not prove it owns the review. Retry this same run. */
   handoff?: 'unconfirmed'
+  /** The page reviewed the screens itself (a server without the review route). */
+  by?: 'page'
 }
 
 const REVIEW_LOST = 'This page lost contact with the review. It may still be running. Open the saved check to see it.'
@@ -917,5 +919,5 @@ export async function uploadScreens(
   })
   if (!closed.ok) errors.push(`closing: ${closed.error?.message ?? 'failed'}`)
   onProgress({ step: 'done', done: total, total })
-  return { runId, reviewed: scores.size, errors }
+  return { runId, reviewed: scores.size, errors, by: 'page' }
 }

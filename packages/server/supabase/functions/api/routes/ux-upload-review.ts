@@ -27,7 +27,7 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 import { siteCheckStale } from '../../_shared/ux-site-check.ts'
 import { newUploadReviewProgress, readUploadReviewProgress, uploadReviewLeased, uploadReviewStatus, type UploadReviewProgress } from '../../_shared/upload-review.ts'
-import { checkpointUploadReviewFinalization, closeRun, completeUploadReviewFinalization, driveUploadReview, failRun, readPages, stepUploadReview, UPLOAD_REVIEW_RUN_COLUMNS, type RunRow, type UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
+import { checkpointUploadReviewFinalization, closeRun, completeUploadReviewFinalization, driveUploadReview, failRun, readPages, recordCloseRefusal, stepUploadReview, UPLOAD_REVIEW_RUN_COLUMNS, type RunRow, type UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 export type { UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
@@ -104,6 +104,7 @@ export async function cancelUploadReview(c: Ctx, db: Db, deps: UploadReviewDeps)
         typeof closed.data === 'object' &&
         (closed.data as { budgetReleased?: unknown }).budgetReleased === true
       if (closed.ok) await completeUploadReviewFinalization(db, run.id, 'stopped', progress, budgetReleased)
+      else await recordCloseRefusal(db, run.id, claimed.updatedAt, progress, closed.message ?? 'failed')
       break
     }
     const { data: changed } = await db.from('ux_runs').select(UPLOAD_REVIEW_RUN_COLUMNS).eq('id', run.id).maybeSingle()
@@ -131,7 +132,8 @@ export async function tickUploadReviews(db: Db, deps: UploadReviewDeps, now: Dat
       if (p.finalizing) await completeUploadReviewFinalization(db, run.id, p.finalizing.status, p)
       continue
     }
-    if (siteCheckStale(run.started_at, now)) {
+    // A saved close request is finished, never timed out: the review's result is already decided.
+    if (siteCheckStale(run.started_at, now) && !p.finalizing) {
       await failRun(db, run, p, 'The review ran for more than 3 hours and was stopped. The screens it reviewed are kept.')
       continue
     }

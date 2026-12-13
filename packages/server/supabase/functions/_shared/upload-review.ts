@@ -48,6 +48,9 @@ export interface UploadReviewProgress {
     status: 'done' | 'stopped'
     causes: unknown[]
     error: string | null
+    /** Close requests the scorecard sync refused so far, and the last refusal. */
+    attempts?: number
+    closeError?: string | null
   }
   leaseUntil: string | null
 }
@@ -97,11 +100,21 @@ export function readUploadReviewProgress(raw: unknown): UploadReviewProgress | n
             status: p.finalizing.status,
             causes: p.finalizing.causes,
             error: typeof p.finalizing.error === 'string' ? p.finalizing.error : null,
+            attempts: typeof p.finalizing.attempts === 'number' ? p.finalizing.attempts : 0,
+            closeError: typeof p.finalizing.closeError === 'string' ? p.finalizing.closeError : null,
           },
         }
       : {}),
     leaseUntil: typeof p.leaseUntil === 'string' ? p.leaseUntil : null,
   }
+}
+
+/** Close requests the sync may refuse before the check fails with the reason. */
+export const UPLOAD_REVIEW_CLOSE_MAX_TRIES = 5
+
+/** Pure: how long a refused close waits before the next try: 1, 2, 4, 8 minutes. */
+export function uploadReviewCloseDelayMs(attempts: number): number {
+  return 60_000 * 2 ** Math.max(0, Math.min(attempts - 1, 3))
 }
 
 /** Pure: a screen the upload stored and nobody has reviewed. */

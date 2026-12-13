@@ -37,7 +37,9 @@ import {
   reconcileUploadReview,
   recordScoreFailure,
   uploadReviewCloseError,
+  uploadReviewCloseDelayMs,
   uploadReviewLeased,
+  UPLOAD_REVIEW_CLOSE_MAX_TRIES,
   UPLOAD_REVIEW_NO_SHOT,
   type UploadReviewPage,
   type UploadReviewProgress,
@@ -73,6 +75,11 @@ export interface RunRow {
 }
 
 type StoredPage = UploadReviewPage & { hash: string | null }
+
+/** A lease held from the close checkpoint through the terminal PUT, so the tick never sends a second one. */
+function closeLease(): string {
+  return new Date(Date.now() + SITE_CHECK_LEASE_MS).toISOString()
+}
 
 /** A compare-and-set version that always moves even when two writes share one millisecond. */
 function versionAfter(previous: string): string {
@@ -134,8 +141,10 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
       next.grouped = true
       const error = uploadReviewCloseError(next, grouped.ok ? null : (grouped.message ?? 'failed'))
       next.finalizing = { status: 'done', causes, error }
-      // Persist the close request before making it. A tick retries it if this
-      // worker exits before the result and budget release are both confirmed.
+      // Persist the close request before making it, under a lease that lasts through the PUT.
+      // A tick retries it after the lease if this worker exits before the result and the
+      // budget release are both confirmed.
+      next.leaseUntil = closeLease()
       const checkpointAt = await save()
       if (!checkpointAt) {
         const { data: now } = await db.from('ux_runs').select('status').eq('id', run.id).maybeSingle()
@@ -177,7 +186,7 @@ export async function checkpointUploadReviewFinalization(
     failed: [...progress.failed],
     tries: { ...progress.tries },
     finalizing,
-    leaseUntil: null,
+    leaseUntil: closeLease(),
   }
   const { data, error: err } = await db
     .from('ux_runs')
@@ -199,22 +208,10 @@ async function finishUploadReviewFinalization(
   expectedUpdatedAt: string,
 ): Promise<StepResult> {
   const finalizing = progress.finalizing!
-  const closed = await closeRun(run, own, finalizing.status, finalizing.causes, finalizing.error)
+  const closed = await closeRun(run, own, finalizing.status, finalizing.causes, finalizing.error).catch((err: unknown) => ({ ok: false, data: undefined, message: String(err instanceof Error ? err.message : err) }))
   if (!closed.ok) {
-    const at = versionAfter(expectedUpdatedAt)
-    const { data } = await db
-      .from('ux_runs')
-      .update({ current_progress: { ...progress, leaseUntil: null }, updated_at: at })
-      .eq('id', run.id)
-      .eq('updated_at', expectedUpdatedAt)
-      .eq('status', 'running')
-      .select('id')
-    return {
-      outcome: data && (data as unknown[]).length ? 'stepped' : 'held',
-      status: 'running',
-      progress,
-      updatedAt: data && (data as unknown[]).length ? at : null,
-    }
+    const status = await recordCloseRefusal(db, run.id, expectedUpdatedAt, progress, closed.message ?? 'failed')
+    return { outcome: 'idle', status, progress, updatedAt: null }
   }
   const budgetReleased =
     !!closed.data &&
@@ -227,6 +224,36 @@ async function finishUploadReviewFinalization(
     progress,
     updatedAt: new Date().toISOString(),
   }
+}
+
+/**
+ * The sync refused the close: record why and wait before the next try (the
+ * lease is the delay). After UPLOAD_REVIEW_CLOSE_MAX_TRIES the check fails with
+ * the reason and gives its budget back, so it never reads as still running.
+ */
+export async function recordCloseRefusal(db: Db, runId: string, expectedUpdatedAt: string, progress: UploadReviewProgress, message: string): Promise<string> {
+  const finalizing = progress.finalizing!
+  const attempts = (finalizing.attempts ?? 0) + 1
+  const closeError = message.slice(0, 300)
+  const at = versionAfter(expectedUpdatedAt)
+  if (attempts >= UPLOAD_REVIEW_CLOSE_MAX_TRIES) {
+    const clean = { ...progress, leaseUntil: null } as UploadReviewProgress
+    delete clean.finalizing
+    const { data } = await db
+      .from('ux_runs')
+      .update({ status: 'failed', error: `The check could not be closed: ${closeError}`.slice(0, 1000), finished_at: at, updated_at: at, current_progress: clean })
+      .eq('id', runId)
+      .eq('updated_at', expectedUpdatedAt)
+      .eq('status', 'running')
+      .select('id')
+    if (!data || !(data as unknown[]).length) return 'running'
+    await releaseRunBudget(db, runId)
+    return 'failed'
+  }
+  const waiting = { ...progress, finalizing: { ...finalizing, attempts, closeError }, leaseUntil: new Date(Date.now() + uploadReviewCloseDelayMs(attempts)).toISOString() }
+  await db.from('ux_runs').update({ current_progress: waiting, updated_at: at }).eq('id', runId).eq('updated_at', expectedUpdatedAt).eq('status', 'running')
+  dlog.warn('upload review close refused; trying again later', { run: runId, attempts, err: closeError })
+  return 'running'
 }
 
 /** Idempotent cleanup for a run whose result was saved before its worker exited. */
