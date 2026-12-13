@@ -135,6 +135,12 @@ interface BugState {
    */
   close_offered?: boolean
   /**
+   * A coding agent is writing a fix now: the bug page offers "Stop this fix"
+   * (POST /v1/admin/reports/:id/stop-fix), so it is never only stoppable from
+   * Fixes or Pipeline (report c87a84a3).
+   */
+  stop_offered?: boolean
+  /**
    * `live`: when the first production deploy containing the fix ran (ISO).
    * The console says "Live since 22 Nov" in the viewer's own day: the
    * server cannot know it (re-check 2026-12-01 night, R10).
@@ -422,6 +428,8 @@ export const SHIP_CHECK_WINDOW_MS = 15 * 60_000
 
 const NONE: BugAction = { kind: 'none', label: '' }
 const COPY_PROMPT: BugAction = { kind: 'fix', label: 'Copy the fix prompt' }
+/** @internal Exported for unit tests only. */
+export const STOPPED_LINE = 'The fix was stopped before it opened a pull request. Copy the fix prompt to try again, or send it to a coding agent below.'
 
 function ts(a: TruthAttempt): number {
   const t = Date.parse(a.created_at ?? a.started_at ?? '')
@@ -686,7 +694,7 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
 
   // ── A fix under way ──
   if (truth?.state === 'in_flight') {
-    return make('drafting', 'A coding agent is writing a fix. This usually takes a few minutes.', NONE, fixOffered)
+    return { ...make('drafting', 'A coding agent is writing a fix. This usually takes a few minutes.', NONE, fixOffered), stop_offered: true }
   }
   if (truth?.state === 'pr_open') {
     const pr = attempts.find((a) => a.pr_url && !isAttemptMerged(a) && a.pr_state !== 'closed') ?? null
@@ -738,6 +746,11 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
     }
   }
   if (truth?.state === 'failed' && latest) return failedState(report, truth, latest, offeredWithoutCounts, input.now ?? Date.now(), attempts, input.repoCheck ?? null)
+
+  // A person stopped the fix before it opened a PR ("Stop this fix" on this page, or Cancel on Fixes).
+  if ((!truth || truth.state === 'none') && report.diagnosed && latest && !latest.pr_url && (latest.status ?? '').toLowerCase() === 'cancelled') {
+    return make('diagnosed', STOPPED_LINE, fixOffered ? COPY_PROMPT : { kind: 'triage', label: 'Check the evidence' }, fixOffered)
+  }
 
   // A person set 'fixing' by hand, with no attempt behind it.
   if (status === 'fixing') return make('drafting', 'Someone marked this as being fixed. No fix is running in Mushi Mushi.', NONE, fixOffered)

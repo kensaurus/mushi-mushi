@@ -97,7 +97,7 @@ export function closeStopMessage(s: CloseStop): string | null {
 export async function stopWorkOnClose(
   db: Db,
   reportIds: readonly string[],
-  opts: { now: Date; callerApiKeyId?: string | null; closedAs: string; cancelCloud?: CancelCloud },
+  opts: { now: Date; callerApiKeyId?: string | null; closedAs: string; cancelCloud?: CancelCloud; why?: string },
 ): Promise<{ byReport: Map<string, CloseStop>; stopped: StoppedClaim[] }> {
   const byReport = new Map<string, CloseStop>()
   const stopped: StoppedClaim[] = []
@@ -111,6 +111,7 @@ export async function stopWorkOnClose(
     for (const id of ids) entry(id).failed = true
   }
   const nowIso = opts.now.toISOString()
+  const why = opts.why ?? `the report was closed (${opts.closedAs})`
   try {
     for (let i = 0; i < ids.length; i += IN_CHUNK) {
       const part = ids.slice(i, i + IN_CHUNK)
@@ -136,7 +137,7 @@ export async function stopWorkOnClose(
       if (claims.length) {
         const { data: ended, error: endErr } = await db
           .from('work_claims')
-          .update({ status: 'done', outcome: 'stopped', failure_kind: null, detail: `Stopped: the report was closed (${opts.closedAs}).`, finished_at: nowIso, updated_at: nowIso })
+          .update({ status: 'done', outcome: 'stopped', failure_kind: null, detail: `Stopped: ${why}.`, finished_at: nowIso, updated_at: nowIso })
           .in('id', claims.map((c) => c.id))
           .eq('status', 'active')
           .select('id')
@@ -163,7 +164,7 @@ export async function stopWorkOnClose(
         // Same guarded write as "Cancel" on a running dispatch: a job that just finished is left alone.
         const { data: halted, error: haltErr } = await db
           .from('fix_dispatch_jobs')
-          .update({ status: 'cancelled', finished_at: nowIso, error: `Stopped while running: the report was closed (${opts.closedAs}).` })
+          .update({ status: 'cancelled', finished_at: nowIso, error: `Stopped while running: ${why}.` })
           .in('id', running.map((j) => j.id))
           .eq('status', 'running')
           .select('id, report_id, project_id, fix_attempt_id, dispatch_metadata')
@@ -195,7 +196,7 @@ export async function stopWorkOnClose(
         // Same guarded write as "Cancel" on a dispatch: a job the worker just picked up is left alone.
         const { data: cancelled, error: cancelErr } = await db
           .from('fix_dispatch_jobs')
-          .update({ status: 'cancelled', finished_at: nowIso, error: `Cancelled before it started: the report was closed (${opts.closedAs}).` })
+          .update({ status: 'cancelled', finished_at: nowIso, error: `Cancelled before it started: ${why}.` })
           .in('id', queued.map((j) => j.id))
           .eq('status', 'queued')
           .select('id, report_id')

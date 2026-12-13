@@ -19,6 +19,7 @@ import {
   reportFromPerson,
   verdictLine,
   SHIP_CHECK_WINDOW_MS,
+  STOPPED_LINE,
   type BugStateReport,
 } from '../../supabase/functions/_shared/bug-state.ts'
 import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
@@ -164,8 +165,19 @@ describe('every state', () => {
     expect(s).toMatchObject({ state: 'drafting', label: 'Drafting', action: { kind: 'none' } })
   })
 
+  // mushi-report: c87a84a3-eeeb-4321-90e8-49e4026014fb
+  it('a running fix offers Stop on the bug page; a stopped one says it was stopped', () => {
+    expect(stateOf(PERSON, [attempt({ status: 'running' })]).stop_offered).toBe(true)
+    const stopped = stateOf(PERSON, [attempt({ status: 'cancelled', error: 'Stopped from the bug page.' })])
+    expect(stopped).toMatchObject({ state: 'diagnosed', line: STOPPED_LINE, action: { kind: 'fix' } })
+    expect(stopped.stop_offered).toBeUndefined()
+  })
+
   it('Drafting: fixing set by hand with no attempt', () => {
-    expect(stateOf({ ...PERSON, status: 'fixing' }).state).toBe('drafting')
+    const s = stateOf({ ...PERSON, status: 'fixing' })
+    expect(s.state).toBe('drafting')
+    // Nothing runs in Mushi Mushi, so there is nothing to stop.
+    expect(s.stop_offered).toBeUndefined()
   })
 
   it('Ready to review: an open PR, with its link', () => {

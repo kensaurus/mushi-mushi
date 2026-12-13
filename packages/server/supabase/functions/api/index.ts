@@ -915,6 +915,8 @@ forwardToApiExt(['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '/
 forwardToApiExt(['/v1/admin/projects/:id/search-ranks', '/v1/admin/projects/:id/search-ranks/run']);
 // code-health.ts: served by api-repo (api upload budget, 2026-12-12: the MCP breakdown words took api past it).
 forwardToApiRepo(['/v1/admin/code-health', '/v1/admin/code-health/stats']);
+// report-stop-fix.ts (the bug page's "Stop this fix"): served by api-repo (api upload budget, 2026-12-13).
+forwardToApiRepo(['/v1/admin/reports/:id/stop-fix']);
 registerRecipeRoutes(app);
 registerPortfolioRoutes(app);
 // radar.ts: served by api-more (api upload budget, release 8, 2026-12-06).
