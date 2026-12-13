@@ -234,6 +234,41 @@ describe('BugStateBar', () => {
     expect(buttons()).toHaveLength(0)
   })
 
+  const DRAFTING: BugState = {
+    state: 'drafting',
+    label: 'Drafting',
+    line: 'A coding agent is writing a fix. This usually takes a few minutes.',
+    action: { kind: 'none', label: '' },
+    fix_offered: true,
+    stop_offered: true,
+  }
+
+  // mushi-report: c87a84a3-eeeb-4321-90e8-49e4026014fb
+  it('a drafting fix offers "Stop this fix" on the bug page, asks first, then stops it', () => {
+    const onStopFix = vi.fn()
+    render(DRAFTING, { onStopFix })
+    expect(q('bug-state-chip')?.textContent).toBe('Drafting')
+    const stop = q('bug-state-stop-fix') as HTMLButtonElement
+    expect(stop?.textContent).toBe('Stop this fix')
+    act(() => stop.click())
+    expect(onStopFix).not.toHaveBeenCalled()
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Stop the fix')!
+    expect(document.body.textContent).toContain('Stop this fix?')
+    act(() => confirm.click())
+    expect(onStopFix).toHaveBeenCalledTimes(1)
+  })
+
+  it("this page's own dispatch offers Stop too, before the server says Drafting", () => {
+    render(FAILED, { dispatchBusy: true, onStopFix: vi.fn() })
+    expect(q('bug-state-chip')?.textContent).toBe('Drafting')
+    expect(q('bug-state-stop-fix')?.textContent).toBe('Stop this fix')
+  })
+
+  it('a drafting chip with nothing to stop (a person set Fixing by hand) offers no Stop', () => {
+    render({ ...DRAFTING, line: 'Someone marked this as being fixed. No fix is running in Mushi Mushi.', stop_offered: undefined }, { onStopFix: vi.fn() })
+    expect(q('bug-state-stop-fix')).toBeNull()
+  })
+
   // Re-check 2026-12-01 (R19): "Your decision" had only "Read the notes"; the Queue row had the decision.
   // Owner 2026-12-06 (button hierarchy): the Queue row's decision is one recommended action and ⋯.
   it('"Your decision" shows one recommended action, the rest in ⋯, and quotes the agent', () => {

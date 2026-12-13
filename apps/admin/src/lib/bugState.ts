@@ -49,6 +49,8 @@ export interface BugState {
   agent_repeated?: boolean
   /** Its fix PR closed unmerged: the bar offers "Close as fixed" beside its main button (P-SBC2). */
   close_offered?: boolean
+  /** A coding agent is writing a fix now: the bar offers "Stop this fix" (server bug-state.ts, report c87a84a3). */
+  stop_offered?: boolean
   /**
    * Fixes queue only (server fix-queue.ts sentryQuiet, F8): the agent answered without a PR, and every
    * linked Sentry issue is archived (or resolved) and has not been seen since. The row leads with the close.

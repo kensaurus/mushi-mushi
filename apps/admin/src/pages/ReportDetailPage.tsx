@@ -49,6 +49,7 @@ import { EditorialErrorState } from '../components/EditorialErrorState'
 import { statusLabel, severityLabel, categoryLabel } from '../lib/tokens'
 import { CATEGORY_NEUTRAL } from '../components/report-detail/categoryTone'
 import { useDispatchFix } from '../lib/dispatchFix'
+import { useStopFix } from '../lib/stopFix'
 import { useDispatchTargetRepo } from '../lib/useDispatchTargetRepo'
 import { usePublishPageContext } from '../lib/pageContext'
 import { FixProgressStream } from '../components/FixProgressStream'
@@ -548,7 +549,14 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   const toast = useToast()
   // A machine guess's one button (ADR 0075 §7): promote it to a bug, then reload.
   const promoteSignal = usePromoteSignal(onReload)
-  const { state: dispatchState, dispatch: dispatchFix } = useDispatchFix(report.id, report.project_id)
+  const { state: dispatchState, dispatch: dispatchFix, cancel: forgetDispatch } = useDispatchFix(report.id, report.project_id)
+  // "Stop this fix" in the status bar: the page stops watching its own dispatch, then reloads the stopped state.
+  const stopFix = useStopFix(
+    useCallback(() => {
+      forgetDispatch()
+      onReload()
+    }, [forgetDispatch, onReload]),
+  )
   // Every dispatch from this page (the triage bar and the recommendation's
   // retry) goes to the repo chosen in the triage bar's Repo select.
   const repoChoice = useDispatchTargetRepo(report.project_id, report.sentry_release)
@@ -731,6 +739,8 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           promoteBusy={promoteSignal.busyId === report.id}
           decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null }}
           onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
+          onStopFix={() => void stopFix.stop(report.id)}
+          stopBusy={stopFix.busy}
         />
       ) : (
         <PagePosture

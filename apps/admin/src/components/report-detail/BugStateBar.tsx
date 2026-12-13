@@ -18,6 +18,9 @@
  *   - `retry` goes through the page's dispatch gate (`onDispatch`,
  *     useConfirmedDispatch: confirm, preflight, repo choice, open-PR check);
  *   - while this page's own dispatch is running, the bar says Drafting;
+ *   - while a fix drafts (this page's dispatch, or the server's `stop_offered`), "Stop this fix"
+ *     asks first, then stops it (`onStopFix`, POST /v1/admin/reports/:id/stop-fix). Before
+ *     report c87a84a3 a drafting fix could only be stopped on Fixes or Pipeline;
  *   - in-page targets scroll to their section, or to the evidence when that
  *     section is not on the page;
  *   - `promote` (a machine guess, ADR 0075 §7) promotes it to a bug
@@ -72,6 +75,10 @@ interface Props {
    * The optional reason is kept as a team note with the reopen, never sent to the reporter.
    */
   onReopen?: (reason?: string) => void
+  /** Stop the fix that is drafting (useStopFix). Without it the bar offers no Stop. */
+  onStopFix?: () => void
+  /** A stop from this page is running. */
+  stopBusy?: boolean
 }
 
 const EVIDENCE_ID = 'report-why-fold'
@@ -136,6 +143,7 @@ export function BugStateBar(props: Props) {
       )}
       {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}
       {!live && !verdict && bugState.state === 'fix_failed' ? <FailedExtras {...props} /> : null}
+      {(live || bugState.stop_offered) && props.onStopFix ? <StopFixButton onStop={props.onStopFix} busy={props.stopBusy ?? false} /> : null}
       {/* The earlier fix as history, never as the bug's state (review r3 P1-1: "Live since 7 Dec" on a reopened bug). */}
       {bugState.reopened ? (
         <span className="basis-full text-2xs text-fg-muted max-sm:order-last" data-testid="bug-state-reopened-history">
@@ -210,6 +218,30 @@ function AgentAnswer({ text }: { text: string }) {
         </blockquote>
       ) : null}
     </div>
+  )
+}
+
+function StopFixButton({ onStop, busy }: { onStop: () => void; busy: boolean }) {
+  const [asking, setAsking] = useState(false)
+  return (
+    <>
+      <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" className="shrink-0" loading={busy} onClick={() => setAsking(true)} data-testid="bug-state-stop-fix">
+        Stop this fix
+      </Btn>
+      {asking ? (
+        <ConfirmDialog confirmKind="destructive"
+          title="Stop this fix?"
+          body="The coding agent stops and opens no pull request. The bug stays open, so you can copy the fix prompt or start a fix again."
+          confirmLabel="Stop the fix"
+          tone="danger"
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false)
+            onStop()
+          }}
+        />
+      ) : null}
+    </>
   )
 }
 
