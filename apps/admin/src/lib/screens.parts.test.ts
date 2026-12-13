@@ -19,6 +19,8 @@ vi.mock('./supabase', () => ({
       return { ok: true, data: { runId: '20261204-120000-ab12', uploads: pages.map((p) => ({ page: p.facts.key, name: `${p.facts.key}/settled.png`, signedUrl: `https://storage.example/${p.facts.key}` })) } }
     }
     if (path.endsWith('/score')) return { ok: true, data: { score: { overall: 7 } } }
+    // This server has no folder-review route, so the page reviews, as before.
+    if (path.endsWith('/review')) return { ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }
     return { ok: true, data: {} }
   }),
 }))

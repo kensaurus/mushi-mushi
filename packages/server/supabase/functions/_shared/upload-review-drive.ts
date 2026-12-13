@@ -18,6 +18,10 @@
  *   job and on its row, and the closed check names how many.
  * - Each save hands the lease back: an edge worker shut down between steps
  *   costs one minute tick, never the lease.
+ * - Cancel and the closing step compete for one update from `running`.
+ *   Only the winner writes the terminal progress and releases the budget.
+ * - A step copies scores already stored into `done` before it decides what
+ *   is left, so a restart after a saved score is not a short count.
  */
 
 import type { getServiceClient } from './db.ts'
@@ -30,6 +34,7 @@ import { canStartStep, SITE_CHECK_LEASE_MS } from './ux-site-check.ts'
 import {
   nextUploadReviewStep,
   readUploadReviewProgress,
+  reconcileUploadReview,
   recordScoreFailure,
   uploadReviewCloseError,
   uploadReviewLeased,
@@ -108,6 +113,7 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
   }
   try {
     const pages = await readPages(db, run.id)
+    reconcileUploadReview(next, pages)
     const step = nextUploadReviewStep(next, pages)
     if (step.step === 'score') {
       await scoreScreens(db, run, own, deps, next, step.pages, pages)
@@ -118,24 +124,52 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
       const grouped = await own(`/v1/admin/projects/${run.project_id}/ux-scorecard/${run.local_run_id}/group`, {})
       const causes = grouped.ok ? (((grouped.data as { causes?: unknown[] } | null)?.causes ?? []) as unknown[]) : []
       next.grouped = true
-      // Cancelled while grouping: the run stays stopped.
-      const { data: still } = await db.from('ux_runs').select('status').eq('id', run.id).maybeSingle()
-      if ((still as { status?: string } | null)?.status !== 'running') return { outcome: 'idle', status: (still as { status?: string } | null)?.status ?? 'stopped', progress, updatedAt: null }
-      const closed = await closeRun(run, own, 'done', causes, uploadReviewCloseError(next, grouped.ok ? null : (grouped.message ?? 'failed')))
-      const at = new Date().toISOString()
-      await db.from('ux_runs').update({ current_progress: next, updated_at: at, ...(closed.ok ? {} : { status: 'failed', error: `The check could not be closed: ${closed.message ?? 'failed'}`.slice(0, 1000), finished_at: at }) }).eq('id', run.id)
-      if (!closed.ok) await releaseRunBudget(db, run.id)
-      return { outcome: 'stepped', status: closed.ok ? 'done' : 'failed', progress: next, updatedAt: at }
+      const error = uploadReviewCloseError(next, grouped.ok ? null : (grouped.message ?? 'failed'))
+      // Cancel competes for the same row. The loser writes nothing and releases nothing.
+      const won = await claimUploadReviewTerminal(db, run.id, claimAt, 'done', next, error)
+      if (!won) {
+        const { data: now } = await db.from('ux_runs').select('status').eq('id', run.id).maybeSingle()
+        return { outcome: 'held', status: (now as { status?: string } | null)?.status ?? 'stopped', progress, updatedAt: null }
+      }
+      const closed = await closeRun(run, own, 'done', causes, error)
+      if (!closed.ok) {
+        const at = new Date().toISOString()
+        await db.from('ux_runs').update({ status: 'failed', error: `The check could not be closed: ${closed.message ?? 'failed'}`.slice(0, 1000), finished_at: at, updated_at: at }).eq('id', run.id).eq('status', 'done')
+        await releaseRunBudget(db, run.id)
+        return { outcome: 'idle', status: 'failed', progress: next, updatedAt: null }
+      }
+      return { outcome: 'stepped', status: 'done', progress: next, updatedAt: new Date().toISOString() }
     }
     const at = await save()
     return { outcome: 'idle', status: 'running', progress: next, updatedAt: at }
   } catch (err) {
     const msg = `The review stopped: ${String(err instanceof Error ? err.message : err).slice(0, 300)}`
     dlog.error('upload review step failed', { projectId: run.project_id, run: run.local_run_id, err: msg })
-    await save({ status: 'failed', error: msg, finished_at: new Date().toISOString() })
-    await releaseRunBudget(db, run.id)
+    const at = await save({ status: 'failed', error: msg, finished_at: new Date().toISOString() })
+    if (at) await releaseRunBudget(db, run.id)
     return { outcome: 'idle', status: 'failed', progress: next, updatedAt: null }
   }
+}
+
+/**
+ * One move off `running`. `expectedUpdatedAt` is the lease this step took;
+ * Cancel passes null and matches any running row. False when the other
+ * side already left `running`: the caller must not write or release.
+ */
+export async function claimUploadReviewTerminal(
+  db: Db,
+  runId: string,
+  expectedUpdatedAt: string | null,
+  status: 'done' | 'stopped' | 'failed',
+  progress: UploadReviewProgress,
+  error: string | null,
+): Promise<boolean> {
+  const at = new Date().toISOString()
+  const update = db.from('ux_runs').update({ status, error, finished_at: at, updated_at: at, current_progress: { ...progress, leaseUntil: null } }).eq('id', runId).eq('status', 'running')
+  const claimed = expectedUpdatedAt ? update.eq('updated_at', expectedUpdatedAt) : update
+  const { data, error: err } = await claimed.select('id')
+  if (err) throw new Error(err.message)
+  return !!(data && (data as unknown[]).length)
 }
 
 /** Score one batch through the scorecard's own route. A spent budget sets every waiting screen aside for "Score the rest". */

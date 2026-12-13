@@ -16,13 +16,16 @@ import {
   newUploadReviewProgress,
   nextUploadReviewStep,
   readUploadReviewProgress,
+  reconcileUploadReview,
   recordScoreFailure,
   uploadReviewCloseError,
   uploadReviewStatus,
   UPLOAD_REVIEW_BATCH,
   UPLOAD_REVIEW_MAX_TRIES,
+  type UploadReviewPage,
   type UploadReviewProgress,
 } from '../../supabase/functions/_shared/upload-review.ts'
+import { UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION } from '../../supabase/functions/_shared/ux-scorecard.ts'
 
 const P = '1a000000-0000-4000-8000-000000000000'
 const RUN = '20261213-100000-abcd'
@@ -76,8 +79,28 @@ const run = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
+const storedScore = (key: string, label: string) => ({
+  key,
+  page: label,
+  scores: Object.fromEntries(UX_DIMENSIONS.map((d) => [d, 7])),
+  why: {},
+  capped: {},
+  overall: 7,
+  issues: [],
+  claims: [],
+  promptVersion: UX_SCORECARD_PROMPT_VERSION,
+})
+
 /** The scorecard routes as a stub: /score answers per `score`, /group gives one cause, the PUT closes the run as the sync does. */
-function setup(opts: { runs?: Array<Record<string, unknown>>; pages?: Array<Record<string, unknown>>; score?: (key: string, n: number) => { ok: boolean; code?: string; message?: string } } = {}) {
+function setup(opts: {
+  runs?: Array<Record<string, unknown>>
+  pages?: Array<Record<string, unknown>>
+  score?: (key: string, n: number) => { ok: boolean; code?: string; message?: string }
+  onGroup?: () => Promise<void>
+  onPut?: (body: Record<string, unknown>) => Promise<void>
+  /** False once the tab has closed: another review request is the browser, and it must not run. */
+  browserOpen?: () => boolean
+} = {}) {
   const db = makeFakeDb(
     { ux_runs: opts.runs ?? [run()], ux_surfaces: opts.pages ?? [] },
     { rpc: (fn) => (fn === 'release_llm_run_reservation' ? 0 : null) },
@@ -93,11 +116,22 @@ function setup(opts: { runs?: Array<Record<string, unknown>>; pages?: Array<Reco
       const n = (tries.get(key) ?? 0) + 1
       tries.set(key, n)
       const r = opts.score?.(key, n) ?? { ok: true }
-      if (r.ok) Object.assign(db.tables.ux_surfaces!.find((s) => (s.facts as { key: string }).key === key)!, { score: 7, status: 'baseline' })
+      if (r.ok) {
+        const row = db.tables.ux_surfaces!.find((s) => (s.facts as { key: string }).key === key)!
+        Object.assign(row, { score: 7, status: 'baseline', scorecard: storedScore(key, String(row.label ?? key)) })
+      }
       return { ok: r.ok, data: r.ok ? { score: { overall: 7 } } : undefined, message: r.message, code: r.code }
     }
-    if (path.endsWith('/group')) return { ok: true, data: { causes: [{ title: 'cause' }] } }
-    if (method === 'PUT') Object.assign(db.tables.ux_runs![0]!, { status: b.status, error: b.error ?? null, updated_at: new Date(Date.now() + 1).toISOString() })
+    if (path.endsWith('/group')) {
+      if (opts.onGroup) await opts.onGroup()
+      return { ok: true, data: { causes: [{ title: 'cause' }] } }
+    }
+    if (method === 'PUT') {
+      if (opts.onPut) await opts.onPut(b)
+      Object.assign(db.tables.ux_runs![0]!, { status: b.status, error: b.error ?? null, updated_at: new Date(Date.now() + 1).toISOString() })
+      // The scorecard sync releases the budget when the run leaves `running`.
+      if (b.status && b.status !== 'running') await db.rpc('release_llm_run_reservation', { p_ux_run_id: 'run1' })
+    }
     return { ok: true, data: {} }
   }
   const deps = { ownAs, background: () => null, shotHash: async () => 'abcdef0123456789' }
@@ -107,10 +141,38 @@ function setup(opts: { runs?: Array<Record<string, unknown>>; pages?: Array<Reco
     const vars: Record<string, unknown> = { userId }
     return { req: { json: async () => b, param: (k: string) => ({ pid: P, runId: RUN })[k], header: () => undefined }, get: (k: string) => vars[k], json: (x: unknown, status = 200) => ({ body: x, status }) }
   }
-  const review = async (b: unknown = { app: 'Shop' }, userId = 'u1') => (await handlers.get('POST /v1/admin/projects/:pid/ux-scorecard/:runId/review')!(ctx(b, userId))) as Res
+  const review = async (b: unknown = { app: 'Shop' }, userId = 'u1') => {
+    if (opts.browserOpen && !opts.browserOpen()) throw new Error('the browser stopped')
+    return (await handlers.get('POST /v1/admin/projects/:pid/ux-scorecard/:runId/review')!(ctx(b, userId))) as Res
+  }
   const cancel = async (userId = 'u1') => (await routes.cancelUploadReview(ctx({}, userId) as never, db as never, deps as never)) as unknown as Res | null
   const progress = () => readUploadReviewProgress(db.tables.ux_runs![0]!.current_progress)!
   return { db, calls, deps, review, cancel, progress }
+}
+
+/** The Screens page's read of a check: GET the scorecard, which is what a reload shows. */
+async function openScreens(): Promise<Res> {
+  ;(globalThis as { Deno?: { env: { get: (k: string) => string | undefined } } }).Deno = { env: { get: () => undefined } }
+  const scorecard = await import('../../supabase/functions/api/routes/ux-scorecard.ts')
+  const handlers = new Map<string, (c: unknown) => Promise<unknown>>()
+  const app = {
+    get: (p: string, ...h: Array<(c: unknown) => Promise<unknown>>) => handlers.set(`GET ${p}`, h[h.length - 1]!),
+    post: () => {},
+    put: () => {},
+    patch: () => {},
+    delete: () => {},
+  }
+  scorecard.registerUxScorecardRoutes(app as never, { auth: async (_c: unknown, next: () => Promise<void>) => next() })
+  const ctx = {
+    req: {
+      param: (k: string) => ({ pid: P, runId: RUN })[k],
+      query: (k: string) => (k === 'run' ? RUN : undefined),
+      header: () => undefined,
+    },
+    get: (k: string) => (k === 'userId' ? 'u1' : undefined),
+    json: (x: unknown, status = 200) => ({ body: x, status }),
+  }
+  return (await handlers.get('GET /v1/admin/projects/:pid/ux-scorecard')!(ctx)) as Res
 }
 
 beforeEach(() => {
@@ -141,7 +203,12 @@ describe('the rules of a folder review', () => {
 
   it("reads like a website check on Screens' running line, and a closed check names the screens left out", () => {
     const p: UploadReviewProgress = { ...newUploadReviewProgress('Shop', pages), done: ['/p1', '/p2'], failed: [{ key: '/p3', why: 'The model did not answer.' }] }
-    expect(uploadReviewStatus(p)).toMatchObject({ total: 6, captured: 6, scored: 3, step: 'score', failed: [{ page: '/p3', why: 'The model did not answer.' }] })
+    expect(uploadReviewStatus(p)).toMatchObject({ total: 6, captured: 6, scored: 2, handled: 3, step: 'score', failed: [{ page: '/p3', why: 'The model did not answer.' }] })
+    const resumed: UploadReviewProgress = newUploadReviewProgress('Shop', pages.map((x) => ({ ...x, status: 'pending', score: null })))
+    const saved: UploadReviewPage[] = pages.map((x) => (x.key === '/p1' ? { ...x, status: 'baseline', score: 8 } : x))
+    reconcileUploadReview(resumed, saved)
+    expect(resumed.done).toEqual(['/p1'])
+    expect(nextUploadReviewStep(resumed, saved).step).toBe('score')
     expect(uploadReviewCloseError(p, null)).toBe('1 of 6 screens were not reviewed: The model did not answer.')
     expect(uploadReviewCloseError({ ...p, failed: [] }, 'timeout')).toBe('Grouping did not finish: timeout')
     expect(readUploadReviewProgress({ kind: 'site_check', pages: [] })).toBeNull()
@@ -191,6 +258,19 @@ describe('starting the review', () => {
     expect(again.body.data).toMatchObject({ status: 'running', total: 2 })
     expect(t.calls.length).toBe(before)
   })
+
+  it('finishes after the browser stops, and Screens shows the scores when it opens again', async () => {
+    let open = true
+    const t = setup({ pages: [page(1), page(2), page(3)], browserOpen: () => open })
+    await t.review()
+    open = false
+    await drive.driveUploadReview(t.db as never, 'run1', t.deps as never)
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'done' })
+    const reopened = await openScreens()
+    const rows = (reopened.body.data?.rows ?? []) as Array<{ key: string; overall: number }>
+    expect(rows.map((r) => r.key).sort()).toEqual(['/p01', '/p02', '/p03'])
+    expect(rows.every((r) => r.overall === 7)).toBe(true)
+  })
 })
 
 describe('the server loop', () => {
@@ -216,6 +296,7 @@ describe('the server loop', () => {
     expect(t.progress()).toMatchObject({ done: ['/p01'], failed: [{ key: '/p02', why: 'The model did not answer.' }] })
     expect(t.db.tables.ux_surfaces!.find((s) => s.path === '/p02')).toMatchObject({ status: 'blocked', score: null, note: 'Not reviewed: The model did not answer.' })
     expect(t.calls.find((c) => c.method === 'PUT')!.body.error).toBe('1 of 2 screens were not reviewed: The model did not answer.')
+    expect(uploadReviewStatus(t.progress())).toMatchObject({ scored: 1, handled: 2 })
   })
 
   it('a screen with no stored picture is recorded, never sent to be scored', async () => {
@@ -238,6 +319,20 @@ describe('the server loop', () => {
     expect(aside.every((s) => String(s.note).startsWith('Not scored: the AI budget held for this check covered 2 screens'))).toBe(true)
     expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'done' })
   })
+
+  it('counts a screen that was scored after the last checkpoint', async () => {
+    const pending = [1, 2].map((i) => ({ key: `/p${String(i).padStart(2, '0')}`, label: `Page ${i}`, status: 'pending', score: null, shots: ['x'] }))
+    const job = newUploadReviewProgress('Shop', pending)
+    const t = setup({
+      runs: [run({ current_progress: job })],
+      pages: [page(1, { status: 'baseline', score: 7, scorecard: storedScore('/p01', 'Page 1') }), page(2)],
+    })
+    await drive.driveUploadReview(t.db as never, 'run1', t.deps as never)
+    expect(t.calls.filter((c) => c.path === '/score').map((c) => (c.body.facts as { key: string }).key)).toEqual(['/p2'])
+    expect(t.progress().done.slice().sort()).toEqual(['/p01', '/p02'])
+    expect(uploadReviewStatus(t.progress())).toMatchObject({ scored: 2, handled: 2 })
+    expect(t.db.tables.ux_surfaces!.every((s) => s.score === 7)).toBe(true)
+  })
 })
 
 describe('Cancel and the tick', () => {
@@ -251,6 +346,37 @@ describe('Cancel and the tick', () => {
     await drive.driveUploadReview(t.db as never, 'run1', t.deps as never)
     expect(t.calls.filter((c) => c.path === '/score').length).toBe(before)
     expect(await setup({ runs: [run({ current_progress: { kind: 'site_check', pages: [] } })] }).cancel()).toBeNull()
+  })
+
+  it('Cancel while grouping is in flight keeps the stopped check, and the completion does not close it again', async () => {
+    let releasePut = () => {}
+    let markPut = () => {}
+    const hold = new Promise<void>((resolve) => { releasePut = resolve })
+    const putStarted = new Promise<void>((resolve) => { markPut = resolve })
+    let cancelP: Promise<unknown> = Promise.resolve()
+    let t!: ReturnType<typeof setup>
+    t = setup({
+      pages: [page(1)],
+      onGroup: async () => {
+        cancelP = t.cancel()
+        await putStarted
+      },
+      onPut: async (body) => {
+        if (body.status === 'stopped') {
+          markPut()
+          await hold
+        }
+      },
+    })
+    await t.review()
+    await drive.driveUploadReview(t.db as never, 'run1', t.deps as never)
+    releasePut()
+    await cancelP
+    expect(t.calls.filter((c) => c.method === 'PUT').map((c) => c.body.status)).toEqual(['stopped'])
+    expect(t.db.rpcCalls.filter((c) => c.fn === 'release_llm_run_reservation')).toHaveLength(1)
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'stopped' })
+    expect(t.progress()).toMatchObject({ grouped: false, leaseUntil: null })
+    expect(t.progress().done).toContain('/p01')
   })
 
   it('the tick picks up a review no loop holds and stops one older than 3 hours', async () => {

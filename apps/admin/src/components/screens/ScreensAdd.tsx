@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Btn } from '../ui'
-import { forgetAttempt, prepareScreens, rememberAttempt, SCREENS_MAX_PER_CHECK, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
+import { forgetAttempt, prepareScreens, rememberAttempt, SCREENS_MAX_PER_CHECK, uploadProgressCount, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
 
 /** The most one review may cost: each screen reserves at most this, plus one grouping call. */
 const PER_SCREEN_USD = 0.05
@@ -147,6 +147,13 @@ export function ScreensAdd({
         { platform, device: device.trim() || undefined, app: appName, maxCostUsd: Math.min(20, Math.max(0.05, screens.length * PER_SCREEN_USD + GROUP_USD)), build },
         setProgress,
       )
+      if (r.contact === 'lost') {
+        setProgress(null)
+        forgetAttempt()
+        setError(r.errors[0] ?? 'This page lost contact with the review. It may still be running. Open the saved check to see it.')
+        onDone(r.runId)
+        return
+      }
       if (r.errors.length) setError(`${r.reviewed} of ${screens.length} reviewed. ${r.errors.slice(0, 2).join(' · ')}`)
       else forgetAttempt()
       onDone(r.runId)
@@ -244,7 +251,7 @@ export function ScreensAdd({
               <div className="h-2 overflow-hidden rounded-full bg-surface-overlay">
                 <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
               </div>
-              <p className="text-xs text-fg-secondary">{STEP_LABEL[progress.step]}{progress.step === 'uploading' || progress.step === 'reviewing' ? ` · ${progress.done} of ${progress.total}` : ''}</p>
+              <p className="text-xs text-fg-secondary">{STEP_LABEL[progress.step]}{uploadProgressCount(progress)}</p>
               {busy ? (
                 <p className="text-xs text-fg-muted">
                   {progress.server
