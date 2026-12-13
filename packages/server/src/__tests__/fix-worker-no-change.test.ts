@@ -41,6 +41,13 @@ describe('fix-worker wiring for "no cause found"', () => {
     expect(fn).toContain("status: 'skipped'")
     expect(fn).toContain("applyNoPrVerdict(db as never")
   })
+
+  // mushi-report: 818d37be-b55d-4dac-ae8e-18cf29cdbc73
+  it('stores the rationale without sentences that only repeat the report', () => {
+    const fn = src.slice(src.indexOf('async function recordNoChangeVerdict('), src.indexOf('async function completeAttempt('))
+    expect(fn).toContain('noChangeReason(fix.rationale, report)')
+    expect(src).toContain('}, report as ReportWords);')
+  })
 })
 
 // Plan Q7: the LLM path's PR body is the shared template, with no banner or marketing footer.
