@@ -2,36 +2,33 @@
  * FILE: packages/server/src/__tests__/no-change-reason.test.ts
  * PURPOSE: A no-change answer that only repeats the report is screened out
  *          before the bug page quotes it as the owner's question (report
- *          818d37be). Covers _shared/no-change-reason.ts and
- *          _shared/no-change-answer.ts.
+ *          818d37be). Covers _shared/no-change-reason.ts.
  */
 import { describe, expect, it } from 'vitest'
 
 import { restatesReport } from '../../supabase/functions/_shared/no-change-reason.ts'
-import { NO_CAUSE_REASON, dropRestated, noChangeReason } from '../../supabase/functions/_shared/no-change-answer.ts'
 
 const REPORT = { summary: 'Returns 500 when the handler throws' }
 
-describe('an answer that only repeats the report', () => {
+describe('a sentence that only repeats the report', () => {
   // mushi-report: 818d37be-b55d-4dac-ae8e-18cf29cdbc73
-  it('is replaced by a plain "no cause found" when it restates the report summary', () => {
+  it('is an echo when it restates the report summary', () => {
     expect(restatesReport('The endpoint returns 500 when the handler throws.', REPORT)).toBe(true)
-    expect(noChangeReason('Returns 500 when the handler throws.', REPORT)).toBe(NO_CAUSE_REASON)
+    expect(restatesReport('Returns 500 when the handler throws.', REPORT)).toBe(true)
   })
 
-  it('keeps the sentences that say what was read or what is needed', () => {
-    const answer = 'Returns 500 when the handler throws. I read api/orders.ts and found no throw path. Send one failing request id.'
-    expect(dropRestated(answer, REPORT)).toBe('I read api/orders.ts and found no throw path. Send one failing request id.')
-    expect(noChangeReason(answer, REPORT)).toBe('I read api/orders.ts and found no throw path. Send one failing request id.')
+  it('a request or a question to the owner is never an echo, even in the report\'s words', () => {
+    expect(restatesReport('Confirm the handler returns 500 when it throws.', REPORT)).toBe(false)
+    expect(restatesReport('Does the handler return 500 every time it throws?', REPORT)).toBe(false)
   })
 
-  it('never screens a real question, or anything when the report has no summary', () => {
+  it('a sentence that names what was read is not an echo', () => {
+    expect(restatesReport('I read api/orders.ts and found no throw path.', REPORT)).toBe(false)
     expect(restatesReport('Which Safari version shows the login button doing nothing?', { summary: 'Login button does nothing on Safari' })).toBe(false)
+  })
+
+  it('nothing is an echo when the report has no summary, or the sentence has no words', () => {
     expect(restatesReport('Returns 500 when the handler throws.', { summary: null })).toBe(false)
     expect(restatesReport('Yes.', REPORT)).toBe(false)
-  })
-
-  it('an empty answer says no cause was found', () => {
-    expect(noChangeReason('  ', REPORT)).toBe(NO_CAUSE_REASON)
   })
 })

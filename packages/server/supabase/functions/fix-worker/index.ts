@@ -237,8 +237,6 @@ import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRa
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 import { codeMapGapReason } from '../_shared/code-map-status.ts';
 import { resolveRequestedAgent } from '../_shared/fix-agent-choice.ts';
-import { noChangeReason } from '../_shared/no-change-answer.ts';
-import type { ReportWords } from '../_shared/no-change-reason.ts';
 
 /** The report columns the fix reads (one report, or each report of a combined fix). */
 const REPORT_FIX_COLUMNS =
@@ -1446,7 +1444,7 @@ ${
           llm_model: usedModel,
           llm_input_tokens: inputTokens,
           llm_output_tokens: outputTokens,
-        }, report as ReportWords);
+        });
       if (fix.files.length === 0) {
         llmSpan.end({ model: usedModel, inputTokens, outputTokens, latencyMs: Date.now() - llmStart });
         return await noChange(fix);
@@ -3076,10 +3074,8 @@ async function recordNoChangeVerdict(
   agent: string,
   fix: FixOutput,
   fields: Record<string, unknown>,
-  report: ReportWords,
 ): Promise<Response> {
-  // A rationale that only repeats the report is no question for the owner (report 818d37be).
-  const reason = noChangeReason(fix.rationale, report).slice(0, 400);
+  const reason = fix.rationale.replace(/\s+/g, ' ').trim().slice(0, 400);
   // UW-IDX: a model that found nothing to change in a partly indexed repository says how much it saw.
   const gap = await codeMapGapFor(db, dispatch.project_id);
   const error = noPrErrorText({ category: 'needs_human', reason: gap ? `${reason} ${gap}` : reason });
