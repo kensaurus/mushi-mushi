@@ -22,6 +22,7 @@ import {
   uploadReviewStatus,
   UPLOAD_REVIEW_BATCH,
   UPLOAD_REVIEW_MAX_TRIES,
+  UPLOAD_REVIEW_CLOSE_MAX_TRIES,
   type UploadReviewPage,
   type UploadReviewProgress,
 } from '../../supabase/functions/_shared/upload-review.ts'
@@ -431,15 +432,73 @@ describe('Cancel and the tick', () => {
       finalizing: { status: 'done', causes: [{ title: 'cause' }], error: null },
     })
     expect(t.db.rpcCalls.filter((c) => c.fn === 'release_llm_run_reservation')).toHaveLength(0)
+    expect(t.progress().finalizing).toMatchObject({ attempts: 1, closeError: 'worker exited' })
 
+    // The close waits out its delay: a tick before it sends nothing.
+    const puts = () => t.calls.filter((c) => c.method === 'PUT').length
+    const before = puts()
     await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())
+    expect(puts()).toBe(before)
     expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'running' })
-    expect(t.progress().finalizing).toMatchObject({ status: 'done' })
 
     interrupt = false
+    t.db.tables.ux_runs![0]!.current_progress = { ...t.progress(), leaseUntil: new Date(Date.now() - 1000).toISOString() }
     await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())
     expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'done' })
     expect(t.db.rpcCalls.filter((c) => c.fn === 'release_llm_run_reservation')).toHaveLength(1)
+  })
+
+  // mushi-report: 7e8b054a-6842-4f4e-8d18-a85f225cedbe
+  it('the tick never sends a second close while the first one is still in flight', async () => {
+    let tickPuts = -1
+    const t = setup({
+      pages: [page(1)],
+      onPut: async () => {
+        // The minute tick runs while the worker's close is still pending.
+        if (tickPuts < 0) {
+          tickPuts = 0
+          const before = t.calls.filter((c) => c.method === 'PUT').length
+          await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())
+          tickPuts = t.calls.filter((c) => c.method === 'PUT').length - before
+        }
+      },
+    })
+    await t.review()
+    await drive.driveUploadReview(t.db as never, 'run1', t.deps as never)
+    expect(tickPuts).toBe(0)
+    expect(t.calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'done' })
+  })
+
+  it('a refused close is recorded and retried later, then fails with its reason and gives the budget back', async () => {
+    const progress: UploadReviewProgress = { ...newUploadReviewProgress('Shop', []), grouped: true, finalizing: { status: 'done', causes: [], error: null } }
+    const t = setup({ runs: [run({ current_progress: progress })] })
+    t.deps.ownAs = () => async (path: string, body: unknown, method = 'POST') => {
+      t.calls.push({ actor: 'u1', path, body: body as Record<string, unknown>, method })
+      return { ok: false, message: 'The run is locked.' }
+    }
+    const expire = () => (t.db.tables.ux_runs![0]!.current_progress = { ...t.progress(), leaseUntil: new Date(Date.now() - 1000).toISOString() })
+    await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'running' })
+    expect(t.progress().finalizing).toMatchObject({ attempts: 1, closeError: 'The run is locked.' })
+    expect(Date.parse(t.progress().leaseUntil!)).toBeGreaterThan(Date.now() + 30_000)
+    for (let i = 2; i <= UPLOAD_REVIEW_CLOSE_MAX_TRIES; i++) {
+      expire()
+      await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())
+    }
+    expect(t.calls.filter((c) => c.method === 'PUT')).toHaveLength(UPLOAD_REVIEW_CLOSE_MAX_TRIES)
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'failed', error: 'The check could not be closed: The run is locked.' })
+    expect(t.progress().finalizing).toBeUndefined()
+    expect(t.db.rpcCalls.filter((c) => c.fn === 'release_llm_run_reservation')).toHaveLength(1)
+  })
+
+  it('a saved close request older than 3 hours is finished, not timed out', async () => {
+    const old = new Date(Date.now() - 4 * 3600_000).toISOString()
+    const progress: UploadReviewProgress = { ...newUploadReviewProgress('Shop', []), grouped: true, finalizing: { status: 'done', causes: [{ title: 'cause' }], error: null } }
+    const t = setup({ runs: [run({ started_at: old, current_progress: progress })] })
+    await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'done', error: null })
+    expect(t.calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ status: 'done', causes: [{ title: 'cause' }] })
   })
 
   it('the tick releases the budget after a terminal result was saved before cleanup', async () => {

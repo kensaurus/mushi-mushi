@@ -163,7 +163,8 @@ export function ScreensAdd({
       }
       setRetryRunId(null)
       if (r.errors.length) setError(`${r.reviewed} of ${screens.length} reviewed. ${r.errors.slice(0, 2).join(' · ')}`)
-      forgetAttempt()
+      // A partial review this page ran keeps the files for "Try again"; the server's review owns its run.
+      if (!(r.by === 'page' && r.errors.length)) forgetAttempt()
       onDone(r.runId)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))

@@ -144,4 +144,20 @@ describe('an unconfirmed server handoff', () => {
     expect(mocks.forgetAttempt).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledWith('20261213-100000-ab12');
   });
+
+  // mushi-report: 7e8b054a-6842-4f4e-8d18-a85f225cedbe
+  it('keeps the files after a partial review this page ran, and forgets them after the server reviewed', async () => {
+    const render = () =>
+      act(() => {
+        root.render(createElement(ScreensAdd, { projectId: 'p1', appName: 'Shop', initial: prepared, onDone: vi.fn() }));
+      });
+    const review = () => [...host.querySelectorAll('button')].find((item) => item.textContent?.includes('Review'))!;
+    mocks.uploadScreens.mockResolvedValue({ runId: 'r1', reviewed: 0, errors: ['Home: not reviewed'], by: 'page' });
+    render();
+    await act(async () => review().click());
+    expect(mocks.forgetAttempt).not.toHaveBeenCalled();
+    mocks.uploadScreens.mockResolvedValue({ runId: 'r2', reviewed: 0, errors: ['/home: The model did not answer.'] });
+    await act(async () => review().click());
+    expect(mocks.forgetAttempt).toHaveBeenCalledTimes(1);
+  });
 });
