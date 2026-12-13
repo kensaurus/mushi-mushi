@@ -49,6 +49,7 @@ import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-
 import { lookFirstReason, lookFirstSentence, type FixOutcomeStrata } from './fix-outcome-strata.ts'
 import { CONFIRMED_BY_LINE, type LiveConfirmation } from './assessment.ts'
 import { activeAutoPause, autoPauseLine, type AutoPause } from './report-auto-budget.ts'
+import { VENDOR_STILL_RUNNING_ERROR, VENDOR_STILL_RUNNING_LINE } from './report-close-runs.ts'
 
 type BugStateName =
   | 'new'
@@ -694,6 +695,11 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
 
   // ── A fix under way ──
   if (truth?.state === 'in_flight') {
+    // GitHub's cloud agent has no stop. The attempt stays live, and the bar does not offer another fix.
+    const vendorStill = attempts.some(
+      (a) => a.error === VENDOR_STILL_RUNNING_ERROR && ['queued', 'running', 'pending', 'dispatched'].includes((a.status ?? '').toLowerCase()),
+    )
+    if (vendorStill) return { ...make('drafting', VENDOR_STILL_RUNNING_LINE, NONE, false), stop_offered: false }
     return { ...make('drafting', 'A coding agent is writing a fix. This usually takes a few minutes.', NONE, fixOffered), stop_offered: true }
   }
   if (truth?.state === 'pr_open') {

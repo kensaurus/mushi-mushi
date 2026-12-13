@@ -23,6 +23,7 @@ import {
   type BugStateReport,
 } from '../../supabase/functions/_shared/bug-state.ts'
 import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
+import { VENDOR_STILL_RUNNING_ERROR, VENDOR_STILL_RUNNING_LINE } from '../../supabase/functions/_shared/report-close-runs.ts'
 import { latestReviewVerdicts } from '../../supabase/functions/_shared/fix-report-truth-load.ts'
 import { reportSourceKindOf } from '../../supabase/functions/_shared/report-source-kind.ts'
 import { lookFirstSentence, strataMap, type FixOutcomeStrata } from '../../supabase/functions/_shared/fix-outcome-strata.ts'
@@ -171,6 +172,18 @@ describe('every state', () => {
     const stopped = stateOf(PERSON, [attempt({ status: 'cancelled', error: 'Stopped from the bug page.' })])
     expect(stopped).toMatchObject({ state: 'diagnosed', line: STOPPED_LINE, action: { kind: 'fix' } })
     expect(stopped.stop_offered).toBeUndefined()
+  })
+
+  it('a cloud run the vendor could not stop stays drafting and does not offer another fix', () => {
+    const s = stateOf(PERSON, [attempt({ status: 'running', error: VENDOR_STILL_RUNNING_ERROR })])
+    expect(s).toMatchObject({
+      state: 'drafting',
+      line: VENDOR_STILL_RUNNING_LINE,
+      action: { kind: 'none' },
+      fix_offered: false,
+      stop_offered: false,
+    })
+    expect(s.line).not.toBe(STOPPED_LINE)
   })
 
   it('Drafting: fixing set by hand with no attempt', () => {

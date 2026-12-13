@@ -550,7 +550,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   // A machine guess's one button (ADR 0075 §7): promote it to a bug, then reload.
   const promoteSignal = usePromoteSignal(onReload)
   const { state: dispatchState, dispatch: dispatchFix, cancel: forgetDispatch } = useDispatchFix(report.id, report.project_id)
-  // "Stop this fix" in the status bar: the page stops watching its own dispatch, then reloads the stopped state.
+  // "Stop this fix": reload once the server changed the fix. A 409 before the dispatch is recorded does not clear it.
   const stopFix = useStopFix(
     useCallback(() => {
       forgetDispatch()

@@ -9,12 +9,14 @@ import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
 import { deriveBugState, STOPPED_LINE } from '../../supabase/functions/_shared/bug-state.ts'
+import { VENDOR_STILL_RUNNING_ERROR, VENDOR_STILL_RUNNING_LINE } from '../../supabase/functions/_shared/report-close-runs.ts'
 
 const P = '1000000e-0000-4000-8000-000000000001'
 const R1 = '2000000e-0000-4000-8000-000000000001'
 const R2 = '2000000e-0000-4000-8000-000000000002'
 const USER = '3000000e-0000-4000-8000-000000000001'
 const VIEWER = '3000000e-0000-4000-8000-000000000002'
+const MEMBER = '3000000e-0000-4000-8000-000000000003'
 const LANE = '4000000e-0000-4000-8000-000000000001'
 const HOST = '5000000e-0000-4000-8000-000000000001'
 const CLAIM = '6000000e-0000-4000-8000-000000000001'
@@ -22,9 +24,18 @@ const CLAIM = '6000000e-0000-4000-8000-000000000001'
 let db: FakeDb
 let caller = USER
 const audit = vi.fn(async () => {})
+const logError = vi.hoisted(() => vi.fn())
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
-  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  const noop = {
+    info: () => {},
+    warn: () => {},
+    error: (...args: unknown[]) => logError(...args),
+    debug: () => {},
+    child() {
+      return noop
+    },
+  }
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
@@ -61,11 +72,16 @@ const FUTURE = new Date(Date.now() + 30 * 60_000).toISOString()
 
 beforeEach(() => {
   caller = USER
-  audit.mockClear()
+  audit.mockReset()
+  audit.mockResolvedValue(undefined)
+  logError.mockClear()
   cancelCloud.mockClear()
   db = makeFakeDb({
     projects: [{ id: P, name: 'App', owner_id: USER }],
-    project_members: [{ project_id: P, user_id: VIEWER, role: 'viewer' }],
+    project_members: [
+      { project_id: P, user_id: VIEWER, role: 'viewer' },
+      { project_id: P, user_id: MEMBER, role: 'member' },
+    ],
     reports: [
       { id: R1, project_id: P, status: 'classified', source: 'widget' },
       { id: R2, project_id: P, status: 'classified', source: 'widget' },
@@ -139,6 +155,14 @@ describe('POST /v1/admin/reports/:id/stop-fix', () => {
     expect(res.json.data?.message).toBe('Cancelled the cloud fix that had not started.')
   })
 
+  it('does not cancel an attempt when no job or claim ended', async () => {
+    db.table('fix_attempts').push({ id: 'a-orphan', report_id: R2, project_id: P, status: 'running', created_at: '2026-12-13T09:00:00Z' })
+    const res = await stop(R2)
+    expect(res.status).toBe(409)
+    expect(res.json.error?.code).toBe('NOTHING_RUNNING')
+    expect(db.table('fix_attempts').find((a) => a.id === 'a-orphan')).toMatchObject({ status: 'running' })
+  })
+
   it('answers 409 when nothing is running, and changes nothing', async () => {
     const res = await stop(R2)
     expect(res.status).toBe(409)
@@ -160,4 +184,126 @@ describe('POST /v1/admin/reports/:id/stop-fix', () => {
     expect(res.status).toBe(404)
     expect(db.table('work_claims')[0]).toMatchObject({ status: 'active' })
   })
+
+  it('a project member who is not the machine owner cannot stop the worker claim', async () => {
+    caller = MEMBER
+    const res = await stop(R1)
+    expect(res.status).toBe(403)
+    expect(res.json.error?.message).toMatch(/owner or an admin, or the machine's owner/)
+    expect(db.table('work_claims')[0]).toMatchObject({ status: 'active' })
+    expect(db.table('fix_attempts')[0]).toMatchObject({ status: 'running' })
+  })
+
+  it('a project member who owns the machine can stop its claim', async () => {
+    caller = MEMBER
+    db.table('work_hosts')[0]!.owner_user_id = MEMBER
+    const res = await stop(R1)
+    expect(res.status).toBe(200)
+    expect(db.table('work_claims')[0]).toMatchObject({ status: 'done', outcome: 'stopped' })
+  })
+
+  it('a project member can stop a cloud fix when no worker claim is running', async () => {
+    caller = MEMBER
+    db.table('fix_dispatch_jobs').push({ id: 'j-member', project_id: P, report_id: R2, status: 'queued' })
+    const res = await stop(R2)
+    expect(res.status).toBe(200)
+    expect(db.table('fix_dispatch_jobs')[0]).toMatchObject({ status: 'cancelled' })
+  })
+
+  it('does not report success when a queued job becomes running and stays running', async () => {
+    db.table('fix_attempts').push({ id: 'a-race', report_id: R2, project_id: P, status: 'queued', created_at: '2026-12-13T09:00:00Z' })
+    db.table('fix_dispatch_jobs').push({ id: 'j-race', project_id: P, report_id: R2, status: 'queued', fix_attempt_id: 'a-race' })
+    raceJob(db, 'j-race', { blockRunningCancel: true })
+    const res = await stop(R2)
+    expect(res.status).toBe(409)
+    expect(res.json.error?.code).toBe('STILL_RUNNING')
+    expect(res.json.ok).toBe(false)
+    expect(db.table('fix_dispatch_jobs').find((j) => j.id === 'j-race')).toMatchObject({ status: 'running' })
+    expect(db.table('fix_attempts').find((a) => a.id === 'a-race')).toMatchObject({ status: 'queued' })
+    expect(audit).not.toHaveBeenCalled()
+  })
+
+  it('stops a queued job that becomes running during the stop', async () => {
+    db.table('fix_attempts').push({ id: 'a-race', report_id: R2, project_id: P, status: 'queued', created_at: '2026-12-13T09:00:00Z' })
+    db.table('fix_dispatch_jobs').push({ id: 'j-race', project_id: P, report_id: R2, status: 'queued', fix_attempt_id: 'a-race' })
+    raceJob(db, 'j-race')
+    const res = await stop(R2)
+    expect(res.status).toBe(200)
+    expect(db.table('fix_dispatch_jobs').find((j) => j.id === 'j-race')).toMatchObject({ status: 'cancelled' })
+    expect(db.table('fix_attempts').find((a) => a.id === 'a-race')).toMatchObject({ status: 'cancelled' })
+  })
+
+  it("a vendor with no stop stays live and is not offered as a finished fix", async () => {
+    db.table('fix_attempts').push({ id: 'a-gh', report_id: R2, project_id: P, status: 'running', created_at: '2026-12-13T09:00:00Z' })
+    db.table('fix_dispatch_jobs').push({
+      id: 'j-gh', project_id: P, report_id: R2, status: 'running', fix_attempt_id: 'a-gh',
+      dispatch_metadata: { cloud_agent: { kind: 'github_cloud_agent', externalAgentId: 'agent-gh', externalRunId: 'run-gh' } },
+    })
+    const res = await stop(R2)
+    expect(res.status).toBe(200)
+    expect(res.json.data?.message).toBe(VENDOR_STILL_RUNNING_LINE)
+    expect((res.json.data?.stopped as { runningCloud?: number } | undefined)?.runningCloud).toBe(1)
+    expect(db.table('fix_attempts').find((a) => a.id === 'a-gh')).toMatchObject({ status: 'running', error: VENDOR_STILL_RUNNING_ERROR })
+    expect(bugStateOf(R2)).toMatchObject({ state: 'drafting', line: VENDOR_STILL_RUNNING_LINE, fix_offered: false, stop_offered: false })
+  })
+
+  it('reports a stopped claim and a failed attempt update separately', async () => {
+    db.options.failWrite = (table, op) => (table === 'fix_attempts' && op === 'update' ? { code: 'XX000', message: 'attempt update failed' } : null)
+    const res = await stop(R1)
+    expect(res.status).toBe(503)
+    expect(res.json.error?.code).toBe('STOP_FAILED')
+    expect(res.json.error?.message).toBe('Could not update the fix after the stop.')
+    expect(res.json.error?.message).not.toContain('Stopped the fix that was running')
+    expect(res.json.data?.partial).toBe(true)
+    expect(res.json.data?.message).toBe('Stopped the fix that was running on app-lane; the machine ends it within a minute.')
+    expect(db.table('work_claims')[0]).toMatchObject({ status: 'done', outcome: 'stopped' })
+    expect(db.table('fix_attempts')[0]).toMatchObject({ status: 'running' })
+  })
+
+  it('logs an audit write failure with the claim and report ids and still reports the stop', async () => {
+    audit.mockRejectedValue(new Error('audit down'))
+    const res = await stop(R1)
+    expect(res.status).toBe(200)
+    expect(db.table('work_claims')[0]).toMatchObject({ status: 'done', outcome: 'stopped' })
+    expect(logError).toHaveBeenCalledWith('bug page stop: audit row was not written', expect.objectContaining({ reportId: R1, claimId: CLAIM }))
+    expect(logError).toHaveBeenCalledWith('bug page stop: audit row was not written', expect.objectContaining({ reportId: R1, claimId: null }))
+  })
 })
+
+/**
+ * The queued compare-and-set reads the row at execution. Flipping the job to
+ * running there is the race the stop must handle. `blockRunningCancel` makes
+ * the follow-up running compare-and-set miss and leaves the job running.
+ */
+function raceJob(database: FakeDb, jobId: string, opts?: { blockRunningCancel?: boolean }) {
+  const orig = database.from.bind(database)
+  database.from = (name: string) => {
+    const q = orig(name)
+    if (name !== 'fix_dispatch_jobs') return q
+    const query = q as unknown as {
+      op: string
+      payload: { error?: string } | null
+      then: (onF?: (v: unknown) => unknown, onR?: (e: unknown) => unknown) => Promise<unknown>
+    }
+    const origThen = query.then.bind(q)
+    query.then = (onF, onR) => {
+      const job = database.table('fix_dispatch_jobs').find((j) => j.id === jobId)
+      const err = String(query.payload?.error ?? '')
+      if (query.op === 'update' && job && err.includes('Cancelled before it started') && job.status === 'queued') {
+        job.status = 'running'
+      } else if (query.op === 'update' && job && opts?.blockRunningCancel && err.includes('Stopped while running') && job.status === 'running') {
+        job.status = 'completed'
+        return origThen((result) => {
+          job.status = 'running'
+          return onF ? onF(result) : result
+        }, (error) => {
+          job.status = 'running'
+          if (onR) return onR(error)
+          throw error
+        })
+      }
+      return origThen(onF, onR)
+    }
+    return q
+  }
+}

@@ -18,9 +18,11 @@
  *   - `retry` goes through the page's dispatch gate (`onDispatch`,
  *     useConfirmedDispatch: confirm, preflight, repo choice, open-PR check);
  *   - while this page's own dispatch is running, the bar says Drafting;
- *   - while a fix drafts (this page's dispatch, or the server's `stop_offered`), "Stop this fix"
- *     asks first, then stops it (`onStopFix`, POST /v1/admin/reports/:id/stop-fix). Before
- *     report c87a84a3 a drafting fix could only be stopped on Fixes or Pipeline;
+ *   - while a fix drafts and the server says `stop_offered`, "Stop this fix" asks
+ *     first, then stops it (`onStopFix`, POST /v1/admin/reports/:id/stop-fix). This
+ *     page's own dispatch, before the server has recorded a run, does not offer
+ *     Stop. The ask says GitHub's cloud agent may still open a pull request.
+ *     Before report c87a84a3 a drafting fix could only be stopped on Fixes or Pipeline;
  *   - in-page targets scroll to their section, or to the evidence when that
  *     section is not on the page;
  *   - `promote` (a machine guess, ADR 0075 §7) promotes it to a bug
@@ -143,7 +145,7 @@ export function BugStateBar(props: Props) {
       )}
       {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}
       {!live && !verdict && bugState.state === 'fix_failed' ? <FailedExtras {...props} /> : null}
-      {(live || bugState.stop_offered) && props.onStopFix ? <StopFixButton onStop={props.onStopFix} busy={props.stopBusy ?? false} /> : null}
+      {bugState.stop_offered && props.onStopFix ? <StopFixButton onStop={props.onStopFix} busy={props.stopBusy ?? false} /> : null}
       {/* The earlier fix as history, never as the bug's state (review r3 P1-1: "Live since 7 Dec" on a reopened bug). */}
       {bugState.reopened ? (
         <span className="basis-full text-2xs text-fg-muted max-sm:order-last" data-testid="bug-state-reopened-history">
@@ -231,7 +233,7 @@ function StopFixButton({ onStop, busy }: { onStop: () => void; busy: boolean }) 
       {asking ? (
         <ConfirmDialog confirmKind="destructive"
           title="Stop this fix?"
-          body="The coding agent stops and opens no pull request. The bug stays open, so you can copy the fix prompt or start a fix again."
+          body="Mushi Mushi stops the run when that service allows a stop. The bug stays open. GitHub's cloud agent has no stop, so that run may still finish and open a pull request."
           confirmLabel="Stop the fix"
           tone="danger"
           onCancel={() => setAsking(false)}

@@ -74,6 +74,16 @@ export interface StoppedClaim {
 
 const IN_CHUNK = 100
 
+/**
+ * Shown when a cloud run could not be stopped (GitHub's agent has no stop).
+ * bug-state.ts reads the same words, and the attempt keeps this error while
+ * that run is still going, so the bug page does not offer a replacement.
+ */
+export const VENDOR_STILL_RUNNING_LINE = 'A cloud agent may still finish its run, because its service has no stop. Close any PR it opens.'
+
+/** Stored on the attempt those words describe. Not a status: the attempt stays live. */
+export const VENDOR_STILL_RUNNING_ERROR = 'The cloud agent is still running: its service has no stop.'
+
 /** What closing did to the work on one report, in one or two plain sentences; null when nothing was running. */
 export function closeStopMessage(s: CloseStop): string | null {
   const parts: string[] = []
@@ -84,7 +94,7 @@ export function closeStopMessage(s: CloseStop): string | null {
   if (s.cancelledDispatches > 0) parts.push('Cancelled the cloud fix that had not started.')
   if (s.stoppedCloud > 0) parts.push(`Stopped the cloud ${s.stoppedCloud === 1 ? 'fix' : 'fixes'} that ${s.stoppedCloud === 1 ? 'was' : 'were'} running.`)
   if (s.unqueued > 0 && s.stoppedRuns === 0) parts.push(`Took it out of ${s.unqueued === 1 ? 'a worker queue' : `${s.unqueued} worker queues`}.`)
-  if (s.runningCloud > 0) parts.push('A cloud agent may still finish its run, because its service has no stop. Close any PR it opens.')
+  if (s.runningCloud > 0) parts.push(VENDOR_STILL_RUNNING_LINE)
   if (s.failed) parts.push('Could not check for a running fix: look on Fix progress > Workers.')
   return parts.length ? parts.join(' ') : null
 }

@@ -254,14 +254,35 @@ describe('BugStateBar', () => {
     expect(onStopFix).not.toHaveBeenCalled()
     const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Stop the fix')!
     expect(document.body.textContent).toContain('Stop this fix?')
+    expect(document.body.textContent).toContain("GitHub's cloud agent has no stop")
+    expect(document.body.textContent).not.toContain('opens no pull request')
     act(() => confirm.click())
     expect(onStopFix).toHaveBeenCalledTimes(1)
   })
 
-  it("this page's own dispatch offers Stop too, before the server says Drafting", () => {
+  it("this page's own dispatch does not offer Stop until the server has a run to stop", () => {
     render(FAILED, { dispatchBusy: true, onStopFix: vi.fn() })
     expect(q('bug-state-chip')?.textContent).toBe('Drafting')
+    expect(q('bug-state-stop-fix')).toBeNull()
+  })
+
+  it('Stop stays when the server already says the run can be stopped', () => {
+    render(DRAFTING, { dispatchBusy: true, onStopFix: vi.fn() })
     expect(q('bug-state-stop-fix')?.textContent).toBe('Stop this fix')
+  })
+
+  it('a run the vendor could not stop is not offered as finished or safe to replace', () => {
+    render({
+      state: 'drafting',
+      label: 'Drafting',
+      line: 'A cloud agent may still finish its run, because its service has no stop. Close any PR it opens.',
+      action: { kind: 'none', label: '' },
+      fix_offered: false,
+      stop_offered: false,
+    }, { onStopFix: vi.fn() })
+    expect(q('bug-state-line')?.textContent).toContain('may still finish its run')
+    expect(q('bug-state-stop-fix')).toBeNull()
+    expect(q('bug-state-action')).toBeNull()
   })
 
   it('a drafting chip with nothing to stop (a person set Fixing by hand) offers no Stop', () => {
