@@ -38,7 +38,7 @@ import {
 } from './fix-report-truth.ts'
 import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
-import { restatesReport, type ReportWords } from './no-change-reason.ts'
+import { ASKS, restatesReport, type ReportWords } from './no-change-reason.ts'
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { reportLane } from './report-signal.ts'
@@ -498,7 +498,10 @@ export function agentReasonHead(error: string | null | undefined, report?: Repor
   // A sentence ends at . ! ? before a space and a capital or digit, never inside
   // a file name: "The root .mcp.json launches ..." once read as "The root ."
   const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])/)
-  const pick = sentences.map((x) => x.trim()).find((x) => x && !NOTHING_CHANGED.test(x) && !restatesReport(x, report)) ?? null
+  const kept = sentences.map((x) => x.trim()).filter((x) => x && !NOTHING_CHANGED.test(x))
+  const rest = kept.filter((x) => !restatesReport(x, report))
+  // Past an echo of the report, the agent's request is the quote, not its notes (818d37be).
+  const pick = (rest.length < kept.length && rest.find((x) => ASKS.test(x))) || rest[0]
   if (!pick) return null
   return pick.length > 140 ? `${pick.slice(0, 139).trimEnd()}…` : pick
 }
@@ -529,13 +532,14 @@ export function verdictLine(category: string, error?: string | null, report?: Re
       const head = agentReasonHead(error, report)
       const body = error ?? ''
       if (ALREADY_DONE.test(body)) return ALREADY_DONE_LINE
-      // Every sentence only repeated the report (818d37be): nothing to ask the owner.
-      if (THIN_EVIDENCE.test(body) || (!head && agentReasonHead(error))) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
+      if (THIN_EVIDENCE.test(body)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
       if (LARGER_TASK.test(body)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
       // Screens check 2026-12-05 (Fixes, "Missing recovery action for unavailable files"): say which button retries it.
       if (MISSING_FILES.test(body)) return 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
-      return head
-        ? `The coding agent needs your decision: "${head}"`
+      if (head) return `The coding agent needs your decision: "${head}"`
+      // Every sentence only repeated the report (818d37be): there is no question to quote.
+      return agentReasonHead(error)
+        ? 'The coding agent found no cause in the code. Read its notes, then decide.'
         : 'The coding agent says a person must decide this. Read its notes, then decide.'
     }
   }
