@@ -160,10 +160,18 @@ export function orderCursorKeys(cands: readonly KeyCandidate[], model: string | 
   return { order: [...room.map((x) => x.c.keyId), ...unknown.map((c) => c.keyId)], setAside }
 }
 
-/** Spend-down's end of window for a key: the date its owner typed, else its account's own reset from the meter. */
-export function creditsEndFor(creditsExpireAt: string | null | undefined, u: CursorUsage | null): string | null {
-  if (creditsExpireAt) return creditsExpireAt
-  return u?.resetAt ?? null
+/**
+ * Spend-down's end of window for a key: the date its owner typed, else its account's own reset from
+ * the meter. A typed date that has passed while the meter shows a later reset was last cycle's: the
+ * meter's reset is the end now. Cursor plans reset monthly, and on 2026-12-13 both of the owner's
+ * keys still carried 11-19 / 11-21, so spend-down read "expired" with most of a cycle unspent.
+ */
+export function creditsEndFor(creditsExpireAt: string | null | undefined, u: CursorUsage | null, now: Date = new Date()): string | null {
+  const reset = u?.resetAt ?? null
+  if (!creditsExpireAt) return reset
+  const typed = Date.parse(creditsExpireAt)
+  if (reset && Number.isFinite(typed) && typed <= now.getTime() && Date.parse(reset) > typed) return reset
+  return creditsExpireAt
 }
 
 /** What a key's usage settings may change to; a message says what is wrong. */
