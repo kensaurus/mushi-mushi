@@ -9,7 +9,7 @@
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/review  { app? }
  *        First call (the uploader's console session, the run still open with
  *        no job): starts the review. Every call makes sure it is moving and
- *        answers where it is, { status, total, scored, failed, step }.
+ *        answers where it is, { status, total, scored, handled, failed, step }.
  *        Refused: a viewer, another member's upload (NOT_YOURS), a check that
  *        runs by itself (a website check, a phone capture: NOT_AN_UPLOAD).
  *
@@ -28,7 +28,7 @@ import { log } from '../../_shared/logger.ts'
 import { releaseRunBudget } from '../../_shared/llm-reservations.ts'
 import { siteCheckStale } from '../../_shared/ux-site-check.ts'
 import { newUploadReviewProgress, readUploadReviewProgress, uploadReviewLeased, uploadReviewStatus, type UploadReviewProgress } from '../../_shared/upload-review.ts'
-import { closeRun, driveUploadReview, failRun, readPages, stepUploadReview, UPLOAD_REVIEW_RUN_COLUMNS, type RunRow, type UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
+import { claimUploadReviewTerminal, closeRun, driveUploadReview, failRun, readPages, stepUploadReview, UPLOAD_REVIEW_RUN_COLUMNS, type RunRow, type UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 export type { UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
@@ -91,16 +91,17 @@ export async function cancelUploadReview(c: Ctx, db: Db, deps: UploadReviewDeps)
   if (!progress) return null
   const run = loaded.run
   if (run.status === 'running') {
-    const closed = await closeRun(run, deps.ownAs(c.get('userId') as string), 'stopped', [], null)
-    if (!closed.ok) {
-      const at = new Date().toISOString()
-      await db.from('ux_runs').update({ status: 'stopped', finished_at: at, updated_at: at }).eq('id', run.id).eq('status', 'running')
-      await releaseRunBudget(db, run.id)
+    // Same transition the closing step takes. A completion that already left `running` keeps its result.
+    const won = await claimUploadReviewTerminal(db, run.id, null, 'stopped', progress, null)
+    if (won) {
+      const closed = await closeRun(run, deps.ownAs(c.get('userId') as string), 'stopped', [], null)
+      if (!closed.ok) await releaseRunBudget(db, run.id)
     }
-    await db.from('ux_runs').update({ current_progress: { ...progress, leaseUntil: null } }).eq('id', run.id)
   }
-  const { data } = await db.from('ux_runs').select('status').eq('id', run.id).maybeSingle()
-  return c.json({ ok: true, data: { status: (data as { status?: string } | null)?.status ?? run.status, ...uploadReviewStatus(progress) } })
+  const { data } = await db.from('ux_runs').select('status, current_progress').eq('id', run.id).maybeSingle()
+  const now = data as { status?: string; current_progress?: unknown } | null
+  const shown = readUploadReviewProgress(now?.current_progress) ?? progress
+  return c.json({ ok: true, data: { status: now?.status ?? run.status, ...uploadReviewStatus(shown) } })
 }
 
 /** The minute tick: every review no loop holds gets one again; one running past 3 hours is stopped with its reason. */

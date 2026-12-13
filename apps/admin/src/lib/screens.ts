@@ -553,6 +553,18 @@ export interface UploadProgress {
   total: number
   /** The server reviews the screens: the page only watches, and may be closed. */
   server?: boolean
+  /**
+   * Screens with a score, when `done` counts every screen the review has
+   * finished (a score, or recorded as not reviewed).
+   */
+  scored?: number
+}
+
+/** The count on the upload line. `done` is screens finished; `scored` is named when it is lower. */
+export function uploadProgressCount(p: Pick<UploadProgress, 'step' | 'done' | 'total' | 'scored'>): string {
+  if (p.step !== 'uploading' && p.step !== 'reviewing') return ''
+  const base = ` · ${p.done} of ${p.total}`
+  return p.step === 'reviewing' && typeof p.scored === 'number' && p.scored !== p.done ? `${base}, ${p.scored} scored` : base
 }
 
 /** How often the page asks the server how far a folder's review got. */
@@ -560,19 +572,60 @@ const REVIEW_POLL_MS = 3000
 /** Progress calls that may fail in a row before the page stops watching (the review goes on). */
 const REVIEW_POLL_MISSES = 5
 
-type ReviewAnswer = { status?: string; total?: number; scored?: number; failed?: Array<{ page: string; why: string }>; step?: string }
+type ReviewAnswer = { status?: string; total?: number; scored?: number; handled?: number; failed?: Array<{ page: string; why: string }>; step?: string }
+
+/** What uploadScreens returns. `contact: 'lost'` means the review was not confirmed finished. */
+export interface FolderUploadResult {
+  runId: string
+  reviewed: number
+  errors: string[]
+  /** The page could not confirm the start, or lost the server's progress. The review may still be running. */
+  contact?: 'lost'
+}
+
+const REVIEW_LOST = 'This page lost contact with the review. It may still be running. Open the saved check to see it.'
+const REVIEW_UNCONFIRMED = 'The review may have started, but this page could not confirm it. Open the saved check to see it.'
+
+/** The review route is not on this server (Hono's "No such route.", or a proxy 404). The route's own 404 names the check. */
+function reviewRouteUnavailable(error: { code?: string; message?: string } | undefined): boolean {
+  if (!error) return false
+  if (error.message === 'No such route.') return true
+  return error.code === 'HTTP_ERROR' && /^404\b/.test(error.message ?? '')
+}
+
+/** The route answered and refused. Scoring in the page would run beside that answer. */
+function reviewRefused(error: { code?: string; message?: string } | undefined): boolean {
+  return !!error && (error.code === 'NOT_AN_UPLOAD' || error.code === 'NOT_YOURS' || error.code === 'NO_SCREENS' || error.code === 'FORBIDDEN' || error.code === 'VALIDATION_ERROR' || (error.code === 'NOT_FOUND' && error.message !== 'No such route.'))
+}
+
+/** Screens with a score. An answer without `handled` still counts `scored` as finished, and the failures come off it. */
+function reviewedOf(d: ReviewAnswer, total: number): number {
+  if (typeof d.handled === 'number') return Math.max(0, d.scored ?? 0)
+  return Math.max(0, (d.scored ?? total) - (d.failed?.length ?? 0))
+}
 
 /**
  * Hand a stored folder to the server's review (report 7e8b054a: the review ran
  * in this tab, 2 of 70 after 3 minutes, and stopped when the tab closed), then
- * watch it. Null when the server did not take it (an older server without the
- * route): the caller reviews in the page, as before.
+ * watch it. Null only when this server has no review route: the caller reviews
+ * in the page, as before. Any other unsuccessful start is retried once (the
+ * handoff is idempotent) and then reported, never scored from the page.
  */
-async function reviewOnServer(projectId: string, runId: string, app: string, total: number, onProgress: (p: UploadProgress) => void, pollMs = REVIEW_POLL_MS): Promise<{ reviewed: number; errors: string[] } | null> {
+async function reviewOnServer(projectId: string, runId: string, app: string, total: number, onProgress: (p: UploadProgress) => void, pollMs = REVIEW_POLL_MS): Promise<Omit<FolderUploadResult, 'runId'> | null> {
   const path = `/v1/admin/projects/${projectId}/ux-scorecard/${encodeURIComponent(runId)}/review`
-  const ask = () => apiFetchMutate<ReviewAnswer>(path, { method: 'POST', body: JSON.stringify({ app }) })
-  let r = await ask()
-  if (!r.ok || !r.data?.status) return null
+  const post = (idempotencyKey?: string) => apiFetchMutate<ReviewAnswer>(path, { method: 'POST', body: JSON.stringify({ app }), ...(idempotencyKey ? { idempotencyKey } : {}) })
+  const startKey = crypto.randomUUID()
+  let r = await post(startKey)
+  if (!r.ok || !r.data?.status) {
+    if (reviewRouteUnavailable(r.error)) return null
+    if (reviewRefused(r.error)) throw new Error(r.error?.message ?? 'The review did not start.')
+    r = await post(startKey)
+    if (!r.ok || !r.data?.status) {
+      if (reviewRouteUnavailable(r.error)) return null
+      if (reviewRefused(r.error)) throw new Error(r.error?.message ?? 'The review did not start.')
+      return { reviewed: 0, errors: [REVIEW_UNCONFIRMED], contact: 'lost' }
+    }
+  }
   let misses = 0
   for (;;) {
     const d = r.ok ? r.data : null
@@ -580,19 +633,25 @@ async function reviewOnServer(projectId: string, runId: string, app: string, tot
       misses = 0
       const n = d.total || total
       const failed = d.failed ?? []
+      const finished = Math.min(typeof d.handled === 'number' ? d.handled : (d.scored ?? 0), n)
       if (d.status !== 'running') {
-        onProgress({ step: 'done', done: n, total: n, server: true })
-        if (d.status === 'stopped') return { reviewed: Math.max(0, (d.scored ?? 0) - failed.length), errors: ['The review was stopped.'] }
-        if (d.status !== 'done') return { reviewed: Math.max(0, (d.scored ?? 0) - failed.length), errors: ['The review did not finish. Its reason is shown on the check.'] }
-        return { reviewed: Math.max(0, (d.scored ?? n) - failed.length), errors: failed.map((f) => `${f.page}: ${f.why}`) }
+        onProgress({ step: 'done', done: n, total: n, server: true, ...(typeof d.scored === 'number' ? { scored: d.scored } : {}) })
+        if (d.status === 'stopped') return { reviewed: reviewedOf(d, n), errors: ['The review was stopped.'] }
+        if (d.status !== 'done') return { reviewed: reviewedOf(d, n), errors: ['The review did not finish. Its reason is shown on the check.'] }
+        return { reviewed: reviewedOf(d, n), errors: failed.map((f) => `${f.page}: ${f.why}`) }
       }
-      onProgress({ step: d.step === 'group' || d.step === 'done' ? 'grouping' : 'reviewing', done: Math.min(d.scored ?? 0, n), total: n, server: true })
+      onProgress({
+        step: d.step === 'group' || d.step === 'done' ? 'grouping' : 'reviewing',
+        done: finished,
+        total: n,
+        server: true,
+        ...(typeof d.handled === 'number' && typeof d.scored === 'number' ? { scored: d.scored } : {}),
+      })
     } else if (++misses >= REVIEW_POLL_MISSES) {
-      // The server still has it: Screens shows the check running and offers it when it is done.
-      return { reviewed: 0, errors: [] }
+      return { reviewed: 0, errors: [REVIEW_LOST], contact: 'lost' }
     }
     await new Promise((res) => setTimeout(res, pollMs))
-    r = await ask()
+    r = await post()
   }
 }
 
@@ -743,7 +802,7 @@ export async function uploadScreens(
   screens: readonly PreparedScreen[],
   opts: { platform: string; device?: string; app?: string; maxCostUsd?: number; build?: ScreensBuild; pollMs?: number },
   onProgress: (p: UploadProgress) => void,
-): Promise<{ runId: string; reviewed: number; errors: string[] }> {
+): Promise<FolderUploadResult> {
   const total = screens.length
   onProgress({ step: 'sending', done: 0, total })
   const startedAt = new Date().toISOString()

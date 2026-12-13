@@ -17,6 +17,9 @@
  *   were never reviewed, with the reason, so the closed check says so.
  * - A failed score call is tried again on a later step, at most
  *   UPLOAD_REVIEW_MAX_TRIES times in all; a spent budget is never retried.
+ * - `scored` is screens with a score. `handled` is those plus the ones
+ *   recorded as not reviewed. The running line uses `handled` and says so
+ *   when the two differ.
  */
 
 /** Screens scored together in one step: each is one model call (≤120 s), so a step stays inside the lease. */
@@ -92,6 +95,21 @@ export function uploadReviewLeased(p: UploadReviewProgress, now: Date): boolean 
 
 export type UploadReviewStep<T extends UploadReviewPage = UploadReviewPage> = { step: 'score'; pages: T[] } | { step: 'group' } | { step: 'done' }
 
+/**
+ * Pure: a screen whose score was saved after the last checkpoint is still a
+ * result. A restarted step would otherwise skip it (it is no longer pending)
+ * and leave it out of `done`, so the closed check's count is short of the rows.
+ */
+export function reconcileUploadReview(p: UploadReviewProgress, pages: readonly UploadReviewPage[]): void {
+  const handled = new Set([...p.done, ...p.failed.map((f) => f.key)])
+  for (const page of pages) {
+    if (page.score != null && !handled.has(page.key)) {
+      p.done.push(page.key)
+      handled.add(page.key)
+    }
+  }
+}
+
 /** Pure: the next step: the next waiting screens, in the order stored, else the grouping, else nothing. */
 export function nextUploadReviewStep<T extends UploadReviewPage>(p: UploadReviewProgress, pages: readonly T[]): UploadReviewStep<T> {
   if (p.grouped) return { step: 'done' }
@@ -111,7 +129,10 @@ export function recordScoreFailure(p: UploadReviewProgress, key: string, why: st
 export interface UploadReviewStatus {
   total: number
   captured: number
+  /** Screens with a score. */
   scored: number
+  /** Screens finished: a score, or recorded as not reviewed. The running line counts these. */
+  handled: number
   failed: Array<{ page: string; why: string }>
   notLoaded: number
   step: 'score' | 'group' | 'done'
@@ -120,13 +141,15 @@ export interface UploadReviewStatus {
   version: null
 }
 
-/** Pure: how far the review got. `scored` counts every screen handled, so the line reaches N of N. */
+/** Pure: how far the review got. `scored` is screens with a score. `handled` also counts the ones recorded as not reviewed. */
 export function uploadReviewStatus(p: UploadReviewProgress): UploadReviewStatus {
   const handled = Math.min(p.total, p.done.length + p.failed.length)
+  const scored = Math.min(p.total, p.done.length)
   return {
     total: p.total,
     captured: p.total,
-    scored: handled,
+    scored,
+    handled,
     failed: p.failed.map((f) => ({ page: f.key, why: f.why })),
     notLoaded: 0,
     step: p.grouped ? 'done' : handled >= p.total ? 'group' : 'score',
