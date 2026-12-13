@@ -6,7 +6,9 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  carriesEveryChange,
   carriesEveryFile,
+  isLockfile,
   heldShipOrder,
   heldShipsUnreviewed,
   heldShipsWithoutPerson,
@@ -145,5 +147,31 @@ describe('batchChecksCarrying', () => {
     expect(f.args[0]).toBe('checks')
     expect(typeof f.args[1]).toBe('string')
     expect(JSON.parse(f.args[1] as string)).toEqual([{ id: 'folded_fixes', evidence: { heldAttemptIds: ['att-1'] } }])
+  })
+})
+
+// 2026-12-12: the console's SDK upgrade PRs (TWM #515, tsumagoi #1536, Cheezu #507) touched
+// package-lock.json, so they "carried" a held cross-spawn bump that changed only that file, and
+// Mushi check asked a person to read a fix none of them contained.
+describe('carriesEveryChange', () => {
+  const crossSpawn = '@@ -10,7 +10,7 @@\n-      "version": "7.0.6",\n+      "version": "7.1.0",\n+      "integrity": "sha512-cs71"'
+  const sdkBump = '@@ -40,7 +40,7 @@\n-      "version": "1.40.0",\n+      "version": "1.47.0",\n+      "integrity": "sha512-web147"'
+  it('a lockfile carries a held fix only when the batch adds the same lines', () => {
+    const member = [{ filename: 'package-lock.json', patch: crossSpawn }]
+    expect(carriesEveryChange(member, new Map([['package.json', '+x'], ['package-lock.json', sdkBump]]))).toBe(false)
+    expect(carriesEveryChange(member, new Map([['package-lock.json', `${sdkBump}\n${crossSpawn}`]]))).toBe(true)
+  })
+  it('a patch it cannot read counts as carried, so a held fix is never let through on missing evidence', () => {
+    expect(carriesEveryChange([{ filename: 'package-lock.json', patch: null }], new Map([['package-lock.json', sdkBump]]))).toBe(true)
+    expect(carriesEveryChange([{ filename: 'package-lock.json', patch: crossSpawn }], new Map([['package-lock.json', null]]))).toBe(true)
+  })
+  it('code files keep the file-name rule; a file the batch does not touch is not carried', () => {
+    expect(carriesEveryChange([{ filename: 'src/a.ts', patch: '+x' }], new Map([['src/a.ts', '+y']]))).toBe(true)
+    expect(carriesEveryChange([{ filename: 'src/a.ts', patch: '+x' }, { filename: 'src/z.ts', patch: '+x' }], new Map([['src/a.ts', '+x']]))).toBe(false)
+    expect(carriesEveryChange([], new Map([['src/a.ts', '+x']]))).toBe(false)
+  })
+  it('knows the lockfiles', () => {
+    for (const f of ['package-lock.json', 'apps/mobile/pnpm-lock.yaml', 'yarn.lock', 'bun.lockb', 'Cargo.lock', 'go.sum']) expect(isLockfile(f)).toBe(true)
+    for (const f of ['package.json', 'src/lock.ts', 'docs/yarn.lock.md']) expect(isLockfile(f)).toBe(false)
   })
 })

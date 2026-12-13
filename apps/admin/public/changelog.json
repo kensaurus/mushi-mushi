@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-12-sdk-upgrades-not-held-by-lockfile",
+      "date": "2026-12-12",
+      "title": "Console · An SDK upgrade PR is no longer held for a fix it does not contain",
+      "summary": "Mushi check held the console's own SDK upgrade PRs, asking a person to read an earlier dependency fix, because both changed the lockfile. A lockfile now counts as carrying a held fix only when the PR adds the same lines; anything Mushi Mushi cannot read still holds as before."
+    },
+    {
       "id": "2026-12-12-verify-skips-sdk-upgrades",
       "date": "2026-12-12",
       "title": "Console · The verify check skips SDK upgrade PRs",

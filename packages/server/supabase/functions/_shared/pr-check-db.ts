@@ -20,7 +20,7 @@ import { loadQualityPolicy } from './quality-gate-db.ts'
 import { isUiPath, type QualityPolicy } from './quality-gate.ts'
 import { carriedOverrideReason, checkRunOutput, evaluatePrCheck, overrideCarries, PR_CHECK_NAME, waitingOutput, type FoldedFix, type PrCheckInput, type PrCheckItem, type PrCheckOutcome, type PrScreens } from './pr-check.ts'
 import { mushiReportIds } from './release-ship.ts'
-import { carriesEveryFile, holdState, isHeldVerdict, notInBatchNumbers, repoOfPullUrl, UNLISTED_CANDIDATES_MAX, UNLISTED_CLOSED_WINDOW_MS, UNLISTED_FILE_READS_MAX } from './fold-holds.ts'
+import { carriesEveryChange, holdState, isHeldVerdict, notInBatchNumbers, repoOfPullUrl, UNLISTED_CANDIDATES_MAX, UNLISTED_CLOSED_WINDOW_MS, UNLISTED_FILE_READS_MAX } from './fold-holds.ts'
 import { readHoldDecisions } from './hold-decisions-db.ts'
 import { batchMemberNeed, diffReadNeed, needFromExpectation, type DiffReadNeed } from './diff-read-gate.ts'
 import { readDiffReadEvidence, REVIEW_RECHECK_MS } from './diff-read-db.ts'
@@ -224,7 +224,8 @@ async function foldedFixes(
   const body = pull?.body ?? ''
   const ids = mushiReportIds(body).slice(0, 60)
   const ctx: HeldCtx = { batchNeed: batch ? diffReadNeed(batch.files, batch.complete) : null, decideUrl: (id) => (detailsUrl ? decideUrlOf(detailsUrl, id) : undefined) }
-  const batchFiles = batch?.files.map((f) => f.filename)
+  // Each file with its patch: a lockfile carries a held fix only with the same lines (fold-holds.ts).
+  const batchFiles = batch ? new Map(batch.files.map((f) => [f.filename, f.patch] as const)) : undefined
   if (ids.length === 0) return unlistedHeldFixes(db, gh, token, row, body, batchFiles, new Set(), now, ctx)
   const { data: attempts } = await db
     .from('fix_attempts')
@@ -316,12 +317,12 @@ async function unlistedHeldFixes(
   token: string,
   row: Pick<PrCheckRow, 'project_id' | 'repo' | 'pr_number'>,
   text: string,
-  batchFiles: readonly string[] | undefined,
+  batchFiles: ReadonlyMap<string, string | null> | undefined,
   listed: ReadonlySet<string>,
   now: Date,
   ctx?: HeldCtx,
 ): Promise<FoldedFix[]> {
-  if (!batchFiles || batchFiles.length === 0) return []
+  if (!batchFiles || batchFiles.size === 0) return []
   // A Mushi fix's own pull request is no batch: a held fix next to it that touches the same files is
   // another attempt, not a member.
   if (await fixOfPr(db, row)) return []
@@ -361,13 +362,12 @@ async function unlistedHeldFixes(
   const latest = new Map<string, string>()
   for (const r of (reviews ?? []) as Array<{ fix_attempt_id: string; verdict: string }>) if (!latest.has(r.fix_attempt_id)) latest.set(r.fix_attempt_id, r.verdict)
   const held = candidates.filter((c) => isHeldVerdict(latest.get(c.id))).slice(0, UNLISTED_FILE_READS_MAX)
-  const batch = new Set(batchFiles)
   const resolution = text.split('\n').filter((l) => /resolv|resolution|addressed/i.test(l)).map((l) => l.toLowerCase())
   const out: FoldedFix[] = []
   const carried: Array<{ fix: FoldedFix; c: (typeof held)[number]; files: Array<{ filename: string; patch: string | null }>; complete: boolean }> = []
   for (const c of held) {
     const files = await gh.listFiles(token, row.repo, c.pr).catch(() => null)
-    if (!files?.complete || !carriesEveryFile(files.files.map((f) => f.filename), batch)) continue
+    if (!files?.complete || !carriesEveryChange(files.files, batchFiles)) continue
     const verdict = latest.get(c.id) as 'hold' | 'fix_first'
     const explained = resolution.some((l) => l.includes(c.reportId) || l.includes(c.reportId.slice(0, 8)))
     const fix: FoldedFix = { reportId: c.reportId, verdict, explained, unlistedPr: c.pr, attemptId: c.id }

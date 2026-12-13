@@ -45,14 +45,14 @@ const NOW = new Date('2026-12-05T08:00:00Z')
 const HEAD = 'a'.repeat(40)
 const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false, fromFork: false }
 
-function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null; headDate?: string; contents?: Record<string, string>; pulls?: Record<number, string>; prFiles?: Record<number, string[]> } = {}) {
+function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null; headDate?: string; contents?: Record<string, string>; pulls?: Record<number, string>; prFiles?: Record<number, string[]>; prPatches?: Record<number, Record<string, string>> } = {}) {
   const calls: Array<{ op: string; body?: Record<string, unknown> }> = []
   const ranges: Array<{ baseRef: string; headSha: string } | undefined> = []
   const gh: Github = {
     access: async () => ({ token: 't', canPostChecks: opts.canPost !== false }),
     listFiles: async (_t, _r, n, range) => {
       // Another pull request's own files (a held fix the batch may carry, fold-holds.ts).
-      if (!range && opts.prFiles?.[n]) return { files: opts.prFiles[n]!.map((filename) => ({ filename, status: 'modified', patch: '@@ -1 +1 @@\n+x' })), complete: true }
+      if (!range && opts.prFiles?.[n]) return { files: opts.prFiles[n]!.map((filename) => ({ filename, status: 'modified', patch: opts.prPatches?.[n]?.[filename] ?? '@@ -1 +1 @@\n+x' })), complete: true }
       ranges.push(range)
       return { files: opts.files ?? [{ filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+export const a = 1' }], complete: true, ...(opts.headDate ? { headDate: opts.headDate } : {}) }
     },
@@ -526,6 +526,23 @@ Mushi report: ${R2}
       const attempts = [{ id: 'fa-1414', report_id: R, pr_number: 1414, commit_sha: 'h1414', files_changed: memberFiles }]
       expect(await item(body, { attempts })).toMatchObject({ status: 'fail', label: 'Folded fixes: 1 of 1 held, no person decided' })
       expect(await item(body, { attempts, decisions: [fine('fa-1414', 'h1414')] })).toMatchObject({ status: 'pass' })
+    })
+
+    // 2026-12-12: the-wanting-mind #515, a console SDK upgrade (package.json + lockfile), failed
+    // "Folded fixes: 1 of 1 not read by a person" for a held cross-spawn bump (#484, lockfile only)
+    // that it did not contain: the lockfile's name matched, its lines did not.
+    it('an SDK upgrade does not carry a lockfile-only held fix whose lines it does not add', async () => {
+      const lock = 'package-lock.json'
+      const upgrade = [{ filename: 'package.json', status: 'modified', patch: '@@ -1 +1 @@\n+"@mushi-mushi/web": "^1.47.0"' }, { filename: lock, status: 'modified', patch: '@@ -40 +40 @@\n+      "version": "1.47.0",' }]
+      const d = fakeDb({ folded: held, openFixes: [open1414] })
+      const { gh } = fakeGithub({ files: upgrade, prFiles: { 1414: [lock] }, prPatches: { 1414: { [lock]: '@@ -10 +10 @@\n+      "version": "7.1.0",' } }, pull: { open: true, draft: false, headSha: HEAD, body: 'Bump Mushi Mushi SDK.' } })
+      const [row] = await startPrCheck(d.db, deps(gh), ev)
+      expect((row!.checks as Array<{ id: string; status: string }>).find((c) => c.id === 'folded_fixes')).toMatchObject({ status: 'not_needed' })
+      // The same held fix is still named when the batch does add its lines.
+      const withFix = [...upgrade.slice(0, 1), { filename: lock, status: 'modified', patch: '@@ -40 +40 @@\n+      "version": "1.47.0",\n+      "version": "7.1.0",' }]
+      const g2 = fakeGithub({ files: withFix, prFiles: { 1414: [lock] }, prPatches: { 1414: { [lock]: '@@ -10 +10 @@\n+      "version": "7.1.0",' } }, pull: { open: true, draft: false, headSha: HEAD, body: 'Bump Mushi Mushi SDK.' } })
+      const [row2] = await startPrCheck(fakeDb({ folded: held, openFixes: [open1414] }).db, deps(g2.gh), ev)
+      expect((row2!.checks as Array<{ id: string; status: string }>).find((c) => c.id === 'folded_fixes')!.status).toBe('fail')
     })
 
     it('a high-risk unlisted member needs a read of its own diff too', async () => {
