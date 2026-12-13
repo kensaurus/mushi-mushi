@@ -581,16 +581,16 @@ export interface FolderUploadResult {
   errors: string[]
   /** The page could not confirm the start, or lost the server's progress. The review may still be running. */
   contact?: 'lost'
+  /** The server could not prove it owns the review. Retry this same run. */
+  handoff?: 'unconfirmed'
 }
 
 const REVIEW_LOST = 'This page lost contact with the review. It may still be running. Open the saved check to see it.'
 const REVIEW_UNCONFIRMED = 'The review may have started, but this page could not confirm it. Open the saved check to see it.'
 
-/** The review route is not on this server (Hono's "No such route.", or a proxy 404). The route's own 404 names the check. */
+/** The server itself verified that the review route is absent. Proxy 404s are ambiguous. */
 function reviewRouteUnavailable(error: { code?: string; message?: string } | undefined): boolean {
-  if (!error) return false
-  if (error.message === 'No such route.') return true
-  return error.code === 'HTTP_ERROR' && /^404\b/.test(error.message ?? '')
+  return error?.message === 'No such route.'
 }
 
 /** The route answered and refused. Scoring in the page would run beside that answer. */
@@ -611,19 +611,26 @@ function reviewedOf(d: ReviewAnswer, total: number): number {
  * in the page, as before. Any other unsuccessful start is retried once (the
  * handoff is idempotent) and then reported, never scored from the page.
  */
-async function reviewOnServer(projectId: string, runId: string, app: string, total: number, onProgress: (p: UploadProgress) => void, pollMs = REVIEW_POLL_MS): Promise<Omit<FolderUploadResult, 'runId'> | null> {
+async function reviewOnServer(
+  projectId: string,
+  runId: string,
+  app: string,
+  total: number,
+  onProgress: (p: UploadProgress) => void,
+  pollMs = REVIEW_POLL_MS,
+  allowBrowserFallback = true,
+): Promise<Omit<FolderUploadResult, 'runId'> | null> {
   const path = `/v1/admin/projects/${projectId}/ux-scorecard/${encodeURIComponent(runId)}/review`
   const post = (idempotencyKey?: string) => apiFetchMutate<ReviewAnswer>(path, { method: 'POST', body: JSON.stringify({ app }), ...(idempotencyKey ? { idempotencyKey } : {}) })
   const startKey = crypto.randomUUID()
   let r = await post(startKey)
   if (!r.ok || !r.data?.status) {
-    if (reviewRouteUnavailable(r.error)) return null
+    if (reviewRouteUnavailable(r.error) && allowBrowserFallback) return null
     if (reviewRefused(r.error)) throw new Error(r.error?.message ?? 'The review did not start.')
     r = await post(startKey)
     if (!r.ok || !r.data?.status) {
-      if (reviewRouteUnavailable(r.error)) return null
       if (reviewRefused(r.error)) throw new Error(r.error?.message ?? 'The review did not start.')
-      return { reviewed: 0, errors: [REVIEW_UNCONFIRMED], contact: 'lost' }
+      return { reviewed: 0, errors: [REVIEW_UNCONFIRMED], contact: 'lost', handoff: 'unconfirmed' }
     }
   }
   let misses = 0
@@ -652,6 +659,26 @@ async function reviewOnServer(projectId: string, runId: string, app: string, tot
     }
     await new Promise((res) => setTimeout(res, pollMs))
     r = await post()
+  }
+}
+
+/** Retry an unconfirmed server handoff without uploading the pictures into a second run. */
+export async function resumeUploadReview(
+  projectId: string,
+  runId: string,
+  app: string,
+  total: number,
+  onProgress: (p: UploadProgress) => void,
+): Promise<FolderUploadResult> {
+  const result = await reviewOnServer(projectId, runId, app, total, onProgress, REVIEW_POLL_MS, false)
+  return {
+    runId,
+    ...(result ?? {
+      reviewed: 0,
+      errors: [REVIEW_UNCONFIRMED],
+      contact: 'lost' as const,
+      handoff: 'unconfirmed' as const,
+    }),
   }
 }
 

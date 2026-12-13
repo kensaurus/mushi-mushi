@@ -74,6 +74,11 @@ export interface RunRow {
 
 type StoredPage = UploadReviewPage & { hash: string | null }
 
+/** A compare-and-set version that always moves even when two writes share one millisecond. */
+function versionAfter(previous: string): string {
+  return new Date(Math.max(Date.now(), Date.parse(previous) + 1)).toISOString()
+}
+
 /** The server's own loop: step after step while one more fits in the edge time limit; out of time, the tick goes on. */
 export async function driveUploadReview(db: Db, runRowId: string, deps: UploadReviewDeps, startedMs = Date.now()): Promise<void> {
   let owned: string | null = null
@@ -99,7 +104,7 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
     return { outcome: 'idle', status: 'failed', progress, updatedAt: null }
   }
   if (uploadReviewLeased(progress, now) && run.updated_at !== ownedUpdatedAt) return { outcome: 'held', status: 'running', progress, updatedAt: null }
-  const claimAt = now.toISOString()
+  const claimAt = versionAfter(run.updated_at)
   const { data: took, error: leaseErr } = await db.from('ux_runs').update({ current_progress: { ...progress, leaseUntil: new Date(now.getTime() + SITE_CHECK_LEASE_MS).toISOString() }, updated_at: claimAt }).eq('id', run.id).eq('updated_at', run.updated_at).eq('status', 'running').select('id')
   if (leaseErr) throw new Error(leaseErr.message)
   if (!took || !(took as unknown[]).length) return { outcome: 'held', status: 'running', progress, updatedAt: null }
@@ -107,11 +112,14 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
   const own = deps.ownAs(run.created_by)
   const next: UploadReviewProgress = { ...progress, done: [...progress.done], failed: [...progress.failed], tries: { ...progress.tries }, leaseUntil: null }
   const save = async (extra: Record<string, unknown> = {}): Promise<string | null> => {
-    const at = new Date().toISOString()
+    const at = versionAfter(claimAt)
     const { data } = await db.from('ux_runs').update({ current_progress: next, updated_at: at, ...extra }).eq('id', run.id).eq('updated_at', claimAt).eq('status', 'running').select('id')
     return data && (data as unknown[]).length ? at : null
   }
   try {
+    if (next.finalizing) {
+      return await finishUploadReviewFinalization(db, run, own, next, claimAt)
+    }
     const pages = await readPages(db, run.id)
     reconcileUploadReview(next, pages)
     const step = nextUploadReviewStep(next, pages)
@@ -125,26 +133,26 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
       const causes = grouped.ok ? (((grouped.data as { causes?: unknown[] } | null)?.causes ?? []) as unknown[]) : []
       next.grouped = true
       const error = uploadReviewCloseError(next, grouped.ok ? null : (grouped.message ?? 'failed'))
-      // Cancel competes for the same row. The loser writes nothing and releases nothing.
-      const won = await claimUploadReviewTerminal(db, run.id, claimAt, 'done', next, error)
-      if (!won) {
+      next.finalizing = { status: 'done', causes, error }
+      // Persist the close request before making it. A tick retries it if this
+      // worker exits before the result and budget release are both confirmed.
+      const checkpointAt = await save()
+      if (!checkpointAt) {
         const { data: now } = await db.from('ux_runs').select('status').eq('id', run.id).maybeSingle()
         return { outcome: 'held', status: (now as { status?: string } | null)?.status ?? 'stopped', progress, updatedAt: null }
       }
-      const closed = await closeRun(run, own, 'done', causes, error)
-      if (!closed.ok) {
-        const at = new Date().toISOString()
-        await db.from('ux_runs').update({ status: 'failed', error: `The check could not be closed: ${closed.message ?? 'failed'}`.slice(0, 1000), finished_at: at, updated_at: at }).eq('id', run.id).eq('status', 'done')
-        await releaseRunBudget(db, run.id)
-        return { outcome: 'idle', status: 'failed', progress: next, updatedAt: null }
-      }
-      return { outcome: 'stepped', status: 'done', progress: next, updatedAt: new Date().toISOString() }
+      return await finishUploadReviewFinalization(db, run, own, next, checkpointAt)
     }
     const at = await save()
     return { outcome: 'idle', status: 'running', progress: next, updatedAt: at }
   } catch (err) {
     const msg = `The review stopped: ${String(err instanceof Error ? err.message : err).slice(0, 300)}`
     dlog.error('upload review step failed', { projectId: run.project_id, run: run.local_run_id, err: msg })
+    if (next.finalizing) {
+      const at = versionAfter(claimAt)
+      const { data } = await db.from('ux_runs').update({ current_progress: { ...next, leaseUntil: null }, updated_at: at }).eq('id', run.id).eq('updated_at', claimAt).eq('status', 'running').select('id')
+      return { outcome: data && (data as unknown[]).length ? 'idle' : 'held', status: 'running', progress: next, updatedAt: null }
+    }
     const at = await save({ status: 'failed', error: msg, finished_at: new Date().toISOString() })
     if (at) await releaseRunBudget(db, run.id)
     return { outcome: 'idle', status: 'failed', progress: next, updatedAt: null }
@@ -152,23 +160,93 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
 }
 
 /**
- * One move off `running`. `expectedUpdatedAt` is the lease this step took;
- * Cancel passes null and matches any running row. False when the other
- * side already left `running`: the caller must not write or release.
+ * Persist a close request against the exact checkpoint the caller read.
+ * A changed checkpoint loses the comparison and must be reread before retry.
  */
-export async function claimUploadReviewTerminal(
+export async function checkpointUploadReviewFinalization(
   db: Db,
   runId: string,
-  expectedUpdatedAt: string | null,
-  status: 'done' | 'stopped' | 'failed',
+  expectedUpdatedAt: string,
   progress: UploadReviewProgress,
-  error: string | null,
-): Promise<boolean> {
-  const at = new Date().toISOString()
-  const update = db.from('ux_runs').update({ status, error, finished_at: at, updated_at: at, current_progress: { ...progress, leaseUntil: null } }).eq('id', runId).eq('status', 'running')
-  const claimed = expectedUpdatedAt ? update.eq('updated_at', expectedUpdatedAt) : update
-  const { data, error: err } = await claimed.select('id')
+  finalizing: NonNullable<UploadReviewProgress['finalizing']>,
+): Promise<{ updatedAt: string; progress: UploadReviewProgress } | null> {
+  const at = versionAfter(expectedUpdatedAt)
+  const next: UploadReviewProgress = {
+    ...progress,
+    done: [...progress.done],
+    failed: [...progress.failed],
+    tries: { ...progress.tries },
+    finalizing,
+    leaseUntil: null,
+  }
+  const { data, error: err } = await db
+    .from('ux_runs')
+    .update({ current_progress: next, updated_at: at })
+    .eq('id', runId)
+    .eq('updated_at', expectedUpdatedAt)
+    .eq('status', 'running')
+    .select('id')
   if (err) throw new Error(err.message)
+  return data && (data as unknown[]).length ? { updatedAt: at, progress: next } : null
+}
+
+/** Close a durable finalization request, then release its budget and clear the marker. */
+async function finishUploadReviewFinalization(
+  db: Db,
+  run: RunRow,
+  own: OwnCall,
+  progress: UploadReviewProgress,
+  expectedUpdatedAt: string,
+): Promise<StepResult> {
+  const finalizing = progress.finalizing!
+  const closed = await closeRun(run, own, finalizing.status, finalizing.causes, finalizing.error)
+  if (!closed.ok) {
+    const at = versionAfter(expectedUpdatedAt)
+    const { data } = await db
+      .from('ux_runs')
+      .update({ current_progress: { ...progress, leaseUntil: null }, updated_at: at })
+      .eq('id', run.id)
+      .eq('updated_at', expectedUpdatedAt)
+      .eq('status', 'running')
+      .select('id')
+    return {
+      outcome: data && (data as unknown[]).length ? 'stepped' : 'held',
+      status: 'running',
+      progress,
+      updatedAt: data && (data as unknown[]).length ? at : null,
+    }
+  }
+  const budgetReleased =
+    !!closed.data &&
+    typeof closed.data === 'object' &&
+    (closed.data as { budgetReleased?: unknown }).budgetReleased === true
+  await completeUploadReviewFinalization(db, run.id, finalizing.status, progress, budgetReleased)
+  return {
+    outcome: 'stepped',
+    status: finalizing.status,
+    progress,
+    updatedAt: new Date().toISOString(),
+  }
+}
+
+/** Idempotent cleanup for a run whose result was saved before its worker exited. */
+export async function completeUploadReviewFinalization(
+  db: Db,
+  runId: string,
+  status: 'done' | 'stopped',
+  progress: UploadReviewProgress,
+  budgetAlreadyReleased = false,
+): Promise<boolean> {
+  if (!budgetAlreadyReleased && (await releaseRunBudget(db, runId)) === null) return false
+  const clean = { ...progress, leaseUntil: null } as UploadReviewProgress
+  delete clean.finalizing
+  const { data, error } = await db
+    .from('ux_runs')
+    .update({ current_progress: clean })
+    .eq('id', runId)
+    .eq('status', status)
+    .select('id')
+  if (error) throw new Error(error.message)
   return !!(data && (data as unknown[]).length)
 }
 

@@ -40,6 +40,15 @@ export interface UploadReviewProgress {
   /** Score calls each screen has had that did not answer. */
   tries: Record<string, number>
   grouped: boolean
+  /**
+   * A durable close request. It stays until the run result and budget release
+   * are both confirmed, so a later tick can finish an interrupted close.
+   */
+  finalizing?: {
+    status: 'done' | 'stopped'
+    causes: unknown[]
+    error: string | null
+  }
   leaseUntil: string | null
 }
 
@@ -79,6 +88,18 @@ export function readUploadReviewProgress(raw: unknown): UploadReviewProgress | n
     failed: p.failed.filter((f): f is { key: string; why: string } => !!f && typeof f.key === 'string' && typeof f.why === 'string'),
     tries: p.tries && typeof p.tries === 'object' ? { ...p.tries } : {},
     grouped: p.grouped === true,
+    ...(p.finalizing &&
+    typeof p.finalizing === 'object' &&
+    (p.finalizing.status === 'done' || p.finalizing.status === 'stopped') &&
+    Array.isArray(p.finalizing.causes)
+      ? {
+          finalizing: {
+            status: p.finalizing.status,
+            causes: p.finalizing.causes,
+            error: typeof p.finalizing.error === 'string' ? p.finalizing.error : null,
+          },
+        }
+      : {}),
     leaseUntil: typeof p.leaseUntil === 'string' ? p.leaseUntil : null,
   }
 }
