@@ -17,7 +17,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
-import { freshUsage, keyRoom, storedUsage, type CursorPool, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
+import { freshUsage, keyRoom, poolForModel, storedUsage, type CursorPool, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
 
 const ulog = log.child('cursor-usage')
 
@@ -87,6 +87,44 @@ export function spendDownPace(u: CursorUsage | null, pool: CursorPool, now: Date
   }
   return { state: 'go' }
 }
+/** The model spend-down runs on a pool its key's own model does not bill (spendDownPlan). */
+export const SPEND_DOWN_POOL_MODEL: Readonly<Record<CursorPool, string>> = {
+  first: 'grok-4.7?reasoning_effort=xhigh&context=500k',
+  other: 'claude-opus-5-5?effort=high&context=1m',
+}
+
+/**
+ * Which pool and model one spend-down tick runs on. Cursor plans have two pools ("Cursor models" and
+ * "Other models"); a key's own model bills only one, so the other one expired unspent (2026-12-13:
+ * the owner's accounts at 5.6% and 0% Other). With a fresh reading of an account that cannot bill
+ * past its plan (on-demand off), the tick takes the pool with more room among those not ahead of
+ * pace or at their cap (each pool's cap is the key's own, Settings > AI keys); the key's model on its
+ * own pool, SPEND_DOWN_POOL_MODEL on the other. Without such a reading: the key's model, as before.
+ */
+export function spendDownPlan(
+  model: string | null | undefined,
+  u: CursorUsage | null,
+  now: Date,
+  caps: KeyCaps = { first: 98, other: 98 },
+): { pace: SpendDownPace; model: string | null; pool: CursorPool } {
+  const own = poolForModel(model, u)
+  const ownPace = spendDownPace(u, own, now, caps)
+  const fresh = freshUsage(u, now)
+  if (!fresh || fresh.onDemand?.enabled !== false) return { pace: ownPace, model: model ?? null, pool: own }
+  const room = (p: CursorPool) => {
+    const used = p === 'first' ? (fresh.first ?? fresh.total) : (fresh.other ?? fresh.total)
+    return used === null ? 0 : (p === 'first' ? caps.first : caps.other) - used
+  }
+  const other: CursorPool = own === 'first' ? 'other' : 'first'
+  const options = ([[own, ownPace], [other, spendDownPace(u, other, now, caps)]] as const)
+    .filter(([p, pace]) => pace.state === 'go' && room(p) > 0)
+    .sort((a, b) => room(b[0]) - room(a[0]))
+  const pick = options[0]
+  if (!pick) return { pace: ownPace, model: model ?? null, pool: own }
+  const [pool, pace] = pick
+  return { pace, model: pool === own ? (model ?? null) : SPEND_DOWN_POOL_MODEL[pool], pool }
+}
+
 const CURSOR_API = 'https://api2.cursor.sh'
 /** A reading younger than this is not read again. */
 export const USAGE_REFRESH_MS = 10 * 60_000
