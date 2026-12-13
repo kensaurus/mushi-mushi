@@ -18,7 +18,7 @@ interface StopFixResult {
 }
 
 /** The stop route's path for one report. */
-export function stopFixPath(reportId: string): string {
+function stopFixPath(reportId: string): string {
   return `/v1/admin/reports/${encodeURIComponent(reportId)}/stop-fix`
 }
 
