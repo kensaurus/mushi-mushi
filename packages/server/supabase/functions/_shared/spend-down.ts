@@ -43,6 +43,7 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 import { payerWasChosen } from './cursor-payer.ts'
+import { creditsEndFor, storedUsage } from './cursor-usage.ts'
 
 export interface SpendDownKey {
   id: string
@@ -194,10 +195,12 @@ export function reportsToRetryAfterHold(
 const DAY_MS = 86_400_000
 
 export function spendDownWindow(key: SpendDownKey, now: Date): SpendDownWindow {
-  const expiresAt = key.credits_expire_at
-  if (!key.spend_down_enabled || key.provider_slug !== 'cursor' || !expiresAt) {
-    return { state: 'off', startsAt: null, expiresAt: expiresAt ?? null }
+  const typed = key.credits_expire_at
+  if (!key.spend_down_enabled || key.provider_slug !== 'cursor' || !typed) {
+    return { state: 'off', startsAt: null, expiresAt: typed ?? null }
   }
+  // A typed date from a past cycle rolls to the account's next reset (creditsEndFor).
+  const expiresAt = creditsEndFor(typed, storedUsage(key.usage_reading), now) ?? typed
   const end = Date.parse(expiresAt)
   if (!Number.isFinite(end)) return { state: 'off', startsAt: null, expiresAt }
   const start = end - Math.max(1, key.spend_down_window_days) * DAY_MS
