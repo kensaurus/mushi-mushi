@@ -61,6 +61,7 @@ import { monitorScrapeBody } from '../_shared/monitor-url.ts'
 import { qaContentFailures } from '../_shared/qa-story-assertions.ts'
 import { sweepAbandonedManualRuns } from './abandoned-runs.ts'
 import { edgeCannotRun, skippedAlreadyToday } from './skip-once-a-day.ts'
+import { FIRECRAWL_NO_CREDITS, isNoCreditsResponse, NO_CREDITS_SUMMARY, pausedForNoCredits } from './firecrawl-credits.ts'
 import { cronTickTime, isApprovedForSchedule } from './cron-tick.ts'
 import { providerCannotMessage } from '../_shared/web-fetch-provider.ts'
 
@@ -374,7 +375,8 @@ export async function runFirecrawl(story: QaStory, apiKey: string, targetUrl: st
 
     const fcBody: Record<string, unknown> = {
       url: targetUrl,
-      formats: htmlOnly ? ['rawHtml'] : ['markdown', 'screenshot'],
+      // v2: a screenshot is a format object (v1 took the string 'screenshot').
+      formats: htmlOnly ? ['rawHtml'] : ['markdown', { type: 'screenshot', fullPage: false }],
     }
     if (!htmlOnly) {
       fcBody.actions = actions
@@ -382,7 +384,8 @@ export async function runFirecrawl(story: QaStory, apiKey: string, targetUrl: st
     }
 
     // Cloud only: a key saved with its own server never reaches this line (SELF_HOSTED_FIRECRAWL_KEY above).
-    const res = await fetch('https://api.firecrawl.dev/v1/scrape', {
+    // v2: Firecrawl removed /v1/scrape (ENDPOINT_REMOVED on 105 runs to 2026-12-13).
+    const res = await fetch('https://api.firecrawl.dev/v2/scrape', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
       // Marked as Mushi's QA traffic (mushi_monitor=qa + User-Agent), see monitor-url.ts.
@@ -391,6 +394,18 @@ export async function runFirecrawl(story: QaStory, apiKey: string, targetUrl: st
 
     if (!res.ok) {
       const errText = await res.text()
+      // No credits is the account, not the app: a skip that changes nothing and notifies no one.
+      if (isNoCreditsResponse(res.status, errText)) {
+        return {
+          status: 'skipped',
+          latency_ms: Date.now() - start,
+          summary: NO_CREDITS_SUMMARY,
+          assertion_failures: [],
+          provider_session_url: null,
+          error_message: FIRECRAWL_NO_CREDITS,
+          evidence: [],
+        }
+      }
       return {
         status: 'error',
         latency_ms: Date.now() - start,
@@ -408,7 +423,7 @@ export async function runFirecrawl(story: QaStory, apiKey: string, targetUrl: st
         markdown?: string
         rawHtml?: string
         screenshot?: string
-        // Firecrawl v1: action screenshots land in data.actions.screenshots
+        // Action screenshots land in data.actions.screenshots
         actions?: { screenshots?: string[] }
       }
     }
@@ -783,6 +798,11 @@ Deno.serve(
           continue
         }
 
+        // Firecrawl said the account has no credits: wait before asking again (firecrawl-credits.ts).
+        if (story.browser_provider === 'firecrawl_actions' && !isDirectFetchMode(story) && (await pausedForNoCredits(db, story.id, now))) {
+          continue
+        }
+
         // Insert a 'running' row so the UI shows live status
         const { data: runRow, error: runInsertErr } = await db
           .from('qa_story_runs')
@@ -877,6 +897,10 @@ Deno.serve(
           finished_at: new Date().toISOString(),
           provider,
         }).eq('id', runId)
+
+        // No Firecrawl credits: the run row says so; the story's status, failure count and
+        // notifications are left as they were (no "failed", and no "recovered" either).
+        if (result.error_message === FIRECRAWL_NO_CREDITS) continue
 
         // ── Transition-aware, threaded Slack notifications ──────────────────
         // Policy (prevents hourly spam on persistent failures):
