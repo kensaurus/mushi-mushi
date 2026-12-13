@@ -3,7 +3,8 @@
  * PURPOSE: The UX scorecard (ADR 0067), served by `api-ext` (deploy size
  *          limit; `api` forwards these paths).
  *
- *   PUT  /v1/admin/projects/:pid/ux-scorecard/:runId            — CLI: upsert a run and its pages (ux_runs kind scorecard)
+ *   PUT  /v1/admin/projects/:pid/ux-scorecard/:runId            — CLI: upsert a run and its pages (ux_runs kind scorecard);
+ *        terminal writes report whether their reserved AI budget was released
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/uploads    — CLI: signed upload URLs for page screenshots
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/score      — CLI: score one page through the `ux-scorecard` route
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/group      — CLI: group the run's issues into root causes (one model call)
@@ -426,11 +427,13 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       }
     }
     // A run that ended gives back the scoring budget it reserved and did not use (ADR 0073).
+    let budgetReleased = true
     if (parsed.data.status !== 'running') {
       const freed = await releaseRunBudget(db, runRowId)
-      if (freed === null) slog.warn('scorecard reservation not released', { projectId: a.projectId, run: a.localRunId })
+      budgetReleased = freed !== null
+      if (!budgetReleased) slog.warn('scorecard reservation not released', { projectId: a.projectId, run: a.localRunId })
     }
-    return c.json({ ok: true, data: { id: runRowId } })
+    return c.json({ ok: true, data: { id: runRowId, budgetReleased } })
   })
 
   // ── CLI: screenshot upload URLs ───────────────────────────────────────────

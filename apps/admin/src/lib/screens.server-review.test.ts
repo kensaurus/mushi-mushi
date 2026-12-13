@@ -11,7 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const calls = vi.hoisted(() => [] as Array<{ path: string; method: string; body: Record<string, unknown>; key?: string }>)
 const answers = vi.hoisted(() => [] as Array<Record<string, unknown>>)
-const reviewFailures = vi.hoisted(() => ({ skip: 0, left: 0, error: { code: 'TIMEOUT', message: 'timed out' } as { code: string; message: string } }))
+const reviewFailures = vi.hoisted(() => ({
+  skip: 0,
+  left: 0,
+  error: { code: 'TIMEOUT', message: 'timed out' } as { code: string; message: string },
+  sequence: [] as Array<{ code: string; message: string }>,
+}))
 vi.mock('./supabase', () => ({
   apiFetchMutate: vi.fn(async (path: string, opts: { method?: string; body?: string; idempotencyKey?: string }) => {
     const body = opts.body ? (JSON.parse(opts.body) as Record<string, unknown>) : {}
@@ -21,6 +26,8 @@ vi.mock('./supabase', () => ({
       return { ok: true, data: { runId: '20261213-100000-ab12', uploads: pages.map((p) => ({ page: p.facts.key, name: `${p.facts.key}/settled.png`, signedUrl: `https://storage.example/${p.facts.key}` })) } }
     }
     if (path.endsWith('/review')) {
+      const sequenced = reviewFailures.sequence.shift()
+      if (sequenced) return { ok: false, error: sequenced }
       if (reviewFailures.skip > 0) reviewFailures.skip -= 1
       else if (reviewFailures.left > 0) {
         reviewFailures.left -= 1
@@ -44,6 +51,7 @@ beforeEach(() => {
   reviewFailures.skip = 0
   reviewFailures.left = 0
   reviewFailures.error = { code: 'TIMEOUT', message: 'timed out' }
+  reviewFailures.sequence.length = 0
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200 })))
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -95,7 +103,7 @@ describe('a folder is reviewed on the server', () => {
     expect(stopped.reviewed).toBe(1)
   })
 
-  it('scores in the browser only when the review route is missing', async () => {
+  it('scores in the browser only when the server verifies that the review route is missing', async () => {
     reviewFailures.left = 1
     reviewFailures.error = { code: 'NOT_FOUND', message: 'No such route.' }
     const missing = await uploadScreens('p1', [screen(1)], { platform: 'web', pollMs: 0 }, () => {})
@@ -105,7 +113,7 @@ describe('a folder is reviewed on the server', () => {
     reviewFailures.left = 1
     reviewFailures.error = { code: 'HTTP_ERROR', message: '404: Not Found' }
     await uploadScreens('p1', [screen(1)], { platform: 'web', pollMs: 0 }, () => {})
-    expect(calls.filter((c) => c.path.endsWith('/score'))).toHaveLength(1)
+    expect(calls.filter((c) => c.path.endsWith('/score'))).toHaveLength(0)
   })
 
   it('retries a lost handoff, and does not score in the browser when the start stays unconfirmed', async () => {
@@ -131,6 +139,16 @@ describe('a folder is reviewed on the server', () => {
     reviewFailures.left = 1
     reviewFailures.error = { code: 'NOT_AN_UPLOAD', message: 'This check is not a folder of screenshots: it runs by itself.' }
     await expect(uploadScreens('p1', [screen(1)], { platform: 'web', pollMs: 0 }, () => {})).rejects.toThrow(/not a folder of screenshots/)
+    expect(calls.filter((c) => c.path.endsWith('/score'))).toHaveLength(0)
+  })
+
+  it('does not score in the browser when a timed-out handoff retry gets a proxy 404', async () => {
+    reviewFailures.sequence.push(
+      { code: 'TIMEOUT', message: 'timed out' },
+      { code: 'HTTP_ERROR', message: '404: Not Found' },
+    )
+    const result = await uploadScreens('p1', [screen(1)], { platform: 'web', pollMs: 0 }, () => {})
+    expect(result).toMatchObject({ reviewed: 0, contact: 'lost', handoff: 'unconfirmed' })
     expect(calls.filter((c) => c.path.endsWith('/score'))).toHaveLength(0)
   })
 

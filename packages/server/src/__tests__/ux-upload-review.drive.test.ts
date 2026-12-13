@@ -98,12 +98,16 @@ function setup(opts: {
   score?: (key: string, n: number) => { ok: boolean; code?: string; message?: string }
   onGroup?: () => Promise<void>
   onPut?: (body: Record<string, unknown>) => Promise<void>
+  beforeWrite?: (table: string, op: string, payload: Record<string, unknown> | Record<string, unknown>[] | null) => void
   /** False once the tab has closed: another review request is the browser, and it must not run. */
   browserOpen?: () => boolean
 } = {}) {
   const db = makeFakeDb(
     { ux_runs: opts.runs ?? [run()], ux_surfaces: opts.pages ?? [] },
-    { rpc: (fn) => (fn === 'release_llm_run_reservation' ? 0 : null) },
+    {
+      rpc: (fn) => (fn === 'release_llm_run_reservation' ? 0 : null),
+      beforeWrite: opts.beforeWrite as never,
+    },
   ) as FakeDb
   state.db = db
   const calls: Call[] = []
@@ -131,6 +135,7 @@ function setup(opts: {
       Object.assign(db.tables.ux_runs![0]!, { status: b.status, error: b.error ?? null, updated_at: new Date(Date.now() + 1).toISOString() })
       // The scorecard sync releases the budget when the run leaves `running`.
       if (b.status && b.status !== 'running') await db.rpc('release_llm_run_reservation', { p_ux_run_id: 'run1' })
+      return { ok: true, data: { budgetReleased: true } }
     }
     return { ok: true, data: {} }
   }
@@ -377,6 +382,78 @@ describe('Cancel and the tick', () => {
     expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'stopped' })
     expect(t.progress()).toMatchObject({ grouped: false, leaseUntil: null })
     expect(t.progress().done).toContain('/p01')
+  })
+
+  it('Cancel retries from the latest checkpoint when progress changes after its read', async () => {
+    let raced = false
+    let t!: ReturnType<typeof setup>
+    t = setup({
+      pages: [page(1), page(2)],
+      beforeWrite: (table, op, payload) => {
+        const finalizing = !Array.isArray(payload)
+          ? (payload?.current_progress as { finalizing?: { status?: string } } | undefined)?.finalizing
+          : null
+        const stopping = !Array.isArray(payload) && (payload?.status === 'stopped' || finalizing?.status === 'stopped')
+        if (raced || table !== 'ux_runs' || op !== 'update' || !stopping) return
+        raced = true
+        const current = t.db.tables.ux_runs![0]!
+        t.db.tables.ux_runs![0] = {
+          ...current,
+          updated_at: '2026-12-13T10:01:00Z',
+          current_progress: {
+            ...t.progress(),
+            done: ['/p01', '/p02'],
+            leaseUntil: null,
+          },
+        }
+      },
+    })
+    await t.review()
+    const result = (await t.cancel())!
+    expect(result.body.data).toMatchObject({ status: 'stopped', scored: 2, handled: 2 })
+    expect(t.progress().done).toEqual(['/p01', '/p02'])
+    expect(t.calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ status: 'stopped' })
+  })
+
+  it('retries finalization after the worker exits between the terminal checkpoint and close', async () => {
+    let interrupt = true
+    const t = setup({
+      pages: [page(1)],
+      onPut: async () => {
+        if (interrupt) throw new Error('worker exited')
+      },
+    })
+    await t.review()
+    await drive.driveUploadReview(t.db as never, 'run1', t.deps as never)
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'running' })
+    expect(t.progress()).toMatchObject({
+      grouped: true,
+      finalizing: { status: 'done', causes: [{ title: 'cause' }], error: null },
+    })
+    expect(t.db.rpcCalls.filter((c) => c.fn === 'release_llm_run_reservation')).toHaveLength(0)
+
+    await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'running' })
+    expect(t.progress().finalizing).toMatchObject({ status: 'done' })
+
+    interrupt = false
+    await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'done' })
+    expect(t.db.rpcCalls.filter((c) => c.fn === 'release_llm_run_reservation')).toHaveLength(1)
+  })
+
+  it('the tick releases the budget after a terminal result was saved before cleanup', async () => {
+    const progress: UploadReviewProgress = {
+      ...newUploadReviewProgress('Shop', []),
+      grouped: true,
+      finalizing: { status: 'done', causes: [{ title: 'cause' }], error: null },
+    }
+    const t = setup({
+      runs: [run({ status: 'done', current_progress: progress })],
+    })
+    expect(await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())).toBe(0)
+    expect(t.db.rpcCalls.filter((c) => c.fn === 'release_llm_run_reservation')).toHaveLength(1)
+    expect(t.progress().finalizing).toBeUndefined()
   })
 
   it('the tick picks up a review no loop holds and stops one older than 3 hours', async () => {

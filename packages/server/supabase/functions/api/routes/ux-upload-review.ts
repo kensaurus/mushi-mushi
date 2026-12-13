@@ -25,10 +25,9 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
-import { releaseRunBudget } from '../../_shared/llm-reservations.ts'
 import { siteCheckStale } from '../../_shared/ux-site-check.ts'
 import { newUploadReviewProgress, readUploadReviewProgress, uploadReviewLeased, uploadReviewStatus, type UploadReviewProgress } from '../../_shared/upload-review.ts'
-import { claimUploadReviewTerminal, closeRun, driveUploadReview, failRun, readPages, stepUploadReview, UPLOAD_REVIEW_RUN_COLUMNS, type RunRow, type UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
+import { checkpointUploadReviewFinalization, closeRun, completeUploadReviewFinalization, driveUploadReview, failRun, readPages, stepUploadReview, UPLOAD_REVIEW_RUN_COLUMNS, type RunRow, type UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 export type { UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
@@ -87,16 +86,32 @@ export function registerUxUploadReviewRoutes(app: Hono<{ Variables: Variables }>
 export async function cancelUploadReview(c: Ctx, db: Db, deps: UploadReviewDeps): Promise<Response | null> {
   const loaded = await loadRun(c, db, 'Viewers cannot stop a check.')
   if (!loaded.ok) return null
-  const progress = readUploadReviewProgress(loaded.run.current_progress)
+  let run = loaded.run
+  let progress = readUploadReviewProgress(run.current_progress)
   if (!progress) return null
-  const run = loaded.run
-  if (run.status === 'running') {
-    // Same transition the closing step takes. A completion that already left `running` keeps its result.
-    const won = await claimUploadReviewTerminal(db, run.id, null, 'stopped', progress, null)
-    if (won) {
+  while (run.status === 'running' && !progress.finalizing) {
+    const claimed = await checkpointUploadReviewFinalization(db, run.id, run.updated_at, progress, {
+      status: 'stopped',
+      causes: [],
+      error: null,
+    })
+    if (claimed) {
+      progress = claimed.progress
+      run = { ...run, updated_at: claimed.updatedAt, current_progress: progress }
       const closed = await closeRun(run, deps.ownAs(c.get('userId') as string), 'stopped', [], null)
-      if (!closed.ok) await releaseRunBudget(db, run.id)
+      const budgetReleased =
+        !!closed.data &&
+        typeof closed.data === 'object' &&
+        (closed.data as { budgetReleased?: unknown }).budgetReleased === true
+      if (closed.ok) await completeUploadReviewFinalization(db, run.id, 'stopped', progress, budgetReleased)
+      break
     }
+    const { data: changed } = await db.from('ux_runs').select(UPLOAD_REVIEW_RUN_COLUMNS).eq('id', run.id).maybeSingle()
+    if (!changed) break
+    run = changed as RunRow
+    const latest = readUploadReviewProgress(run.current_progress)
+    if (!latest) break
+    progress = latest
   }
   const { data } = await db.from('ux_runs').select('status, current_progress').eq('id', run.id).maybeSingle()
   const now = data as { status?: string; current_progress?: unknown } | null
@@ -106,12 +121,16 @@ export async function cancelUploadReview(c: Ctx, db: Db, deps: UploadReviewDeps)
 
 /** The minute tick: every review no loop holds gets one again; one running past 3 hours is stopped with its reason. */
 export async function tickUploadReviews(db: Db, deps: UploadReviewDeps, now: Date): Promise<number> {
-  const { data, error } = await db.from('ux_runs').select(UPLOAD_REVIEW_RUN_COLUMNS).eq('kind', 'scorecard').eq('status', 'running').eq('current_progress->>kind', 'upload_review').order('updated_at', { ascending: true }).limit(TICK_READ)
+  const { data, error } = await db.from('ux_runs').select(UPLOAD_REVIEW_RUN_COLUMNS).eq('kind', 'scorecard').in('status', ['running', 'done', 'stopped']).eq('current_progress->>kind', 'upload_review').or('status.eq.running,current_progress->finalizing.not.is.null').order('updated_at', { ascending: true }).limit(TICK_READ)
   if (error) throw new Error(error.message)
   let picked = 0
   for (const run of (data ?? []) as RunRow[]) {
     const p = readUploadReviewProgress(run.current_progress)
     if (!p) continue
+    if (run.status !== 'running') {
+      if (p.finalizing) await completeUploadReviewFinalization(db, run.id, p.finalizing.status, p)
+      continue
+    }
     if (siteCheckStale(run.started_at, now)) {
       await failRun(db, run, p, 'The review ran for more than 3 hours and was stopped. The screens it reviewed are kept.')
       continue

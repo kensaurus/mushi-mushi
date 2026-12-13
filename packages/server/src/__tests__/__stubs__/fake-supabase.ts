@@ -46,6 +46,8 @@ interface FakeDbOptions {
    * an action refuses when its audit row cannot be written (ADR 0090).
    */
   failWrite?: (table: string, op: 'insert' | 'upsert' | 'update' | 'delete') => string | { code: string; message: string } | null
+  /** Run immediately before a fake write applies its filters, for deterministic race tests. */
+  beforeWrite?: (table: string, op: 'insert' | 'upsert' | 'update' | 'delete', payload: Row | Row[] | null) => void
   /**
    * PostgREST `max_rows`: no select returns more rows than this, whatever
    * `limit` / `range` ask for (1,000 on Supabase). Unset = no cap.
@@ -348,6 +350,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
   private exec(): { data: unknown; error: { code?: string; message: string } | null; count?: number | null } {
     const rows = this.db.table(this.table)
     if (this.op !== 'select') {
+      this.db.options.beforeWrite?.(this.table, this.op, this.payload)
       const failure = this.db.options.failWrite?.(this.table, this.op) ?? null
       if (failure) {
         const error = typeof failure === 'string' ? { code: 'XX000', message: failure } : failure
