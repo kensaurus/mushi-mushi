@@ -17,7 +17,7 @@ import {
   type CursorUsage,
   type KeyCandidate,
 } from '../../supabase/functions/_shared/cursor-usage.ts'
-import { onDemandRose, parseCursorUsage, refreshCursorUsage, spendDownPace } from '../../supabase/functions/_shared/cursor-usage-db.ts'
+import { onDemandRose, parseCursorUsage, refreshCursorUsage, SPEND_DOWN_POOL_MODEL, spendDownPace, spendDownPlan } from '../../supabase/functions/_shared/cursor-usage-db.ts'
 import { spendDownWindow, type SpendDownKey } from '../../supabase/functions/_shared/spend-down.ts'
 import { defaultPolicy, routeAccount, type UsageReading } from '../../../cli/src/worker/cursor-accounts.ts'
 
@@ -146,6 +146,40 @@ describe('spend-down per account (ADR 0109)', () => {
     expect(spendDownWindow(key({ usage_reading: usage({ resetAt: at(3 * DAY) }) }), NOW).state).toBe('off')
     expect(creditsEndFor('2027-01-01T00:00:00Z', usage())).toBe('2027-01-01T00:00:00Z')
     expect(creditsEndFor(null, usage({ resetAt: at(3 * DAY) }))).toBe(at(3 * DAY))
+  })
+
+  // 2026-12-13: both of the owner's keys still carried last cycle's typed dates (11-19 / 11-21), so
+  // spend-down read "expired" with most of the new cycle unspent.
+  it('a typed date from a past cycle rolls to the meter\'s next reset; a future typed date stays', () => {
+    const past = at(-20 * DAY)
+    expect(creditsEndFor(past, usage({ resetAt: at(6 * DAY) }), NOW)).toBe(at(6 * DAY))
+    expect(creditsEndFor(at(2 * DAY), usage({ resetAt: at(6 * DAY) }), NOW)).toBe(at(2 * DAY))
+    expect(creditsEndFor(past, usage({ resetAt: at(-30 * DAY) }), NOW)).toBe(past)
+    expect(creditsEndFor(past, null, NOW)).toBe(past)
+    expect(spendDownWindow(key({ credits_expire_at: past, usage_reading: usage({ resetAt: at(6 * DAY) }) }), NOW)).toMatchObject({ state: 'active', expiresAt: at(6 * DAY) })
+    expect(spendDownWindow(key({ credits_expire_at: past }), NOW).state).toBe('expired')
+  })
+
+  // 2026-12-13: a key's model bills one pool, so the other (5.6% and 0% used) expired unspent.
+  it('spends the pool with more room when the account cannot bill past its plan', () => {
+    const grok = 'grok-4.7?reasoning_effort=xhigh&context=500k'
+    // Other has more room: the tick runs on it, with the Other-pool model.
+    expect(spendDownPlan(grok, usage({ first: 58.6, other: 5.6 }), NOW)).toMatchObject({ pace: { state: 'go' }, pool: 'other', model: SPEND_DOWN_POOL_MODEL.other })
+    // The key's own pool has more room: its own model.
+    expect(spendDownPlan(grok, usage({ first: 10, other: 80 }), NOW)).toMatchObject({ pool: 'first', model: grok })
+    // Its own pool is ahead of pace: the other one runs.
+    const ahead = usage({ first: 70, other: 90, prev: { at: at(-3_600_000 - 60_000), first: 50, other: 90 } })
+    expect(spendDownPlan(grok, ahead, NOW)).toMatchObject({ pool: 'other', model: SPEND_DOWN_POOL_MODEL.other })
+    // The other pool's cap (set per key) is respected.
+    expect(spendDownPlan(grok, usage({ first: 58.6, other: 5.6 }), NOW, { first: 98, other: 5 })).toMatchObject({ pool: 'first', model: grok })
+  })
+
+  it('stays on the key\'s own model when on-demand is on, the reading is stale or missing, or both pools are full', () => {
+    const grok = 'grok-4.7-xhigh'
+    expect(spendDownPlan(grok, usage({ first: 58.6, other: 5.6, onDemand: { enabled: true, spentCents: 0 } }), NOW)).toMatchObject({ pool: 'first', model: grok })
+    expect(spendDownPlan(grok, usage({ first: 58.6, other: 5.6, at: at(-2 * 3_600_000) }), NOW)).toMatchObject({ pool: 'first', model: grok })
+    expect(spendDownPlan(grok, null, NOW)).toMatchObject({ pace: { state: 'go' }, pool: 'first', model: grok })
+    expect(spendDownPlan(grok, usage({ first: 99, other: 99 }), NOW)).toMatchObject({ pace: { state: 'at_cap' }, model: grok })
   })
 
   it('stops at the cap, waits when it spends faster than its reset needs, and goes otherwise', () => {
