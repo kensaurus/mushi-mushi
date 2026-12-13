@@ -231,6 +231,26 @@ describe('qa-story-runner text assertions', () => {
     expect(sent).not.toHaveProperty('mustNotContain')
   })
 
+  // 2026-12-13: /v1/scrape answered ENDPOINT_REMOVED (105 runs), then the account ran out of
+  // credits and every run notified the owner as a failure.
+  it('calls Firecrawl v2 with the screenshot as a format object', async () => {
+    const fetchMock = scrape({ success: true, data: { markdown: 'Pricing' } })
+    await runFirecrawl(story({ assertContains: ['Pricing'] }), 'fc-key', 'https://example.com/pricing')
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('https://api.firecrawl.dev/v2/scrape')
+    const sent = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as { formats: unknown[] }
+    expect(sent.formats).toEqual(['markdown', { type: 'screenshot', fullPage: false }])
+  })
+
+  it('records no Firecrawl credits as a skip, not an error', async () => {
+    scrape({ success: false, code: 'insufficient_credits', requested_credits: 1, remaining_credits: 0, error: 'Insufficient credits to perform this request.' }, 402)
+    const result = await runFirecrawl(story({ assertContains: ['Pricing'] }), 'fc-key', 'https://example.com/pricing')
+    expect(result).toMatchObject({ status: 'skipped', error_message: 'firecrawl_no_credits', assertion_failures: [] })
+    expect(result.summary).toContain('no credits')
+    // Any other refusal is still an error.
+    scrape({ success: false, error: 'boom' }, 500)
+    expect((await runFirecrawl(story({ assertContains: ['Pricing'] }), 'fc-key', 'https://example.com/pricing')).status).toBe('error')
+  })
+
   it('fails a Firecrawl run whose markdown contains NaN', async () => {
     scrape({ success: true, data: { markdown: 'Pricing is NaN' } })
     const result = await runFirecrawl(
