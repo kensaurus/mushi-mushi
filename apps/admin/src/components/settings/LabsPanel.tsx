@@ -28,7 +28,7 @@ export function LabsPanel() {
       {/* "Under Labs" named a group the sidebar only shows once a page is on,
           so it read as missing (round-3 review 2026-11-19). */}
       <p className="text-sm text-fg-muted">
-        Switch a page on to pin it in your sidebar. Every page is also under More pages in the sidebar, and in ⌘K.
+        Switch a page on to pin it in your sidebar. Every page is also in the sidebar under Bugs, Fixes, Health or Settings, and in ⌘K.
       </p>
       {/* The query sits on this wrapper; the grid inside reads it (a container never matches its own @min-*). */}
       <div className="@container">

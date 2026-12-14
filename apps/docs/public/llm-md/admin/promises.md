@@ -29,4 +29,12 @@ has numbers. This page is one table of them:
 A number whose newest data is older than half its window needs you. A planned number (nothing
 computes it yet) never counts toward its promise's state.
 
+### Predicted numbers
+
+Under the table, N4 (displays agree with reality) also lists Health › Code size's weekly counts
+of what the code lives with: errors caught and dropped, tests skipped, lint rules switched off by
+hand, type errors silenced, TODO and FIXME notes, and lines that say "known issue". They are
+**Predicted**, in purple: estimated from code, not measured. A prediction never counts toward a
+promise's state. An app whose CI has never posted these counts shows none.
+
 Home shows the same seven as tiles, with at most two numbers each.

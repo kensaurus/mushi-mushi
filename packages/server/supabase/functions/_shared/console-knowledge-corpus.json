@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-14T06:56:24.152Z",
+  "generatedAt": "2026-12-14T07:20:32.293Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -145,6 +145,15 @@
       "route_path": "/reports",
       "kind": "page",
       "content_hash": "4090a293c7ad40907f72c7f856307f65dd34e6091e98060a3731a5fd30627906"
+    },
+    {
+      "doc_path": "pages/reports--view-signals.md",
+      "section": "main",
+      "title": "Signals",
+      "body": "# Signals\n\nWhat nobody reported: rage and dead clicks, code-audit guesses, and which sources are collecting.\n\nRoute: /reports?view=signals\nSection: Plan\n\nKeywords: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings, promote to bug\n\nUse this page when the user asks about: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings",
+      "route_path": "/reports",
+      "kind": "page",
+      "content_hash": "274c427eedc4b0798564f465dea491a1b36f1f11d73613c3a177ca4c78dd06de"
     },
     {
       "doc_path": "pages/graph.md",
@@ -320,11 +329,11 @@
     {
       "doc_path": "pages/checks.md",
       "section": "main",
-      "title": "Checks",
-      "body": "# Checks\n\nEvery automatic check on this app in one place: scheduled tests, audits, user stories, design, content, AI diagnosis quality and Mushi Mushi’s own health.\n\nRoute: /checks\nSection: Check\n\nKeywords: checks, verify, quality, health, audit, tests, qa\n\nUse this page when the user asks about: checks, verify, quality, health, audit, tests",
+      "title": "Health",
+      "body": "# Health\n\nEvery automatic check on this app in one place: scheduled tests, audits, user stories, design, content, AI diagnosis quality and Mushi Mushi’s own health.\n\nRoute: /checks\nSection: Check\n\nKeywords: checks, verify, quality, health, app health, is my app ok, audit, tests, qa\n\nUse this page when the user asks about: checks, verify, quality, health, app health, is my app ok",
       "route_path": "/checks",
       "kind": "page",
-      "content_hash": "0146436696066da8cf61b19a22383b00aed1f22ed702d4e80f0106e943dcb6b5"
+      "content_hash": "b751dbede2f4f379bbdfa87698e628a8a4e448e8f481ed886063d8f39f58339b"
     },
     {
       "doc_path": "pages/fullstack-audit.md",

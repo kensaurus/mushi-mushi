@@ -9,7 +9,7 @@ description: Scheduled tests in the Mushi Mushi console turn plain-English user 
 
 # Scheduled tests
 
-**Route:** `/qa-coverage` (sidebar: Checks › Scheduled tests; formerly QA Coverage)
+**Route:** `/qa-coverage` (sidebar: **Health › Your app › Scheduled tests**; formerly QA Coverage)
 
 > **Scenario:** You shipped a login flow last week and want to know automatically
 > if it still works — without writing a full Playwright suite from scratch.

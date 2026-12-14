@@ -48,7 +48,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin",
     markdown: "admin/index.md",
     keywords: ["admin", "console"],
-    headings: ["See it", "Day-to-day", "Deeper surfaces"],
+    headings: ["See it", "Day-to-day", "The sidebar", "Deeper surfaces"],
     excerpt: "Guide to the Mushi Mushi admin console. The Bugs list, fix drafts and pull requests, plain-English questions about your bug data, and links to every page.",
   },
   {
@@ -115,13 +115,13 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "The Billing view shows your Mushi Mushi plan, diagnosis quota, usage alerts at 50% and 80%, your projected bill and your spend cap.",
   },
   {
-    title: "Checks",
+    title: "Health",
     url: docUrl("/admin/checks"),
     route: "/admin/checks",
     markdown: "admin/checks.md",
-    keywords: ["admin", "checks"],
+    keywords: ["admin", "checks", "health"],
     headings: ["The checks", "App checks", "AI quality"],
-    excerpt: "The Checks page in the Mushi Mushi console shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.",
+    excerpt: "The Health page in the Mushi Mushi console shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.",
   },
   {
     title: "CI runners",
@@ -489,7 +489,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/promises",
     markdown: "admin/promises.md",
     keywords: ["admin", "promises"],
-    headings: [],
+    headings: ["Predicted numbers"],
     excerpt: "Promises in the Mushi Mushi console shows each of the seven promises' numbers for your users and for everyone, against their targets.",
   },
   {
@@ -588,7 +588,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/reports",
     markdown: "admin/reports.md",
     keywords: ["admin", "reports", "bugs"],
-    headings: ["Bugs and Signals", "What Signals collects", "Signals that keep coming back", "The counts on this page", "Live and Confirmed", "Fix first", "Fixing several bugs in one pull request", "Closing bugs"],
+    headings: ["Bugs and Signals", "What Signals collects", "The last 30 days, per screen", "Signals that keep coming back", "The counts on this page", "Live and Confirmed", "Fix first", "Fixing several bugs in one pull request"],
     excerpt: "Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.",
   },
   {

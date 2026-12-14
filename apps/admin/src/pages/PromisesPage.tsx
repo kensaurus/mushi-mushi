@@ -8,7 +8,8 @@
  *
  *          Reads GET /v1/admin/projects/:id/promise-health, which answers both populations in one
  *          call (`promises` = Your users, `everyone`). The Judge page's Promise health section
- *          (operator only) reads the same answer.
+ *          (operator only) reads the same answer. Numbers estimated from code (`predicted`, §1.5)
+ *          are listed apart under the table, in purple, and never count toward a state.
  */
 
 import { NoAppState } from '../components/NoAppState'
@@ -22,6 +23,8 @@ import { usePageCopy } from '../lib/copy'
 import { consoleDate } from '../lib/format'
 import type { PromiseHealthData, PromiseHealthMetric } from '../lib/promiseHealth'
 import {
+  predictedNumbers,
+  predictedWords,
   promiseHealthPath,
   promiseTile,
   TILE_STATE_TEXT,
@@ -146,6 +149,36 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
           })}
         </table>
       </div>
+      <PredictedList data={data} />
     </section>
+  )
+}
+
+/** Each promise's numbers estimated from code (spec §1.5, §3.1): apart from the table, never in a state. */
+function PredictedList({ data }: { data: PromiseHealthData }) {
+  const groups = data.promises
+    .map((row) => ({ promise: row.promise, numbers: predictedNumbers(row.promise, data.predicted) }))
+    .filter((g) => g.numbers.length > 0)
+  if (groups.length === 0) return null
+  const tone = TILE_TONE.predicted
+  return (
+    <div className="mt-4 space-y-3" data-testid="promises-predicted">
+      {groups.map((g) => (
+        <div key={g.promise} className={`border-l-2 pl-3 ${tone.rule}`}>
+          <p className={`text-xs font-medium ${tone.ink}`}>
+            <span aria-hidden>{tone.mark} </span>
+            {g.promise}: {predictedWords(g.numbers)}
+          </p>
+          <ul className="mt-1 grid gap-x-6 text-xs sm:grid-cols-2 lg:grid-cols-3">
+            {g.numbers.map((n) => (
+              <li key={n.key} className="flex justify-between gap-2" data-testid="promises-predicted-number" data-key={n.key}>
+                <span className="text-fg-secondary">{n.label}</span>
+                <span className="tabular-nums text-fg">{n.value.toLocaleString('en-US')}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   )
 }

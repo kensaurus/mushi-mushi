@@ -6,8 +6,20 @@
  * n, window and how new (G3, T1).
  */
 import { describe, expect, it } from 'vitest'
-import type { PromiseHealthMetric, PromiseHealthRow } from './promiseHealth'
-import { isStale, numberScopeWords, promiseTile, promiseTiles, STALE_FRACTION, TILE_NUMBERS_MAX, tileState, tileStateWords } from './promiseTiles'
+import type { PredictedMetric, PromiseHealthMetric, PromiseHealthRow } from './promiseHealth'
+import {
+  isStale,
+  numberScopeWords,
+  predictedWords,
+  promiseTile,
+  promiseTiles,
+  STALE_FRACTION,
+  TILE_NUMBERS_MAX,
+  TILE_TONE,
+  tileState,
+  tileStateWords,
+  type TileState,
+} from './promiseTiles'
 
 const NOW = Date.parse('2026-12-14T12:00:00Z')
 const daysAgo = (d: number) => new Date(NOW - d * 86_400_000).toISOString()
@@ -156,5 +168,46 @@ describe('tile numbers', () => {
     )
     expect(t.state).toBe('needs_you')
     expect(t.reason).toBe('High-risk fixes merged with nobody reading the diff: misses its target (none)')
+  })
+})
+
+// North Star spec 2026-12-14, §1.5, §3.1: numbers estimated from code (Health › Code size) show as
+// Predicted for N4, apart from the measured numbers, and never count toward a tile's state.
+describe('predicted numbers', () => {
+  const predicted: PredictedMetric[] = [
+    { promise: 'N4', key: 'skippedTests', value: 109, lastComputedAt: '2026-12-12T08:23:48.807Z', state: 'predicted', source: 'predicted' },
+    { promise: 'N4', key: 'emptyCatch', value: 387, lastComputedAt: '2026-12-12T08:23:48.807Z', state: 'predicted', source: 'predicted' },
+  ]
+
+  it('a predicted number never changes the state, whatever the measured or planned ones say', () => {
+    for (const states of [['planned'], ['meets'], ['needs_you'], ['no_target'], ['not_measured'], ['planned', 'meets'], ['not_measured', 'meets']] as TileState[][]) {
+      expect(tileState([...states, 'predicted'])).toBe(tileState(states))
+      expect(tileState(['predicted', 'predicted', ...states])).toBe(tileState(states))
+    }
+  })
+
+  it('N4 keeps its measured state; the predictions sit apart, in Code size words and order', () => {
+    const r = row('N4', [metric({ id: 'told_fixed_before_live', unit: 'count', value: 0, of: 38, windowDays: 30, state: 'ok' })])
+    const without = promiseTile(r, NOW)
+    const withPredicted = promiseTile(r, NOW, predicted)
+    expect(withPredicted.state).toBe(without.state)
+    expect(withPredicted.state).toBe('meets')
+    expect(withPredicted.numbers).toEqual(without.numbers)
+    expect(withPredicted.predicted.map((p) => [p.label, p.value])).toEqual([
+      ['Errors caught and dropped', 387],
+      ['Tests skipped', 109],
+    ])
+    expect(predictedWords(withPredicted.predicted)).toMatch(/^Predicted, estimated from code, not measured · counted 12 Dec/)
+  })
+
+  it('only the promise they are for, and nothing when CI never counted the app or the read failed', () => {
+    expect(promiseTile(row('N1', [metric({})]), NOW, predicted).predicted).toEqual([])
+    expect(promiseTile(row('N4', [metric({})]), NOW, []).predicted).toEqual([])
+    expect(promiseTile(row('N4', [metric({})]), NOW, null).predicted).toEqual([])
+  })
+
+  it('Predicted is purple (the accent hue), not the pink of rose', () => {
+    expect(TILE_TONE.predicted.rule).toBe('border-accent')
+    expect(TILE_TONE.predicted.ink).toBe('text-accent-foreground')
   })
 })

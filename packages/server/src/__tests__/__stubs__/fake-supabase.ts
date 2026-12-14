@@ -213,7 +213,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
   }
   /**
    * `or('a.is.null,b.neq.x')`: flat PostgREST alternatives of `is.null`,
-   * `eq`, `neq`, `in` and the comparisons `lt` / `gt` / `lte` / `gte`. `neq` never matches a NULL / absent column, as in Postgres
+   * `eq`, `neq`, `in`, `ilike` (`*` is PostgREST's wildcard in a filter) and the comparisons `lt` / `gt` / `lte` / `gte`. `neq` never matches a NULL / absent column, as in Postgres
    * (`NULL <> 'x'` is NULL), so a filter that forgets `is.null` fails here too.
    */
   or(filters: string): this {
@@ -226,7 +226,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
         const members = splitTopLevel(group[1]!).map(one)
         return (r) => members.every((f) => f(r))
       }
-      const m = /^([\w>-]+)\.(not\.)?(is|eq|neq|in|lt|gt|lte|gte)\.(.*)$/.exec(part.trim())
+      const m = /^([\w>-]+)\.(not\.)?(is|eq|neq|in|ilike|lt|gt|lte|gte)\.(.*)$/.exec(part.trim())
       if (!m) throw new Error(`fake-supabase: or(${part}) unsupported`)
       const [, key, negated, op, raw] = m
       return (r: Row): boolean => {
@@ -242,6 +242,9 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
         if (op === 'in') {
           const values = raw.replace(/^\(|\)$/g, '').split(',').map((s) => s.trim())
           hit = values.includes(String(v))
+        } else if (op === 'ilike') {
+          const source = raw.split('*').map((lit) => lit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')
+          hit = new RegExp(`^${source}$`, 'is').test(String(v))
         } else if (op === 'lt' || op === 'gt' || op === 'lte' || op === 'gte') {
           const a = String(v)
           hit = op === 'lt' ? a < raw : op === 'gt' ? a > raw : op === 'lte' ? a <= raw : a >= raw

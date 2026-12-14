@@ -89,11 +89,13 @@ describe('useLabs', () => {
 describe('the pages that left the sidebar (ADR 0069)', () => {
   it('are Labs that start off, so every account sees the five-page sidebar', async () => {
     await mount()
-    for (const path of ['/portfolio', '/integrations/config', '/checks', '/team', '/journeys']) {
+    // /checks left this list on 2026-12-14: it is the top-level Health row (owner's North Star UI spec, P3).
+    for (const path of ['/portfolio', '/integrations/config', '/team', '/journeys']) {
       const lab = mod.labForPath(path)
       expect(lab, path).not.toBeNull()
       expect(latest!.isEnabled(lab!.id), path).toBe(false)
     }
+    expect(mod.labForPath('/checks')).toBeNull()
   })
 })
 
