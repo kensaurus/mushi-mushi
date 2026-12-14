@@ -32,14 +32,17 @@ function blockAt(src, open) {
   return src.slice(open)
 }
 
-/** Sidebar entries of NAV_REGISTRY: `{ path, label }`, query stripped, inSidebar: false left out. */
+/**
+ * Sidebar entries of NAV_REGISTRY: `{ path, label }`, inSidebar: false left out. A row that opens a
+ * view of another page (`/reports?view=signals`, Signals) is left out too: its copy is that page's.
+ */
 export function sidebarRoutes(navSrc) {
   const out = []
   for (const m of navSrc.matchAll(/\n {2}\{\n/g)) {
     const block = blockAt(navSrc, m.index + 3)
     const path = block.match(/\n {4}path: '([^']+)'/)?.[1]
     const label = block.match(/\n {4}label: '([^']+)'/)?.[1]
-    if (!path || !label || /\n {4}inSidebar: false/.test(block)) continue
+    if (!path || !label || /\n {4}inSidebar: false/.test(block) || path.includes('?')) continue
     out.push({ path: path.split('?')[0], label })
   }
   return out

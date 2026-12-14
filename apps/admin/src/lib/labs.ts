@@ -60,7 +60,8 @@ export const LAB_FEATURES: readonly LabFeature[] = [
   { id: 'journey-optimizer', label: 'Journey optimizer', description: 'Scans your live site for slow, broken or confusing pages. The scan needs your own Firecrawl key.', paths: ['/journeys'], group: 'checks' },
   { id: 'apps', label: 'Apps', description: 'Every app in this team side by side, with what each one still needs set up.', paths: ['/portfolio'], group: 'operator' },
   { id: 'integrations', label: 'Integrations', description: 'Sentry, Slack, GitHub, Linear and the other tools Mushi Mushi talks to.', paths: ['/integrations/config'], group: 'operator' },
-  { id: 'checks', label: 'Checks', description: 'Scheduled tests and page checks for your app, and whether your test runs are healthy.', paths: ['/checks'], group: 'operator' },
+  // 'checks' left 2026-12-14: Checks is the top-level Health row (owner's North Star UI spec, P3). A stored
+  // 'checks' id is dropped on read (KNOWN).
   { id: 'team', label: 'Team', description: 'Members, invites, billing and how your team signs in.', paths: ['/team'], group: 'operator' },
 ] as const
 

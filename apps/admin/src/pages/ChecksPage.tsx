@@ -1,6 +1,7 @@
 /**
  * FILE: apps/admin/src/pages/ChecksPage.tsx
- * PURPOSE: /checks — "is my app OK, and which check is red?" (console
+ * PURPOSE: /checks, named Health since the owner's North Star UI spec (2026-12-14, P3): the
+ *          top-level row every check sits under. "is my app OK, and which check is red?" (console
  *          journeys 2026-10-27). One status sentence and one action: open the
  *          failing check. Then the CI page's signal language (2026-11-18): alert
  *          cards for failed, findings and stale checks, each with its number and
@@ -354,7 +355,7 @@ export function ChecksPage() {
 
   usePublishPageContext({
     route: '/checks',
-    title: 'Checks',
+    title: 'Health',
     summary: status.sentence,
     questions: ['Which check needs my attention first?', 'What does each check cover?'],
   })
@@ -370,10 +371,10 @@ export function ChecksPage() {
     <HighlightProvider>
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-checks">
         <PageHeaderBar
-          title="Checks"
+          title="Health"
           icon={<IconShieldCheck />}
           description="Every automatic check on this app, failing ones first."
-          helpTitle="About Checks"
+          helpTitle="About Health"
           helpWhatIsIt="Each row is one automatic check Mushi Mushi runs on your app or on its own triage: scheduled browser tests, app health, audits, user stories, the app blueprint, design tokens, content, a first-time user test, and how well the AI graded, learned from and prompted each fix."
           helpHowToUse={`The cards on top are what needs you: ▲ failed, ◆ findings or a run older than ${STALE_DAYS} days, each with its count and its ▲/▼ change since your last visit. The age chip darkens as a run gets older. Grey ○ is not set up, not run yet, or could not be read: never a pass. Passing (✓) and watching (a pulsing ●) checks fold into one line. A Pro pill means the check needs a plan upgrade.`}
         />
