@@ -35,13 +35,13 @@ const SKIP: Readonly<Record<string, string>> = {
   '_shared/verify-workflow.ts': "a workflow file written into the customer's repository (its job name is the Mushi verify check)",
   '_shared/security-workflow.ts': "a workflow file written into the customer's repository",
   '_shared/sdk-lockfile-helper-pr.ts': "a workflow file written into the customer's repository (admin's sdkLockfileHelper.ts twin)",
-  '_shared/mushi-claude-workflow.ts': "a workflow file written into the customer's repository",
 }
 
 /** Single strings kept in files that are otherwise checked, each with why. */
 const KEEP: ReadonlyArray<{ file: string; is: (text: string) => boolean; why: string }> = [
   { file: '_shared/work-flags.ts', is: (t) => t === 'Mushi worker', why: 'the Windows scheduled task the CLI installs is named this' },
   { file: 'mcp/index.ts', is: (t) => t.startsWith('Mushi turns bug reports'), why: 'SERVER_INSTRUCTIONS equals packages/mcp catalog.ts MUSHI_SERVER_INSTRUCTIONS (check:catalog-sync); an MCP release' },
+  { file: '_shared/mushi-claude-workflow.ts', is: (t) => t.startsWith('name: Mushi Claude Code Fix') || /\bruns-on:/.test(t), why: "the YAML of the workflow file written into the customer's repository; the secret descriptions the console shows are checked" },
   { file: '_shared/ux-capture-workflow.ts', is: (t) => /^\s*(#|(- )?name:|if \[)/.test(t), why: "lines of the workflow file written into the customer's repository" },
   { file: '_shared/diff-read-gate.ts', is: (t) => t === 'Mushi could not tell whether a person read this diff', why: 'merge-queue rows stored before 2026-12-14 start with it' },
   { file: '_shared/expectation-contract.ts', is: (t) => t.startsWith('Whether the change is right: Mushi checks'), why: 'expectations stored before 2026-12-14 carry it (fix_attempts.expectation)' },
