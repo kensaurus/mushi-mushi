@@ -98,7 +98,7 @@
   "components/reports/ReportsTable.tsx": 1,
   "components/reports/SignalsList.tsx": 1,
   "components/research/ResearchSessionTable.tsx": 1,
-  "components/rewards/tabs/panels.tsx": 1,
+  "components/rewards/tabs/SandboxSimulatorTab.tsx": 1,
   "components/screens/ScreensAdd.tsx": 1,
   "components/screens/ScreensAutoCapture.tsx": 1,
   "components/screens/ScreensCompareChecks.tsx": 1,

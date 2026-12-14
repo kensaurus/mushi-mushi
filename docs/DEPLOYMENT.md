@@ -113,7 +113,7 @@ before anyone else gets it.
 > **Post-release incident log (Jun 2026):** Critical SDK fixes shipped after the
 > pipeline release (`cli@0.22.1`, `web@1.21.1`, `react-native@0.20.1`) — env merge,
 > rewards listener idempotency, RN i18n types, Teams SSRF guards. Full write-up:
-> [`docs/audit-2026-06-23/post-release-critical-fixes.md`](./audit-2026-06-23/post-release-critical-fixes.md).
+> [`docs/archive/audits-2026-06/audit-2026-06-23/post-release-critical-fixes.md`](./archive/audits-2026-06/audit-2026-06-23/post-release-critical-fixes.md).
 
 ### 1.2 What the publish job enforces
 

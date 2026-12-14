@@ -62,6 +62,8 @@ const ResearchPage = lazy(() => import('./pages/ResearchPage').then(m => ({ defa
 // Fixes is the one merge queue (ADR 0075 batch 2): Pipeline, Pull requests and
 // Timeline are its views now, and /pipeline, /repo, /timeline redirect there.
 const FixesHubPage = lazy(() => import('./pages/FixesHubPage').then(m => ({ default: m.FixesHubPage })))
+const FixesHeldPage = lazy(() => import('./pages/FixesHeldPage').then(m => ({ default: m.FixesHeldPage })))
+const PromisesPage = lazy(() => import('./pages/PromisesPage').then(m => ({ default: m.PromisesPage })))
 const VoicePage = lazy(() => import('./pages/VoicePage').then(m => ({ default: m.VoicePage })))
 const SlackLinkPage = lazy(() => import('./pages/SlackLinkPage').then(m => ({ default: m.SlackLinkPage })))
 const FullStackAuditPage = lazy(() => import('./pages/FullStackAuditPage').then(m => ({ default: m.FullStackAuditPage })))
@@ -428,6 +430,9 @@ export function App() {
                   <Route path="/query" element={<OperatorRoute><QueryPage /></OperatorRoute>} />
                   <Route path="/research" element={<ResearchPage />} />
                   <Route path="/fixes" element={<FixesHubPage />} />
+                  {/* Sign-offs and Promises (owner's North Star UI spec, 2026-12-14, §3.2, §3.4). */}
+                  <Route path="/sign-offs" element={<FixesHeldPage />} />
+                  <Route path="/promises" element={<PromisesPage />} />
                   {/* Merges and fixes an API key asked for, waiting for a person (ADR 0088). */}
                   <Route path="/approvals" element={<ApprovalsPage />} />
                   <Route path="/voice" element={<VoicePage />} />

@@ -198,6 +198,7 @@
     "@mushi-mushi/tsconfig": "workspace:*",
     "eslint-plugin-mushi-mushi": "workspace:*",
     "@size-limit/file": "^14.3.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10.6.0",
     "jsdom": "^31.0.1",
     "rrweb": "^2.0.1",

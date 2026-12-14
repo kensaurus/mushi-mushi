@@ -43,6 +43,28 @@ interface PageCopy {
 }
 
 const PAGE_COPY: Record<string, PageCopy> = {
+  '/sign-offs': {
+    title: 'Sign-offs',
+    description: 'Fixes the AI review held that shipped with nobody deciding. Read the riskiest first.',
+    help: {
+      title: 'About Sign-offs',
+      whatIsIt:
+        'When the AI review says hold or fix first, a person decides whether the fix ships. These fixes shipped inside a batch before anyone did. Only a person can clear them.',
+      useCases: ['Read the fixes that came back after shipping first', 'Then read the high-risk ones: server functions, payments, dependencies, deploy settings', 'Reopen a bug whose fix needs more work'],
+      howToUse: 'Open the diff and read it. Then choose I read it: fine, or Needs a fix with a note. Fine asks you to verify it’s you first. Agent accounts can read this page but their choices never count as a person’s.',
+    },
+  },
+  '/promises': {
+    title: 'Promises',
+    description: 'Each promise’s numbers, for your users and for everyone, against their targets.',
+    help: {
+      title: 'About Promises',
+      whatIsIt:
+        'Mushi Mushi promises to keep people’s flow toward what they meant, and to show it when that breaks. Each of the seven promises has numbers; this table shows each one for your users and for everyone, its target, its window and how new its data is.',
+      useCases: ['See which promise needs you', 'Tell a number counted over your users from one counted over everyone', 'Spot a number that stopped getting new data'],
+      howToUse: 'Your users counts the reports your app’s users sent. Everyone adds your team, agents and checks. A number whose newest data is older than half its window needs you.',
+    },
+  },
   '/inbox': {
     title: 'To-do',
     description: 'Start here every session — banner shows what needs you before you open the queue.',

@@ -160,7 +160,7 @@ registerHeldFixesRoutes(app)
 // A person's passkeys as proof of their console decisions, and new-factor alerts (R4-2), 2026-12-10.
 registerPersonProofRoutes(app)
 // The public JSON schemas, moved from api at its upload budget (release 9).
-// Which Cursor accounts take turns (cursor-turns); it shares settings-research's key guards, already here.
+// Which Cursor accounts take turns (cursor-turns); it uses the key guards in byok-key-guards.ts.
 registerCursorTurnsRoutes(app)
 registerSchemaRoutes(app)
 // The Codebase Atlas, the codebase diagram and the codebase digest moved to api-repo on 2026-12-09

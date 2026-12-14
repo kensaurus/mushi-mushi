@@ -125,6 +125,11 @@ export function navSlicesForPaths(paths: readonly string[]): string[] {
 export interface NavBadgeExtras {
   /** Open critical bugs, any age (server _shared/open-bugs.ts, snapshot `open_critical`). */
   openCriticalBugs: number
+  /**
+   * Held fixes nobody read since they shipped (GET …/held-fixes?view=counts, the read Home shares:
+   * lib/useSignOffCounts.tsx); null or absent while unknown or for someone who cannot decide them.
+   */
+  signOffsWaiting?: number | null
 }
 
 /**
@@ -307,6 +312,18 @@ function resolveUncapped(
         tone: 'warn',
         count: n,
         label: `${n} ${n === 1 ? 'bug needs' : 'bugs need'} you`,
+        hideWhenZero: true,
+      }
+    }
+    // Spec §3.4: the count of Sign-offs waiting, from the same counts the page and Home show.
+    case '/sign-offs': {
+      const n = extras.signOffsWaiting ?? 0
+      if (n <= 0) return null
+      return {
+        kind: 'health',
+        tone: 'warn',
+        count: n,
+        label: `${n} held ${n === 1 ? 'fix' : 'fixes'} shipped past a hold, not read since`,
         hideWhenZero: true,
       }
     }

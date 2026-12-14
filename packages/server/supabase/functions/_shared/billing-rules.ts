@@ -1,10 +1,13 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/billing-rules.ts
  * PURPOSE: Pure billing decisions shared by the checkout route, the Stripe
- *          webhook and the usage aggregator. Zero imports (no `Deno.env`,
- *          no logger) so Vitest in Node and the Deno Edge runtime import
- *          the same source, the same way `./invoice.ts` does.
+ *          webhook and the usage aggregator. No logger and no direct
+ *          `Deno.env` read, so Vitest in Node and the Deno Edge runtime import
+ *          the same source, the same way `./invoice.ts` does. Its one import,
+ *          support.ts, reads SUPPORT_EMAIL only where Deno exists.
  */
+
+import { SUPPORT_EMAIL } from './support.ts'
 
 /**
  * Subscription statuses that still bill, or can still start billing, the
@@ -25,8 +28,8 @@ export function blocksNewCheckout(status: string | null | undefined): boolean {
   return !!status && LIVE_SUBSCRIPTION_STATUSES.has(status)
 }
 
-/** The product inbox (docs/adr/0015). Enterprise is arranged here. */
-export const SALES_CONTACT_EMAIL = 'kensaurus@gmail.com'
+/** The product inbox (docs/adr/0015): the instance's SUPPORT_EMAIL. Enterprise is arranged here. */
+export const SALES_CONTACT_EMAIL = SUPPORT_EMAIL
 
 /**
  * Plans that are arranged with us rather than bought through Checkout.

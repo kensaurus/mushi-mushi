@@ -86,8 +86,6 @@ pnpm build:brand-tokens
 
 ## PagePosture slot recipes
 
-Vitest-rendered recipes live in `page-posture-recipes.ts` (Storybook-equivalent — no separate Storybook app in this package).
-
 | Recipe ID | Reference route | Slots |
 |-----------|-----------------|-------|
 | `status-only` | `/anti-gaming` | Status banner |

@@ -28,6 +28,8 @@ import { useProjectSnapshots } from '../lib/useProjectSnapshots'
 import { projectSdkFromSnapshot } from '../lib/projectSdkFromSnapshot'
 import { readJudgeStaleHours } from '../lib/judgeFreshness'
 import { useEntitlements } from '../lib/useEntitlements'
+import { useKnownSignOffCounts } from '../lib/useSignOffCounts'
+import { signOffBadgeCount } from '../lib/signOffs'
 import { UpgradePill } from './billing/UpgradeNudge'
 import { ProjectSwitcher, useActiveProjectId } from './ProjectSwitcher'
 import { useActiveGoal, useGoalFirstStepDone, useStartingPointOn } from '../lib/startingPoint'
@@ -184,7 +186,15 @@ export function Layout({ children }: { children: ReactNode }) {
     : undefined
   // Open critical bugs, any age (snapshot `open_critical`, server _shared/open-bugs.ts): the count Home's Needs you uses.
   const openCriticalBugs = activeProjectSnapshot?.open_critical ?? 0
-  const { isSuperAdmin, isOperator, has } = useEntitlements()
+  const { isSuperAdmin, isOperator, has, projectRole } = useEntitlements()
+  // Sign-offs' badge (spec §3.4): the counts Home or Sign-offs last read, never a read of its own
+  // (lib/useSignOffCounts.ts). Members who can act only: a viewer never decides a held fix.
+  const canDecideHeld = projectRole === 'owner' || projectRole === 'admin' || projectRole === 'member'
+  const knownSignOffs = useKnownSignOffCounts(activeProjectId, canDecideHeld)
+  const navExtras = useMemo(
+    () => ({ openCriticalBugs, signOffsWaiting: signOffBadgeCount(knownSignOffs ? { kind: 'ready', counts: knownSignOffs } : { kind: 'not_asked' }) }),
+    [openCriticalBugs, knownSignOffs],
+  )
   const pageShellWidth = pageLayoutWidthForPath(pathname)
   const [focusModePreference, setFocusMode] = useFocusMode()
   /** Consent routes always hide chrome; preference still drives the toggle. */
@@ -441,7 +451,7 @@ export function Layout({ children }: { children: ReactNode }) {
   // is a mark, not a sentence).
   const moreAttention = useMemo(() => {
     const hits = [...moreGroups.flatMap((g) => g.items), ...moreChildItems]
-      .map((item) => ({ item, status: navBadgeStatus(resolveNavBadge(item.path, navCounts, { openCriticalBugs })) }))
+      .map((item) => ({ item, status: navBadgeStatus(resolveNavBadge(item.path, navCounts, navExtras)) }))
       .filter((h) => h.status && (h.status.tone === 'danger' || h.status.tone === 'warn'))
     if (hits.length === 0) return null
     return {
@@ -449,7 +459,7 @@ export function Layout({ children }: { children: ReactNode }) {
       // "Needs you" is the bugs count only (Home, Fixes); this dot names pages (U1, 2026-12-01).
       label: `Something to look at under More pages: ${hits.map((h) => h.item.label).join(', ')}`,
     }
-  }, [moreGroups, moreChildItems, navCounts, openCriticalBugs])
+  }, [moreGroups, moreChildItems, navCounts, navExtras])
   /** Sub-pages under a More-pages entry are open while you are in that family, or when opened by hand. */
   const moreParentOpen = (path: string) => path === openParent || openMoreParents.has(path)
   function toggleMoreParent(path: string) {
@@ -505,7 +515,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <Icon className="nav-link-icon" />
         <span>{label}</span>
         {gated && requiresFeature && <UpgradePill flag={requiresFeature} className="ml-auto" />}
-        {renderNavBadge(path, navCounts, { openCriticalBugs })}
+        {renderNavBadge(path, navCounts, navExtras)}
       </Link>
     )
   }
@@ -521,7 +531,7 @@ export function Layout({ children }: { children: ReactNode }) {
         icon={icon}
         active={isCurrentNav(path)}
         gated={!!requiresFeature && !has(requiresFeature) && !isSuperAdmin}
-        badge={resolveNavBadge(path, navCounts, { openCriticalBugs })}
+        badge={resolveNavBadge(path, navCounts, navExtras)}
         onNavigate={() => setMobileOpen(false)}
       />
     )

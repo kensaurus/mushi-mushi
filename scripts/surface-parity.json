@@ -713,7 +713,6 @@
     "POST /v1/admin/projects/:id/sentry/import": {"mcp": ["import_sentry_issues"], "cli": ["sentry import"]},
     "POST /v1/admin/projects/:id/setup-funnel/diagnosis-viewed": {"allow": "jwt-only"},
     "POST /v1/admin/projects/:id/sdk-health/tasks": {"allow": "jwt-only", "note": "Console Fix buttons on SDK health. The task is a classified report, so the CLI and MCP see it with every other report."},
-    "POST /v1/admin/projects/:id/home/thumbnail": {"allow": "jwt-only", "note": "Console Refresh on the Home app card: a screenshot of the live site on the app's own Firecrawl key."},
     "POST /v1/admin/projects/:id/search-ranks/run": {"allow": "jwt-only"},
     "POST /v1/admin/projects/:id/site-audit/run": {"allow": "jwt-only"},
     "POST /v1/admin/projects/:id/site-watch/run": {"allow": "jwt-only"},

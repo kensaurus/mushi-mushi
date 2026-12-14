@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 271
+Pages: 273
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -19024,6 +19024,8 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | --- | --- | --- | --- |
 | `MUSHI_OPERATOR_USER_IDS` | Optional | — | — |
 | `MUSHI_AI_ASK_CAP_OVERRIDE` | Optional | — | Raise the AI ask cap (2) for the operator's own apps until a time, then it lapses on its own: "&lt;n&gt; until &lt;ISO time&gt;", at most 10. Tenants keep 2. Example: 8 until 2026-12-21T10:05:00Z |
+| `MUSHI_SEED_ACCOUNT_IDS` | Optional | — | The deployment's seed account(s), comma-separated auth.users ids. Whoever added an "All my apps" AI key owned by a seed account may move it into their own workspace. Unset: nobody but the key's owner may move it. |
+| `MUSHI_ALLOW_RAW_KEY_REFS` | Optional | — | Local development only: "1" lets a BYOK key ref be a raw key instead of vault://&lt;id&gt;. Unset (the default, and always in production): raw refs are refused and the key is not used. |
 | `MUSHI_RELEASE_SHIP_SWEEP` | Optional | `on` | "off" holds ci-sync's release-ship sweep (closed fixes that shipped inside a batch). Set it before a deploy that changes how ships are found, run the release_ships dry run, then unset it. Default: on. |
 | `MUSHI_EXPECTATION_FILL` | Optional | `on` | "off" holds ci-sync's expectation fill (the review contract of a fix whose own PR Mushi's check never read, made from the fix's file list). Default: on. |
 | `KENSAURUS_OPS_URL` | Optional | — | Providers &amp; AI routes (/providers, operators only): the kensaurus-ops API and its console token. Both unset: the route answers 404. See docs/operators/providers-ai-routes.md. |
@@ -24215,17 +24217,17 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/byok/credits` | API key or console session | `contract-debt` | api, api-more |
-| GET | `/v1/admin/byok/health` | API key or console session | `contract-debt` | api, api-more |
-| GET | `/v1/admin/byok/keys` | API key or console session | `contract-debt` | api, api-more |
-| POST | `/v1/admin/byok/keys` | API key or console session | `contract-debt` | api, api-more |
-| DELETE | `/v1/admin/byok/keys/{keyId}` | API key or console session | `contract-debt` | api, api-more |
-| PATCH | `/v1/admin/byok/keys/{keyId}` | API key or console session | `contract-debt` | api, api-more |
-| PUT | `/v1/admin/byok/keys/{keyId}/expiry` | API key or console session | `contract-debt` | api, api-more |
-| PATCH | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `contract-debt` | api, api-more |
-| POST | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `contract-debt` | api, api-more |
+| GET | `/v1/admin/byok/credits` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/byok/health` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/byok/keys` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/byok/keys` | API key or console session | `contract-debt` | api-repo |
+| DELETE | `/v1/admin/byok/keys/{keyId}` | API key or console session | `contract-debt` | api-repo |
+| PATCH | `/v1/admin/byok/keys/{keyId}` | API key or console session | `contract-debt` | api-repo |
+| PUT | `/v1/admin/byok/keys/{keyId}/expiry` | API key or console session | `contract-debt` | api-repo |
+| PATCH | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `contract-debt` | api-repo |
 | PATCH | `/v1/admin/byok/keys/{keyId}/spend-down` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/byok/keys/{keyId}/test` | API key or console session | `contract-debt` | api, api-more |
+| POST | `/v1/admin/byok/keys/{keyId}/test` | API key or console session | `contract-debt` | api-repo |
 | PUT | `/v1/admin/byok/keys/{keyId}/usage-meter` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/byok/spend-down` | API key or console session | `contract-debt` | api-ext |
 
@@ -24531,8 +24533,8 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{id}/repo-cleanup/requests` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/repo-cleanup/restore` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/reports` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api, api-more |
-| PUT | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api, api-more |
+| GET | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api |
+| PUT | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/security-proof` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/projects/{id}/security-workflow` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/sentry/import` | API key or console session | `contract-debt` | api-ext |
@@ -24550,11 +24552,11 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | PUT | `/v1/admin/projects/{pid}/fresh-eyes/{runId}` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/fresh-eyes/{runId}/findings` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/fresh-eyes/{runId}/uploads` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/projects/{pid}/integrations` | Project API key | `contract-debt` | api, api-more |
-| POST | `/v1/admin/projects/{pid}/integrations/discord/test` | API key or console session | `contract-debt` | api, api-more |
-| POST | `/v1/admin/projects/{pid}/integrations/probe/{kind}` | API key or console session | `contract-debt` | api, api-more |
-| POST | `/v1/admin/projects/{pid}/integrations/slack/test` | API key or console session | `contract-debt` | api, api-more |
-| POST | `/v1/admin/projects/{pid}/integrations/teams/test` | API key or console session | `contract-debt` | api, api-more |
+| GET | `/v1/admin/projects/{pid}/integrations` | Project API key | `contract-debt` | api |
+| POST | `/v1/admin/projects/{pid}/integrations/discord/test` | API key or console session | `contract-debt` | api |
+| POST | `/v1/admin/projects/{pid}/integrations/probe/{kind}` | API key or console session | `contract-debt` | api |
+| POST | `/v1/admin/projects/{pid}/integrations/slack/test` | API key or console session | `contract-debt` | api |
+| POST | `/v1/admin/projects/{pid}/integrations/teams/test` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{pid}/personas` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/personas` | API key or console session | `contract-debt` | api-loop |
 | DELETE | `/v1/admin/projects/{pid}/personas/{id}` | API key or console session | `contract-debt` | api-loop |
@@ -24652,7 +24654,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/settings` | API key or console session | `contract-debt` | api, api-more |
+| GET | `/v1/admin/settings` | API key or console session | `contract-debt` | api |
 
 ### admin/skills
 
@@ -24753,7 +24755,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/marketplace/plugins` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| GET | `/v1/marketplace/plugins` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 
 ### mcp-oauth
 
@@ -24903,7 +24905,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/webhooks/github/app-installation` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | POST | `/v1/webhooks/sentry` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | POST | `/v1/webhooks/sentry/seer` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
-| GET | `/v1/webhooks/slack/oauth-callback` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api, api-more |
+| GET | `/v1/webhooks/slack/oauth-callback` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | POST | `/v1/webhooks/tremendous` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-ext |
 
 ### worker
@@ -26983,19 +26985,29 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 
 ---
 
+## Top to bottom
+
+1. **Sign-offs**, only while a high-risk held fix shipped and nobody read its diff since: how many,
+   how long they take to read, and a link to [Sign-offs](/admin/sign-offs). Needs you then leaves
+   out its own held-fixes row.
+2. **Needs you**, one button per item.
+3. **Whose voice, last 30 days**: the reports by who wrote them (your users, your team, agents,
+   machines and checks). Each part opens the Bugs list it counts. When your users wrote under 10%
+   of them, one line says so: the promise numbers count your users only.
+4. **Seven promises**: one tile per promise, in one of six states (Meets target, Needs you,
+   Measured with no target, Not measured with its reason, Planned, Predicted), with at most two
+   numbers. Each number says whose reports it counts, how many, over how many days and how new
+   its data is. A number whose newest data is older than half its window needs you. The full table
+   is [Promises](/admin/promises).
+5. **Where flow breaks**, then the health lights and the app card.
+
+A new app shows its setup steps instead of 3 to 5.
+
 ## App card
 
-A screenshot of your live site, the app's name and address, its platforms (Web, iOS,
-Android) and the version Mushi Mushi last saw deployed.
-
-- The screenshot is taken with **your own Firecrawl key** (Settings → Web tools);
-  Mushi Mushi never uses its own key for it. It is stored privately and shown through a
-  link that expires after an hour.
-- While the [live-site watch](/admin/credits) is on, Home takes a new screenshot
-  once a week when you open it. **Refresh picture** takes one now (once every
-  10 minutes per app; viewers do not see the button).
-- Without a screenshot the card shows the app's store icon, then its site icon, then
-  its initials, and says what is missing ("Add a Firecrawl key…").
+The app's icon (its store icon, then its site icon, then its initials), its name and address,
+its platforms (Web, iOS, Android) and the version Mushi Mushi last saw deployed. Home no longer
+shows a screenshot of your live site.
 
 ## Health lights
 
@@ -27007,6 +27019,8 @@ Four lights, each with a word beside its colour:
 | **Errors today** | New reports today (UTC), none critical | At least 5 new and double yesterday | Any critical report | Install the SDK |
 | **SDK sending** | Your app checked in today | Quiet for 1–7 days | Silent for over a week | Create a key and add the SDK |
 | **CI on main** | The latest run on your default branch passed | The test machine stopped (not a code failure) | A check failed | Connect your repo |
+
+A site check that did not run is not a failed one. When Firecrawl is out of credits or refuses the key, the Site up light is grey and reads **Last check did not run**, with the reason.
 
 Click a light's value to open where its number came from (broken pages, the report list,
 [SDK health](/admin/sdk-health), [CI](/admin/ci)). A connect button that Needs you
@@ -28133,9 +28147,9 @@ read says **Not checked yet**, never 0.
 | **Pull requests** | Every fix branch and pull request, with CI | `/repo` |
 | **Progress** | Every bug on its way to a merged fix, step by step | `/pipeline` |
 | **Timeline** | Your app release by release | `/timeline` |
-| **Shipped past a hold** | Fixes the AI review held that shipped inside a batch with no person deciding, risky ones first, each with its diff and two choices: **I read it: fine**, or **Needs a fix** (with a note; it reopens the bug) | |
 
-To-do (`/inbox`) is retired. Its link opens this queue.
+To-do (`/inbox`) is retired. Its link opens this queue. **Shipped past a hold** is the
+top-level [Sign-offs](/admin/sign-offs) page now; `?view=holds` links open it.
 
 ---
 
@@ -29809,7 +29823,11 @@ how often it agrees, so you can tell whether to trust a diagnosis before you mer
 **in the last 14 days** ("7 of 12 diagnoses in the last 14 days disagreed with the grader")
 and a **Review 7** button. An older server without the window says "so far", all time.
 Beside it: **Agreed** as a bar against the 80% target, the disagreements still to review,
-and the reports ready to grade.
+and the reports ready to grade. These numbers count every graded report (your users', your
+team's and checks'), and **Agreed · Everyone** says so. The time beside them is when the
+grader **last graded** this app, not when you opened the page. When that was more than half
+the 14-day window ago, the line says the numbers are stale, with the date and why: no new
+diagnosed report came in, or reports are waiting for the grader.
 
 The count to review, the page's badge and the Triage grading card on Checks count only
 disagreements that ask a person, in the last 14 days: a wrong category, an overconfident
@@ -29853,6 +29871,14 @@ nobody reading the diff" or "Held fixes shipped without a person's decision".
 
 - A number shows its value over its own window: 7 days for reports, 14 days for grades
   (the same as this page's header), 30 days for repairs and closes.
+- Every number says whose rows it counts: **Your users** or **Everyone**. With the switch on
+  Your users, a number counted from reports counts only your users' reports, while the
+  grader's diagnosis agreement and the numbers about fixes still say Everyone.
+- Numbers are counted when you open the page. The grader's numbers also say when it last
+  graded ("last graded 10 Dec"), and the nightly ones when they last ran. A number whose job
+  last ran more than half its window ago is stale and reads **Needs you**.
+- A number with no value always says why, for example "Not measured: no graded reports from
+  your users in 14 days" or "Not measured: needs a signed-in Screens check".
 - A measured zero is a value. If 40 reports came in and none says what the person was trying
   to do, that number reads 0% and **Needs you**, not Not checked.
 - A number that misses its bar reads **Needs you**. One that meets it reads **OK** only if
@@ -31584,6 +31610,41 @@ POST /v1/admin/projects/:id/test-report
 - [Set up](/admin/onboarding): guided first-project setup wizard
 - [Settings](/admin/settings): your own AI keys and SDK settings
 - [Editor agents (MCP)](/admin/mcp): MCP key usage and tool catalogue
+
+---
+
+## Promises
+
+Source: https://kensaur.us/mushi-mushi/docs/admin/promises
+
+---
+title: Promises
+description: "Promises in the Mushi Mushi console shows each of the seven promises' numbers for your users and for everyone, against their targets."
+---
+
+# Promises
+
+**Route:** `/promises` (sidebar: **Promises**)
+
+Mushi Mushi promises never to take a user's flow away from what they meant, and to show it when
+that happens ([the experience promise](/concepts/experience-promise)). Each of its seven promises
+has numbers. This page is one table of them:
+
+| Column | What it shows |
+|---|---|
+| **Promise** | N1 to N7, its name and its state |
+| **Number** | What is counted |
+| **Your users** | The number over reports your app's users sent, with how many it rests on |
+| **Everyone** | The same over every report: your team, agents and checks too. A number not counted from reports is the same in both |
+| **Target** | What it is held to, or "No target yet" |
+| **Window** | How many days it counts |
+| **Newest data** | The newest row behind the number, never the time the page loaded |
+| **State** | Meets target, Needs you, Measured with no target, Not measured (with why), Planned, or Predicted |
+
+A number whose newest data is older than half its window needs you. A planned number (nothing
+computes it yet) never counts toward its promise's state.
+
+Home shows the same seven as tiles, with at most two numbers each.
 
 ---
 
@@ -33525,6 +33586,10 @@ verify and route these events in your server.
 
   Monetary payouts require the **Enterprise** plan and a connected Stripe
   account. Each end user onboards through the SDK route `POST /v1/sdk/me/payout/onboard`.
+  Every call needs proof that the request is for that user: the host JWT in
+  `X-Mushi-Host-Jwt` when the project has a host auth provider, otherwise
+  `X-Mushi-User-Token` signed by your backend with the project's identity secret.
+  The server also needs `APP_URL` (the console origin Stripe returns people to).
 
 When monetary payouts are enabled:
 
@@ -35004,6 +35069,50 @@ Use it after [CLI device auth](/admin/cli-auth) and the Connect install, or when
 - [Connect hub](/admin/connect): install SDK / MCP / CLI
 - [CLI device auth](/admin/cli-auth): approve `mushi login`
 - [Onboarding](/admin/onboarding): the rest of the Set up page
+
+---
+
+## Sign-offs
+
+Source: https://kensaur.us/mushi-mushi/docs/admin/sign-offs
+
+---
+title: Sign-offs
+description: "Sign-offs in the Mushi Mushi console lists the fixes the AI review held that shipped with nobody deciding, riskiest first, so a person can read each one."
+---
+
+# Sign-offs
+
+**Route:** `/sign-offs` (sidebar: **Sign-offs**, with the number not read yet)
+
+> **Scenario:** The AI review held a fix, but it shipped inside a batch before anyone decided.
+> You want to read the risky ones first and say whether each is fine.
+
+When the AI review says **hold** or **fix first**, a person decides whether the fix ships. A note
+in a batch pull request does not decide. Sign-offs lists the held fixes that shipped in the last
+30 days with no person deciding, in this order:
+
+1. fixes whose bug **came back** after shipping;
+2. **high-risk** fixes: server functions, payments, dependencies, deploy settings, or a fix with
+   no stored file list (its risk is unknown, so it is read like a high-risk one);
+3. the rest.
+
+Above the list: how many of the high-risk ones a person read ("0 of 17 high risk read") and how
+long the rest take, at 10 minutes or more each.
+
+Each row has its diff, the AI review's summary and two choices:
+
+- **I read it: fine** asks you to verify it's you first. Without that check it is not saved.
+- **Needs a fix** asks what is wrong and reopens the bug with your note. Saved without the check,
+  it does not count as a person's decision.
+
+Tick several rows and choose **I read them: fine** to decide them with one check.
+
+Agent accounts can open this page. Their choices never count as a person's: "fine" is refused,
+and "needs a fix" is shown as the agent's.
+
+While a high-risk one is unread, [Home](/admin/dashboard) starts with it. Links in the Mushi Mushi check on
+GitHub (`/fixes?view=holds&held=…`) open this page with that fix first.
 
 ---
 

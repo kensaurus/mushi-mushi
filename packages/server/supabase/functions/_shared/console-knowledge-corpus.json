@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-09T03:48:47.263Z",
+  "generatedAt": "2026-12-14T06:56:24.152Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -129,6 +129,15 @@
       "content_hash": "3c957bdbae90500d40497f59d8f8035ce7bc273e8cfc21a87dd567b9269768fc"
     },
     {
+      "doc_path": "pages/promises.md",
+      "section": "main",
+      "title": "Promises",
+      "body": "# Promises\n\nThe seven promises of the experience promise: each number, for your users and for everyone, against its target.\n\nRoute: /promises\nSection: Plan\n\nKeywords: promises, promise health, north star, experience promise, n1, n7, targets, metrics\n\nUse this page when the user asks about: promises, promise health, north star, experience promise, n1, n7",
+      "route_path": "/promises",
+      "kind": "page",
+      "content_hash": "4885e8c7f26f286841e1721735eab0e2702a62713664c430202e94a92fa27685"
+    },
+    {
       "doc_path": "pages/reports.md",
       "section": "main",
       "title": "Bugs",
@@ -172,6 +181,15 @@
       "route_path": "/fixes",
       "kind": "page",
       "content_hash": "d316528e67683faceef195b3d8cea2eb3dc5f35ebcaea7ebb8ce1049adf280d7"
+    },
+    {
+      "doc_path": "pages/sign-offs.md",
+      "section": "main",
+      "title": "Sign-offs",
+      "body": "# Sign-offs\n\nHeld fixes that shipped with nobody deciding: read the ones that came back and the high-risk ones first.\n\nRoute: /sign-offs\nSection: Do\n\nKeywords: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds, read the diff, decide, review\n\nUse this page when the user asks about: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds",
+      "route_path": "/sign-offs",
+      "kind": "page",
+      "content_hash": "7a38d555649a87eb4fcae65f1d1adb398db1836538931ab455aa60f23b18e0f0"
     },
     {
       "doc_path": "pages/approvals.md",

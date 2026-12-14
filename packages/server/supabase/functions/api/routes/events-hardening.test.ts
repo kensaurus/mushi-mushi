@@ -85,7 +85,8 @@ Deno.test('the per-IP budget key is a stable UUID that does not contain the IP',
   assertEquals(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(a), true)
   assertEquals(a.includes('203'), false)
   const headers: Record<string, string> = { 'x-forwarded-for': '198.51.100.1, 10.0.0.1' }
-  assertEquals(clientIp((n) => headers[n]), '198.51.100.1')
+  // The rightmost hop: the leftmost is whatever the caller wrote (2026-12-14).
+  assertEquals(clientIp((n) => headers[n]), '10.0.0.1')
   assertEquals(clientIp(() => undefined), null)
 })
 

@@ -61,7 +61,7 @@ import { monitorScrapeBody } from '../_shared/monitor-url.ts'
 import { qaContentFailures } from '../_shared/qa-story-assertions.ts'
 import { sweepAbandonedManualRuns } from './abandoned-runs.ts'
 import { edgeCannotRun, skippedAlreadyToday } from './skip-once-a-day.ts'
-import { FIRECRAWL_NO_CREDITS, isNoCreditsResponse, NO_CREDITS_SUMMARY, pausedForNoCredits } from './firecrawl-credits.ts'
+import { AUTH_REJECTED_SUMMARY, DID_NOT_RUN_ERRORS, FIRECRAWL_AUTH_REJECTED, FIRECRAWL_NO_CREDITS, isAuthRejectedResponse, isNoCreditsResponse, NO_CREDITS_SUMMARY, pausedForNoCredits } from './firecrawl-credits.ts'
 import { cronTickTime, isApprovedForSchedule } from './cron-tick.ts'
 import { READER_UNAVAILABLE, readerMayRun, runPageReader } from './page-reader.ts'
 import { providerCannotMessage } from '../_shared/web-fetch-provider.ts'
@@ -417,6 +417,18 @@ export async function runFirecrawl(story: QaStory, apiKey: string, targetUrl: st
           evidence: [],
         }
       }
+      // A refused key is the account too: the run did not happen, so it is a skip, never "error".
+      if (isAuthRejectedResponse(res.status)) {
+        return {
+          status: 'skipped',
+          latency_ms: Date.now() - start,
+          summary: AUTH_REJECTED_SUMMARY,
+          assertion_failures: [],
+          provider_session_url: null,
+          error_message: FIRECRAWL_AUTH_REJECTED,
+          evidence: [],
+        }
+      }
       return {
         status: 'error',
         latency_ms: Date.now() - start,
@@ -536,11 +548,117 @@ async function runBrowserbase(story: QaStory, apiKey: string): Promise<RunResult
   }
 }
 
+// ── One story run, shared by manual and scheduled runs ───────────────────
+// Both paths used to carry their own copy of this dispatch and of the run-row
+// write, and the copies drifted (2026-12-14): a manual run never wrote the
+// provider, and its error wording differed. One function each now.
+
+/** Runs one story on its browser provider and returns the result. Writes nothing. */
+async function dispatchStory(db: SupabaseClient, story: QaStory): Promise<RunResult> {
+  const pid = story.project_id
+  // Resolve API key: always derived from browser_provider (byok_provider is
+  // an optional override for non-default key pools).
+  const resolvedApiKey = await resolveStoryApiKey(db, story, pid)
+  // Resolve the target URL: story.target_url → prompt URL → project settings → env.
+  // Fail the run explicitly if nothing resolves — this surfaces a clear error
+  // instead of silently scraping localhost.
+  const resolvedTargetUrl = await resolveTargetUrl(db, story, pid)
+  const provider = story.browser_provider
+
+  if (!resolvedTargetUrl && (provider === 'firecrawl_actions' || provider === 'browserbase')) {
+    return {
+      status: 'error',
+      latency_ms: 0,
+      summary: 'No target URL — set a Target URL on this story or configure crawler_base_url in project settings.',
+      assertion_failures: [],
+      provider_session_url: null,
+      error_message: 'no_target_url',
+      evidence: [],
+    }
+  }
+  if (provider === 'firecrawl_actions' && isDirectFetchMode(story)) {
+    // directFetch: bypass Firecrawl entirely — plain HTTP GET via Deno fetch().
+    // Ideal for SSG/SSR pages (static exports, CDN-served HTML) where a headless
+    // browser is unnecessary and Firecrawl's SCRAPE_TIMEOUT is unreliable.
+    return await runDirectFetch(story, resolvedTargetUrl!)
+  }
+  if (provider === 'firecrawl_actions') {
+    const key = resolvedApiKey ?? Deno.env.get('FIRECRAWL_API_KEY') ?? ''
+    if (!key) {
+      return {
+        status: 'error',
+        latency_ms: 0,
+        summary: 'Firecrawl API key not configured. Add one via Settings → AI keys → Firecrawl, or run `mushi keys add --provider firecrawl` in the CLI.',
+        assertion_failures: [],
+        provider_session_url: null,
+        error_message: 'firecrawl_key_missing: Add a Firecrawl API key via Settings → AI keys in the Mushi Mushi console, or run: mushi keys add --provider firecrawl',
+        evidence: [],
+      }
+    }
+    return await firecrawlOrReader(db, story, key, resolvedTargetUrl!)
+  }
+  if (provider === 'browserbase') {
+    const key = resolvedApiKey ?? Deno.env.get('BROWSERBASE_API_KEY') ?? ''
+    if (!key) {
+      return {
+        status: 'error',
+        latency_ms: 0,
+        summary: 'Browserbase API key not configured. Add one via Settings → AI keys → Browserbase.',
+        assertion_failures: [],
+        provider_session_url: null,
+        error_message: 'browserbase_key_missing: Add a Browserbase API key via Settings → AI keys in the Mushi Mushi console.',
+        evidence: [],
+      }
+    }
+    return await runBrowserbase(story, key)
+  }
+  // 'local' provider — must be run by CLI
+  return {
+    status: 'skipped',
+    latency_ms: 0,
+    summary: 'Local provider stories run via the mushi CLI. Set browser_provider to firecrawl_actions or browserbase for edge execution.',
+    assertion_failures: [],
+    provider_session_url: null,
+    error_message: null,
+    evidence: [],
+  }
+}
+
+/** Writes a finished result onto its run row. */
+async function persistRun(db: SupabaseClient, runId: string, result: RunResult, provider: string): Promise<void> {
+  const { error } = await db.from('qa_story_runs').update({
+    status: result.status,
+    latency_ms: result.latency_ms,
+    summary: result.summary,
+    assertion_failures: result.assertion_failures,
+    provider_session_url: result.provider_session_url,
+    error_message: result.error_message,
+    finished_at: new Date().toISOString(),
+    provider,
+  }).eq('id', runId)
+  // Logged, not thrown: the run happened, and the abandoned-run sweep finishes a row left running.
+  if (error) rlog.warn('failed to write run result', { runId, err: error.message })
+  // No evidence rows: nothing uploads the screenshot or page, so a row would only name a file that
+  // does not exist (27,066 such rows by 2026-12-07). result.evidence stays in memory for the upload
+  // that a retention rule and a cost estimate still have to approve.
+}
+
+/**
+ * A run Firecrawl or the page reader stopped (no credits, a refused key, the reader's rate limit)
+ * did not run and says nothing about the app: the run row records it, and the story's status,
+ * failure count, Slack thread and notifications stay as they were (no "failed", and no "recovered"
+ * either). DID_NOT_RUN_ERRORS (_shared/check-outcome.ts) is also what the console reads.
+ */
+function leavesStoryStateAlone(result: RunResult): boolean {
+  const why = result.error_message
+  return !!why && (DID_NOT_RUN_ERRORS.has(why) || why === READER_UNAVAILABLE)
+}
+
 // ── Manual run helper ─────────────────────────────────────────────────────
 // Executes a single story run for an *existing* pending run row (created by
 // the POST /qa-stories/:sid/run API route). Updates that row in-place rather
 // than inserting a new one, so the CLI / UI see the result immediately.
-async function executeManualRun(
+export async function executeManualRun(
   db: SupabaseClient,
   storyId: string,
   runId: string,
@@ -565,88 +683,23 @@ async function executeManualRun(
     return new Response(JSON.stringify({ error: 'story_not_found' }), { status: 404 })
   }
 
-  const pid = story.project_id
-  const resolvedApiKey = await resolveStoryApiKey(db, story, pid)
-  const resolvedTargetUrl = await resolveTargetUrl(db, story, pid)
+  // A manual run asks Firecrawl even while scheduled runs are paused for no credits
+  // (pausedForNoCredits): pressing Run is how someone checks that credits are back, and a run
+  // that passes ends the pause for the schedule too.
+  const result = await dispatchStory(db, story)
+  await persistRun(db, runId, result, story.browser_provider)
 
-  let result: RunResult
-  const provider = story.browser_provider
-
-  if (!resolvedTargetUrl && (provider === 'firecrawl_actions' || provider === 'browserbase')) {
-    result = {
-      status: 'error',
-      latency_ms: 0,
-      summary: 'No target URL — set a Target URL on this story or configure crawler_base_url in project settings.',
-      assertion_failures: [],
-      provider_session_url: null,
-      error_message: 'no_target_url',
-      evidence: [],
-    }
-  } else if (provider === 'firecrawl_actions' && isDirectFetchMode(story)) {
-    // directFetch: bypass Firecrawl entirely — plain HTTP GET via Deno fetch().
-    // Ideal for SSG/SSR pages (static exports, CDN-served HTML) where a headless
-    // browser is unnecessary and Firecrawl's SCRAPE_TIMEOUT is unreliable.
-    result = await runDirectFetch(story, resolvedTargetUrl!)
-  } else if (provider === 'firecrawl_actions') {
-    const key = resolvedApiKey ?? Deno.env.get('FIRECRAWL_API_KEY') ?? ''
-    if (!key) {
-      result = {
-        status: 'error',
-        latency_ms: 0,
-        summary: 'Firecrawl API key not configured. Add one via Settings → AI keys → Firecrawl, or run `mushi keys add --provider firecrawl` in the CLI.',
-        assertion_failures: [],
-        provider_session_url: null,
-        error_message: 'No Firecrawl key. Run: mushi keys add --provider firecrawl',
-        evidence: [],
-      }
-    } else {
-      result = await firecrawlOrReader(db, story, key, resolvedTargetUrl!)
-    }
-  } else if (provider === 'browserbase') {
-    const key = resolvedApiKey ?? Deno.env.get('BROWSERBASE_API_KEY') ?? ''
-    if (!key) {
-      result = {
-        status: 'error',
-        latency_ms: 0,
-        summary: 'Browserbase API key not configured. Add one via Settings → AI keys → Browserbase.',
-        assertion_failures: [],
-        provider_session_url: null,
-        error_message: 'No Browserbase key. Add via Settings → AI keys → Browserbase.',
-        evidence: [],
-      }
-    } else {
-      result = await runBrowserbase(story, key)
-    }
-  } else {
-    result = {
-      status: 'skipped',
-      latency_ms: 0,
-      summary: 'Local provider stories must be run via the mushi CLI.',
-      assertion_failures: [],
-      provider_session_url: null,
-      error_message: null,
-      evidence: [],
-    }
+  if (leavesStoryStateAlone(result)) {
+    rlog.info('manual_run_complete', { storyId, runId, status: result.status, storyStateKept: true })
+    return new Response(JSON.stringify({ ok: true, status: result.status }), { status: 200 })
   }
-
-  await db.from('qa_story_runs').update({
-    status: result.status,
-    latency_ms: result.latency_ms,
-    summary: result.summary,
-    assertion_failures: result.assertion_failures,
-    provider_session_url: result.provider_session_url,
-    error_message: result.error_message,
-    finished_at: new Date().toISOString(),
-  }).eq('id', runId)
-
-  // No evidence rows: nothing uploads the screenshot or page, so a row would only name a file that
-  // does not exist (27,066 such rows by 2026-12-07). result.evidence stays in memory for the upload
-  // that a retention rule and a cost estimate still have to approve.
 
   // Update story-level state so the UI card reflects the latest manual run immediately,
   // not just after the next cron tick. Mirror the cron path's increment semantics
   // (consecutive_failures + 1) so the Slack failure-backoff / threading / recovery-count
   // state machine stays in sync regardless of whether the run was manual or cron-driven.
+  // A run Firecrawl stopped (no credits, a refused key) returned above, as on the scheduled path,
+  // so it neither fails nor clears a failure (review 2026-12-14 M3).
   const isNowFailing = result.status === 'failed' || result.status === 'error'
   const { data: storyState } = await db
     .from('qa_stories')
@@ -831,91 +884,12 @@ Deno.serve(
         }
 
         const runId: string = runRow.id
-
-        // Resolve API key: always derived from browser_provider (byok_provider is
-        // an optional override for non-default key pools).
-        const resolvedApiKey = await resolveStoryApiKey(db, story, pid)
-
-        // Resolve the target URL: story.target_url → prompt URL → project settings → env.
-        // Fail the run explicitly if nothing resolves — this surfaces a clear error
-        // instead of silently scraping localhost.
-        const resolvedTargetUrl = await resolveTargetUrl(db, story, pid)
-
-        let result: RunResult
         const provider = story.browser_provider
+        const result = await dispatchStory(db, story)
+        await persistRun(db, runId, result, provider)
 
-        if (!resolvedTargetUrl && (provider === 'firecrawl_actions' || provider === 'browserbase')) {
-          result = {
-            status: 'error',
-            latency_ms: 0,
-            summary: 'No target URL — set a Target URL on this story or configure crawler_base_url in project settings.',
-            assertion_failures: [],
-            provider_session_url: null,
-            error_message: 'no_target_url',
-            evidence: [],
-          }
-        } else if (provider === 'firecrawl_actions' && isDirectFetchMode(story)) {
-          // directFetch: bypass Firecrawl entirely — plain HTTP GET via Deno fetch().
-          // Ideal for SSG/SSR pages where SCRAPE_TIMEOUT is unreliable.
-          result = await runDirectFetch(story, resolvedTargetUrl!)
-        } else if (provider === 'firecrawl_actions') {
-          const key = resolvedApiKey ?? Deno.env.get('FIRECRAWL_API_KEY') ?? ''
-          if (!key) {
-            result = {
-              status: 'error',
-              latency_ms: 0,
-              summary: 'Firecrawl API key not configured. Add one via Settings → AI keys → Firecrawl, or run `mushi keys add --provider firecrawl` in the CLI.',
-              assertion_failures: [],
-              provider_session_url: null,
-              error_message: 'firecrawl_key_missing: Add a Firecrawl API key via Settings → AI keys in the Mushi console, or run: mushi keys add --provider firecrawl',
-              evidence: [],
-            }
-          } else {
-            result = await firecrawlOrReader(db, story, key, resolvedTargetUrl!)
-          }
-        } else if (provider === 'browserbase') {
-          const key = resolvedApiKey ?? Deno.env.get('BROWSERBASE_API_KEY') ?? ''
-          if (!key) {
-            result = {
-              status: 'error',
-              latency_ms: 0,
-              summary: 'Browserbase API key not configured. Add one via Settings → AI keys → Browserbase.',
-              assertion_failures: [],
-              provider_session_url: null,
-              error_message: 'browserbase_key_missing: Add a Browserbase API key via Settings → AI keys in the Mushi console.',
-              evidence: [],
-            }
-          } else {
-            result = await runBrowserbase(story, key)
-          }
-        } else {
-          // 'local' provider — must be run by CLI
-          result = {
-            status: 'skipped',
-            latency_ms: 0,
-            summary: 'Local provider stories run via the mushi CLI. Set browser_provider to firecrawl_actions or browserbase for edge execution.',
-            assertion_failures: [],
-            provider_session_url: null,
-            error_message: null,
-            evidence: [],
-          }
-        }
-
-        // Update run row
-        await db.from('qa_story_runs').update({
-          status: result.status,
-          latency_ms: result.latency_ms,
-          summary: result.summary,
-          assertion_failures: result.assertion_failures,
-          provider_session_url: result.provider_session_url,
-          error_message: result.error_message,
-          finished_at: new Date().toISOString(),
-          provider,
-        }).eq('id', runId)
-
-        // No Firecrawl credits: the run row says so; the story's status, failure count and
-        // notifications are left as they were (no "failed", and no "recovered" either).
-        if (result.error_message === FIRECRAWL_NO_CREDITS || result.error_message === READER_UNAVAILABLE) continue
+        // No Firecrawl credits, or the reader could not run: see leavesStoryStateAlone.
+        if (leavesStoryStateAlone(result)) continue
 
         // ── Transition-aware, threaded Slack notifications ──────────────────
         // Policy (prevents hourly spam on persistent failures):

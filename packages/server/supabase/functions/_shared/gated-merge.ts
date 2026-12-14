@@ -63,6 +63,9 @@ import { mushiCheckMergeRefusals } from './pr-check-read.ts'
 import { activeAskRefusal } from './person-changes-db.ts'
 import { type ProofRefusal } from './person-proof.ts'
 import { proofRefusalBody } from './person-proof-db.ts'
+import { log as rootLog } from './logger.ts'
+
+const glog = rootLog.child('gated-merge')
 
 export interface GatedMergeInput extends GateCaller {
   projectId: string
@@ -570,8 +573,11 @@ async function recordMergedHeads(db: SupabaseClient, attemptIds: string[], headS
     for (const a of (data ?? []) as MergedHeadTarget[]) {
       await recordMergedHead(db, a, { headSha, mergeSha, mergedAt })
     }
-  } catch {
+  } catch (err) {
     // The regression watch misses this merge; the merge itself stands.
+    glog.warn('merged head not recorded; the regression watch misses this merge', {
+      attemptIds, mergeSha, err: err instanceof Error ? err.message : String(err),
+    })
   }
 }
 
@@ -703,8 +709,11 @@ export async function gatedTrainMerge(
         const head = input.members.find((m) => m.fixAttemptId === a.id)?.headSha
         if (head) await recordMergedHead(db, a, { headSha: head, mergeSha: result.sha, mergedAt })
       }
-    } catch {
+    } catch (err) {
       // The regression watch misses these merges; the merge itself stands.
+      glog.warn('train merged heads not recorded; the regression watch misses these merges', {
+        trainPr: input.trainPr, mergeSha: result.sha, err: err instanceof Error ? err.message : String(err),
+      })
     }
   }
   return { ok: true, result }

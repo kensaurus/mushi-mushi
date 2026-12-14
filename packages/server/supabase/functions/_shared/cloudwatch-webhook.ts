@@ -21,6 +21,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { isTrustedSubscribeUrl, verifySnsDelivery } from './sns-verify.ts';
 import { ingestCloudWatchAlarm, parseCloudWatchAlarm } from './cloudwatch-ingest.ts';
+import { clientIpOf } from './edge-proxy.ts';
 
 export type AuditOutcome = 'accepted' | 'error' | 'rejected_signature' | 'rejected_replay' | 'rejected_rate_limit';
 
@@ -82,7 +83,7 @@ export async function handleCloudWatchWebhook(req: Request, deps: CloudWatchWebh
     return res;
   };
 
-  const sourceIp = req.headers.get('CF-Connecting-IP') ?? req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ?? null;
+  const sourceIp = clientIpOf((n) => req.headers.get(n));
   const limited = deps.rateLimit(sourceIp);
   if (limited) return done(json({ ok: false, error: 'RATE_LIMITED' }, 429), 'rejected_rate_limit', limited);
 
