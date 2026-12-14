@@ -192,10 +192,54 @@ the bug back in a worker queue. The bulk bar also has **Set status**,
 The API: `POST /v1/admin/reports/bulk` with `{ "ids": [...], "action": "close_fixed", "note": "..." }`,
 and `GET /v1/admin/reports?verdict=already_fixed` for the list.
 
+## The top of a bug's page
+
+A bug's page opens with its status, its title, and then how the experience broke. The fix tools
+come after.
+
+**The status is one sentence.** It gives the state, then what happened to the fix PR, for example
+**Diagnosed · fix PR #1442 closed, not merged**. A fix PR folded into a batch says which batch it
+went into. Below the sentence, one line says what to do next, beside one button.
+
+**Felt · Broke · Saw** comes next, in three columns. It shows once the bug has a
+[breakdown](/concepts/how-it-broke).
+
+| Column | What it shows |
+| --- | --- |
+| Felt | Who felt it (a user or your team) or who observed it (an agent, a monitor or a check). When a person wrote the report, their own words are quoted. Then what they were trying to do and what they picked. |
+| Broke | The breakdown first. A first read names only its family until it is checked; a checked one names the code. Under it, the diagnosis layer by layer. Each hypothesis is ○ not tested or ● confirmed, with one line on what would prove it wrong. That line uses only the test and prediction the diagnosis stored. Where it stored neither, it says **No falsifier stated yet**. |
+| Saw | The evidence rung: ○ not reproduced, ◐ reproduced, ● a test failed before the fix and passed after it. ● needs the check that found the bug to pass again after the fix went live, or a bug guard: a test proven to fail before the fix and pass after it, shown on the page as **Guarded by …**. Then one line per claim (what happened, how it broke, is it fixed), the kinds of sign on the report, and links to the evidence further down. |
+
+**Category and Severity** sit small under the strip, as labels derived from the breakdown. They
+are kept for the API and the filters, and you change them in the triage row. The category is
+checked against the breakdown's usual categories:
+
+| Category | Usual breakdowns |
+| --- | --- |
+| Bug | It went back, It happened twice, Stuck, Nothing happened, Lost my place |
+| Slow | Kept waiting, Nothing happened |
+| Visual | Hard to use, Not what I expected |
+| Confusing UX | Doesn't speak my language, Not what I expected, Empty, Moved what I knew, Numbers don't agree |
+| Other | Any |
+
+When a checked breakdown disagrees, the breakdown wins: the old category shows struck through, next
+to the category derived from the breakdown. A first read never overrules a label. Severity only
+breaks ties in Fix first.
+
+**Why Mushi Mushi thinks this** stays closed until you open it. It starts with the argument:
+
+- **Claim**: the diagnosis's root cause.
+- **Grounds**: the kinds of sign on the report, and the evidence the diagnosis cited.
+- **How sure**: the evidence rung, never a percentage.
+- **What would prove this wrong**: taken from the leading hypothesis.
+
+A row the diagnosis stored nothing for is left out. Below the argument is the diagnosis map, step
+by step.
+
 ## Diagnosis + Fix hero
 
-The top of every report detail leads with the brand promise — *plain-English
-diagnosis + a paste-ready fix* — as a single block:
+The first fix tool on every report detail is the brand promise, *plain-English
+diagnosis + a paste-ready fix*, as a single block:
 
 1. **Diagnosis**: a 1–3 sentence plain-English diagnosis (the Stage-2
    `summary`) and the likely component, with how much evidence it rests on as

@@ -51,6 +51,18 @@
       "summary": "When Firecrawl is out of credits or refuses the key, Home's Site up light, the live-site watch and QA stories now say Did not run with the reason, never Last check failed; a QA story stopped that way no longer counts as a failure. On Triage grading, the header's agreement says it counts everyone's reports, and the time beside it is when the grader last graded, not when you opened the page; past half the 14-day window it says the numbers are stale and why. Every Promise health number says whose rows it counts (Your users or Everyone) and, when it has no value, why. The bug page's Reporter row now names a report your team wrote the same way as its Felt line."
     },
     {
+      "id": "2026-12-14-sign-offs-and-promises",
+      "date": "2026-12-14",
+      "title": "Console · Sign-offs and Promises in the sidebar; Home leads with what only you can clear",
+      "summary": "Held fixes that shipped with nobody deciding have their own page, Sign-offs, with a count in the sidebar. It lists the fixes that came back after shipping first, then the high-risk ones, and says how many of the high-risk ones a person read and how long the rest take. While a high-risk one is unread, Home starts with it. Below Needs you, Home shows who wrote the last 30 days' reports (your users, your team, agents, machines) and the seven promises, each in one of six states with at most two numbers that say whose reports, how many, over how many days and how new the data is. Promises is a table with Your users and Everyone side by side. The screenshot of your live site is no longer on Home."
+    },
+    {
+      "id": "2026-12-14-bug-page-felt-broke-saw-first",
+      "date": "2026-12-14",
+      "title": "Console · The bug page starts with how it broke, and its status is one sentence",
+      "summary": "On a bug's page, Felt · Broke · Saw now comes right under the status and the title, before Severity, Category and the fix tools. Felt quotes the reporter's own words when a person wrote them. Broke leads with the breakdown, and each hypothesis has one line on what would prove it wrong, built from the test and prediction the diagnosis stored. Where it stored neither, the line says No falsifier stated yet. Saw starts with the evidence rung: ○ not reproduced, ◐ reproduced, or ● a test failed before the fix and passed after it. Category and Severity sit small under the strip as labels derived from the breakdown. When a checked breakdown disagrees with the category, the breakdown wins and the old category shows struck through. The status reads as one sentence, such as Diagnosed · fix PR #1442 closed, not merged. Why Mushi Mushi thinks this opens with the claim, its grounds, how sure it is and what would prove it wrong. A row the diagnosis stored nothing for is left out."
+    },
+    {
       "id": "2026-12-14-spend-down-sends-only-what-runs",
       "date": "2026-12-14",
       "title": "Spend-down · It sends only fixes that will run, and says why when it sends none",
@@ -60,12 +72,6 @@
         "default": "opt-in",
         "turnOff": "Turn spend-down off for the key in Settings > AI keys. Automatic fixes outside spend-down keep the stricter bound."
       }
-    },
-    {
-      "id": "2026-12-14-sign-offs-and-promises",
-      "date": "2026-12-14",
-      "title": "Console · Sign-offs and Promises in the sidebar; Home leads with what only you can clear",
-      "summary": "Held fixes that shipped with nobody deciding have their own page, Sign-offs, with a count in the sidebar. It lists the fixes that came back after shipping first, then the high-risk ones, and says how many of the high-risk ones a person read and how long the rest take. While a high-risk one is unread, Home starts with it. Below Needs you, Home shows who wrote the last 30 days' reports (your users, your team, agents, machines) and the seven promises, each in one of six states with at most two numbers that say whose reports, how many, over how many days and how new the data is. Promises is a table with Your users and Everyone side by side. The screenshot of your live site is no longer on Home."
     },
     {
       "id": "2026-12-12-sdk-upgrades-not-held-by-lockfile",
