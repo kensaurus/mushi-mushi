@@ -3,10 +3,10 @@
 Status: owner approved every phase on 2026-11-27 ("all approved — make sure
 they are immersive and interactive and graphical UI/UX too"). Progress:
 
-| Phase | State (worktree `.claude/worktrees/loop-timeline`, branch `feat/loop-timeline`, uncommitted) |
+| Phase | State (built on branch `feat/loop-timeline`; committed to master in `ec62b7873`, #1252, release 2026-11-27) |
 |---|---|
 | P0 | **Done (done-when met, see "P0 residual" below).** Config with today's value as default: `MUSHI_PUBLIC_ORIGIN`, `SUPPORT_EMAIL` (ADR 0015 value), `MUSHI_UX_SKILLS_REPO`, `MUSHI_SDK_TEMPLATE_REPO`. Framework-driven, never slug-driven: env-var names (`projectMushiEnv.ts` `mushiEnvVarsForProject`), SDK snippets, the default SDK tab, the server stack guess (`sdk-diagnostics.ts inferStack`), the Expo banner (by `sdk_package`), Setup Copilot (dogfood script hints removed). Mushi's own console = the project in `VITE_MUSHI_SELF_PROJECT_ID`. Core favicons: per-app tables removed; app icon, repo, SDK origin and caller-given `shared_hosts`. Content-quality callback reads `X-Mushi-Signature`, accepts `X-Glotit-Signature` as deprecated legacy. Left to the P2/P3 branch by agreement: `packages/ux/src/fresh-eyes.ts presetFor`, `FreshEyesPanel.tsx`. |
-| P1 | **Built.** Migration `20261127130000_ux_timeline.sql` (not deployed), `_shared/ux-timeline.ts`, `api/routes/ux-timeline.ts` (api-ext), retention `sweepUxBaselines`, console `/timeline` (rail, filmstrip, compare slider, month summary), ADR 0072. |
+| P1 | **Built.** Migration `20261127130000_ux_timeline.sql` (in the production migration ledger, checked 2026-12-14), `_shared/ux-timeline.ts`, `api/routes/ux-timeline.ts` (api-ext), retention `sweepUxBaselines`, console `/timeline` (rail, filmstrip, compare slider, month summary), ADR 0072. |
 | P7 | **Partly built:** `get_timeline`, `get_surface_history`, `get_ux_run`, `start_ux_run` (returns the console link and command; starts nothing, ADR 0017/0020). Other P7 tools belong to P2–P6. |
 | P8 | **Built for the scorecard and the loop review:** verdict cache by capture hash (`_shared/ux-score-cache.ts`), the loop review skips unchanged and seen pairs, cost per page/run (`ux_surfaces.cost_usd`, `ux_runs.cost_usd`), shown per run, release and month on the Timeline. |
 

@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { navSlicesForPaths, renderNavBadge } from './navBadges'
+import { navSlicesForPaths, renderNavBadge, resolveNavBadge } from './navBadges'
 import { keepMissingSlices, type NavCounts } from './useNavCounts'
 import { EMPTY_NAV_STAT_SLICES } from './extendedNavMeta'
 import { BUILDER_CORE_NAV_PATHS } from './navRegistry'
@@ -32,8 +32,9 @@ describe('navSlicesForPaths', () => {
   })
 
   it('the core sidebar requests only its own badges', () => {
-    // The five pages of ADR 0069; Pipeline (worker flags) and Integrations are Labs now.
-    expect(navSlicesForPaths(BUILDER_CORE_NAV_PATHS)).toEqual(['dashboard', 'fixes', 'onboarding', 'settings'])
+    // Home and the top level of the owner's North Star UI spec (2026-12-14, P3). Connect is under
+    // Settings now and had no badge of its own, so its setup slice is no longer read on every page.
+    expect(navSlicesForPaths(BUILDER_CORE_NAV_PATHS)).toEqual(['dashboard', 'fixes', 'settings'])
   })
 
   it('Pipeline as a Lab still carries the local worker flags (ADR 0048 amendment 2026-10-28)', () => {
@@ -44,7 +45,6 @@ describe('navSlicesForPaths', () => {
     expect(navSlicesForPaths([...BUILDER_CORE_NAV_PATHS, '/releases'])).toEqual([
       'dashboard',
       'fixes',
-      'onboarding',
       'releases',
       'settings',
     ])
@@ -71,5 +71,21 @@ describe('Settings badge stays put (owner walkthrough, 2026-11-17)', () => {
     expect(keepMissingSlices(prev, next, true).slices.settings).toBe(failing)
     // Another app or team never inherits it.
     expect(keepMissingSlices(prev, next, false).slices.settings).toBeNull()
+  })
+})
+
+describe('Sign-offs badge (owner\'s North Star UI spec, 2026-12-14, §3.4)', () => {
+  const base = { ready: true, slices: EMPTY_NAV_STAT_SLICES } as unknown as NavCounts
+  it('counts the held fixes nobody read since they shipped, and shows nothing while unknown or zero', () => {
+    expect(resolveNavBadge('/sign-offs', base, { openCriticalBugs: 0, signOffsWaiting: 61 })).toEqual({
+      kind: 'health',
+      tone: 'warn',
+      count: 61,
+      label: '61 held fixes shipped past a hold, not read since',
+      hideWhenZero: true,
+    })
+    expect(resolveNavBadge('/sign-offs', base, { openCriticalBugs: 0, signOffsWaiting: 0 })).toBeNull()
+    expect(resolveNavBadge('/sign-offs', base, { openCriticalBugs: 0, signOffsWaiting: null })).toBeNull()
+    expect(resolveNavBadge('/sign-offs', base, { openCriticalBugs: 0 })).toBeNull()
   })
 })

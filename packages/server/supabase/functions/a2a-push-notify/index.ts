@@ -47,6 +47,7 @@ import { log } from '../_shared/logger.ts';
 import { withSentry } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { assertSafeOutboundUrl } from '../_shared/inventory-guards.ts';
+import { publicFetch } from '../_shared/safe-fetch.ts';
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void;
@@ -229,13 +230,28 @@ export async function buildPushHeaders(input: PushHeadersInput): Promise<Record<
   return headers;
 }
 
+/** MUSHI_ALLOW_INTERNAL_PUSH=1 opens private hosts, for integration tests only. */
+function allowInternalPush(): boolean {
+  return Deno.env.get('MUSHI_ALLOW_INTERNAL_PUSH') === '1';
+}
+
 function isHttpsUrl(url: string): boolean {
   // Push targets must be reachable from the public internet. Same guard the
   // write path uses (assertSafeOutboundUrl): the old local list missed
   // 169.254.169.254 (cloud metadata), IPv6 ULA/link-local and 0.0.0.0.
-  // MUSHI_ALLOW_INTERNAL_PUSH=1 still opens it for integration tests.
-  const allowInternal = Deno.env.get('MUSHI_ALLOW_INTERNAL_PUSH') === '1';
-  return assertSafeOutboundUrl(url, { allowPrivateHosts: allowInternal }).ok;
+  return assertSafeOutboundUrl(url, { allowPrivateHosts: allowInternalPush() }).ok;
+}
+
+/** The integration-test path: a plain POST to a local server, never a redirect. */
+async function postInternal(url: string, headers: Record<string, string>, body: string): Promise<{ status: number; text: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DELIVERY_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { method: 'POST', headers, body, signal: controller.signal, redirect: 'manual' });
+    return { status: res.status, text: await res.text().catch(() => '') };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function loadProjectPushSecret(
@@ -326,21 +342,21 @@ export async function handle(req: Request): Promise<Response> {
   let status: 'ok' | 'error' | 'timeout' = 'error';
   let excerpt = '';
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), DELIVERY_TIMEOUT_MS);
-    const res = await fetch(config.url, {
-      method: 'POST',
-      headers,
-      body: rawBody,
-      signal: controller.signal,
-      // Never follow a redirect past the host check above.
-      redirect: 'manual',
-    });
-    clearTimeout(timer);
-    httpStatus = res.status;
-    const text = await res.text().catch(() => '');
-    excerpt = text.slice(0, RESPONSE_EXCERPT_MAX);
-    status = res.ok ? 'ok' : 'error';
+    // publicFetch resolves the host and refuses private, loopback, link-local
+    // and metadata addresses, and never follows a redirect for a POST. The
+    // hostname check above alone let a public name that resolves to an
+    // internal address through (security pass 2026-12-14). Integration tests
+    // that push to a local server keep the plain fetch behind the same flag.
+    const sent = allowInternalPush()
+      ? await postInternal(config.url, headers, rawBody)
+      : await publicFetch(config.url, {
+          timeoutMs: DELIVERY_TIMEOUT_MS,
+          maxBytes: RESPONSE_EXCERPT_MAX,
+          jsonPost: { body: rawBody, headers, contentType: A2A_PUSH_CONTENT_TYPE },
+        });
+    httpStatus = sent.status;
+    excerpt = sent.text.slice(0, RESPONSE_EXCERPT_MAX);
+    status = sent.status >= 200 && sent.status < 300 ? 'ok' : 'error';
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') status = 'timeout';
     excerpt = String(err).slice(0, RESPONSE_EXCERPT_MAX);

@@ -113,7 +113,7 @@ function cardOrder(): string[] {
 describe('ChecksPage', () => {
   it('renders one card per core check with the registry label and description, linking to its path', () => {
     render()
-    expect(container.querySelector('h1')?.textContent).toBe('Checks')
+    expect(container.querySelector('h1')?.textContent).toBe('Health')
     for (const path of CORE_PATHS) {
       const entry = NAV_REGISTRY.find((e) => e.path === path)!
       const li = container.querySelector(`[data-testid="checks-card-${path.slice(1)}"]`)

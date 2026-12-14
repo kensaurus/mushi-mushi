@@ -49,7 +49,7 @@ const zeroOnly: Array<[string, ReactElement]> = [
   ['Compliance', <ComplianceSnapshotStrip stats={EMPTY_COMPLIANCE_STATS} statsFetchedAt={null} />],
   ['Spend', <CostSnapshotStrip stats={EMPTY_COST_STATS} fetchedAt={null} />],
   ['Users', <UsersSnapshotStrip stats={EMPTY_USERS_STATS} fetchedAt={null} />],
-  ['Triage grading', <JudgeSnapshotStrip stats={EMPTY_JUDGE_STATS} statsFetchedAt={null} />],
+  ['Triage grading', <JudgeSnapshotStrip stats={EMPTY_JUDGE_STATS} />],
   ['Notifications', <NotificationsSnapshotStrip stats={{ ...EMPTY_NOTIFICATIONS_STATS, notificationsEnabled: true }} fetchedAt={null} />],
   ['MCP', <McpSnapshotStrip stats={EMPTY_MCP_STATS} statsFetchedAt={null} />],
   ['AI prompts', <PromptLabSnapshotStrip stats={EMPTY_PROMPT_LAB_STATS} statsFetchedAt={null} recommendation={promptRecommendation([])} />],

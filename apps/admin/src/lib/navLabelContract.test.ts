@@ -30,6 +30,11 @@ const read = (rel: string): string => readFileSync(resolve(srcRoot, rel), 'utf8'
  */
 const SKIPPED: ReadonlyArray<{ path: string; reason: string }> = [
   {
+    path: '/reports?view=signals',
+    reason:
+      "a view of Bugs (/reports), a top-level row since the owner's North Star UI spec (2026-12-14, P3): the Bugs page names this tab Signals itself; its heading is the page's",
+  },
+  {
     path: '/team',
     reason:
       'hub whose first view (Members) is the re-homed /organization/members page; its heading "Team members" belongs to the view, not the hub',

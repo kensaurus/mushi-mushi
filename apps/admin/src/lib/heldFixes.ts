@@ -17,9 +17,18 @@ import type { ApiResult } from './apiEnvelope'
 import { automationField } from './automatedBrowser'
 import type { StatusWordState } from './statusWords'
 import type { HeldCounts } from './heldCounts'
-export { HELD_SCOPE, heldCountsLine, heldRiskWords } from './heldCounts'
+import type { ReviewTimeBucket } from './diffRead'
+export { HELD_SCOPE, heldCountsLine } from './heldCounts'
 
 type HoldPerson = 'cleared' | 'needs_fix' | null
+
+/** One finding of the AI review on a held fix (server `HeldFinding`, hold-decisions-db.ts). */
+export interface HeldFinding {
+  severity: 'blocker' | 'major' | 'minor'
+  file: string | null
+  line: number | null
+  issue: string
+}
 
 export interface HeldFixRow {
   attemptId: string
@@ -33,6 +42,16 @@ export interface HeldFixRow {
   shippedAt: string | null
   verdict: 'hold' | 'fix_first' | null
   reviewSummary: string | null
+  /**
+   * The AI review's findings, blocker first (server 2026-12-14+; absent from an older server, which
+   * is not "no findings"). Model output from untrusted input: shown as the reviewer's words.
+   */
+  findings?: HeldFinding[]
+  /** The review's "a person decides this" sentence (model output, as above). */
+  needsHumanDecision?: string | null
+  /** How long the diff takes to read (ADR 0124 buckets); null: not known; absent: older server. */
+  readBucket?: ReviewTimeBucket | null
+  readBasis?: 'contract' | 'file_list' | null
   /** High risk, or risk unknown: a person reads it either way. */
   high: boolean
   /** No file list was stored, so the risk is unknown (r8 #2a); absent from an older server. */

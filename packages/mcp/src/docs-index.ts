@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 271 pages, generated from llms.txt. @internal Exported for tests. */
+/** 273 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -48,7 +48,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin",
     markdown: "admin/index.md",
     keywords: ["admin", "console"],
-    headings: ["See it", "Day-to-day", "Deeper surfaces"],
+    headings: ["See it", "Day-to-day", "The sidebar", "Deeper surfaces"],
     excerpt: "Guide to the Mushi Mushi admin console. The Bugs list, fix drafts and pull requests, plain-English questions about your bug data, and links to every page.",
   },
   {
@@ -115,13 +115,13 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "The Billing view shows your Mushi Mushi plan, diagnosis quota, usage alerts at 50% and 80%, your projected bill and your spend cap.",
   },
   {
-    title: "Checks",
+    title: "Health",
     url: docUrl("/admin/checks"),
     route: "/admin/checks",
     markdown: "admin/checks.md",
-    keywords: ["admin", "checks"],
+    keywords: ["admin", "checks", "health"],
     headings: ["The checks", "App checks", "AI quality"],
-    excerpt: "The Checks page in the Mushi Mushi console shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.",
+    excerpt: "The Health page in the Mushi Mushi console shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.",
   },
   {
     title: "CI runners",
@@ -201,7 +201,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/dashboard",
     markdown: "admin/dashboard.md",
     keywords: ["admin", "dashboard", "home"],
-    headings: ["App card", "Health lights", "Needs you", "Release", "Pages", "Where flow breaks", "Access and details", "This week vs last week"],
+    headings: ["Top to bottom", "App card", "Health lights", "Needs you", "Release", "Pages", "Where flow breaks", "Access and details"],
     excerpt: "Home in the Mushi Mushi console shows how one app is doing: is it up, what needs you, what is shipping, which pages have bugs and who can reach it.",
   },
   {
@@ -484,6 +484,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Create a Mushi Mushi project, mint an API key, copy the install snippet for your framework and send a test report, all from the Manage apps page.",
   },
   {
+    title: "Promises",
+    url: docUrl("/admin/promises"),
+    route: "/admin/promises",
+    markdown: "admin/promises.md",
+    keywords: ["admin", "promises"],
+    headings: ["Predicted numbers"],
+    excerpt: "Promises in the Mushi Mushi console shows each of the seven promises' numbers for your users and for everyone, against their targets.",
+  },
+  {
     title: "AI prompts",
     url: docUrl("/admin/prompt-lab"),
     route: "/admin/prompt-lab",
@@ -579,7 +588,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/reports",
     markdown: "admin/reports.md",
     keywords: ["admin", "reports", "bugs"],
-    headings: ["Bugs and Signals", "What Signals collects", "Signals that keep coming back", "The counts on this page", "Live and Confirmed", "Fix first", "Fixing several bugs in one pull request", "Closing bugs"],
+    headings: ["Bugs and Signals", "What Signals collects", "The last 30 days, per screen", "Signals that keep coming back", "The counts on this page", "Live and Confirmed", "Fix first", "Fixing several bugs in one pull request"],
     excerpt: "Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.",
   },
   {
@@ -671,6 +680,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["admin", "setup-copilot", "setup", "copilot"],
     headings: ["Related pages"],
     excerpt: "Setup Copilot, now Set up > Fix a problem in Mushi Mushi, checks a project's SDK heartbeat, version and fix dispatch, with copy-paste CLI commands per step.",
+  },
+  {
+    title: "Sign-offs",
+    url: docUrl("/admin/sign-offs"),
+    route: "/admin/sign-offs",
+    markdown: "admin/sign-offs.md",
+    keywords: ["admin", "sign-offs", "sign", "offs"],
+    headings: [],
+    excerpt: "Sign-offs in the Mushi Mushi console lists the fixes the AI review held that shipped with nobody deciding, riskiest first, so a person can read each one.",
   },
   {
     title: "Agent skills",

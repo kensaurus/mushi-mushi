@@ -22,6 +22,7 @@ import { logAudit } from '../../_shared/audit.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { firecrawlMapOwnSite, resolveFirecrawl } from '../../_shared/firecrawl.ts';
 import { canDo, providerCannotMessage } from '../../_shared/web-fetch-provider.ts';
+import { siteWatchRun } from '../../_shared/check-outcome.ts';
 
 /** A Firecrawl the person hosts has no monitors: the watch says so, and the key never goes to the cloud. */
 const CANNOT_WATCH = { ok: false, error: { code: 'PROVIDER_CANNOT', message: providerCannotMessage('monitor') } } as const;
@@ -166,7 +167,10 @@ export function registerSiteWatchRoutes(app: Hono<{ Variables: Variables }>): vo
     return c.json({
       ok: true,
       data: {
-        watch: watchRes.data ?? null,
+        // The last check as passed, failed or did not run, with its reason (check-outcome.ts, G5).
+        watch: watchRes.data
+          ? { ...watchRes.data, last_run: siteWatchRun(watchRes.data.last_error as string | null, watchRes.data.last_checked_at as string | null) }
+          : null,
         openPages: pagesRes.data ?? [],
         suggestedUrl:
           (settingsRes.data?.crawler_base_url as string | null | undefined) ??

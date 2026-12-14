@@ -320,6 +320,25 @@ export const HYPOTHESIS_MARK: Readonly<Record<HypothesisMark, { glyph: string; l
 /** The Broke column's key: when ○ becomes ●, in one line. */
 export const BROKE_MARK_LINE = '○ not tested. ● only once the check that found it failed before the fix and passed after it.'
 
+/** What the strip says for a hypothesis that stores neither a test nor a prediction (North Star G7). */
+export const NO_FALSIFIER_LINE = 'No falsifier stated yet'
+
+/**
+ * What would prove a hypothesis wrong, in one line (North Star G7, the owner's spec 2026-12-14).
+ * Built only from what the diagnosis stored: `test` is "the check that would prove it wrong" and
+ * `predicts` is "what we would see if it is right" (server experience-breakdown.ts LayerHypothesis,
+ * docs/experience/breakdowns.md "Layer trace"). Both are the model's own words, so they are quoted.
+ * Null when neither is stored: nothing is invented, and the strip says NO_FALSIFIER_LINE.
+ */
+export function falsifierLine(h: Pick<LayerHypothesisView, 'predicts' | 'test'>): string | null {
+  const test = h.test?.trim() || null
+  const predicts = h.predicts?.trim() || null
+  if (test && predicts) return `Wrong if “${test}” does not show “${predicts}”`
+  if (test) return `Would be proved wrong by: “${test}”`
+  if (predicts) return `Wrong if this is not seen: “${predicts}”`
+  return null
+}
+
 /** What the diagnosis itself said of an untested cause, for its hover; null when it said nothing. */
 export function modelVerdictHint(h: Pick<LayerHypothesisView, 'test_result'>): string | null {
   if (h.test_result === 'supports') return 'The diagnosis expects this to hold; nothing has tested it.'
@@ -416,20 +435,6 @@ export function breakdownWords(r: BreakdownReport, speciesShown: boolean = FIRST
 
 /** Why a first read shows only its family, for a hover. */
 export const FAMILY_ONLY_HINT = 'First reads show only the kind of break until they match checked ones often enough.'
-
-/**
- * Who the Felt column speaks for, from the stored reporter_kind (S2): a user or the team felt it;
- * an agent or a monitor or check observed it. Unknown (older rows): just "Felt".
- */
-export function feltHeading(reporterKind: string | null | undefined): string {
-  switch (reporterKind) {
-    case 'end_user': return 'Felt — by a user'
-    case 'operator': return 'Felt — by your team'
-    case 'agent': return 'Observed — by an agent'
-    case 'machine': return 'Observed — by a monitor or check'
-    default: return 'Felt'
-  }
-}
 
 /**
  * "First read changed from X on 10 Dec" for the newest replaced first read, or null when none was

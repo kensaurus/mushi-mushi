@@ -19,7 +19,7 @@ describe('heldShipsGate', () => {
       impact: 0,
       count: 1,
       text: '1 fix shipped past a hold, not read since it shipped, 0 of them high risk.',
-      action: { label: 'Read them', to: `/fixes?view=holds&project=${P}` },
+      action: { label: 'Read them', to: `/sign-offs?project=${P}` },
     })
     expect(heldShipsGate(counts(4, 2), P)!.text).toBe('4 fixes shipped past a hold, not read since they shipped, 2 of them high risk.')
   })

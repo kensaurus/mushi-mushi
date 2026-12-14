@@ -17,7 +17,15 @@ function readApiFile(relative: string): string {
 }
 
 describe('admin project scoping contract', () => {
-  const settingsResearch = readApiFile('routes/settings-research.ts');
+  // settings-research.ts was split on 2026-12-14 (AI keys and Research moved out); read every part.
+  const settingsResearch = [
+    'routes/settings-research.ts',
+    'routes/byok-key-guards.ts',
+    'routes/byok-keys.ts',
+    'routes/research.ts',
+  ]
+    .map(readApiFile)
+    .join('\n');
   // The former enterprise-integrations.ts god-file was split (Jun 2026) into
   // cohesive sibling modules; read them all so the scoping guard still covers
   // every handler that used to live in the monolith.

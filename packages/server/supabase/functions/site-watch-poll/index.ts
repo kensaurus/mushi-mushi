@@ -27,6 +27,7 @@ import { firecrawlMapOwnSite, resolveFirecrawl } from '../_shared/firecrawl.ts'
 import { canDo, providerCannotMessage } from '../_shared/web-fetch-provider.ts'
 import { queueReportClassification } from '../_shared/report-classification.ts'
 import { runEdgeCanaries } from '../_shared/edge-canary.ts'
+import { SITE_WATCH_SENTENCE, siteWatchFailedSentence } from '../_shared/check-outcome.ts'
 import { scheduleCanaryOps } from '../_shared/ops-sources.ts'
 import {
   allocateConfirms,
@@ -59,12 +60,15 @@ const deps: ProcessDeps = {
   },
 }
 
-/** last_error is shown on the console card: a sentence, never a code. */
+/**
+ * last_error is shown on the console card: a sentence, never a code. Every sentence comes from
+ * check-outcome.ts, whose siteWatchRun tells "did not run" from "failed" for each reader.
+ */
 function pollErrorSentence(msg: string): string {
-  if (msg === 'FIRECRAWL_AUTH_FAILED') return 'Firecrawl rejected the key. Check it in Settings → AI keys.'
-  if (msg === 'FIRECRAWL_NO_CREDITS') return 'The Firecrawl account is out of credits.'
-  if (msg === 'FIRECRAWL_RATE_LIMITED') return 'Firecrawl was rate-limiting the key; the next hourly read retries.'
-  return 'Mushi could not read the last check; the next hourly read retries.'
+  if (msg === 'FIRECRAWL_AUTH_FAILED') return SITE_WATCH_SENTENCE.authRejected
+  if (msg === 'FIRECRAWL_NO_CREDITS') return SITE_WATCH_SENTENCE.noCredits
+  if (msg === 'FIRECRAWL_RATE_LIMITED') return SITE_WATCH_SENTENCE.rateLimited
+  return SITE_WATCH_SENTENCE.unreadable
 }
 
 function json(body: unknown, status = 200): Response {
@@ -118,7 +122,7 @@ Deno.serve(
       try {
         const fc = await resolveFirecrawl(db, w.project_id)
         if (!fc) {
-          await db.from('site_watches').update({ last_error: 'No Firecrawl key for this app.' }).eq('id', w.id)
+          await db.from('site_watches').update({ last_error: SITE_WATCH_SENTENCE.noKey }).eq('id', w.id)
           results.push({ ...line, status: 'no_key' })
           continue
         }
@@ -164,8 +168,8 @@ Deno.serve(
             .update({
               last_error:
                 newest.status === 'skipped_no_credits'
-                  ? 'The last check was skipped: the Firecrawl account is out of credits.'
-                  : `The last check failed: ${newest.error ?? 'no reason given'}`.slice(0, 300),
+                  ? SITE_WATCH_SENTENCE.skippedNoCredits
+                  : siteWatchFailedSentence(newest.error),
             })
             .eq('id', w.id)
         }

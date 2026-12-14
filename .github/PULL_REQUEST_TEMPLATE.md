@@ -53,7 +53,7 @@ Implementation approach (if non-obvious).
 
 ### Admin console UX (only if this PR touches `apps/admin/src/pages/` or posture chrome)
 
-- [ ] New operator worklist page uses `PagePosture` (status → snapshot → guide/readout) — see `apps/admin/src/design-system/page-posture-recipes.ts`
+- [ ] New operator worklist page uses `PagePosture` (status → snapshot → guide/readout) — see the slot recipes in `apps/admin/src/design-system/_design-system-README.md`
 - [ ] **Canonical scaffold:** page root is `className={PAGE_CONTENT_STACK}` (no root `p-*` / `mx-auto` / `max-w-*`); header is `<PageHeaderBar>` with `helpTitle` + `helpWhatIsIt` — see `apps/admin/src/components/ui/page-scaffold.ts`
 - [ ] Run `node scripts/audit-page-scaffold.mjs --cluster` (or full) and fix new deviations before merge
 - [ ] Section tabs use `<SegmentedControl scrollable>` — not hand-rolled `role="tablist"`

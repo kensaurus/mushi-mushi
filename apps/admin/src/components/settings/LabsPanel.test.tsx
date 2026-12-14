@@ -54,7 +54,7 @@ describe('LabsPanel', () => {
     render()
     const text = container.textContent ?? ''
     expect(text).toContain('Switch a page on to pin it in your sidebar')
-    expect(text).toContain('under More pages')
+    expect(text).toContain('under Bugs, Fixes, Health or Settings')
     for (const heading of Object.values(LAB_GROUP_LABEL)) expect(text).toContain(heading)
     for (const f of LAB_FEATURES) {
       expect(text).toContain(f.label)

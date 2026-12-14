@@ -11,7 +11,7 @@ robots:
 
 # Triage grading
 
-**Route:** `/judge` (sidebar: **Triage grading**, under Verify; formerly Judge)
+**Route:** `/judge` (sidebar: **Health › Mushi Mushi itself › Triage grading**; formerly Judge)
 
 A second AI grades each diagnosis Mushi Mushi makes: was the category right, the
 severity, the part of the app, and were the steps to reproduce usable. This page shows
@@ -21,7 +21,11 @@ how often it agrees, so you can tell whether to trust a diagnosis before you mer
 **in the last 14 days** ("7 of 12 diagnoses in the last 14 days disagreed with the grader")
 and a **Review 7** button. An older server without the window says "so far", all time.
 Beside it: **Agreed** as a bar against the 80% target, the disagreements still to review,
-and the reports ready to grade.
+and the reports ready to grade. These numbers count every graded report (your users', your
+team's and checks'), and **Agreed · Everyone** says so. The time beside them is when the
+grader **last graded** this app, not when you opened the page. When that was more than half
+the 14-day window ago, the line says the numbers are stale, with the date and why: no new
+diagnosed report came in, or reports are waiting for the grader.
 
 The count to review, the page's badge and the Triage grading card on Checks count only
 disagreements that ask a person, in the last 14 days: a wrong category, an overconfident
@@ -65,6 +69,14 @@ nobody reading the diff" or "Held fixes shipped without a person's decision".
 
 - A number shows its value over its own window: 7 days for reports, 14 days for grades
   (the same as this page's header), 30 days for repairs and closes.
+- Every number says whose rows it counts: **Your users** or **Everyone**. With the switch on
+  Your users, a number counted from reports counts only your users' reports, while the
+  grader's diagnosis agreement and the numbers about fixes still say Everyone.
+- Numbers are counted when you open the page. The grader's numbers also say when it last
+  graded ("last graded 10 Dec"), and the nightly ones when they last ran. A number whose job
+  last ran more than half its window ago is stale and reads **Needs you**.
+- A number with no value always says why, for example "Not measured: no graded reports from
+  your users in 14 days" or "Not measured: needs a signed-in Screens check".
 - A measured zero is a value. If 40 reports came in and none says what the person was trying
   to do, that number reads 0% and **Needs you**, not Not checked.
 - A number that misses its bar reads **Needs you**. One that meets it reads **OK** only if

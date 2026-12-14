@@ -282,6 +282,19 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     paletteGroup: 'Plan',
   },
   {
+    // Spec §3.2: each promise's numbers for your users and for everyone, with target, window and
+    // when the data is from. The Judge page's Promise health is operator only.
+    id: 'nav:promises',
+    path: '/promises',
+    kind: 'status',
+    label: 'Promises',
+    sectionId: 'plan',
+    iconKey: 'judge',
+    paletteDescription: 'The seven promises of the experience promise: each number, for your users and for everyone, against its target.',
+    paletteKeywords: ['promises', 'promise health', 'north star', 'experience promise', 'n1', 'n7', 'targets', 'metrics'],
+    paletteGroup: 'Plan',
+  },
+  {
     id: 'nav:reports',
     path: '/reports',
     kind: 'list',
@@ -291,6 +304,20 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'reports',
     paletteDescription: 'Every bug report from your users — search, filter, sort and open one to fix it.',
     paletteKeywords: ['reports', 'bugs to fix', 'bug reports', 'triage', 'complaints', 'issues', 'incidents', 'tickets'],
+    paletteGroup: 'Plan',
+  },
+  {
+    // Owner's North Star UI spec (2026-12-14, P3): Signals is a top-level row. It is the Bugs page's
+    // Signals tab (ADR 0075 §7), so the row opens that view; no new route.
+    id: 'nav:signals',
+    path: '/reports?view=signals',
+    kind: 'list',
+    label: 'Signals',
+    sectionId: 'plan',
+    pdcaStage: 'plan',
+    iconKey: 'anomalies',
+    paletteDescription: 'What nobody reported: rage and dead clicks, code-audit guesses, and which sources are collecting.',
+    paletteKeywords: ['signals', 'machine guesses', 'rage clicks', 'dead clicks', 'weak signals', 'code audit findings', 'promote to bug'],
     paletteGroup: 'Plan',
   },
   {
@@ -341,6 +368,19 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // ADR 0075 batch 2: the one merge queue. To-do (/inbox) retired into its Queue; its former names stay searchable.
     paletteDescription: 'Every fix in one list: what needs you, what a coding agent is writing, and what merged.',
     paletteKeywords: ['to-do', 'todo', 'to do', 'action inbox', 'inbox', 'needs you', 'queue', 'merge queue', 'fixes ready', 'pull request', 'pr', 'patch', 'diff', 'merge', 'codex', 'llm', 'agent', 'drafts'],
+    paletteGroup: 'Do',
+  },
+  {
+    // Owner's North Star UI spec (2026-12-14, §3.4): the held fixes that shipped with no person
+    // deciding, read riskiest first. It was Fixes › Shipped past a hold; that view opens this page.
+    id: 'nav:sign-offs',
+    path: '/sign-offs',
+    kind: 'list',
+    label: 'Sign-offs',
+    sectionId: 'do',
+    iconKey: 'shield-check',
+    paletteDescription: 'Held fixes that shipped with nobody deciding: read the ones that came back and the high-risk ones first.',
+    paletteKeywords: ['sign-offs', 'sign off', 'signoff', 'held fixes', 'shipped past a hold', 'holds', 'read the diff', 'decide', 'review'],
     paletteGroup: 'Do',
   },
   {
@@ -546,13 +586,15 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     id: 'nav:checks',
     path: '/checks',
     kind: 'status',
-    label: 'Checks',
+    // "Health" since the owner's North Star UI spec (2026-12-14, P3): the top-level row every other
+    // check and app page sits under. "Checks" stays a search alias.
+    label: 'Health',
     sectionId: 'check',
     pdcaStage: 'check',
     checkSubGroup: 'system-health',
     iconKey: 'shield-check',
     paletteDescription: 'Every automatic check on this app in one place: scheduled tests, audits, user stories, design, content, AI diagnosis quality and Mushi Mushi’s own health.',
-    paletteKeywords: ['checks', 'verify', 'quality', 'health', 'audit', 'tests', 'qa'],
+    paletteKeywords: ['checks', 'verify', 'quality', 'health', 'app health', 'is my app ok', 'audit', 'tests', 'qa'],
     paletteGroup: 'Check',
   },
   {
@@ -1390,15 +1432,38 @@ export const CORE_NAV_PATHS: readonly string[] = [
 ]
 
 /**
+ * The Bugs page's Signals tab, a top-level row of its own (spec P3).
+ * @internal Exported for tests.
+ */
+export const SIGNALS_NAV_PATH = '/reports?view=signals'
+
+/**
+ * The top level under Home, in the owner's order (North Star UI spec, 2026-12-14, P3: Promises ·
+ * Sign-offs · Reports · Fixes · Signals · Screens · Health · Settings; ADR 0069 amendment, Proposed).
+ * "Reports" is /reports, still named Bugs; "Health" is /checks. Every other page is under one of these
+ * (lib/sidebarTree.ts NAV_CHILDREN): Bugs, Fixes, Health or Settings.
+ * @internal Exported for tests.
+ */
+export const TOP_LEVEL_NAV_PATHS: readonly string[] = ['/promises', '/sign-offs', '/reports', '/fixes', SIGNALS_NAV_PATH, '/screens', '/checks', '/settings']
+
+/**
  * The sidebar is the fix loop (ADR 0069, owner 2026-11-24): Home, Bugs,
- * Fixes, Connect, Settings. Set up shows above it until setup is done
+ * Fixes, Connect, Settings. Sign-offs and Promises follow Home (owner's North Star UI spec,
+ * 2026-12-14, §3.2 and §3.4). Set up shows above it until setup is done
  * (Layout). Every account gets this list, the owner's too: they see what
  * customers see. The Journey optimizer, Apps, Integrations, Checks and Team
  * became Labs, off by default; like every other page they are under "More
  * pages" and in ⌘K. Pipeline, Pull requests, To-do and Timeline are views of
  * Fixes (ADR 0075 batch 2).
+ *
+ * Since the owner's North Star UI spec (2026-12-14, P3; ADR 0069 amendment, Proposed): Home, then
+ * TOP_LEVEL_NAV_PATHS. Security and Connect left the top level: Security is under Health, Connect
+ * under Settings. "More pages" is gone: every other page sits under its top-level page.
  */
-export const BUILDER_CORE_NAV_PATHS: readonly string[] = ['/dashboard', '/reports', '/screens', '/fixes', '/security', '/connect', '/settings']
+export const BUILDER_CORE_NAV_PATHS: readonly string[] = [
+  '/dashboard',
+  ...TOP_LEVEL_NAV_PATHS,
+]
 
 /**
  * Operator pages that are also route-guarded (App.tsx OperatorRoute): Mushi

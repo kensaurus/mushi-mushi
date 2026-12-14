@@ -132,7 +132,7 @@ describe('Layout nav-meta slices', () => {
     expectSlices(expected)
     expect(expected).not.toContain('releases')
     // Pipeline (worker flags) and Integrations are Labs now, off by default (ADR 0069).
-    expect(expected).toEqual(['dashboard', 'fixes', 'onboarding', 'settings'])
+    expect(expected).toEqual(['dashboard', 'fixes', 'settings'])
   })
 
   it('does not add /billing or /health when those pages are not in the sidebar', () => {
@@ -151,7 +151,7 @@ describe('Layout nav-meta slices', () => {
     state.enabledLabs = new Set()
     renderAt('/reports')
     expectSlices(navSlicesForPaths(BUILDER_CORE_NAV_PATHS))
-    expect(state.sliceCalls.at(-1)).toEqual(['dashboard', 'fixes', 'onboarding', 'settings'])
+    expect(state.sliceCalls.at(-1)).toEqual(['dashboard', 'fixes', 'settings'])
   })
 
   it('adds a Lab’s slice only when that Lab is in the sidebar', () => {

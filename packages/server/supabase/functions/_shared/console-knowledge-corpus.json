@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-09T03:48:47.263Z",
+  "generatedAt": "2026-12-14T07:20:32.293Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -129,6 +129,15 @@
       "content_hash": "3c957bdbae90500d40497f59d8f8035ce7bc273e8cfc21a87dd567b9269768fc"
     },
     {
+      "doc_path": "pages/promises.md",
+      "section": "main",
+      "title": "Promises",
+      "body": "# Promises\n\nThe seven promises of the experience promise: each number, for your users and for everyone, against its target.\n\nRoute: /promises\nSection: Plan\n\nKeywords: promises, promise health, north star, experience promise, n1, n7, targets, metrics\n\nUse this page when the user asks about: promises, promise health, north star, experience promise, n1, n7",
+      "route_path": "/promises",
+      "kind": "page",
+      "content_hash": "4885e8c7f26f286841e1721735eab0e2702a62713664c430202e94a92fa27685"
+    },
+    {
       "doc_path": "pages/reports.md",
       "section": "main",
       "title": "Bugs",
@@ -136,6 +145,15 @@
       "route_path": "/reports",
       "kind": "page",
       "content_hash": "4090a293c7ad40907f72c7f856307f65dd34e6091e98060a3731a5fd30627906"
+    },
+    {
+      "doc_path": "pages/reports--view-signals.md",
+      "section": "main",
+      "title": "Signals",
+      "body": "# Signals\n\nWhat nobody reported: rage and dead clicks, code-audit guesses, and which sources are collecting.\n\nRoute: /reports?view=signals\nSection: Plan\n\nKeywords: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings, promote to bug\n\nUse this page when the user asks about: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings",
+      "route_path": "/reports",
+      "kind": "page",
+      "content_hash": "274c427eedc4b0798564f465dea491a1b36f1f11d73613c3a177ca4c78dd06de"
     },
     {
       "doc_path": "pages/graph.md",
@@ -172,6 +190,15 @@
       "route_path": "/fixes",
       "kind": "page",
       "content_hash": "d316528e67683faceef195b3d8cea2eb3dc5f35ebcaea7ebb8ce1049adf280d7"
+    },
+    {
+      "doc_path": "pages/sign-offs.md",
+      "section": "main",
+      "title": "Sign-offs",
+      "body": "# Sign-offs\n\nHeld fixes that shipped with nobody deciding: read the ones that came back and the high-risk ones first.\n\nRoute: /sign-offs\nSection: Do\n\nKeywords: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds, read the diff, decide, review\n\nUse this page when the user asks about: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds",
+      "route_path": "/sign-offs",
+      "kind": "page",
+      "content_hash": "7a38d555649a87eb4fcae65f1d1adb398db1836538931ab455aa60f23b18e0f0"
     },
     {
       "doc_path": "pages/approvals.md",
@@ -302,11 +329,11 @@
     {
       "doc_path": "pages/checks.md",
       "section": "main",
-      "title": "Checks",
-      "body": "# Checks\n\nEvery automatic check on this app in one place: scheduled tests, audits, user stories, design, content, AI diagnosis quality and Mushi Mushi’s own health.\n\nRoute: /checks\nSection: Check\n\nKeywords: checks, verify, quality, health, audit, tests, qa\n\nUse this page when the user asks about: checks, verify, quality, health, audit, tests",
+      "title": "Health",
+      "body": "# Health\n\nEvery automatic check on this app in one place: scheduled tests, audits, user stories, design, content, AI diagnosis quality and Mushi Mushi’s own health.\n\nRoute: /checks\nSection: Check\n\nKeywords: checks, verify, quality, health, app health, is my app ok, audit, tests, qa\n\nUse this page when the user asks about: checks, verify, quality, health, app health, is my app ok",
       "route_path": "/checks",
       "kind": "page",
-      "content_hash": "0146436696066da8cf61b19a22383b00aed1f22ed702d4e80f0106e943dcb6b5"
+      "content_hash": "b751dbede2f4f379bbdfa87698e628a8a4e448e8f481ed886063d8f39f58339b"
     },
     {
       "doc_path": "pages/fullstack-audit.md",

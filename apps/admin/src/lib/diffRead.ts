@@ -8,6 +8,17 @@
 
 import { apiFetch } from './supabase'
 
+/** ADR 0124's review-time buckets: a fixed lookup on a change's size and risk. */
+export type ReviewTimeBucket = 'le2' | 'le10' | 'le30' | 'gt30'
+
+/** The words for each bucket (the fix's own page and Sign-offs say the same). */
+export const REVIEW_TIME_WORDS: Record<ReviewTimeBucket, string> = {
+  le2: 'About 2 minutes',
+  le10: 'About 10 minutes',
+  le30: 'About 30 minutes',
+  gt30: 'More than 30 minutes',
+}
+
 export interface DiffReadView {
   required: boolean
   read: boolean

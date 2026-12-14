@@ -245,6 +245,8 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | --- | --- | --- | --- |
 | `MUSHI_OPERATOR_USER_IDS` | Optional | — | — |
 | `MUSHI_AI_ASK_CAP_OVERRIDE` | Optional | — | Raise the AI ask cap (2) for the operator's own apps until a time, then it lapses on its own: "&lt;n&gt; until &lt;ISO time&gt;", at most 10. Tenants keep 2. Example: 8 until 2026-12-21T10:05:00Z |
+| `MUSHI_SEED_ACCOUNT_IDS` | Optional | — | The deployment's seed account(s), comma-separated auth.users ids. Whoever added an "All my apps" AI key owned by a seed account may move it into their own workspace. Unset: nobody but the key's owner may move it. |
+| `MUSHI_ALLOW_RAW_KEY_REFS` | Optional | — | Local development only: "1" lets a BYOK key ref be a raw key instead of vault://&lt;id&gt;. Unset (the default, and always in production): raw refs are refused and the key is not used. |
 | `MUSHI_RELEASE_SHIP_SWEEP` | Optional | `on` | "off" holds ci-sync's release-ship sweep (closed fixes that shipped inside a batch). Set it before a deploy that changes how ships are found, run the release_ships dry run, then unset it. Default: on. |
 | `MUSHI_EXPECTATION_FILL` | Optional | `on` | "off" holds ci-sync's expectation fill (the review contract of a fix whose own PR Mushi's check never read, made from the fix's file list). Default: on. |
 | `KENSAURUS_OPS_URL` | Optional | — | Providers &amp; AI routes (/providers, operators only): the kensaurus-ops API and its console token. Both unset: the route answers 404. See docs/operators/providers-ai-routes.md. |

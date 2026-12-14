@@ -12,7 +12,7 @@ robots:
 
 # Processing jobs
 
-**Route:** `/queue` (sidebar: **Account → Processing jobs**)
+**Route:** `/queue` (sidebar: **Settings › Account › Processing jobs**)
 
 > **Scenario:** You open Mushi Mushi on a Monday morning and 14 jobs sit in **Gave up**.
 > Your LLM key hit a rate limit overnight and reports piled up without being

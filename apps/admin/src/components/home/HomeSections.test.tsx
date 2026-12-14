@@ -694,10 +694,14 @@ const app = (over: Partial<HomeApp> = {}): HomeApp => ({
 })
 
 describe('AppCard', () => {
-  it('shows the screenshot, name, live address, platforms and version', async () => {
-    await render(createElement(AppCard, { section: ok(app({ thumbnail: { url: 'https://x.supabase.co/sign/a.png', capturedAt: '2026-10-27T08:00:00Z', pageUrl: 'https://glot.it' } })), projectId: P, canEdit: true, onRefreshed: () => {} }))
+  it('shows the name, live address, platforms and version, and no screenshot (North Star spec A1, 2026-12-14)', async () => {
+    await render(createElement(AppCard, { section: ok(app({ thumbnail: { url: 'https://x.supabase.co/sign/a.png', capturedAt: '2026-10-27T08:00:00Z', pageUrl: 'https://glot.it' } })), projectId: P }))
     const card = byTestId('home-app-card')!
-    expect(card.querySelector('img')!.getAttribute('src')).toBe('https://x.supabase.co/sign/a.png')
+    // The live-site screenshot was the biggest thing on Home: it is gone, even when the server sends one.
+    expect(card.querySelector('img[src="https://x.supabase.co/sign/a.png"]')).toBeNull()
+    expect(byTestId('home-app-picture')).toBeNull()
+    expect(card.textContent).not.toContain('Picture taken')
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('Refresh picture'))).toBe(false)
     expect(card.textContent).toContain('glot.it')
     expect(card.textContent).toContain('Web')
     expect(card.textContent).toContain('iOS')
@@ -706,7 +710,7 @@ describe('AppCard', () => {
   })
 
   it('names the version in words, never a bare number with a dot (ADR 0131, live walk finding 7)', async () => {
-    await render(createElement(AppCard, { section: ok(app({ version: { value: '36', at: '2026-11-17T09:00:00Z' } })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    await render(createElement(AppCard, { section: ok(app({ version: { value: '36', at: '2026-11-17T09:00:00Z' } })), projectId: P }))
     const version = byTestId('home-app-version')!
     expect(version.textContent).toBe('Version 36')
     expect(version.querySelector('[data-testid="badge-dot"]')).toBeNull()
@@ -716,66 +720,27 @@ describe('AppCard', () => {
 
   it('names what is live by the deploy: its version, else its commit; a report version only with no deploy (2026-12-10)', async () => {
     const live = { at: '2026-10-27T09:00:00Z', commit: '13856c5dced551d7e34428c88a8189b814414136', version: null, source: 'github_deployment' }
-    await render(createElement(AppCard, { section: ok(app({ version: { value: '0.1.787', at: '2026-10-22T09:00:00Z' }, live, seenInApp: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' } })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    await render(createElement(AppCard, { section: ok(app({ version: { value: '0.1.787', at: '2026-10-22T09:00:00Z' }, live, seenInApp: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' } })), projectId: P }))
     expect(byTestId('home-app-version')!.textContent).toBe('Commit 13856c5')
     expect(byTestId('home-app-version')!.getAttribute('title')).toMatch(/^Live since /)
-    await render(createElement(AppCard, { section: ok(app({ live: { ...live, version: '1.4.0' } })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    await render(createElement(AppCard, { section: ok(app({ live: { ...live, version: '1.4.0' } })), projectId: P }))
     expect(byTestId('home-app-version')!.textContent).toBe('Version 1.4.0')
-    await render(createElement(AppCard, { section: ok(app({ live: null, seenInApp: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' } })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    await render(createElement(AppCard, { section: ok(app({ live: null, seenInApp: { version: '0.1.787', at: '2026-10-22T09:00:00Z', seenIn: 'report' } })), projectId: P }))
     expect(byTestId('home-app-version')!.textContent).toBe('Version 0.1.787 seen in a report')
-    await render(createElement(AppCard, { section: ok(app({ live: null, seenInApp: null })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    await render(createElement(AppCard, { section: ok(app({ live: null, seenInApp: null })), projectId: P }))
     expect(byTestId('home-app-version')).toBeNull()
   })
 
-  it('a picture taken before the live deploy says so (r8 walk #20: "Commit 3568c91" above "Picture taken 3 days ago")', async () => {
-    const live = { at: '2026-12-11T08:00:00Z', commit: '3568c9130aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', version: null, source: 'github_deployment' }
-    const shot = (capturedAt: string) => ({ url: 'https://x.supabase.co/sign/a.png', capturedAt, pageUrl: 'https://kensaur.us/mushi-mushi/' })
-    await render(createElement(AppCard, { section: ok(app({ live, thumbnail: shot('2026-12-08T09:00:00Z') })), projectId: P, canEdit: false, onRefreshed: () => {} }))
-    expect(byTestId('home-app-card')!.textContent).toContain(', before Commit 3568c91 went live')
-    await render(createElement(AppCard, { section: ok(app({ live, thumbnail: shot('2026-12-11T09:00:00Z') })), projectId: P, canEdit: false, onRefreshed: () => {} }))
-    expect(byTestId('home-app-card')!.textContent).not.toContain('went live')
-  })
-
   it('names a site under a path by its path, not just the domain', async () => {
-    await render(createElement(AppCard, { section: ok(app({ name: 'mushi-mushi', liveUrl: 'https://kensaur.us/mushi-mushi/' })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+    await render(createElement(AppCard, { section: ok(app({ name: 'mushi-mushi', liveUrl: 'https://kensaur.us/mushi-mushi/' })), projectId: P }))
     expect(byTestId('home-app-card')!.textContent).toContain('kensaur.us/mushi-mushi')
   })
 
-  it('falls back to the icon and says why there is no screenshot', async () => {
-    await render(createElement(AppCard, { section: ok(app({ thumbnailState: { available: true, canRefresh: false, reason: 'Add a Firecrawl key in Settings to take a screenshot.', lastError: null, lastAttemptAt: null } })), projectId: P, canEdit: true, onRefreshed: () => {} }))
-    expect(text()).toContain('Add a Firecrawl key')
-    // No picture: one icon row at every width, no 16:9 grey box (round-2 sweep 2026-11-18).
-    const picture = byTestId('home-app-picture')!
-    expect(picture.className).not.toContain('aspect-video')
-    expect(picture.className).not.toContain('bg-surface-overlay')
-    // "No deploy seen yet" lives on the Release card only.
-    await render(createElement(AppCard, { section: ok(app({ version: null })), projectId: P, canEdit: false, onRefreshed: () => {} }))
+  it('says nothing about screenshots, and "No deploy seen yet" stays on the Release card', async () => {
+    await render(createElement(AppCard, { section: ok(app({ version: null, thumbnailState: { available: true, canRefresh: false, reason: 'Add a Firecrawl key in Settings to take a screenshot.', lastError: 'Out of credits', lastAttemptAt: null } })), projectId: P }))
+    expect(text()).not.toContain('Firecrawl')
+    expect(text()).not.toContain('screenshot')
     expect(text()).not.toContain('No deploy seen yet')
-    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('Refresh picture'))).toBe(false)
-  })
-
-  it('Refresh takes a new screenshot and reloads Home; viewers do not see it', async () => {
-    const refreshed = vi.fn()
-    api.fetch.mockResolvedValue({ ok: true, data: { url: 'https://x.supabase.co/sign/b.png' } })
-    await render(createElement(AppCard, { section: ok(app()), projectId: P, canEdit: true, onRefreshed: refreshed }))
-    const btn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Refresh picture'))!
-    await act(async () => {
-      btn.click()
-    })
-    expect(api.fetch).toHaveBeenCalledWith(`/v1/admin/projects/${P}/home/thumbnail`, { method: 'POST' })
-    expect(refreshed).toHaveBeenCalled()
-    await render(createElement(AppCard, { section: ok(app()), projectId: P, canEdit: false, onRefreshed: refreshed }))
-    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('Refresh picture'))).toBe(false)
-  })
-
-  it('says why a refresh failed', async () => {
-    api.fetch.mockResolvedValue({ ok: false, error: { message: 'A screenshot was taken in the last 10 minutes.' } })
-    await render(createElement(AppCard, { section: ok(app()), projectId: P, canEdit: true, onRefreshed: () => {} }))
-    const btn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Refresh picture'))!
-    await act(async () => {
-      btn.click()
-    })
-    expect(toast.error).toHaveBeenCalledWith('No new screenshot', 'A screenshot was taken in the last 10 minutes.')
   })
 })
 

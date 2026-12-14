@@ -19,9 +19,6 @@
     "test:integration": "MUSHI_SERVER_PG_INTEGRATION=1 vitest run src/__tests__/scoped-rate-limit-claim-concurrent.integration.test.ts",
     "clean": "rm -rf dist .turbo"
   },
-  "dependencies": {
-    "@mushi-mushi/core": "workspace:*"
-  },
   "devDependencies": {
     "@ai-sdk/ui-utils": "1.2.11",
     "@electric-sql/pglite": "0.5.11",

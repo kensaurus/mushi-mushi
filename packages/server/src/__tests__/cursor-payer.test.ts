@@ -201,7 +201,7 @@ describe('GET /v1/admin/projects/:id/cursor-payers', () => {
 
 describe('what the key list sends', () => {
   it("GET /v1/admin/byok/keys never selects last_error: it is the provider's raw text, and project API keys can call the route", () => {
-    const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/settings-research.ts'), 'utf8')
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/byok-keys.ts'), 'utf8')
     const at = src.indexOf("app.get('/v1/admin/byok/keys', adminOrApiKey()")
     expect(at).toBeGreaterThan(0)
     const route = src.slice(at, src.indexOf('  app.', at + 10))

@@ -19,6 +19,7 @@
  */
 
 import type { RunStatus } from '../components/signal/StatusMark'
+import { CHECK_STATE_WORDS, qaDidNotRunReason } from './checkOutcome'
 
 export interface QaCoverageRow {
   story_id: string
@@ -31,9 +32,15 @@ export interface QaCoverageRow {
   failed_24h: number
   error_24h: number
   pass_rate_pct: number | null
+  /**
+   * The newest run, when the outside service stopped it (`firecrawl_no_credits`,
+   * `firecrawl_auth_rejected`): it did not run. Such a skip leaves last_run_status as it was, so
+   * only this says it (review 2026-12-14 M3). Absent from an older server.
+   */
+  last_did_not_run?: { reason: string; at: string } | null
 }
 
-type SkipKind = 'local' | 'browserbase' | 'busy'
+type SkipKind = 'local' | 'browserbase' | 'busy' | 'service'
 
 export interface SkipReason {
   kind: SkipKind
@@ -88,6 +95,9 @@ function nothingFinished(r: QaCoverageRow): boolean {
  */
 export function skipReason(r: QaCoverageRow): SkipReason | null {
   if (!r.enabled) return null
+  // Firecrawl out of credits or the key refused: the account, not the app or the schedule (G5).
+  const service = qaDidNotRunReason(r.last_did_not_run?.reason)
+  if (service) return { kind: 'service', text: `${CHECK_STATE_WORDS.did_not_run}: ${service}`, cloudFixes: false }
   const skipped = r.last_run_status === 'skipped'
   if (r.browser_provider === 'local') {
     if (!skipped && !(r.last_run_status == null && r.runs_24h === 0)) return null
@@ -100,9 +110,14 @@ export function skipReason(r: QaCoverageRow): SkipReason | null {
   return { kind: 'busy', text: 'Skipped because too many tests ran at once for this app. The next scheduled run picks it up.', cloudFixes: false }
 }
 
-/** The card's state as a mark: failed ✕, passed ✓, running ●, skipped ⊘, never ran ○. */
-export function storyRunStatus(r: Pick<QaCoverageRow, 'enabled' | 'last_run_status'>): { status: RunStatus; label: string } {
+/**
+ * The card's state as a mark: failed ✕, passed ✓, running ●, did not run ⊘, never ran ○. A
+ * skipped run did not run (G5, review 2026-12-14 M3): it is never a failure, and the newest run
+ * stopped by the outside service wins over the story's older status.
+ */
+export function storyRunStatus(r: Pick<QaCoverageRow, 'enabled' | 'last_run_status'> & Partial<Pick<QaCoverageRow, 'last_did_not_run'>>): { status: RunStatus; label: string } {
   if (!r.enabled) return { status: 'idle', label: 'Turned off' }
+  if (qaDidNotRunReason(r.last_did_not_run?.reason)) return { status: 'cancelled', label: CHECK_STATE_WORDS.did_not_run }
   switch (r.last_run_status) {
     case 'passed':
       return { status: 'passed', label: 'Passed' }
@@ -117,7 +132,7 @@ export function storyRunStatus(r: Pick<QaCoverageRow, 'enabled' | 'last_run_stat
     case 'pending':
       return { status: 'waiting', label: 'Queued' }
     case 'skipped':
-      return { status: 'cancelled', label: 'Skipped' }
+      return { status: 'cancelled', label: CHECK_STATE_WORDS.did_not_run }
     default:
       return { status: 'idle', label: 'Never ran' }
   }
@@ -193,7 +208,9 @@ export function qaPageStatus(rows: readonly QaCoverageRow[], opts: { pendingRuns
       ? `${skipped.length === 1 ? 'it is' : 'they are'} set to run on your computer only`
       : skipped.every((x) => x.why!.kind === 'busy')
         ? 'too many tests ran at once'
-        : 'their runner cannot run them on the schedule'
+        : skipped.every((x) => x.why!.kind === 'service')
+          ? `Firecrawl stopped ${skipped.length === 1 ? 'it' : 'them'} (out of credits, or the key was refused)`
+          : 'their runner cannot run them on the schedule'
     const action: QaLeadAction = fixable.length > 0 && opts.canEdit
       ? { kind: 'run_in_cloud', storyIds: fixable.map((x) => x.r.story_id) }
       : fixable.length > 0

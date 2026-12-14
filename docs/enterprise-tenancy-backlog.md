@@ -5,13 +5,13 @@ Follow-up items for production-grade multi-tenant SaaS. **Not in scope for the i
 ## Auth policy (organization-owned)
 
 - [ ] `organizations.sso_required` — block password login when SSO is mandated
-- [ ] `organizations.mfa_required` — enforce MFA for all members
+- [x] `organizations.mfa_required` — enforce MFA for all members (shipped 2026-12-02 as `organizations.require_mfa`, ADR 0093, `20261202240000_identity_controls.sql`)
 - [ ] `organizations.invite_only` — disable public join / domain discovery
 - [ ] `organizations.allowed_email_domains[]` — restrict invites to verified domains
 
 ## Verified domain flow
 
-- [ ] DNS TXT / CNAME verification for `organization_domains`
+- [x] DNS TXT / CNAME verification for `organization_domains` (shipped 2026-12-02 as DNS TXT verification in `sso_domain_verifications`, ADR 0093)
 - [ ] Auto-suggest org join for users with matching email domain
 - [ ] Admin UI for domain claim + conflict resolution
 

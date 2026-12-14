@@ -40,6 +40,7 @@ import {
   type HealthSignal,
 } from '../../supabase/functions/_shared/project-home.ts'
 import type { PipelineStage } from '../../supabase/functions/_shared/pipeline-view.ts'
+import { SITE_WATCH_SENTENCE, siteWatchFailedSentence } from '../../supabase/functions/_shared/check-outcome.ts'
 
 const NOW = new Date('2026-10-27T12:00:00Z')
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
@@ -76,8 +77,28 @@ describe('siteSignal', () => {
   })
 
   it('is amber when the last check failed or is over 3 days old', () => {
-    expect(siteSignal({ watch: { ...watch, last_error: 'Firecrawl out of credits' }, brokenPages: 0, medianLatencyMs: null, now: NOW }).light).toBe('warn')
+    const failed = siteSignal({ watch: { ...watch, last_error: siteWatchFailedSentence('crawl timed out') }, brokenPages: 0, medianLatencyMs: null, now: NOW })
+    expect(failed.light).toBe('warn')
+    expect(failed.headline).toBe('Last check failed')
+    expect(failed.detail).toBe('crawl timed out')
     expect(siteSignal({ watch: { ...watch, last_checked_at: ago(4 * 24 * H) }, brokenPages: 0, medianLatencyMs: null, now: NOW }).headline).toBe('Not checked lately')
+  })
+
+  // Review 2026-12-14 M3 (T4): all 8 live watches held "skipped: out of credits" and Home read
+  // "Last check failed". A check that did not run says so, with its reason and no amber.
+  it.each([
+    SITE_WATCH_SENTENCE.skippedNoCredits,
+    SITE_WATCH_SENTENCE.noCredits,
+    SITE_WATCH_SENTENCE.authRejected,
+    SITE_WATCH_SENTENCE.noKey,
+    // A row written before the sentences moved to check-outcome.ts.
+    'Mushi could not read the last check; the next hourly read retries.',
+  ])('reads "did not run", never failed, for %s', (lastError) => {
+    const s = siteSignal({ watch: { ...watch, last_error: lastError }, brokenPages: 0, medianLatencyMs: null, now: NOW })
+    expect(s.headline).toBe('Last check did not run')
+    expect(s.headline).not.toMatch(/fail/i)
+    expect(s.light).toBe('off')
+    expect(s.detail).toMatch(/Firecrawl|Mushi/)
   })
 
   it('reads slow over 3 s and green otherwise, naming the speed', () => {

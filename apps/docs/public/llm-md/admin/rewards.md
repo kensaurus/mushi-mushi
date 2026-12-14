@@ -9,7 +9,7 @@ description: Set up Mushi Mushi tester rewards from the console, with points for
 
 # Tester rewards
 
-**Route:** `/rewards` (sidebar: **Account → Tester rewards**)
+**Route:** `/rewards` (sidebar: **Settings › Account › Tester rewards**)
 
 Tester rewards in Mushi Mushi give the people who report bugs a reason to come back.
 Activity your users send through the SDK earns points when a rule (or a built-in
@@ -266,6 +266,10 @@ verify and route these events in your server.
 
   Monetary payouts require the **Enterprise** plan and a connected Stripe
   account. Each end user onboards through the SDK route `POST /v1/sdk/me/payout/onboard`.
+  Every call needs proof that the request is for that user: the host JWT in
+  `X-Mushi-Host-Jwt` when the project has a host auth provider, otherwise
+  `X-Mushi-User-Token` signed by your backend with the project's identity secret.
+  The server also needs `APP_URL` (the console origin Stripe returns people to).
 
 When monetary payouts are enabled:
 

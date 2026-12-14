@@ -1,5 +1,6 @@
 // Grouped by the console's cycle sections (ADR 0027), the same groups the
-// console sidebar uses under "More pages". Titles are the console's current
+// console used under "More pages" (since 2026-12-14 the sidebar lists these under Bugs,
+// Fixes, Health or Settings; ADR 0069 amendment). Titles are the console's current
 // page names (apps/admin/src/lib/navRegistry.ts, lib/pageHubs.ts). Keys are
 // URL slugs that other docs link to: rename a title, never a key.
 export default {
@@ -19,6 +20,8 @@ export default {
 
   '-- Bugs': { type: 'separator', title: '2 · Find & sort bugs' },
   dashboard: 'Home',
+  'sign-offs': 'Sign-offs',
+  promises: 'Promises',
   inbox: 'To-do',
   reports: 'Bugs',
   graph: 'Bug clusters',
@@ -41,7 +44,7 @@ export default {
   '-- Verify': { type: 'separator', title: '4 · Verify' },
   screens: 'Screens',
   security: 'Security check',
-  checks: 'Checks',
+  checks: 'Health',
   'qa-coverage': 'Scheduled tests',
   'acceptance-checks': 'Acceptance checks',
   inventory: 'User stories',

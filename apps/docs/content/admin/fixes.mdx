@@ -96,9 +96,9 @@ read says **Not checked yet**, never 0.
 | **Pull requests** | Every fix branch and pull request, with CI | `/repo` |
 | **Progress** | Every bug on its way to a merged fix, step by step | `/pipeline` |
 | **Timeline** | Your app release by release | `/timeline` |
-| **Shipped past a hold** | Fixes the AI review held that shipped inside a batch with no person deciding, risky ones first, each with its diff and two choices: **I read it: fine**, or **Needs a fix** (with a note; it reopens the bug) | |
 
-To-do (`/inbox`) is retired. Its link opens this queue.
+To-do (`/inbox`) is retired. Its link opens this queue. **Shipped past a hold** is the
+top-level [Sign-offs](/admin/sign-offs) page now; `?view=holds` links open it.
 
 ---
 

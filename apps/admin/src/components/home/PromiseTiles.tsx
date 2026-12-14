@@ -1,0 +1,121 @@
+/**
+ * FILE: apps/admin/src/components/home/PromiseTiles.tsx
+ * PURPOSE: Home's seven promise tiles (owner's North Star UI spec, 2026-12-14, §3.1, §3.6 item 3):
+ *          one per promise, in one of six states, with at most two numbers, each saying whose
+ *          reports, how many, over what window and how new its data is (G3). Planned numbers never
+ *          count toward a state (T8); "Not measured" always says why (T6). State and numbers:
+ *          lib/promiseTiles.ts. The full table, with Everyone beside Your users, is /promises.
+ *
+ *          Numbers estimated from code (§1.5, N4) sit apart in purple and never count toward a
+ *          state (Predicted).
+ *
+ *          Its own read of GET /v1/admin/projects/:id/promise-health (Your users).
+ */
+
+import { Link } from 'react-router-dom'
+import { Section } from '../ui'
+import { usePageData } from '../../lib/usePageData'
+import { consoleDate } from '../../lib/format'
+import type { PromiseHealthData } from '../../lib/promiseHealth'
+import { numberScopeWords, predictedWords, promiseHealthPath, promiseTiles, TILE_TONE, tileStateWords, type PromiseTile } from '../../lib/promiseTiles'
+
+export function PromiseTiles({ projectId }: { projectId: string }) {
+  const q = usePageData<PromiseHealthData>(promiseHealthPath(projectId))
+  // No answer yet is not "nothing measured": draw nothing until the server answered or failed.
+  if (!q.data && !q.error) return null
+  return <PromiseTilesView data={q.data ?? null} failed={Boolean(q.error) && !q.data} now={Date.now()} />
+}
+
+/** @internal Exported for tests: the tiles for a given answer at a given time. */
+export function PromiseTilesView({ data, failed = false, now }: { data: PromiseHealthData | null; failed?: boolean; now: number }) {
+  const tiles = data ? promiseTiles(data.promises, now, data.predicted) : []
+  return (
+    <Section
+      title="Seven promises"
+      id="home-promises"
+      action={
+        <Link to="/promises" className="text-xs text-link hover:underline max-sm:leading-10">
+          Open Promises
+        </Link>
+      }
+    >
+      <div data-testid="home-promises">
+        {failed || !data ? (
+          <p className="text-xs text-fg-secondary">Could not read the promise numbers just now. Home tries again on its next refresh.</p>
+        ) : (
+          <>
+            <p className="mb-2 text-2xs text-fg-secondary">
+              Numbers that count reports count your users only. Counted {consoleDate(data.generatedAt, { time: true })}; each number says how new its data is.
+            </p>
+            <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+              {tiles.map((t) => (
+                <PromiseTileView key={t.promise} tile={t} />
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+function PromiseTileView({ tile }: { tile: PromiseTile }) {
+  const tone = TILE_TONE[tile.state]
+  return (
+    <li className={`min-w-0 border-t-2 pt-2 ${tone.rule}`} data-testid="promise-tile" data-promise={tile.promise} data-state={tile.state}>
+      <div className="flex items-baseline gap-2">
+        <span className="text-2xs font-semibold tabular-nums text-fg-secondary">{tile.promise}</span>
+        <h3 className="min-w-0 text-sm font-medium text-fg">{tile.name}</h3>
+      </div>
+      <p className={`mt-0.5 flex items-baseline gap-1 text-xs font-medium ${tone.ink}`} data-testid="promise-tile-state">
+        <span aria-hidden>{tone.mark}</span>
+        <span>{tileStateWords(tile)}</span>
+      </p>
+      {tile.numbers.length > 0 ? (
+        <dl className="mt-1 space-y-1">
+          {tile.numbers.map((n) => (
+            <div key={n.id} data-testid="promise-tile-number" data-metric={n.id} data-number-state={n.state}>
+              <dt className="text-2xs text-fg-secondary">{n.label}</dt>
+              <dd>
+                <span className="text-sm font-semibold tabular-nums text-fg">{n.state === 'planned' ? 'Planned' : (n.value ?? '—')}</span>
+                {n.state !== 'planned' ? <span className="block text-2xs text-fg-secondary">{numberScopeWords(n)}</span> : null}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {tile.predicted.length > 0 ? <PredictedBlock tile={tile} /> : null}
+      {tile.reason && tile.state !== 'not_measured' ? (
+        <p className="mt-1 text-2xs text-fg-secondary" data-testid="promise-tile-reason">
+          {tile.reason}
+        </p>
+      ) : null}
+    </li>
+  )
+}
+
+/** What the code predicts for the promise: purple, apart from the numbers, never in the state (§3.1). */
+function PredictedBlock({ tile }: { tile: PromiseTile }) {
+  const tone = TILE_TONE.predicted
+  return (
+    <div className={`mt-2 border-l-2 pl-2 ${tone.rule}`} data-testid="promise-tile-predicted">
+      <p className={`flex items-baseline gap-1 text-2xs font-medium ${tone.ink}`}>
+        <span aria-hidden>{tone.mark}</span>
+        <span>{predictedWords(tile.predicted)}</span>
+      </p>
+      <dl
+        // mushi-mushi-allowlist: the label track shrinks, the value track keeps its content width
+        className="mt-0.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 text-2xs text-fg-secondary">
+        {tile.predicted.map((p) => (
+          <div key={p.key} className="contents" data-testid="promise-tile-predicted-number" data-key={p.key}>
+            <dt className="truncate">{p.label}</dt>
+            <dd className="text-right tabular-nums text-fg">{p.value.toLocaleString('en-US')}</dd>
+          </div>
+        ))}
+      </dl>
+      <Link to="/health?view=code" className="text-2xs text-link hover:underline max-sm:leading-10">
+        Open Code size
+      </Link>
+    </div>
+  )
+}

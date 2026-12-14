@@ -10,20 +10,15 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useViewAttention } from '../../lib/fixViewAttention'
+import { REVIEW_TIME_WORDS, type ReviewTimeBucket } from '../../lib/diffRead'
 
 interface ExpectationView {
-  bucket: 'le2' | 'le10' | 'le30' | 'gt30'
+  bucket: ReviewTimeBucket
   notChecked: string[]
   held: string[]
   checked: string[]
 }
 
-const BUCKET_WORDS: Record<ExpectationView['bucket'], string> = {
-  le2: 'About 2 minutes',
-  le10: 'About 10 minutes',
-  le30: 'About 30 minutes',
-  gt30: 'More than 30 minutes',
-}
 
 export function FixExpectation({ fixId }: { fixId: string }) {
   const [view, setView] = useState<{ expectation: ExpectationView | null; summary: string | null } | null>(null)
@@ -43,7 +38,7 @@ export function FixExpectation({ fixId }: { fixId: string }) {
   return (
     <section aria-label="What this pull request asks of you" className="rounded-sm border border-edge-subtle bg-surface p-2 space-y-1">
       <p className="text-xs text-fg">
-        <span className="font-medium">{BUCKET_WORDS[e.bucket]} to review.</span> {view.summary}
+        <span className="font-medium">{REVIEW_TIME_WORDS[e.bucket]} to review.</span> {view.summary}
       </p>
       <p className="text-2xs text-fg-muted">
         <span className="font-medium">Not checked:</span> {e.notChecked.join('; ')}

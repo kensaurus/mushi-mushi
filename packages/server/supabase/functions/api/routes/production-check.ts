@@ -31,6 +31,7 @@
 
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
+import { publicOrigin } from '../../_shared/public-origin.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { runInBackground } from '../../_shared/background.ts'
@@ -50,7 +51,7 @@ export const CHECKS_PER_IP_PER_HOUR = 5
 export const CHECKS_PER_DAY = 100
 /** A running check older than this is treated as failed (its isolate died). */
 export const RUNNING_STALE_MS = 2 * 60_000
-const REPORT_PAGE = 'https://kensaur.us/mushi-mushi/docs/check'
+const REPORT_PAGE = `${publicOrigin()}/mushi-mushi/docs/check`
 const SIGNUP_FROM_EMAIL = 'https://mushi.kensaur.us/signup?src=check-email'
 /** Findings shown in the email itself; the rest are in the report. */
 export const EMAIL_MAX_FINDINGS = 5

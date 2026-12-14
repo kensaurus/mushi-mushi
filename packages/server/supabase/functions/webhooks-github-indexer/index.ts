@@ -122,6 +122,7 @@ import { invokeVulnWatchWithTrigger, listPrFileNames, rescanAfterDependencyMerge
 import { cachedLoadFreeze } from '../_shared/health-signals.ts';
 import { RADAR_VULN_GATE } from '../_shared/radar/gates.ts';
 import { projectOrgRow } from '../_shared/project-org.ts';
+import { clientIpOf } from '../_shared/edge-proxy.ts';
 
 ensureSentry('webhooks-github-indexer');
 
@@ -2523,8 +2524,7 @@ app.post('/webhooks-github-indexer', async (c) => {
   const t0 = Date.now();
   const { audit, checkReplay, checkRateLimit } = createWebhookMiddleware('github');
   const auditDeliveryId = c.req.header('X-GitHub-Delivery') ?? null;
-  const sourceIp =
-    c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ?? null;
+  const sourceIp = clientIpOf((n) => c.req.header(n));
 
   const auditRow = await audit(c as never, raw, auditDeliveryId);
   try {
