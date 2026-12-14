@@ -89,6 +89,7 @@ import { reporterKey, sentryReporterKey } from '../../_shared/reporter-token.ts'
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts';
 import { unsubscribeSecret, verifyUnsubscribeToken } from '../../_shared/lifecycle-unsubscribe.ts';
 import { brandFooterDefaultForProject } from '../../_shared/brand-footer.ts';
+import { clientIpOf } from '../../_shared/edge-proxy.ts';
 
 // Upper bound for reporter-supplied notes that feed `mushi_apply_reporter_feedback`
 // (these can seed a reopened child report's description). Keeps a hostile or
@@ -488,8 +489,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       }
 
       const db = getServiceClient();
-      const ipAddress =
-        c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? c.req.header('x-real-ip');
+      const ipAddress = clientIpOf((n) => c.req.header(n)) ?? undefined;
       const userAgent = c.req.header('user-agent');
       // X-Mushi-User-Token: signed identity JWT forwarded by the SDK when
       // identifyWithToken() is used. Passed to ingestReport for verified linkage.
@@ -572,8 +572,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
 
     const batch = reports.slice(0, 10);
     const db = getServiceClient();
-    const ipAddress =
-      c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? c.req.header('x-real-ip');
+    const ipAddress = clientIpOf((n) => c.req.header(n)) ?? undefined;
     const userAgent = c.req.header('user-agent');
 
     // Same per-project burst rate limit POST /v1/reports enforces, weighted by
@@ -656,7 +655,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const { readSentryHookHeaders, verifySentryDelivery } = await import('../../_shared/sentry-webhook-verify.ts');
     const hookHeaders = readSentryHookHeaders((name) => c.req.header(name));
     const body = await c.req.text();
-    const sourceIp = c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ?? null;
+    const sourceIp = clientIpOf((n) => c.req.header(n));
 
     const auditRow = await audit(c as never, body, hookHeaders.requestId);
     try {
@@ -898,7 +897,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const { audit, hasAcceptedDuplicate, checkRateLimit } = createWebhookMiddleware('sentry_seer');
     const hookHeaders = readSentryHookHeaders((name) => c.req.header(name));
     const rawBody = await c.req.text();
-    const sourceIp = c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ?? null;
+    const sourceIp = clientIpOf((n) => c.req.header(n));
 
     const auditRow = await audit(c as never, rawBody, hookHeaders.requestId);
     // Every return after this point goes through `done` so the audit row is
@@ -1069,7 +1068,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const sig = c.req.header('X-Hub-Signature-256') ?? '';
     const deliveryId = c.req.header('X-GitHub-Delivery') ?? null;
     const body = await c.req.text();
-    const sourceIp = c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ?? null;
+    const sourceIp = clientIpOf((n) => c.req.header(n));
 
     const auditRow = await audit(c as never, body, deliveryId);
     try {

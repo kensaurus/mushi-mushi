@@ -19,7 +19,8 @@
  *   { event, timestamp, id (agent id), status: FINISHED | ERROR,
  *     source: { repository, ref }, target: { url, branchName, prUrl }, summary }
  *
- * Security: no JWT (Cursor cannot send one). The HMAC secret is
+ * Security: no JWT (Cursor cannot send one). The signed body must carry a
+ * `timestamp` inside CURSOR_WEBHOOK_MAX_AGE_MS (replay window). The HMAC secret is
  * `buildV0WebhookSecret(project)` — derived from MUSHI_INTERNAL_CALLER_SECRET
  * and the project id, never stored — and the comparison is constant-time.
  * A bad signature is a 401 and nothing is read from the body. Everything
@@ -55,6 +56,17 @@ const log = rootLog.child('cursor-webhook')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_WEBHOOK_IDS_REMEMBERED = 25
 
+/**
+ * Replay window for the signed body's `timestamp`. X-Webhook-ID dedupe only
+ * remembers the last 25 ids per attempt, so a captured delivery could be
+ * replayed later; since 2026-12-14 a delivery with no timestamp, one older
+ * than MAX_AGE or dated more than MAX_SKEW ahead is ignored (200, nothing
+ * applied). A retry later than the window is dropped too; agent-status-poll
+ * still closes the loop for anything dropped here.
+ */
+const CURSOR_WEBHOOK_MAX_AGE_MS = 60 * 60 * 1000
+const CURSOR_WEBHOOK_MAX_SKEW_MS = 5 * 60 * 1000
+
 export const cursorWebhookPayloadSchema = z
   .object({
     event: z.string().optional(),
@@ -80,6 +92,8 @@ export interface CursorWebhookDeps {
   db: SupabaseClient
   /** Override for tests; defaults to buildV0WebhookSecret(projectId). */
   secretFor: (projectId: string) => Promise<string>
+  /** Clock override for tests (ms since epoch). */
+  now: () => number
 }
 
 function json(body: Record<string, unknown>, status: number): Response {
@@ -131,6 +145,12 @@ export async function handleCursorWebhook(req: Request, deps: Partial<CursorWebh
     return json({ ok: true, ignored: 'invalid_payload' }, 200)
   }
   const payload: CursorWebhookPayload = parsed.data
+  const sentAt = payload.timestamp ? Date.parse(payload.timestamp) : NaN
+  const ageMs = (deps.now ?? Date.now)() - sentAt
+  if (!Number.isFinite(ageMs) || ageMs > CURSOR_WEBHOOK_MAX_AGE_MS || ageMs < -CURSOR_WEBHOOK_MAX_SKEW_MS) {
+    log.warn('Cursor webhook outside its timestamp window', { projectId, hasTimestamp: !!payload.timestamp })
+    return json({ ok: true, ignored: 'stale_timestamp' }, 200)
+  }
   const webhookId = req.headers.get('X-Webhook-ID')
   const eventType = req.headers.get('X-Webhook-Event') ?? payload.event ?? 'statusChange'
 

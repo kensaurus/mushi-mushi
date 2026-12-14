@@ -30,6 +30,7 @@ import { dereferenceMaybeVault } from '../_shared/integration-probes.ts'
 import { resolveExternalIssue } from '../_shared/integrations.ts'
 import { dispatchPluginEvent } from '../_shared/plugins.ts'
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_shared/webhook-middleware.ts'
+import { clientIpOf } from '../_shared/edge-proxy.ts'
 
 const log = rootLog.child('webhooks-linear')
 
@@ -107,10 +108,9 @@ Deno.serve(async (req: Request) => {
   const deliveryId = deliveryIdRaw ?? 'unknown'
 
   const { audit, checkReplay, checkRateLimit } = createWebhookMiddleware('linear')
-  const sourceIp =
-    req.headers.get('CF-Connecting-IP') ??
-    req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ??
-    null
+  // Cloudflare's header, else the rightmost X-Forwarded-For hop: the leftmost
+  // one is whatever the caller wrote, so it rotated past the rate limit.
+  const sourceIp = clientIpOf((n) => req.headers.get(n))
 
   const auditRow = await audit(toWebhookContext(req) as never, rawBody, deliveryIdRaw)
   try {

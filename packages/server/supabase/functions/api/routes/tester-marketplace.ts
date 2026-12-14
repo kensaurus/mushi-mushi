@@ -109,6 +109,7 @@ import { checkTesterCountry, regionRuleFrom } from '../../_shared/tester-region.
 import { accountState } from '../../_shared/account-ban.ts'
 import { hashTesterTin, normalizeTin } from '../../_shared/tin-hash.ts'
 import { reporterKey } from '../../_shared/reporter-token.ts'
+import { forwardedClientIp } from '../../_shared/edge-proxy.ts'
 import { parseSentryDsn, sentrySelfHostedHosts } from '../../_shared/sentry-dsn.ts'
 import { minimalTremendousPayload } from '../../_shared/tremendous-payload.ts'
 
@@ -416,7 +417,9 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const slug = c.req.param('projectSlug')!
     const requestId = c.req.param('id')!
     const body = await c.req.json().catch(() => ({})) as { visitorId?: string }
-    const visitor = body.visitorId?.trim() || c.req.header('x-forwarded-for') || 'anon'
+    // Without a visitor id, the visitor's IP as api signed it on the forward (the raw
+    // X-Forwarded-For header is whatever the caller wrote, a new voter per request).
+    const visitor = body.visitorId?.trim() || (await forwardedClientIp((n) => c.req.header(n), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))) || 'anon'
     // Same key shape as reporter votes in this table, so the reporter-key
     // backfill leaves these rows alone.
     const tokenHash = await reporterKey(`roadmap:${visitor}`)

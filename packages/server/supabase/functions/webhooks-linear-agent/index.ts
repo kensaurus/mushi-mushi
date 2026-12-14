@@ -47,6 +47,7 @@ import {
 } from '../_shared/linear-agent.ts'
 import { dereferenceMaybeVault } from '../_shared/integration-probes.ts'
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_shared/webhook-middleware.ts'
+import { clientIpOf } from '../_shared/edge-proxy.ts'
 import { dispatchFixForReport, type DispatchResult } from '../_shared/dispatch.ts'
 
 const log = rootLog.child('webhooks-linear-agent')
@@ -342,10 +343,7 @@ export async function handler(req: Request): Promise<Response> {
   const deliveryId = deliveryIdRaw ?? 'unknown'
 
   const { audit, checkReplay, checkRateLimit } = createWebhookMiddleware('linear')
-  const sourceIp =
-    req.headers.get('CF-Connecting-IP') ??
-    req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ??
-    null
+  const sourceIp = clientIpOf((n) => req.headers.get(n))
 
   const auditRow = await audit(toWebhookContext(req) as never, rawBody, deliveryIdRaw)
   try {
