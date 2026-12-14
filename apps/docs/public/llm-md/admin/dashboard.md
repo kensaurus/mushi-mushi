@@ -36,19 +36,29 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 
 ---
 
+## Top to bottom
+
+1. **Sign-offs**, only while a high-risk held fix shipped and nobody read its diff since: how many,
+   how long they take to read, and a link to [Sign-offs](/admin/sign-offs). Needs you then leaves
+   out its own held-fixes row.
+2. **Needs you**, one button per item.
+3. **Whose voice, last 30 days**: the reports by who wrote them (your users, your team, agents,
+   machines and checks). Each part opens the Bugs list it counts. When your users wrote under 10%
+   of them, one line says so: the promise numbers count your users only.
+4. **Seven promises**: one tile per promise, in one of six states (Meets target, Needs you,
+   Measured with no target, Not measured with its reason, Planned, Predicted), with at most two
+   numbers. Each number says whose reports it counts, how many, over how many days and how new
+   its data is. A number whose newest data is older than half its window needs you. The full table
+   is [Promises](/admin/promises).
+5. **Where flow breaks**, then the health lights and the app card.
+
+A new app shows its setup steps instead of 3 to 5.
+
 ## App card
 
-A screenshot of your live site, the app's name and address, its platforms (Web, iOS,
-Android) and the version Mushi Mushi last saw deployed.
-
-- The screenshot is taken with **your own Firecrawl key** (Settings → Web tools);
-  Mushi Mushi never uses its own key for it. It is stored privately and shown through a
-  link that expires after an hour.
-- While the [live-site watch](/admin/credits) is on, Home takes a new screenshot
-  once a week when you open it. **Refresh picture** takes one now (once every
-  10 minutes per app; viewers do not see the button).
-- Without a screenshot the card shows the app's store icon, then its site icon, then
-  its initials, and says what is missing ("Add a Firecrawl key…").
+The app's icon (its store icon, then its site icon, then its initials), its name and address,
+its platforms (Web, iOS, Android) and the version Mushi Mushi last saw deployed. Home no longer
+shows a screenshot of your live site.
 
 ## Health lights
 

@@ -19,6 +19,8 @@ export default {
 
   '-- Bugs': { type: 'separator', title: '2 · Find & sort bugs' },
   dashboard: 'Home',
+  'sign-offs': 'Sign-offs',
+  promises: 'Promises',
   inbox: 'To-do',
   reports: 'Bugs',
   graph: 'Bug clusters',

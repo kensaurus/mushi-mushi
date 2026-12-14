@@ -10,6 +10,11 @@
  *
  *          One list split by hairlines (ADR 0099), no card per row; plain words (ADR 0084).
  *
+ *          Since the owner's North Star UI spec (2026-12-14, §3.4) this is the top-level Sign-offs
+ *          page (/sign-offs; `/fixes?view=holds` opens it): the fixes that came back after
+ *          shipping first, then the high-risk ones, then the rest (lib/signOffs.ts signOffOrder),
+ *          with "N of M high risk read" and how long the rest take to read (G9).
+ *
  *          R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): "fine" goes through
  *          "Verify it's you" (a fresh check) with no way past it; "needs a fix" offers
  *          "Save without verifying" (saved, not counted as the person's). Ticking rows and
@@ -17,7 +22,7 @@
  */
 
 import { NoAppState } from '../components/NoAppState'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
@@ -32,6 +37,9 @@ import { relativeTime } from '../lib/setupGuideSteps'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { withPersonProof } from '../lib/personProof'
 import { renderInlineCode } from '../components/qa-coverage/QaProviderGuideCard'
+import { usePageCopy } from '../lib/copy'
+import { signOffOrder, signOffProgress } from '../lib/signOffs'
+import { publishSignOffCounts } from '../lib/useSignOffCounts'
 import {
   batchOutcomeWords,
   decideHeldBatchRequest,
@@ -67,11 +75,17 @@ export function FixesHeldPage() {
   const [batchBusy, setBatchBusy] = useState(false)
   const [batchMessage, setBatchMessage] = useState<string | null>(null)
   const proof = useVerifyItsYou()
+  const copy = usePageCopy('/sign-offs')
+  // The sidebar's Sign-offs count follows what this page read (lib/useSignOffCounts.ts).
+  const readCounts = data?.counts ?? null
+  useEffect(() => {
+    if (projectId && readCounts) publishSignOffCounts(projectId, readCounts)
+  }, [projectId, readCounts])
 
   if (!projectId) {
     return (
       <div className={PAGE_CONTENT_STACK}>
-        <PageHeaderBar title="Shipped past a hold" />
+        <PageHeaderBar title={copy?.title ?? 'Sign-offs'} />
         <NoAppState purpose="see the held fixes that shipped" />
       </div>
     )
@@ -79,7 +93,8 @@ export function FixesHeldPage() {
   if (loading && !data) return <TableSkeleton rows={5} columns={3} label="Loading held fixes" />
   if (error) return <PageLoadError error={error} resource="the held fixes" onRetry={reload} />
 
-  const rows = data ? heldRowsShown(data.rows, filter, focus) : []
+  // Came back first, then high risk, then the rest (spec §3.4); the fix a link opened stays first.
+  const rows = data ? signOffOrder(heldRowsShown(data.rows, filter, focus), focus) : []
   // An answer without counts (an older server) is not "0 shipped" (review r7 S1): it says so.
   const counts = data?.counts ?? null
   // Only undecided rows still on screen can be ticked.
@@ -119,13 +134,13 @@ export function FixesHeldPage() {
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-fixes-held">
       <PageHeaderBar
-        title="Shipped past a hold"
-        purpose="Fixes the AI review held that shipped in a batch with no person deciding. Read each one."
+        title={copy?.title ?? 'Sign-offs'}
+        purpose={copy?.description ?? 'Fixes the AI review held that shipped with nobody deciding. Read the riskiest first.'}
         contextChip={null}
-        helpTitle="About held fixes"
-        helpWhatIsIt="When the AI review says hold or fix first, a person decides whether the fix ships. A note in a batch pull request does not decide. These fixes shipped inside a batch before anyone did."
-        helpUseCases={['Read a held fix that already shipped', 'Reopen a bug whose fix needs more work']}
-        helpHowToUse="Open the diff and read it. Then choose I read it: fine, or Needs a fix with a note. Needs a fix reopens the bug. Risky changes are first."
+        helpTitle={copy?.help?.title ?? 'About Sign-offs'}
+        helpWhatIsIt={copy?.help?.whatIsIt ?? 'When the AI review says hold or fix first, a person decides whether the fix ships. These fixes shipped inside a batch before anyone did.'}
+        helpUseCases={copy?.help?.useCases ?? ['Read a held fix that already shipped', 'Reopen a bug whose fix needs more work']}
+        helpHowToUse={copy?.help?.howToUse ?? 'Open the diff and read it. Then choose I read it: fine, or Needs a fix with a note. Needs a fix reopens the bug.'}
       />
       <section aria-label="Held fixes" className="layout-section" data-testid="fixes-held">
         <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -153,6 +168,7 @@ export function FixesHeldPage() {
             </Btn>
           ) : null}
         </div>
+        {counts ? <SignOffProgressLine counts={counts} /> : null}
         {counts ? (
           <p className="mb-1 text-2xs text-fg-muted" data-testid="fixes-held-scope">
             {HELD_SCOPE}
@@ -189,6 +205,18 @@ export function FixesHeldPage() {
         )}
       </section>
     </div>
+  )
+}
+
+/** "0 of 17 high risk read · about 3 hours at 10 minutes or more each" (spec §3.4, G9). */
+function SignOffProgressLine({ counts }: { counts: HeldFixesData['counts'] }) {
+  const p = signOffProgress(counts)
+  if (p.high === 0) return null
+  return (
+    <p className="mb-1 text-xs text-fg" data-testid="sign-offs-progress">
+      <span className="font-medium tabular-nums">{p.line}</span>
+      {p.time ? <span className="text-fg-secondary">{` · ${p.time} for the ${p.highUnread} left`}</span> : null}
+    </p>
   )
 }
 
