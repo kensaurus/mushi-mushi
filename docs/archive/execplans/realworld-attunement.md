@@ -3,7 +3,7 @@
 > Status: `COMPLETE` — All 3 phases + parked items (D1–D3) closed 2026-07-23.
 > See `.cursor/complete-everything-state.md` for evidence log.
 >
-> Registered as Plan 016 in [PLANS.md](./PLANS.md).
+> Registered as Plan 016 in [PLANS.md](../../execplans/PLANS.md).
 
 ## Why RealWorld
 

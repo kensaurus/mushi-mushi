@@ -2,9 +2,9 @@
 
 Triage of the GitHub Advanced Security ("CodeQL") code-scanning gate, which was
 reporting **154 open alerts** (45 high) on `master`. This is the GHAS analysis
-run by [`.github/workflows/security.yml`](../../.github/workflows/security.yml)
+run by [`.github/workflows/security.yml`](../../../../.github/workflows/security.yml)
 plus the OpenSSF Scorecard upload from
-[`.github/workflows/scorecard.yml`](../../.github/workflows/scorecard.yml) — it
+[`.github/workflows/scorecard.yml`](../../../../.github/workflows/scorecard.yml) — it
 is **not** infra noise. It surfaces real findings, the large majority of which
 are low-real-risk in tests / build tooling / CLI file-IO.
 

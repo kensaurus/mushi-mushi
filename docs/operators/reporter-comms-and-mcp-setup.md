@@ -5,7 +5,7 @@
 
 **Related audits:**
 
-- [`docs/audit-2026-06-23/mushi-pipeline-operator-surfaces.md`](../audit-2026-06-23/mushi-pipeline-operator-surfaces.md) — per-surface verification + H4/H5 defect write-up
+- [`docs/archive/audits-2026-06/audit-2026-06-23/mushi-pipeline-operator-surfaces.md`](../archive/audits-2026-06/audit-2026-06-23/mushi-pipeline-operator-surfaces.md) — per-surface verification + H4/H5 defect write-up
 - [`docs/operators/mcp-multi-project.md`](./mcp-multi-project.md) — how to wire one global MCP entry for many host repos
 
 ---

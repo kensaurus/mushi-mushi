@@ -525,7 +525,7 @@ The billing API accepts `billing_interval: 'monthly' | 'annual'` on checkout sta
 Use RealWorld/Conduit reference apps (canonical realistic apps in every
 framework Mushi ships) to harden SDK, CLI, and MCP. Full gap analysis,
 spec-conformance matrix, and burndown live in
-[realworld-attunement.md](./realworld-attunement.md).
+[realworld-attunement.md](../archive/execplans/realworld-attunement.md).
 
 ### Phase 1 — SDK gap fixes `COMPLETE` (2026-07-23)
 - [x] `scrubUrl` in `@mushi-mushi/core` — query-value PII redaction (sensitive
@@ -561,7 +561,7 @@ and sequencing live in
 recorded as ADRs 0007–0014. The unreachable-feature register is
 [plan-dead-code.md](./plan-dead-code.md); the running evidence log, including
 seven bugs found only by testing against production, is
-[plan-017-verification.md](./plan-017-verification.md).
+[plan-017-verification.md](../archive/execplans/plan-017-verification.md).
 
 ### Deliverables
 - [x] A: knip@6 config + baselines + CI ratchets (748 production / 587 default, measured after every workstream landed); tsconfig/lint enforcement gaps closed (24 tsconfigs re-based, 12 packages gained lint); tool-count drift fixed at 73 and gated; unreachable-feature register written
@@ -587,7 +587,7 @@ out at vitest's 5s default while sleeping through a real retry backoff — so
 `core` and `server` now set a 30s `testTimeout`. The residual is the host: 6.1 GB
 free of 31.7 GB while turbo runs ten vitest instances, which is why the failing
 package moved every run. Detail as bug 11 in
-[plan-017-verification.md](./plan-017-verification.md).
+[plan-017-verification.md](../archive/execplans/plan-017-verification.md).
 
 `pnpm install` was run and `pnpm-lock.yaml` is updated — CI's
 `--frozen-lockfile` needs it.
