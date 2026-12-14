@@ -74,7 +74,7 @@ let db: FakeDb
 let counter: ReadCounter
 
 beforeAll(async () => {
-  const [crud, setup, ent, org, repo, dash, reports, ops, queue, judge, settings, billing, evolution, nav] = await Promise.all([
+  const [crud, setup, ent, org, repo, dash, reports, ops, queue, judge, settings, research, billing, evolution, nav] = await Promise.all([
     import('../../supabase/functions/api/routes/projects-crud.ts'),
     import('../../supabase/functions/api/routes/onboarding-setup.ts'),
     import('../../supabase/functions/api/routes/modernization-health-super.ts'),
@@ -86,12 +86,14 @@ beforeAll(async () => {
     import('../../supabase/functions/api/routes/queue.ts'),
     import('../../supabase/functions/api/routes/judge.ts'),
     import('../../supabase/functions/api/routes/settings-research.ts'),
+    // Research moved to research.ts (served by api-repo) on 2026-12-14; nav-meta still reads its stats.
+    import('../../supabase/functions/api/routes/research.ts'),
     import('../../supabase/functions/api/routes/billing.ts'),
     import('../../supabase/functions/api/routes/evolution.ts'),
     import('../../supabase/functions/api/routes/workspace-nav-meta.ts'),
   ])
   app = new Hono()
-  for (const mod of [crud, setup, ent, org, repo, dash, reports, ops, queue, judge, settings, billing, evolution, nav]) {
+  for (const mod of [crud, setup, ent, org, repo, dash, reports, ops, queue, judge, settings, research, billing, evolution, nav]) {
     for (const [name, register] of Object.entries(mod)) {
       if (/^register.*Routes$/.test(name)) (register as (a: never) => void)(app as never)
     }

@@ -189,6 +189,10 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'sdk-upgrade', register: 'registerSdkUpgradeRoutes', count: 7 },
   // 2026-12-10, from api-loop (its upload budget, after the deploy timeline and the r3 batch): UX runs.
   { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
+  // 2026-12-14, from api (254 bytes under its upload budget): the AI key routes and Research,
+  // split out of settings-research.ts.
+  { file: 'byok-keys', register: 'registerByokKeysRoutes', count: 15 },
+  { file: 'research', register: 'registerResearchRoutes', count: 5 },
 ]
 
 describe('route groups that run in api-more', () => {
@@ -275,7 +279,25 @@ describe('route groups that run in api-repo', () => {
   })
 
   it('the forward to api-repo signs the caller IP like the other forwards', () => {
-    expect(api).toMatch(/function forwardToApiRepo\(paths: string\[\]\): void \{\s*forwardTo\('api-repo', paths\);/)
+    expect(api).toMatch(/function forwardToApiRepo\(paths: string\[\], methods\?: ForwardMethod\[\]\): void \{\s*forwardTo\('api-repo', paths, methods\);/)
+  })
+
+  it('forwards the legacy :provider key slots only for their own methods (2026-12-14)', () => {
+    // An all-method forward of /v1/admin/byok/:provider, registered where settings-research's routes were,
+    // would catch GET /v1/admin/byok/spend-down and PATCH /v1/admin/byok/ai-provider before api-ext's forwards.
+    const src = fn('api/routes/byok-keys.ts')
+    const methodsOf = (path: string) =>
+      [...src.matchAll(/app\.(get|post|put|patch|delete)\(\s*'([^']+)'/g)]
+        .filter((m) => m[2] === path)
+        .map((m) => m[1].toUpperCase())
+        .sort()
+    expect(methodsOf('/v1/admin/byok/:provider')).toEqual(['DELETE', 'PUT'])
+    expect(methodsOf('/v1/admin/byok/:provider/test')).toEqual(['POST'])
+    expect(api).toContain("forwardToApiRepo(['/v1/admin/byok/:provider'], ['PUT', 'DELETE']);")
+    expect(api).toContain("forwardToApiRepo(['/v1/admin/byok/:provider/test'], ['POST']);")
+    expect(api).toMatch(/if \(methods\) app\.on\(methods, path, forward\);\s*else app\.all\(path, forward\);/)
+    // The forward sits before api-ext's, which is why its methods matter.
+    expect(api.indexOf("forwardToApiRepo(['/v1/admin/byok/:provider']")).toBeLessThan(api.indexOf("'/v1/admin/byok/spend-down'"))
   })
 
   it('api-repo is declared like its siblings (no gateway JWT check; each route runs its own auth)', () => {

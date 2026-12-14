@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-10 · **1101** routes.
+> Generated: 2026-12-14 · **1101** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -76,35 +76,35 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/bootstrap` | `public` | `packages/server/supabase/functions/api/routes/bootstrap.ts` |
 | GET | `/v1/admin/bug-trail/dismissals` | `jwtAuth` | `packages/server/supabase/functions/api/routes/bug-trail.ts` |
 | GET | `/v1/admin/bug-trail/signals` | `jwtAuth` | `packages/server/supabase/functions/api/routes/bug-trail.ts` |
-| GET | `/v1/admin/byok` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| DELETE | `/v1/admin/byok/:provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| PUT | `/v1/admin/byok/:provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| POST | `/v1/admin/byok/:provider/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| GET | `/v1/admin/byok/ai-privacy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| PUT | `/v1/admin/byok/ai-privacy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
+| GET | `/v1/admin/byok` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| DELETE | `/v1/admin/byok/:provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| PUT | `/v1/admin/byok/:provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| POST | `/v1/admin/byok/:provider/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| GET | `/v1/admin/byok/ai-privacy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| PUT | `/v1/admin/byok/ai-privacy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | GET | `/v1/admin/byok/ai-provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
 | PATCH | `/v1/admin/byok/ai-provider` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
 | GET | `/v1/admin/byok/anthropic/models` | `jwtAuth` | `packages/server/supabase/functions/api/routes/anthropic-models.ts` |
-| DELETE | `/v1/admin/byok/browserbase` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| GET | `/v1/admin/byok/browserbase` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| PUT | `/v1/admin/byok/browserbase` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| POST | `/v1/admin/byok/browserbase/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| GET | `/v1/admin/byok/credits` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
+| DELETE | `/v1/admin/byok/browserbase` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| GET | `/v1/admin/byok/browserbase` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| PUT | `/v1/admin/byok/browserbase` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| POST | `/v1/admin/byok/browserbase/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| GET | `/v1/admin/byok/credits` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | GET | `/v1/admin/byok/cursor/models` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
-| DELETE | `/v1/admin/byok/firecrawl` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| GET | `/v1/admin/byok/firecrawl` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| PUT | `/v1/admin/byok/firecrawl` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| POST | `/v1/admin/byok/firecrawl/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| GET | `/v1/admin/byok/health` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| GET | `/v1/admin/byok/keys` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| POST | `/v1/admin/byok/keys` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| DELETE | `/v1/admin/byok/keys/:keyId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| PATCH | `/v1/admin/byok/keys/:keyId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| PUT | `/v1/admin/byok/keys/:keyId/expiry` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| PATCH | `/v1/admin/byok/keys/:keyId/scope` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| POST | `/v1/admin/byok/keys/:keyId/scope` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
+| DELETE | `/v1/admin/byok/firecrawl` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| GET | `/v1/admin/byok/firecrawl` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| PUT | `/v1/admin/byok/firecrawl` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| POST | `/v1/admin/byok/firecrawl/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| GET | `/v1/admin/byok/health` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| GET | `/v1/admin/byok/keys` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| POST | `/v1/admin/byok/keys` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| DELETE | `/v1/admin/byok/keys/:keyId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| PATCH | `/v1/admin/byok/keys/:keyId` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| PUT | `/v1/admin/byok/keys/:keyId/expiry` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| PATCH | `/v1/admin/byok/keys/:keyId/scope` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| POST | `/v1/admin/byok/keys/:keyId/scope` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | PATCH | `/v1/admin/byok/keys/:keyId/spend-down` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-spend-down.ts` |
-| POST | `/v1/admin/byok/keys/:keyId/test` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
+| POST | `/v1/admin/byok/keys/:keyId/test` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | PUT | `/v1/admin/byok/keys/:keyId/usage-meter` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-usage-meter.ts` |
 | GET | `/v1/admin/byok/review-followups` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
 | PATCH | `/v1/admin/byok/review-followups` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
@@ -811,11 +811,11 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/reports/severity-stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | POST | `/v1/admin/reports/similarity` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/reports/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/reports.ts` |
-| POST | `/v1/admin/research/search` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| GET | `/v1/admin/research/sessions` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| GET | `/v1/admin/research/sessions/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| POST | `/v1/admin/research/snippets/:id/attach` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| GET | `/v1/admin/research/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
+| POST | `/v1/admin/research/search` | `jwtAuth` | `packages/server/supabase/functions/api/routes/research.ts` |
+| GET | `/v1/admin/research/sessions` | `jwtAuth` | `packages/server/supabase/functions/api/routes/research.ts` |
+| GET | `/v1/admin/research/sessions/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/research.ts` |
+| POST | `/v1/admin/research/snippets/:id/attach` | `jwtAuth` | `packages/server/supabase/functions/api/routes/research.ts` |
+| GET | `/v1/admin/research/stats` | `jwtAuth` | `packages/server/supabase/functions/api/routes/research.ts` |
 | GET | `/v1/admin/residency` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | PUT | `/v1/admin/residency/:projectId` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/retention-status` | `jwtAuth` | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
