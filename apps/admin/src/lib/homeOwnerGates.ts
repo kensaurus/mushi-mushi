@@ -11,7 +11,7 @@
  *               not read yet, decisions waiting, or a Needs you row whose action needs a fresh
  *               check (PERSON_GATED). Nothing to sign off: no row, no nag.
  *            2. Fixes shipped past a hold and not read since, with the high-risk count (the counts
- *               Fixes › Shipped past a hold shows).
+ *               Sign-offs shows; Home's Sign-offs line replaces this row while a high-risk one waits).
  *            3. Mushi Mushi's own decisions waiting for an answer (platform operator, Mushi
  *               Mushi app only: lib/delegatedDecisions.ts).
  *
@@ -24,6 +24,7 @@
 import type { NeedsYouItem, OwnerGateItem } from './projectHome'
 import { factorCountsFrom } from './personProof'
 import { heldRiskWords, type HeldCounts } from './heldCounts'
+import { SIGN_OFFS_PATH } from './signOffs'
 
 /**
  * Needs you rows whose action needs "Verify it's you" (an authenticator app): approving a merge
@@ -57,7 +58,7 @@ export function heldShipsGate(data: HeldShipCounts | null, projectId: string): N
     impact: 0,
     count: n,
     text: `${n} ${n === 1 ? 'fix' : 'fixes'} shipped past a hold, not read since ${n === 1 ? 'it' : 'they'} shipped, ${heldRiskWords(c)}.`,
-    action: { label: 'Read them', to: `/fixes?view=holds&project=${encodeURIComponent(projectId)}` },
+    action: { label: 'Read them', to: `${SIGN_OFFS_PATH}?project=${encodeURIComponent(projectId)}` },
   }
 }
 
