@@ -455,7 +455,7 @@ for the active project, with severity badges and refactor hints.
 ## Phase 3 — Quota Validation + Enterprise Gate + Sentry Upsell + Annual Billing
 
 **Plan ID:** `gtm-phase3`
-**Status:** In progress (Jun 2026)
+**Status:** In progress. The open launch-gate items are tracked as BL-006 in [`docs/BACKLOG.md`](../BACKLOG.md).
 
 ### Purpose
 
@@ -550,7 +550,12 @@ CI gate + `pnpm e2e:realworld`.
 
 ---
 
-## Plan 017 — Dead Code, MCP 2026-07-28 Attunement, Voice Loop (2026-09-12) `BUILT — UNCOMMITTED`
+## Plan 017 — Dead Code, MCP 2026-07-28 Attunement, Voice Loop (2026-09-12) `COMPLETE`
+
+> **Status note (2026-12-14):** the work is on master. It was "built, uncommitted" at hand-off. Of the
+> owner list below, the dead-code execute was settled by BL-018 (2026-10-17) and the stuck-reaper
+> migration by BL-060 (2026-10-16); the commit, push, deploy and dispatch items are overtaken by later
+> releases from master. The `001000` Sentry-source backfill was not re-checked.
 
 ### Goal
 Turn the dead-code register into wired features, move the hosted MCP server to
@@ -569,7 +574,7 @@ seven bugs found only by testing against production, is
 - [x] C: `POST /v1/intake/voice` + `voice:write` scope + STT + hardening; Slack events/commands, Telegram webhook, admin PWA (share_target, tap-to-talk, Web Push); Cursor v1 first-class + webhook + poller; GitHub Agent Tasks adapter; Linear-agent fix; A2A 1.0 wire format
 - [x] D: AgentInspect reply ([agentinspect-reply-2026-09-12.md](./agentinspect-reply-2026-09-12.md))
 - [x] Nine migrations applied to `dxptnwrhwsqckaftyymj` with the ledger reconciled to the on-disk filenames; edge functions deployed; prod verified end to end
-- [ ] **Not done — needs an owner:** nothing committed or pushed; no baseline was taken on clean master; `deadcode-execute` beyond three safe deletions is debt against the ratchet, not a bulk delete; no live cloud-agent dispatch (it would open a PR on this repository); the admin console is not deployed (CI ships it from master and the tree carries unreviewed work); the `001000` Sentry-source backfill is recorded as applied but was never run against production data; and `20260828100000_sdk_upgrade_jobs_stuck_reaper.sql` (another workstream's, untracked) is on disk but unapplied
+- [ ] **Owner list at hand-off** (2026-12-14: mostly overtaken, see the status note above; BL-018 settled the dead-code execute, BL-060 applied the stuck-reaper migration; the `001000` backfill was not re-checked). At hand-off it read: nothing committed or pushed; no baseline was taken on clean master; `deadcode-execute` beyond three safe deletions is debt against the ratchet, not a bulk delete; no live cloud-agent dispatch (it would open a PR on this repository); the admin console is not deployed (CI ships it from master and the tree carries unreviewed work); the `001000` Sentry-source backfill is recorded as applied but was never run against production data; and `20260828100000_sdk_upgrade_jobs_stuck_reaper.sql` (another workstream's, untracked) is on disk but unapplied
 
 ### Gates at hand-off
 `typecheck` 52/52 · `lint` 49/49 · `build` 44/44 · `check:drift` pass ·
@@ -635,7 +640,7 @@ Mushi for one person running many apps, sites and services: a tech-debt radar of
 - [x] Phase 3 (built 2026-10-02 on `feat/recipe-portfolio-phases`; migration `20261002180500` not yet applied; `api` and `recipe-collector` redeploy owed): cross-app funnel rollup (`org_funnel_definitions`, one definition per org run per app over `product_funnel`, Portfolio → Funnel across apps); cross-promo checks (`links.crossPromo`: 404/410 is broken, a throttled store is unknown, a missing campaign tag is info); `revenuecat` connector; identity setup guide (`concepts/shared-login`); shared-auth rule from the login settings each repo declares in `supabase/config.toml` (the live auth config is never read: it returns provider secrets) and the billing rule (a mismatch only when both Stripe accounts are named). The org sweep now keeps a finding open when its check could not run, and resolves cross-app findings once an org has one app.
 - [x] Phase 4 (built 2026-10-02 with Plan 019 Phase 3 on `feat/recipe-portfolio-phases`; migration `20261002180400` not yet applied; tested against fakes only, no live store call made): listing PRs published by host CI (listing text under `store.listingDir` goes out as a draft PR; the host's fastlane / EAS publishes after merge); batched release proposals (read-only, `GET /v1/admin/orgs/:orgId/releases`); store act capabilities (Play `set_rollout`, `promote_track`), each through a hash-matched, single-use, one-hour `connector_actions` approval by a signed-in owner or admin, with a separate write credential. Nothing executes automatically.
 
-## Plan 021 — `mushi ux`: visual UX loop, repo and project groups, console IA (2026-10-06) `IN PROGRESS (Phases 0–4 built, Phase 5 outlined; ux package unpublished)`
+## Plan 021 — `mushi ux`: visual UX loop, repo and project groups, console IA (2026-10-06) `IN PROGRESS (Phases 0–4 built, Phase 5 outlined; ux package published: 0.1.0 on 2026-10-08, 0.1.1 on 2026-10-17)`
 
 A local, npm-installed loop that maps a running app's pages, tabs and dialogs into a burndown, drives the owner's chosen coding agent and model one surface at a time against screenshot baselines, shows each iteration live with before/after diffs and a cross-page regression check, and ends with a pairwise judge on a different model grounded in the repo's design tokens. UX bugs it cannot fix land in the normal report queue (`source = 'ux_loop'`). Also: repos inside a project shown by role, project groups above projects, and one Home / one Next step / one setup path in the console. Spec, research and probe results: [ux-loop.md](./ux-loop.md). Owner decisions 2026-10-06 (act gate lifted for local and cloud runs within ADR 0017's "nothing acts on its own"; local dashboard plus console sync; both grouping levels; worktree edits).
 
@@ -657,13 +662,16 @@ host heartbeat and job hooks, the `/ci` runner map with a speed advisor, and
 
 ---
 
-## Plan 023 — Verifiably local (2026-10-21) `PLANNED`
+## Plan 023 — Verifiably local (2026-10-21) `IN PROGRESS (draft PR #990)`
 
 `MUSHI_LOCAL_ONLY` egress allowlist with a self-test, local models and
 embeddings, `GITHUB_API_URL`, SMTP, a local fix agent (`mushi agent serve`),
 and a compose profile with no route out but an allowlisting proxy. Full
 plan: [`local-only.md`](local-only.md); decision:
-[ADR 0034](../adr/0034-verifiably-local-mode.md).
+[ADR 0034](../adr/0034-verifiably-local-mode.md). Draft
+[PR #990](https://github.com/kensaurus/mushi-mushi/pull/990) (branch
+`feat/local-mode-plan-023`, still a draft on 2026-12-14) has phases 0, 1, 3
+and 5 partly built and unit-tested; nothing is on master or run live (BL-125).
 
 ---
 
@@ -675,3 +683,36 @@ weakened tests, a diff budget, CI green, and two model families that may
 veto but never approve; then a 72-hour regression watch that opens a revert
 PR. Full plan: [`verified-fixes.md`](verified-fixes.md); decision:
 [ADR 0035](../adr/0035-verified-fixes-merge-on-proof-not-on-a-verdict.md).
+
+---
+
+## Plan 025 — The ecosystem loop: idea → feedback → review → fix → proof → video → release (2026-11-27) `IN PROGRESS`
+
+Owner-approved phases P0–P8 (2026-11-27). The code for P0, P1, P8 and part
+of P7 shipped in `ec62b7873` (#1252, release 2026-11-27); the same release
+carried native captures and personas (P2–P3, ADR 0073) and security proof,
+release kits and store media (P4–P6, ADR 0074). Each phase's done-when was
+not re-checked on 2026-12-14. Migration `20261127130000_ux_timeline` is in
+the production migration ledger (checked 2026-12-14). Full plan:
+[`ecosystem-loop.md`](ecosystem-loop.md).
+
+---
+
+## Ops hub and the team's Slack (2026-11-17, no plan number) `IN PROGRESS`
+
+Mushi Mushi as the integrator for app notifications: one events API, a Slack
+bot that threads and updates its messages, and a console view of every app.
+Built in `8f4759bc6` (#1161), `78b0f0f69` (#1164) and `710d9f708` (#1189).
+The live rollout (bot token, per-app ops keys, senders switched to
+`POST /v1/ops/events`) is an owner step, BL-229. Full plan:
+[`ops-hub-slack.md`](ops-hub-slack.md).
+
+---
+
+## Trust and focus, Q4 2026 (2026-11-30, no plan number) `IN PROGRESS`
+
+The ADR 0075 checklist from an outside review of the console, the repository,
+npm and five competing products. On 2026-12-14: 27 items ticked, 26 open.
+Full checklist: [`trust-and-focus-2026-q4.md`](trust-and-focus-2026-q4.md);
+decision:
+[ADR 0075](../adr/0075-sell-the-diagnosis-three-rings-diagnose-only-by-default.md).
