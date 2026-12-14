@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 271 pages, generated from llms.txt. @internal Exported for tests. */
+/** 273 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -201,7 +201,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/dashboard",
     markdown: "admin/dashboard.md",
     keywords: ["admin", "dashboard", "home"],
-    headings: ["App card", "Health lights", "Needs you", "Release", "Pages", "Where flow breaks", "Access and details", "This week vs last week"],
+    headings: ["Top to bottom", "App card", "Health lights", "Needs you", "Release", "Pages", "Where flow breaks", "Access and details"],
     excerpt: "Home in the Mushi Mushi console shows how one app is doing: is it up, what needs you, what is shipping, which pages have bugs and who can reach it.",
   },
   {
@@ -484,6 +484,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Create a Mushi Mushi project, mint an API key, copy the install snippet for your framework and send a test report, all from the Manage apps page.",
   },
   {
+    title: "Promises",
+    url: docUrl("/admin/promises"),
+    route: "/admin/promises",
+    markdown: "admin/promises.md",
+    keywords: ["admin", "promises"],
+    headings: [],
+    excerpt: "Promises in the Mushi Mushi console shows each of the seven promises' numbers for your users and for everyone, against their targets.",
+  },
+  {
     title: "AI prompts",
     url: docUrl("/admin/prompt-lab"),
     route: "/admin/prompt-lab",
@@ -671,6 +680,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["admin", "setup-copilot", "setup", "copilot"],
     headings: ["Related pages"],
     excerpt: "Setup Copilot, now Set up > Fix a problem in Mushi Mushi, checks a project's SDK heartbeat, version and fix dispatch, with copy-paste CLI commands per step.",
+  },
+  {
+    title: "Sign-offs",
+    url: docUrl("/admin/sign-offs"),
+    route: "/admin/sign-offs",
+    markdown: "admin/sign-offs.md",
+    keywords: ["admin", "sign-offs", "sign", "offs"],
+    headings: [],
+    excerpt: "Sign-offs in the Mushi Mushi console lists the fixes the AI review held that shipped with nobody deciding, riskiest first, so a person can read each one.",
   },
   {
     title: "Agent skills",
