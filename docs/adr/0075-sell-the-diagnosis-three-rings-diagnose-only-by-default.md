@@ -116,3 +116,16 @@ Checked before deciding (2026-11-30, in code):
 ### 2026-12-11 amendment (§7, review r7 S3; lead, on the owner's delegation)
 
 A signal still leaves the Signals tab 14 days after it arrived; nothing about that changes. The tab now adds up what left. For each cause (the same report group, else the same headline in the same app, and the same kind), it shows how many of the last 30 days a new signal arrived on, when it first and most recently arrived, whether it is still on the list, and how the others left (past their 14 days, dismissed by a person, cleared by Mushi Mushi's own clean-up, promoted). Rows that already left count, so a weak signal that keeps coming back rises to the top instead of looking new each time. Counts and words only: no likelihood until one is calibrated (ADR 0133). A Sentry issue counts once, on the day it arrived. A code-audit finding held over the open cap is not counted. A plan or override that keeps reports for fewer than 30 days shortens the window. The tab also says, per source, whether it is collected (and what it needs), collecting with none found, or could not be read; an empty list never stands for all three.
+
+### 2026-12-14 amendment (§7, from the owner's North Star UI spec 2026-12-14, §3.5; Proposed, awaiting owner acceptance)
+
+- A signal still leaves the Signals tab 14 days after it arrived; nothing about that changes.
+- **Source cards.** Each source is a card that says Collecting or Not run yet, in the did-not-run vocabulary of `_shared/check-outcome.ts` (G5). It never says Failed: nothing stores a failed run for these sources. "Could not read" is Mushi Mushi's own read, also not a failure of the source, and the code audit's "cannot tell whether it ran" stays its own words. "N of M sessions seen" is shown only for the web SDK, the one source that knows which sessions it watched.
+- **30 days per screen.** Below the list, one row per screen with one cell per day, in the viewer's days (`_shared/signal-heat.ts`, GET /v1/admin/signals/heat):
+  - a day is **measured** only when a visit started on that screen in a web SDK that counts rage clicks (1.47+, bots excluded);
+  - a Sentry signal colours its day, but a quiet Sentry day is never "measured, none";
+  - dashed = not measured, grey = measured with none, light amber = 1–2 signals, dark amber = 3 or more;
+  - the row counts "N of 30 days", never a percentage.
+- **No table needed.** Every guess that arrived counts its day, including those that expired, were dismissed or were promoted: `mushi.expire_signals` only stamps `signal_expired_at`, so the report rows stay. Measured on 2026-12-14: no app has a retention policy (default 365 days). A retention policy shorter than 30 days shortens the strip, as it does "Keeps coming back".
+- **Rows that are not screens.** Code-audit findings name files, not screens, so they get their own row, never measured. So do guesses with no page address.
+

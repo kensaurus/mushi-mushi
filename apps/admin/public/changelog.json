@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-14-signals-over-time-and-predicted",
+      "date": "2026-12-14",
+      "title": "Console · Signals over 30 days per screen, and what the code predicts for N4",
+      "summary": "The Signals tab shows each source as a card (rage clicks from the web SDK, Sentry's rage and dead clicks, the slow pages and other issues Sentry keeps out of Bugs, the code audit) that says Collecting or Not run yet, never Failed, with how many of this week's sessions the web SDK saw. Below the list, a strip of the last 30 days per screen tells a day nobody watched (dashed) from a watched, quiet day (grey), with light amber for 1 to 2 signals and dark amber for 3 or more, and counts days of 30, never a percentage. A signal still leaves the list after 14 days, but its day stays in the strip. On Home and Promises, N4 also shows Health › Code size's counts (errors caught and dropped, tests skipped, lint rules switched off, type errors silenced, TODO notes, known issues) in purple as Predicted, estimated from code, not measured; they never change a promise's state."
+    },
+    {
       "id": "2026-12-14-money-paths-need-proof",
       "date": "2026-12-14",
       "title": "Rewards · Payouts and checkouts need proof and cannot be paid twice",
