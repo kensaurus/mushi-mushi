@@ -497,7 +497,9 @@ describe('every path that starts or merges work asks (source ratchet)', () => {
   const FN = resolve(__dirname, '../../supabase/functions')
   const SITES: Array<{ file: string; call: string; before: string }> = [
     // The fix worker asks before the health gate and before any model or git work.
-    { file: 'fix-worker/index.ts', call: "safetyCheck(db, dispatch.project_id, 'fix'", before: '1c. Stop the line' },
+    { file: 'fix-worker/fix-gates.ts', call: "safetyCheck(db, dispatch.project_id, 'fix'", before: '1c. Stop the line' },
+    // …and the worker runs those gates before it records an attempt or starts an agent.
+    { file: 'fix-worker/index.ts', call: 'await runFixGates(db, dispatch, log)', before: ".from('fix_attempts')" },
     { file: '_shared/dispatch.ts', call: "safetyCheck(db, input.projectId, 'dispatch'", before: ".from('fix_dispatch_jobs')" },
     { file: 'api/routes/fix-dispatch.ts', call: "safetyCheck(db, body.projectId, 'dispatch'", before: ".from('fix_dispatch_jobs')" },
     { file: 'api/routes/work.ts', call: "safetyCheck(db as never, projectId, 'lane'", before: '' },

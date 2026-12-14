@@ -101,8 +101,12 @@ describe('a fix job made for an ask', () => {
   })
   it('the fix worker checks it, continues that pull request only, and ends the ask', () => {
     const src = readFileSync(new URL('../../supabase/functions/fix-worker/index.ts', import.meta.url), 'utf8')
-    expect(src.indexOf('await askForDispatch(db, dispatch')).toBeGreaterThan(0)
-    expect(src.indexOf('await askForDispatch(db, dispatch')).toBeLessThan(src.indexOf("from('fix_attempts')\n      .insert({"))
+    // The ask is read by the gates (fix-gates.ts), which run before the fix_attempts insert.
+    const gates = readFileSync(new URL('../../supabase/functions/fix-worker/fix-gates.ts', import.meta.url), 'utf8')
+    expect(gates).toContain('await askForDispatch(db, dispatch')
+    expect(gates).toContain('return { run: true, ask }')
+    expect(src.indexOf('await runFixGates(db, dispatch, log)')).toBeGreaterThan(0)
+    expect(src.indexOf('await runFixGates(db, dispatch, log)')).toBeLessThan(src.indexOf("from('fix_attempts')\n      .insert({"))
     expect(src).toMatch(/if \(ask && reuse\?\.prUrl\.toLowerCase\(\) !== ask\.pr_url\) \{/)
     expect(src).toContain('await finishAsk(db, ask.id, { fixAttemptId, headSha: prResult.commitSha })')
   })

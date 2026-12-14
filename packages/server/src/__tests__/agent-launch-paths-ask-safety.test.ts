@@ -96,7 +96,8 @@ const LAUNCH = /(?<!function )\b(createCursorAgentV1|createCursorAgentV0|createG
  * `safety` dependency before the launch runs. Add a row only with that check.
  */
 const GUARDED_BY: Record<string, { file: string; asks: RegExp }> = {
-  '_shared/agent-adapters.ts': { file: 'fix-worker/index.ts', asks: /safetyCheck\(db, dispatch\.project_id, 'fix'/ },
+  // fix-worker/index.ts runs these gates (runFixGates) before any agent starts; see safety-stops.test.ts.
+  '_shared/agent-adapters.ts': { file: 'fix-worker/fix-gates.ts', asks: /safetyCheck\(db, dispatch\.project_id, 'fix'/ },
   '_shared/plugins.ts': { file: '_shared/plugins.ts', asks: /safetyCheck\(d, p, 'fix'/ },
   'merge-queue/index.ts': { file: 'merge-queue/worker.ts', asks: /const safety = await deps\.safety\(db, row\.project_id\)[\s\S]*?deps\.createAgent\(/ },
   'review-followup/index.ts': { file: 'review-followup/index.ts', asks: /const safety = await d\.safety\(db, row\.project_id\)[\s\S]*?d\.createAgent\(/ },
