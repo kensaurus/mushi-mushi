@@ -393,16 +393,178 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
   });
 
   // ============================================================
-  // Firecrawl BYOK admin endpoints
+  // Firecrawl and Browserbase key slots
   //
-  // Firecrawl is a non-LLM provider (web scraping / search) used by the new
-  // research page, fix-worker auto-augmentation, and the library-modernizer
-  // cron. Same vault-indirection pattern as the LLM keys but its own column
-  // set so the LLM resolver stays single-purpose.
+  // Non-LLM providers (Firecrawl: web pages for research, fix-worker and the
+  // library-modernizer; Browserbase: QA story sessions). Same Vault
+  // indirection as the LLM keys, with their own column sets so the LLM
+  // resolver stays single-purpose. The two slots share the helpers below
+  // (store, probe, clear); their routes keep only what differs: Firecrawl's
+  // domain, page and zero-retention settings, its settings audit and its
+  // integration health row.
   // ============================================================
 
-  function firecrawlSecretName(projectId: string): string {
-    return `mushi/byok/${projectId}/firecrawl`;
+  type SlotProvider = 'firecrawl' | 'browserbase';
+  type SlotProbe = Awaited<ReturnType<typeof probeByokKey>>;
+  const SLOT_LABEL: Record<SlotProvider, string> = { firecrawl: 'Firecrawl', browserbase: 'Browserbase' };
+
+  function slotSecretName(projectId: string, provider: SlotProvider): string {
+    return `mushi/byok/${projectId}/${provider}`;
+  }
+
+  /** A pasted key, normalized and checked for its provider, or the 400 the console shows under the key field. */
+  function prepareSlotKey(c: Context, provider: SlotProvider, raw: unknown): { key: string } | { response: Response } {
+    const prepared = prepareByokSecret(provider, raw);
+    if (!prepared.ok) {
+      return { response: c.json({ ok: false, error: { code: 'INVALID_KEY', message: prepared.message } }, 400) };
+    }
+    return { key: prepared.value };
+  }
+
+  /** Stores the key in Vault and probes it; returns the columns to save, or the 500 when Vault refused it. */
+  async function storeSlotKey(
+    c: Context,
+    db: ReturnType<typeof getServiceClient>,
+    projectId: string,
+    provider: SlotProvider,
+    key: string,
+  ): Promise<{ columns: Record<string, unknown>; probe: SlotProbe } | { response: Response }> {
+    const secretName = slotSecretName(projectId, provider);
+    const { error: vaultError } = await db.rpc('vault_store_secret', {
+      secret_name: secretName,
+      secret_value: key,
+    });
+    if (vaultError) {
+      log.error(`vault_store_secret failed for ${provider}`, { code: vaultError.code });
+      return {
+        response: c.json(
+          { ok: false, error: { code: 'VAULT_WRITE_FAILED', message: 'The credential could not be stored securely.' } },
+          500,
+        ),
+      };
+    }
+    const probe = await probeByokKey(provider, key);
+    const now = new Date().toISOString();
+    return {
+      probe,
+      columns: {
+        [`byok_${provider}_key_ref`]: `vault://${secretName}`,
+        [`byok_${provider}_key_hint`]: byokKeyHint(key),
+        [`byok_${provider}_key_added_at`]: now,
+        [`byok_${provider}_key_last_used_at`]: null,
+        [`byok_${provider}_test_status`]: probe.status,
+        [`byok_${provider}_tested_at`]: now,
+      },
+    };
+  }
+
+  /** The rows byok_audit_log keeps for a slot change. Best-effort: a failed write is logged, never returned. */
+  async function recordSlotAudit(
+    db: ReturnType<typeof getServiceClient>,
+    provider: SlotProvider,
+    rows: Array<Record<string, unknown>>,
+  ): Promise<void> {
+    try {
+      const { error } = await db.from('byok_audit_log').insert(rows.length === 1 ? rows[0] : rows);
+      if (error) log.warn(`byok_audit_log insert failed for ${provider} (non-fatal)`, { code: error.code });
+    } catch (err) {
+      log.warn(`byok_audit_log insert failed for ${provider} (non-fatal)`, { err: String(err) });
+    }
+  }
+
+  /** The audit rows for a new key: rotated, then tested with the probe's result. */
+  function slotKeySavedAudit(projectId: string, userId: string, provider: SlotProvider, probe: SlotProbe) {
+    return [
+      { project_id: projectId, provider, action: 'rotated', actor_user_id: userId },
+      slotTestedAudit(projectId, userId, provider, probe),
+    ];
+  }
+
+  /** Clears the slot's columns, then its Vault secret unless something else still uses it. */
+  async function clearSlot(
+    c: Context,
+    db: ReturnType<typeof getServiceClient>,
+    projectId: string,
+    userId: string,
+    provider: SlotProvider,
+  ): Promise<Response | null> {
+    const { error } = await db.from('project_settings').upsert(
+      {
+        project_id: projectId,
+        [`byok_${provider}_key_ref`]: null,
+        [`byok_${provider}_key_hint`]: null,
+        [`byok_${provider}_key_added_at`]: null,
+        [`byok_${provider}_key_last_used_at`]: null,
+        [`byok_${provider}_test_status`]: null,
+        [`byok_${provider}_tested_at`]: null,
+      },
+      { onConflict: 'project_id' },
+    );
+    if (error) return dbError(c, error);
+    // After the ref is cleared, so a vault://<uuid> ref does not keep the secret.
+    await deleteVaultSecretByNameIfUnused(db, slotSecretName(projectId, provider), provider);
+    await recordSlotAudit(db, provider, [{ project_id: projectId, provider, action: 'removed', actor_user_id: userId }]);
+    return null;
+  }
+
+  /**
+   * Probes the stored key and saves the result. `statusWriteError` is the failed save of the result, if any:
+   * each route keeps its own answer to it (Browserbase reports it, Firecrawl logs it and returns the probe).
+   */
+  async function probeStoredSlotKey(
+    c: Context,
+    db: ReturnType<typeof getServiceClient>,
+    projectId: string,
+    provider: SlotProvider,
+  ): Promise<{ key: string; probe: SlotProbe; testedAt: string; statusWriteError: { message: string; code?: string } | null } | { response: Response }> {
+    const refColumn = `byok_${provider}_key_ref`;
+    const { data: settings, error: settingsError } = await db
+      .from('project_settings')
+      .select(refColumn)
+      .eq('project_id', projectId)
+      .maybeSingle();
+    if (settingsError) return { response: dbError(c, settingsError) };
+    const ref = (settings as Record<string, unknown> | null)?.[refColumn];
+    if (!ref) {
+      return {
+        response: c.json(
+          { ok: false, error: { code: 'KEY_NOT_CONFIGURED', message: `No ${SLOT_LABEL[provider]} key is configured.` } },
+          404,
+        ),
+      };
+    }
+    const { data: key, error: keyError } = await db.rpc('vault_get_secret', {
+      secret_id: String(ref).replace(/^vault:\/\//, ''),
+    });
+    if (keyError || typeof key !== 'string') {
+      return {
+        response: c.json(
+          {
+            ok: false,
+            error: { code: 'VAULT_READ_FAILED', message: `The ${SLOT_LABEL[provider]} key could not be read from Vault.` },
+          },
+          500,
+        ),
+      };
+    }
+    const probe = await probeByokKey(provider, key);
+    const testedAt = new Date().toISOString();
+    const { error: statusWriteError } = await db.from('project_settings').upsert(
+      { project_id: projectId, [`byok_${provider}_test_status`]: probe.status, [`byok_${provider}_tested_at`]: testedAt },
+      { onConflict: 'project_id' },
+    );
+    return { key, probe, testedAt, statusWriteError: statusWriteError ?? null };
+  }
+
+  /** The audit row for a key test. */
+  function slotTestedAudit(projectId: string, userId: string, provider: SlotProvider, probe: SlotProbe) {
+    return {
+      project_id: projectId,
+      provider,
+      action: 'tested',
+      actor_user_id: userId,
+      meta: { status: probe.status, http_status: probe.httpStatus },
+    };
   }
 
   app.get('/v1/admin/byok/firecrawl', jwtAuth, async (c) => {
@@ -440,6 +602,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     });
   });
 
+  // The key is optional here: the Firecrawl panel saves its domain, page and zero-retention settings alone.
   app.put('/v1/admin/byok/firecrawl', jwtAuth, requireFeature('byok'), async (c) => {
     const userId = c.get('userId') as string;
     const body = (await c.req.json().catch(() => ({}))) as {
@@ -455,39 +618,15 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     const project = resolvedProject.project;
 
     const update: Record<string, unknown> = { project_id: project.id };
-    let validation: Awaited<ReturnType<typeof probeByokKey>> | null = null;
+    let validation: SlotProbe | null = null;
 
     if (typeof body.key === 'string' && body.key.trim().length > 0) {
-      const prepared = prepareByokSecret('firecrawl', body.key);
-      if (!prepared.ok) {
-        return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: prepared.message } }, 400);
-      }
-      const key = prepared.value;
-      const secretName = firecrawlSecretName(project.id);
-      const { error: vaultErr } = await db.rpc('vault_store_secret', {
-        secret_name: secretName,
-        secret_value: key,
-      });
-      if (vaultErr) {
-        log.error('vault_store_secret failed for firecrawl', { code: vaultErr.code });
-        return c.json(
-          {
-            ok: false,
-            error: {
-              code: 'VAULT_WRITE_FAILED',
-              message: 'The credential could not be stored securely.',
-            },
-          },
-          500,
-        );
-      }
-      update.byok_firecrawl_key_ref = `vault://${secretName}`;
-      update.byok_firecrawl_key_hint = byokKeyHint(key);
-      update.byok_firecrawl_key_added_at = new Date().toISOString();
-      update.byok_firecrawl_key_last_used_at = null;
-      validation = await probeByokKey('firecrawl', key);
-      update.byok_firecrawl_test_status = validation.status;
-      update.byok_firecrawl_tested_at = new Date().toISOString();
+      const prepared = prepareSlotKey(c, 'firecrawl', body.key);
+      if ('response' in prepared) return prepared.response;
+      const stored = await storeSlotKey(c, db, project.id, 'firecrawl', prepared.key);
+      if ('response' in stored) return stored.response;
+      Object.assign(update, stored.columns);
+      validation = stored.probe;
     }
 
     if (Array.isArray(body.allowedDomains)) {
@@ -518,28 +657,8 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
       }).catch(() => {});
     }
 
-    if (update.byok_firecrawl_key_ref) {
-      try {
-        await db.from('byok_audit_log').insert([
-          {
-            project_id: project.id,
-            provider: 'firecrawl',
-            action: 'rotated',
-            actor_user_id: userId,
-          },
-          {
-            project_id: project.id,
-            provider: 'firecrawl',
-            action: 'tested',
-            actor_user_id: userId,
-            meta: validation
-              ? { status: validation.status, http_status: validation.httpStatus }
-              : {},
-          },
-        ]);
-      } catch {
-        /* audit log is best-effort */
-      }
+    if (validation) {
+      await recordSlotAudit(db, 'firecrawl', slotKeySavedAudit(project.id, userId, 'firecrawl', validation));
       await logAudit(db, project.id, userId, 'settings.updated', 'byok', 'firecrawl', {
         provider: 'firecrawl',
       }).catch(() => {});
@@ -567,34 +686,8 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
 
-    const secretName = firecrawlSecretName(project.id);
-    const { error } = await db.from('project_settings').upsert(
-      {
-        project_id: project.id,
-        byok_firecrawl_key_ref: null,
-        byok_firecrawl_key_hint: null,
-        byok_firecrawl_key_added_at: null,
-        byok_firecrawl_key_last_used_at: null,
-        byok_firecrawl_test_status: null,
-        byok_firecrawl_tested_at: null,
-      },
-      { onConflict: 'project_id' },
-    );
-
-    if (error) return dbError(c, error);
-    // After the ref is cleared, so a vault://<uuid> ref does not keep the secret.
-    await deleteVaultSecretByNameIfUnused(db, secretName, 'firecrawl');
-
-    try {
-      await db.from('byok_audit_log').insert({
-        project_id: project.id,
-        provider: 'firecrawl',
-        action: 'removed',
-        actor_user_id: userId,
-      });
-    } catch {
-      /* audit log is best-effort */
-    }
+    const failed = await clearSlot(c, db, project.id, userId, 'firecrawl');
+    if (failed) return failed;
     await logAudit(db, project.id, userId, 'settings.updated', 'byok', 'firecrawl', {
       provider: 'firecrawl',
       cleared: true,
@@ -610,57 +703,13 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
 
-    const { data: settings, error: settingsError } = await db
-      .from('project_settings')
-      .select('byok_firecrawl_key_ref')
-      .eq('project_id', project.id)
-      .maybeSingle();
-    if (settingsError) return dbError(c, settingsError);
-    if (!settings?.byok_firecrawl_key_ref) {
-      return c.json(
-        {
-          ok: false,
-          error: { code: 'KEY_NOT_CONFIGURED', message: 'No Firecrawl key is configured.' },
-        },
-        404,
-      );
-    }
-    const secretRef = String(settings.byok_firecrawl_key_ref).replace(/^vault:\/\//, '');
-    const { data: key, error: keyError } = await db.rpc('vault_get_secret', {
-      secret_id: secretRef,
-    });
-    if (keyError || typeof key !== 'string') {
-      return c.json(
-        {
-          ok: false,
-          error: {
-            code: 'VAULT_READ_FAILED',
-            message: 'The Firecrawl key could not be read from Vault.',
-          },
-        },
-        500,
-      );
-    }
-    const probe = await probeByokKey('firecrawl', key);
-
-    const now = new Date().toISOString();
-    await db.from('project_settings').upsert(
-      {
-        project_id: project.id,
-        byok_firecrawl_test_status: probe.status,
-        byok_firecrawl_tested_at: now,
-      },
-      { onConflict: 'project_id' },
-    );
+    const tested = await probeStoredSlotKey(c, db, project.id, 'firecrawl');
+    if ('response' in tested) return tested.response;
+    const { key, probe, testedAt, statusWriteError } = tested;
+    if (statusWriteError) log.warn('firecrawl test status not saved', { code: statusWriteError.code });
+    await recordSlotAudit(db, 'firecrawl', [slotTestedAudit(project.id, userId, 'firecrawl', probe)]);
 
     try {
-      await db.from('byok_audit_log').insert({
-        project_id: project.id,
-        provider: 'firecrawl',
-        action: 'tested',
-        actor_user_id: userId,
-        meta: { status: probe.status, http_status: probe.httpStatus },
-      });
       await db.from('integration_health_history').insert({
         project_id: project.id,
         kind: 'firecrawl',
@@ -681,18 +730,10 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
         source: 'byok',
         latencyMs: probe.latencyMs,
         detail: probe.detail,
-        testedAt: now,
+        testedAt,
       },
     });
   });
-
-  // ============================================================
-  // Browserbase BYOK admin endpoints
-  // ============================================================
-
-  function browserbaseSecretName(projectId: string): string {
-    return `mushi/byok/${projectId}/browserbase`;
-  }
 
   app.get('/v1/admin/byok/browserbase', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
@@ -726,75 +767,28 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     });
   });
 
+  // The key is required here, and checked before the project is resolved.
   app.put('/v1/admin/byok/browserbase', jwtAuth, requireFeature('byok'), async (c) => {
     const userId = c.get('userId') as string;
     const raw = (await c.req.json().catch(() => ({}))) as { key?: unknown };
-    const prepared = prepareByokSecret('browserbase', raw.key);
-    if (!prepared.ok) {
-      return c.json({ ok: false, error: { code: 'INVALID_KEY', message: prepared.message } }, 400);
-    }
-    const key = prepared.value;
+    const prepared = prepareSlotKey(c, 'browserbase', raw.key);
+    if ('response' in prepared) return prepared.response;
 
     const db = getServiceClient();
     const resolvedProject = await resolveOwnedProject(c, db, userId);
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
-    const secretName = browserbaseSecretName(project.id);
-    const { error: vaultError } = await db.rpc('vault_store_secret', {
-      secret_name: secretName,
-      secret_value: key,
-    });
-    if (vaultError) {
-      log.error('vault_store_secret failed for browserbase', { code: vaultError.code });
-      return c.json(
-        {
-          ok: false,
-          error: {
-            code: 'VAULT_WRITE_FAILED',
-            message: 'The credential could not be stored securely.',
-          },
-        },
-        500,
-      );
-    }
 
-    const probe = await probeByokKey('browserbase', key);
-    const now = new Date().toISOString();
+    const stored = await storeSlotKey(c, db, project.id, 'browserbase', prepared.key);
+    if ('response' in stored) return stored.response;
     const { error } = await db.from('project_settings').upsert(
-      {
-        project_id: project.id,
-        byok_browserbase_key_ref: `vault://${secretName}`,
-        byok_browserbase_key_hint: byokKeyHint(key),
-        byok_browserbase_key_added_at: now,
-        byok_browserbase_key_last_used_at: null,
-        byok_browserbase_test_status: probe.status,
-        byok_browserbase_tested_at: now,
-      },
+      { project_id: project.id, ...stored.columns },
       { onConflict: 'project_id' },
     );
     if (error) return dbError(c, error);
+    await recordSlotAudit(db, 'browserbase', slotKeySavedAudit(project.id, userId, 'browserbase', stored.probe));
 
-    try {
-      const { error: auditError } = await db.from('byok_audit_log').insert([
-        {
-          project_id: project.id,
-          provider: 'browserbase',
-          action: 'rotated',
-          actor_user_id: userId,
-        },
-        {
-          project_id: project.id,
-          provider: 'browserbase',
-          action: 'tested',
-          actor_user_id: userId,
-          meta: { status: probe.status, http_status: probe.httpStatus },
-        },
-      ]);
-      if (auditError) log.warn('byok_audit_log insert failed for browserbase (non-fatal)', { code: auditError.code });
-    } catch {
-      /* best-effort */
-    }
-
+    const probe = stored.probe;
     return c.json({
       ok: true,
       data: {
@@ -815,33 +809,8 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
 
-    const { error } = await db.from('project_settings').upsert(
-      {
-        project_id: project.id,
-        byok_browserbase_key_ref: null,
-        byok_browserbase_key_hint: null,
-        byok_browserbase_key_added_at: null,
-        byok_browserbase_key_last_used_at: null,
-        byok_browserbase_test_status: null,
-        byok_browserbase_tested_at: null,
-      },
-      { onConflict: 'project_id' },
-    );
-    if (error) return dbError(c, error);
-    // After the ref is cleared, so a vault://<uuid> ref does not keep the secret.
-    await deleteVaultSecretByNameIfUnused(db, browserbaseSecretName(project.id), 'browserbase');
-
-    try {
-      const { error: auditError } = await db.from('byok_audit_log').insert({
-        project_id: project.id,
-        provider: 'browserbase',
-        action: 'removed',
-        actor_user_id: userId,
-      });
-      if (auditError) log.warn('byok_audit_log insert failed for browserbase (non-fatal)', { code: auditError.code });
-    } catch {
-      /* best-effort */
-    }
+    const failed = await clearSlot(c, db, project.id, userId, 'browserbase');
+    if (failed) return failed;
     return c.json({ ok: true });
   });
 
@@ -852,62 +821,11 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
 
-    const { data: settings, error: settingsError } = await db
-      .from('project_settings')
-      .select('byok_browserbase_key_ref')
-      .eq('project_id', project.id)
-      .maybeSingle();
-    if (settingsError) return dbError(c, settingsError);
-    if (!settings?.byok_browserbase_key_ref) {
-      return c.json(
-        {
-          ok: false,
-          error: { code: 'KEY_NOT_CONFIGURED', message: 'No Browserbase key is configured.' },
-        },
-        404,
-      );
-    }
-    const secretRef = String(settings.byok_browserbase_key_ref).replace(/^vault:\/\//, '');
-    const { data: key, error: keyError } = await db.rpc('vault_get_secret', {
-      secret_id: secretRef,
-    });
-    if (keyError || typeof key !== 'string') {
-      return c.json(
-        {
-          ok: false,
-          error: {
-            code: 'VAULT_READ_FAILED',
-            message: 'The Browserbase key could not be read from Vault.',
-          },
-        },
-        500,
-      );
-    }
-
-    const probe = await probeByokKey('browserbase', key);
-    const now = new Date().toISOString();
-    const { error: updateError } = await db.from('project_settings').upsert(
-      {
-        project_id: project.id,
-        byok_browserbase_test_status: probe.status,
-        byok_browserbase_tested_at: now,
-      },
-      { onConflict: 'project_id' },
-    );
-    if (updateError) return dbError(c, updateError);
-
-    try {
-      await db.from('byok_audit_log').insert({
-        project_id: project.id,
-        provider: 'browserbase',
-        action: 'tested',
-        actor_user_id: userId,
-        meta: { status: probe.status, http_status: probe.httpStatus },
-      });
-    } catch {
-      /* best-effort */
-    }
-
+    const tested = await probeStoredSlotKey(c, db, project.id, 'browserbase');
+    if ('response' in tested) return tested.response;
+    if (tested.statusWriteError) return dbError(c, tested.statusWriteError);
+    const { probe, testedAt } = tested;
+    await recordSlotAudit(db, 'browserbase', [slotTestedAudit(project.id, userId, 'browserbase', probe)]);
     return c.json({
       ok: true,
       data: {
@@ -915,7 +833,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
         detail: probe.detail,
         httpStatus: probe.httpStatus,
         latencyMs: probe.latencyMs,
-        testedAt: now,
+        testedAt,
       },
     });
   });
