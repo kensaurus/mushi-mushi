@@ -131,6 +131,8 @@ export interface CheckoutSession {
   id: string
   url: string
   customer: string
+  /** Unix seconds. */
+  created?: number
 }
 
 export interface CheckoutLineItem {
@@ -233,14 +235,16 @@ export const createCheckoutSession = async (
   // One payable checkout per team (the customer is the team's, ADR 0057). Two
   // tabs, or two apps of one team, could each open a session and pay both:
   // the ALREADY_SUBSCRIBED check only sees subscriptions, not open sessions.
-  // Expire every other open session of this customer AFTER creating ours, so
-  // whichever request lists last sees the other and at most one stays open.
+  // After creating ours, expire this customer's OLDER open plan checkouts
+  // (created earlier; same second: lower id). Two requests at once then never
+  // expire each other: the newest always survives and every older one closes.
   // A failure throws: the caller answers 502 and this session's URL is never
-  // handed out.
-  // Plan checkouts only: a one-time payment the team opened elsewhere stays payable.
-  const open = await stripeFetch<{ data?: Array<{ id: string; mode?: string }> }>(cfg, `/checkout/sessions?customer=${encodeURIComponent(args.customer)}&status=open&limit=100`)
+  // handed out. Plan checkouts only: a one-time payment opened elsewhere stays payable.
+  const open = await stripeFetch<{ data?: Array<{ id: string; mode?: string; created?: number }> }>(cfg, `/checkout/sessions?customer=${encodeURIComponent(args.customer)}&status=open&limit=100`)
+  const mine = session.created ?? Infinity
   for (const s of open.data ?? []) {
-    if (s.id !== session.id && s.mode === 'subscription') await stripeFetch(cfg, `/checkout/sessions/${encodeURIComponent(s.id)}/expire`, { method: 'POST' })
+    const older = (s.created ?? 0) < mine || ((s.created ?? 0) === mine && s.id < session.id)
+    if (s.id !== session.id && s.mode === 'subscription' && older) await stripeFetch(cfg, `/checkout/sessions/${encodeURIComponent(s.id)}/expire`, { method: 'POST' })
   }
   return session
 }

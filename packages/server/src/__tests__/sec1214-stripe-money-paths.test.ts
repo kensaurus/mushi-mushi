@@ -87,11 +87,20 @@ describe('createCheckoutSession', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
       const u = new URL(url)
       calls.push(`${init.method} ${u.pathname}`)
-      if (init.method === 'POST' && u.pathname === '/v1/checkout/sessions') return Response.json({ id: 'cs_new', url: 'https://checkout.test/new' })
+      if (init.method === 'POST' && u.pathname === '/v1/checkout/sessions') return Response.json({ id: 'cs_new', url: 'https://checkout.test/new', created: 200 })
       if (init.method === 'GET') {
         expect(u.searchParams.get('customer')).toBe('cus_team')
         expect(u.searchParams.get('status')).toBe('open')
-        return Response.json({ data: [{ id: 'cs_new', mode: 'subscription' }, { id: 'cs_other_tab', mode: 'subscription' }, { id: 'cs_one_time', mode: 'payment' }] })
+        return Response.json({ data: [
+          { id: 'cs_new', mode: 'subscription', created: 200 },
+          { id: 'cs_other_tab', mode: 'subscription', created: 100 },
+          { id: 'cs_one_time', mode: 'payment', created: 100 },
+          // A second request (double click) opened this one after ours: it lists ours as older and
+          // expires it, so this request must leave it alone or neither checkout stays payable.
+          { id: 'cs_newer_click', mode: 'subscription', created: 300 },
+          { id: 'cs_same_second_lower', mode: 'subscription', created: 200 },
+          { id: 'cs_zz_same_second_higher', mode: 'subscription', created: 200 },
+        ] })
       }
       return new Response('{}', { status: expireStatus })
     }))
@@ -105,6 +114,9 @@ describe('createCheckoutSession', () => {
     expect(calls).not.toContain('POST /v1/checkout/sessions/cs_new/expire')
     // A one-time payment opened elsewhere is not a plan checkout: it stays payable.
     expect(calls).not.toContain('POST /v1/checkout/sessions/cs_one_time/expire')
+    expect(calls).not.toContain('POST /v1/checkout/sessions/cs_newer_click/expire')
+    expect(calls).toContain('POST /v1/checkout/sessions/cs_same_second_lower/expire')
+    expect(calls).not.toContain('POST /v1/checkout/sessions/cs_zz_same_second_higher/expire')
   })
   it('fails (no URL handed out) when the other session cannot be expired', async () => {
     stub(500)
