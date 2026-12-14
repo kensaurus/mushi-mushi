@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterDeployLine, siteCheckAction, siteCheckBlocker, siteCheckCap, siteCheckLine, siteCheckPrefill } from './ScreensSiteCheck'
+import { afterDeployLine, siteCheckAction, siteCheckBlocker, siteCheckCap, siteCheckEndLine, siteCheckLine, siteCheckPrefill } from './ScreensSiteCheck'
 
 describe('Check my website', () => {
   it('says where the check is, in plain words', () => {
@@ -82,5 +82,14 @@ describe('afterDeployLine (check again after each deploy)', () => {
 
   it('is read-only for members', () => {
     expect(afterDeployLine({ on: true, kind: 'site', why: null }, false, '$1.33')).toEqual({ text: 'On. Only an owner or admin can change it.', enabled: false })
+  })
+})
+
+// Completion review 2026-12-14 (T4/M3): a check Firecrawl stopped did not run; it is never "did not finish".
+describe('siteCheckEndLine', () => {
+  it('says Did not run with the reason, else that the check did not finish', () => {
+    expect(siteCheckEndLine({ didNotRun: 'The Firecrawl account is out of credits.' })).toEqual({ didNotRun: true, text: 'Did not run: The Firecrawl account is out of credits.' })
+    expect(siteCheckEndLine({ didNotRun: null })).toEqual({ didNotRun: false, text: 'The check did not finish. Its reason is shown above.' })
+    expect(siteCheckEndLine({})).toMatchObject({ didNotRun: false })
   })
 })
