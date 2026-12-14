@@ -124,3 +124,61 @@ stays closed. The fix tools follow in their old order: the open fix PR's bar, th
 with the fix prompt, the triage row, and the pipeline strip. Before this, the strip sat under
 Severity, Category and the fix tools, so a person read the fix before they read how the
 experience broke. `ReportDetailPage.order.test.tsx` holds the order in the rendered page.
+
+## Amendment 2026-12-14: one top level, no "More pages" (Proposed)
+
+Status: **Proposed**. From the owner's North Star UI spec (2026-12-14, §1.1 A3, §6 P3), awaiting
+owner acceptance. Until the owner accepts it, the Accepted text above still states the intent. The
+code on `feat/console-ui-nav` implements this proposal so it can be judged in the console.
+
+Finding A3: the sidebar had more than 40 entries (the core rows plus "More pages") and no entry for
+the promises. The spec's top level is Promises · Sign-offs · Reports · Fixes · Signals · Screens ·
+Health · Settings, with every other page under one of them.
+
+- **The top level is Home, then the spec's eight rows**, in the spec's order
+  (`TOP_LEVEL_NAV_PATHS`, navRegistry.ts):
+  - **Promises** `/promises`;
+  - **Sign-offs** `/sign-offs`;
+  - **Bugs** `/reports`;
+  - **Fixes** `/fixes`;
+  - **Signals** `/reports?view=signals`. This is the existing Signals tab of Bugs. No new route.
+  - **Screens** `/screens`;
+  - **Health** `/checks`. The Checks page is renamed Health, and "Checks" stays a search alias.
+  - **Settings** `/settings`.
+- **Two Accepted placements change:**
+  - **Security** (amendment 2026-12-02, ADR 0095) leaves the top level for Health › Your app.
+  - **Connect** (the original decision) leaves it for Settings › Set up & connect.
+- **"More pages" is gone.** Every other page sits under one top-level row, chosen by its cycle
+  section (`SECTION_PARENT`, sidebarTree.ts). That makes each page's place a rule, not a list:
+
+  | Section | Parent | Pages (today) |
+  |---|---|---|
+  | Set up & connect | Settings | Set up, Connect, Integrations, Editor agents, Agent skills |
+  | Find & sort bugs | Bugs | Bug clusters, Voice reports, Spam & abuse, Journey optimizer |
+  | Fix | Fixes | Code map, UX runs, Improvement runs |
+  | Verify | Health | Your app (Security, Scheduled tests, First-time user test, Personas, User stories, Full-stack audit, App blueprint, Design system, Content checks); Builds & tests (CI runners); Mushi Mushi itself (Mushi Mushi health, Providers, Triage grading, Lessons, AI prompts) |
+  | Ship & watch | Health | Apps, Releases, Ops, Reporter updates, Research |
+  | Account | Settings | Spend credits, Team, Manage apps, Processing jobs, Tester rewards, SQL query, All users |
+
+- **What stays the same:**
+  - A row folds open while you are on one of its pages.
+  - A dot on a folded row names what under it needs you (it used to sit on "More pages").
+  - Labs still pin a page into their own group.
+  - The Checks Lab is retired: Health is top level now.
+- **Nothing else moves:**
+  - No URL changed, so no redirect was added. Old links, the `/fixes?view=holds` redirect and
+    the hub redirects work as before.
+  - Operator-only and super-admin pages are gated exactly as before.
+  - Help & support stays in the footer.
+
+Owner questions:
+
+1. **Home.** The spec's list leaves Home out; the owner's Home mockup puts it first. It is kept as
+   the first row. Should Home leave the sidebar (and be reached from the brand or a hero link)?
+2. **"Reports" or "Bugs".** The spec's text says Reports, while the Home mockup and every page
+   heading say Bugs. The row keeps "Bugs". Rename the page to Reports?
+3. **Security and Connect.** Both were Accepted top-level rows (Security by the owner's amendment of
+   2026-12-02). Is Health › Your app and Settings › Set up & connect right, or should either stay
+   top level?
+4. **Bug clusters, Voice reports, Spam & abuse and the Fix tools** sit under Bugs and Fixes (their
+   "hubs", spec P3). The spec named only Health and Settings. Keep them there?

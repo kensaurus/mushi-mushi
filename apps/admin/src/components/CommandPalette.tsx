@@ -787,7 +787,7 @@ export function CommandPalette() {
           )}
 
           {searching && weakPages.length > 0 && (
-            <Command.Group heading="More pages" className="cmdk-group">
+            <Command.Group heading="Other pages that match" className="cmdk-group">
               {weakPages.map((r) => (
                 <PaletteRouteItem
                   key={r.id}

@@ -9,7 +9,7 @@ description: The Connect page wires GitHub, the SDK, MCP, the CLI and your edito
 
 # Connect
 
-**Route:** `/connect` (sidebar: **Connect**)
+**Route:** `/connect` (sidebar: **Settings › Set up & connect › Connect**)
 
 > **Scenario:** Your repo is on GitHub, the SDK is installed, but your editor still
 > can't ask Mushi Mushi what broke, and you're a couple of versions behind on

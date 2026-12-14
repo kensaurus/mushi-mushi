@@ -8,11 +8,14 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
-let loadHeldShips: typeof import('../../supabase/functions/_shared/hold-decisions-db.ts').loadHeldShips
+type Mod = typeof import('../../supabase/functions/_shared/hold-decisions-db.ts')
+let loadHeldShips: Mod['loadHeldShips']
+let heldFindings: Mod['heldFindings']
+let heldReadBucket: Mod['heldReadBucket']
 beforeAll(async () => {
   // As held-fixes-routes.test.ts: the shared modules read Deno.env.
   ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: (k: string) => process.env[k] } }
-  ;({ loadHeldShips } = await import('../../supabase/functions/_shared/hold-decisions-db.ts'))
+  ;({ loadHeldShips, heldFindings, heldReadBucket } = await import('../../supabase/functions/_shared/hold-decisions-db.ts'))
 })
 
 const P = '3000000e-0000-4000-8000-000000000000'
@@ -81,5 +84,56 @@ describe('loadHeldShips countsOnly (Home, review r7 S5)', () => {
     const db = makeFakeDb(seed(), { failRead: (t) => (t === 'fix_reviews' ? 'timeout' : null) })
     await expect(loadHeldShips(db as never, P, { now: NOW, countsOnly: true })).rejects.toThrow(/fix reviews read failed/)
     await expect(loadHeldShips(makeFakeDb(seed(), { failRead: (t) => (t === 'fix_reviews' ? 'timeout' : null) }) as never, P, { now: NOW })).rejects.toThrow(/fix reviews read failed/)
+  })
+})
+
+// Owner's North Star UI spec (2026-12-14, §3.4, G9): the Sign-offs pane says why the review held a
+// fix, what to look at in the diff, and how long it takes to read, from the list's own rows.
+describe('loadHeldShips rows carry what the Sign-offs pane shows', () => {
+  it('orders the review findings blocker first and drops malformed ones', () => {
+    const out = heldFindings([
+      { severity: 'minor', file: 'a.ts', line: 3, issue: 'small' },
+      { severity: 'blocker', file: 'b.ts', line: null, issue: '  breaks\n sign-in ' },
+      { severity: 'major', file: '', line: -1, issue: 'no file' },
+      { severity: 'blocker', file: 'c.ts', issue: '' },
+      'not an object',
+      null,
+    ])
+    expect(out).toEqual([
+      { severity: 'blocker', file: 'b.ts', line: null, issue: 'breaks sign-in' },
+      { severity: 'major', file: null, line: null, issue: 'no file' },
+      { severity: 'minor', file: 'a.ts', line: 3, issue: 'small' },
+    ])
+    expect(heldFindings(null)).toEqual([])
+    expect(heldFindings(Array.from({ length: 12 }, (_, i) => ({ severity: 'major', file: `f${i}.ts`, line: 1, issue: 'x' })))).toHaveLength(6)
+  })
+
+  it('reads the time from the stored contract, else from the file list, else says it is unknown', () => {
+    expect(heldReadBucket({ version: 1, bucket: 'gt30' }, ['src/a.ts'], 4)).toEqual({ bucket: 'gt30', basis: 'contract' })
+    expect(heldReadBucket({ version: 1, bucket: 'soon' }, ['src/lib/auth/session.ts'], 40).basis).toBe('file_list')
+    const fromList = heldReadBucket(null, ['src/lib/auth/session.ts'], 40)
+    expect(fromList.basis).toBe('file_list')
+    // A high-risk change never reads as "about 2 minutes" (ADR 0124).
+    expect(fromList.bucket).not.toBe('le2')
+    expect(heldReadBucket(null, [], null)).toEqual({ bucket: null, basis: null })
+  })
+
+  it('puts findings, the person-decides sentence and the read time on each row', async () => {
+    const s = seed()
+    ;(s.fix_attempts[1] as Record<string, unknown>).expectation = { version: 1, bucket: 'le30' }
+    ;(s.fix_reviews[1] as Record<string, unknown>).findings = [
+      { severity: 'minor', file: 'src/a.ts', line: 9, issue: 'naming' },
+      { severity: 'major', file: 'src/lib/auth/session.ts', line: 12, issue: 'session cookie lifetime changed' },
+    ]
+    ;(s.fix_reviews[1] as Record<string, unknown>).needs_human_decision = 'Keep the old cookie lifetime?'
+    const { rows } = await loadHeldShips(makeFakeDb(s) as never, P, { now: NOW })
+    const high = rows.find((r) => r.attemptId === HIGH)!
+    expect(high.findings.map((f) => f.issue)).toEqual(['session cookie lifetime changed', 'naming'])
+    expect(high.needsHumanDecision).toBe('Keep the old cookie lifetime?')
+    expect(high).toMatchObject({ readBucket: 'le30', readBasis: 'contract' })
+    const low = rows.find((r) => r.attemptId === LOW)!
+    expect(low.findings).toEqual([])
+    expect(low.needsHumanDecision).toBeNull()
+    expect(low.readBasis).toBe('file_list')
   })
 })

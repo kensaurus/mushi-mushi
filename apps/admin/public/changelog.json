@@ -7,6 +7,24 @@
       "summary": "The Signals tab shows each source as a card (rage clicks from the web SDK, Sentry's rage and dead clicks, the slow pages and other issues Sentry keeps out of Bugs, the code audit) that says Collecting or Not run yet, never Failed, with how many of this week's sessions the web SDK saw. Below the list, a strip of the last 30 days per screen tells a day nobody watched (dashed) from a watched, quiet day (grey), with light amber for 1 to 2 signals and dark amber for 3 or more, and counts days of 30, never a percentage. A signal still leaves the list after 14 days, but its day stays in the strip. On Home and Promises, N4 also shows Health › Code size's counts (errors caught and dropped, tests skipped, lint rules switched off, type errors silenced, TODO notes, known issues) in purple as Predicted, estimated from code, not measured; they never change a promise's state."
     },
     {
+      "id": "2026-12-14-bug-page-felt-broke-saw-first",
+      "date": "2026-12-14",
+      "title": "Console · The bug page starts with how it broke, and its status is one sentence",
+      "summary": "On a bug's page, Felt · Broke · Saw now comes right under the status and the title, before Severity, Category and the fix tools. Felt quotes the reporter's own words when a person wrote them. Broke leads with the breakdown, and each hypothesis has one line on what would prove it wrong, built from the test and prediction the diagnosis stored. Where it stored neither, the line says No falsifier stated yet. Saw starts with the evidence rung: ○ not reproduced, ◐ reproduced, or ● a test failed before the fix and passed after it. Category and Severity sit small under the strip as labels derived from the breakdown. When a checked breakdown disagrees with the category, the breakdown wins and the old category shows struck through. The status reads as one sentence, such as Diagnosed · fix PR #1442 closed, not merged. Why Mushi Mushi thinks this opens with the claim, its grounds, how sure it is and what would prove it wrong. A row the diagnosis stored nothing for is left out."
+    },
+    {
+      "id": "2026-12-14-sidebar-eight-rows",
+      "date": "2026-12-14",
+      "title": "Console · The sidebar is Home and eight rows, with every page under one of them",
+      "summary": "The sidebar lists Home, then Promises, Sign-offs, Bugs, Fixes, Signals, Screens, Health and Settings. Signals opens the Signals tab of Bugs. Health is the page that was called Checks. More pages is gone: every other page is folded under the row it belongs to. Security and every check are under Health, Connect and the account pages under Settings, and Bug clusters and the fix tools under Bugs and Fixes. A row opens while you are on one of its pages, and a dot on a folded row names what under it needs you. No address changed, and operator-only pages show only to operators, as before."
+    },
+    {
+      "id": "2026-12-14-sign-offs-detail-pane",
+      "date": "2026-12-14",
+      "title": "Sign-offs · Open a held fix to see why it was held and what to look at",
+      "summary": "Sign-offs is a queue now. Pick a fix to open it beside the list. You see why the AI review held it, in the review's own words, and up to three things to look at in the diff: the review's findings, blockers first, then the high-risk files none of them named. Each fix also says how long its diff takes to read. The checkboxes are for your reading only and decide nothing. I read it: fine and Needs a fix work as before."
+    },
+    {
       "id": "2026-12-14-money-paths-need-proof",
       "date": "2026-12-14",
       "title": "Rewards · Payouts and checkouts need proof and cannot be paid twice",
@@ -61,12 +79,6 @@
       "date": "2026-12-14",
       "title": "Console · Sign-offs and Promises in the sidebar; Home leads with what only you can clear",
       "summary": "Held fixes that shipped with nobody deciding have their own page, Sign-offs, with a count in the sidebar. It lists the fixes that came back after shipping first, then the high-risk ones, and says how many of the high-risk ones a person read and how long the rest take. While a high-risk one is unread, Home starts with it. Below Needs you, Home shows who wrote the last 30 days' reports (your users, your team, agents, machines) and the seven promises, each in one of six states with at most two numbers that say whose reports, how many, over how many days and how new the data is. Promises is a table with Your users and Everyone side by side. The screenshot of your live site is no longer on Home."
-    },
-    {
-      "id": "2026-12-14-bug-page-felt-broke-saw-first",
-      "date": "2026-12-14",
-      "title": "Console · The bug page starts with how it broke, and its status is one sentence",
-      "summary": "On a bug's page, Felt · Broke · Saw now comes right under the status and the title, before Severity, Category and the fix tools. Felt quotes the reporter's own words when a person wrote them. Broke leads with the breakdown, and each hypothesis has one line on what would prove it wrong, built from the test and prediction the diagnosis stored. Where it stored neither, the line says No falsifier stated yet. Saw starts with the evidence rung: ○ not reproduced, ◐ reproduced, or ● a test failed before the fix and passed after it. Category and Severity sit small under the strip as labels derived from the breakdown. When a checked breakdown disagrees with the category, the breakdown wins and the old category shows struck through. The status reads as one sentence, such as Diagnosed · fix PR #1442 closed, not merged. Why Mushi Mushi thinks this opens with the claim, its grounds, how sure it is and what would prove it wrong. A row the diagnosis stored nothing for is left out."
     },
     {
       "id": "2026-12-14-spend-down-sends-only-what-runs",

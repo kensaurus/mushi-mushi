@@ -29,7 +29,7 @@ export interface LabFeature {
   /** Group heading in Settings › Labs. */
   group: 'bugs' | 'fixing' | 'checks' | 'team' | 'automation' | 'operator'
   /**
-   * True: while this Lab is off its page has no row in the sidebar at all (not even under More pages); it
+   * True: while this Lab is off its page has no row in the sidebar at all (not even under its top-level row); it
    * still opens by URL, from ⌘K and from Settings › Labs. Housekeeping 2026-12-06: these pages had little or
    * no use in 30–90 days, and NN/g measured hidden navigation at about half the use of visible navigation, so
    * a long More pages list only buried the pages people do use (ADR 0075 §3, amended).
@@ -60,7 +60,8 @@ export const LAB_FEATURES: readonly LabFeature[] = [
   { id: 'journey-optimizer', label: 'Journey optimizer', description: 'Scans your live site for slow, broken or confusing pages. The scan needs your own Firecrawl key.', paths: ['/journeys'], group: 'checks' },
   { id: 'apps', label: 'Apps', description: 'Every app in this team side by side, with what each one still needs set up.', paths: ['/portfolio'], group: 'operator' },
   { id: 'integrations', label: 'Integrations', description: 'Sentry, Slack, GitHub, Linear and the other tools Mushi Mushi talks to.', paths: ['/integrations/config'], group: 'operator' },
-  { id: 'checks', label: 'Checks', description: 'Scheduled tests and page checks for your app, and whether your test runs are healthy.', paths: ['/checks'], group: 'operator' },
+  // 'checks' left 2026-12-14: Checks is the top-level Health row (owner's North Star UI spec, P3). A stored
+  // 'checks' id is dropped on read (KNOWN).
   { id: 'team', label: 'Team', description: 'Members, invites, billing and how your team signs in.', paths: ['/team'], group: 'operator' },
 ] as const
 
