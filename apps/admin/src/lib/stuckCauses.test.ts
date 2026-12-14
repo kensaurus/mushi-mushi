@@ -158,7 +158,7 @@ describe('revert PRs', () => {
     expect(c!.title).toBe('Mushi Mushi held a revert: a person decides')
     expect(c!.action).toMatchObject({ kind: 'pipeline', action: 'keep_fix', ids: ['h1', 'h2'] })
     expect(c!.label).toBe('Keep the fix (2)')
-    expect(c!.confirm).toMatch(/^Keep 2 fixes: Mushi does not revert them\. Read each reason first/)
+    expect(c!.confirm).toMatch(/^Keep 2 fixes: Mushi Mushi does not revert them\. Read each reason first/)
     expect(c!.undoable).toBe(true)
     expect(doneVerb(c!.action)).toBe('kept')
     expect(c!.hint).toMatch(/security fix\. Revert by hand only if the fix caused it\./)
