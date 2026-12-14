@@ -98,7 +98,7 @@ describe('createCheckoutSession', () => {
           // A second request (double click) opened this one after ours: it lists ours as older and
           // expires it, so this request must leave it alone or neither checkout stays payable.
           { id: 'cs_newer_click', mode: 'subscription', created: 300 },
-          { id: 'cs_same_second_lower', mode: 'subscription', created: 200 },
+          { id: 'cs_a_same_second_lower', mode: 'subscription', created: 200 },
           { id: 'cs_zz_same_second_higher', mode: 'subscription', created: 200 },
         ] })
       }
@@ -115,7 +115,7 @@ describe('createCheckoutSession', () => {
     // A one-time payment opened elsewhere is not a plan checkout: it stays payable.
     expect(calls).not.toContain('POST /v1/checkout/sessions/cs_one_time/expire')
     expect(calls).not.toContain('POST /v1/checkout/sessions/cs_newer_click/expire')
-    expect(calls).toContain('POST /v1/checkout/sessions/cs_same_second_lower/expire')
+    expect(calls).toContain('POST /v1/checkout/sessions/cs_a_same_second_lower/expire')
     expect(calls).not.toContain('POST /v1/checkout/sessions/cs_zz_same_second_higher/expire')
   })
   it('fails (no URL handed out) when the other session cannot be expired', async () => {
