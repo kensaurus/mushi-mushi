@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { failedNewestRun, failedReason, failedRetryKind, siteRetryViewport } from './ScreensFailedCheck'
+import { failedHeadline, failedNewestRun, failedReason, failedRetryKind, siteRetryViewport } from './ScreensFailedCheck'
 import type { UxScorecardRun } from '../../lib/uxScorecard'
 
 const run = (over: Partial<UxScorecardRun>): UxScorecardRun => ({
@@ -46,5 +46,19 @@ describe('a failed newest check', () => {
     const phone = run({ status: 'failed', platform: 'android', capture_source: 'adb', detail: 'Phone app capture on k', appCapture: { planned: 25, known: 25 } })
     expect(failedRetryKind(phone, true)).toBe('capture')
     expect(failedRetryKind(phone, false)).toBe('capture')
+  })
+})
+
+// Completion review 2026-12-14 (T4/M3): a website check Firecrawl stopped did not run; it never reads as failed.
+describe('a check that did not run', () => {
+  const site = { address: 'https://glot.example/', checked: 2, known: 2, notLoaded: 0, version: null, versionLabel: null }
+  it('says it did not run, with the reason', () => {
+    const r = run({ status: 'stopped', saved: 0, error: 'Did not run: The Firecrawl account is out of credits.', siteCheck: { ...site, didNotRun: 'The Firecrawl account is out of credits.' } })
+    expect(failedNewestRun([r])).toBe(r)
+    expect(failedHeadline(r)).toMatch(/^Your check from .+ did not run\.$/)
+    expect(failedReason(r)).toBe('The Firecrawl account is out of credits.')
+  })
+  it('a check that did fail still says it did not finish', () => {
+    expect(failedHeadline(run({ status: 'failed', siteCheck: { ...site, didNotRun: null } }))).toMatch(/did not finish\.$/)
   })
 })

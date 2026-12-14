@@ -116,3 +116,23 @@ describe('Check my website with no address saved', () => {
     expect(host.querySelector('[data-testid="screens-site-check-retry"]')?.textContent).toBe('Try again')
   })
 })
+
+// Completion review 2026-12-14 (T4/M3): a check Firecrawl stopped (no credits) read "The check did not finish" in red.
+describe('a check that did not run', () => {
+  it('says "Did not run" with the reason, as a status, never failed', async () => {
+    mocks.apiFetchMutate.mockImplementation(async (url: string) =>
+      url.endsWith('/advance')
+        ? { ok: true, data: { status: 'stopped', total: 2, captured: 0, scored: 0, failed: [], step: 'probe', didNotRun: 'The Firecrawl account is out of credits.' } }
+        : { ok: true, data: { runId: 'r1', pages: 2 } },
+    )
+    const onFailed = vi.fn()
+    mount(info({ url: 'https://glot.example', suggested: null }), { onFailed })
+    await act(async () => startButton().click())
+    const line = host.querySelector('[data-testid="screens-site-check-not-run"]')
+    expect(line?.textContent).toBe('Did not run: The Firecrawl account is out of credits.')
+    expect(line?.getAttribute('role')).toBe('status')
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.textContent).not.toMatch(/did not finish|failed/i)
+    expect(onFailed).toHaveBeenCalled()
+  })
+})

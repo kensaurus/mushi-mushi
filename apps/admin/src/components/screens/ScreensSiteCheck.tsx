@@ -30,6 +30,7 @@ import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { SCREEN_SIZE_OPTIONS } from '../../lib/screens'
+import { CHECK_STATE_WORDS } from '../../lib/checkOutcome'
 
 interface SiteCheckInfo {
   /** The stored address, or null. */
@@ -108,6 +109,8 @@ interface Advance {
   step: 'probe' | 'capture' | 'score' | 'group' | 'done'
   /** What the check covers ("Your app, signed out"); absent from older servers. */
   scopeLabel?: string | null
+  /** Why a check Firecrawl stopped (no credits, a refused key) did not run; null or absent otherwise. */
+  didNotRun?: string | null
 }
 
 const VIEWPORTS = SCREEN_SIZE_OPTIONS
@@ -135,6 +138,17 @@ function stepLine(a: Advance): string {
 }
 
 type SiteViewport = (typeof VIEWPORTS)[number]['id']
+
+/**
+ * Pure: what the card says when a check ends without its screens. One Firecrawl stopped (out of
+ * credits, a refused key) did not run, and says why: never "failed" (completion review 2026-12-14,
+ * North Star G5). @internal Exported for tests.
+ */
+export function siteCheckEndLine(a: Pick<Advance, 'didNotRun'>): { didNotRun: boolean; text: string } {
+  const why = a.didNotRun?.trim()
+  if (why) return { didNotRun: true, text: `${CHECK_STATE_WORDS.did_not_run}: ${why}` }
+  return { didNotRun: false, text: 'The check did not finish. Its reason is shown above.' }
+}
 
 /** "Try again" on a failed site check: run it again with its address and size. */
 export interface SiteRetry {
@@ -229,6 +243,8 @@ export function ScreensSiteCheck({
   const [runId, setRunId] = useState<string | null>(null)
   const [progress, setProgress] = useState<Advance | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // A check Firecrawl stopped: "Did not run: <reason>", said as a status, not an error.
+  const [notRun, setNotRun] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // A finished check waits for a click (R12): the page never swaps under the reader.
   const [ready, setReady] = useState<string | null>(null)
@@ -272,7 +288,9 @@ export function ScreensSiteCheck({
         return
       }
       if (r.data.status !== 'running') {
-        setError('The check did not finish. Its reason is shown above.')
+        const end = siteCheckEndLine(r.data)
+        if (end.didNotRun) setNotRun(end.text)
+        else setError(end.text)
         setBusy(false)
         onFailed()
         return
@@ -289,6 +307,7 @@ export function ScreensSiteCheck({
 
   const start = async (target = url, size = viewport) => {
     setError(null)
+    setNotRun(null)
     setReady(null)
     setProgress(null)
     setBusy(true)
@@ -405,6 +424,7 @@ export function ScreensSiteCheck({
         </p>
       ) : null}
       {d?.afterDeploy && d.url ? <AfterDeployToggle projectId={projectId} state={d.afterDeploy} canSave={!!d.canSave} cap={siteCheckCap(d)} onChanged={() => info.reload()} /> : null}
+      {notRun ? <p className="text-sm text-fg" role="status" data-testid="screens-site-check-not-run">{notRun}</p> : null}
       {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
     </Card>
   )

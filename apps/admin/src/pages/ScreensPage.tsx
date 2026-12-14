@@ -79,6 +79,7 @@ import { screensBandsLine,
   pagesKnownLine,
   runInProgress,
   runPlatformLabel,
+  runStateWord,
   runTypical,
   screenProblems,
   screensDate,
@@ -523,7 +524,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                 {/* Which check this is, whole (it was one line cut at the edge). */}
                 <p
                   className="text-xs text-fg-secondary wrap-break-word"
-                  title={[`Check from ${screensDate(run.started_at, { time: true })}`, afterDeployOf(run.detail), runProvenance(run, appName), pagesLine, run.status !== 'done' ? run.status : null].filter(Boolean).join(' · ')}
+                  title={[`Check from ${screensDate(run.started_at, { time: true })}`, afterDeployOf(run.detail), runProvenance(run, appName), pagesLine, run.status !== 'done' ? runStateWord(run) : null].filter(Boolean).join(' · ')}
                   data-testid="screens-check-line"
                 >
                   <span className="font-medium text-fg">Check from {screensDate(run.started_at, { time: true })}</span>
@@ -534,7 +535,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                       <span title={run.siteCheck ? PAGES_KNOWN_HINT : undefined} data-testid="screens-coverage">{pagesLine}</span>
                     </>
                   ) : ''}
-                  {run.status !== 'done' ? ` · ${run.status}` : ''}
+                  {run.status !== 'done' ? ` · ${runStateWord(run)}` : ''}
                   {run.partial ? ` · partial (${run.saved ?? 0} ${run.saved === 1 ? 'screen' : 'screens'})` : ''}
                 </p>
                 {newerPartial ? (
@@ -685,7 +686,7 @@ function PastChecks({
               ) : r.upload?.stalled ? (
                 <Badge tone="warn">review stopped</Badge>
               ) : r.status !== 'done' ? (
-                <Badge tone="neutral">{runInProgress(r) ? 'checking now' : r.status}</Badge>
+                <Badge tone="neutral">{runInProgress(r) ? 'checking now' : runStateWord(r)}</Badge>
               ) : null}
               {shown ? (
                 <Badge tone="brand">Showing</Badge>
