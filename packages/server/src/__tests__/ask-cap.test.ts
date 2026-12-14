@@ -240,6 +240,24 @@ describe('askCapForLane: a lane\'s own picks', () => {
     expect(r.reason).toMatch(/wait for your OK before another draft/)
   })
 
+  it('the override raises the operator\'s cap only; a tenant\'s cap never moves', async () => {
+    const env = (operators: string) => {
+      const vars: Record<string, string> = { MUSHI_AI_ASK_CAP_OVERRIDE: '8 until 2999-01-01T00:00:00Z', MUSHI_OPERATOR_USER_IDS: operators }
+      ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => vars[k] } }
+    }
+    try {
+      env(OWNER)
+      db(2)
+      expect((await askDb.askCapForLane(state.db as never, P, [{ id: 'a', source: 'ux_scorecard' }])).held.size).toBe(0)
+      askDb.resetAskCountCache()
+      env('00000000-0000-4000-8000-0000000000bb')
+      db(2)
+      expect([...(await askDb.askCapForLane(state.db as never, P, [{ id: 'a', source: 'ux_scorecard' }])).held]).toEqual(['a'])
+    } finally {
+      ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
+    }
+  })
+
   it('a low-yield source is held by the floor with its reason, the rest pass', async () => {
     db(0)
     const r = await askDb.askCapForLane(state.db as never, P, [{ id: 's', source: 'sentry' }, { id: 'u', source: 'ux_scorecard' }])

@@ -18,7 +18,8 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { askCapFor, askExempt, countAiAsks, decideAskCap, decideSourceDraft, type AskRow, type BrakeVerdict, type DiagnosisReportRow } from './autofix-brakes.ts'
+import { AI_ASK_CAP, askCapFor, askExempt, countAiAsks, decideAskCap, decideSourceDraft, type AskRow, type BrakeVerdict, type DiagnosisReportRow } from './autofix-brakes.ts'
+import { isOperatorUser } from './operator-gate.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { RELEASE_FLAGS } from './rollout-flags.ts'
 
@@ -48,8 +49,12 @@ const ASK_REPORT_COLUMNS = 'id, source, proactive_trigger, custom_metadata, plat
 
 type Db = Pick<SupabaseClient, 'from'>
 
-/** The cap now: AI_ASK_CAP, or a raise from MUSHI_AI_ASK_CAP_OVERRIDE until its time (askCapFor). */
-function capNow(): number {
+/**
+ * The cap now for this owner: AI_ASK_CAP, or a raise from MUSHI_AI_ASK_CAP_OVERRIDE until its time
+ * (askCapFor). The raise is the hosted operator's own (their prepaid credits): a tenant's cap never moves.
+ */
+function capNow(owner: string): number {
+  if (!isOperatorUser(owner)) return AI_ASK_CAP
   const env = (globalThis as { Deno?: { env: { get(k: string): string | undefined } } }).Deno?.env
   return askCapFor(new Date(), env?.get('MUSHI_AI_ASK_CAP_OVERRIDE'))
 }
@@ -120,7 +125,7 @@ async function verdictFor(db: Db, projectId: string, report: DiagnosisReportRow)
   if (askExempt(report)) return { allowed: true }
   const asks = await readAiAsks(db, projectId)
   if (!asks) return { allowed: false, brake: 'ask_cap', reason: 'Mushi could not count the fixes waiting for your OK, so it writes no draft now; it tries again on the next run.' }
-  const verdict = decideAskCap(asks.count, capNow())
+  const verdict = decideAskCap(asks.count, capNow(asks.owner))
   // Reserve this one's place, so the next draft inside the minute sees it.
   if (verdict.allowed) cache.set(asks.owner, { at: cache.get(asks.owner)?.at ?? Date.now(), count: asks.count + 1 })
   return verdict
@@ -189,7 +194,7 @@ export async function askCapForLane(
   }
   if (rest.length === 0) return { ...none, held, reason }
   const asks = await readAiAsks(db, projectId)
-  const cap = asks ? decideAskCap(asks.count, capNow()) : null
+  const cap = asks ? decideAskCap(asks.count, capNow(asks.owner)) : null
   if (!asks || (cap && !cap.allowed)) {
     for (const r of rest) held.add(r.id)
     // The cap is the reason a person can act on: it comes before a floor sentence.
