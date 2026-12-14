@@ -38,7 +38,8 @@
  * (migration 20261020090056; every 10 minutes, `8-58/10 * * * *`, since 20261020140720).
  */
 
-import { uncertifiedFor } from '../_shared/autofix-brakes.ts'
+import { fromPublicChannel, uncertifiedFor } from '../_shared/autofix-brakes.ts'
+import { releaseFlagOn } from '../_shared/rollout.ts'
 import { loadFixOutcomeStrata } from '../_shared/fix-outcome-strata-db.ts'
 import { contentClaimOf } from '../_shared/content-claim.ts'
 import { personOnly, putOffUntil } from '../_shared/security-check/later.ts'
@@ -62,6 +63,7 @@ import {
   reportsWithNoRetryVerdict,
   reportsToRetryAfterKeyLimit,
   reportsToRetryAfterHold,
+  reportsSkippedRecently,
   remainingToday,
   SPEND_DOWN_CANDIDATE_COLUMNS,
   spendDownCandidateFromReport,
@@ -207,6 +209,9 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
   // Only a kind of report whose fixes provably ship at least one time in three is fixed on its own
   // here (ADR 0134: the credits are prepaid). fix-worker checks the stricter automatic rule.
   const strata = await loadFixOutcomeStrata(db)
+  // fix-worker skips a public-widget report a person has not queued (release flag
+  // public_reports_wait, decideAutomaticFixGate): picking one only spends the slot.
+  const publicReportsWait = await releaseFlagOn(db, projectId, 'public_reports_wait', now.getTime())
   const raw = ((reports ?? []) as Array<
     SpendDownCandidate & SpendDownEvidenceRow & {
       status: string
@@ -223,6 +228,7 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
     }
   >).filter(
     (r) =>
+      !(publicReportsWait && fromPublicChannel({ source: r.source ?? null } as never)) &&
       // A security finding a person set for later (ADR 0095) waits for its day.
       !putOffUntil((r.custom_metadata as Record<string, unknown> | null) ?? null, now) &&
       // Nor one where keeping or removing each object is the person's call ("made outside your migrations").
@@ -247,12 +253,14 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
   const since = new Date(now.getTime() - SPEND_DOWN_REDISPATCH_COOLDOWN_DAYS * 86_400_000).toISOString()
   const { data: recent, error: recentErr } = await db
     .from('fix_dispatch_jobs')
-    .select('report_id')
+    .select('report_id, status, created_at')
     .eq('project_id', projectId)
     .in('report_id', rows.map((r) => r.id))
     .gte('created_at', since)
   if (recentErr) throw new Error(`spend-down: recent dispatch read failed: ${recentErr.message}`)
-  const recentlyDispatched = new Set(((recent ?? []) as Array<{ report_id: string }>).map((r) => r.report_id))
+  const recentJobs = (recent ?? []) as Array<{ report_id: string; status?: string | null; created_at?: string | null }>
+  const recentlyDispatched = new Set(recentJobs.map((r) => r.report_id))
+  const skippedRecently = reportsSkippedRecently(recentJobs, now)
 
   const { data: attempts, error: attemptsErr } = await db
     .from('fix_attempts')
@@ -288,6 +296,7 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
     rows.filter((r) =>
       !claimed.ids.has(r.id) &&
       !queued.ids.has(r.id) &&
+      !skippedRecently.has(r.id) &&
       (fixing.has(r.id) ? held.has(r.id) : (!recentlyDispatched.has(r.id) || keyLimited.has(r.id)) && !settled.has(r.id)),
     ),
   )

@@ -18,6 +18,7 @@ import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import { createHealthGate } from '../../supabase/functions/_shared/health-gate.ts'
 import { fromSetupGap } from '../../supabase/functions/_shared/health-checks.ts'
 import { reportLane } from '../../supabase/functions/_shared/report-signal.ts'
+import { resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'
 import { autofixKeyGap, followupKeyGap } from '../../supabase/functions/_shared/setup-gaps.ts'
 import {
   cachedYieldSamples,
@@ -621,6 +622,50 @@ describe('runSpendDownForKey', () => {
     })
     expect(calls.map((c) => c.reportId)).toEqual(['limited', 'unusable'])
     expect(calls[0].metadata).toMatchObject({ spend_down_key_id: 'k1' })
+  })
+
+  // 2026-12-13: a held widget report was sent every tick for 15 hours and skipped by fix-worker each time.
+  it('never picks a public-widget report where public_reports_wait is on (fix-worker would skip it)', async () => {
+    resetRolloutCache()
+    const row = (id: string, source: string | null) => ({
+      id, project_id: P1, status: 'classified', severity: 'high', judge_score: 0.8, component: `${id}.ts`, report_group_id: null, created_at: '2026-10-19T00:00:00Z', source,
+    })
+    const reports = [row('widget', 'widget'), row('nosource', null), row('audit', 'api')]
+    const run = async (ring: number | null) => {
+      resetRolloutCache()
+      const db = seed({
+        reports,
+        fix_dispatch_jobs: [],
+        project_settings: [{ project_id: P1, autofix_enabled: true, autofix_mode: 'confident', autofix_max_dispatches_per_day: 30, release_ring: ring }],
+      })
+      const calls: Array<Record<string, unknown>> = []
+      await worker.runSpendDownForKey(db as never, key(), { now: NOW, checkBudget: allowAll, dispatch: async (i) => (calls.push(i as never), { ok: true }) })
+      return calls.map((c) => c.reportId)
+    }
+    expect(await run(0)).toEqual(['audit'])
+    expect((await run(null)).sort()).toEqual(['audit', 'nosource', 'widget'])
+  })
+
+  it('does not retry a report whose dispatch fix-worker skipped in the last 6 hours, on any path', async () => {
+    const at = (minutesAgo: number) => new Date(NOW.getTime() - minutesAgo * 60_000).toISOString()
+    const limit = 'Cursor API 400 usage_limit_exceeded: On-demand usage is required.'
+    const row = (id: string) => ({ id, project_id: P1, status: 'classified', severity: 'high', judge_score: 0.8, component: `${id}.ts`, report_group_id: null, created_at: '2026-10-19T00:00:00Z' })
+    const db = seed({
+      reports: [row('fresh-skip'), row('old-skip')],
+      fix_dispatch_jobs: [
+        { id: 'j1', project_id: P1, report_id: 'fresh-skip', status: 'failed', created_at: at(120), dispatch_metadata: { spend_down_key_id: 'k1' } },
+        { id: 'j2', project_id: P1, report_id: 'fresh-skip', status: 'skipped', created_at: at(60), dispatch_metadata: { spend_down_key_id: 'k1' } },
+        { id: 'j3', project_id: P1, report_id: 'old-skip', status: 'skipped', created_at: at(7 * 60), dispatch_metadata: { spend_down_key_id: 'k1' } },
+        { id: 'j4', project_id: P1, report_id: 'old-skip', status: 'failed', created_at: at(30), dispatch_metadata: { spend_down_key_id: 'k1' } },
+      ],
+      fix_attempts: [
+        { id: 'a1', project_id: P1, report_id: 'fresh-skip', status: 'failed', failure_category: 'cursor_api_error', error: limit, created_at: at(120) },
+        { id: 'a2', project_id: P1, report_id: 'old-skip', status: 'failed', failure_category: 'cursor_api_error', error: limit, created_at: at(30) },
+      ],
+    })
+    const calls: Array<Record<string, unknown>> = []
+    await worker.runSpendDownForKey(db as never, key(), { now: NOW, checkBudget: allowAll, dispatch: async (i) => (calls.push(i as never), { ok: true }) })
+    expect(calls.map((c) => c.reportId)).toEqual(['old-skip'])
   })
 
   it('skips a report a local worker holds, until its lease runs out (ADR 0048)', async () => {
