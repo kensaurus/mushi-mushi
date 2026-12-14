@@ -250,7 +250,7 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
           {cards.map((card) => (
             <li
               key={card.id}
-              className="rounded-md border border-edge-subtle bg-surface-raised px-3 py-2 text-xs"
+              className="border-t-2 border-edge-subtle pt-2 text-xs"
               data-testid="mushi-signal-source"
               data-state={card.tone}
               data-outcome={card.outcome}

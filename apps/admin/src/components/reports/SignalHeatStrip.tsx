@@ -48,7 +48,7 @@ export function SignalHeatStrip({ scope, enabled }: Props) {
 export function SignalHeatStripView({ heat, now, timeZone }: { heat: SignalHeatData | null; now?: number; timeZone?: string }) {
   const rows = heatStripRows(heat, { now, timeZone })
   return (
-    <section aria-label="Days with a signal, per screen" className="mb-4 rounded-md border border-edge-subtle bg-surface-raised p-3" data-testid="mushi-signal-heat">
+    <section aria-label="Days with a signal, per screen" className="mb-4 border-t border-edge-subtle pt-3" data-testid="mushi-signal-heat">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 className="text-sm font-semibold text-fg">Last 30 days, per screen</h3>
         <ul className="flex flex-wrap gap-x-3 gap-y-1 text-2xs text-fg-secondary" aria-label="What the cells mean">
@@ -81,7 +81,7 @@ export function SignalHeatStripView({ heat, now, timeZone }: { heat: SignalHeatD
                 data-kind={r.kind}
                 data-days-seen={r.daysSeen}
               >
-                <span className={`truncate font-mono text-xs ${r.kind === 'screen' ? 'text-fg' : 'text-fg-secondary'}`} title={r.label}>
+                <span className={`truncate text-xs ${r.kind === 'screen' ? 'text-fg' : 'text-fg-secondary'}`} title={r.label}>
                   {r.label}
                 </span>
                 <span className="text-right text-xs tabular-nums text-fg-secondary sm:order-last" data-testid="mushi-signal-heat-sum">
