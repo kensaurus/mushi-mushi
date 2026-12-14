@@ -4115,7 +4115,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/plugins-marketplace.ts"
     },
