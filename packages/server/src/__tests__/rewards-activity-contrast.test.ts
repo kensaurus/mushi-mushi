@@ -13,7 +13,7 @@ import { contrastRatio, parseCssColor } from '../../supabase/functions/_shared/d
 
 const adminStyles = resolve(__dirname, '../../../../apps/admin/src/styles')
 const panels = readFileSync(
-  resolve(__dirname, '../../../../apps/admin/src/components/rewards/tabs/panels.tsx'),
+  resolve(__dirname, '../../../../apps/admin/src/components/rewards/tabs/OverviewTab.tsx'),
   'utf8',
 )
 
