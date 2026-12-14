@@ -31,6 +31,8 @@ function fakeDb() {
     return { data: null, error: null }
   }
   chain.upsert = async () => ({ data: null, error: saveError })
+  // The pre-fix route read with .single(): same answers, so the red run reaches its gate.
+  chain.single = async () => (chain.maybeSingle as () => Promise<unknown>)()
   chain.then = (resolve: (v: unknown) => unknown) =>
     Promise.resolve({ data: null, error: null, count: table === 'host_auth_providers' ? hostProviders : 1 }).then(resolve)
   return {
