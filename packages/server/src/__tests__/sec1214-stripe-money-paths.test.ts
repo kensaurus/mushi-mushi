@@ -91,7 +91,7 @@ describe('createCheckoutSession', () => {
       if (init.method === 'GET') {
         expect(u.searchParams.get('customer')).toBe('cus_team')
         expect(u.searchParams.get('status')).toBe('open')
-        return Response.json({ data: [{ id: 'cs_new' }, { id: 'cs_other_tab' }] })
+        return Response.json({ data: [{ id: 'cs_new', mode: 'subscription' }, { id: 'cs_other_tab', mode: 'subscription' }, { id: 'cs_one_time', mode: 'payment' }] })
       }
       return new Response('{}', { status: expireStatus })
     }))
@@ -103,6 +103,8 @@ describe('createCheckoutSession', () => {
     expect(session.id).toBe('cs_new')
     expect(calls).toContain('POST /v1/checkout/sessions/cs_other_tab/expire')
     expect(calls).not.toContain('POST /v1/checkout/sessions/cs_new/expire')
+    // A one-time payment opened elsewhere is not a plan checkout: it stays payable.
+    expect(calls).not.toContain('POST /v1/checkout/sessions/cs_one_time/expire')
   })
   it('fails (no URL handed out) when the other session cannot be expired', async () => {
     stub(500)

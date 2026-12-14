@@ -237,9 +237,10 @@ export const createCheckoutSession = async (
   // whichever request lists last sees the other and at most one stays open.
   // A failure throws: the caller answers 502 and this session's URL is never
   // handed out.
-  const open = await stripeFetch<{ data?: Array<{ id: string }> }>(cfg, `/checkout/sessions?customer=${encodeURIComponent(args.customer)}&status=open&limit=100`)
+  // Plan checkouts only: a one-time payment the team opened elsewhere stays payable.
+  const open = await stripeFetch<{ data?: Array<{ id: string; mode?: string }> }>(cfg, `/checkout/sessions?customer=${encodeURIComponent(args.customer)}&status=open&limit=100`)
   for (const s of open.data ?? []) {
-    if (s.id !== session.id) await stripeFetch(cfg, `/checkout/sessions/${encodeURIComponent(s.id)}/expire`, { method: 'POST' })
+    if (s.id !== session.id && s.mode === 'subscription') await stripeFetch(cfg, `/checkout/sessions/${encodeURIComponent(s.id)}/expire`, { method: 'POST' })
   }
   return session
 }
