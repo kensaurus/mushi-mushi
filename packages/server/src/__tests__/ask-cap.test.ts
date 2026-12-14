@@ -10,7 +10,6 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import {
   AI_ASK_CAP,
-  AI_ASK_CAP_OVERRIDE_MAX,
   askCapFor,
   countAiAsks,
   decideAskCap,
@@ -107,7 +106,7 @@ describe('askCapFor: a raise that lapses on its own (owner, 2026-12-14)', () => 
   })
   it('never lowers the cap, never passes the ceiling, and ignores anything unreadable', () => {
     expect(askCapFor(now, '0 until 2026-12-21T10:05:00Z')).toBe(AI_ASK_CAP)
-    expect(askCapFor(now, '99 until 2026-12-21T10:05:00Z')).toBe(AI_ASK_CAP_OVERRIDE_MAX)
+    expect(askCapFor(now, '99 until 2026-12-21T10:05:00Z')).toBe(10)
     for (const bad of [undefined, null, '', '8', '8 until never', 'eight until 2026-12-21T10:05:00Z']) expect(askCapFor(now, bad)).toBe(AI_ASK_CAP)
   })
 })

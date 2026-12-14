@@ -18,7 +18,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { AI_ASK_CAP, askCapFor, askExempt, countAiAsks, decideAskCap, decideSourceDraft, type AskRow, type BrakeVerdict, type DiagnosisReportRow } from './autofix-brakes.ts'
+import { askCapFor, askExempt, countAiAsks, decideAskCap, decideSourceDraft, type AskRow, type BrakeVerdict, type DiagnosisReportRow } from './autofix-brakes.ts'
 import { isOperatorUser } from './operator-gate.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { RELEASE_FLAGS } from './rollout-flags.ts'
@@ -49,15 +49,8 @@ const ASK_REPORT_COLUMNS = 'id, source, proactive_trigger, custom_metadata, plat
 
 type Db = Pick<SupabaseClient, 'from'>
 
-/**
- * The cap now for this owner: AI_ASK_CAP, or a raise from MUSHI_AI_ASK_CAP_OVERRIDE until its time
- * (askCapFor). The raise is the hosted operator's own (their prepaid credits): a tenant's cap never moves.
- */
-function capNow(owner: string): number {
-  if (!isOperatorUser(owner)) return AI_ASK_CAP
-  const env = (globalThis as { Deno?: { env: { get(k: string): string | undefined } } }).Deno?.env
-  return askCapFor(new Date(), env?.get('MUSHI_AI_ASK_CAP_OVERRIDE'))
-}
+/** askCapFor, for the operator's own apps only: a tenant's cap never moves. */
+const capNow = (owner: string) => askCapFor(new Date(), isOperatorUser(owner) ? Deno.env.get('MUSHI_AI_ASK_CAP_OVERRIDE') : null)
 
 /** Open AI asks across the owner's apps, or null when it could not be read. */
 async function readAiAsks(db: Db, projectId: string): Promise<{ owner: string; count: number } | null> {
