@@ -1,6 +1,8 @@
 /**
  * The report page's bug guard line (ADR 0129): the test that guards this bug, how it was proven,
  * or that it looks too lax, and "Feature removed" for an owner or admin, with a reason.
+ * `read`: the page's own read of the same guards (it also feeds the evidence rung, North Star G6),
+ * so the page asks once; without it the line reads them itself.
  */
 import { useState } from 'react'
 import { Btn } from '../ui'
@@ -9,9 +11,15 @@ import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { guardLine, type GuardRow } from '../../lib/bugGuards'
 
-export function BugGuardLine({ projectId, reportId }: { projectId: string | null; reportId: string }) {
-  const path = projectId ? `/v1/admin/projects/${projectId}/reports/${reportId}/guards` : null
-  const { data, reload } = usePageData<{ guards: GuardRow[] }>(path)
+interface GuardsRead {
+  data: { guards: GuardRow[] } | null
+  reload: () => void
+}
+
+export function BugGuardLine({ projectId, reportId, read }: { projectId: string | null; reportId: string; read?: GuardsRead }) {
+  const path = projectId && !read ? `/v1/admin/projects/${projectId}/reports/${reportId}/guards` : null
+  const own = usePageData<{ guards: GuardRow[] }>(path)
+  const { data, reload } = read ?? own
   const toast = useToast()
   const [retiring, setRetiring] = useState<string | null>(null)
   const [reason, setReason] = useState('')

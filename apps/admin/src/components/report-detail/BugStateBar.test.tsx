@@ -228,6 +228,25 @@ describe('BugStateBar', () => {
     expect(buttons()).toHaveLength(0)
   })
 
+  // North Star R3/G2 (the owner's spec 2026-12-14): one status, one sentence, not a chip beside the PR's own state.
+  it('says the state and what happened to the fix PR in one sentence', () => {
+    const diagnosed: BugState = {
+      state: 'diagnosed',
+      label: 'Diagnosed',
+      line: 'PR #1442 was closed without merging. Copy the fix prompt, or close the bug.',
+      action: { kind: 'fix', label: 'Copy fix prompt' },
+      fix_offered: true,
+    }
+    render(diagnosed, { prClause: 'fix PR #1442 closed, not merged' })
+    expect(q('bug-state-chip')?.textContent).toBe('Diagnosed · fix PR #1442 closed, not merged')
+    // Still one status display: the chip is the only state on the bar.
+    expect(container.querySelectorAll('[data-badge]')).toHaveLength(1)
+    expect(comprehensionProblems(container)).toEqual([])
+    // While this page drafts a new fix, the older PR is not the bug's state.
+    render(diagnosed, { prClause: 'fix PR #1442 closed, not merged', dispatchBusy: true })
+    expect(q('bug-state-chip')?.textContent).toBe('Drafting')
+  })
+
   it("this page's own running dispatch reads Drafting, with no button", () => {
     render(FAILED, { dispatchBusy: true })
     expect(q('bug-state-chip')?.textContent).toBe('Drafting')

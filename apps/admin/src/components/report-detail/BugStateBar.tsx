@@ -22,6 +22,9 @@
  *     section is not on the page;
  *   - `promote` (a machine guess, ADR 0075 §7) promotes it to a bug
  *     (`onPromote`, POST /v1/admin/reports/:id/promote).
+ *   - the chip is the bug's one status as one sentence (North Star R3/G2, the owner's spec
+ *     2026-12-14): the state's words, then what happened to its fix PR, "Diagnosed · fix PR #1442
+ *     closed, not merged" (statusSentence.ts, from the page's `prClause`);
  *   - a failed fix (ADR 0131 N3/N4, live walk 2026-12-08): the server's line says the reason in
  *     plain words; "See the details" opens the closed Details with the full output. When the repo's
  *     own check refused other bugs' fixes too (`repo_check`), the main button opens that check and
@@ -37,6 +40,7 @@ import { CloseAsFixedButton } from './CloseAsFixedButton'
 import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, reopenedHistoryLine, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { consoleDate } from '../../lib/format'
+import { statusSentence } from '../../lib/statusSentence'
 import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../fixes/AgentQuestion'
 
 interface Props {
@@ -72,6 +76,8 @@ interface Props {
    * The optional reason is kept as a team note with the reopen, never sent to the reporter.
    */
   onReopen?: (reason?: string) => void
+  /** What happened to the bug's fix PR ("fix PR #1442 closed, not merged", fixPrClause); null without one. */
+  prClause?: string | null
 }
 
 const EVIDENCE_ID = 'report-why-fold'
@@ -99,7 +105,7 @@ export function BugStateBar(props: Props) {
   const { bugState, dispatchBusy, hasCodeLocation = true } = props
   const live = dispatchBusy && bugState.state !== 'ready_to_review'
   const noCode = !live && bugState.action.kind === 'fix' && !hasCodeLocation
-  const label = live ? 'Drafting' : bugStateLabel(bugState)
+  const label = live ? 'Drafting' : statusSentence(bugStateLabel(bugState), props.prClause ?? null, { drafting: bugState.state === 'drafting', reopenedPr: bugState.reopened?.pr_number })
   const tone = BUG_STATE_TONE[live ? 'drafting' : bugState.state] ?? BUG_STATE_TONE.new
   // The server's line always leads (2026-12-01): swapping the whole line for
   // the no-code reason hid "PR #1613 was closed without merging" behind "a
