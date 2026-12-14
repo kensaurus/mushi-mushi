@@ -282,6 +282,19 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     paletteGroup: 'Plan',
   },
   {
+    // Spec §3.2: each promise's numbers for your users and for everyone, with target, window and
+    // when the data is from. The Judge page's Promise health is operator only.
+    id: 'nav:promises',
+    path: '/promises',
+    kind: 'status',
+    label: 'Promises',
+    sectionId: 'plan',
+    iconKey: 'judge',
+    paletteDescription: 'The seven promises of the experience promise: each number, for your users and for everyone, against its target.',
+    paletteKeywords: ['promises', 'promise health', 'north star', 'experience promise', 'n1', 'n7', 'targets', 'metrics'],
+    paletteGroup: 'Plan',
+  },
+  {
     id: 'nav:reports',
     path: '/reports',
     kind: 'list',
@@ -341,6 +354,19 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // ADR 0075 batch 2: the one merge queue. To-do (/inbox) retired into its Queue; its former names stay searchable.
     paletteDescription: 'Every fix in one list: what needs you, what a coding agent is writing, and what merged.',
     paletteKeywords: ['to-do', 'todo', 'to do', 'action inbox', 'inbox', 'needs you', 'queue', 'merge queue', 'fixes ready', 'pull request', 'pr', 'patch', 'diff', 'merge', 'codex', 'llm', 'agent', 'drafts'],
+    paletteGroup: 'Do',
+  },
+  {
+    // Owner's North Star UI spec (2026-12-14, §3.4): the held fixes that shipped with no person
+    // deciding, read riskiest first. It was Fixes › Shipped past a hold; that view opens this page.
+    id: 'nav:sign-offs',
+    path: '/sign-offs',
+    kind: 'list',
+    label: 'Sign-offs',
+    sectionId: 'do',
+    iconKey: 'shield-check',
+    paletteDescription: 'Held fixes that shipped with nobody deciding: read the ones that came back and the high-risk ones first.',
+    paletteKeywords: ['sign-offs', 'sign off', 'signoff', 'held fixes', 'shipped past a hold', 'holds', 'read the diff', 'decide', 'review'],
     paletteGroup: 'Do',
   },
   {
@@ -1391,14 +1417,15 @@ export const CORE_NAV_PATHS: readonly string[] = [
 
 /**
  * The sidebar is the fix loop (ADR 0069, owner 2026-11-24): Home, Bugs,
- * Fixes, Connect, Settings. Set up shows above it until setup is done
+ * Fixes, Connect, Settings. Sign-offs and Promises follow Home (owner's North Star UI spec,
+ * 2026-12-14, §3.2 and §3.4). Set up shows above it until setup is done
  * (Layout). Every account gets this list, the owner's too: they see what
  * customers see. The Journey optimizer, Apps, Integrations, Checks and Team
  * became Labs, off by default; like every other page they are under "More
  * pages" and in ⌘K. Pipeline, Pull requests, To-do and Timeline are views of
  * Fixes (ADR 0075 batch 2).
  */
-export const BUILDER_CORE_NAV_PATHS: readonly string[] = ['/dashboard', '/reports', '/screens', '/fixes', '/security', '/connect', '/settings']
+export const BUILDER_CORE_NAV_PATHS: readonly string[] = ['/dashboard', '/sign-offs', '/promises', '/reports', '/screens', '/fixes', '/security', '/connect', '/settings']
 
 /**
  * Operator pages that are also route-guarded (App.tsx OperatorRoute): Mushi

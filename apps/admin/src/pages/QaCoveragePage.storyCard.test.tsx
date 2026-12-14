@@ -69,8 +69,9 @@ describe('StoryCard controls', () => {
     expect(open!.contains(play!)).toBe(false)
     expect(open!.contains(replay!)).toBe(false)
     expect(play!.closest('[role="button"]')).toBeNull()
-    // The state is a mark with a plain word; the runner is named in words, not "Local".
-    expect(host.querySelector('[data-testid="status-pill"][data-status="cancelled"]')?.textContent).toContain('Skipped')
+    // The state is a mark with a plain word; the runner is named in words, not "Local". A skipped
+    // run did not run: the word is "Did not run", never a failure (review 2026-12-14 M3).
+    expect(host.querySelector('[data-testid="status-pill"][data-status="cancelled"]')?.textContent).toContain('Did not run')
     expect(host.querySelector('[data-testid="qa-story-runner"]')?.textContent).toBe('On your computer')
     expect(host.textContent).not.toContain('0%')
 

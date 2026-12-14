@@ -41,7 +41,12 @@ import { HealthStrip } from '../components/home/HealthStrip'
 import { NeedsYouCard, NeedsYouSkeleton } from '../components/home/NeedsYouCard'
 import { needsYouWithoutSetupStep } from '../lib/homeSetupFocus'
 import { waitingDecisionsGate } from '../lib/delegatedDecisions'
-import { heldCountsPath, heldShipsGate, ownerGateRows, type HeldShipCounts } from '../lib/homeOwnerGates'
+import { heldShipsGate, ownerGateRows } from '../lib/homeOwnerGates'
+import { useSignOffCounts } from '../lib/useSignOffCounts'
+import { signOffHeroShown } from '../lib/signOffs'
+import { SignOffHero } from '../components/home/SignOffHero'
+import { VoiceBar } from '../components/home/VoiceBar'
+import { PromiseTiles } from '../components/home/PromiseTiles'
 import { isMushiSelfProject } from '../lib/projectMushiEnv'
 import { ReleaseCard } from '../components/home/ReleaseCard'
 import { SitemapCard } from '../components/home/SitemapCard'
@@ -133,25 +138,27 @@ function HomeToday() {
   // Members who can act: a known owner, admin or member (the server's canApprove). An unknown role
   // (entitlements still loading) asks nothing yet; a viewer never does.
   const canAct = ent.projectRole === 'owner' || ent.projectRole === 'admin' || ent.projectRole === 'member'
-  const held = usePageData<HeldShipCounts>(heldCountsPath(activeProjectId, canAct))
-  const heldAsked = heldCountsPath(activeProjectId, canAct) !== null
+  // The counts Sign-offs and its sidebar badge show: one read, shared with Layout (useSignOffCounts).
+  const held = useSignOffCounts(activeProjectId, canAct)
+  const heldAsked = held.state.kind !== 'not_asked'
   // An answer without counts (an older server) is a failed read, never "nothing waiting".
-  const heldFailed = heldAsked && (!!held.error || (!!held.data && !held.data.counts))
+  const heldFailed = held.state.kind === 'failed'
   // Not answered yet: Home never says "all clear" before the count is in (review r7 S1).
-  const heldPending = heldAsked && !held.data && !held.error
+  const heldPending = held.state.kind === 'pending'
+  const heldCounts = held.state.kind === 'ready' ? held.state.counts : null
   const gates = useMemo(
     () =>
       data
         ? ownerGateRows(
             data.ownerGates,
             // Only an answer to a read this person asked for: never a kept answer after the role changed.
-            heldAsked && activeProjectId ? heldShipsGate(held.data, activeProjectId) : null,
+            heldCounts && activeProjectId ? heldShipsGate({ counts: heldCounts }, activeProjectId) : null,
             canAct ? waitingDecisionsGate({ isOperator: ent.isOperator && isMushiSelfProject(activeProjectId) }) : null,
             // The authenticator row only while something here needs a fresh check (homeOwnerGates.ts).
             (data.needsYou.data ?? []).map((n) => n.id),
           )
         : [],
-    [data, held.data, heldAsked, canAct, ent.isOperator, activeProjectId],
+    [data, heldCounts, canAct, ent.isOperator, activeProjectId],
   )
   const partial = useMemo(() => [...(data?.partial ?? []), ...(heldFailed ? ['holds'] : [])], [data?.partial, heldFailed])
   const needs = [...gates, ...(data?.needsYou.data ?? [])]
@@ -220,7 +227,12 @@ function HomeToday() {
   const firstSteps = activeGoal && data?.firstSteps
     ? firstStepsChecklist(data.firstSteps, data.activation, { otherNextStepShown })
     : activationChecklist(data?.activation, { otherNextStepShown })
-  const needsYouHasItems = gates.length > 0 || (needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0)
+  // Sign-offs lead while a high-risk held fix is unread (spec §3.6 item 1); Needs you then drops its
+  // held-fixes row, which said the same thing (one place per fact). The authenticator row above it
+  // stays: `gates` was made with the held row, so it still knows something needs a fresh check.
+  const showSignOffHero = signOffHeroShown(held.state, { setupOpen: !!openStep })
+  const shownGates = showSignOffHero ? gates.filter((g) => g.id !== 'gate_held_ships') : gates
+  const needsYouHasItems = shownGates.length > 0 || (needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0)
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-dashboard">
@@ -254,7 +266,7 @@ function HomeToday() {
           onClick={() => {
             setup.reload()
             void reload()
-            if (heldAsked) void held.reload()
+            if (heldAsked) held.reload()
           }}
           loading={isValidating}
           label="Refresh Home"
@@ -306,13 +318,15 @@ function HomeToday() {
               startingPoint={startingPointOn ? { goal, onChoose: (g) => void setStartingPoint(g, 'home') } : undefined}
             />
           )}
-          {/* Needs you leads (ADR 0069), one button per item; nothing to do is one calm line. */}
+          {/* While a high-risk held fix is unread, Sign-offs lead the page (spec §3.6 item 1). */}
+          {showSignOffHero && heldCounts && <SignOffHero counts={heldCounts} projectId={activeProjectId} />}
+          {/* Needs you (ADR 0069), one button per item; nothing to do is one calm line. */}
           {needsYou && !needsRowEmpty && (
             <div data-testid="home-needs-row">
               <NeedsYouCard
                 section={needsYou}
                 fixFirst={data.fixFirst}
-                gates={gates}
+                gates={shownGates}
                 partial={partial}
                 pending={heldPending}
                 hasReports={!!project && project.report_count > 0}
@@ -322,9 +336,16 @@ function HomeToday() {
               />
             </div>
           )}
+          {/* Whose voice, then the seven promises (spec §3.6 items 2 and 3), once the app has
+              reports: on a new app they would only say "not measured" beside the setup steps. */}
+          {!sparse && <VoiceBar />}
+          {!sparse && <PromiseTiles projectId={activeProjectId} />}
+          {/* Where flow breaks (ADR 0131): area x how it broke, once the app has reports (spec §3.6 item 4). */}
+          {!sparse && <FlowBreaksCard projectId={activeProjectId} />}
+          {/* Is it working (spec §3.6 item 5): the health lights, beside the app's name and address. */}
           <div className="grid items-start gap-x-8 gap-y-6 lg:grid-cols-12 [&>*]:min-w-0">
             <div className="lg:col-span-5">
-              <AppCard section={data.app} projectId={activeProjectId} canEdit={ent.canEditProject} onRefreshed={() => void reload()} />
+              <AppCard section={data.app} projectId={activeProjectId} />
             </div>
             <div className="lg:col-span-7">
               <HealthStrip
@@ -361,8 +382,6 @@ function HomeToday() {
               {cards?.activity && <ActivityCard section={(shown ?? data).activity} />}
               {/* The last Screens check in one line, with a link (re-check 2026-12-01, N12). No check yet: nothing. */}
               <ScreensCard projectId={activeProjectId} />
-              {/* Where flow breaks (ADR 0131): area x how it broke, once the app has reports. */}
-              {!sparse && <FlowBreaksCard projectId={activeProjectId} />}
             </div>
           </div>
 

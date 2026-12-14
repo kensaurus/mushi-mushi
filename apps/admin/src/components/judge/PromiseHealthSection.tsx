@@ -27,6 +27,8 @@ import {
   PROMISE_NAME,
   isPlanned,
   metricLabel,
+  metricNote,
+  metricPopulation,
   metricScope,
   metricSplit,
   metricValue,
@@ -48,9 +50,18 @@ export function PromiseHealthSection({ projectId }: { projectId: string | null }
 function MetricLine({ m, noUserReportsSaid }: { m: PromiseHealthMetric; noUserReportsSaid: boolean }) {
   const scope = metricScope(m)
   const split = metricSplit(m)
+  const note = metricNote(m)
   const planned = isPlanned(m)
   return (
-    <li className="flex flex-wrap items-baseline gap-x-2 text-xs" data-testid="promise-health-metric" data-metric={m.id} data-computed={m.computed ? 'yes' : 'no'} data-planned={planned ? 'yes' : 'no'}>
+    <li
+      className="flex flex-wrap items-baseline gap-x-2 text-xs"
+      data-testid="promise-health-metric"
+      data-metric={m.id}
+      data-computed={m.computed ? 'yes' : 'no'}
+      data-planned={planned ? 'yes' : 'no'}
+      data-population={metricPopulation(m)}
+      data-stale={m.stale ? 'yes' : undefined}
+    >
       <span className="text-fg-secondary">{metricLabel(m.id)}</span>
       {planned ? (
         <span className="text-fg-muted" data-testid="promise-health-planned">Planned</span>
@@ -58,7 +69,8 @@ function MetricLine({ m, noUserReportsSaid }: { m: PromiseHealthMetric; noUserRe
         <>
           <span className={`font-medium tabular-nums ${m.state === 'needs_you' ? 'text-danger' : 'text-fg'}`}>{metricValue(m, undefined, { noUserReportsSaid })}</span>
           {split ? <span className="tabular-nums text-fg-secondary" data-testid="promise-health-split">{split}</span> : null}
-          {scope ? <span className="text-fg-muted">({scope})</span> : null}
+          {note ? <span className="text-fg-secondary" data-testid="promise-health-note">{note}</span> : null}
+          {scope ? <span className="text-fg-muted" data-testid="promise-health-scope">({scope})</span> : null}
         </>
       )}
     </li>
@@ -104,6 +116,7 @@ export function PromiseHealthView({ data, failed = false }: { data: PromiseHealt
       <p className="mb-2 text-xs text-fg-muted">
         Each promise, the numbers that check it, and whether each produced a value in the last {data?.freshDays ?? 7} days.
         A planned number is listed but not counted. A first read is Mushi Mushi's quick sort of a report that nobody has checked yet.
+        Each number says whose rows it counts. Numbers are counted when you open this page; the grader's and the nightly ones say when they last ran.
         {canSwitch ? (scope === 'users' ? " Numbers from reports count your app's users only." : " Numbers from reports count everyone's: your team's, agents' and machines' too.") : null}
       </p>
       {failed || !data ? (

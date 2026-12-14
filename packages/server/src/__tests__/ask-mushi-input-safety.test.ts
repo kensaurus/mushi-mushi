@@ -11,6 +11,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { orFilterTerm } from '../../supabase/functions/_shared/postgrest-filter.ts'
 
 const USER = '2000000a-0000-4000-8000-000000000000'
 let db: FakeDb
@@ -45,8 +46,8 @@ describe('escapeBlockText', () => {
 
 describe('orFilterTerm', () => {
   it('drops PostgREST filter syntax and escapes LIKE wildcards', () => {
-    expect(mod.orFilterTerm('a,b)or(id.eq.x')).toBe('a b or id.eq.x')
-    expect(mod.orFilterTerm('50%_off\\')).toBe('50\\%\\_off\\\\')
+    expect(orFilterTerm('a,b)or(id.eq.x')).toBe('a b or id.eq.x')
+    expect(orFilterTerm('50%_off\\')).toBe('50\\%\\_off\\\\')
   })
 })
 

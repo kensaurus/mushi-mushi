@@ -147,7 +147,10 @@ describe('resolveLlmKeys with a shared key', () => {
 })
 
 describe('key routes', () => {
-  const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/settings-research.ts'), 'utf-8')
+  // The key routes and their guards left settings-research.ts on 2026-12-14; read all of them.
+  const src = ['byok-key-guards.ts', 'settings-research.ts', 'byok-keys.ts', 'research.ts']
+    .map((f) => readFileSync(resolve(__dirname, '../../supabase/functions/api/routes', f), 'utf-8'))
+    .join('\n')
 
   it('adding a key for every app needs an organization and an owner or admin', () => {
     const add = src.slice(src.indexOf("'/v1/admin/byok/keys',\n"), src.indexOf("'/v1/admin/byok/keys/:keyId/expiry'"))
@@ -161,7 +164,8 @@ describe('key routes', () => {
 
   it('every per-key write checks the viewer and shared-key rules first', () => {
     expect(src.match(/await sharedKeyWriteGuard\(c, db, project, keyId, owner\)/g)?.length).toBe(4)
-    const guard = src.slice(src.indexOf('async function sharedKeyWriteGuard('), src.indexOf("import {\n  countByokKeyHealth"))
+    const guardAt = src.indexOf('async function sharedKeyWriteGuard(')
+    const guard = src.slice(guardAt, src.indexOf('\n}\n', guardAt))
     expect(guard).toContain("denyViewerWrite(c, project.organization_role, 'change AI keys')")
     expect(guard).toContain('canManageOrgKeys(c, db, keyOrgId)')
   })

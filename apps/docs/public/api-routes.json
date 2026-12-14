@@ -242,10 +242,9 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api-repo"
       ],
-      "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
+      "source": "packages/server/supabase/functions/api/routes/byok-keys.ts"
     },
     {
       "method": "GET",
@@ -254,10 +253,9 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api-repo"
       ],
-      "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
+      "source": "packages/server/supabase/functions/api/routes/byok-keys.ts"
     },
     {
       "method": "GET",
@@ -266,10 +264,9 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api-repo"
       ],
-      "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
+      "source": "packages/server/supabase/functions/api/routes/byok-keys.ts"
     },
     {
       "method": "POST",
@@ -278,10 +275,9 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api-repo"
       ],
-      "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
+      "source": "packages/server/supabase/functions/api/routes/byok-keys.ts"
     },
     {
       "method": "DELETE",
@@ -290,10 +286,9 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api-repo"
       ],
-      "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
+      "source": "packages/server/supabase/functions/api/routes/byok-keys.ts"
     },
     {
       "method": "PATCH",
@@ -302,10 +297,9 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api-repo"
       ],
-      "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
+      "source": "packages/server/supabase/functions/api/routes/byok-keys.ts"
     },
     {
       "method": "PUT",
@@ -314,10 +308,9 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api-repo"
       ],
-      "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
+      "source": "packages/server/supabase/functions/api/routes/byok-keys.ts"
     },
     {
       "method": "PATCH",
@@ -326,10 +319,9 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api-repo"
       ],
-      "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
+      "source": "packages/server/supabase/functions/api/routes/byok-keys.ts"
     },
     {
       "method": "POST",
@@ -338,10 +330,9 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api-repo"
       ],
-      "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
+      "source": "packages/server/supabase/functions/api/routes/byok-keys.ts"
     },
     {
       "method": "PATCH",
@@ -361,10 +352,9 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api-repo"
       ],
-      "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
+      "source": "packages/server/supabase/functions/api/routes/byok-keys.ts"
     },
     {
       "method": "PUT",
@@ -2628,8 +2618,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
     },
@@ -2640,8 +2629,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
     },
@@ -2894,8 +2882,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
     },
@@ -2906,8 +2893,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
     },
@@ -2918,8 +2904,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
     },
@@ -2930,8 +2915,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
     },
@@ -2942,8 +2926,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
     },
@@ -3614,8 +3597,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
     },
@@ -4115,7 +4097,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/plugins-marketplace.ts"
     },
@@ -5171,8 +5153,7 @@
       "status": "webhook-receiver",
       "operationId": null,
       "servedBy": [
-        "api",
-        "api-more"
+        "api"
       ],
       "source": "packages/server/supabase/functions/api/routes/settings-research.ts"
     },

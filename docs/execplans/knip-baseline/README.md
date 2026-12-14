@@ -7,8 +7,25 @@ was deleted; every remaining finding is the A2 register or debt to pay down.
 
 | Mode | Command | Error-level issues | CI threshold |
 |---|---|---:|---|
-| production | `pnpm exec knip --production --reporter json` | **35** | `--max-issues 35` |
-| default | `pnpm exec knip --reporter json` | **24** | `--max-issues 24 --treat-config-hints-as-errors` |
+| production | `pnpm exec knip --production --reporter json` | **10** | `--max-issues 10` |
+| default | `pnpm exec knip --reporter json` | **10** | `--max-issues 10 --treat-config-hints-as-errors` |
+
+> **Re-measured 2026-12-14 (repo hygiene): 10 production / 10 default** (ceilings 35 → 10 and
+> 24 → 10; 9 fails in both). Measured with CI=1 on the overseas PC after a green `pnpm build`, on
+> branch `chore/repo-hygiene-2026-12-14` (base master 7931c2163). Production fell mostly through
+> config: package and workflow scripts became `!` entries, test fixtures and the two admin vite
+> helpers left the production project, apps/docs reads its CSS (Tailwind's `@import` is seen), and
+> `ignoreWorkspaces` now names the three vendored realworld apps instead of `examples/realworld/*`,
+> which also hid our own `tests/` folder. Deleted: `page-posture-recipes.ts` and the agents
+> `pdca.ts` / `pdca-models.ts` with their tests, and the deps only they used. What still counts:
+> the three kept files (`dispatch-prerequisites.mdx`, react-native `instance.ts`, plugin-jira
+> `jira-webhook.ts`), the `page-scaffold.ts` constants (KEEP, see the 2026-10-16 plan), mcp's
+> `@modelcontextprotocol/core` (owner, BL-042), marketing-ui's `brand`, svelte's `svelte`
+> (default only), the optional `@e2b/code-interpreter` import (declaring it as an optional peer
+> makes pnpm install it), and the `changeset` binary (production only). Without CI=1,
+> `examples/e2e-dogfood/ci-reporter.ts` adds one default-mode file: its Playwright config names the
+> reporter only under CI, and an explicit entry is a "redundant entry" hint in CI. The JSON
+> snapshots in this folder were not regenerated.
 
 > **Re-measured 2026-12-06 (console housekeeping): 35 production / 24 default** (ceilings 40 → 35 and
 > 29 → 24; 34 and 23 fail). Measured on the overseas PC on the housekeeping branch (on origin/master 7102c6b20): four unimported admin components deleted (PageHelpPanel,
@@ -159,7 +176,7 @@ cannot be read as covering more than they do:
 
 | Exclusion | Why |
 |---|---|
-| `ignoreWorkspaces: ["examples/realworld/*"]` | A vendored reference app we do not own; its dead code is not ours to ratchet. |
+| `ignoreWorkspaces`: the three `examples/realworld` apps | A vendored reference app we do not own; its dead code is not ours to ratchet. Our own `examples/realworld/tests` stays in scope (the `examples/realworld/*` glob used to hide it). |
 | `packages/server` project excludes `supabase/**` | Deno source with `npm:` / `jsr:` specifiers that the oxc resolver cannot follow. Covered instead by the Deno entrypoint check. |
 | `apps/docs/playground/**` | Not pnpm workspaces and have no `node_modules`. |
 | `packages/create-mushi-mushi/templates/**` | Scaffolding templates, unreferenced on purpose. |

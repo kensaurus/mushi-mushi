@@ -4,6 +4,7 @@
  */
 
 import type { RunStatus } from '../signal/StatusMark'
+import { modelLabel } from '../../lib/claudeModels'
 
 export interface PdcaRun {
   id: string
@@ -73,18 +74,27 @@ export function personaLabel(slug: string | null | undefined): string {
   return hit ? hit.label : slug || 'Unknown persona'
 }
 
-/** Producer + judge default. Mirrors PDCA_DEFAULT_MODEL in
- *  packages/server/supabase/functions/_shared/pdca-models.ts. */
+/** Producer + judge default. Must equal PDCA_DEFAULT_MODEL in
+ *  packages/server/supabase/functions/_shared/pdca-models.ts (server
+ *  test pdca-models.test.ts checks it). */
 export const PDCA_DEFAULT_MODEL = 'claude-sonnet-5-5'
 
+/** A picker row: the model's name from the console's Claude catalog
+ *  (lib/claudeModels.ts), plus an optional note. */
+function pdcaChoice(id: string, note?: string): { value: string; label: string } {
+  return { value: id, label: note ? `${modelLabel(id)} (${note})` : modelLabel(id) }
+}
+
 /** Claude only: the runner falls back to OpenAI by itself when Anthropic is
- *  down, so GPT is not a choice here (the server refuses non-Claude ids). */
-export const MODEL_OPTIONS = [
-  { value: PDCA_DEFAULT_MODEL, label: 'Claude Sonnet 5.5 (default)' },
-  { value: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
-  { value: 'claude-fable-5-1', label: 'Claude Fable 5.1 (most capable)' },
-  { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (fastest, cheapest)' },
-] as const
+ *  down, so GPT is not a choice here (the server refuses non-Claude ids).
+ *  Each id must be a current model in lib/claudeModels.ts, and the server's
+ *  pdcaModelError hint names the same ids (both checked by tests). */
+export const MODEL_OPTIONS: readonly { value: string; label: string }[] = [
+  pdcaChoice(PDCA_DEFAULT_MODEL, 'default'),
+  pdcaChoice('claude-opus-5-5'),
+  pdcaChoice('claude-fable-5-1', 'most capable'),
+  pdcaChoice('claude-haiku-5-5', 'fastest, cheapest'),
+]
 
 function scoreTone(pct: number): 'ok' | 'warn' | 'danger' {
   if (pct >= 70) return 'ok'

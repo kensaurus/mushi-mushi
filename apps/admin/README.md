@@ -127,7 +127,7 @@ Operator worklist pages enforce a chrome budget via `<PagePosture>` (`src/compon
 | Quickstart / Beginner | 2 |
 | Advanced | 3 |
 
-**Slot recipes:** `src/design-system/page-posture-recipes.ts` (Vitest catalog — Storybook-equivalent).
+**Slot recipes:** the PagePosture table in `src/design-system/_design-system-README.md`.
 
 **Lint:** `mushi-mushi/no-missing-page-posture` and `no-hand-rolled-tablist` (warn) in `eslint.config.js`.
 

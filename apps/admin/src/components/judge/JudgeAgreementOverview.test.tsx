@@ -238,7 +238,7 @@ describe('JudgeAgreementOverview: how the experience broke', () => {
     const line = host.querySelector('[data-testid="judge-breakdown-agreement"]')!
     expect(line.textContent).toContain('How the experience broke:')
     expect(line.textContent).toContain('75% agreed')
-    expect(line.textContent).toContain('(6 of 8) · last 14 days')
+    expect(line.textContent).toContain('(6 of 8) · Everyone · last 14 days')
   })
 
   it('review r8 #28: says why it differs from the header\'s Agreed (79% beside 36%)', () => {

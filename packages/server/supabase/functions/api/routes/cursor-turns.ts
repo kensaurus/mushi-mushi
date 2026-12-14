@@ -24,7 +24,7 @@ import { canToggleAutofix } from '../../_shared/autofix-toggle.ts'
 import { cursorTurnKeyIds } from '../../_shared/cursor-keys.ts'
 import { listCursorPayers } from '../../_shared/cursor-payer-db.ts'
 import { callerCanAccessProject, dbError, resolveOwnedProject } from '../shared.ts'
-import { manageKeyOwner, sharedKeyWriteGuard } from './settings-research.ts'
+import { manageKeyOwner, sharedKeyWriteGuard } from './byok-key-guards.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

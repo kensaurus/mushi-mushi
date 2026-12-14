@@ -46,6 +46,7 @@ import { antiGamingListScope, requestedOwnedProject } from '../../_shared/anti-g
 import { canManageDataGovernance, manageableProjectIds } from '../../_shared/data-governance-role.ts';
 import { readReporterUpdateFunnel, type FunnelNotificationRow, type ReporterUpdateFunnel } from '../../_shared/reporter-update-funnel.ts';
 import { projectOrgRow } from '../../_shared/project-org.ts';
+import { clientIpOf } from '../../_shared/edge-proxy.ts';
 
 const SUPPORT_CATEGORIES = ['billing', 'bug', 'feature', 'other'] as const;
 
@@ -2112,7 +2113,8 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       );
     }
 
-    const ipAddress = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? null;
+    // The caller's IP as Cloudflare saw it, else the rightmost hop (never the one the caller wrote).
+    const ipAddress = clientIpOf((n) => c.req.header(n));
     const userAgent = c.req.header('user-agent')?.slice(0, 500) ?? null;
 
     const { data: ticket, error: insertErr } = await db

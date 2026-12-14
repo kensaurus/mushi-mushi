@@ -9,7 +9,7 @@
  *          "reaches nothing". Also who may move a user-level key.
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import {
   canReach,
@@ -100,12 +100,30 @@ describe('spend-down passes a key over for an app it cannot reach', () => {
 })
 
 describe('Move to this workspace', () => {
+  // The seed account is configuration (MUSHI_SEED_ACCOUNT_IDS), not a hard-coded id
+  // (security pass 2026-12-14).
+  const SEED = 'eb0c15cc-4139-490b-a335-35b3d87428df'
+  const withSeedEnv = (value: string | undefined, run: () => void) => {
+    vi.stubGlobal('Deno', { env: { get: (k: string) => (k === 'MUSHI_SEED_ACCOUNT_IDS' ? value : undefined) } })
+    try { run() } finally { vi.unstubAllGlobals() }
+  }
+
   it('its owner may; the person who added it only when the owner is the seed account', () => {
-    const SEED = 'eb0c15cc-4139-490b-a335-35b3d87428df'
-    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: 'u1', createdBy: 'u2' })).toBe(true)
-    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: SEED, createdBy: 'u1' })).toBe(true)
-    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: 'u9', createdBy: 'u1' })).toBe(false)
-    expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: SEED, createdBy: 'u2' })).toBe(false)
-    expect(mayMoveUniversalKey({ viewerId: null, ownerUserId: SEED, createdBy: null })).toBe(false)
+    withSeedEnv(`00000000-0000-4000-8000-000000000001, ${SEED.toUpperCase()}`, () => {
+      expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: 'u1', createdBy: 'u2' })).toBe(true)
+      expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: SEED, createdBy: 'u1' })).toBe(true)
+      expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: 'u9', createdBy: 'u1' })).toBe(false)
+      expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: SEED, createdBy: 'u2' })).toBe(false)
+      expect(mayMoveUniversalKey({ viewerId: null, ownerUserId: SEED, createdBy: null })).toBe(false)
+    })
+  })
+
+  it('with no seed account configured, only the owner may (fail closed)', () => {
+    for (const unset of [undefined, '']) {
+      withSeedEnv(unset, () => {
+        expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: SEED, createdBy: 'u1' })).toBe(false)
+        expect(mayMoveUniversalKey({ viewerId: 'u1', ownerUserId: 'u1', createdBy: 'u2' })).toBe(true)
+      })
+    }
   })
 })

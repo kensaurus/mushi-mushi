@@ -18,6 +18,8 @@ under "Promise health" (`apps/admin/src/components/judge/PromiseHealthSection.ts
 
 Numbers counted from reports count **Your users** by default: reports whose stored `reporter_kind` is `end_user` (Home's switch, `apps/admin/src/lib/experienceView.ts`). **Everyone** is one click away. An audience with no reports reads Not measured, never 0% (review r7 S2, lead, on the owner's delegation).
 
+Every metric also says whose rows it counts (Your users or Everyone, whatever the switch shows), how many it rests on, and when it was worked out: when the page asked, or for the grader's and the nightly numbers when that job last ran. A job's number last worked out more than half its window ago is stale and reads Needs you; a metric that is not checked always says why (review 2026-12-14 M1, M2, M5).
+
 ## N1 Intent first
 
 - **Rule:** Stage 1 extracts the person's action, expectation and what actually happened before any diagnosis (`packages/server/supabase/functions/fast-filter/index.ts`); stage 2 states the intent behind a breakdown (`packages/server/supabase/functions/_shared/classify-stage2-schema.ts`).

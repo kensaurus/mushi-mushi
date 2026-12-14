@@ -65,6 +65,16 @@
  *          "not measured", never 0%. The diagnosis agreement stays the Judge page's header number
  *          (every grade), and the other numbers are about fixes, repairs or sessions, not reports.
  *
+ *          Who, when and why (review 2026-12-14 M1, M2, M5; North Star G3, T1, T3, T6): every metric
+ *          says whose rows it counts (`population`: your_users or everyone, never left to the
+ *          screen around it), how many it rests on (`n`), and when it was worked out
+ *          (`lastComputedAt`: this request for a number counted now, the newest grade for the
+ *          grader's numbers, the fit for the nightly ones; never the page load). A number a job
+ *          works out is stale when its job last produced it more than half its window ago
+ *          (`isStale`; the grader's 14 days: 7, a nightly fit: NIGHTLY_STALE_DAYS), and a stale
+ *          number is Needs you, never OK. Every metric that is not checked says why
+ *          (`notMeasuredReason`).
+ *
  * Pure: no Deno, database or zod imports. The reads are in promise-health-db.ts.
  */
 
@@ -104,6 +114,46 @@ export function inAudience(kind: string | null | undefined, audience: ReportAudi
   return audience === 'everyone' || kind === 'end_user'
 }
 
+/** Whose rows a number counts (North Star §4): your app's users only, or everyone. */
+export type Population = 'your_users' | 'everyone'
+/** What worked a number out: this request, the grader (judge-batch), or the nightly fit. */
+export type ComputedBy = 'request' | 'grader' | 'nightly'
+/**
+ * Why a metric is not checked (T6: never a bare "Not measured"):
+ *   planned             nothing computes it yet;
+ *   read_failed         its read failed;
+ *   empty_window        its window had nothing to count;
+ *   no_user_reports     counted over Your users, who sent no reports in the window;
+ *   no_signed_in_check  N4's own displays: no signed-in Screens check of the Mushi Mushi app;
+ *   too_few             it has a value it cannot be held to yet (too few watched fixes);
+ *   first_reads_only    a breakdown count with no checked breakdown behind it lately;
+ *   risk_unknown        unread shipped fixes whose risk nobody knows;
+ *   not_lately          its newest row is older than FRESH_DAYS.
+ */
+export type NotMeasuredReason =
+  | 'planned'
+  | 'read_failed'
+  | 'empty_window'
+  | 'no_user_reports'
+  | 'no_signed_in_check'
+  | 'too_few'
+  | 'first_reads_only'
+  | 'risk_unknown'
+  | 'not_lately'
+
+/** A nightly number is stale after this many days: two nightly runs missed. */
+export const NIGHTLY_STALE_DAYS = 2
+
+/**
+ * True when a number's job last produced it more than half its window ago (North Star §3.1:
+ * `now - last_computed_at > window / 2`). No time, or no window: never stale (nothing to say).
+ */
+export function isStale(lastComputedAt: string | null, windowDays: number | null, now: number): boolean {
+  if (!lastComputedAt || !windowDays || windowDays <= 0) return false
+  const t = Date.parse(lastComputedAt)
+  return Number.isFinite(t) && now - t > (windowDays / 2) * DAY_MS
+}
+
 /** One metric of a promise. `value` is a share (0..1), a count or a rate, as `unit` says. */
 export interface PromiseMetric {
   id: string
@@ -132,8 +182,22 @@ export interface PromiseMetric {
   audience?: ReportAudience
   /** With `audience`: how many of that audience's reports the window had (0: not measured). */
   reports?: number
+  /** Whose rows it counts, always set (T1). Report numbers follow `audience`. */
+  population: Population
+  /** How many rows the value rests on (`of`, else the count itself); 0 with no value. */
+  n: number
+  /** When the number was worked out (T1): this request, the newest grade, or the nightly fit. */
+  lastComputedAt: string | null
+  computedBy: ComputedBy
+  /** A job's number last produced over half its window ago (T3): it is Needs you. */
+  stale: boolean
+  /** Set exactly when the state is not_checked: why (T6). */
+  notMeasuredReason?: NotMeasuredReason
   state: HealthState
 }
+
+/** A metric as the builders below make it, before who, when and why are said (`finish`). */
+type DraftMetric = Omit<PromiseMetric, 'population' | 'n' | 'lastComputedAt' | 'computedBy' | 'stale' | 'notMeasuredReason'> & { notMeasuredReason?: NotMeasuredReason }
 
 export interface PromiseHealthRow {
   promise: PromiseId
@@ -304,8 +368,8 @@ function lately(at: string | null, now: number): boolean {
   return Number.isFinite(t) && t <= now + 60_000 && now - t <= FRESH_DAYS * DAY_MS
 }
 
-function notComputed(id: string, unit: PromiseMetric['unit'] = 'count'): PromiseMetric {
-  return { id, computed: false, planned: true, unit, value: null, of: null, windowDays: null, lastAt: null, producedLately: false, state: 'not_checked' }
+function notComputed(id: string, unit: PromiseMetric['unit'] = 'count'): DraftMetric {
+  return { id, computed: false, planned: true, unit, value: null, of: null, windowDays: null, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'planned' }
 }
 
 /**
@@ -330,14 +394,14 @@ function metric(
   now: number,
   passes: ((v: number) => boolean) | null = null,
   extra: Partial<Pick<PromiseMetric, 'detail' | 'allApps'>> = {},
-): PromiseMetric {
+): DraftMetric {
   const producedLately = lately(lastAt, now)
   return { id, computed: true, planned: false, unit, value, of, windowDays, lastAt, producedLately, state: stateOf(producedLately, value, passes), ...extra }
 }
 
 /** A computed metric whose read failed: computed, but nothing to show. */
-function unreadable(id: string, unit: PromiseMetric['unit'], windowDays: number | null): PromiseMetric {
-  return { id, computed: true, planned: false, unit, value: null, of: null, windowDays, lastAt: null, producedLately: false, state: 'not_checked' }
+function unreadable(id: string, unit: PromiseMetric['unit'], windowDays: number | null): DraftMetric {
+  return { id, computed: true, planned: false, unit, value: null, of: null, windowDays, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'read_failed' }
 }
 
 const share = (k: number, n: number) => (n > 0 ? Math.round((k / n) * 1000) / 1000 : null)
@@ -378,7 +442,7 @@ export function sourceSplit(rows: ReadonlyArray<{ source?: string | null }>): { 
  * rows (review r3 P0-1.3): it reads OK when a checked breakdown other than `none` was measured
  * lately, and Not checked when every such breakdown is a first read, with its numbers still shown.
  */
-function codeCount(id: string, code: string, reports: HealthReportRow[] | null, days: number, now: number): PromiseMetric {
+function codeCount(id: string, code: string, reports: HealthReportRow[] | null, days: number, now: number): DraftMetric {
   if (!reports) return unreadable(id, 'count', days)
   const diagnosed = reports.filter((r) => r.eb_primary)
   const hits = diagnosed.filter((r) => r.eb_primary === code)
@@ -389,7 +453,7 @@ function codeCount(id: string, code: string, reports: HealthReportRow[] | null, 
   // Evidence that the codes were checked: a checked breakdown other than `none`. A check finding is
   // always `none` by fixed rule (check_rule), so it never shows that a `mis` or `body` count was checked.
   const checkedLately = lately(maxIso(diagnosed.filter((r) => isCheckedSource(r.eb_source) && r.eb_primary !== 'none').map((r) => r.created_at)), now)
-  return m.state === 'ok' && !checkedLately ? { ...m, state: 'not_checked' } : m
+  return m.state === 'ok' && !checkedLately ? { ...m, state: 'not_checked', notMeasuredReason: 'first_reads_only' } : m
 }
 
 /**
@@ -424,7 +488,7 @@ function inWindow(at: string | null, days: number, now: number): boolean {
 }
 
 /** A report-based metric, said with whose reports it counts and how many there were. */
-function forAudience(m: PromiseMetric, audience: ReportAudience, reports: readonly unknown[] | null): PromiseMetric {
+function forAudience(m: DraftMetric, audience: ReportAudience, reports: readonly unknown[] | null): DraftMetric {
   return reports ? { ...m, audience, reports: reports.length } : { ...m, audience }
 }
 
@@ -435,12 +499,53 @@ function forAudience(m: PromiseMetric, audience: ReportAudience, reports: readon
  * checked, numbers still shown. No signed-in check with grouped causes in OWN_DISPLAYS_DAYS days:
  * not measured.
  */
-function ownDisplaysMetric(input: OwnDisplaysInput | null, now: number): PromiseMetric {
+function ownDisplaysMetric(input: OwnDisplaysInput | null, now: number): DraftMetric {
   if (!input) return unreadable('mushi_own_displays', 'count', OWN_DISPLAYS_DAYS)
-  if (!input.run) return { ...unreadable('mushi_own_displays', 'count', OWN_DISPLAYS_DAYS), detail: { signed_in_checks: 0 } }
+  if (!input.run) return { ...unreadable('mushi_own_displays', 'count', OWN_DISPLAYS_DAYS), detail: { signed_in_checks: 0 }, notMeasuredReason: 'no_signed_in_check' }
   const split = input.split ?? { first_read: 0, checked: input.openMismatch }
   const m = metric('mushi_own_displays', 'count', input.openMismatch, input.run.findings, OWN_DISPLAYS_DAYS, input.run.at, now, (v) => v === 0, { detail: split })
-  return m.state === 'needs_you' && split.checked === 0 ? { ...m, state: 'not_checked' } : m
+  return m.state === 'needs_you' && split.checked === 0 ? { ...m, state: 'not_checked', notMeasuredReason: 'first_reads_only' } : m
+}
+
+/** Metrics a job works out, not this request: the grader (judge-batch) and the nightly fit. */
+const COMPUTED_BY: Readonly<Record<string, ComputedBy>> = {
+  diagnosis_agreement: 'grader',
+  breakdown_agreement: 'grader',
+  shipped_clean_by_kind: 'nightly',
+  ambiguous_veto: 'nightly',
+}
+
+/**
+ * Numbers without an audience that still count only your app's users: each counts end users'
+ * reports or the repairs of them (report_repair initiator user). Every other number without an
+ * audience counts everyone (fixes, sessions, every grade).
+ */
+const USERS_ONLY: ReadonlySet<string> = new Set(['reporter_told', 'closed_untold', 'told_fixed_before_live'])
+
+/**
+ * Says who, when and why for one metric (T1, T3, T6): its population, n, when it was worked out,
+ * whether that is stale (a stale job's value is Needs you, never OK), and why it is not checked.
+ */
+function finish(m: DraftMetric, ctx: { now: number; generatedAt: string; gradedAt: string | null }): PromiseMetric {
+  const population: Population = m.audience ? (m.audience === 'users' ? 'your_users' : 'everyone') : USERS_ONLY.has(m.id) ? 'your_users' : 'everyone'
+  const n = m.value == null ? (m.of ?? 0) : (m.of ?? m.value)
+  const computedBy: ComputedBy = m.computed ? (COMPUTED_BY[m.id] ?? 'request') : 'request'
+  const lastComputedAt = !m.computed ? null : computedBy === 'request' ? ctx.generatedAt : computedBy === 'grader' ? (ctx.gradedAt ?? m.lastAt) : m.lastAt
+  // The grader's window is its own (14 days: stale after 7). A nightly number's window is its cadence,
+  // so it is stale once NIGHTLY_STALE_DAYS pass (the half of twice that).
+  const staleWindow = computedBy === 'grader' ? m.windowDays : computedBy === 'nightly' ? NIGHTLY_STALE_DAYS * 2 : null
+  const stale = m.computed && isStale(lastComputedAt, staleWindow, ctx.now)
+  // A stale value is Needs you (North Star §3.1); with no value it stays not measured, with why.
+  const state: HealthState = stale && m.value != null ? 'needs_you' : m.state
+  const out: PromiseMetric = { ...m, population, n, lastComputedAt, computedBy, stale, state }
+  if (state !== 'not_checked') {
+    delete out.notMeasuredReason
+    return out
+  }
+  out.notMeasuredReason = m.notMeasuredReason ?? (m.value == null
+    ? (m.audience === 'users' && m.reports === 0 ? 'no_user_reports' : 'empty_window')
+    : 'not_lately')
+  return out
 }
 
 /**
@@ -451,7 +556,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   const now = nowDate.getTime()
   const rd = input.reportsWindowDays
   const reports = input.reports ? input.reports.filter((r) => inAudience(r.reporter_kind, audience)) : null
-  const tag = (m: PromiseMetric) => forAudience(m, audience, reports)
+  const tag = (m: DraftMetric) => forAudience(m, audience, reports)
   const reportsLast = reports ? maxIso(reports.map((r) => r.created_at)) : null
 
   // N1: share of the window's reports with an intent (stage 1's action and expectation). Fresh when
@@ -495,9 +600,9 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // N3 / N4: repairs and notices (report_repair).
   const pd = input.repairWindowDays
   const repair = input.repair
-  let repairPaths: PromiseMetric
-  let reporterTold: PromiseMetric
-  let toldEarly: PromiseMetric
+  let repairPaths: DraftMetric
+  let reporterTold: DraftMetric
+  let toldEarly: DraftMetric
   if (!repair) {
     repairPaths = unreadable('repair_paths', 'count', pd)
     reporterTold = unreadable('reporter_told', 'share', pd)
@@ -520,7 +625,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
 
   // N3: an end user's report closed without a fix, and nobody told the reporter. Bar: none.
   const cd = input.closeWindowDays
-  let closedUntold: PromiseMetric
+  let closedUntold: DraftMetric
   if (!input.userCloses) closedUntold = unreadable('closed_untold', 'count', cd)
   else {
     const closes = input.userCloses.filter((r) => !CLOSES_NOT_COUNTED.has(r.closed_reason ?? '') && inWindow(r.closed_at, cd, now))
@@ -544,16 +649,16 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // file list) may be high risk, so the zero is not a measurement: Not checked (review r3; before it,
   // no fix carried a contract and this read a measured 0).
   const hr = input.highRisk
-  let highRisk: PromiseMetric
+  let highRisk: DraftMetric
   if (!hr || hr.unread == null) highRisk = unreadable('high_risk_unread', 'count', sd)
   else {
     const unclassified = hr.unclassified ?? 0
     const m = metric('high_risk_unread', 'count', hr.shipped > 0 ? hr.unread : 0, hr.shipped, sd, decisionsLast, now, (v) => v === 0, { detail: { unclassified } })
-    highRisk = m.state === 'ok' && unclassified > 0 ? { ...m, state: 'not_checked' } : m
+    highRisk = m.state === 'ok' && unclassified > 0 ? { ...m, state: 'not_checked', notMeasuredReason: 'risk_unknown' } : m
   }
   // N6: a held fix shipped inside a batch with no person deciding (review r3). Bar: none. Out of
   // every fix shipped in the window, so an app that shipped fixes on their own PRs has a measured 0.
-  let heldShipped: PromiseMetric
+  let heldShipped: DraftMetric
   if (!input.heldShips) heldShipped = unreadable('held_shipped_without_person', 'count', sd)
   else {
     const ships = input.heldShips.filter((r) => inWindow(r.shippedAt, sd, now))
@@ -568,7 +673,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
       detail: { person: sup.byKind.person ?? 0, agent: sup.byKind.agent ?? 0, fold_agent: sup.byKind.fold_agent ?? 0, mushi_policy: sup.byKind.mushi_policy ?? 0, external: sup.byKind.external ?? 0, console_unverified: sup.consoleUnverified ?? 0 },
     })
     : unreadable('decisions_by_person', 'share', sd)
-  let regression: PromiseMetric
+  let regression: DraftMetric
   const author = sup?.byAuthor ?? null
   if (!author || author.ai.watched == null || author.hand.watched == null) {
     regression = unreadable('ai_vs_hand_regression', 'rate', sd)
@@ -581,7 +686,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
         detail: { ai_watched: author.ai.watched, ai_regressed: author.ai.regressed, hand_watched: author.hand.watched, hand_regressed: author.hand.regressed, hand_rate: handRate },
       })
     // Too few watched fixes on a side: shown, but not checked against the other side.
-    if (!enough) regression = { ...regression, state: 'not_checked' }
+    if (!enough) regression = { ...regression, state: 'not_checked', notMeasuredReason: 'too_few' }
   }
   const strata = input.strata
     ? metric('shipped_clean_by_kind', 'kinds', input.strata.kinds, null, null, input.strata.fittedAt, now, null, { allApps: true })
@@ -623,7 +728,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // N4's own displays: only when the reads were asked for it (the Mushi Mushi app itself).
   const ownDisplays = input.ownDisplays === undefined ? [] : [ownDisplaysMetric(input.ownDisplays, now)]
 
-  const byPromise: Record<PromiseId, PromiseMetric[]> = {
+  const drafts: Record<PromiseId, DraftMetric[]> = {
     N1: [intentShare, notComputed('journey_completion', 'share')],
     N2: [rage, inp, code('lost_input_reports', 'con')],
     N3: [repairPaths, reporterTold, closedUntold, code('dead_control_reports', 'dead'), notComputed('recovery_after_error', 'share'), notComputed('self_repair_rate', 'share')],
@@ -633,8 +738,12 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
     N7: [breakdownCoverage, diagnosisAgreed, agreement, notComputed('both_sides_evidence', 'share'), notComputed('layer_trace_agreement', 'share')],
   }
 
+  // The grader's numbers were worked out when it last graded this app (every grade, whoever's
+  // report): the Judge header's "Last graded" (review 2026-12-14 M2).
+  const gradedAt = judged?.lastAt ?? null
+  const say = (m: DraftMetric) => finish(m, { now, generatedAt: nowDate.toISOString(), gradedAt })
   const promises = PROMISE_IDS.map((promise): PromiseHealthRow => {
-    const metrics = byPromise[promise]
+    const metrics = drafts[promise].map(say)
     return {
       promise,
       state: promiseState(metrics),

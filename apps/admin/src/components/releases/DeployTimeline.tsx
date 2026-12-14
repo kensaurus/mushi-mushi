@@ -40,6 +40,7 @@ interface TimelineFix {
   at: string | null
 }
 
+/** @internal Exported for tests only. */
 export interface DeployRow {
   commit: string
   at: string

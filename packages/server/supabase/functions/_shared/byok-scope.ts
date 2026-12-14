@@ -340,8 +340,14 @@ export function isMissingOwnerUserColumn(error: { code?: string; message?: strin
   return error.code === '42703' || /owner_user_id/.test(error.message ?? '');
 }
 
-/** The seed account of the hosted service (owner, 2026-12-01): its user-level keys are really the creator's. */
-const SEED_ACCOUNT_IDS: ReadonlySet<string> = new Set(['eb0c15cc-4139-490b-a335-35b3d87428df']);
+/**
+ * The seed account(s) of this deployment (owner, 2026-12-01): their user-level keys are
+ * really the creator's. Config, not code (security pass 2026-12-14): the hosted id was
+ * hard-coded here. MUSHI_SEED_ACCOUNT_IDS is a comma-separated list of auth.users ids;
+ * unset means no seed account, so the carve-out is off (fail closed).
+ */
+const isSeedAccount = (id: string) =>
+  (Deno.env.get('MUSHI_SEED_ACCOUNT_IDS') ?? '').toLowerCase().split(',').some((s) => s.trim() === id.toLowerCase());
 
 /**
  * May this console user move a user-level ("All my apps") key into their own
@@ -357,5 +363,5 @@ export function mayMoveUniversalKey(input: {
 }): boolean {
   if (!input.viewerId || !input.ownerUserId) return false;
   if (input.ownerUserId === input.viewerId) return true;
-  return input.createdBy === input.viewerId && SEED_ACCOUNT_IDS.has(input.ownerUserId);
+  return input.createdBy === input.viewerId && isSeedAccount(input.ownerUserId);
 }
