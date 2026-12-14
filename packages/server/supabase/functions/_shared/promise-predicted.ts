@@ -44,7 +44,8 @@ export interface MetricPoint {
 export function predictedFromPoints(points: readonly MetricPoint[]): PredictedMetric[] {
   const newest = new Map<string, MetricPoint>()
   for (const p of points) {
-    if (!p.dimension || !Number.isFinite(Number(p.value))) continue
+    // A missing count is no count, never a 0 (Number(null) is 0).
+    if (!p.dimension || p.value == null || p.value === '' || !Number.isFinite(Number(p.value))) continue
     const seen = newest.get(p.dimension)
     if (!seen || Date.parse(p.ts) > Date.parse(seen.ts)) newest.set(p.dimension, p)
   }

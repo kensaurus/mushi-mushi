@@ -162,6 +162,7 @@ function sourceNote(s: CollectionSource, now: number): { note: string; tone: Sou
     return { note: `${plural(s.found ?? 0, 'finding')} in ${days}.`, tone: 'found' }
   }
   // Sentry
+  if (s.state === 'unknown') return { note: `None in ${days}, and this cannot tell whether it looked.`, tone: 'unknown' }
   if (s.state === 'not_collected') {
     return s.reason === 'sentry_not_importing'
       ? { note: 'Sentry is connected but has not brought anything in for a day.', tone: 'off' }

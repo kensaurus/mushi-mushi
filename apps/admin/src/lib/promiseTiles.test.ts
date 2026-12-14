@@ -179,8 +179,8 @@ describe('predicted numbers', () => {
     { promise: 'N4', key: 'emptyCatch', value: 387, lastComputedAt: '2026-12-12T08:23:48.807Z', state: 'predicted', source: 'predicted' },
   ]
 
-  it('a predicted number never changes the state, whatever the measured ones say', () => {
-    for (const states of [[], ['planned'], ['meets'], ['needs_you'], ['no_target'], ['not_measured'], ['planned', 'meets'], ['not_measured', 'meets']] as TileState[][]) {
+  it('a predicted number never changes the state, whatever the measured or planned ones say', () => {
+    for (const states of [['planned'], ['meets'], ['needs_you'], ['no_target'], ['not_measured'], ['planned', 'meets'], ['not_measured', 'meets']] as TileState[][]) {
       expect(tileState([...states, 'predicted'])).toBe(tileState(states))
       expect(tileState(['predicted', 'predicted', ...states])).toBe(tileState(states))
     }

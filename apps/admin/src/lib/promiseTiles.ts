@@ -270,12 +270,14 @@ export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
  * A promise's state from its numbers' states, in this order: Needs you, Meets target, Measured
  * with no target, Not measured, Planned. Planned only when every counted number is planned (T8).
  * A predicted number counts for nothing, like a planned one (spec §3.1: Predicted is its own
- * state, estimated from code and shown as not measured), so adding one never changes the state.
+ * state, estimated from code and shown as not measured), so adding one to a promise that has any
+ * measured or planned number never changes its state. Only a promise with nothing but predictions
+ * reads Predicted.
  * @internal Exported for tests.
  */
 export function tileState(states: readonly TileState[]): TileState {
   const counted = states.filter((s) => s !== 'planned' && s !== 'predicted')
-  if (counted.length === 0) return 'planned'
+  if (counted.length === 0) return states.length > 0 && states.every((s) => s === 'predicted') ? 'predicted' : 'planned'
   for (const s of ['needs_you', 'meets', 'no_target', 'not_measured'] as const) {
     if (counted.includes(s)) return s
   }
