@@ -29,6 +29,17 @@ const KIND_WORDS: Readonly<Record<ReporterKind, { who: string; by: string; verb:
   machine: { who: 'A monitor or check', by: 'a monitor or check', verb: 'Observed' },
 }
 
+/**
+ * Each kind as a group of reports, a plural heading (Home's "whose voice" bar, reporterVoice.ts;
+ * the "Your users / Everyone" switch, experienceView.ts HEAT_SCOPES; the Promises table's column).
+ */
+export const REPORTER_GROUP: Readonly<Record<ReporterKind, string>> = {
+  end_user: 'Your users',
+  operator: 'Your team',
+  agent: 'Agents',
+  machine: 'Machines and checks',
+}
+
 function kindOf(k: string | null | undefined): ReporterKind | null {
   return k && Object.prototype.hasOwnProperty.call(KIND_WORDS, k) ? (k as ReporterKind) : null
 }

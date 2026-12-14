@@ -20,6 +20,7 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { usePageCopy } from '../lib/copy'
+import { REPORTER_GROUP } from '../lib/reporterLabel'
 import { consoleDate } from '../lib/format'
 import type { PromiseHealthData, PromiseHealthMetric } from '../lib/promiseHealth'
 import {
@@ -97,7 +98,7 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
             <tr className="border-b border-rule">
               <th scope="col" className="py-1.5 pr-3 font-medium">Promise</th>
               <th scope="col" className="py-1.5 pr-3 font-medium">Number</th>
-              <th scope="col" className="py-1.5 pr-3 font-medium">Your users</th>
+              <th scope="col" className="py-1.5 pr-3 font-medium">{REPORTER_GROUP.end_user}</th>
               <th scope="col" className="py-1.5 pr-3 font-medium">Everyone</th>
               <th scope="col" className="py-1.5 pr-3 font-medium">Target</th>
               <th scope="col" className="py-1.5 pr-3 font-medium">Window</th>
