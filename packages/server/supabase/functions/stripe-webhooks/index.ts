@@ -370,6 +370,16 @@ const STRIPE_DASHBOARD_ROOT = (Deno.env.get('STRIPE_LIVEMODE') === 'true')
   ? 'https://dashboard.stripe.com'
   : 'https://dashboard.stripe.com/test'
 
+/**
+ * True when the Stripe object is test mode (not real money): its own
+ * `livemode` flag, else this deployment's STRIPE_LIVEMODE. Every payment
+ * notice says which, so a test checkout is never read as a sale.
+ */
+function stripeTestMode(obj: Record<string, unknown>): boolean {
+  if (typeof obj.livemode === 'boolean') return !obj.livemode
+  return Deno.env.get('STRIPE_LIVEMODE') !== 'true'
+}
+
 function projectName(metadata: Record<string, string> | undefined): string {
   return metadata?.['project_id']?.slice(0, 8) ?? 'unknown'
 }
@@ -416,6 +426,7 @@ async function notifyCheckoutCompleted(
   await notifyOperator({
     category: 'payments',
     title: 'New paid customer',
+    testMode: stripeTestMode(session),
     kind: 'payment.succeeded',
     dedupeKey: typeof session.id === 'string' ? `stripe:${session.id}` : undefined,
     ...(amountTotal != null ? { amountMinor: amountTotal, currency } : {}),
@@ -439,6 +450,7 @@ async function notifySubscriptionDeleted(
   await notifyOperator({
     category: 'payments',
     title: 'Customer cancelled',
+    testMode: stripeTestMode(raw),
     kind: 'subscription.cancelled',
     dedupeKey: subId ? `stripe:${subId}:deleted` : undefined,
     threadKey: subId ? `subscription:${subId}` : undefined,
@@ -495,6 +507,7 @@ async function notifyPaymentFailed(
   await notifyOperator({
     category: 'payments',
     title: 'Payment failed',
+    testMode: stripeTestMode(invoice),
     kind: 'payment.failed',
     dedupeKey: invoiceId ? `stripe:${invoiceId}:failed:${attempt ?? 0}` : undefined,
     threadKey: invoiceId ? `invoice:${invoiceId}` : undefined,
@@ -537,6 +550,7 @@ async function notifyPaymentRecovered(
   await notifyOperator({
     category: 'payments',
     title: 'Payment recovered',
+    testMode: stripeTestMode(invoice),
     kind: 'payment.recovered',
     dedupeKey: typeof invoice.id === 'string' ? `stripe:${invoice.id}:recovered` : undefined,
     threadKey: typeof invoice.id === 'string' ? `invoice:${invoice.id}` : undefined,
@@ -626,6 +640,7 @@ const handler = async (req: Request): Promise<Response> => {
           await notifyOperator({
     category: 'payments',
             title: 'Cancellation scheduled',
+            testMode: stripeTestMode(obj),
             kind: 'subscription.cancel_scheduled',
             dedupeKey: `stripe:${event.id}`,
             threadKey: typeof obj.id === 'string' ? `subscription:${obj.id}` : undefined,
