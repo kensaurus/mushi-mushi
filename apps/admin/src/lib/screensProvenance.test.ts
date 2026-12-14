@@ -111,13 +111,13 @@ describe('launchOnly (live re-score 2026-12-04)', () => {
 
   it('says why a capture that planned 25 screens holds only the launch screen, and what to do', () => {
     expect(launchOnly({ ...capture, appCapture: { planned: 25, known: 53 } })).toEqual({
-      line: 'Only the launch screen was taken. Mushi could not open the other 24 planned screens: your app has no web view or link scheme it can use.',
+      line: 'Only the launch screen was taken. Mushi Mushi could not open the other 24 planned screens: your app has no web view or link scheme it can use.',
       next: "Run the newest mushi on the capture computer: it opens each screen by your app's link (an Expo app's scheme). With no link scheme, add a Maestro flow at .maestro/mushi-screens.yaml in your repo. A web view app (Capacitor): capture a debug build.",
     })
     expect(launchOnly({ ...capture, appCapture: { planned: 2, known: 2 } })?.line).toContain('the other 1 planned screen:')
   })
 
-  it('says Mushi knew no other screen when the plan held only the launch screen', () => {
+  it('says Mushi Mushi knew no other screen when the plan held only the launch screen', () => {
     expect(launchOnly({ ...capture, appCapture: { planned: 1, known: 1 } })?.line).toBe(
       'Only the launch screen was taken. Mushi Mushi knew no other screen: your app sent no screen visits in the 7 days before.',
     )

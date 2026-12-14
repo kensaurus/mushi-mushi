@@ -98,7 +98,7 @@ describe('apiErrorMessage', () => {
   })
 
   it('says a heavy action is paused by the load freeze', () => {
-    expect(apiErrorMessage({ code: 'LOAD_FROZEN', message: 'frozen' }, 'x')).toMatch(/^Paused while Mushi is under a load freeze/)
+    expect(apiErrorMessage({ code: 'LOAD_FROZEN', message: 'frozen' }, 'x')).toMatch(/^Paused while Mushi Mushi is under a load freeze/)
   })
 
   it('keeps a validation message written for people', () => {

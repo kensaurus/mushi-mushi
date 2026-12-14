@@ -28,7 +28,7 @@ describe('Check my website', () => {
     const ready = { firecrawl: true }
     expect(siteCheckBlocker({ loading: true, error: null, info: null }, '', false)).toEqual({ reason: "Looking up your app's address…", retry: false })
     expect(siteCheckBlocker({ loading: false, error: 'The server took too long to answer. (TIMEOUT)', info: null }, '', false)).toEqual({
-      reason: "Mushi could not load your app's address: The server took too long to answer.",
+      reason: "Mushi Mushi could not load your app's address: The server took too long to answer.",
       retry: true,
     })
     expect(siteCheckBlocker({ loading: false, error: null, info: { firecrawl: false } }, 'https://a.example', false)?.reason).toMatch(/web research key/)

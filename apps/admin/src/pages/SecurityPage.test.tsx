@@ -392,7 +392,7 @@ describe('live tests and where a finding came from', () => {
     expect(live).not.toContain('read from Supabase')
     expect(live).toContain('no public key')
     expect(host.querySelector('[data-testid="security-key-problem"]')!.textContent).toBe(problem)
-    expect(host.querySelector('[data-testid="security-status"]')!.textContent).toBe('3 open findings. None was tested live: Mushi has no public key for this project.')
+    expect(host.querySelector('[data-testid="security-status"]')!.textContent).toBe('3 open findings. None was tested live: Mushi Mushi has no public key for this project.')
   })
 
   it('reads the same from a run made before the server recorded the key source', () => {
@@ -781,7 +781,7 @@ describe('made outside your migrations', () => {
     expect(row.querySelectorAll('[data-testid="security-drift-row"]')).toHaveLength(0)
     expect(row.querySelector('[data-testid="security-drift-objects"]')).toBeNull()
     expect(button(row, 'Fix it')).toBeUndefined()
-    expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toBe("This database is shared by hhtp and yen-yen. Mushi can't tell which app owns these objects yet, so it won't drop any.")
+    expect(row.querySelector('[data-testid="security-drift-shared-line"]')!.textContent).toBe("This database is shared by hhtp and yen-yen. Mushi Mushi can't tell which app owns these objects yet, so it won't drop any.")
     // Grouped and named for reading: functions together, no schema (2026-12-05); the full name is the title.
     expect(row.querySelector('[data-testid="security-drift-shared"]')!.textContent).toContain('Database functionsgrant_adminexecute_sql')
     expect(row.querySelector('[data-testid="security-drift-shared"] [title="public.execute_sql"]')!.textContent).toBe('execute_sql')
@@ -805,7 +805,7 @@ describe('made outside your migrations', () => {
     expect(button(row, 'Fix it')).toBeDefined()
     const un = row.querySelector('[data-testid="security-drift-unclaimed"]')!
     expect(un.querySelectorAll('input')).toHaveLength(0)
-    expect(un.textContent).toContain("This database is shared by yen-yen. Only objects Mushi can tell are this app's own can be removed.")
+    expect(un.textContent).toContain("This database is shared by yen-yen. Only objects Mushi Mushi can tell are this app's own can be removed.")
     expect(un.textContent).toContain("Not in any connected app's migrations (25): listed, never removed")
     expect(un.textContent).toContain('public.hear_hear_x')
     expect(un.textContent).toContain('and 5 more')

@@ -59,7 +59,7 @@ describe('stuckCauses', () => {
     const causes = stuckCauses([stage('triaged', [parked]), stage('pr', [fixed])], names, new Set())
     expect(causes.map((c) => c.groupId)).toEqual(['parked_after_tries', 'agent_said_fixed'])
     const [p, f] = causes
-    expect(p!.title).toBe('Mushi tried 3 fixes on each, closed them and stopped')
+    expect(p!.title).toBe('Mushi Mushi tried 3 fixes on each, closed them and stopped')
     expect(p!.label).toBe('Expire them (100 of 180, oldest first)')
     expect(p!.confirm).toContain('Set 100 reports aside as stale')
     expect(p!.confirm).toContain('Undo puts them back')
@@ -145,7 +145,7 @@ describe('revert PRs', () => {
   it('"Close them" says the fix stays on main, the branches are kept, and Undo reopens', () => {
     const rv = group({ id: 'revert_open', stage: 'merged', count: 7, actions: ['close_revert'], items: Array.from({ length: 7 }, (_, i) => item(`v${i}`, { prUrl: `https://github.com/o/r/pull/${900 + i}` })) })
     const [c] = stuckCauses([stage('merged', [rv])], names, new Set())
-    expect(c!.title).toBe('Mushi opened a revert and nobody acted')
+    expect(c!.title).toBe('Mushi Mushi opened a revert and nobody acted')
     expect(c!.label).toBe('Close them (7)')
     expect(c!.confirm).toBe('Close 7 revert pull requests on GitHub without merging. The fixes they would undo stay on your main branch. The revert branches are kept. Undo reopens them.')
     expect(c!.undoable).toBe(true)
@@ -155,7 +155,7 @@ describe('revert PRs', () => {
   it('a revert Mushi held for a person is its own cause: Keep the fix, also for a fix with no PR, with Undo', () => {
     const held = group({ id: 'revert_held', stage: 'merged', count: 2, actions: ['keep_fix'], items: [item('h1', { lastError: 'CI failed (deps-alerts). Not reverted: Deps-alerts was already failing before the merge (abc1234).' }), item('h2', { prUrl: null })] })
     const [c] = stuckCauses([stage('merged', [held])], names, new Set())
-    expect(c!.title).toBe('Mushi held a revert: a person decides')
+    expect(c!.title).toBe('Mushi Mushi held a revert: a person decides')
     expect(c!.action).toMatchObject({ kind: 'pipeline', action: 'keep_fix', ids: ['h1', 'h2'] })
     expect(c!.label).toBe('Keep the fix (2)')
     expect(c!.confirm).toMatch(/^Keep 2 fixes: Mushi does not revert them\. Read each reason first/)

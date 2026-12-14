@@ -179,7 +179,7 @@ describe('MushiCheckLine', () => {
     // A pass GitHub never saw is not an OK.
     expect(host.textContent).toContain('Mushi check: Not checked')
     expect(host.textContent).toContain("Not checked on GitHub: the app can't post checks yet.")
-    expect(host.querySelector('[data-testid="mushi-check-post-error"]')!.textContent).toContain('Accept the new permission on GitHub so Mushi can post checks')
+    expect(host.querySelector('[data-testid="mushi-check-post-error"]')!.textContent).toContain('Accept the new permission on GitHub so Mushi Mushi can post checks')
     expect(button('Override…')).toBeUndefined()
   })
 

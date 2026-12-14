@@ -92,7 +92,7 @@ describe('groupHoles and groupSdkSkew', () => {
       { projectId: 'yen', package: '@mushi-mushi/web', version: '1.30.0', latest: '1.33.0', status: 'behind', reason: 'On 1.30.0; 1.33.0 is out.' },
       { projectId: 'glot', package: '@mushi-mushi/web', version: '1.31.0', latest: '1.33.0', status: 'behind', reason: 'On 1.31.0; 1.33.0 is out.' },
       { projectId: 'twm', package: '@mushi-mushi/web', version: '1.33.0', latest: '1.33.0', status: 'current', reason: 'On the latest version (1.33.0).' },
-      { projectId: 'twm', package: null, version: null, latest: null, status: 'unknown', reason: 'No Mushi Mushi SDK has reported from this project yet.' },
+      { projectId: 'twm', package: null, version: null, latest: null, status: 'unknown', reason: 'No Mushi SDK has reported from this project yet.' },
     ])
     expect(rows.map((r) => [r.pkg, r.title, r.apps.map((a) => a.projectId)])).toEqual([
       ['@mushi-mushi/web', 'Behind → 1.33.0', ['yen', 'glot']],
@@ -171,7 +171,7 @@ describe('withoutApps (the public demo, keep-but-hide)', () => {
     groups: [g('spend_cap_unset', ['yen', 'glot', 'demo']), g('index_stale', ['glot', 'demo'])],
     crossProject: [probe('yen'), { ...probe('glot'), id: 'x', projectIds: ['demo'] }],
     sdkSkew: [
-      { projectId: 'demo', package: null, version: null, latest: null, status: 'unknown', reason: 'No Mushi Mushi SDK has reported from this project yet.' },
+      { projectId: 'demo', package: null, version: null, latest: null, status: 'unknown', reason: 'No Mushi SDK has reported from this project yet.' },
       { projectId: 'yen', package: '@mushi-mushi/web', version: '1.0.0', latest: '1.1.0', status: 'behind', reason: '' },
     ],
     holes: [

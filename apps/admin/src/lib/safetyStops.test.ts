@@ -18,12 +18,12 @@ describe('safetyStatusLine', () => {
   })
 
   it('an open stop is danger and asks for a reset; two say how many', () => {
-    expect(safetyStatusLine({ stops: [stop()], switches: { platform: off, project: off } }).text).toBe('Mushi stopped automatic work. Check why, then reset it.')
+    expect(safetyStatusLine({ stops: [stop()], switches: { platform: off, project: off } }).text).toBe('Mushi Mushi stopped automatic work. Check why, then reset it.')
     expect(safetyStatusLine({ stops: [stop(), stop({ id: 's2' })], switches: { platform: off, project: off } })).toMatchObject({ tone: 'danger', text: '2 safety stops are on. Check why, then reset them.' })
   })
 
   it('the platform switch wins over everything, a project switch is a warning', () => {
-    expect(safetyStatusLine({ stops: [stop()], switches: { platform: { ...off, llm: true }, project: off } }).text).toBe('The Mushi operator paused AI calls for every app.')
+    expect(safetyStatusLine({ stops: [stop()], switches: { platform: { ...off, llm: true }, project: off } }).text).toBe('The Mushi Mushi operator paused AI calls for every app.')
     expect(safetyStatusLine({ stops: [], switches: { platform: off, project: { ...off, merge: true, dispatch: true } } })).toEqual({ tone: 'warn', text: 'You paused new fixes, merges for this app.' })
   })
 })
@@ -91,8 +91,8 @@ describe('release ring (ADR 0122)', () => {
   })
   it('says which ring the app is in and how many changes are early', () => {
     expect(ringStatusLine(null)).toBeNull()
-    expect(ringStatusLine({ value: 0, flags: [flag('ring0')] })).toBe('This app gets Mushi changes first. 1 Mushi change is in early access.')
-    expect(ringStatusLine({ value: 1, flags: [] })).toBe('This app gets Mushi changes with everyone else. No Mushi change is in early access right now.')
+    expect(ringStatusLine({ value: 0, flags: [flag('ring0')] })).toBe('This app gets Mushi Mushi changes first. 1 Mushi Mushi change is in early access.')
+    expect(ringStatusLine({ value: 1, flags: [] })).toBe('This app gets Mushi Mushi changes with everyone else. No Mushi Mushi change is in early access right now.')
   })
 })
 

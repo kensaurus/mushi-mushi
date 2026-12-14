@@ -4,7 +4,7 @@ import { cursorCreditsOnWorker, CURSOR_ON_WORKER_NOTE } from './pipeline/Workers
 
 describe('Use the same GitHub access', () => {
   it('says done only when the GitHub check passed after the share', () => {
-    expect(shareOutcome({ via: 'app', from: 'Alpha', probe: { status: 'ok', detail: '' } }, 'acme/beta')).toEqual({ ok: true, text: "Done: Mushi can open acme/beta with Alpha's GitHub access." })
+    expect(shareOutcome({ via: 'app', from: 'Alpha', probe: { status: 'ok', detail: '' } }, 'acme/beta')).toEqual({ ok: true, text: "Done: Mushi Mushi can open acme/beta with Alpha's GitHub access." })
     expect(shareOutcome({ via: 'token', from: 'Alpha', probe: { status: 'down', detail: 'x' } }, 'acme/beta').ok).toBe(false)
   })
 })
