@@ -168,7 +168,7 @@ describe('POST /v1/ops/events', () => {
     expect(body.data.status).toBe('created')
     await Promise.all(h.background)
     expect(h.db.table('ops_events')[0]).toMatchObject({ organization_id: ORG, project_id: P1, category: 'payments', amount_minor: 1200, slack_ts: '200.0001' })
-    expect(h.slack[0].body).toMatchObject({ channel: 'C0PAY', text: '💳 glot.it: New subscription' })
+    expect(h.slack[0].body).toMatchObject({ channel: 'C0PAY', text: '💳 glot.it: New subscription · ¥1,200' })
   })
 
   it('answers 200 with the stored event for a repeated dedupe_key, and posts once', async () => {

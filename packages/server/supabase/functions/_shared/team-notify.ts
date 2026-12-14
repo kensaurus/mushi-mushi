@@ -58,6 +58,15 @@ const EVENT_EMOJI: Record<TeamEvent, string> = {
   reporter_replied: '\u{1F4AC}', // 💬
 }
 
+/** The Discord embed title per event: what happened, never "New … report" (owner 2026-12-14). */
+const EVENT_TITLE: Record<TeamEvent, string> = {
+  fix_dispatched: 'Fix started',
+  fix_pr_opened: 'Fix ready for review',
+  fix_failed: 'Fix attempt failed',
+  fix_merged: 'Fix merged',
+  reporter_replied: 'The reporter replied',
+}
+
 /**
  * Escape Slack mrkdwn control characters in interpolated values (report
  * summaries, error strings) so user content can't inject links/formatting.
@@ -229,6 +238,7 @@ async function notifyTeamChannels(
     if (s.discord_webhook_url) {
       tasks.push(
         sendDiscordNotification(s.discord_webhook_url, {
+          title: `${EVENT_EMOJI[event]} ${EVENT_TITLE[event]} in ${projectName}`,
           projectName,
           category: r?.category ?? 'bug',
           severity: r?.severity ?? undefined,

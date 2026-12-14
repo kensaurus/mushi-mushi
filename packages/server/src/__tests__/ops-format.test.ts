@@ -135,7 +135,7 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
 
   it('context (icon, app · category · env · time), then the title once as a plain_text header, the summary, fields, buttons', () => {
     const msg = buildOpsMessage(row({ facts: [{ label: 'Plan', value: 'Pro' }] }), ctx)
-    expect(msg.text).toBe('💳 glot.it: New subscription')
+    expect(msg.text).toBe('💳 glot.it: New subscription · ¥1,200 — Pro plan, monthly')
     expect(msg.blocks.map((b) => (b as { type: string }).type)).toEqual(['context', 'header', 'section', 'section', 'actions'])
     const [context, header, summary, fields] = msg.blocks as Array<Record<string, any>>
     expect(context.elements[0]).toMatchObject({ type: 'image', image_url: 'https://cdn.test/glot.png' })
@@ -166,7 +166,7 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
   it('marks a title once, even when the sender already put the mark in (mushi-mushi’s “🚀 Admin console …”)', () => {
     const msg = buildOpsMessage(row({ category: 'releases', kind: 'deploy.succeeded', title: '🚀 Admin console 0.1.700 is live', amount_minor: null, currency: null, facts: [] }), ctx)
     expect(blockOf(msg, 'header')[0].text.text).toBe('🚀 Admin console 0.1.700 is live')
-    expect(msg.text).toBe('🚀 glot.it: Admin console 0.1.700 is live')
+    expect(msg.text).toBe('🚀 glot.it: Admin console 0.1.700 is live — Pro plan, monthly')
     expect(stripLeadingMark('⚠️ ⚠️ Disk full')).toBe('Disk full')
     expect(stripLeadingMark('🚀')).toBe('🚀')
     // CI and release markers steer pipelines; a reader never sees them (2026-11-20).
@@ -180,7 +180,7 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
 
   it('names the environment only when the sender verified it, and never says production otherwise', () => {
     const verified = buildOpsMessage(row({ category: 'alerts', severity: 'urgent', kind: 'x', title: 'Checkout error', facts: [{ label: 'Environment', value: 'production' }] }), ctx)
-    expect(verified.text).toBe('🔴 glot.it: Checkout error (production)')
+    expect(verified.text).toBe('🔴 glot.it: Checkout error (production) — Pro plan, monthly')
     expect(blockOf(verified, 'context')[0].elements[1].text).toContain('  ·  production  ·  ')
     // A verified environment lives in the context line, not again as a field.
     expect(JSON.stringify(blockOf(verified, 'section'))).not.toContain('Environment')
@@ -228,7 +228,7 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
 
   it('escapes Slack control characters from the sender', () => {
     const msg = buildOpsMessage(row({ title: '<!channel> & <b>', body: '<!here> now', facts: [] }), ctx)
-    expect(msg.text).toBe('💳 glot.it: &lt;!channel&gt; &amp; &lt;b&gt;')
+    expect(msg.text).toBe('💳 glot.it: &lt;!channel&gt; &amp; &lt;b&gt; · ¥1,200 — &lt;!here&gt; now')
     expect(JSON.stringify(blockOf(msg, 'section'))).not.toContain('<!here>')
     expect(buildResolvedParent(row(), { title: '<!here>', occurred_at: '2026-11-17T00:00:00Z' }, ctx).text).not.toContain('<!here>')
   })
@@ -249,6 +249,24 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
     expect(opsEmoji({ category: 'alerts', severity: 'warn', kind: 'x' })).toBe('⚠️')
     expect(opsEmoji({ category: 'releases', severity: 'info', kind: 'deploy.succeeded' })).toBe('🚀')
     expect(opsEmoji({ category: 'alerts', severity: 'resolved', kind: 'x' })).toBe('✅')
+    // A day's report is not a sale: never the card mark.
+    expect(opsEmoji({ category: 'payments', severity: 'info', kind: 'sales.daily' })).toBe('📊')
+    expect(opsEmoji({ category: 'payments', severity: 'info', kind: 'payment.succeeded' })).toBe('💳')
+  })
+
+  it('makes the one-line text stand alone: what, how much, live or test (owner 2026-12-14)', () => {
+    // The daily report: a long title carries the news, so no summary is added.
+    const daily = buildOpsMessage(row({ kind: 'sales.daily', title: 'Daily sales report, Dec 14: no sales · AI cost $19.00', body: 'Sales: none\nAI: cost $19.00', amount_minor: null, currency: null, facts: [] }), { ...ctx, appName: 'kensaur.us' })
+    expect(daily.text).toBe('📊 kensaur.us: Daily sales report, Dec 14: no sales · AI cost $19.00')
+    // A payment whose title has no amount gets it; a test payment says so.
+    const test = buildOpsMessage(row({ title: 'Credit pack sold', body: null, amount_minor: 500, currency: 'USD', facts: [{ label: 'Environment', value: 'Stripe test mode, not real money' }] }), ctx)
+    expect(test.text).toBe('💳 glot.it: Credit pack sold · $5.00 (Stripe test mode, not real money)')
+    // The amount is not repeated when the title already states it.
+    const stated = buildOpsMessage(row({ title: 'Credit pack sold: $5.00', body: null, amount_minor: 500, currency: 'USD', facts: [] }), ctx)
+    expect(stated.text).toBe('💳 glot.it: Credit pack sold: $5.00')
+    // A refund reads as money out.
+    const refund = buildOpsMessage(row({ kind: 'refund.succeeded', title: 'Refund', body: null, amount_minor: 500, currency: 'USD', facts: [] }), ctx)
+    expect(refund.text).toBe('↩️ glot.it: Refund · −$5.00')
   })
 
   it('edits a resolved parent: its mark becomes ✅, a “Resolved:” line under the title, only link buttons', () => {
