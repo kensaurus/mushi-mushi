@@ -12,7 +12,7 @@ robots:
 
 # Triage grading
 
-**Route:** `/judge` (sidebar: **Triage grading**, under Verify; formerly Judge)
+**Route:** `/judge` (sidebar: **Health › Mushi Mushi itself › Triage grading**; formerly Judge)
 
 A second AI grades each diagnosis Mushi Mushi makes: was the category right, the
 severity, the part of the app, and were the steps to reproduce usable. This page shows

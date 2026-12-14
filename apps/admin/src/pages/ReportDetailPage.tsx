@@ -9,11 +9,15 @@
  * icons distinguish console logs from the two timelines.
  *
  * ADR 0069 (2026-11-24): a bug report has one primary action. Top to bottom:
- * what broke (header), the likely cause (diagnosis card), then "Copy fix
+ * the bug's one status as a sentence and what broke (header), then how it broke
+ * (Felt · Broke · Saw, with Category and Severity small under it as labels
+ * derived from the breakdown, and "Why Mushi Mushi thinks this" closed under
+ * that: North Star R1–R4, the owner's spec 2026-12-14, amending 0069's order),
+ * then the fix tools: the likely cause (diagnosis card) and "Copy fix
  * prompt" with the editor lanes beside it. The progress shows as one line
  * (stages and the story folded under it), triage is a secondary row, and
  * "Generate test" / "Send to my local worker" sit in a "More actions" fold.
- * "Why Mushi Mushi thinks this" (the evidence graph) starts closed. Dispatch
+ * "Why Mushi Mushi thinks this" (the argument, then the evidence graph) starts closed. Dispatch
  * (Autofix) shows once GitHub is connected; before that, the collapsed
  * "let Mushi Mushi dispatch the fix" card says how to turn it on.
  */
@@ -82,6 +86,11 @@ import { MergeAnyway } from '../components/fixes/MergeAnyway'
 import { foldMergedOf, ReportShippedIn } from '../components/report-detail/ReportShippedIn'
 import { ReportTriageBar } from '../components/report-detail/ReportTriageBar'
 import { FeltBrokeSawStrip } from '../components/report-detail/FeltBrokeSawStrip'
+import { DerivedLabels } from '../components/report-detail/DerivedLabels'
+import { WhyCard } from '../components/report-detail/WhyCard'
+import { evidenceRung } from '../lib/evidenceRung'
+import { fixPrClause } from '../lib/statusSentence'
+import type { GuardRow } from '../lib/bugGuards'
 import { RepairTrail } from '../components/report-detail/RepairTrail'
 import { WaitingOnOwnerControl } from '../components/report-detail/WaitingOnOwnerControl'
 import { WorkflowStepOverride } from '../components/report-detail/WorkflowStepOverride'
@@ -544,7 +553,8 @@ function readFoldedInto(report: ReportDetail, fix: ReportFixAttempt | null | und
   return fold ? { number: fold.number, url: fold.url } : null
 }
 
-function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: ReportDetailViewProps) {
+/** @internal Exported for the page-order test (ReportDetailPage.order.test.tsx). */
+export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: ReportDetailViewProps) {
   const toast = useToast()
   // A machine guess's one button (ADR 0075 §7): promote it to a bug, then reload.
   const promoteSignal = usePromoteSignal(onReload)
@@ -607,6 +617,13 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   // Its words follow the same fact as "Why Mushi Mushi thinks this" (F15: Sorted, not Diagnosed).
   const bugState = useMemo(() => (report.bug_state ? bugStateForPage(report.bug_state, causeNotDiagnosed(report)) : null), [report])
   const promptCopy = useCopyFixPrompt(report)
+  // The status sentence's second half: what happened to the fix PR this page shows (North Star R3).
+  const prClause = useMemo(() => fixPrClause(latestFix, report.custom_metadata), [latestFix, report.custom_metadata])
+  // This bug's guards (ADR 0129), read once for the guard line and the evidence rung: an active
+  // guard is a test that failed before the fix and passed after it (North Star G6).
+  const guardsRead = usePageData<{ guards: GuardRow[] }>(report.project_id ? `/v1/admin/projects/${report.project_id}/reports/${report.id}/guards` : null)
+  const guards = Array.isArray(guardsRead.data?.guards) ? guardsRead.data.guards : null
+  const rung = useMemo(() => evidenceRung(report, guards), [report, guards])
 
   // When this page's own dispatch ends, read the report again: the bar, the
   // open-PR gate and the attempts all come from that read. Without it the bar
@@ -731,6 +748,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           promoteBusy={promoteSignal.busyId === report.id}
           decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null }}
           onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
+          prClause={prClause}
         />
       ) : (
         <PagePosture
@@ -774,6 +792,32 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           report, no fix starts and no notification goes out about it. You can still read and export it.
         </Callout>
       )}
+
+      {/* How the experience broke, joined with the evidence (ADR 0131, N7): the first thing under the
+          bug's status and title, above Severity, Category and every fix tool (North Star R1/T9). Hidden
+          without a breakdown. Category and Severity follow, small, as labels derived from it (R2). */}
+      <FeltBrokeSawStrip report={report} onChanged={onReload} guards={guards} />
+      <DerivedLabels report={report} />
+      {/* Why Mushi Mushi believes the diagnosis: the argument first (Claim, Grounds, How sure, What
+          would prove this wrong: North Star R4/G7), then the map claim by claim with the weak ones
+          marked (console audit 2026-10-20). Closed by default (ADR 0069); the graph measures its
+          links, so it mounts only once opened. */}
+      <details
+        id="report-why-fold"
+        className="group/why mb-3 scroll-mt-20 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2"
+        data-testid="report-why-fold"
+        onToggle={(e) => setWhyOpen(e.currentTarget.open)}
+      >
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm font-semibold text-fg">
+          <span className="inline-block text-2xs text-fg-muted transition-transform group-open/why:rotate-90" aria-hidden="true">▸</span>
+          Why Mushi Mushi thinks this
+          <DiagnosisVerdict graph={diagnosisGraph} />
+        </summary>
+        <div className="mt-2 space-y-3">
+          <WhyCard report={report} rung={rung} />
+          {whyOpen ? <ReportDiagnosisGraph report={report} showInternals={showInternals} bare /> : null}
+        </div>
+      </details>
 
       {/* Where the open fix PR is stuck, its failing checks, and only the actions the server would take.
           Merge sits in the same bar: "you decide" used to offer only Re-run review and Close PR, with
@@ -823,14 +867,13 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       <RegressionChain report={report} className="mb-3" />
 
       {/* ADR 0129: the test that guards this bug, or that it looks too lax. */}
-      <BugGuardLine projectId={report.project_id ?? null} reportId={report.id} />
+      <BugGuardLine projectId={report.project_id ?? null} reportId={report.id} read={guardsRead} />
 
       {/* D20: the acceptance check made from the report's criteria, and whether it can prove the fix. */}
       <AcceptanceCheckLine projectId={report.project_id ?? null} reportId={report.id} byPerson={sourceKind === 'user' || sourceKind === 'test' || sourceKind === 'backlog'} />
 
-      {/* The answer first: plain-English diagnosis + paste-ready fix prompt.
-          Delivers the brand sub-promise as one surface at the top; the
-          detailed classification + evidence sections stay below. */}
+      {/* The answer to "what do I do": plain-English diagnosis + paste-ready fix prompt, the first fix
+          tool under how it broke. The detailed classification + evidence sections stay below. */}
       <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} hideFix={report.lane === 'signal' || closed} />
 
       {/* The last automatic run stopped on an empty account: the remedy here, where the bug is. */}
@@ -891,8 +934,6 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         showDispatch={githubConnected && !headerRetries && !closed}
         reasonInHeader={Boolean(bugState)}
       />
-      {/* How the experience broke, joined with the evidence (ADR 0131, N7). Hidden without a breakdown. */}
-      <FeltBrokeSawStrip report={report} onChanged={onReload} />
       {/* How it was repaired (docs/experience/repair.md), derived on the server. Hidden while open. */}
       <RepairTrail repair={report.repair} />
       {/* Lost-bugs gap 12: stop automatic retries of one bug while it waits on the owner. */}
@@ -956,27 +997,6 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         // The Details fold above already carries the raw error (U9: it showed three times).
         attemptErrorShownAbove={Boolean(bugState && !recommendation.repeatsTriageBar && latestFix?.error && recommendation.description?.includes(latestFix.error))}
       />
-
-      {/* Why Mushi believes the diagnosis, claim by claim, with the weak ones
-          marked (console audit 2026-10-20). Closed by default (ADR 0069); the
-          graph measures its links, so it mounts only once opened. */}
-      <details
-        id="report-why-fold"
-        className="group/why mb-3 scroll-mt-20 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2"
-        data-testid="report-why-fold"
-        onToggle={(e) => setWhyOpen(e.currentTarget.open)}
-      >
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm font-semibold text-fg">
-          <span className="inline-block text-2xs text-fg-muted transition-transform group-open/why:rotate-90" aria-hidden="true">▸</span>
-          Why Mushi Mushi thinks this
-          <DiagnosisVerdict graph={diagnosisGraph} />
-        </summary>
-        {whyOpen ? (
-          <div className="mt-2">
-            <ReportDiagnosisGraph report={report} showInternals={showInternals} bare />
-          </div>
-        ) : null}
-      </details>
 
       <BeforeAfterCard report={report} />
 

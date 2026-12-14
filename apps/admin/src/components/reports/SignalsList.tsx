@@ -20,13 +20,19 @@
  * says per source what is collected (lib/signalHistory.ts), its empty state
  * follows from that, and guesses that keep coming back over 30 days are
  * listed, rows that already left included.
+ *
+ * North Star spec (2026-12-14, §3.5, G4, G5, G10): each source is a card that
+ * says Collecting or Not run yet (never Failed), with the sessions the web SDK
+ * saw; below the list, the last 30 days per screen (SignalHeatStrip), where a
+ * day nobody watched never looks like a quiet one and a signal that left the
+ * list keeps its day.
  */
 
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { usePageData } from '../../lib/usePageData'
 import { signalTrailLines, type SignalTrailHour } from '../../lib/signalTrail'
-import { comingBack, emptyCopy, sourceLines, type CollectionSource, type SignalPersistence, type SourceTone } from '../../lib/signalHistory'
+import { comingBack, emptyCopy, sourceCards, type CollectionSource, type SignalPersistence, type SourceTone } from '../../lib/signalHistory'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { usePromoteSignal } from '../../lib/promoteSignal'
@@ -35,16 +41,20 @@ import { Btn, EmptyState } from '../ui'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { PageLoadError } from '../PageLoadError'
 import type { ReportRow } from './types'
+import { SignalHeatStrip } from './SignalHeatStrip'
 
 const SIGNALS_PAGE_SIZE = 50
 
-/** The glyph's colour; the glyph and the words carry the state too. */
+/**
+ * The state word's colour; the glyph and the words carry the state too. Not run yet and could not
+ * read are neutral, never the red of a failure (G5: did not run is not failed).
+ */
 const TONE_CLASS: Readonly<Record<SourceTone, string>> = {
-  off: 'text-fg-faint',
+  off: 'text-fg-secondary',
   on: 'text-ok',
   found: 'text-brand',
-  unknown: 'text-fg-faint',
-  error: 'text-danger',
+  unknown: 'text-fg-secondary',
+  error: 'text-fg-secondary',
 }
 
 interface SignalTrailData {
@@ -181,7 +191,7 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
   const trail = usePageData<SignalTrailData>(enabled ? '/v1/admin/bug-trail/signals' : null, { deps: [scope], scope })
   const trailLines = signalTrailLines(trail.data?.hours)
   const sources = trail.data?.collection ?? null
-  const lines = sourceLines(sources)
+  const cards = sourceCards(sources)
   const back = comingBack(trail.data?.persistence)
   // Loaded, but the 30-day sum could not be read (or an older API): say so instead of showing nothing.
   const persistenceUnread = !trail.loading && trail.data != null && !trail.data.persistence
@@ -234,15 +244,22 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
         keep out of Bugs (web vitals, noise titles, issues under your minimum). A new one is not diagnosed or counted
         until you promote it. Each leaves after 14 days.
       </p>
-      {lines.length > 0 && (
-        <ul className="mb-3 space-y-0.5 text-xs" aria-label="What is collected" data-testid="mushi-signals-sources">
-          {lines.map((l) => (
-            <li key={l.id} data-testid="mushi-signal-source" data-state={l.tone}>
-              <span aria-hidden="true" className={TONE_CLASS[l.tone]}>
-                {l.glyph}
-              </span>{' '}
-              <span className="font-medium text-fg-secondary">{l.label}:</span>{' '}
-              <span className={l.tone === 'error' ? 'text-danger' : 'text-fg-muted'}>{l.text}</span>
+      {cards.length > 0 && (
+        // One status card per source (North Star spec 2026-12-14, §3.5): Collecting, or Not run yet, never "Failed".
+        <ul className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="What is collected" data-testid="mushi-signals-sources">
+          {cards.map((card) => (
+            <li
+              key={card.id}
+              className="border-t-2 border-edge-subtle pt-2 text-xs"
+              data-testid="mushi-signal-source"
+              data-state={card.tone}
+              data-outcome={card.outcome}
+            >
+              <span className="block font-medium text-fg">{card.label}</span>
+              <span className={`block font-semibold ${TONE_CLASS[card.tone]}`} data-testid="mushi-signal-source-state">
+                <span aria-hidden="true">{card.glyph}</span> {card.state}
+              </span>
+              <span className="block text-fg-secondary">{card.note}</span>
             </li>
           ))}
         </ul>
@@ -328,6 +345,9 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
           })}
         </ul>
       )}
+      <div className="mt-4">
+        <SignalHeatStrip scope={scope} enabled={enabled} />
+      </div>
       {back.rows.length > 0 ? (
         <section aria-label="Keeps coming back" className="mt-4" data-testid="mushi-signals-coming-back">
           <h3 className="mb-1 text-xs font-semibold text-fg-secondary">

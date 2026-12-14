@@ -12,7 +12,7 @@ robots:
 
 # UX runs
 
-**Route:** `/ux-runs` (sidebar: More pages → Fix → UX runs. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar)
+**Route:** `/ux-runs` (sidebar: **Fixes › UX runs**. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar's Labs group)
 
 > **Scenario:** You let your coding agent work through every page, tab and dialog of
 > your app overnight and want to see, screen by screen, what it changed and whether

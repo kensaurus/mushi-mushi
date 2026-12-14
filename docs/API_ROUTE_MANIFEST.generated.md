@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-14 · **1101** routes.
+> Generated: 2026-12-14 · **1102** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 583 |
+| `jwtAuth` | 584 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -859,6 +859,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/settings/test-slack` | `jwtAuth` | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | GET | `/v1/admin/setup` | `jwtAuth` | `packages/server/supabase/functions/api/routes/onboarding-setup.ts` |
 | GET | `/v1/admin/setup-gaps` | `jwtAuth` | `packages/server/supabase/functions/api/routes/setup-gaps.ts` |
+| GET | `/v1/admin/signals/heat` | `jwtAuth` | `packages/server/supabase/functions/api/routes/signal-heat.ts` |
 | GET | `/v1/admin/skill-runs` | `jwtAuth` | `packages/server/supabase/functions/api/routes/skill-runs.ts` |
 | GET | `/v1/admin/skills` | `requireAuthOrApiKey` | `packages/server/supabase/functions/api/routes/skills.ts` |
 | GET | `/v1/admin/skills/:slug` | `requireAuthOrApiKey` | `packages/server/supabase/functions/api/routes/skills.ts` |

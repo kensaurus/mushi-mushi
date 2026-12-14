@@ -9,7 +9,7 @@ import { splitTrackerId } from './format'
 /** Server-side cap fast-filter applied to `reports.summary` before 2026-10-02 (a hard `.slice(0, 200)`). */
 const LEGACY_SUMMARY_CAP = 200
 
-function clipAtWord(text: string, max: number): string {
+export function clipAtWord(text: string, max: number): string {
   const clean = text.replace(/\s+/g, ' ').trim()
   if (clean.length <= max) return clean
   const budget = Math.max(1, max - 1)

@@ -22,6 +22,9 @@
  *     section is not on the page;
  *   - `promote` (a machine guess, ADR 0075 §7) promotes it to a bug
  *     (`onPromote`, POST /v1/admin/reports/:id/promote).
+ *   - the chip is the bug's one status as one sentence (North Star R3/G2, the owner's spec
+ *     2026-12-14): the state's words, then what happened to its fix PR, "Diagnosed · fix PR #1442
+ *     closed, not merged" (statusSentence.ts, from the page's `prClause`);
  *   - a failed fix (ADR 0131 N3/N4, live walk 2026-12-08): the server's line says the reason in
  *     plain words; "See the details" opens the closed Details with the full output. When the repo's
  *     own check refused other bugs' fixes too (`repo_check`), the main button opens that check and
@@ -37,6 +40,7 @@ import { CloseAsFixedButton } from './CloseAsFixedButton'
 import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, reopenedHistoryLine, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { consoleDate } from '../../lib/format'
+import { statusSentence } from '../../lib/statusSentence'
 import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../fixes/AgentQuestion'
 
 interface Props {
@@ -72,6 +76,8 @@ interface Props {
    * The optional reason is kept as a team note with the reopen, never sent to the reporter.
    */
   onReopen?: (reason?: string) => void
+  /** What happened to the bug's fix PR ("fix PR #1442 closed, not merged", fixPrClause); null without one. */
+  prClause?: string | null
 }
 
 const EVIDENCE_ID = 'report-why-fold'
@@ -84,6 +90,18 @@ const NO_CODE_LINE = `${NO_CODE_LOCATION_REASON} If it is config, an outage or e
 function firstSentence(line: string): string {
   const m = /^.*?[.!?](?=\s|$)/.exec(line.trim())
   return m ? m[0] : line.trim()
+}
+
+/**
+ * The server's line without its first sentence when that sentence names the PR the status sentence
+ * already names ("PR #1442 was closed without merging." beside "Diagnosed · fix PR #1442 closed, not
+ * merged"): the fact stays on the bar once. A line that is only that sentence is kept.
+ */
+function withoutPrSentence(line: string, sentence: string, clause: string | null): string {
+  const pr = clause ? /#(\d+)/.exec(clause)?.[1] : null
+  if (!pr || !new RegExp(`#${pr}(?!\\d)`).test(sentence)) return line
+  const rest = line.trim().slice(firstSentence(line).length).trim()
+  return rest || line
 }
 
 /** Scroll to a section of the page (a closed <details> opens first); the evidence when it is missing. */
@@ -99,14 +117,22 @@ export function BugStateBar(props: Props) {
   const { bugState, dispatchBusy, hasCodeLocation = true } = props
   const live = dispatchBusy && bugState.state !== 'ready_to_review'
   const noCode = !live && bugState.action.kind === 'fix' && !hasCodeLocation
-  const label = live ? 'Drafting' : bugStateLabel(bugState)
+  const baseLabel = bugStateLabel(bugState)
+  const label = live ? 'Drafting' : statusSentence(baseLabel, props.prClause ?? null, { drafting: bugState.state === 'drafting', reopenedPr: bugState.reopened?.pr_number })
+  // The clause the chip shows, if any: the line then drops its own sentence about the same PR.
+  const shownClause = !live && label !== baseLabel ? props.prClause ?? null : null
   const tone = BUG_STATE_TONE[live ? 'drafting' : bugState.state] ?? BUG_STATE_TONE.new
   // The server's line always leads (2026-12-01): swapping the whole line for
   // the no-code reason hid "PR #1613 was closed without merging" behind "a
   // fix agent can't act on it", under a card that called the same PR ready.
   // With nothing to change, its first sentence stays and the reason follows
   // instead of the server's "Copy the fix prompt" advice.
-  const line = live ? 'A coding agent is writing a fix. This usually takes a few minutes.' : noCode ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : bugState.line
+  const serverLine = withoutPrSentence(bugState.line, firstSentence(bugState.line), shownClause)
+  const line = live
+    ? 'A coding agent is writing a fix. This usually takes a few minutes.'
+    : noCode
+      ? serverLine === bugState.line ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : NO_CODE_LINE
+      : serverLine
   const verdict = !live && bugState.agent_verdict && props.decide ? props.decide : null
   const reason = verdict && bugState.agent_reason && !line.includes(bugState.agent_reason) ? bugState.agent_reason : null
 

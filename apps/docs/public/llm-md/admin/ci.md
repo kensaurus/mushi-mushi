@@ -12,7 +12,7 @@ robots:
 
 # CI runners
 
-**Route:** `/ci` (sidebar: Checks › CI runners. CI runners is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar and on the Checks grid)
+**Route:** `/ci` (sidebar: **Health › Builds & tests (CI) › CI runners**. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar's Labs group and on the Health grid)
 
 Every fix Mushi Mushi opens is tested by your CI before it can merge. This page shows the machines that run those tests, the jobs waiting for one, and why a fix takes as long as it does to land. **This app** follows the app you have open. **All apps** reads every project you can see.
 

@@ -64,6 +64,7 @@ import { registerGrowthRoutes } from '../api/routes/growth.ts'
 import { registerAcceptanceCheckRoutes } from '../api/routes/acceptance-checks.ts'
 import { registerBreakdownLabelRoutes } from '../api/routes/breakdown-labels.ts'
 import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
+import { registerSignalHeatRoutes } from '../api/routes/signal-heat.ts'
 import { registerHeldFixesRoutes } from '../api/routes/held-fixes.ts'
 import { registerPersonProofRoutes } from '../api/routes/person-proof.ts'
 import { registerSchemaRoutes } from '../api/routes/schemas.ts'
@@ -155,6 +156,8 @@ registerBreakdownLabelRoutes(app)
 registerAcceptanceCheckRoutes(app)
 // Promise health on the Judge page (review 2026-12-09 P1-8), moved from api-loop at its upload budget (review r2).
 registerPromiseHealthRoutes(app)
+// The Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5): api's upload budget.
+registerSignalHeatRoutes(app)
 // Shipped past a hold (Fixes) and a person's decision on a held fix (review r3 P0-2, D22), 2026-12-10.
 registerHeldFixesRoutes(app)
 // A person's passkeys as proof of their console decisions, and new-factor alerts (R4-2), 2026-12-10.

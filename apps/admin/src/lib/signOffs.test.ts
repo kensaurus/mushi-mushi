@@ -5,8 +5,13 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { HeldCounts } from './heldCounts'
+import type { HeldFinding } from './heldFixes'
 import {
   HIGH_RISK_READ_MINUTES,
+  LOOK_FOR_MAX,
+  signOffLookFor,
+  signOffReadTime,
+  signOffWhy,
   signOffBadgeCount,
   signOffDetail,
   signOffHeadline,
@@ -83,5 +88,65 @@ describe('signOffsRedirect', () => {
     expect(signOffsRedirect('?view=holds')).toBe('/sign-offs')
     expect(signOffsRedirect('?view=queue')).toBeNull()
     expect(signOffsRedirect('')).toBeNull()
+  })
+})
+
+// P2 (spec §3.4): the selected fix's pane. "3 things" are the review's findings, blocker first, then the
+// high-risk files no finding named; never padded, so fewer exist, fewer show.
+describe('signOffLookFor', () => {
+  const f = (severity: HeldFinding['severity'], issue: string, file: string | null = null, line: number | null = null): HeldFinding => ({ severity, issue, file, line })
+  const texts = (x: ReturnType<typeof signOffLookFor>) => (x.known ? x.items.map((i) => `${i.source}|${i.text}|${i.where ?? ''}`) : null)
+
+  it('says it does not know when an older server sent no findings (not "nothing to look at")', () => {
+    expect(signOffLookFor({ highFiles: ['src/a.ts'] })).toEqual({ known: false })
+  })
+
+  it('lists nothing when the review found nothing and no high-risk file changed', () => {
+    expect(signOffLookFor({ findings: [], highFiles: [] })).toEqual({ known: true, items: [] })
+  })
+
+  it('lists one when one exists, never padding to three', () => {
+    expect(texts(signOffLookFor({ findings: [f('major', 'Retries now fail the request', 'api/db.ts', 12)], highFiles: [] }))).toEqual([
+      'finding|Retries now fail the request|api/db.ts:12',
+    ])
+  })
+
+  it('puts blockers first and keeps at most three', () => {
+    const out = signOffLookFor({
+      findings: [f('minor', 'naming'), f('major', 'fallback removed', 'b.ts'), f('blocker', 'sign-in breaks', 'a.ts', 3), f('major', 'no test', 'c.ts')],
+      highFiles: ['z.ts'],
+    })
+    expect(LOOK_FOR_MAX).toBe(3)
+    expect(texts(out)).toEqual(['finding|sign-in breaks|a.ts:3', 'finding|fallback removed|b.ts', 'finding|no test|c.ts'])
+  })
+
+  it('fills the rest with high-risk files no finding named', () => {
+    const out = signOffLookFor({ findings: [f('major', 'cookie lifetime changed', 'src/lib/auth/session.ts', 8)], highFiles: ['src/lib/auth/session.ts', 'supabase/migrations/1.sql', 'package.json'] })
+    expect(texts(out)).toEqual([
+      'finding|cookie lifetime changed|src/lib/auth/session.ts:8',
+      'risk_file|What changed in this high-risk file|supabase/migrations/1.sql',
+      'risk_file|What changed in this high-risk file|package.json',
+    ])
+  })
+
+  it('drops an empty or repeated finding', () => {
+    expect(texts(signOffLookFor({ findings: [f('major', '  '), f('major', 'same', 'a.ts'), f('major', 'same', 'a.ts')], highFiles: [] }))).toEqual(['finding|same|a.ts'])
+  })
+})
+
+describe('signOffWhy and signOffReadTime', () => {
+  it('is the review summary, then what it left to a person, in one paragraph', () => {
+    expect(signOffWhy({ reviewSummary: 'The route fix is right, but failures now fail the request.', needsHumanDecision: 'Keep the old fallback?' })).toBe(
+      'The route fix is right, but failures now fail the request. It leaves this to a person: Keep the old fallback?',
+    )
+    expect(signOffWhy({ reviewSummary: 'Only the summary.' })).toBe('Only the summary.')
+    expect(signOffWhy({ reviewSummary: null, needsHumanDecision: null })).toBeNull()
+  })
+
+  it('says the reading time and what it rests on, or why it is not known', () => {
+    expect(signOffReadTime({ readBucket: 'le30', readBasis: 'contract' })).toBe('About 30 minutes to read')
+    expect(signOffReadTime({ readBucket: 'gt30', readBasis: 'file_list' })).toBe('More than 30 minutes to read, from its file list')
+    expect(signOffReadTime({ readBucket: null, readBasis: null })).toBe('Reading time not known: no file list was stored for this fix')
+    expect(signOffReadTime({})).toBe('Reading time not sent by this server yet')
   })
 })

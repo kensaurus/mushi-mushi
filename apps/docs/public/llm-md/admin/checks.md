@@ -1,15 +1,15 @@
-# Checks
+# Health
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/checks
 
 ---
-title: Checks
-description: The Checks page in the Mushi Mushi console shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.
+title: Health
+description: The Health page in the Mushi Mushi console shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.
 ---
 
-# Checks
+# Health
 
-**Route:** `/checks` (sidebar: More pages → Verify → Checks. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar)
+**Route:** `/checks` (sidebar: **Health**; it was called Checks until 2026-12-14, and every check page is listed under it)
 
 Is my app OK, and which check is red? Every automatic check Mushi Mushi runs on this app, in one grid, failing checks first. A sentence at the top names the checks that need you, with one button to open the first.
 

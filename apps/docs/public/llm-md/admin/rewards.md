@@ -9,7 +9,7 @@ description: Set up Mushi Mushi tester rewards from the console, with points for
 
 # Tester rewards
 
-**Route:** `/rewards` (sidebar: **Account → Tester rewards**)
+**Route:** `/rewards` (sidebar: **Settings › Account › Tester rewards**)
 
 Tester rewards in Mushi Mushi give the people who report bugs a reason to come back.
 Activity your users send through the SDK earns points when a rule (or a built-in

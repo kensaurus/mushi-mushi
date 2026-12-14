@@ -12,7 +12,7 @@ robots:
 
 # Spend credits
 
-**Route:** `/credits` (sidebar: More pages → Account → Spend credits)
+**Route:** `/credits` (sidebar: **Settings › Account › Spend credits**)
 
 Cursor and Firecrawl credits that lapse at the end of a period are worth more spent on your apps. This page shows when each key's credits expire and lists every place Mushi Mushi can spend them, with a switch for each. The full form behind each switch stays where it was (Settings → AI keys, Settings → Web tools, Inventory → Discovery); this page answers one question: is anything spending them, and on what?
 

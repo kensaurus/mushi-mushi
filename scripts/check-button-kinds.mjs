@@ -24,7 +24,7 @@ import { elements, lineAt, listTsx, read } from './ia-guards-lib.mjs'
 export const HELD = []
 
 export const KNOWN = new Map([
-  ['components/Layout.tsx', 6],
+  ['components/Layout.tsx', 5],
   ['components/AskMushiSidebar.tsx', 4],
   ['components/ci/CiPlacementSection.tsx', 1],
   ['components/integrations/PlatformIntegrationCard.tsx', 2],
