@@ -37,7 +37,10 @@ export interface PagePostureProps {
  */
 export const POSTURE_ROW_BUDGET = 2
 
-/** Shared priority constants for posture slots across pages. */
+/**
+ * Shared priority constants for posture slots across pages.
+ * @internal Exported for tests only (no page imports it yet).
+ */
 export const POSTURE_PRIORITY = {
   status: 0,
   recommended: 10,

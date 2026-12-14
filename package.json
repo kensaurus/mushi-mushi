@@ -278,7 +278,9 @@
       "bwrap"
     ],
     "ignoreWorkspaces": [
-      "examples/realworld/*"
+      "examples/realworld/backend-express",
+      "examples/realworld/frontend-hash",
+      "examples/realworld/frontend-react-vite"
     ],
     "tags": [
       "-public"
@@ -301,7 +303,8 @@
         "tools/ebt-judge/*.mjs!",
           "scripts/cloudfront-*.js!",
           "scripts/vendor/*.js!",
-          ".github/actions/*/*.mjs!"
+          ".github/actions/*/*.mjs!",
+          ".github/scripts/*.mjs!"
         ],
         "project": [
           "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx}!",
@@ -338,10 +341,14 @@
         "entry": [
           "src/stubs/rrweb.ts",
           "public/runtime-config.js",
-          "legacy-origin/*.js"
+          "legacy-origin/*.js",
+          "scripts/*.mjs!"
         ],
         "project": [
           "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,css}!",
+          "!src/**/__fixtures__/**!",
+          "!vite-plugin-invalidate-web-dep.ts!",
+          "!vite.dev-logger.ts!",
           "!src/lib/comprehension.ts!",
           "!src/lib/comprehensionRules.ts!",
           "!src/lib/actionBudget.ts!",
@@ -355,8 +362,36 @@
           "content/**/*.mdx!"
         ],
         "project": [
-          "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx}!",
+          "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,css}!",
           "!playground/**"
+        ]
+      },
+      "examples/realworld": {
+        "entry": [
+          "tests/*.spec.ts",
+          "tests/ingest-stub.mjs"
+        ]
+      },
+      "packages/adapters": {
+        "project": [
+          "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
+          "!src/__tests__/**!"
+        ]
+      },
+      "packages/brand": {
+        "entry": [
+          "scripts/*.mjs!"
+        ]
+      },
+      "packages/launcher": {
+        "entry": [
+          "scripts/*.mjs!"
+        ]
+      },
+      "packages/verify": {
+        "project": [
+          "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
+          "!src/run.ts!"
         ]
       },
       "packages/react-native": {
@@ -365,6 +400,9 @@
         ]
       },
       "packages/capacitor": {
+        "entry": [
+          "scripts/*.mjs!"
+        ],
         "ignoreBinaries": [
           "pod"
         ]
@@ -377,7 +415,8 @@
       "packages/cli": {
         "ignoreBinaries": [
           "supabase",
-          "icacls"
+          "icacls",
+          "mkfifo"
         ],
         "project": [
           "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx}!",
@@ -399,6 +438,9 @@
         }
       },
       "packages/mcp": {
+        "entry": [
+          "scripts/*.mjs!"
+        ],
         "ignoreIssues": {
           "src/untrusted-fence.ts": [
             "exports",
