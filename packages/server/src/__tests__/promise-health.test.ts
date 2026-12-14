@@ -562,7 +562,11 @@ describe('who, when and why for every number', () => {
         for (const m of p.metrics) {
           expect(['your_users', 'everyone']).toContain(m.population)
           expect(typeof m.n).toBe('number')
-          if (m.computed) expect(m.lastComputedAt).not.toBeNull()
+          // Counted now: always a time. A job's number with no run to read (a failed read) has none,
+          // and then it is not checked, with why.
+          if (m.computed && m.computedBy === 'request') expect(m.lastComputedAt).not.toBeNull()
+          if (m.computed && m.lastComputedAt == null) expect(m).toMatchObject({ state: 'not_checked', notMeasuredReason: expect.any(String) })
+          expect(m).toHaveProperty('lastComputedAt')
         }
       }
     }
