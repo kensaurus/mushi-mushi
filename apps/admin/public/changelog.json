@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-14-bug-page-felt-broke-saw-first",
+      "date": "2026-12-14",
+      "title": "Console · The bug page starts with how it broke, and its status is one sentence",
+      "summary": "On a bug's page, Felt · Broke · Saw now comes right under the status and the title, before Severity, Category and the fix tools. Felt quotes the reporter's own words when a person wrote them. Broke leads with the breakdown, and each hypothesis has one line on what would prove it wrong, built from the test and prediction the diagnosis stored. Where it stored neither, the line says No falsifier stated yet. Saw starts with the evidence rung: ○ not reproduced, ◐ reproduced, or ● a test failed before the fix and passed after it. Category and Severity sit small under the strip as labels derived from the breakdown. When a checked breakdown disagrees with the category, the breakdown wins and the old category shows struck through. The status reads as one sentence, such as Diagnosed · fix PR #1442 closed, not merged. Why Mushi Mushi thinks this opens with the claim, its grounds, how sure it is and what would prove it wrong. A row the diagnosis stored nothing for is left out."
+    },
+    {
       "id": "2026-12-14-money-paths-need-proof",
       "date": "2026-12-14",
       "title": "Rewards · Payouts and checkouts need proof and cannot be paid twice",
