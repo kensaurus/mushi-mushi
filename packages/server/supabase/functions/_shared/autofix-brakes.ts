@@ -160,6 +160,23 @@ export function decideSourceDraft(r: DiagnosisReportRow, yields: Readonly<Record
 /** Fixes Mushi started on its own that may wait on a person at once. */
 export const AI_ASK_CAP = 2
 
+/** The most an override may raise the cap to: a typo can never open the floodgates. */
+export const AI_ASK_CAP_OVERRIDE_MAX = 10
+
+/**
+ * The cap in force now. `override` is the MUSHI_AI_ASK_CAP_OVERRIDE secret, "<n> until <ISO time>"
+ * (owner, 2026-12-14: raise it while prepaid Cursor credits run out, then back on its own). It only
+ * raises the cap, up to AI_ASK_CAP_OVERRIDE_MAX, and lapses at its time with no one to undo it.
+ * Anything unreadable, past or lower than AI_ASK_CAP leaves AI_ASK_CAP.
+ */
+export function askCapFor(now: Date, override: string | null | undefined): number {
+  const m = /^\s*(\d{1,2})\s+until\s+(\S+)\s*$/i.exec(override ?? '')
+  if (!m) return AI_ASK_CAP
+  const until = Date.parse(m[2])
+  if (!Number.isFinite(until) || now.getTime() >= until) return AI_ASK_CAP
+  return Math.min(AI_ASK_CAP_OVERRIDE_MAX, Math.max(AI_ASK_CAP, Number(m[1])))
+}
+
 export interface AskRow extends OpenFixPrRow {
   /** fix_attempts.id: a row in fix_decisions means a decision was made. */
   id?: string | null

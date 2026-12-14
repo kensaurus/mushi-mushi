@@ -10,6 +10,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import {
   AI_ASK_CAP,
+  AI_ASK_CAP_OVERRIDE_MAX,
+  askCapFor,
   countAiAsks,
   decideAskCap,
   decideSourceDraft,
@@ -92,6 +94,21 @@ describe('decideSourceDraft: the per-source floor', () => {
   it('exactly at the floor drafts; just below it does not', () => {
     expect(decideSourceDraft(machine('sentry'), { sentry: SOURCE_DRAFT_YIELD_FLOOR }).allowed).toBe(true)
     expect(decideSourceDraft(machine('sentry'), { sentry: SOURCE_DRAFT_YIELD_FLOOR - 0.001 }).allowed).toBe(false)
+  })
+})
+
+describe('askCapFor: a raise that lapses on its own (owner, 2026-12-14)', () => {
+  const now = new Date('2026-12-14T03:00:00Z')
+  it('raises the cap until its time, then gives AI_ASK_CAP back with no one to undo it', () => {
+    expect(askCapFor(now, '8 until 2026-12-21T10:05:00Z')).toBe(8)
+    expect(askCapFor(new Date('2026-12-21T10:05:00Z'), '8 until 2026-12-21T10:05:00Z')).toBe(AI_ASK_CAP)
+    expect(decideAskCap(5, askCapFor(now, '8 until 2026-12-21T10:05:00Z')).allowed).toBe(true)
+    expect(decideAskCap(8, askCapFor(now, '8 until 2026-12-21T10:05:00Z')).allowed).toBe(false)
+  })
+  it('never lowers the cap, never passes the ceiling, and ignores anything unreadable', () => {
+    expect(askCapFor(now, '0 until 2026-12-21T10:05:00Z')).toBe(AI_ASK_CAP)
+    expect(askCapFor(now, '99 until 2026-12-21T10:05:00Z')).toBe(AI_ASK_CAP_OVERRIDE_MAX)
+    for (const bad of [undefined, null, '', '8', '8 until never', 'eight until 2026-12-21T10:05:00Z']) expect(askCapFor(now, bad)).toBe(AI_ASK_CAP)
   })
 })
 
