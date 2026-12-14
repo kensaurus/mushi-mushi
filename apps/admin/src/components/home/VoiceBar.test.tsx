@@ -30,9 +30,9 @@ afterEach(() => {
   container.remove()
 })
 
-async function render(model: ReturnType<typeof voiceModel>, failed = false) {
+async function render(model: ReturnType<typeof voiceModel>, failed = false, countedAt: string | null = null) {
   await act(async () => {
-    root.render(createElement(MemoryRouter, null, createElement(VoiceBarView, { model, failed })))
+    root.render(createElement(MemoryRouter, null, createElement(VoiceBarView, { model, failed, countedAt })))
   })
 }
 const byTestId = (id: string) => container.querySelector(`[data-testid="${id}"]`)
@@ -46,6 +46,13 @@ describe('VoiceBarView', () => {
     // The picture says the same in words for a screen reader.
     expect(byTestId('home-voice-bar')!.getAttribute('aria-label')).toBe('Reports by who wrote them: Your users 36, Your team 13, Agents 5, Machines and checks 611')
     expect(comprehensionProblems(container)).toEqual([])
+  })
+
+  it('says whose reports, how many, over what window and when they were counted (G3)', async () => {
+    await render(voiceModel({ end_user: 36, operator: 13, agent: 5, machine: 611, all: 665 }), false, '2026-12-14T05:02:00Z')
+    expect(container.textContent).toContain('Whose voice, last 30 days')
+    expect(container.textContent).toContain('665 reports, as the Bugs list counts them')
+    expect(container.textContent).toMatch(/Counted 14 Dec \d\d:\d\d\./)
   })
 
   it('adds the note when your users wrote under 10%, and not otherwise', async () => {

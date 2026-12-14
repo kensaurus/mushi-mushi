@@ -12,6 +12,7 @@
 import { Link } from 'react-router-dom'
 import { Section } from '../ui'
 import { usePageData } from '../../lib/usePageData'
+import { consoleDate } from '../../lib/format'
 import { VOICE_WINDOW_DAYS, voiceListQuery, voiceModel, type VoiceKind, type VoiceModel } from '../../lib/reporterVoice'
 
 type ListTotal = { total?: number }
@@ -29,11 +30,11 @@ const PART_STYLE: Record<VoiceKind, { fill: string; ink: string; glyph: string }
 
 const listPath = (kind: VoiceKind | null) => `/v1/admin/reports?${voiceListQuery(kind)}&limit=1`
 
-function useListTotal(kind: VoiceKind | null): { total: number | null; failed: boolean } {
+function useListTotal(kind: VoiceKind | null): { total: number | null; failed: boolean; at: string | null } {
   const q = usePageData<ListTotal>(listPath(kind))
   const total = typeof q.data?.total === 'number' ? q.data.total : null
   // An answer without a total is no count: never drawn as 0.
-  return { total, failed: Boolean(q.error) || (q.data != null && total == null) }
+  return { total, failed: Boolean(q.error) || (q.data != null && total == null), at: q.lastFetchedAt }
 }
 
 export function VoiceBar() {
@@ -48,11 +49,13 @@ export function VoiceBar() {
   const model = voiceModel({ end_user: users.total, operator: team.total, agent: agents.total, machine: machines.total, all: all.total })
   // Not answered yet: nothing, rather than a bar that grows part by part.
   if (!model) return null
-  return <VoiceBarView model={model} />
+  // When the counts were read (G3): the oldest of the five, so the line never claims a newer count.
+  const countedAt = reads.map((r) => r.at).filter((t): t is string => !!t).sort()[0] ?? null
+  return <VoiceBarView model={model} countedAt={countedAt} />
 }
 
 /** @internal Exported for tests: the bar for a given model. */
-export function VoiceBarView({ model, failed = false }: { model: VoiceModel | null; failed?: boolean }) {
+export function VoiceBarView({ model, failed = false, countedAt = null }: { model: VoiceModel | null; failed?: boolean; countedAt?: string | null }) {
   return (
     <Section title={`Whose voice, last ${VOICE_WINDOW_DAYS} days`} id="home-voice">
       <div data-testid="home-voice">
@@ -66,6 +69,7 @@ export function VoiceBarView({ model, failed = false }: { model: VoiceModel | nu
           <>
             <p className="mb-1.5 text-2xs text-fg-secondary">
               {model.total.toLocaleString('en-US')} reports, as the Bugs list counts them (test reports left out).
+              {countedAt ? ` Counted ${consoleDate(countedAt, { time: true })}.` : ''}
             </p>
             <div
               role="img"
