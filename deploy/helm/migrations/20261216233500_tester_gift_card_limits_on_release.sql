@@ -41,12 +41,14 @@ declare
 begin
   if new.kind is distinct from 'gift_card'
      or new.face_value_usd is null
-     or new.status not in ('pending', 'processing', 'complete') then
+     or new.status not in ('pending', 'sending', 'processing', 'complete') then
     return new;
   end if;
 
-  -- An update is checked only when the row enters the counted set.
-  if tg_op = 'UPDATE' and old.status in ('pending', 'processing', 'complete') then
+  -- An update is checked only when the row enters the counted set. 'sending' (the Tremendous
+  -- worker's claim) is in the set: an order in flight counts toward the cap, and its later
+  -- processing/complete write is never refused after the card was sent.
+  if tg_op = 'UPDATE' and old.status in ('pending', 'sending', 'processing', 'complete') then
     return new;
   end if;
 
@@ -59,7 +61,7 @@ begin
    where r.tester_id = new.tester_id
      and r.id is distinct from new.id
      and r.kind = 'gift_card'
-     and r.status in ('pending', 'processing', 'complete')
+     and r.status in ('pending', 'sending', 'processing', 'complete')
      and r.requested_at >= v_year_start
      and r.requested_at < v_year_start + interval '1 year';
 

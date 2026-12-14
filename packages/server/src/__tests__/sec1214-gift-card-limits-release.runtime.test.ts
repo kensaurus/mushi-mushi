@@ -105,6 +105,21 @@ describe('releasing a withheld gift card checks the limits again', () => {
     expect(await refused(setStatus(a, 'complete'))).toBeNull()
   })
 
+  it('the worker's claim (pending -> sending -> complete) is inside the counted set: never refused after the card was sent', async () => {
+    await db.query(`insert into public.tester_kyc values ($1, 'cleared')`, [T1])
+    const a = await redeem(T1, KYC_ANNUAL_CAP_USD)
+    expect(await refused(setStatus(a, 'sending'))).toBeNull()
+    expect(await refused(setStatus(a, 'complete'))).toBeNull()
+  })
+
+  it('an order in flight (sending) counts toward the cap for the next release', async () => {
+    await db.query(`insert into public.tester_kyc values ($1, 'cleared')`, [T1])
+    const a = await redeem(T1, KYC_ANNUAL_CAP_USD - 10)
+    await setStatus(a, 'sending')
+    const failed = await redeem(T1, 50, { status: 'failed' })
+    expect((await refused(setStatus(failed, 'pending')))?.message).toContain('gift_card_annual_cap_exceeded')
+  })
+
   it('leaves other kinds alone', async () => {
     const held = await redeem(T1, 5000, { kind: 'mushi_pro_credit', status: 'withheld' })
     expect(await refused(release(held, 'complete'))).toBeNull()
