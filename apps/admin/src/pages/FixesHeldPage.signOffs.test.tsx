@@ -70,10 +70,19 @@ const data: HeldFixesData = {
   projectId: P,
   days: 30,
   rows: [
-    row(1, 'High risk one', { high: true, areas: ['server functions'] }),
+    row(1, 'High risk one', {
+      high: true,
+      areas: ['server functions'],
+      highFiles: ['supabase/functions/_shared/db.ts', 'supabase/functions/api/index.ts'],
+      reviewSummary: 'The route fix is right, but tolerated failures now fail the request.',
+      needsHumanDecision: 'Keep the old fallback?',
+      findings: [{ severity: 'major', file: 'supabase/functions/_shared/db.ts', line: 40, issue: 'A tolerated `fix_attempts` failure now fails the whole request.' }],
+      readBucket: 'le30',
+      readBasis: 'contract',
+    }),
     row(2, 'High risk two', { high: true, areas: ['payments'] }),
     row(3, 'Low risk one'),
-    row(4, 'Came back, low risk', { cameBack: true }),
+    row(4, 'Came back, low risk', { cameBack: true, reviewSummary: 'No test covers the last row.', findings: [], readBucket: 'le10', readBasis: 'file_list' }),
     row(5, 'Low risk two'),
   ],
   counts: { shipped: 5, unreviewed: 5, high: 2, highUnreviewed: 2, riskUnknown: 0, riskUnknownUnreviewed: 0 },
@@ -90,7 +99,7 @@ async function render(entry: string) {
     root.render(createElement(MemoryRouter, { initialEntries: [entry] }, createElement(FixesHeldPage), createElement(Badge)))
   })
 }
-const titles = () => Array.from(container.querySelectorAll('[data-testid="fixes-held-row"] a')).map((a) => a.textContent)
+const titles = () => Array.from(container.querySelectorAll('[data-testid="fixes-held-title"]')).map((a) => a.textContent)
 
 describe('Sign-offs page', () => {
   it('reads came back first, then high risk, then the rest', async () => {
@@ -111,5 +120,68 @@ describe('Sign-offs page', () => {
   it('gives the sidebar count what it read', async () => {
     await render('/sign-offs')
     expect(container.querySelector('[data-testid="badge"]')!.textContent).toBe('5')
+  })
+})
+
+// P2 (spec §3.4): selecting a fix opens it beside the queue: why the review held it, what to look at
+// in the diff (local ticks only), its reading time and the decisions it already had.
+describe('Sign-offs detail pane', () => {
+  const pane = () => container.querySelector('[data-testid="sign-off-detail"]')!
+  const select = async (title: string) => {
+    const btn = Array.from(container.querySelectorAll('[data-testid="fixes-held-select"]')).find((b) => b.textContent?.includes(title))!
+    await act(async () => {
+      ;(btn as HTMLElement).click()
+    })
+  }
+
+  it('opens the first fix in reading order, and the one you pick', async () => {
+    await render('/sign-offs')
+    expect(container.querySelectorAll('[data-testid="sign-off-detail"]')).toHaveLength(1)
+    expect(pane().textContent).toContain('Came back, low risk')
+    expect(pane().querySelector('[data-testid="sign-off-read-time"]')!.textContent).toBe('About 10 minutes to read, from its file list')
+    expect(pane().querySelector('[data-testid="sign-off-look-for"]')!.textContent).toContain('The review named nothing to look at in particular')
+    await select('High risk one')
+    expect(pane().textContent).toContain('High risk one')
+    expect(container.querySelector('[data-open="yes"] [data-testid="fixes-held-title"]')!.textContent).toBe('High risk one')
+  })
+
+  it('says why the review held it and lists the things to look at, finding first, then a risk file', async () => {
+    await render('/sign-offs')
+    await select('High risk one')
+    expect(pane().querySelector('[data-testid="fixes-held-review"]')!.textContent).toBe(
+      'AI reviewer: The route fix is right, but tolerated failures now fail the request. It leaves this to a person: Keep the old fallback?',
+    )
+    const items = Array.from(pane().querySelectorAll('[data-testid="sign-off-look-item"]'))
+    expect(items.map((i) => i.getAttribute('data-source'))).toEqual(['finding', 'risk_file'])
+    expect(items[0]!.textContent).toContain('A tolerated fix_attempts failure now fails the whole request.')
+    expect(items[0]!.querySelector('code')!.textContent).toBe('fix_attempts')
+    expect(items[1]!.textContent).toContain('supabase/functions/api/index.ts')
+    expect(pane().querySelector('legend')!.textContent).toBe('Look for these 2 things in the diff')
+    expect(pane().querySelector('[data-testid="sign-off-read-time"]')!.textContent).toBe('About 30 minutes to read')
+  })
+
+  it('keeps the ticks local: nothing is sent, the decisions do not change, and another fix starts unticked', async () => {
+    const { apiFetch } = await import('../lib/supabase')
+    const calls = vi.mocked(apiFetch).mock.calls.length
+    await render('/sign-offs')
+    await select('High risk one')
+    const box = pane().querySelector('[data-testid="sign-off-look-item"] input') as HTMLInputElement
+    await act(async () => {
+      box.click()
+    })
+    expect(box.checked).toBe(true)
+    expect(vi.mocked(apiFetch).mock.calls.length).toBe(calls)
+    expect((pane().querySelector('[data-testid="fixes-held-fine"]') as HTMLButtonElement).disabled).toBe(false)
+    await select('Came back, low risk')
+    await select('High risk one')
+    expect((pane().querySelector('[data-testid="sign-off-look-item"] input') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('offers the decisions it had, and Revert it opens the fix where the revert lives', async () => {
+    await render('/sign-offs')
+    await select('High risk one')
+    expect(pane().querySelector('[data-testid="fixes-held-fine"]')!.textContent).toContain('I read it: fine')
+    expect(pane().querySelector('[data-testid="fixes-held-needs-fix"]')!.textContent).toContain('Needs a fix')
+    expect(pane().querySelector('a[data-testid="sign-off-revert"]')!.getAttribute('href')).toBe(`/fixes?view=attempts&fix=${id(1)}`)
   })
 })

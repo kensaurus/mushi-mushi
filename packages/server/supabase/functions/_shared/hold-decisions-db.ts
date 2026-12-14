@@ -24,6 +24,7 @@ import { changeRisk } from './quality-gate.ts'
 import { isUnverifiedConsole } from './person-proof.ts'
 import { isFixUndone } from './fix-report-truth.ts'
 import { mushiReportIds } from './release-ship.ts'
+import { expectationFromFileList, type ReviewBucket } from './expectation-contract.ts'
 import {
   HOLD_DECISION_COLUMNS,
   HOLD_DECISION_TABLE,
@@ -90,6 +91,20 @@ export interface HeldShipView {
   shippedAt: string | null
   verdict: 'hold' | 'fix_first' | null
   reviewSummary: string | null
+  /**
+   * The AI review's findings, blocker first (at most HELD_FINDINGS_MAX): what the Sign-offs pane
+   * lists to look at in the diff (owner's North Star UI spec, 2026-12-14, §3.4). Model output from
+   * untrusted input: shown as the reviewer's words, never as instructions.
+   */
+  findings: HeldFinding[]
+  /** The review's "a person decides this" sentence, if it wrote one (model output, as above). */
+  needsHumanDecision: string | null
+  /**
+   * How long the diff takes to read (ADR 0124's fixed lookup on size and risk): the fix's stored
+   * contract, else one from its recorded file list; null when it has neither (spec §3.4, G9).
+   */
+  readBucket: ReviewBucket | null
+  readBasis: 'contract' | 'file_list' | null
   /** High risk, or risk unknown (no stored file list): either way a person reads it. */
   high: boolean
   /** No file list was stored, so its risk is unknown; `high` is true and `areas` is empty. */
@@ -124,6 +139,56 @@ export interface HeldShipCounts {
   riskUnknownUnreviewed: number
 }
 
+/** One finding of the AI review, as the Sign-offs pane shows it. */
+export interface HeldFinding {
+  severity: 'blocker' | 'major' | 'minor'
+  file: string | null
+  line: number | null
+  issue: string
+}
+
+/** Findings a row carries (the pane shows 3; the rest are on the fix's own page). */
+export const HELD_FINDINGS_MAX = 6
+const FINDING_ISSUE_MAX = 300
+const SEVERITY_RANK: Record<HeldFinding['severity'], number> = { blocker: 0, major: 1, minor: 2 }
+const BUCKETS: ReadonlySet<string> = new Set(['le2', 'le10', 'le30', 'gt30'])
+
+/**
+ * @internal The stored findings (fix_reviews.findings, jsonb) as rows can show them: well-formed
+ * ones only, blocker first then major then minor (stable), the issue trimmed. Anything else is dropped.
+ */
+export function heldFindings(raw: unknown): HeldFinding[] {
+  if (!Array.isArray(raw)) return []
+  const out: Array<HeldFinding & { i: number }> = []
+  raw.forEach((f, i) => {
+    if (!f || typeof f !== 'object') return
+    const x = f as { severity?: unknown; file?: unknown; line?: unknown; issue?: unknown }
+    const issue = typeof x.issue === 'string' ? x.issue.replace(/\s+/g, ' ').trim() : ''
+    if (!issue) return
+    const severity = x.severity === 'blocker' || x.severity === 'major' || x.severity === 'minor' ? x.severity : 'minor'
+    const file = typeof x.file === 'string' && x.file.trim() ? x.file.trim().slice(0, 200) : null
+    const line = typeof x.line === 'number' && Number.isInteger(x.line) && x.line > 0 ? x.line : null
+    out.push({ severity, file, line, issue: issue.slice(0, FINDING_ISSUE_MAX), i })
+  })
+  return out
+    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.i - b.i)
+    .slice(0, HELD_FINDINGS_MAX)
+    .map(({ i: _i, ...f }) => f)
+}
+
+/**
+ * @internal How long a held fix's diff takes to read: its stored contract's bucket (ADR 0124),
+ * else the same lookup on its recorded file list, else unknown.
+ */
+export function heldReadBucket(expectation: unknown, files: readonly string[], linesChanged: number | null): { bucket: ReviewBucket | null; basis: 'contract' | 'file_list' | null } {
+  const stored = expectation && typeof expectation === 'object' ? (expectation as { version?: unknown; bucket?: unknown }) : null
+  if (stored?.version === 1 && typeof stored.bucket === 'string' && BUCKETS.has(stored.bucket)) {
+    return { bucket: stored.bucket as ReviewBucket, basis: 'contract' }
+  }
+  const fromList = expectationFromFileList(files, linesChanged)
+  return fromList ? { bucket: fromList.bucket, basis: 'file_list' } : { bucket: null, basis: null }
+}
+
 /** Days the list reads back. */
 export const HELD_SHIPS_DAYS = 30
 const HELD_SHIPS_MAX = 400
@@ -147,7 +212,9 @@ export async function loadHeldShips(
 ): Promise<{ rows: HeldShipView[]; counts: HeldShipCounts }> {
   const now = opts.now ?? new Date()
   const since = new Date(now.getTime() - (opts.days ?? HELD_SHIPS_DAYS) * 86_400_000).toISOString()
-  const cols = 'id, report_id, pr_number, pr_url, merged_via_pr_number, merged_via_pr_url, shipped_at, commit_sha, files_changed, regressed_at'
+  // The rows also read what the Sign-offs pane shows (the reading-time contract, lines changed);
+  // Home's counts never do.
+  const cols = `id, report_id, pr_number, pr_url, merged_via_pr_number, merged_via_pr_url, shipped_at, commit_sha, files_changed, regressed_at${opts.countsOnly ? '' : ', expectation, lines_changed'}`
   const { data, error } = await db
     .from('fix_attempts')
     .select(cols)
@@ -157,7 +224,7 @@ export async function loadHeldShips(
     .order('shipped_at', { ascending: false })
     .limit(HELD_SHIPS_MAX)
   if (error) throw new Error(`held ships read failed: ${error.message}`)
-  type A = { id: string; report_id: string; pr_number: number | null; pr_url: string | null; merged_via_pr_number: number | null; merged_via_pr_url: string | null; shipped_at: string | null; commit_sha: string | null; files_changed: unknown; regressed_at: string | null }
+  type A = { id: string; report_id: string; pr_number: number | null; pr_url: string | null; merged_via_pr_number: number | null; merged_via_pr_url: string | null; shipped_at: string | null; commit_sha: string | null; files_changed: unknown; regressed_at: string | null; expectation?: unknown; lines_changed?: number | null }
   const attempts = [...((data ?? []) as A[])]
   if (opts.focus && !attempts.some((a) => a.id === opts.focus)) {
     const { data: f } = await db.from('fix_attempts').select(cols).eq('project_id', projectId).eq('id', opts.focus).maybeSingle()
@@ -165,11 +232,13 @@ export async function loadHeldShips(
   }
   if (attempts.length === 0) return { rows: [], counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0, riskUnknown: 0, riskUnknownUnreviewed: 0 } }
   const ids = attempts.map((a) => a.id)
-  const reviews = new Map<string, { verdict: string; summary: string | null }>()
+  type Review = { verdict: string; summary: string | null; findings?: unknown; needs_human_decision?: string | null }
+  const reviews = new Map<string, Review>()
+  const reviewCols = `fix_attempt_id, verdict, summary, completed_at${opts.countsOnly ? '' : ', findings, needs_human_decision'}`
   for (let i = 0; i < ids.length; i += 100) {
     const { data: r, error: reviewError } = await db
       .from('fix_reviews')
-      .select('fix_attempt_id, verdict, summary, completed_at')
+      .select(reviewCols)
       .in('fix_attempt_id', ids.slice(i, i + 100))
       .eq('status', 'completed')
       .not('verdict', 'is', null)
@@ -177,8 +246,8 @@ export async function loadHeldShips(
       .limit(1000)
     // Without the verdicts nothing reads as held: an empty list here would be a false "none".
     if (reviewError) throw new Error(`held ships: fix reviews read failed: ${reviewError.message}`)
-    for (const x of (r ?? []) as Array<{ fix_attempt_id: string; verdict: string; summary: string | null }>) {
-      if (!reviews.has(x.fix_attempt_id)) reviews.set(x.fix_attempt_id, { verdict: x.verdict, summary: x.summary })
+    for (const x of (r ?? []) as Array<Review & { fix_attempt_id: string }>) {
+      if (!reviews.has(x.fix_attempt_id)) reviews.set(x.fix_attempt_id, { verdict: x.verdict, summary: x.summary, findings: x.findings, needs_human_decision: x.needs_human_decision ?? null })
     }
   }
   const held = attempts.filter((a) => isHeldVerdict(reviews.get(a.id)?.verdict))
@@ -235,6 +304,7 @@ export async function loadHeldShips(
       if (unknownRisk && person === null) riskUnknownUnreviewed++
     }
     if (opts.countsOnly) continue
+    const read = heldReadBucket(a.expectation, files, typeof a.lines_changed === 'number' ? a.lines_changed : null)
     rows.push({
       attemptId: a.id,
       reportId: a.report_id,
@@ -247,6 +317,10 @@ export async function loadHeldShips(
       shippedAt: a.shipped_at,
       verdict: review.verdict === 'hold' || review.verdict === 'fix_first' ? review.verdict : null,
       reviewSummary: review.summary ? review.summary.trim().slice(0, 600) : null,
+      findings: heldFindings(review.findings),
+      needsHumanDecision: review.needs_human_decision ? review.needs_human_decision.trim().slice(0, 400) || null : null,
+      readBucket: read.bucket,
+      readBasis: read.basis,
       high: isHigh,
       riskUnknown: unknownRisk,
       areas: risk?.tier === 'high' ? [...new Set(risk.high.map((h) => h.what))] : [],

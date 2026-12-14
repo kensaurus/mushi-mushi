@@ -12,7 +12,8 @@
  */
 
 import type { HeldCounts } from './heldCounts'
-import type { HeldFixRow } from './heldFixes'
+import type { HeldFinding, HeldFixRow } from './heldFixes'
+import { REVIEW_TIME_WORDS } from './diffRead'
 
 export const SIGN_OFFS_PATH = '/sign-offs'
 
@@ -42,6 +43,76 @@ export function signOffOrder<T extends Pick<HeldFixRow, 'attemptId' | 'cameBack'
       return fa - fb || rank(a.r) - rank(b.r) || a.i - b.i
     })
     .map((x) => x.r)
+}
+
+/** The pane lists at most this many things to look at in the diff (spec §3.4: "3 things"). */
+export const LOOK_FOR_MAX = 3
+
+const SEVERITY_ORDER: Record<HeldFinding['severity'], number> = { blocker: 0, major: 1, minor: 2 }
+
+/** One thing to look at in a held fix's diff, and where. */
+export interface LookForItem {
+  key: string
+  /** The AI review's words for a finding (untrusted model output, shown as text), or ours for a risk file. */
+  text: string
+  /** "src/lib/auth/session.ts:12", or null when the finding names no file. */
+  where: string | null
+  source: 'finding' | 'risk_file'
+}
+
+/** `known: false`: the server sent no findings (an older server), which is not "nothing to look at". */
+export type LookFor = { known: false } | { known: true; items: LookForItem[] }
+
+/**
+ * What to look at in the diff (spec §3.4): the AI review's findings, blocker first, then the high-risk
+ * files no finding named, at most LOOK_FOR_MAX. Never padded: fewer exist, fewer are listed. A local
+ * reading aid only; nothing here feeds a gate or a decision.
+ */
+export function signOffLookFor(row: Pick<HeldFixRow, 'findings' | 'highFiles'>): LookFor {
+  if (!Array.isArray(row.findings)) return { known: false }
+  const items: LookForItem[] = []
+  const seen = new Set<string>()
+  const named = new Set<string>()
+  const findings = row.findings
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => SEVERITY_ORDER[a.f.severity] - SEVERITY_ORDER[b.f.severity] || a.i - b.i)
+    .map((x) => x.f)
+  for (const f of findings) {
+    const issue = f.issue.trim()
+    if (!issue) continue
+    const where = f.file ? (f.line ? `${f.file}:${f.line}` : f.file) : null
+    const key = `finding:${where ?? ''}:${issue}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (f.file) named.add(f.file)
+    items.push({ key, text: issue, where, source: 'finding' })
+  }
+  for (const file of row.highFiles) {
+    if (named.has(file)) continue
+    named.add(file)
+    items.push({ key: `risk:${file}`, text: 'What changed in this high-risk file', where: file, source: 'risk_file' })
+  }
+  return { known: true, items: items.slice(0, LOOK_FOR_MAX) }
+}
+
+/**
+ * Why the AI review held it (spec §3.4), in one paragraph: the review's summary, then the question it
+ * left to a person. The review's own words (untrusted model output): the page labels them and renders
+ * them as text. Null when it stored neither.
+ */
+export function signOffWhy(row: Pick<HeldFixRow, 'reviewSummary' | 'needsHumanDecision'>): string | null {
+  const summary = row.reviewSummary?.trim() || null
+  const ask = row.needsHumanDecision?.trim() || null
+  if (!summary && !ask) return null
+  return [summary, ask ? `It leaves this to a person: ${ask}` : null].filter(Boolean).join(' ')
+}
+
+/** How long this fix's diff takes to read (G9), on what it rests, or why it is not known. */
+export function signOffReadTime(row: Pick<HeldFixRow, 'readBucket' | 'readBasis'>): string {
+  if (row.readBucket === undefined) return 'Reading time not sent by this server yet'
+  if (row.readBucket === null) return 'Reading time not known: no file list was stored for this fix'
+  const words = `${REVIEW_TIME_WORDS[row.readBucket]} to read`
+  return row.readBasis === 'file_list' ? `${words}, from its file list` : words
 }
 
 /** "about 3 hours" for a number of minutes (whole hours past 90 minutes). */
