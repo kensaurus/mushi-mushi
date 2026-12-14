@@ -61,6 +61,8 @@ Four lights, each with a word beside its colour:
 | **SDK sending** | Your app checked in today | Quiet for 1–7 days | Silent for over a week | Create a key and add the SDK |
 | **CI on main** | The latest run on your default branch passed | The test machine stopped (not a code failure) | A check failed | Connect your repo |
 
+A site check that did not run is not a failed one. When Firecrawl is out of credits or refuses the key, the Site up light is grey and reads **Last check did not run**, with the reason.
+
 Click a light's value to open where its number came from (broken pages, the report list,
 [SDK health](/admin/sdk-health), [CI](/admin/ci)). A connect button that Needs you
 already shows is not repeated on a light.

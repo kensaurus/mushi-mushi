@@ -20,6 +20,7 @@ import { useReadTimedOut } from '../../lib/ciReadTimeout'
 import { CiNotChecked } from '../ci/CiNotChecked'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { SITE_WATCH_ANCHOR } from '../../lib/homeConnectHref'
+import { checkOutcomeLine, type CheckRun } from '../../lib/checkOutcome'
 
 interface SiteWatch {
   id: string
@@ -29,6 +30,8 @@ interface SiteWatch {
   last_checked_at: string | null
   last_summary: { totalPages?: number; actualCredits?: number | null; blocked?: number | null } | null
   last_error: string | null
+  /** The last check as passed, failed or did not run (server check-outcome.ts); absent from an older server. */
+  last_run?: CheckRun
   estimated_credits_per_month: number | null
 }
 
@@ -249,7 +252,16 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
                 }`
               : 'No check read yet. The next daily check runs at 01:30 UTC, or press Check now.'}
           </p>
-          {watch.last_error && <p className="text-warn-foreground">{watch.last_error}</p>}
+          {/* Did not run is not failed (G5, review 2026-12-14 M3): out of credits reads grey, with its reason. */}
+          {watch.last_run ? (
+            watch.last_run.state === 'passed' ? null : (
+              <p className={watch.last_run.state === 'failed' ? 'text-warn-foreground' : 'text-fg-secondary'} data-testid="site-watch-last-run" data-state={watch.last_run.state}>
+                {checkOutcomeLine(watch.last_run)}
+              </p>
+            )
+          ) : (
+            watch.last_error && <p className="text-warn-foreground">{watch.last_error}</p>
+          )}
         </div>
       )}
 

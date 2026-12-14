@@ -22,6 +22,26 @@ export const NO_CREDITS_PAUSE_MS = 6 * 60 * 60 * 1000
 export const NO_CREDITS_SUMMARY =
   'Not run: the Firecrawl account has no credits left. Scheduled runs try again every 6 hours and resume once it has credits.'
 
+/**
+ * `qa_story_runs.error_message` of a run skipped because Firecrawl refused the key (HTTP 401): like
+ * no credits, the outside service stopped the run, so nothing about the app was learned. It did
+ * not run; it never failed (North Star G5, review 2026-12-14 M3). Unlike no credits there is no
+ * pause: a key fixed in Settings is used on the next scheduled run.
+ */
+export const FIRECRAWL_AUTH_REJECTED = 'firecrawl_auth_rejected'
+
+/** The run summary for a rejected-key skip. */
+export const AUTH_REJECTED_SUMMARY =
+  'Not run: Firecrawl rejected the key. Check it in Settings, AI keys; the next scheduled run uses the new key.'
+
+/** Skip reasons that mean the outside service, not the app, stopped the run: the story's state is left as it was. */
+export const DID_NOT_RUN_ERRORS: ReadonlySet<string> = new Set([FIRECRAWL_NO_CREDITS, FIRECRAWL_AUTH_REJECTED])
+
+/** True when Firecrawl refused the key itself (HTTP 401). */
+export function isAuthRejectedResponse(status: number): boolean {
+  return status === 401
+}
+
 /** True when Firecrawl refused the request only because the account has no credits (HTTP 402 or its error code). */
 export function isNoCreditsResponse(status: number, body: string): boolean {
   return status === 402 || /insufficient_credits/i.test(body)

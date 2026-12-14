@@ -61,7 +61,7 @@ import { monitorScrapeBody } from '../_shared/monitor-url.ts'
 import { qaContentFailures } from '../_shared/qa-story-assertions.ts'
 import { sweepAbandonedManualRuns } from './abandoned-runs.ts'
 import { edgeCannotRun, skippedAlreadyToday } from './skip-once-a-day.ts'
-import { FIRECRAWL_NO_CREDITS, isNoCreditsResponse, NO_CREDITS_SUMMARY, pausedForNoCredits } from './firecrawl-credits.ts'
+import { AUTH_REJECTED_SUMMARY, DID_NOT_RUN_ERRORS, FIRECRAWL_AUTH_REJECTED, FIRECRAWL_NO_CREDITS, isAuthRejectedResponse, isNoCreditsResponse, NO_CREDITS_SUMMARY, pausedForNoCredits } from './firecrawl-credits.ts'
 import { cronTickTime, isApprovedForSchedule } from './cron-tick.ts'
 import { providerCannotMessage } from '../_shared/web-fetch-provider.ts'
 
@@ -403,6 +403,18 @@ export async function runFirecrawl(story: QaStory, apiKey: string, targetUrl: st
           assertion_failures: [],
           provider_session_url: null,
           error_message: FIRECRAWL_NO_CREDITS,
+          evidence: [],
+        }
+      }
+      // A refused key is the account too: the run did not happen, so it is a skip, never "error".
+      if (isAuthRejectedResponse(res.status)) {
+        return {
+          status: 'skipped',
+          latency_ms: Date.now() - start,
+          summary: AUTH_REJECTED_SUMMARY,
+          assertion_failures: [],
+          provider_session_url: null,
+          error_message: FIRECRAWL_AUTH_REJECTED,
           evidence: [],
         }
       }
@@ -898,9 +910,9 @@ Deno.serve(
           provider,
         }).eq('id', runId)
 
-        // No Firecrawl credits: the run row says so; the story's status, failure count and
-        // notifications are left as they were (no "failed", and no "recovered" either).
-        if (result.error_message === FIRECRAWL_NO_CREDITS) continue
+        // No Firecrawl credits, or a refused key: the run row says so; the story's status, failure
+        // count and notifications are left as they were (no "failed", and no "recovered" either).
+        if (result.error_message && DID_NOT_RUN_ERRORS.has(result.error_message)) continue
 
         // ── Transition-aware, threaded Slack notifications ──────────────────
         // Policy (prevents hourly spam on persistent failures):

@@ -34,6 +34,7 @@ import { dbError, ownedProjectIds, jsonError, userCanAccessProject } from '../sh
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { acceptanceApprovalGate, stampsAcceptanceApproval, type AcceptanceApprovalRow } from '../../_shared/acceptance-approval.ts';
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts';
+import { DID_NOT_RUN_ERRORS } from '../../qa-story-runner/firecrawl-credits.ts';
 
 /** Days in each story's pass/fail strip on /qa-coverage. */
 const STRIP_DAYS = 7;
@@ -208,6 +209,40 @@ async function jwtOrApiKey(c: Context<{ Variables: Variables }>, next: Next) {
   }
   // Fall back to Supabase JWT auth
   await jwtAuth(c as never, next);
+}
+
+/**
+ * Per story: the reason its newest run in the strip's window did not run (a `DID_NOT_RUN_ERRORS`
+ * skip), when that run is the newest. `newestFirst` is the strip's rows (newest first); null when
+ * that read failed, and then nothing is said. A failed read of the skips says nothing either: the
+ * card keeps the story's own status, as before this read existed.
+ */
+async function newestDidNotRun(
+  db: ReturnType<typeof getServiceClient>,
+  pid: string,
+  since: string,
+  newestFirst: ReadonlyArray<{ story_id: string; status: string; started_at: string }> | null,
+): Promise<Map<string, { reason: string; at: string }>> {
+  const out = new Map<string, { reason: string; at: string }>();
+  if (!newestFirst) return out;
+  const newest = new Map<string, { status: string; started_at: string }>();
+  for (const r of newestFirst) if (!newest.has(r.story_id)) newest.set(r.story_id, r);
+  if (![...newest.values()].some((r) => r.status === 'skipped')) return out;
+  const { data, error } = await db
+    .from('qa_story_runs')
+    .select('story_id, error_message, started_at')
+    .eq('project_id', pid)
+    .eq('status', 'skipped')
+    .in('error_message', [...DID_NOT_RUN_ERRORS])
+    .gte('started_at', since)
+    .order('started_at', { ascending: false })
+    .limit(STRIP_PAGE);
+  if (error) return out;
+  for (const r of (data ?? []) as Array<{ story_id: string; error_message: string; started_at: string }>) {
+    const n = newest.get(r.story_id);
+    if (!out.has(r.story_id) && n?.status === 'skipped' && n.started_at === r.started_at) out.set(r.story_id, { reason: r.error_message, at: r.started_at });
+  }
+  return out;
 }
 
 export function registerQaCoverageRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -426,11 +461,16 @@ export function registerQaCoverageRoutes(app: Hono<{ Variables: Variables }>): v
     }
     const now = Date.now();
     const strips = stripOk ? buildRunStrips(stripRows, now) : null;
+    // A story's newest run, when the outside service stopped it (Firecrawl out of credits or the key
+    // refused): it did not run, and the card says why instead of its older status (G5, review
+    // 2026-12-14 M3). Such a skip leaves qa_stories.last_run_status as it was, so only the runs say it.
+    const didNotRun = await newestDidNotRun(db, pid, stripSince, stripOk ? stripRows : null);
     const withStrip = <T extends { story_id: string }>(row: T) => ({
       ...row,
       // Over finished runs only, like the stats banner: skipped runs are not failures.
       pass_rate_pct: finishedPassRate(row as unknown as Record<string, unknown>),
       last_7d: strips ? strips.get(row.story_id) ?? blankRunStrip(now) : null,
+      last_did_not_run: didNotRun.get(row.story_id) ?? null,
     });
 
     // Left-join stories against MV to get live 24h stats
