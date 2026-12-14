@@ -11,6 +11,7 @@
 
 import type { getServiceClient } from '../../_shared/db.ts'
 import { classifyIngestRateLimitError } from './ingest-rate-limit.ts'
+import { clientIpOf } from '../../_shared/edge-proxy.ts'
 
 export interface IngestBudget {
   /** scoped_rate_limits scope for the project claim; the IP claim uses `${scope}_ip`. */
@@ -19,14 +20,14 @@ export interface IngestBudget {
   perIpPerMinute: number
 }
 
-/** The caller's IP as the edge sees it; null when unknown. */
+/**
+ * The caller's IP as the edge sees it; null when unknown. Cloudflare's header,
+ * else the rightmost X-Forwarded-For hop (edge-proxy.ts clientIpOf). The
+ * leftmost hop and X-Real-IP are whatever the caller wrote, so a per-IP budget
+ * keyed on them could be dodged with a new value per request.
+ */
 export function clientIp(header: (name: string) => string | undefined): string | null {
-  return (
-    header('cf-connecting-ip') ??
-    header('x-real-ip') ??
-    header('x-forwarded-for')?.split(',')[0]?.trim() ??
-    null
-  )
+  return clientIpOf(header)
 }
 
 /** Deterministic UUID-shaped actor id for a client IP (the raw IP is never stored). */

@@ -69,6 +69,7 @@ import { verifySlackRequest } from '../../_shared/slack-verify.ts'
 import { applyReportStatusTransition } from '../../_shared/report-transition.ts'
 import { sendSlackReporterReply } from '../../_shared/slack-reporter-reply.ts'
 import type { VoiceIngestInput, VoiceIngestResult } from '../../_shared/voice-intake.ts'
+import { clientIpOf } from '../../_shared/edge-proxy.ts'
 import {
   createWebhookMiddleware,
   ReplayAttackError,
@@ -935,8 +936,7 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
     const form = parseSlashCommandForm(rawBody)
 
     const { audit, checkReplay, checkRateLimit } = createWebhookMiddleware('slack')
-    const sourceIp =
-      c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ?? null
+    const sourceIp = clientIpOf((n) => c.req.header(n))
     const auditRow = await audit(c as never, rawBody, form.trigger_id || null)
     try {
       checkRateLimit(sourceIp)

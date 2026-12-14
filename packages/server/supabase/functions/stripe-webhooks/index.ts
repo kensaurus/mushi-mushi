@@ -176,16 +176,17 @@ const upsertSubscription = async (db: Db, raw: Record<string, unknown>) => {
 
   // Webhook payloads include `items.data` but with a slimmer shape than the
   // API call returns. Re-fetch so we have a stable view of price + period.
+  // A failed re-fetch throws (500, Stripe retries the event): until
+  // 2026-12-14 it fell back to the event payload, which can be older than the
+  // subscription's current state (events arrive out of order) and would then
+  // write a stale plan, status or period. A deleted subscription still
+  // re-fetches (Stripe keeps canceled subscriptions retrievable).
   const cfg = stripeFromEnv()
   let sub: StripeSubscription
   try {
     sub = await retrieveSubscription(cfg, subId)
   } catch (err) {
-    wlog.warn('subscription_refetch_failed_falling_back_to_payload', {
-      id: subId,
-      err: err instanceof Error ? err.message : String(err),
-    })
-    sub = raw as unknown as StripeSubscription
+    throw new Error(`subscription_refetch_failed ${subId}: ${err instanceof Error ? err.message : String(err)}`)
   }
 
   // The base (flat) item, not items[0]: after an in-app plan change adds or
@@ -699,12 +700,21 @@ const handler = async (req: Request): Promise<Response> => {
   } catch (err) {
     // Roll back the idempotency row so Stripe's retry actually re-enters
     // this handler. Without this, the next attempt would dedup and 200.
-    await db.from('stripe_processed_events').delete().eq('event_id', event.id)
+    // If the rollback itself fails, every retry would dedup and the event
+    // would be lost silently: page the operator with the event id so it can
+    // be replayed from the Stripe dashboard (or the row deleted by hand).
+    const { error: rollbackErr } = await db.from('stripe_processed_events').delete().eq('event_id', event.id)
     wlog.error('event_handler_failed', {
       event_id: event.id,
       type: event.type,
       err: err instanceof Error ? err.message : String(err),
     })
+    if (rollbackErr) {
+      reportMessage('stripe.webhook.idempotency_rollback_failed', 'error', {
+        tags: { event: event.type },
+        extra: { event_id: event.id, err: rollbackErr.message },
+      })
+    }
     return new Response('handler_error', { status: 500 })
   }
 

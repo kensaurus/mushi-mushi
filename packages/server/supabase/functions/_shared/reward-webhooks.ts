@@ -15,9 +15,12 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { publicFetch } from './safe-fetch.ts'
 
 const wlog = log.child('reward-webhooks')
 const TIMEOUT_MS = 8_000
+/** Only the status matters; the body is read (and dropped) up to this size. */
+const RESPONSE_MAX_BYTES = 4_096
 
 export type RewardEventName =
   | 'reward.points_awarded'
@@ -141,28 +144,23 @@ async function deliverOne(
   }
   const signature = `sha256=${await sha256Hmac(secret, body)}`
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   let status = 0
-
+  // publicFetch: https only, no private, loopback or metadata host (checked
+  // again after DNS), no redirects for a POST. A plain fetch followed
+  // redirects and reached any host the URL named (security pass 2026-12-14).
   try {
-    const res = await fetch(webhook.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Mushi-Signature': signature,
-        'X-Mushi-Event': payload.event,
-        'X-Mushi-Delivery': crypto.randomUUID(),
+    const res = await publicFetch(webhook.url, {
+      timeoutMs: TIMEOUT_MS,
+      maxBytes: RESPONSE_MAX_BYTES,
+      jsonPost: {
+        body,
+        headers: { 'X-Mushi-Signature': signature, 'X-Mushi-Event': payload.event, 'X-Mushi-Delivery': crypto.randomUUID() },
       },
-      body,
-      signal: controller.signal,
     })
     status = res.status
   } catch (err) {
     wlog.warn('delivery_failed', { webhookId: webhook.id, url: webhook.url, error: String(err) })
     status = 0
-  } finally {
-    clearTimeout(timer)
   }
 
   await db

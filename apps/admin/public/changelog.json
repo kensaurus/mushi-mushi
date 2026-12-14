@@ -12,6 +12,50 @@
       }
     },
     {
+      "id": "2026-12-14-money-paths-need-proof",
+      "date": "2026-12-14",
+      "title": "Rewards · Payouts and checkouts need proof and cannot be paid twice",
+      "summary": "Payout setup (POST /v1/sdk/me/payout/onboard) now needs proof on every call that the request is for that user: the host JWT in X-Mushi-Host-Jwt when the app has a host auth provider, otherwise X-Mushi-User-Token signed by your backend. A verification from an earlier request no longer counts, and the server refuses payout setup when APP_URL is not set. Opening a new checkout closes the team's other open checkouts, so only the newest one can be paid. Reward payouts are held when the monthly budget cannot be read, the lowest budget across a team's apps applies, and payouts held for the budget go out once it allows. A bonus-points award now counts once (it was added to the total twice).",
+      "upgrade": {
+        "change": "Payout setup needs X-Mushi-Host-Jwt or X-Mushi-User-Token on each call; an older unpaid checkout link stops working when a newer one opens; payouts are held when the budget check fails.",
+        "default": "safer",
+        "turnOff": "No switch. Send the identity header from your backend when you call payout setup, and finish the newest checkout."
+      }
+    },
+    {
+      "id": "2026-12-14-outbound-public-only",
+      "date": "2026-12-14",
+      "title": "Rewards · Webhooks and agent push notices go only to public addresses",
+      "summary": "Reward webhooks and A2A push notices are sent only to public https addresses. A URL that names, or resolves to, a private, loopback, link-local or cloud metadata address is refused when it is saved and again before each delivery, and a redirect is never followed. Cursor webhooks older than one hour, or without a timestamp, are ignored; the status poller still picks up the change. Per-IP limits on self-hosted servers without Cloudflare now use the last X-Forwarded-For hop, the one a caller cannot write.",
+      "upgrade": {
+        "change": "Webhook and push URLs on private or internal addresses stop receiving events; stale or undated Cursor webhooks are ignored.",
+        "default": "safer",
+        "turnOff": "No switch. Point the webhook at a public https URL."
+      }
+    },
+    {
+      "id": "2026-12-14-ci-bill-owners-admins",
+      "date": "2026-12-14",
+      "title": "CI · Only team owners and admins push a CI bill",
+      "summary": "mushi runner bill --push now needs a team owner or admin, like the spend ledger, and refuses negative quantities, prices and amounts (GitHub reports a discount in its own column).",
+      "upgrade": {
+        "change": "Team members can no longer push CI bill rows; negative amounts are refused.",
+        "default": "safer",
+        "turnOff": "No switch. Ask a team owner or admin to push the bill, or give the person the admin role."
+      }
+    },
+    {
+      "id": "2026-12-14-self-host-key-refs-gcs",
+      "date": "2026-12-14",
+      "title": "Self-hosting · Raw AI key references and GCS view links are refused",
+      "summary": "A stored AI key reference that is not a vault:// reference is refused unless MUSHI_ALLOW_RAW_KEY_REFS=1 is set (local development only). Google Cloud Storage view links are refused, because they carried a one-hour access token in the URL: use the bucket's S3-compatible HMAC keys with the S3 provider instead.",
+      "upgrade": {
+        "change": "Raw key references stop resolving; GCS buckets show no view links.",
+        "default": "safer",
+        "turnOff": "Set MUSHI_ALLOW_RAW_KEY_REFS=1 for local development only; for GCS, switch the bucket to the S3 provider with HMAC keys."
+      }
+    },
+    {
       "id": "2026-12-12-sdk-upgrades-not-held-by-lockfile",
       "date": "2026-12-12",
       "title": "Console · An SDK upgrade PR is no longer held for a fix it does not contain",

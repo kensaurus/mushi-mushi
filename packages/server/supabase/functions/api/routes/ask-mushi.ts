@@ -30,6 +30,7 @@ import {
   validateNavReply,
 } from '../../_shared/console-knowledge.ts';
 import { dbError, ownedProjectIds } from '../shared.ts';
+import { orFilterTerm } from '../../_shared/postgrest-filter.ts';
 
 // ============================================================
 // ASK MUSHI — scoped chat sidebar (Cmd/Ctrl+J)
@@ -167,15 +168,6 @@ const MENTION_RE = /@(report|fix|branch|page|project):([a-zA-Z0-9_\-/.]+)/g;
  */
 export function escapeBlockText(value: unknown): string {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-/**
- * The search term as a value inside a PostgREST `.or()` filter. A comma or
- * parenthesis there splits or reshapes the filter, and `%` / `_` are LIKE
- * wildcards; same treatment as the /v1/sync/reports search.
- */
-export function orFilterTerm(q: string): string {
-  return q.replace(/[,()]/g, ' ').replace(/[%_\\]/g, (ch) => `\\${ch}`);
 }
 
 interface ResolvedMention {

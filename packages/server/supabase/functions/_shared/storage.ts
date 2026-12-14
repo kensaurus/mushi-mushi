@@ -597,6 +597,9 @@ class S3CompatibleAdapter implements StorageAdapter {
 // dependency-free vs. pulling in google-auth-library on Deno.
 // ──────────────────────────────────────────────────────────────────────────
 
+const GCS_SIGNED_URL_UNSUPPORTED =
+  "Google Cloud Storage can't make view links yet. Use the bucket's S3-compatible HMAC keys (provider S3) instead."
+
 interface GcsOpts {
   bucket: string
   serviceAccountJson: string
@@ -660,14 +663,15 @@ class GcsAdapter implements StorageAdapter {
     }
   }
 
-  async signedUrl(key: string, ttlSecs = this.opts.signedUrlTtlSecs): Promise<string> {
-    const token = await this.accessToken()
-    // GCS supports OAuth-bearer signed-cookie URLs for short TTLs; for a v4
-    // signed URL we'd reimplement the canonical signing here. Real-world,
-    // we recommend customers use the S3-compatible HMAC interop and the
-    // S3CompatibleAdapter — this keeps this branch simple for fallback use.
-    const fullKey = this.fullKey(key)
-    return `https://storage.googleapis.com/${this.opts.bucket}/${encodeURIComponent(fullKey)}?access_token=${token}&expires_in=${ttlSecs}`
+  // Refused on purpose (security pass 2026-12-14). The old link put a one-hour
+  // OAuth access token with read_write scope on the whole bucket in the URL
+  // (?access_token=), so anyone holding a screenshot link could read, write or
+  // delete every object until the token expired. A V4 signed URL would be the
+  // proper answer; until one exists, GCS buckets reach Mushi Mushi through the
+  // S3-compatible interop (HMAC keys, provider 's3'), which signs real links.
+  // Every caller catches the throw and shows no link.
+  async signedUrl(): Promise<string> {
+    throw new Error(GCS_SIGNED_URL_UNSUPPORTED)
   }
 
   async delete(key: string): Promise<void> {

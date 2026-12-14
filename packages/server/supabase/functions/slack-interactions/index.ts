@@ -61,6 +61,7 @@ import { forwardOpsInteraction, isOpsAction, opsInteractionsUrl, peekActionId, r
 import { logAudit } from '../_shared/audit.ts'
 import { slackActorOf, slackMemberForProject, slackRefusalText } from '../_shared/slack-identity.ts'
 import { APPROVE_ACTION, DECLINE_ACTION, apiApproveRunner, decideApprovalFromSlack } from '../_shared/slack-approval.ts'
+import { clientIpOf } from '../_shared/edge-proxy.ts'
 import {
   REPLY_CALLBACK_ID,
   openReporterReplyModal,
@@ -103,10 +104,7 @@ Deno.serve(
     }
 
     const { audit, checkReplay, checkRateLimit } = createWebhookMiddleware('slack')
-    const sourceIp =
-      req.headers.get('CF-Connecting-IP') ??
-      req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ??
-      null
+    const sourceIp = clientIpOf((n) => req.headers.get(n))
 
     // Peek `trigger_id` before signature verification purely to get a stable
     // per-click dedup key for the replay cache — Slack mints a fresh

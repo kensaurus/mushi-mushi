@@ -643,6 +643,17 @@ forwardToApiLoop(['/v1/org/:id/security', '/v1/admin/sso/domains', '/v1/admin/ss
 // org-byok-keys.ts: an organization's AI keys without an app (lead, 2026-12-05); api-more (api and api-loop size budgets).
 forwardToApiMore(['/v1/org/:id/byok/keys', '/v1/org/:id/byok/keys/:keyId']);
 
+// plugins-marketplace.ts: served by api-repo (api upload budget, 2026-12-14: the money-path security fixes).
+forwardToApiRepo([
+  '/v1/admin/plugins',
+  '/v1/admin/plugins/dispatch-log',
+  '/v1/admin/plugins/:slug',
+  '/v1/admin/plugins/:slug/test-event',
+  '/v1/admin/plugins/:slug/rotate-secret',
+  '/v1/marketplace/plugins',
+  '/v1/marketplace/submissions',
+  '/v1/admin/marketplace/stats',
+]);
 registerEnterpriseIntegrationsRoutes(app);
 
 // migration-progress.ts: served by api-more (api upload budget, release 8, 2026-12-06).
