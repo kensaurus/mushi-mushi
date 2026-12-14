@@ -92,6 +92,18 @@ function firstSentence(line: string): string {
   return m ? m[0] : line.trim()
 }
 
+/**
+ * The server's line without its first sentence when that sentence names the PR the status sentence
+ * already names ("PR #1442 was closed without merging." beside "Diagnosed · fix PR #1442 closed, not
+ * merged"): the fact stays on the bar once. A line that is only that sentence is kept.
+ */
+function withoutPrSentence(line: string, sentence: string, clause: string | null): string {
+  const pr = clause ? /#(\d+)/.exec(clause)?.[1] : null
+  if (!pr || !new RegExp(`#${pr}(?!\\d)`).test(sentence)) return line
+  const rest = line.trim().slice(firstSentence(line).length).trim()
+  return rest || line
+}
+
 /** Scroll to a section of the page (a closed <details> opens first); the evidence when it is missing. */
 function jumpTo(id: string) {
   if (typeof document === 'undefined') return
@@ -105,14 +117,22 @@ export function BugStateBar(props: Props) {
   const { bugState, dispatchBusy, hasCodeLocation = true } = props
   const live = dispatchBusy && bugState.state !== 'ready_to_review'
   const noCode = !live && bugState.action.kind === 'fix' && !hasCodeLocation
-  const label = live ? 'Drafting' : statusSentence(bugStateLabel(bugState), props.prClause ?? null, { drafting: bugState.state === 'drafting', reopenedPr: bugState.reopened?.pr_number })
+  const baseLabel = bugStateLabel(bugState)
+  const label = live ? 'Drafting' : statusSentence(baseLabel, props.prClause ?? null, { drafting: bugState.state === 'drafting', reopenedPr: bugState.reopened?.pr_number })
+  // The clause the chip shows, if any: the line then drops its own sentence about the same PR.
+  const shownClause = !live && label !== baseLabel ? props.prClause ?? null : null
   const tone = BUG_STATE_TONE[live ? 'drafting' : bugState.state] ?? BUG_STATE_TONE.new
   // The server's line always leads (2026-12-01): swapping the whole line for
   // the no-code reason hid "PR #1613 was closed without merging" behind "a
   // fix agent can't act on it", under a card that called the same PR ready.
   // With nothing to change, its first sentence stays and the reason follows
   // instead of the server's "Copy the fix prompt" advice.
-  const line = live ? 'A coding agent is writing a fix. This usually takes a few minutes.' : noCode ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : bugState.line
+  const serverLine = withoutPrSentence(bugState.line, firstSentence(bugState.line), shownClause)
+  const line = live
+    ? 'A coding agent is writing a fix. This usually takes a few minutes.'
+    : noCode
+      ? serverLine === bugState.line ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : NO_CODE_LINE
+      : serverLine
   const verdict = !live && bugState.agent_verdict && props.decide ? props.decide : null
   const reason = verdict && bugState.agent_reason && !line.includes(bugState.agent_reason) ? bugState.agent_reason : null
 
