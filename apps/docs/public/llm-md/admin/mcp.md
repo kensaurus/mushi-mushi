@@ -9,7 +9,7 @@ description: The Editor agents page connects Cursor, Claude Code, Windsurf and o
 
 # Editor agents (MCP): ask your editor what broke
 
-**Route:** `/mcp` (sidebar: **Editor agents**, under Connect)
+**Route:** `/mcp` (sidebar: **Settings › Set up & connect › Editor agents**)
 
 Wire Mushi Mushi into Cursor, Claude Code, Windsurf, or any MCP client. Once connected,
 your agent can read reports, pull fix context, and optionally dispatch fixes —

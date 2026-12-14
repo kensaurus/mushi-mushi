@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "id": "2026-12-14-sidebar-eight-rows",
+      "date": "2026-12-14",
+      "title": "Console · The sidebar is Home and eight rows, with every page under one of them",
+      "summary": "The sidebar lists Home, then Promises, Sign-offs, Bugs, Fixes, Signals, Screens, Health and Settings. Signals opens the Signals tab of Bugs. Health is the page that was called Checks. More pages is gone: every other page is folded under the row it belongs to. Security and every check are under Health, Connect and the account pages under Settings, and Bug clusters and the fix tools under Bugs and Fixes. A row opens while you are on one of its pages, and a dot on a folded row names what under it needs you. No address changed, and operator-only pages show only to operators, as before."
+    },
+    {
+      "id": "2026-12-14-sign-offs-detail-pane",
+      "date": "2026-12-14",
+      "title": "Sign-offs · Open a held fix to see why it was held and what to look at",
+      "summary": "Sign-offs is a queue now. Pick a fix to open it beside the list. You see why the AI review held it, in the review's own words, and up to three things to look at in the diff: the review's findings, blockers first, then the high-risk files none of them named. Each fix also says how long its diff takes to read. The checkboxes are for your reading only and decide nothing. I read it: fine and Needs a fix work as before, and Revert it opens the fix's own page."
+    },
+    {
       "id": "2026-12-14-money-paths-need-proof",
       "date": "2026-12-14",
       "title": "Rewards · Payouts and checkouts need proof and cannot be paid twice",
