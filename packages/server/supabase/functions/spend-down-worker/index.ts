@@ -467,6 +467,7 @@ export async function runSpendDownForKey(
       if (!probe) outcome.stopped = SPEND_DOWN_STOP_NO_REPORT
       continue
     }
+    let refusal: string | undefined
     for (const report of candidates) {
       if (outcome.dispatched >= capacity || remaining <= 0) break
       const res = await dispatch({
@@ -490,7 +491,11 @@ export async function runSpendDownForKey(
         if (!probe) outcome.stopped = res.message ?? 'Ready to draft: fixes Mushi started on its own are waiting for you.'
         break
       }
+      // Any other refusal (a source that rarely ships, already running…): keep the first one,
+      // so an app that dispatched nothing says why instead of a blank reason.
+      else if (!probe && !outcome.stopped && res.message) refusal ??= res.message
     }
+    if (!probe && outcome.dispatched === 0 && !outcome.stopped && refusal) outcome.stopped = refusal
   }
 
   // Carry forward pauses and resets on apps this tick did not reach (the
