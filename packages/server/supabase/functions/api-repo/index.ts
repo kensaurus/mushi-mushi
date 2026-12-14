@@ -18,6 +18,9 @@
  *            - Code health (code-health.ts: bundle sizes and god files), from api on
  *              2026-12-12, when the MCP breakdown words took api past its budget
  *              (it was 26 bytes under). It freed about 8 KB there.
+ *            - Plugins and the plugin marketplace (plugins-marketplace.ts), from api on
+ *              2026-12-14, when the money-path security fixes needed room in api
+ *              (it had 303 bytes left).
  *          All four are rarely called and carry heavy imports no route left
  *          behind uses, so the move freed about 138 KB in api-ext and 264 KB
  *          in api-more.
@@ -44,6 +47,7 @@ import { registerRepoDigestRoutes } from '../api/routes/repo-digest.ts'
 import { registerSdkUpgradeRoutes } from '../api/routes/sdk-upgrade.ts'
 import { registerUxRunsRoutes } from '../api/routes/ux-runs.ts'
 import { registerCodeHealthRoutes } from '../api/routes/code-health.ts'
+import { registerPluginsMarketplaceRoutes } from '../api/routes/plugins-marketplace.ts'
 
 ensureSentry('api-repo')
 
@@ -65,6 +69,8 @@ registerSdkUpgradeRoutes(app)
 registerUxRunsRoutes(app)
 // Code health (bundle sizes and god files from CI pushes).
 registerCodeHealthRoutes(app)
+// Plugins and the plugin marketplace (install, settings, test event, secret rotation, submissions, stats).
+registerPluginsMarketplaceRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

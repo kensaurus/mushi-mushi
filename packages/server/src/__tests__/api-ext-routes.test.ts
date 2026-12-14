@@ -189,6 +189,8 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'sdk-upgrade', register: 'registerSdkUpgradeRoutes', count: 7 },
   // 2026-12-10, from api-loop (its upload budget, after the deploy timeline and the r3 batch): UX runs.
   { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
+  // 2026-12-14, from api (303 bytes under its budget before the money-path security fixes): plugins and the marketplace.
+  { file: 'plugins-marketplace', register: 'registerPluginsMarketplaceRoutes', count: 8 },
 ]
 
 describe('route groups that run in api-more', () => {
