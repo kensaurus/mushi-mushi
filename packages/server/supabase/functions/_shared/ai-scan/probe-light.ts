@@ -170,7 +170,7 @@ export function probeHeadersProblem(
   for (const h of input) {
     const name = h.name.trim().toLowerCase()
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name)) return { ok: false, error: `"${h.name.slice(0, 64)}" is not a header name. Use letters, digits and dashes.` }
-    if (FORBIDDEN_HEADERS.has(name) || name.startsWith('sec-') || (name.startsWith('proxy-') && name !== 'proxy-authorization')) return { ok: false, error: `Mushi sets ${name} itself. Leave it out.` }
+    if (FORBIDDEN_HEADERS.has(name) || name.startsWith('sec-') || (name.startsWith('proxy-') && name !== 'proxy-authorization')) return { ok: false, error: `Mushi Mushi sets ${name} itself. Leave it out.` }
     if (seen.has(name)) return { ok: false, error: `${name} is listed twice.` }
     seen.add(name)
     if (typeof h.value !== 'string' || h.value.length === 0 || h.value.length > MAX_PROBE_HEADER_VALUE) return { ok: false, error: `Give ${name} a value of at most ${MAX_PROBE_HEADER_VALUE} characters.` }

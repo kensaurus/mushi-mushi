@@ -123,7 +123,7 @@ describe('composeTogetherPacket', () => {
 
   it('has one fenced section per report and one task listing every report line', () => {
     const out = composeTogetherPacket([ctx('r-1'), ctx('r-2'), ctx('r-3')])
-    expect(out).toMatch(/^# Fix these 3 Mushi reports in one pull request/)
+    expect(out).toMatch(/^# Fix these 3 Mushi Mushi reports in one pull request/)
     for (const [i, id] of ['r-1', 'r-2', 'r-3'].entries()) {
       expect(out).toContain(`## Report ${i + 1} of 3: ${id}`)
       expect(out).toContain(`The handler for ${id} is never bound.`)

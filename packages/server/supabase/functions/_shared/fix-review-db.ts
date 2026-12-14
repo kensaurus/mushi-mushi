@@ -354,7 +354,7 @@ export function decidePrGate(found: PrReviews, currentHead: string | null, calle
       ok: false,
       status: 503,
       code: 'REVIEW_UNAVAILABLE',
-      message: 'Mushi could not read the AI review of this pull request, so it will not merge it now. Try again in a minute.',
+      message: 'Mushi Mushi could not read the AI review of this pull request, so it will not merge it now. Try again in a minute.',
       review: null,
     }
   }
@@ -385,7 +385,7 @@ export function decidePrGate(found: PrReviews, currentHead: string | null, calle
         ok: false,
         status: 409,
         code: 'REVIEW_PENDING',
-        message: 'The AI review of this pull request is still running, so Mushi will not merge it from an API key. Wait a few minutes, or merge it from the Mushi console.',
+        message: 'The AI review of this pull request is still running, so Mushi Mushi will not merge it from an API key. Wait a few minutes, or merge it from the Mushi Mushi console.',
         review,
       }
     }

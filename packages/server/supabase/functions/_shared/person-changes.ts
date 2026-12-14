@@ -41,7 +41,7 @@ export function afterRun(input: {
   const ran = input.model ? ` on ${modelName(input.model)}` : ''
   if (input.runStatus !== 'ERROR') return { next: 'needs_person', why: `The agent${ran} ended without a change or a message.` }
   if (input.retried) return { next: 'needs_person', why: `The agent failed twice, the second time${ran}.` }
-  if (!input.fallback) return { next: 'needs_person', why: `The agent${ran} failed with no message. Set a fallback model in Integrations to have Mushi try another one.` }
+  if (!input.fallback) return { next: 'needs_person', why: `The agent${ran} failed with no message. Set a fallback model in Integrations to have Mushi Mushi try another one.` }
   if (modelName(input.fallback) === modelName(input.model)) return { next: 'needs_person', why: `The agent${ran} failed with no message, and the fallback model is the same one.` }
   return { next: 'retry', model: input.fallback }
 }
@@ -69,7 +69,7 @@ export function buildPersonChangesPrompt(input: PersonChangesPromptInput): strin
   const clean = (t: string | null | undefined, max: number) => fenceFollowupText(input.scrub((t ?? '').trim().slice(0, max)))
   const head = [
     'You are continuing an existing pull request that a coding agent opened to fix a bug.',
-    'A member of this app reviewed it in the Mushi console and wrote what to change.',
+    'A member of this app reviewed it in the Mushi Mushi console and wrote what to change.',
     '',
     `Pull request: ${input.prUrl}`,
     `Branch: ${input.branch ? fenceFollowupText(input.branch.slice(0, 200)) : '(the pull request head branch)'}`,
@@ -94,7 +94,7 @@ export function buildPersonChangesPrompt(input: PersonChangesPromptInput): strin
     '2. Keep the work already on this branch, except what they ask you to change or undo. Fix the review findings that still apply.',
     '3. Add or adjust tests for what you change, run them, and make them pass. Never weaken or skip a test.',
     input.local
-      ? "4. Leave your changes uncommitted in the working tree: Mushi commits them and pushes to this pull request's branch. Do not commit, do not create a branch, never push, never merge."
+      ? "4. Leave your changes uncommitted in the working tree: Mushi Mushi commits them and pushes to this pull request's branch. Do not commit, do not create a branch, never push, never merge."
       : '4. Commit and push to the CURRENT branch of this pull request. Do not open a new pull request, do not create a new branch, never force-push, never merge.',
     '5. If you cannot make a change they asked for, do not guess. Say which one and why in your final message.',
     '',

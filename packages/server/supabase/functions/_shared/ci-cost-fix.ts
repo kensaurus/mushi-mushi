@@ -98,7 +98,7 @@ export function isCiCostFixKind(v: unknown): v is CiCostFixKind {
 export function applyCiCostFix(kind: CiCostFixKind, yaml: string, opts: CostFixOptions = {}): CostFixResult {
   const doc = parseDocument(yaml)
   if (doc.errors.length > 0 || !isMap(doc.contents)) {
-    return refuse(yaml, 'Mushi could not read this workflow file as YAML, so it will not edit it.')
+    return refuse(yaml, 'Mushi Mushi could not read this workflow file as YAML, so it will not edit it.')
   }
   if (!isMap(doc.get('jobs', true))) return refuse(yaml, 'This workflow has no jobs, so there is nothing to change.')
   try {
@@ -112,10 +112,10 @@ export function applyCiCostFix(kind: CiCostFixKind, yaml: string, opts: CostFixO
       case 'ignore_docs_paths':
         return ignoreDocsPaths(doc, yaml, opts)
       default:
-        return refuse(yaml, `Mushi does not know the fix "${String(kind)}".`)
+        return refuse(yaml, `Mushi Mushi does not know the fix "${String(kind)}".`)
     }
   } catch (err) {
-    return refuse(yaml, `Mushi could not apply this fix to the workflow: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}`)
+    return refuse(yaml, `Mushi Mushi could not apply this fix to the workflow: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}`)
   }
 }
 
@@ -246,7 +246,7 @@ function requiredCheckOf(id: string, job: YAMLMap, required: readonly string[]):
 }
 
 const UNKNOWN_REQUIRED =
-  'Mushi could not read which status checks your default branch requires (branch protection and rulesets). Without that list it cannot tell which jobs must keep reporting, so it changes nothing. Check that the GitHub access Mushi uses can read this repository, then try again.'
+  'Mushi Mushi could not read which status checks your default branch requires (branch protection and rulesets). Without that list it cannot tell which jobs must keep reporting, so it changes nothing. Check that the GitHub access Mushi Mushi uses can read this repository, then try again.'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // add_concurrency
@@ -258,7 +258,7 @@ function addConcurrency(doc: Document, yaml: string, opts: CostFixOptions): Cost
   if (deploy) {
     return refuse(
       yaml,
-      `This workflow looks like it deploys or releases (${deploy}). Cancelling it part-way could leave a half-finished deploy, and a concurrency group also drops a waiting run when a newer one queues, so Mushi will not add one. If you want deploys to wait their turn, add \`concurrency\` by hand with \`cancel-in-progress: false\`.`,
+      `This workflow looks like it deploys or releases (${deploy}). Cancelling it part-way could leave a half-finished deploy, and a concurrency group also drops a waiting run when a newer one queues, so Mushi Mushi will not add one. If you want deploys to wait their turn, add \`concurrency\` by hand with \`cancel-in-progress: false\`.`,
     )
   }
   const root = doc.contents as YAMLMap
@@ -310,7 +310,7 @@ function skipDrafts(doc: Document, yaml: string, opts: CostFixOptions): CostFixR
     if (job.has('uses') && !job.has('steps')) {
       return refuse(
         yaml,
-        `Job \`${label}\` produces the required check \`${check}\` and calls another workflow, so Mushi cannot add the "${DRAFT_GUARD_STEP_NAME}" step to it. Skipping it on drafts would read as passing and let a draft merge untested.`,
+        `Job \`${label}\` produces the required check \`${check}\` and calls another workflow, so Mushi Mushi cannot add the "${DRAFT_GUARD_STEP_NAME}" step to it. Skipping it on drafts would read as passing and let a draft merge untested.`,
       )
     }
     const cond = scalarString(job.get('if', true)) ?? ''
@@ -382,7 +382,7 @@ function skipDrafts(doc: Document, yaml: string, opts: CostFixOptions): CostFixR
 
   if (edits.length === 0) {
     return unsure.length > 0
-      ? refuse(yaml, `Mushi could not safely add the draft check to ${listOf(unsure)}: their \`if:\` mixes text and expressions. Add \`${DRAFT_CONDITION}\` by hand.`)
+      ? refuse(yaml, `Mushi Mushi could not safely add the draft check to ${listOf(unsure)}: their \`if:\` mixes text and expressions. Add \`${DRAFT_CONDITION}\` by hand.`)
       : unchanged(yaml, 'The workflow already skips draft pull requests.')
   }
   const note = unsure.length > 0 ? ` Left ${listOf(unsure)} alone: add \`${DRAFT_CONDITION}\` to their \`if:\` by hand.` : ''
@@ -530,7 +530,7 @@ function weeklyCron(doc: Document, yaml: string, opts: CostFixOptions): CostFixR
     const node = isMap(item) ? item.get('cron', true) : null
     const text = scalarString(node)
     const cron = text ? parseCron(text) : null
-    if (!node || !text || !cron) return refuse(yaml, `Mushi could not read the schedule \`${text ?? '?'}\`, so it will not change it.`)
+    if (!node || !text || !cron) return refuse(yaml, `Mushi Mushi could not read the schedule \`${text ?? '?'}\`, so it will not change it.`)
     entries.push({ node: node as Scalar, cron, text })
   }
   if (firesPer28Days(entries.map((e) => e.cron)) <= 4) return unchanged(yaml, 'The schedule already runs at most once a week.')
@@ -538,7 +538,7 @@ function weeklyCron(doc: Document, yaml: string, opts: CostFixOptions): CostFixR
   if (deploy) {
     return refuse(
       yaml,
-      `This scheduled workflow looks like it deploys or releases (${deploy}). Some daily schedules drive staged rollouts on purpose, so Mushi will not change how often it runs.`,
+      `This scheduled workflow looks like it deploys or releases (${deploy}). Some daily schedules drive staged rollouts on purpose, so Mushi Mushi will not change how often it runs.`,
     )
   }
   const next = weeklyCronFor(entries[0].cron)

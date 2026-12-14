@@ -67,7 +67,7 @@ describe('conflicts: which rows a lane may claim', () => {
 
   it('refuses another repository, an old daemon that sends none, and a moving or unknown head', () => {
     expect(conflictClaimBlock(row(), ctx({ laneRepo: 'kensaurus/yen-yen' }))).toMatch(/not in this lane's clone/)
-    expect(conflictClaimBlock(row(), ctx({ laneRepo: null }))).toMatch(/Update the Mushi CLI/)
+    expect(conflictClaimBlock(row(), ctx({ laneRepo: null }))).toMatch(/Update the Mushi Mushi CLI/)
     expect(conflictClaimBlock(row({ head_sha: null }), ctx())).toMatch(/head commit/)
   })
 

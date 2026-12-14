@@ -172,7 +172,7 @@ export function registerProjectIntegrationsRoutes(app: Hono<{ Variables: Variabl
         ready: hasGithub,
         label: 'GitHub repo connected',
         hint: repoUrl
-          ? 'The repo is set, but Mushi has no GitHub token or App install to open pull requests with. Install the GitHub App or add a token.'
+          ? 'The repo is set, but Mushi Mushi has no GitHub token or App install to open pull requests with. Install the GitHub App or add a token.'
           : 'Connect a GitHub repository so the fix worker can open pull requests.',
         fixHref: '/integrations/config#platform-card-github',
       },

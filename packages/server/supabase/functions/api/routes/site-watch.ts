@@ -213,7 +213,7 @@ export function registerSiteWatchRoutes(app: Hono<{ Variables: Variables }>): vo
       .maybeSingle();
     if (readErr) return dbError(c, readErr);
 
-    const name = `Mushi live-site watch: ${(project?.name as string | undefined) ?? a.projectId}`;
+    const name = `Mushi Mushi live-site watch: ${(project?.name as string | undefined) ?? a.projectId}`;
     const scheduleCron = (existing?.schedule_cron as string | undefined) ?? DEFAULT_SCHEDULE_CRON;
     let monitorId = (existing?.firecrawl_monitor_id as string | null | undefined) ?? null;
     let estimate: number | null = null;
@@ -385,7 +385,7 @@ export function registerSiteWatchRoutes(app: Hono<{ Variables: Variables }>): vo
             error: {
               code: 'FIRECRAWL_NOT_CONFIGURED',
               message:
-                `Mushi needs the Firecrawl key to stop the crawl. Add the key back in Settings → AI keys and turn the watch off again, ` +
+                `Mushi Mushi needs the Firecrawl key to stop the crawl. Add the key back in Settings → AI keys and turn the watch off again, ` +
                 `or delete monitor ${watch.firecrawl_monitor_id} in your Firecrawl dashboard.`,
             },
           },

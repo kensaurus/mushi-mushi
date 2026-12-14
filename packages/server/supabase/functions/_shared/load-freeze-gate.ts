@@ -15,7 +15,7 @@
 import type { Context } from 'npm:hono@4'
 import { cachedLoadFreeze } from './health-signals.ts'
 
-export const LOAD_FROZEN_MESSAGE = 'Paused while Mushi is under a load freeze'
+export const LOAD_FROZEN_MESSAGE = 'Paused while Mushi Mushi is under a load freeze'
 
 /** A 423 LOAD_FROZEN response while the freeze is on; null when the action may run. */
 export async function loadFreezeRefusal(

@@ -44,7 +44,7 @@ export async function driftConfirmBlocks(db: Db, reportIds: readonly string[]): 
   if (!ids.length) return out
   const { data, error } = await db.from('reports').select('id, environment, custom_metadata').in('id', ids)
   if (error) {
-    for (const id of ids) out.set(id, 'Mushi could not check this finding\'s saved removals. Try again.')
+    for (const id of ids) out.set(id, 'Mushi Mushi could not check this finding\'s saved removals. Try again.')
     return out
   }
   for (const row of (data ?? []) as Array<{ id: string; environment?: unknown; custom_metadata?: unknown }>) {

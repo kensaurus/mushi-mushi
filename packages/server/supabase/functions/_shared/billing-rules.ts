@@ -48,7 +48,7 @@ export function salesLedCheckoutError(displayName: string): {
   message: string
   contact: string
 } {
-  const subject = encodeURIComponent(`Mushi ${displayName} inquiry`)
+  const subject = encodeURIComponent(`Mushi Mushi ${displayName} inquiry`)
   return {
     code: 'PLAN_SALES_LED',
     message: `${displayName} is arranged with our team, not bought online. Email ${SALES_CONTACT_EMAIL} and we will set it up with you.`,

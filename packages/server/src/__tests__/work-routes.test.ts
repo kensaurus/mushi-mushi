@@ -1404,7 +1404,7 @@ describe('a combined fix on a local worker', () => {
     const claim = res.body.data.claim
     expect(claim).toMatchObject({ fromQueue: true, report: { id: R(1), combined: [{ id: R(2), summary: 'Total wrong' }] } })
     // R(3) was dismissed meanwhile: it drops out; the others go on.
-    expect(claim.report.fix_packet).toMatch(/^# Fix these 2 Mushi reports in one pull request/)
+    expect(claim.report.fix_packet).toMatch(/^# Fix these 2 Mushi Mushi reports in one pull request/)
     expect(claim.report.fix_packet).toContain(`## Report 2 of 2: ${R(2)}`)
     const kids = s.db.table('work_claims').filter((c) => c.combined_into === claim.id)
     expect(kids.map((k) => [k.report_id, k.status, k.lease_until])).toEqual([[R(2), 'active', claim.leaseUntil]])

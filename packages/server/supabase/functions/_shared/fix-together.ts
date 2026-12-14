@@ -192,7 +192,7 @@ export function composeTogetherPacket(
         `Open one pull request. Its description starts with these lines, one per report:\n${mushiReportLines(ids)}\nThen, for each report, say what broke and what you changed, and paste the evidence footer.`,
       ].join('\n')
     : ''
-  const head = `# Fix these ${ids.length} Mushi reports in one pull request\n\n${ids.map((id, i) => `${i + 1}. ${id}`).join('\n')}`
+  const head = `# Fix these ${ids.length} Mushi Mushi reports in one pull request\n\n${ids.map((id, i) => `${i + 1}. ${id}`).join('\n')}`
   const budget = Math.max(0, (opts.maxTotalChars ?? TOGETHER_PACKET_MAX) - task.length - head.length - 200)
   const share = Math.max(1_000, Math.floor(budget / Math.max(1, sections.length)) - 80)
   const body = sections.map((ctx, i) => {

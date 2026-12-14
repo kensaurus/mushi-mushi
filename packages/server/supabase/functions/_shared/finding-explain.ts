@@ -280,7 +280,7 @@ export const GATE_MEANINGS: Readonly<Record<string, { label: string; meaning: st
   crawl: { label: 'Crawl', meaning: 'A live-app crawl found a page or action that fails for a real user.' },
   status_claim: { label: 'Status claim', meaning: 'An inventory action claims a status (for example "verified") that its tests and observations do not support.' },
   spec_drift: { label: 'Spec drift', meaning: 'The OpenAPI or inventory spec disagrees with the routes the code really serves.' },
-  orphan_endpoint: { label: 'Orphan endpoint', meaning: 'A backend route no frontend has called in 30 days: dead code, or a caller Mushi cannot see.' },
+  orphan_endpoint: { label: 'Orphan endpoint', meaning: 'A backend route no frontend has called in 30 days: dead code, or a caller Mushi Mushi cannot see.' },
   unknown_call: { label: 'Unknown call', meaning: 'The app calls a network path no backend declares: a likely 404 or a missing deploy.' },
   schema_drift: { label: 'Schema drift', meaning: 'The live database schema changed from the last snapshot or from the migrations in the repo.' },
   code_health: { label: 'Code health', meaning: 'A file too large to change safely, or a bundle over its size budget, pushed from your CI.' },
@@ -292,7 +292,7 @@ export const GATE_MEANINGS: Readonly<Record<string, { label: string; meaning: st
   portfolio_radar_ci: { label: 'Hole check (CI)', meaning: 'A hole found by the scan your CI ran on the repo, for example an outdated store SDK target.' },
   portfolio_radar_vulns: { label: 'Known hole in a dependency', meaning: 'A package or runtime version your app ships has a published security advisory (OSV.dev), or the runtime line no longer gets security fixes.' },
   store_review: { label: 'Store review', meaning: 'The store listing checked against the code and the live stores: claims the code contradicts, privacy labels, screenshots, length limits.' },
-  radar: { label: 'Mushi setup check', meaning: 'Part of the Mushi setup itself is not working: a rejected AI key, a webhook that never arrives, no spend cap on autofix.' },
+  radar: { label: 'Mushi Mushi setup check', meaning: 'Part of the Mushi Mushi setup itself is not working: a rejected AI key, a webhook that never arrives, no spend cap on autofix.' },
 }
 
 const RADAR_RULE_LOOKUP: Readonly<Record<string, { title: string; prevents: string }>> = RADAR_RULES
@@ -344,7 +344,7 @@ export function fixOf(suggested: unknown): FindingFix {
   const values = asRecord(o.values)
   if (consolePath) {
     const pairs = values ? Object.entries(values).map(([k, v]) => `${k} = ${String(v)}`) : []
-    return { ...base, text: `Open ${consolePath} in the Mushi console${pairs.length ? ` and set ${pairs.join(', ')}` : ''}.` }
+    return { ...base, text: `Open ${consolePath} in the Mushi Mushi console${pairs.length ? ` and set ${pairs.join(', ')}` : ''}.` }
   }
   const field = str(o.field)
   if (field && o.value !== undefined && o.value !== null) {

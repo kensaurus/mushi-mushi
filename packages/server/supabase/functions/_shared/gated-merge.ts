@@ -133,7 +133,7 @@ async function untestedRefusal(db: SupabaseClient, token: string, ref: GithubRep
   const tested = await commitWasTested(token, ref, sha)
   if (tested === true) return null
   if (await mergeWithoutCiAllowed(db, projectId)) return null
-  if (tested === null) return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the checks on this commit; it tries again.' }
+  if (tested === null) return { code: 'GITHUB_READ_FAILED', message: 'Mushi Mushi could not read the checks on this commit; it tries again.' }
   return { code: 'NO_CI', message: NO_CI_DETAIL }
 }
 
@@ -158,7 +158,7 @@ async function weakenedTestsRefusal(
   } catch {
     listed = null
   }
-  if (!listed) return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the files of this pull request; it tries again.' }
+  if (!listed) return { code: 'GITHUB_READ_FAILED', message: 'Mushi Mushi could not read the files of this pull request; it tries again.' }
   const { data: settingsRow } = await db.from('project_settings').select('verify_protected_globs').eq('project_id', projectId).maybeSingle()
   const settings = verifySettingsFromRow((settingsRow as Record<string, unknown> | null) ?? null)
   let report: DependencyReportLike | null = null
@@ -195,7 +195,7 @@ async function ciRefusal(
   baseRef: string | null | undefined,
 ): Promise<GateFailure | null> {
   const read = await readCommitChecks(token, ref, sha)
-  if (!read) return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the checks on this commit; it tries again.', overridable: false }
+  if (!read) return { code: 'GITHUB_READ_FAILED', message: 'Mushi Mushi could not read the checks on this commit; it tries again.', overridable: false }
   const required = baseRef ? new Set(await requiredChecks(token, ref, baseRef).catch(() => [] as string[])) : new Set<string>()
   const view = checksView(read.runs, required, read.statuses)
   if (view.failed.length > 0) {
@@ -286,7 +286,7 @@ function reviewOnHeadRefusal(review: GateEvaluation['review'] | null, currentHea
   if (!review || !review.verdict || review.state === 'not_reviewed' || review.state === 'skipped' || review.state === 'failed' || review.state === 'queued') {
     return {
       code: 'REVIEW_MISSING',
-      message: 'No AI review has finished on this pull request, so Mushi will not merge it. Start a review from the fix, or have an owner or admin merge anyway with a reason.',
+      message: 'No AI review has finished on this pull request, so Mushi Mushi will not merge it. Start a review from the fix, or have an owner or admin merge anyway with a reason.',
       overridable: true,
     }
   }
@@ -399,7 +399,7 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
       ok: false,
       status: 403,
       code: 'REPO_NOT_IN_PROJECT',
-      message: `${owner}/${repo} is not one of this project's repositories, so Mushi will not merge its pull requests from here.`,
+      message: `${owner}/${repo} is not one of this project's repositories, so Mushi Mushi will not merge its pull requests from here.`,
       review: null,
     }
   }
@@ -425,7 +425,7 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
       ok: false,
       status: 409,
       code: 'REVIEW_NOT_MERGE',
-      message: 'Mushi merges on its own only when the AI review of this exact commit says merge.',
+      message: 'Mushi Mushi merges on its own only when the AI review of this exact commit says merge.',
       review: gate.review,
     }
   }
@@ -496,7 +496,7 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
       }
     }
   } else {
-    failures.push({ code: 'GITHUB_READ_FAILED', message: 'GitHub did not say which commit this pull request is on, so Mushi cannot check it; it tries again.', overridable: false })
+    failures.push({ code: 'GITHUB_READ_FAILED', message: 'GitHub did not say which commit this pull request is on, so Mushi Mushi cannot check it; it tries again.', overridable: false })
   }
   const hard = failures.find((f) => !f.overridable)
   if (hard) {
@@ -556,10 +556,10 @@ async function foldDiffReadRefusal(db: SupabaseClient, input: GatedMergeInput, r
   let body: string | null = null
   try {
     const details = await fetchPullRequestDetails(input.token, ref, input.number)
-    if (!details) return { code: 'GITHUB_READ_FAILED', message: 'GitHub did not return this pull request, so Mushi cannot tell which fixes it carries; it tries again.', overridable: false }
+    if (!details) return { code: 'GITHUB_READ_FAILED', message: 'GitHub did not return this pull request, so Mushi Mushi cannot tell which fixes it carries; it tries again.', overridable: false }
     body = details.body ?? null
   } catch {
-    return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read this pull request\'s description, so it cannot tell which fixes it carries; it tries again.', overridable: false }
+    return { code: 'GITHUB_READ_FAILED', message: 'Mushi Mushi could not read this pull request\'s description, so it cannot tell which fixes it carries; it tries again.', overridable: false }
   }
   return (await diffReadGateForFold(db, { projectId: input.projectId, token: input.token, ref, prNumber: input.number, body, needOut }))
     ?? (await foldHeldRefusal(db, { projectId: input.projectId, prNumber: input.number, body }))

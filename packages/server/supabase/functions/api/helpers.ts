@@ -1022,7 +1022,7 @@ export async function ingestReport(
           .select('slack_webhook_url, slack_channel_id, slack_bot_token_ref')
           .eq('project_id', projectId)
           .maybeSingle();
-        const text = `⚠️ New report queued (classification paused — circuit breaker open)\n• Report: \`${reportId}\`\n• Category: ${report?.category ?? 'unknown'}\nCheck the Mushi console to re-enable classification.`;
+        const text = `⚠️ New report queued (classification paused — circuit breaker open)\n• Report: \`${reportId}\`\n• Category: ${report?.category ?? 'unknown'}\nCheck the Mushi Mushi console to re-enable classification.`;
         if (ps?.slack_webhook_url) {
           await sendSlackText(ps.slack_webhook_url, text);
         } else if (ps?.slack_channel_id) {

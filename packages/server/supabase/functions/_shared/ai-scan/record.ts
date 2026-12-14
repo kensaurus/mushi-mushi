@@ -137,7 +137,7 @@ export function canonicalFinding(raw: { ruleId: string; file: string; line: numb
 
 function reportFields(f: AiFinding, input: AiRunInput): { summary: string; description: string; severity: string; component: string; environment: Record<string, unknown> } {
   const rule = AI_RULES[f.ruleId]
-  const where = input.origin === 'github' ? 'the connected GitHub repo' : 'the Mushi CLI'
+  const where = input.origin === 'github' ? 'the connected GitHub repo' : 'the Mushi Mushi CLI'
   const at = input.commitSha ? ` at ${input.commitSha.slice(0, 7)}` : ''
   return {
     summary: rule.title,
@@ -289,7 +289,7 @@ export async function recordAiScan(db: Db, projectId: string, input: AiRunInput,
     const reread = scanner === 'llm_calls' && !input.complete[scanner] && Boolean(file) && (input.readFiles ?? []).includes(file!)
     if (!input.complete[scanner] && !reread) continue
     if (TOOL_RULES.includes(ruleId) && !input.toolHashes) continue
-    const where = `${input.origin === 'github' ? 'the connected GitHub repo' : 'the Mushi CLI'}${input.commitSha ? ` at ${input.commitSha.slice(0, 7)}` : ''}`
+    const where = `${input.origin === 'github' ? 'the connected GitHub repo' : 'the Mushi Mushi CLI'}${input.commitSha ? ` at ${input.commitSha.slice(0, 7)}` : ''}`
     const proof = reread ? `A re-scan (${where}) read ${file} again and no longer finds it.` : `A full re-scan (${where}) no longer finds it.`
     const { data: moved } = await db
       .from('reports')

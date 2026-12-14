@@ -216,7 +216,7 @@ async function previewFor(c: Context, deps: CiPlacementRouteDeps, db: Db, body: 
   const orgId = await projectOrg(db, body.projectId)
   if (!orgId) return refuse(jsonError(c, 'NO_ORGANIZATION', 'This project belongs to no organization.', 409))
   if (!isAllowedPlacementVariable(body.variable)) {
-    return refuse(jsonError(c, 'VARIABLE_NOT_ALLOWED', `Mushi only changes LINUX_RUNNER, RUNNER_<WORKFLOW> and CI_PROFILE variables, not "${body.variable.slice(0, 60)}".`, 403))
+    return refuse(jsonError(c, 'VARIABLE_NOT_ALLOWED', `Mushi Mushi only changes LINUX_RUNNER, RUNNER_<WORKFLOW> and CI_PROFILE variables, not "${body.variable.slice(0, 60)}".`, 403))
   }
   const now = deps.now()
   const [{ policy }, visibility, runners, workflows, token, compare] = await Promise.all([
@@ -260,7 +260,7 @@ async function previewFor(c: Context, deps: CiPlacementRouteDeps, db: Db, body: 
     revertAfterHours: body.revertAfterHours ?? null,
   })
   if (!token && preview.blocked?.code === 'VARIABLE_UNREADABLE') {
-    preview.blocked = { code: 'NO_GITHUB_TOKEN', message: 'Mushi has no GitHub access for this repo. Connect it with the Mushi GitHub App (Connect → GitHub), or store a fine-grained token with "Variables: Read and write" in the project settings.' }
+    preview.blocked = { code: 'NO_GITHUB_TOKEN', message: 'Mushi Mushi has no GitHub access for this repo. Connect it with the Mushi Mushi GitHub App (Connect → GitHub), or store a fine-grained token with "Variables: Read and write" in the project settings.' }
   }
   return { preview, orgId }
 }
@@ -491,7 +491,7 @@ async function getPlacement(c: Context, deps: CiPlacementRouteDeps): Promise<Res
     })
   } catch (err) {
     plog.error('ci placement read failed', { err: err instanceof Error ? err.message : String(err) })
-    return jsonError(c, 'CI_PLACEMENT_FAILED', 'Mushi could not read where this project\'s CI runs. Try again in a minute.', 500)
+    return jsonError(c, 'CI_PLACEMENT_FAILED', 'Mushi Mushi could not read where this project\'s CI runs. Try again in a minute.', 500)
   }
 }
 
@@ -637,7 +637,7 @@ async function revertRoute(c: Context, deps: CiPlacementRouteDeps): Promise<Resp
   }
   const done = row.payload as unknown as PlacementPayload
   const left = (row.result as { next?: VariableState } | null)?.next
-  if (!left) return jsonError(c, 'NO_RESULT', 'Mushi did not record what it left, so it cannot build a safe revert.', 409)
+  if (!left) return jsonError(c, 'NO_RESULT', 'Mushi Mushi did not record what it left, so it cannot build a safe revert.', 409)
   const back = revertPayload(done, left)
   // The revert is a change like any other: the policy and the allowlist apply.
   const built = await previewFor(c, deps, db, { projectId: row.project_id, repo: done.repo, variable: done.name, value: back.value })
@@ -647,7 +647,7 @@ async function revertRoute(c: Context, deps: CiPlacementRouteDeps): Promise<Resp
   }
   const cur = built.preview.current
   if (cur && !(cur.exists === left.exists && cur.value === left.value && (!left.updatedAt || !cur.updatedAt || cur.updatedAt === left.updatedAt))) {
-    return jsonError(c, 'VARIABLE_MOVED', `${done.name} changed since Mushi set it. Preview the change you want instead of reverting.`, 409)
+    return jsonError(c, 'VARIABLE_MOVED', `${done.name} changed since Mushi Mushi set it. Preview the change you want instead of reverting.`, 409)
   }
   const payload = { ...back, expected: built.preview.current ?? left, revertOf: row.id }
   const r = await requestLegacyConnectorAction(db as never, {

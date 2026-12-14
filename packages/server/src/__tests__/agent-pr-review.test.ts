@@ -369,7 +369,7 @@ describe('a completed review', () => {
     expect(ev.payload).toMatchObject({ verdict: 'hold', blockers: 1, model: 'claude-opus-5-5' })
 
     expect(d.calls.comment).toHaveLength(1)
-    expect(d.calls.comment[0]).toContain("### Mushi review: Hold: don't merge this as it is")
+    expect(d.calls.comment[0]).toContain("### Mushi Mushi review: Hold: don't merge this as it is")
     expect(d.calls.comment[0]).toContain('Reviewed by Claude Opus 5.5')
     expect(d.calls.comment[0]).toContain('https://console.example/reports/' + REPORT)
     // The comment never quotes the report or the summary.
@@ -418,7 +418,7 @@ describe('a completed review', () => {
     const summary = await runAgentPrReview(db, {}, d)
     expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: 'merge' })
     expect(prompt).toContain('Lesson page crashes for new learners')
-    expect(prompt).toContain("Mushi's diagnosis of the likely cause:")
+    expect(prompt).toContain("Mushi Mushi's diagnosis of the likely cause:")
     expect(prompt).toContain('-export function ResumeBanner() {}')
     expect(payloads(queries).some((u) => u.status === 'completed')).toBe(true)
   })
@@ -933,7 +933,7 @@ describe('experience findings (ADR 0131): show-only until 2027-01-05', () => {
     const without = await runAgentPrReview(plain.db, {}, deps())
     expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: (without.results[0] as { verdict?: string }).verdict })
     const body = prompt.slice(prompt.indexOf('<bug_report'), prompt.indexOf('</bug_report>'))
-    expect(body).toContain("How the person's experience broke (Mushi's diagnosis): dead (Stuck, no way forward), then body (Hard to use)")
+    expect(body).toContain("How the person's experience broke (Mushi Mushi's diagnosis): dead (Stuck, no way forward), then body (Hard to use)")
     expect(body).toContain('- be: The level is never set for new accounts Test: Sign up and read the level from the API')
     const done = payloads(queries).find((u) => u.status === 'completed')!
     const plainDone = payloads(plain.queries).find((u) => u.status === 'completed')!

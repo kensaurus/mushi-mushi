@@ -425,7 +425,7 @@ Mushi report: ${R2}
     const [blind] = await startPrCheck(fakeDb({ folded: none, decisions: [fine('fa-1', 'm1')] }).db, deps(fakeGithub({ files: lowFiles, pull: { open: true, draft: false, headSha: HEAD, body: `Mushi report: ${R1}` } }).gh), ev)
     const blindItem = (blind!.checks as Array<{ id: string; label: string; detail: string }>).find((c) => c.id === 'folded_fixes')!
     expect(blindItem.label).toBe('Folded fixes: 1 of 1 not read by a person')
-    expect(blindItem.detail).toContain('files Mushi could not read')
+    expect(blindItem.detail).toContain('files Mushi Mushi could not read')
     // A contract made from the file list (expectation-fill.ts) that says high gates; one that says medium leaves the batch's diff to decide.
     const fileListHigh = { attempts: [{ ...data.attempts[0]!, files_changed: null, expectation: { risk: 'high', riskAreas: ['payments'], from: 'file_list' } }], reviews: data.reviews }
     const [listed] = await startPrCheck(fakeDb({ folded: fileListHigh as never, decisions: [fine('fa-1', 'm1')] }).db, deps(fakeGithub({ files: lowFiles, pull: { open: true, draft: false, headSha: HEAD, body: `Mushi report: ${R1}` } }).gh), ev)
@@ -799,7 +799,7 @@ describe('sweepPrChecks', () => {
       const screens = (d.row()!.checks as Array<{ id: string; evidence?: { needsPairwise?: string[] } }>).find((c) => c.id === 'screens')
       expect(screens!.evidence!.needsPairwise).toEqual(['/settings'])
       expect(calls).toHaveLength(1)
-      expect(calls[0]!.body).toMatchObject({ status: 'in_progress', output: { title: 'Checking: A screen seems worse; Mushi is comparing its old and new picture side by side.' } })
+      expect(calls[0]!.body).toMatchObject({ status: 'in_progress', output: { title: 'Checking: A screen seems worse; Mushi Mushi is comparing its old and new picture side by side.' } })
 
       // Next tick, still no look: the row is only touched, GitHub is not called again.
       expect(await sweepPrChecks(d.db, deps(gh))).toMatchObject({ finished: 0 })

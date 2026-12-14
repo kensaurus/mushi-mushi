@@ -80,7 +80,7 @@ export async function claimConflict(
   /** The model and coding agent the claim runs with (ADR 0102): every claim names them. */
   madeBy: { model: string | null; agent: string | null } = { model: null, agent: null },
 ): Promise<{ claim: ConflictClaim } | { reason: string }> {
-  if (!lane.repo) return { reason: 'This worker does not say which repository the lane\'s clone is. Update the Mushi CLI on the machine.' }
+  if (!lane.repo) return { reason: 'This worker does not say which repository the lane\'s clone is. Update the Mushi Mushi CLI on the machine.' }
   const { data, error } = await db
     .from('fix_merge_queue')
     .select(QUEUE_COLUMNS)
@@ -109,7 +109,7 @@ export async function claimConflict(
   const free = rankConflictRows(rows).filter((r) => {
     const a = attemptById.get(r.fix_attempt_id)
     const block = !a?.branch
-      ? 'Mushi did not record the PR\'s branch.'
+      ? 'Mushi Mushi did not record the PR\'s branch.'
       : asked.has(r.fix_attempt_id)
       ? 'A person asked for changes to this PR, and an agent is making them.'
       : conflictClaimBlock(r, { laneRepo: lane.repo, branch: a.branch, lastLocalEndAt: lastEnd.get(r.id) ?? null, now })

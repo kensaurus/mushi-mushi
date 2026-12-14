@@ -92,7 +92,7 @@ function notConfigured(c: Context, missing: string[]): Response {
   return jsonError(
     c,
     'GITHUB_APP_NOT_CONFIGURED',
-    'Connecting through the Mushi GitHub App is not set up on this server. Use a GitHub token instead (Integrations → GitHub → Use a token).',
+    'Connecting through the Mushi Mushi GitHub App is not set up on this server. Use a GitHub token instead (Integrations → GitHub → Use a token).',
     409,
   )
 }
@@ -331,7 +331,7 @@ export function registerGithubConnectRoutes(app: Hono<{ Variables: Variables }>,
       } catch { /* try the next installation */ }
     }
     if (!chosen) {
-      return jsonError(c, 'REPO_NOT_REACHABLE', `${fullName} is not one you and the Mushi GitHub App can both reach. Pick it from the list; if it is missing, add it to the App's repositories on GitHub (or ask someone with access to it), then refresh the list.`, 409)
+      return jsonError(c, 'REPO_NOT_REACHABLE', `${fullName} is not one you and the Mushi Mushi GitHub App can both reach. Pick it from the list; if it is missing, add it to the App's repositories on GitHub (or ask someone with access to it), then refresh the list.`, 409)
     }
 
     const repoUrl = `https://github.com/${chosen.fullName}`

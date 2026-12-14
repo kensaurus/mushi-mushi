@@ -267,7 +267,7 @@ async function runStatusClaimGate(
       node_id: a.id,
       suggested_fix: {
         explanation:
-          'Either the test that promotes this action to its claimed status is missing/rejected by the Sentinel, or the action is genuinely not at that status. Run the Mushi test generator on a recent report against this action, or downgrade the claim.',
+          'Either the test that promotes this action to its claimed status is missing/rejected by the Sentinel, or the action is genuinely not at that status. Run the Mushi Mushi test generator on a recent report against this action, or downgrade the claim.',
       },
     })
     if (!error) inserted += 1

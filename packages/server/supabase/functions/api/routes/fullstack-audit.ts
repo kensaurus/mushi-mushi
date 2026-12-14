@@ -107,7 +107,7 @@ const GATE_TITLES: Record<string, string> = {
   ci_drift: 'CI drift',
   deploy_drift: 'Deploy drift',
   env_drift: 'Env var drift',
-  radar: 'Mushi setup checks',
+  radar: 'Mushi Mushi setup checks',
   portfolio_radar: 'App hole checks',
   portfolio_radar_ci: 'App hole checks (host CI)',
   portfolio_radar_vulns: 'Known holes in dependencies',

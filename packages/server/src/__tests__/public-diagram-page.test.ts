@@ -56,7 +56,7 @@ describe('renderPublicDiagramHtml', () => {
     expect(html).toContain('<link rel="canonical" href="https://kensaur.us/mushi-mushi/r/Acme/Shop.js">')
     expect(html).toContain('<link rel="alternate" type="text/markdown" href="https://kensaur.us/mushi-mushi/r/Acme/Shop.js.md">')
     expect(html).toContain('<meta name="robots" content="index,follow">')
-    expect(html).toContain(`<title>Acme/Shop.js architecture diagram · Mushi</title>`)
+    expect(html).toContain(`<title>Acme/Shop.js architecture diagram · Mushi Mushi</title>`)
   })
 
   it('embeds SoftwareSourceCode JSON-LD that cannot close its script early', () => {

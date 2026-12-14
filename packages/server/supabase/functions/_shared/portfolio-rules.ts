@@ -304,7 +304,7 @@ export function billingConsistency(projects: readonly PortfolioProject[], stripe
           severity: 'info',
           projectIds: [p.id, other.id],
           resourceKey: null,
-          message: `${p.name} shares credits with ${other.name}, but ${missing.map((m) => m.name).join(' and ')} ${missing.length === 1 ? 'names' : 'name'} no Stripe account, so Mushi cannot check they bill through the same one.`,
+          message: `${p.name} shares credits with ${other.name}, but ${missing.map((m) => m.name).join(' and ')} ${missing.length === 1 ? 'names' : 'name'} no Stripe account, so Mushi Mushi cannot check they bill through the same one.`,
           evidence: { [p.id]: a, [other.id]: b },
           suggestedFix: 'Set `links.billing.stripeAccount` in each mushi.recipe.json to the Stripe account id the app bills through.',
         })
@@ -604,7 +604,7 @@ export function sharedChannels(settings: readonly ChannelSettings[], projects: r
       severity: 'info',
       projectIds: ids,
       resourceKey: resourceKey('slack_channel', channel),
-      message: `${ids.length} apps post to one Slack channel (${names(projects, ids)}). Mushi names the app in every message, but it gets busy.`,
+      message: `${ids.length} apps post to one Slack channel (${names(projects, ids)}). Mushi Mushi names the app in every message, but it gets busy.`,
       evidence: { channel, count: ids.length },
       suggestedFix: 'Give the busiest apps their own channel, or keep one channel and filter by app name.',
     })
@@ -660,7 +660,7 @@ export interface CompletenessSignals {
 
 const CHECKLIST: Record<ProjectKindValue, Array<{ key: keyof CompletenessSignals; item: string; fix: string }>> = {
   app: [
-    { key: 'hasCrashReporting', item: 'crash reporting', fix: 'Connect Sentry, Crashlytics or the Mushi SDK so crashes become reports.' },
+    { key: 'hasCrashReporting', item: 'crash reporting', fix: 'Connect Sentry, Crashlytics or the Mushi Mushi SDK so crashes become reports.' },
     { key: 'hasVersionProbe', item: 'version probe', fix: 'Publish a version.json (version and commit) with each build and add it as a deploy target probe.' },
     { key: 'hasDeepLinkFile', item: 'deep-link file', fix: 'Serve apple-app-site-association and assetlinks.json so links open the app.' },
   ],

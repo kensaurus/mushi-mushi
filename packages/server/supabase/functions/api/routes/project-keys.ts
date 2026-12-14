@@ -467,7 +467,7 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
           rotated_at: revokedAt,
           // The new key works; the old one is still live. The console says so.
           ...(revokeFailed
-            ? { warning: 'The new key works, but Mushi could not revoke the old one. Revoke it from Projects.' }
+            ? { warning: 'The new key works, but Mushi Mushi could not revoke the old one. Revoke it from Projects.' }
             : {}),
         },
       },

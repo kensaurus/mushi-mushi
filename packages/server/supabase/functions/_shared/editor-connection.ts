@@ -88,6 +88,6 @@ export function editorAgentsConnection(
   const n = summary.neverConnectedCount
   return {
     topPriority: 'never_connected',
-    topPriorityLabel: `${n} editor key${n === 1 ? '' : 's'} made, but no editor has used ${n === 1 ? 'it' : 'them'} yet. Paste the snippet, then ask your editor to list the Mushi tools.`,
+    topPriorityLabel: `${n} editor key${n === 1 ? '' : 's'} made, but no editor has used ${n === 1 ? 'it' : 'them'} yet. Paste the snippet, then ask your editor to list the Mushi Mushi tools.`,
   }
 }

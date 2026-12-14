@@ -153,9 +153,9 @@ export async function mushiCheckMergeRefusals(
   const out: MushiGateFailure[] = []
   if (input.service) {
     const files = await input.files()
-    if (files === null) out.push({ code: 'CI_CONFIG_NEEDS_PERSON', message: 'Mushi could not list this pull request\'s files, so it cannot tell whether it changes CI; a person merges it.', overridable: true })
+    if (files === null) out.push({ code: 'CI_CONFIG_NEEDS_PERSON', message: 'Mushi Mushi could not list this pull request\'s files, so it cannot tell whether it changes CI; a person merges it.', overridable: true })
     else if (files.some(isCiConfigPath)) {
-      out.push({ code: 'CI_CONFIG_NEEDS_PERSON', message: `It changes CI or workflow files (${files.filter(isCiConfigPath).slice(0, 3).join(', ')}): a person reviews and merges it, never Mushi on its own.`, overridable: true })
+      out.push({ code: 'CI_CONFIG_NEEDS_PERSON', message: `It changes CI or workflow files (${files.filter(isCiConfigPath).slice(0, 3).join(', ')}): a person reviews and merges it, never Mushi Mushi on its own.`, overridable: true })
     }
   }
   const { data: s } = await db.from('project_settings').select('pr_check_mode').eq('project_id', input.projectId).maybeSingle()
@@ -169,7 +169,7 @@ export async function mushiCheckMergeRefusals(
     .eq('head_sha', input.headSha)
     .maybeSingle()
   if (!row) {
-    if (input.service) out.push({ code: 'MUSHI_CHECK_NOT_RUN', message: 'Mushi check has not checked this commit yet, so Mushi does not merge it on its own.', overridable: true })
+    if (input.service) out.push({ code: 'MUSHI_CHECK_NOT_RUN', message: 'Mushi check has not checked this commit yet, so Mushi Mushi does not merge it on its own.', overridable: true })
     return out
   }
   const why = prCheckBlocksMerge(row as Pick<PrCheckRow, 'outcome' | 'status' | 'override_reason' | 'checks'>, 'block')

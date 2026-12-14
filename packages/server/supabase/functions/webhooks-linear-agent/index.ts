@@ -243,17 +243,17 @@ export interface LinearAgentDispatchDeps {
 /** Human message posted back into the Linear agent session per outcome. */
 export function describeDispatchOutcome(result: DispatchResult, issueIdentifier: string): string {
   if (result.ok) {
-    return `Dispatched a fix for **${issueIdentifier}** (Mushi dispatch \`${result.dispatchId}\`). I'll open a draft pull request when the agent finishes.`
+    return `Dispatched a fix for **${issueIdentifier}** (Mushi Mushi dispatch \`${result.dispatchId}\`). I'll open a draft pull request when the agent finishes.`
   }
   switch (result.code) {
     case 'AUTOFIX_DISABLED':
-      return 'Autofix is disabled for this Mushi project. Enable it under Settings → Auto-fix in the Mushi console, then reassign the issue.'
+      return 'Autofix is disabled for this Mushi Mushi project. Enable it under Settings → Auto-fix in the Mushi Mushi console, then reassign the issue.'
     case 'ALREADY_DISPATCHED':
-      return `A fix is already in progress for **${issueIdentifier}** (Mushi dispatch \`${result.dispatchId ?? 'unknown'}\`). I'll report back on that one.`
+      return `A fix is already in progress for **${issueIdentifier}** (Mushi Mushi dispatch \`${result.dispatchId ?? 'unknown'}\`). I'll report back on that one.`
     case 'FORBIDDEN':
-      return 'Mushi is not allowed to dispatch fixes for this project. Check the Linear integration under Settings → Integrations.'
+      return 'Mushi Mushi is not allowed to dispatch fixes for this project. Check the Linear integration under Settings → Integrations.'
     default:
-      return `Mushi could not start a fix: ${result.message ?? 'dispatch failed'}. Please try reassigning the issue.`
+      return `Mushi Mushi could not start a fix: ${result.message ?? 'dispatch failed'}. Please try reassigning the issue.`
   }
 }
 
@@ -451,7 +451,7 @@ export async function handler(req: Request): Promise<Response> {
   try {
     await postAgentActivity(actorToken, agentSessionId, {
       type: 'thought',
-      body: 'Mushi is analyzing this issue...',
+      body: 'Mushi Mushi is analyzing this issue...',
     })
     log.info('Posted Linear agent acknowledgement', { agentSessionId, projectId })
   } catch (err) {
@@ -490,7 +490,7 @@ export async function handler(req: Request): Promise<Response> {
       try {
         await postAgentActivity(actorToken, agentSessionId, {
           type: 'error',
-          body: 'Mushi encountered an error starting analysis. Please try reassigning the issue.',
+          body: 'Mushi Mushi encountered an error starting analysis. Please try reassigning the issue.',
         })
       } catch {
         // Ignore

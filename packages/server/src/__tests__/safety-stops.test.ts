@@ -105,7 +105,7 @@ describe('parseSafetyAnswer fails closed', () => {
 describe('the LLM kill switch', () => {
   it('the platform switch wins, a project switch names the app, no row is "on"', async () => {
     const db = makeFakeDb({ automation_switches: [{ project_id: null, llm_paused: true, reason: 'provider incident' }] })
-    await expect(safety.assertLlmNotPaused(db as never, P)).rejects.toThrow(/every app by the Mushi operator: provider incident/)
+    await expect(safety.assertLlmNotPaused(db as never, P)).rejects.toThrow(/every app by the Mushi Mushi operator: provider incident/)
     safety.resetLlmSwitchCache()
     const own = makeFakeDb({ automation_switches: [{ project_id: OTHER, llm_paused: true }, { project_id: P, llm_paused: true, reason: null }] })
     await expect(safety.assertLlmNotPaused(own as never, P)).rejects.toBeInstanceOf(safety.LlmPausedError)
@@ -243,7 +243,7 @@ describe('notifications', () => {
     expect(await sweep.notifySafetyStopsWith(db as never, P, [STOP], d)).toBe(1)
     expect(await sweep.notifySafetyStopsWith(db as never, P, [STOP], d)).toBe(0)
     expect(d.email).toHaveBeenCalledTimes(1)
-    expect(d.email).toHaveBeenCalledWith('owner@example.test', 'Safety stop: Mushi paused automatic work for My app', expect.stringContaining('/health?view=safety&project='))
+    expect(d.email).toHaveBeenCalledWith('owner@example.test', 'Safety stop: Mushi Mushi paused automatic work for My app', expect.stringContaining('/health?view=safety&project='))
     expect(d.slack).toHaveBeenCalledWith(P, 'C1', expect.stringContaining('resets the stop with a reason'))
   })
 

@@ -59,7 +59,7 @@ export const llmUsageConnector: RecipeConnector = {
   title: 'AI provider spend',
   capabilities: ['snapshot', 'drift'],
   requiredScopes: { snapshot: ['an admin or usage-read key for the provider organization'] },
-  credentialNote: 'An OpenAI or Anthropic admin key can read every cost of the organization. Mushi only reads the cost report with it; it never makes model calls with it.',
+  credentialNote: 'An OpenAI or Anthropic admin key can read every cost of the organization. Mushi Mushi only reads the cost report with it; it never makes model calls with it.',
   async probe(ctx) {
     const p = provider(ctx)
     if (!p) return notConnected('Pick the provider: OpenAI or Anthropic.')
@@ -104,7 +104,7 @@ export const llmUsageConnector: RecipeConnector = {
       return [{
         gate: 'portfolio_radar', ruleId: 'key_shared_across_apps', severity: 'info',
         message: `About $${f.unattributedUsd.toFixed(2)} of ${f.provider} spend in 30 days is not tied to any app. Spend you cannot attribute is spend you cannot cap.`,
-        suggestedFix: { kind: 'prompt', text: `Give each app its own ${f.provider === 'openai' ? 'OpenAI project' : 'Anthropic workspace'} and key, then bind each one to its app in Mushi.` },
+        suggestedFix: { kind: 'prompt', text: `Give each app its own ${f.provider === 'openai' ? 'OpenAI project' : 'Anthropic workspace'} and key, then bind each one to its app in Mushi Mushi.` },
       }]
     }
     return []

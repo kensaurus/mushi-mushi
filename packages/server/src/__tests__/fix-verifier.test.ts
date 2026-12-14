@@ -533,7 +533,7 @@ describe('the regression watch', () => {
       expect(summary).toMatchObject({ regressions: 1, revertsOpened: 0 })
       const row = db.table('fix_regressions')[0]
       expect(row).toMatchObject({ signal: 'ci_failed_on_merge', revert_state: 'needs_person', revert_pr_url: null })
-      expect(row.detail).toMatch(/Not reverted: This fix shipped inside PR #512 with other changes, so Mushi does not revert it on its own\./)
+      expect(row.detail).toMatch(/Not reverted: This fix shipped inside PR #512 with other changes, so Mushi Mushi does not revert it on its own\./)
       expect(row.evidence).toMatchObject({ shippedIn: { number: 512, url: BATCH_URL }, worst: { name: 'test' } })
       expect(db.table('fix_attempts')[0].regressed_at).toBe(NOW.toISOString())
       expect(db.table('fix_events').map((e) => e.label)).toContain('Revert held: shipped in a batch, needs a person')
@@ -715,7 +715,7 @@ describe('the regression watch', () => {
       await worker.runFixVerifier(db as never, {}, d)
       expect(calls.openRevert).not.toHaveBeenCalled()
       expect(db.table('fix_regressions')[0]).toMatchObject({ revert_state: 'needs_person' })
-      expect(db.table('fix_regressions')[0].detail).toMatch(/It fixes a finding from Mushi's security check\./)
+      expect(db.table('fix_regressions')[0].detail).toMatch(/It fixes a finding from Mushi Mushi's security check\./)
     })
   })
 })

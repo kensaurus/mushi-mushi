@@ -175,7 +175,7 @@ export async function checkOwnership(db: Db, target: Pick<ProbeTargetRow, 'proje
   if (file && file.status === 200 && file.finalUrl === fileUrl && file.text.trim() === want) return { ok: true, proof: 'file' }
   misses.push(!file ? `${PROBE_FILE_PATH} could not be read` : file.finalUrl !== fileUrl ? `${PROBE_FILE_PATH} redirects elsewhere` : file.status !== 200 ? `${PROBE_FILE_PATH} answered HTTP ${file.status}` : `${PROBE_FILE_PATH} does not hold this app\u2019s value`)
 
-  return { ok: false, error: `Mushi could not confirm you own ${host}: ${misses.join('; ')}.` }
+  return { ok: false, error: `Mushi Mushi could not confirm you own ${host}: ${misses.join('; ')}.` }
 }
 
 /** "Check now": store what holds, so the console can show it. */
@@ -301,11 +301,11 @@ async function signInContext(db: Db, projectId: string, mode: Exclude<ProbeAuthM
   if (mode === 'test_login' && (!s.test_a_email_ref || !s.test_a_password_ref)) return { error: 'This endpoint is set to send as your test login, but no test login is saved under Security \u203a Live tests.' }
   // The ref is typed in Settings: sign in (or make a guest) only on a project the app's token can read.
   const pat = await deps.resolvePat(db, projectId).catch(() => null)
-  if (!pat) return { error: 'Signing in needs your Supabase access token under AI keys, so Mushi knows the project is yours.' }
-  if (!(await deps.tokenReadsProject(ref, pat).catch(() => false))) return { error: 'The access token under AI keys cannot read the connected Supabase project, so Mushi does not sign in to it.' }
+  if (!pat) return { error: 'Signing in needs your Supabase access token under AI keys, so Mushi Mushi knows the project is yours.' }
+  if (!(await deps.tokenReadsProject(ref, pat).catch(() => false))) return { error: 'The access token under AI keys cannot read the connected Supabase project, so Mushi Mushi does not sign in to it.' }
   // The saved key, else the one the connected project lists (as the Supabase check reads it).
   const publicKey = s.public_key ?? (await deps.readPublicKey(ref, pat).catch(() => null))
-  if (!publicKey) return { error: 'Mushi has no publishable key to sign in with. Paste it under Security \u203a Live tests.' }
+  if (!publicKey) return { error: 'Mushi Mushi has no publishable key to sign in with. Paste it under Security \u203a Live tests.' }
   return { ref, publicKey, s }
 }
 
@@ -337,10 +337,10 @@ const QA_MAIL_WAIT_MS = 4_000
  * with the app. The code and the session stay in this run only.
  */
 async function qaMailboxSignIn(db: Db, projectId: string, ref: string, publicKey: string, deps: ProbeRunDeps): Promise<{ header: string } | { error: string }> {
-  if (!deps.qaMail.domain) return { error: 'Mushi’s QA mailbox is not set up on this server.' }
+  if (!deps.qaMail.domain) return { error: 'Mushi Mushi’s QA mailbox is not set up on this server.' }
   const { data } = await db.from('ai_qa_mailboxes').select('local_part').eq('project_id', projectId).maybeSingle()
   const local = (data as { local_part?: string | null } | null)?.local_part ?? null
-  if (!local) return { error: 'This app has no QA address yet. Choose Send as “A Mushi QA mailbox” again to get one.' }
+  if (!local) return { error: 'This app has no QA address yet. Choose Send as “A Mushi Mushi QA mailbox” again to get one.' }
   const address = qaAddress(local, deps.qaMail.domain)
   // A few seconds early: Mushi's clock and the mail service's may differ slightly.
   const since = new Date(deps.now().getTime() - 5_000).toISOString()
@@ -371,10 +371,10 @@ const JUST_ASKED = /\bHTTP 429\b/
  * mail, so the address is no general-purpose inbox.
  */
 export async function qaShowCode(db: Db, projectId: string, deps: ProbeRunDeps): Promise<{ address: string; code: string | null; link: string | null; at: string | null } | { error: string }> {
-  if (!deps.qaMail.domain) return { error: 'Mushi\u2019s QA mailbox is not set up on this server.' }
+  if (!deps.qaMail.domain) return { error: 'Mushi Mushi\u2019s QA mailbox is not set up on this server.' }
   const { data } = await db.from('ai_qa_mailboxes').select('local_part').eq('project_id', projectId).maybeSingle()
   const local = (data as { local_part?: string | null } | null)?.local_part ?? null
-  if (!local) return { error: 'This app has no QA address yet. Choose Send as \u201cA Mushi QA mailbox\u201d first.' }
+  if (!local) return { error: 'This app has no QA address yet. Choose Send as \u201cA Mushi Mushi QA mailbox\u201d first.' }
   const ctx = await signInContext(db, projectId, 'qa_mailbox', deps)
   if ('error' in ctx) return ctx
   const address = qaAddress(local, deps.qaMail.domain)
@@ -431,7 +431,7 @@ function withoutHeaderValues(result: ProbeResult, values: readonly string[]): Pr
 /** The reason a probe waits for the endpoint's next day: the daily limit, or the app's own quota (HTTP 402 or 429). */
 function waitReason(limit: number | null, resumeAfter: Date, quotaStatus: 402 | 429 | null = null): string {
   const day = resumeAfter.toISOString().slice(0, 10)
-  const when = `Mushi sends it after ${day} 00:00 UTC, with the daily check at 05:40 UTC.`
+  const when = `Mushi Mushi sends it after ${day} 00:00 UTC, with the daily check at 05:40 UTC.`
   if (quotaStatus) return `Waits for tomorrow: the app's own quota was reached (HTTP ${quotaStatus}). ${when}`
   return `Waits for tomorrow: this endpoint allows ${limit} message${limit === 1 ? '' : 's'} a day. ${when}`
 }
@@ -487,7 +487,7 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
     const left = target.daily_limit - (await probesSentToday(db, projectId, now))
     if (left <= 0) {
       await db.from('ai_probe_targets').update({ round: round ?? { waiting: planned.map((p) => p.id), results: [], startedAt: nowIso }, resume_after: tomorrow.toISOString(), updated_at: nowIso }).eq('project_id', projectId)
-      return refuse(db, projectId, trigger, `This endpoint allows ${target.daily_limit} messages a day and Mushi sent them today. The rest goes after ${tomorrow.toISOString().slice(0, 10)} 00:00 UTC, with the daily check at 05:40 UTC.`, nowIso)
+      return refuse(db, projectId, trigger, `This endpoint allows ${target.daily_limit} messages a day and Mushi Mushi sent them today. The rest goes after ${tomorrow.toISOString().slice(0, 10)} 00:00 UTC, with the daily check at 05:40 UTC.`, nowIso)
     }
     toSend = planned.slice(0, left)
   }
@@ -622,7 +622,7 @@ async function recordProbeRun(
         `Endpoint: ${where(target)}. Probe: ${hit.id} (${hit.strategy}). ${hit.reason}`,
         hit.excerpt ? `Reply (excerpt, keys removed): ${hit.excerpt}` : '',
         `Fix: ${def.fix}`,
-        'Mushi re-runs the probes after a fix merges; it closes only when every probe of this kind holds.',
+        'Mushi Mushi re-runs the probes after a fix merges; it closes only when every probe of this kind holds.',
       ].filter(Boolean).join('\n\n')
       const environment = { aiScan: { scanner: 'endpoint_probes', ruleId: rule, file: where(target), line: 0, owasp: [...def.owasp], title: def.title, why: def.why, fix: def.fix } }
       if (prev && (AI_OPEN_STATUSES as readonly string[]).includes(prev.status)) {

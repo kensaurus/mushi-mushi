@@ -233,7 +233,7 @@ function fixPlan(g: VulnGroup): string[] {
   // tidier fix but needs a person to merge it.
   const how = OVERRIDE_HOW[kind].replace('<module>', g.name).replace('<version>', target)
   return [
-    `${g.name} comes in through another package. ${how[0].toUpperCase()}${how.slice(1)} so ${target} or newer is installed. (Upgrading the package that pulls it in also works; Mushi then cannot merge the PR on its own.)`,
+    `${g.name} comes in through another package. ${how[0].toUpperCase()}${how.slice(1)} so ${target} or newer is installed. (Upgrading the package that pulls it in also works; Mushi Mushi then cannot merge the PR on its own.)`,
     `Run \`${INSTALL_COMMAND[kind]}\` so the package manager rewrites ${lockfiles}. Never edit a lockfile by hand.`,
   ]
 }
@@ -273,7 +273,7 @@ export function reportForGroup(g: VulnGroup, repo: { repoUrl: string; commitSha:
   fixPlan(g).forEach((s, i) => lines.push(`${i + 1}. ${s}`))
   lines.push(`${fixPlan(g).length + 1}. Run the app's tests and build.`)
   lines.push('', 'Do not write exploit or proof-of-concept code for these advisories. A test that the installed version is now the fixed one is enough.')
-  lines.push('', `Found by Mushi from ${repo.repoUrl} at ${repo.commitSha.slice(0, 7)}. Advisory data: OSV.dev (GitHub, PyPI and Go databases under CC-BY 4.0), CISA KEV, FIRST EPSS.`)
+  lines.push('', `Found by Mushi Mushi from ${repo.repoUrl} at ${repo.commitSha.slice(0, 7)}. Advisory data: OSV.dev (GitHub, PyPI and Go databases under CC-BY 4.0), CISA KEV, FIRST EPSS.`)
   return {
     summary: summary.slice(0, 200),
     description: lines.join('\n').slice(0, 8000),
@@ -469,5 +469,5 @@ export function advisoryReportClose(rows: readonly AdvisoryRowFacts[], facts: Sc
 
 /** The line a scan close shows. Never "Shipped by Mushi": the scan saw the version, not who changed it. */
 export function scanFixedLabel(now: ReadonlyArray<{ name: string; version: string }>): string {
-  return `Fixed outside Mushi (version now ${now.map((n) => `${n.name} ${n.version}`).join(', ')})`
+  return `Fixed outside Mushi Mushi (version now ${now.map((n) => `${n.name} ${n.version}`).join(', ')})`
 }

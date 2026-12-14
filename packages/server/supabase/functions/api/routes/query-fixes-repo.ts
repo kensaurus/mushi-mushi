@@ -1215,7 +1215,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
           ok: false,
           error: {
             code: 'RERUN_NEEDS_CONSOLE',
-            message: 'The AI review says hold for this commit. Only a person can ask for it again: open the fix in the Mushi console. New commits are reviewed automatically.',
+            message: 'The AI review says hold for this commit. Only a person can ask for it again: open the fix in the Mushi Mushi console. New commits are reviewed automatically.',
           },
         },
         403,

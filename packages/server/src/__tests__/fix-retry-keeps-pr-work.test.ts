@@ -77,7 +77,7 @@ describe('a retry on an open pull request', () => {
 
   it('refuses, and pushes nothing, when the branch moved or went while the fix was written', async () => {
     const moved = fakeGithub({ branchHead: 'pr2' })
-    await expect(commit({ baseSha: 'pr1', continues: true })).rejects.toThrow(/moved while Mushi was writing/)
+    await expect(commit({ baseSha: 'pr1', continues: true })).rejects.toThrow(/moved while Mushi Mushi was writing/)
     expect(moved.branch()).toBe('pr2')
     const gone = fakeGithub({ branchHead: null })
     await expect(commit({ baseSha: 'pr1', continues: true })).rejects.toThrow(/is gone/)
@@ -110,8 +110,8 @@ describe('a retry on an open pull request', () => {
 
   it('adds to the description instead of replacing it', async () => {
     const g = fakeGithub()
-    await gh.refreshOpenPullRequest('t', { owner: 'o', repo: 'r' }, 7, { append: '### Added by a Mushi retry\n\nSecond attempt.' })
-    expect(g.pr()).toMatchObject({ title: 'first title', body: 'Mushi report: r1\n\nFirst attempt.\n\n### Added by a Mushi retry\n\nSecond attempt.' })
+    await gh.refreshOpenPullRequest('t', { owner: 'o', repo: 'r' }, 7, { append: '### Added by a Mushi Mushi retry\n\nSecond attempt.' })
+    expect(g.pr()).toMatchObject({ title: 'first title', body: 'Mushi report: r1\n\nFirst attempt.\n\n### Added by a Mushi Mushi retry\n\nSecond attempt.' })
   })
 })
 

@@ -59,7 +59,7 @@ export function buildTokenValue(type: string | null, input: TokenEdit['value'], 
     case 'color': {
       if (typeof input !== 'string') return { ok: false, reason: 'a colour needs a CSS colour string' }
       const c = parseCssColor(input)
-      if (!c) return { ok: false, reason: `"${input}" is not a colour Mushi can read (use #RRGGBB, rgb(), hsl() or oklch())` }
+      if (!c) return { ok: false, reason: `"${input}" is not a colour Mushi Mushi can read (use #RRGGBB, rgb(), hsl() or oklch())` }
       const round = (n: number) => Math.round(n * 10000) / 10000
       const value: Record<string, unknown> = { colorSpace: 'srgb', components: [round(c.r), round(c.g), round(c.b)] }
       if (c.a < 1) value.alpha = round(c.a)

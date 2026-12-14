@@ -165,7 +165,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
         },
         LoadFrozen: {
-          description: 'LOAD_FROZEN: the Mushi operator froze heavy work while the database is under strain (_shared/load-freeze-gate.ts). Nothing started; try again when GET /health reports loadFreeze false.',
+          description: 'LOAD_FROZEN: the Mushi Mushi operator froze heavy work while the database is under strain (_shared/load-freeze-gate.ts). Nothing started; try again when GET /health reports loadFreeze false.',
           content: {
             'application/json': {
               schema: {
@@ -1119,7 +1119,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       },
       '/v1/admin/projects/{id}/sentry/policy': {
         get: {
-          summary: 'What Mushi does with this app’s Sentry issues',
+          summary: 'What Mushi Mushi does with this app’s Sentry issues',
           description: 'data: { policy, filtered, filteredTotal, since, days }: the noise policy and verdict handling, and what intake left out in the last 30 days, per reason (sentry-policy.ts, ADR 0076).',
           operationId: 'getSentryPolicy',
           tags: ['integrations'],
@@ -1172,7 +1172,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/admin/fixes/{id}/verification': {
         get: {
           summary: 'Is this fix proven on its current head commit',
-          description: 'data: { headSha, gates, passed, secondJudge, autoMerge, regressions, mergedAt, mergeSha, evaluatedAt }. 404 NOT_FOUND until Mushi first checks the fix (verify.ts, ADR 0035). MCP get_fix_verification.',
+          description: 'data: { headSha, gates, passed, secondJudge, autoMerge, regressions, mergedAt, mergeSha, evaluatedAt }. 404 NOT_FOUND until Mushi Mushi first checks the fix (verify.ts, ADR 0035). MCP get_fix_verification.',
           operationId: 'getFixVerification',
           tags: ['fixes'],
           security: [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }],

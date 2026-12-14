@@ -83,7 +83,7 @@ export class LlmBudgetExceededError extends Error {
   ) {
     super(
       `llm_budget_exceeded: this project has spent $${spendUsd.toFixed(2)} of its $${budgetUsd.toFixed(2)} ` +
-        `monthly LLM budget, so Mushi stopped calling the model. Raise the budget on the Costs page, ` +
+        `monthly LLM budget, so Mushi Mushi stopped calling the model. Raise the budget on the Costs page, ` +
         `or it resets on ${resetsAt.slice(0, 10)}.${note}`,
     )
     this.name = 'LlmBudgetExceededError'
@@ -94,7 +94,7 @@ export class LlmBudgetUnavailableError extends Error {
   readonly code = 'LLM_BUDGET_UNAVAILABLE'
   constructor(what: string, detail: string) {
     super(
-      `llm_budget_unavailable: Mushi could not read this app's AI budget (${what}: ${detail}), so it did not call the model. ` +
+      `llm_budget_unavailable: Mushi Mushi could not read this app's AI budget (${what}: ${detail}), so it did not call the model. ` +
         `Try again in a minute; if it keeps happening, check Health.`,
     )
     this.name = 'LlmBudgetUnavailableError'

@@ -31,7 +31,7 @@ export const sentryConnector: RecipeConnector = {
   title: 'Sentry',
   capabilities: ['snapshot', 'drift'],
   requiredScopes: { snapshot: ['org:read', 'project:read', 'event:read'] },
-  credentialNote: 'Uses the Sentry token already connected to this project. Mushi reads projects and releases only.',
+  credentialNote: 'Uses the Sentry token already connected to this project. Mushi Mushi reads projects and releases only.',
   async probe(ctx) {
     const org = ctx.config.orgSlug
     if (typeof org !== 'string' || !SLUG.test(org)) return notConnected('Connect Sentry and set the organization slug.')

@@ -1018,7 +1018,7 @@ export async function pollOne(db: SupabaseClient, row: FollowupRow, deps: Follow
     await followupEvent(db, row, {
       status: 'fail',
       label: 'Follow-up ended, push unknown',
-      detail: `${error ?? `Cursor run ended ${status}.`} Mushi could not read the pull request, so whether the agent pushed is unknown; a push is reviewed when GitHub reports it.`,
+      detail: `${error ?? `Cursor run ended ${status}.`} Mushi Mushi could not read the pull request, so whether the agent pushed is unknown; a push is reviewed when GitHub reports it.`,
       dedupe: `followup-unknown:${row.id}`,
       payload: { headBefore: row.head_sha_before, runStatus: status, timedOut: !finishedRun, cancelled },
       at: nowIso,

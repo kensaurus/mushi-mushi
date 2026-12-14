@@ -396,7 +396,7 @@ export async function foldHeldRefusal(
 ): Promise<HoldRefusal | null> {
   const ids = mushiReportIds(input.body).slice(0, 60)
   if (ids.length === 0) return null
-  const unreadable: HoldRefusal = { code: 'HOLD_NOT_DECIDED', message: 'Mushi could not read whether a person decided the held fixes this pull request carries, so it does not merge it; it tries again.', overridable: false }
+  const unreadable: HoldRefusal = { code: 'HOLD_NOT_DECIDED', message: 'Mushi Mushi could not read whether a person decided the held fixes this pull request carries, so it does not merge it; it tries again.', overridable: false }
   const { data, error } = await db
     .from('fix_attempts')
     .select('id, report_id, pr_number, commit_sha, created_at')

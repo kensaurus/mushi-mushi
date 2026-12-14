@@ -137,7 +137,7 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
     return {
       ok: false,
       code: 'AUTOFIX_DISABLED',
-      message: 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.',
+      message: 'This app is set to "Diagnose only", so Mushi Mushi does not draft fixes. Change it in Settings → General.',
     }
   }
 

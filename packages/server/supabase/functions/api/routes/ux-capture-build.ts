@@ -59,7 +59,7 @@ export function registerUxCaptureBuildRoutes(app: Hono<{ Variables: Variables }>
 
     // Mushi's own GitHub access checks the run: never an id the workflow sends on its own.
     const r = await captureRepoAccess(db, projectId)
-    if (!r?.token) return jsonError(c, 'GITHUB_NOT_CONNECTED', "Mushi cannot read this app's GitHub repo. Connect GitHub for it on Integrations.", 409)
+    if (!r?.token) return jsonError(c, 'GITHUB_NOT_CONNECTED', "Mushi Mushi cannot read this app's GitHub repo. Connect GitHub for it on Integrations.", 409)
     const art = await findCaptureArtifact({ owner: r.owner, repo: r.repo, token: r.token }, body.githubRunId, WORKFLOW_FILE)
     if (!art.ok) return jsonError(c, 'BUILD_NOT_FOUND', art.message, 409)
 
@@ -77,7 +77,7 @@ export function registerUxCaptureBuildRoutes(app: Hono<{ Variables: Variables }>
       const read = await readCaptureRunner(db, projectId, now).catch(() => null)
       const runner = read && 'runner' in read ? read.runner : null
       if (!runner || (runner.state !== 'ready' && runner.state !== 'busy')) {
-        const why = runner ? captureRunnerLine(runner, read && 'runner' in read ? read.version : null) : 'Mushi could not tell which computer takes captures.'
+        const why = runner ? captureRunnerLine(runner, read && 'runner' in read ? read.version : null) : 'Mushi Mushi could not tell which computer takes captures.'
         return jsonError(c, 'NO_COMPUTER', `The build is ready, but no computer of yours can take the screens. ${why}`, 409)
       }
       const q = await queueWorkerCapture(db, { projectId, userId, repo: `${r.owner}/${r.repo}`, hostname: runner.hostname, now })

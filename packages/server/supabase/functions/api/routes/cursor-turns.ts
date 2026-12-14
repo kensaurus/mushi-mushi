@@ -57,7 +57,7 @@ export function registerCursorTurnsRoutes(app: Hono<{ Variables: Variables }>, d
       )
       return c.json({ ok: true, data: { accounts, can_change: canChange } })
     } catch {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi could not read the Cursor accounts. Try again.' } }, 503)
+      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi Mushi could not read the Cursor accounts. Try again.' } }, 503)
     }
   })
 
@@ -81,7 +81,7 @@ export function registerCursorTurnsRoutes(app: Hono<{ Variables: Variables }>, d
       before = await cursorTurnKeyIds(db, projectId)
       serving = new Set((await listCursorPayers(db, projectId, { repoUrl: null, model: null })).map((p) => p.id))
     } catch {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi could not read the Cursor accounts. Nothing was saved. Try again.' } }, 503)
+      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi Mushi could not read the Cursor accounts. Nothing was saved. Try again.' } }, 503)
     }
     for (const id of keyIds) {
       if (!serving.has(id)) return c.json({ ok: false, error: { code: 'KEY_NOT_IN_PROJECT', message: 'One of these accounts does not serve this app.' } }, 400)

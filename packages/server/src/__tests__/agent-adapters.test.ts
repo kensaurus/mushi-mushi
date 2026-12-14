@@ -183,7 +183,7 @@ describe('prompt + branch conventions', () => {
     const prompt = buildCloudAgentPrompt('## Bug Report\nx', { reportId: REPORT, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: 'b', kind: 'cursor_cloud' })
     expect(prompt.split(PLAIN_WRITING_RULES)).toHaveLength(2)
     expect(prompt.indexOf(PLAIN_WRITING_RULES)).toBeLessThan(prompt.indexOf(FIX_AGENT_CONTRACT))
-    expect(prompt.endsWith(`${FIX_AGENT_CONTRACT}\n\nMushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`)).toBe(true)
+    expect(prompt.endsWith(`${FIX_AGENT_CONTRACT}\n\nMushi Mushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`)).toBe(true)
   })
 
   it('never asks for a speculative NEEDS_INVESTIGATION PR (cloud prompt and fix-worker prompt)', () => {
@@ -1122,7 +1122,7 @@ describe('cursor_cloud adapter', () => {
     expect(body.repos).toEqual([{ url: 'https://github.com/o/r', startingRef: 'main' }])
     // Cursor v1 rejects envVars next to a client agentId; the ids ride in the prompt.
     expect(body).not.toHaveProperty('envVars')
-    expect(String((body.prompt as { text?: string } | string | undefined) && JSON.stringify(body.prompt))).toMatch(/Mushi ids for this fix: project /)
+    expect(String((body.prompt as { text?: string } | string | undefined) && JSON.stringify(body.prompt))).toMatch(/Mushi Mushi ids for this fix: project /)
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer crsr_pool')
   })
 

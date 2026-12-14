@@ -325,12 +325,12 @@ describe('PR comment', () => {
   })
 
   it('renders a plain headline, a summary table, numbered findings with a separate fix, and links to the report instead of quoting it', () => {
-    expect(body).toContain('### Mushi review: Fix first: 1 thing to change before this merges')
+    expect(body).toContain('### Mushi Mushi review: Fix first: 1 thing to change before this merges')
     expect(body).toContain('| Yes | Low | No |')
     expect(body).toContain('#### 1. Must fix · `src/a.ts:12`')
     expect(body).toContain('> **How to fix:** Keep it.')
     expect(body).toContain('**Removes existing behaviour**')
-    expect(body).toContain('[Open the full review and the bug report in the Mushi console](https://console.example/reports/r1)')
+    expect(body).toContain('[Open the full review and the bug report in the Mushi Mushi console](https://console.example/reports/r1)')
     expect(body).toContain('Reviewed by Claude Opus 5.5 · commit abcdef1 · 3 files reviewed.')
     expect(body).not.toContain('jane@example.com')
     expect(body.endsWith(REVIEW_COMMENT_MARKER)).toBe(true)
@@ -396,7 +396,7 @@ describe('merge gate', () => {
     if (!gate.allowed) {
       expect(gate.code).toBe('REVIEW_HOLD')
       expect(gate.message).not.toContain('override: true')
-      expect(gate.message).toContain('in the Mushi console with a reason')
+      expect(gate.message).toContain('in the Mushi Mushi console with a reason')
     }
   })
 

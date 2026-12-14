@@ -23,7 +23,7 @@ export function waitingOnOwner(meta: Record<string, unknown> | null | undefined)
   return { since: w.since, by: typeof w.by === 'string' ? w.by : null, reason: typeof w.reason === 'string' ? w.reason : null }
 }
 
-export const WAITING_ON_OWNER_REASON = 'Skipped: this bug waits on the owner, so Mushi does not retry it on its own. Start a fix yourself, or clear the hold.'
+export const WAITING_ON_OWNER_REASON = 'Skipped: this bug waits on the owner, so Mushi Mushi does not retry it on its own. Start a fix yourself, or clear the hold.'
 
 export type WaitingOnOwnerUpdate = { set: true; reason: string | null } | { set: false }
 

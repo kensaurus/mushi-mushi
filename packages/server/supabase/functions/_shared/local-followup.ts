@@ -84,7 +84,7 @@ export function localFollowupGate(input: LocalFollowupInput): LocalFollowupGate 
       status: 409,
       code: 'NOT_LOCAL',
       message: input.cloudFollowupsOn && attempt.agent != null && CLOUD_FIX_AGENTS.includes(attempt.agent)
-        ? `This fix was made by ${attempt.agent}, and review changes are on for this team: Mushi's review worker handles it.`
+        ? `This fix was made by ${attempt.agent}, and review changes are on for this team: Mushi Mushi's review worker handles it.`
         : `This fix was made by ${attempt.agent ?? 'an unknown agent'}; review changes on your computer only work on local and cloud-agent pull requests.`,
     }
   }

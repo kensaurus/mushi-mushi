@@ -62,8 +62,8 @@ export function personGateTarget(tool: string, args: Record<string, unknown>): P
       action: 'fix_merge',
       target: fixId,
       question:
-        `Merge the pull request of Mushi fix ${fixId}? ` +
-        'Mushi still checks the AI review and CI on the latest commit and will not merge if one fails.',
+        `Merge the pull request of Mushi Mushi fix ${fixId}? ` +
+        'Mushi Mushi still checks the AI review and CI on the latest commit and will not merge if one fails.',
     }
   }
   if (tool === 'dispatch_fix') {
@@ -72,7 +72,7 @@ export function personGateTarget(tool: string, args: Record<string, unknown>): P
     return {
       action: 'fix_dispatch',
       target: reportId,
-      question: `Start a Mushi fix agent on report ${reportId}? It writes a branch and opens a draft pull request.`,
+      question: `Start a Mushi Mushi fix agent on report ${reportId}? It writes a branch and opens a draft pull request.`,
     }
   }
   return null
@@ -201,8 +201,8 @@ export function approvalRequiredData(tool: string, approval: ApprovalSummary): R
     status: 'approval_required',
     approval,
     message:
-      `Waiting for a person's OK. Mushi will ${what} only after someone on the project approves it` +
-      (approval.url ? ` at ${approval.url}` : ' in the Mushi console (Waiting for your OK)') +
+      `Waiting for a person's OK. Mushi Mushi will ${what} only after someone on the project approves it` +
+      (approval.url ? ` at ${approval.url}` : ' in the Mushi Mushi console (Waiting for your OK)') +
       `. Nothing has run yet. Tell the user, then check it with get_approval (approvalId "${approval.id}").`,
   }
 }

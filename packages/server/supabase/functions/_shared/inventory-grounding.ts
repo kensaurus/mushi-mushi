@@ -230,7 +230,7 @@ export function formatCandidatesForPrompt(candidates: InventoryCandidate[]): str
     const path = c.pagePath ? ` path=${c.pagePath}` : ''
     return `  ${i + 1}. nodeId=${c.actionNodeId} status=${c.status}${path}${tid} → ${c.actionLabel}`
   })
-  return `\n## Inventory candidates (Mushi v2 §4.7)
+  return `\n## Inventory candidates (Mushi Mushi v2 §4.7)
 The reporter's environment carried inventory hints. Pick the matching Action node id, or "none":
 ${lines.join('\n')}\n`
 }

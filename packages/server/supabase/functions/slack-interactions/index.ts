@@ -468,7 +468,7 @@ async function finishPauseStory(input: {
 
   const text = error
     ? `:x: Could not pause story — ${error.message}`
-    : `:pause_button: Story paused by Slack user <@${input.slackUser}>. Re-enable it in the Mushi console under QA Coverage.`
+    : `:pause_button: Story paused by Slack user <@${input.slackUser}>. Re-enable it in the Mushi Mushi console under QA Coverage.`
 
   if (input.responseUrl) {
     await fetch(input.responseUrl, {

@@ -233,7 +233,7 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const parsed = parseSwitches((await c.req.json().catch(() => ({}))) as Record<string, unknown>)
     if (!parsed.ok) return fail(c, 'VALIDATION_ERROR', parsed.message, 400)
     const v = parsed.value
-    if (v.loadFreeze !== undefined) return fail(c, 'VALIDATION_ERROR', 'The load freeze is a platform switch: only the Mushi operator sets it.', 400)
+    if (v.loadFreeze !== undefined) return fail(c, 'VALIDATION_ERROR', 'The load freeze is a platform switch: only the Mushi Mushi operator sets it.', 400)
     const meta = { fix: v.fix, dispatch: v.dispatch, merge: v.merge, llm: v.llm, reason: v.reason }
     const refused = await requireAudit(c, p.db, { projectId: p.projectId, actorId: p.userId, action: 'safety_switch.changed', resourceType: 'automation_switches', metadata: meta })
     if (refused) return refused
@@ -284,7 +284,7 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
 
   app.put('/v1/admin/safety/platform/widget', deps.jwtAuth as never, async (c: Ctx) => {
     const userId = c.get('userId') as string
-    if (c.get('authMethod') !== 'jwt' || !deps.isOperator(userId)) return fail(c, 'FORBIDDEN', 'Only the Mushi operator can change the platform switches.', 403)
+    if (c.get('authMethod') !== 'jwt' || !deps.isOperator(userId)) return fail(c, 'FORBIDDEN', 'Only the Mushi Mushi operator can change the platform switches.', 403)
     const parsed = parseWidgetSwitch((await c.req.json().catch(() => ({}))) as Record<string, unknown>)
     if (!parsed.ok) return fail(c, 'VALIDATION_ERROR', parsed.message, 400)
     const v = parsed.value
@@ -318,7 +318,7 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
   // ADR 0122: the operator pulls a flag back (off) or moves it on without a deploy.
   app.put('/v1/admin/safety/flags/:name', deps.jwtAuth as never, async (c: Ctx) => {
     const userId = c.get('userId') as string
-    if (c.get('authMethod') !== 'jwt' || !deps.isOperator(userId)) return fail(c, 'FORBIDDEN', 'Only the Mushi operator can change a release flag.', 403)
+    if (c.get('authMethod') !== 'jwt' || !deps.isOperator(userId)) return fail(c, 'FORBIDDEN', 'Only the Mushi Mushi operator can change a release flag.', 403)
     const name = c.req.param('name') ?? ''
     if (!RELEASE_FLAGS.some((f) => f.name === name)) return fail(c, 'NOT_FOUND', 'No such release flag.', 404)
     const body = (await c.req.json().catch(() => ({}))) as { stage?: unknown; reason?: unknown }
@@ -335,7 +335,7 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
 
   app.put('/v1/admin/safety/platform', deps.jwtAuth as never, async (c: Ctx) => {
     const userId = c.get('userId') as string
-    if (c.get('authMethod') !== 'jwt' || !deps.isOperator(userId)) return fail(c, 'FORBIDDEN', 'Only the Mushi operator can change the platform switches.', 403)
+    if (c.get('authMethod') !== 'jwt' || !deps.isOperator(userId)) return fail(c, 'FORBIDDEN', 'Only the Mushi Mushi operator can change the platform switches.', 403)
     const parsed = parseSwitches((await c.req.json().catch(() => ({}))) as Record<string, unknown>)
     if (!parsed.ok) return fail(c, 'VALIDATION_ERROR', parsed.message, 400)
     const v = parsed.value

@@ -272,7 +272,7 @@ describe('every state', () => {
     const closed = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'closed' })
     const s = stateOf({ ...PERSON, status: 'fixing', folded_into_pr: 1698, folded_into_merged: true }, [closed])
     expect(s).toMatchObject({ state: 'needs_you', action: { kind: 'link_shipped', label: 'Say if #1698 shipped it' } })
-    expect(s.line).toBe("PR #1698 merged, but Mushi can't find the lines of PR #1692 in it. Did #1698 ship this fix? Say so, or try the fix again.")
+    expect(s.line).toBe("PR #1698 merged, but Mushi Mushi can't find the lines of PR #1692 in it. Did #1698 ship this fix? Say so, or try the fix again.")
   })
 
   // Lead, R11: never asked twice for the same batch and fix. Answered "It didn't ship" (the bug leaves

@@ -108,7 +108,7 @@ export async function resolveChosenCursorKey(
       if (!ref) return { ok: false, message: `${INTEGRATIONS_LABEL} has no key any more.` }
       secret = await resolveVaultRef(db, ref)
     } catch {
-      return { ok: false, message: 'Mushi could not check the account you chose.' }
+      return { ok: false, message: 'Mushi Mushi could not check the account you chose.' }
     }
     if (!secret) return { ok: false, message: `${INTEGRATIONS_LABEL} can't pay: its key could not be read.` }
     return { ok: true, key: { key: secret, keyId: null, source: 'legacy', label: INTEGRATIONS_LABEL } }
@@ -117,7 +117,7 @@ export async function resolveChosenCursorKey(
   try {
     found = (await readPayers(db, projectId, q)).find((p) => p.row.id === keyId)
   } catch {
-    return { ok: false, message: 'Mushi could not check the account you chose.' }
+    return { ok: false, message: 'Mushi Mushi could not check the account you chose.' }
   }
   if (!found) return { ok: false, message: 'This app can no longer use the account you chose.' }
   const { row, payer } = found

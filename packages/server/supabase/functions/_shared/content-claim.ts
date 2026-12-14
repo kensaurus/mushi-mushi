@@ -95,5 +95,5 @@ export function contentClaimOf(r: ContentClaimReport | null | undefined): Conten
 
 /** The skip line for a content claim, in the brakes' voice. */
 export function contentClaimReason(c: ContentClaim): string {
-  return `Needs you: this report says ${CONTENT_CLAIM_LABELS[c.kind]} is wrong. That is content, not code: a coding agent cannot know the right answer, so Mushi never sends it one on its own. Check it and correct it yourself, or start a fix if it really is code.`
+  return `Needs you: this report says ${CONTENT_CLAIM_LABELS[c.kind]} is wrong. That is content, not code: a coding agent cannot know the right answer, so Mushi Mushi never sends it one on its own. Check it and correct it yourself, or start a fix if it really is code.`
 }

@@ -180,7 +180,7 @@ export function testAccountUnavailable(ctx: TestAccountAsker): string | null {
   if (ctx.mode === 'off') return 'Test accounts are off for this app. An owner or admin can turn them on under Personas → Test accounts.'
   if (ctx.authMethod === 'apiKey') return 'Test accounts are granted only from the console, never through an API key.'
   if (ctx.role !== 'owner' && ctx.role !== 'admin') return 'Only an owner or admin of this app can start a test with test accounts.'
-  return "Accounts in Mushi's own sign-in are made only by this Mushi's operators."
+  return "Accounts in Mushi Mushi's own sign-in are made only by this Mushi Mushi's operators."
 }
 
 // ── Can a computer take it ──────────────────────────────────────────────────
@@ -252,11 +252,11 @@ export function runnerRefusal(r: Runner): string | null {
     case 'busy':
       return null
     case 'none':
-      return 'No computer of yours runs Mushi for this app yet. The test runs on your computer, where its browser and AI run. Set one up once on Pipeline → Workers.'
+      return 'No computer of yours runs Mushi Mushi for this app yet. The test runs on your computer, where its browser and AI run. Set one up once on Pipeline → Workers.'
     case 'offline':
       return `Your computer${r.hostname ? ` ${r.hostname}` : ''} is not online, so nothing can run the test. Turn it on, or start the worker on it (mushi work --daemon), then press Run now again.`
     case 'outdated':
-      return `The Mushi on ${r.hostname ?? 'your computer'} is too old to run this test. Update it there.
+      return `The Mushi Mushi on ${r.hostname ?? 'your computer'} is too old to run this test. Update it there.
 ${workerUpdateText(r.platform)}`
     case 'paused':
       return `Every lane for this app on ${r.hostname ?? 'your computer'} is paused, draining or only fixes review findings. Turn one back on on Pipeline → Workers.`
@@ -334,7 +334,7 @@ export function freshEyesClaimTarget(row: QueuedFreshEyesRow, accounts: Readonly
 }
 
 /** The run row's note when the computer could not play the persona. */
-export const PERSONA_NOT_FORWARDED = `It ran as a plain first-time visitor: the Mushi on this computer is too old to play a persona. Update it there (${WORKER_UPDATE_DOCS_LABEL}: ${WORKER_UPDATE_DOCS_URL}).`
+export const PERSONA_NOT_FORWARDED = `It ran as a plain first-time visitor: the Mushi Mushi on this computer is too old to play a persona. Update it there (${WORKER_UPDATE_DOCS_LABEL}: ${WORKER_UPDATE_DOCS_URL}).`
 
 /**
  * The ux_runs patch when a fresh-eyes claim ends, or null when the run row
@@ -347,7 +347,7 @@ export function uxRunAfterClaim(outcome: string, detail: string | null, runStatu
   switch (outcome) {
     case 'ran':
       // The worker says it finished, but the run never synced as finished.
-      return { status: 'failed', detail: why ? `The test ended but its result did not reach Mushi: ${why}` : 'The test ended but its result did not reach Mushi.' }
+      return { status: 'failed', detail: why ? `The test ended but its result did not reach Mushi Mushi: ${why}` : 'The test ended but its result did not reach Mushi Mushi.' }
     case 'stopped':
       return { status: 'stopped', detail: why || 'The computer stopped before the test finished.' }
     case 'skipped':

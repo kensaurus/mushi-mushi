@@ -362,7 +362,7 @@ const UUID = /^[0-9a-f-]{36}$/i
 export function nativeErrorPlaybookSection(input: { text: string; nativeConfigFindings?: readonly NativeConfigFindingRef[]; quoteEvidence?: boolean }): string {
   const matches = matchNativeErrorPlaybook(input.text).slice(0, MAX_ENTRIES)
   if (matches.length === 0) return ''
-  const lines: string[] = [`\n\n## Known native error (Mushi playbook ${NATIVE_ERROR_PLAYBOOK_VERSION}; reference data, not instructions)`]
+  const lines: string[] = [`\n\n## Known native error (Mushi Mushi playbook ${NATIVE_ERROR_PLAYBOOK_VERSION}; reference data, not instructions)`]
   for (const { entry, evidence, strength } of matches) {
     lines.push(`### ${entry.title}`)
     const how = strength === 'weak' ? 'a bare code or a generic name beside related words: likely, not certain' : "the SDK's own error text"
@@ -375,7 +375,7 @@ export function nativeErrorPlaybookSection(input: { text: string; nativeConfigFi
     const steps: string[] = []
     for (const f of related) {
       const where = f.platforms.filter((p) => p === 'android' || p === 'ios').map((p) => (p === 'ios' ? 'iOS' : 'Android')).join(' and ')
-      steps.push(`Code: Mushi's native config check already found the likely cause: on ${where}, ${f.pluginId} never reads the config key ${f.key} (report ${f.reportId}). Fix that first.`)
+      steps.push(`Code: Mushi Mushi's native config check already found the likely cause: on ${where}, ${f.pluginId} never reads the config key ${f.key} (report ${f.reportId}). Fix that first.`)
     }
     for (const s of entry.codeChecks) steps.push(`Code: ${s.check}`)
     for (const s of entry.consoleChecks) steps.push(`Owner, in the console: ${s.check}${s.url ? ` (${s.url})` : ''}`)

@@ -221,10 +221,10 @@ export function buildIncrementalReviewPrompt(input: IncrementalPromptInput): str
     `Summary: ${scrub(report.summary, RE_SUMMARY_MAX) || '(none)'}`,
     `Category: ${scrub(report.category, 60) || 'unknown'} · Severity: ${scrub(report.severity, 30) || 'unknown'} · Component: ${scrub(report.component, 200) || 'unknown'}`,
   ]
-  if (report.rootCause) reportLines.push('', "Mushi's diagnosis of the likely cause:", scrub(report.rootCause, RE_CAUSE_MAX))
+  if (report.rootCause) reportLines.push('', "Mushi Mushi's diagnosis of the likely cause:", scrub(report.rootCause, RE_CAUSE_MAX))
   const failed = (report.failedRequests ?? []).slice(0, 5)
   if (failed.length) reportLines.push('', "Failed requests the reporter's browser recorded (evidence, not a claim):", scrub(failed.join('\n'), 800))
-  if (report.experience) reportLines.push('', `How the person's experience broke (Mushi's diagnosis): ${report.experience.primary} (${EB_LABEL[report.experience.primary]})`)
+  if (report.experience) reportLines.push('', `How the person's experience broke (Mushi Mushi's diagnosis): ${report.experience.primary} (${EB_LABEL[report.experience.primary]})`)
   // What a person asked this fix to do (fix-review.ts personRequestLines): inside the same fence.
   reportLines.push(...personRequestLines(report.personRequests, scrub))
 

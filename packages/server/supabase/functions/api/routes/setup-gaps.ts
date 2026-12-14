@@ -243,7 +243,7 @@ async function githubGaps(db: Db, projectId: string, deps: SetupGapsDeps): Promi
     if (error) throw new Error(error.message)
     rows = (data ?? []) as RepoRow[]
   } catch (err) {
-    return [{ ...noRepoGap(projectId), status: 'unknown', summary: `Mushi could not read this app's repos (${why(err)}).` }]
+    return [{ ...noRepoGap(projectId), status: 'unknown', summary: `Mushi Mushi could not read this app's repos (${why(err)}).` }]
   }
   const repos = rows
     .map((r) => ({ ref: parseGithubRepoUrl(r.repo_url), installationId: Number(r.github_app_installation_id) || null, primary: !!r.is_primary }))
@@ -302,7 +302,7 @@ async function deployEventsGap(db: Db, projectId: string, now: Date): Promise<Se
     }
     return deployGap(projectId, lastDeployAt, now, hasMergedFix)
   } catch (err) {
-    return { ...deployGap(projectId, undefined, now), summary: `Mushi could not read the deploy events (${why(err)}).` }
+    return { ...deployGap(projectId, undefined, now), summary: `Mushi Mushi could not read the deploy events (${why(err)}).` }
   }
 }
 
@@ -327,7 +327,7 @@ async function slackTokenGap(db: Db, projectId: string, now: Date): Promise<Setu
     const latest = ((health.data ?? []) as Array<{ status: string; message: string | null; checked_at: string }>)[0] ?? null
     return slackGap({ projectId, connected, latest }, now)
   } catch (err) {
-    return { ...slackGap({ projectId, connected: null, latest: null }, now), summary: `Mushi could not read the Slack connection (${why(err)}).` }
+    return { ...slackGap({ projectId, connected: null, latest: null }, now), summary: `Mushi Mushi could not read the Slack connection (${why(err)}).` }
   }
 }
 
@@ -335,7 +335,7 @@ async function budgetGap(db: Db, projectId: string, now: Date): Promise<SetupGap
   try {
     return llmBudgetGap(projectId, await within(readLlmBudgetState(db as never, projectId, now), 'AI budget'))
   } catch (err) {
-    return { ...llmBudgetGap(projectId, undefined), summary: `Mushi could not read this month's AI spend (${why(err)}).` }
+    return { ...llmBudgetGap(projectId, undefined), summary: `Mushi Mushi could not read this month's AI spend (${why(err)}).` }
   }
 }
 

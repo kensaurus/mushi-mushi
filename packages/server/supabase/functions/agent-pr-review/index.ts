@@ -1443,7 +1443,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
         await insertReviewEvent(db, row, {
           status: 'pending',
           label: LEFT_DRAFT_LABEL,
-          detail: 'This app does not let Mushi mark drafts from local workers ready (Fixes page, merge queue).',
+          detail: 'This app does not let Mushi Mushi mark drafts from local workers ready (Fixes page, merge queue).',
           dedupe: `review-draft:${row.id}:${details.headSha ?? nowIso}`,
           payload: { reviewId: row.id, verdict: review.verdict, headSha: details.headSha },
         })

@@ -619,7 +619,7 @@ export async function commitFixToBranch(opts: {
   const head = typeof ref?.object?.sha === 'string' ? ref.object.sha : null
   if (opts.continues && !head) throw new Error(`The pull request's branch ${branch} is gone, or GitHub did not show it. Nothing was pushed.`)
   if (opts.continues && head !== baseSha) {
-    throw new Error(`The pull request's branch ${branch} moved while Mushi was writing this fix. Nothing was pushed; try again to build on the new commits.`)
+    throw new Error(`The pull request's branch ${branch} moved while Mushi Mushi was writing this fix. Nothing was pushed; try again to build on the new commits.`)
   }
   if (head && head !== baseSha) {
     const open = (await ghFetch(`${api}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`, { headers })) as Array<{ number?: number }>
@@ -674,7 +674,7 @@ export async function readOpenPullHead(
   }
   if (pr.state !== 'open') return { open: false }
   if (pr.head?.repo?.full_name?.toLowerCase() !== `${ref.owner}/${ref.repo}`.toLowerCase()) {
-    throw new Error(`Pull request #${number} comes from a fork, or its branch is gone, so Mushi cannot add to it.`)
+    throw new Error(`Pull request #${number} comes from a fork, or its branch is gone, so Mushi Mushi cannot add to it.`)
   }
   if (!pr.head.sha || !pr.head.ref) throw new Error(`GitHub did not return the head of pull request #${number}.`)
   return { open: true, headSha: pr.head.sha, headRef: pr.head.ref }

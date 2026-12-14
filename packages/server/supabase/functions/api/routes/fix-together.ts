@@ -236,16 +236,16 @@ async function chooseWay(
   }
   if (via === 'worker') {
     if (!lane) {
-      return jsonError(c, 'NO_LANE', team?.length ? 'No worker lane of this app fixes several findings at once. Pick a lane, or use Mushi cloud.' : 'You have no worker lane for this app. Use Mushi cloud, or add a lane on your machine.', 409)
+      return jsonError(c, 'NO_LANE', team?.length ? 'No worker lane of this app fixes several findings at once. Pick a lane, or use Mushi Mushi cloud.' : 'You have no worker lane for this app. Use Mushi Mushi cloud, or add a lane on your machine.', 409)
     }
     if (input.together && !lane.together) {
-      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that fixes one report at a time. Update it (npm i -g @mushi-mushi/cli@latest), or use Mushi cloud.`, 409)
+      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi Mushi CLI that fixes one report at a time. Update it (npm i -g @mushi-mushi/cli@latest), or use Mushi Mushi cloud.`, 409)
     }
     if (input.answers && !lane.answers) {
-      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that cannot pass your changes to its agent. Update it (npm i -g @mushi-mushi/cli@next), or choose Mushi cloud. The pull request is still open.`, 409)
+      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi Mushi CLI that cannot pass your changes to its agent. Update it (npm i -g @mushi-mushi/cli@next), or choose Mushi Mushi cloud. The pull request is still open.`, 409)
     }
     if ((input.answerLength ?? 0) > OLD_WORKER_ANSWER_MAX && !lane.longAnswers) {
-      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that would cut a text over 1,500 characters (yours is ${input.answerLength}). Update it (npm i -g @mushi-mushi/cli@next), shorten the text, or choose Mushi cloud. The pull request is still open.`, 409)
+      return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi Mushi CLI that would cut a text over 1,500 characters (yours is ${input.answerLength}). Update it (npm i -g @mushi-mushi/cli@next), shorten the text, or choose Mushi Mushi cloud. The pull request is still open.`, 409)
     }
   }
   return { via, lane: via === 'worker' ? lane : null }
@@ -277,7 +277,7 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
 /** The app's own stops on this way of fixing, or null when it may start. */
 export async function fixHeld(c: Context, deps: FixTogetherDeps, db: Db, projectId: string, via: 'worker' | 'cloud', autofixEnabled: boolean): Promise<Response | null> {
   if (via === 'cloud' && !autofixEnabled) {
-    return jsonError(c, 'AUTOFIX_DISABLED', 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.', 400)
+    return jsonError(c, 'AUTOFIX_DISABLED', 'This app is set to "Diagnose only", so Mushi Mushi does not draft fixes. Change it in Settings → General.', 400)
   }
   const safety = await deps.safety(db, projectId, 'dispatch')
   if (!safety.allowed) return jsonError(c, safety.code ?? 'SAFETY_STOP', safety.reason ?? 'A safety stop holds fixes for this app.', safety.code === 'SAFETY_UNAVAILABLE' ? 503 : 423)
@@ -382,7 +382,7 @@ async function startFixes(
         .single()
       if (error || !job) {
         log.warn('combined fix not dispatched', { projectId, lead, err: error?.message })
-        notStarted.push({ reportIds: group, reason: 'Mushi could not start the fix. Try again.' })
+        notStarted.push({ reportIds: group, reason: 'Mushi Mushi could not start the fix. Try again.' })
         continue
       }
       const dispatchId = (job as { id: string }).id
@@ -442,7 +442,7 @@ type RedoAttempt = {
 
 /** The comment on the closed PR. The person's words stay in Mushi: the repository may be public. */
 export const REDO_PR_COMMENT =
-  'Closed from the Mushi console: a member of this app asked for changes, and Mushi is doing this fix again with them. The new pull request carries the same `Mushi report:` lines.'
+  'Closed from the Mushi Mushi console: a member of this app asked for changes, and Mushi Mushi is doing this fix again with them. The new pull request carries the same `Mushi report:` lines.'
 
 async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
   const projectId = c.req.param('id') ?? ''
@@ -512,7 +512,7 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
     ended = await endActiveAsks(db as never, lead.id, 'You started over.', deps.now())
   } catch (err) {
     log.warn('start over refused: active ask not ended', { fixId: lead.id, err: err instanceof Error ? err.message : String(err) })
-    return jsonError(c, 'DB_ERROR', 'Mushi could not stop the changes being made to this pull request. It is still open; try again.', 500)
+    return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not stop the changes being made to this pull request. It is still open; try again.', 500)
   }
   for (const ask of ended) {
     await deps.stopAgent(db, ask)
@@ -525,8 +525,8 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
     {
       fix: { id: lead.id, project_id: lead.project_id, report_id: lead.report_id, agent: lead.agent, branch: lead.branch, commit_sha: lead.commit_sha, pr_url: lead.pr_url, pr_number: lead.pr_number },
       prNumber: pr.number,
-      reason: 'a member asked for changes; Mushi is doing the fix again with them.',
-      author: 'Mushi console',
+      reason: 'a member asked for changes; Mushi Mushi is doing the fix again with them.',
+      author: 'Mushi Mushi console',
       now: deps.now(),
       source: 'console',
     },

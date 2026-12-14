@@ -910,7 +910,7 @@ export async function refreshWatchPages(
   const urls = next.map((u) => spelled.get(u) ?? u);
 
   const { estimatedCreditsPerMonth } = await updateMonitor(key, w.firecrawl_monitor_id, {
-    name: live.name ?? `Mushi live-site watch: ${w.base_url}`,
+    name: live.name ?? `Mushi Mushi live-site watch: ${w.base_url}`,
     urls,
     scheduleCron: w.schedule_cron,
   });
@@ -1727,8 +1727,8 @@ export async function settleSuspects(db: SupabaseClient, watch: SiteWatchRow, de
           detail:
             deps.canConfirm === false
               ? `Firecrawl's checker called the page broken in ${inconclusive} checks. This app has no Firecrawl key ` +
-                'of its own, so Mushi did not load the page again to confirm.'
-              : `Firecrawl's checker called the page broken, and Mushi could not load it again to confirm in ` +
+                'of its own, so Mushi Mushi did not load the page again to confirm.'
+              : `Firecrawl's checker called the page broken, and Mushi Mushi could not load it again to confirm in ` +
                 `${inconclusive} checks (the confirm scrapes failed on Firecrawl's side or were blocked).`,
           statusCode: s.status_code,
         },

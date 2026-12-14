@@ -516,7 +516,7 @@ export interface CreateCursorAgentV0Input {
 /** The model a Cursor agent runs; an empty one is refused, never filled with a default. */
 export function requireCursorModel(model: string | null | undefined): string {
   const m = (model ?? '').trim()
-  if (!m) throw new Error('Cursor agent not started: no model was chosen, and Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud.')
+  if (!m) throw new Error('Cursor agent not started: no model was chosen, and Mushi Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud.')
   return m
 }
 

@@ -157,8 +157,8 @@ export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }
   const who = names.length === 0 ? 'other apps' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   // attributed: the scan sorted the objects by owner (drift-owner.ts), so this app's own can be removed.
   return attributed
-    ? `This database is shared by ${who}. Only objects Mushi can tell are this app's own can be removed.`
-    : `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
+    ? `This database is shared by ${who}. Only objects Mushi Mushi can tell are this app's own can be removed.`
+    : `This database is shared by ${who}. Mushi Mushi can't tell which app owns these objects yet, so it won't drop any.`
 }
 
 async function getCheck(c: Context, deps: SecurityRouteDeps): Promise<Response> {

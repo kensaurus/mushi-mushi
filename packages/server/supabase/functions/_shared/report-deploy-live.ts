@@ -191,7 +191,7 @@ function unknownChip(mergedAt: string, reason: string): ReportDeployLive {
  */
 function repoMismatch(watchedRepo: string, fixRepos: ReadonlyArray<string | null>): string | null {
   if (fixRepos.length === 0 || fixRepos.some((r) => r === null)) {
-    return 'Mushi cannot tell which repo this fix merged into.'
+    return 'Mushi Mushi cannot tell which repo this fix merged into.'
   }
   const foreign = fixRepos.find((r) => r !== watchedRepo)
   if (foreign) return `This fix merged into ${foreign}, but the deploy checks follow ${watchedRepo}.`
@@ -264,7 +264,7 @@ export function deriveDeployLive(input: {
       return {
         state: 'unknown',
         obs: o,
-        reason: `${o.target_id} runs a commit that was the default-branch head both before and after this fix merged, so Mushi cannot tell whether it has the fix.`,
+        reason: `${o.target_id} runs a commit that was the default-branch head both before and after this fix merged, so Mushi Mushi cannot tell whether it has the fix.`,
       }
     }
     if (isPostHead) return { state: 'live', obs: o }
@@ -273,7 +273,7 @@ export function deriveDeployLive(input: {
       state: 'unknown',
       obs: o,
       reason: checkedSinceMerge
-        ? `${o.target_id} runs a commit Mushi cannot place before or after this fix merged.`
+        ? `${o.target_id} runs a commit Mushi Mushi cannot place before or after this fix merged.`
         : 'Deploys have not been checked since this fix merged.',
     }
   })

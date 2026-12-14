@@ -157,13 +157,13 @@ async function listCandidates(c: Context, deps: SupabaseTokenReuseDeps): Promise
     db.from('projects').select('id, name, organization_id').eq('organization_id', target.organization_id as string).neq('id', target.id),
     db.from('byok_keys').select('id, status, test_status').eq('project_id', target.id).eq('provider_slug', 'supabase'),
   ])
-  if (siblings.error) return jsonError(c, 'DB_ERROR', 'Mushi could not list the apps in this workspace. Retry in a moment.', 500)
+  if (siblings.error) return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not list the apps in this workspace. Retry in a moment.', 500)
   const apps = (siblings.data ?? []) as ProjectRow[]
   const names = new Map(apps.map((p) => [p.id, p.name ?? 'Untitled app']))
   let candidates: Array<{ keyId: string; appName: string; label: string | null; keyHint: string | null; expiresAt: string | null }> = []
   if (apps.length > 0) {
     const { data, error } = await db.from('byok_keys').select(KEY_COLUMNS).eq('provider_slug', 'supabase').in('project_id', apps.map((p) => p.id))
-    if (error) return jsonError(c, 'DB_ERROR', 'Mushi could not list the saved tokens. Retry in a moment.', 500)
+    if (error) return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not list the saved tokens. Retry in a moment.', 500)
     const today = deps.now().toISOString()
     candidates = ((data ?? []) as KeyRow[])
       .filter(usableSource)
@@ -185,7 +185,7 @@ async function reuse(c: Context, deps: SupabaseTokenReuseDeps): Promise<Response
 
   // The source: another app's own Supabase token, in the same workspace, and the caller an owner or admin there too.
   const { data: keyData, error: keyError } = await db.from('byok_keys').select(KEY_COLUMNS).eq('id', sourceKeyId).maybeSingle()
-  if (keyError) return jsonError(c, 'DB_ERROR', 'Mushi could not read the saved token. Retry in a moment.', 500)
+  if (keyError) return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not read the saved token. Retry in a moment.', 500)
   const source = keyData as KeyRow | null
   const sourceApp = source?.project_id ? await loadProject(db, source.project_id) : null
   if (!source || !sourceApp || source.project_id === target.id || sourceApp.organization_id !== target.organization_id) {
@@ -202,7 +202,7 @@ async function reuse(c: Context, deps: SupabaseTokenReuseDeps): Promise<Response
   }
   const ref = await projectRef(db, target.id)
   if (!ref) {
-    return jsonError(c, 'NO_PROJECT_REF', "Set this app's Supabase project ref in Settings › General first. Mushi proves the token against it.", 409)
+    return jsonError(c, 'NO_PROJECT_REF', "Set this app's Supabase project ref in Settings › General first. Mushi Mushi proves the token against it.", 409)
   }
 
   const rate = await deps.claimRateLimit(db as never, `project:${target.id}:supabase_token_reuse`, REUSE_TRIES_PER_HOUR, 3600)
@@ -211,7 +211,7 @@ async function reuse(c: Context, deps: SupabaseTokenReuseDeps): Promise<Response
   const { data: secret, error: vaultReadError } = await db.rpc('vault_get_secret', { secret_id: source.vault_secret_id })
   if (vaultReadError || typeof secret !== 'string' || !secret) {
     log.warn('saved Supabase token could not be read from Vault', { code: vaultReadError?.code ?? null })
-    return jsonError(c, 'VAULT_READ_FAILED', 'Mushi could not read the saved token. Retry in a moment.', 500)
+    return jsonError(c, 'VAULT_READ_FAILED', 'Mushi Mushi could not read the saved token. Retry in a moment.', 500)
   }
 
   // Already here? Same token, nothing to do.
@@ -228,7 +228,7 @@ async function reuse(c: Context, deps: SupabaseTokenReuseDeps): Promise<Response
     return jsonError(
       c,
       'PROOF_FAILED',
-      `The token saved for ${sourceApp.name ?? 'that app'} does not reach ${ref}, so Mushi did not save it here. Create a read-only token that includes ${target.name ?? 'this app'}'s Supabase project (${ref}) in Supabase › Account › Access tokens, then paste it here under Supabase (read-only) › Add key.`,
+      `The token saved for ${sourceApp.name ?? 'that app'} does not reach ${ref}, so Mushi Mushi did not save it here. Create a read-only token that includes ${target.name ?? 'this app'}'s Supabase project (${ref}) in Supabase › Account › Access tokens, then paste it here under Supabase (read-only) › Add key.`,
       422,
       { httpStatus: proof.httpStatus },
     )

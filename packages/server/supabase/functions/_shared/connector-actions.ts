@@ -97,7 +97,7 @@ export async function requestConnectorAction(
     return { ok: false, code: 'ACTION_NOT_SUPPORTED', message: `${connector.title} has no "${input.action}" action.`, status: 400 }
   }
   if (isPlacementAction(input.action)) {
-    return { ok: false, code: 'USE_CI_PLACEMENT', message: 'Ask to change where CI runs through /v1/admin/ci/placement/requests (CI runners → Where CI runs): Mushi builds that change from a preview.', status: 400 }
+    return { ok: false, code: 'USE_CI_PLACEMENT', message: 'Ask to change where CI runs through /v1/admin/ci/placement/requests (CI runners → Where CI runs): Mushi Mushi builds that change from a preview.', status: 400 }
   }
   const payloadSha256 = await payloadHash(input.payload)
   const { data, error } = await db.from('connector_actions').insert({

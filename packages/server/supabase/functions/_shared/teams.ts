@@ -155,10 +155,10 @@ export async function sendTeamsTestMessage(
     '@type': 'MessageCard',
     '@context': 'https://schema.org/extensions',
     themeColor: '7C3AED',
-    summary: `Mushi test — Teams is wired up for ${projectName}`,
+    summary: `Mushi Mushi test — Teams is wired up for ${projectName}`,
     sections: [
       {
-        activityTitle: '✅ Mushi test message',
+        activityTitle: '✅ Mushi Mushi test message',
         activityText: `Teams is wired up for **${projectName}**. You will receive report and QA alerts here.`,
       },
     ],

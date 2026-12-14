@@ -257,7 +257,7 @@ export function adviseCi(input: AdvisorInput): CiOverviewAdvice[] {
       id: `unknown_runner:${r.repo}:${r.name}`,
       severity: 'medium',
       title: `A new self-hosted runner "${r.name}" appeared on ${r.repo}`,
-      detail: 'Mushi first saw this runner in the last 7 days. No host heartbeat lists it and it has no mushi- label, so Mushi cannot say whose machine it is.',
+      detail: 'Mushi Mushi first saw this runner in the last 7 days. No host heartbeat lists it and it has no mushi- label, so Mushi Mushi cannot say whose machine it is.',
       evidence: `First seen ${r.firstSeenAt}${firstJob ? `, first job ${firstJob}` : ''} in ${r.repo}.`,
       fix: 'If you did not add this machine, remove it.',
       repo: r.repo,

@@ -160,10 +160,10 @@ function uniquePrices(list: PriceOption[]): PriceOption[] {
 }
 
 /** How a vendor id reads in a line label. */
-const VENDOR_NAMES: Record<string, string> = { mushi: 'Mushi AI', llm_provider: 'AI provider', github: 'GitHub', aws: 'AWS', supabase: 'Supabase', sentry: 'Sentry', vercel: 'Vercel', anthropic: 'Anthropic', openai: 'OpenAI', apple: 'Apple', google: 'Google', revenuecat: 'RevenueCat', stripe: 'Stripe', cloudflare: 'Cloudflare' }
+const VENDOR_NAMES: Record<string, string> = { mushi: 'Mushi Mushi AI', llm_provider: 'AI provider', github: 'GitHub', aws: 'AWS', supabase: 'Supabase', sentry: 'Sentry', vercel: 'Vercel', anthropic: 'Anthropic', openai: 'OpenAI', apple: 'Apple', google: 'Google', revenuecat: 'RevenueCat', stripe: 'Stripe', cloudflare: 'Cloudflare' }
 
 export const COMPONENT_LABELS: Record<string, string> = {
-  'llm.mushi': 'Mushi AI on this app',
+  'llm.mushi': 'Mushi Mushi AI on this app',
   'llm.provider': 'Your AI provider spend',
   'ci.github_actions': 'GitHub Actions minutes',
   'supabase.project': 'Supabase project',
@@ -242,7 +242,7 @@ export async function buildBreakEven(
   if (led) {
     for (const a of led.apps) {
       if (a.mushiLlm.state === 'ok' && (a.mushiLlm.usd ?? 0) > 0) {
-        candidates.push(line({ projectId: a.projectId, component: 'llm.mushi', vendor: 'mushi', monthlyUsd: a.mushiLlm.usd ?? 0, formula: `Σ metered cost of ${a.mushiLlm.calls} Mushi AI call${a.mushiLlm.calls === 1 ? '' : 's'}, ${LEDGER_NOTE}`, inputs: { calls: a.mushiLlm.calls }, source: 'measured', confidence: 'high', asOf: nowIso, origin: 'estimator' }))
+        candidates.push(line({ projectId: a.projectId, component: 'llm.mushi', vendor: 'mushi', monthlyUsd: a.mushiLlm.usd ?? 0, formula: `Σ metered cost of ${a.mushiLlm.calls} Mushi Mushi AI call${a.mushiLlm.calls === 1 ? '' : 's'}, ${LEDGER_NOTE}`, inputs: { calls: a.mushiLlm.calls }, source: 'measured', confidence: 'high', asOf: nowIso, origin: 'estimator' }))
       }
       if (a.providerLlm.state === 'ok' && (a.providerLlm.usd ?? 0) > 0) {
         candidates.push(line({ projectId: a.projectId, component: 'llm.provider', vendor: 'llm_provider', monthlyUsd: a.providerLlm.usd ?? 0, formula: `Provider cost report for this app's bound project, ${LEDGER_NOTE}`, source: 'measured', confidence: 'high', asOf: nowIso, origin: 'estimator' }))

@@ -491,7 +491,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
           id: configRow.id,
           status: 'manual_required',
           domains: domainChallenges,
-          hint: 'OIDC config saved for audit. Mushi cannot auto-register OIDC providers — open a Supabase support ticket and reference this config id, or switch to SAML 2.0 for self-service.',
+          hint: 'OIDC config saved for audit. Mushi Mushi cannot auto-register OIDC providers — open a Supabase support ticket and reference this config id, or switch to SAML 2.0 for self-service.',
         },
       },
       202,

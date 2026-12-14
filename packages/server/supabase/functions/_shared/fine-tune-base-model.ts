@@ -23,7 +23,7 @@ export function resolveVendor(baseModel: string): VendorName {
     `[fine-tune] Cannot resolve vendor for base_model="${baseModel}". ` +
     'Use a known prefix: openai:gpt-4o-mini, openai:gpt-3.5-turbo-0125, ' +
     'bedrock:<model-id>, claude-<model-id>, etc. ' +
-    'Mushi never falls back to stub in production.',
+    'Mushi Mushi never falls back to stub in production.',
   )
 }
 

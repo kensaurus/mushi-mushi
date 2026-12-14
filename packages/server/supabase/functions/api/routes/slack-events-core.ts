@@ -236,13 +236,13 @@ export function parseMushiCommand(rawText: string | null | undefined): MushiComm
 }
 
 export const MUSHI_HELP_TEXT = [
-  '*Mushi commands*',
-  '• `/mushi voice <text>` — dictate a request; Mushi transcribes, proposes an action and asks you to confirm',
+  '*Mushi Mushi commands*',
+  '• `/mushi voice <text>` — dictate a request; Mushi Mushi transcribes, proposes an action and asks you to confirm',
   '• `/mushi list` — last 10 open reports',
   '• `/mushi open <id>` — open a report in the console',
   '• `/mushi resolve <id>` — mark a report resolved',
   '• `/mushi reply <id> <message>` — answer the person who reported it; they see it word for word in your app',
-  '• Or drop an *audio clip* in a connected channel and Mushi will transcribe it.',
+  '• Or drop an *audio clip* in a connected channel and Mushi Mushi will transcribe it.',
 ].join('\n')
 
 /**
@@ -965,7 +965,7 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
       await auditRow.resolve('accepted', 200, Date.now() - t0, 'Workspace not connected')
       return c.json(
         eph(
-          ':link: This Slack workspace is not connected to a Mushi project yet. Open the console → *Integrations → Slack* and click *Add to Slack*.',
+          ':link: This Slack workspace is not connected to a Mushi Mushi project yet. Open the console → *Integrations → Slack* and click *Add to Slack*.',
         ),
       )
     }

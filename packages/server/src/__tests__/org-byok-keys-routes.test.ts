@@ -156,7 +156,7 @@ describe('why a key fails, as the key list says it', () => {
     const cases: Array<[string, string, string | null]> = [
       ['auth_failed', 'error_auth', 'The provider rejected this key.'],
       ['quota_exhausted', 'error_quota', 'The account is rate-limited or out of quota.'],
-      ['active', 'error_network', "Mushi could not reach the provider to test this key."],
+      ['active', 'error_network', "Mushi Mushi could not reach the provider to test this key."],
       ['active', 'ok', null],
     ]
     for (const [status, test_status, reason] of cases) {

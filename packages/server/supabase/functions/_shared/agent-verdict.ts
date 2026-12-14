@@ -138,12 +138,12 @@ export function verdictCommentText(category: NoPrCategory, reason: string, repor
   const said = reason ? ` It said: "${reason}"` : '';
   const head =
     category === 'already_fixed'
-      ? `Mushi's fix agent says this is already fixed, but nothing has confirmed it yet, so the issue stays open.${said}`
+      ? `Mushi Mushi's fix agent says this is already fixed, but nothing has confirmed it yet, so the issue stays open.${said}`
       : category === 'not_actionable'
-      ? `Mushi's fix agent found nothing in the code it can tie this issue to.${said}`
+      ? `Mushi Mushi's fix agent found nothing in the code it can tie this issue to.${said}`
       : category === 'needs_human'
-        ? `Mushi's fix agent stopped: this needs a person to decide or check.${said}`
-        : `Mushi's fix agent says the code for this issue is in another repository.${said}`;
+        ? `Mushi Mushi's fix agent stopped: this needs a person to decide or check.${said}`
+        : `Mushi Mushi's fix agent says the code for this issue is in another repository.${said}`;
   const tail = archived ? ' Archived until it escalates: Sentry brings it back if it gets worse.' : '';
   // The quoted reason is the agent's own words (EU AI Act Art. 50(2)).
   const ai = reason ? `\n${aiNotice(AI_PART.reason)}` : '';
@@ -349,7 +349,7 @@ export async function applyVerdictToSentry(
           kind: 'pr_state_changed',
           status: 'fail',
           label: `Sentry issue ${link.external_id}: verdict not sent`,
-          detail: 'Mushi could not confirm that this Sentry issue belongs to one of this app’s Sentry projects, so it wrote nothing. It asks Sentry again next time.',
+          detail: 'Mushi Mushi could not confirm that this Sentry issue belongs to one of this app’s Sentry projects, so it wrote nothing. It asks Sentry again next time.',
           dedupeKey: `sentry_verdict_unconfirmed:${verdict.category}:${link.external_id}`,
         });
         result.failed.push({ issueId: link.external_id, error: 'project_unconfirmed' });
@@ -369,7 +369,7 @@ export async function applyVerdictToSentry(
                 kind: 'pr_state_changed',
                 status: 'ok',
                 label: `Sentry issue ${link.external_id} filed under its own project`,
-                detail: `It belongs to Sentry project "${slug}", which another Mushi project in this organization owns.`,
+                detail: `It belongs to Sentry project "${slug}", which another Mushi Mushi project in this organization owns.`,
                 dedupeKey: `sentry_verdict_routed:${link.external_id}`,
                 payload: { toProjectId: routed.projectId, reportId: routed.reportId },
               });

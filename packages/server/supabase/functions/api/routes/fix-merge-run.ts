@@ -233,7 +233,7 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
     // THAT code, and the merge re-runs every gate on it.
     const headSha = outcome.checkedHead ?? null
     if (!headSha) {
-      return { status: 502, body: { ok: false, error: { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the pull request on GitHub. Try again in a minute.' } } }
+      return { status: 502, body: { ok: false, error: { code: 'GITHUB_READ_FAILED', message: 'Mushi Mushi could not read the pull request on GitHub. Try again in a minute.' } } }
     }
     try {
       const { approval, created } = await requestApproval(db, {
@@ -252,7 +252,7 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
       return { status: 409, body: approvalRequiredBody(approval, consolePageUrl(approvalPagePath(approval.id)), 'merge this pull request') }
     } catch (err) {
       if (err instanceof ApprovalsUnavailable) {
-        return { status: 503, body: { ok: false, error: { code: 'APPROVALS_UNAVAILABLE', message: 'Mushi could not store the request for approval, so it did not merge. Try again in a minute.' } } }
+        return { status: 503, body: { ok: false, error: { code: 'APPROVALS_UNAVAILABLE', message: 'Mushi Mushi could not store the request for approval, so it did not merge. Try again in a minute.' } } }
       }
       throw err
     }

@@ -60,7 +60,7 @@ describe('revertPrTitle', () => {
 
   it('never doubles the prefix and has a fallback', () => {
     expect(revertPrTitle('Revert "fix: cart"')).toBe('Revert: fix: cart')
-    expect(revertPrTitle('')).toBe('Revert: a Mushi fix')
+    expect(revertPrTitle('')).toBe('Revert: a Mushi Mushi fix')
   })
 
   it('the body keeps the full message', () => {

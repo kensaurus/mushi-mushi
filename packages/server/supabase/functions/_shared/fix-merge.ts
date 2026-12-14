@@ -130,7 +130,7 @@ export async function mergeGithubPullRequest(
         alreadyMerged: false,
         behind: true,
         message: updated
-          ? 'The branch was behind the base branch, and this repo requires branches to be up to date before merging. Mushi updated it with the base branch; CI runs again. Merge once the checks pass.'
+          ? 'The branch was behind the base branch, and this repo requires branches to be up to date before merging. Mushi Mushi updated it with the base branch; CI runs again. Merge once the checks pass.'
           : 'The branch is behind the base branch, and this repo requires branches to be up to date before merging. Update the branch on GitHub (it may have conflicts), then merge once the checks pass.',
       };
     }

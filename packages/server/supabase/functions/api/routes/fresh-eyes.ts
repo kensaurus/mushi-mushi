@@ -185,7 +185,7 @@ export function registerFreshEyesRoutes(app: Hono<{ Variables: Variables }>): vo
         'TEST_ACCOUNT_UNAVAILABLE',
         mode === 'hook'
           ? "This app makes its own test accounts through its hook: start the test with Run now on the console, or give the app's own test account in MUSHI_FRESH_EYES_EMAIL and MUSHI_FRESH_EYES_PASSWORD."
-          : "Accounts in this Mushi's sign-in are off for this app. An owner or admin turns them on under Personas → Test accounts, only for an app that signs in on this Mushi.",
+          : "Accounts in this Mushi Mushi's sign-in are off for this app. An owner or admin turns them on under Personas → Test accounts, only for an app that signs in on this Mushi Mushi.",
         403,
       )
     }

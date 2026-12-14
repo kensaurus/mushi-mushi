@@ -1062,7 +1062,7 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
     if (!pageUrl) return c.json({ ok: false, error: { code: 'NO_LIVE_URL', message: "Add your live site address first: your app's web address in Settings, the site watch or the site audit." } }, 409)
     if (!assertSafeOutboundUrl(pageUrl).ok) return c.json({ ok: false, error: { code: 'UNSAFE_URL', message: 'The live site address is not a public https address.' } }, 400)
     if (!fc || fc.source !== 'byok') {
-      return c.json({ ok: false, error: { code: 'FIRECRAWL_KEY_REQUIRED', message: 'Add your own Firecrawl key in Settings → Web tools. Mushi never uses its own key for this.' } }, 409)
+      return c.json({ ok: false, error: { code: 'FIRECRAWL_KEY_REQUIRED', message: 'Add your own Firecrawl key in Settings → Web tools. Mushi Mushi never uses its own key for this.' } }, 409)
     }
     const now = deps.now()
     let claimed: boolean

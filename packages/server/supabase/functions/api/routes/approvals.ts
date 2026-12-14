@@ -323,7 +323,7 @@ export function registerApprovalsRoutes(app: Hono<{ Variables: Variables }>): vo
     if (denied) return denied
     const body = (await c.req.json().catch(() => ({}))) as { approverUserId?: unknown; decidedVia?: unknown; reason?: unknown }
     if (typeof body.approverUserId !== 'string' || !UUID_RE.test(body.approverUserId)) {
-      return c.json({ ok: false, error: { code: 'INVALID_APPROVER', message: 'approverUserId must be a Mushi user id.' } }, 400)
+      return c.json({ ok: false, error: { code: 'INVALID_APPROVER', message: 'approverUserId must be a Mushi Mushi user id.' } }, 400)
     }
     if (body.decidedVia !== 'slack') {
       return c.json({ ok: false, error: { code: 'INVALID_DECIDED_VIA', message: "decidedVia must be 'slack'." } }, 400)

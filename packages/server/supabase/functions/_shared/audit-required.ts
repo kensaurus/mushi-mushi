@@ -41,7 +41,7 @@ export interface AuditEntry {
 }
 
 export const AUDIT_UNAVAILABLE_MESSAGE =
-  'Nothing was changed. Mushi could not record this change in the audit log, so it stopped. Try again in a minute.'
+  'Nothing was changed. Mushi Mushi could not record this change in the audit log, so it stopped. Try again in a minute.'
 
 export class AuditWriteError extends Error {
   readonly code = 'AUDIT_UNAVAILABLE'
