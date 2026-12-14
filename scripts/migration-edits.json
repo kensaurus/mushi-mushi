@@ -348,6 +348,14 @@
     "packages/server/supabase/migrations/20261216201000_signal_persistence.sql": {
       "reason": "Not applied anywhere when edited (written 2026-12-10, review r7, edited 2026-12-11 before the lead applies it): signal_persistence splits dismissals exactly like signal_trail (20261202110000): Mushi Mushi's clean-up is cleared, every other dismissal (a person, an agent, an expiry close) is dismissed. Hosted and self-host first run this version.",
       "hash": "64ef635ffc306ff1"
+    },
+    "deploy/helm/migrations/20261216233500_tester_gift_card_limits_on_release.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-14 in the gap-closing batch, edited the same day before the lead applied it): 'sending', the Tremendous worker claim, joined the counted statuses so an order in flight counts toward the cap and its later complete write is never refused. Hosted first ran this version (applied 2026-12-14 10:1xZ, ledger 20261216233500).",
+      "hash": "902b10bb8ea08c05"
+    },
+    "packages/server/supabase/migrations/20261216233500_tester_gift_card_limits_on_release.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-14 in the gap-closing batch, edited the same day before the lead applied it): 'sending', the Tremendous worker claim, joined the counted statuses so an order in flight counts toward the cap and its later complete write is never refused. Hosted first ran this version (applied 2026-12-14 10:1xZ, ledger 20261216233500).",
+      "hash": "902b10bb8ea08c05"
     }
   }
 }
