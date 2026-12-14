@@ -82,7 +82,7 @@ const home = {
 }
 const pageData = (data: unknown) => ({ data, loading: false, error: null, errorMessage: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() })
 const ent = { isOperator: false as boolean | undefined, projectRole: 'owner' as string | null }
-/** GET …/held-fixes?view=counts (Fixes › Shipped past a hold's counts); null: not answered. */
+/** GET …/held-fixes?view=counts (Sign-offs' counts); null: not answered. */
 const heldCounts = { data: null as unknown, asked: [] as string[], keptWhenNull: false }
 
 vi.mock('../lib/delegatedDecisions.generated.json', () => ({
@@ -129,6 +129,11 @@ vi.mock('../components/PagePosture', () => ({
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
 vi.mock('../components/Confetti', () => ({ Confetti: () => null }))
 vi.mock('../components/dashboard/QuotaBanner', () => ({ QuotaBanner: () => null }))
+// Home's own reads (whose voice, promise tiles, where flow breaks) as markers: this file checks
+// where they sit, their own tests check what they say.
+vi.mock('../components/home/VoiceBar', () => ({ VoiceBar: () => createElement('div', { 'data-testid': 'mock-voice' }) }))
+vi.mock('../components/home/PromiseTiles', () => ({ PromiseTiles: () => createElement('div', { 'data-testid': 'mock-promises' }) }))
+vi.mock('../components/home/FlowBreaksCard', () => ({ FlowBreaksCard: () => createElement('div', { 'data-testid': 'mock-flow-breaks' }) }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -202,13 +207,58 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     home.ownerGates = [
       { id: 'gate_authenticator', state: 'none', text: 'Add your authenticator app. Without it you cannot say a held fix is fine or merge a batch.', action: { label: 'Add it', to: '/settings?tab=security' } },
     ]
-    heldCounts.data = { counts: { shipped: 5, unreviewed: 3, high: 2, highUnreviewed: 1 } }
+    // None of them high risk: no Sign-offs line above, so Needs you carries the held row.
+    heldCounts.data = { counts: { shipped: 5, unreviewed: 3, high: 2, highUnreviewed: 0 } }
     await mount(true, '2026-12-23T08:00:00Z')
+    expect(container.querySelector('[data-testid="home-sign-off-hero"]')).toBeNull()
     expect(gateIds()).toEqual(['home-needs-you-gate_authenticator', 'home-needs-you-gate_held_ships', 'home-needs-you-delegated_decisions'])
     const held = container.querySelector('[data-testid="home-needs-you-gate_held_ships"]')!
-    expect(held.textContent).toContain('3 fixes shipped past a hold, not read since they shipped, 1 of them high risk.')
-    expect(held.querySelector('a')!.getAttribute('href')).toBe(`/fixes?view=holds&project=${PROJECT}`)
+    expect(held.textContent).toContain('3 fixes shipped past a hold, not read since they shipped, 0 of them high risk.')
+    expect(held.querySelector('a')!.getAttribute('href')).toBe(`/sign-offs?project=${PROJECT}`)
     expect(container.querySelector('[data-testid="home-needs-you-gate_authenticator"] a')!.getAttribute('href')).toBe('/settings?tab=security')
+  })
+
+  it('a high-risk held fix nobody read leads Home as the Sign-offs line, and Needs you drops its held row (spec §3.6 item 1)', async () => {
+    home.ownerGates = [
+      { id: 'gate_authenticator', state: 'none', text: 'Add your authenticator app. Without it you cannot say a held fix is fine or merge a batch.', action: { label: 'Add it', to: '/settings?tab=security' } },
+    ]
+    heldCounts.data = { counts: { shipped: 61, unreviewed: 61, high: 17, highUnreviewed: 17, riskUnknown: 0, riskUnknownUnreviewed: 0 } }
+    await mount(true, '2026-12-23T08:00:00Z')
+    const hero = container.querySelector('[data-testid="home-sign-off-hero"]')!
+    expect(hero.textContent).toContain('17 high-risk fixes shipped past a hold, and nobody read the diff since')
+    expect(hero.textContent).toContain('44 more held fixes to read later')
+    expect(hero.querySelector('a')!.getAttribute('href')).toBe(`/sign-offs?project=${PROJECT}`)
+    // One place per fact: the held row is gone; the authenticator row stays, since fine needs it.
+    expect(gateIds()).toEqual(['home-needs-you-gate_authenticator', 'home-needs-you-delegated_decisions'])
+    // It comes before Needs you in the page.
+    const needs = container.querySelector('[data-testid="home-needs-row"]')!
+    expect(hero.compareDocumentPosition(needs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('reads top to bottom: Sign-offs, Needs you, whose voice, the promises, where flow breaks, health (spec §3.6)', async () => {
+    heldCounts.data = { counts: { shipped: 3, unreviewed: 3, high: 1, highUnreviewed: 1 } }
+    await mount(false, '2026-12-23T08:00:00Z')
+    const ids = ['home-sign-off-hero', 'home-needs-row', 'mock-voice', 'mock-promises', 'mock-flow-breaks', 'home-health']
+    const els = ids.map((id) => container.querySelector(`[data-testid="${id}"]`))
+    els.forEach((el, i) => expect(el, ids[i]).not.toBeNull())
+    for (let i = 1; i < els.length; i++) {
+      expect(els[i - 1]!.compareDocumentPosition(els[i]!) & Node.DOCUMENT_POSITION_FOLLOWING, `${ids[i - 1]} before ${ids[i]}`).toBeTruthy()
+    }
+    // The live-site screenshot is gone from Home (spec A1).
+    expect(container.querySelector('[data-testid="home-app-picture"]')).toBeNull()
+  })
+
+  it('no Sign-offs line before the counts arrive, when they failed, or for a viewer', async () => {
+    heldCounts.data = null
+    await mount(false, '2026-12-23T08:00:00Z')
+    expect(container.querySelector('[data-testid="home-sign-off-hero"]')).toBeNull()
+    heldCounts.data = { projectId: PROJECT, days: 30, rows: [] }
+    await mount(false, '2026-12-23T08:00:00Z')
+    expect(container.querySelector('[data-testid="home-sign-off-hero"]')).toBeNull()
+    heldCounts.data = { counts: { shipped: 2, unreviewed: 2, high: 2, highUnreviewed: 2 } }
+    ent.projectRole = 'viewer'
+    await mount(false, '2026-12-23T08:00:00Z')
+    expect(container.querySelector('[data-testid="home-sign-off-hero"]')).toBeNull()
   })
 
   it("a waiting authenticator app says when it starts to count, in this browser's time", async () => {
@@ -238,7 +288,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
   })
 
   it('a member who becomes a viewer loses the held row, even if the data hook kept its answer', async () => {
-    heldCounts.data = { counts: { shipped: 5, unreviewed: 3, high: 2, highUnreviewed: 1 } }
+    heldCounts.data = { counts: { shipped: 5, unreviewed: 3, high: 2, highUnreviewed: 0 } }
     heldCounts.keptWhenNull = true
     ent.projectRole = 'member'
     await mount(false, '2026-12-23T08:00:00Z')
