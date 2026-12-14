@@ -16,7 +16,7 @@
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Who wrote a report (server `_shared/reporter-kind.ts` REPORTER_KINDS, stored in `reports.reporter_kind`). */
-export type ReporterKind = 'end_user' | 'operator' | 'agent' | 'machine'
+type ReporterKind = 'end_user' | 'operator' | 'agent' | 'machine'
 
 /**
  * Each kind in words: `who` stands alone (the Reporter row), `by` follows "by" (the Felt strip, the

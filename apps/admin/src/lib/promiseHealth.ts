@@ -64,7 +64,7 @@ export interface PromiseHealthMetric {
 }
 
 /** Whose rows a number counts (server promise-health.ts Population). */
-export type Population = 'your_users' | 'everyone'
+type Population = 'your_users' | 'everyone'
 
 /** Why a number is not checked (server promise-health.ts NotMeasuredReason). */
 type NotMeasuredReason =
@@ -322,7 +322,7 @@ function notMeasuredWords(m: PromiseHealthMetric): string {
  * graded 10 Dec", "last run 14 Dec". Null for a number counted when the page asked (the section
  * says that once) and for an older server.
  */
-export function metricComputed(m: PromiseHealthMetric): string | null {
+function metricComputed(m: PromiseHealthMetric): string | null {
   if (!m.computed || !m.lastComputedAt || !m.computedBy || m.computedBy === 'request') return null
   return `${m.computedBy === 'grader' ? 'last graded' : 'last run'} ${consoleDate(m.lastComputedAt) || m.lastComputedAt}`
 }

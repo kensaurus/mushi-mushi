@@ -8,7 +8,7 @@
  *          qa-story-runner's skip reasons for QA stories); this file only says it in words.
  */
 
-export type CheckState = 'passed' | 'failed' | 'did_not_run'
+type CheckState = 'passed' | 'failed' | 'did_not_run'
 
 /** One check's outcome as the server sends it (site watch `last_run`). */
 export interface CheckRun {
