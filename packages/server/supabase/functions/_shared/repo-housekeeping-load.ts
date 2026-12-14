@@ -43,7 +43,7 @@ const OPEN_PAGES = 5
 /** GitHub API calls left below which the preview stops (other Mushi work shares the token's quota). */
 export const PREVIEW_GITHUB_FLOOR = 300
 export const NO_TOKEN =
-  'No GitHub token is stored for this app. Store a fine-grained token with "Contents: Read and write" and "Pull requests: Read and write" on the repository in the app’s GitHub settings (add "Administration: Read and write" to turn on automatic branch deletion). The Mushi GitHub App is not used for clean-up.'
+  'No GitHub token is stored for this app. Store a fine-grained token with "Contents: Read and write" and "Pull requests: Read and write" on the repository in the app’s GitHub settings (add "Administration: Read and write" to turn on automatic branch deletion). The Mushi Mushi GitHub App is not used for clean-up.'
 /** Kept items returned per repo (the rest are counted). */
 const KEPT_SHOWN = 100
 
@@ -308,7 +308,7 @@ export async function previewRepo(
     listPulls(gh, repo, 'open', OPEN_PAGES),
     recordedHere.some((b) => b.prNumber) ? listPulls(gh, repo, 'closed', CLOSED_PAGES) : Promise.resolve(null),
   ])
-  if (!info.info) return { ...empty, error: info.status === 404 ? 'GitHub did not find this repository with the stored token.' : `GitHub answered ${info.status || 'nothing'} when Mushi read the repository.` }
+  if (!info.info) return { ...empty, error: info.status === 404 ? 'GitHub did not find this repository with the stored token.' : `GitHub answered ${info.status || 'nothing'} when Mushi Mushi read the repository.` }
   if (!branchList.ok || !openList.ok) return { ...empty, defaultBranch: info.info.defaultBranch, deleteBranchOnMerge: info.info.deleteBranchOnMerge, error: 'GitHub did not list the branches or open pull requests. Try again in a minute.' }
   const existing = new Set(branchList.branches.map((b) => b.name))
   const wanted = new Set(recordedHere.filter((b) => existing.has(b.branch) && b.prNumber).map((b) => b.prNumber as number))

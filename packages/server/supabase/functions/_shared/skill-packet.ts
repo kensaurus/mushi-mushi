@@ -94,7 +94,7 @@ export async function composeRunPacket(opts: {
   // Build packet sections
   const sections: string[] = []
 
-  sections.push(`# Mushi Skill Pipeline Run Packet`)
+  sections.push(`# Mushi Mushi Skill Pipeline Run Packet`)
   sections.push(`> **Skill:** ${rootSkill?.title ?? rootSkillSlug}  \n> **Generated:** ${new Date().toUTCString()}`)
   sections.push(`---`)
 

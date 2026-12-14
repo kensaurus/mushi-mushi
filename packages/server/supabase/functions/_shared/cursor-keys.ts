@@ -184,7 +184,7 @@ export async function cursorTurnKeyIds(db: SupabaseClient, projectId: string): P
   if (error) {
     // Before migration 20261212400000 nobody can have turned it on.
     if (/42703|PGRST204/.test(error.code ?? '')) return []
-    throw new Error(`Mushi could not read which Cursor accounts take turns: ${error.message}`)
+    throw new Error(`Mushi Mushi could not read which Cursor accounts take turns: ${error.message}`)
   }
   const ids = (data as { cursor_turn_key_ids?: unknown } | null)?.cursor_turn_key_ids
   return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []

@@ -43,7 +43,7 @@ const DATA_COLLECTORS: Array<[RegExp, string]> = [
   [/^react-native-appsflyer$/, 'AppsFlyer'],
   [/^@datadog\//, 'Datadog'],
   [/^(onesignal|react-native-onesignal|onesignal-cordova-plugin)$/, 'OneSignal'],
-  [/^@mushi-mushi\//, 'Mushi (bug reports)'],
+  [/^@mushi-mushi\//, 'Mushi Mushi (bug reports)'],
 ]
 
 export function dataCollectorsFromPackageJson(text: string | null): string[] | null {

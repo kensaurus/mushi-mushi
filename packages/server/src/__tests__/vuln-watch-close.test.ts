@@ -28,7 +28,7 @@ describe('advisoryReportClose', () => {
   it('closes when every linked hole is upgraded past its fix in a full read', () => {
     const rows = [row(), row({ advisory_id: 'GHSA-23c5-xmqv-rm74', fixed_version: '9.0.6' })]
     expect(advisoryReportClose(rows, facts())).toEqual({ close: true, now: [{ name: 'minimatch', version: '11.0.10' }] })
-    expect(scanFixedLabel([{ name: 'minimatch', version: '11.0.10' }])).toBe('Fixed outside Mushi (version now minimatch 11.0.10)')
+    expect(scanFixedLabel([{ name: 'minimatch', version: '11.0.10' }])).toBe('Fixed outside Mushi Mushi (version now minimatch 11.0.10)')
   })
 
   it('minimatch: a new hole on the upgraded version keeps the report open', () => {

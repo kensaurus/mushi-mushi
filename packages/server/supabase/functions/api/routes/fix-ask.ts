@@ -164,15 +164,15 @@ export async function askForChanges(c: Context, deps: FixTogetherDeps, ask: FixA
   if (!pr || (fix.pr_state !== 'open' && fix.pr_state !== 'draft')) return jsonError(c, 'NO_OPEN_PR', 'This fix has no open pull request to change. Use Retry, or Fix it again from the report.', 409)
 
   if (runner === 'builtin' && fix.agent === OUTSIDE_FIX_AGENT) {
-    return jsonError(c, 'RUNNER_CANNOT', "Mushi's fixer does not push to a pull request a person opened. Choose Cursor or your worker.", 409)
+    return jsonError(c, 'RUNNER_CANNOT', "Mushi Mushi's fixer does not push to a pull request a person opened. Choose Cursor or your worker.", 409)
   }
   if (runner === 'builtin' && reportIds.length > 1) {
-    return jsonError(c, 'RUNNER_CANNOT', "Mushi's fixer cannot continue a pull request that fixes several reports. Choose Cursor or your worker, or start over.", 409)
+    return jsonError(c, 'RUNNER_CANNOT', "Mushi Mushi's fixer cannot continue a pull request that fixes several reports. Choose Cursor or your worker, or start over.", 409)
   }
   const lane = runner === 'worker' ? (await myFixLanes(db, projectId, userId)).find((l) => l.id === (body.laneId ?? f.madeOnLane)) ?? null : null
   if (runner === 'worker' && !lane) return jsonError(c, 'NO_LANE', 'That worker lane is not one of yours for this app. Choose another, or Cursor.', 409)
   if (lane && !lane.longAnswers) {
-    return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi CLI that cannot continue a pull request. Update it (npm i -g @mushi-mushi/cli@next), or choose Cursor. The pull request is still open.`, 409)
+    return jsonError(c, 'WORKER_TOO_OLD', `The machine behind lane ${lane.name} runs a Mushi Mushi CLI that cannot continue a pull request. Update it (npm i -g @mushi-mushi/cli@next), or choose Cursor. The pull request is still open.`, 409)
   }
   const { data: settings, error: settingsErr } = await db.from('project_settings').select('autofix_enabled, cursor_default_model').eq('project_id', projectId).maybeSingle()
   if (settingsErr) return jsonError(c, 'DB_ERROR', 'Could not read the app settings. Try again.', 500)
@@ -181,7 +181,7 @@ export async function askForChanges(c: Context, deps: FixTogetherDeps, ask: FixA
   if (held) return held
 
   const live = await ask.readPull(db as never, fix)
-  if (!live?.headSha) return jsonError(c, 'GITHUB_READ_FAILED', 'Mushi could not read the pull request on GitHub. Try again in a minute.', 503)
+  if (!live?.headSha) return jsonError(c, 'GITHUB_READ_FAILED', 'Mushi Mushi could not read the pull request on GitHub. Try again in a minute.', 503)
   if (!live.open) return jsonError(c, 'NO_OPEN_PR', 'The pull request is already closed or merged on GitHub.', 409)
   const cannot = (code: string, message: string) => c.json({ ok: false, error: { code, message, startOver: true } }, 409)
   if (!live.headRepoId || live.headRepoId !== live.baseRepoId) return cannot('BRANCH_GONE', "The pull request's branch is gone or in a fork, so nobody can add to it.")

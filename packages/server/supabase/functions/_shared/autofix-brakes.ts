@@ -153,7 +153,7 @@ export function decideSourceDraft(r: DiagnosisReportRow, yields: Readonly<Record
   return {
     allowed: false,
     brake: 'source_floor',
-    reason: `Diagnosed, not drafted: few fixes Mushi drafted on its own for ${r.source} reports shipped (at most ${Math.round(lb * 100)}% in the last 30 days), so Mushi drafts one when you click Fix it.`,
+    reason: `Diagnosed, not drafted: few fixes Mushi Mushi drafted on its own for ${r.source} reports shipped (at most ${Math.round(lb * 100)}% in the last 30 days), so Mushi Mushi drafts one when you click Fix it.`,
   }
 }
 
@@ -201,7 +201,7 @@ export function decideAskCap(openAsks: number, cap = AI_ASK_CAP): BrakeVerdict {
   return {
     allowed: false,
     brake: 'ask_cap',
-    reason: `${openAsks} ${openAsks === 1 ? 'fix' : 'fixes'} Mushi started on its own wait for your OK before another draft is written. Review them, or press Fix it on this one.`,
+    reason: `${openAsks} ${openAsks === 1 ? 'fix' : 'fixes'} Mushi Mushi started on its own wait for your OK before another draft is written. Review them, or press Fix it on this one.`,
   }
 }
 
@@ -213,13 +213,13 @@ export function decideAskCap(openAsks: number, cap = AI_ASK_CAP): BrakeVerdict {
 export function decideOpenPrCap(openPrs: number, cap: number | null | undefined): BrakeVerdict {
   const limit = cap === undefined ? DEFAULT_AUTOFIX_MAX_OPEN_PRS : cap
   if (limit == null || openPrs < limit) return { allowed: true }
-  const fixes = openPrs === 1 ? '1 Mushi fix is' : `${openPrs} Mushi fixes are`
+  const fixes = openPrs === 1 ? '1 Mushi Mushi fix is' : `${openPrs} Mushi Mushi fixes are`
   return {
     allowed: false,
     brake: 'open_pr_cap',
     reason:
       `Skipped: ${fixes} waiting for review; review those first. ` +
-      `Mushi starts new fixes on its own again below ${limit} open (Settings → General → Spend limits).`,
+      `Mushi Mushi starts new fixes on its own again below ${limit} open (Settings → General → Spend limits).`,
   }
 }
 
@@ -403,7 +403,7 @@ export function fromPublicChannel(r: DiagnosisReportRow): boolean {
 }
 
 export const PUBLIC_REPORT_REASON =
-  "Waits for your team: it came through your app's public widget, which anyone can use, so Mushi starts a fix only when a member clicks Fix it or queues it."
+  "Waits for your team: it came through your app's public widget, which anyone can use, so Mushi Mushi starts a fix only when a member clicks Fix it or queues it."
 
 /**
  * Mushi Mushi may not start this fix with no person: its kind of report is not certified for

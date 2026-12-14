@@ -310,7 +310,7 @@ export function modelCheck(model: string | null | undefined, ui: boolean, policy
     return { id: 'model', status: 'not_needed', label: name ? `Model: ${name}` : 'Model: unknown', detail: 'No screen or copy change, so any model may ship it after the code review.', evidence: { model: name } }
   }
   if (!name) {
-    return { id: 'model', status: 'needs_person', label: 'Model: unknown', detail: 'Mushi does not know which model wrote this screen change, so a person looks before it ships.', evidence: { model: null } }
+    return { id: 'model', status: 'needs_person', label: 'Model: unknown', detail: 'Mushi Mushi does not know which model wrote this screen change, so a person looks before it ships.', evidence: { model: null } }
   }
   if (modelTrustedForUi(name, policy)) {
     return { id: 'model', status: 'pass', label: `Model: ${name}`, detail: 'This app lets this model ship screen and copy changes on its own.', evidence: { model: name } }
@@ -414,7 +414,7 @@ function listWords(words: readonly string[]): string {
 export function riskCheck(files: readonly ChangedFile[], complete: boolean): QualityCheck {
   const { tier, high } = changeRisk(files, complete)
   if (!complete) {
-    return { id: 'risk', status: 'needs_person', label: 'Risk: unknown', detail: 'Mushi could not read every file this change touches, so a person looks first.', evidence: { tier } }
+    return { id: 'risk', status: 'needs_person', label: 'Risk: unknown', detail: 'Mushi Mushi could not read every file this change touches, so a person looks first.', evidence: { tier } }
   }
   if (tier === 'high') {
     const areas = [...new Set(high.map((h) => h.what))]
@@ -458,7 +458,7 @@ export function isGenericTitle(title: string): boolean {
 
 export function titleCheck(title: string | null | undefined): QualityCheck {
   if (title === null || title === undefined) {
-    return { id: 'title', status: 'not_checked', label: 'Title: not read', detail: 'Mushi did not read the pull request title.' }
+    return { id: 'title', status: 'not_checked', label: 'Title: not read', detail: 'Mushi Mushi did not read the pull request title.' }
   }
   const shown = title.trim().slice(0, 80)
   if (isGenericTitle(title)) {
@@ -889,7 +889,7 @@ export function screensCheck(
       label: 'Screens: not scored',
       detail: policy.requireScreens
         ? "This app needs a screen score before a screen change ships, and this change has none. Score this fix's screens, or look yourself."
-        : "This change's screens were not captured against its base yet, so Mushi could not compare before and after.",
+        : "This change's screens were not captured against its base yet, so Mushi Mushi could not compare before and after.",
     }
   }
   // A look that timed out is no longer awaited (side_by_side_timed_out): needsPairwise stays empty, so the
@@ -924,7 +924,7 @@ function sideBySideWords(notChecked: ReadonlyArray<{ path: string; why: string }
   if (split.length > 0) {
     return {
       label: `Screens: not conclusive on ${split[0]} — ${CHECK_YOURSELF}`,
-      why: `Side by side, the old screen of ${split.slice(0, 3).join(', ')} did not win, so Mushi cannot say it got worse. Check the screens yourself before approving.`,
+      why: `Side by side, the old screen of ${split.slice(0, 3).join(', ')} did not win, so Mushi Mushi cannot say it got worse. Check the screens yourself before approving.`,
     }
   }
   return null
@@ -1024,7 +1024,7 @@ export function evaluateQuality(input: QualityInput): QualityResult {
   const counted = checks.filter((c) => !c.advisory)
   const riskTier = changeRisk(input.files, input.filesComplete).tier
   const notChecked = counted.filter((c) => c.status === 'not_checked').map((c) => c.detail)
-  if (!input.filesComplete) notChecked.unshift('The pull request has more files than Mushi read, so some were not checked.')
+  if (!input.filesComplete) notChecked.unshift('The pull request has more files than Mushi Mushi read, so some were not checked.')
   if (policy.mode === 'off') {
     return { verdict: 'ship', reasons: ['The quality gate is off for this app.'], checks, uiTouched: ui, riskTier, notChecked }
   }
@@ -1042,7 +1042,7 @@ export function evaluateQuality(input: QualityInput): QualityResult {
   }
   return {
     verdict: 'ship',
-    reasons: [ui ? 'Nothing Mushi checked got worse, and this model may ship screen changes here.' : `No screen or copy change, and its risk is ${riskTier}.`],
+    reasons: [ui ? 'Nothing Mushi Mushi checked got worse, and this model may ship screen changes here.' : `No screen or copy change, and its risk is ${riskTier}.`],
     checks,
     uiTouched: ui,
     riskTier,

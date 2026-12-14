@@ -340,7 +340,7 @@ async function switchAccount(c: Ctx, deps: WorkStatusDeps): Promise<Response> {
   const account = parseCursorAccount(body?.account)
   if (!account) return err(c, 'VALIDATION_ERROR', 'Give the e-mail address of the Cursor account the machine should use.', 400)
   if (!canSwitch(host)) {
-    return err(c, 'CLI_TOO_OLD', `${host.hostname}'s Mushi CLI is too old to switch accounts from here. Update it there (${WORKER_UPDATE_DOCS_LABEL}: ${WORKER_UPDATE_DOCS_URL}), or run cursor-agent login on the machine.`, 409)
+    return err(c, 'CLI_TOO_OLD', `${host.hostname}'s Mushi Mushi CLI is too old to switch accounts from here. Update it there (${WORKER_UPDATE_DOCS_LABEL}: ${WORKER_UPDATE_DOCS_URL}), or run cursor-agent login on the machine.`, 409)
   }
   const current = currentCursorLogin(parseStoredCursorLogin(host.cursor_login), now)
   const inFlight = !!current && !isFinal(current.state)

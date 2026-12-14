@@ -457,11 +457,11 @@ ${step1}
 2. Fix it as described under "How to fix it" below.
 ${step3}
 4. Never merge, never force-push, never touch secrets or CI credentials. A person can read every line before it merges.
-5. If you cannot find the cause, do NOT open a pull request. Finish the run without one, with the verdict line described below, and say what you checked and what to look at next. A pull request that only adds notes, markdown or TODO comments is not a fix: Mushi flags it as needs-investigation and leaves the report open.`)}
+5. If you cannot find the cause, do NOT open a pull request. Finish the run without one, with the verdict line described below, and say what you checked and what to look at next. A pull request that only adds notes, markdown or TODO comments is not a fix: Mushi Mushi flags it as needs-investigation and leaves the report open.`)}
 
 ${FIX_AGENT_CONTRACT}
 
-Mushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`
+Mushi Mushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`
 }
 
 /** Branch the agent is asked to use; the Cursor helper owns the prefix/validation rules. */
@@ -662,11 +662,11 @@ async function cursorDispatchWithKey(input: CloudDispatchInput, client: { apiKey
     const created = await createCursorAgentV1(client, {
       prompt: `${input.prompt}
 
-Mushi ids for this fix: project ${input.projectId}, report ${input.reportId}, fix attempt ${input.attemptId}.`,
+Mushi Mushi ids for this fix: project ${input.projectId}, report ${input.reportId}, fix attempt ${input.attemptId}.`,
       repoUrl: input.repoUrl,
       startingRef: input.baseRef,
       agentId,
-      name: input.name ?? `Mushi fix ${input.reportId.slice(0, 8)}`,
+      name: input.name ?? `Mushi Mushi fix ${input.reportId.slice(0, 8)}`,
       model: input.model,
       autoCreatePR: input.autoCreatePR ?? true,
       skipReviewerRequest: true,

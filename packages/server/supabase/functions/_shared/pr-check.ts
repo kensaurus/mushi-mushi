@@ -397,7 +397,7 @@ function policiesItem(files: readonly PrCheckFile[], p: NonNullable<PrCheckInput
     ...item,
     advisory: true,
     label: p.scanWithoutRefsAt ? 'Policies: not checked (scan predates policy references)' : 'Policies: not checked (no Security scan)',
-    detail: `${item.detail} Scan it in Mushi (Security, Scan now): ${p.setupUrl}`,
+    detail: `${item.detail} Scan it in Mushi Mushi (Security, Scan now): ${p.setupUrl}`,
     evidence: { ...(item.evidence ?? {}), setup: 'security_scan' },
   }
 }
@@ -434,7 +434,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
       status: 'not_checked',
       advisory: true,
       label: 'Screens: not compared (no serve command set)',
-      detail: `Screens not compared: no serve command set for this app. Set how your app is served in Mushi (Fixes, All attempts, Fix screens): ${input.screens.settingsUrl}`,
+      detail: `Screens not compared: no serve command set for this app. Set how your app is served in Mushi Mushi (Fixes, All attempts, Fix screens): ${input.screens.settingsUrl}`,
       evidence: { setup: 'serve_command' },
     }
   } else if (input.screens.state === 'setup') {
@@ -484,7 +484,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
 
   const reasons: string[] = []
   for (const c of checks) if (c.status === 'fail' && !c.advisory) reasons.push(c.detail)
-  if (!input.filesComplete) reasons.push('GitHub listed more changed files than Mushi reads (3,000), so the rest were not checked.')
+  if (!input.filesComplete) reasons.push('GitHub listed more changed files than Mushi Mushi reads (3,000), so the rest were not checked.')
   for (const c of checks) if (c.status === 'not_checked') reasons.push(c.detail)
   for (const c of checks) if (c.status === 'fail' && c.advisory) reasons.push(c.detail)
 
@@ -587,12 +587,12 @@ export function checkRunOutput(
   // An advisory finding never holds, but a head with one is not a plain OK on GitHub either.
   const conclusion: CheckConclusion = base === 'success' && !opts.override && r.checks.some((c) => c.status === 'fail' && c.advisory) ? 'neutral' : base
   const screensNotNeeded = r.checks.find((c) => c.id === 'screens')?.status === 'not_needed'
-  const lead = r.reasons[0] ?? (screensNotNeeded ? 'No screen changed, and nothing Mushi checked got worse.' : 'Nothing Mushi checked got worse.')
+  const lead = r.reasons[0] ?? (screensNotNeeded ? 'No screen changed, and nothing Mushi Mushi checked got worse.' : 'Nothing Mushi Mushi checked got worse.')
   const title = opts.override
     ? cut(`Overridden by ${opts.override.by}: ${opts.override.reason}`, 120)
     : cut(`${OUTCOME_WORD[r.outcome]}: ${r.outcome === 'hold' ? 'held. ' : ''}${lead}`, 120)
   const lines: string[] = []
-  if (opts.expectation) lines.push(expectationMarkdown(opts.expectation), '', '### What Mushi checked', '')
+  if (opts.expectation) lines.push(expectationMarkdown(opts.expectation), '', '### What Mushi Mushi checked', '')
   if (opts.override) {
     lines.push(`**Overridden** by ${cell(opts.override.by)}: ${cell(opts.override.reason)}`, '', `Without the override this head is **${OUTCOME_WORD[r.outcome]}**.`, '')
     if (CARRIED_PREFIX.test(opts.override.reason)) lines.push('The override was carried from an earlier head: every flagged line is the same as the lines it covered.', '')
@@ -603,7 +603,7 @@ export function checkRunOutput(
   }
   lines.push('| Check | Result | Why |', '| --- | --- | --- |')
   for (const c of r.checks) lines.push(`| ${cell(c.label)} | ${c.status === 'fail' && c.advisory ? 'Note' : STATUS_WORD[c.status]} | ${cell(cut(c.detail, 300))} |`)
-  lines.push('', `See it, check again or override with a reason in Mushi: ${opts.detailsUrl}`)
+  lines.push('', `See it, check again or override with a reason in Mushi Mushi: ${opts.detailsUrl}`)
   const hits = r.checks.flatMap((c) => c.hits ?? [])
   const facts = r.checks.flatMap((c) => c.facts ?? [])
   const parts: string[] = []

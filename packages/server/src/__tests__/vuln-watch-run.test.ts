@@ -428,7 +428,7 @@ describe('the scan closes and reopens known-hole reports', () => {
     expect(lodashReport(db)).toMatchObject({ status: 'fixed', closed_via: 'automatic', fixed_at: NOW.toISOString() })
     expect((lodashReport(db).custom_metadata as Record<string, unknown>).scan_close).toEqual({
       run_id: out.runId, commit_sha: SHA, at: NOW.toISOString(), by: 'vuln-watch',
-      label: 'Fixed outside Mushi (version now lodash 4.17.21)', versions: [{ name: 'lodash', version: '4.17.21' }],
+      label: 'Fixed outside Mushi Mushi (version now lodash 4.17.21)', versions: [{ name: 'lodash', version: '4.17.21' }],
     })
     // Its runtime hole is still there; runtime pins are a person's call anyway.
     expect(phpReport(db).status).toBe('classified')

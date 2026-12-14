@@ -763,7 +763,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         // stored `vault://<name>` is resolved by name with the service role.
         if (plan.action === 'reject') {
           return c.json(
-            { ok: false, error: { code: 'VAULT_REF_NOT_ALLOWED', message: `${settingLabel(key)}: paste the secret itself. Mushi stores it in Vault.` } },
+            { ok: false, error: { code: 'VAULT_REF_NOT_ALLOWED', message: `${settingLabel(key)}: paste the secret itself. Mushi Mushi stores it in Vault.` } },
             400,
           );
         }
@@ -1373,7 +1373,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
           },
           body: JSON.stringify({
             channel: channelId,
-            text: `🐛 Mushi test — Slack is wired up for *${projectName}*.`,
+            text: `🐛 Mushi Mushi test — Slack is wired up for *${projectName}*.`,
           }),
         });
         const json = (await res.json()) as { ok: boolean; error?: string };
@@ -1385,7 +1385,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         const res = await fetch(webhookUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: `🐛 Mushi test — Slack is wired up for *${projectName}*.` }),
+          body: JSON.stringify({ text: `🐛 Mushi Mushi test — Slack is wired up for *${projectName}*.` }),
         });
         if (!res.ok)
           return c.json({ ok: true, data: { ok: false, error: `Webhook HTTP ${res.status}` } });
@@ -1454,7 +1454,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       const startedAt = Date.now();
       const discordResult = await sendDiscordNotification(
         webhookUrl,
-        `🐛 Mushi test — Discord is wired up for **${displayName}**.`,
+        `🐛 Mushi Mushi test — Discord is wired up for **${displayName}**.`,
       );
       await recordChannelTest(db, projectId, 'discord', discordResult.ok, discordResult.error ?? null, startedAt);
       if (!discordResult.ok)

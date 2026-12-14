@@ -123,7 +123,7 @@ export function parseHookAccount(raw: unknown): { ok: true; account: HookAccount
   if (typeof r.name === 'string' && r.name.trim() && r.name.length <= 80 && !CONTROL.test(r.name)) account.name = r.name.trim()
   if (r.id != null) {
     const id = String(r.id)
-    if (!ID_RE.test(id)) return { ok: false, message: 'The hook answered with an id Mushi cannot send back (letters, digits and _.:@+- only, up to 128).' }
+    if (!ID_RE.test(id)) return { ok: false, message: 'The hook answered with an id Mushi Mushi cannot send back (letters, digits and _.:@+- only, up to 128).' }
     account.id = id
   }
   return { ok: true, account }
@@ -166,7 +166,7 @@ export async function callHook(url: string, secret: string, event: HookEvent, pa
   const checked = hookUrl(url)
   if (!checked.ok) return { ok: false, message: checked.message }
   const host = new URL(checked.url).hostname
-  if (!(await resolvesPublic(host, deps.resolver ?? null))) return { ok: false, message: 'The hook address resolves to a private address, so Mushi did not call it.' }
+  if (!(await resolvesPublic(host, deps.resolver ?? null))) return { ok: false, message: 'The hook address resolves to a private address, so Mushi Mushi did not call it.' }
   const body = JSON.stringify({ event, ...payload })
   const signature = await signHookBody(secret, body, deps.now ?? new Date())
   const controller = new AbortController()
@@ -188,7 +188,7 @@ export async function callHook(url: string, secret: string, event: HookEvent, pa
     })
     if (res.status >= 300 && res.status < 400) {
       await res.body?.cancel().catch(() => {})
-      return { ok: false, message: `The hook answered with a redirect (${res.status}); Mushi does not follow it. Give the final address.` }
+      return { ok: false, message: `The hook answered with a redirect (${res.status}); Mushi Mushi does not follow it. Give the final address.` }
     }
     const text = await readCapped(res)
     if (text === null) return { ok: false, message: 'The hook answered with more than 8 KB.' }

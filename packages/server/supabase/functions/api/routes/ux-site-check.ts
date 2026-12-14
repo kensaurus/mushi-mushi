@@ -324,7 +324,7 @@ async function startSiteCheck(
   const sources = await loadSiteAddresses(db, projectId)
   // Only the app's own hosts: an address it set up, where its SDK or its reports came from. Never another site.
   if (!isOwnSiteUrl(url, knownSiteHosts(sources)) && !allowedSiteUrl(url, [sources.stored])) {
-    return { ok: false, code: 'SITE_NOT_SET_UP', message: "Mushi checks only your own app. That address is not one this app uses. Add your app's web address in Settings, General, then try again.", status: 400 }
+    return { ok: false, code: 'SITE_NOT_SET_UP', message: "Mushi Mushi checks only your own app. That address is not one this app uses. Add your app's web address in Settings, General, then try again.", status: 400 }
   }
   if (save) {
     if (!canSave(role)) return { ok: false, code: 'FORBIDDEN', message: "Only an owner or admin can set the app's address.", status: 403 }

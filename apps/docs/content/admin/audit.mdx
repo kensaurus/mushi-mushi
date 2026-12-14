@@ -32,7 +32,7 @@ log.", the actions they made themselves, and the MCP calls made with their own k
 | **Nothing can be edited or deleted** | The database refuses any change or removal of an entry, for every role, Mushi's own services included. |
 | **Each entry is sealed to the one before it** | Every entry carries a hash of itself and of the entry before it (a chain per project). The header shows **Audit log intact since** a date, or the first entry that does not match. |
 | **Kept after a project is deleted** | Entries keep the project's name and team. Owners and admins of the team can still read them. |
-| **Recorded first** | Key changes, member and role changes, single sign-on, settings, retention, merges, prompt changes and safety-stop resets write their entry before they run. If the entry cannot be written, nothing changes and you see "Nothing was changed. Mushi could not record this change in the audit log, so it stopped. Try again in a minute." |
+| **Recorded first** | Key changes, member and role changes, single sign-on, settings, retention, merges, prompt changes and safety-stop resets write their entry before they run. If the entry cannot be written, nothing changes and you see "Nothing was changed. Mushi Mushi could not record this change in the audit log, so it stopped. Try again in a minute." |
 | **Old entries leave only by your policy** | Entries are kept at least 365 days. After that, only your project's retention policy removes them (never under legal hold), and the removal itself is recorded. |
 
 A database superuser could still rebuild a chain. To rule that out too, keep the last

@@ -85,7 +85,9 @@ const CHANGE_WORDS: Record<ChangeType, string> = {
 }
 
 /** Never empty: no Mushi check reads the logic of a change. */
-export const NOT_CHECKED_CORRECTNESS = 'Whether the change is right: Mushi checks screens, rules and risk, not the logic. CI and you do.'
+export const NOT_CHECKED_CORRECTNESS = 'Whether the change is right: Mushi Mushi checks screens, rules and risk, not the logic. CI and you do.'
+/** The same line as expectations stored before 2026-12-14 carry it (fix_attempts.expectation). */
+const LEGACY_NOT_CHECKED_CORRECTNESS = 'Whether the change is right: Mushi checks screens, rules and risk, not the logic. CI and you do.'
 
 const DOC_FILE = /\.(md|mdx|txt|rst|adoc)$/i
 const CONFIG_AREAS = new Set(['checks and build config', 'security headers', 'access rules', 'deploy and app configuration', 'instructions for coding agents'])
@@ -139,7 +141,7 @@ export function computeExpectation(input: ExpectationInput): Expectation {
   const checked = input.checks.filter((c) => c.status === 'pass').map((c) => c.label)
   const held = input.checks.filter((c) => c.status === 'fail').map((c) => c.label)
   const notChecked = input.checks.filter((c) => c.status === 'not_checked').map((c) => c.label)
-  if (!input.filesComplete) notChecked.push('Some changed files: GitHub listed more than Mushi reads')
+  if (!input.filesComplete) notChecked.push('Some changed files: GitHub listed more than Mushi Mushi reads')
   else if (input.files.some((f) => f.patch === null)) notChecked.push('Files GitHub sent no diff for (binary or too large)')
   return contractOf(input.files.map((f) => f.filename), input.filesComplete, lines, checked, held, notChecked, input.outcome)
 }
@@ -171,7 +173,7 @@ function contractOf(
 }
 
 /** The not-checked line of a contract made from a fix's own file list. */
-export const NOT_CHECKED_OWN_PR = "This fix's own pull request: Mushi's check never read its diff"
+export const NOT_CHECKED_OWN_PR = "This fix's own pull request: Mushi Mushi's check never read its diff"
 
 /** A fix's recorded file list, cleaned; empty when it recorded none (null, [] or only blanks). */
 function fileList(files: readonly (string | null)[] | null | undefined): string[] {
@@ -221,7 +223,7 @@ export function expectationSummary(e: Expectation): string {
 
 /** One line for the console: time first, what was not checked beside it. */
 export function expectationSentence(e: Expectation): string {
-  const gaps = e.notChecked.filter((n) => n !== NOT_CHECKED_CORRECTNESS)
+  const gaps = e.notChecked.filter((n) => n !== NOT_CHECKED_CORRECTNESS && n !== LEGACY_NOT_CHECKED_CORRECTNESS)
   const notChecked = gaps.length ? `Not checked: ${gaps.slice(0, 2).join('; ')}, and whether the change is right.` : 'Not checked: whether the change is right.'
   return `Review ${BUCKET_WORDS[e.bucket]}. ${expectationSummary(e)} ${notChecked}`
 }
@@ -239,7 +241,7 @@ export function expectationMarkdown(e: Expectation): string {
     `- **Not checked:** ${e.notChecked.map(md).join('; ')}`,
   ]
   if (e.held.length) lines.push(`- **Held:** ${e.held.map(md).join('; ')}`)
-  if (e.checked.length) lines.push(`- **Checked by Mushi:** ${e.checked.map(md).join('; ')}`)
+  if (e.checked.length) lines.push(`- **Checked by Mushi Mushi:** ${e.checked.map(md).join('; ')}`)
   lines.push('', "_The time comes from the change's size and risk only; this repo's own history is not used yet._")
   return lines.join('\n')
 }

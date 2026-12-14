@@ -172,7 +172,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   const note = parsePersonAnswer(body.instructions, PERSON_NOTE_MAX);
   if (!note.ok) return c.json({ ok: false, error: { code: 'INVALID_INSTRUCTIONS', message: note.message } }, 400);
   if ((answer.text || note.text) && c.get('authMethod') !== 'jwt') {
-    return c.json({ ok: false, error: { code: 'ANSWER_CONSOLE_ONLY', message: 'Answer the agent in the Mushi console. A key cannot answer for a person.' } }, 403);
+    return c.json({ ok: false, error: { code: 'ANSWER_CONSOLE_ONLY', message: 'Answer the agent in the Mushi Mushi console. A key cannot answer for a person.' } }, 403);
   }
   const targetRepoId = body.targetRepoId ?? null;
   if (
@@ -220,7 +220,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   }
   // Choosing whose account is billed is a person's call, made in the console.
   if (cursorKeyChoice.id && c.get('authMethod') !== 'jwt') {
-    return c.json({ ok: false, error: { code: 'CONSOLE_ONLY', message: 'Choose who pays in the console. Leave cursorKeyId out and Mushi picks.' } }, 403);
+    return c.json({ ok: false, error: { code: 'CONSOLE_ONLY', message: 'Choose who pays in the console. Leave cursorKeyId out and Mushi Mushi picks.' } }, 403);
   }
 
   const db = getServiceClient();
@@ -382,7 +382,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // A local worker holds it (ADR 0048): its agent is on the report now.
   if ((await reportHasActiveWorkClaim(db, body.reportId)) !== false) {
     return c.json(
-      { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'An agent is working on this report right now (a local worker, or changes a person asked for), or Mushi could not check. Try again later.' } },
+      { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'An agent is working on this report right now (a local worker, or changes a person asked for), or Mushi Mushi could not check. Try again later.' } },
       409,
     );
   }
@@ -473,7 +473,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
             ok: false,
             error: {
               code: 'APPROVALS_UNAVAILABLE',
-              message: 'Mushi could not store the request for approval, so it did not start a fix. Try again in a minute.',
+              message: 'Mushi Mushi could not store the request for approval, so it did not start a fix. Try again in a minute.',
             },
           },
           503,

@@ -44,8 +44,8 @@ describe('PDCA model rules', () => {
   })
 
   it('refuses a Claude-shaped id the runner cannot call or price, and accepts every console choice', () => {
-    expect(pdcaModelError('primary_model', 'claude-foo')).toContain('is not a Claude model Mushi knows')
-    expect(pdcaModelError('judge_model', 'claude-sonnet-9-9')).toContain('is not a Claude model Mushi knows')
+    expect(pdcaModelError('primary_model', 'claude-foo')).toContain('is not a Claude model Mushi Mushi knows')
+    expect(pdcaModelError('judge_model', 'claude-sonnet-9-9')).toContain('is not a Claude model Mushi Mushi knows')
     // Retired or dated ids still resolve to a priced model, so they pass.
     expect(pdcaModelError('primary_model', 'claude-sonnet-4-5')).toBeNull()
     expect(pdcaModelError('primary_model', 'claude-haiku-4-5-20251001')).toBeNull()

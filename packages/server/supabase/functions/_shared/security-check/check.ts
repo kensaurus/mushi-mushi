@@ -939,7 +939,7 @@ export function reportForSecFinding(f: SecFinding): { summary: string; descripti
     typeof f.facts.remediation === 'string' ? `Supabase's steps: ${f.facts.remediation}` : null,
     f.migration ? `\nProposed migration (add it as a migration file in your repo, then apply it with your normal migration step):\n\`\`\`sql\n${f.ruleId === 'live_only' ? compactDriftDraft(f.migration) : f.migration}\n\`\`\`` : null,
     '',
-    `How Mushi re-tests it: ${rule.retest}`,
+    `How Mushi Mushi re-tests it: ${rule.retest}`,
   ].filter((l): l is string => l !== null)
   return {
     summary: f.title.slice(0, 200),

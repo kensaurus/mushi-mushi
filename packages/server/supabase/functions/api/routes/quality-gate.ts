@@ -171,7 +171,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
         const { error: upErr } = await db.from('fix_regressions').update({ revert_state: to }).eq('id', id).eq('revert_state', from)
         if (upErr) results.push({ id, ok: false, message: 'It could not be saved. Try again.' })
         else {
-          results.push({ id, ok: true, message: action === 'keep' ? 'Kept: the fix stays, and Mushi does not revert it.' : 'Back on the list for a person to decide.' })
+          results.push({ id, ok: true, message: action === 'keep' ? 'Kept: the fix stays, and Mushi Mushi does not revert it.' : 'Back on the list for a person to decide.' })
           done.set(r.project_id, (done.get(r.project_id) ?? 0) + 1)
         }
       }
@@ -216,7 +216,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const denied = denyViewerWrite(c, role, 'check a fix again')
     if (denied) return denied
     const head = await prHead(db, attempt)
-    if (!head) return jsonError(c, 'GITHUB_UNREADABLE', 'Mushi could not read this pull request on GitHub. Check the GitHub connection and try again.', 502)
+    if (!head) return jsonError(c, 'GITHUB_UNREADABLE', 'Mushi Mushi could not read this pull request on GitHub. Check the GitHub connection and try again.', 502)
     try {
       const out = await evaluateFixQuality(db, {
         attempt,
@@ -449,7 +449,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const userId = c.get('userId') as string
     const body = (await c.req.json().catch(() => ({}))) as { again?: unknown }
     const head = await prHead(db, attempt)
-    if (!head) return jsonError(c, 'GITHUB_UNREADABLE', 'Mushi could not read this pull request on GitHub. Check the GitHub connection and try again.', 502)
+    if (!head) return jsonError(c, 'GITHUB_UNREADABLE', 'Mushi Mushi could not read this pull request on GitHub. Check the GitHub connection and try again.', 502)
     if (!head.open) return jsonError(c, 'PR_NOT_OPEN', 'This pull request is not open, so there is no branch to score.', 409)
     const listed = await fetchPullRequestFiles(head.token, head.ref, head.n).catch(() => null)
     const q = await queueBranchCapture(db, {

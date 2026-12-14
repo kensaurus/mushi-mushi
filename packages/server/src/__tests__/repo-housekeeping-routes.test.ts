@@ -546,7 +546,7 @@ describe('execute: more refusals, each on its own', () => {
     const { actionId } = await requestAndApprove(s, { action: 'delete_branches', keys: ['branch:mushi/fix-1'] })
     s.db.table('fix_attempts').push({ id: id(8), project_id: P1, report_id: 'r8', status: 'running', branch: 'mushi/fix-1', pr_url: null, pr_number: null, created_at: '2026-10-27T00:00:00Z' })
     const res = await s.app.call('POST', `${URL_BASE}/requests/${actionId}/execute`)
-    expect(items(res)[0]).toMatchObject({ outcome: 'refused', detail: 'A Mushi run on this branch is still going.' })
+    expect(items(res)[0]).toMatchObject({ outcome: 'refused', detail: 'A Mushi Mushi run on this branch is still going.' })
     expect(s.gh.branches['mushi/fix-1']).toBeDefined()
   })
 
@@ -637,7 +637,7 @@ describe('execute: close_prs', () => {
     const res = await s.app.call('POST', `${URL_BASE}/requests/${actionId}/execute`)
     expect(items(res).map((i) => i.outcome)).toEqual(['done', 'done'])
     expect(s.gh.pulls.find((p) => p.number === 5)?.state).toBe('closed')
-    expect(notes.map((n) => [n.reportId, n.authorName])).toEqual([['r5', 'Mushi repo clean-up'], ['r7', 'Mushi repo clean-up']])
+    expect(notes.map((n) => [n.reportId, n.authorName])).toEqual([['r5', 'Mushi Mushi repo clean-up'], ['r7', 'Mushi Mushi repo clean-up']])
     expect(notes[0].body).toMatch(/^Pull request #5 closed without merging: Close #5: a newer fix for the same report is open as #6\. \(Repo clean-up\)$/)
     expect(finalized).toEqual([F.f5, F.f7])
   })
@@ -661,7 +661,7 @@ describe('fixes another Mushi agent is still pushing to', () => {
     const s = setup({ extra: { fix_review_followups: [{ project_id: P1, fix_attempt_id: F.f7, status: 'queued' }] } })
     const repo = (await s.app.call('GET', URL_BASE)).body.data.repos[0]
     expect(repo.prs.map((p: { prNumber: number }) => p.prNumber)).toEqual([5])
-    expect(repo.kept).toEqual(expect.arrayContaining([{ key: 'pr:7', reason: 'A Mushi run on this pull request is still going.' }]))
+    expect(repo.kept).toEqual(expect.arrayContaining([{ key: 'pr:7', reason: 'A Mushi Mushi run on this pull request is still going.' }]))
 
     const t = setup()
     const { actionId } = await requestAndApprove(t, { action: 'close_prs' })

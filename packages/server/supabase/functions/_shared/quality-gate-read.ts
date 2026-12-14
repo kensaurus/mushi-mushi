@@ -108,8 +108,8 @@ export async function activeFreezes(
 /** One sentence for a merge refusal, a train row or the console banner. */
 export function freezeMessage(f: ReleaseFreeze): string {
   return f.revertPrUrl
-    ? `A release of ${f.repo} was rolled back, so Mushi merges no fix there until its revert pull request merges (${f.revertPrUrl}). An owner or admin can lift the freeze in Fixes → Quality gate.`
-    : `A release of ${f.repo} was rolled back, so Mushi merges no fix there until an owner or admin lifts the freeze in Fixes → Quality gate.`
+    ? `A release of ${f.repo} was rolled back, so Mushi Mushi merges no fix there until its revert pull request merges (${f.revertPrUrl}). An owner or admin can lift the freeze in Fixes → Quality gate.`
+    : `A release of ${f.repo} was rolled back, so Mushi Mushi merges no fix there until an owner or admin lifts the freeze in Fixes → Quality gate.`
 }
 
 /** An owner or admin lifts a freeze (the route checks the role and audits it). False when it was not open. */

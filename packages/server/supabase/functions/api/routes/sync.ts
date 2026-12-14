@@ -481,7 +481,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
 
     const ReplyBody = z.object({
       message: z.string().min(1).max(10_000),
-      author_name: z.string().max(100).optional().default('Mushi Admin'),
+      author_name: z.string().max(100).optional().default('Mushi Mushi Admin'),
     })
 
     const parsed = ReplyBody.safeParse(rawBody)

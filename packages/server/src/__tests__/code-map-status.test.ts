@@ -115,7 +115,7 @@ describe('codeMapReadiness and codeMapGapReason', () => {
 
   it('a failed fix names the gap only when the index was partial', () => {
     expect(codeMapGapReason({ indexed_files: 41, eligible_files: 372, state: 'filling' }, 0)).toBe(
-      'Mushi had indexed only 41 of 372 code files (no front end), so the fix agent may not have seen the code it needed. Index the rest of the repository, then try again.',
+      'Mushi Mushi had indexed only 41 of 372 code files (no front end), so the fix agent may not have seen the code it needed. Index the rest of the repository, then try again.',
     )
     expect(codeMapGapReason({ indexed_files: 372, eligible_files: 372, state: 'complete' }, 3)).toBeNull()
     expect(codeMapGapReason(null, null)).toBeNull()

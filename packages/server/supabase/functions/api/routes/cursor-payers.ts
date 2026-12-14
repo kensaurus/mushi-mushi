@@ -58,7 +58,7 @@ export function registerCursorPayerRoutes(app: Hono<{ Variables: Variables }>, d
       all = await listCursorPayers(db, projectId, { repoUrl, model, viewerId: userId })
       pick = await cursorKeyForNewWork(db, projectId, { repoUrl, model, purpose: 'probe' })
     } catch {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi could not read the Cursor accounts. Try again.' } }, 503)
+      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi Mushi could not read the Cursor accounts. Try again.' } }, 503)
     }
     const accounts = [
       ...(integrations ? [{ id: INTEGRATIONS, label: INTEGRATIONS_LABEL, remaining: null }] : []),

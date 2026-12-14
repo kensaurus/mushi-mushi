@@ -369,7 +369,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     const kind = c.req.param('kind')! as IntegrationKind;
     if (!ALL_INTEGRATION_KINDS.includes(kind)) {
       return c.json(
-        { ok: false, error: { code: 'BAD_KIND', message: `Mushi cannot test "${kind}" connections yet.` } },
+        { ok: false, error: { code: 'BAD_KIND', message: `Mushi Mushi cannot test "${kind}" connections yet.` } },
         400,
       );
     }

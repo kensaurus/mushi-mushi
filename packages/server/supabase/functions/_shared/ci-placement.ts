@@ -219,7 +219,7 @@ export function policyVerdict(
     return {
       allowed: false,
       code: 'EXTERNAL_CONTROLLER',
-      reason: `${input.repo} is managed by ${controller.name}${controller.owner ? ` (${controller.owner})` : ''}. Mushi shows it and does not change it.`,
+      reason: `${input.repo} is managed by ${controller.name}${controller.owner ? ` (${controller.owner})` : ''}. Mushi Mushi shows it and does not change it.`,
       controller,
     }
   }
@@ -227,7 +227,7 @@ export function policyVerdict(
     return {
       allowed: false,
       code: 'POLICY_NO_PAID_HOSTED',
-      reason: `Your CI agreement says no paid GitHub-hosted minutes on private repos${input.visibility === 'unknown' ? ' (Mushi has not confirmed this repo is public, so it counts as private)' : ''}.${policy.sourceNote ? ` Source: ${policy.sourceNote}.` : ''}`,
+      reason: `Your CI agreement says no paid GitHub-hosted minutes on private repos${input.visibility === 'unknown' ? ' (Mushi Mushi has not confirmed this repo is public, so it counts as private)' : ''}.${policy.sourceNote ? ` Source: ${policy.sourceNote}.` : ''}`,
       controller,
     }
   }
@@ -289,7 +289,7 @@ export function placementVerdict(
     return {
       allowed: false,
       code: 'EXTERNAL_CONTROLLER',
-      reason: `${input.repo} is managed by ${controller.name}${controller.owner ? ` (${controller.owner})` : ''}. Mushi shows it and does not change it.`,
+      reason: `${input.repo} is managed by ${controller.name}${controller.owner ? ` (${controller.owner})` : ''}. Mushi Mushi shows it and does not change it.`,
       controller,
     }
   }
@@ -326,7 +326,7 @@ export function classifyPlacementJobs(parsed: readonly ParsedWorkflow[], variabl
       } else if (j.kind === 'follows_variable') {
         out.stays.push({ ...base, why: 'other_variable', detail: `Reads ${j.variables.map((v) => `vars.${v}`).join(', ')}, not vars.${variable}.` })
       } else {
-        out.stays.push({ ...base, why: 'expression', detail: `runs-on is ${j.runsOn}; Mushi cannot tell where that runs.` })
+        out.stays.push({ ...base, why: 'expression', detail: `runs-on is ${j.runsOn}; Mushi Mushi cannot tell where that runs.` })
       }
     }
   }
@@ -377,7 +377,7 @@ export function payloadProblem(p: unknown, action: string): string | null {
   const x = p as Record<string, unknown>
   if (!(PLACEMENT_ACTIONS as readonly string[]).includes(action)) return `Unknown action ${action}.`
   if (typeof x.repo !== 'string' || !REPO_RE.test(x.repo)) return 'The payload has no owner/repo.'
-  if (!isAllowedPlacementVariable(x.name)) return `Mushi only changes ${ALLOWED_NAMES} variables, not "${String(x.name).slice(0, 60)}".`
+  if (!isAllowedPlacementVariable(x.name)) return `Mushi Mushi only changes ${ALLOWED_NAMES} variables, not "${String(x.name).slice(0, 60)}".`
   if (action === 'set_actions_variable' && isProfileVariable(x.name) && !isProfileValue(x.value)) return 'CI_PROFILE is economy or thorough.'
   if (action === 'set_actions_variable' && !isProfileVariable(x.name) && (typeof x.value !== 'string' || !RUNNER_LABEL_RE.test(x.value))) return 'The new value must be one runner label.'
   if (action === 'delete_actions_variable' && x.value !== null) return 'A delete carries no value.'
@@ -470,11 +470,11 @@ export function buildPlacementPreview(input: PreviewInput): PlacementPreview {
   let blocked: PlacementPreview['blocked'] = null
   const revertAfterHours = input.revertAfterHours ?? null
 
-  if (!isAllowedPlacementVariable(input.variable)) blocked = block('VARIABLE_NOT_ALLOWED', `Mushi only changes ${ALLOWED_NAMES} variables, not "${String(input.variable).slice(0, 60)}".`)
+  if (!isAllowedPlacementVariable(input.variable)) blocked = block('VARIABLE_NOT_ALLOWED', `Mushi Mushi only changes ${ALLOWED_NAMES} variables, not "${String(input.variable).slice(0, 60)}".`)
   else if (input.value !== null && !RUNNER_LABEL_RE.test(input.value)) blocked = block('VALIDATION_ERROR', 'Pick one runner label (letters, digits, dot, dash, underscore).')
   else if (revertAfterHours !== null && (!Number.isInteger(revertAfterHours) || revertAfterHours < 1 || revertAfterHours > MAX_REVERT_AFTER_HOURS)) blocked = block('VALIDATION_ERROR', `Switch back after 1 to ${MAX_REVERT_AFTER_HOURS} hours.`)
   else if (revertAfterHours !== null && nextTarget.kind !== 'github_hosted') blocked = block('VALIDATION_ERROR', 'Only a move to GitHub-hosted runners switches back on its own.')
-  else if (!input.current) blocked = block('VARIABLE_UNREADABLE', 'Mushi could not read the variable, so it cannot check that nobody changed it in between. Give the stored GitHub token Variables: read (fine-grained) or repo (classic).')
+  else if (!input.current) blocked = block('VARIABLE_UNREADABLE', 'Mushi Mushi could not read the variable, so it cannot check that nobody changed it in between. Give the stored GitHub token Variables: read (fine-grained) or repo (classic).')
   else if (!policy.allowed) blocked = block(policy.code ?? 'POLICY_REFUSED', policy.reason ?? 'Your CI agreement refuses this change.')
   else if ((input.current.exists ? input.current.value : null) === input.value) blocked = block('NO_CHANGE', 'The variable already has this value.')
   else if (input.value === null && !input.current.exists) blocked = block('NO_CHANGE', 'The variable is not set.')
@@ -489,7 +489,7 @@ export function buildPlacementPreview(input: PreviewInput): PlacementPreview {
       busy: carriers.filter((r) => r.busy).length,
       waitP95s: input.waitP95ByLabel[nextTarget.label] ?? null,
     }
-    if (carriers.length === 0) warnings.push(`No runner Mushi has seen carries the label “${nextTarget.label}”. Jobs would wait, then GitHub cancels them after 24 hours.`)
+    if (carriers.length === 0) warnings.push(`No runner Mushi Mushi has seen carries the label “${nextTarget.label}”. Jobs would wait, then GitHub cancels them after 24 hours.`)
     else if (target.online === 0) warnings.push(`No runner with the label “${nextTarget.label}” is online right now. Jobs would wait, then expire after 24 hours.`)
     if (input.visibility === 'public') warnings.push(`${input.repo} is public: a pull request from a fork could run code on that machine. Require approval for outside contributors (Settings → Actions → General) first.`)
   } else {
@@ -497,7 +497,7 @@ export function buildPlacementPreview(input: PreviewInput): PlacementPreview {
     if (input.visibility !== 'public') warnings.push(`${input.repo} is ${input.visibility === 'private' ? 'private' : 'not confirmed public'}: GitHub-hosted minutes are billed after the plan's included minutes.`)
   }
 
-  if (!input.parsed) warnings.push('Mushi has not read this repo\'s workflow files yet, so it cannot list the jobs that move.')
+  if (!input.parsed) warnings.push('Mushi Mushi has not read this repo\'s workflow files yet, so it cannot list the jobs that move.')
   else if (jobs.moves.length === 0) warnings.push(`No job in this repo's workflows reads vars.${input.variable}, so nothing would move.`)
   if (jobs.moves.some((m) => m.mainStays || m.dependabotStays)) warnings.push('Runs on main and Dependabot updates keep using GitHub: the workflows check github.ref / github.actor first.')
   if (input.current?.exists && input.current.updatedAt) {
@@ -558,14 +558,14 @@ function buildProfilePreview(input: PreviewInput): PlacementPreview {
   let blocked: PlacementPreview['blocked'] = null
   if (input.value !== null && !isProfileValue(input.value)) blocked = block('VALIDATION_ERROR', 'CI_PROFILE is economy or thorough.')
   else if (input.revertAfterHours != null) blocked = block('VALIDATION_ERROR', 'Only a move to GitHub-hosted runners switches back on its own.')
-  else if (!input.parsed) blocked = block('WORKFLOWS_UNREAD', "Mushi has not read this repo's workflow files yet, so it cannot tell whether CI_PROFILE does anything here.")
+  else if (!input.parsed) blocked = block('WORKFLOWS_UNREAD', "Mushi Mushi has not read this repo's workflow files yet, so it cannot tell whether CI_PROFILE does anything here.")
   else if (!reads) blocked = block('PROFILE_NOT_READ', `No workflow in ${input.repo} reads vars.CI_PROFILE, so changing it would do nothing. Its workflows need an economy/thorough switch first.`)
-  else if (!input.current) blocked = block('VARIABLE_UNREADABLE', 'Mushi could not read the variable, so it cannot check that nobody changed it in between. Give the stored GitHub token Variables: read (fine-grained) or repo (classic).')
+  else if (!input.current) blocked = block('VARIABLE_UNREADABLE', 'Mushi Mushi could not read the variable, so it cannot check that nobody changed it in between. Give the stored GitHub token Variables: read (fine-grained) or repo (classic).')
   else if (!policy.allowed) blocked = block(policy.code ?? 'POLICY_REFUSED', policy.reason ?? 'Your CI agreement refuses this change.')
   else if (was === input.value) blocked = block('NO_CHANGE', 'The variable already has this value.')
   else if (input.value === null && !input.current.exists) blocked = block('NO_CHANGE', 'The variable is not set.')
   if ((input.value ?? 'economy') === 'thorough') {
-    warnings.push(`Thorough runs every check on every pull request, Mushi fix pull requests included. On ${input.visibility === 'public' ? 'a public repo that is free on standard runners' : 'a private repo that means more billed GitHub-hosted minutes'}.`)
+    warnings.push(`Thorough runs every check on every pull request, Mushi Mushi fix pull requests included. On ${input.visibility === 'public' ? 'a public repo that is free on standard runners' : 'a private repo that means more billed GitHub-hosted minutes'}.`)
   } else {
     warnings.push('Economy (the default) lets fix pull requests skip the checks their workflows mark as skippable; those still run on the release train and on main before a deploy.')
   }

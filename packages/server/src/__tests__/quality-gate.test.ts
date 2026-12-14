@@ -269,7 +269,7 @@ describe('screen scores', () => {
     // Changed 2026-12-04 (ADR 0112): a pair with a page Mushi could not compare asks a person, whatever else passed.
     const unchecked = evaluateQuality(input({ files: ui, screenPair: pairOf([{ path: '/', before: 8, after: null }]), journeys: [{ goal: 'see the home page', reached: true, stalledAt: null }] }))
     expect(unchecked.verdict).toBe('needs_you')
-    expect(unchecked.reasons.join(' ')).toContain('A page Mushi could not compare is never a pass.')
+    expect(unchecked.reasons.join(' ')).toContain('A page Mushi Mushi could not compare is never a pass.')
     // No pair: not checked and listed; a passing user test lets it ship, as before.
     const tested = evaluateQuality(input({ files: ui, journeys: [{ goal: 'see the home page', reached: true, stalledAt: null }] }))
     expect(tested.verdict).toBe('ship')
@@ -302,7 +302,7 @@ describe('the verdict', () => {
     const r = evaluateQuality(input({ model: 'composer-2.5', filesComplete: false, files: [{ filename: 'src/lib/a.ts', patch: patch('x') }] }))
     expect(r.uiTouched).toBe(true)
     expect(r.verdict).toBe('needs_you')
-    expect(r.notChecked[0]).toContain('more files than Mushi read')
+    expect(r.notChecked[0]).toContain('more files than Mushi Mushi read')
   })
 
   it('with the gate off everything ships, and the checks are still shown', () => {

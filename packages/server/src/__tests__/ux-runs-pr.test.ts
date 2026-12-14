@@ -182,7 +182,7 @@ describe('a UX run pull request', () => {
     expect(state.merge).toHaveBeenCalledWith('tok', { owner: 'kensaurus', repo: 'glot.it' }, 147, {
       mergeMethod: 'squash',
       commitTitle: undefined,
-      commitMessage: `Merged from the Mushi console (UX run ${RUN}).`,
+      commitMessage: `Merged from the Mushi Mushi console (UX run ${RUN}).`,
       sha: 'abc1234',
     })
     expect(db.table('ux_runs')[0]).toMatchObject({ pr_state: 'merged' })

@@ -151,7 +151,7 @@ async function forwardToSentryDsn(
     level: payload.severity ?? 'error',
     platform: 'other',
     logger: 'mushi-bounties',
-    message: `[Mushi Bounties] ${payload.title}`,
+    message: `[Mushi Mushi Bounties] ${payload.title}`,
     extra: {
       mushi_bounties: true,
       submission_id: payload.submissionId,
@@ -961,7 +961,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     if (sanctionsResult.blocked) {
       return c.json({
         ok: false,
-        error: { code: 'region_not_supported', message: 'Mushi Bounties isn’t available in your country yet, so you can’t join this app.' },
+        error: { code: 'region_not_supported', message: 'Mushi Mushi Bounties isn’t available in your country yet, so you can’t join this app.' },
         reason: sanctionsResult.reason,
       }, 403)
     }

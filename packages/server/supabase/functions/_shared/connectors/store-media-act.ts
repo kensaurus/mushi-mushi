@@ -85,7 +85,7 @@ async function uploadOne(ctx: ConnectorContext, key: AscKey, kind: 'screenshot' 
   const ops = (reserved.body?.data?.attributes?.uploadOperations ?? []) as UploadOperation[]
   if (reserved.status !== 201 || !id || ops.length === 0) return `Apple did not reserve ${asset.fileName}: ${statusReason('App Store Connect', reserved.status)}`
   for (const op of ops) {
-    if (!op.url || !op.url.startsWith('https://') || typeof op.offset !== 'number' || typeof op.length !== 'number') return `Apple sent an upload step Mushi cannot follow for ${asset.fileName}.`
+    if (!op.url || !op.url.startsWith('https://') || typeof op.offset !== 'number' || typeof op.length !== 'number') return `Apple sent an upload step Mushi Mushi cannot follow for ${asset.fileName}.`
     const headers: Record<string, string> = {}
     for (const h of op.requestHeaders ?? []) if (h.name && h.value && h.name.toLowerCase() !== 'authorization') headers[h.name] = h.value
     // The upload URLs are pre-signed and unauthenticated: no JWT goes with them.

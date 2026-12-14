@@ -299,7 +299,7 @@ export function approvalRequiredBody(approval: ApprovalRow, url: string, action:
     error: {
       code: 'APPROVAL_REQUIRED',
       message:
-        `A person must OK this before Mushi will ${action}. Open ${url} (Waiting for your OK) and approve it. ` +
+        `A person must OK this before Mushi Mushi will ${action}. Open ${url} (Waiting for your OK) and approve it. ` +
         `It waits until ${approval.expires_at}. Check it with GET /v1/admin/approvals/${approval.id}.`,
     },
     data: {

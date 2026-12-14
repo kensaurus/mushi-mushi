@@ -99,8 +99,8 @@ export function leaveToPerson(decision: Decision, agent: string | null): Decisio
     queue: decision.reason,
     hold_quality: decision.reason,
     close_superseded: decision.reason,
-    close_redo: 'Mushi would not merge it as it is: see the AI review.',
-    close_park: 'Mushi would not merge it as it is: see the AI review.',
+    close_redo: 'Mushi Mushi would not merge it as it is: see the AI review.',
+    close_park: 'Mushi Mushi would not merge it as it is: see the AI review.',
   }[decision.do]
   return { do: 'wait', reason: `A person opened this pull request, so it is theirs to merge or close. ${thinks}` }
 }
@@ -127,9 +127,9 @@ function closeOrPark(reason: string, input: Pick<DecideInput, 'prAttempts' | 'fi
   }
   const fixes = input.fixAttempts ?? input.prAttempts
   if (fixBudgetSpent(fixes)) {
-    return { do: 'close_park', reason: `${reason} This report has had ${fixes} fix attempts, so Mushi stops trying on its own; a person decides what is next.` }
+    return { do: 'close_park', reason: `${reason} This report has had ${fixes} fix attempts, so Mushi Mushi stops trying on its own; a person decides what is next.` }
   }
-  return { do: 'close_redo', reason: `${reason} Mushi closes it and starts a new fix that is told what this review found.` }
+  return { do: 'close_redo', reason: `${reason} Mushi Mushi closes it and starts a new fix that is told what this review found.` }
 }
 
 /** The wait when the review thinks the bug may already be fixed: no close, no redo (review r3 P1-3). */
@@ -169,7 +169,7 @@ export function decideFix(input: DecideInput): Decision {
     return closeOrPark('The AI review still asks for changes after the window for review changes.', input)
   }
   // hold
-  if (reviewAge < HOLD_GRACE_MS) return { do: 'wait', reason: 'The AI review says do not merge; Mushi acts on it a few hours after the review.' }
+  if (reviewAge < HOLD_GRACE_MS) return { do: 'wait', reason: 'The AI review says do not merge; Mushi Mushi acts on it a few hours after the review.' }
   return closeOrPark(
     review.fixesReport === false ? 'The AI review says this pull request does not fix the report.' : 'The AI review says do not merge this pull request as it is.',
     input,

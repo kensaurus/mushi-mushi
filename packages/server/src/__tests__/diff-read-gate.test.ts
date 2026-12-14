@@ -17,6 +17,7 @@ import {
   needFromExpectation,
   needFromPaths,
   batchMemberNeed,
+  isDiffReadDetail,
   type AttentionEvidenceRow,
 } from '../../supabase/functions/_shared/diff-read-gate.ts'
 import { summarizeSupervision } from '../../supabase/functions/_shared/fix-supervision.ts'
@@ -58,7 +59,7 @@ describe('diffReadNeed', () => {
     expect(diffReadNeed([file('package.json')], true).required).toBe(true)
     const partial = diffReadNeed([file('src/a.ts')], false)
     expect(partial.required).toBe(true)
-    expect(partial.areas).toContain('files Mushi could not read')
+    expect(partial.areas).toContain('files Mushi Mushi could not read')
   })
 
   it('needs a read for app code that deletes data, and names it', () => {
@@ -140,8 +141,8 @@ describe('batchMemberNeed (ADR 0132 for one member of a batch)', () => {
     expect(batchMemberNeed({ risk: 'medium', riskAreas: [], from: 'file_list' }, ['src/lib/auth/session.ts'], null).required).toBe(true)
   })
   it('a fix with no file list needs a read (deny by default)', () => {
-    expect(batchMemberNeed(null, null, null)).toEqual({ required: true, areas: ['files Mushi could not read'] })
-    expect(batchMemberNeed(null, [], { required: false, areas: [] })).toEqual({ required: true, areas: ['files Mushi could not read'] })
+    expect(batchMemberNeed(null, null, null)).toEqual({ required: true, areas: ['files Mushi Mushi could not read'] })
+    expect(batchMemberNeed(null, [], { required: false, areas: [] })).toEqual({ required: true, areas: ['files Mushi Mushi could not read'] })
   })
   it("a low-risk list leaves the batch's diff to decide: never looser than before", () => {
     expect(batchMemberNeed(null, ['src/components/Button.tsx'], batchHigh)).toBe(batchHigh)
@@ -272,5 +273,13 @@ describe('Mushi check on a fold (a fold agent merging on GitHub)', () => {
     expect(fold({ need: { required: false, areas: [] }, status: 'not_read' }).outcome).toBe('pass')
     expect(fold(null).outcome).toBe('pass')
     expect(fold(undefined).outcome).toBe('pass')
+  })
+})
+
+describe('isDiffReadDetail', () => {
+  it('knows a refusal by its start, in the words queue rows carry now and before 2026-12-14', () => {
+    expect(isDiffReadDetail('Mushi Mushi could not tell whether a person read this diff, so it does not merge it.')).toBe(true)
+    expect(isDiffReadDetail('Mushi could not tell whether a person read this diff, so it does not merge it.')).toBe(true)
+    expect(isDiffReadDetail('CI failed: build.')).toBe(false)
   })
 })

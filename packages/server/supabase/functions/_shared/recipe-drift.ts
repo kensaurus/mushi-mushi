@@ -280,7 +280,7 @@ export function deployDrift(input: {
     if (!latest.ok) {
       findings.push({
         gate: 'deploy_drift', ruleId: 'probe_failed', severity: 'warn',
-        message: `The deploy check for ${target.id} failed${latest.error ? `: ${latest.error.slice(0, 200)}` : ''}. Mushi cannot tell which version is live.`,
+        message: `The deploy check for ${target.id} failed${latest.error ? `: ${latest.error.slice(0, 200)}` : ''}. Mushi Mushi cannot tell which version is live.`,
         suggestedFix: { kind: 'prompt', text: `Open the version URL for ${target.id} in a browser. It should return JSON with \`version\` and \`commit\`.` },
       })
       continue
@@ -465,7 +465,7 @@ export function integrationDrift(input: {
   for (const name of missing) {
     out.push({
       gate: 'env_drift', ruleId: 'integration_declared_missing', severity: 'warn',
-      message: `The recipe says this app uses ${name}, but ${name} is not connected in Mushi.`,
+      message: `The recipe says this app uses ${name}, but ${name} is not connected in Mushi Mushi.`,
       suggestedFix: { kind: 'prompt', text: `Connect ${name} from Integrations in the console, or remove it from \`integrations\` in mushi.recipe.json.` },
     })
   }
@@ -492,7 +492,7 @@ export function integrationDrift(input: {
   if (want && have && want !== have) {
     out.push({
       gate: 'env_drift', ruleId: 'sentry_project_mismatch', severity: 'warn',
-      message: `The recipe names the Sentry project "${want}", but Mushi is connected to "${have}". Crashes from the declared project never reach this queue.`,
+      message: `The recipe names the Sentry project "${want}", but Mushi Mushi is connected to "${have}". Crashes from the declared project never reach this queue.`,
       suggestedFix: { kind: 'prompt', text: 'Point the Sentry connection at the project the app reports to, or correct `integrations.sentry.project` in mushi.recipe.json.' },
     })
   }

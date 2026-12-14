@@ -1472,7 +1472,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
           ok: false,
           error: {
             code: 'VAULT_REF_NOT_ALLOWED',
-            message: `Paste the key itself, not a Vault name: Mushi stores it in Vault under ${storageSecretPrefix(projectId)}.`,
+            message: `Paste the key itself, not a Vault name: Mushi Mushi stores it in Vault under ${storageSecretPrefix(projectId)}.`,
           },
         }, 400);
       }
@@ -1675,7 +1675,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const cfg = stripeFromEnv();
     if (!cfg.secretKey) {
-      return c.json({ ok: false, error: { code: 'STRIPE_NOT_CONFIGURED', message: 'Payments are not set up on this Mushi server yet, so plans cannot be bought here.' } }, 503);
+      return c.json({ ok: false, error: { code: 'STRIPE_NOT_CONFIGURED', message: 'Payments are not set up on this Mushi Mushi server yet, so plans cannot be bought here.' } }, 503);
     }
 
     if (!plan.base_price_lookup_key) {

@@ -214,7 +214,7 @@ export async function executeRecipeChangeJob(db: Db, jobId: string, input: Recip
     if (plan.files.length === 0) return done('rejected', {}, 'Nothing would change.')
     const prefix = `mushi/recipe-${input.element}`
     const open = await deps.findOpenPr(plan.repo.token, plan.repo.ref.owner, plan.repo.ref.repo, prefix)
-    if (open) return done('rejected', { pr_url: open.url, pr_number: open.number }, `A Mushi draft PR for this is already open: ${open.url}`, open.url)
+    if (open) return done('rejected', { pr_url: open.url, pr_number: open.number }, `A Mushi Mushi draft PR for this is already open: ${open.url}`, open.url)
     const pr = await deps.createPr({
       token: plan.repo.token,
       owner: plan.repo.ref.owner,
@@ -223,12 +223,12 @@ export async function executeRecipeChangeJob(db: Db, jobId: string, input: Recip
       branch: `${prefix}-${deps.now().getTime().toString(36)}`,
       title: input.title,
       body: [
-        'Proposed by Mushi from the app recipe (Plan 019).',
+        'Proposed by Mushi Mushi from the app recipe (Plan 019).',
         '',
         ...plan.files.map((f) => `- \`${f.path}\`: ${f.reason}`),
         '',
         input.element === 'store' || input.element === 'release'
-          ? 'After you merge, your own CI publishes the listing with your own key. Mushi never publishes to a store.'
+          ? 'After you merge, your own CI publishes the listing with your own key. Mushi Mushi never publishes to a store.'
           : 'Nothing runs until you merge.',
         'This PR stays a **draft** so your CI does not run until you mark it ready for review.',
         `Job ${jobId}, requested by ${input.requestedBy}.`,

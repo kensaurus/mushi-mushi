@@ -161,8 +161,8 @@ function randomLookupId(): string {
 }
 
 const NOT_BOUND_TEXT =
-  'This chat is not connected to a Mushi project yet.\n\n' +
-  'Open the Mushi console → Settings → Voice intake → Telegram, generate a code, then send me:\n' +
+  'This chat is not connected to a Mushi Mushi project yet.\n\n' +
+  'Open the Mushi Mushi console → Settings → Voice intake → Telegram, generate a code, then send me:\n' +
   '/start <code>'
 
 // EU AI Act Art. 50(1): the chat says an AI answers before anything else.
@@ -320,7 +320,7 @@ async function handleStart(
     .maybeSingle()
   const bind = row as { code: string; used_at: string | null; expires_at: string } | null
   if (!bind || bind.used_at || new Date(bind.expires_at).getTime() < Date.now()) {
-    await reply('That code is invalid, expired or already used. Generate a new one in the Mushi console (Voice intake → Telegram).')
+    await reply('That code is invalid, expired or already used. Generate a new one in the Mushi Mushi console (Voice intake → Telegram).')
     return { handled: 'start_bad_code' }
   }
 

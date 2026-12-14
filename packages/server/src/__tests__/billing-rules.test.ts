@@ -29,7 +29,7 @@ describe('salesLedCheckoutError', () => {
     expect(err.code).toBe('PLAN_SALES_LED')
     expect(err.message).toContain('Enterprise')
     expect(err.message).toContain(SALES_CONTACT_EMAIL)
-    expect(err.contact).toBe(`mailto:${SALES_CONTACT_EMAIL}?subject=Mushi%20Enterprise%20inquiry`)
+    expect(err.contact).toBe(`mailto:${SALES_CONTACT_EMAIL}?subject=Mushi%20Mushi%20Enterprise%20inquiry`)
   })
 })
 

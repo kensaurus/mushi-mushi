@@ -259,23 +259,23 @@ export async function slackMemberForProject(
       .maybeSingle()
     if (linkErr) {
       if (MISSING.has(String((linkErr as { code?: string }).code ?? ''))) {
-        return { ok: false, reason: 'not_linked', message: 'Link your Slack account to Mushi first.' }
+        return { ok: false, reason: 'not_linked', message: 'Link your Slack account to Mushi Mushi first.' }
       }
       throw new Error(linkErr.message)
     }
     const userId = (link as { user_id?: string } | null)?.user_id
-    if (!userId) return { ok: false, reason: 'not_linked', message: 'Link your Slack account to Mushi first.' }
+    if (!userId) return { ok: false, reason: 'not_linked', message: 'Link your Slack account to Mushi Mushi first.' }
 
     const role = await projectRole(db, userId, projectId)
     if (!role) {
-      return { ok: false, reason: 'not_member', message: 'Your linked Mushi account is not a member of this app, so nothing was done.' }
+      return { ok: false, reason: 'not_member', message: 'Your linked Mushi Mushi account is not a member of this app, so nothing was done.' }
     }
     if (!(allowed as readonly string[]).includes(role)) {
-      return { ok: false, reason: 'role', message: `Your Mushi role on this app (${role}) cannot do this. Ask an owner or admin.` }
+      return { ok: false, reason: 'role', message: `Your Mushi Mushi role on this app (${role}) cannot do this. Ask an owner or admin.` }
     }
     return { ok: true, userId, role }
   } catch {
-    return { ok: false, reason: 'unavailable', message: 'Mushi could not check who you are right now, so nothing was done. Try again in a minute.' }
+    return { ok: false, reason: 'unavailable', message: 'Mushi Mushi could not check who you are right now, so nothing was done. Try again in a minute.' }
   }
 }
 
@@ -294,10 +294,10 @@ export async function slackRefusalText(
   const created = await createSlackLinkRequest(db, { teamId: actor.teamId, slackUserId: actor.slackUserId }, now)
   if (!created.ok) {
     return created.reason === 'rate_limited'
-      ? ':no_entry: Link your Slack account to Mushi first. Too many links were asked for in the last hour; try again later.'
-      : ':no_entry: Link your Slack account to Mushi first. Mushi could not make a link right now; try again in a minute.'
+      ? ':no_entry: Link your Slack account to Mushi Mushi first. Too many links were asked for in the last hour; try again later.'
+      : ':no_entry: Link your Slack account to Mushi Mushi first. Mushi Mushi could not make a link right now; try again in a minute.'
   }
   const url = slackLinkUrl(adminBaseUrl, created.token)
-  if (!url) return ':no_entry: Link your Slack account to Mushi first. Ask your Mushi admin to set the console address (ADMIN_BASE_URL).'
-  return `:link: Buttons in Slack act as your Mushi account, so link it first: <${url}|Link my Slack account>. The link works once, for 15 minutes. Then press the button again.`
+  if (!url) return ':no_entry: Link your Slack account to Mushi Mushi first. Ask your Mushi Mushi admin to set the console address (ADMIN_BASE_URL).'
+  return `:link: Buttons in Slack act as your Mushi Mushi account, so link it first: <${url}|Link my Slack account>. The link works once, for 15 minutes. Then press the button again.`
 }

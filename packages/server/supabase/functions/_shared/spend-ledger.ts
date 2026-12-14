@@ -265,7 +265,7 @@ export async function buildSpendLedger(
   const apps: LedgerApp[] = projects.map((p) => {
     const l = llmBy.get(p.id)
     const mushiLlm: LedgerApp['mushiLlm'] = llm.error
-      ? { ...failed('Mushi AI calls could not be read.'), calls: 0 }
+      ? { ...failed('Mushi Mushi AI calls could not be read.'), calls: 0 }
       : { state: 'ok', usd: round2(l?.usd ?? 0), calls: l?.calls ?? 0, detail: truncatedNote(llm).trim() || null }
 
     const providerLlm: LedgerSource = providerProblem

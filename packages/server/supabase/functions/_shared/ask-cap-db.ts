@@ -117,7 +117,7 @@ async function verdictFor(db: Db, projectId: string, report: DiagnosisReportRow)
   if (!floor.allowed) return floor
   if (askExempt(report)) return { allowed: true }
   const asks = await readAiAsks(db, projectId)
-  if (!asks) return { allowed: false, brake: 'ask_cap', reason: 'Mushi could not count the fixes waiting for your OK, so it writes no draft now; it tries again on the next run.' }
+  if (!asks) return { allowed: false, brake: 'ask_cap', reason: 'Mushi Mushi could not count the fixes waiting for your OK, so it writes no draft now; it tries again on the next run.' }
   const verdict = decideAskCap(asks.count, capNow(asks.owner))
   // Reserve this one's place, so the next draft inside the minute sees it.
   if (verdict.allowed) cache.set(asks.owner, { at: cache.get(asks.owner)?.at ?? Date.now(), count: asks.count + 1 })
@@ -158,7 +158,7 @@ export async function askBrake(db: Db, projectId: string, report: DiagnosisRepor
 export async function askBrakeForReport(db: Db, projectId: string, reportId: string): Promise<BrakeVerdict> {
   if (!(await askCapOn(db, projectId))) return { allowed: true }
   const { data, error } = await db.from('reports').select(ASK_REPORT_COLUMNS).eq('id', reportId).eq('project_id', projectId).maybeSingle()
-  if (error || !data) return { allowed: false, brake: 'ask_cap', reason: 'Mushi could not read the report, so it writes no draft now; it tries again on the next run.' }
+  if (error || !data) return { allowed: false, brake: 'ask_cap', reason: 'Mushi Mushi could not read the report, so it writes no draft now; it tries again on the next run.' }
   return verdictFor(db, projectId, data as DiagnosisReportRow)
 }
 
@@ -191,7 +191,7 @@ export async function askCapForLane(
   if (!asks || (cap && !cap.allowed)) {
     for (const r of rest) held.add(r.id)
     // The cap is the reason a person can act on: it comes before a floor sentence.
-    reason = cap && !cap.allowed ? cap.reason : 'Mushi could not count the fixes waiting for your OK, so it writes no draft now; it tries again on the next claim.'
+    reason = cap && !cap.allowed ? cap.reason : 'Mushi Mushi could not count the fixes waiting for your OK, so it writes no draft now; it tries again on the next claim.'
     return { ...none, held, reason }
   }
   const started = (r: DiagnosisReportRow) => {

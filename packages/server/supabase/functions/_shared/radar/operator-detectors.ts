@@ -319,7 +319,7 @@ export function evaluateProviderKeys(obs: readonly CredentialObservation[], now:
       severity: rejected ? 'error' : 'warn',
       message: [
         rejected
-          ? `${help.vendor} rejects the key for "${o.name}" (it was revoked, rotated or mistyped). ${help.impact ?? `Everything Mushi reads from ${help.vendor} for this app has stopped.`}`
+          ? `${help.vendor} rejects the key for "${o.name}" (it was revoked, rotated or mistyped). ${help.impact ?? `Everything Mushi Mushi reads from ${help.vendor} for this app has stopped.`}`
           : `${help.vendor} accepts the key for "${o.name}" but refuses what Mushi Mushi does with it: the key lacks a permission.`,
         lastCheck,
         sameAsSetup,
@@ -358,7 +358,7 @@ export interface StoreCredentialState {
 export type ScopeCatalog = Readonly<Record<string, Partial<Record<string, readonly string[]>>>>
 
 const STORE_GRANT_STEP: Record<StoreCredentialState['kind'], string> = {
-  play_console: 'In Play Console → Users and permissions, open the service account, give it the permissions above for this app, then press Probe on the connector in Mushi.',
+  play_console: 'In Play Console → Users and permissions, open the service account, give it the permissions above for this app, then press Probe on the connector in Mushi Mushi.',
   app_store_connect: 'An App Store Connect key cannot gain a role after it is made: create a new team key with the role above (Users and Access → Integrations), rotate it on the connector in Mushi Mushi, and revoke the old one.',
 }
 

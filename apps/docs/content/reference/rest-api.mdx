@@ -55,7 +55,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | GET | `/v1/admin/projects/{id}/security-check` | Supabase security check: findings and last run | mcp:read, console session |
 | POST | `/v1/admin/projects/{id}/security-check/scan` | Start a security check now | mcp:write, console session |
 | POST | `/v1/admin/projects/{id}/security-check/verify` | Re-test one security finding | mcp:write, console session |
-| GET | `/v1/admin/projects/{id}/sentry/policy` | What Mushi does with this app’s Sentry issues | mcp:read, console session |
+| GET | `/v1/admin/projects/{id}/sentry/policy` | What Mushi Mushi does with this app’s Sentry issues | mcp:read, console session |
 | PUT | `/v1/admin/projects/{id}/sentry/policy` | Change the Sentry policy | mcp:write, console session |
 | GET | `/v1/admin/releases/deploys` | What is live, and what each deploy carried | mcp:read, console session |
 | GET | `/v1/admin/reports` | List recent reports | mcp:read, console session |

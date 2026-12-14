@@ -391,7 +391,7 @@ async function createJiraIssue(config: Record<string, unknown>, report: Integrat
     body: JSON.stringify({
       fields: {
         project: { key: config.projectKey },
-        summary: `[Mushi] ${report.summary}`,
+        summary: `[Mushi Mushi] ${report.summary}`,
         description: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: report.description }] }] },
         issuetype: { name: 'Bug' },
         priority: { name: mapSeverityToJira(report.severity) },
@@ -424,7 +424,7 @@ async function createLinearIssue(
   }`
   const variables = {
     input: {
-      title: `[Mushi] ${report.summary}`,
+      title: `[Mushi Mushi] ${report.summary}`,
       description: report.description.slice(0, 500),
       teamId,
       priority: mapSeverityToLinear(report.severity),
@@ -481,7 +481,7 @@ async function createGitHubIssue(config: Record<string, unknown>, report: Integr
       'Content-Type': 'application/json',
     }, traceparent),
     body: JSON.stringify({
-      title: `[Mushi] ${report.summary}`,
+      title: `[Mushi Mushi] ${report.summary}`,
       body: `**Category**: ${report.category}\n**Severity**: ${report.severity}\n**Component**: ${report.component ?? 'unknown'}\n\n${report.description}`,
       labels: ['mushi-report', `severity:${report.severity}`],
     }),
@@ -500,7 +500,7 @@ async function triggerPagerDuty(config: Record<string, unknown>, report: Integra
       routing_key: config.routingKey,
       event_action: 'trigger',
       payload: {
-        summary: `[Mushi Critical] ${report.summary}`,
+        summary: `[Mushi Mushi Critical] ${report.summary}`,
         severity: 'critical',
         source: 'mushi-mushi',
         custom_details: { category: report.category, component: report.component, reportId: report.id },

@@ -204,8 +204,8 @@ async function stableUuidFrom(...parts: readonly string[]): Promise<string> {
 }
 
 const MULTI_PROJECT_HINT_ONE =
-  'You are currently connected to one project. To connect additional Mushi projects, ' +
-  'open the Mushi console → switch to each project → MCP → Setup → "⚡ Add to Cursor". ' +
+  'You are currently connected to one project. To connect additional Mushi Mushi projects, ' +
+  'open the Mushi Mushi console → switch to each project → MCP → Setup → "⚡ Add to Cursor". ' +
   'Each click adds a uniquely-named entry (mushi-{name}-{id}) to your global ~/.cursor/mcp.json ' +
   'so you can triage reports across all your apps from a single Cursor session.';
 
@@ -213,7 +213,7 @@ function multiProjectHintFor(count: number): string {
   return count <= 1
     ? MULTI_PROJECT_HINT_ONE
     : `You have access to ${count} projects. To connect any unconnected project, ` +
-        'open the Mushi console → switch to that project → MCP → Setup → "⚡ Add to Cursor".';
+        'open the Mushi Mushi console → switch to that project → MCP → Setup → "⚡ Add to Cursor".';
 }
 
 export function buildManifestTools(deps: {

@@ -112,7 +112,7 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
       { attemptId: row.id, projectId: row.project_id, reportId: row.report_id, agent: row.agent },
       {
         kind: 'failed',
-        error: `Cloud agent (${row.agent}) did not finish within 24 h; Mushi stopped polling. Check the vendor dashboard and re-dispatch when ready.`,
+        error: `Cloud agent (${row.agent}) did not finish within 24 h; Mushi Mushi stopped polling. Check the vendor dashboard and re-dispatch when ready.`,
       },
     )
     if (applied.applied) summary.expired++

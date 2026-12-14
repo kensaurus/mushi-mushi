@@ -24130,7 +24130,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | GET | `/v1/admin/projects/{id}/security-check` | Supabase security check: findings and last run | mcp:read, console session |
 | POST | `/v1/admin/projects/{id}/security-check/scan` | Start a security check now | mcp:write, console session |
 | POST | `/v1/admin/projects/{id}/security-check/verify` | Re-test one security finding | mcp:write, console session |
-| GET | `/v1/admin/projects/{id}/sentry/policy` | What Mushi does with this app’s Sentry issues | mcp:read, console session |
+| GET | `/v1/admin/projects/{id}/sentry/policy` | What Mushi Mushi does with this app’s Sentry issues | mcp:read, console session |
 | PUT | `/v1/admin/projects/{id}/sentry/policy` | Change the Sentry policy | mcp:write, console session |
 | GET | `/v1/admin/releases/deploys` | What is live, and what each deploy carried | mcp:read, console session |
 | GET | `/v1/admin/reports` | List recent reports | mcp:read, console session |
@@ -25762,7 +25762,7 @@ log.", the actions they made themselves, and the MCP calls made with their own k
 | **Nothing can be edited or deleted** | The database refuses any change or removal of an entry, for every role, Mushi's own services included. |
 | **Each entry is sealed to the one before it** | Every entry carries a hash of itself and of the entry before it (a chain per project). The header shows **Audit log intact since** a date, or the first entry that does not match. |
 | **Kept after a project is deleted** | Entries keep the project's name and team. Owners and admins of the team can still read them. |
-| **Recorded first** | Key changes, member and role changes, single sign-on, settings, retention, merges, prompt changes and safety-stop resets write their entry before they run. If the entry cannot be written, nothing changes and you see "Nothing was changed. Mushi could not record this change in the audit log, so it stopped. Try again in a minute." |
+| **Recorded first** | Key changes, member and role changes, single sign-on, settings, retention, merges, prompt changes and safety-stop resets write their entry before they run. If the entry cannot be written, nothing changes and you see "Nothing was changed. Mushi Mushi could not record this change in the audit log, so it stopped. Try again in a minute." |
 | **Old entries leave only by your policy** | Entries are kept at least 365 days. After that, only your project's retention policy removes them (never under legal hold), and the removal itself is recorded. |
 
 A database superuser could still rebuild a chain. To rule that out too, keep the last
@@ -36299,7 +36299,7 @@ Mushi reads the results your CI already has; it re-runs nothing.
   person decides.
 
 Each fix held this way is listed for a week under **Pipeline → What's stuck →
-Mushi held a revert: a person decides**, with the reason on its row. Read
+Mushi Mushi held a revert: a person decides**, with the reason on its row. Read
 them, then **Keep the fix** (Undo puts them back); revert by hand on GitHub any
 fix that did break something.
 

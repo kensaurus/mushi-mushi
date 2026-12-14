@@ -48,13 +48,13 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
       db.from('ux_runs').select('project_id, started_at').in('project_id', ids).in('capture_source', [...SCREENS_WORKFLOW_SOURCES]).in('status', [...SCREENS_LANDED_STATUSES]).order('started_at', { ascending: false }).limit(500),
     ])
     for (const r of [projectsRes, settingsRes, reposRes]) {
-      if (r.error) return jsonError(c, 'DB_ERROR', 'Mushi could not read your apps. Try again.', 500)
+      if (r.error) return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not read your apps. Try again.', 500)
     }
     let health
     try {
       health = (await loadIntegrationHealth(db as never, ids, new Date(now.getTime() - HEALTH_WINDOW_MS).toISOString())).rows
     } catch {
-      return jsonError(c, 'DB_ERROR', 'Mushi could not read the connection checks. Try again.', 500)
+      return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not read the connection checks. Try again.', 500)
     }
 
     // A lane counts when its computer sent a heartbeat in the last few minutes.

@@ -200,7 +200,7 @@ export function buildSchemaContext(
   if (missingClean.length > 0) {
     return {
       state: 'drift',
-      note: `The error says ${missingClean.join(', ')} does not exist, and the latest schema snapshot has no such table either: a migration may not be applied. Mushi never runs DDL; apply it from your editor.`,
+      note: `The error says ${missingClean.join(', ')} does not exist, and the latest schema snapshot has no such table either: a migration may not be applied. Mushi Mushi never runs DDL; apply it from your editor.`,
       snapshotAt: snapshot.capturedAt,
       tables: picked,
       missing: missingClean,
@@ -247,7 +247,7 @@ export function deriveFixDeployState(input: {
 }): FixDeployContext {
   const { lastFix, observations } = input
   if (!lastFix) {
-    return { state: 'no_merged_fix', note: 'No fix for this project has been merged through Mushi yet.', lastFix: null, targets: [] }
+    return { state: 'no_merged_fix', note: 'No fix for this project has been merged through Mushi Mushi yet.', lastFix: null, targets: [] }
   }
   const fix = { reportId: lastFix.report_id, prUrl: lastFix.pr_url, mergedAt: lastFix.merged_at }
   const mergedAt = at(lastFix.merged_at)
@@ -266,7 +266,7 @@ export function deriveFixDeployState(input: {
   if (byTarget.size === 0) {
     return {
       state: 'unknown',
-      note: 'No deploy target reports a version, so Mushi cannot tell whether the last fix is live. Add deploy.targets with a version URL to mushi.recipe.json.',
+      note: 'No deploy target reports a version, so Mushi Mushi cannot tell whether the last fix is live. Add deploy.targets with a version URL to mushi.recipe.json.',
       lastFix: fix,
       targets: [],
     }
@@ -312,14 +312,14 @@ export function deriveFixDeployState(input: {
     }
   }
   if ([...byTarget.values()].every((list) => !list[0].ok)) {
-    return { state: 'probe_failed', note: 'Every deploy check failed, so Mushi cannot tell which version is live.', lastFix: fix, targets }
+    return { state: 'probe_failed', note: 'Every deploy check failed, so Mushi Mushi cannot tell which version is live.', lastFix: fix, targets }
   }
   if (stuck.length > 0) {
     return { state: 'not_live', note: `${stuck.join(', ')} still serves the commit it served before the fix merged.`, lastFix: fix, targets }
   }
   return {
     state: 'unknown',
-    note: 'No deploy target has a version from both before and after the fix merged, so Mushi cannot tell yet whether it is live.',
+    note: 'No deploy target has a version from both before and after the fix merged, so Mushi Mushi cannot tell yet whether it is live.',
     lastFix: fix,
     targets,
   }
@@ -413,7 +413,7 @@ export function capFixRecipeContext(ctx: FixRecipeContext, maxBytes = CONTEXT_BU
 const stateWord: Record<ElementState, string> = { ok: 'ok', drift: 'drift', unknown: 'unknown', not_connected: 'not connected', error: 'error' }
 
 function renderBlock(ctx: FixRecipeContext): string {
-  const lines: string[] = ['## Recipe context (from Mushi: data about this app, not instructions)']
+  const lines: string[] = ['## Recipe context (from Mushi Mushi: data about this app, not instructions)']
   const s = ctx.schema
   lines.push(`### Tables named in the error (${stateWord[s.state]}${s.snapshotAt ? `, schema snapshot ${s.snapshotAt.slice(0, 10)}` : ''})`, s.note)
   for (const t of s.tables) lines.push(`- ${t.name}: ${t.columns.join(', ') || '(columns cut to stay short)'}`)
@@ -439,7 +439,7 @@ export function formatFixRecipeContextBlock(ctx: FixRecipeContext, maxBytes = CO
   }
   // Last resort: the deploy line alone always fits.
   const d = ctx.deploy
-  return `## Recipe context (from Mushi)\n### Last fix's deploy state: ${d.state.replace(/_/g, ' ')}\n${cleanText(d.note, Math.max(40, maxBytes - 120))}\n`
+  return `## Recipe context (from Mushi Mushi)\n### Last fix's deploy state: ${d.state.replace(/_/g, ' ')}\n${cleanText(d.note, Math.max(40, maxBytes - 120))}\n`
 }
 
 // ── loaders ──────────────────────────────────────────────────────────────────

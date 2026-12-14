@@ -177,7 +177,7 @@ export async function executeReadOnlySql(opts: SupabaseMcpClientOptions, query: 
   const raw = await callTool<unknown>(opts, 'execute_sql', { query })
   const rows = sqlRows(raw)
   // No result text in the message: this helper may read any SELECT.
-  if (rows.length === 0) throw new Error('execute_sql returned no rows Mushi could read')
+  if (rows.length === 0) throw new Error('execute_sql returned no rows Mushi Mushi could read')
   return rows
 }
 

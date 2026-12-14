@@ -157,7 +157,7 @@ async function batchOverlap(db: SupabaseClient, gh: RollbackGithub, token: strin
     .eq('merged_via_pr_number', attempt.merged_via_pr_number as number)
     .neq('id', attempt.id)
     .limit(50)
-  if (error) return { unreadable: 'Mushi could not list the other fixes in that batch.' }
+  if (error) return { unreadable: 'Mushi Mushi could not list the other fixes in that batch.' }
   // PR numbers are per repository: the same batch is the same batch PR, else a fix of the same repo.
   const repoOf = (url: string | null | undefined) => {
     const r = prRef(url)
@@ -172,9 +172,9 @@ async function batchOverlap(db: SupabaseClient, gh: RollbackGithub, token: strin
   for (const f of ((data ?? []) as Array<{ id: string; pr_url: string | null; pr_number: number | null; summary: string | null; merged_via_pr_url: string | null }>).filter(sameBatch)) {
     const title = (f.summary ?? '').trim().split('\n')[0]!.slice(0, 120) || (f.pr_number ? `fix #${f.pr_number}` : `fix ${f.id.slice(0, 8)}`)
     const pr = prRef(f.pr_url)
-    if (!pr) return { unreadable: `Mushi cannot read which files "${title}" changed, so it cannot tell whether this revert would undo it too.` }
+    if (!pr) return { unreadable: `Mushi Mushi cannot read which files "${title}" changed, so it cannot tell whether this revert would undo it too.` }
     const theirs = await gh.prFiles(token, pr.ref, pr.n).catch(() => null)
-    if (!theirs) return { unreadable: `Mushi could not list the files "${title}" changed, so it cannot tell whether this revert would undo it too.` }
+    if (!theirs) return { unreadable: `Mushi Mushi could not list the files "${title}" changed, so it cannot tell whether this revert would undo it too.` }
     const shared = theirs.filter((p) => mine.has(p))
     if (shared.length) out.push({ id: f.id, title, prUrl: f.pr_url, files: shared.slice(0, 20) })
   }
@@ -203,7 +203,7 @@ export async function revertFix(db: SupabaseClient, gh: RollbackGithub, input: R
 
   const merge = await fixMergeSha(db, attempt)
   if (!merge) {
-    steps.push({ label: 'Find the merge', status: 'failed', detail: 'Mushi does not know which commit this fix merged as. Revert it on GitHub by hand.' })
+    steps.push({ label: 'Find the merge', status: 'failed', detail: 'Mushi Mushi does not know which commit this fix merged as. Revert it on GitHub by hand.' })
     return done(false, 'The revert could not start: the merge commit is unknown.')
   }
   steps.push({
@@ -216,7 +216,7 @@ export async function revertFix(db: SupabaseClient, gh: RollbackGithub, input: R
 
   const pr = prRef(attempt.pr_url) ?? prRef(attempt.merged_via_pr_url)
   if (!pr) {
-    steps.push({ label: 'List the files', status: 'failed', detail: 'The fix has no GitHub pull request Mushi can read.' })
+    steps.push({ label: 'List the files', status: 'failed', detail: 'The fix has no GitHub pull request Mushi Mushi can read.' })
     return done(false, 'The revert could not start: no pull request to read.')
   }
   const token = await gh.token(attempt.project_id, pr.ref).catch(() => null)
@@ -228,11 +228,11 @@ export async function revertFix(db: SupabaseClient, gh: RollbackGithub, input: R
   const ownPr = prRef(attempt.pr_url)
   const files = ownPr ? await gh.prFiles(token, ownPr.ref, ownPr.n).catch(() => null) : null
   if (!files || files.length === 0) {
-    steps.push({ label: 'List the files', status: 'failed', detail: 'Mushi could not list every file the fix changed.' })
+    steps.push({ label: 'List the files', status: 'failed', detail: 'Mushi Mushi could not list every file the fix changed.' })
     return done(false, 'Not reverted: the changed files could not be listed.')
   }
   if (files.length > MAX_REVERT_FILES) {
-    steps.push({ label: 'List the files', status: 'failed', detail: `The fix changed ${files.length} files; Mushi reverts at most ${MAX_REVERT_FILES}. Revert it on GitHub.` })
+    steps.push({ label: 'List the files', status: 'failed', detail: `The fix changed ${files.length} files; Mushi Mushi reverts at most ${MAX_REVERT_FILES}. Revert it on GitHub.` })
     return done(false, 'Not reverted: the fix is too large to revert from here.')
   }
   steps.push({ label: 'List the files', status: 'done', detail: `${files.length} ${files.length === 1 ? 'file' : 'files'}.` })
@@ -244,7 +244,7 @@ export async function revertFix(db: SupabaseClient, gh: RollbackGithub, input: R
     const overlap = await batchOverlap(db, gh, token, attempt, files)
     if ('unreadable' in overlap) {
       steps.push({ label: 'Check the other fixes in the batch', status: 'failed', detail: `${overlap.unreadable} Revert it on GitHub by hand.` })
-      return done(false, 'Not reverted: Mushi could not check the other fixes in that batch.')
+      return done(false, 'Not reverted: Mushi Mushi could not check the other fixes in that batch.')
     }
     alsoUndoes = overlap
     if (overlap.length === 0) {
@@ -259,7 +259,7 @@ export async function revertFix(db: SupabaseClient, gh: RollbackGithub, input: R
   }
 
   if (input.beforeWrite && !(await input.beforeWrite(alsoUndoes))) {
-    steps.push({ label: 'Record it in the audit log', status: 'failed', detail: 'Mushi could not record this revert in the audit log, so it stopped. Nothing was changed.' })
+    steps.push({ label: 'Record it in the audit log', status: 'failed', detail: 'Mushi Mushi could not record this revert in the audit log, so it stopped. Nothing was changed.' })
     return done(false, 'Not reverted: the audit log could not be written. Try again in a minute.', null, { needsConfirm: false })
   }
 
@@ -278,7 +278,7 @@ export async function revertFix(db: SupabaseClient, gh: RollbackGithub, input: R
       kind: 'revert_opened',
       status: 'pending',
       label: 'Revert PR opened (asked from the console)',
-      detail: `${result.url} (Mushi never merges a revert on its own)`,
+      detail: `${result.url} (Mushi Mushi never merges a revert on its own)`,
       at: input.now.toISOString(),
       dedupe_key: `revert_opened:${attempt.id}:${merge.sha}:person`,
       payload: { url: result.url, signal: 'person_asked' },
@@ -309,8 +309,8 @@ async function openSafeRevert(
 ): Promise<{ url: string | null; notSafe: boolean; reason: string }> {
   const defaultBranch = await gh.defaultBranch(r.token, r.ref).catch(() => null)
   if (!defaultBranch) {
-    steps.push({ label: 'Check later changes', status: 'failed', detail: 'Mushi could not read the default branch.' })
-    return { url: null, notSafe: false, reason: 'Mushi could not read the default branch.' }
+    steps.push({ label: 'Check later changes', status: 'failed', detail: 'Mushi Mushi could not read the default branch.' })
+    return { url: null, notSafe: false, reason: 'Mushi Mushi could not read the default branch.' }
   }
   const compare = await gh.compare(r.token, r.ref, r.mergeSha, defaultBranch).catch(() => null)
   const safety = revertSafety(r.paths, compare)
@@ -321,7 +321,7 @@ async function openSafeRevert(
   steps.push({ label: 'Check later changes', status: 'done', detail: 'No later commit touched these files.' })
   try {
     const pr = await gh.openRevert({ token: r.token, ref: r.ref, defaultBranch, mergeSha: r.mergeSha, paths: r.paths, title: r.title, prUrl: r.prUrl })
-    steps.push({ label: 'Open the revert pull request', status: 'done', detail: `#${pr.number} on ${pr.branch}. Mushi never merges a revert on its own.`, url: pr.url })
+    steps.push({ label: 'Open the revert pull request', status: 'done', detail: `#${pr.number} on ${pr.branch}. Mushi Mushi never merges a revert on its own.`, url: pr.url })
     return { url: pr.url, notSafe: false, reason: '' }
   } catch (err) {
     steps.push({ label: 'Open the revert pull request', status: 'failed', detail: `GitHub refused: ${msg(err)}` })
@@ -406,8 +406,8 @@ export async function rollbackRelease(
         label: 'Freeze merges',
         status: 'done',
         detail: revertPrUrl
-          ? `Mushi merges no fix on ${train.repo} until the revert pull request merges, so the next release cannot ship this change again.`
-          : `Mushi merges no fix on ${train.repo} until an owner or admin lifts the freeze in Fixes → Quality gate.`,
+          ? `Mushi Mushi merges no fix on ${train.repo} until the revert pull request merges, so the next release cannot ship this change again.`
+          : `Mushi Mushi merges no fix on ${train.repo} until an owner or admin lifts the freeze in Fixes → Quality gate.`,
       })
       const outcome = { state, steps: steps.slice(0, 10), revert_pr_url: revertPrUrl, deploy_run_url: deployRunUrl }
       if (claimId) await db.from('release_rollbacks').update(outcome).eq('id', claimId)
@@ -437,7 +437,7 @@ export async function rollbackRelease(
   // 23514: the state check from before migration 20261205900000 has no 'running'. Go on without a
   // claim (the route already returned a standing rollback) and write the row at the end, as before.
   if ((claimErr || !claimed) && claimCode !== '23514') {
-    steps.push({ label: 'Start the rollback', status: 'failed', detail: 'Mushi could not record the rollback, so it did nothing. Try again in a minute.' })
+    steps.push({ label: 'Start the rollback', status: 'failed', detail: 'Mushi Mushi could not record the rollback, so it did nothing. Try again in a minute.' })
     return { ok: false, headline: 'Not rolled back: nothing ran.', steps, revertPrUrl, deployRunUrl }
   }
   claimId = claimCode === '23514' ? null : (claimed as { id: string }).id
@@ -455,11 +455,11 @@ export async function rollbackRelease(
   }
   const commit = await gh.commitFiles(token, ref, train.merge_sha).catch(() => null)
   if (!commit || commit.files.length === 0) {
-    steps.push({ label: 'List the files', status: 'failed', detail: 'Mushi could not list the files the release changed.' })
+    steps.push({ label: 'List the files', status: 'failed', detail: 'Mushi Mushi could not list the files the release changed.' })
     return finish('Not rolled back: the release\'s files could not be listed.')
   }
   if (commit.files.length > MAX_REVERT_FILES) {
-    steps.push({ label: 'List the files', status: 'failed', detail: `The release changed ${commit.files.length} files; Mushi reverts at most ${MAX_REVERT_FILES}. Revert it on GitHub.` })
+    steps.push({ label: 'List the files', status: 'failed', detail: `The release changed ${commit.files.length} files; Mushi Mushi reverts at most ${MAX_REVERT_FILES}. Revert it on GitHub.` })
     return finish('Not rolled back: the release is too large to revert from here.')
   }
   steps.push({ label: 'List the files', status: 'done', detail: `${commit.files.length} ${commit.files.length === 1 ? 'file' : 'files'}.` })
@@ -472,7 +472,7 @@ export async function rollbackRelease(
   if (!input.workflowPath) {
     steps.push({ label: 'Redeploy the version before', status: 'skipped', detail: 'No deploy workflow is set for this app, so the live site changes when the revert merges. Set one in Fixes → Quality gate to redeploy at once.' })
   } else if (!commit.parent) {
-    steps.push({ label: 'Redeploy the version before', status: 'failed', detail: 'Mushi could not read the commit before the release.' })
+    steps.push({ label: 'Redeploy the version before', status: 'failed', detail: 'Mushi Mushi could not read the commit before the release.' })
   } else {
     const branch = rollbackBranchName(train.merge_sha)
     try {

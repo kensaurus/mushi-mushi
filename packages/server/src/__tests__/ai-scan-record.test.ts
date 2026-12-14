@@ -422,7 +422,7 @@ describe('ai scan routes', () => {
     const frozen = app(db, { frozen: true })
     const res = await frozen.a.request(`/v1/admin/projects/${P}/ai-scan/scan`, push({}))
     expect(res.status).toBe(423)
-    expect(((await res.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: 'LOAD_FROZEN', message: expect.stringMatching(/^Paused while Mushi is under a load freeze/) })
+    expect(((await res.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: 'LOAD_FROZEN', message: expect.stringMatching(/^Paused while Mushi Mushi is under a load freeze/) })
     expect(frozen.invoked).toEqual([])
     expect(db.table('ai_scan_runs')).toHaveLength(0)
     // An unknown freeze (the switch cannot be read) does not block: a brake, not a safety stop.

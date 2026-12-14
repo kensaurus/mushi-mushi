@@ -80,7 +80,7 @@ describe('githubAccessGap', () => {
   it('the App without secrets is not a gap: the owner gets copy-paste commands instead', () => {
     const g = line({})
     expect(g.status).toBe('ok')
-    expect(g.summary).toContain("can't write CI secrets; Mushi gives you copy-paste commands")
+    expect(g.summary).toContain("can't write CI secrets; Mushi Mushi gives you copy-paste commands")
     expect(g.fixHref).toBe('/connect#connect-github')
   })
 
@@ -213,7 +213,7 @@ describe('slackGap', () => {
   // MUSHI-MUSHI-SERVER-3A (2026-10-31): the stored channel was not found on
   // every send, for apps on the operator bot (no slack_bot_token_ref).
   it('a channel Slack refuses is a gap, even for an app on the operator bot token', () => {
-    const dead = row('down', 'Slack channel C0B82A322RW cannot take posts (channel_not_found). Invite the Mushi bot to it, or pick another channel in Integrations.')
+    const dead = row('down', 'Slack channel C0B82A322RW cannot take posts (channel_not_found). Invite the Mushi Mushi bot to it, or pick another channel in Integrations.')
     for (const connected of [true, false]) {
       expect(slackGap({ projectId: P, connected, latest: dead }, NOW)).toMatchObject({
         status: 'gap',

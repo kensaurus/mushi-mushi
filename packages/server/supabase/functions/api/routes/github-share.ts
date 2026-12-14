@@ -181,16 +181,16 @@ export function registerGithubShareRoutes(app: Hono<{ Variables: Variables }>): 
 
     if (found.source.via === 'app') {
       const { error } = await db.from('project_repos').update({ github_app_installation_id: found.source.installationId }).eq('id', target.rowId!).eq('project_id', projectId)
-      if (error) return jsonError(c, 'DB_ERROR', 'Mushi could not save the access. Try again.', 500)
+      if (error) return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not save the access. Try again.', 500)
     } else {
       let ref: string
       try {
         ref = await storeSettingsSecret(db, projectId, 'github', 'github_installation_token_ref', found.token)
       } catch {
-        return jsonError(c, 'VAULT_ERROR', 'Mushi could not save the access. Try again.', 500)
+        return jsonError(c, 'VAULT_ERROR', 'Mushi Mushi could not save the access. Try again.', 500)
       }
       const { error } = await db.from('project_settings').upsert({ project_id: projectId, github_installation_token_ref: ref }, { onConflict: 'project_id' })
-      if (error) return jsonError(c, 'DB_ERROR', 'Mushi could not save the access. Try again.', 500)
+      if (error) return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not save the access. Try again.', 500)
     }
 
     await logAudit(db, projectId, userId, 'settings.updated', 'github_access', projectId, {

@@ -174,7 +174,7 @@ export async function claimAsk(
   if (!fix || !live?.headSha || !live.headRef) return null
   if (!live.open) return over('The pull request was closed or merged before the changes were made.')
   if (!live.headRepoId || live.headRepoId !== live.baseRepoId || ![fix.branch, fix.branch_name].includes(live.headRef)) {
-    return over("The pull request is not on the fix's own branch any more, so Mushi does not push to it. The pull request is still open.")
+    return over("The pull request is not on the fix's own branch any more, so Mushi Mushi does not push to it. The pull request is still open.")
   }
   const claimId = await insertClaim()
   if (!claimId) return null

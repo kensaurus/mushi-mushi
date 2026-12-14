@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-14-server-product-name",
+      "date": "2026-12-14",
+      "title": "Everywhere · Server messages name the product Mushi Mushi",
+      "summary": "Error messages, reasons, Slack, Discord, Telegram and email text, pull request comments and pages from the server say Mushi Mushi, never Mushi alone. Names other tools match stay as they are: the GitHub checks Mushi check and Mushi verify, the Mushi screens workflow, the Mushi report and Mushi verdict lines, the Mushi worker task on Windows and the assistant Ask Mushi. Only wording changed."
+    },
+    {
       "id": "2026-12-14-checks-that-did-not-run",
       "date": "2026-12-14",
       "title": "Screens · A website check Firecrawl stops says Did not run, never failed",

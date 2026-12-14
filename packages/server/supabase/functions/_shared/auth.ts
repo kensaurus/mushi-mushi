@@ -49,7 +49,7 @@ function authError(
  * at 00:31 UTC) made the local worker read INVALID_API_KEY, stop for good,
  * and stay offline for 11 hours. A 503 says "try again".
  */
-const KEY_CHECK_UNAVAILABLE = 'Mushi could not check this API key just now. Try again in a moment.'
+const KEY_CHECK_UNAVAILABLE = 'Mushi Mushi could not check this API key just now. Try again in a moment.'
 
 /** PostgREST answers PGRST116 for `.single()` with no row: that is "not found", not a failure. */
 function isNoRow(error: { code?: string } | null | undefined): boolean {

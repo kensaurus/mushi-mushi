@@ -80,6 +80,6 @@ export function modeForLegacyToggle(enabled: boolean, current: AutofixMode): Aut
 export function automaticFixBlockedByMode(mode: AutofixMode): string | null {
   if (allowsAutomaticFixes(mode)) return null
   return mode === 'diagnose_only'
-    ? 'Skipped: this app is set to "Diagnose only", so Mushi does not draft fixes (Settings → General).'
+    ? 'Skipped: this app is set to "Diagnose only", so Mushi Mushi does not draft fixes (Settings → General).'
     : 'Skipped: this app drafts a fix only when you ask for one (Settings → General).'
 }
