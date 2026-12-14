@@ -74,18 +74,19 @@ function clip(text: string, max: number): string {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
 }
 
-/** Console users who can see this project: its members plus the owner. */
-async function projectConsoleUsers(db: SupabaseClient, projectId: string): Promise<string[]> {
+/** Console users who can see this project (its members plus the owner), and the project's name. */
+async function projectConsoleUsers(db: SupabaseClient, projectId: string): Promise<{ ids: string[]; name: string | null }> {
   const [{ data: members, error: memberErr }, { data: project }] = await Promise.all([
     db.from('project_members').select('user_id').eq('project_id', projectId),
-    db.from('projects').select('owner_id').eq('id', projectId).maybeSingle(),
+    db.from('projects').select('owner_id, name').eq('id', projectId).maybeSingle(),
   ])
   if (memberErr) replyLog.warn('project_members_load_failed', { projectId, err: memberErr.message })
   const ids = new Set<string>()
   for (const m of (members ?? []) as Array<{ user_id: string }>) ids.add(m.user_id)
   const owner = (project as { owner_id?: string | null } | null)?.owner_id
   if (owner) ids.add(owner)
-  return [...ids]
+  const name = (project as { name?: string | null } | null)?.name?.trim() || null
+  return { ids: [...ids], name }
 }
 
 export interface ReporterReplySignal {
@@ -110,10 +111,11 @@ export async function announceReporterReply(db: SupabaseClient, input: ReporterR
       replyLog.warn('team reply notification failed', { reportId, err: String(e) }),
     ),
     (async () => {
-      const users = await projectConsoleUsers(db, projectId)
+      const { ids: users, name } = await projectConsoleUsers(db, projectId)
       for (const userId of users) {
         const res = await sendWebPushToUser(db, userId, {
-          title: 'A reporter replied',
+          // Which app: the owner runs several, and a phone shows only the title and body.
+          title: name ? `A reporter replied in ${clip(name, 60)}` : 'A reporter replied',
           body: clip(body, 120),
           url: `/reports/${encodeURIComponent(reportId)}?project=${encodeURIComponent(projectId)}`,
           tag: `report-reply-${reportId}`,

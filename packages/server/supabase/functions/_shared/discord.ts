@@ -10,7 +10,17 @@ const SEVERITY_COLORS: Record<string, number> = {
   low: 0x00CC66,
 }
 
+/** Severity in words a reader acts on. */
+const SEVERITY_WORDS: Record<string, string> = {
+  critical: 'Critical: users are blocked',
+  high: 'High: a main flow is broken',
+  medium: 'Medium: something works badly',
+  low: 'Low: a small problem',
+}
+
 export interface DiscordPayload {
+  /** What happened, for a follow-up (fix merged, reply). Without it: a new report. */
+  title?: string
   projectName: string
   category: string
   severity?: string
@@ -31,16 +41,21 @@ export async function sendDiscordNotification(
     payload.reportUrl ??
     (adminBase ? `${adminBase}/reports/${encodeURIComponent(payload.reportId)}` : null)
 
+  const severity = payload.severity?.trim()
+  const component = payload.component?.trim()
+  // Only what is known: an "unset" severity or an "unknown" component reads as noise.
+  const fields: Array<Record<string, unknown>> = [
+    ...(severity ? [{ name: 'How bad', value: SEVERITY_WORDS[severity] ?? severity, inline: true }] : []),
+    ...(component ? [{ name: 'Where in the app', value: component, inline: true }] : []),
+    { name: 'Report', value: `\`${payload.reportId}\``, inline: true },
+    ...(payload.ai ? [aiNamedField(payload.ai)] : []),
+  ]
   const embed: Record<string, unknown> = {
-    title: `New ${payload.category} report in ${payload.projectName}`,
-    description: payload.summary ?? 'No summary available',
-    fields: [
-      { name: 'Severity', value: payload.severity ?? 'unset', inline: true },
-      { name: 'Component', value: payload.component ?? 'unknown', inline: true },
-      { name: 'Report ID', value: `\`${payload.reportId.slice(0, 8)}...\``, inline: true },
-      ...(payload.ai ? [aiNamedField(payload.ai)] : []),
-    ],
-    color: SEVERITY_COLORS[payload.severity ?? 'low'] ?? 0x7C3AED,
+    author: { name: `Mushi Mushi · ${payload.projectName}` },
+    title: (payload.title ?? `🐛 New ${payload.category} report in ${payload.projectName}`).slice(0, 256),
+    description: payload.summary?.trim() || (payload.title ? 'Open the report for the details.' : 'A user sent a report. The plain-English diagnosis appears in the console within a minute or two.'),
+    fields,
+    color: SEVERITY_COLORS[severity ?? 'low'] ?? 0x7C3AED,
     timestamp: new Date().toISOString(),
   }
   if (reportUrl) embed.url = reportUrl

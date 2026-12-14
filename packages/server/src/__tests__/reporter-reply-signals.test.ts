@@ -79,6 +79,8 @@ describe('announceReporterReply', () => {
   it('pushes to every console user of the project (members and owner)', async () => {
     await signals.announceReporterReply(db() as never, { projectId: PROJECT, reportId: REPORT, commentId: 7, body: 'hi' })
     expect(calls.push.mock.calls.map((c) => c[1]).sort()).toEqual(['member-1', 'owner-1'])
+    // The title names the app: the owner runs several, and a phone shows only title and body.
+    expect((calls.push.mock.calls[0][2] as { title: string }).title).toBe('A reporter replied in Acme')
   })
 
   it('respects a project that turned the Slack reply notice off', async () => {

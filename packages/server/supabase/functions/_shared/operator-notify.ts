@@ -93,6 +93,29 @@ export interface NotifyArgs {
   amountMinor?: number
   /** Ops hub: ISO 4217 code, required with `amountMinor`. */
   currency?: string
+  /**
+   * Money notices: true for Stripe test mode (not real money), false for live. Every transport then
+   * says which, so a test checkout is never read as a sale. Leave unset when the notice is not money.
+   */
+  testMode?: boolean
+}
+
+/** What a reader sees for live or test money; null when the sender did not say. */
+function moneyModeLabel(testMode: boolean | undefined): string | null {
+  if (testMode === true) return 'Stripe test mode, not real money'
+  if (testMode === false) return 'Live, real money'
+  return null
+}
+
+/** The title with a TEST mark in front when the money is not real. */
+function markedTitle(args: Pick<NotifyArgs, 'title' | 'testMode'>): string {
+  return args.testMode === true ? `TEST · ${args.title}` : args.title
+}
+
+/** The console, for a notice without a link of its own (ADMIN_BASE_URL). */
+function consoleFallbackUrl(): string | undefined {
+  const base = (Deno.env.get('ADMIN_BASE_URL') ?? '').trim().replace(/\/+$/, '')
+  return base.startsWith('https://') ? base : undefined
 }
 
 const COLORS: Record<NotifyLevel, { slackBar: string; discordInt: number }> = {
@@ -130,14 +153,16 @@ const toDomain = (t: string) => t.replace(/[^\s@<>()|,;:"']+@([A-Za-z0-9.-]+\.[A
 export function opsEventFor(args: NotifyArgs): Record<string, unknown> {
   const category = args.category ?? 'alerts'
   const body = toDomain(args.slack?.body ?? args.body).slice(0, 600)
-  const fields = (args.slack ? args.slack.fields ?? [] : args.fields ?? []).slice(0, 8)
+  const mode = moneyModeLabel(args.testMode)
+  const fields = [...(mode ? [{ label: 'Environment', value: mode }] : []), ...(args.slack ? args.slack.fields ?? [] : args.fields ?? [])].slice(0, 8)
   const kind = args.kind && OPS_KIND_RE.test(args.kind) && args.kind.length <= 60 ? args.kind : `${category}.notice`
-  const money = typeof args.amountMinor === 'number' && Number.isFinite(args.amountMinor) && /^[A-Z]{3}$/.test(args.currency ?? '')
+  // Test-mode money never counts in the hub's sales totals or `/kensaurus sales`; the amount stays in the fields.
+  const money = args.testMode !== true && typeof args.amountMinor === 'number' && Number.isFinite(args.amountMinor) && /^[A-Z]{3}$/.test(args.currency ?? '')
   return {
     category,
     severity: args.level,
     kind,
-    title: toDomain(args.title).slice(0, 150),
+    title: toDomain(markedTitle(args)).slice(0, 150),
     ...(body ? { body } : {}),
     facts: fields.map((f) => ({ label: f.label.slice(0, 40), value: toDomain(f.value).slice(0, 200) })),
     ...(args.url?.startsWith('https://') ? { url: args.url.slice(0, 2000) } : {}),
@@ -194,10 +219,12 @@ function emojiFor(args: Pick<NotifyArgs, 'level' | 'category'>): string {
 export function slackPayload(args: NotifyArgs): Record<string, unknown> {
   const body = args.slack?.body ?? args.body
   const fields = args.slack ? args.slack.fields ?? [] : args.fields ?? []
-  const headline = `${APP_NAME} · ${emojiFor(args)} ${args.title}`
+  const headline = `${APP_NAME} · ${emojiFor(args)} ${markedTitle(args)}`
   const blocks: unknown[] = [{ type: 'section', text: { type: 'mrkdwn', text: `*${headline}*
 ${body}` } }]
   const facts = fields.map((f) => `*${f.label}:* ${f.value}`)
+  const mode = moneyModeLabel(args.testMode)
+  if (mode) facts.unshift(`*Environment:* ${mode}`)
   if (args.footer) facts.push(args.footer)
   if (facts.length) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: facts.join('  ·  ').slice(0, 2900) }] })
   if (args.url) {
@@ -233,22 +260,27 @@ async function postDiscord(url: string, args: NotifyArgs): Promise<boolean> {
 
   // A notice with a `slack` override carries someone's personal data (a
   // support ticket's text and sender). Discord is a third-party chat with its
-  // own retention, so it gets the title, the id (footer) and the link only.
+  // own retention, so it gets the title, the id (footer) and the link only (SP-1).
   const personal = !!args.slack
+  const description = personal ? 'Open the console to read it.' : args.body
+  const mode = moneyModeLabel(args.testMode)
+  const shownFields = personal ? [] : [...(mode ? [{ label: 'Live or test', value: mode, inline: false }] : []), ...(args.fields ?? [])]
+  const link = args.url ?? consoleFallbackUrl()
   const embed: Record<string, unknown> = {
-    title: prefixForLevel(args.level) + args.title,
-    description: personal ? 'Open the console to read it.' : args.body,
+    author: { name: `${APP_NAME} · ${CATEGORY_LABEL[args.category ?? 'alerts']}` },
+    title: `${emojiFor(args)} ${prefixForLevel(args.level)}${markedTitle(args)}`.slice(0, 256),
+    description: description.slice(0, 4000),
     color: COLORS[args.level].discordInt,
     timestamp: new Date().toISOString(),
   }
-  if (!personal && args.fields?.length) {
-    embed.fields = args.fields.slice(0, 25).map((f) => ({
-      name: f.label,
-      value: f.value,
+  if (shownFields.length) {
+    embed.fields = shownFields.slice(0, 25).map((f) => ({
+      name: f.label.slice(0, 256),
+      value: f.value.slice(0, 1024),
       inline: f.inline ?? true,
     }))
   }
-  if (args.url) embed.url = args.url
+  if (link) embed.url = link
   if (args.footer) embed.footer = { text: args.footer }
 
   const payload: Record<string, unknown> = { embeds: [embed] }
@@ -289,11 +321,14 @@ async function post(url: string, payload: unknown, transport: 'slack' | 'discord
   }
 }
 
+const CATEGORY_LABEL: Record<NotifyCategory, string> = { payments: 'Payments', alerts: 'Alerts' }
+
+/** How urgent, in words, ahead of the title: nothing for news, "Needs a look" or "Urgent" otherwise. */
 function prefixForLevel(level: NotifyLevel): string {
   switch (level) {
-    case 'info': return 'mushi-mushi: '
-    case 'warn': return 'mushi-mushi (warn): '
-    case 'urgent': return 'mushi-mushi (urgent): '
+    case 'info': return ''
+    case 'warn': return 'Needs a look: '
+    case 'urgent': return 'Urgent: '
   }
 }
 
