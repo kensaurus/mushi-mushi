@@ -340,6 +340,33 @@ export function falsifierLine(h: Pick<LayerHypothesisView, 'predicts' | 'test'>)
   return null
 }
 
+/**
+ * First words of an intent that is already a sentence with its own subject ("The app attempted to
+ * fetch…", "A visitor reads the page…"): the diagnosis writes those for monitor and agent reports.
+ */
+const SENTENCE_SUBJECTS = new Set([
+  'a', 'an', 'the', 'this', 'that', 'these', 'those', 'i', "i'm", 'we', 'they', 'he', 'she', 'it', 'you',
+  'my', 'our', 'their', 'your', 'someone', 'somebody', 'nobody', 'no', 'there', 'user', 'users', 'visitor', 'visitors', 'customer',
+])
+
+/**
+ * The Felt column's "what they were trying to do" line (completion review 2026-12-14: a monitor's
+ * report read "Trying to The app attempted to fetch word-sync data."). A verb phrase ("sign in to my
+ * account", "Save a new display name") follows "Trying to", its first word in lower case unless it is
+ * an acronym or a name with capitals inside ("iPad"); a sentence that has its own subject, or a bare
+ * reference such as "backlog:BL-014", is shown as it is, with no lead. Null when there is no intent.
+ */
+export function feltIntentLine(intent: string | null | undefined): { lead: string | null; text: string } | null {
+  let text = intent?.trim() ?? ''
+  if (!text) return null
+  const first = (text.split(/\s+/)[0] ?? '').replace(/[,:;.!?]+$/, '').toLowerCase()
+  if (SENTENCE_SUBJECTS.has(first) || /^\S*:\S+$/.test(text)) return { lead: null, text }
+  // "to sign in" and "Trying to sign in" both say it once.
+  text = text.replace(/^(?:trying\s+)?to\s+/i, '')
+  if (/^[A-Z][a-z]+\b/.test(text)) text = text.charAt(0).toLowerCase() + text.slice(1)
+  return { lead: 'Trying to ', text }
+}
+
 /** What the diagnosis itself said of an untested cause, for its hover; null when it said nothing. */
 export function modelVerdictHint(h: Pick<LayerHypothesisView, 'test_result'>): string | null {
   if (h.test_result === 'supports') return 'The diagnosis expects this to hold; nothing has tested it.'
