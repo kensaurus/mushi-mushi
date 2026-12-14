@@ -29,6 +29,7 @@ import {
   repoEnvOff,
   safeHomeBind,
   sanitizedGitConfig,
+  screensExtraRo,
   saveClaudeToken,
   stripUserinfo,
   sweepStoppedWorkers,
@@ -806,6 +807,29 @@ describe('the browsers a branch capture drives', () => {
     const shown = m.findIndex((x) => 'src' in x && x.src === '/home/u/.cache/ms-playwright')
     expect(shown).toBeGreaterThan(homeTmpfs)
     expect(mounts([]).some((x) => 'src' in x && x.src.includes('ms-playwright'))).toBe(false)
+  })
+
+  // glot #1740: MUSHI_UX_BIN was a symlink into a hidden home folder, so every capture failed with MODULE_NOT_FOUND.
+  it('shows the package MUSHI_UX_BIN belongs to, resolved through its symlink', () => {
+    const real: Record<string, string> = { '/home/u/.npm-global/bin/mushi-ux': '/home/u/.npm-global/lib/node_modules/@mushi-mushi/ux/dist/cli.js' }
+    const extra = screensExtraRo({ browsersDir: '/home/u/.cache/ms-playwright', uxBin: '/home/u/.npm-global/bin/mushi-ux', realpath: (p) => real[p] ?? p })
+    expect(extra).toEqual(['/home/u/.cache/ms-playwright', '/home/u/.npm-global/lib/node_modules/@mushi-mushi/ux'])
+    const m = mounts(extra)
+    expect(m).toContainEqual({ op: 'ro', src: '/home/u/.npm-global/lib/node_modules/@mushi-mushi/ux', dest: '/home/u/.npm-global/lib/node_modules/@mushi-mushi/ux' })
+  })
+
+  it('adds nothing for an unset or relative MUSHI_UX_BIN, and a plain file shows its own folder', () => {
+    const same = (p: string) => p
+    expect(screensExtraRo({ browsersDir: null, uxBin: undefined, realpath: same })).toEqual([])
+    expect(screensExtraRo({ browsersDir: null, uxBin: '  ', realpath: same })).toEqual([])
+    expect(screensExtraRo({ browsersDir: null, uxBin: 'bin/mushi-ux', realpath: same })).toEqual([])
+    expect(screensExtraRo({ browsersDir: null, uxBin: '/home/u/tools/ux/cli.js', realpath: same })).toEqual(['/home/u/tools/ux'])
+  })
+
+  it('never shows home itself or a key folder, even when MUSHI_UX_BIN points there', () => {
+    const extra = screensExtraRo({ browsersDir: null, uxBin: '/home/u/.ssh/cli.js', realpath: (p) => p })
+    expect(mounts(extra).some((x) => 'src' in x && x.src.startsWith('/home/u/.ssh'))).toBe(false)
+    expect(mounts(screensExtraRo({ browsersDir: null, uxBin: '/home/u/cli.js', realpath: (p) => p })).some((x) => 'src' in x && x.src === '/home/u')).toBe(false)
   })
 })
 
