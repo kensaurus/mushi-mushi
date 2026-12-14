@@ -9,12 +9,18 @@
  *          Everyone", experienceView.ts HEAT_SCOPES) and how many; Your users with no reports in
  *          the window says "Not measured", never 0%. S1: on the Mushi Mushi app itself, N4 also
  *          counts Mushi Mushi's own displays from a signed-in Screens check.
+ *
+ *          Review 2026-12-14 M1, M2, M5 (North Star G3; T2, T3, T6): every number says whose rows it
+ *          counts ("Your users" or "Everyone", whatever the switch shows), and the grader's and the
+ *          nightly numbers say when they were last worked out, never the page load. A stale one reads
+ *          Needs you with "last graded <date>". A number that is not checked always says why.
  */
 
 import { EB_FAMILY, EB_FAMILY_LABEL, ebLabel, type EbCode } from './experienceBreakdown'
-import type { HeatScope } from './experienceView'
+import { HEAT_SCOPES, type HeatScope } from './experienceView'
 import type { StatusWordState } from './statusWords'
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
+import { consoleDate } from './format'
 
 /** One metric's state. */
 type PromiseHealthState = 'ok' | 'needs_you' | 'not_checked'
@@ -43,7 +49,55 @@ export interface PromiseHealthMetric {
   audience?: HeatScope
   /** With `audience`: how many of those reports the window had (0: not measured). */
   reports?: number
+  /** Whose rows it counts (T1); older servers omit it (then `audience`, else everyone). */
+  population?: Population
+  /** How many rows the value rests on. Older servers omit it. */
+  n?: number
+  /** When the number was worked out: this request, the newest grade, the nightly fit (T1, M2). */
+  lastComputedAt?: string | null
+  computedBy?: 'request' | 'grader' | 'nightly'
+  /** A job's number last produced over half its window ago: Needs you (T3). */
+  stale?: boolean
+  /** Why it is not checked (T6); set with state not_checked. */
+  notMeasuredReason?: NotMeasuredReason
   state: PromiseHealthState
+}
+
+/** Whose rows a number counts (server promise-health.ts Population). */
+type Population = 'your_users' | 'everyone'
+
+/** Why a number is not checked (server promise-health.ts NotMeasuredReason). */
+type NotMeasuredReason =
+  | 'planned'
+  | 'read_failed'
+  | 'empty_window'
+  | 'no_user_reports'
+  | 'no_signed_in_check'
+  | 'too_few'
+  | 'first_reads_only'
+  | 'risk_unknown'
+  | 'not_lately'
+
+/**
+ * True when a job last produced a number more than half its window ago (North Star §3.1, T3); the
+ * server's promise-health.ts isStale, for the Judge header's own number. No time or no window:
+ * never stale.
+ */
+export function isStale(lastComputedAt: string | null | undefined, windowDays: number | null | undefined, now: number = Date.now()): boolean {
+  if (!lastComputedAt || !windowDays || windowDays <= 0) return false
+  const t = Date.parse(lastComputedAt)
+  return Number.isFinite(t) && now - t > (windowDays / 2) * 86_400_000
+}
+
+/** The population in the switch's own words (experienceView.ts HEAT_SCOPES), so a row and the switch agree. */
+export const POPULATION_WORDS: Record<Population, string> = {
+  your_users: HEAT_SCOPES.find((s) => s.id === 'users')!.label,
+  everyone: HEAT_SCOPES.find((s) => s.id === 'everyone')!.label,
+}
+
+/** A metric's population; an older server said it only through `audience` (and nothing for everyone's numbers). */
+export function metricPopulation(m: Pick<PromiseHealthMetric, 'population' | 'audience'>): Population {
+  return m.population ?? (m.audience === 'users' ? 'your_users' : 'everyone')
 }
 
 export interface PromiseHealthRow {
@@ -175,7 +229,8 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
   // Review r9 #28: a bare "Not measured" ×9 did not say why where it stood; the short reason does.
   if (noUserReports(m)) return opts.noUserReportsSaid ? NOT_MEASURED_NO_USER_REPORTS : `Not measured: no reports from your users in ${m.windowDays ?? 7} days`
   if (m.value == null && m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'Not measured: needs a signed-in Screens check'
-  if (m.value == null) return m.of === 0 ? 'Nothing measured yet' : 'No value lately'
+  // M5 (T6): never a bare "Not measured"; the server says why, and an older server's answer is read for it.
+  if (m.value == null) return notMeasuredWords(m)
   // A number whose total was not read is not shown against a made-up 0 (review r7, r7-gates' guard).
   if (m.of == null && TOTAL_REQUIRED.has(m.id)) return NO_TOTAL
   if (m.id === 'mushi_own_displays') return `${m.value} open, from ${m.of} ${m.of === 1 ? 'finding' : 'findings'} in the newest signed-in check`
@@ -231,6 +286,69 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
       return m.of != null ? `${Math.round(m.value)} ms, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}` : `${Math.round(m.value)} ms`
     default:
       return m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
+  }
+}
+
+/** "Produced lately" (server FRESH_DAYS), in words. */
+const FRESH_WORDS = '7 days'
+
+/**
+ * Why a computed number has no value, in words (T6). An older server sends no reason: an empty
+ * total then reads as nothing to count, anything else as a read with no value lately.
+ */
+function notMeasuredWords(m: PromiseHealthMetric): string {
+  const days = m.windowDays ?? 7
+  const reason = m.notMeasuredReason ?? (m.audience === 'users' && m.reports === 0 ? 'no_user_reports' : m.of === 0 ? 'empty_window' : 'not_lately')
+  switch (reason) {
+    case 'read_failed':
+      return 'Not checked: it could not be read just now'
+    case 'no_user_reports':
+      return m.id === 'breakdown_agreement'
+        ? `Not measured: no graded reports from your users in ${days} days`
+        : `Not measured: no reports from your users in ${days} days`
+    case 'no_signed_in_check':
+      return 'Not measured: needs a signed-in Screens check'
+    case 'empty_window':
+      return m.windowDays ? `Not measured: nothing to count in the last ${days} days` : 'Not measured: the nightly run has nothing stored yet'
+    case 'planned':
+      return 'Planned: nothing computes it yet'
+    default:
+      return m.windowDays ? `Not checked: no value in the last ${days} days` : 'Not checked: no value from the nightly run lately'
+  }
+}
+
+/**
+ * When a job last worked the number out, for the grader's and the nightly numbers (M2): "last
+ * graded 10 Dec", "last run 14 Dec". Null for a number counted when the page asked (the section
+ * says that once) and for an older server.
+ */
+function metricComputed(m: PromiseHealthMetric): string | null {
+  if (!m.computed || !m.lastComputedAt || !m.computedBy || m.computedBy === 'request') return null
+  return `${m.computedBy === 'grader' ? 'last graded' : 'last run'} ${consoleDate(m.lastComputedAt) || m.lastComputedAt}`
+}
+
+/**
+ * Why a number that has a value is still not checked, or why it needs you though it meets its bar
+ * (stale, T3). Null when the value says it already (risk unknown) or there is nothing to add.
+ */
+export function metricNote(m: PromiseHealthMetric): string | null {
+  if (!m.computed) return null
+  if (m.stale && m.state === 'needs_you') {
+    const when = metricComputed(m) ?? 'not worked out lately'
+    return m.computedBy === 'grader' && m.windowDays
+      ? `Stale: ${when}, more than half its ${m.windowDays} days ago`
+      : `Stale: ${when}, and it should run every night`
+  }
+  if (m.state !== 'not_checked' || m.value == null) return null
+  switch (m.notMeasuredReason) {
+    case 'too_few':
+      return 'Not checked: too few fixes watched on each side to compare'
+    case 'first_reads_only':
+      return 'Not checked: only first reads, which nobody has checked yet'
+    case 'not_lately':
+      return `Not checked: the newest row is over ${FRESH_WORDS} old`
+    default:
+      return null
   }
 }
 
@@ -291,14 +409,18 @@ export function promiseCount(p: PromiseHealthRow): string {
  */
 export function metricScope(m: PromiseHealthMetric): string {
   if (!m.computed) return ''
-  const parts: string[] = []
+  // M1 (T2): whose rows, always first; the same number over two populations never shows unlabelled.
+  const parts: string[] = [POPULATION_WORDS[metricPopulation(m)]]
   if (m.windowDays) parts.push(`last ${m.windowDays} days`)
   else parts.push('nightly')
   if (m.allApps) parts.push('all apps')
   if (m.audience && typeof m.reports === 'number' && m.reports > 0) {
     const what = m.id === 'breakdown_agreement' ? (m.reports === 1 ? 'graded report' : 'graded reports') : m.reports === 1 ? 'report' : 'reports'
-    parts.push(`${m.reports.toLocaleString('en-US')} ${what}${m.audience === 'users' ? ' from your users' : ''}`)
+    // Whose reports is said first (the population), so the count does not say it again.
+    parts.push(`${m.reports.toLocaleString('en-US')} ${what}`)
   }
+  const computed = metricComputed(m)
+  if (computed) parts.push(computed)
   return parts.join(', ')
 }
 

@@ -5,7 +5,10 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  DID_NOT_RUN_ERRORS,
+  FIRECRAWL_AUTH_REJECTED,
   FIRECRAWL_NO_CREDITS,
+  isAuthRejectedResponse,
   isNoCreditsResponse,
   NO_CREDITS_PAUSE_MS,
   pausedForNoCredits,
@@ -26,6 +29,21 @@ describe('isNoCreditsResponse', () => {
     expect(isNoCreditsResponse(400, '{"success":false,"code":"insufficient_credits"}')).toBe(true)
     expect(isNoCreditsResponse(404, '{"code":"ENDPOINT_REMOVED"}')).toBe(false)
     expect(isNoCreditsResponse(500, 'boom')).toBe(false)
+  })
+})
+
+// Review 2026-12-14 M3 (T4): a refused key is the account, not the app: the run did not run.
+describe('isAuthRejectedResponse', () => {
+  it('is 401 only: a 403 can be one blocked page, and a 402 is no credits', () => {
+    expect(isAuthRejectedResponse(401)).toBe(true)
+    expect(isAuthRejectedResponse(403)).toBe(false)
+    expect(isAuthRejectedResponse(402)).toBe(false)
+    expect(isAuthRejectedResponse(500)).toBe(false)
+  })
+
+  it('is one of the skips that leave the story as it was', () => {
+    expect(DID_NOT_RUN_ERRORS.has(FIRECRAWL_AUTH_REJECTED)).toBe(true)
+    expect(DID_NOT_RUN_ERRORS.has(FIRECRAWL_NO_CREDITS)).toBe(true)
   })
 })
 

@@ -12,6 +12,12 @@
       }
     },
     {
+      "id": "2026-12-14-mushi-tells-the-truth-about-itself",
+      "date": "2026-12-14",
+      "title": "Console · A check that did not run no longer reads as failed, and every grade says whose and when",
+      "summary": "When Firecrawl is out of credits or refuses the key, Home's Site up light, the live-site watch and QA stories now say Did not run with the reason, never Last check failed; a QA story stopped that way no longer counts as a failure. On Triage grading, the header's agreement says it counts everyone's reports, and the time beside it is when the grader last graded, not when you opened the page; past half the 14-day window it says the numbers are stale and why. Every Promise health number says whose rows it counts (Your users or Everyone) and, when it has no value, why. The bug page's Reporter row now names a report your team wrote the same way as its Felt line."
+    },
+    {
       "id": "2026-12-12-sdk-upgrades-not-held-by-lockfile",
       "date": "2026-12-12",
       "title": "Console · An SDK upgrade PR is no longer held for a fix it does not contain",

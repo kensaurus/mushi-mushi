@@ -30,7 +30,6 @@ import {
   HYPOTHESIS_MARK,
   LAYER_LABEL,
   breakdownWords,
-  feltHeading,
   firstReadChange,
   hasBreakdown,
   hypothesisMark,
@@ -38,6 +37,7 @@ import {
   traceAbsence,
   type ExperienceView,
 } from '../../lib/experienceView'
+import { feltHeading } from '../../lib/reporterLabel'
 import { SIGN_HINT, SIGN_KINDS, SIGN_LABEL, reportEvidence } from '../../lib/assessment'
 import { evidenceClaims, type ClaimsReport } from '../../lib/evidenceClaims'
 import { BreakdownCorrection } from './BreakdownCorrection'

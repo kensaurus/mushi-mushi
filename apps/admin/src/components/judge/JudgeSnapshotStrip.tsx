@@ -3,17 +3,21 @@
  * PURPOSE: Triage grading status: what is wrong ("7 of 12 diagnoses disagreed with the
  *          grader"), the one button that fixes it ("Review 7"), and three numbers: agreement as a
  *          bar against the 80% target, disagreements still to review, reports ready to grade.
+ *
+ *          Review 2026-12-14 M1, M2 (North Star G3, T2, T3): the numbers count every grade, and
+ *          the agreement says so ("Everyone"), so it never stands unlabelled beside Promise
+ *          health's Your users row. The time beside them is when the grader last graded, never the
+ *          page load; past half the window the strip says the numbers are stale, the date, and why.
  */
 
 import { Btn, PageStatus, type PageStatusMetric } from '../ui'
 import { ThresholdBar } from '../signal/BarCell'
-import { AGREEMENT_TARGET_PCT, judgeLead } from '../../lib/judgeReview'
+import { AGREEMENT_TARGET_PCT, JUDGE_POPULATION, judgeLead, judgeStaleness } from '../../lib/judgeReview'
 import type { JudgeStats } from './JudgeStatsTypes'
 import { judgeLinks } from '../../lib/statCardLinks'
 
 interface Props {
   stats: JudgeStats
-  statsFetchedAt: string | null
   statsValidating?: boolean
   statLabels?: Record<string, string>
   /** Opens the disagreements list: the page's one action while any exist. */
@@ -30,15 +34,16 @@ export function judgeStatusSentence(stats: JudgeStats): string {
   return judgeLead(stats).sentence
 }
 
-export function JudgeSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onSeeDisagreements, showSentence = true }: Props) {
+export function JudgeSnapshotStrip({ stats, statsValidating, statLabels, onSeeDisagreements, showSentence = true }: Props) {
   const lead = judgeLead(stats)
+  const stale = judgeStaleness(stats)
   const recent = stats.recentEvaluations != null && stats.recentDisagreements != null
   const days = stats.recentWindowDays ?? 14
   const agreement: PageStatusMetric = {
-    label: recent ? `Agreed · ${days}d` : 'Agreed, all time',
+    label: recent ? `Agreed · ${JUDGE_POPULATION} · ${days}d` : `Agreed · ${JUDGE_POPULATION}, all time`,
     value: lead.agreementPct != null ? `${lead.agreementPct}%` : '—',
     tone: lead.agreementPct == null ? 'neutral' : lead.agreementPct >= AGREEMENT_TARGET_PCT ? 'ok' : lead.agreementPct >= 60 ? 'warn' : 'danger',
-    hint: `How often the grader agreed with the diagnosis. The tick is the ${AGREEMENT_TARGET_PCT}% target.`,
+    hint: `How often the grader agreed with the diagnosis, over every graded report (your users', your team's and checks'). The tick is the ${AGREEMENT_TARGET_PCT}% target.`,
     to: judgeLinks.disagree,
     visual:
       lead.agreementPct != null ? (
@@ -64,10 +69,11 @@ export function JudgeSnapshotStrip({ stats, statsFetchedAt, statsValidating, sta
   return (
     <PageStatus
       ariaLabel="Triage grading status"
-      tone={lead.tone}
+      // A stale strip needs you (T3): its numbers are kept, with when and why.
+      tone={stale && lead.tone !== 'danger' ? 'warn' : lead.tone}
       marked={!showSentence}
-      sentence={showSentence ? lead.sentence : null}
-      freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
+      sentence={showSentence ? (stale ? `${lead.sentence} ${stale.sentence}` : lead.sentence) : null}
+      freshness={{ at: stats.lastEvalAt, isValidating: statsValidating, verb: 'Last graded' }}
       action={
         onSeeDisagreements && lead.toReview > 0 ? (
           <Btn kind="open" size="sm" variant="primary" onClick={onSeeDisagreements} data-testid="judge-review-action">

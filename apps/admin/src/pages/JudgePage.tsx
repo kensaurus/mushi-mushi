@@ -278,7 +278,6 @@ export function JudgePage() {
     loading: statsLoading,
     error: statsError,
     reload: reloadStats,
-    lastFetchedAt: statsFetchedAt,
     isValidating: statsValidating,
   } = usePageData<JudgeStats>('/v1/admin/judge/stats')
   const stats = { ...EMPTY_JUDGE_STATS, ...statsData }
@@ -751,7 +750,6 @@ export function JudgePage() {
               children: (
                 <JudgeSnapshotStrip
                   stats={stats}
-                  statsFetchedAt={statsFetchedAt}
                   statsValidating={statsValidating}
                   statLabels={copy?.statLabels}
                 />
@@ -763,7 +761,6 @@ export function JudgePage() {
         (
           <JudgeSnapshotStrip
             stats={stats}
-            statsFetchedAt={statsFetchedAt}
             statsValidating={statsValidating}
             statLabels={copy?.statLabels}
             onSeeDisagreements={seeDisagreements}

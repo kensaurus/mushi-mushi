@@ -19,6 +19,7 @@ import { revokedKeyInUse } from './revoked-key.ts'
 import { canonicalRoute } from './app-sessions.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
 import { JUDGE_AGREEMENT_BAR, JUDGE_AGREEMENT_DAYS, judgeAgreementNeedsYou } from './judge-agreement.ts'
+import { siteWatchRun } from './check-outcome.ts'
 
 // ── Section envelope ────────────────────────────────────────────────────────
 
@@ -147,8 +148,15 @@ export function siteSignal(input: SiteInput): HealthSignal {
   if (input.brokenPages > 0) {
     return { ...base, status: 'ok', light: 'bad', headline: `${plural(input.brokenPages, 'page')} broken`, detail: `Checked ${hostOf(w.base_url)}; the broken pages are filed as reports.`, at, connect: null }
   }
-  if (w.last_error) {
-    return { ...base, status: 'ok', light: 'warn', headline: 'Last check failed', detail: w.last_error, at, connect: null }
+  // Failed and did not run are two outcomes (G5, review 2026-12-14 M3): a check that never ran
+  // because Firecrawl was out of credits, or refused the key, learned nothing about the site. It
+  // reads "Did not run" with its reason and a neutral light, never "Last check failed".
+  const run = siteWatchRun(w.last_error, at)
+  if (run.state === 'did_not_run') {
+    return { ...base, status: 'ok', light: 'off', headline: 'Last check did not run', detail: run.reason, at, connect: null }
+  }
+  if (run.state === 'failed') {
+    return { ...base, status: 'ok', light: 'warn', headline: 'Last check failed', detail: run.reason, at, connect: null }
   }
   if (!at) {
     return { ...base, status: 'ok', light: 'busy', headline: 'First check soon', detail: `Watching ${hostOf(w.base_url)}.`, at: null, connect: null }

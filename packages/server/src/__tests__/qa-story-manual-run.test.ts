@@ -102,6 +102,17 @@ describe('qa-story-runner manual run', () => {
     expect(writes.filter((w) => w.table === 'qa_stories')).toEqual([])
   })
 
+  it('leaves the story alone when Firecrawl refuses the key (a skip, not an error)', async () => {
+    firecrawlAnswers(401, { success: false, error: 'Unauthorized' })
+    const { db, writes } = fakeDb({ qa_stories: STORY, projects: null })
+
+    await executeManualRun(db, 'story-1', 'run-5')
+
+    const runRow = writes.filter((w) => w.table === 'qa_story_runs' && w.op === 'update').at(-1)
+    expect(runRow?.values).toMatchObject({ status: 'skipped', error_message: 'firecrawl_auth_rejected', provider: 'firecrawl_actions' })
+    expect(writes.filter((w) => w.table === 'qa_stories')).toEqual([])
+  })
+
   it('writes the provider on the run row and counts a failure like the scheduled path', async () => {
     firecrawlAnswers(500, { success: false, error: 'boom' })
     const { db, writes } = fakeDb({ qa_stories: STORY, projects: null })

@@ -291,6 +291,8 @@ export interface ReportDetail {
   session_id: string | null
   end_user_id: string | null
   reporter_display_name?: string | null
+  /** Who wrote it: end_user, operator, agent or machine (server reporter-kind.ts); absent from an older server. */
+  reporter_kind?: string | null
   reporter_jwt_verified?: boolean
   reporter_identity?: {
     id: string

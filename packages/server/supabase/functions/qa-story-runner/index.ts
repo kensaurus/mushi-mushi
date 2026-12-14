@@ -61,7 +61,7 @@ import { monitorScrapeBody } from '../_shared/monitor-url.ts'
 import { qaContentFailures } from '../_shared/qa-story-assertions.ts'
 import { sweepAbandonedManualRuns } from './abandoned-runs.ts'
 import { edgeCannotRun, skippedAlreadyToday } from './skip-once-a-day.ts'
-import { FIRECRAWL_NO_CREDITS, isNoCreditsResponse, NO_CREDITS_SUMMARY, pausedForNoCredits } from './firecrawl-credits.ts'
+import { AUTH_REJECTED_SUMMARY, DID_NOT_RUN_ERRORS, FIRECRAWL_AUTH_REJECTED, FIRECRAWL_NO_CREDITS, isAuthRejectedResponse, isNoCreditsResponse, NO_CREDITS_SUMMARY, pausedForNoCredits } from './firecrawl-credits.ts'
 import { cronTickTime, isApprovedForSchedule } from './cron-tick.ts'
 import { READER_UNAVAILABLE, readerMayRun, runPageReader } from './page-reader.ts'
 import { providerCannotMessage } from '../_shared/web-fetch-provider.ts'
@@ -417,6 +417,18 @@ export async function runFirecrawl(story: QaStory, apiKey: string, targetUrl: st
           evidence: [],
         }
       }
+      // A refused key is the account too: the run did not happen, so it is a skip, never "error".
+      if (isAuthRejectedResponse(res.status)) {
+        return {
+          status: 'skipped',
+          latency_ms: Date.now() - start,
+          summary: AUTH_REJECTED_SUMMARY,
+          assertion_failures: [],
+          provider_session_url: null,
+          error_message: FIRECRAWL_AUTH_REJECTED,
+          evidence: [],
+        }
+      }
       return {
         status: 'error',
         latency_ms: Date.now() - start,
@@ -632,12 +644,14 @@ async function persistRun(db: SupabaseClient, runId: string, result: RunResult, 
 }
 
 /**
- * A run Firecrawl's account or the page reader could not do (no credits, reader rate limit) says
- * nothing about the app: the run row records it, and the story's status, failure count, Slack
- * thread and notifications stay as they were (no "failed", and no "recovered" either).
+ * A run Firecrawl or the page reader stopped (no credits, a refused key, the reader's rate limit)
+ * did not run and says nothing about the app: the run row records it, and the story's status,
+ * failure count, Slack thread and notifications stay as they were (no "failed", and no "recovered"
+ * either). DID_NOT_RUN_ERRORS (_shared/check-outcome.ts) is also what the console reads.
  */
 function leavesStoryStateAlone(result: RunResult): boolean {
-  return result.error_message === FIRECRAWL_NO_CREDITS || result.error_message === READER_UNAVAILABLE
+  const why = result.error_message
+  return !!why && (DID_NOT_RUN_ERRORS.has(why) || why === READER_UNAVAILABLE)
 }
 
 // ── Manual run helper ─────────────────────────────────────────────────────
@@ -684,6 +698,8 @@ export async function executeManualRun(
   // not just after the next cron tick. Mirror the cron path's increment semantics
   // (consecutive_failures + 1) so the Slack failure-backoff / threading / recovery-count
   // state machine stays in sync regardless of whether the run was manual or cron-driven.
+  // A run Firecrawl stopped (no credits, a refused key) returned above, as on the scheduled path,
+  // so it neither fails nor clears a failure (review 2026-12-14 M3).
   const isNowFailing = result.status === 'failed' || result.status === 'error'
   const { data: storyState } = await db
     .from('qa_stories')

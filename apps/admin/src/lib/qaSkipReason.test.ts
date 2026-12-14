@@ -49,9 +49,29 @@ describe('skipReason', () => {
   })
 })
 
+// Review 2026-12-14 M3 (T4): Firecrawl out of credits or a refused key is "did not run", never
+// "too many tests ran at once", and never the story's older Passed or Failed.
+describe('a run the outside service stopped', () => {
+  it.each([
+    ['firecrawl_no_credits', 'Did not run: The Firecrawl account is out of credits.'],
+    ['firecrawl_auth_rejected', 'Did not run: Firecrawl rejected the key. Check it in Settings, AI keys.'],
+  ])('says %s did not run, with its reason', (reason, text) => {
+    const r = row({ last_run_status: 'failed', last_did_not_run: { reason, at: '2026-12-13T09:00:00Z' } })
+    expect(skipReason(r)).toEqual({ kind: 'service', text, cloudFixes: false })
+    expect(storyRunStatus(r)).toEqual({ status: 'cancelled', label: 'Did not run' })
+  })
+
+  it('keeps the story\'s own status for any other skip, and leads the page with the reason', () => {
+    expect(storyRunStatus(row({ last_run_status: 'passed', last_did_not_run: { reason: 'rate_limited', at: 'x' } })).label).toBe('Passed')
+    const lead = qaPageStatus([row({ story_id: 's1', last_run_status: 'passed', runs_24h: 3, passed_24h: 0, failed_24h: 0, error_24h: 0, pass_rate_pct: null, last_did_not_run: { reason: 'firecrawl_no_credits', at: 'x' } })])
+    expect(lead.sentence).toBe('1 test never ran: Firecrawl stopped it (out of credits, or the key was refused).')
+    expect(lead.sentence).not.toMatch(/fail/i)
+  })
+})
+
 describe('storyRunStatus / stripDayStatus / words', () => {
   it('maps run states to marks with plain labels', () => {
-    expect(storyRunStatus({ enabled: true, last_run_status: 'skipped' })).toEqual({ status: 'cancelled', label: 'Skipped' })
+    expect(storyRunStatus({ enabled: true, last_run_status: 'skipped' })).toEqual({ status: 'cancelled', label: 'Did not run' })
     expect(storyRunStatus({ enabled: true, last_run_status: 'error' }).status).toBe('failed')
     expect(storyRunStatus({ enabled: true, last_run_status: null }).label).toBe('Never ran')
     expect(storyRunStatus({ enabled: false, last_run_status: 'passed' }).label).toBe('Turned off')
