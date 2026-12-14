@@ -103,7 +103,9 @@ function PredictedBlock({ tile }: { tile: PromiseTile }) {
         <span aria-hidden>{tone.mark}</span>
         <span>{predictedWords(tile.predicted)}</span>
       </p>
-      <dl className="mt-0.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 text-2xs text-fg-secondary">
+      <dl
+        // mushi-mushi-allowlist: the label track shrinks, the value track keeps its content width
+        className="mt-0.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 text-2xs text-fg-secondary">
         {tile.predicted.map((p) => (
           <div key={p.key} className="contents" data-testid="promise-tile-predicted-number" data-key={p.key}>
             <dt className="truncate">{p.label}</dt>

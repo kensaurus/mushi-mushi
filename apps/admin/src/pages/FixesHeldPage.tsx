@@ -194,7 +194,10 @@ export function FixesHeldPage() {
                 : 'No held fix shipped in a batch in this time.'}
           </p>
         ) : (
-          <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div
+            // mushi-mushi-allowlist: on wide screens the queue and the selected fix share the row 2:3
+            className="grid items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+          >
             <ul aria-label="Held fixes to read" className="divide-y divide-rule-subtle" data-testid="sign-offs-queue">
               {rows.map((r) => (
                 <SignOffQueueRow

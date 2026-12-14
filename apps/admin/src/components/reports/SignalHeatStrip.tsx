@@ -76,6 +76,7 @@ export function SignalHeatStripView({ heat, now, timeZone }: { heat: SignalHeatD
             {rows.map((r) => (
               <li
                 key={r.key}
+                // mushi-mushi-allowlist: the screen name shrinks, the 30-day strip and the day count keep their width
                 className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_7rem]"
                 data-testid="mushi-signal-heat-row"
                 data-kind={r.kind}

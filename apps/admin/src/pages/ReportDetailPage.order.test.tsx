@@ -17,11 +17,12 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as ReactModule from 'react'
 import type { ReportDetail } from '../components/report-detail/types'
 
 const stubs = vi.hoisted(
   () =>
-    (React: typeof import('react'), ...names: string[]) =>
+    (React: typeof ReactModule, ...names: string[]) =>
       Object.fromEntries(names.map((n) => [n, (p: { children?: unknown }) => React.createElement('div', { 'data-stub': n }, p.children as never)])),
 )
 
