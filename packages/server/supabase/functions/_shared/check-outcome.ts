@@ -48,6 +48,29 @@ export const SITE_WATCH_SENTENCE = {
   unreadable: 'Mushi Mushi could not read the last check; the next hourly read retries.',
 } as const
 
+/**
+ * Screens' website check (api/routes/ux-site-check.ts) stores this before its reason in
+ * `ux_runs.error` when Firecrawl stopped it (no credits, a refused key): status 'stopped', never
+ * 'failed' (completion review 2026-12-14, T4/M3). The prefix tells it from a person's cancel
+ * (error null) and from any other stop.
+ */
+const SITE_CHECK_DID_NOT_RUN_PREFIX = 'Did not run: '
+
+/**
+ * The `ux_runs.error` to store when a website check's Firecrawl call threw `message`: a did-not-run
+ * sentence for no credits or a refused key, null for anything else (a real failure).
+ */
+export function siteCheckDidNotRunError(message: string): string | null {
+  if (message === 'FIRECRAWL_NO_CREDITS') return `${SITE_CHECK_DID_NOT_RUN_PREFIX}${SITE_WATCH_SENTENCE.noCredits}`
+  if (message === 'FIRECRAWL_AUTH_FAILED') return `${SITE_CHECK_DID_NOT_RUN_PREFIX}${SITE_WATCH_SENTENCE.authRejected}`
+  return null
+}
+
+/** Why a stored website check did not run ("The Firecrawl account is out of credits."), or null when it ran. */
+export function siteCheckDidNotRunReason(error: string | null | undefined): string | null {
+  return error?.startsWith(SITE_CHECK_DID_NOT_RUN_PREFIX) ? error.slice(SITE_CHECK_DID_NOT_RUN_PREFIX.length).trim() || null : null
+}
+
 /** Firecrawl ran the check and the check itself failed: the one stored sentence that means "failed". */
 const FAILED_PREFIX = 'The last check failed: '
 /** Said by the outcome word already ("Did not run"), so the reason drops it. */

@@ -46,13 +46,13 @@ export function LiveTestSettings({ projectId, settings, summary, onSaved }: { pr
             onChange={(v) => save({ liveTests: v }, v ? 'Live tests are on.' : 'Live tests are off. Findings can no longer be proven or closed by a live test.')}
           />
           <div className="flex flex-wrap items-end gap-2">
-            <Input label="Publishable (anon) key, if Mushi can't read it" value={publicKey} onChange={(e) => setPublicKey(e.target.value)} placeholder="sb_publishable_…" />
+            <Input label="Publishable (anon) key, if Mushi Mushi can't read it" value={publicKey} onChange={(e) => setPublicKey(e.target.value)} placeholder="sb_publishable_…" />
             <Btn kind="save" size="sm" variant="ghost" disabled={saving || !publicKey.trim()} onClick={() => save({ publicKey: publicKey.trim() }, 'Public key saved.').then(() => setPublicKey(''))}>
               Save key
             </Btn>
           </div>
           <div>
-            <p className="text-fg-secondary">Account A is the login Mushi signs in as, for example to send endpoint probes. Add account B to also check whether one signed-in user can read another user's rows; B needs at least one row of its own. Use test accounts, never real ones. The logins are kept in Vault.</p>
+            <p className="text-fg-secondary">Account A is the login Mushi Mushi signs in as, for example to send endpoint probes. Add account B to also check whether one signed-in user can read another user's rows; B needs at least one row of its own. Use test accounts, never real ones. The logins are kept in Vault.</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <Input label="Account A email" value={a.email} onChange={(e) => setA({ ...a, email: e.target.value })} autoComplete="off" />
               <Input label="Account A password" type="password" value={a.password} onChange={(e) => setA({ ...a, password: e.target.value })} autoComplete="new-password" />

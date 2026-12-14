@@ -221,7 +221,7 @@ function noLiveTestReason(summary: SecRunSummary | null | undefined): string | n
 }
 
 const TESTS_OFF = 'live tests are turned off for this app.'
-const NO_KEY = 'Mushi has no public key for this project.'
+const NO_KEY = 'Mushi Mushi has no public key for this project.'
 /** The run had no key, but one was saved since: the run's reason is stale (live walk 2026-12-05). */
 const KEY_SAVED_SINCE = 'a public key was saved after this scan. Scan now to run them.'
 
@@ -233,7 +233,7 @@ export function liveTestsLine(settings: NonNullable<SecurityCheckResponse['setti
   else if (!summary) parts.push('public key read from Supabase at the first scan')
   // "Could not read it" only when that run had live tests on and still had no key; a run with
   // live tests off never tried.
-  else if (settings.liveTests && noLiveTestReason(summary) === NO_KEY) parts.push('no public key: Mushi could not read it, paste it below')
+  else if (settings.liveTests && noLiveTestReason(summary) === NO_KEY) parts.push('no public key: Mushi Mushi could not read it, paste it below')
   else parts.push('public key not read yet: the next scan reads it')
   parts.push(settings.testLoginsSet ? 'test logins saved' : settings.testLoginASet ? 'test login A saved' : 'test logins not set')
   if (settings.rulesOff.length > 0) parts.push(`${settings.rulesOff.length} rule${settings.rulesOff.length === 1 ? '' : 's'} turned off`)
@@ -315,8 +315,8 @@ export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }
   const who = names.length === 0 ? 'other apps' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   // attributed: the scan sorted the objects by owner (drift-owner.ts), so this app's own can be removed.
   return attributed
-    ? `This database is shared by ${who}. Only objects Mushi can tell are this app's own can be removed.`
-    : `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
+    ? `This database is shared by ${who}. Only objects Mushi Mushi can tell are this app's own can be removed.`
+    : `This database is shared by ${who}. Mushi Mushi can't tell which app owns these objects yet, so it won't drop any.`
 }
 
 /**

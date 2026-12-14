@@ -39,6 +39,7 @@ import {
   NO_FALSIFIER_LINE,
   breakdownWords,
   falsifierLine,
+  feltIntentLine,
   firstReadChange,
   hasBreakdown,
   hypothesisMark,
@@ -112,7 +113,7 @@ export function FeltBrokeSawStrip({
   const family = isEbCode(report.eb_primary) ? EB_FAMILY_LABEL[EB_FAMILY[report.eb_primary]] : null
   const changed = firstReadChange(report)
   const trace = report.experience?.layer_trace ?? []
-  const intent = report.experience?.intent?.trim() || report.user_intent?.trim() || null
+  const intent = feltIntentLine(report.experience?.intent?.trim() || report.user_intent?.trim() || null)
   const feeling = report.reporter_feeling ? (REPORTER_FEELING_LABEL[report.reporter_feeling] ?? null) : null
   const links = evidenceLinks(report)
   const evidence = reportEvidence(report)
@@ -133,9 +134,9 @@ export function FeltBrokeSawStrip({
             </dd>
           )}
           {intent && (
-            <dd className="text-fg">
-              <span className="text-fg-secondary">Trying to </span>
-              {intent}
+            <dd className="text-fg" data-testid="fbs-intent">
+              {intent.lead && <span className="text-fg-secondary">{intent.lead}</span>}
+              {intent.text}
             </dd>
           )}
           {feeling && (

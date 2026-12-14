@@ -72,7 +72,7 @@ export function WaitingOnOwnerControl({ reportId, customMetadata, onChanged, sho
       {asking ? (
         <ConfirmDialog confirmKind="save"
           title="Stop automatic retries?"
-          body="Mushi stops retrying this bug on its own, for example while it waits on the app's owner. You can still start a fix yourself, and turn retries back on any time."
+          body="Mushi Mushi stops retrying this bug on its own, for example while it waits on the app's owner. You can still start a fix yourself, and turn retries back on any time."
           confirmLabel="Stop automatic retries"
           onCancel={() => setAsking(false)}
           onConfirm={() => {

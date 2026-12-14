@@ -191,14 +191,14 @@ export function launchOnly(
   if (a.planned > 1) {
     const other = a.planned - 1
     return {
-      line: `Only the launch screen was taken. Mushi could not open the other ${other} planned ${other === 1 ? 'screen' : 'screens'}: your app has no web view or link scheme it can use.`,
+      line: `Only the launch screen was taken. Mushi Mushi could not open the other ${other} planned ${other === 1 ? 'screen' : 'screens'}: your app has no web view or link scheme it can use.`,
       next: `Run the newest mushi on the capture computer: it opens each screen by your app's link (an Expo app's scheme). With no link scheme, ${maestro}. A web view app (Capacitor): capture a debug build.`,
     }
   }
   if ((a.known ?? 0) <= 1) {
     return {
-      line: 'Only the launch screen was taken. Mushi knew no other screen: your app sent no screen visits in the 7 days before.',
-      next: `The next capture adds the screens people open (the Mushi SDK sends them). To pick the screens yourself, ${maestro}.`,
+      line: 'Only the launch screen was taken. Mushi Mushi knew no other screen: your app sent no screen visits in the 7 days before.',
+      next: `The next capture adds the screens people open (the Mushi Mushi SDK sends them). To pick the screens yourself, ${maestro}.`,
     }
   }
   return null

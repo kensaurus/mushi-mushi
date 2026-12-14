@@ -83,9 +83,17 @@ const SRC = resolve(__dirname, '..')
 /** The words that name who filed a report. Only reporterLabel.ts may write them. */
 const REPORTER_WORDS = /A signed-in user|Signed-in user|Someone on your team|by your team|A monitor or check|(?:Felt|Observed) — by|Reported by (?:a user|an agent|a monitor)/
 
+/**
+ * The group headings (REPORTER_GROUP: Home's voice bar, the Your users switch), as a whole string or
+ * JSX text: inside a longer sentence they are ordinary words. "Agents" alone is left out: the
+ * console names other things that way (the audit log's actor filter).
+ */
+const GROUP_WORDS = /^(?:'|"|`|>)\s*(?:Your users|Your team|Machines and checks)\s*(?:'|"|`|<)$/
+
 /** Strings that hold one of the words and are not about who filed a report, each with why. */
 const ALLOWED: ReadonlyArray<{ file: string; text: string; why: string }> = [
   { file: 'components/report-detail/RepairTrail.tsx', text: 'Closed by your team', why: 'who repaired the bug (repair path owner_fix), not who reported it' },
+  { file: 'components/report-detail/RepairTrail.tsx', text: 'Your team', why: 'who noticed the bug was repaired (NOTICED_BY owner), not who reported it' },
 ]
 
 /** Code with comments removed: block comments, and `//` comments that start a line or follow a space. */
@@ -114,7 +122,7 @@ describe('the words for who filed a report live only in reporterLabel.ts (T5)', 
       if (rel === 'lib/reporterLabel.ts') continue
       for (const m of code(readFileSync(file, 'utf8')).matchAll(LITERALS)) {
         const lit = m[0]
-        if (!REPORTER_WORDS.test(lit)) continue
+        if (!REPORTER_WORDS.test(lit) && !GROUP_WORDS.test(lit)) continue
         if (ALLOWED.some((a) => a.file === rel && lit.includes(a.text))) continue
         found.push(`${rel}: ${lit.trim()}`)
       }
@@ -129,5 +137,8 @@ describe('the words for who filed a report live only in reporterLabel.ts (T5)', 
   it('the scan would catch the labels this replaced', () => {
     for (const old of ["'Felt — by your team'", "'Reported by a user'", "'A signed-in user'"]) expect(REPORTER_WORDS.test(old)).toBe(true)
     expect(REPORTER_WORDS.test("'Signed in as Mika'")).toBe(false)
+    // Home's voice bar wrote its own group names (reporterVoice.ts, review T5).
+    for (const old of ["'Your users'", "'Your team'", "'Machines and checks'", '>Your users<']) expect(GROUP_WORDS.test(old)).toBe(true)
+    expect(GROUP_WORDS.test("'Your users said it broke'")).toBe(false)
   })
 })

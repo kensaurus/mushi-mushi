@@ -68,6 +68,13 @@ const REPORT: FeltBrokeSawReport = {
 }
 
 describe('FeltBrokeSawStrip', () => {
+  // Completion review 2026-12-14: a monitor's intent is already a sentence; it read "Trying to The app attempted…".
+  it('shows a monitor report\'s intent sentence without "Trying to"', () => {
+    render({ ...REPORT, reporter_kind: 'machine', experience: { ...REPORT.experience!, intent: 'The app attempted to fetch word-sync data.' } })
+    expect(byTestId('fbs-intent')!.textContent).toBe('The app attempted to fetch word-sync data.')
+    expect(byTestId('fbs-felt')!.textContent).not.toContain('Trying to')
+  })
+
   it('joins what the person felt with the trace and the evidence', () => {
     render(REPORT)
     const felt = byTestId('fbs-felt')!.textContent!

@@ -90,9 +90,9 @@ export function startGroup<G extends Pick<PipelineGroup, 'id' | 'count' | 'oldes
 
 const COPY: Readonly<Record<string, CauseCopy>> = {
   parked_after_tries: {
-    title: 'Mushi tried 3 fixes on each, closed them and stopped',
+    title: 'Mushi Mushi tried 3 fixes on each, closed them and stopped',
     prefer: 'expire',
-    hint: () => 'Mushi will not try these again on its own. Expire them to clear the list, or open one to fix it yourself.',
+    hint: () => 'Mushi Mushi will not try these again on its own. Expire them to clear the list, or open one to fix it yourself.',
   },
   pr_closed_no_retry: {
     title: 'Their fix was closed and no new fix started',
@@ -131,19 +131,19 @@ const COPY: Readonly<Record<string, CauseCopy>> = {
   },
   agent_failed_nothing: { title: 'The agent found nothing to change in the code', prefer: 'dismiss' },
   revert_open: {
-    title: 'Mushi opened a revert and nobody acted',
+    title: 'Mushi Mushi opened a revert and nobody acted',
     prefer: 'close_revert',
     hint: () => 'After weeks, keeping the fix is almost always right: closing the reverts keeps it on main. Merge one yourself on GitHub if its fix really broke something.',
   },
   revert_held: {
-    title: 'Mushi held a revert: a person decides',
+    title: 'Mushi Mushi held a revert: a person decides',
     prefer: 'keep_fix',
-    hint: () => "Something went wrong after these fixes merged, but each row says why Mushi did not revert: the failing checks were not the fix's, it could not tell, it shipped inside a batch with other changes, or it is a security fix. Revert by hand only if the fix caused it.",
+    hint: () => "Something went wrong after these fixes merged, but each row says why Mushi Mushi did not revert: the failing checks were not the fix's, it could not tell, it shipped inside a batch with other changes, or it is a security fix. Revert by hand only if the fix caused it.",
   },
   expired: {
     title: 'Set aside after 30 days with no progress',
     prefer: 'unexpire',
-    hint: () => 'Mushi set these aside on its own, or someone expired them. No reporter was told. Put them back to list them as stuck again.',
+    hint: () => 'Mushi Mushi set these aside on its own, or someone expired them. No reporter was told. Put them back to list them as stuck again.',
   },
   no_fix_old: { title: 'Diagnosed over 3 days ago, no fix ever started', prefer: 'worker' },
 }
@@ -183,7 +183,7 @@ function confirmFor(action: PipelineAction, n: number, total: number): string {
     case 'unexpire':
       return `Put ${reportsWord(n)} back in the list, waiting for a fix, with the status each had.${rest}`
     case 'keep_fix':
-      return `Keep ${n === 1 ? '1 fix' : `${n} fixes`}: Mushi does not revert ${n === 1 ? 'it' : 'them'}. Read each reason first; revert by hand on GitHub any fix that did break something. Undo puts them back.${rest}`
+      return `Keep ${n === 1 ? '1 fix' : `${n} fixes`}: Mushi Mushi does not revert ${n === 1 ? 'it' : 'them'}. Read each reason first; revert by hand on GitHub any fix that did break something. Undo puts them back.${rest}`
     case 'close_revert':
       return `Close ${n === 1 ? '1 revert pull request' : `${n} revert pull requests`} on GitHub without merging. The fixes they would undo stay on your main branch. The revert branches are kept. Undo reopens them.${rest}`
     default:

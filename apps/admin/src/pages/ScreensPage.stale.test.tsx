@@ -170,7 +170,7 @@ describe('Screens with a phone capture of only the launch screen (live re-score 
     state.data = scorecard({ run: r, runs: [r], rows: [scorecard().rows[0]], fixesSince: { count: 0, latestAt: null } })
     mount()
     const line = byTest('screens-launch-only')!
-    expect(line.textContent).toContain('Only the launch screen was taken. Mushi could not open the other 24 planned screens')
+    expect(line.textContent).toContain('Only the launch screen was taken. Mushi Mushi could not open the other 24 planned screens')
     expect(line.querySelector('a')!.getAttribute('href')).toContain('/docs/admin/screens#only-the-launch-screen')
     expect(byTest('screens-coverage')!.textContent).toBe('1 of 53 screens')
   })

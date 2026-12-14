@@ -55,6 +55,8 @@ import {
   validateRedeemRequestBody,
   resolveBudgetProjectId,
   checkGiftCardKycAndCap,
+  giftCardLimitFromDbError,
+  GIFT_CARD_LIMIT_ANSWERS,
   checkPayoutSanctions,
   checkDailyBountyCap,
   buildWalletCatalogItems,
@@ -1666,6 +1668,10 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       .update({ status: 'pending' })
       .eq('id', id)
       .eq('status', 'withheld')
+    // A gift card is held to the yearly cap and the identity check on release too (migration
+    // 20261216233500): a refusal stays withheld and says which limit, never "try again".
+    const limit = giftCardLimitFromDbError(reopenErr)
+    if (limit) return c.json({ ok: false, error: { code: limit, message: `${GIFT_CARD_LIMIT_ANSWERS[limit]} It stays withheld.` } }, 402)
     if (reopenErr) return withheldWriteFailed(c, 'approve', id, reopenErr.message)
 
     // If gift_card, make sure a tremendous_orders row exists (it may have been

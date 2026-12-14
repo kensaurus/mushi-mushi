@@ -345,7 +345,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         <SettingsRow
           icon={<IconTerminal size={16} />}
           title="Where the proof runs"
-          purpose="The runner labels the Mushi verify workflow asks for. Pick your own machine's label to run it there instead of on GitHub's."
+          purpose="The runner labels the Mushi Mushi verify workflow asks for. Pick your own machine's label to run it there instead of on GitHub's."
         >
           <div className="space-y-2">
             <ul className="flex flex-wrap gap-1.5" aria-label="Runner labels">
@@ -569,7 +569,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
 
         <SettingsRow
           icon={<IconGithub size={16} />}
-          title="Mushi verify workflow"
+          title="Mushi Mushi verify workflow"
           purpose="A GitHub Actions workflow in your repository that runs the fix's tests twice: with the fix they must pass, without it they must fail. It needs no Mushi Mushi secret."
           status={workflowStatus}
           action={
@@ -637,7 +637,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
           {fallbackYaml && (
             <textarea
               readOnly
-              aria-label="Mushi verify workflow file"
+              aria-label="Mushi Mushi verify workflow file"
               value={fallbackYaml}
               rows={10}
               ref={(el) => {

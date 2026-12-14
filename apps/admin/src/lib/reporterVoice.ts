@@ -11,10 +11,11 @@
  *          exactly the reports it counts. Reports with no kind stored are counted apart, never
  *          dropped (the unfiltered total minus the four).
  *
- *          The group names here are plural headings for a chart. The one function for a single
- *          report's writer (spec §3.3 reporterLabel, M4) is owned elsewhere; when it lands, these
- *          names should come from it.
+ *          The group names are plural headings for a chart, from reporterLabel.ts (REPORTER_GROUP),
+ *          the one place the console names who filed a report (T5).
  */
+
+import { REPORTER_GROUP } from './reporterLabel'
 
 const VOICE_KINDS = ['end_user', 'operator', 'agent', 'machine'] as const
 export type VoiceKind = (typeof VOICE_KINDS)[number]
@@ -23,13 +24,6 @@ export type VoiceKind = (typeof VOICE_KINDS)[number]
 export const VOICE_WINDOW_DAYS = 30
 /** @internal Below this share of reports from your users, the bar adds its one-line note (spec §3.6). */
 export const USERS_SHARE_NOTE_BELOW = 0.1
-
-const VOICE_LABEL: Record<VoiceKind, string> = {
-  end_user: 'Your users',
-  operator: 'Your team',
-  agent: 'Agents',
-  machine: 'Machines and checks',
-}
 
 /** Felt: a person met it; Observed: an agent or a check saw it (the Felt column's words). */
 const VOICE_HOW: Record<VoiceKind, 'Felt' | 'Observed'> = {
@@ -77,7 +71,7 @@ export function voiceModel(counts: Readonly<Record<VoiceKind, number | null>> & 
   const total = Math.max(counts.all, known)
   const parts = VOICE_KINDS.map((kind) => {
     const count = counts[kind] ?? 0
-    return { kind, label: VOICE_LABEL[kind], how: VOICE_HOW[kind], count, share: total > 0 ? count / total : 0, href: `/reports?${voiceListQuery(kind)}` }
+    return { kind, label: REPORTER_GROUP[kind], how: VOICE_HOW[kind], count, share: total > 0 ? count / total : 0, href: `/reports?${voiceListQuery(kind)}` }
   })
   const users = parts[0]!
   const note =

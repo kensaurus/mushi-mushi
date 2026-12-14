@@ -581,7 +581,7 @@ export function McpSetupPanel({
         <div>
           <h3 className="text-sm font-semibold text-fg">Connected apps</h3>
           <p className="mt-0.5 text-xs text-fg-muted">
-            Editors and AI apps you signed in to Mushi from. Remove one to cut it off everywhere at once.
+            Editors and AI apps you signed in to Mushi Mushi from. Remove one to cut it off everywhere at once.
           </p>
         </div>
         <McpConnectedApps onRemoved={() => setKeysEpoch((n) => n + 1)} />

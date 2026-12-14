@@ -34,6 +34,8 @@ const state = vi.hoisted(() => ({
   runs: [] as string[],
   emailOk: true,
   result: null as null | Record<string, unknown>,
+  /** The check throws this (FIRECRAWL_NO_CREDITS: the checker's own account is out of credits). */
+  runError: null as string | null,
 }))
 
 const fakeLog = vi.hoisted(() => {
@@ -70,6 +72,7 @@ vi.mock('../../supabase/functions/_shared/production-check.ts', async (importOri
     ...actual,
     runProductionCheck: async (url: string) => {
       state.runs.push(url)
+      if (state.runError) throw new Error(state.runError)
       if (state.result) return state.result
       return {
         findings: [
@@ -86,6 +89,7 @@ import {
   CHECKS_PER_DAY,
   CHECKS_PER_IP_PER_HOUR,
   RUNNING_STALE_MS,
+  PRODUCTION_CHECK_DID_NOT_RUN,
   EMAIL_MAX_FINDINGS,
   buildReportEmail,
   buildUnreachableEmail,
@@ -150,6 +154,7 @@ beforeEach(() => {
   state.runs = []
   state.emailOk = true
   state.result = null
+  state.runError = null
   claimFails = false
   globalUsed = 0
   counts.clear()
@@ -335,6 +340,29 @@ describe('POST /v1/public/production-check', () => {
     const got = (await (await app().request(`/v1/public/production-check/${data.id}`)).json()) as { data: Record<string, unknown> }
     expect(got.data).toMatchObject({ status: 'failed', failure: 'unreachable', error: row.error })
     expect(String(got.data.advice)).toContain('domain provider')
+  })
+
+  // Completion review 2026-12-14 (North Star G5): the checker's own Firecrawl out of credits learned
+  // nothing about the site. The check did not run; the report and the event never say failed.
+  it('a check the checker\'s own Firecrawl stopped did not run, and says so', async () => {
+    state.runError = 'FIRECRAWL_NO_CREDITS'
+    const res = await post({ url: 'https://acme.app' })
+    const { data } = (await res.json()) as { data: { id: string } }
+    await Promise.all(state.tasks)
+    const row = db.table('production_checks')[0] as Row
+    expect(row.error).toBe(PRODUCTION_CHECK_DID_NOT_RUN)
+    const finished = state.events.find((e) => e.eventName === 'production_check_finished')
+    expect(finished?.properties).toMatchObject({ outcome: 'did_not_run', failure: 'did_not_run' })
+    const got = (await (await app().request(`/v1/public/production-check/${data.id}`)).json()) as { data: Record<string, unknown> }
+    expect(got.data).toMatchObject({ failure: 'did_not_run', error: PRODUCTION_CHECK_DID_NOT_RUN })
+  })
+
+  it('a check that broke for another reason is still a failed check', async () => {
+    state.runError = 'boom'
+    await post({ url: 'https://acme.app' })
+    await Promise.all(state.tasks)
+    const finished = state.events.find((e) => e.eventName === 'production_check_finished')
+    expect(finished?.properties).toMatchObject({ outcome: 'failed', failure: 'error' })
   })
 
   it('a result with no page read and no reason is still a failed check (defence in depth)', async () => {

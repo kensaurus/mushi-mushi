@@ -44,8 +44,19 @@ const RETRY_LABEL: Record<RetryKind, string> = {
   pick: 'Choose the screenshots again',
 }
 
+/**
+ * Pure: the line's opening words. A website check Firecrawl stopped (out of credits, a refused key)
+ * did not run: it says so, never "did not finish" or failed (completion review 2026-12-14, G5).
+ * @internal Exported for tests.
+ */
+export function failedHeadline(run: Pick<UxScorecardRun, 'started_at' | 'siteCheck'>): string {
+  const when = screensDate(run.started_at, { time: true })
+  return run.siteCheck?.didNotRun ? `Your check from ${when} did not run.` : `Your check from ${when} did not finish.`
+}
+
 /** Pure: the reason in plain words, without the server's "Start a new upload." tail (the button says it). @internal Exported for tests. */
-export function failedReason(run: Pick<UxScorecardRun, 'error' | 'status'>): string {
+export function failedReason(run: Pick<UxScorecardRun, 'error' | 'status'> & Partial<Pick<UxScorecardRun, 'siteCheck'>>): string {
+  if (run.siteCheck?.didNotRun) return run.siteCheck.didNotRun
   const e = run.error?.replace(/\s*(Start a new upload|Retry with runId \S+)\.?\s*$/i, '').trim()
   if (e) return e
   return run.status === 'failed' ? 'It stopped before any screen was saved.' : 'No screens were saved.'
@@ -53,9 +64,15 @@ export function failedReason(run: Pick<UxScorecardRun, 'error' | 'status'>): str
 
 export function ScreensFailedCheck({ run, kind, onRetry }: { run: UxScorecardRun; kind: RetryKind; onRetry: () => void }) {
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-card border border-danger/40 bg-danger-muted/15 px-4 py-3 text-sm" data-testid="screens-failed-check">
+    // A check that did not run is a notice, not a failure: amber, not red.
+    <div
+      role="alert"
+      className={`flex flex-wrap items-center gap-3 rounded-card border px-4 py-3 text-sm ${run.siteCheck?.didNotRun ? 'border-warn/40 bg-warn-muted' : 'border-danger/40 bg-danger-muted/15'}`}
+      data-testid="screens-failed-check"
+      data-outcome={run.siteCheck?.didNotRun ? 'did_not_run' : 'failed'}
+    >
       <span className="min-w-0 flex-1 text-fg">
-        <span className="font-semibold">Your check from {screensDate(run.started_at, { time: true })} did not finish.</span>{' '}
+        <span className="font-semibold">{failedHeadline(run)}</span>{' '}
         <span className="text-fg-secondary">{failedReason(run)}</span>
       </span>
       <Btn kind="run" glyph="refresh" size="sm" onClick={onRetry} data-testid="screens-failed-retry">

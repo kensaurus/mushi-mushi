@@ -172,7 +172,7 @@ export function SsoPage() {
           'Send people with your email domain to your identity provider',
           'Pass an enterprise security review (SAML 2.0)',
         ]}
-        helpHowToUse="SAML 2.0 is the supported flow today: add your IdP's metadata URL below, then paste the ACS URL and Entity ID we return into your IdP. Prove each email domain with a DNS TXT record, then test with a non-admin user from the sign-in page (Sign in with SSO). Mushi does not offer SCIM: invite people from Team, or remove them there. OIDC is recorded for audit but cannot be auto-registered — it requires Supabase enterprise tier; contact support if you need it."
+        helpHowToUse="SAML 2.0 is the supported flow today: add your IdP's metadata URL below, then paste the ACS URL and Entity ID we return into your IdP. Prove each email domain with a DNS TXT record, then test with a non-admin user from the sign-in page (Sign in with SSO). Mushi Mushi does not offer SCIM: invite people from Team, or remove them there. OIDC is recorded for audit but cannot be auto-registered — it requires Supabase enterprise tier; contact support if you need it."
       />
 
       {/* Locked plan: the upgrade panel below is the page. A status banner with its own

@@ -431,7 +431,7 @@ export function ProjectSwitcher() {
           label="Loading apps"
           trailing={<span className="text-fg-faint">Retrying…</span>}
           onClick={() => asUserRetry(setup.reload)}
-          title="Your apps are taking long to load. Mushi is trying again; click to try now."
+          title="Your apps are taking long to load. Mushi Mushi is trying again; click to try now."
         />
       )
     }

@@ -91,7 +91,7 @@ function FixButton({ app, fix, onDone }: { app: AppConnections; fix: Fix; onDone
         body: JSON.stringify({ sourceProjectId: fix.fromProjectId }),
       })
       setBusy(false)
-      if (!r.ok) return onDone(r.error?.message ?? 'Mushi could not share the access.', false)
+      if (!r.ok) return onDone(r.error?.message ?? 'Mushi Mushi could not share the access.', false)
       return onDone(r.data?.probe?.status === 'ok' ? `${app.name} now uses ${fix.fromName}'s GitHub access.` : 'Saved, but GitHub still refused. Reconnect GitHub for this app.', r.data?.probe?.status === 'ok')
     }
     const r = await apiFetchMutate<{ done: boolean; steps: Array<{ ok: boolean; message: string }> }>(`/v1/admin/projects/${app.projectId}/ux-captures/automation/setup`, {
@@ -99,7 +99,7 @@ function FixButton({ app, fix, onDone }: { app: AppConnections; fix: Fix; onDone
       body: '{}',
     })
     setBusy(false)
-    if (!r.ok || !r.data) return onDone(r.error?.message ?? 'Mushi could not set it up.', false)
+    if (!r.ok || !r.data) return onDone(r.error?.message ?? 'Mushi Mushi could not set it up.', false)
     const failed = r.data.steps.find((s) => !s.ok)
     onDone(r.data.done ? 'Set up. Captures can upload now.' : failed?.message ?? 'Finish it on Screens.', r.data.done)
   }
@@ -177,7 +177,7 @@ export function ConnectionsView() {
           'Checking your apps…'
         ) : null}
       </p>
-      {q.error && !d ? <p className="text-sm text-danger" role="alert">Mushi could not read your apps. Check again in a moment.</p> : null}
+      {q.error && !d ? <p className="text-sm text-danger" role="alert">Mushi Mushi could not read your apps. Check again in a moment.</p> : null}
       {d ? (
         <Card className="overflow-hidden">
           <ul className="divide-y divide-edge-subtle">

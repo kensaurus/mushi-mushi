@@ -23,6 +23,7 @@ import { UpgradePromptHost } from './components/billing/UpgradePrompt'
 import { TwoStepRequiredHost } from './components/security/TwoStepRequiredHost'
 import { SignInSecondStepHost } from './components/security/SignInSecondStepHost'
 import { loginPathForLocation } from './lib/authRedirect'
+import { PAYOUT_SETUP_PATHS } from './lib/payoutSetupReturn'
 import { mcpManualRedirectTarget } from './lib/mcpManualRedirect'
 import { OfflineBanner } from './components/OfflineBanner'
 import { NewVersionBanner } from './components/NewVersionBanner'
@@ -106,6 +107,7 @@ const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then(m 
 const OrganizationSettingsPage = lazy(() => import('./pages/OrganizationSettingsPage').then(m => ({ default: m.OrganizationSettingsPage })))
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then(m => ({ default: m.AcceptInvitePage })))
 const ReporterEmailLinkPage = lazy(() => import('./pages/ReporterEmailLinkPage').then(m => ({ default: m.ReporterEmailLinkPage })))
+const PayoutSetupReturnPage = lazy(() => import('./pages/PayoutSetupReturnPage').then(m => ({ default: m.PayoutSetupReturnPage })))
 const CliAuthPage = lazy(() => import('./pages/CliAuthPage').then(m => ({ default: m.CliAuthPage })))
 const McpAuthPage = lazy(() => import('./pages/McpAuthPage').then(m => ({ default: m.McpAuthPage })))
 // Phase 2c (2026-04-27) — operator-only signup directory. Lazy-loaded
@@ -360,6 +362,24 @@ export function App() {
           element={
             <Suspense fallback={<Loading text="Loading…" />}>
               <ReporterEmailLinkPage />
+            </Suspense>
+          }
+        />
+        {/* Public: Stripe Connect sends an app's end user back here after payout setup, or when
+            the setup link ran out (POST /v1/sdk/me/payout/onboard). Not console members. */}
+        <Route
+          path={PAYOUT_SETUP_PATHS.done}
+          element={
+            <Suspense fallback={<Loading text="Loading…" />}>
+              <PayoutSetupReturnPage state="done" />
+            </Suspense>
+          }
+        />
+        <Route
+          path={PAYOUT_SETUP_PATHS.expired}
+          element={
+            <Suspense fallback={<Loading text="Loading…" />}>
+              <PayoutSetupReturnPage state="expired" />
             </Suspense>
           }
         />

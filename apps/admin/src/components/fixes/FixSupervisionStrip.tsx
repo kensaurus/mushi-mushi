@@ -99,7 +99,7 @@ export function deciderSegments(data: Pick<FixSupervision, 'byKind' | 'consoleUn
     // Its own count on the server, never inside Person or External.
     ...(k.agent === undefined ? [] : [{ key: 'agent', label: 'Agent (Claude)', value: k.agent, barClass: 'bg-brand', textClass: 'text-brand', glyph: '◇' }]),
     { key: 'fold_agent', label: 'Fold agent', value: k.fold_agent, barClass: 'bg-warn', textClass: 'text-warn', glyph: '■' },
-    { key: 'mushi_policy', label: 'Mushi policy', value: k.mushi_policy, barClass: 'bg-info', textClass: 'text-info', glyph: '▲' },
+    { key: 'mushi_policy', label: 'Mushi Mushi policy', value: k.mushi_policy, barClass: 'bg-info', textClass: 'text-info', glyph: '▲' },
     // Counted inside External by the server: shown apart, never twice.
     ...(unverified === undefined
       ? []

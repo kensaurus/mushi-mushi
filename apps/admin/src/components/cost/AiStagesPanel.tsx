@@ -120,7 +120,7 @@ function ShadowPolicies({ data, projectId, onSaved }: { data: AiStagesData; proj
   return (
     <Section title="Try a local model">
       <p className="mb-3 text-xs text-fg-secondary">
-        For these small tasks, your own Mushi worker can run a local model (Ollama, vLLM, LM Studio) on the same input
+        For these small tasks, your own Mushi Mushi worker can run a local model (Ollama, vLLM, LM Studio) on the same input
         after the cloud model has decided, so you see how often they agree before you change anything. Security reports
         and critical or high ones are never sent. The worker needs <code className="font-mono">localModels</code> in its
         worker.json.

@@ -114,6 +114,7 @@ import {
 } from '../../_shared/ux-scorecard-stats.ts'
 import { isBudgetLeftSurface, UX_CAPTURES_MAX_RUN_PAGES, UX_NOT_CHECKED_NOTE } from '../../_shared/ux-captures.ts'
 import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckPageTags, siteCheckScopeLabel, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
+import { siteCheckDidNotRunReason } from '../../_shared/check-outcome.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
@@ -881,6 +882,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
             scopeLabel: siteCheckScopeLabel(p.scope),
             lookAlike: p.failed.filter((f) => f.code === 'look_alike').length,
             pages: siteCheckPageTags(p),
+            // Firecrawl stopped it (no credits, a refused key): why it did not run, never a failure (check-outcome.ts).
+            didNotRun: siteCheckDidNotRunReason(r.error as string | null | undefined),
           }
         : null
       // A phone capture's coverage (R4): the screens it planned, of the screens the app is known to have.

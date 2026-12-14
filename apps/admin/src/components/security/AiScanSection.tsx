@@ -123,7 +123,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
     }
     const res = await apiFetchMutate(`/v1/admin/reports/${encodeURIComponent(f.reportId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'dismissed', closed_reason: 'working_as_intended' }) })
     setBusy(null)
-    if (res.ok) toast.success('Accepted for this app', 'Mushi lists it here and files no report for it.')
+    if (res.ok) toast.success('Accepted for this app', 'Mushi Mushi lists it here and files no report for it.')
     else toast.error(res.error?.message ?? 'Accepted, but the report could not be dismissed. Dismiss it on the report.')
     reload()
   }
@@ -153,7 +153,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
     const overrides = withAcceptedKey(data.settings, f.key, reason, new Date().toISOString().slice(0, 10))
     const saved = await apiFetchMutate(`${path}/settings`, { method: 'PUT', body: JSON.stringify({ overrides }) })
     setBusy(null)
-    if (saved.ok) toast.success('Accepted for this app', 'Mushi lists it as accepted and never files it.')
+    if (saved.ok) toast.success('Accepted for this app', 'Mushi Mushi lists it as accepted and never files it.')
     else toast.error(saved.error?.message ?? 'Could not accept it.')
     reload()
   }
@@ -388,7 +388,7 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
       {where && <p className="mt-1 font-mono text-xs text-fg-secondary">{where}</p>}
       {f.why && <p className="mt-1 text-sm text-fg-secondary">{f.why}</p>}
       {f.fix && <p className="mt-1 text-sm text-fg-secondary">Fix: {f.fix}</p>}
-      {f.state === 'merged_rescan_pending' && <p className="mt-1 text-sm text-fg-secondary">The fix merged. Mushi re-scans your repo now; it closes when the re-scan no longer finds it.</p>}
+      {f.state === 'merged_rescan_pending' && <p className="mt-1 text-sm text-fg-secondary">The fix merged. Mushi Mushi re-scans your repo now; it closes when the re-scan no longer finds it.</p>}
       {f.state === 'merged_still_open' && <p className="mt-1 text-sm text-fg-secondary">The fix merged, but the last full scan still finds it. Re-scan after it reaches your default branch.</p>}
       {(f.state === 'merged_rescan_pending' || f.state === 'merged_still_open') && f.scanner === 'llm_calls' && partialModelCalls && (
         <p className="mt-1 text-sm text-fg-secondary" data-testid="ai-scan-needs-cli">
@@ -450,7 +450,7 @@ function TokenUse({ projectId }: { projectId: string }) {
         The model calls Mushi made for this app (diagnosis, fixes, reviews) in the last {data.days} days: {data.calls} calls, ${data.costUsd.toFixed(2)}
         {data.sampled ? ' (the newest 10,000 calls)' : ''}. From Mushi's own record of each call; no model reads it.
       </p>
-      <p className="mt-1 text-fg-secondary">These are Mushi's stages, paid by your AI key. Mushi tunes them from these numbers; a smaller model replaces one only after it passes that stage's golden set.</p>
+      <p className="mt-1 text-fg-secondary">These are Mushi Mushi's stages, paid by your AI key. Mushi Mushi tunes them from these numbers; a smaller model replaces one only after it passes that stage's golden set.</p>
       {data.suggestions.length > 0 ? (
         <ul className="mt-2 list-disc pl-5 text-fg-secondary">
           {data.suggestions.map((s) => (

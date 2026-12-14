@@ -142,7 +142,16 @@ describe('POST /v1/sdk/me/payout/onboard needs proof on this request', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ ok: true, data: { onboarding_url: 'https://connect.stripe.com/setup/x' } })
     expect(stripeCalls[0]).toMatchObject({ fn: 'createConnectAccount', args: { idempotencyKey: 'payout-connect-account:eu-1' } })
-    expect(stripeCalls[1]).toMatchObject({ args: { returnUrl: 'https://console.example/rewards/payout/complete' } })
+    expect(stripeCalls[1]).toMatchObject({ args: { returnUrl: 'https://console.example/rewards/payout/complete', refreshUrl: 'https://console.example/rewards/payout/onboard' } })
+  })
+
+  // Completion review 2026-12-14: both are public console pages (apps/admin PayoutSetupReturnPage).
+  it('builds the return and expired-link addresses from the console address', async () => {
+    const { payoutOnboardingUrls } = await import('../../supabase/functions/api/routes/rewards.ts')
+    expect(payoutOnboardingUrls('https://console.example/mushi-mushi/admin//')).toEqual({
+      returnUrl: 'https://console.example/mushi-mushi/admin/rewards/payout/complete',
+      refreshUrl: 'https://console.example/mushi-mushi/admin/rewards/payout/onboard',
+    })
   })
 
   it('fails closed when APP_URL is not set, before any Stripe call', async () => {

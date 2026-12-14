@@ -244,7 +244,7 @@ describe('VerifiedMergeCard', () => {
 
     writeText.mockRejectedValueOnce(new Error('denied'))
     await click(button('Copy workflow'))
-    const box = host.querySelector('textarea[aria-label="Mushi verify workflow file"]') as HTMLTextAreaElement
+    const box = host.querySelector('textarea[aria-label="Mushi Mushi verify workflow file"]') as HTMLTextAreaElement
     expect(box.value).toBe(YAML)
     expect(document.activeElement).toBe(box)
 

@@ -266,7 +266,7 @@ describe('test accounts', () => {
     expect(labels()).toEqual(['Off', "Your app's test-account hook"])
     mocks.page = ready(DATA({ testAccounts: { mode: 'off', hookUrl: null, hasSecret: false, canChange: true, canUseMushi: true } }))
     render()
-    expect(labels()).toContain("This Mushi's own sign-in (operators)")
+    expect(labels()).toContain("This Mushi Mushi's own sign-in (operators)")
   })
 
   it('turns the hook on and shows the signing secret once', async () => {

@@ -494,7 +494,7 @@ export function CommandPalette() {
           {
             id: 'action:starting-point',
             label: 'Change starting point',
-            hint: 'What you want Mushi to do first: the steps on Home follow it',
+            hint: 'What you want Mushi Mushi to do first: the steps on Home follow it',
             keywords: ['starting point', 'goal', 'use case', 'onboarding', 'first steps', 'getting started', 'setup'],
             onSelect: () => handleSelect('action:starting-point', () => navigate('/settings?tab=display#starting-point')),
           },

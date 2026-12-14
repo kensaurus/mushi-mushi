@@ -151,7 +151,7 @@ describe('OpenPullRequests', () => {
   it('a merge while the fix PR\'s first review runs sends no confirmPendingReview', async () => {
     render([{ ...pr(11, [check('gate', 'success')]), review: { state: 'queued', label: 'Review in progress', fixId: null, verdict: null } }])
     act(() => button('Merge')?.click())
-    expect(host.textContent).toContain('Its AI review is still running; Mushi merges once it finishes, or an owner or admin can merge anyway.')
+    expect(host.textContent).toContain('Its AI review is still running; Mushi Mushi merges once it finishes, or an owner or admin can merge anyway.')
     mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { merged: true, alreadyMerged: false } })
     await act(async () => {
       button('Confirm merge')?.click()
@@ -166,7 +166,7 @@ describe('OpenPullRequests', () => {
   it('says the review is running when ANY linked review is pending, even if the one shown has a verdict', async () => {
     render([{ ...pr(12, [check('gate', 'success')]), review: { state: 'merge', label: 'AI review: merge', fixId: null, verdict: 'merge', pending: true } }])
     act(() => button('Merge')?.click())
-    expect(host.textContent).toContain('Its AI review is still running; Mushi merges once it finishes, or an owner or admin can merge anyway.')
+    expect(host.textContent).toContain('Its AI review is still running; Mushi Mushi merges once it finishes, or an owner or admin can merge anyway.')
     mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { merged: true, alreadyMerged: false } })
     await act(async () => {
       button('Confirm merge')?.click()

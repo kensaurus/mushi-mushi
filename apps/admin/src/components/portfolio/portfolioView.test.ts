@@ -280,7 +280,7 @@ describe('appProblemList', () => {
         sdkSkew: [
           { projectId: 'a', package: '@mushi-mushi/web', version: '1.0.0', latest: '1.1.0', status: 'behind', reason: 'On 1.0.0; 1.1.0 is out.' },
           { projectId: 'b', package: '@mushi-mushi/web', version: '1.0.0', latest: '1.1.0', status: 'behind', reason: 'On 1.0.0; 1.1.0 is out.' },
-          { projectId: 'c', package: null, version: null, latest: null, status: 'unknown', reason: 'No Mushi SDK has reported from this project yet.' },
+          { projectId: 'c', package: null, version: null, latest: null, status: 'unknown', reason: 'No Mushi Mushi SDK has reported from this project yet.' },
         ],
         holes: [
           { projectId: 'a', integration: 'sentry', siblingsWith: 2, reason: '' },
