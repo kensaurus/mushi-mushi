@@ -79,6 +79,28 @@ export const SPEND_DOWN_DEFAULT_WINDOW_DAYS = 14
 export const SPEND_DOWN_MAX_OPEN_PER_PROJECT = 3
 /** A report dispatched in this many days is not picked again by spend-down. */
 export const SPEND_DOWN_REDISPATCH_COOLDOWN_DAYS = 7
+/**
+ * A report whose dispatch fix-worker skipped (a brake said no) in this many
+ * hours is not picked again by any path, a held or key-limited retry included:
+ * the same brake would skip it again (2026-12-13: one held widget report was
+ * sent and skipped every tick for 15 hours, and each tick read "dispatched").
+ */
+export const SPEND_DOWN_SKIP_COOLDOWN_HOURS = 6
+
+/** Reports with a dispatch job fix-worker skipped inside SPEND_DOWN_SKIP_COOLDOWN_HOURS. */
+export function reportsSkippedRecently(
+  jobs: ReadonlyArray<{ report_id: string; status?: string | null; created_at?: string | null }>,
+  now: Date,
+): Set<string> {
+  const since = now.getTime() - SPEND_DOWN_SKIP_COOLDOWN_HOURS * 3600_000
+  const out = new Set<string>()
+  for (const j of jobs) {
+    if (j.status !== 'skipped' || !j.created_at) continue
+    const at = Date.parse(j.created_at)
+    if (Number.isFinite(at) && at >= since) out.add(j.report_id)
+  }
+  return out
+}
 
 /**
  * A report whose latest fix attempt ended with one of these agent verdicts
