@@ -27,6 +27,13 @@
  * carries outcome 'failed' with failure 'unreachable' and the reason. Reports
  * stored before this rule ("done" with no page read and no findings) read the
  * same way.
+ *
+ * A check Mushi Mushi's own Firecrawl account stopped (out of credits, a refused
+ * key, its rate limit) did not run: nothing about the site was learned, so it is
+ * never a failed check (North Star G5, completion review 2026-12-14). Stored as
+ * 'failed' (the column allows running, done, failed) with the sentence
+ * PRODUCTION_CHECK_DID_NOT_RUN, which rows stored before carry too; the GET says
+ * `failure: 'did_not_run'` and the event outcome 'did_not_run'.
  */
 
 import type { Hono } from 'npm:hono@4'
@@ -46,6 +53,9 @@ import { checkPublicUrl, resolvesPublic, runtimeResolver, sameAddressVariants, U
 import { UNREACHABLE_TEXT, runProductionCheck, severityCounts, type CheckResult, type UnreachableReason } from '../../_shared/production-check.ts'
 
 const plog = log.child('production-check')
+
+/** The stored error of a check the checker's own Firecrawl account stopped: the check did not run. */
+export const PRODUCTION_CHECK_DID_NOT_RUN = 'The checker is out of capacity right now. Try again tomorrow.'
 
 export const CHECKS_PER_IP_PER_HOUR = 5
 export const CHECKS_PER_DAY = 100
@@ -280,14 +290,14 @@ export async function runAndStore(
   const run = deps.run ?? runProductionCheck
   let result: CheckResult | null = null
   let failure: string | null = null
+  let didNotRun = false
   try {
     result = await run(row.url, { firecrawlKey: cred.key, ...(cred.baseUrl ? { firecrawlBaseUrl: cred.baseUrl } : {}), resolver: runtimeResolver() })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     plog.warn('production check failed', { checkId: row.id, err: msg.slice(0, 200) })
-    failure = /FIRECRAWL_(NO_CREDITS|HTTP_40[123]|HTTP_429)/.test(msg)
-      ? 'The checker is out of capacity right now. Try again tomorrow.'
-      : 'The check could not finish. Try again in a few minutes.'
+    didNotRun = /FIRECRAWL_(NO_CREDITS|AUTH_FAILED|RATE_LIMITED|HTTP_40[123]|HTTP_429)/.test(msg)
+    failure = didNotRun ? PRODUCTION_CHECK_DID_NOT_RUN : 'The check could not finish. Try again in a few minutes.'
   }
   const finishedAt = new Date().toISOString()
   // No page read at all: a failed check that says why, never an empty pass.
@@ -321,10 +331,11 @@ export async function runAndStore(
     dedupKey: `production_check_finished:${row.id}`,
     properties: {
       project_id: deps.selfProjectId,
-      outcome: result && !unreachable ? 'done' : 'failed',
+      outcome: result && !unreachable ? 'done' : didNotRun ? 'did_not_run' : 'failed',
       // Why a check failed: the site could not be reached (with the reason),
-      // or the check itself broke (out of capacity, crashed).
-      ...(unreachable ? { failure: 'unreachable', reason: unreachable } : result ? {} : { failure: 'error' }),
+      // or the check itself broke (crashed). One the checker's own Firecrawl
+      // stopped did not run (out of capacity).
+      ...(unreachable ? { failure: 'unreachable', reason: unreachable } : result ? {} : { failure: didNotRun ? 'did_not_run' : 'error' }),
       // false when Firecrawl could not render the home page (the report then
       // rests on the plain fetch only), so a broken key or API shows in the funnel.
       rendered: result ? result.summary.rendered : false,
@@ -489,7 +500,7 @@ export function registerProductionCheckRoutes(app: Hono<{ Variables: Variables }
     // Could not reach the site (also a report stored before 2026-11-11 as
     // "done" with no page read): a failed check, in the response only.
     const reason = row.status === 'running' ? null : unreachableOf(row.findings, row.summary)
-    let failure: 'unreachable' | 'error' | null = null
+    let failure: 'unreachable' | 'error' | 'did_not_run' | null = null
     let advice: string | null = null
     if (reason) {
       failure = 'unreachable'
@@ -501,7 +512,8 @@ export function registerProductionCheckRoutes(app: Hono<{ Variables: Variables }
         row.summary = { ...(row.summary as Record<string, unknown>), unreachable: { reason } }
       }
     } else if (row.status === 'failed') {
-      failure = 'error'
+      // Out of capacity: the check did not run, and the page says so (never "failed").
+      failure = row.error === PRODUCTION_CHECK_DID_NOT_RUN ? 'did_not_run' : 'error'
     }
     c.header('Cache-Control', row.status === 'running' ? 'no-store' : 'public, max-age=300')
     return c.json({ ok: true, data: { ...row, failure, advice } })
