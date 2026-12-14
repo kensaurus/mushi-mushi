@@ -87,10 +87,15 @@ export function spendDownPace(u: CursorUsage | null, pool: CursorPool, now: Date
   }
   return { state: 'go' }
 }
-/** The model spend-down runs on a pool its key's own model does not bill (spendDownPlan). */
+/**
+ * The model spend-down runs on a pool its key's own model does not bill (spendDownPlan). One step
+ * below the top effort (2026-12-14, CursorBench 4.1): Grok 4.7 xhigh used about twice the tokens
+ * of high for 2.6 points; Opus 5.5 high wrote the widest diffs the fix review held, medium scores
+ * 50% on about 70% of the tokens. A held draft spends a place under the ask cap and ships nothing.
+ */
 export const SPEND_DOWN_POOL_MODEL: Readonly<Record<CursorPool, string>> = {
-  first: 'grok-4.7?reasoning_effort=xhigh&context=500k',
-  other: 'claude-opus-5-5?effort=high&context=1m',
+  first: 'grok-4.7?reasoning_effort=high&context=500k',
+  other: 'claude-opus-5-5?effort=medium&context=1m',
 }
 
 /**

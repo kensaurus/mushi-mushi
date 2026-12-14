@@ -668,6 +668,16 @@ describe('runSpendDownForKey', () => {
     expect(calls.map((c) => c.reportId)).toEqual(['old-skip'])
   })
 
+  it('an app that dispatched nothing says why: the first refusal, not a blank reason', async () => {
+    const floor = 'Diagnosed, not drafted: few fixes Mushi drafted on its own for ai_scan reports shipped.'
+    const summary = await worker.runSpendDownForKey(seed() as never, key(), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async () => ({ ok: false, code: 'READY_TO_DRAFT', brake: 'source_floor', message: floor }),
+    })
+    expect(summary.projects.find((p) => p.projectId === P1)).toMatchObject({ dispatched: 0, stopped: floor })
+  })
+
   it('skips a report a local worker holds, until its lease runs out (ADR 0048)', async () => {
     const claim = (id: string, leaseUntil: string) => ({ id, report_id: 'r1', project_id: P1, status: 'active', lease_until: leaseUntil })
     const run = async (db: ReturnType<typeof seed>) => {

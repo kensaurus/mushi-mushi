@@ -10,6 +10,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import {
   AI_ASK_CAP,
+  askCapFor,
   countAiAsks,
   decideAskCap,
   decideSourceDraft,
@@ -92,6 +93,21 @@ describe('decideSourceDraft: the per-source floor', () => {
   it('exactly at the floor drafts; just below it does not', () => {
     expect(decideSourceDraft(machine('sentry'), { sentry: SOURCE_DRAFT_YIELD_FLOOR }).allowed).toBe(true)
     expect(decideSourceDraft(machine('sentry'), { sentry: SOURCE_DRAFT_YIELD_FLOOR - 0.001 }).allowed).toBe(false)
+  })
+})
+
+describe('askCapFor: a raise that lapses on its own (owner, 2026-12-14)', () => {
+  const now = new Date('2026-12-14T03:00:00Z')
+  it('raises the cap until its time, then gives AI_ASK_CAP back with no one to undo it', () => {
+    expect(askCapFor(now, '8 until 2026-12-21T10:05:00Z')).toBe(8)
+    expect(askCapFor(new Date('2026-12-21T10:05:00Z'), '8 until 2026-12-21T10:05:00Z')).toBe(AI_ASK_CAP)
+    expect(decideAskCap(5, askCapFor(now, '8 until 2026-12-21T10:05:00Z')).allowed).toBe(true)
+    expect(decideAskCap(8, askCapFor(now, '8 until 2026-12-21T10:05:00Z')).allowed).toBe(false)
+  })
+  it('never lowers the cap, never passes the ceiling, and ignores anything unreadable', () => {
+    expect(askCapFor(now, '0 until 2026-12-21T10:05:00Z')).toBe(AI_ASK_CAP)
+    expect(askCapFor(now, '99 until 2026-12-21T10:05:00Z')).toBe(10)
+    for (const bad of [undefined, null, '', '8', '8 until never', 'eight until 2026-12-21T10:05:00Z']) expect(askCapFor(now, bad)).toBe(AI_ASK_CAP)
   })
 })
 
@@ -221,6 +237,24 @@ describe('askCapForLane: a lane\'s own picks', () => {
     const r = await askDb.askCapForLane(state.db as never, P, [{ id: 'a', source: 'ux_scorecard' }, { id: 'b', ...person }])
     expect([...r.held]).toEqual(['a'])
     expect(r.reason).toMatch(/wait for your OK before another draft/)
+  })
+
+  it('the override raises the operator\'s cap only; a tenant\'s cap never moves', async () => {
+    const env = (operators: string) => {
+      const vars: Record<string, string> = { MUSHI_AI_ASK_CAP_OVERRIDE: '8 until 2999-01-01T00:00:00Z', MUSHI_OPERATOR_USER_IDS: operators }
+      ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => vars[k] } }
+    }
+    try {
+      env(OWNER)
+      db(2)
+      expect((await askDb.askCapForLane(state.db as never, P, [{ id: 'a', source: 'ux_scorecard' }])).held.size).toBe(0)
+      askDb.resetAskCountCache()
+      env('00000000-0000-4000-8000-0000000000bb')
+      db(2)
+      expect([...(await askDb.askCapForLane(state.db as never, P, [{ id: 'a', source: 'ux_scorecard' }])).held]).toEqual(['a'])
+    } finally {
+      ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
+    }
   })
 
   it('a low-yield source is held by the floor with its reason, the rest pass', async () => {
