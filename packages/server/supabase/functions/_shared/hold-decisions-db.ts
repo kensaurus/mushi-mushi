@@ -225,10 +225,11 @@ export async function loadHeldShips(
     .limit(HELD_SHIPS_MAX)
   if (error) throw new Error(`held ships read failed: ${error.message}`)
   type A = { id: string; report_id: string; pr_number: number | null; pr_url: string | null; merged_via_pr_number: number | null; merged_via_pr_url: string | null; shipped_at: string | null; commit_sha: string | null; files_changed: unknown; regressed_at: string | null; expectation?: unknown; lines_changed?: number | null }
-  const attempts = [...((data ?? []) as A[])]
+  // The column list is built at run time, so the client cannot type the rows: they are A.
+  const attempts = [...((data ?? []) as unknown as A[])]
   if (opts.focus && !attempts.some((a) => a.id === opts.focus)) {
     const { data: f } = await db.from('fix_attempts').select(cols).eq('project_id', projectId).eq('id', opts.focus).maybeSingle()
-    if (f) attempts.push(f as A)
+    if (f) attempts.push(f as unknown as A)
   }
   if (attempts.length === 0) return { rows: [], counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0, riskUnknown: 0, riskUnknownUnreviewed: 0 } }
   const ids = attempts.map((a) => a.id)
@@ -246,7 +247,7 @@ export async function loadHeldShips(
       .limit(1000)
     // Without the verdicts nothing reads as held: an empty list here would be a false "none".
     if (reviewError) throw new Error(`held ships: fix reviews read failed: ${reviewError.message}`)
-    for (const x of (r ?? []) as Array<Review & { fix_attempt_id: string }>) {
+    for (const x of (r ?? []) as unknown as Array<Review & { fix_attempt_id: string }>) {
       if (!reviews.has(x.fix_attempt_id)) reviews.set(x.fix_attempt_id, { verdict: x.verdict, summary: x.summary, findings: x.findings, needs_human_decision: x.needs_human_decision ?? null })
     }
   }

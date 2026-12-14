@@ -175,6 +175,8 @@ describe('which page is open', () => {
     expect(activeParent('/checks', '')).toBe('/checks')
     expect(activeParent('/reports', '?view=signals')).toBeNull()
     expect(activeParent('/dashboard', '')).toBeNull()
+    // A super-admin page looks like a 404 to everyone else, so it names no family.
+    expect(activeParent('/users', '')).toBeNull()
     expect(NAV_CHILDREN['/dashboard']).toBeUndefined()
   })
 })

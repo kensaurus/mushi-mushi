@@ -27,6 +27,7 @@ vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, dat
 
 import { FixesHeldPage } from './FixesHeldPage'
 import { useKnownSignOffCounts } from '../lib/useSignOffCounts'
+import { comprehensionProblems } from '../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -175,6 +176,21 @@ describe('Sign-offs detail pane', () => {
     await select('Came back, low risk')
     await select('High risk one')
     expect((pane().querySelector('[data-testid="sign-off-look-item"] input') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('passes the comprehension check: the queue and the open fix say nothing twice', async () => {
+    await render('/sign-offs')
+    await select('High risk one')
+    expect(comprehensionProblems(container)).toEqual([])
+  })
+
+  it('shows a row\'s reading time only when it is known; the pane says why when it is not', async () => {
+    await render('/sign-offs')
+    const rowText = (title: string) => Array.from(container.querySelectorAll('[data-testid="fixes-held-select"]')).find((b) => b.textContent?.includes(title))!.textContent
+    expect(rowText('High risk one')).toContain('About 30 minutes to read')
+    expect(rowText('Low risk one')).not.toContain('Reading time')
+    await select('Low risk one')
+    expect(pane().querySelector('[data-testid="sign-off-read-time"]')!.textContent).toBe('Reading time not sent by this server yet')
   })
 
   it('offers the decisions it had, and Revert it opens the fix where the revert lives', async () => {

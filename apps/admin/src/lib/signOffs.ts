@@ -45,13 +45,16 @@ export function signOffOrder<T extends Pick<HeldFixRow, 'attemptId' | 'cameBack'
     .map((x) => x.r)
 }
 
-/** The pane lists at most this many things to look at in the diff (spec §3.4: "3 things"). */
+/**
+ * The pane lists at most this many things to look at in the diff (spec §3.4: "3 things").
+ * @internal Exported for tests.
+ */
 export const LOOK_FOR_MAX = 3
 
 const SEVERITY_ORDER: Record<HeldFinding['severity'], number> = { blocker: 0, major: 1, minor: 2 }
 
 /** One thing to look at in a held fix's diff, and where. */
-export interface LookForItem {
+interface LookForItem {
   key: string
   /** The AI review's words for a finding (untrusted model output, shown as text), or ours for a risk file. */
   text: string

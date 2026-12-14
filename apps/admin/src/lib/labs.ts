@@ -29,7 +29,7 @@ export interface LabFeature {
   /** Group heading in Settings › Labs. */
   group: 'bugs' | 'fixing' | 'checks' | 'team' | 'automation' | 'operator'
   /**
-   * True: while this Lab is off its page has no row in the sidebar at all (not even under More pages); it
+   * True: while this Lab is off its page has no row in the sidebar at all (not even under its top-level row); it
    * still opens by URL, from ⌘K and from Settings › Labs. Housekeeping 2026-12-06: these pages had little or
    * no use in 30–90 days, and NN/g measured hidden navigation at about half the use of visible navigation, so
    * a long More pages list only buried the pages people do use (ADR 0075 §3, amended).

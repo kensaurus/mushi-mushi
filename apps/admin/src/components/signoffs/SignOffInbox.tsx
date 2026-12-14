@@ -82,7 +82,8 @@ export function SignOffQueueRow({
           {heldShipLine(row)}
           {row.cameBack ? <span className="font-medium text-danger"> · Came back after shipping</span> : null}
           {row.high ? <span className="font-medium text-danger">{row.riskUnknown ? ' · Risk unknown' : ' · High risk'}</span> : null}
-          {` · ${signOffReadTime(row)}`}
+          {/* The time only when known: the pane says why it is not, once, instead of on every row. */}
+          {row.readBucket ? ` · ${signOffReadTime(row)}` : null}
         </span>
       </button>
     </li>
@@ -203,7 +204,7 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
                 <span className="min-w-0">
                   {item.source === 'finding' ? <span className="text-fg-faint">AI reviewer: </span> : null}
                   {renderInlineCode(item.text)}
-                  {item.where ? <code className="ml-1 break-all rounded-sm bg-surface-overlay px-1 font-mono text-2xs text-fg-secondary">{item.where}</code> : null}
+                  {item.where ? <code className="ml-1 break-all font-mono text-2xs text-fg-secondary">{item.where}</code> : null}
                 </span>
               </label>
             ))}

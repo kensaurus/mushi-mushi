@@ -34,7 +34,7 @@ import {
  * under Bugs, the other fix pages under Fixes, and the checks and the ship-and-watch pages under
  * Health (/checks). The rule is by section, so a new page has a place the day it is registered.
  */
-export const SECTION_PARENT: Readonly<Record<NavSectionId, string>> = {
+const SECTION_PARENT: Readonly<Record<NavSectionId, string>> = {
   start: '/settings',
   plan: '/reports',
   do: '/fixes',
@@ -77,7 +77,7 @@ function healthGroups(): Array<{ id: string; title: string; paths: string[] }> {
  * Headed groups for a parent's sub-pages: Health by check group then Ship & watch, Settings by
  * section. Bugs and Fixes list theirs with no heading.
  */
-export const NAV_CHILD_GROUPS: Readonly<Record<string, ReadonlyArray<{ id: string; title: string; paths: readonly string[] }>>> = {
+const NAV_CHILD_GROUPS: Readonly<Record<string, ReadonlyArray<{ id: string; title: string; paths: readonly string[] }>>> = {
   '/checks': healthGroups(),
   '/settings': (['start', 'workspace'] as const)
     .map((id) => ({
@@ -131,6 +131,7 @@ export function isNavPathActive(pathname: string, search: string, navPath: strin
 /**
  * The top-level row that is the page you are on, when one is: the most specific match, so the
  * Signals row (/reports?view=signals) is current on that view and Bugs (/reports) is not.
+ * @internal Exported for tests.
  */
 export function activeTopLevel(pathname: string, search: string): string | null {
   const hits = BUILDER_CORE_NAV_PATHS.filter((p) => isNavPathActive(pathname, search, p))
@@ -144,10 +145,16 @@ export function isSidebarRowCurrent(pathname: string, search: string, navPath: s
   return !TOP_LEVEL.has(navPath) || activeTopLevel(pathname, search) === navPath
 }
 
+/**
+ * Super-admin pages answer everyone else with a look-alike 404 (UsersPage), so no family is named
+ * for them: naming "Settings" there would give the page away (as buildRouteTitleMatchers does).
+ */
+const SUPER_ADMIN_PATHS: ReadonlySet<string> = new Set(NAV_REGISTRY.filter((e) => e.superAdmin).map((e) => e.path))
+
 /** The top-level page whose family the current page belongs to, if any. */
 export function activeParent(pathname: string, search: string): string | null {
   for (const [parent, children] of Object.entries(NAV_CHILDREN)) {
-    if (children.some((child) => isNavPathActive(pathname, search, child))) return parent
+    if (children.some((child) => !SUPER_ADMIN_PATHS.has(child) && isNavPathActive(pathname, search, child))) return parent
   }
   const top = activeTopLevel(pathname, search)
   return top && NAV_CHILDREN[top] ? top : null

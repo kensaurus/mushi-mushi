@@ -180,9 +180,13 @@ describe('SignOffDetail (the selected fix)', () => {
     expect(container.textContent).toContain('Note: Still loops on Safari.')
   })
 
+  // The page shows one fix at a time (spec §3.4), so each is checked on its own; the queue is
+  // checked with the page (FixesHeldPage.signOffs.test.tsx).
   it('passes the comprehension check', () => {
-    render([row(), row({ attemptId: 'b', prNumber: 1416, high: false, areas: [], highFiles: [], verdict: 'fix_first', cameBack: true, reportTitle: 'Totals off by one', reviewSummary: 'The total skips the last row; no test covers it.' })])
-    expect(comprehensionProblems(container)).toEqual([])
+    for (const r of [row(), row({ attemptId: 'b', prNumber: 1416, high: false, areas: [], highFiles: [], verdict: 'fix_first', cameBack: true, reportTitle: 'Totals off by one', reviewSummary: 'The total skips the last row; no test covers it.' })]) {
+      render([r])
+      expect(comprehensionProblems(container), r.attemptId).toEqual([])
+    }
   })
 })
 

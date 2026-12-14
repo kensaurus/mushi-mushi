@@ -1431,7 +1431,10 @@ export const CORE_NAV_PATHS: readonly string[] = [
   '/settings',
 ]
 
-/** The Bugs page's Signals tab, a top-level row of its own (spec P3). */
+/**
+ * The Bugs page's Signals tab, a top-level row of its own (spec P3).
+ * @internal Exported for tests.
+ */
 export const SIGNALS_NAV_PATH = '/reports?view=signals'
 
 /**
@@ -1439,6 +1442,7 @@ export const SIGNALS_NAV_PATH = '/reports?view=signals'
  * Sign-offs · Reports · Fixes · Signals · Screens · Health · Settings; ADR 0069 amendment, Proposed).
  * "Reports" is /reports, still named Bugs; "Health" is /checks. Every other page is under one of these
  * (lib/sidebarTree.ts NAV_CHILDREN): Bugs, Fixes, Health or Settings.
+ * @internal Exported for tests.
  */
 export const TOP_LEVEL_NAV_PATHS: readonly string[] = ['/promises', '/sign-offs', '/reports', '/fixes', SIGNALS_NAV_PATH, '/screens', '/checks', '/settings']
 
