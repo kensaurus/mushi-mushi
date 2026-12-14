@@ -144,13 +144,13 @@ export const MUSHI_CLAUDE_GITHUB_SECRETS = [
   {
     name: 'ANTHROPIC_API_KEY',
     description:
-      'Your Anthropic API key. Claude Code runs in your GitHub Actions runner — Mushi never stores this in your public repo.',
+      'Your Anthropic API key. Claude Code runs in your GitHub Actions runner — Mushi Mushi never stores this in your public repo.',
   },
   {
     // The console never hands out a service-role key (hosted users must never
     // hold one), so this used to point at a control that does not exist.
     name: 'MUSHI_SERVICE_ROLE_KEY',
     description:
-      'Optional, self-hosted Mushi only: the service role key of your own Mushi Supabase project, so the run can write its result back. Hosted Mushi does not hand out this key; leave it unset and the workflow skips the write-back step.',
+      'Optional, self-hosted Mushi Mushi only: the service role key of your own Mushi Mushi Supabase project, so the run can write its result back. Hosted Mushi Mushi does not hand out this key; leave it unset and the workflow skips the write-back step.',
   },
 ] as const;
