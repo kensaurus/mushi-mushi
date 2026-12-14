@@ -105,7 +105,7 @@ describe('releasing a withheld gift card checks the limits again', () => {
     expect(await refused(setStatus(a, 'complete'))).toBeNull()
   })
 
-  it('the worker's claim (pending -> sending -> complete) is inside the counted set: never refused after the card was sent', async () => {
+  it("the worker's claim (pending -> sending -> complete) is inside the counted set: never refused after the card was sent", async () => {
     await db.query(`insert into public.tester_kyc values ($1, 'cleared')`, [T1])
     const a = await redeem(T1, KYC_ANNUAL_CAP_USD)
     expect(await refused(setStatus(a, 'sending'))).toBeNull()
