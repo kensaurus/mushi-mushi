@@ -24755,7 +24755,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/marketplace/plugins` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| GET | `/v1/marketplace/plugins` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 
 ### mcp-oauth
 
