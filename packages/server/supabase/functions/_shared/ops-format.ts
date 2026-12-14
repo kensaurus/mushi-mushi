@@ -207,12 +207,19 @@ export function escapeMrkdwn(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-/** A glanceable mark: 💳 payment, ↩️ refund, ⚠️ warn, 🔴 urgent, 🚀 release, ✅ resolved, 🔔 other alert. */
+/** True for a scheduled summary (`sales.daily`, `ops.digest`), not one payment or one alert. */
+function isReportKind(kind: string): boolean {
+  return /(^|\.)(daily|weekly|digest|report|rollup)$/.test(kind)
+}
+
+/** A glanceable mark: 💳 payment, ↩️ refund, 📊 daily report, ⚠️ warn, 🔴 urgent, 🚀 release, ✅ resolved, 🔔 other alert. */
 export function opsEmoji(e: Pick<OpsEventInput, 'category' | 'severity' | 'kind'>): string {
   if (e.severity === 'resolved') return '✅'
   if (e.severity === 'urgent') return '🔴'
   if (e.severity === 'warn') return '⚠️'
   if (e.category === 'releases') return '🚀'
+  // A day's report is not a sale: a card mark on it reads as "someone paid".
+  if (isReportKind(e.kind)) return '📊'
   if (e.category === 'payments') return isRefundKind(e.kind) ? '↩️' : '💳'
   return '🔔'
 }
@@ -244,7 +251,7 @@ export const OPS_REPEAT_WINDOW_MS = 24 * 60 * 60_000
 const CATEGORY_LABEL: Record<OpsCategory, string> = { payments: 'Payments', releases: 'Releases', alerts: 'Alerts' }
 
 /** Every mark opsEmoji uses, so a title that already starts with one is not marked twice. */
-const OPS_MARKS = ['✅', '🔴', '⚠️', '⚠', '🚀', '↩️', '↩', '💳', '🔔']
+const OPS_MARKS = ['✅', '🔴', '⚠️', '⚠', '🚀', '↩️', '↩', '💳', '📊', '🔔']
 
 /**
  * The title without a leading mark the renderer adds itself (mushi-mushi's own
@@ -314,11 +321,39 @@ function slackTime(iso: string): string | null {
   return `<!date^${Math.floor(ms / 1000)}^{date_short_pretty} {time}|${shortUtc(iso)}>`
 }
 
-/** The top-level `text`: the news in one line, for the notification and the fallback. */
-function opsNotificationText(e: Pick<OpsEventRow, 'category' | 'severity' | 'kind' | 'title' | 'facts'>, appName: string | null): string {
+/** A title shorter than this gets the summary's first line after it in the one-line text. */
+const NOTIFICATION_SHORT_TITLE = 48
+/** The most the one-line text carries from the summary. */
+const NOTIFICATION_SUMMARY_MAX = 110
+
+/**
+ * The top-level `text`: the news in one line. It is all a push notification,
+ * a channel preview or a bridge into another chat shows (owner, 2026-12-14:
+ * "💳 kensaur.us: kensaurus daily · 2026-12-14" said nothing), so it must
+ * stand alone: the app, what happened, the amount of a payment the title does
+ * not already state, the environment the sender verified, and for a short
+ * title the summary's first line.
+ */
+function opsNotificationText(
+  e: Pick<OpsEventRow, 'category' | 'severity' | 'kind' | 'title' | 'facts' | 'body' | 'amount_minor' | 'currency'>,
+  appName: string | null,
+): string {
   const app = escapeMrkdwn(appName ?? 'mushi mushi')
-  const env = e.category === 'alerts' ? eventEnvironment(e) : null
-  return `${opsEmoji(e)} ${app}: ${escapeMrkdwn(stripLeadingMark(e.title))}${env ? ` (${escapeMrkdwn(env)})` : ''}`
+  const title = stripLeadingMark(e.title)
+  const env = e.category !== 'releases' ? eventEnvironment(e) : null
+  let amount: string | null = null
+  if (e.category === 'payments' && e.amount_minor != null && e.currency) {
+    const money = formatMoney(Math.abs(e.amount_minor), e.currency)
+    if (!title.includes(money)) amount = `${isRefundKind(e.kind) ? '−' : ''}${money}`
+  }
+  const firstLine = (e.body ?? '').split('\n').map((l) => l.trim()).find(Boolean) ?? ''
+  const summary = title.length < NOTIFICATION_SHORT_TITLE && firstLine && firstLine !== title ? cutAtWord(firstLine, NOTIFICATION_SUMMARY_MAX) : null
+  return [
+    `${opsEmoji(e)} ${app}: ${escapeMrkdwn(title)}`,
+    amount ? ` · ${escapeMrkdwn(amount)}` : '',
+    env ? ` (${escapeMrkdwn(env)})` : '',
+    summary ? ` — ${escapeMrkdwn(summary)}` : '',
+  ].join('')
 }
 
 function button(actionId: string, text: string, extra: Record<string, unknown>): Record<string, unknown> {
