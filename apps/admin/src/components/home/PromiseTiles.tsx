@@ -6,6 +6,9 @@
  *          count toward a state (T8); "Not measured" always says why (T6). State and numbers:
  *          lib/promiseTiles.ts. The full table, with Everyone beside Your users, is /promises.
  *
+ *          Numbers estimated from code (§1.5, N4) sit apart in purple and never count toward a
+ *          state (Predicted).
+ *
  *          Its own read of GET /v1/admin/projects/:id/promise-health (Your users).
  */
 
@@ -14,7 +17,7 @@ import { Section } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { consoleDate } from '../../lib/format'
 import type { PromiseHealthData } from '../../lib/promiseHealth'
-import { numberScopeWords, promiseHealthPath, promiseTiles, TILE_TONE, tileStateWords, type PromiseTile } from '../../lib/promiseTiles'
+import { numberScopeWords, predictedWords, promiseHealthPath, promiseTiles, TILE_TONE, tileStateWords, type PromiseTile } from '../../lib/promiseTiles'
 
 export function PromiseTiles({ projectId }: { projectId: string }) {
   const q = usePageData<PromiseHealthData>(promiseHealthPath(projectId))
@@ -25,7 +28,7 @@ export function PromiseTiles({ projectId }: { projectId: string }) {
 
 /** @internal Exported for tests: the tiles for a given answer at a given time. */
 export function PromiseTilesView({ data, failed = false, now }: { data: PromiseHealthData | null; failed?: boolean; now: number }) {
-  const tiles = data ? promiseTiles(data.promises, now) : []
+  const tiles = data ? promiseTiles(data.promises, now, data.predicted) : []
   return (
     <Section
       title="Seven promises"
@@ -81,11 +84,36 @@ function PromiseTileView({ tile }: { tile: PromiseTile }) {
           ))}
         </dl>
       ) : null}
+      {tile.predicted.length > 0 ? <PredictedBlock tile={tile} /> : null}
       {tile.reason && tile.state !== 'not_measured' ? (
         <p className="mt-1 text-2xs text-fg-secondary" data-testid="promise-tile-reason">
           {tile.reason}
         </p>
       ) : null}
     </li>
+  )
+}
+
+/** What the code predicts for the promise: purple, apart from the numbers, never in the state (§3.1). */
+function PredictedBlock({ tile }: { tile: PromiseTile }) {
+  const tone = TILE_TONE.predicted
+  return (
+    <div className={`mt-2 border-l-2 pl-2 ${tone.rule}`} data-testid="promise-tile-predicted">
+      <p className={`flex items-baseline gap-1 text-2xs font-medium ${tone.ink}`}>
+        <span aria-hidden>{tone.mark}</span>
+        <span>{predictedWords(tile.predicted)}</span>
+      </p>
+      <dl className="mt-0.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 text-2xs text-fg-secondary">
+        {tile.predicted.map((p) => (
+          <div key={p.key} className="contents" data-testid="promise-tile-predicted-number" data-key={p.key}>
+            <dt className="truncate">{p.label}</dt>
+            <dd className="text-right tabular-nums text-fg">{p.value.toLocaleString('en-US')}</dd>
+          </div>
+        ))}
+      </dl>
+      <Link to="/health?view=code" className="text-2xs text-link hover:underline max-sm:leading-10">
+        Open Code size
+      </Link>
+    </div>
   )
 }

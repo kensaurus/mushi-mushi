@@ -5,33 +5,42 @@
  * "No signals.".
  */
 import { describe, expect, it } from 'vitest'
-import { comingBack, daysAgo, emptyCopy, kindLabel, sourceLines, type CollectionSource, type PersistenceGroup } from './signalHistory'
+import { comingBack, daysAgo, emptyCopy, kindLabel, sourceCards, type CollectionSource, type PersistenceGroup } from './signalHistory'
 
 const NOW = Date.parse('2026-12-10T12:00:00Z')
 const at = (days: number, hour = 12) => new Date(NOW - days * 86_400_000 + (hour - 12) * 3_600_000).toISOString()
 
-describe('sourceLines', () => {
-  it('rage clicks: not collected (with the SDK it needs), collecting on N of M, found', () => {
-    const [off, on, found] = sourceLines(
+// North Star spec 2026-12-14, §3.5, G5: one card per source, Collecting or Not run yet (never
+// "Failed"), each with what it saw from real counts ("N of M sessions seen" for the web SDK).
+describe('sourceCards', () => {
+  it('rage clicks: not run yet (with the SDK it needs), collecting on N of M sessions seen, found', () => {
+    const [off, on, found] = sourceCards(
       [
         { id: 'sdk_rage', state: 'not_collected', reason: 'needs_sdk', windowDays: 7, sessions: 929, counted: 0 },
-        { id: 'sdk_rage', state: 'collecting', windowDays: 7, sessions: 929, counted: 7, found: 0 },
+        { id: 'sdk_rage', state: 'collecting', windowDays: 7, sessions: 216, counted: 136, found: 0 },
         { id: 'sdk_rage', state: 'found', windowDays: 7, sessions: 929, counted: 7, found: 1 },
       ],
       NOW,
     )
-    expect(off).toMatchObject({ tone: 'off', glyph: '○', text: "Not collected yet: needs Mushi Mushi web SDK 1.47 or later. None of this week's 929 sessions counted them." })
-    expect(on).toMatchObject({ tone: 'on', text: 'Collecting on 7 of 929 sessions this week, none found.' })
-    expect(found).toMatchObject({ tone: 'found', text: '1 rage click this week, counted on 7 of 929 sessions. Counted, not listed here.' })
+    expect(off).toMatchObject({ tone: 'off', glyph: '○', outcome: 'did_not_run', state: 'Not run yet', note: 'Needs Mushi Mushi web SDK 1.47 or later. 0 of 929 sessions seen this week.' })
+    expect(on).toMatchObject({ tone: 'on', outcome: 'collecting', state: 'Collecting', note: '136 of 216 sessions seen this week, none found.' })
+    expect(found).toMatchObject({ tone: 'found', outcome: 'collecting', state: 'Collecting', note: '7 of 929 sessions seen this week: 1 rage click. Counted, not listed here.' })
   })
 
-  it('could not read is its own state, never "none"', () => {
-    const [line] = sourceLines([{ id: 'sentry_kinds', state: 'error', windowDays: 30 }], NOW)
-    expect(line).toMatchObject({ tone: 'error', glyph: '!', text: 'Could not read this. Try again in a moment.' })
+  it('could not read is its own words, did not run and never "Failed" (G5)', () => {
+    const [card] = sourceCards([{ id: 'sentry_kinds', state: 'error', windowDays: 30 }], NOW)
+    expect(card).toMatchObject({ tone: 'error', glyph: '!', outcome: 'did_not_run', state: 'Could not read', note: 'Mushi Mushi could not read this just now. Try again in a moment.' })
+  })
+
+  it('never says Failed, and Not run yet never reads as Collecting', () => {
+    const states = ['not_collected', 'collecting', 'found', 'unknown', 'error'] as const
+    const cards = sourceCards(states.map((state) => ({ id: 'sentry_behaviour' as const, state, windowDays: 30, found: state === 'found' ? 2 : 0 })), NOW)
+    expect(cards.map((c) => c.state)).toEqual(['Not run yet', 'Collecting', 'Collecting', 'Cannot tell if it ran', 'Could not read'])
+    expect(cards.map((c) => `${c.state} ${c.note}`).join(' ')).not.toMatch(/fail/i)
   })
 
   it('Sentry: not connected, connected but not importing, and the kinds found', () => {
-    const lines = sourceLines(
+    const cards = sourceCards(
       [
         { id: 'sentry_behaviour', state: 'not_collected', reason: 'needs_sentry', windowDays: 30 },
         { id: 'sentry_behaviour', state: 'not_collected', reason: 'sentry_not_importing', windowDays: 30 },
@@ -39,17 +48,25 @@ describe('sourceLines', () => {
       ],
       NOW,
     )
-    expect(lines.map((l) => l.text)).toEqual([
-      'Not collected: Sentry is not connected.',
-      'Not collected: Sentry is connected but has not brought anything in for a day.',
-      '14 signals in the last 30 days (12 slow pages, 2 noise titles).',
+    expect(cards.map((c) => [c.state, c.note])).toEqual([
+      ['Not run yet', 'Sentry is not connected.'],
+      ['Not run yet', 'Sentry is connected but has not brought anything in for a day.'],
+      ['Collecting', '14 signals in the last 30 days (12 slow pages, 2 noise titles).'],
     ])
   })
 
-  it('code audit: cannot tell "ran and found nothing" from "did not run", and says so', () => {
-    const [line] = sourceLines([{ id: 'code_audit', state: 'unknown', windowDays: 30, found: 0, lastAt: at(38) }], NOW)
-    expect(line!.tone).toBe('unknown')
-    expect(line!.text).toBe('None in the last 30 days. The last finding came 38 days ago. A run that finds nothing leaves no trace, so this cannot tell whether it ran.')
+  it('code audit: not run yet says how to start; cannot tell "ran and found nothing" from "did not run", and says so', () => {
+    const [never, unknown] = sourceCards(
+      [
+        { id: 'code_audit', state: 'not_collected', reason: 'not_run', windowDays: 30 },
+        { id: 'code_audit', state: 'unknown', windowDays: 30, found: 0, lastAt: at(38) },
+      ],
+      NOW,
+    )
+    expect(never).toMatchObject({ state: 'Not run yet', note: 'Run it to start counting.' })
+    expect(unknown!.tone).toBe('unknown')
+    expect(unknown!.outcome).toBe('unknown')
+    expect(unknown!.note).toBe('None in the last 30 days. The last finding came 38 days ago. A run that finds nothing leaves no trace, so this cannot tell whether it ran.')
   })
 })
 

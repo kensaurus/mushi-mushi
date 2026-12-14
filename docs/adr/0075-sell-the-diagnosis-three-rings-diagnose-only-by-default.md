@@ -134,3 +134,16 @@ reads "closed, not merged". There is no clause in two cases:
 The line and the one main button are unchanged. Code: `apps/admin/src/lib/statusSentence.ts`. The
 sentence is a bug state, not a check status, so ADR 0118's four words do not apply to it. The
 comprehension guard still runs on the bar (`BugStateBar.test.tsx`).
+
+### 2026-12-14 amendment (§7, from the owner's North Star UI spec 2026-12-14, §3.5; Proposed, awaiting owner acceptance)
+
+- A signal still leaves the Signals tab 14 days after it arrived; nothing about that changes.
+- **Source cards.** Each source is a card that says Collecting or Not run yet, in the did-not-run vocabulary of `_shared/check-outcome.ts` (G5). It never says Failed: nothing stores a failed run for these sources. "Could not read" is Mushi Mushi's own read, also not a failure of the source, and the code audit's "cannot tell whether it ran" stays its own words. "N of M sessions seen" is shown only for the web SDK, the one source that knows which sessions it watched.
+- **30 days per screen.** Below the list, one row per screen with one cell per day, in the viewer's days (`_shared/signal-heat.ts`, GET /v1/admin/signals/heat):
+  - a day is **measured** only when a visit started on that screen in a web SDK that counts rage clicks (1.47+, bots excluded);
+  - a Sentry signal colours its day, but a quiet Sentry day is never "measured, none";
+  - dashed = not measured, grey = measured with none, light amber = 1–2 signals, dark amber = 3 or more;
+  - the row counts "N of 30 days", never a percentage.
+- **No table needed.** Every guess that arrived counts its day, including those that expired, were dismissed or were promoted: `mushi.expire_signals` only stamps `signal_expired_at`, so the report rows stay. Measured on 2026-12-14: no app has a retention policy (default 365 days). A retention policy shorter than 30 days shortens the strip, as it does "Keeps coming back".
+- **Rows that are not screens.** Code-audit findings name files, not screens, so they get their own row, never measured. So do guesses with no page address.
+

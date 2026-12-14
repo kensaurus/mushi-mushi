@@ -31644,6 +31644,14 @@ has numbers. This page is one table of them:
 A number whose newest data is older than half its window needs you. A planned number (nothing
 computes it yet) never counts toward its promise's state.
 
+### Predicted numbers
+
+Under the table, N4 (displays agree with reality) also lists Health › Code size's weekly counts
+of what the code lives with: errors caught and dropped, tests skipped, lint rules switched off by
+hand, type errors silenced, TODO and FIXME notes, and lines that say "known issue". They are
+**Predicted**, in purple: estimated from code, not measured. A prediction never counts toward a
+promise's state. An app whose CI has never posted these counts shows none.
+
 Home shows the same seven as tiles, with at most two numbers each.
 
 ---
@@ -32950,8 +32958,8 @@ A guess that already had a fix sent before Signals existed stays on Bugs with it
 
 ### What Signals collects
 
-The top of the tab lists each place a signal can come from, so an empty list says why it is
-empty:
+The top of the tab shows a card for each place a signal can come from, so an empty list says
+why it is empty:
 
 | Source | Collected when |
 | --- | --- |
@@ -32960,8 +32968,29 @@ empty:
 | Slow pages, noise titles, issues under your minimum (Sentry) | The same, with the Sentry settings that file these here. |
 | Code audit | The code audit has run on the app. A run that finds nothing leaves no trace, so after 30 days with no finding the line says it cannot tell whether it ran. |
 
-Each line is one of: **not collected** (and what it needs), **collecting, none found**, a
-count, or **could not read** (try again). "Could not read" never means none were found.
+Each card says **Collecting** or **Not run yet** (and what it needs), never "Failed": nothing
+here records a failed run. **Could not read** means Mushi Mushi could not read the source just
+now (try again); it never means none were found. The web SDK card says how many of this week's
+sessions it saw ("136 of 216 sessions seen"); the other sources do not know which sessions they
+saw, so they give their own counts.
+
+### The last 30 days, per screen
+
+Below the list, one row per screen and one cell per day shows when signals arrived:
+
+| Cell | Means |
+| --- | --- |
+| Dashed outline | Not measured: no visit to the screen that day ran web SDK 1.47 or later |
+| Grey | Measured, none: watched, and no signal arrived |
+| Light amber | 1 or 2 signals |
+| Dark amber | 3 or more |
+
+A rage click the web SDK counted is a signal on its visit's first screen. A Sentry signal marks
+its day too, but a quiet Sentry day is never counted as measured, because Sentry does not say
+which screens it watched. The right edge counts days, "13 of 30 days", never a percentage. A
+signal that left the list after 14 days keeps its day in the strip. Code-audit findings name
+files, not screens, so they have a row of their own. The busiest screens come first; the line
+under the strip says how many more there are. Days are your own days.
 
 ### Signals that keep coming back
 
