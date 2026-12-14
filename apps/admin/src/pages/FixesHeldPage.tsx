@@ -42,7 +42,7 @@ import { withPersonProof } from '../lib/personProof'
 import { SignOffDetail, SignOffQueueRow } from '../components/signoffs/SignOffInbox'
 import { usePageCopy } from '../lib/copy'
 import { signOffOrder, signOffProgress } from '../lib/signOffs'
-import { publishSignOffCounts } from '../lib/useSignOffCounts'
+import { publishSignOffCounts } from '../lib/signOffCountsStore'
 import {
   batchOutcomeWords,
   decideHeldBatchRequest,
