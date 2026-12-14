@@ -14,6 +14,11 @@
  * included, so a weak guess that keeps coming back rises to the top. Counts
  * and plain words only: no probability until one is calibrated (ADR 0133).
  *
+ * North Star spec (2026-12-14, §3.5, G5): each source is a status card,
+ * Collecting or Not run yet (or Could not read), never Failed: nothing stores a
+ * failed run for these sources. "N of M sessions seen" comes only from the web
+ * SDK, the one source that knows which sessions it watched.
+ *
  * Server: GET /v1/admin/bug-trail/signals (`collection`, `persistence`),
  * _shared/signal-history.ts and migration 20261216201000.
  */
@@ -101,49 +106,68 @@ export function daysAgo(iso: string, now: number): string {
 
 export type SourceTone = 'off' | 'on' | 'found' | 'unknown' | 'error'
 
-interface SourceLine {
+/**
+ * A source card's outcome (owner's North Star UI spec, 2026-12-14, §3.5, G5), in the check-outcome
+ * vocabulary (lib/checkOutcome.ts): collecting, or did not run (not run yet, or Mushi Mushi could
+ * not read it), never "failed": nothing stores a failed run for these sources, and an empty or
+ * unread source is not a broken one. The code audit's "cannot tell whether it ran" stays its own.
+ */
+type SourceOutcome = 'collecting' | 'did_not_run' | 'unknown'
+
+interface SourceCard {
   id: CollectionSource['id']
   label: string
-  text: string
   tone: SourceTone
   /** A shape, so the state never rests on colour: ○ not collected, ◐ collecting and none found, ● found, ◌ cannot tell, ! could not read. */
   glyph: string
+  outcome: SourceOutcome
+  /** "Collecting", "Not run yet", "Could not read", "Cannot tell if it ran". */
+  state: string
+  /** What the source saw, from real counts only: "136 of 216 sessions seen this week, none found". */
+  note: string
 }
 
 const GLYPH: Readonly<Record<SourceTone, string>> = { off: '○', on: '◐', found: '●', unknown: '◌', error: '!' }
 
-function sourceText(s: CollectionSource, now: number): { text: string; tone: SourceTone } {
+const CARD_STATE: Readonly<Record<SourceTone, { outcome: SourceOutcome; state: string }>> = {
+  off: { outcome: 'did_not_run', state: 'Not run yet' },
+  on: { outcome: 'collecting', state: 'Collecting' },
+  found: { outcome: 'collecting', state: 'Collecting' },
+  unknown: { outcome: 'unknown', state: 'Cannot tell if it ran' },
+  error: { outcome: 'did_not_run', state: 'Could not read' },
+}
+
+/** "136 of 216 sessions seen this week": only the web SDK knows which sessions it watched. */
+function sessionsSeen(s: CollectionSource): string {
+  const sessions = s.sessions ?? 0
+  if (sessions === 0) return 'No sessions this week'
+  return `${(s.counted ?? 0).toLocaleString('en-US')} of ${plural(sessions, 'session')} seen this week`
+}
+
+function sourceNote(s: CollectionSource, now: number): { note: string; tone: SourceTone } {
   const days = `the last ${s.windowDays} days`
-  if (s.state === 'error') return { text: 'Could not read this. Try again in a moment.', tone: 'error' }
+  if (s.state === 'error') return { note: 'Mushi Mushi could not read this just now. Try again in a moment.', tone: 'error' }
   if (s.id === 'sdk_rage') {
-    const sessions = s.sessions ?? 0
-    const counted = s.counted ?? 0
-    if (s.state === 'not_collected') {
-      const none = sessions > 0 ? ` None of this week's ${plural(sessions, 'session')} counted them.` : ''
-      return { text: `Not collected yet: needs Mushi Mushi web SDK ${RAGE_SDK} or later.${none}`, tone: 'off' }
-    }
-    if (s.state === 'collecting') return { text: `Collecting on ${counted.toLocaleString('en-US')} of ${plural(sessions, 'session')} this week, none found.`, tone: 'on' }
-    return {
-      text: `${plural(s.found ?? 0, 'rage click')} this week, counted on ${counted.toLocaleString('en-US')} of ${plural(sessions, 'session')}. Counted, not listed here.`,
-      tone: 'found',
-    }
+    if (s.state === 'not_collected') return { note: `Needs Mushi Mushi web SDK ${RAGE_SDK} or later. ${sessionsSeen(s)}.`, tone: 'off' }
+    if (s.state === 'collecting') return { note: `${sessionsSeen(s)}, none found.`, tone: 'on' }
+    return { note: `${sessionsSeen(s)}: ${plural(s.found ?? 0, 'rage click')}. Counted, not listed here.`, tone: 'found' }
   }
   if (s.id === 'code_audit') {
-    if (s.state === 'not_collected') return { text: 'Not run yet.', tone: 'off' }
+    if (s.state === 'not_collected') return { note: 'Run it to start counting.', tone: 'off' }
     if (s.state === 'unknown') {
       const last = s.lastAt ? ` The last finding came ${daysAgo(s.lastAt, now)}.` : ''
-      return { text: `None in ${days}.${last} A run that finds nothing leaves no trace, so this cannot tell whether it ran.`, tone: 'unknown' }
+      return { note: `None in ${days}.${last} A run that finds nothing leaves no trace, so this cannot tell whether it ran.`, tone: 'unknown' }
     }
-    if (s.state === 'collecting') return { text: `None in ${days}.`, tone: 'on' }
-    return { text: `${plural(s.found ?? 0, 'finding')} in ${days}.`, tone: 'found' }
+    if (s.state === 'collecting') return { note: `None in ${days}.`, tone: 'on' }
+    return { note: `${plural(s.found ?? 0, 'finding')} in ${days}.`, tone: 'found' }
   }
   // Sentry
   if (s.state === 'not_collected') {
     return s.reason === 'sentry_not_importing'
-      ? { text: 'Not collected: Sentry is connected but has not brought anything in for a day.', tone: 'off' }
-      : { text: 'Not collected: Sentry is not connected.', tone: 'off' }
+      ? { note: 'Sentry is connected but has not brought anything in for a day.', tone: 'off' }
+      : { note: 'Sentry is not connected.', tone: 'off' }
   }
-  if (s.state === 'collecting') return { text: `Collecting, none in ${days}.`, tone: 'on' }
+  if (s.state === 'collecting') return { note: `None in ${days}.`, tone: 'on' }
   const parts = Object.entries(s.byKind ?? {})
     .filter(([, n]) => n > 0)
     .sort((a, b) => b[1] - a[1])
@@ -151,14 +175,14 @@ function sourceText(s: CollectionSource, now: number): { text: string; tone: Sou
       const word = SENTRY_KIND_WORD[kind]
       return word ? `${n} ${n === 1 ? word[0] : word[1]}` : `${n} other`
     })
-  return { text: `${plural(s.found ?? 0, 'signal')} in ${days}${parts.length > 1 ? ` (${parts.join(', ')})` : ''}.`, tone: 'found' }
+  return { note: `${plural(s.found ?? 0, 'signal')} in ${days}${parts.length > 1 ? ` (${parts.join(', ')})` : ''}.`, tone: 'found' }
 }
 
-/** One line per source the tab can have. */
-export function sourceLines(sources: readonly CollectionSource[] | null | undefined, now = Date.now()): SourceLine[] {
+/** One status card per source the tab can have (spec §3.5). */
+export function sourceCards(sources: readonly CollectionSource[] | null | undefined, now = Date.now()): SourceCard[] {
   return (sources ?? []).map((s) => {
-    const { text, tone } = sourceText(s, now)
-    return { id: s.id, label: SOURCE_LABEL[s.id] ?? s.id, text, tone, glyph: GLYPH[tone] }
+    const { note, tone } = sourceNote(s, now)
+    return { id: s.id, label: SOURCE_LABEL[s.id] ?? s.id, tone, glyph: GLYPH[tone], ...CARD_STATE[tone], note }
   })
 }
 
