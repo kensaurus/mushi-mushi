@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-14-sign-offs-and-promises",
+      "date": "2026-12-14",
+      "title": "Console · Sign-offs and Promises in the sidebar; Home leads with what only you can clear",
+      "summary": "Held fixes that shipped with nobody deciding have their own page, Sign-offs, with a count in the sidebar. It lists the fixes that came back after shipping first, then the high-risk ones, and says how many of the high-risk ones a person read and how long the rest take. While a high-risk one is unread, Home starts with it. Below Needs you, Home shows who wrote the last 30 days' reports (your users, your team, agents, machines) and the seven promises, each in one of six states with at most two numbers that say whose reports, how many, over how many days and how new the data is. Promises is a table with Your users and Everyone side by side. The screenshot of your live site is no longer on Home."
+    },
+    {
       "id": "2026-12-12-sdk-upgrades-not-held-by-lockfile",
       "date": "2026-12-12",
       "title": "Console · An SDK upgrade PR is no longer held for a fix it does not contain",
