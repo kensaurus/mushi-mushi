@@ -47,6 +47,7 @@ import {
   lookupBountyPoints,
   requireSubmissionProjectAccess,
   awardPointsChecked,
+  commitRedemption,
   BOUNTY_REPORT_MAX_POINTS,
   REDEMPTIONS_CLOSED_MESSAGE,
   redemptionsOpen,
@@ -1314,53 +1315,23 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       return c.json({ ok: false, error: { code: 'insufficient_balance', message: 'Insufficient balance' } }, 400)
     }
 
-    const deduct = await awardPointsChecked(supabase, {
+    // Deduct, record and (gift card) order in one helper: only the request that
+    // took the points may refund them, and a replay returns the first row.
+    const committed = await commitRedemption(supabase, {
       testerId: tester.id,
-      deltaPoints: -effectivePointsSpent,
-      reason: 'redemption',
-      idempotencyKey: `deduct:${idempotencyKey}`,
+      kind,
+      pointsSpent: effectivePointsSpent,
+      faceValueUsd: faceValueUsd ?? null,
+      premiumMultiplier,
+      sku: sku ?? null,
+      idempotencyKey,
     })
-
-    if (!deduct.ok) {
-      return c.json({
-        ok: false,
-        error: { code: deduct.error ?? 'deduction_failed', message: 'Could not deduct points for redemption.' },
-      }, 400)
+    if (!committed.ok) {
+      if (committed.code === 'refund_failed') rlog.error('Redemption failed and its refund failed', { testerId: tester.id, idempotencyKey })
+      return c.json({ ok: false, error: { code: committed.code, message: committed.message } }, committed.status as ContentfulStatusCode)
     }
-
-    const { data: redemption, error: redErr } = await supabase
-      .from('tester_redemptions')
-      .insert({
-        tester_id: tester.id,
-        kind,
-        points_spent: effectivePointsSpent,
-        face_value_usd: faceValueUsd ?? null,
-        premium_multiplier: premiumMultiplier,
-        status: 'pending',
-        idempotency_key: idempotencyKey,
-      })
-      .select()
-      .single()
-
-    if (redErr) {
-      await awardPointsChecked(supabase, {
-        testerId: tester.id,
-        deltaPoints: effectivePointsSpent,
-        reason: 'reversal',
-        idempotencyKey: `refund:redeem-failed:${idempotencyKey}`,
-      })
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: redErr.message } }, 500)
-    }
-
-    if (kind === 'gift_card' && faceValueUsd && sku) {
-      await supabase.from('tremendous_orders').insert({
-        tester_id: tester.id,
-        redemption_id: redemption.id,
-        status: 'pending',
-        amount_usd: faceValueUsd,
-        sku,
-      })
-    }
+    const redemption = committed.redemption
+    if (committed.replay) return c.json({ ok: true, data: redemption }, 202)
 
     if (kind !== 'gift_card') {
       try {
@@ -1698,10 +1669,12 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     // created already but with status='withheld' or 'failed' — re-open it).
     // Clearing raw_payload resets the worker's attempt count, so an order
     // that gave up gets a fresh set of retries (_shared/tremendous-retry.ts).
+    // external_id is kept: the worker re-sends under the order's own
+    // idempotency key, so an order Tremendous already has is never paid twice.
     if (redemption.kind === 'gift_card') {
       const { error: orderErr } = await supabase
         .from('tremendous_orders')
-        .update({ status: 'pending', external_id: null, raw_payload: null })
+        .update({ status: 'pending', raw_payload: null })
         .eq('redemption_id', id)
       if (orderErr) return withheldWriteFailed(c, 'approve', id, orderErr.message)
     } else {

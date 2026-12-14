@@ -60,11 +60,13 @@ function fakeDb() {
       maybeSingle: async () => result(),
       then: (res: (v: unknown) => unknown) => Promise.resolve(result()).then(res),
       update: (row: Record<string, unknown>) => {
-        h.updates.push({ table: name, row })
+        // The claim before each POST (status 'sending') is covered by
+        // sec1214-tremendous-claim.test.ts; these tests check what follows it.
+        if (row.status !== 'sending') h.updates.push({ table: name, row })
         return b
       },
     }
-    for (const m of ['select', 'is', 'limit', 'order']) b[m] = () => b
+    for (const m of ['select', 'is', 'limit', 'order', 'lt']) b[m] = () => b
     b.eq = (column: string, value: string) => {
       if (column === 'key') key = value
       return b
