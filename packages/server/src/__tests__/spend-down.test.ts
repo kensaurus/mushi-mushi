@@ -678,6 +678,20 @@ describe('runSpendDownForKey', () => {
     expect(summary.projects.find((p) => p.projectId === P1)).toMatchObject({ dispatched: 0, stopped: floor })
   })
 
+  // 2026-12-14: a report past its automatic fix budget was sent and fix-worker skipped it ("Needs you").
+  it('never picks a report whose automatic fix budget is spent', async () => {
+    const row = (id: string, severity: string) => ({ id, project_id: P1, status: 'classified', severity, judge_score: 0.8, component: `${id}.ts`, report_group_id: null, created_at: '2026-10-19T00:00:00Z' })
+    const old = '2026-09-01T00:00:00Z'
+    const db = seed({
+      reports: [row('spent', 'critical'), row('fresh', 'low')],
+      fix_dispatch_jobs: [],
+      fix_attempts: Array.from({ length: 7 }, (_, i) => ({ id: `a${i}`, project_id: P1, report_id: 'spent', status: 'failed', failure_category: 'unknown', error: 'boom', created_at: old })),
+    })
+    const calls: Array<Record<string, unknown>> = []
+    await worker.runSpendDownForKey(db as never, key(), { now: NOW, checkBudget: allowAll, dispatch: async (i) => (calls.push(i as never), { ok: true }) })
+    expect(calls.map((c) => c.reportId)).toEqual(['fresh'])
+  })
+
   it('skips a report a local worker holds, until its lease runs out (ADR 0048)', async () => {
     const claim = (id: string, leaseUntil: string) => ({ id, report_id: 'r1', project_id: P1, status: 'active', lease_until: leaseUntil })
     const run = async (db: ReturnType<typeof seed>) => {
