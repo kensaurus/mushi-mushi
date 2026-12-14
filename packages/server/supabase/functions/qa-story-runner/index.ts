@@ -648,18 +648,22 @@ async function executeManualRun(
   // not just after the next cron tick. Mirror the cron path's increment semantics
   // (consecutive_failures + 1) so the Slack failure-backoff / threading / recovery-count
   // state machine stays in sync regardless of whether the run was manual or cron-driven.
-  const isNowFailing = result.status === 'failed' || result.status === 'error'
-  const { data: storyState } = await db
-    .from('qa_stories')
-    .select('consecutive_failures')
-    .eq('id', storyId)
-    .maybeSingle()
-  const prevConsecutive = (storyState?.consecutive_failures as number | null) ?? 0
-  await db.from('qa_stories').update({
-    last_run_status: result.status,
-    consecutive_failures: isNowFailing ? prevConsecutive + 1 : 0,
-    ...(isNowFailing ? {} : { slack_failure_ts: null }),
-  }).eq('id', storyId)
+  // A run Firecrawl stopped (no credits, a refused key) did not run: the story's state is left as it
+  // was, as on the scheduled path, so it neither fails nor clears a failure (review 2026-12-14 M3).
+  if (!(result.error_message && DID_NOT_RUN_ERRORS.has(result.error_message))) {
+    const isNowFailing = result.status === 'failed' || result.status === 'error'
+    const { data: storyState } = await db
+      .from('qa_stories')
+      .select('consecutive_failures')
+      .eq('id', storyId)
+      .maybeSingle()
+    const prevConsecutive = (storyState?.consecutive_failures as number | null) ?? 0
+    await db.from('qa_stories').update({
+      last_run_status: result.status,
+      consecutive_failures: isNowFailing ? prevConsecutive + 1 : 0,
+      ...(isNowFailing ? {} : { slack_failure_ts: null }),
+    }).eq('id', storyId)
+  }
 
   rlog.info('manual_run_complete', { storyId, runId, status: result.status })
   return new Response(JSON.stringify({ ok: true, status: result.status }), { status: 200 })

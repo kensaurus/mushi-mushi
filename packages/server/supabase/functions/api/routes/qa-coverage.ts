@@ -34,7 +34,7 @@ import { dbError, ownedProjectIds, jsonError, userCanAccessProject } from '../sh
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { acceptanceApprovalGate, stampsAcceptanceApproval, type AcceptanceApprovalRow } from '../../_shared/acceptance-approval.ts';
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts';
-import { DID_NOT_RUN_ERRORS } from '../../qa-story-runner/firecrawl-credits.ts';
+import { DID_NOT_RUN_ERRORS } from '../../_shared/check-outcome.ts';
 
 /** Days in each story's pass/fail strip on /qa-coverage. */
 const STRIP_DAYS = 7;

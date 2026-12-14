@@ -23,6 +23,21 @@ export interface CheckRun {
   ranAt: string | null
 }
 
+/** `qa_story_runs.error_message` of a run skipped because the Firecrawl account has no credits. */
+export const FIRECRAWL_NO_CREDITS = 'firecrawl_no_credits'
+
+/**
+ * `qa_story_runs.error_message` of a run skipped because Firecrawl refused the key (HTTP 401): the
+ * outside service stopped the run, so nothing about the app was learned. It did not run.
+ */
+export const FIRECRAWL_AUTH_REJECTED = 'firecrawl_auth_rejected'
+
+/**
+ * QA skip reasons that mean the outside service, not the app, stopped the run (qa-story-runner
+ * leaves the story's state as it was; the QA page says Did not run, with the reason).
+ */
+export const DID_NOT_RUN_ERRORS: ReadonlySet<string> = new Set([FIRECRAWL_NO_CREDITS, FIRECRAWL_AUTH_REJECTED])
+
 /** The sentences site-watch-poll stores in `site_watches.last_error`. */
 export const SITE_WATCH_SENTENCE = {
   noKey: 'No Firecrawl key for this app.',
