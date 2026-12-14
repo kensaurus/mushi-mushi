@@ -12,6 +12,9 @@
  *            planned       Planned               nothing computes any of its numbers yet
  *            predicted     Predicted             estimated from code, never a measurement
  *
+ *          Predicted numbers (§1.5: Health › Code size's counts for N4) come beside the promises
+ *          (`predicted` on the answer), are shown apart in purple, and never count toward a state.
+ *
  *          A planned number never counts toward a state (T8). Stale: the newest data behind a
  *          number is older than half its window (STALE_FRACTION), "now - last_computed_at >
  *          window / 2" in the spec; the server sends the newest row behind each value as `lastAt`,
@@ -23,9 +26,10 @@
  *          each `metric(…, passes)` call). A server `target` field should replace it.
  */
 
-import { isPlanned, metricLabel, PROMISE_NAME, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
+import { isPlanned, metricLabel, PROMISE_NAME, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
 import { consoleDate } from './format'
 import { isMushiSelfProject } from './projectMushiEnv'
+import { unknownKnownRows } from './unknownKnowns'
 
 type PromiseId = PromiseHealthRow['promise']
 
@@ -51,7 +55,8 @@ export const TILE_TONE: Record<TileState, { rule: string; ink: string; mark: str
   no_target: { rule: 'border-info', ink: 'text-info-foreground', mark: '●' },
   not_measured: { rule: 'border-edge', ink: 'text-fg-secondary', mark: '○' },
   planned: { rule: 'border-edge border-dotted', ink: 'text-fg-secondary', mark: '┄' },
-  predicted: { rule: 'border-rose', ink: 'text-fg', mark: '◌' },
+  // Purple (the accent hue, 280), as the spec's Predicted (§3.1): estimated from code, never measured.
+  predicted: { rule: 'border-accent', ink: 'text-accent-foreground', mark: '◌' },
 }
 
 /** @internal Stale when the newest data is older than this share of the number's window (spec §3.1). */
@@ -135,6 +140,30 @@ export interface PromiseTile {
   /** Required when the state is not_measured (T6); otherwise the line under the numbers, if any. */
   reason: string | null
   numbers: TileNumber[]
+  /** Estimated from code (spec §1.5), shown apart; never in `state`. Empty when there are none. */
+  predicted: PredictedNumber[]
+}
+
+/** A predicted number in words: Health › Code size's own label (lib/unknownKnowns.ts). */
+export interface PredictedNumber {
+  key: string
+  label: string
+  value: number
+  /** When CI counted it. */
+  countedAt: string
+}
+
+/** A promise's predicted numbers, in Code size's order. */
+export function predictedNumbers(promise: PromiseId, predicted: readonly PredictedMetric[] | null | undefined): PredictedNumber[] {
+  const series: Record<string, Array<{ ts: string; value: number }>> = {}
+  for (const p of predicted ?? []) if (p.promise === promise) (series[p.key] ??= []).push({ ts: p.lastComputedAt, value: p.value })
+  return unknownKnownRows(series).map((r) => ({ key: r.kind, label: r.label, value: r.value, countedAt: r.at }))
+}
+
+/** "Predicted, estimated from code, not measured · counted 12 Dec" (G3: what, and how new). */
+export function predictedWords(numbers: readonly PredictedNumber[]): string {
+  const newest = numbers.map((n) => n.countedAt).sort().at(-1)
+  return `${TILE_STATE_TEXT.predicted}, estimated from code, not measured${newest ? ` · counted ${consoleDate(newest)}` : ''}`
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
@@ -239,14 +268,15 @@ export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
 
 /**
  * A promise's state from its numbers' states, in this order: Needs you, Meets target, Measured
- * with no target, Not measured, Planned. Planned only when every number is planned (T8).
- * `predicted` is never derived from a measurement; a predicted source (spec §1.5) sets it.
+ * with no target, Not measured, Planned. Planned only when every counted number is planned (T8).
+ * A predicted number counts for nothing, like a planned one (spec §3.1: Predicted is its own
+ * state, estimated from code and shown as not measured), so adding one never changes the state.
  * @internal Exported for tests.
  */
 export function tileState(states: readonly TileState[]): TileState {
-  const counted = states.filter((s) => s !== 'planned')
+  const counted = states.filter((s) => s !== 'planned' && s !== 'predicted')
   if (counted.length === 0) return 'planned'
-  for (const s of ['needs_you', 'meets', 'no_target', 'not_measured', 'predicted'] as const) {
+  for (const s of ['needs_you', 'meets', 'no_target', 'not_measured'] as const) {
     if (counted.includes(s)) return s
   }
   return 'not_measured'
@@ -257,8 +287,11 @@ export function tileStateWords(t: Pick<PromiseTile, 'state' | 'reason'>): string
   return t.state === 'not_measured' && t.reason ? `${TILE_STATE_TEXT.not_measured}: ${t.reason}` : TILE_STATE_TEXT[t.state]
 }
 
-/** One promise's tile: its state from every number, and the numbers it shows (TILE_METRICS). */
-export function promiseTile(row: PromiseHealthRow, now: number): PromiseTile {
+/**
+ * One promise's tile: its state from every measured number, the numbers it shows (TILE_METRICS),
+ * and, apart, what the code predicts for it (never part of the state).
+ */
+export function promiseTile(row: PromiseHealthRow, now: number, predicted?: readonly PredictedMetric[] | null): PromiseTile {
   const all = row.metrics.map((m) => tileNumber(m, now))
   const state = tileState(all.map((n) => n.state))
   const wanted = TILE_METRICS[row.promise] ?? []
@@ -274,12 +307,12 @@ export function promiseTile(row: PromiseHealthRow, now: number): PromiseTile {
   } else if (state === 'needs_you') {
     reason = numbers.find((n) => n.state === 'needs_you' && n.reason)?.reason ?? null
   }
-  return { promise: row.promise, name: PROMISE_NAME[row.promise], state, reason, numbers }
+  return { promise: row.promise, name: PROMISE_NAME[row.promise], state, reason, numbers, predicted: predictedNumbers(row.promise, predicted) }
 }
 
 /** The seven tiles, N1 to N7, in the answer's order. */
-export function promiseTiles(rows: readonly PromiseHealthRow[], now: number): PromiseTile[] {
-  return rows.map((r) => promiseTile(r, now))
+export function promiseTiles(rows: readonly PromiseHealthRow[], now: number, predicted?: readonly PredictedMetric[] | null): PromiseTile[] {
+  return rows.map((r) => promiseTile(r, now, predicted))
 }
 
 /** "your users · 36 · 30 days · newest data 7 Dec" (G3: who, n, window, when). */

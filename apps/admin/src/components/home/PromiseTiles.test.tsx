@@ -123,3 +123,32 @@ describe('PromiseTilesView', () => {
     expect(container.textContent).toContain('Could not read the promise numbers just now.')
   })
 })
+
+// North Star spec 2026-12-14, §1.5, §3.1: Code size's counts show on N4 as Predicted, in purple,
+// apart from the numbers, and the tile keeps the state its measured numbers give it.
+describe('PromiseTilesView, predicted numbers', () => {
+  const predicted: PromiseHealthData['predicted'] = [
+    { promise: 'N4', key: 'emptyCatch', value: 387, lastComputedAt: '2026-12-12T08:23:48.807Z', state: 'predicted', source: 'predicted' },
+    { promise: 'N4', key: 'todo', value: 56, lastComputedAt: '2026-12-12T08:23:48.807Z', state: 'predicted', source: 'predicted' },
+  ]
+
+  it('shows them on N4 apart from its numbers, and every tile keeps its state', async () => {
+    await render(data)
+    const before = tiles().map((t) => t.dataset.state)
+    await render({ ...data, predicted })
+    expect(tiles().map((t) => t.dataset.state)).toEqual(before)
+    const block = tile('N4').querySelector('[data-testid="promise-tile-predicted"]')!
+    expect(block.textContent).toContain('Predicted, estimated from code, not measured')
+    expect(Array.from(block.querySelectorAll<HTMLElement>('[data-testid="promise-tile-predicted-number"]')).map((n) => n.dataset.key)).toEqual(['emptyCatch', 'todo'])
+    expect(block.textContent).toContain('Errors caught and dropped387')
+    // Never among the tile's measured numbers (at most two).
+    expect(tile('N4').querySelectorAll('[data-testid="promise-tile-number"]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-testid="promise-tile-predicted"]')).toHaveLength(1)
+    expect(comprehensionProblems(container)).toEqual([])
+  })
+
+  it('draws nothing predicted when CI never counted the app', async () => {
+    await render({ ...data, predicted: [] })
+    expect(container.querySelector('[data-testid="promise-tile-predicted"]')).toBeNull()
+  })
+})

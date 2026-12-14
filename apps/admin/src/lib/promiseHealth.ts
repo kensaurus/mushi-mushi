@@ -121,6 +121,24 @@ export interface PromiseHealthData {
   promises: PromiseHealthRow[]
   /** The same promises counted over every report. Older servers omit it (no switch then). */
   everyone?: PromiseHealthRow[]
+  /**
+   * Numbers estimated from code (North Star spec 2026-12-14, §1.5): beside the promises, never in
+   * their metrics, so never in a state. Empty when CI never counted the app; null when the read
+   * failed; older servers omit it.
+   */
+  predicted?: PredictedMetric[] | null
+}
+
+/** A number estimated from code, as the server sends it (_shared/promise-predicted.ts). */
+export interface PredictedMetric {
+  promise: PromiseHealthRow['promise']
+  /** The kind as Code size's count names it (emptyCatch, skippedTests, …). */
+  key: string
+  value: number
+  /** When CI counted it. */
+  lastComputedAt: string
+  state: 'predicted'
+  source: 'predicted'
 }
 
 /** The seven promises in plain words (docs/experience/README.md). */
