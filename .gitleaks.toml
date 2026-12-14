@@ -73,7 +73,7 @@ paths = [
 description = "Path allowlist for a redacted legacy-AWS audit note and CLI unit-test fixtures that embed obviously-fake Mushi API keys. Real keys (mushi_live_/mush_pk_) are never allowlisted."
 paths = [
   # Redacted AWS access key ID (a public identifier, not a secret) in an audit note.
-  '''docs/audit-2026-06-24/pre-launch-hardening-complete\.md''',
+  '''docs/archive/audits-2026-06/audit-2026-06-24/pre-launch-hardening-complete\.md''',
   # Hard-coded fake API keys in CLI unit tests only.
   '''packages/cli/src/doctor\.test\.ts''',
   '''packages/cli/src/device-auth\.test\.ts''',

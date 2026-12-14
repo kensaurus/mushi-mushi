@@ -1,11 +1,11 @@
 # Dead-code pass — 2026-10-14
 
-Follow-up to Plan 017 Workstream A ([`execplans/plan-dead-code.md`](execplans/plan-dead-code.md),
+Follow-up to Plan 017 Workstream A ([`execplans/plan-dead-code.md`](../../execplans/plan-dead-code.md),
 ADR 0007), whose knip gate sits in `ci.yml` at the counts recorded in
-[`execplans/knip-baseline/README.md`](execplans/knip-baseline/README.md). On
+[`execplans/knip-baseline/README.md`](../../execplans/knip-baseline/README.md). On
 2026-10-14 the owner asked for the repos' accumulated rubbish to be cleared and
 approved deleting code that is **provably** dead. Anything with doubt stays and
-gets a row in [`BACKLOG.md`](BACKLOG.md).
+gets a row in [`BACKLOG.md`](../../BACKLOG.md).
 
 Measured on a fresh worktree from `origin/master` (`a3224b7d`), pnpm 10.33.0
 through the corepack shim, Node 22.23.3, knip 6.34.0.

@@ -4,7 +4,7 @@ _Implemented 2026-06-24 against plan `pre-launch_hardening_loop`. All 12 burndow
 items shipped in code, on Supabase (`dxptnwrhwsqckaftyymj`), and in GitHub Actions
 secrets._
 
-Operator companion: [`docs/DEPLOYMENT.md`](../DEPLOYMENT.md) §3, §4, §6.
+Operator companion: [`docs/DEPLOYMENT.md`](../../../DEPLOYMENT.md) §3, §4, §6.
 
 ---
 
@@ -125,7 +125,7 @@ WHERE schemaname = 'public'
 
 ### D1 — PITR gate before retention cron ✅
 
-Documented in [`docs/DEPLOYMENT.md`](../DEPLOYMENT.md) §6.1.
+Documented in [`docs/DEPLOYMENT.md`](../../../DEPLOYMENT.md) §6.1.
 
 The `mushi-soc2-retention-sweep` cron (daily 03:30 UTC) permanently deletes
 `reports` and `audit_logs` per `project_retention_policies`. **Operator must
@@ -157,7 +157,7 @@ Intentional exceptions: annotate the line with
 
 ### D3 — Backup / restore runbook ✅
 
-Full procedure in [`docs/DEPLOYMENT.md`](../DEPLOYMENT.md) §6.2–6.3.
+Full procedure in [`docs/DEPLOYMENT.md`](../../../DEPLOYMENT.md) §6.2–6.3.
 
 ---
 

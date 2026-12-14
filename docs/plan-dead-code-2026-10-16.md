@@ -1,6 +1,6 @@
 # Dead-code pass — 2026-10-16
 
-Second pass under the owner's 2026-10-14 approval ([`plan-dead-code-2026-10-14.md`](plan-dead-code-2026-10-14.md)):
+Second pass under the owner's 2026-10-14 approval ([`plan-dead-code-2026-10-14.md`](archive/plans-2026-10/plan-dead-code-2026-10-14.md)):
 delete what is **provably** dead, and keep anything in doubt with a row in [`BACKLOG.md`](BACKLOG.md).
 The first pass judged only files. This pass judged what it left: files, exports, types and
 dependencies.

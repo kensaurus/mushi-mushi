@@ -194,7 +194,7 @@ Matches Slack/Discord test helpers.
 
 ## Release workflow lessons (same session)
 
-These are operational, not product bugs. Full runbook: [`docs/DEPLOYMENT.md`](../DEPLOYMENT.md) §1.
+These are operational, not product bugs. Full runbook: [`docs/DEPLOYMENT.md`](../../../DEPLOYMENT.md) §1.
 
 ### Stale local release branch
 
@@ -270,7 +270,7 @@ MCP tools called `/v1/sync/*` (`apiKeyAuth`), which rejects `is_org_scoped` keys
 - MCP stdio + hosted manifest repointed to `/v1/admin/*`
 - Deployed: `api` + `mcp` edge functions (Jun 23 2026)
 
-**Full reference:** [`docs/operators/reporter-comms-and-mcp-setup.md`](../../docs/operators/reporter-comms-and-mcp-setup.md)
+**Full reference:** [`docs/operators/reporter-comms-and-mcp-setup.md`](../../../operators/reporter-comms-and-mcp-setup.md)
 
 ---
 
@@ -292,7 +292,7 @@ Four host repos each had `.cursor/mcp.json` with bare key `mushi` pinned to `@mu
 - `project-bootstrap.ts`: `globalCursorMcpHasMushi()` skips workspace write when global `mushi` exists
 - `commands/project.ts`: prints skip message + `project_id` hint
 
-**Full reference:** [`docs/operators/mcp-multi-project.md`](../../docs/operators/mcp-multi-project.md)
+**Full reference:** [`docs/operators/mcp-multi-project.md`](../../../operators/mcp-multi-project.md)
 
 ---
 
