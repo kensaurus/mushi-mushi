@@ -153,8 +153,8 @@ export function SupabaseTokenReuse({
       </div>
       <p className="text-xs text-fg-muted">
         {data.refSet
-          ? 'Mushi first checks that the token can read this app’s Supabase project, and saves it only if it can. You never see the token. The audit log records who used it.'
-          : 'Set this app’s Supabase project ref in Settings › General first. Mushi checks the token against it.'}
+          ? 'Mushi Mushi first checks that the token can read this app’s Supabase project, and saves it only if it can. You never see the token. The audit log records who used it.'
+          : 'Set this app’s Supabase project ref in Settings › General first. Mushi Mushi checks the token against it.'}
       </p>
     </div>
   );

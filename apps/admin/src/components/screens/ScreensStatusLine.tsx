@@ -137,7 +137,7 @@ export function ScreensStatusLine({
   const detail = [
     moved && again ? again.line : null,
     again?.scoresNote ?? null,
-    moved ? `Mushi last heard from your app there on ${screensDate(moved.lastSeenTo)}, and at the old address on ${screensDate(moved.lastSeenFrom)}.` : null,
+    moved ? `Mushi Mushi last heard from your app there on ${screensDate(moved.lastSeenTo)}, and at the old address on ${screensDate(moved.lastSeenFrom)}.` : null,
   ]
     .filter(Boolean)
     .join(' ')

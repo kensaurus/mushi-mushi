@@ -88,7 +88,7 @@ export function clusterRegionTooltip(_stats: ComplianceStats): MetricTooltipData
   const where = dataLocation()
   return metricTip(
     'Where this project’s reports, screenshots and logs are stored.',
-    'Mushi Cloud runs one database and one file store. A self-hosted instance uses its own.',
+    'Mushi Mushi Cloud runs one database and one file store. A self-hosted instance uses its own.',
     where.long,
   )
 }

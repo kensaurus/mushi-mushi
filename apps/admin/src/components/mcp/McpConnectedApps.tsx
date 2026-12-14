@@ -102,7 +102,7 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
     if (projectId) return null
     return (
       <p className="text-xs text-fg-muted" data-testid="mcp-connected-apps-empty">
-        No apps connected. An editor or Claude you sign in to Mushi from shows up here.
+        No apps connected. An editor or Claude you sign in to Mushi Mushi from shows up here.
       </p>
     )
   }

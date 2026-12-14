@@ -36,11 +36,11 @@ const GATE_TITLES: Record<string, string> = {
   CI_PENDING: 'CI is still running',
   NO_CI: 'Nothing tested this commit',
   TESTS_WEAKENED: 'Tests were weakened',
-  GITHUB_READ_FAILED: 'Mushi could not read GitHub',
+  GITHUB_READ_FAILED: 'Mushi Mushi could not read GitHub',
   GITHUB_APP_SCOPE: 'The GitHub App lacks a permission',
   // ADR 0132: a high-risk change waits for a person's read of its diff; no override.
   DIFF_NOT_READ: 'Nobody read the diff yet',
-  DIFF_READ_UNAVAILABLE: 'Mushi could not tell whether the diff was read',
+  DIFF_READ_UNAVAILABLE: 'Mushi Mushi could not tell whether the diff was read',
   // R4-2: a high-risk merge from the console needs a fresh check; no override.
   PERSON_PROOF_REQUIRED: "Verify it's you",
   // R4-2: an AI agent's own account never merges such a change (the owner's decision, 2026-12-10).

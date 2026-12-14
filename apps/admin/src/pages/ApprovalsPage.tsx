@@ -64,7 +64,7 @@ export function ApprovalsPage() {
         title="Waiting for your OK"
         description="Merges and fixes an agent asked for. Nothing happens until you approve it here."
         helpTitle="About approvals"
-        helpWhatIsIt="An API key can ask Mushi to merge a fix's pull request or to start a fix. It cannot make it happen: a project member approves or declines each request here."
+        helpWhatIsIt="An API key can ask Mushi Mushi to merge a fix's pull request or to start a fix. It cannot make it happen: a project member approves or declines each request here."
         helpUseCases={[
           'Let a coding agent propose a merge without letting it merge on its own',
           'See which key asked, and from which tool',
@@ -91,7 +91,7 @@ export function ApprovalsPage() {
       {!error && !loading && approvals.length === 0 && !noApps && (
         <EmptyState
           title="Nothing is waiting"
-          description="When a coding agent or the CLI asks Mushi to merge a fix or start one, the request shows up here."
+          description="When a coding agent or the CLI asks Mushi Mushi to merge a fix or start one, the request shows up here."
         />
       )}
 

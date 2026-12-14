@@ -284,13 +284,13 @@ function WorkflowSetup({ projectId, canEdit, workflowPath }: { projectId: string
 
   return (
     <div className="space-y-2 rounded-md border border-dashed border-edge-subtle p-3" data-testid="security-setup">
-      <p className="text-xs font-medium text-fg">No scans have reached Mushi yet</p>
+      <p className="text-xs font-medium text-fg">No scans have reached Mushi Mushi yet</p>
       <p className="text-2xs text-fg-muted">
-        The scanners run in your own CI, on your runner and with your keys: OSV-Scanner and Gitleaks on every PR, an AI review on your own PRs if you opt in, and a weekly passive scan of your staging site. Mushi only reads their results. Add <code className="font-mono">{workflowPath}</code>.
+        The scanners run in your own CI, on your runner and with your keys: OSV-Scanner and Gitleaks on every PR, an AI review on your own PRs if you opt in, and a weekly passive scan of your staging site. Mushi Mushi only reads their results. Add <code className="font-mono">{workflowPath}</code>.
       </p>
       <div className="flex flex-wrap gap-2">
         <Btn kind="open" size="sm" variant="ghost" loading={busy === 'copy'} disabled={busy !== null} onClick={() => void showWorkflow()}>Show the workflow</Btn>
-        <Btn kind="send" size="sm" loading={busy === 'pr'} disabled={!canEdit || busy !== null} title={canEdit ? 'Mushi opens a PR that adds the workflow' : 'Viewers cannot open pull requests.'} onClick={() => void openPr()}>Open a pull request</Btn>
+        <Btn kind="send" size="sm" loading={busy === 'pr'} disabled={!canEdit || busy !== null} title={canEdit ? 'Mushi Mushi opens a PR that adds the workflow' : 'Viewers cannot open pull requests.'} onClick={() => void openPr()}>Open a pull request</Btn>
       </div>
       {notice && (
         <Callout tone={notice.tone}>

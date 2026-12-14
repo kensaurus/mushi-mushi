@@ -45,7 +45,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
     const res = await run()
     setBusy(false)
     if (!res.ok) {
-      setError(res.error?.message ?? 'Mushi could not do that. Try again in a minute.')
+      setError(res.error?.message ?? 'Mushi Mushi could not do that. Try again in a minute.')
       return false
     }
     onChanged()
@@ -135,7 +135,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
       )}
       {check.postError && (
         <p className="text-warn" data-testid="mushi-check-post-error">
-          Not on GitHub yet: Mushi can't post this check there. Accept the new permission on GitHub so Mushi can post checks{' '}
+          Not on GitHub yet: Mushi Mushi can't post this check there. Accept the new permission on GitHub so Mushi Mushi can post checks{' '}
           (<a className="underline" href="https://github.com/settings/installations" target="_blank" rel="noreferrer">GitHub, Applications, Mushi Mushi</a>), then press Check again.
         </p>
       )}

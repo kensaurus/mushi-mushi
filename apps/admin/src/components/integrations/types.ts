@@ -239,7 +239,7 @@ export const PLATFORM_DEFS: PlatformDef[] = [
       'Grant project:read, event:read and event:write (event:write lets a merged Mushi Mushi fix resolve the Sentry issue).',
       'Copy the org slug from your Sentry URL: sentry.io/organizations/{org-slug}/.',
       'Paste org slug + token below, then Save → Test connection.',
-      'To route errors INTO Mushi: Sentry → Settings → Developer Settings → create an internal integration with the receive URL below as its webhook URL (resources: issue, event_alert), then paste its Client Secret as the webhook secret here. Existing issues: use Import below.',
+      'To route errors INTO Mushi Mushi: Sentry → Settings → Developer Settings → create an internal integration with the receive URL below as its webhook URL (resources: issue, event_alert), then paste its Client Secret as the webhook secret here. Existing issues: use Import below.',
     ],
     whyItMatters: 'Optional. Errors Sentry already catches become bugs here, one per Sentry issue, each with a plain-English read and a fix ready to start. When either side marks it resolved, so does the other.',
     capabilitiesOnceConnected: [

@@ -119,7 +119,7 @@ describe('launchOnly (live re-score 2026-12-04)', () => {
 
   it('says Mushi knew no other screen when the plan held only the launch screen', () => {
     expect(launchOnly({ ...capture, appCapture: { planned: 1, known: 1 } })?.line).toBe(
-      'Only the launch screen was taken. Mushi knew no other screen: your app sent no screen visits in the 7 days before.',
+      'Only the launch screen was taken. Mushi Mushi knew no other screen: your app sent no screen visits in the 7 days before.',
     )
     expect(launchOnly({ ...capture, appCapture: { planned: 1, known: null } })?.next).toContain('.maestro/mushi-screens.yaml')
   })

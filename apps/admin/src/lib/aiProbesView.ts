@@ -172,14 +172,14 @@ export function probeStatusLine(data: AiProbesResponse | null): { text: string; 
   if (step === 'set_up') return { text: 'Not set up. Add the address your app sends chat messages to.', tone: 'info' }
   if (step === 'running') return { text: 'Probing your endpoint now. The result appears here when it finishes.', tone: 'info' }
   if (step === 'prove') return { text: `Waiting for proof that you own ${data!.target!.host}.`, tone: 'info' }
-  if (step === 'agree') return { text: 'Ready to run once you agree to what Mushi sends.', tone: 'info' }
+  if (step === 'agree') return { text: 'Ready to run once you agree to what Mushi Mushi sends.', tone: 'info' }
   const waiting = waitingInfo(data)
   if (data!.lastProblem && !waiting) return { text: `The last run did not happen: ${data!.lastProblem.error ?? data!.lastProblem.status}`, tone: 'warn' }
   const s = data!.lastRun?.summary
   if (waiting) {
     const head = s?.waiting?.length ? s.sentence : `${waiting.count} probe${waiting.count === 1 ? '' : 's'} wait${waiting.count === 1 ? 's' : ''} for tomorrow.`
     const got = (s?.rules ?? []).some((r) => r.outcome === 'reproduced' && r.state !== 'accepted' && r.state !== 'dismissed')
-    return { text: `${head} Mushi sends the rest by itself after ${waiting.day} 00:00 UTC, with the daily check at 05:40 UTC.`, tone: got ? 'danger' : 'warn' }
+    return { text: `${head} Mushi Mushi sends the rest by itself after ${waiting.day} 00:00 UTC, with the daily check at 05:40 UTC.`, tone: got ? 'danger' : 'warn' }
   }
   if (!s) return { text: 'Not run yet.', tone: 'info' }
   const found = s.rules.filter((r) => r.outcome === 'reproduced' && r.state !== 'accepted' && r.state !== 'dismissed').length

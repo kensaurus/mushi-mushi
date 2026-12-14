@@ -727,7 +727,7 @@ describe('made outside your migrations', () => {
     expect(dialog.textContent).toContain('Keep (written down as it is live): public.grant_admin')
     // Before Fix it: which checks a new migration can break, and that nothing merges red.
     expect(dialog.querySelector('[data-testid="security-drift-checks-note"]')!.textContent).toBe(
-      'Adding a migration can make checks that count files fail. Mushi updates the migration counts your READMEs state in the same pull request. If another check still fails, the pull request shows which one, and Mushi merges nothing until checks pass.',
+      'Adding a migration can make checks that count files fail. Mushi Mushi updates the migration counts your READMEs state in the same pull request. If another check still fails, the pull request shows which one, and Mushi Mushi merges nothing until checks pass.',
     )
     const start = button(document.body, 'Start the fix')!
     expect(start.disabled).toBe(true)

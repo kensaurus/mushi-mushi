@@ -138,7 +138,7 @@ export function siteSignal(input: SiteInput): HealthSignal {
   }
   if (!w && input.canaries && input.canaries.count > 0) return edgeOnlySignal(input.canaries, input.now)
   if (!w) {
-    return { ...base, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Mushi is not checking your live site yet.', at: null, connect: SITE_WATCH_CONNECT }
+    return { ...base, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Mushi Mushi is not checking your live site yet.', at: null, connect: SITE_WATCH_CONNECT }
   }
   const at = w.last_checked_at
   const speed = input.medianLatencyMs != null ? `Pages answer in about ${formatMs(input.medianLatencyMs)}.` : null
@@ -307,7 +307,7 @@ export function sdkSignal(input: SdkInput): HealthSignal {
     return { ...base, status: 'not_connected', light: 'off', headline: 'No SDK key', detail: 'Create an SDK key and add the widget to your app.', at: null, connect }
   }
   if (!input.lastSeenAt) {
-    return { ...base, status: 'not_connected', light: 'off', headline: 'Never checked in', detail: 'Your app has not called Mushi with its SDK key yet.', at: null, connect }
+    return { ...base, status: 'not_connected', light: 'off', headline: 'Never checked in', detail: 'Your app has not called Mushi Mushi with its SDK key yet.', at: null, connect }
   }
   const age = input.now.getTime() - Date.parse(input.lastSeenAt)
   if (age <= SDK_QUIET_MS) {
@@ -667,7 +667,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   if (sdk && (sdk.light === 'bad' || sdk.status === 'not_connected')) {
     // Never set up is a step to take, not a fault to fix.
     const neverSent = sdk.status === 'not_connected'
-    items.push({ id: 'sdk_silent', impact: 65, text: neverSent ? 'Your app is not sending to Mushi yet, so users cannot report bugs.' : 'Your app stopped checking in over a week ago.', action: { label: neverSent ? 'Set up the SDK' : 'Fix it', to: sdk.href } })
+    items.push({ id: 'sdk_silent', impact: 65, text: neverSent ? 'Your app is not sending to Mushi Mushi yet, so users cannot report bugs.' : 'Your app stopped checking in over a week ago.', action: { label: neverSent ? 'Set up the SDK' : 'Fix it', to: sdk.href } })
   }
   if (input.fixQueue) {
     const n = input.fixQueue.needs_you
@@ -769,7 +769,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   }
   if (input.sdk && (input.sdk.status === 'outdated' || input.sdk.status === 'deprecated')) {
     const range = input.sdk.version && input.sdk.latest ? ` from ${input.sdk.version} to ${input.sdk.latest}` : ''
-    items.push({ id: 'sdk_upgrade', impact: input.sdk.status === 'deprecated' ? 45 : 30, text: `Update the Mushi SDK${range}.`, action: { label: 'Update', to: '/connect' } })
+    items.push({ id: 'sdk_upgrade', impact: input.sdk.status === 'deprecated' ? 45 : 30, text: `Update the Mushi Mushi SDK${range}.`, action: { label: 'Update', to: '/connect' } })
   }
   return items.sort((a, b) => b.impact - a.impact).slice(0, NEEDS_YOU_MAX)
 }

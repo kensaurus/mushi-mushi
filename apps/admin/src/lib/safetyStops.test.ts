@@ -13,7 +13,7 @@ describe('safetyStatusLine', () => {
   it('is calm when nothing is paused', () => {
     expect(safetyStatusLine({ stops: [stop({ reset_at: '2026-12-01T01:00:00Z' })], switches: { platform: off, project: off } })).toEqual({
       tone: 'ok',
-      text: 'Automatic work is running. Mushi stops it on its own if something goes wrong.',
+      text: 'Automatic work is running. Mushi Mushi stops it on its own if something goes wrong.',
     })
   })
 

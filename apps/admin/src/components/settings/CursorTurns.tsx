@@ -39,7 +39,7 @@ export function CursorTurns({ projectId }: { projectId: string }) {
     setError(null)
     const res = await apiFetch<Turns>(path, { cache: 'no-store', userRetry: true })
     if (!res.ok || !Array.isArray(res.data?.accounts)) {
-      setError(res.error?.message ?? 'Mushi could not read the Cursor accounts.')
+      setError(res.error?.message ?? 'Mushi Mushi could not read the Cursor accounts.')
       return
     }
     setTurns(res.data)

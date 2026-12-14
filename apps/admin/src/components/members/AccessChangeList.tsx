@@ -70,7 +70,7 @@ export function AccessChangeList({
     { scope: 'none' },
   )
   if (loading && !data) return <p className="text-2xs text-fg-muted">Checking what this changes…</p>
-  if (error) return <p className="text-2xs text-fg-muted">Mushi could not list what this changes. Keys this person made still stop working.</p>
+  if (error) return <p className="text-2xs text-fg-muted">Mushi Mushi could not list what this changes. Keys this person made still stop working.</p>
   if (!data?.available) return null
 
   const names = data.appNames ?? {}
@@ -130,7 +130,7 @@ export function AccessChangeList({
       {unknown.length > 0 && (
         <div>
           <p>
-            Mushi does not know who made these keys, so they keep working unless you tick them. Tick any this person
+            Mushi Mushi does not know who made these keys, so they keep working unless you tick them. Tick any this person
             may hold:
           </p>
           <div className="mt-1 space-y-1">

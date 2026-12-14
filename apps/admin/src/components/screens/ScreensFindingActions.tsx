@@ -136,7 +136,7 @@ export function ScreensFindingActions({
     setBusy(null)
     const made = r.ok ? (r.data?.filed?.[0] ?? r.data?.updated?.[0]) : null
     if (!made) {
-      setError(r.ok ? `No bug was made: ${r.data?.skipped?.[0]?.reason ?? 'Mushi did not say why'}.` : (r.error?.message ?? 'No bug was made. Try again.'))
+      setError(r.ok ? `No bug was made: ${r.data?.skipped?.[0]?.reason ?? 'Mushi Mushi did not say why'}.` : (r.error?.message ?? 'No bug was made. Try again.'))
       return
     }
     onChanged()

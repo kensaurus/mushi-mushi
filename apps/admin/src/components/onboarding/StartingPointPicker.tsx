@@ -40,7 +40,7 @@ export function StartingPointPicker({ initial, onChoose, submitLabel = 'Continue
     <form onSubmit={(e) => void submit(e)} data-testid={testId} className="space-y-3">
       <fieldset className="space-y-1.5">
         <legend className={compact ? 'mb-1 text-sm font-medium text-fg' : 'mb-2 text-base font-semibold text-fg'}>
-          What do you want Mushi to do first?
+          What do you want Mushi Mushi to do first?
         </legend>
         {GOAL_OPTIONS.map((o) => (
           <label key={o.id} className="flex min-h-10 cursor-pointer items-center gap-2 text-sm text-fg sm:min-h-0">

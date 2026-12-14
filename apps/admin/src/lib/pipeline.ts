@@ -485,7 +485,7 @@ export const ACTION_META: Record<PipelineAction, ActionMeta> = {
   },
   keep_fix: {
     label: 'Keep the fix',
-    confirm: 'Keeps each fix: Mushi does not revert it, and it leaves this list. Nothing changes on GitHub. Undo puts them back.',
+    confirm: 'Keeps each fix: Mushi Mushi does not revert it, and it leaves this list. Nothing changes on GitHub. Undo puts them back.',
     needsConfirm: true,
     needsReason: false,
     variant: 'ghost',

@@ -400,7 +400,7 @@ function OpenPullRequestRow({
           <div className="flex flex-col gap-2">
             <p className="text-xs text-fg">
               Merge #{pr.number} into {pr.baseRef}?{' '}
-              {reviewPending ? 'Its AI review is still running; Mushi merges once it finishes, or an owner or admin can merge anyway. ' : ''}Your repository’s CI runs on {pr.baseRef} after the merge; for a mobile app this can start a store release.
+              {reviewPending ? 'Its AI review is still running; Mushi Mushi merges once it finishes, or an owner or admin can merge anyway. ' : ''}Your repository’s CI runs on {pr.baseRef} after the merge; for a mobile app this can start a store release.
             </p>
             <div className="flex flex-wrap items-end gap-2">
               <SelectField label="Merge method" value={method} disabled={merging} onChange={(e) => setMethod(e.target.value as MergeMethod)}>

@@ -205,7 +205,7 @@ export function siteCheckBlocker(
   if (busy) return null
   if (!q.info) {
     if (q.loading) return { reason: "Looking up your app's address…", retry: false }
-    return { reason: `Mushi could not load your app's address${q.error ? `: ${q.error.replace(/\s*\([A-Z_]+\)$/, '')}` : '.'}`, retry: true }
+    return { reason: `Mushi Mushi could not load your app's address${q.error ? `: ${q.error.replace(/\s*\([A-Z_]+\)$/, '')}` : '.'}`, retry: true }
   }
   if (q.info.firecrawl === false) return { reason: 'Needs a web research key first: add one in Settings, AI keys.', retry: false }
   if (q.info.firecrawlCannot) return { reason: q.info.firecrawlCannot, retry: false }

@@ -114,7 +114,7 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
         <div className="mt-2 text-sm" data-testid="security-drift-shared">
           <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine(sharedDb!)}</p>
           <p className="mt-1 text-fg-secondary" data-testid="security-drift-shared-rescan">
-            Press Scan now to sort them by app; until then Mushi proposes no migration for them.
+            Press Scan now to sort them by app; until then Mushi Mushi proposes no migration for them.
           </p>
           <Details className="mt-1" summary={`See the ${objectsWord(objects.length)}`}>
             <DriftList objects={objects} />
@@ -191,7 +191,7 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
       {confirmFix && (
         <ConfirmDialog confirmKind="fix"
           title={`Fix it: remove ${remove.size}, keep ${objects.length - remove.size}?`}
-          body="Mushi opens one pull request with a migration for you to review. Nothing changes live until you merge it and apply the migration."
+          body="Mushi Mushi opens one pull request with a migration for you to review. Nothing changes live until you merge it and apply the migration."
           confirmLabel="Start the fix"
           confirmDisabled={changed && !fixWhy.trim()}
           onConfirm={() => {
@@ -204,7 +204,7 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
             {remove.size > 0 && <p><span className="font-medium text-fg">Remove (dropped):</span> {objects.filter((o) => remove.has(o.target)).map((o) => o.target).join(', ')}</p>}
             {objects.length - remove.size > 0 && <p><span className="font-medium text-fg">Keep (written down as it is live):</span> {objects.filter((o) => !remove.has(o.target)).map((o) => o.target).join(', ')}</p>}
             <p className="text-fg-secondary" data-testid="security-drift-checks-note">
-              Adding a migration can make checks that count files fail. Mushi updates the migration counts your READMEs state in the same pull request. If another check still fails, the pull request shows which one, and Mushi merges nothing until checks pass.
+              Adding a migration can make checks that count files fail. Mushi Mushi updates the migration counts your READMEs state in the same pull request. If another check still fails, the pull request shows which one, and Mushi Mushi merges nothing until checks pass.
             </p>
             {changed && <Input label="Why (kept in the audit log)" value={fixWhy} onChange={(e) => setFixWhy(e.target.value.slice(0, 300))} placeholder="Nothing calls it any more" />}
           </div>

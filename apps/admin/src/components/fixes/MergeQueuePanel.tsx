@@ -339,7 +339,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           }}
         >
           <label className="text-fg-secondary" htmlFor="auto-decide-why-input">
-            {decidePending ? 'Why may Mushi merge on its own here?' : 'Why pause it? (optional)'}
+            {decidePending ? 'Why may Mushi Mushi merge on its own here?' : 'Why pause it? (optional)'}
           </label>
           <input
             id="auto-decide-why-input"
@@ -389,7 +389,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
         <p role="status" className="flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="auto-decide-paused">
           <StatusGlyph tone="warn" />
           <span className="font-semibold text-fg">Paused:</span>
-          <span>Mushi queues and closes nothing on its own. Only fixes a person queues can merge, and each still needs the AI review, CI and the quality gate.</span>
+          <span>Mushi Mushi queues and closes nothing on its own. Only fixes a person queues can merge, and each still needs the AI review, CI and the quality gate.</span>
           {release.autoDecideChange && !release.autoDecideChange.on && (
             <span className="basis-full text-fg-muted wrap-anywhere" data-testid="auto-decide-paused-by">
               {autoDecideChangeLine(release.autoDecideChange)}

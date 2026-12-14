@@ -151,7 +151,7 @@ export function VerifySetupPanel({
         <div>
           <h3 className="text-sm font-semibold text-fg">Verify setup</h3>
           <p className="text-xs text-fg-muted mt-0.5">
-            Do reports from <span className="font-medium text-fg">{projectName}</span> arrive, and can Mushi start fixes?
+            Do reports from <span className="font-medium text-fg">{projectName}</span> arrive, and can Mushi Mushi start fixes?
           </p>
         </div>
         {!onCopilotPage && (

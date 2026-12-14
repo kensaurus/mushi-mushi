@@ -914,7 +914,7 @@ function HistoryPopover({
       {confirmId && (
         <ConfirmDialog confirmKind="destructive"
           title="Delete this thread?"
-          body="Your messages in it and Mushi's answers go for good."
+          body="Your messages in it and Mushi Mushi's answers go for good."
           confirmLabel="Delete thread"
           tone="danger"
           loading={deleting}

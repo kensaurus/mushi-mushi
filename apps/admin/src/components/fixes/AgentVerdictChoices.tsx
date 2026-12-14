@@ -230,7 +230,7 @@ export function AgentVerdictChoices({
       {answering && (
         <ConfirmDialog confirmKind="fix"
           title="Answer and try again"
-          body="The agent stopped to ask you something. Answer it, and Mushi tries the fix again with your answer."
+          body="The agent stopped to ask you something. Answer it, and Mushi Mushi tries the fix again with your answer."
           confirmLabel="Try again with my answer"
           loading={busy}
           confirmDisabled={!answer.trim() || answer.trim().length > AGENT_WORDS_MAX || !who.ready}
