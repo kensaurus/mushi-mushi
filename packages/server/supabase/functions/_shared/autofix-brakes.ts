@@ -488,6 +488,8 @@ export function decideAutomaticFixGate(input: {
   publicReportsWait?: boolean
   /** How often fixes for each kind of report shipped (fix-outcome-strata-db.ts). Missing = not certified. */
   strata?: FixOutcomeStrata | null
+  /** spend_down: a spend-down dispatch, certified at its own bound (ADR 0134 §4, prepaid credits). */
+  purpose?: 'auto' | 'spend_down'
 }): BrakeVerdict {
   const byMode = automaticFixBlockedByMode(input.mode)
   if (byMode || !allowsAutomaticFixes(input.mode)) {
@@ -511,7 +513,7 @@ export function decideAutomaticFixGate(input: {
   // Review r3 P1-2: one budget per report across every automatic path, a person's attempts counted.
   const spent = automaticFixRefusal(input.attempts, input.report.custom_metadata ?? null, input.report.reopened_at ?? null)
   if (spent) return { allowed: false, brake: 'report_budget', reason: spent.reason, pause: spent.why }
-  if (!uncertifiedFor(input.report, input.strata, 'auto')) return { allowed: true }
+  if (!uncertifiedFor(input.report, input.strata, input.purpose ?? 'auto')) return { allowed: true }
   // ADR 0134: the kind of report decides, never the model's own number (ADR 0133: no number in the words).
   const rare = 'fixes for reports like this have not shipped often enough'
   const who = reportFromPerson(input.report) ? 'a person reported it, but' : 'no person reported it, and'

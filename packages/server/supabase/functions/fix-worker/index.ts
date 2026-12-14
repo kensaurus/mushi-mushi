@@ -460,7 +460,7 @@ Deno.serve(
       // (cross-repo fan-out), so only the brakes below apply to it.
       const dial: BrakeVerdict = isSiblingDispatch(dispatch)
         ? { allowed: true }
-        : await automaticFixGateVerdict(db, dispatch.project_id, dispatch.report_id, log);
+        : await automaticFixGateVerdict(db, dispatch.project_id, dispatch.report_id, log, spendDownPurpose(dispatch.dispatch_metadata));
       const brake = dial.allowed ? await autofixBrakeVerdict(db, dispatch.project_id, log) : dial;
       if (!brake.allowed) {
         const reason = brake.reason.slice(0, 500);
@@ -2834,6 +2834,11 @@ async function fixBranchesOfOtherReports(
   return new Set(((data ?? []) as Array<{ branch: string | null }>).map((r) => r.branch ?? '').filter(Boolean));
 }
 
+/** A spend-down dispatch (it names the key it bills) is certified at the spend-down bound (ADR 0134 §4). */
+function spendDownPurpose(meta: unknown): 'auto' | 'spend_down' {
+  return typeof (meta as Record<string, unknown> | null)?.spend_down_key_id === 'string' ? 'spend_down' : 'auto'
+}
+
 /**
  * The dial and the low-confidence rules for an automatic dispatch
  * (decideAutomaticFixGate in _shared/autofix-brakes.ts). Any read that fails
@@ -2845,6 +2850,7 @@ async function automaticFixGateVerdict(
   projectId: string,
   reportId: string,
   log: Logger,
+  purpose: 'auto' | 'spend_down' = 'auto',
 ): Promise<BrakeVerdict> {
   const unread = (what: string, err: string): BrakeVerdict => {
     log.warn('autofix gate: read failed, skipping', { projectId, reportId, what, err });
@@ -2902,7 +2908,7 @@ async function automaticFixGateVerdict(
   const publicReportsWait = await releaseFlagOn(db, projectId, 'public_reports_wait');
   // ADR 0134: only a kind of report whose fixes provably ship more often than not starts on its own.
   const strata = await loadFixOutcomeStrata(db);
-  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[], publicReportsWait, strata });
+  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[], publicReportsWait, strata, purpose });
 }
 
 /** Newest default-branch CI runs read for the red-branch brake (all workflows). */

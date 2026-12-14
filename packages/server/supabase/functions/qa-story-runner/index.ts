@@ -63,6 +63,7 @@ import { sweepAbandonedManualRuns } from './abandoned-runs.ts'
 import { edgeCannotRun, skippedAlreadyToday } from './skip-once-a-day.ts'
 import { FIRECRAWL_NO_CREDITS, isNoCreditsResponse, NO_CREDITS_SUMMARY, pausedForNoCredits } from './firecrawl-credits.ts'
 import { cronTickTime, isApprovedForSchedule } from './cron-tick.ts'
+import { READER_UNAVAILABLE, readerMayRun, runPageReader } from './page-reader.ts'
 import { providerCannotMessage } from '../_shared/web-fetch-provider.ts'
 
 /**
@@ -229,6 +230,16 @@ function isDirectFetchMode(story: QaStory): boolean {
     }
   } catch { /* ignore */ }
   return false
+}
+
+/**
+ * Firecrawl, or the page reader when the Firecrawl account has no credits and the story may use
+ * it (page-reader.ts): a passive story on an operator's app keeps running instead of going quiet.
+ */
+async function firecrawlOrReader(db: SupabaseClient, story: QaStory, key: string, targetUrl: string): Promise<RunResult> {
+  const r = await runFirecrawl(story, key, targetUrl)
+  if (r.error_message !== FIRECRAWL_NO_CREDITS || !(await readerMayRun(db, story, targetUrl))) return r
+  return await runPageReader(story, targetUrl)
 }
 
 // ── Direct-fetch runner (no Firecrawl, no browser) ───────────────────────
@@ -589,7 +600,7 @@ async function executeManualRun(
         evidence: [],
       }
     } else {
-      result = await runFirecrawl(story, key, resolvedTargetUrl!)
+      result = await firecrawlOrReader(db, story, key, resolvedTargetUrl!)
     }
   } else if (provider === 'browserbase') {
     const key = resolvedApiKey ?? Deno.env.get('BROWSERBASE_API_KEY') ?? ''
@@ -799,7 +810,11 @@ Deno.serve(
         }
 
         // Firecrawl said the account has no credits: wait before asking again (firecrawl-credits.ts).
-        if (story.browser_provider === 'firecrawl_actions' && !isDirectFetchMode(story) && (await pausedForNoCredits(db, story.id, now))) {
+        // A passive story on an operator's app still runs, through the page reader (page-reader.ts).
+        if (
+          story.browser_provider === 'firecrawl_actions' && !isDirectFetchMode(story) && (await pausedForNoCredits(db, story.id, now)) &&
+          !(await readerMayRun(db, story, await resolveTargetUrl(db, story, pid)))
+        ) {
           continue
         }
 
@@ -856,7 +871,7 @@ Deno.serve(
               evidence: [],
             }
           } else {
-            result = await runFirecrawl(story, key, resolvedTargetUrl!)
+            result = await firecrawlOrReader(db, story, key, resolvedTargetUrl!)
           }
         } else if (provider === 'browserbase') {
           const key = resolvedApiKey ?? Deno.env.get('BROWSERBASE_API_KEY') ?? ''
@@ -900,7 +915,7 @@ Deno.serve(
 
         // No Firecrawl credits: the run row says so; the story's status, failure count and
         // notifications are left as they were (no "failed", and no "recovered" either).
-        if (result.error_message === FIRECRAWL_NO_CREDITS) continue
+        if (result.error_message === FIRECRAWL_NO_CREDITS || result.error_message === READER_UNAVAILABLE) continue
 
         // ── Transition-aware, threaded Slack notifications ──────────────────
         // Policy (prevents hourly spam on persistent failures):

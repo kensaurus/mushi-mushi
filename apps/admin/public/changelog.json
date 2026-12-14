@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-14-spend-down-sends-only-what-runs",
+      "date": "2026-12-14",
+      "title": "Spend-down · It sends only fixes that will run, and says why when it sends none",
+      "summary": "Spend-down no longer sends a report the fix runner would refuse: a report from your app's public widget that your team has not queued, one whose automatic fix budget is spent, or one skipped in the last 6 hours. A spend-down fix is now judged by the bound ADR 0134 sets for prepaid credits (a kind of report whose fixes ship at least one time in three), as the spend-down settings already said, instead of the stricter bound for automatic fixes. An app that sent nothing says why on AI keys. While a Firecrawl account has no credits, QA stories that only load a page and check its text keep running through a page reader on the hosted operator's own apps.",
+      "upgrade": {
+        "change": "Only for keys whose owners turned spend-down on: a spend-down fix is certified at the one-in-three bound for prepaid credits, and reports the fix runner would refuse are no longer sent.",
+        "default": "opt-in",
+        "turnOff": "Turn spend-down off for the key in Settings > AI keys. Automatic fixes outside spend-down keep the stricter bound."
+      }
+    },
+    {
       "id": "2026-12-12-sdk-upgrades-not-held-by-lockfile",
       "date": "2026-12-12",
       "title": "Console · An SDK upgrade PR is no longer held for a fix it does not contain",
