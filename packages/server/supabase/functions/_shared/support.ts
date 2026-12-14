@@ -5,6 +5,8 @@
  *   - Stripe Billing Portal headline
  *   - The /v1/support/contact endpoint's reply-to header
  *   - The admin BillingPage "Need help?" panel (via /v1/admin/support/info)
+ *   - The API's discovery contact, lifecycle email reply-to, the Enterprise
+ *     sales contact (billing-rules.ts) and the public diagram page's report link
  *
  * NOTE: There is no real `*@mushimushi.dev` mailbox — that domain is used
  * for branding/URLs only. The default below is the maintainer's actual
@@ -17,10 +19,13 @@
 const DEFAULT_SUPPORT_EMAIL = 'kensaurus@gmail.com'
 const DEFAULT_SUPPORT_URL = 'https://kensaur.us/mushi-mushi/docs'
 
-export const SUPPORT_EMAIL =
-  (Deno.env.get('SUPPORT_EMAIL') ?? '').trim() || DEFAULT_SUPPORT_EMAIL
+/** An env value, or '' where there is no Deno (Node tests import modules that read these). */
+function envValue(name: string): string {
+  return (typeof Deno !== 'undefined' ? Deno.env.get(name) ?? '' : '').trim()
+}
 
-export const SUPPORT_URL =
-  (Deno.env.get('SUPPORT_URL') ?? '').trim() || DEFAULT_SUPPORT_URL
+export const SUPPORT_EMAIL = envValue('SUPPORT_EMAIL') || DEFAULT_SUPPORT_EMAIL
+
+export const SUPPORT_URL = envValue('SUPPORT_URL') || DEFAULT_SUPPORT_URL
 
 declare const Deno: { env: { get(name: string): string | undefined } }

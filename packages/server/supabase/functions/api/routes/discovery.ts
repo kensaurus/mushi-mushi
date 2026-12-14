@@ -52,6 +52,7 @@ import { proxyToFunction } from '../../_shared/edge-proxy.ts';
 import { DEPLOY_INFO } from '../../_shared/deploy-info.ts';
 import { instanceMode } from '../../_shared/instance-mode.ts';
 import { healthSignals } from '../../_shared/health-signals.ts';
+import { SUPPORT_EMAIL } from '../../_shared/support.ts';
 
 export function registerPreRegionDiscoveryRoutes(app: Hono<{ Variables: Variables }>): void {
   // Liveness ping — it never waits on the DB for its verdict or checks
@@ -309,7 +310,7 @@ export function registerPostRegionDiscoveryRoutes(app: Hono<{ Variables: Variabl
         inventory: 'https://kensaur.us/mushi-mushi/schemas/inventory-2.0.json',
       },
       contact: {
-        email: 'kensaurus@gmail.com',
+        email: SUPPORT_EMAIL,
         issues: 'https://github.com/kensaurus/mushi-mushi/issues',
       },
       license: { id: 'MIT', url: 'https://opensource.org/licenses/MIT' },
