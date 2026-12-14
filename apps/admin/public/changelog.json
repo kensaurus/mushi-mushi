@@ -10,7 +10,7 @@
       "id": "2026-12-14-sign-offs-detail-pane",
       "date": "2026-12-14",
       "title": "Sign-offs · Open a held fix to see why it was held and what to look at",
-      "summary": "Sign-offs is a queue now. Pick a fix to open it beside the list. You see why the AI review held it, in the review's own words, and up to three things to look at in the diff: the review's findings, blockers first, then the high-risk files none of them named. Each fix also says how long its diff takes to read. The checkboxes are for your reading only and decide nothing. I read it: fine and Needs a fix work as before, and Revert it opens the fix's own page."
+      "summary": "Sign-offs is a queue now. Pick a fix to open it beside the list. You see why the AI review held it, in the review's own words, and up to three things to look at in the diff: the review's findings, blockers first, then the high-risk files none of them named. Each fix also says how long its diff takes to read. The checkboxes are for your reading only and decide nothing. I read it: fine and Needs a fix work as before."
     },
     {
       "id": "2026-12-14-money-paths-need-proof",

@@ -36,11 +36,10 @@ in reading order is open when the page loads. The open fix shows:
   The ticks are for your reading only: they are not saved and decide nothing.
 - **How long it takes to read**: about 2, 10 or 30 minutes, or more than 30, from the change's
   size and risk, the same time the fix's own page shows. It says when it is not known.
-- Three choices:
+- Two choices:
   - **I read it: fine** asks you to verify it's you first. Without that check it is not saved.
   - **Needs a fix** asks what is wrong and reopens the bug with your note. Saved without the
     check, it does not count as a person's decision.
-  - **Revert it** opens the fix's own page, which offers the revert when Mushi Mushi can make one.
 
 Tick several rows and choose **I read them: fine** to decide them with one check.
 

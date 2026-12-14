@@ -6,8 +6,10 @@
  *            2. up to 3 things to look at in the diff, as checkboxes (lib/signOffs.ts
  *               signOffLookFor: the review's findings, then the high-risk files; never padded);
  *            3. the decisions the page already had: "I read it: fine" and "Needs a fix" (R4-2,
- *               unchanged), and "Revert it", which opens the fix's own page where the existing
- *               revert lives (FixQualityPanel). No new decision here.
+ *               unchanged). No new decision here. The spec's "Revert it" is not on this page: the
+ *               only revert (FixQualityPanel) lives in Fixes › All attempts, which loads the newest
+ *               200 attempts, so a link there was a dead end for an older held fix. An inline
+ *               revert is an owner question.
  *          and how long the diff takes to read (G9, ADR 0124's buckets).
  *
  *          The checkboxes are a reading aid kept in this component's state: never sent, and they
@@ -27,7 +29,6 @@ import { relativeTime } from '../../lib/setupGuideSteps'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { withPersonProof } from '../../lib/personProof'
 import { renderInlineCode } from '../qa-coverage/QaProviderGuideCard'
-import { fixDeepLinkPath } from '../../lib/fixDeepLink'
 import { signOffLookFor, signOffReadTime, signOffWhy } from '../../lib/signOffs'
 import {
   decideHeldFixRequest,
@@ -237,16 +238,12 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
             </div>
           ) : (
             <>
-              <Btn kind="open" size="sm" variant="ghost" to={fixDeepLinkPath(row.attemptId)} data-testid="sign-off-revert">
-                Revert it
-              </Btn>
               <Btn kind="fix" size="sm" variant="ghost" disabled={step === 'saving'} onClick={() => setStep('note')} data-testid="fixes-held-needs-fix">
                 Needs a fix
               </Btn>
               <Btn kind="save" size="sm" loading={step === 'saving'} onClick={() => void decide('fine')} data-testid="fixes-held-fine">
                 I read it: fine
               </Btn>
-              <p className="w-full text-2xs text-fg-muted">Revert it opens the fix's own page, which offers the revert when Mushi Mushi can make one.</p>
             </>
           )}
         </div>

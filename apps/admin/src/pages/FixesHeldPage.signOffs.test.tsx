@@ -193,11 +193,11 @@ describe('Sign-offs detail pane', () => {
     expect(pane().querySelector('[data-testid="sign-off-read-time"]')!.textContent).toBe('Reading time not sent by this server yet')
   })
 
-  it('offers the decisions it had, and Revert it opens the fix where the revert lives', async () => {
+  it('offers the two decisions it had, and no new one', async () => {
     await render('/sign-offs')
     await select('High risk one')
     expect(pane().querySelector('[data-testid="fixes-held-fine"]')!.textContent).toContain('I read it: fine')
     expect(pane().querySelector('[data-testid="fixes-held-needs-fix"]')!.textContent).toContain('Needs a fix')
-    expect(pane().querySelector('a[data-testid="sign-off-revert"]')!.getAttribute('href')).toBe(`/fixes?view=attempts&fix=${id(1)}`)
+    expect(pane().textContent).not.toContain('Revert')
   })
 })
