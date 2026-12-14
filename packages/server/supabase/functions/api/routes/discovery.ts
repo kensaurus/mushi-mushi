@@ -53,6 +53,10 @@ import { DEPLOY_INFO } from '../../_shared/deploy-info.ts';
 import { instanceMode } from '../../_shared/instance-mode.ts';
 import { healthSignals } from '../../_shared/health-signals.ts';
 import { SUPPORT_EMAIL } from '../../_shared/support.ts';
+import { publicOrigin } from '../../_shared/public-origin.ts';
+
+/** The public Mushi Mushi site on MUSHI_PUBLIC_ORIGIN (hosted default https://kensaur.us). */
+const MUSHI_SITE = `${publicOrigin()}/mushi-mushi`;
 
 export function registerPreRegionDiscoveryRoutes(app: Hono<{ Variables: Variables }>): void {
   // Liveness ping — it never waits on the DB for its verdict or checks
@@ -219,10 +223,10 @@ export function registerPostRegionDiscoveryRoutes(app: Hono<{ Variables: Variabl
         'LLM-driven bug intake, classification, and autofix agent. Accepts user-reported bugs, ' +
         'classifies them via a two-stage pipeline, and ships fixes through sandboxed agentic workflows.',
       version: '2.0.0',
-      publisher: { name: 'Mushi Mushi', url: 'https://kensaur.us/mushi-mushi' },
-      provider: { organization: 'Mushi Mushi', url: 'https://kensaur.us/mushi-mushi' },
-      documentation: 'https://kensaur.us/mushi-mushi/docs/api/agent-card',
-      documentationUrl: 'https://kensaur.us/mushi-mushi/docs/api/agent-card',
+      publisher: { name: 'Mushi Mushi', url: MUSHI_SITE },
+      provider: { organization: 'Mushi Mushi', url: MUSHI_SITE },
+      documentation: `${MUSHI_SITE}/docs/api/agent-card`,
+      documentationUrl: `${MUSHI_SITE}/docs/api/agent-card`,
       defaultInputModes: ['application/json', 'text/plain'],
       defaultOutputModes: ['application/json', 'text/uri-list'],
       capabilities: {
@@ -388,7 +392,7 @@ export function registerPostRegionDiscoveryRoutes(app: Hono<{ Variables: Variabl
           scopes: ['ingest:reports'],
         },
       ],
-      documentation: 'https://kensaur.us/mushi-mushi/docs/api/auth',
+      documentation: `${MUSHI_SITE}/docs/api/auth`,
       generatedAt: new Date().toISOString(),
     };
     return new Response(JSON.stringify(manifest, null, 2), {

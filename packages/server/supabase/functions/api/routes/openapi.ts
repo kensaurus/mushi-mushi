@@ -50,6 +50,7 @@ import { PUBLIC_CORS_HEADERS } from '../../_shared/cors.ts'
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { API_ERROR_CODES } from '../../_shared/error-codes.ts'
+import { publicOrigin } from '../../_shared/public-origin.ts'
 import { REPORT_CATEGORY_UNION } from '../../_shared/report-category.ts'
 import { REPORTER_FEELINGS } from '../../_shared/experience-breakdown.ts'
 
@@ -124,7 +125,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         'the SDK key, scope report:write) or mint one in the console under Manage apps. Internal ' +
         'admin-UI-only endpoints (settings forms, billing) are intentionally omitted — see ' +
         '/.well-known/agent-card for the discovery doc that advertises this spec.',
-      contact: { name: 'Mushi Mushi', url: 'https://kensaur.us/mushi-mushi' },
+      contact: { name: 'Mushi Mushi', url: `${publicOrigin()}/mushi-mushi` },
       license: { name: 'MIT', url: 'https://opensource.org/licenses/MIT' },
     },
     servers: [{ url: apiBase }],
