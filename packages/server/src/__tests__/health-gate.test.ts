@@ -164,7 +164,7 @@ describe('the gate can only withhold', () => {
 
   it('every dispatcher uses the verdict only to skip (continue / return), never to start work', () => {
     const uses: Array<[string, RegExp]> = [
-      ['fix-worker/index.ts', /if \(health\.withhold\) \{[\s\S]{0,600}?status: 'skipped'[\s\S]{0,400}?return new Response/],
+      ['fix-worker/fix-gates.ts', /if \(health\.withhold\) \{[\s\S]{0,600}?status: 'skipped'[\s\S]{0,400}?return \{ run: false, outcome: 'skipped', reason \}/],
       ['review-followup/index.ts', /if \(health\.withhold\) \{[\s\S]{0,300}?continue\n/],
       ['spend-down-worker/index.ts', /if \(health\.withhold\) \{[\s\S]{0,200}?continue\n/],
       ['merge-queue/worker.ts', /\.withhold\) \{\n\s+tally\.train_health_paused[\s\S]{0,80}?continue\n/],

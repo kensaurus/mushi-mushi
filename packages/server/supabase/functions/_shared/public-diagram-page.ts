@@ -19,12 +19,13 @@
  */
 
 import { stepEdgePath, type PublicDiagramPayload } from './repo-diagram.ts'
+import { SUPPORT_EMAIL } from './support.ts'
 
 const SITE = 'https://kensaur.us/mushi-mushi'
 const NODE_W = 220
 const NODE_H = 64
-/** docs/adr/0015: the product inbox. */
-const REPORT_EMAIL = 'kensaurus@gmail.com'
+/** docs/adr/0015: the product inbox, the instance's SUPPORT_EMAIL. */
+const REPORT_EMAIL = SUPPORT_EMAIL
 
 export interface PublicPageUrls {
   page: string

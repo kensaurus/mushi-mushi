@@ -8,7 +8,6 @@ import {
   breakdownFilterLabel,
   breakdownWords,
   cellSplitWords,
-  feltHeading,
   firstReadChange,
   isPredictedFinding,
   modelVerdictHint,
@@ -184,15 +183,6 @@ describe('breakdown words (review r7 S4)', () => {
   })
 })
 
-describe('the Felt heading (review r7 S2)', () => {
-  it('says who felt or observed it, from the stored reporter_kind', () => {
-    expect(feltHeading('end_user')).toBe('Felt — by a user')
-    expect(feltHeading('operator')).toBe('Felt — by your team')
-    expect(feltHeading('agent')).toBe('Observed — by an agent')
-    expect(feltHeading('machine')).toBe('Observed — by a monitor or check')
-    expect(feltHeading(null)).toBe('Felt')
-  })
-})
 
 describe('a replaced first read (review r7 S4)', () => {
   const report = (history: unknown, eb_primary = 'exp') => ({ eb_primary, experience: { source: 'stage1', history } })

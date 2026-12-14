@@ -10,6 +10,7 @@ import { CLOSE_REASONS } from './closeReasons'
 import { verdictFromError } from './pdcaAct'
 import { DIAGNOSIS_ANCHORS, STAGE1_ONLY_DETAIL, causeNeedsLook, headline, symptomNeedsLook, type DiagnosisNode } from './reportDiagnosisModel'
 import { gradedHappenedEvidence } from './assessment'
+import { reportedBy } from './reporterLabel'
 import type { ReportDetail, ReportFixAttempt } from '../components/report-detail/types'
 
 function text(value: unknown): string | null {
@@ -79,7 +80,8 @@ function reportSource(report: ReportDetail): { title: string; detail: string } {
   if (text(report.environment?.userAgent) === 'site-watch') return SOURCE_LABEL.site_watch
   if (report.sentry_event_id) return SOURCE_LABEL.sentry
   const who = text(report.reporter_display_name)
-  return { title: who ? `Reported by ${who}` : 'Reported by a user', detail: 'bug widget' }
+  // Who, by the same words as the Reporter row and the Felt strip (reporterLabel.ts, review 2026-12-14 M4).
+  return { title: reportedBy(who, report.reporter_kind), detail: 'bug widget' }
 }
 
 export function evidenceNodes(report: ReportDetail): DiagnosisNode[] {

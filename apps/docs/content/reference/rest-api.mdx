@@ -142,17 +142,17 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/byok/credits` | API key or console session | `contract-debt` | api, api-more |
-| GET | `/v1/admin/byok/health` | API key or console session | `contract-debt` | api, api-more |
-| GET | `/v1/admin/byok/keys` | API key or console session | `contract-debt` | api, api-more |
-| POST | `/v1/admin/byok/keys` | API key or console session | `contract-debt` | api, api-more |
-| DELETE | `/v1/admin/byok/keys/{keyId}` | API key or console session | `contract-debt` | api, api-more |
-| PATCH | `/v1/admin/byok/keys/{keyId}` | API key or console session | `contract-debt` | api, api-more |
-| PUT | `/v1/admin/byok/keys/{keyId}/expiry` | API key or console session | `contract-debt` | api, api-more |
-| PATCH | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `contract-debt` | api, api-more |
-| POST | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `contract-debt` | api, api-more |
+| GET | `/v1/admin/byok/credits` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/byok/health` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/byok/keys` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/byok/keys` | API key or console session | `contract-debt` | api-repo |
+| DELETE | `/v1/admin/byok/keys/{keyId}` | API key or console session | `contract-debt` | api-repo |
+| PATCH | `/v1/admin/byok/keys/{keyId}` | API key or console session | `contract-debt` | api-repo |
+| PUT | `/v1/admin/byok/keys/{keyId}/expiry` | API key or console session | `contract-debt` | api-repo |
+| PATCH | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `contract-debt` | api-repo |
 | PATCH | `/v1/admin/byok/keys/{keyId}/spend-down` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/byok/keys/{keyId}/test` | API key or console session | `contract-debt` | api, api-more |
+| POST | `/v1/admin/byok/keys/{keyId}/test` | API key or console session | `contract-debt` | api-repo |
 | PUT | `/v1/admin/byok/keys/{keyId}/usage-meter` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/byok/spend-down` | API key or console session | `contract-debt` | api-ext |
 
@@ -458,8 +458,8 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{id}/repo-cleanup/requests` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/repo-cleanup/restore` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/reports` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api, api-more |
-| PUT | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api, api-more |
+| GET | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api |
+| PUT | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/security-proof` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/projects/{id}/security-workflow` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/sentry/import` | API key or console session | `contract-debt` | api-ext |
@@ -477,11 +477,11 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | PUT | `/v1/admin/projects/{pid}/fresh-eyes/{runId}` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/fresh-eyes/{runId}/findings` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/fresh-eyes/{runId}/uploads` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/projects/{pid}/integrations` | Project API key | `contract-debt` | api, api-more |
-| POST | `/v1/admin/projects/{pid}/integrations/discord/test` | API key or console session | `contract-debt` | api, api-more |
-| POST | `/v1/admin/projects/{pid}/integrations/probe/{kind}` | API key or console session | `contract-debt` | api, api-more |
-| POST | `/v1/admin/projects/{pid}/integrations/slack/test` | API key or console session | `contract-debt` | api, api-more |
-| POST | `/v1/admin/projects/{pid}/integrations/teams/test` | API key or console session | `contract-debt` | api, api-more |
+| GET | `/v1/admin/projects/{pid}/integrations` | Project API key | `contract-debt` | api |
+| POST | `/v1/admin/projects/{pid}/integrations/discord/test` | API key or console session | `contract-debt` | api |
+| POST | `/v1/admin/projects/{pid}/integrations/probe/{kind}` | API key or console session | `contract-debt` | api |
+| POST | `/v1/admin/projects/{pid}/integrations/slack/test` | API key or console session | `contract-debt` | api |
+| POST | `/v1/admin/projects/{pid}/integrations/teams/test` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{pid}/personas` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/personas` | API key or console session | `contract-debt` | api-loop |
 | DELETE | `/v1/admin/projects/{pid}/personas/{id}` | API key or console session | `contract-debt` | api-loop |
@@ -579,7 +579,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/settings` | API key or console session | `contract-debt` | api, api-more |
+| GET | `/v1/admin/settings` | API key or console session | `contract-debt` | api |
 
 ### admin/skills
 
@@ -830,7 +830,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/webhooks/github/app-installation` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | POST | `/v1/webhooks/sentry` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | POST | `/v1/webhooks/sentry/seer` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
-| GET | `/v1/webhooks/slack/oauth-callback` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api, api-more |
+| GET | `/v1/webhooks/slack/oauth-callback` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | POST | `/v1/webhooks/tremendous` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-ext |
 
 ### worker

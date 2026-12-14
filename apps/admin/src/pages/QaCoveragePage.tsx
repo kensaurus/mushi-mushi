@@ -96,6 +96,8 @@ interface QaStoryCoverage {
   last_failure_url: string | null
   /** Pass/fail per UTC day for the last 7 days, oldest first; null when the server could not read it, absent on an older server. */
   last_7d?: RunStripDay[] | null
+  /** The newest run, when Firecrawl stopped it (out of credits, key refused): it did not run (review 2026-12-14 M3). */
+  last_did_not_run?: { reason: string; at: string } | null
 }
 
 interface QaStoryFull {

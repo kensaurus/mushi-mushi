@@ -86,7 +86,9 @@ describe('PATCH /v1/admin/settings links the Supabase project', () => {
   })
 
   it('probes a Supabase token against the linked ref on add and on test', () => {
-    expect(route.match(/await supabaseProbeOptions\(db, project\.id, /g)?.length).toBe(2)
+    // The key routes moved to byok-keys.ts on 2026-12-14.
+    const keys = read('api/routes/byok-keys.ts')
+    expect(keys.match(/await supabaseProbeOptions\(db, project\.id, /g)?.length).toBe(2)
   })
 })
 

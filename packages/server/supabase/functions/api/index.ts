@@ -87,18 +87,24 @@ function forwardToApiMore(paths: string[]): void {
  * The route groups that read or change an app's connected repo run in `api-repo` (2026-12-09): api-ext and
  * api-more were over their upload budgets and api-loop had about 35 KB left.
  */
-function forwardToApiRepo(paths: string[]): void {
-  forwardTo('api-repo', paths);
+function forwardToApiRepo(paths: string[], methods?: ForwardMethod[]): void {
+  forwardTo('api-repo', paths, methods);
 }
-function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more' | 'api-repo', paths: string[]): void {
+type ForwardMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+/**
+ * Forwards every method on `paths`, or only `methods` when given: a parameter path such as
+ * `/v1/admin/byok/:provider` must not catch another method's route registered later in api.
+ */
+function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more' | 'api-repo', paths: string[], methods?: ForwardMethod[]): void {
   for (const path of paths) {
-    app.all(path, (c) =>
+    const forward = (c: { req: { raw: Request; path: string } }) =>
       proxyToFunction(c.req.raw, fn, c.req.path.replace(/^\/api(?=\/)/, ''), {
         supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
         // Signs the visitor's IP for per-IP limits in api-ext (production-check.ts).
         clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
-      }),
-    );
+      });
+    if (methods) app.on(methods, path, forward);
+    else app.all(path, forward);
   }
 }
 
@@ -607,6 +613,35 @@ forwardToApiLoop([
 registerReportsDashboardRoutes(app);
 
 registerSettingsResearchRoutes(app);
+
+// AI keys (byok-keys.ts) and Research (research.ts): served by api-repo since 2026-12-14, when api was 254 bytes
+// under its upload budget. Registered where the groups used to be, so route order is unchanged. The legacy
+// `:provider` slots forward only their own methods: `/v1/admin/byok/:provider` would otherwise catch
+// GET /v1/admin/byok/spend-down and PATCH /v1/admin/byok/ai-provider, which api-ext serves below.
+forwardToApiRepo([
+  '/v1/admin/byok',
+  '/v1/admin/byok/ai-privacy',
+  '/v1/admin/byok/firecrawl',
+  '/v1/admin/byok/firecrawl/test',
+  '/v1/admin/byok/browserbase',
+  '/v1/admin/byok/browserbase/test',
+]);
+forwardToApiRepo(['/v1/admin/byok/:provider'], ['PUT', 'DELETE']);
+forwardToApiRepo(['/v1/admin/byok/:provider/test'], ['POST']);
+forwardToApiRepo([
+  '/v1/admin/research/search',
+  '/v1/admin/research/stats',
+  '/v1/admin/research/sessions',
+  '/v1/admin/research/sessions/:id',
+  '/v1/admin/research/snippets/:id/attach',
+  '/v1/admin/byok/credits',
+  '/v1/admin/byok/keys',
+  '/v1/admin/byok/keys/:keyId/expiry',
+  '/v1/admin/byok/keys/:keyId',
+  '/v1/admin/byok/keys/:keyId/test',
+  '/v1/admin/byok/keys/:keyId/scope',
+  '/v1/admin/byok/health',
+]);
 
 forwardToApiExt([
   // Modernization, health history, entitlements, super-admin metrics
@@ -1120,7 +1155,7 @@ registerSlackEventsRoutes(app);
 forwardToApiMore(['/v1/admin/needs-you/counts']);
 // fix-agent.ts (who writes an app's fixes, r9) and Who pays: api-loop since release 16 (api-more upload budget).
 forwardToApiLoop(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']);
-// cursor-turns.ts (which accounts take turns) stays on api-more beside settings-research's key guards.
+// cursor-turns.ts (which accounts take turns) stays on api-more; its key guards are in byok-key-guards.ts.
 forwardToApiMore(['/v1/admin/projects/:id/cursor-turns']);
 // telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
 forwardToApiMore(['/v1/admin/telegram/bind-code', '/v1/admin/telegram/bindings/:chatId', '/v1/admin/telegram/setup', '/v1/admin/telegram/status']);

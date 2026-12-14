@@ -418,20 +418,6 @@ export function breakdownWords(r: BreakdownReport, speciesShown: boolean = FIRST
 export const FAMILY_ONLY_HINT = 'First reads show only the kind of break until they match checked ones often enough.'
 
 /**
- * Who the Felt column speaks for, from the stored reporter_kind (S2): a user or the team felt it;
- * an agent or a monitor or check observed it. Unknown (older rows): just "Felt".
- */
-export function feltHeading(reporterKind: string | null | undefined): string {
-  switch (reporterKind) {
-    case 'end_user': return 'Felt — by a user'
-    case 'operator': return 'Felt — by your team'
-    case 'agent': return 'Observed — by an agent'
-    case 'machine': return 'Observed — by a monitor or check'
-    default: return 'Felt'
-  }
-}
-
-/**
  * "First read changed from X on 10 Dec" for the newest replaced first read, or null when none was
  * replaced. X follows the same rule as the breakdown itself: only its family below the bar; when
  * the family did not change either, the line says so instead of naming the same family twice.
