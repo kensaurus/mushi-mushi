@@ -3,7 +3,8 @@
  * PURPOSE: The UX scorecard (ADR 0067), served by `api-ext` (deploy size
  *          limit; `api` forwards these paths).
  *
- *   PUT  /v1/admin/projects/:pid/ux-scorecard/:runId            — CLI: upsert a run and its pages (ux_runs kind scorecard)
+ *   PUT  /v1/admin/projects/:pid/ux-scorecard/:runId            — CLI: upsert a run and its pages (ux_runs kind scorecard);
+ *        terminal writes report whether their reserved AI budget was released
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/uploads    — CLI: signed upload URLs for page screenshots
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/score      — CLI: score one page through the `ux-scorecard` route
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/group      — CLI: group the run's issues into root causes (one model call)
@@ -113,6 +114,7 @@ import {
   type CheckComparison,
 } from '../../_shared/ux-scorecard-stats.ts'
 import { isBudgetLeftSurface, UX_CAPTURES_MAX_RUN_PAGES, UX_NOT_CHECKED_NOTE } from '../../_shared/ux-captures.ts'
+import { readUploadReviewProgress, uploadReviewStatus } from '../../_shared/upload-review.ts'
 import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckPageTags, siteCheckScopeLabel, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
@@ -425,11 +427,13 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       }
     }
     // A run that ended gives back the scoring budget it reserved and did not use (ADR 0073).
+    let budgetReleased = true
     if (parsed.data.status !== 'running') {
       const freed = await releaseRunBudget(db, runRowId)
-      if (freed === null) slog.warn('scorecard reservation not released', { projectId: a.projectId, run: a.localRunId })
+      budgetReleased = freed !== null
+      if (!budgetReleased) slog.warn('scorecard reservation not released', { projectId: a.projectId, run: a.localRunId })
     }
-    return c.json({ ok: true, data: { id: runRowId } })
+    return c.json({ ok: true, data: { id: runRowId, budgetReleased } })
   })
 
   // ── CLI: screenshot upload URLs ───────────────────────────────────────────
@@ -891,7 +895,15 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // A website check still running is one line ("Checking now: 6 of 25 · Cancel"), never the overview.
     const runningCheck = list.find((r) => isRunningStatus(r.status) && !!readSiteCheckProgress(r.current_progress))
     const runningProgress = runningCheck ? readSiteCheckProgress(runningCheck.current_progress) : null
-    const checking = runningCheck && runningProgress ? { runId: runningCheck.local_run_id, startedAt: runningCheck.started_at, ...siteCheckStatus(runningProgress) } : null
+    // A folder of screenshots the server is reviewing reads the same way (ux-upload-review.ts).
+    const reviewing = runningCheck ? null : list.find((r) => isRunningStatus(r.status) && !!readUploadReviewProgress(r.current_progress))
+    const reviewProgress = reviewing ? readUploadReviewProgress(reviewing.current_progress) : null
+    const checking =
+      runningCheck && runningProgress
+        ? { runId: runningCheck.local_run_id, startedAt: runningCheck.started_at, ...siteCheckStatus(runningProgress) }
+        : reviewing && reviewProgress
+          ? { runId: reviewing.local_run_id, startedAt: reviewing.started_at, ...uploadReviewStatus(reviewProgress) }
+          : null
     if (!run) return c.json({ ok: true, data: { run: null, runs: [], rows: [], causes: [], reports: [], viewport, checking } })
     // ?lite=1 (Home's one line): the headline check only, from its stored counts. The full read (pages, the
     // trend, causes, marks) took 2.4 s and was the last thing Home waited on (Screens check 2026-12-05).
