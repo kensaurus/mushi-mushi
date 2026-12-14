@@ -468,16 +468,18 @@ export type CommitRedemptionResult =
 
 /**
  * The database's own gift-card limit check (trigger from migration
- * 20261216230000) raises these messages under the tester's lock, so two
- * redemptions at once cannot both pass the annual cap or the identity
- * threshold. They map to the same answers as checkGiftCardKycAndCap.
+ * 20261216230000, on a release of a withheld one too since 20261216233500)
+ * raises these messages under the tester's lock, so two redemptions at once
+ * cannot both pass the annual cap or the identity threshold. They map to the
+ * same answers as checkGiftCardKycAndCap.
  */
 const DB_GIFT_CARD_LIMITS: Record<string, keyof typeof GIFT_CARD_LIMIT_ANSWERS> = {
   gift_card_annual_cap_exceeded: 'annual_cap_exceeded',
   gift_card_kyc_required: 'kyc_required',
 }
 
-function giftCardLimitFromDbError(error: { message?: string } | null | undefined): keyof typeof GIFT_CARD_LIMIT_ANSWERS | null {
+/** Which gift-card limit the database refused a write for, or null when it was another error. */
+export function giftCardLimitFromDbError(error: { message?: string } | null | undefined): keyof typeof GIFT_CARD_LIMIT_ANSWERS | null {
   const message = error?.message ?? ''
   for (const [dbMessage, code] of Object.entries(DB_GIFT_CARD_LIMITS)) {
     if (message.includes(dbMessage)) return code
