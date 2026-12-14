@@ -18,7 +18,8 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { askExempt, countAiAsks, decideAskCap, decideSourceDraft, type AskRow, type BrakeVerdict, type DiagnosisReportRow } from './autofix-brakes.ts'
+import { askCapFor, askExempt, countAiAsks, decideAskCap, decideSourceDraft, type AskRow, type BrakeVerdict, type DiagnosisReportRow } from './autofix-brakes.ts'
+import { isOperatorUser } from './operator-gate.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { RELEASE_FLAGS } from './rollout-flags.ts'
 
@@ -47,6 +48,9 @@ const ownerCache = new Map<string, { at: number; owner: string | null }>()
 const ASK_REPORT_COLUMNS = 'id, source, proactive_trigger, custom_metadata, platform:environment->>platform'
 
 type Db = Pick<SupabaseClient, 'from'>
+
+/** askCapFor, for the operator's own apps only: a tenant's cap never moves. */
+const capNow = (owner: string) => askCapFor(new Date(), isOperatorUser(owner) ? Deno.env.get('MUSHI_AI_ASK_CAP_OVERRIDE') : null)
 
 /** Open AI asks across the owner's apps, or null when it could not be read. */
 async function readAiAsks(db: Db, projectId: string): Promise<{ owner: string; count: number } | null> {
@@ -114,7 +118,7 @@ async function verdictFor(db: Db, projectId: string, report: DiagnosisReportRow)
   if (askExempt(report)) return { allowed: true }
   const asks = await readAiAsks(db, projectId)
   if (!asks) return { allowed: false, brake: 'ask_cap', reason: 'Mushi could not count the fixes waiting for your OK, so it writes no draft now; it tries again on the next run.' }
-  const verdict = decideAskCap(asks.count)
+  const verdict = decideAskCap(asks.count, capNow(asks.owner))
   // Reserve this one's place, so the next draft inside the minute sees it.
   if (verdict.allowed) cache.set(asks.owner, { at: cache.get(asks.owner)?.at ?? Date.now(), count: asks.count + 1 })
   return verdict
@@ -183,7 +187,7 @@ export async function askCapForLane(
   }
   if (rest.length === 0) return { ...none, held, reason }
   const asks = await readAiAsks(db, projectId)
-  const cap = asks ? decideAskCap(asks.count) : null
+  const cap = asks ? decideAskCap(asks.count, capNow(asks.owner)) : null
   if (!asks || (cap && !cap.allowed)) {
     for (const r of rest) held.add(r.id)
     // The cap is the reason a person can act on: it comes before a floor sentence.

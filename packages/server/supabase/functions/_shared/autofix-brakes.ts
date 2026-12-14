@@ -160,6 +160,12 @@ export function decideSourceDraft(r: DiagnosisReportRow, yields: Readonly<Record
 /** Fixes Mushi started on its own that may wait on a person at once. */
 export const AI_ASK_CAP = 2
 
+/** MUSHI_AI_ASK_CAP_OVERRIDE "<n> until <ISO>": a raise (to at most 10, never lower) that lapses at its time. */
+export function askCapFor(now: Date, v?: string | null): number {
+  const [n, , t] = (v ?? '').trim().split(/\s+/)
+  return now.getTime() < Date.parse(t) ? Math.min(10, Math.max(AI_ASK_CAP, Number(n) || 0)) : AI_ASK_CAP
+}
+
 export interface AskRow extends OpenFixPrRow {
   /** fix_attempts.id: a row in fix_decisions means a decision was made. */
   id?: string | null
