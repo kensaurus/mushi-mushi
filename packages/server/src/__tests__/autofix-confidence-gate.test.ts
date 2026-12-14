@@ -177,6 +177,18 @@ describe('decideAutomaticFixGate', () => {
 })
 
 // ADR 0075 amendment (2026-12-06), release flag public_reports_wait (ADR 0122).
+describe('a spend-down dispatch is certified at the spend-down bound (ADR 0134 §4)', () => {
+  // 2026-12-14: spend-down picked kinds certified for prepaid credits, and fix-worker skipped them at the automatic bound.
+  const spendOnlyKind = { source: 'code_audit', confidence: 0.9, stage1_model: 'claude' }
+  it('a kind certified for spend-down only runs for spend-down, not for an automatic fix', () => {
+    expect(gate({ mode: 'confident', report: spendOnlyKind, attempts: [] }).allowed).toBe(false)
+    expect(gate({ mode: 'confident', report: spendOnlyKind, attempts: [], purpose: 'spend_down' })).toEqual({ allowed: true })
+  })
+  it('a kind certified for neither stays held, whatever the purpose', () => {
+    expect(gate({ mode: 'confident', report: rageTapGuess, attempts: [], purpose: 'spend_down' }).allowed).toBe(false)
+  })
+})
+
 describe('public reports wait for the team', () => {
   it('with the flag, a sure widget or SDK report waits, the console test sample too; a check and Sentry do not', () => {
     const wait = (report: Record<string, unknown>) => gate({ mode: 'confident', report, attempts: [], publicReportsWait: true })

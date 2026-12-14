@@ -40,6 +40,7 @@
 
 import { fromPublicChannel, uncertifiedFor } from '../_shared/autofix-brakes.ts'
 import { releaseFlagOn } from '../_shared/rollout.ts'
+import { automaticFixRefusal } from '../_shared/report-auto-budget.ts'
 import { loadFixOutcomeStrata } from '../_shared/fix-outcome-strata-db.ts'
 import { contentClaimOf } from '../_shared/content-claim.ts'
 import { personOnly, putOffUntil } from '../_shared/security-check/later.ts'
@@ -195,7 +196,7 @@ function utcDayStart(now: Date): string {
 async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): Promise<SpendDownCandidate[]> {
   const { data: reports, error } = await db
     .from('reports')
-    .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status, proactive_trigger, confidence, summary, title, description, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform`)
+    .select(`${SPEND_DOWN_CANDIDATE_COLUMNS}, status, proactive_trigger, confidence, summary, title, description, stage1_model, stage2_model, reopened_at, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform`)
     .eq('project_id', projectId)
     .in('status', ['classified', 'reopened', 'fixing'])
     // Signals (machine guesses not promoted by a person) are never fixed:
@@ -225,6 +226,7 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
       title?: string | null
       description?: string | null
       env_platform?: string | null
+      reopened_at?: string | null
     }
   >).filter(
     (r) =>
@@ -264,11 +266,14 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
 
   const { data: attempts, error: attemptsErr } = await db
     .from('fix_attempts')
-    .select('id, report_id, failure_category, error, created_at, external_agent_ref')
+    .select('id, report_id, status, failure_category, error, created_at, external_agent_ref')
     .eq('project_id', projectId)
     .in('report_id', rows.map((r) => r.id))
   if (attemptsErr) throw new Error(`spend-down: fix attempts read failed: ${attemptsErr.message}`)
-  const attemptRows = (attempts ?? []) as Array<{ id: string; report_id: string; failure_category: string | null; error: string | null; created_at: string; external_agent_ref?: unknown }>
+  const attemptRows = (attempts ?? []) as Array<{ id: string; report_id: string; status?: string | null; failure_category: string | null; error: string | null; created_at: string; external_agent_ref?: unknown }>
+  // fix-worker refuses a report whose automatic budget is spent or that a stop holds (report-auto-budget.ts).
+  const meta = new Map(raw.map((r) => [r.id, r]))
+  const spent = new Set(rows.filter((r) => automaticFixRefusal(attemptRows.filter((a) => a.report_id === r.id), meta.get(r.id)?.custom_metadata ?? null, meta.get(r.id)?.reopened_at ?? null)).map((r) => r.id))
   const settled = reportsWithNoRetryVerdict(attemptRows)
   // A dispatch the pinned key could not run (usage limit, or the key was
   // already unusable) started no agent: the next tick may send it again.
@@ -297,6 +302,7 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
       !claimed.ids.has(r.id) &&
       !queued.ids.has(r.id) &&
       !skippedRecently.has(r.id) &&
+      !spent.has(r.id) &&
       (fixing.has(r.id) ? held.has(r.id) : (!recentlyDispatched.has(r.id) || keyLimited.has(r.id)) && !settled.has(r.id)),
     ),
   )
