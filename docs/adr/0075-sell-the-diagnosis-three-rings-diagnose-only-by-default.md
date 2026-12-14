@@ -116,3 +116,21 @@ Checked before deciding (2026-11-30, in code):
 ### 2026-12-11 amendment (§7, review r7 S3; lead, on the owner's delegation)
 
 A signal still leaves the Signals tab 14 days after it arrived; nothing about that changes. The tab now adds up what left. For each cause (the same report group, else the same headline in the same app, and the same kind), it shows how many of the last 30 days a new signal arrived on, when it first and most recently arrived, whether it is still on the list, and how the others left (past their 14 days, dismissed by a person, cleared by Mushi Mushi's own clean-up, promoted). Rows that already left count, so a weak signal that keeps coming back rises to the top instead of looking new each time. Counts and words only: no likelihood until one is calibrated (ADR 0133). A Sentry issue counts once, on the day it arrived. A code-audit finding held over the open cap is not counted. A plan or override that keeps reports for fewer than 30 days shortens the window. The tab also says, per source, whether it is collected (and what it needs), collecting with none found, or could not be read; an empty list never stands for all three.
+
+### 2026-12-14 amendment (§4, the status as one sentence; Proposed)
+
+Status: **Proposed**, from the owner's North Star spec 2026-12-14 (R3, G2), awaiting owner
+acceptance.
+
+The bug's one status reads as one sentence. It is the state's words, then what happened to its
+fix PR, for example "Diagnosed · fix PR #1442 closed, not merged" or "Live since 7 Dec · fix PR
+#1442 merged". The state and its words stay the server's (`bug_state`). The clause comes from the
+fix attempt the page shows. A PR folded into a batch uses the fix trail's own words, and never
+reads "closed, not merged". There is no clause in two cases:
+
+- while a fix is being drafted;
+- when the reopened history already names that PR.
+
+The line and the one main button are unchanged. Code: `apps/admin/src/lib/statusSentence.ts`. The
+sentence is a bug state, not a check status, so ADR 0118's four words do not apply to it. The
+comprehension guard still runs on the bar (`BugStateBar.test.tsx`).

@@ -111,3 +111,16 @@ data leaves open, fix it, and prove it closed.
 ## Amendment 2026-12-11: the person's own gates lead Needs you
 
 Review r7 S5 (lead, on the owner's delegation). The person's own gates (an authenticator app when something needs one, fixes shipped past a hold not read yet with the high-risk count, and Mushi Mushi's decisions waiting for an answer) lead Needs you in their own block, outside the five rows; the five rows keep their cost order. A gate that could not be read leaves its row out and the card says a check could not be read; it never reads as nothing to do.
+
+## Amendment 2026-12-14: how it broke comes before the fix tools (Proposed)
+
+Status: **Proposed**, from the owner's North Star spec 2026-12-14 (R1, T9), awaiting owner
+acceptance. Serves promise N7.
+
+The bug page keeps one primary action, and the diagnosis map stays closed. What changes is the
+order under the status bar and the title. **Felt · Broke · Saw** comes first, then Category and
+Severity as small labels derived from the breakdown. Below those, "Why Mushi Mushi thinks this"
+stays closed. The fix tools follow in their old order: the open fix PR's bar, the diagnosis card
+with the fix prompt, the triage row, and the pipeline strip. Before this, the strip sat under
+Severity, Category and the fix tools, so a person read the fix before they read how the
+experience broke. `ReportDetailPage.order.test.tsx` holds the order in the rendered page.
