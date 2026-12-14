@@ -99,13 +99,13 @@ function costFixBundlePrBody(input: {
   const notChanged = input.items.filter((i) => i.outcome !== 'changed')
   const files = [...new Set(changed.map((i) => i.workflowPath))]
   const lines = [
-    `Mushi CI cost fixes for \`${input.repo}\`: ${changed.length} ${changed.length === 1 ? 'change' : 'changes'} in ${files.length} workflow ${files.length === 1 ? 'file' : 'files'}, in one pull request so the repository runs CI once for all of them.`,
+    `Mushi Mushi CI cost fixes for \`${input.repo}\`: ${changed.length} ${changed.length === 1 ? 'change' : 'changes'} in ${files.length} workflow ${files.length === 1 ? 'file' : 'files'}, in one pull request so the repository runs CI once for all of them.`,
   ]
   for (const path of files) {
     lines.push('', `### \`${path}\``)
     for (const i of changed.filter((c) => c.workflowPath === path)) {
       lines.push('', `**${capital(KIND_TITLE[i.kind])}.** ${i.summary}`, '', KIND_WHY[i.kind])
-      if (i.evidence) lines.push('', `What Mushi saw: ${i.evidence.slice(0, 600)}`)
+      if (i.evidence) lines.push('', `What Mushi Mushi saw: ${i.evidence.slice(0, 600)}`)
       if (i.monthSavingUsd != null && i.monthSavingUsd > 0) lines.push('', `Estimated saving: about $${i.monthSavingUsd.toFixed(2)} a month.`)
     }
     const base = input.baselines.get(path)
@@ -126,12 +126,12 @@ function costFixBundlePrBody(input: {
     const unpriced = changed.length - priced.length
     lines.push(
       '',
-      `**Estimated saving:** about $${total.toFixed(2)} a month${unpriced > 0 ? `, plus ${unpriced} ${unpriced === 1 ? 'change' : 'changes'} Mushi could not price` : ''}.`,
+      `**Estimated saving:** about $${total.toFixed(2)} a month${unpriced > 0 ? `, plus ${unpriced} ${unpriced === 1 ? 'change' : 'changes'} Mushi Mushi could not price` : ''}.`,
     )
   }
   lines.push(
     '',
-    "This is a draft: review the changes, mark it ready and merge it when they look right. After it merges, Mushi measures each changed workflow's minutes per day for 14 days and shows the saving that actually happened next to the advice. Two fixes that change the same workflow share one measurement.",
+    "This is a draft: review the changes, mark it ready and merge it when they look right. After it merges, Mushi Mushi measures each changed workflow's minutes per day for 14 days and shows the saving that actually happened next to the advice. Two fixes that change the same workflow share one measurement.",
   )
   return lines.join('\n')
 }

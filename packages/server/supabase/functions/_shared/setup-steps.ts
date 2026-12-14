@@ -88,7 +88,7 @@ export const SETUP_STEPS: readonly SetupStepDef[] = [
     cta_label: 'Open setup wizard',
     ingest: {
       label: 'Project exists',
-      doneHint: 'Project row is provisioned in Mushi.',
+      doneHint: 'Project row is provisioned in Mushi Mushi.',
       todoHint: 'Create a project in the console.',
     },
   },
@@ -109,7 +109,7 @@ export const SETUP_STEPS: readonly SetupStepDef[] = [
   {
     id: 'sdk_installed',
     label: 'Install the SDK in your app',
-    description: 'Drop the Mushi widget into your app so users can submit reports.',
+    description: 'Drop the Mushi Mushi widget into your app so users can submit reports.',
     required: true,
     complete: (s) => s.hasSdk,
     cta_to: '/onboarding?tab=sdk',
@@ -137,7 +137,7 @@ export const SETUP_STEPS: readonly SetupStepDef[] = [
   {
     id: 'github_connected',
     label: 'Connect GitHub',
-    description: 'Lets Mushi read your code to explain bugs and open fixes as pull requests.',
+    description: 'Lets Mushi Mushi read your code to explain bugs and open fixes as pull requests.',
     required: false,
     complete: (s) => s.hasGithub,
     cta_to: '/integrations/config#platform-card-github',
@@ -146,7 +146,7 @@ export const SETUP_STEPS: readonly SetupStepDef[] = [
   {
     id: 'sentry_connected',
     label: 'Connect Sentry (optional)',
-    description: 'Pull Sentry issues + Seer root-cause into Mushi reports.',
+    description: 'Pull Sentry issues + Seer root-cause into Mushi Mushi reports.',
     required: false,
     complete: (s) => s.hasSentry,
     cta_to: '/integrations/config#platform-card-sentry',

@@ -135,7 +135,7 @@ export function supersedeComment(newPr: { url: string; number: number }): string
   return [
     `Replaced by #${newPr.number} (${newPr.url}), a newer Mushi Mushi fix for the same bug.`,
     '',
-    'Mushi keeps one pull request per bug, so this one is closed. Nothing here was merged.',
+    'Mushi Mushi keeps one pull request per bug, so this one is closed. Nothing here was merged.',
   ].join('\n')
 }
 

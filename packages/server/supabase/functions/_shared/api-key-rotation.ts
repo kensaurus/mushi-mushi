@@ -47,10 +47,10 @@ export function parseRotateTarget(body: unknown): RotateTarget | null | { error:
   if (keyId && !UUID_RE.test(keyId)) {
     // Rows minted moments ago carry the prefix as their id.
     if (PREFIX_RE.test(keyId)) return { keyPrefix: keyId }
-    return { error: 'That is not a key Mushi recognises. Refresh the key list and pick it again.' }
+    return { error: 'That is not a key Mushi Mushi recognises. Refresh the key list and pick it again.' }
   }
   if (keyPrefix && !PREFIX_RE.test(keyPrefix)) {
-    return { error: 'That is not a key Mushi recognises. Refresh the key list and pick it again.' }
+    return { error: 'That is not a key Mushi Mushi recognises. Refresh the key list and pick it again.' }
   }
   return keyId ? { keyId } : { keyPrefix }
 }
@@ -66,10 +66,10 @@ export function parseRotateBody(text: string): RotateTarget | null | { error: st
   try {
     body = JSON.parse(text)
   } catch {
-    return { error: 'Mushi could not read which key to rotate. Nothing was revoked; refresh and try again.' }
+    return { error: 'Mushi Mushi could not read which key to rotate. Nothing was revoked; refresh and try again.' }
   }
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-    return { error: 'Mushi could not read which key to rotate. Nothing was revoked; refresh and try again.' }
+    return { error: 'Mushi Mushi could not read which key to rotate. Nothing was revoked; refresh and try again.' }
   }
   return parseRotateTarget(body)
 }

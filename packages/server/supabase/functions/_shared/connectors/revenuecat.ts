@@ -240,7 +240,7 @@ export const revenuecatConnector: RecipeConnector = {
     snapshot: [...READ_SCOPES, ...OPTIONAL_READ_SCOPES],
     act: ['project_configuration:packages:read_write (attach products)', 'customer_information:customers:read_write (promotional grant)'],
   },
-  credentialNote: 'Use a v2 secret key with read-only project configuration permissions (and charts_metrics:overview:read for the headline numbers). Mushi reads apps, products, entitlements, offerings and webhooks; it never reads customers or changes purchases. Approved actions use a separate write key, and every one is approved by a person first.',
+  credentialNote: 'Use a v2 secret key with read-only project configuration permissions (and charts_metrics:overview:read for the headline numbers). Mushi Mushi reads apps, products, entitlements, offerings and webhooks; it never reads customers or changes purchases. Approved actions use a separate write key, and every one is approved by a person first.',
   actions: ['attach_products_to_package', 'grant_promotional_entitlement'],
   async probe(ctx) {
     if (!ctx.readCredential) return notConnected('Add a RevenueCat v2 secret key with read-only permissions.')

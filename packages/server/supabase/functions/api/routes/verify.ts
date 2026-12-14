@@ -244,7 +244,7 @@ async function getVerification(c: Context, deps: VerifyRouteDeps): Promise<Respo
   const found = await fixAccess(c, deps, db)
   if (found instanceof Response) return found
   const verification = await loadFixVerification(db as never, found.fix.id, found.fix.commit_sha)
-  if (!verification) return jsonError(c, 'NOT_FOUND', 'Mushi has not checked this fix yet.', 404)
+  if (!verification) return jsonError(c, 'NOT_FOUND', 'Mushi Mushi has not checked this fix yet.', 404)
   return c.json({ ok: true, data: verification })
 }
 
@@ -307,14 +307,14 @@ async function openWorkflowPr(c: Context, deps: VerifyRouteDeps): Promise<Respon
   if (!token) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub (App or token) for this project first.', 409)
   const ref: GithubRepoRef = { owner: repo.owner, repo: repo.repo }
   const branch = repo.defaultBranch ?? (await deps.defaultBranch(token, ref).catch(() => null))
-  if (!branch) return jsonError(c, 'GITHUB_ERROR', 'Mushi could not read the repository\'s default branch.', 502)
+  if (!branch) return jsonError(c, 'GITHUB_ERROR', 'Mushi Mushi could not read the repository\'s default branch.', 502)
   if ((await deps.workflowInstalled(token, ref, branch)) === true) {
     return jsonError(c, 'ALREADY_INSTALLED', `${VERIFY_WORKFLOW_PATH} is already on ${branch}.`, 409)
   }
   const rate = await deps.claimRateLimit(db as never, `project:${access.projectId}:verify_workflow_pr`, WORKFLOW_PRS_PER_HOUR, 3600)
   if (!rate.allowed) {
     c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
-    return jsonError(c, 'RATE_LIMITED', `Mushi opens at most ${WORKFLOW_PRS_PER_HOUR} workflow pull requests an hour per project.`, 429)
+    return jsonError(c, 'RATE_LIMITED', `Mushi Mushi opens at most ${WORKFLOW_PRS_PER_HOUR} workflow pull requests an hour per project.`, 429)
   }
   const read = await loadVerifySettings(db as never, access.projectId)
   if (read.error) return jsonError(c, 'DB_ERROR', 'Could not read the verified-merge settings.', 500)
@@ -329,7 +329,7 @@ async function openWorkflowPr(c: Context, deps: VerifyRouteDeps): Promise<Respon
       return jsonError(
         c,
         'GITHUB_WORKFLOWS_WRITE_MISSING',
-        'The GitHub access Mushi uses cannot add workflow files. Give the GitHub App "Workflows: Read and write" (or a token the workflow scope), or copy the workflow and commit it yourself.',
+        'The GitHub access Mushi Mushi uses cannot add workflow files. Give the GitHub App "Workflows: Read and write" (or a token the workflow scope), or copy the workflow and commit it yourself.',
         403,
       )
     }

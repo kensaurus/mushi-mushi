@@ -153,6 +153,6 @@ export async function activeAskRefusal(db: SupabaseClient, attemptIds: readonly 
     if ((await fixesWithActiveAsk(db, attemptIds, now)).size === 0 && !(prUrl && (await prHasActiveAsk(db, prUrl, now)))) return null
     return { code: 'CHANGES_IN_PROGRESS', message: 'A person asked for changes to this pull request, and an agent is making them. It can merge once they are in and reviewed.', overridable: true }
   } catch {
-    return { code: 'CHANGES_UNREADABLE', message: 'Mushi could not check whether changes are being made to this pull request. Try again.', overridable: true }
+    return { code: 'CHANGES_UNREADABLE', message: 'Mushi Mushi could not check whether changes are being made to this pull request. Try again.', overridable: true }
   }
 }

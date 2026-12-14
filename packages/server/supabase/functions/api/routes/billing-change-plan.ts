@@ -115,7 +115,7 @@ async function resolveChange(c: Ctx): Promise<Resolved | Response> {
 
   const cfg = stripeFromEnv();
   if (!cfg.secretKey) {
-    return c.json({ ok: false, error: { code: 'STRIPE_NOT_CONFIGURED', message: 'Payments are not set up on this Mushi server yet.' } }, 503);
+    return c.json({ ok: false, error: { code: 'STRIPE_NOT_CONFIGURED', message: 'Payments are not set up on this Mushi Mushi server yet.' } }, 503);
   }
 
   // The plan is the team's: change the organization's subscription, from

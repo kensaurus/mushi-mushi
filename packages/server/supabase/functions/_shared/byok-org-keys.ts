@@ -72,7 +72,7 @@ export interface OrgKeyRow {
 export function orgKeyProblem(row: { status?: string | null; test_status?: string | null }): string | null {
   if (row.test_status === 'error_auth' || row.status === 'auth_failed') return 'The provider rejected this key.'
   if (row.test_status === 'error_quota' || row.status === 'quota_exhausted') return 'The account is rate-limited or out of quota.'
-  if (row.test_status === 'error_network') return 'Mushi could not reach the provider to test this key.'
+  if (row.test_status === 'error_network') return 'Mushi Mushi could not reach the provider to test this key.'
   return null
 }
 
@@ -113,16 +113,16 @@ export interface DeadCheckDeps {
  */
 export async function checkKeyDeadNow(db: SupabaseClient, row: OrgKeyRow, deps: DeadCheckDeps = {}): Promise<DeadCheck> {
   const unsure = (detail: string): DeadCheck => ({ dead: false, code: 'KEY_NOT_CONFIRMED', detail, testStatus: null })
-  if (row.provider_slug === 'supabase') return unsure('A Supabase token is tested against one app, so Mushi cannot test it here.')
+  if (row.provider_slug === 'supabase') return unsure('A Supabase token is tested against one app, so Mushi Mushi cannot test it here.')
   let baseUrl: string | undefined
   if (row.provider_slug === 'openai' && row.base_url) {
     const allow = (Deno.env.get('MUSHI_OPENAI_BASE_URL_ALLOWLIST') ?? '').split(',').map((h) => h.trim()).filter(Boolean)
     const v = validateOpenAiBaseUrl(row.base_url, allow)
-    if (!v.ok) return unsure('Its server address is not allowed, so Mushi could not test it.')
+    if (!v.ok) return unsure('Its server address is not allowed, so Mushi Mushi could not test it.')
     baseUrl = v.value
   }
   const { data: secret, error } = await db.rpc('vault_get_secret', { secret_id: row.vault_secret_id })
-  if (error || typeof secret !== 'string' || !secret) return unsure('Mushi could not read the key to test it.')
+  if (error || typeof secret !== 'string' || !secret) return unsure('Mushi Mushi could not read the key to test it.')
   let probe
   try {
     probe = await (deps.probe ?? probeByokKey)(row.provider_slug as ByokProvider, secret, baseUrl, deps.fetchImpl ?? fetch, {})
@@ -193,7 +193,7 @@ export async function emailKeyOwnerRemoved(
     const subject = `Your ${name} key was removed from ${input.organizationName}`
     const text = [
       `${who}, an owner or admin of ${input.organizationName}, removed your ${name} key${hint} that you saved for all your apps.`,
-      `Mushi tested it just before: ${name} rejected it (${input.detail}), so it could not run anything. It is removed from every organization it served.`,
+      `Mushi Mushi tested it just before: ${name} rejected it (${input.detail}), so it could not run anything. It is removed from every organization it served.`,
       `To use ${name} again, add a working key in Settings, AI keys: ${consolePageUrl('settings?tab=keys')}`,
     ].join('\n\n')
     const mail = buildBudgetAlertEmail(subject, text)

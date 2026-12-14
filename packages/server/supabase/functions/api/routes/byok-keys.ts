@@ -128,7 +128,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
       ok: false,
       error: {
         code: 'BAD_PROVIDER',
-        message: `Mushi has no single-key slot for "${provider.slice(0, 40)}". Only ${LEGACY_BYOK_PROVIDERS.join(', ')} have one; manage other providers' keys in the key pool.`,
+        message: `Mushi Mushi has no single-key slot for "${provider.slice(0, 40)}". Only ${LEGACY_BYOK_PROVIDERS.join(', ')} have one; manage other providers' keys in the key pool.`,
       },
     };
   }

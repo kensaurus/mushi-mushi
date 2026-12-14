@@ -253,14 +253,14 @@ async function loadSdk(db: Db, projectIds: string[], errs: ReadErrors): Promise<
       ),
     ])
     if (versions.truncated) {
-      noteTruncated(errs, 'sdk', `The Mushi SDK release catalog has more than ${MAX_SDK_VERSION_ROWS.toLocaleString('en-US')} versions; "latest" may be out of date.`)
+      noteTruncated(errs, 'sdk', `The Mushi Mushi SDK release catalog has more than ${MAX_SDK_VERSION_ROWS.toLocaleString('en-US')} versions; "latest" may be out of date.`)
     }
     if (obs.truncated) {
-      noteTruncated(errs, 'sdk', "Not every app's Mushi SDK version was read; some apps show no SDK.")
+      noteTruncated(errs, 'sdk', "Not every app's Mushi Mushi SDK version was read; some apps show no SDK.")
     }
     return { observations: obs.rows, latest: latestSdkVersions(versions.rows) }
   } catch (err) {
-    noteFailed(errs, 'sdk', 'The Mushi SDK versions could not be read.', err instanceof Error ? err.message : String(err))
+    noteFailed(errs, 'sdk', 'The Mushi Mushi SDK versions could not be read.', err instanceof Error ? err.message : String(err))
     return null
   }
 }
@@ -357,7 +357,7 @@ async function loadSpend(db: Db, projectIds: string[], since: string, errs: Read
   ])
   const countErr = counts.find((r) => r.error)?.error
   if (!costs || countErr) {
-    noteFailed(errs, 'spend', "Mushi's AI spend could not be read.", countErr?.message ?? 'cost sum failed')
+    noteFailed(errs, 'spend', "Mushi Mushi's AI spend could not be read.", countErr?.message ?? 'cost sum failed')
     for (const s of out.values()) {
       s.llmUsd30d = null
       s.llmCalls30d = null

@@ -49,7 +49,7 @@ describe('attributeDrift', () => {
     const only = { policies: [], definers: [fn('app_a_hand')] }
     const unread = attributeDrift(only, A, [{ name: 'app-b', declared: null }])
     expect(unread.owned.definers).toEqual([])
-    expect(unread.failClosed).toBe('Mushi could not read the migrations of app-b, which uses this database too.')
+    expect(unread.failClosed).toBe('Mushi Mushi could not read the migrations of app-b, which uses this database too.')
     const noPrefix = attributeDrift(only, repo(['x_one', 'y_two', 'z_three']), [{ name: 'b', declared: B }])
     expect(noPrefix.owned.definers).toEqual([])
     expect(noPrefix.failClosed).toContain('no common name prefix')
@@ -110,7 +110,7 @@ describe('attributeDriftV2 (drift_attribution_v2): every object has one place', 
     expect(unread.owned.definers).toEqual([])
     expect(unread.outside.definers).toEqual([])
     expect(unread.unclaimed.definers.map((f) => f.name)).toEqual(['yen_yen_hand', 'kenji_x'])
-    expect(unread.failClosed).toBe('Mushi could not read the migrations of lets-talk, which uses this database too.')
+    expect(unread.failClosed).toBe('Mushi Mushi could not read the migrations of lets-talk, which uses this database too.')
     // A sibling's declaration is positive evidence even when another sibling is unread.
     expect(attributeDriftV2({ policies: [], definers: [fn('hhtp_a')] }, YEN, [sib('Cheezu', CHEEZU), sib('x', null)]).otherApps).toEqual({ Cheezu: 1 })
     // Nested prefixes (yen_ and yen_yen_) both match: unclaimed.

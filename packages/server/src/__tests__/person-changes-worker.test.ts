@@ -328,7 +328,7 @@ describe('the pull request says which model ran', () => {
     const t = setup(out({ model: 'claude-opus-5-5?context=1m', retried: true }), ended('FINISHED'), { head: 'head2222' })
     await t.tick()
     expect(t.row().status).toBe('completed')
-    expect(t.calls.comments).toEqual(['acme/app#7 Cursor (claude-opus-5-5) pushed head222 with the changes a person asked for in the Mushi console.'])
+    expect(t.calls.comments).toEqual(['acme/app#7 Cursor (claude-opus-5-5) pushed head222 with the changes a person asked for in the Mushi Mushi console.'])
     const nothing = setup(out(), ended('FINISHED', 'I could not.'))
     await nothing.tick()
     expect(nothing.calls.comments).toEqual([])

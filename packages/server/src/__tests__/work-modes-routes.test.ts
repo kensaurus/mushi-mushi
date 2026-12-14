@@ -210,7 +210,7 @@ describe('conflicts mode (ADR 0049)', () => {
   it('a daemon that predates P3 sends no repo: it is told to update, nothing is claimed', async () => {
     const s = await lanes({ fix_merge_queue: [queueRow()], fix_attempts: [attempt] }, [{ name: 'c', mode: 'conflicts', repo: null }])
     const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.ids.c } })
-    expect(res.body.data).toEqual({ claim: null, reason: expect.stringMatching(/Update the Mushi CLI/) })
+    expect(res.body.data).toEqual({ claim: null, reason: expect.stringMatching(/Update the Mushi Mushi CLI/) })
   })
 
   it('a pushed merge moves the row on with the new head and is recorded as a merge queue event', async () => {

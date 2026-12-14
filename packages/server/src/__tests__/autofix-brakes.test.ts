@@ -66,7 +66,7 @@ describe('decideOpenPrCap', () => {
     const stop = decideOpenPrCap(3, 3)
     expect(stop.allowed).toBe(false)
     if (!stop.allowed) {
-      expect(stop.reason).toMatch(/^Skipped: 3 Mushi fixes are waiting for review; review those first\./)
+      expect(stop.reason).toMatch(/^Skipped: 3 Mushi Mushi fixes are waiting for review; review those first\./)
       expect(stop.reason).toContain('below 3 open')
     }
     expect(decideOpenPrCap(44, 5)).toMatchObject({ allowed: false })
@@ -74,7 +74,7 @@ describe('decideOpenPrCap', () => {
 
   it('says "1 fix is" for a cap of 1', () => {
     const stop = decideOpenPrCap(1, 1)
-    expect(!stop.allowed && stop.reason).toMatch(/1 Mushi fix is waiting/)
+    expect(!stop.allowed && stop.reason).toMatch(/1 Mushi Mushi fix is waiting/)
   })
 
   it('null means the owner cleared the cap: never stops', () => {

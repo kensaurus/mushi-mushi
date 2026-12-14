@@ -84,7 +84,7 @@ export function personAnswerBlock(meta: unknown): string {
   if (a.kind === 'note') {
     return [
       `## What a person asked for${day}`,
-      'A member of this app started this fix in the Mushi console and wrote:',
+      'A member of this app started this fix in the Mushi Mushi console and wrote:',
       quoted,
       `Follow it where it fits the report. ${scope}`,
     ].join('\n')
@@ -92,7 +92,7 @@ export function personAnswerBlock(meta: unknown): string {
   if (a.kind === 'changes' && a.continues) {
     return [
       `## Changes a person asked for${day}`,
-      `A member of this app reviewed the open pull request for this fix${a.replaces ? ` (${a.replaces})` : ''}. In the Mushi console they wrote what to change:`,
+      `A member of this app reviewed the open pull request for this fix${a.replaces ? ` (${a.replaces})` : ''}. In the Mushi Mushi console they wrote what to change:`,
       quoted,
       `Make these changes on top of the pull request. Keep the work already in it, except what they ask you to change or undo. ${scope}`,
     ].join('\n')
@@ -100,14 +100,14 @@ export function personAnswerBlock(meta: unknown): string {
   if (a.kind === 'changes') {
     return [
       `## Changes a person asked for${day}`,
-      `A member of this app reviewed the last pull request for this fix${a.replaces ? ` (${a.replaces})` : ''} and closed it to have it redone. In the Mushi console they wrote what to change:`,
+      `A member of this app reviewed the last pull request for this fix${a.replaces ? ` (${a.replaces})` : ''} and closed it to have it redone. In the Mushi Mushi console they wrote what to change:`,
       quoted,
       `Start again from the base branch and make the fix the way they describe. ${scope}`,
     ].join('\n')
   }
   return [
     `## The person's answer to your last question${day}`,
-    'The last try on this report stopped to ask a person. A member of this app answered in the Mushi console:',
+    'The last try on this report stopped to ask a person. A member of this app answered in the Mushi Mushi console:',
     quoted,
     `Take it as their decision for this fix and make the change. ${scope}`,
   ].join('\n')

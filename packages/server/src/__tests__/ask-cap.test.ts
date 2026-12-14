@@ -117,7 +117,7 @@ describe('countAiAsks and decideAskCap', () => {
     expect(decideAskCap(1).allowed).toBe(true)
     const v = decideAskCap(2)
     expect(v).toMatchObject({ allowed: false, brake: 'ask_cap' })
-    expect(v.allowed === false && v.reason).toMatch(/^2 fixes Mushi started on its own wait for your OK/)
+    expect(v.allowed === false && v.reason).toMatch(/^2 fixes Mushi Mushi started on its own wait for your OK/)
   })
 
   it('a combined or retried PR is one ask (rows sharing one PR count once)', () => {

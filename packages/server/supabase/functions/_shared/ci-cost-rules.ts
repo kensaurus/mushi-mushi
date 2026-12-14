@@ -427,7 +427,7 @@ export function adviseCostRules(input: CostRulesInput): CiOverviewAdvice[] {
         severity: severityFor(saving),
         title: `Pull requests nobody merged billed ${mins(billed)} on ${repo}`,
         detail: 'Every push to a pull request runs its CI, and a pull request that is closed without merging paid for all of it. Coding agents open many of these.',
-        evidence: `${list.length} pull request${list.length === 1 ? '' : 's'} closed without merging in ${days} days billed ${mins(billed)}${agentMinutes > 0 ? `, ${mins(agentMinutes)} of it on Mushi agent branches` : ''} (${list.slice(0, 6).map((p) => `#${p.number}`).join(', ')}${list.length > 6 ? ', …' : ''}; jobs Mushi Mushi recorded).`,
+        evidence: `${list.length} pull request${list.length === 1 ? '' : 's'} closed without merging in ${days} days billed ${mins(billed)}${agentMinutes > 0 ? `, ${mins(agentMinutes)} of it on Mushi Mushi agent branches` : ''} (${list.slice(0, 6).map((p) => `#${p.number}`).join(', ')}${list.length > 6 ? ', …' : ''}; jobs Mushi Mushi recorded).`,
         fix: 'Keep agent pull requests as drafts until they are ready and skip drafts in CI (`types: [opened, synchronize, reopened, ready_for_review]` plus `if: github.event.pull_request.draft == false`), cancel superseded runs with a concurrency group, and close a pull request as soon as it is superseded. Release trains then run CI once per batch.',
         repo,
         monthSavingUsd: saving,

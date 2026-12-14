@@ -1664,7 +1664,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     const authorName =
       typeof body.author_name === 'string' && body.author_name.trim().length > 0
         ? body.author_name.trim().slice(0, 100)
-        : 'Mushi Admin';
+        : 'Mushi Mushi Admin';
 
     // Resolve the report's owning project within the caller's scope (handles
     // org-scoped keys via callerProjectIds) before posting the reply.

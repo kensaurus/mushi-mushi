@@ -562,7 +562,7 @@ export function buildQaStoryRunBlocks(payload: QaRunPayload): unknown[] {
     type: 'context',
     elements: [{
       type: 'mrkdwn',
-      text: `Run \`${payload.runId.slice(0, 8)}…\`  ·  Story \`${payload.storyId.slice(0, 8)}…\`  ·  via Mushi QA`,
+      text: `Run \`${payload.runId.slice(0, 8)}…\`  ·  Story \`${payload.storyId.slice(0, 8)}…\`  ·  via Mushi Mushi QA`,
     }],
   })
 

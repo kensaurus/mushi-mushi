@@ -281,7 +281,7 @@ async function registerLinearWebhook(
       url: webhookUrl,
       teamId,
       resourceTypes: LINEAR_WEBHOOK_RESOURCE_TYPES,
-      label: 'Mushi webhook',
+      label: 'Mushi Mushi webhook',
     },
   }
 

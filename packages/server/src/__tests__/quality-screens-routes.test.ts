@@ -177,7 +177,7 @@ describe('POST /v1/admin/quality/held-reverts (Keep the fix, ADR 0117)', () => {
     }
     const act = async (action: string, ids: string[]) => (await call('POST', '/v1/admin/quality/held-reverts', { action, ids })).json.data.results
     expect(await act('keep', [H1, H2, H3])).toEqual([
-      { id: H1, ok: true, message: 'Kept: the fix stays, and Mushi does not revert it.' },
+      { id: H1, ok: true, message: 'Kept: the fix stays, and Mushi Mushi does not revert it.' },
       { id: H2, ok: false, message: 'This revert is not waiting for a person any more.' },
       { id: H3, ok: false, message: 'Revert not found.' },
     ])

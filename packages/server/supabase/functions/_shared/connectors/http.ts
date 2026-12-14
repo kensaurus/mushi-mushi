@@ -44,9 +44,9 @@ export const httpConnector: RecipeConnector = {
   title: 'Your own endpoint (signed HTTP)',
   capabilities: ['snapshot', 'drift'],
   requiredScopes: { snapshot: ['endpoint answers a signed POST with a snapshot'] },
-  credentialNote: 'Mushi stores a signing secret, not a key to your system. Your endpoint checks the signature and decides what to return.',
+  credentialNote: 'Mushi Mushi stores a signing secret, not a key to your system. Your endpoint checks the signature and decides what to return.',
   async probe(ctx) {
-    if (!endpointOf(ctx.config)) return notConnected('Set the https endpoint Mushi should call.')
+    if (!endpointOf(ctx.config)) return notConnected('Set the https endpoint Mushi Mushi should call.')
     if (!ctx.readCredential) return notConnected('Store a signing secret for this endpoint.')
     try {
       const res = await call(ctx, 'probe')
@@ -68,7 +68,7 @@ export const httpConnector: RecipeConnector = {
       throw new ConnectorError('Your endpoint did not return JSON.')
     }
     const v = validateSnapshot(raw)
-    if (!v.ok) throw new ConnectorError(`Your endpoint returned a snapshot Mushi cannot read: ${v.error}`)
+    if (!v.ok) throw new ConnectorError(`Your endpoint returned a snapshot Mushi Mushi cannot read: ${v.error}`)
     return v.snapshot
   },
   detectDrift(_prev, next: ConnectorSnapshot): DriftFinding[] {

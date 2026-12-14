@@ -415,7 +415,7 @@ describe('buildPipeline', () => {
 
 describe('helpers', () => {
   it('queueDetailKind reads the worker sentences', () => {
-    expect(queueDetailKind('Its release train failed CI; it goes in a later one while Mushi finds the cause.')).toBe('train_failed')
+    expect(queueDetailKind('Its release train failed CI; it goes in a later one while Mushi Mushi finds the cause.')).toBe('train_failed')
     expect(queueDetailKind('Approved; waits for the next release train.')).toBe('next_train')
     expect(queueDetailKind(null)).toBe('next_train')
     expect(queueDetailKind('CI failed: Quality Gate, Build & Typecheck.')).toBe('ci_failed')
@@ -589,7 +589,7 @@ describe('the merge queue detail texts of 2026-10-26', () => {
     expect(queueDetailKind('The conflict agent did not push within 90 minutes. Resolve it on GitHub.')).toBe('conflict_person')
     expect(queueDetailKind('Merge conflict: a Cursor agent is merging the base branch into the PR.')).toBe('other')
     expect(queueDetailKind('Merge conflict. Review changes are off, so no agent may push to the branch.')).toBe('followups_off')
-    expect(queueDetailKind('A draft runs no CI. Mushi marks one draft ready per tick.')).toBe('draft')
+    expect(queueDetailKind('A draft runs no CI. Mushi Mushi marks one draft ready per tick.')).toBe('draft')
     expect(failedChecksFromDetail('CI fails on its own commit (Build & Test, Lint). With review follow-ups on…')).toEqual(['Build & Test', 'Lint'])
     expect(failedChecksFromDetail('Members failed CI: gate, check.')).toEqual(['gate', 'check'])
   })
@@ -716,7 +716,7 @@ describe('waiting reports by cause', () => {
     const stages = run({ reports: ['parked', 'closed', 'hook', 'usage', 'never'].map((id) => rep(id)), history, attempts: [], reviews: [] })
     const parked = group(stages, 'parked_after_tries')!.group
     // The per-report budget is 2 fixes since review r3 P1-2; a report parked under the old cap of 3 had more.
-    expect(parked.label).toBe('1 report: Mushi tried 2 or more fixes, closed each one and stopped')
+    expect(parked.label).toBe('1 report: Mushi Mushi tried 2 or more fixes, closed each one and stopped')
     expect(parked.actions).toEqual(['expire', 'dismiss'])
     expect(parked.oldestAt).toBe('2026-10-01T01:00:00Z')
     expect(parked.items[0]).toMatchObject({ prUrl: 'https://github.com/acme/app/pull/9', prNumber: 9, repo: 'acme/app' })
@@ -753,7 +753,7 @@ describe('waiting reports by cause', () => {
     const stages = run({ attempts: [], reviews: [], reverts: [rv('a', 'https://github.com/acme/app/pull/910', '2026-11-07T00:00:00Z'), rv('b', 'https://github.com/acme/app/pull/918', '2026-11-08T00:00:00Z')] })
     const g = group(stages, 'revert_open')!
     expect(g.stage.id).toBe('merged')
-    expect(g.group.label).toBe('2 PRs: Mushi opened a revert and nobody acted')
+    expect(g.group.label).toBe('2 PRs: Mushi Mushi opened a revert and nobody acted')
     expect(g.group.actions).toEqual(['close_revert'])
     expect(g.group.oldestAt).toBe('2026-11-07T00:00:00Z')
     expect(g.group.items[0]).toMatchObject({ id: 'a', title: 'Revert: Streak banner shows too much', prNumber: 910, repo: 'acme/app', reportId: 'r-a' })
@@ -765,7 +765,7 @@ describe('waiting reports by cause', () => {
     const g = group(stages, 'revert_held')!
     expect(g.stage.id).toBe('merged')
     expect(g.group.tone).toBe('stuck')
-    expect(g.group.label).toBe('1 PR: Mushi held a revert: a person decides')
+    expect(g.group.label).toBe('1 PR: Mushi Mushi held a revert: a person decides')
     expect(g.group.actions).toEqual(['keep_fix'])
     expect(g.group.items[0]).toMatchObject({ id: 'h1', title: 'Raise the framework floor', prNumber: 666, repo: 'acme/app', reportId: 'r-h1', lastError: expect.stringMatching(/security fix/) })
     // Listed and stuck, not counted: the stage says which of its stuck it does not count (lead's walk 2026-12-10).

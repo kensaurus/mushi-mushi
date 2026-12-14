@@ -314,7 +314,7 @@ export function costFixPrBody(input: {
   baseline: MinutesSeries | null
 }): string {
   const lines = [
-    `Mushi CI cost fix for \`${input.workflowPath}\`.`,
+    `Mushi Mushi CI cost fix for \`${input.workflowPath}\`.`,
     '',
     '### What changed',
     input.summary,
@@ -322,7 +322,7 @@ export function costFixPrBody(input: {
     '### Why',
     KIND_WHY[input.kind],
   ]
-  if (input.evidence) lines.push('', '### What Mushi saw', input.evidence.slice(0, 2000))
+  if (input.evidence) lines.push('', '### What Mushi Mushi saw', input.evidence.slice(0, 2000))
   if (input.baseline && input.baseline.jobs > 0) {
     lines.push(
       '',
@@ -334,7 +334,7 @@ export function costFixPrBody(input: {
   }
   lines.push(
     '',
-    'This is a draft: review the change, mark it ready and merge it when it looks right. After it merges, Mushi measures this workflow\'s minutes per day for 14 days and shows the saving that actually happened next to the advice.',
+    'This is a draft: review the change, mark it ready and merge it when it looks right. After it merges, Mushi Mushi measures this workflow\'s minutes per day for 14 days and shows the saving that actually happened next to the advice.',
   )
   return lines.join('\n')
 }
@@ -445,11 +445,11 @@ export type CostFixRunResult =
 /** Plain-words errors the console shows as they are. */
 export const COST_FIX_ERRORS = {
   NO_REPO: 'This repository is no longer connected to the project.',
-  GITHUB_NOT_CONNECTED: 'Mushi has no GitHub access to this repository. Connect GitHub (App or token) for the project first.',
+  GITHUB_NOT_CONNECTED: 'Mushi Mushi has no GitHub access to this repository. Connect GitHub (App or token) for the project first.',
   WORKFLOW_NOT_FOUND: 'The workflow file is not on the default branch any more. Refresh the CI page; the advice may be out of date.',
-  WORKFLOW_UNREADABLE: 'Mushi could not read the workflow file from GitHub.',
+  WORKFLOW_UNREADABLE: 'Mushi Mushi could not read the workflow file from GitHub.',
   GITHUB_WORKFLOWS_WRITE_MISSING:
-    'The GitHub access Mushi uses cannot change workflow files. Give the GitHub App "Workflows: Read and write" (or use a token with the workflow scope), or make the change yourself from the advice.',
+    'The GitHub access Mushi Mushi uses cannot change workflow files. Give the GitHub App "Workflows: Read and write" (or use a token with the workflow scope), or make the change yourself from the advice.',
   GITHUB_ERROR: 'GitHub did not open the pull request. Try again in a few minutes.',
 } as const
 export type CostFixErrorCode = keyof typeof COST_FIX_ERRORS

@@ -876,7 +876,7 @@ describe('revert guards: CI attribution and security fixes', () => {
 
   it('names why a fix is a security fix, or null for an ordinary one', () => {
     expect(securityFixReason({ labels: ['bug', 'security'] })).toBe('The pull request is labelled "security".')
-    expect(securityFixReason({ reportSource: 'security_check' })).toBe("It fixes a finding from Mushi's security check.")
+    expect(securityFixReason({ reportSource: 'security_check' })).toBe("It fixes a finding from Mushi Mushi's security check.")
     expect(securityFixReason({ reportSource: 'security_advisory' })).toBe('It fixes a finding from a security advisory.')
     expect(securityFixReason({ reportSource: 'vuln-watch' })).toBe('It fixes a finding from the vulnerability watch.')
     expect(securityFixReason({ reportSource: 'widget' })).toBeNull()

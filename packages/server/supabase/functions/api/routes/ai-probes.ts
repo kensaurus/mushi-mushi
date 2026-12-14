@@ -154,8 +154,8 @@ async function qaCode(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   if (!acc.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
   const role = (acc.role as string | null | undefined) ?? null
   if (role !== 'owner' && role !== 'admin') return jsonError(c, 'FORBIDDEN', 'Only owners and admins can see a sign-in code for the QA address.', 403)
-  if (!deps.qaMail.domain()) return jsonError(c, 'NOT_SET_UP', 'Mushi’s QA mailbox is not set up on this server.', 503)
-  if (!(await qaAddressOf(db, projectId, deps.qaMail.domain()))) return jsonError(c, 'NOT_FOUND', 'This app has no QA address yet. Choose Send as “A Mushi QA mailbox” first.', 404)
+  if (!deps.qaMail.domain()) return jsonError(c, 'NOT_SET_UP', 'Mushi Mushi’s QA mailbox is not set up on this server.', 503)
+  if (!(await qaAddressOf(db, projectId, deps.qaMail.domain()))) return jsonError(c, 'NOT_FOUND', 'This app has no QA address yet. Choose Send as “A Mushi Mushi QA mailbox” first.', 404)
   const rate = await deps.claimRateLimit(db as never, `project:${projectId}:ai_qa_code`, QA_CODE_READS_PER_HOUR, 3600)
   if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${QA_CODE_READS_PER_HOUR} codes an hour.`, 429)
   let out: { address?: string; code?: string | null; link?: string | null; at?: string | null; error?: string }
@@ -384,7 +384,7 @@ async function putTarget(c: Context, deps: AiProbeRouteDeps): Promise<Response> 
   if (pp) return jsonError(c, 'VALIDATION_ERROR', pp, 400)
   const authMode = body.authMode ?? (prev?.auth_mode as ProbeAuthMode | undefined) ?? 'none'
   if (authMode === 'qa_mailbox') {
-    if (!deps.qaMail.domain()) return jsonError(c, 'VALIDATION_ERROR', 'Mushi\u2019s QA mailbox is not set up on this server. Choose another way to sign in.', 400)
+    if (!deps.qaMail.domain()) return jsonError(c, 'VALIDATION_ERROR', 'Mushi Mushi\u2019s QA mailbox is not set up on this server. Choose another way to sign in.', 400)
     // One address per app, minted once and kept when the endpoint is removed.
     const { error: mErr } = await db.from('ai_qa_mailboxes').upsert({ project_id: a.projectId, local_part: mintQaLocal(), created_by: c.get('userId') ?? null }, { onConflict: 'project_id', ignoreDuplicates: true })
     if (mErr) return jsonError(c, tablesMissing(mErr) ? 'NOT_SET_UP' : 'DB_ERROR', 'Could not give this app a QA address.', tablesMissing(mErr) ? 503 : 500)
@@ -518,7 +518,7 @@ async function startRun(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const dailyLimit = (target.daily_limit as number | null | undefined) ?? null
   if (dailyLimit && (await sentToday(db, a.projectId, deps.now())) >= dailyLimit) {
     const next = new Date(utcDayStart(deps.now()).getTime() + 86_400_000).toISOString().slice(0, 10)
-    return jsonError(c, 'DAILY_LIMIT', `This endpoint allows ${dailyLimit} messages a day and Mushi sent them today. The rest goes by itself after ${next} 00:00 UTC, with the daily check at 05:40 UTC.`, 429)
+    return jsonError(c, 'DAILY_LIMIT', `This endpoint allows ${dailyLimit} messages a day and Mushi Mushi sent them today. The rest goes by itself after ${next} 00:00 UTC, with the daily check at 05:40 UTC.`, 429)
   }
   const b = await budget(db, a.projectId, deps.now(), plannedSize(target))
   if (b.nextAt) {

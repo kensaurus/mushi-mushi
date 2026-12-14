@@ -250,7 +250,7 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
             ? {}
             : {
                 commitTitle: pull.title ? `${stripCiSkips(pull.title)} (#${number})` : undefined,
-                commitMessage: 'Merged from the Mushi console.',
+                commitMessage: 'Merged from the Mushi Mushi console.',
               }),
         },
       })

@@ -268,7 +268,7 @@ export function blastRadiusItem(
     return {
       status: 'not_checked',
       label: 'Policies: not checked',
-      detail: `It changes permissions on ${what}. The last Security scan of your database (${opts.scanWithoutRefsAt!.slice(0, 10)}) was made before Mushi recorded which tables each policy reads. Run the Supabase data check again (Security › Scan now, with Supabase connected), then Check again.`,
+      detail: `It changes permissions on ${what}. The last Security scan of your database (${opts.scanWithoutRefsAt!.slice(0, 10)}) was made before Mushi Mushi recorded which tables each policy reads. Run the Supabase data check again (Security › Scan now, with Supabase connected), then Check again.`,
       evidence: { ...evidence, scannedAt: null, scanWithoutRefsAt: opts.scanWithoutRefsAt },
     }
   }
@@ -276,7 +276,7 @@ export function blastRadiusItem(
     return {
       status: 'not_checked',
       label: 'Policies: not checked',
-      detail: `It changes permissions on ${what}, but Mushi has no Security scan of your database from the last ${POLICY_SCAN_MAX_AGE_DAYS} days to see which other tables read them. Run Security › Scan now, then Check again.`,
+      detail: `It changes permissions on ${what}, but Mushi Mushi has no Security scan of your database from the last ${POLICY_SCAN_MAX_AGE_DAYS} days to see which other tables read them. Run Security › Scan now, then Check again.`,
       evidence: { ...evidence, scannedAt: scan?.scannedAt ?? null },
     }
   }

@@ -83,7 +83,7 @@ describe('planExpiry', () => {
     expect(plan.expire[0]!.meta).toEqual({ keep: 1, expired: { at: NOW.toISOString(), from_status: 'triaged', cause: 'parked', by: 'auto' } })
     expect(Object.fromEntries(plan.refused.map((r) => [r.id, r.message]))).toEqual({
       'parked-new': 'It moved in the last 30 days.',
-      hook: 'Only work Mushi gave up on expires on its own.',
+      hook: 'Only work Mushi Mushi gave up on expires on its own.',
       verdict: 'The coding agent answered this one: close it with that answer instead.',
     })
   })

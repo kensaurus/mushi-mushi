@@ -1294,7 +1294,7 @@ ${
       // A drift finding's fix is its draft, written unchanged: no model call (drift-fix.ts).
       const driftReads = new Map<string, BaseFileState>();
       const driftFix = async (): Promise<FixOutput | Response> => {
-        usedModel = 'none (Mushi draft)';
+        usedModel = 'none (Mushi Mushi draft)';
         const stop = (why: string) => {
           llmSpan.end({ model: usedModel, inputTokens: 0, outputTokens: 0, latencyMs: Date.now() - llmStart });
           return blockFixAttempt(db, trace, dispatch, fixAttemptId, why.slice(0, 450), { files_changed: [], llm_model: usedModel });
@@ -1306,14 +1306,14 @@ ${
         if (sharedDb) return await stop(sharedDb);
         const notOwned = driftOwnershipRefusal(driftDraft!);
         if (notOwned) return await stop(notOwned);
-        if (!ghToken || !base) return await stop('Mushi could not read the repo to place the migration file. Reconnect GitHub (Connect, GitHub), then press Fix it again.');
+        if (!ghToken || !base) return await stop('Mushi Mushi could not read the repo to place the migration file. Reconnect GitHub (Connect, GitHub), then press Fix it again.');
         const { data: prior } = await db.from('fix_attempts').select('summary, pr_state, pr_number').eq('report_id', dispatch.report_id).not('pr_number', 'is', null);
         const again = driftRetryBlock(driftDraft!, (prior ?? []) as Array<{ summary: string | null; pr_state: string | null; pr_number: number | null }>);
         if (again) return await stop(again);
         // Its migration file gets a new timestamp each time: on top of the open PR it would be there twice.
         if (reuse) return await stop(`Pull request #${reuse.prNumber} already holds a draft for this finding. Merge it, or close it and press Fix it again for a new draft.`);
         const { tree } = await fetchRepoTreeWithBranchFallback({ token: ghToken, owner: repo.owner, repo: repo.repo, branch: base.sha });
-        if (tree.truncated) return await stop(`${repo.owner}/${repo.repo} is too large for GitHub to list in one read, so Mushi could not find its migrations folder. Add the draft from the Security page as a migration by hand.`);
+        if (tree.truncated) return await stop(`${repo.owner}/${repo.repo} is too large for GitHub to list in one read, so Mushi Mushi could not find its migrations folder. Add the draft from the Security page as a migration by hand.`);
         const blobs = (tree.tree ?? []).filter((e) => e.type === 'blob').map((e) => e.path);
         const targets = driftMigrationTargets(blobs, new Date());
         if (!targets) return await stop(`No migrations folder with versioned SQL files (like 20260101000000_name.sql) in ${repo.owner}/${repo.repo}. Add the draft from the Security page as a migration by hand.`);
@@ -1587,7 +1587,7 @@ ${
       const prSpan = trace.span('github.pr');
       // The edits were written on the PR found before the model ran: if that changed, they do not fit.
       if ((await pickOpenPr())?.prUrl !== pickedPr?.prUrl) {
-        throw new Error("This report's pull request was opened or closed while Mushi was writing this fix. Nothing was pushed; try again.");
+        throw new Error("This report's pull request was opened or closed while Mushi Mushi was writing this fix. Nothing was pushed; try again.");
       }
       const prBranch =
         reuse?.branch ??
@@ -1629,7 +1629,7 @@ ${
       // or for a first try, the branch gets a PR the usual way.
       const refreshed = reuse
         ? await refreshOpenPullRequest(ghToken, { owner: repo.owner, repo: repo.repo }, reuse.prNumber, {
-            append: `### Added by a Mushi retry (AI-generated)\n\n${fix.summary}\n\n${prFiles.map((f) => `- \`${f.path}\``).join('\n')}`,
+            append: `### Added by a Mushi Mushi retry (AI-generated)\n\n${fix.summary}\n\n${prFiles.map((f) => `- \`${f.path}\``).join('\n')}`,
             labels,
           })
         : ({ open: false } as const);
@@ -2250,7 +2250,7 @@ async function markCrossRepoSpan(
   // know "this is half the change". GitHub Issues API works for PRs.
   if (primaryRepoRow) {
     const body = [
-      `**Mushi: cross-repo coordination**`,
+      `**Mushi Mushi: cross-repo coordination**`,
       ``,
       `This bug appears to span multiple repos in this project. Sibling fixes have been queued for:`,
       ``,
@@ -2336,7 +2336,7 @@ async function dispatchToCloudAgent(
   // and the fix would carry no model record (ADR 0102). Refused before any call.
   if (requestedAgent === 'cursor_cloud' && !cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model)) {
     throw new Error(
-      'No Cursor model is chosen for this app, and Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud, then try again.',
+      'No Cursor model is chosen for this app, and Mushi Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud, then try again.',
     );
   }
   const targetRepoId = typeof dispatchMeta.target_repo_id === 'string' ? dispatchMeta.target_repo_id : null;
@@ -2469,7 +2469,7 @@ async function dispatchToCloudAgent(
     prompt,
     branchName,
     model,
-    name: `Mushi fix ${dispatch.report_id.slice(0, 8)}`,
+    name: `Mushi Mushi fix ${dispatch.report_id.slice(0, 8)}`,
     autoCreatePR,
     ...(pinnedCursorKeyId ? { pinnedCursorKeyId } : {}),
     ...(chosenCursorKeyId ? { chosenCursorKeyId } : {}),
@@ -3449,6 +3449,6 @@ function buildPrBody(
  */
 function reportConsoleLink(reportId: string): string {
   const adminBase = Deno.env.get('ADMIN_BASE_URL')?.replace(/\/$/, '') ?? null;
-  return adminBase ? `[Open report in the Mushi console](${adminBase}/reports/${encodeURIComponent(reportId)})` : '';
+  return adminBase ? `[Open report in the Mushi Mushi console](${adminBase}/reports/${encodeURIComponent(reportId)})` : '';
 }
 

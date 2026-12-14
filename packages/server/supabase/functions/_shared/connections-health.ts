@@ -142,13 +142,13 @@ function githubConnection(input: ConnectionsInput, projectId: string, repo: stri
   const hasToken = !!settings?.github_installation_token_ref
   if (probe) {
     const sev = healthSeverity(probe.last_status)
-    if (sev === 'ok') return { state: 'ok', reason: `Mushi can open ${repo}.`, fix: null }
-    if (sev === 'red') return { state: 'problem', reason: `GitHub refused Mushi's access to ${repo} (checked ${day(probe.last_at ?? '')}).`, fix: reconnect }
+    if (sev === 'ok') return { state: 'ok', reason: `Mushi Mushi can open ${repo}.`, fix: null }
+    if (sev === 'red') return { state: 'problem', reason: `GitHub refused Mushi Mushi's access to ${repo} (checked ${day(probe.last_at ?? '')}).`, fix: reconnect }
     return { state: 'problem', reason: `GitHub answers for ${repo}, but with an error (checked ${day(probe.last_at ?? '')}).`, fix: reconnect }
   }
   if (hasApp) return { state: 'ok', reason: `Connected to ${repo} through the GitHub App.`, fix: null }
   if (hasToken) return { state: 'unknown', reason: `A GitHub token is saved for ${repo}. Not checked yet.`, fix: null }
-  return { state: 'problem', reason: `Mushi has no access to ${repo}.`, fix: reconnect }
+  return { state: 'problem', reason: `Mushi Mushi has no access to ${repo}.`, fix: reconnect }
 }
 
 function sentryConnection(input: ConnectionsInput, projectId: string): Connection {

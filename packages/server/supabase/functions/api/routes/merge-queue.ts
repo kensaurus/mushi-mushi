@@ -313,7 +313,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       if (typeof body.autoDecide !== 'boolean') return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'autoDecide is true or false.' } }, 400);
       // Decide for me (ADR 0055) merges and closes PRs without a person: owners and admins only.
       if (access.role !== 'owner' && access.role !== 'admin') {
-        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi decide for this app.' } }, 403);
+        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi Mushi decide for this app.' } }, 403);
       }
       // Why: required to turn it on (Mushi then merges without a person), optional to turn it off.
       const why = autoDecideReason(body.reason, body.autoDecide);
@@ -325,7 +325,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       if (typeof body.mergeWithoutCi !== 'boolean') return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'mergeWithoutCi is true or false.' } }, 400);
       // Merging what no CI tested (ADR 0083): owners and admins only.
       if (access.role !== 'owner' && access.role !== 'admin') {
-        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi merge without CI.' } }, 403);
+        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi Mushi merge without CI.' } }, 403);
       }
       patch.merge_without_ci = body.mergeWithoutCi;
     }
@@ -333,7 +333,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       if (typeof body.readyLocalDrafts !== 'boolean') return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'readyLocalDrafts is true or false.' } }, 400);
       // A ready PR is one Decide for me and the trains may merge: owners and admins only.
       if (access.role !== 'owner' && access.role !== 'admin') {
-        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi mark local worker drafts ready.' } }, 403);
+        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi Mushi mark local worker drafts ready.' } }, 403);
       }
       patch.ready_local_worker_drafts = body.readyLocalDrafts;
     }

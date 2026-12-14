@@ -244,7 +244,7 @@ export function sdkDiagnosticVerdict(input: {
       status: 'native-never-seen',
       recommendedFix:
         'The SDK has been seen from web/server origins but never from a native Capacitor ' +
-        'build. Ensure the Mushi env vars are in the native build and that you have ' +
+        'build. Ensure the Mushi Mushi env vars are in the native build and that you have ' +
         'installed the app from the store after the last CI build.',
     }
   }
@@ -255,7 +255,7 @@ export function sdkDiagnosticVerdict(input: {
     return {
       status: 'ci-secret-missing',
       recommendedFix:
-        'SDK has never sent a heartbeat. Check that the Mushi env vars are set and the ' +
+        'SDK has never sent a heartbeat. Check that the Mushi Mushi env vars are set and the ' +
         'build:native step includes them.',
     }
   }

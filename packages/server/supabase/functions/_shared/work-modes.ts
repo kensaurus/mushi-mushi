@@ -71,11 +71,11 @@ export function conflictClaimBlock(
   row: ConflictQueueRow,
   ctx: { laneRepo: string | null; branch: string | null; lastLocalEndAt: string | null; now: Date },
 ): string | null {
-  if (!ctx.laneRepo) return 'This worker does not say which repository the lane\'s clone is. Update the Mushi CLI on the machine.'
+  if (!ctx.laneRepo) return 'This worker does not say which repository the lane\'s clone is. Update the Mushi Mushi CLI on the machine.'
   if (row.repo.toLowerCase() !== ctx.laneRepo.toLowerCase()) return `The PR is in ${row.repo}, not in this lane's clone (${ctx.laneRepo}).`
   if (!conflictWaiting(row)) return 'The PR does not wait for a conflict agent.'
   if ((row.conflict_agents ?? 0) >= MAX_CONFLICT_AGENTS) return `Both conflict agents (${MAX_CONFLICT_AGENTS} of ${MAX_CONFLICT_AGENTS}) were used on this PR.`
-  if (!row.head_sha || !/^[0-9a-f]{40}$/.test(row.head_sha)) return 'Mushi has not recorded the PR\'s head commit yet.'
+  if (!row.head_sha || !/^[0-9a-f]{40}$/.test(row.head_sha)) return 'Mushi Mushi has not recorded the PR\'s head commit yet.'
   if (row.claimed_until && Date.parse(row.claimed_until) > ctx.now.getTime()) return 'The merge queue is checking this PR right now.'
   if ((ctx.branch ?? '').startsWith('mushi/revert-')) return 'A revert PR is never merged into by an agent.'
   if (ctx.lastLocalEndAt && ctx.now.getTime() - Date.parse(ctx.lastLocalEndAt) < LOCAL_CONFLICT_RETRY_MS) {

@@ -420,7 +420,7 @@ async function redTrain(db: SupabaseClient, train: TrainRow, token: string, ref:
     }
   }
   const why = `CI failed: ${names}.`
-  await deps.closePr(token, ref, train.pr_number!, `${why} Mushi retries part of this train to find the pull request that breaks it.`)
+  await deps.closePr(token, ref, train.pr_number!, `${why} Mushi Mushi retries part of this train to find the pull request that breaks it.`)
   await deps.deleteBranch(token, ref, train.branch)
   await setTrainState(db, train.id, { state: 'failed', updated_at: now, detail: `${RED_TRAIN_DETAIL_PREFIX} ${names}.` })
   const { retry, deferred, failedAlone } = bisectTrain(train.members)
@@ -430,7 +430,7 @@ async function redTrain(db: SupabaseClient, train: TrainRow, token: string, ref:
     await trainEvent(db, [{ fix_attempt_id: failedAlone.fixAttemptId, project_id: train.project_id, repo: train.repo, pr_number: failedAlone.prNumber }], 'fail', 'Release train: this fix breaks CI', why, `train-alone:${train.id}`)
     return 'held'
   }
-  await setRows(db, deferred.map((m) => m.rowId), { state: 'queued', train_id: null, detail: 'Its release train failed CI; it goes in a later one while Mushi finds the cause.' })
+  await setRows(db, deferred.map((m) => m.rowId), { state: 'queued', train_id: null, detail: 'Its release train failed CI; it goes in a later one while Mushi Mushi finds the cause.' })
   const candidates: TrainCandidate[] = retry.map((m) => ({
     rowId: m.rowId,
     fixAttemptId: m.fixAttemptId,
@@ -584,13 +584,13 @@ export async function runTrainTick(
       } else if (c.draft && !r.queued_by) {
         notes.set(r.id, { state: 'queued', detail: DRAFT_WAITS_FOR_PERSON })
       } else if (c.draft) {
-        let detail = 'A draft runs no CI. Mushi marks one draft ready per tick; it rides a release train once its CI is green.'
+        let detail = 'A draft runs no CI. Mushi Mushi marks one draft ready per tick; it rides a release train once its CI is green.'
         if (readied < DRAFTS_READIED_PER_TICK) {
           readied++
           const res = await deps.ready(args.token, ref, r.pr_number)
           detail = res.ok
             ? 'Marked ready for review so its CI runs; it rides a release train once CI is green.'
-            : `A draft runs no CI, and Mushi could not mark it ready: ${(res.message ?? 'GitHub refused').slice(0, 200)}`
+            : `A draft runs no CI, and Mushi Mushi could not mark it ready: ${(res.message ?? 'GitHub refused').slice(0, 200)}`
         }
         notes.set(r.id, { state: 'queued', detail })
       } else {

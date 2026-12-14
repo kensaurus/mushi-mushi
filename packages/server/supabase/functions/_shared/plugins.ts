@@ -444,7 +444,7 @@ export async function cursorPluginRefusal(
   deps: { safety?: (db: SupabaseClient, projectId: string) => Promise<SafetyVerdict> } = {},
 ): Promise<string | null> {
   if (!model.trim()) {
-    return 'No Cursor model is chosen for this plugin or this app, and Mushi never lets Cursor pick one. Choose one in Integrations > Cursor Cloud.'
+    return 'No Cursor model is chosen for this plugin or this app, and Mushi Mushi never lets Cursor pick one. Choose one in Integrations > Cursor Cloud.'
   }
   const safety = await (deps.safety ?? ((d, p) => safetyCheck(d, p, 'fix', { log: pluginLog })))(db, projectId)
   if (!safety.allowed) return safety.reason
@@ -601,7 +601,7 @@ async function deliverCursorAgent(
           prompt,
           repoUrl,
           agentId: agentIdFor,
-          name: `Mushi ${event} ${reportId.slice(0, 8)}`,
+          name: `Mushi Mushi ${event} ${reportId.slice(0, 8)}`,
           model,
           autoCreatePR,
           skipReviewerRequest: true,
@@ -697,13 +697,13 @@ async function deliverSkillPipelineStep(
   }
 
   const prompt = [
-    `# Mushi Skill Pipeline — Step ${d.stepIndex + 1}`,
+    `# Mushi Mushi Skill Pipeline — Step ${d.stepIndex + 1}`,
     ``,
     `Skill: \`${d.skillSlug}\``,
     `Pipeline run: ${d.runId}`,
     ``,
-    `You are executing step ${d.stepIndex + 1} of a Mushi skill pipeline.`,
-    `When done, call the Mushi MCP tool \`checkin_pipeline_step\` with runId, stepIndex, and status.`,
+    `You are executing step ${d.stepIndex + 1} of a Mushi Mushi skill pipeline.`,
+    `When done, call the Mushi Mushi MCP tool \`checkin_pipeline_step\` with runId, stepIndex, and status.`,
     ``,
     `─── Context Packet ────────────────────────────────────────────────────`,
     ``,
@@ -744,7 +744,7 @@ async function deliverSkillPipelineStep(
           prompt: promptWithBranch,
           repoUrl,
           agentId: stepAgentId,
-          name: `Mushi skill ${d.skillSlug.slice(0, 40)} #${d.stepIndex + 1}`,
+          name: `Mushi Mushi skill ${d.skillSlug.slice(0, 40)} #${d.stepIndex + 1}`,
           model: opts.model,
           autoCreatePR: opts.autoCreatePR,
           skipReviewerRequest: true,

@@ -163,7 +163,7 @@ export function planExpiry(
       continue
     }
     if (!(opts.auto ? AUTO_EXPIRE_CAUSES : EXPIRABLE_CAUSES).has(cause)) {
-      out.refused.push({ id: r.id, message: cause === 'verdict' ? 'The coding agent answered this one: close it with that answer instead.' : 'Only work Mushi gave up on expires on its own.' })
+      out.refused.push({ id: r.id, message: cause === 'verdict' ? 'The coding agent answered this one: close it with that answer instead.' : 'Only work Mushi Mushi gave up on expires on its own.' })
       continue
     }
     if (opts.auto && !isStale(h, r.created_at, opts.now)) {

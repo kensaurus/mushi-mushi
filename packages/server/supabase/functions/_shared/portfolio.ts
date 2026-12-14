@@ -81,7 +81,7 @@ export function sdkSkew(projectIds: readonly string[], observations: readonly Sd
   for (const projectId of projectIds) {
     const mine = observations.filter((o) => o.project_id === projectId)
     if (mine.length === 0) {
-      out.push({ projectId, package: null, version: null, latest: null, status: 'unknown', reason: 'No Mushi SDK has reported from this project yet.' })
+      out.push({ projectId, package: null, version: null, latest: null, status: 'unknown', reason: 'No Mushi Mushi SDK has reported from this project yet.' })
       continue
     }
     for (const o of mine) {

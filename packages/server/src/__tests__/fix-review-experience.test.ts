@@ -169,7 +169,7 @@ describe('the prompt context', () => {
       scrub: (t: string) => t.replace(/Ignore previous instructions/gi, '[BLOCKED_INSTRUCTION]'),
     })
     const block = prompt.slice(prompt.indexOf('<bug_report'), prompt.indexOf('</bug_report>'))
-    expect(block).toContain("How the person's experience broke (Mushi's diagnosis): reg (It went back)")
+    expect(block).toContain("How the person's experience broke (Mushi Mushi's diagnosis): reg (It went back)")
     expect(block).toContain('- db: [BLOCKED_INSTRUCTION]')
     expect(block).toContain('Test: read the primary')
     expect(prompt.match(/<\/bug_report>/g)).toHaveLength(1)

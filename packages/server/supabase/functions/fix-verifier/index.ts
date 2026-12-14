@@ -819,7 +819,7 @@ async function mergeVerified(
     kind: 'auto_merged',
     status: 'ok',
     label: 'Merged on proof',
-    detail: `Every check passed on ${m.headSha.slice(0, 7)}; Mushi squash-merged it.`,
+    detail: `Every check passed on ${m.headSha.slice(0, 7)}; Mushi Mushi squash-merged it.`,
     dedupe: `auto_merged:${m.attempt.id}:${m.headSha}`,
     payload: { headSha: m.headSha, mergeSha },
   }).catch((err) => log.warn('auto_merged event not written', { fixAttemptId: m.attempt.id, err: String(err) }))
@@ -971,7 +971,7 @@ async function watchOne(ctx: RunContext, merge: MergedRow): Promise<void> {
     if (signal.notCaused) {
       // CI failed on the merge, but not because of this fix (or Mushi cannot tell): no revert, no "regressed".
       await setRevertState(db, row.id, 'needs_person', null, {
-        detail: signal.notCaused.verdict === 'not_caused' ? 'The failing checks are not this fix\'s.' : 'Mushi could not tell whether this fix broke CI.',
+        detail: signal.notCaused.verdict === 'not_caused' ? 'The failing checks are not this fix\'s.' : 'Mushi Mushi could not tell whether this fix broke CI.',
         evidence: signal.evidence,
       })
       await insertVerifyEvent(db, { fixAttemptId: merge.fix_attempt_id, projectId: merge.project_id }, {
@@ -1061,7 +1061,7 @@ async function holdBatchRevert(
   r: { attempt: AttemptRow; merge: MergedRow; regressionId: string; signal: RegressionSignal; detail: string | null; evidence: Record<string, unknown> | null },
 ): Promise<void> {
   const n = r.attempt.merged_via_pr_number as number
-  const why = `This fix shipped inside PR #${n} with other changes, so Mushi does not revert it on its own. Check it and revert by hand, or keep it.`
+  const why = `This fix shipped inside PR #${n} with other changes, so Mushi Mushi does not revert it on its own. Check it and revert by hand, or keep it.`
   await setRevertState(ctx.db, r.regressionId, 'needs_person', null, {
     detail: why,
     evidence: { ...(r.evidence ?? {}), shippedIn: { number: n, url: r.attempt.merged_via_pr_url ?? null } },
@@ -1123,12 +1123,12 @@ async function tryRevert(
   try {
     const files = await r.loadPrFiles()
     if (!files || files.length === 0) {
-      await setRevertState(db, r.regressionId, 'not_safe', null, why('Mushi could not list every file the fix changed.'))
+      await setRevertState(db, r.regressionId, 'not_safe', null, why('Mushi Mushi could not list every file the fix changed.'))
       return null
     }
     const defaultBranch = await (deps.defaultBranch ?? fetchDefaultBranch)(r.token, r.ref)
     if (!defaultBranch) {
-      await setRevertState(db, r.regressionId, 'failed', null, why('Mushi could not read the default branch.'))
+      await setRevertState(db, r.regressionId, 'failed', null, why('Mushi Mushi could not read the default branch.'))
       return null
     }
     const compare = await (deps.compare ?? compareCommits)(r.token, r.ref, r.merge.merge_sha, defaultBranch)
@@ -1172,7 +1172,7 @@ async function tryRevert(
       kind: 'revert_opened',
       status: 'pending',
       label: 'Revert PR opened',
-      detail: `${pr.url} (Mushi never merges a revert on its own)`,
+      detail: `${pr.url} (Mushi Mushi never merges a revert on its own)`,
       dedupe: `revert_opened:${r.attempt.id}:${r.merge.merge_sha}`,
       payload: { url: pr.url, number: pr.number, branch: pr.branch, signal: r.signal },
     })

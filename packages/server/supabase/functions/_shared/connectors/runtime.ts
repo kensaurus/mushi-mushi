@@ -178,7 +178,7 @@ export async function runConnector(db: Db, entry: ConnectorEntry, manifest: unkn
     const v = validateSnapshot(raw)
     if (!v.ok) {
       await storeSnapshot(db, entry, false, null, `invalid snapshot: ${v.error}`)
-      return { kind, instanceId: entry.instanceId, status: 'error', reason: `${entry.connector.title} returned data Mushi cannot read.`, snapshot: null, findings: [] }
+      return { kind, instanceId: entry.instanceId, status: 'error', reason: `${entry.connector.title} returned data Mushi Mushi cannot read.`, snapshot: null, findings: [] }
     }
     await storeSnapshot(db, entry, true, v.snapshot, null)
     const findings = entry.connector.detectDrift ? entry.connector.detectDrift(prev, v.snapshot, manifest) : []

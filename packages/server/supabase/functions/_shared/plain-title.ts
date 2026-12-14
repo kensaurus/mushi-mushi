@@ -79,5 +79,5 @@ const REVERT_PREFIX = 'Revert: '
  */
 export function revertPrTitle(fixTitle: string | null | undefined): string {
   const inner = plainTitle(fixTitle, PLAIN_TITLE_MAX - REVERT_PREFIX.length).replace(/^revert:\s*/i, '')
-  return `${REVERT_PREFIX}${inner || 'a Mushi fix'}`
+  return `${REVERT_PREFIX}${inner || 'a Mushi Mushi fix'}`
 }

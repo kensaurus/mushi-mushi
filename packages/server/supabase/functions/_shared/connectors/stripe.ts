@@ -186,7 +186,7 @@ export const stripeConnector: RecipeConnector = {
   title: 'Stripe',
   capabilities: ['snapshot'],
   requiredScopes: { snapshot: READ_SCOPES },
-  credentialNote: 'Create a restricted key in Stripe (Developers → API keys → Create restricted key) with Read on Products, Prices, Subscriptions and Checkout Sessions and nothing else. Name each app with an `app` metadata key on its prices or products, and bind the app here with that value. Mushi keeps counts per app and the list prices of your products (for the break-even price): no customers, payment amounts or cards.',
+  credentialNote: 'Create a restricted key in Stripe (Developers → API keys → Create restricted key) with Read on Products, Prices, Subscriptions and Checkout Sessions and nothing else. Name each app with an `app` metadata key on its prices or products, and bind the app here with that value. Mushi Mushi keeps counts per app and the list prices of your products (for the break-even price): no customers, payment amounts or cards.',
   actions: [],
   async probe(ctx) {
     if (!ctx.readCredential) return notConnected('Add a Stripe restricted key with read access to Products, Prices, Subscriptions and Checkout Sessions.')

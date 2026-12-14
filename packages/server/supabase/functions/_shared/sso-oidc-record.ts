@@ -31,7 +31,7 @@ export function oidcRecordFields(body: OidcBody): OidcRecord {
     return {
       ok: false,
       code: 'SECRET_NOT_STORED',
-      message: "Mushi doesn't store OIDC client secrets. Remove it and give it to Supabase support directly.",
+      message: "Mushi Mushi doesn't store OIDC client secrets. Remove it and give it to Supabase support directly.",
     }
   }
   const issuer = typeof body.issuerUrl === 'string' ? body.issuerUrl.trim() : ''

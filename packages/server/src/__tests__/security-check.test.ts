@@ -442,7 +442,7 @@ describe('runSecurityCheck', () => {
     expect(s.status).toBe('done')
     expect(refused).toBe(1)
     const [row] = db.tables.security_check_runs as Array<Record<string, unknown>>
-    expect(row).toMatchObject({ status: 'error', error: 'The check finished, but Mushi could not store its result. Scan again.' })
+    expect(row).toMatchObject({ status: 'error', error: 'The check finished, but Mushi Mushi could not store its result. Scan again.' })
     expect(row.finished_at).toBeTruthy()
   })
 
@@ -803,7 +803,7 @@ describe('anonymous sign-ins make "any signed-in user" mean anyone', () => {
 describe('report text', () => {
   it('names the live evidence and the proposed migration, and no row values', () => {
     const [f] = finalizeFindings(evaluateSnapshot({ relations: [OPEN_TABLE()], policies: [], buckets: [], storagePolicies: [], advisors: [] }), {})
-    const r = reportForSecFinding({ ...f!, evidence: { kind: 'anon_read', at: NOW.toISOString(), reproduced: true, count: 3, columns: ['body', 'id', 'user_id'], detail: 'A request with only the public key can read 3 rows (columns: body, id, user_id). Mushi kept no row data.' } })
+    const r = reportForSecFinding({ ...f!, evidence: { kind: 'anon_read', at: NOW.toISOString(), reproduced: true, count: 3, columns: ['body', 'id', 'user_id'], detail: 'A request with only the public key can read 3 rows (columns: body, id, user_id). Mushi Mushi kept no row data.' } })
     expect(r.description).toContain('Live test (')
     expect(r.description).toContain('Proposed migration')
     expect(r.pattern_key).toBe(KEY)
@@ -1036,7 +1036,7 @@ describe('security check routes', () => {
       const target = { kind: 'drift', name: 'objects' }
       const db = seed({
         security_check_runs: [{ id: 'run-1', project_id: P, status: 'done', trigger: 'manual', started_at: '2026-12-02T05:00:00Z', finished_at: '2026-12-02T05:01:00Z', summary: { findings: [{ target, targets: ['public.t.p1', 'public.f'] }] } }],
-        reports: [secReport(1, target, { description: 'Why.\n```sql\nold\n```\nHow Mushi re-tests it: x', environment: { securityCheck: { ruleId: 'live_only', target, migration: mig } } })],
+        reports: [secReport(1, target, { description: 'Why.\n```sql\nold\n```\nHow Mushi Mushi re-tests it: x', environment: { securityCheck: { ruleId: 'live_only', target, migration: mig } } })],
       })
       const { a, audits } = app(db)
       const res = await post(a, { action: 'remove', reportIds: [R(1)], objects: ['public.f'], reason: 'Nothing calls it' })
@@ -1074,7 +1074,7 @@ describe('security check routes', () => {
       const res = await post(a, { action: 'remove', reportIds: [R(1)], objects: ['public.f'], reason: 'Not ours' })
       expect(res.status).toBe(200)
       const out = ((await res.json()) as { data: { results: Array<{ outcome: string; detail: string }> } }).data.results
-      expect(out).toEqual([expect.objectContaining({ outcome: 'skipped', detail: "This database is shared by yen-yen and 1 app in another workspace. Only objects Mushi can tell are this app's own can be removed. Not this app's own: public.f." })])
+      expect(out).toEqual([expect.objectContaining({ outcome: 'skipped', detail: "This database is shared by yen-yen and 1 app in another workspace. Only objects Mushi Mushi can tell are this app's own can be removed. Not this app's own: public.f." })])
       expect((report(db, 1).environment as { securityCheck: { migration: string } }).securityCheck.migration).toBe(mig)
       expect(audits.filter((x) => (x as unknown[])[3] === 'security_check.decided' && JSON.stringify(x).includes('"decision":"remove"'))).toEqual([])
       // A sorted draft: this app's own object can be removed.

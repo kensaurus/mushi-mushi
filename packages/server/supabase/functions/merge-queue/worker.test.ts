@@ -333,7 +333,7 @@ test('in a train app, conflicting PRs get agents even though the train holds the
     createAgent: ((_k: string, input: Row) => (started.push(String(input.name)), Promise.resolve({ agentId: 'a' }))) as never,
     train: { branchSha: unused, createBranch: unused, mergeInto: unused, openPr: unused, closePr: unused, deleteBranch: unused, mergeMethod: unused, trainMerge: unused } as never,
   }))
-  assertEquals(started, ['Mushi merge conflict #7', 'Mushi merge conflict #8'])
+  assertEquals(started, ['Mushi Mushi merge conflict #7', 'Mushi Mushi merge conflict #8'])
   const r3 = writes.filter((w) => w.table === 'fix_merge_queue' && w.value.id === 'r3').at(-1)?.value
   assertEquals(String(r3?.detail).startsWith('Conflicts with the base branch; waits for a free conflict agent (2 ahead'), true)
 })

@@ -112,7 +112,7 @@ export function failuresOnBase(failed: string[], base: ChecksView): boolean {
  * Before 2026-12-03 the queue and the train marked any queued draft ready,
  * so "Decide for me" queued and merged agents' drafts.
  */
-export const DRAFT_WAITS_FOR_PERSON = 'A draft: Mushi marks it ready only when a person queued it. Mark it ready for review on GitHub and it merges once its CI is green.'
+export const DRAFT_WAITS_FOR_PERSON = 'A draft: Mushi Mushi marks it ready only when a person queued it. Mark it ready for review on GitHub and it merges once its CI is green.'
 
 export type QueueStep =
   | { do: 'done' }

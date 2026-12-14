@@ -321,7 +321,7 @@ describe('syncAwaitingLockfileJobs', () => {
 
     expect(r).toMatchObject({ outcome: 'pr_opened', lockfile: 'timeout' })
     const body = String((gh.openPullRequestForBranch.mock.calls[0] as unknown as [Record<string, unknown>])[0].body)
-    expect(body).toContain(`**Lockfile not refreshed** — add the Mushi lockfile workflow (${LOCKFILE_HELPER_DOCS_URL})`)
+    expect(body).toContain(`**Lockfile not refreshed** — add the Mushi Mushi lockfile workflow (${LOCKFILE_HELPER_DOCS_URL})`)
     expect(findQueries(queries, 'sdk_upgrade_jobs', 'update')[0].payload).toMatchObject({
       status: 'completed',
       release_status: 'pr_opened',

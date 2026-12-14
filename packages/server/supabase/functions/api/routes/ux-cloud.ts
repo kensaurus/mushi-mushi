@@ -81,7 +81,7 @@ export function registerUxCloudRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json(
         {
           ok: false,
-          error: { code: 'NO_REPO_ACCESS', message: `Mushi’s GitHub connection cannot see ${owner}/${repo}. Reconnect GitHub for this repo, or run the command yourself.` },
+          error: { code: 'NO_REPO_ACCESS', message: `Mushi Mushi’s GitHub connection cannot see ${owner}/${repo}. Reconnect GitHub for this repo, or run the command yourself.` },
           data: { fallback },
         },
         409,

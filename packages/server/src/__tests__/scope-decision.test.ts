@@ -97,7 +97,7 @@ describe('what Mushi does with it', () => {
     expect(state).toMatchObject({ state: 'needs_you', line: `PR #1154 fixes it. ${row.needs_human_decision}`, action: { kind: 'review_pr', url: attempt.pr_url } })
     expect(toPublicReview({ ...row, fix_attempt_id: 'f1' } as never, 'h1').label).toBe('AI review: a person decides')
     const comment = formatReviewComment(review(), { model: 'm', headSha: 'h1', diff: { shownFiles: 5, totalFiles: 5, truncated: false }, reportUrl: null })
-    expect(comment).toContain('### Mushi review: A person decides')
+    expect(comment).toContain('### Mushi Mushi review: A person decides')
     expect(comment).toContain('locales/es/misc.json and 1 more')
     expect(comment).not.toContain('Fix first')
     expect(reviewRefusal('REVIEW_NOT_MERGE', 'm', { verdict: 'fix_first', needsHumanDecision: row.needs_human_decision }).detail).toContain('A person decides')

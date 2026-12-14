@@ -69,11 +69,11 @@ export function buildApprovalBlocks(approval: ApprovalRow, adminBaseUrl: string 
     },
   ]
   if (pageUrl) {
-    elements.push({ type: 'button', text: { type: 'plain_text', text: 'Open in Mushi', emoji: true }, url: pageUrl, action_id: `open_approval:${approval.id}` })
+    elements.push({ type: 'button', text: { type: 'plain_text', text: 'Open in Mushi Mushi', emoji: true }, url: pageUrl, action_id: `open_approval:${approval.id}` })
   }
   const blocks: unknown[] = [
     { type: 'section', text: { type: 'mrkdwn', text: `*Waiting for your OK:* ${esc(approval.summary)}` } },
-    { type: 'context', elements: [{ type: 'mrkdwn', text: `Asked by ${who}${via}. Waits until ${esc(approval.expires_at.slice(0, 16).replace('T', ' '))} UTC. Only linked Mushi members can answer.` }] },
+    { type: 'context', elements: [{ type: 'mrkdwn', text: `Asked by ${who}${via}. Waits until ${esc(approval.expires_at.slice(0, 16).replace('T', ' '))} UTC. Only linked Mushi Mushi members can answer.` }] },
     { type: 'actions', block_id: `mushi_approval_${approval.id}`, elements },
   ]
   // A merge request quotes the fix agent's own summary after "Merge PR #n in
@@ -129,7 +129,7 @@ export async function decideApprovalFromSlack(
   try {
     row = await loadApproval(db, input.approvalId)
   } catch (err) {
-    if (err instanceof ApprovalsUnavailable) return { ok: false, text: ':x: Mushi could not read that request right now. Try again in a minute.' }
+    if (err instanceof ApprovalsUnavailable) return { ok: false, text: ':x: Mushi Mushi could not read that request right now. Try again in a minute.' }
     throw err
   }
   if (!row) return { ok: false, text: ':x: That request no longer exists.' }
@@ -147,7 +147,7 @@ export async function decideApprovalFromSlack(
     try {
       declined = await declineApproval(db, row.id, { approverUserId: member.userId, decidedVia: 'slack', now })
     } catch {
-      return { ok: false, projectId: row.project_id, text: ':x: Mushi could not record that right now. Nothing was done.' }
+      return { ok: false, projectId: row.project_id, text: ':x: Mushi Mushi could not record that right now. Nothing was done.' }
     }
     return declined
       ? { ok: true, decision: 'decline', approverUserId: member.userId, projectId: row.project_id, text: `:wastebasket: *Declined* by <@${input.actor.slackUserId}>. Nothing will run.` }
@@ -158,7 +158,7 @@ export async function decideApprovalFromSlack(
   try {
     answer = await deps.approve(row.id, member.userId)
   } catch {
-    return { ok: false, projectId: row.project_id, text: ':x: Mushi could not run that right now. Nothing was merged or started.' }
+    return { ok: false, projectId: row.project_id, text: ':x: Mushi Mushi could not run that right now. Nothing was merged or started.' }
   }
   const ok = answer.status >= 200 && answer.status < 300 && answer.body.ok === true
   if (!ok) {

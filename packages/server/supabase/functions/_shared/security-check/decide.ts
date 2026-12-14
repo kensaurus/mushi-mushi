@@ -168,7 +168,7 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
     if (input.action === 'accept') {
       const why = notOpenReason(row)
       if (why) { skip(why); continue }
-      if (!target) { skip('Mushi cannot tell what to accept for this finding. Dismiss it on its report instead.'); continue }
+      if (!target) { skip('Mushi Mushi cannot tell what to accept for this finding. Dismiss it on its report instead.'); continue }
       let only: string[] | undefined
       if (target.kind === 'advisor' || target.kind === 'drift') {
         // An advisor lint (or a list of live-only objects) is accepted for the objects it names now;

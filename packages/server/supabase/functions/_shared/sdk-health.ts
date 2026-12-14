@@ -440,19 +440,19 @@ export function sdkHealthProblems(input: SdkHealthInput): SdkHealthResult {
       id: 'no_repo',
       severity: seen ? 'warn' : 'error',
       title: 'No GitHub repo is connected',
-      detail: 'Mushi checks the SDK, its CI keys and its version in your repo, and the one-click fixes work there. Connect the repo to run them.',
+      detail: 'Mushi Mushi checks the SDK, its CI keys and its version in your repo, and the one-click fixes work there. Connect the repo to run them.',
       fix: null,
       link: { label: 'Connect your GitHub repo', href: `/connect?project=${encodeURIComponent(input.projectId)}#connect-github` },
     })
   } else if (!input.packages.ok) notes.push({ check: 'repo', detail: `Could not read ${repo}: ${input.packages.reason}` })
-  else if (files.length === 0 && !seen) notes.push({ check: 'repo', detail: `No package.json found in ${repo}, so Mushi cannot tell whether the SDK is installed.` })
+  else if (files.length === 0 && !seen) notes.push({ check: 'repo', detail: `No package.json found in ${repo}, so Mushi Mushi cannot tell whether the SDK is installed.` })
 
   if (installed === false) {
     problems.push({
       id: 'not_installed',
       severity: 'error',
       title: "The SDK isn't in your app yet",
-      detail: `No package.json in ${repo} lists a Mushi SDK package (such as mushi-mushi or @mushi-mushi/react-native), so the app sends no bug reports.`,
+      detail: `No package.json in ${repo} lists a Mushi Mushi SDK package (such as mushi-mushi or @mushi-mushi/react-native), so the app sends no bug reports.`,
       fix: { kind: 'install_task', label: 'File install task' },
     })
   }
@@ -471,7 +471,7 @@ export function sdkHealthProblems(input: SdkHealthInput): SdkHealthResult {
       problems.push({
         id: 'ci_secrets_missing',
         severity: seen ? 'warn' : 'error',
-        title: 'GitHub Actions is missing the Mushi keys',
+        title: 'GitHub Actions is missing the Mushi Mushi keys',
         detail: `${list(names)} ${names.length === 1 ? 'is' : 'are'} not set in ${repo}. Builds made there ship without them, so the widget stays off.`,
         fix: { kind: 'sync_ci_secrets', label: 'Write CI secrets' },
       })
@@ -493,7 +493,7 @@ export function sdkHealthProblems(input: SdkHealthInput): SdkHealthResult {
   // No check-in ever is a problem whatever the repo shows, unless "not installed" already says why.
   if (!seen && installed !== false) {
     const where = sdkDeps[0]?.path
-    const intro = where ? `The SDK is in ${where}, but no build has reached Mushi.` : 'No build of this app has reached Mushi yet.'
+    const intro = where ? `The SDK is in ${where}, but no build has reached Mushi Mushi.` : 'No build of this app has reached Mushi Mushi yet.'
     problems.push({
       id: 'never_seen',
       severity: 'error',
@@ -549,7 +549,7 @@ export function sdkHealthProblems(input: SdkHealthInput): SdkHealthResult {
     problems.push({
       id: 'csp_blocks_api',
       severity: 'error',
-      title: "Your site's security policy blocks Mushi",
+      title: "Your site's security policy blocks Mushi Mushi",
       detail: `${url} sends a Content-Security-Policy whose ${verdict.directive} does not allow ${apiOrigin}, so the browser blocks every bug report.`,
       fix: { kind: 'csp_task', label: 'File CSP task' },
     })
@@ -563,7 +563,7 @@ export function sdkHealthProblems(input: SdkHealthInput): SdkHealthResult {
         id: 'stale',
         severity: 'warn',
         title: `Cold: no check-in for ${days} days`,
-        detail: `The SDK last reached Mushi on ${input.lastSeenAt.slice(0, 10)}. If the app is still live, check that its key is active and the latest build still includes the SDK.`,
+        detail: `The SDK last reached Mushi Mushi on ${input.lastSeenAt.slice(0, 10)}. If the app is still live, check that its key is active and the latest build still includes the SDK.`,
         fix: null,
       })
     }
@@ -672,7 +672,7 @@ export function installTaskReport(input: InstallTaskInput): TaskReport {
   }
   steps.push(`Add the three names, without values, to the app's .env.example.`)
   const lines: string[] = [
-    `Add the Mushi bug-report SDK to ${input.appName} (${STACK_LABEL[stack]}${capacitor ? ' + Capacitor' : ''}, ${input.target ? `\`${input.target.path}\`` : 'no framework found in package.json; check where the app lives'}).`,
+    `Add the Mushi Mushi bug-report SDK to ${input.appName} (${STACK_LABEL[stack]}${capacitor ? ' + Capacitor' : ''}, ${input.target ? `\`${input.target.path}\`` : 'no framework found in package.json; check where the app lives'}).`,
     '',
     `No package.json in ${input.repoLabel} lists a Mushi Mushi package (mushi-mushi or @mushi-mushi/*), so the app sends no bug reports.`,
     '',
@@ -683,16 +683,16 @@ export function installTaskReport(input: InstallTaskInput): TaskReport {
     'Values:',
     `- ${env.projectId} = ${input.projectId}`,
     `- ${env.endpoint} = ${input.endpoint}`,
-    `- ${env.apiKey}: never commit it. It is the GitHub Actions secret ${env.apiKey}; if it is missing, use "Write CI secrets" on Mushi's Connect page.`,
+    `- ${env.apiKey}: never commit it. It is the GitHub Actions secret ${env.apiKey}; if it is missing, use "Write CI secrets" on Mushi Mushi's Connect page.`,
     '',
     'Done when:',
-    '- After the PR merges and the app deploys, opening it once makes Mushi show an SDK check-in (Connect → SDK health, or the SDK heartbeat in the app switcher).',
+    '- After the PR merges and the app deploys, opening it once makes Mushi Mushi show an SDK check-in (Connect → SDK health, or the SDK heartbeat in the app switcher).',
     '- The diff contains no key value.',
     "- The app's tests and build pass.",
     '',
-    `Filed by Mushi SDK health from ${input.repoUrl} at ${input.commitSha.slice(0, 7)}. Template: ${TEMPLATE_REPO} (src/lib/mushi.ts, src/lib/mushi-env.ts, src/lib/mushi-launcher.ts).`,
+    `Filed by Mushi Mushi SDK health from ${input.repoUrl} at ${input.commitSha.slice(0, 7)}. Template: ${TEMPLATE_REPO} (src/lib/mushi.ts, src/lib/mushi-env.ts, src/lib/mushi-launcher.ts).`,
   ]
-  const summary = `Add the Mushi SDK to ${input.appName}`
+  const summary = `Add the Mushi Mushi SDK to ${input.appName}`
   return {
     title: summary,
     summary,
@@ -724,7 +724,7 @@ export interface CspTaskInput {
 export function cspTaskReport(input: CspTaskInput): TaskReport {
   const directive = input.verdict.directive ?? 'connect-src'
   const lines: string[] = [
-    `${input.siteUrl} sends a Content-Security-Policy whose ${directive} does not allow ${input.apiOrigin}. The browser blocks the Mushi SDK's requests, so no bug report from the site reaches Mushi.`,
+    `${input.siteUrl} sends a Content-Security-Policy whose ${directive} does not allow ${input.apiOrigin}. The browser blocks the Mushi Mushi SDK's requests, so no bug report from the site reaches Mushi Mushi.`,
     '',
     `Current ${directive}: ${input.verdict.sources.length > 0 ? input.verdict.sources.join(' ') : '(empty)'}`,
     '',
@@ -739,9 +739,9 @@ export function cspTaskReport(input: CspTaskInput): TaskReport {
     `- After deploy, ${input.siteUrl} sends a policy whose ${directive === 'default-src' ? 'connect-src' : directive} includes ${input.apiOrigin} (Connect → SDK health no longer lists this problem).`,
     '- No other directive changed.',
     '',
-    'Filed by Mushi SDK health from the live site headers.',
+    'Filed by Mushi Mushi SDK health from the live site headers.',
   ]
-  const summary = `Allow the Mushi API in ${input.appName}'s Content-Security-Policy`
+  const summary = `Allow the Mushi Mushi API in ${input.appName}'s Content-Security-Policy`
   return {
     title: summary.slice(0, 200),
     summary: summary.slice(0, 200),

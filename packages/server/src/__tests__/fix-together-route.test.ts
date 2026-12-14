@@ -167,7 +167,7 @@ describe('POST /v1/admin/projects/:id/fixes/together', () => {
     const asked = await s.post({ reportIds: [R(1), R(2)], via: 'worker', laneId: 'l1' })
     expect(asked.status).toBe(409)
     expect(asked.body.error).toMatchObject({ code: 'WORKER_TOO_OLD' })
-    expect(asked.body.error?.message).toMatch(/glot-a runs a Mushi CLI that fixes one report at a time/)
+    expect(asked.body.error?.message).toMatch(/glot-a runs a Mushi Mushi CLI that fixes one report at a time/)
   })
 
   it('splits into the fewest pull requests and says so', async () => {

@@ -286,7 +286,7 @@ export async function collectControlsForProject(
   else availabilityStatus = 'warn'
   results.push({
     control: SOC2_CONTROL.integrationProbes,
-    control_label: 'Your integrations — 7-day probe success (not Mushi uptime)',
+    control_label: 'Your integrations — 7-day probe success (not Mushi Mushi uptime)',
     status: availabilityStatus,
     payload: {
       uptime_ratio: uptime,

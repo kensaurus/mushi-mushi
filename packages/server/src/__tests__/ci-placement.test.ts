@@ -243,7 +243,7 @@ describe('buildPlacementPreview', () => {
   })
 
   it('warns about a label no runner has, an offline label, fork PRs on a public repo, and a recent outside change', () => {
-    expect(buildPlacementPreview(input({ value: 'ghost' })).warnings.join(' ')).toMatch(/No runner Mushi has seen carries the label “ghost”/)
+    expect(buildPlacementPreview(input({ value: 'ghost' })).warnings.join(' ')).toMatch(/No runner Mushi Mushi has seen carries the label “ghost”/)
     const offline = buildPlacementPreview(input({ runners: [{ ...runners[0], status: 'offline' }] }))
     expect(offline.warnings.join(' ')).toMatch(/is online right now/)
     expect(buildPlacementPreview(input({ visibility: 'public', policy: null })).warnings.join(' ')).toMatch(/a pull request from a fork could run code/)

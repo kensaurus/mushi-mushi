@@ -160,7 +160,7 @@ describe('runCiCostFixBundle', () => {
     expect(opts.body).toContain('### `.github/workflows/nightly.yml`')
     expect(opts.body).toContain('**Cancel superseded runs.**')
     expect(opts.body).toContain('**Skip drafts.**')
-    expect(opts.body).toContain('about $4.50 a month, plus 1 change Mushi could not price')
+    expect(opts.body).toContain('about $4.50 a month, plus 1 change Mushi Mushi could not price')
     expect(opts.body).toContain('about 4 billed minutes')
     expect(opts.body).not.toContain('### Not changed')
 

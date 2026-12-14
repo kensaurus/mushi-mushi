@@ -50,8 +50,8 @@ export const REDEMPTION_CATALOG: Record<string, RedemptionCatalogEntry> = {
   'pro-1000': {
     kind: 'mushi_pro_credit',
     points_spent: 1000,
-    label: 'Mushi Pro credit — $13',
-    description: 'Apply 1,000 mushi-points toward your Mushi Pro subscription (1.3× premium).',
+    label: 'Mushi Mushi Pro credit — $13',
+    description: 'Apply 1,000 mushi-points toward your Mushi Mushi Pro subscription (1.3× premium).',
     category: 'pro',
     icon: '🚀',
     premiumMultiplier: 1.3,
@@ -441,7 +441,7 @@ export function buildWalletCatalogItems(
     const proValue = entry.kind === 'mushi_pro_credit' ? 13 : (entry.face_value_usd ?? 10)
     const multiplier = entry.premiumMultiplier ?? 1
     const preview = entry.kind === 'mushi_pro_credit'
-      ? `${entry.points_spent.toLocaleString()} pts × ${multiplier}× = $13.00 Mushi Pro credit · arrives within 60s`
+      ? `${entry.points_spent.toLocaleString()} pts × ${multiplier}× = $13.00 Mushi Mushi Pro credit · arrives within 60s`
       : `${entry.points_spent.toLocaleString()} pts × 1.0× = $${entry.face_value_usd} ${entry.label.split('—')[0]?.trim() ?? 'gift card'} · email arrives within ${etaHours ?? 24}h`
 
     return {

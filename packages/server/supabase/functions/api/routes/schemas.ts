@@ -213,7 +213,7 @@ const SANDBOX_PROVIDER_JSON_SCHEMA = {
   $id: 'https://kensaur.us/mushi-mushi/schemas/sandbox-provider-2.0.json',
   title: 'Mushi Mushi SandboxProvider contract',
   description:
-    'A pluggable sandbox provider — first-party Mushi ships e2b / modal / cloudflare / local-noop; third parties may register any string id via @mushi-mushi/agents#registerSandboxProvider.',
+    'A pluggable sandbox provider — first-party Mushi Mushi ships e2b / modal / cloudflare / local-noop; third parties may register any string id via @mushi-mushi/agents#registerSandboxProvider.',
   type: 'object',
   required: ['name'],
   properties: {

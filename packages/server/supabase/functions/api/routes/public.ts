@@ -211,7 +211,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     c.html(
       unsubscribePage(
         'This unsubscribe link is not valid',
-        'It may have been cut off by your mail client. You can also turn setup emails off in the Mushi console under Settings.',
+        'It may have been cut off by your mail client. You can also turn setup emails off in the Mushi Mushi console under Settings.',
       ),
       400,
     );
@@ -224,7 +224,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     return c.html(
       unsubscribePage(
         'Unsubscribe from setup emails?',
-        'Mushi will stop sending setup tips. Account notices you asked for (usage alerts, team invites) still arrive.',
+        'Mushi Mushi will stop sending setup tips. Account notices you asked for (usage alerts, team invites) still arrive.',
         `<form method="post" action="${action}"><button type="submit" style="font:inherit;padding:8px 16px;border-radius:6px;border:1px solid #18181b;background:#18181b;color:#fff;cursor:pointer">Unsubscribe</button></form>`,
       ),
     );
@@ -244,7 +244,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     return c.html(
       unsubscribePage(
         "You're unsubscribed",
-        'No more setup emails from Mushi. Account notices you asked for (usage alerts, team invites) still arrive.',
+        'No more setup emails from Mushi Mushi. Account notices you asked for (usage alerts, team invites) still arrive.',
       ),
     );
   };

@@ -166,10 +166,10 @@ export interface SecurityRunSummary {
  */
 export function publicKeyProblem(toolError: string | null, listed: boolean): string {
   if (toolError && /permission|forbidden|unauthori[sz]ed|\b40[13]\b/i.test(toolError)) {
-    return "Your Supabase access token is not allowed to read this project's API keys, so Mushi has no public key to test with."
+    return "Your Supabase access token is not allowed to read this project's API keys, so Mushi Mushi has no public key to test with."
   }
-  if (toolError) return `Mushi could not read this project's API keys (${toolError.slice(0, 120)}), so it has no public key to test with.`
-  return listed ? 'The only key Supabase listed is a secret key, which Mushi never tests with.' : 'Supabase listed no enabled publishable key for this project.'
+  if (toolError) return `Mushi Mushi could not read this project's API keys (${toolError.slice(0, 120)}), so it has no public key to test with.`
+  return listed ? 'The only key Supabase listed is a secret key, which Mushi Mushi never tests with.' : 'Supabase listed no enabled publishable key for this project.'
 }
 
 const ADD_KEY = 'Paste the publishable (anon) key under Security › Live tests, and the live tests run on the next scan.'
@@ -305,10 +305,10 @@ async function siblingsOf(db: Db, projectId: string, ref: string, deps: Security
 
 async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityMcp, deps: SecurityCheckDeps): Promise<{ ok: true; findings: SecFinding[]; moves: DriftMoves | null } | { ok: false; reason: string }> {
   if (!deps.repoMigrations) return { ok: false, reason: 'This server cannot read GitHub repos yet.' }
-  const repo = await deps.repoMigrations(db, projectId).catch((e) => ({ ok: false as const, reason: `Mushi could not read your repo: ${String((e as Error)?.message ?? e).slice(0, 160)}.` }))
+  const repo = await deps.repoMigrations(db, projectId).catch((e) => ({ ok: false as const, reason: `Mushi Mushi could not read your repo: ${String((e as Error)?.message ?? e).slice(0, 160)}.` }))
   if (!repo.ok) return repo
   const names = await mcp.sql<{ kind: string; schema: string; table: string | null; name: string; args: string | null; oid: string | null }>(SQL_DRIFT_NAMES)
-  if (names === null) return { ok: false, reason: 'Mushi could not read your live policies and functions. Check that your access token has Database (Read).' }
+  if (names === null) return { ok: false, reason: 'Mushi Mushi could not read your live policies and functions. Check that your access token has Database (Read).' }
   const declared = declaredIn(repo.files)
   const all = liveOnly(
     {
@@ -351,7 +351,7 @@ async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityM
     policyNames.length ? mcp.sql<LivePolicyDef>(sqlPolicyDefs(policyNames.slice(0, 50))) : Promise.resolve([] as LivePolicyDef[]),
     definerNames.length ? mcp.sql<{ oid: string; def: string | null; grantees: string[] | null }>(sqlDefinerDefs(definerNames.slice(0, 50))) : Promise.resolve([]),
   ])
-  if (pdefs === null || fdefs === null) return { ok: false, reason: 'Mushi could not read the definitions of your live policies and functions. Check that your access token has Database (Read).' }
+  if (pdefs === null || fdefs === null) return { ok: false, reason: 'Mushi Mushi could not read the definitions of your live policies and functions. Check that your access token has Database (Read).' }
   const pByKey = new Map(pdefs.map((p) => [`${p.schema}.${p.table}.${p.name}`, p]))
   const fByOid = new Map(fdefs.map((f) => [f.oid, f]))
   const policies: LivePolicyDef[] = policyNames.map((p) => pByKey.get(`${p.schema}.${p.table}.${p.name}`) ?? { ...p, permissive: true, roles: [], cmd: 'ALL', qual: null, with_check: null })
@@ -374,9 +374,9 @@ async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityM
   if (owner2 && outside.length && isHolder) {
     const groups = outsideGroups([...owner2.outside.policies.map((p) => (p.schema === 'storage' && p.table === 'objects' ? p.name : p.table)), ...owner2.outside.definers.map((d) => d.name)])
     const shown = groups.slice(0, 8).map((g) => `${g.prefix} ${g.count}`).join(' · ') + (groups.length > 8 ? ` · ${groups.length - 8} more name${groups.length - 8 === 1 ? '' : 's'}` : '')
-    const where = holder ? `Shown on ${holder.name} because it was the first connected to this database.` : 'Shown on this app because Mushi could not tell which app was connected to this database first.'
+    const where = holder ? `Shown on ${holder.name} because it was the first connected to this database.` : 'Shown on this app because Mushi Mushi could not tell which app was connected to this database first.'
     const n = outside.length
-    const message = `${n} ${n === 1 ? 'policy or function' : 'policies and functions'} in this database ${n === 1 ? 'is' : 'are'} not in any connected app's migrations: ${shown}. ${where} If an app or tool of yours makes them, connect it to Mushi and its own scan claims them; otherwise mark this as meant to be this way. They are listed, never dropped.`
+    const message = `${n} ${n === 1 ? 'policy or function' : 'policies and functions'} in this database ${n === 1 ? 'is' : 'are'} not in any connected app's migrations: ${shown}. ${where} If an app or tool of yours makes them, connect it to Mushi Mushi and its own scan claims them; otherwise mark this as meant to be this way. They are listed, never dropped.`
     const f = baseFinding('live_only', 'drift', 'outside', 'low', message, {
       repo: repoAt,
       targets: outside.slice(0, MAX_DRIFT_TARGETS),
@@ -421,7 +421,7 @@ function definerKey(f: { schema: string; name: string }): string {
 }
 
 function ambiguousSentence(n: number, why: string | null): string {
-  return `${n} more ${n === 1 ? 'is' : 'are'} listed, never dropped: ${why ?? 'Mushi cannot tell which app made them.'}`
+  return `${n} more ${n === 1 ? 'is' : 'are'} listed, never dropped: ${why ?? 'Mushi Mushi cannot tell which app made them.'}`
 }
 
 function otherAppsSentence(otherApps: Record<string, number>): string {
@@ -453,7 +453,7 @@ async function driftHolder(db: Db, projectId: string, ref: string): Promise<{ id
 
 
 function unclaimedSentence(n: number, sharedWith: readonly string[]): string {
-  return `${n} more in this database ${n === 1 ? 'is' : 'are'} in no connected app's migrations. This database is shared with ${sharedWith.join(', ') || 'other apps'}, so Mushi cannot tell which app or tool made ${n === 1 ? 'it' : 'them'}: ${n === 1 ? 'it is' : 'they are'} listed, never dropped.`
+  return `${n} more in this database ${n === 1 ? 'is' : 'are'} in no connected app's migrations. This database is shared with ${sharedWith.join(', ') || 'other apps'}, so Mushi Mushi cannot tell which app or tool made ${n === 1 ? 'it' : 'them'}: ${n === 1 ? 'it is' : 'they are'} listed, never dropped.`
 }
 
 function emptySummary(status: SecurityRunSummary['status'], runId: string | null, sentence: string): SecurityRunSummary {
@@ -525,7 +525,7 @@ async function checkProject(db: Db, projectId: string, deps: SecurityCheckDeps, 
   if (saveErr) {
     // Never leave the run "running": the page would wait on it forever.
     slog.error('security check run not stored', { projectId, err: saveErr.message?.slice(0, 200) })
-    const why = 'The check finished, but Mushi could not store its result. Scan again.'
+    const why = 'The check finished, but Mushi Mushi could not store its result. Scan again.'
     await db.from('security_check_runs').update({ status: 'error', finished_at: deps.now().toISOString(), summary: emptySummary('error', runId, why), error: why }).eq('id', runId)
   }
   return summary
@@ -579,7 +579,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   const ref = (ps as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
   const pat = ref && REF_RE.test(ref) ? await deps.resolvePat(db, projectId).catch(() => null) : null
   if (!ref || !REF_RE.test(ref) || !pat) {
-    return emptySummary('not_connected', runId, 'Connect your Supabase project (Connect › Supabase) to run the security check. Mushi tests only projects you connect with your own access token.')
+    return emptySummary('not_connected', runId, 'Connect your Supabase project (Connect › Supabase) to run the security check. Mushi Mushi tests only projects you connect with your own access token.')
   }
   const { data: settingsRow } = await db.from('security_check_settings').select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref').eq('project_id', projectId).maybeSingle()
   const settings = (settingsRow ?? {}) as Record<string, unknown>
@@ -609,10 +609,10 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   }
   for (const c of ['tables', 'policies', 'storage', 'advisors'] as const) {
     if (readOk[c]) checked.push(c)
-    else notChecked.push({ check: c, reason: c === 'advisors' ? "Your access token could not read Supabase's advisor. Give it Advisors (Read)." : 'Mushi could not read this from your database. Check that your access token has Database (Read).' })
+    else notChecked.push({ check: c, reason: c === 'advisors' ? "Your access token could not read Supabase's advisor. Give it Advisors (Read)." : 'Mushi Mushi could not read this from your database. Check that your access token has Database (Read).' })
   }
   if (!readOk.tables) {
-    return { ...emptySummary('error', runId, 'Mushi could not read your database, so nothing was checked.'), notChecked, warnings: ['The read-only database query failed.'] }
+    return { ...emptySummary('error', runId, 'Mushi Mushi could not read your database, so nothing was checked.'), notChecked, warnings: ['The read-only database query failed.'] }
   }
   let findings: SecFinding[] = evaluateSnapshot(snapshot)
   const policyRefs = readOk.policies && relations && policies ? policyRefsOf(policies, relations) : undefined
@@ -656,7 +656,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   if (target && findings.some((f) => f.ruleId === 'policy_signed_in_read_all')) {
     const auth = await readAuthSettings(target, deps.probeFetch)
     if (auth) findings = applyAuthSettings(findings, auth)
-    else warnings.push('Mushi could not read whether this app allows anonymous sign-ins, so signed-in findings are scored as signed-in only.')
+    else warnings.push('Mushi Mushi could not read whether this app allows anonymous sign-ins, so signed-in findings are scored as signed-in only.')
   }
 
   // What each relation's anon read test selects (column grants respected).

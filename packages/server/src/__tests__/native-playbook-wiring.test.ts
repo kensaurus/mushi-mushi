@@ -72,7 +72,7 @@ const OPEN_NATIVE_CONFIG = {
 
 const PLAIN_REPORT = { id: PLAIN, project_id: P, source: 'widget', status: 'classified', summary: 'Checkout button does nothing', description: 'I click checkout and nothing happens', console_logs: [{ level: 'error', message: 'TypeError: x is undefined' }] }
 
-const STEP_1 = `1. Code: Mushi's native config check already found the likely cause: on Android, GoogleAuth never reads the config key serverClientId (report ${NC}). Fix that first.`
+const STEP_1 = `1. Code: Mushi Mushi's native config check already found the likely cause: on Android, GoogleAuth never reads the config key serverClientId (report ${NC}). Fix that first.`
 
 function seed(): FakeDb {
   return makeFakeDb({ reports: [{ ...SENTRY_EC }, { ...OPEN_NATIVE_CONFIG }, { ...PLAIN_REPORT }] } as never, { autoId: true })
@@ -81,7 +81,7 @@ function seed(): FakeDb {
 describe('nativePlaybookForReport on a GLOT-IT-EC-shaped Sentry report', () => {
   it('Stage 1 and the fix prompts: DEVELOPER_ERROR, the matched words, the open native_config report first', async () => {
     const section = await nc.nativePlaybookForReport(seed() as never, SENTRY_EC, { quoteEvidence: true })
-    expect(section).toContain('## Known native error (Mushi playbook')
+    expect(section).toContain('## Known native error (Mushi Mushi playbook')
     expect(section).toContain('Google Sign-In on Android: DEVELOPER_ERROR (ApiException 10)')
     expect(section).toContain('Matched: "code: 10"')
     expect(section.split('\n').find((l) => /^1\. /.test(l))).toBe(STEP_1)

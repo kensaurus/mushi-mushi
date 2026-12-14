@@ -183,7 +183,7 @@ export async function fetchBillingUsage(opts: {
     return { ok: false, unavailable: false, status: res.status, reason: `GitHub answered ${res.status} to the billing read.` }
   }
   const body = (await res.json().catch(() => null)) as { usageItems?: unknown } | null
-  if (!body || !Array.isArray(body.usageItems)) return { ok: false, unavailable: false, status: 200, reason: 'GitHub returned a billing report Mushi cannot read.' }
+  if (!body || !Array.isArray(body.usageItems)) return { ok: false, unavailable: false, status: 200, reason: 'GitHub returned a billing report Mushi Mushi cannot read.' }
   const incomplete = /rel="next"/.test(res.headers.get('link') ?? '') || body.usageItems.length > MAX_USAGE_ITEMS
   return { ok: true, items: body.usageItems.slice(0, MAX_USAGE_ITEMS), incomplete }
 }

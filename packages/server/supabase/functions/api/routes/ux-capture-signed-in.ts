@@ -77,7 +77,7 @@ async function explorePersonas(db: Db, projectId: string): Promise<ExplorePerson
 
 /** The line about the computer that explores: the web line, or why this computer cannot explore yet. */
 function exploreRunnerLine(r: Runner): string {
-  if (r.state === 'outdated') return `The Mushi CLI on${r.hostname ? ` ${r.hostname}` : ' your computer'} is too old to explore your app. Update it there, then restart the worker.`
+  if (r.state === 'outdated') return `The Mushi Mushi CLI on${r.hostname ? ` ${r.hostname}` : ' your computer'} is too old to explore your app. Update it there, then restart the worker.`
   return webCaptureRunnerLine(r)
 }
 

@@ -83,12 +83,12 @@ export const FOLLOWUP_REASONS = {
   person_decides: PERSON_DECIDES_WHY,
   ci_not_failing: 'The review says "merge" and CI on the reviewed commit is not failing on the code (green, or stopped on the test machine).',
   ci_fails_on_base: 'Every failing check also fails on the base branch, so the pull request did not break it.',
-  not_cloud_agent: 'Only pull requests a Mushi cloud agent opened get review changes.',
+  not_cloud_agent: 'Only pull requests a Mushi Mushi cloud agent opened get review changes.',
   fork_head: 'The pull request comes from another repository (a fork).',
   branch_mismatch: "The pull request's branch is not the one the agent created.",
   no_usable_findings: 'No finding was safe to send (each pointed outside the PR, carried a foreign URL or a command, or read as an instruction to the agent).',
   no_findings: 'The fix-first review listed no findings to send.',
-  key_removed: 'The Cursor key that started these review changes was deleted; Mushi stopped watching it rather than use another key.',
+  key_removed: 'The Cursor key that started these review changes was deleted; Mushi Mushi stopped watching it rather than use another key.',
   cursor_rejected: 'Cursor refused to start the agent.',
   review_changed: 'The PR was reviewed again since; the newer review decides.',
   head_moved: 'The PR has new commits since the review.',
@@ -112,13 +112,13 @@ export const FOLLOWUP_REASONS = {
   key_not_allowed: 'The chosen Cursor key is not one this organization can use.',
   models_unavailable: "Cursor's model list could not be read for this key.",
   model_not_listed: 'The model for review changes is not in this key\'s Cursor model list.',
-  pr_unreadable: 'Mushi could not read the pull request on GitHub.',
+  pr_unreadable: 'Mushi Mushi could not read the pull request on GitHub.',
   agent_busy: 'Cursor said the agent is busy.',
   cursor_error: 'Cursor did not start the agent.',
   cursor_unavailable: 'Cursor is unavailable or rate limited; trying again later.',
   platform_key: 'Only the platform Cursor key is available, and review changes never spend it.',
   paused: 'Coding agents are paused for this app, or a safety stop is open; waiting until it is lifted (Health > Safety stops).',
-  no_model: 'No model is chosen for review changes or for this app, and Mushi never lets Cursor pick one. Choose one in Settings > AI keys or Integrations > Cursor Cloud.',
+  no_model: 'No model is chosen for review changes or for this app, and Mushi Mushi never lets Cursor pick one. Choose one in Settings > AI keys or Integrations > Cursor Cloud.',
 } as const
 export type FollowupReason = keyof typeof FOLLOWUP_REASONS
 
@@ -817,7 +817,7 @@ export function buildFollowupPrompt(input: FollowupPromptInput): { text: string;
     '2. Add or adjust tests so each fixed finding is covered: a test that fails without your change and passes with it.',
     '3. Run the tests you touched (and the project\'s typecheck and lint if they are quick) and make them pass.',
     input.local
-      ? '4. Leave your changes uncommitted in the working tree: Mushi commits them and pushes to this pull request\'s branch. Do not commit, do not create a branch, never push, never merge.'
+      ? '4. Leave your changes uncommitted in the working tree: Mushi Mushi commits them and pushes to this pull request\'s branch. Do not commit, do not create a branch, never push, never merge.'
       : '4. Commit and push to the CURRENT branch of this pull request. Do not open a new pull request, do not create a new branch, never force-push, never merge.',
     '5. If a finding is wrong (the code is already correct, or the suggested fix would break something), do not change code for it. Explain why in your final message, naming the finding.',
     '6. End with a short final message: which findings you fixed, which you did not and why, and which tests you ran.',
@@ -1038,7 +1038,7 @@ export function followupAgentInput(args: {
     workOnCurrentBranch: true,
     autoCreatePR: false,
     agentId: args.agentId,
-    name: `Mushi ${args.kind === 'ci_repair' ? 'CI repair' : 'review changes'}${args.reportId ? ` MUSHI-${args.reportId.slice(0, 8)}` : ''}`,
+    name: `Mushi Mushi ${args.kind === 'ci_repair' ? 'CI repair' : 'review changes'}${args.reportId ? ` MUSHI-${args.reportId.slice(0, 8)}` : ''}`,
     ...(args.model ? { model: args.model } : {}),
   }
 }

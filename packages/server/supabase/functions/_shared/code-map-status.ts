@@ -67,5 +67,5 @@ export function codeMapGapReason(coverage: CodeMapCoverage | null, uiFiles: numb
   if (!coverage || covered(coverage)) return null
   const n = coverage.indexed_files.toLocaleString('en-US')
   const of = coverage.eligible_files.toLocaleString('en-US')
-  return `Mushi had indexed only ${n} of ${of} code files${uiFiles === 0 ? ' (no front end)' : ''}, so the fix agent may not have seen the code it needed. Index the rest of the repository, then try again.`
+  return `Mushi Mushi had indexed only ${n} of ${of} code files${uiFiles === 0 ? ' (no front end)' : ''}, so the fix agent may not have seen the code it needed. Index the rest of the repository, then try again.`
 }

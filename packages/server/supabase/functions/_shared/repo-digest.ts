@@ -543,7 +543,7 @@ export function assembleRepoDigest(
     const secretLabel = scanRepoTextForSecrets(body)
     if (secretLabel) {
       redacted.push({ path: f.path, label: secretLabel })
-      body = `[Mushi left this file's contents out: it looks like it holds a secret (${secretLabel}).]`
+      body = `[Mushi Mushi left this file's contents out: it looks like it holds a secret (${secretLabel}).]`
     }
     const header = `${FILE_RULE}\nFILE: ${f.path}`
     const overhead = estimateTokens(header) + estimateTokens(FILE_RULE) + 4

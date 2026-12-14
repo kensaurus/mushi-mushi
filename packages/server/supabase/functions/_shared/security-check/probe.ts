@@ -73,7 +73,7 @@ export async function readAuthSettings(target: ProbeTarget, fetcher: ProbeFetch)
 /** Refuse a key that would skip row level security: the live tests must see what the public sees. */
 export function assertPublicKey(key: string): void {
   if (isSupabaseSecretKey({ label: key.startsWith('sb_secret_') ? 'Supabase secret key' : 'JWT', value: key })) {
-    throw new Error('That is a secret key. Mushi only takes the publishable (anon) key for live tests.')
+    throw new Error('That is a secret key. Mushi Mushi only takes the publishable (anon) key for live tests.')
   }
 }
 
@@ -166,7 +166,7 @@ export async function anonReadProbe(
   const count = Math.max(got, countFromContentRange(res.headers.get('content-range')) ?? got)
   return {
     kind: 'anon_read', at, reproduced: true, status: res.status, count, columns, evidenceHash,
-    detail: `A request with only the public key can read ${count === 1 ? '1 row' : `about ${count} rows`} (columns: ${columns.slice(0, 8).join(', ')}${columns.length > 8 ? ', …' : ''}). Mushi kept no row data.`,
+    detail: `A request with only the public key can read ${count === 1 ? '1 row' : `about ${count} rows`} (columns: ${columns.slice(0, 8).join(', ')}${columns.length > 8 ? ', …' : ''}). Mushi Mushi kept no row data.`,
   }
 }
 
@@ -196,7 +196,7 @@ export async function anonListProbe(target: ProbeTarget, bucket: string, fetcher
   }
   if (res.status !== 200 || n === null) return { kind: 'anon_list', at, reproduced: null, status: res.status, evidenceHash, detail: `The test got HTTP ${res.status}, so it cannot say.` }
   return n > 0
-    ? { kind: 'anon_list', at, reproduced: true, status: 200, count: n, evidenceHash, detail: 'Listing with only the public key returned file names. Mushi kept no names.' }
+    ? { kind: 'anon_list', at, reproduced: true, status: 200, count: n, evidenceHash, detail: 'Listing with only the public key returned file names. Mushi Mushi kept no names.' }
     : { kind: 'anon_list', at, reproduced: false, status: 200, count: 0, evidenceHash, detail: 'Listing with only the public key returned nothing.' }
 }
 
@@ -283,8 +283,8 @@ export async function crossUserProbe(
       seen === null
         ? { kind: 'cross_user_read', at, reproduced: null, detail: 'The read as account A failed, so the test cannot say.' }
         : seen > 0
-          ? { kind: 'cross_user_read', at, reproduced: true, count: seen, detail: `Signed in as test account A, Mushi read ${seen} of test account B's rows by ${t.ownerColumn}. Mushi kept no row data.` }
-          : { kind: 'cross_user_read', at, reproduced: false, count: 0, detail: `Signed in as test account A, Mushi read none of test account B's rows (B owns ${own}).` },
+          ? { kind: 'cross_user_read', at, reproduced: true, count: seen, detail: `Signed in as test account A, Mushi Mushi read ${seen} of test account B's rows by ${t.ownerColumn}. Mushi Mushi kept no row data.` }
+          : { kind: 'cross_user_read', at, reproduced: false, count: 0, detail: `Signed in as test account A, Mushi Mushi read none of test account B's rows (B owns ${own}).` },
     )
   }
   return out

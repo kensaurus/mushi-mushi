@@ -498,7 +498,7 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
             ? {}
             : {
                 commitTitle: title ? `${stripCiSkips(title)} (#${ctx.number})` : undefined,
-                commitMessage: `Merged from the Mushi console (UX run ${c.req.param('runId')}).`,
+                commitMessage: `Merged from the Mushi Mushi console (UX run ${c.req.param('runId')}).`,
               }),
         },
       })

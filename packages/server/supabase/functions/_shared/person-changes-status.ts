@@ -49,7 +49,7 @@ export function pushedAfterAsk(a: AskStatusRow, reviews: ReadonlyArray<{ head_sh
   return reviews.some((r) => !!r.head_sha && r.head_sha !== head && Date.parse(r.created_at) > ended)
 }
 
-const ASK_RUNNER: Readonly<Record<string, string>> = { cursor_cloud: 'Cursor', worker: 'Your worker', builtin: "Mushi's fixer" }
+const ASK_RUNNER: Readonly<Record<string, string>> = { cursor_cloud: 'Cursor', worker: 'Your worker', builtin: "Mushi Mushi's fixer" }
 
 /** What the newest ask on a pull request says: who is making the changes, or why a person is needed. */
 export function askStatus(a: AskStatusRow, now: Date, pushedAfter = false): AskStatus {

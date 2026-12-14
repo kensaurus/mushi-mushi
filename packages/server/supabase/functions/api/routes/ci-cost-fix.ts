@@ -150,7 +150,7 @@ async function openCostFix(c: Context, deps: CiCostFixRouteDeps): Promise<Respon
   const openJob = ((open ?? []) as CostFixJobRow[])[0]
   if (openJob) {
     return c.json(
-      { ok: false, error: { code: 'PR_ALREADY_OPEN', message: `Mushi already opened this fix: ${openJob.pr_url ?? 'see the job'}. Review and merge that pull request.` }, data: { job: toCostFixView(openJob) } },
+      { ok: false, error: { code: 'PR_ALREADY_OPEN', message: `Mushi Mushi already opened this fix: ${openJob.pr_url ?? 'see the job'}. Review and merge that pull request.` }, data: { job: toCostFixView(openJob) } },
       409,
     )
   }
@@ -158,7 +158,7 @@ async function openCostFix(c: Context, deps: CiCostFixRouteDeps): Promise<Respon
   const rate = await deps.claimRateLimit(db as never, `project:${body.projectId}:ci_cost_fix`, COST_FIXES_PER_HOUR, 3600)
   if (!rate.allowed) {
     c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
-    return jsonError(c, 'RATE_LIMITED', `Mushi opens at most ${COST_FIXES_PER_HOUR} CI fix pull requests an hour per project.`, 429)
+    return jsonError(c, 'RATE_LIMITED', `Mushi Mushi opens at most ${COST_FIXES_PER_HOUR} CI fix pull requests an hour per project.`, 429)
   }
 
   const { data: inserted, error } = await db
@@ -177,7 +177,7 @@ async function openCostFix(c: Context, deps: CiCostFixRouteDeps): Promise<Respon
     .single()
   if (error) {
     if ((error as { code?: string }).code === '23505') {
-      return jsonError(c, 'COST_FIX_IN_PROGRESS', 'Mushi is already opening this fix. Wait a moment and refresh.', 409)
+      return jsonError(c, 'COST_FIX_IN_PROGRESS', 'Mushi Mushi is already opening this fix. Wait a moment and refresh.', 409)
     }
     if (/ci_cost_fix_jobs/.test(error.message) && /does not exist|schema cache/i.test(error.message)) {
       return jsonError(c, 'MIGRATION_PENDING', 'CI fix pull requests are not set up on this server yet.', 409)

@@ -604,7 +604,7 @@ export async function withPlatformRoute<T>(
       code: 'NO_KEYS_CONFIGURED',
       provider: 'openai',
       attempts: 0,
-      lastError: "This project's AI privacy setting is zero data retention, and Mushi's own AI keys can't promise that. Add the project's own AI key in Settings → AI keys, or change the setting.",
+      lastError: "This project's AI privacy setting is zero data retention, and Mushi Mushi's own AI keys can't promise that. Add the project's own AI key in Settings → AI keys, or change the setting.",
     });
   }
   const cfg = routesConfig(route.feature);

@@ -114,7 +114,7 @@ export const appStoreConnectConnector: RecipeConnector = {
   title: 'App Store Connect',
   capabilities: ['snapshot', 'drift', 'act'],
   requiredScopes: { snapshot: [ASC_READ_SCOPE], act: [ASC_WRITE_SCOPE] },
-  credentialNote: 'Apple team API keys cannot be limited to one app: the key can see every app on the team. Mushi reads versions and builds with the read key. Uploading screenshots or app previews needs a separate key with the App Manager role, and every upload is approved by a person first. Listing text is published by your own CI, never by Mushi.',
+  credentialNote: 'Apple team API keys cannot be limited to one app: the key can see every app on the team. Mushi Mushi reads versions and builds with the read key. Uploading screenshots or app previews needs a separate key with the App Manager role, and every upload is approved by a person first. Listing text is published by your own CI, never by Mushi Mushi.',
   actions: ['upload_screenshots', 'upload_app_preview'],
   async probe(ctx): Promise<ProbeResult> {
     const key = parseKey(ctx.readCredential)

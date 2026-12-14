@@ -74,7 +74,7 @@ async function loadRequest(
       c,
       422,
       'SUBJECT_ID_REQUIRED',
-      "Add the user's ID from your app to this request first. Mushi files reports under that ID, not under an email address.",
+      "Add the user's ID from your app to this request first. Mushi Mushi files reports under that ID, not under an email address.",
     );
   }
   return { row, subject, userId };

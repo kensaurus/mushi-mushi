@@ -329,7 +329,7 @@ async function openCapturePr(db: Db, projectId: string, userId: string, r: RepoA
     repo: r.repo,
     defaultBranch: branch,
     branch: `mushi/screens-capture-${now.toISOString().slice(0, 10)}-${now.getTime().toString(36)}`,
-    title: "ci: take the app's screens for Mushi Screens",
+    title: "ci: take the app's screens for Mushi Mushi Screens",
     body: captureSetupPrBody(input, projectId),
     files: captureSetupFiles(input, { apiEndpoint: apiEndpoint() }),
     markReady: true,
@@ -452,14 +452,14 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
       return jsonError(c, 'PR_OPEN', `Pull request #${last.number} is still open. Merge it, or close it to start again.`, 409)
     }
     const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_capture_setup_pr`, PRS_PER_HOUR, 3600)
-    if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `Mushi opens at most ${PRS_PER_HOUR} of these pull requests an hour.`, 429)
+    if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `Mushi Mushi opens at most ${PRS_PER_HOUR} of these pull requests an hour.`, 429)
     try {
       const pr = await openCapturePr(db, projectId, userId, { ...r, token: r.token }, state.branch, parsed.data)
       return c.json({ ok: true, data: { prUrl: pr.url, prNumber: pr.number, branch: pr.branch } }, 201)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       if (isWorkflowRefusal(message)) {
-        return jsonError(c, 'GITHUB_WORKFLOWS_WRITE_MISSING', `Mushi's GitHub access cannot add workflow files. Give the Mushi GitHub App "Workflows: Read and write", or add the files from docs/templates/ux-native/ yourself.`, 403)
+        return jsonError(c, 'GITHUB_WORKFLOWS_WRITE_MISSING', `Mushi Mushi's GitHub access cannot add workflow files. Give the Mushi Mushi GitHub App "Workflows: Read and write", or add the files from docs/templates/ux-native/ yourself.`, 403)
       }
       slog.warn('screens capture PR failed', { projectId, err: message.slice(0, 200) })
       return jsonError(c, 'GITHUB_ERROR', 'GitHub did not open the pull request. Try again.', 502)
@@ -570,7 +570,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     else {
       const mint = await mintProjectApiKey(db, { projectId, label: SCREENS_KEY_LABEL, scopes: SCREENS_KEY_SCOPES, createdBy: userId })
       if (!mint.ok) {
-        steps.push({ step: 'key', ok: false, message: 'Mushi could not make the capture key. Try again in a minute.' })
+        steps.push({ step: 'key', ok: false, message: 'Mushi Mushi could not make the capture key. Try again in a minute.' })
       } else {
         keyPrefix = mint.minted.prefix
         const saved = await writeActionsSecret(r.owner, r.repo, SCREENS_SECRET_NAME, mint.minted.key, r.token).catch(() => ({ ok: false as const, status: 0 }))
@@ -619,13 +619,13 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
           else {
             needsAppId = found
             const ids = new Set(found.map((f) => f.id)).size
-            steps.push({ step: 'workflow', ok: false, message: ids > 1 ? `Your repo names ${ids} app ids. Pick the one your debug build installs.` : "Mushi did not find your app's id in the repo. Enter it once." })
+            steps.push({ step: 'workflow', ok: false, message: ids > 1 ? `Your repo names ${ids} app ids. Pick the one your debug build installs.` : "Mushi Mushi did not find your app's id in the repo. Enter it once." })
           }
         }
         if (input) {
           const prRate = await claimTenantRateLimit(db, `project:${projectId}:ux_capture_setup_pr`, PRS_PER_HOUR, 3600)
           if (!prRate.allowed) {
-            steps.push({ step: 'workflow', ok: false, message: `Mushi opens at most ${PRS_PER_HOUR} of these pull requests an hour. Try again later.` })
+            steps.push({ step: 'workflow', ok: false, message: `Mushi Mushi opens at most ${PRS_PER_HOUR} of these pull requests an hour. Try again later.` })
           } else {
             try {
               const pr = await openCapturePr(db, projectId, userId, withToken, state.branch, input)

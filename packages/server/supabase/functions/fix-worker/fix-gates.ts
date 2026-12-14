@@ -301,7 +301,7 @@ async function autofixBrakeVerdict(
     return {
       allowed: false,
       brake: 'open_pr_cap',
-      reason: 'Skipped: could not count the Mushi fixes waiting for review; the next dispatch tries again.',
+      reason: 'Skipped: could not count the Mushi Mushi fixes waiting for review; the next dispatch tries again.',
     };
   }
   const openPrs = countOpenFixPrs((openRows ?? []) as unknown as OpenFixPrRow[]);

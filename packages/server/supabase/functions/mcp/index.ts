@@ -1431,7 +1431,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         mode: 'full',
         ready,
         summary: ready
-          ? 'Mushi connection, ingest, and dispatch setup look healthy.'
+          ? 'Mushi Mushi connection, ingest, and dispatch setup look healthy.'
           : !connOk
           ? `Connection issue — ${connIssues[0]?.check}: ${connIssues[0]?.detail}`
           : 'Setup incomplete — see nextAction.',
@@ -1889,7 +1889,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
           hint: 'Call triage_next_steps for a prioritised list of what to work on today.',
         },
         setup: {
-          label: 'Set up Mushi',
+          label: 'Set up Mushi Mushi',
           tools: ['diagnose_setup', 'check_sdk_version', 'activation_status', 'get_backend_health', 'list_byok_keys', 'add_byok_key', 'test_byok_key', 'remove_byok_key', 'get_widget_settings', 'set_widget_settings'],
           hint: 'Call diagnose_setup first — it diagnoses setup gaps and returns the next action to take.',
         },
@@ -1939,7 +1939,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         : 'No project configured — send X-Mushi-Project-Id, or pass projectId to project-scoped tools. '
 
       const orientation = [
-        `## Mushi — ${cluster.label}`,
+        `## Mushi Mushi — ${cluster.label}`,
         '',
         projectLine + hint,
         '',
@@ -2018,7 +2018,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         next:
           wouldAdd.length === 0
             ? 'Every tool in this toolset is already on (or this key cannot use it).'
-            : `The hosted server cannot change a session. Add ?features=${features} to the Mushi MCP server URL in your client ` +
+            : `The hosted server cannot change a session. Add ?features=${features} to the Mushi Mushi MCP server URL in your client ` +
               '(keep any ?project= already there), then reconnect.',
       }
     },
@@ -2794,15 +2794,15 @@ function handlePromptsGet(params: Record<string, unknown>): unknown {
   const text =
     chatPromptText(name, args) ??
     (name === 'summarize_report_for_fix'
-      ? `Use the Mushi MCP tools to:\n1. Call get_fix_context for reportId "${reportId}".\n2. Call get_blast_radius if the report has a component node id.\n3. Call get_similar_bugs with the component or summary as the query.\n\nThen produce a markdown fix plan with: One-line root cause, files likely to change, reproduction steps, blast-radius warnings, confidence.`
+      ? `Use the Mushi Mushi MCP tools to:\n1. Call get_fix_context for reportId "${reportId}".\n2. Call get_blast_radius if the report has a component node id.\n3. Call get_similar_bugs with the component or summary as the query.\n\nThen produce a markdown fix plan with: One-line root cause, files likely to change, reproduction steps, blast-radius warnings, confidence.`
       : name === 'explain_judge_result'
-      ? `Use Mushi MCP tools:\n1. Call get_fix_timeline for fixId "${fixId}".\n\nThen write a short verdict: Recommendation: ship / iterate / dismiss. Why (1-2 sentences). If iterate: smallest next patch.`
+      ? `Use Mushi Mushi MCP tools:\n1. Call get_fix_timeline for fixId "${fixId}".\n\nThen write a short verdict: Recommendation: ship / iterate / dismiss. Why (1-2 sentences). If iterate: smallest next patch.`
       : name === 'triage_next_steps'
-      ? `Use the Mushi MCP tools:\n1. Read project://dashboard.\n2. Call get_recent_reports with status="classified", limit=10.\n\nOutput exactly 5 prioritised bullets, each: "**Action** — why it matters — suggested tool call".`
+      ? `Use the Mushi Mushi MCP tools:\n1. Read project://dashboard.\n2. Call get_recent_reports with status="classified", limit=10.\n\nOutput exactly 5 prioritised bullets, each: "**Action** — why it matters — suggested tool call".`
       : null)
   if (text === null) throw new McpError(ERR_METHOD_NOT_FOUND, `unknown prompt: ${name}`)
   return {
-    description: `Mushi prompt: ${name}`,
+    description: `Mushi Mushi prompt: ${name}`,
     messages: [
       { role: 'user', content: { type: 'text', text } },
     ],

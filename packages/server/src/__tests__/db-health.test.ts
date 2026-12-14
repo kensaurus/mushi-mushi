@@ -76,7 +76,7 @@ describe('summarizeDbHealth', () => {
   })
 
   it('nothing wrong is good, with an honest line, and unreadable stats stay null', () => {
-    expect(summarizeDbHealth([], { ...MICRO, connections: 10, cacheHitPct: 99.9 })).toMatchObject({ grade: 'good', advice: ['Nothing needs attention. Mushi checks again on every visit.'] })
+    expect(summarizeDbHealth([], { ...MICRO, connections: 10, cacheHitPct: 99.9 })).toMatchObject({ grade: 'good', advice: ['Nothing needs attention. Mushi Mushi checks again on every visit.'] })
     const blind = summarizeDbHealth([lint('auth_rls_initplan', 'WARN', 3, 'PERFORMANCE')], null)
     expect(blind).toMatchObject({ grade: 'watch', tier: null, sizeMb: null, cacheHitPct: null })
   })

@@ -147,7 +147,7 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
   const ref: GithubRepoRef = { owner, repo }
   const token = await deps.token(db, attempt)
   if (!token) {
-    await set({ state: 'blocked', detail: 'Mushi has no GitHub access to this repository.' })
+    await set({ state: 'blocked', detail: 'Mushi Mushi has no GitHub access to this repository.' })
     return 'blocked'
   }
   const pull = await deps.pull(token, ref, row.pr_number)
@@ -436,7 +436,7 @@ async function resolve(
       workOnCurrentBranch: true,
       autoCreatePR: false,
       agentId,
-      name: `Mushi merge conflict #${row.pr_number}`,
+      name: `Mushi Mushi merge conflict #${row.pr_number}`,
       model: key.model,
     })
   } catch (err) {

@@ -491,7 +491,7 @@ export const BILLING_RECHECK_MS = 24 * 60 * 60_000
 export const BILLING_RETENTION_DAYS = 400
 const BILLING_UPSERT_CHUNK = 500
 export const NO_BILLING_TOKEN =
-  "No GitHub token is saved for this project, so Mushi cannot read the bill (it never uses the GitHub App or a shared token for billing). Save a token with billing read access in the project's GitHub settings, or run `mushi runner bill --push`."
+  "No GitHub token is saved for this project, so Mushi Mushi cannot read the bill (it never uses the GitHub App or a shared token for billing). Save a token with billing read access in the project's GitHub settings, or run `mushi runner bill --push`."
 
 /** ci_collector_state.permissions per project. */
 async function readCiPermissionsByProject(db: Db, projectIds: string[]): Promise<Map<string, Record<string, RepoPermissions>>> {

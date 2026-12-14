@@ -177,7 +177,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     const j = job as { status: string; error: string | null } | null
     if (jobErr || j?.status === 'queued' || j?.status === 'running') return (await save({})) ? 'running' : 'not_claimed'
     if (j?.status === 'completed') return (await save({ status: 'completed', reason: null, finished_at: nowIso })) ? 'pushed' : 'not_claimed'
-    return needsPerson(`Mushi's fixer did not make the changes: ${j?.error ?? 'its job is gone.'}`)
+    return needsPerson(`Mushi Mushi's fixer did not make the changes: ${j?.error ?? 'its job is gone.'}`)
   }
   if (ctx.error || !ctx.organizationId) return wait('The app could not be read.')
   const organizationId = ctx.organizationId
@@ -187,7 +187,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   // ── A run is out: how did it end? ──────────────────────────────────────────
   if (row.status !== 'queued') {
     const key = await d.keyForRun(db, row as never, organizationId)
-    if (!key.ok) return needsPerson(`Mushi can no longer watch the agent: ${FOLLOWUP_REASONS[key.reason]}`)
+    if (!key.ok) return needsPerson(`Mushi Mushi can no longer watch the agent: ${FOLLOWUP_REASONS[key.reason]}`)
     let run: CursorRun | null = null
     let cursorRunId = row.cursor_run_id
     try {
@@ -217,7 +217,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
       await event('ok', 'Changes pushed', `${also ? `${head.slice(0, 7)} is on the pull request. ${also}` : `${model(row.model)} pushed ${head.slice(0, 7)} to the pull request;`} AI reviews it again.`, 'pushed')
       // Says which model ran on the pull request itself. The repository may be public: never the person's words.
       try {
-        if (pr && token) await d.commentPr(token, { owner: pr.owner, repo: pr.repo }, pr.number, also ? `${head.slice(0, 7)} has changes a person asked for in the Mushi console. ${also}` : `Cursor (${model(row.model)}) pushed ${head.slice(0, 7)} with the changes a person asked for in the Mushi console.`)
+        if (pr && token) await d.commentPr(token, { owner: pr.owner, repo: pr.repo }, pr.number, also ? `${head.slice(0, 7)} has changes a person asked for in the Mushi Mushi console. ${also}` : `Cursor (${model(row.model)}) pushed ${head.slice(0, 7)} with the changes a person asked for in the Mushi Mushi console.`)
       } catch (err) {
         log.warn('ask comment not posted', { askId: row.id, err: text(err) })
       }
@@ -242,7 +242,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     function failedRunToo(commits: number | null): string | null {
       const first = model(row.failed_model)
       if (status !== 'FINISHED') return `${model(row.model)} failed too, so this commit may be from ${first}, which failed first. Check what it changes.`
-      if (commits === null) return `Mushi could not count the new commits. One may be from ${first}, which failed first.`
+      if (commits === null) return `Mushi Mushi could not count the new commits. One may be from ${first}, which failed first.`
       return commits > 1 ? `The branch got ${commits} new commits. One may be from ${first}, which failed first: check that they fit together.` : null
     }
 
@@ -271,7 +271,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
         if (used < team.dailyLimit && budget.allowed) return decided
         return { next: 'needs_person', why: `${model(row.model)} failed with no message, and today's limit for automatic runs is used up.` }
       } catch {
-        return { next: 'needs_person', why: `${model(row.model)} failed with no message, and Mushi could not check the limits for another try.` }
+        return { next: 'needs_person', why: `${model(row.model)} failed with no message, and Mushi Mushi could not check the limits for another try.` }
       }
     }
   }
@@ -283,7 +283,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   if (!live?.headSha) return wait('GitHub could not be read.')
   if (!live.open) return needsClosed()
   if (!live.headRepoId || live.headRepoId !== live.baseRepoId || !live.headRef || ![attempt.branch_name, attempt.branch].includes(live.headRef)) {
-    return needsPerson("The pull request is not on the fix's own branch any more, so Mushi does not push to it.")
+    return needsPerson("The pull request is not on the fix's own branch any more, so Mushi Mushi does not push to it.")
   }
   if (row.retried && live.headSha !== row.head_sha_before) {
     // The failed agent may have pushed after all: a second one would redo or undo its work. The ask
@@ -302,7 +302,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
 
   if (row.runner === 'builtin') {
     // Its push moves the pull request to a new fix record, which would cut a combined fix from its other reports.
-    if (row.report_count > 1 || !row.report_id) return needsPerson("Mushi's fixer cannot continue a pull request that fixes several reports. Ask again with Cursor or your worker, or start over.")
+    if (row.report_count > 1 || !row.report_id) return needsPerson("Mushi Mushi's fixer cannot continue a pull request that fixes several reports. Ask again with Cursor or your worker, or start over.")
     const { data: job, error: jobErr } = await db
       .from('fix_dispatch_jobs')
       .insert({ project_id: row.project_id, report_id: row.report_id, status: 'queued', dispatch_metadata: { trigger: 'manual', source: 'ask_for_changes', ask_id: row.id, agent_override: 'claude_code' } })
@@ -311,7 +311,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     if (jobErr || !job) return wait(`The fix could not be queued: ${text(jobErr)}`)
     const jobId = (job as { id: string }).id
     if (!(await save({ status: 'dispatched', cursor_run_id: jobId, head_sha_before: live.headSha, dispatched_at: nowIso, reason: null }))) return 'not_claimed'
-    await event('pending', 'Making the changes you asked for', "Mushi's fixer is working on the pull request's own branch.", 'dispatched')
+    await event('pending', 'Making the changes you asked for', "Mushi Mushi's fixer is working on the pull request's own branch.", 'dispatched')
     await d.invokeFixWorker(jobId)
     return 'dispatched'
   }

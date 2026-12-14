@@ -160,7 +160,7 @@ function staleResult(rule: PolicyRule, rows: StorePolicyRow[]): DetectorResult {
   return {
     ruleId: rule,
     state: 'unknown',
-    reason: `The policy table is stale: it was last checked on ${oldest}, more than ${POLICY_STALE_DAYS} days ago. Mushi will not pass or fail the app on old store rules.`,
+    reason: `The policy table is stale: it was last checked on ${oldest}, more than ${POLICY_STALE_DAYS} days ago. Mushi Mushi will not pass or fail the app on old store rules.`,
     findings: [],
   }
 }
@@ -183,7 +183,7 @@ function evaluateAndroid(facts: RepoFacts, rows: readonly StorePolicyRow[], now:
   if (active.some((r) => isStale(r, now))) return staleResult(rule, active)
   const sdk = facts.androidTargetSdk
   if (sdk == null) {
-    return { ruleId: rule, state: 'unknown', reason: 'Mushi could not read the Android target SDK from the repo, so it could not check the Google Play rule.', findings: [] }
+    return { ruleId: rule, state: 'unknown', reason: 'Mushi Mushi could not read the Android target SDK from the repo, so it could not check the Google Play rule.', findings: [] }
   }
 
   const updates = active.find((r) => r.audience === 'updates') ?? null
@@ -238,7 +238,7 @@ function evaluateIos(facts: RepoFacts, rows: readonly StorePolicyRow[], now: Dat
   if (active.some((r) => isStale(r, now))) return staleResult(rule, active)
   const xcode = facts.xcodeMajor
   if (xcode == null) {
-    return { ruleId: rule, state: 'unknown', reason: 'Mushi could not tell which Xcode builds the iOS app, so it could not check the App Store upload rule.', findings: [] }
+    return { ruleId: rule, state: 'unknown', reason: 'Mushi Mushi could not tell which Xcode builds the iOS app, so it could not check the App Store upload rule.', findings: [] }
   }
 
   const xcodeRow = active.find((r) => r.kind === 'xcode_major') ?? null
