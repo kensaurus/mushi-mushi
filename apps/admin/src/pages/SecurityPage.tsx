@@ -214,7 +214,7 @@ export function SecurityPage() {
       : { reportId: f.reportId, title: f.title, outcome: 'failed', detail: res.error?.message ?? 'The fix could not start.' }
   }
 
-  const fixNext = 'Each fix opens a pull request on Fixes. After it merges and the migration is applied, Mushi re-tests it and closes it only if the re-test proves it.'
+  const fixNext = 'Each fix opens a pull request on Fixes. After it merges and the migration is applied, Mushi Mushi re-tests it and closes it only if the re-test proves it.'
 
   const fix = async (f: SecFindingView) => {
     if (!projectId || busy !== null) return
@@ -365,8 +365,8 @@ export function SecurityPage() {
         icon={<IconShieldCheck />}
         purpose="Find what your Supabase data and your AI setup leave open, fix it, and prove it's closed."
         helpTitle="About Security"
-        helpWhatIsIt="Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. It also scans your repo's agent setup and model calls, and, if you agree, sends fixed prompt-injection probes to your own model endpoint. A finding closes only when a re-test proves it closed."
-        helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi re-tests it."
+        helpWhatIsIt="Mushi Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. It also scans your repo's agent setup and model calls, and, if you agree, sends fixed prompt-injection probes to your own model endpoint. A finding closes only when a re-test proves it closed."
+        helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi Mushi re-tests it."
       >
         {scanSteps.supabase || scanSteps.ai ? (
           <Btn kind="run" size="sm" variant={primary === 'scan' ? 'primary' : 'ghost'} onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
@@ -406,7 +406,7 @@ export function SecurityPage() {
       {data?.available && !data.supabaseConnected && (
         <EmptyState
           title="Connect Supabase first"
-          description="Mushi tests only a project you connect with your own access token. That proves the project is yours."
+          description="Mushi Mushi tests only a project you connect with your own access token. That proves the project is yours."
           action={
             <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <Link to="/connect" className={`font-medium ${LINK_ACCENT}`}>Connect Supabase</Link>

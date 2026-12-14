@@ -408,7 +408,7 @@ export function MergeFixPreflight({
               <li className="flex items-start gap-1 text-warn">
                 <span aria-hidden="true" className="mt-0.5">!</span>
                 <span>
-                  CI is failing. Mushi will not merge until it passes; an owner or admin can merge
+                  CI is failing. Mushi Mushi will not merge until it passes; an owner or admin can merge
                   anyway with a reason.
                 </span>
               </li>

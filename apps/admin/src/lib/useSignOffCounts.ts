@@ -5,8 +5,9 @@
  *
  *          The sidebar asks for nothing itself: a read on every page put four pages over the
  *          console's 12-call first-load budget (check:page-layout C5). Home and Sign-offs already
- *          read the counts; each publishes what it read, and the badge shows the newest of those.
- *          Until one of them was opened in this tab, the badge shows nothing (never a 0).
+ *          read the counts; each publishes what it read (signOffCountsStore.ts), and the badge shows
+ *          the newest of those. Until one of them was opened in this tab, the badge shows nothing
+ *          (never a 0); a reload keeps the last counts for a while (SIGN_OFF_COUNTS_TTL_MS).
  */
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
@@ -14,30 +15,14 @@ import { usePageData } from './usePageData'
 import { heldCountsPath, type HeldShipCounts } from './homeOwnerGates'
 import type { HeldCounts } from './heldCounts'
 import type { SignOffCountsState } from './signOffs'
-
-const known = new Map<string, HeldCounts>()
-const listeners = new Set<() => void>()
-
-/** Home's and Sign-offs' newest counts for an app, for the sidebar badge. */
-export function publishSignOffCounts(projectId: string, counts: HeldCounts): void {
-  if (known.get(projectId) === counts) return
-  known.set(projectId, counts)
-  for (const l of listeners) l()
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+import { knownSignOffCounts, publishSignOffCounts, subscribeSignOffCounts } from './signOffCountsStore'
 
 /**
  * The newest counts Home or Sign-offs read for this app in this tab; null before either did, or
  * for someone who cannot decide held fixes (a viewer, or a role still loading).
  */
 export function useKnownSignOffCounts(projectId: string | null, canAct: boolean): HeldCounts | null {
-  const counts = useSyncExternalStore(subscribe, () => (projectId ? (known.get(projectId) ?? null) : null))
+  const counts = useSyncExternalStore(subscribeSignOffCounts, () => knownSignOffCounts(projectId))
   return canAct ? counts : null
 }
 

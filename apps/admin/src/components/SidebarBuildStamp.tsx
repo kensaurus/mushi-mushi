@@ -39,7 +39,7 @@ export function SidebarBuildStamp({ compact = false }: { compact?: boolean }) {
     <div className="space-y-1 text-2xs leading-snug">
       <p>
         <span className="font-semibold">{modeLabel(mode)}</span>
-        {mode === 'hosted' ? ' — Mushi Cloud runs the server.' : ' — your own Supabase backend runs the server.'}
+        {mode === 'hosted' ? ' — Mushi Mushi Cloud runs the server.' : ' — your own Supabase backend runs the server.'}
         {confirmed ? '' : ' (guessed from this build; the server has not answered yet)'}
       </p>
       <p className="tabular-nums">

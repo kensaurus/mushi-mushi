@@ -61,9 +61,9 @@ function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit:
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={early} disabled={!canEdit} onChange={(e) => setEarly(e.target.checked)} />
         <span>
-          <span className="font-medium text-fg">Get Mushi changes first</span>
+          <span className="font-medium text-fg">Get Mushi Mushi changes first</span>
           <span className="block text-xs text-fg-secondary">
-            Changes to how Mushi holds, merges or reverts fixes reach this app at least a day before everyone else, so a problem shows up on apps that chose it. Off by default; turn it off any time.
+            Changes to how Mushi Mushi holds, merges or reverts fixes reach this app at least a day before everyone else, so a problem shows up on apps that chose it. Off by default; turn it off any time.
           </span>
         </span>
       </label>
@@ -147,7 +147,7 @@ const SWITCH_KEYS = ['dispatch', 'fix', 'merge', 'llm'] as const
 type SwitchKey = (typeof SWITCH_KEYS)[number]
 
 const EVENT_WORDS: Record<string, string> = {
-  stop_tripped: 'Mushi stopped automatic work',
+  stop_tripped: 'Mushi Mushi stopped automatic work',
   stop_reset: 'A stop was reset',
   switch_changed: 'Pause switches changed',
   settings_changed: 'Stop thresholds changed',
@@ -481,7 +481,7 @@ export function SafetyStopsPage() {
       <PageHeaderBar
         title="Safety stops"
         helpTitle="About safety stops"
-        helpWhatIsIt="Mushi pauses its own automatic work for an app when merged fixes keep breaking things, when AI spend jumps far above the usual, or when fixes fail many times in a row. You can also pause fixes, merges or AI calls by hand."
+        helpWhatIsIt="Mushi Mushi pauses its own automatic work for an app when merged fixes keep breaking things, when AI spend jumps far above the usual, or when fixes fail many times in a row. You can also pause fixes, merges or AI calls by hand."
         helpHowToUse="Read why it stopped, fix the cause, then reset the stop with a short reason. Only an owner or admin can reset a stop or change a switch, and every change is recorded in the audit log."
         helpFlowPath="/health?view=safety"
       />
@@ -506,7 +506,7 @@ export function SafetyStopsPage() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-fg-secondary">No stops are on. Mushi checks every hour and before it starts or merges any fix.</p>
+              <p className="text-sm text-fg-secondary">No stops are on. Mushi Mushi checks every hour and before it starts or merges any fix.</p>
             )}
           </Section>
 
@@ -522,7 +522,7 @@ export function SafetyStopsPage() {
               {(data.canManagePlatform || SWITCH_KEYS.some((k) => data.switches.platform[k])) && (
                 <SwitchEditor
                   testId="safety-switches-platform"
-                  title="Every app (Mushi operator)"
+                  title="Every app (Mushi Mushi operator)"
                   state={data.switches.platform}
                   canEdit={data.canManagePlatform}
                   onSave={(v, reason) => send('Platform switches saved.', '/v1/admin/safety/platform', 'PUT', { ...v, reason })}
@@ -558,7 +558,7 @@ export function SafetyStopsPage() {
                 {(data.canManagePlatform || data.widget.platform.paused) && (
                   <WidgetSwitchEditor
                     testId="safety-widget-platform"
-                    title="Every app (Mushi operator)"
+                    title="Every app (Mushi Mushi operator)"
                     state={data.widget.platform}
                     canEdit={data.canManagePlatform}
                     onSave={(v, reason) => send(v.paused ? 'Widget turned off on every app.' : 'Widget turned back on.', '/v1/admin/safety/platform/widget', 'PUT', { ...v, reason })}
@@ -569,8 +569,8 @@ export function SafetyStopsPage() {
           )}
 
           {data.ring && (
-            <Section title="Early access to Mushi changes">
-              <RingEditor ring={data.ring} canEdit={data.canManage} onSave={(value, reason) => send(value === 0 ? 'This app gets Mushi changes first.' : 'This app gets Mushi changes with everyone.', `${base}/ring`, 'PUT', { ring: value, reason })} />
+            <Section title="Early access to Mushi Mushi changes">
+              <RingEditor ring={data.ring} canEdit={data.canManage} onSave={(value, reason) => send(value === 0 ? 'This app gets Mushi Mushi changes first.' : 'This app gets Mushi Mushi changes with everyone.', `${base}/ring`, 'PUT', { ring: value, reason })} />
               {data.canManagePlatform && data.ring.flags.length > 0 && (
                 <ul className="mt-4 space-y-3 border-t border-edge-subtle pt-3" data-testid="safety-flags">
                   {data.ring.flags.map((f) => (
@@ -581,7 +581,7 @@ export function SafetyStopsPage() {
             </Section>
           )}
 
-          <Section title="When Mushi stops on its own">
+          <Section title="When Mushi Mushi stops on its own">
             <ThresholdEditor key={JSON.stringify(data.thresholds)} view={data} onSave={(patch) => send('Thresholds saved.', `${base}/settings`, 'PATCH', patch)} />
           </Section>
 

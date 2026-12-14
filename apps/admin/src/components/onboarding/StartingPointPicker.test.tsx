@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 /**
- * "What do you want Mushi to do first?" (ADR 0128 decision 1): a native fieldset of six radios
+ * "What do you want Mushi Mushi to do first?" (ADR 0128 decision 1): a native fieldset of six radios
  * and one button, 7 controls. Choosing a radio never advances (arrow keys check radios, WAI-ARIA
  * APG); only the button or Enter does. A suggestion is pre-selected, never submitted.
  */
@@ -36,7 +36,7 @@ const submit = () => host.querySelector<HTMLButtonElement>('[data-testid="starti
 describe('StartingPointPicker', () => {
   it('asks one question with six answers and one button, in a labelled native radio group', () => {
     render(null)
-    expect(host.querySelector('fieldset legend')!.textContent).toBe('What do you want Mushi to do first?')
+    expect(host.querySelector('fieldset legend')!.textContent).toBe('What do you want Mushi Mushi to do first?')
     expect(radios()).toHaveLength(6)
     expect(new Set(radios().map((r) => r.name)).size).toBe(1)
     expect(host.querySelectorAll('button')).toHaveLength(1)

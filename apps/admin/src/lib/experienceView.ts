@@ -13,6 +13,7 @@
 import { EB_CODES, EB_FAMILY, EB_FAMILY_LABEL, ebLabel, isEbCode, type EbCode, type EbFamily } from './experienceBreakdown'
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { fromCheck, type AssessableReport } from './assessment'
+import { REPORTER_GROUP } from './reporterLabel'
 
 /** The families a person can filter on, in the taxonomy's order. "No impact" is not a breakdown. */
 export const BREAKDOWN_FAMILIES = ['T', 'R', 'F', 'W', 'B', 'O'] as const satisfies readonly EbFamily[]
@@ -126,7 +127,7 @@ export type HeatScope = 'users' | 'everyone'
  * Promise health (review r7 S2) show these two choices, Your users first and by default.
  */
 export const HEAT_SCOPES = [
-  { id: 'users', label: 'Your users' },
+  { id: 'users', label: REPORTER_GROUP.end_user },
   { id: 'everyone', label: 'Everyone' },
 ] as const satisfies ReadonlyArray<{ id: HeatScope; label: string }>
 
@@ -337,6 +338,33 @@ export function falsifierLine(h: Pick<LayerHypothesisView, 'predicts' | 'test'>)
   if (test) return `Would be proved wrong by: “${test}”`
   if (predicts) return `Wrong if this is not seen: “${predicts}”`
   return null
+}
+
+/**
+ * First words of an intent that is already a sentence with its own subject ("The app attempted to
+ * fetch…", "A visitor reads the page…"): the diagnosis writes those for monitor and agent reports.
+ */
+const SENTENCE_SUBJECTS = new Set([
+  'a', 'an', 'the', 'this', 'that', 'these', 'those', 'i', "i'm", 'we', 'they', 'he', 'she', 'it', 'you',
+  'my', 'our', 'their', 'your', 'someone', 'somebody', 'nobody', 'no', 'there', 'user', 'users', 'visitor', 'visitors', 'customer',
+])
+
+/**
+ * The Felt column's "what they were trying to do" line (completion review 2026-12-14: a monitor's
+ * report read "Trying to The app attempted to fetch word-sync data."). A verb phrase ("sign in to my
+ * account", "Save a new display name") follows "Trying to", its first word in lower case unless it is
+ * an acronym or a name with capitals inside ("iPad"); a sentence that has its own subject, or a bare
+ * reference such as "backlog:BL-014", is shown as it is, with no lead. Null when there is no intent.
+ */
+export function feltIntentLine(intent: string | null | undefined): { lead: string | null; text: string } | null {
+  let text = intent?.trim() ?? ''
+  if (!text) return null
+  const first = (text.split(/\s+/)[0] ?? '').replace(/[,:;.!?]+$/, '').toLowerCase()
+  if (SENTENCE_SUBJECTS.has(first) || /^\S*:\S+$/.test(text)) return { lead: null, text }
+  // "to sign in" and "Trying to sign in" both say it once.
+  text = text.replace(/^(?:trying\s+)?to\s+/i, '')
+  if (/^[A-Z][a-z]+\b/.test(text)) text = text.charAt(0).toLowerCase() + text.slice(1)
+  return { lead: 'Trying to ', text }
 }
 
 /** What the diagnosis itself said of an untested cause, for its hover; null when it said nothing. */

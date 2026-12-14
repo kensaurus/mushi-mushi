@@ -1,6 +1,29 @@
 {
   "entries": [
     {
+      "id": "2026-12-14-checks-that-did-not-run",
+      "date": "2026-12-14",
+      "title": "Screens · A website check Firecrawl stops says Did not run, never failed",
+      "summary": "When the Firecrawl account is out of credits, or Firecrawl refuses the key, a Screens website check stops at once and says Did not run, with the reason, in the card, in the line above the screens and in the checks list. Before, each page read Not captured and the check went on, or it ended as failed with The check stopped. Nothing about your site was learned, so it is never shown as failed. The free Production Check does the same when its own Firecrawl account is out of capacity: the report says the check did not run and that nothing on your site was checked."
+    },
+    {
+      "id": "2026-12-14-payout-return-and-gift-card-release",
+      "date": "2026-12-14",
+      "title": "Rewards · Payout setup ends on a real page, and a released gift card keeps the yearly cap",
+      "summary": "After payout setup on Stripe, your app's users land on a page that says setup is finished and that it can take a few minutes to show, or that the setup link ran out and how to get a new one. Before, they landed on Not found. Releasing a withheld gift-card redemption now checks the yearly gift-card cap and the identity check, as a new redemption does. One that would pass either limit stays withheld and the reviewer sees which limit.",
+      "upgrade": {
+        "change": "Approving a withheld gift card that would pass the yearly cap, or needs a cleared identity check, is refused with the limit and stays withheld.",
+        "default": "safer",
+        "turnOff": "No switch. Clear the tester's identity check first, or deny the redemption to give the points back."
+      }
+    },
+    {
+      "id": "2026-12-14-console-words-and-badge",
+      "date": "2026-12-14",
+      "title": "Console · The Sign-offs count survives a reload, and the bug page reads as sentences",
+      "summary": "The Sign-offs count in the sidebar stays after a full page reload, for 15 minutes, without an extra request on any page. On a bug's page, Felt shows a monitor's or an agent's intent as the sentence it is, not Trying to The app attempted. Console text names the product Mushi Mushi (the assistant keeps its name, Ask Mushi, and the GitHub check its name, Mushi check), including Home's Update the Mushi Mushi SDK row and the Signals intro. Home's voice bar, the Your users switch and the Promises table take their group names from one place."
+    },
+    {
       "id": "2026-12-14-signals-over-time-and-predicted",
       "date": "2026-12-14",
       "title": "Console · Signals over 30 days per screen, and what the code predicts for N4",

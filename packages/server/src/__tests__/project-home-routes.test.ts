@@ -283,6 +283,8 @@ describe('GET /v1/admin/projects/:id/home', () => {
     const needs = d.needsYou.data as Array<{ id: string; text: string }>
     expect(needs.map((n) => n.id)).toEqual(['site_broken', 'critical_waiting', 'pipeline_hold', 'sdk_upgrade'])
     expect(needs.find((n) => n.id === 'pipeline_hold')!.text).toBe('45 PRs: the review says do not merge; you decide.')
+    // The product's whole name, never "Mushi" alone (completion review 2026-12-14).
+    expect(needs.find((n) => n.id === 'sdk_upgrade')!.text).toMatch(/^Update the Mushi Mushi SDK from 1\.30\.0 to 1\.33\.0/)
 
     expect(d.access.data).toMatchObject({
       repo: { url: 'https://github.com/kensaurus/glot.it', branch: 'main' },

@@ -28,8 +28,8 @@ import { trackAdHoc } from './track'
 export const ROUTE_VIEW_EVENT = 'route_viewed'
 const STORAGE_KEY = 'mushi:route-viewed:v1'
 
-/** Pages that are sign-in or email flows, not console pages. */
-const SKIPPED_PREFIXES = ['/login', '/signup', '/reset-password', '/auth/', '/email/', '/invite/', '/cli-auth', '/mcp-auth', '/docs-bridge']
+/** Pages that are sign-in, email or payout-return flows (an app's end user, lib/payoutSetupReturn.ts), not console pages. */
+const SKIPPED_PREFIXES = ['/login', '/signup', '/reset-password', '/auth/', '/email/', '/invite/', '/cli-auth', '/mcp-auth', '/docs-bridge', '/rewards/payout/']
 
 const UUID_LIKE = /^[0-9a-f]{8}(?:-?[0-9a-f]{4}){3}-?[0-9a-f]{12}$/i
 const HEX_ID = /^[0-9a-f]{8,}$/i

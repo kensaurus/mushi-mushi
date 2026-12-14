@@ -549,6 +549,9 @@ async function scrapeAllowed(
       span.end({ statusCode: res.status, error: text.slice(0, 200) });
       await trace.end();
       if (res.status === 401 || res.status === 403) throw new Error('FIRECRAWL_AUTH_FAILED');
+      // Out of credits is the account's state, not the page's: callers stop the whole check
+      // (a site check then did not run, _shared/check-outcome.ts), as the batch scrape does.
+      if (res.status === 402 || /insufficient_credits/i.test(text)) throw new Error('FIRECRAWL_NO_CREDITS');
       if (res.status === 429) throw new Error('FIRECRAWL_RATE_LIMITED');
       throw new Error(`FIRECRAWL_HTTP_${res.status}`);
     }

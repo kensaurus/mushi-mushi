@@ -107,7 +107,7 @@ export function shadowVerdict(row: ShadowRow, minEvidence: number): string {
   }
   const agree = `Agrees on ${row.agreed} of ${row.compared}`
   const bound = row.lowerBound != null ? ` (at least ${Math.round(row.lowerBound * 100)}%, 90% sure)` : ''
-  if (!row.enough) return `${agree}${bound}. ${minEvidence - row.compared} more needed before Mushi suggests anything.`
+  if (!row.enough) return `${agree}${bound}. ${minEvidence - row.compared} more needed before Mushi Mushi suggests anything.`
   if (row.floor != null && row.lowerBound != null && row.lowerBound >= row.floor) {
     return `${agree}${bound}: clears the ${Math.round(row.floor * 100)}% bar. Switching stays your decision.`
   }

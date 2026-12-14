@@ -95,8 +95,8 @@ export interface RollbackResult {
 }
 
 export const VERDICT_META: Record<QualityVerdict, { glyph: string; word: string; tone: StatusSeverity; sentence: string }> = {
-  ship: { glyph: '●', word: 'Ship', tone: 'ok', sentence: 'Nothing Mushi checked got worse.' },
-  hold: { glyph: '◆', word: 'Held', tone: 'danger', sentence: 'Something got worse, so Mushi will not merge it on its own.' },
+  ship: { glyph: '●', word: 'Ship', tone: 'ok', sentence: 'Nothing Mushi Mushi checked got worse.' },
+  hold: { glyph: '◆', word: 'Held', tone: 'danger', sentence: 'Something got worse, so Mushi Mushi will not merge it on its own.' },
   needs_you: { glyph: '◇', word: 'Needs you', tone: 'warn', sentence: 'Nothing broke, but a person looks before it ships.' },
 }
 

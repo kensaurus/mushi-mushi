@@ -149,4 +149,25 @@ describe('approving a withheld gift card', () => {
     expect(order()).toMatchObject({ status: 'pending', external_id: 'TREM-OLD', raw_payload: null })
     expect(db.table('tester_redemptions')[0].status).toBe('pending')
   })
+
+  // Completion review 2026-12-14: the release is held to the yearly cap and the identity check
+  // (trigger from migration 20261216233500). A refusal says which limit, stays withheld and
+  // re-opens no order; before, it read as a 500 "try again" that could never succeed.
+  it.each([
+    ['gift_card_annual_cap_exceeded', 'annual_cap_exceeded'],
+    ['gift_card_kyc_required', 'kyc_required'],
+  ])('a database refusal (%s) answers 402 with the limit and re-opens nothing', async (dbMessage, code) => {
+    seed({ status: 'failed', external_id: 'TREM-OLD' })
+    db.table('tester_redemptions')[0].status = 'withheld'
+    ;(db as unknown as { options: { failWrite?: (t: string, op: string) => unknown } }).options.failWrite = (t, op) =>
+      t === 'tester_redemptions' && op === 'update' ? { code: '23514', message: dbMessage } : null
+    const { registerTesterMarketplaceRoutes } = await import('../../supabase/functions/api/routes/tester-marketplace.ts')
+    const app = new Hono()
+    registerTesterMarketplaceRoutes(app as never)
+    const res = await app.request('/v1/admin/tester-redemptions/red-1/approve', { method: 'POST', headers: { Authorization: 'Bearer t' } })
+    expect(res.status).toBe(402)
+    expect(await res.json()).toMatchObject({ ok: false, error: { code } })
+    expect(order()).toMatchObject({ status: 'failed', external_id: 'TREM-OLD' })
+    expect(db.table('tester_redemptions')[0].status).toBe('withheld')
+  })
 })

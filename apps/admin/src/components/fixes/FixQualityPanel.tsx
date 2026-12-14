@@ -279,7 +279,7 @@ export function FixQualityPanel({ fixId }: Props) {
         <div className="space-y-1 rounded-sm border border-danger/40 p-2 text-2xs" data-testid="fix-quality-revert-confirm">
           <p className="text-fg">
             Open a pull request that puts this fix&apos;s files back as they were before it merged? Nothing changes until you merge that pull request on GitHub.
-            {view?.mergedVia ? ' It shipped in a batch: Mushi first checks whether another fix of that batch changed the same files, and asks again if so.' : ''}
+            {view?.mergedVia ? ' It shipped in a batch: Mushi Mushi first checks whether another fix of that batch changed the same files, and asks again if so.' : ''}
           </p>
           <Input
             id="fix-quality-revert-reason"

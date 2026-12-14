@@ -259,7 +259,7 @@ export function PipelinePage() {
   const statusMetrics = [
     { label: 'Stuck', value: needYou, tone: counted.failing > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral', hint: `${COUNT_HINTS.stuck} Includes bugs diagnosed over 3 days ago with no fix started. These are steps of fixes, not the bugs Home and Fixes say need you.` },
     ...(nobodyApps > 0
-      ? [{ label: 'Apps no one fixes, 24 h', value: nobodyApps, tone: 'warn', to: '#pipeline-openers', hint: 'Apps where neither the cloud agent nor the Mushi worker on your computer started a fix in the last 24 hours, while bugs wait for one. Who opens fixes, below, has each app.' }]
+      ? [{ label: 'Apps no one fixes, 24 h', value: nobodyApps, tone: 'warn', to: '#pipeline-openers', hint: 'Apps where neither the cloud agent nor the Mushi Mushi worker on your computer started a fix in the last 24 hours, while bugs wait for one. Who opens fixes, below, has each app.' }]
       : []),
     ...(rejectedTotal > 0
       ? [{ label: 'Reports refused, 7 d', value: rejectedTotal, tone: 'danger', hint: 'Reports your app sent that the API refused (HTTP 400): they never reached the queue.' }]

@@ -18,6 +18,7 @@ import {
   findingPrompt,
   checkIdFromLocation,
   countLine,
+  didNotRunWords,
   groupBySeverity,
   isCheckReportPath,
   loadCheck,
@@ -268,5 +269,15 @@ describe('what was checked', () => {
     for (const phrase of ['opened without an error', 'checked, none broken', 'checked, all load', 'http:// sends visitors to https://', 'No source maps published', 'Nothing to fix on the pages Mushi Mushi could read']) {
       expect(route).toContain(phrase)
     }
+  })
+})
+
+// Completion review 2026-12-14: out of capacity (the checker's own Firecrawl) read "did not finish".
+describe('didNotRunWords', () => {
+  it('says the check did not run, with the reason, and that it is not a result', () => {
+    const w = didNotRunWords('acme.app', 'The checker is out of capacity right now. Try again tomorrow.')
+    expect(w.heading).toBe('The check of acme.app did not run')
+    expect(w.line).toBe('Did not run: The checker is out of capacity right now. Try again tomorrow. Nothing on your site was checked, so this is not a result about it.')
+    expect(`${w.heading} ${w.line}`).not.toMatch(/fail|did not finish/i)
   })
 })

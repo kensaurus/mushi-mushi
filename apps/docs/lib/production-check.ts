@@ -168,6 +168,18 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
+/**
+ * A check the checker's own Firecrawl stopped (out of credits, a refused key): the API says
+ * `failure: 'did_not_run'`. Nothing about the site was learned, so the page says the check did not
+ * run, never that it failed (completion review 2026-12-14, North Star G5).
+ */
+export function didNotRunWords(host: string, reason: string | null): { heading: string; line: string } {
+  return {
+    heading: `The check of ${host} did not run`,
+    line: `Did not run: ${reason?.trim() || 'the checker could not open any page.'} Nothing on your site was checked, so this is not a result about it.`,
+  }
+}
+
 /** The headline of a report with nothing to fix: "No problems found on 4 pages". */
 export function cleanLine(summary: CheckSummaryView | undefined): string {
   // Only pages that opened count: one that errored or never loaded was not checked.

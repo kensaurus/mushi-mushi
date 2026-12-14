@@ -173,7 +173,7 @@ describe('readyToShip', () => {
   it('probes: a round split by the endpoint’s daily limit is partly checked until the rest has gone', () => {
     const split = probes([result('not_reproduced'), result('not_run', 'print_keys')])
     split.target = { ...split.target!, waiting: ['print_keys'], resumeAfter: '2026-12-05T00:00:00.000Z' }
-    expect(row(readyToShip(all({ probes: { data: split } })), 'probes')).toMatchObject({ state: 'partial', detail: "1 probe waits for your endpoint's daily limit to reset. Mushi sends it after midnight UTC." })
+    expect(row(readyToShip(all({ probes: { data: split } })), 'probes')).toMatchObject({ state: 'partial', detail: "1 probe waits for your endpoint's daily limit to reset. Mushi Mushi sends it after midnight UTC." })
   })
 
   it('probes: while a run runs, the row says so instead of "never run"', () => {

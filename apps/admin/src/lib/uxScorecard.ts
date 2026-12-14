@@ -247,6 +247,8 @@ interface UxSiteCheckLine {
   lookAlike?: number
   /** Each page's tag, by page key. */
   pages?: Record<string, SitePageTag>
+  /** Why the check did not run (Firecrawl out of credits, a refused key); null or absent when it ran. */
+  didNotRun?: string | null
 }
 
 /** What a website check's tile says about its page (the server's siteCheckPageTags). */
@@ -487,6 +489,14 @@ export const COMPARE_MIN_CHANGE = 2
 /** A check that has not finished yet. */
 export function runInProgress(run: Pick<UxScorecardRun, 'status'> | null | undefined): boolean {
   return run?.status === 'running' || run?.status === 'queued'
+}
+
+/**
+ * Pure: a check's state word in the checks list: "did not run" for a website check Firecrawl
+ * stopped (completion review 2026-12-14: never "failed", never a bare "stopped"), else its status.
+ */
+export function runStateWord(run: Pick<UxScorecardRun, 'status' | 'siteCheck'>): string {
+  return run.siteCheck?.didNotRun ? 'did not run' : run.status
 }
 
 /** Stop a running website check: POST, answers the check's status with `status: 'stopped'`. */

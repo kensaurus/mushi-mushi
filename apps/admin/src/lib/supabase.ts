@@ -22,6 +22,7 @@ import { clearLastGood, registerLastGoodKey, rememberLastGood } from './lastGood
 import { batchShellRead, isShellRead } from './shellBatch'
 import { clearShellReads, readShellRead, writeShellRead } from './shellReadStore'
 import { forgetHasAnyProject, forgetProjectNames } from './projectPresence'
+import { forgetSignOffCounts } from './signOffCountsStore'
 import type * as CrossTeamProject from './crossTeamProject'
 import { inUserRetry } from './userRetry'
 
@@ -454,6 +455,7 @@ supabase.auth.onAuthStateChange((event, session) => {
     dropKeptReads()
     forgetHasAnyProject()
     forgetProjectNames()
+    forgetSignOffCounts()
   }
   if (userId) lastGoodUserId = userId
 })

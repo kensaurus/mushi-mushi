@@ -434,6 +434,16 @@ async function resolveRewardsOrgId(
   return requireRewardsOrg(c, userId)
 }
 
+/**
+ * Where Stripe Connect sends an app's end user back: setup finished, or the short-lived link ran
+ * out. Both are public console pages for them (apps/admin/src/lib/payoutSetupReturn.ts,
+ * PAYOUT_SETUP_PATHS); before 2026-12-14 neither had a route and Stripe returned to Not found.
+ */
+export function payoutOnboardingUrls(appUrl: string): { returnUrl: string; refreshUrl: string } {
+  const base = appUrl.replace(/\/+$/, '')
+  return { returnUrl: `${base}/rewards/payout/complete`, refreshUrl: `${base}/rewards/payout/onboard` }
+}
+
 // ─────────────────────────────────────────────────────────────
 export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void {
 
@@ -860,8 +870,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     // Generate a new onboarding link (short-lived, 5 min)
     const link = await createConnectOnboardingLink(cfg, {
       accountId: stripeAccountId,
-      returnUrl: `${returnUrl}/rewards/payout/complete`,
-      refreshUrl: `${returnUrl}/rewards/payout/onboard`,
+      ...payoutOnboardingUrls(returnUrl),
     })
 
     const { error: expiryErr } = await db.from('reward_payout_accounts')

@@ -26,7 +26,7 @@ export function MergeGateRefusal({ refusal, override, reason, onOverrideChange, 
         <p>{refusal.message}</p>
       ) : (
         <>
-          <p className="mb-1 font-medium">Mushi did not merge this pull request:</p>
+          <p className="mb-1 font-medium">Mushi Mushi did not merge this pull request:</p>
           <ul className="mb-1 list-disc space-y-0.5 pl-4">
             {gates.map((g) => {
               const title = mergeGateTitle(g.code)

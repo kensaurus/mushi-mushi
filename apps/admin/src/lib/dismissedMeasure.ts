@@ -56,7 +56,7 @@ export function dismissedMeasure(b: DismissalBreakdown | null | undefined): {
     goalMet: personShare < DISMISSED_GOAL_PCT,
     lines: [
       { key: 'person', count: b.byPerson, label: 'dismissed by a person, one at a time', hint: 'Someone read the bug and closed it: the bug page, its row, or Slack.' },
-      { key: 'bulk', count: b.inBulk, label: 'cleared in bulk', hint: "Closed many at once: the What's stuck buttons, the Bugs list's bulk bar, a coding agent, or Mushi's own clean-up of duplicates." },
+      { key: 'bulk', count: b.inBulk, label: 'cleared in bulk', hint: "Closed many at once: the What's stuck buttons, the Bugs list's bulk bar, a coding agent, or Mushi Mushi's own clean-up of duplicates." },
       { key: 'aside', count: b.setAside, label: 'set aside after 30 days with no progress', hint: "Nothing moved on them for 30 days. Put them back from What's stuck." },
     ],
     estimateNote:

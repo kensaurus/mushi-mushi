@@ -390,7 +390,7 @@ export function PromptLabPage() {
           'See who changed what, when, and how it graded',
           'Try a prompt change on test reports before real users see it',
         ]}
-        helpHowToUse="Open a step from the list at the top. Clone a version and edit it (each save is a new version). Run its golden-set check, then approve a small share of reports (for example 10%). When it grades higher than the one in use, Mushi suggests switching; an owner or admin approves the switch. Built-in versions are read-only; clone first."
+        helpHowToUse="Open a step from the list at the top. Clone a version and edit it (each save is a new version). Run its golden-set check, then approve a small share of reports (for example 10%). When it grades higher than the one in use, Mushi Mushi suggests switching; an owner or admin approves the switch. Built-in versions are read-only; clone first."
       />
 
       <PagePosture

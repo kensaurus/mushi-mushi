@@ -61,8 +61,8 @@ export function earlyChanges(ring: ReleaseRingView | null | undefined): ReleaseF
 export function ringStatusLine(ring: ReleaseRingView | null | undefined): string | null {
   if (!ring) return null
   const n = earlyChanges(ring).length
-  const what = n === 0 ? 'No Mushi change is in early access right now.' : `${n} Mushi change${n === 1 ? ' is' : 's are'} in early access.`
-  return ring.value === 0 ? `This app gets Mushi changes first. ${what}` : `This app gets Mushi changes with everyone else. ${what}`
+  const what = n === 0 ? 'No Mushi Mushi change is in early access right now.' : `${n} Mushi Mushi change${n === 1 ? ' is' : 's are'} in early access.`
+  return ring.value === 0 ? `This app gets Mushi Mushi changes first. ${what}` : `This app gets Mushi Mushi changes with everyone else. ${what}`
 }
 
 interface DriftWindow {
@@ -104,9 +104,9 @@ export interface SafetyView {
 }
 
 export const SWITCH_LABELS: Record<'fix' | 'dispatch' | 'merge' | 'llm', { label: string; hint: string }> = {
-  dispatch: { label: 'New fixes', hint: 'Mushi, people and keys cannot queue a fix.' },
+  dispatch: { label: 'New fixes', hint: 'Mushi Mushi, people and keys cannot queue a fix.' },
   fix: { label: 'Coding agents', hint: 'Cloud agents and local lanes do not start work.' },
-  merge: { label: 'Merges', hint: 'Mushi does not merge any pull request, not even one you ask it to.' },
+  merge: { label: 'Merges', hint: 'Mushi Mushi does not merge any pull request, not even one you ask it to.' },
   llm: { label: 'AI calls', hint: 'No triage, fix or chat calls to an AI model. Triage falls back to simple rules.' },
 }
 
@@ -147,7 +147,7 @@ export function parseWidgetVersions(text: string): { ok: true; versions: string[
 export function widgetStatusLine(widget: SafetyView['widget']): { tone: 'ok' | 'warn' | 'danger'; text: string } | null {
   if (!widget) return null
   const which = (w: WidgetSwitchState) => (w.versions?.length ? `SDK ${w.versions.join(', ')}` : 'every SDK version')
-  if (widget.platform.paused) return { tone: 'danger', text: `The Mushi operator turned the widget off on every app's sites (${which(widget.platform)}).` }
+  if (widget.platform.paused) return { tone: 'danger', text: `The Mushi Mushi operator turned the widget off on every app's sites (${which(widget.platform)}).` }
   if (widget.project.paused) return { tone: 'warn', text: `The widget is off on this app's sites (${which(widget.project)}).` }
   return { tone: 'ok', text: 'The widget is on.' }
 }
@@ -155,14 +155,14 @@ export function widgetStatusLine(widget: SafetyView['widget']): { tone: 'ok' | '
 /** The one status line at the top of the page, and its tone. */
 export function safetyStatusLine(view: Pick<SafetyView, 'stops' | 'switches'>): { tone: 'ok' | 'warn' | 'danger'; text: string } {
   const platform = pausedNames(view.switches.platform)
-  if (platform.length) return { tone: 'danger', text: `The Mushi operator paused ${platform.join(', ')} for every app.` }
+  if (platform.length) return { tone: 'danger', text: `The Mushi Mushi operator paused ${platform.join(', ')} for every app.` }
   const open = openStops(view)
   if (open.length) {
-    return { tone: 'danger', text: open.length === 1 ? 'Mushi stopped automatic work. Check why, then reset it.' : `${open.length} safety stops are on. Check why, then reset them.` }
+    return { tone: 'danger', text: open.length === 1 ? 'Mushi Mushi stopped automatic work. Check why, then reset it.' : `${open.length} safety stops are on. Check why, then reset them.` }
   }
   const own = pausedNames(view.switches.project)
   if (own.length) return { tone: 'warn', text: `You paused ${own.join(', ')} for this app.` }
-  return { tone: 'ok', text: 'Automatic work is running. Mushi stops it on its own if something goes wrong.' }
+  return { tone: 'ok', text: 'Automatic work is running. Mushi Mushi stops it on its own if something goes wrong.' }
 }
 
 function pct(n: number | null): string {
@@ -228,7 +228,7 @@ export function cfrRateWords(row: ChangeFailureRow): string {
 /** One sentence above the table. */
 export function changeFailureSummary(cf: SafetyView['changeFailure']): string {
   if (cf === undefined) return ''
-  if (cf === null) return 'Mushi could not read the shipped fixes just now, so no rate is shown.'
+  if (cf === null) return 'Mushi Mushi could not read the shipped fixes just now, so no rate is shown.'
   if (!cf.rows.length) return `No fix shipped in the last ${cf.windowDays} days.`
   const failed = cf.rows.reduce((n, r) => n + r.failed, 0)
   const shipped = cf.rows.reduce((n, r) => n + r.shipped, 0)

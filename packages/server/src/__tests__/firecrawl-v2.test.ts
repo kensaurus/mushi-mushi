@@ -117,6 +117,21 @@ describe('firecrawl v2 client', () => {
     )
   })
 
+  // Completion review 2026-12-14: no credits came back as FIRECRAWL_HTTP_402, so the Screens site check
+  // read it as one page not captured and went on. It is the account's state: one code for every caller.
+  it('the own-site scrape says the account is out of credits (HTTP 402 or its error code), and a refused key', async () => {
+    for (const [status, body, code] of [
+      [402, '{"error":"Payment required"}', 'FIRECRAWL_NO_CREDITS'],
+      [400, '{"code":"insufficient_credits"}', 'FIRECRAWL_NO_CREDITS'],
+      [401, '{}', 'FIRECRAWL_AUTH_FAILED'],
+      [500, '{}', 'FIRECRAWL_HTTP_500'],
+    ] as const) {
+      fetchMock = vi.fn(async () => new Response(body, { status }))
+      vi.stubGlobal('fetch', fetchMock)
+      await expect(firecrawlScrapeOwnSite(makeDb(), 'p1', 'https://app.example/pricing', 'https://app.example')).rejects.toThrow(code)
+    }
+  })
+
   it('a project allow-list still filters developer-index results', async () => {
     reply({ data: { web: [{ url: 'https://github.com/a/b/pull/1', title: 'fix' }, { url: 'https://evil.example/x', title: 'x' }] } })
     const db = {

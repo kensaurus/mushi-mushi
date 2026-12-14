@@ -60,7 +60,7 @@ export function WorkflowStepOverride({ status, onTriage, saving }: Props) {
           </option>
         ))}
       </SelectField>
-      <p className="pb-1.5 text-2xs text-fg-muted">Mushi moves this itself. The bug&apos;s status is the line at the top.</p>
+      <p className="pb-1.5 text-2xs text-fg-muted">Mushi Mushi moves this itself. The bug&apos;s status is the line at the top.</p>
     </div>
   )
 }

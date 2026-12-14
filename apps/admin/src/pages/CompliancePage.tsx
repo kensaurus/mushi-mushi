@@ -975,9 +975,9 @@ export function CompliancePage() {
               </div>
               <ContainedBlock tone="muted" className="max-w-2xl">
                 <p className="text-xs leading-relaxed">
-                  <strong>Stored in Tokyo, Japan.</strong> Mushi Cloud keeps every project's reports, screenshots
+                  <strong>Stored in Tokyo, Japan.</strong> Mushi Mushi Cloud keeps every project's reports, screenshots
                   and logs in one place: Tokyo (AWS ap-northeast-1). You cannot choose another region yet. If you
-                  self-host Mushi, the database and file storage are wherever you run them.
+                  self-host Mushi Mushi, the database and file storage are wherever you run them.
                 </p>
               </ContainedBlock>
             </Card>

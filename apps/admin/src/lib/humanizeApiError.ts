@@ -205,7 +205,7 @@ export function humanizeApiError(
     case 'RATE_LIMITED':
       return {
         title: 'Too many requests: slowing down for a moment.',
-        hint: 'Mushi is easing the load. Wait a few seconds, then retry. If you are scripting against the API, add backoff.',
+        hint: 'Mushi Mushi is easing the load. Wait a few seconds, then retry. If you are scripting against the API, add backoff.',
         severity: 'soft',
         action: { label: 'Retry', target: { kind: 'retry' } },
         code,
@@ -213,8 +213,8 @@ export function humanizeApiError(
       }
     case 'LOAD_FROZEN':
       return {
-        title: 'Paused while Mushi is under a load freeze.',
-        hint: 'Scans, checks, re-indexing and bulk re-runs start again when the Mushi operator lifts the freeze. Nothing was started.',
+        title: 'Paused while Mushi Mushi is under a load freeze.',
+        hint: 'Scans, checks, re-indexing and bulk re-runs start again when the Mushi Mushi operator lifts the freeze. Nothing was started.',
         severity: 'soft',
         code,
         raw,
