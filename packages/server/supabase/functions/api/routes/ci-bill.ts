@@ -13,10 +13,13 @@
  *        organization data: a caller who is not a member of the
  *        organization sees only the rows of its projects' repos
  *        (`repoScoped`).
- *   POST /v1/admin/ci/bill    adminOrApiKey(mcp:write), non-viewers, 30/h
+ *   POST /v1/admin/ci/bill    adminOrApiKey(mcp:write), team owners and admins, 30/h
  *        `mushi runner bill --push`: one month of usage items the user read
  *        with their own gh login. The owner must own a repo the project is
- *        bound to. Stored with source 'cli'.
+ *        bound to. Stored with source 'cli'. Bill rows are the whole team's
+ *        data, so (like the spend ledger) only a team owner or admin writes
+ *        them, and amounts are never negative (security pass 2026-12-14:
+ *        before, any member could write the team's bill, credits included).
  *
  * Runs in api-ext (`/v1/admin/ci/*` is forwarded from api).
  */
@@ -204,16 +207,19 @@ async function getBill(c: Context, deps: CiBillRouteDeps): Promise<Response> {
   }
 }
 
+// GitHub's usage report has no negative quantities or amounts: a discount is
+// its own non-negative column, never a negative net.
+const amount = z.number().finite().nonnegative()
 const usageItemSchema = z.object({
   date: z.string().max(40),
   product: z.string().max(60),
   sku: z.string().max(100),
-  quantity: z.number().finite(),
+  quantity: amount,
   unitType: z.string().max(40).optional(),
-  pricePerUnit: z.number().finite().optional(),
-  grossAmount: z.number().finite(),
-  discountAmount: z.number().finite(),
-  netAmount: z.number().finite(),
+  pricePerUnit: amount.optional(),
+  grossAmount: amount,
+  discountAmount: amount,
+  netAmount: amount,
   repositoryName: z.string().max(200).nullable().optional(),
 })
 
@@ -250,12 +256,6 @@ async function pushBill(c: Context, deps: CiBillRouteDeps): Promise<Response> {
   const outside = body.items.find((i) => i.date.slice(0, 7) !== monthKey)
   if (outside) return jsonError(c, 'VALIDATION_ERROR', `Every item must fall in ${monthKey}; one is dated ${outside.date.slice(0, 10)}.`, 400)
 
-  const rate = await deps.claimRateLimit(db, `project:${projectId}:ci_bill_push`, CI_BILL_PUSHES_PER_HOUR, 3600)
-  if (!rate.allowed) {
-    c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
-    return jsonError(c, 'RATE_LIMITED', `At most ${CI_BILL_PUSHES_PER_HOUR} bill uploads an hour per project.`, 429)
-  }
-
   let orgId: string
   let owner: string
   try {
@@ -271,6 +271,24 @@ async function pushBill(c: Context, deps: CiBillRouteDeps): Promise<Response> {
   } catch (err) {
     blog.error('ci bill push scope failed', { projectId, err: err instanceof Error ? err.message : String(err) })
     return jsonError(c, 'DB_ERROR', 'Could not read the project.', 500)
+  }
+
+  const { data: member, error: memberErr } = await db
+    .from('organization_members')
+    .select('role')
+    .eq('organization_id', orgId)
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (memberErr) return jsonError(c, 'DB_ERROR', 'Could not read your team role.', 500)
+  const teamRole = (member as { role?: string } | null)?.role
+  if (teamRole !== 'owner' && teamRole !== 'admin') {
+    return jsonError(c, 'FORBIDDEN', 'Only team owners and admins can upload the CI bill.', 403)
+  }
+
+  const rate = await deps.claimRateLimit(db, `project:${projectId}:ci_bill_push`, CI_BILL_PUSHES_PER_HOUR, 3600)
+  if (!rate.allowed) {
+    c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
+    return jsonError(c, 'RATE_LIMITED', `At most ${CI_BILL_PUSHES_PER_HOUR} bill uploads an hour per project.`, 429)
   }
 
   const now = deps.now()

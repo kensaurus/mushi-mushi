@@ -240,4 +240,25 @@ describe('POST /v1/admin/ci/bill', () => {
     expect((await push(limited, {})).status).toBe(429)
     expect((await push(setup(), { projectId: undefined })).body.error?.code).toBe('PROJECT_REQUIRED')
   })
+
+  // Security pass 2026-12-14: bill rows are the team's data, written only by its owners and admins,
+  // and never negative (a negative net would hide real spend).
+  it('refuses a team member (not owner/admin) and writes nothing', async () => {
+    const s = setup({ organization_members: [{ organization_id: ORG, user_id: 'u1', role: 'member' }] })
+    const res = await push(s, {})
+    expect(res.status).toBe(403)
+    expect(res.body.error?.code).toBe('FORBIDDEN')
+    expect(s.db.table('ci_billing_daily')).toEqual([])
+    const admin = setup({ organization_members: [{ organization_id: ORG, user_id: 'u1', role: 'admin' }] })
+    expect((await push(admin, {})).status).toBe(200)
+  })
+
+  it('refuses negative amounts', async () => {
+    for (const field of ['netAmount', 'grossAmount', 'discountAmount', 'quantity']) {
+      const s = setup()
+      const res = await push(s, { items: [{ ...items[0], [field]: -1000 }] })
+      expect(res.status).toBe(400)
+      expect(s.db.table('ci_billing_daily')).toEqual([])
+    }
+  })
 })
