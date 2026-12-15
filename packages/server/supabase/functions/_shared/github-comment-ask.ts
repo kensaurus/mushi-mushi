@@ -142,12 +142,12 @@ export async function handleCommentAsk(
   const body = payload.comment?.body ?? ''
   if (!COMMENT_ASK_MENTION.test(body)) return { outcome: 'ignored', reason: 'no @cursor in the comment' }
   const prUrl = canonicalPrUrl(`https://github.com/${repoFullName}/pull/${number}`)
-  if (!prUrl) return { outcome: 'ignored', reason: 'the pull request address is not one Mushi stores' }
+  if (!prUrl) return { outcome: 'ignored', reason: 'the pull request address is not one Mushi Mushi stores' }
 
   const projectId = await deps.projectFor(repoFullName, installationId)
-  if (!projectId) return { outcome: 'ignored', reason: 'the repository is not connected to a Mushi app' }
+  if (!projectId) return { outcome: 'ignored', reason: 'the repository is not connected to a Mushi Mushi app' }
   const fix = await deps.fixFor(projectId, prUrl)
-  if (!fix) return { outcome: 'ignored', reason: 'not an open Cursor pull request of Mushi' }
+  if (!fix) return { outcome: 'ignored', reason: 'not an open Cursor pull request of Mushi Mushi' }
 
   const refuse = async (reason: string, text: string = PERMISSION_REFUSAL): Promise<CommentAskOutcome> => {
     await deps.settle(deliveryId, 'refused', reason, null)
