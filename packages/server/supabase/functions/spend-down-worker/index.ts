@@ -160,6 +160,8 @@ export interface SpendDownDeps {
   healthGate?: HealthGate
   /** Whether Cursor still takes an app's Integrations key (tests; absent = ask Cursor, spend-down-db.ts). */
   legacyKeyAlive?: (ref: string) => Promise<boolean>
+  /** ADR 0140: whether the app's fix models are chosen by the role router (tests; absent = the release flag). */
+  routerOn?: (db: SupabaseClient, projectId: string) => Promise<boolean>
 }
 
 /**
@@ -483,7 +485,7 @@ export async function runSpendDownForKey(
         reportId: report.id,
         skipMembershipCheck: true,
         trigger: 'automatic',
-        metadata: spendDownDispatchMetadata({ id: key.id, spend_down_model: plan.model }, { probe }),
+        metadata: spendDownDispatchMetadata({ id: key.id, spend_down_model: plan.model }, { probe, routedPool: (await (deps.routerOn ?? ((d, p) => releaseFlagOn(d, p, 'fix_role_router').catch(() => false)))(db, projectId)) ? plan.pool : null }),
       })
       if (res.ok) {
         outcome.dispatched++

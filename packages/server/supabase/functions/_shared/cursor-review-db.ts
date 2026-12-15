@@ -9,9 +9,11 @@
  *                      the queue (CURSOR_REVIEW_POLL_MS) without counting a try;
  *            answered  the reviewer's verdict object, saved by the normal path;
  *            fallback  why the API review answers instead (it runs in the same tick).
- *          The reviewer's model is the router's pick for the review role, never of the writer's
- *          family; its account is one the router may spend (model-router-db.ts routerAccounts),
- *          the writer's payer first.
+ *          The reviewer's model is the router's pick for the review role at the change's risk tier
+ *          (θ − λ·c, recall weighed by tier), never of the writer's family; its account is one the
+ *          router may spend (model-router-db.ts routerAccounts), the writer's payer first. Cursor
+ *          credit is already paid and the API review is new money, so the API review answers only
+ *          when no Cursor reviewer can be picked or the Cursor run fails.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -21,7 +23,9 @@ import { readReadOnlyRun, startReadOnlyAgent, type ReadOnlyRun } from './cursor-
 import { buildCursorReviewPrompt, cursorReviewStep, parseCursorReviewState, type CursorReviewState } from './cursor-review.ts'
 import type { AgentPrReviewRaw } from './fix-review.ts'
 import { log } from './logger.ts'
-import { markRouterRunFinished, pickRoleModel, recordRouterDecision, routerFlagOn } from './model-router-db.ts'
+import { pickRoleModel, recordRouterDecision, routerFlagOn } from './model-router-db.ts'
+import { markRouterRunFinished } from './model-router-meter.ts'
+import type { RiskTier } from './model-router.ts'
 import { projectOrgRow } from './project-org.ts'
 import { safetyCheck } from './safety-stops.ts'
 
@@ -43,6 +47,8 @@ export interface CursorReviewTurnInput {
   system: string
   prompt: string
   now: Date
+  /** The change's risk tier (quality-gate.ts riskSeverity; no high-risk area = 3). */
+  tier?: RiskTier | null
 }
 
 export interface CursorReviewDeps {
@@ -100,6 +106,7 @@ export async function cursorReviewTurn(db: SupabaseClient, input: CursorReviewTu
     attemptId: input.attemptId,
     preferKeyId: a?.external_agent_ref?.key_id ?? null,
     writerModel: a?.llm_model ?? null,
+    tier: input.tier ?? 3,
     now: input.now,
   })
   if (!pick.ok) return { kind: 'fallback', why: `no Cursor reviewer: ${pick.why}`, state: null }
@@ -116,7 +123,7 @@ export async function cursorReviewTurn(db: SupabaseClient, input: CursorReviewTu
       name: `Mushi Mushi review ${input.attemptId.slice(0, 8)}`,
     })
     await markCursorKeyPaid(db, pick.keyId)
-    const decisionId = await recordRouterDecision(db, { projectId: input.projectId, attemptId: input.attemptId, reviewId: input.reviewId, pick, keyId: pick.keyId, runAgentId: started.agentId })
+    const decisionId = await recordRouterDecision(db, { projectId: input.projectId, attemptId: input.attemptId, reviewId: input.reviewId, pick, keyId: pick.keyId, runAgentId: started.agentId, tier: input.tier ?? 3 })
     const state: CursorReviewState = {
       status: 'running',
       model: pick.spec,

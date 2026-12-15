@@ -30,7 +30,7 @@ vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: 
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const LAST = { source: 'optimiser', model: 'gpt-6.3-astra?reasoning=high', model_id: 'gpt-6.3-astra', pool: 'other', lambda: 0, rho: 0.02, quality_mean: 0.071, quality_sample: 0.09, cost_value: null, cost_unit: 'usd', cost_source: 'unknown', created_at: '2026-12-15T12:00:00Z' }
+const LAST = { source: 'optimiser', model: 'gpt-6.1-terra', model_id: 'gpt-6.1-terra', pool: 'other', lambda: 0.165, lambda_opp: 0.165, lambda_pace: 0, quality_mean: 0.29, quality_sample: 0.31, ci_low: 0.2, ci_high: 0.38, cost_value: 0.66, cost_source: 'list_price', plan_ran: false, plan_uplift: 0.02, plan_threshold: 0.11, created_at: '2026-12-15T12:00:00Z' }
 const ON = {
   on: true,
   can_change: true,
@@ -73,11 +73,15 @@ describe('FixRoleModels', () => {
     state.get = ON
     await render()
     const selects = [...container.querySelectorAll('select')]
-    expect(selects.map((s) => s.getAttribute('aria-label'))).toEqual(['Plan model', 'Write model', 'Review model'])
-    expect(selects.map((s) => s.value)).toEqual(['', 'claude-opus-5-5?effort=medium', ''])
+    expect(selects.map((s) => s.getAttribute('aria-label'))).toEqual(['Plan model', 'When to plan', 'Write model', 'Review model'])
+    expect(selects.map((s) => s.value)).toEqual(['', '', 'claude-opus-5-5?effort=medium', ''])
     const plan = container.querySelector('[data-testid="fix-role-plan"]')!
-    expect(plan.textContent).toContain('gpt-6.3-astra')
-    expect(plan.querySelector('[data-testid="fix-role-lambda"]')!.textContent).toBe('λ 0.00')
+    expect(plan.textContent).toContain('gpt-6.1-terra')
+    // λ is never 0: credit rolls over.
+    expect(plan.querySelector('[data-testid="fix-role-lambda"]')!.textContent).toBe('λ 0.165')
+    // A skipped plan step is struck through and says so to a screen reader.
+    expect(plan.querySelector('code')!.className).toContain('line-through')
+    expect(plan.querySelector('[aria-label^="Last pick"]')!.getAttribute('aria-label')).toContain('plan skipped')
     // A set role shows no optimiser mark.
     expect(container.querySelector('[data-testid="fix-role-write"] [data-testid="fix-role-lambda"]')).toBeNull()
     // No sentence restates the numbers: the row is labels, pickers and marks.
@@ -87,7 +91,7 @@ describe('FixRoleModels', () => {
   it('saves a choice, and Auto saves null', async () => {
     state.get = ON
     await render()
-    const [plan, write] = [...container.querySelectorAll('select')]
+    const [plan, , write] = [...container.querySelectorAll('select')]
     await act(async () => {
       plan!.value = 'gemini-4-neon'
       plan!.dispatchEvent(new Event('change', { bubbles: true }))
@@ -99,10 +103,21 @@ describe('FixRoleModels', () => {
     expect(state.puts).toEqual([{ role: 'plan', model: 'gemini-4-neon' }, { role: 'write', model: null }])
   })
 
-  it('says unknown for a cost with no price, never a made-up number', async () => {
+  it('sets when to plan: Always, Never, or back to the optimiser', async () => {
+    state.get = ON
+    await render()
+    const mode = container.querySelector('select[aria-label="When to plan"]') as HTMLSelectElement
+    await act(async () => {
+      mode.value = 'off'
+      mode.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(state.puts).toEqual([{ plan_mode: 'off' }])
+  })
+
+  it('marks an estimated cost, never presents it as a price', async () => {
     const { costText } = await import('./FixRoleModels')
-    expect(costText({ cost_value: null, cost_unit: 'usd' })).toBe('unknown')
-    expect(costText({ cost_value: 0.5, cost_unit: 'pct' })).toBe('0.50% of pool')
-    expect(costText({ cost_value: 4.21, cost_unit: 'usd' })).toBe('$4.21 list')
+    expect(costText({ cost_value: 12, cost_source: 'estimated' })).toBe('$12.00 est.')
+    expect(costText({ cost_value: 4.21, cost_source: 'list_price' })).toBe('$4.21')
+    expect(costText({ cost_value: null, cost_source: null })).toBe('–')
   })
 })

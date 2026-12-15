@@ -22,7 +22,7 @@ import { markCursorKeyPaid } from './cursor-keys.ts'
 import { readReadOnlyRun, startReadOnlyAgent, type ReadOnlyRun } from './cursor-readonly-agent.ts'
 import { buildPlanPrompt, parsePlanState, planBlock, planStep, PLAN_TEXT_MAX, type FixPlanState, type PlanWriterInputs } from './fix-plan-phase.ts'
 import { log } from './logger.ts'
-import { markRouterRunFinished, recordRouterDecision, type RolePick } from './model-router-db.ts'
+import { markRouterRunFinished, markRouterRunStarted, recordRouterDecision, type RolePick } from './model-router-db.ts'
 import { projectOrgRow } from './project-org.ts'
 import { safetyCheck } from './safety-stops.ts'
 
@@ -32,7 +32,12 @@ export const PLAN_BATCH = 20
 /** Start the planner for one fix and store the step on the attempt. Throws when Cursor refuses. */
 export async function startPlanStep(
   db: SupabaseClient,
-  input: { writer: PlanWriterInputs; pick: Extract<RolePick, { ok: true }> & { apiKey: string | null; keyId: string | null } },
+  input: {
+    writer: PlanWriterInputs
+    pick: Extract<RolePick, { ok: true }> & { apiKey: string | null; keyId: string | null }
+    /** The plan bandit's decision, stored on the plan's decision row. */
+    decision?: { reportKind: string; plan: { ran: boolean; uplift: number; threshold: number } }
+  },
 ): Promise<FixPlanState> {
   const { writer, pick } = input
   if (!pick.apiKey || !pick.keyId) throw new Error('no Cursor account may pay for the plan step')
@@ -46,7 +51,7 @@ export async function startPlanStep(
     name: `Mushi Mushi plan ${writer.reportId.slice(0, 8)}`,
   })
   await markCursorKeyPaid(db, pick.keyId)
-  const decisionId = await recordRouterDecision(db, { projectId: writer.projectId, attemptId: writer.attemptId, pick, keyId: pick.keyId, runAgentId: started.agentId })
+  const decisionId = await recordRouterDecision(db, { projectId: writer.projectId, attemptId: writer.attemptId, pick, keyId: pick.keyId, runAgentId: started.agentId, ...(input.decision ? { reportKind: input.decision.reportKind, plan: input.decision.plan } : {}) })
   const state: FixPlanState = {
     status: 'running',
     model: pick.spec,
@@ -103,9 +108,7 @@ async function startWriterAfterPlan(db: SupabaseClient, row: PlanRow, ended: Fix
       ...(w.pinnedCursorKeyId ? { pinnedCursorKeyId: w.pinnedCursorKeyId } : {}),
       ...(w.chosenCursorKeyId ? { chosenCursorKeyId: w.chosenCursorKeyId } : {}),
     })
-    if (w.writeDecisionId) {
-      await db.from('model_router_decisions').update({ run_agent_id: result.externalAgentId, key_id: (result.ref as { key_id?: string | null } | undefined)?.key_id ?? null }).eq('id', w.writeDecisionId)
-    }
+    if (w.writeDecisionId) await markRouterRunStarted(db, w.writeDecisionId, result.externalAgentId, (result.ref as { key_id?: string | null } | undefined)?.key_id ?? null)
     // The writer's inputs (its whole prompt) are not kept once it runs.
     await db.from('fix_attempts').update({ fix_plan: { ...ended, writer: null, writer_started_at: new Date().toISOString() } }).eq('id', row.id)
     if (result.prUrl) await applyCloudAgentOutcome(db, target, { kind: 'pr_opened', prUrl: result.prUrl, branch: w.branchName })

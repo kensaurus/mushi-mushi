@@ -188,7 +188,7 @@ import {
   pinnedCursorKeyIdFromDispatch,
 } from '../_shared/agent-adapters.ts';
 import { startCloudWriter } from '../_shared/cloud-writer-start.ts';
-import { pickRoleModel, recordRouterDecision, routerFlagOn, type RolePick } from '../_shared/model-router-db.ts';
+import { decidePlanStep, markRouterRunStarted, pickRoleModel, recordRouterDecision, reportKindOf, routerFlagOn, type RolePick } from '../_shared/model-router-db.ts';
 import { startPlanStep } from '../_shared/fix-plan-phase-db.ts';
 import { planBlock } from '../_shared/fix-plan-phase.ts';
 import { isChosenAccountRefusal } from '../_shared/cursor-payer.ts';
@@ -237,7 +237,7 @@ import { resolveRequestedAgent } from '../_shared/fix-agent-choice.ts';
 const REPORT_FIX_COLUMNS =
   'id, source, description, summary, category, category_confirmed_at, severity, component, confidence, user_intent, user_category, status, reporter_token_hash, ' +
   'stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, network_logs, ' +
-  'judge_score, custom_metadata, lane';
+  'judge_score, custom_metadata, lane, stage1_model, stage2_model';
 
 const SYSTEM_PROMPT = `You are a senior staff engineer fixing one specific bug report.
 
@@ -2460,13 +2460,15 @@ async function dispatchToCloudAgent(
   // ADR 0140: the dispatch's own model, else the app's writer setting, else the optimiser. When the
   // router cannot pick (no evidence, no model list), the app's saved Cursor model runs, as before.
   let writeDecisionId: string | null = null;
+  // Spend-down's pool choice (spendDownPlan), a hint the optimiser picks within (ADR 0140 amendment).
+  const spendDownPool = dispatchMeta.spend_down_pool === 'first' || dispatchMeta.spend_down_pool === 'other' ? dispatchMeta.spend_down_pool : null;
   if (routed) {
     const override = typeof dispatchMeta.model_override === 'string' && dispatchMeta.model_override.trim() ? dispatchMeta.model_override.trim() : null;
-    const writePick = await pickRoleModel(db, { projectId: dispatch.project_id, role: 'write', attemptId: fixAttemptId, override, namedKeyId: chosenCursorKeyId ?? pinnedCursorKeyId ?? null, anyActive: true })
+    const writePick = await pickRoleModel(db, { projectId: dispatch.project_id, role: 'write', attemptId: fixAttemptId, override, namedKeyId: chosenCursorKeyId ?? pinnedCursorKeyId ?? null, anyActive: true, poolHint: spendDownPool, reportId: dispatch.report_id })
       .catch((err): RolePick => ({ ok: false, role: 'write', why: err instanceof Error ? err.message : String(err) }));
     if (writePick.ok) {
       model = writePick.spec;
-      writeDecisionId = await recordRouterDecision(db, { projectId: dispatch.project_id, attemptId: fixAttemptId, pick: writePick });
+      writeDecisionId = await recordRouterDecision(db, { projectId: dispatch.project_id, attemptId: fixAttemptId, pick: writePick, reportKind: reportKindOf(report) });
     } else {
       log.warn("Router picked no writer model; the app's saved Cursor model runs", { fixAttemptId, why: writePick.why });
     }
@@ -2528,9 +2530,15 @@ async function dispatchToCloudAgent(
   // the writer runs now without a plan, and its prompt says so.
   let planNote = '';
   if (routed && model) {
-    const planPick = await pickRoleModel(db, { projectId: dispatch.project_id, role: 'plan', attemptId: fixAttemptId, namedKeyId: chosenCursorKeyId ?? pinnedCursorKeyId ?? null })
+    const planPick = await pickRoleModel(db, { projectId: dispatch.project_id, role: 'plan', attemptId: fixAttemptId, namedKeyId: chosenCursorKeyId ?? pinnedCursorKeyId ?? null, poolHint: spendDownPool })
       .catch((err): RolePick => ({ ok: false, role: 'plan', why: err instanceof Error ? err.message : String(err) }));
-    if (planPick.ok) {
+    // The plan step is a bandit of its own per kind of report: it runs only when its sampled
+    // uplift pays for the planner's credit (ADR 0140 amendment).
+    const planStep = planPick.ok ? await decidePlanStep(db, { projectId: dispatch.project_id, attemptId: fixAttemptId, report, planPick, namedKeyId: chosenCursorKeyId ?? pinnedCursorKeyId ?? null, poolHint: spendDownPool }).catch(() => null) : null;
+    if (planPick.ok && planStep && !planStep.run) {
+      await recordRouterDecision(db, { projectId: dispatch.project_id, attemptId: fixAttemptId, pick: planPick, reportKind: planStep.kind, plan: { ran: false, uplift: planStep.uplift, threshold: planStep.threshold } });
+      log.info('Plan step skipped', { fixAttemptId, kind: planStep.kind, uplift: planStep.uplift, threshold: planStep.threshold, why: planStep.why });
+    } else if (planPick.ok && planStep) {
       try {
         const plan = await startPlanStep(db, {
           writer: {
@@ -2551,6 +2559,7 @@ async function dispatchToCloudAgent(
             writeDecisionId,
           },
           pick: planPick,
+          decision: { reportKind: planStep.kind, plan: { ran: true, uplift: planStep.uplift, threshold: planStep.threshold } },
         });
         notifyRequested(plan.agent_id, plan.run_id, null, null);
         log.info('cloud.plan_started', { dispatchId: dispatch.id, fixAttemptId, planModel: plan.model, writerModel: model, planAgentId: plan.agent_id });
@@ -2566,7 +2575,7 @@ async function dispatchToCloudAgent(
     } else {
       // No planner could be picked (no evidence or model list yet, no spend-down account): the
       // writer runs exactly as before the flag, with no "no plan" note (none was attempted).
-      log.info('No plan step for this fix', { fixAttemptId, why: planPick.why });
+      log.info('No plan step for this fix', { fixAttemptId, why: planPick.ok ? 'the plan bandit could not be read' : planPick.why });
     }
   }
 
@@ -2594,7 +2603,7 @@ async function dispatchToCloudAgent(
     externalRunId: result.externalRunId ?? null,
   });
   if (writeDecisionId) {
-    await db.from('model_router_decisions').update({ run_agent_id: result.externalAgentId, key_id: (result.ref as { key_id?: string | null } | undefined)?.key_id ?? null }).eq('id', writeDecisionId).then(() => null, () => null);
+    await markRouterRunStarted(db, writeDecisionId, result.externalAgentId, (result.ref as { key_id?: string | null } | undefined)?.key_id ?? null).catch(() => null);
   }
 
   notifyRequested(result.externalAgentId, result.externalRunId ?? null, result.statusUrl ?? null, result.prUrl ?? null);

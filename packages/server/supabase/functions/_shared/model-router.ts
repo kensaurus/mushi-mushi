@@ -2,40 +2,56 @@
 // Copyright (c) 2024–2026 kensaurus LLC — Mushi Mushi
 /**
  * FILE: packages/server/supabase/functions/_shared/model-router.ts
- * PURPOSE: Which Cursor model plans, writes and reviews one fix (ADR 0140). Nothing here names a
- *          model: the candidates are the live GET /v1/models list, the quality evidence is the
- *          stored benchmark rows (model_router_priors) plus our own outcomes, and the price of
- *          credit comes from each pool's meter.
+ * PURPOSE: Which Cursor model plans, writes and reviews one fix, and whether a fix is planned at
+ *          all (ADR 0140, amended 2026-12-15: a budgeted optimum, never "the best model because
+ *          credit is free"). Nothing here names a model: candidates are the live GET /v1/models
+ *          list, quality is stored benchmark evidence plus our own outcomes, cost is the price
+ *          catalog or the meter.
  *
- *          For each role r and candidate model m on the pool p it bills:
- *            quality  θ_m ~ Beta(α_m, β_m), α = w·μ + wins, β = w·(1 − μ) + losses, where μ is the
- *                     benchmark skill rescaled to our own success rate (priorMean) and w is the
- *                     row's pseudo-count, clamped to [1, 20];
- *            cost     c_m per run, in percent of the pool when the meter has measured runs and a
- *                     price, else in list-price dollars (one unit per pool, never mixed);
- *            λ_p      0 when the pool, at its pace since the cycle began, would reach its reset
- *                     with credit unused; otherwise the smallest price at which the best pick by
- *                     posterior mean costs no more than its share of what is left (solveLambda);
- *            pick     argmax θ_m − λ_p·c_m over candidates that clear the role's quality floor,
- *                     are not of the writer's family (review), and whose cost is known when the
- *                     pool is scarce (ρ > 1).
+ *          The problem is a bandit with knapsacks (Badanidiyuru, Kleinberg, Slivkins 2013,
+ *          arXiv:1305.2545): each step picks a model with an unknown success rate and a known cost
+ *          from a finite credit budget. Its near-optimal policy is the Lagrangian one:
+ *
+ *            pick argmax_m  θ_m − λ·c_m      θ_m ~ Beta(α_m, β_m) (Thompson sampling)
+ *
+ *            λ_opp   the opportunity cost of credit: unused credit rolls over, so a unit of it is
+ *                    worth what it buys at the best value for money among the writer candidates,
+ *                    max_m p̂_m / c_m. Never 0. A pricier model wins only when its incremental
+ *                    cost-effectiveness (p_m − p_e)/(c_m − c_e) reaches λ (the ICER threshold rule).
+ *            λ_pace  dual (mirror) descent pacing per pool (Balseiro & Gur 2019; arXiv:2002.10421,
+ *                    arXiv:2011.10124): μ ← max(0, μ + η·(c_t/ρ − 1)) after each run's measured
+ *                    spend c_t against the pool's share per run ρ; λ_pace = λ_opp·μ. It only raises
+ *                    the price when spend runs ahead of the pool's room.
+ *            λ       max(λ_opp, λ_pace) for the pool the model bills.
+ *
+ *          Before the pick: dominated candidates (no better and no cheaper than another) are
+ *          dropped (Pareto pruning); an unpriced model is priced at the dearest known cost for the
+ *          role and pool (never free); after a failed write on the same report only stronger
+ *          models are tried (a cascade: cheap first, FrugalGPT arXiv:2305.05176, RouteLLM
+ *          arXiv:2406.18665). The plan step is its own bandit per kind of report: it runs only
+ *          when the sampled uplift θ_plan − θ_noplan exceeds λ·c_plan.
  *
  *          Pure: no Deno globals, no npm: specifiers, seeded randomness, so vitest runs it.
  */
 
 import { parseCursorModelSpec, type CursorModelInfo } from './cursor-cloud.ts'
 import { poolForModel, type CursorPool, type CursorUsage } from './cursor-usage.ts'
+import { poolPressure } from './model-router-pacing.ts'
+
+export { cycleStart, paceStep, poolPressure, targetSpendPerRun, type PoolPressure } from './model-router-pacing.ts'
 
 export const FIX_ROLES = ['plan', 'write', 'review'] as const
 export type FixRole = (typeof FIX_ROLES)[number]
 export const isFixRole = (v: unknown): v is FixRole => typeof v === 'string' && (FIX_ROLES as readonly string[]).includes(v)
 
+/** How much a change could hurt (quality-gate.ts riskSeverity): 1 sign-in, payments, data, server; 2 deps, CI, deploy; 3 the rest. */
+export type RiskTier = 1 | 2 | 3
+
 /** One row of model_router_priors: evidence as published, with where and when. */
 export interface RouterPriorRow {
   roles: FixRole[]
-  /** Cursor model id the row is about; null for a role-wide row (tokens, floor). */
+  /** Cursor model id the row is about; null for a role-wide row (tokens, floor, F-beta). */
   model_id: string | null
-  /** cursorbench | review_recall | review_precision | usd_per_run | tokens_in | tokens_out | quality_floor_ratio */
   metric: string
   value: number
   /** Pseudo-count the row is worth against our own outcomes (clamped to [1, 20]). */
@@ -66,7 +82,7 @@ export interface MeasuredCost {
 
 export const PRIOR_WEIGHT_MIN = 1
 export const PRIOR_WEIGHT_MAX = 20
-const DEFAULT_PRIOR_WEIGHT = 10
+const DEFAULT_PRIOR_WEIGHT = 5
 /** Pseudo-runs the list-price prior is worth against measured meter cost. */
 export const COST_PRIOR_RUNS = 3
 /** Our outcomes needed before the benchmark is rescaled to our own success rate. */
@@ -128,15 +144,29 @@ export function defaultVariantSpec(model: CursorModelInfo): string {
 const latest = (rows: RouterPriorRow[]) => [...rows].sort((a, b) => b.observed_on.localeCompare(a.observed_on))[0]
 
 /**
- * A role's benchmark skill per model, in [0, 1]: plan and write read CursorBench (solved share of
- * tasks); review reads the code-review bench as F1 of recall and precision (a reviewer that holds
- * everything has recall without precision, one that passes everything the reverse). The newest
- * observation of each metric wins.
+ * The review's F-beta for a risk tier, from the stored role-wide rows (`review_fbeta_tier<n>`):
+ * β > 1 counts recall β times over precision (a missed defect in payments costs more than a false
+ * alarm), β < 1 the reverse. Without a row: F1.
  */
-export function benchmarkSkill(role: FixRole, priors: readonly RouterPriorRow[]): Map<string, { skill: number; weight: number; rows: RouterPriorRow[] }> {
+export function reviewBeta(priors: readonly RouterPriorRow[], tier: RiskTier | null | undefined): number {
+  const row = latest(priors.filter((p) => p.model_id === null && p.metric === `review_fbeta_tier${tier ?? 3}`))
+  return row && row.value > 0 ? row.value : 1
+}
+
+/**
+ * A role's benchmark skill per model, in [0, 1]: plan and write read CursorBench (solved share of
+ * tasks); review reads the code-review bench as F-beta of recall and precision, β by the change's
+ * risk tier. The newest observation of each metric wins.
+ */
+export function benchmarkSkill(
+  role: FixRole,
+  priors: readonly RouterPriorRow[],
+  tier: RiskTier | null = null,
+): Map<string, { skill: number; weight: number; rows: RouterPriorRow[] }> {
   const out = new Map<string, { skill: number; weight: number; rows: RouterPriorRow[] }>()
   const forRole = priors.filter((p) => p.model_id && p.roles.includes(role))
   const ids = [...new Set(forRole.map((p) => p.model_id!.toLowerCase()))]
+  const b2 = reviewBeta(priors, tier) ** 2
   for (const id of ids) {
     const rows = forRole.filter((p) => p.model_id!.toLowerCase() === id)
     const clampW = (w: number | null) => Math.min(PRIOR_WEIGHT_MAX, Math.max(PRIOR_WEIGHT_MIN, w ?? DEFAULT_PRIOR_WEIGHT))
@@ -147,7 +177,7 @@ export function benchmarkSkill(role: FixRole, priors: readonly RouterPriorRow[])
       const R = r.value / 100
       const P = p.value / 100
       if (!(R > 0 && P > 0)) continue
-      out.set(id, { skill: (2 * P * R) / (P + R), weight: clampW(Math.max(r.weight ?? 0, p.weight ?? 0) || null), rows: [r, p] })
+      out.set(id, { skill: ((1 + b2) * P * R) / (b2 * P + R), weight: clampW(Math.max(r.weight ?? 0, p.weight ?? 0) || null), rows: [r, p] })
     } else {
       const b = latest(rows.filter((x) => x.metric === 'cursorbench'))
       if (!b || !(b.value > 0)) continue
@@ -159,10 +189,9 @@ export function benchmarkSkill(role: FixRole, priors: readonly RouterPriorRow[])
 
 /**
  * Prior means on our own scale. A benchmark ranks models; it does not say how often a fix ships
- * here (CursorBench solves 50–70% of its tasks; our fixes pass CI and review far less often). Once
- * at least RESCALE_MIN_OUTCOMES of our own outcomes exist for the role, every skill is multiplied by
- * (our smoothed success rate) / (the outcome-weighted mean skill of the models that produced them),
- * so the benchmark keeps the order and our data sets the level. Clamped to [0.0001, 0.995].
+ * here. Once at least RESCALE_MIN_OUTCOMES of our own outcomes exist for the role, every skill is
+ * multiplied by (our smoothed success rate) / (the outcome-weighted mean skill of the models that
+ * produced them): the benchmark keeps the order, our data sets the level. Clamped to [0.0001, 0.995].
  */
 export function priorMeans(
   skills: Map<string, { skill: number; weight: number }>,
@@ -230,80 +259,74 @@ export function sampleBeta(alpha: number, beta: number, rand: () => number): num
   return x + y > 0 ? x / (x + y) : 0.5
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Pools: how scarce credit is before the reset
-// ─────────────────────────────────────────────────────────────────────────────
-
-const DAY_MS = 86_400_000
-
-export interface PoolPressure {
-  state: 'no_reading' | 'at_cap' | 'ok'
-  /** Projected use until the reset over what is left: ≤ 1 means credit expires unused. */
-  rho: number
-  /** Percent points left before the cap. */
-  headroom: number
-  daysLeft: number
-  /** Percent points a day since the cycle began. */
-  perDay: number
+function logGamma(x: number): number {
+  // Lanczos (g = 7, n = 9).
+  const c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7]
+  if (x < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * x)) - logGamma(1 - x)
+  x -= 1
+  let a = c[0]!
+  const t = x + 7.5
+  for (let i = 1; i < 9; i++) a += c[i]! / (x + i)
+  return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a)
 }
 
-/** The cycle start: one calendar month before the reset (Cursor plans reset monthly). */
-export function cycleStart(resetAt: string): Date {
-  const d = new Date(resetAt)
-  d.setUTCMonth(d.getUTCMonth() - 1)
-  return d
+/** Continued fraction for the incomplete beta (Numerical Recipes betacf). */
+function betacf(a: number, b: number, x: number): number {
+  const FPMIN = 1e-300
+  let c = 1
+  let d = 1 - ((a + b) * x) / (a + 1)
+  if (Math.abs(d) < FPMIN) d = FPMIN
+  d = 1 / d
+  let h = d
+  for (let m = 1; m <= 300; m++) {
+    const m2 = 2 * m
+    let aa = (m * (b - m) * x) / ((a + m2 - 1) * (a + m2))
+    d = 1 + aa * d
+    if (Math.abs(d) < FPMIN) d = FPMIN
+    c = 1 + aa / c
+    if (Math.abs(c) < FPMIN) c = FPMIN
+    d = 1 / d
+    h *= d * c
+    aa = (-(a + m) * (a + b + m) * x) / ((a + m2) * (a + m2 + 1))
+    d = 1 + aa * d
+    if (Math.abs(d) < FPMIN) d = FPMIN
+    c = 1 + aa / c
+    if (Math.abs(c) < FPMIN) c = FPMIN
+    d = 1 / d
+    const del = d * c
+    h *= del
+    if (Math.abs(del - 1) < 3e-14) break
+  }
+  return h
 }
 
-/**
- * How scarce one pool of one account is (a fresh reading only, ADR 0109). The pace is the average
- * since the cycle began (a 10-minute pair of readings is noise), floored at one day. On-demand
- * billing on lowers the cap by a point, as keyRoom does.
- */
-export function poolPressure(u: CursorUsage | null, pool: CursorPool, cap: number, now: Date): PoolPressure {
-  const none: PoolPressure = { state: 'no_reading', rho: 0, headroom: 0, daysLeft: 0, perDay: 0 }
-  if (!u || !u.resetAt) return none
-  const used = pool === 'first' ? (u.first ?? u.total) : (u.other ?? u.total)
-  if (used === null) return none
-  const effCap = cap - (u.onDemand?.enabled ? 1 : 0)
-  const headroom = effCap - used
-  const reset = Date.parse(u.resetAt)
-  const daysLeft = Math.max(0, (reset - now.getTime()) / DAY_MS)
-  const elapsed = Math.max(1, (now.getTime() - cycleStart(u.resetAt).getTime()) / DAY_MS)
-  const perDay = used / elapsed
-  if (headroom <= 0) return { state: 'at_cap', rho: Infinity, headroom, daysLeft, perDay }
-  return { state: 'ok', rho: (perDay * daysLeft) / headroom, headroom, daysLeft, perDay }
+/** Regularized incomplete beta I_x(a, b): the Beta(a, b) CDF at x. */
+export function betaCdf(x: number, a: number, b: number): number {
+  if (x <= 0) return 0
+  if (x >= 1) return 1
+  const bt = Math.exp(logGamma(a + b) - logGamma(a) - logGamma(b) + a * Math.log(x) + b * Math.log(1 - x))
+  return x < (a + 1) / (a + b + 2) ? (bt * betacf(a, b, x)) / a : 1 - (bt * betacf(b, a, 1 - x)) / b
 }
 
-/**
- * The shadow price of a pool's credit (Lagrange multiplier of "spend ≤ what is left"). With
- * ρ ≤ 1 the budget does not bind and λ = 0: unused credit is lost at the reset, so the best model
- * costs nothing extra. With ρ > 1 the pool must spend 1/ρ of its pace: λ is the smallest price at
- * which argmax (μ − λ·c) over the known-cost candidates costs at most c₀/ρ, c₀ being the cost of the
- * best candidate by mean. The argmax changes only at the pairwise breakpoints (μᵢ − μⱼ)/(cᵢ − cⱼ),
- * so the answer is one of them. If even the cheapest cannot get there, λ is the price that picks it.
- */
-export function solveLambda(cands: ReadonlyArray<{ mean: number; cost: number | null }>, rho: number): number {
-  if (!(rho > 1)) return 0
-  const known = cands.filter((c): c is { mean: number; cost: number } => typeof c.cost === 'number' && Number.isFinite(c.cost) && c.cost > 0)
-  if (known.length === 0) return 0
-  const pick = (lambda: number) => known.reduce((best, c) => (c.mean - lambda * c.cost > best.mean - lambda * best.cost + 1e-12 || (Math.abs(c.mean - lambda * c.cost - (best.mean - lambda * best.cost)) <= 1e-12 && c.cost < best.cost) ? c : best))
-  const c0 = pick(0).cost
-  const target = c0 / rho
-  const breaks = new Set<number>([0])
-  for (const a of known) for (const b of known) if (a.cost > b.cost && a.mean > b.mean) breaks.add((a.mean - b.mean) / (a.cost - b.cost))
-  const sorted = [...breaks].sort((x, y) => x - y)
-  for (const l of sorted) if (pick(l).cost <= target + 1e-12) return l
-  // Over-subscribed: even the cheapest spends more than the share. The constraint then binds past
-  // every choice, so λ is set where no draw of quality (a number in [0, 1]) can pay for any cost
-  // above the cheapest: 1 / (smallest cost gap above it), or the last breakpoint if larger.
-  const cheapest = Math.min(...known.map((c) => c.cost))
-  const gaps = known.map((c) => c.cost - cheapest).filter((g) => g > 1e-12)
-  const hard = gaps.length ? 1 / Math.min(...gaps) : 0
-  return Math.max(sorted[sorted.length - 1]!, hard)
+/** The q-quantile of Beta(a, b), by bisection on its CDF. */
+export function betaQuantile(q: number, a: number, b: number): number {
+  let lo = 0
+  let hi = 1
+  for (let i = 0; i < 80; i++) {
+    const mid = (lo + hi) / 2
+    if (betaCdf(mid, a, b) < q) lo = mid
+    else hi = mid
+  }
+  return (lo + hi) / 2
+}
+
+/** The posterior's 90% equal-tailed interval. */
+export function interval90(alpha: number, beta: number): [number, number] {
+  return [betaQuantile(0.05, alpha, beta), betaQuantile(0.95, alpha, beta)]
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Cost per run
+// Cost per run (list-price dollars; measured meter share converted by k)
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface CostInput {
@@ -313,32 +336,75 @@ export interface CostInput {
   measured: { pct: number; runs: number } | null
 }
 
+/** A pool's cost unit: its own percent once any routed run on it has been metered, else list-price dollars. */
+export type CostUnit = 'pct' | 'usd'
+
 export interface CostEstimate {
-  value: number | null
-  unit: 'pct' | 'usd'
-  source: 'measured' | 'blend' | 'list_price' | 'unknown'
+  value: number
+  unit: CostUnit
+  source: 'measured' | 'blend' | 'list_price' | 'estimated'
 }
 
 /**
- * One pool's costs in one unit. With k (pool percent per list-price dollar, fitted from runs that
- * have both) every cost is in percent: a measured mean, shrunk towards the priced prior by
- * COST_PRIOR_RUNS pseudo-runs. Without k, list-price dollars; a model with only a meter reading and
- * no price is then unknown (the two units are never mixed).
+ * One model's cost per run in its pool's unit, or null when nothing prices it in that unit. In
+ * percent: the measured mean, blended with the list price converted by k (pool percent per dollar,
+ * fitted from runs that have both) when k exists. In dollars: the list price, or the measured cost
+ * converted by k.
  */
-export function poolCosts(inputs: ReadonlyMap<string, CostInput>, k: number | null): Map<string, CostEstimate> {
+export function costIn(c: CostInput, unit: CostUnit, k: number | null): CostEstimate | null {
+  const hasK = k !== null && k > 0
+  const meas = c.measured && c.measured.runs > 0 ? c.measured : null
+  const blend = (prior: number, m: number) => (COST_PRIOR_RUNS * prior + meas!.runs * m) / (COST_PRIOR_RUNS + meas!.runs)
+  if (unit === 'pct') {
+    if (meas && c.usd !== null && hasK) return { value: blend(c.usd * k!, meas.pct), unit, source: 'blend' }
+    if (meas) return { value: meas.pct, unit, source: 'measured' }
+    if (c.usd !== null && c.usd > 0 && hasK) return { value: c.usd * k!, unit, source: 'list_price' }
+    return null
+  }
+  if (meas && hasK && c.usd !== null) return { value: blend(c.usd, meas.pct / k!), unit, source: 'blend' }
+  if (meas && hasK) return { value: meas.pct / k!, unit, source: 'measured' }
+  if (c.usd !== null && c.usd > 0) return { value: c.usd, unit, source: 'list_price' }
+  return null
+}
+
+/** @deprecated-free alias for dollars, kept for the console preview and tests. */
+export function knownCost(c: CostInput, k: number | null): CostEstimate | null {
+  return costIn(c, 'usd', k)
+}
+
+/**
+ * Costs for one pool's candidates, an unpriced model never free: it takes the dearest known cost on
+ * its pool; with nothing priced on the pool every candidate costs the same (1, "estimated"), so
+ * quality and the pool's own price decide. Each pool is in its own unit, so pools are never mixed.
+ */
+export function pessimisticCosts(cands: ReadonlyArray<{ id: string; pool: CursorPool; cost: CostEstimate | null }>, units?: Record<CursorPool, CostUnit>): Map<string, CostEstimate> {
   const out = new Map<string, CostEstimate>()
-  for (const [id, c] of inputs) {
-    if (k !== null && k > 0) {
-      const prior = c.usd !== null ? c.usd * k : null
-      if (c.measured && c.measured.runs > 0) {
-        if (prior === null) out.set(id, { value: c.measured.pct, unit: 'pct', source: 'measured' })
-        else out.set(id, { value: (COST_PRIOR_RUNS * prior + c.measured.runs * c.measured.pct) / (COST_PRIOR_RUNS + c.measured.runs), unit: 'pct', source: 'blend' })
-      } else out.set(id, prior === null ? { value: null, unit: 'pct', source: 'unknown' } : { value: prior, unit: 'pct', source: 'list_price' })
-    } else {
-      out.set(id, c.usd === null ? { value: null, unit: 'usd', source: 'unknown' } : { value: c.usd, unit: 'usd', source: 'list_price' })
+  for (const c of cands) {
+    if (c.cost) {
+      out.set(c.id, c.cost)
+      continue
     }
+    const same = cands.filter((k) => k.pool === c.pool && k.cost !== null)
+    const unit = units?.[c.pool] ?? same[0]?.cost?.unit ?? 'usd'
+    out.set(c.id, { value: same.length ? Math.max(...same.map((k) => k.cost!.value)) : 1, unit, source: 'estimated' })
   }
   return out
+}
+
+/** Pareto pruning: the ids no other candidate beats on both quality and cost (ties are kept). */
+export function paretoFront<T extends { id: string; mean: number; cost: number }>(cands: readonly T[]): Set<string> {
+  const keep = new Set<string>()
+  for (const a of cands) {
+    const dominated = cands.some((b) => b.id !== a.id && b.mean >= a.mean && b.cost <= a.cost && (b.mean > a.mean || b.cost < a.cost))
+    if (!dominated) keep.add(a.id)
+  }
+  return keep
+}
+
+/** The opportunity cost of credit: the most quality a dollar buys, max p̂/c. Positive by construction. */
+export function opportunityPrice(cands: ReadonlyArray<{ mean: number; cost: number }>): number {
+  const ratios = cands.filter((c) => c.cost > 0 && c.mean > 0).map((c) => c.mean / c.cost)
+  return ratios.length ? Math.max(...ratios) : Number.MIN_VALUE
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -349,6 +415,8 @@ export interface RouterAccount {
   keyId: string
   usage: CursorUsage | null
   caps: { first: number; other: number }
+  /** Pacing multiplier μ per pool (model_router_pacing); absent = 0. */
+  pacing?: { first?: number; other?: number }
 }
 
 export interface RouterInput {
@@ -356,16 +424,28 @@ export interface RouterInput {
   catalog: readonly CursorModelInfo[]
   priors: readonly RouterPriorRow[]
   outcomes: readonly RoleOutcome[]
-  /** Per model id: list-price dollars per run (null = unpriced) and measured meter cost. */
+  /** Per model id, for this role: list-price dollars per run and measured meter cost. */
   costs: ReadonlyMap<string, CostInput>
+  /** Per model id, for the writer role (λ_opp is the writer's value for money). Defaults to `costs`. */
+  writeCosts?: ReadonlyMap<string, CostInput>
   /** Pool percent per list-price dollar, per pool; null until runs with both exist. */
   k: { first: number | null; other: number | null }
+  /** Each pool's cost unit (percent once metered, else dollars). Default dollars. */
+  units?: Record<CursorPool, CostUnit>
   /** The accounts that may pay, best first. One account when a person named the payer. */
   accounts: readonly RouterAccount[]
   /** The writer's model, for review: a reviewer of the same family is never picked. */
   writerModel?: string | null
+  /** The change's risk tier, for review (β of its F-beta). */
+  tier?: RiskTier | null
+  /** Only models that bill this pool (spend-down's hint). */
+  poolHint?: CursorPool | null
+  /** Models that already failed this report: only stronger models are tried (the cascade). */
+  failedModels?: readonly string[]
   now: Date
   seed: number
+  /** 'mean' scores on posterior means (tests and the console preview); default Thompson. */
+  draw?: 'thompson' | 'mean'
 }
 
 export interface RouterCandidate {
@@ -377,35 +457,18 @@ export interface RouterCandidate {
   alpha: number
   beta: number
   mean: number
+  ci: [number, number]
   sample: number
   cost: CostEstimate
   lambda: number
-  rho: number
+  lambdaOpp: number
+  lambdaPace: number
   score: number
   excluded?: string
 }
 
 export type RouterPick =
-  | {
-      ok: true
-      role: FixRole
-      spec: string
-      modelId: string
-      family: string
-      pool: CursorPool
-      keyId: string
-      mean: number
-      sample: number
-      alpha: number
-      beta: number
-      cost: CostEstimate
-      lambda: number
-      rho: number
-      score: number
-      /** Up to 6 candidates, best first, with why each lost or was left out. */
-      candidates: RouterCandidate[]
-      scale: number
-    }
+  | ({ ok: true; role: FixRole; scale: number; candidates: RouterCandidate[] } & Omit<RouterCandidate, 'excluded'>)
   | { ok: false; role: FixRole; why: string; candidates: RouterCandidate[] }
 
 const roleFloor = (role: FixRole, priors: readonly RouterPriorRow[]): number => {
@@ -413,73 +476,136 @@ const roleFloor = (role: FixRole, priors: readonly RouterPriorRow[]): number => 
   return row ? Math.min(1, Math.max(0, row.value)) : 0
 }
 
-/**
- * The model for one role. Candidates are the live models with a prior for the role; each is priced
- * on the pool it bills on each account that may pay, and the account where it scores best carries
- * it. Excluded, with the reason kept: the writer's family (review), below the role's floor (a
- * fraction of the best posterior mean), an account at its cap, an unknown cost while credit is
- * scarce. Thompson sampling: the draw explores, the posterior exploits.
- */
-export function chooseModel(input: RouterInput): RouterPick {
-  const { role, catalog, priors, outcomes, now } = input
-  const rand = seededRandom(input.seed)
-  const skills = benchmarkSkill(role, priors)
-  const { means: priorMean, scale } = priorMeans(skills, outcomes.filter((o) => o.role === role))
-  const byId = new Map(outcomes.filter((o) => o.role === role).map((o) => [o.model_id.toLowerCase(), o]))
-  const writerFamily = input.writerModel ? modelFamily(input.writerModel) : null
+interface Posterior {
+  id: string
+  info: CursorModelInfo
+  alpha: number
+  beta: number
+  mean: number
+  spec: string
+}
 
-  // Candidate models: listed live AND with a prior for this role.
-  const models = [...skills.keys()].map((id) => ({ id, info: findModel(catalog, id) })).filter((m): m is { id: string; info: CursorModelInfo } => !!m.info)
-  if (models.length === 0) return { ok: false, role, why: 'no listed model has evidence for this role', candidates: [] }
-  if (input.accounts.length === 0) return { ok: false, role, why: 'no Cursor account may pay', candidates: [] }
-
-  const posterior = models.map((m) => {
-    const s = skills.get(m.id)!
-    const mu = priorMean.get(m.id)!
-    const o = byId.get(m.id)
+function posteriors(role: FixRole, input: Pick<RouterInput, 'catalog' | 'priors' | 'outcomes' | 'tier'>): { list: Posterior[]; scale: number } {
+  const skills = benchmarkSkill(role, input.priors, role === 'review' ? (input.tier ?? 3) : null)
+  const roleOutcomes = input.outcomes.filter((o) => o.role === role)
+  const { means: priorMean, scale } = priorMeans(skills, roleOutcomes)
+  const byId = new Map(roleOutcomes.map((o) => [o.model_id.toLowerCase(), o]))
+  const list: Posterior[] = []
+  for (const id of skills.keys()) {
+    const info = findModel(input.catalog, id)
+    if (!info) continue
+    const s = skills.get(id)!
+    const mu = priorMean.get(id)!
+    const o = byId.get(id)
     const alpha = s.weight * mu + (o?.successes ?? 0)
     const beta = s.weight * (1 - mu) + (o?.failures ?? 0)
     // The row's params when they validate against the live entry, else Cursor's default variant.
     const paramRow = s.rows.find((r) => r.params)
-    const fromRow = paramRow ? validateModelSpec(`${m.info.id}?${paramRow.params}`, catalog) : null
-    const spec = fromRow?.ok ? fromRow.spec : defaultVariantSpec(m.info)
-    return { id: m.id, info: m.info, alpha, beta, mean: alpha / (alpha + beta), sample: sampleBeta(alpha, beta, rand), spec }
-  })
-  const bestMean = Math.max(...posterior.map((p) => p.mean))
-  const floor = roleFloor(role, priors) * bestMean
+    const fromRow = paramRow ? validateModelSpec(`${info.id}?${paramRow.params}`, input.catalog) : null
+    list.push({ id, info, alpha, beta, mean: alpha / (alpha + beta), spec: fromRow?.ok ? fromRow.spec : defaultVariantSpec(info) })
+  }
+  return { list, scale }
+}
 
-  // Each account's pools: pressure, then λ over that pool's candidates (by mean, known cost).
+/**
+ * λ_opp per pool: the best value for money among the writer candidates that bill that pool
+ * (posterior means; costs in the pool's unit, known or pessimistic; above the writer floor; Pareto
+ * front). The writer's success is the value every role serves, so the pool's price holds for plan,
+ * write and review. One multiplier per budget (per pool), as in bandits with knapsacks.
+ */
+export function creditPricesByPool(
+  input: Pick<RouterInput, 'catalog' | 'priors' | 'outcomes' | 'k' | 'units'> & { writeCosts: ReadonlyMap<string, CostInput>; usage: CursorUsage | null },
+): Record<CursorPool, number | null> {
+  const { list } = posteriors('write', { ...input, tier: null })
+  const out: Record<CursorPool, number | null> = { first: null, other: null }
+  if (!list.length) return out
+  const floor = roleFloor('write', input.priors) * Math.max(...list.map((p) => p.mean))
+  const units = input.units ?? { first: 'usd', other: 'usd' }
+  const withPool = list.map((p) => {
+    const pool = poolForModel(p.spec, input.usage)
+    return { p, id: p.id, pool, cost: costIn(input.writeCosts.get(p.id) ?? { usd: null, measured: null }, units[pool], input.k[pool]) }
+  })
+  const costs = pessimisticCosts(withPool, units)
+  for (const pool of ['first', 'other'] as const) {
+    const eligible = withPool.filter((w) => w.pool === pool && w.p.mean >= floor).map((w) => ({ id: w.id, mean: w.p.mean, cost: costs.get(w.id)!.value }))
+    if (!eligible.length) continue
+    const front = paretoFront(eligible)
+    out[pool] = opportunityPrice(eligible.filter((e) => front.has(e.id)))
+  }
+  return out
+}
+
+/** One price for both pools (the larger), for callers with one number: never 0. */
+export function creditPriceFromWriters(input: Parameters<typeof creditPricesByPool>[0]): number {
+  const by = creditPricesByPool(input)
+  const known = [by.first, by.other].filter((x): x is number => x !== null)
+  return known.length ? Math.max(...known) : Number.MIN_VALUE
+}
+
+/**
+ * The model for one role. Each candidate is priced on the pool it bills on each account that may
+ * pay; the account where it scores best carries it. Left out, with the reason kept: the writer's
+ * family (review), under the role's floor, a pool at its cap, outside spend-down's pool, no stronger
+ * than a model that already failed this report, and then, among those left, dominated.
+ */
+export function chooseModel(input: RouterInput): RouterPick {
+  const { role, now } = input
+  const rand = seededRandom(input.seed)
+  const { list, scale } = posteriors(role, input)
+  if (list.length === 0) return { ok: false, role, why: 'no listed model has evidence for this role', candidates: [] }
+  if (input.accounts.length === 0) return { ok: false, role, why: 'no Cursor account may pay', candidates: [] }
+  const writerFamily = input.writerModel ? modelFamily(input.writerModel) : null
+  const freshOf = (a: RouterAccount) => (a.usage && now.getTime() - Date.parse(a.usage.at) <= 40 * 60_000 ? a.usage : null)
+  const firstUsage = freshOf(input.accounts[0]!)
+  const units = input.units ?? { first: 'usd', other: 'usd' }
+  const byPool = creditPricesByPool({ catalog: input.catalog, priors: input.priors, outcomes: input.outcomes, k: input.k, units, writeCosts: input.writeCosts ?? input.costs, usage: firstUsage })
+  // A pool with no writer candidate takes the other pool's price (never 0, never free).
+  const fallback = Math.max(byPool.first ?? 0, byPool.other ?? 0) || Number.MIN_VALUE
+  const lambdaOppOf = (pool: CursorPool) => byPool[pool] ?? fallback
+
+  const bestMean = Math.max(...list.map((p) => p.mean))
+  const floor = roleFloor(role, input.priors) * bestMean
+  const failed = new Set((input.failedModels ?? []).map((m) => modelIdOf(m)))
+  const failedBest = Math.max(-1, ...list.filter((p) => failed.has(p.id)).map((p) => p.mean))
+  const draws = new Map(list.map((p) => [p.id, input.draw === 'mean' ? p.mean : sampleBeta(p.alpha, p.beta, rand)]))
+  const cis = new Map(list.map((p) => [p.id, interval90(p.alpha, p.beta)]))
+
   const all: RouterCandidate[] = []
   for (const acct of input.accounts) {
-    const fresh = acct.usage && now.getTime() - Date.parse(acct.usage.at) <= 40 * 60_000 ? acct.usage : null
-    const poolOf = (spec: string) => poolForModel(spec, fresh)
-    const pools: CursorPool[] = ['first', 'other']
-    const costs = new Map<CursorPool, Map<string, CostEstimate>>()
-    const pressure = new Map<CursorPool, PoolPressure>()
-    const lambda = new Map<CursorPool, number>()
-    for (const pool of pools) {
-      const inPool = posterior.filter((p) => poolOf(p.spec) === pool)
-      const inputs = new Map(inPool.map((p) => [p.id, input.costs.get(p.id) ?? { usd: null, measured: null }]))
-      const c = poolCosts(inputs, input.k[pool])
-      costs.set(pool, c)
+    const fresh = freshOf(acct)
+    const withPool = list.map((p) => {
+      const pool = poolForModel(p.spec, fresh)
+      return { p, pool, cost: costIn(input.costs.get(p.id) ?? { usd: null, measured: null }, units[pool], input.k[pool]) }
+    })
+    const costs = pessimisticCosts(withPool.map((w) => ({ id: w.p.id, pool: w.pool, cost: w.cost })), units)
+    const CASCADE = 'no stronger than a model that already failed this report'
+    const rows = withPool.map(({ p, pool }) => {
       const pr = poolPressure(fresh, pool, pool === 'first' ? acct.caps.first : acct.caps.other, now)
-      pressure.set(pool, pr)
-      const eligible = inPool.filter((p) => p.mean >= floor && (!writerFamily || role !== 'review' || modelFamily(p.spec) !== writerFamily))
-      lambda.set(pool, pr.state === 'ok' ? solveLambda(eligible.map((p) => ({ mean: p.mean, cost: c.get(p.id)!.value })), pr.rho) : 0)
-    }
-    for (const p of posterior) {
-      const pool = poolOf(p.spec)
-      const cost = costs.get(pool)!.get(p.id)!
-      const pr = pressure.get(pool)!
-      const l = lambda.get(pool)!
       const family = modelFamily(p.spec)
       let excluded: string | undefined
       if (role === 'review' && writerFamily && family === writerFamily) excluded = `same family as the writer (${family})`
       else if (p.mean < floor) excluded = 'below the quality floor'
       else if (pr.state === 'at_cap') excluded = `its pool (${pool}) is at its cap`
-      else if (pr.state === 'ok' && pr.rho > 1 && cost.value === null) excluded = 'cost unknown while credit is scarce'
-      const score = p.sample - (l > 0 && cost.value !== null ? l * cost.value : 0)
-      all.push({ modelId: p.info.id, spec: p.spec, family, pool, keyId: acct.keyId, alpha: p.alpha, beta: p.beta, mean: p.mean, sample: p.sample, cost, lambda: l, rho: Number.isFinite(pr.rho) ? pr.rho : 999, score, ...(excluded ? { excluded } : {}) })
+      else if (input.poolHint && pool !== input.poolHint) excluded = `not on the ${input.poolHint} pool spend-down chose`
+      else if (failed.size && (failed.has(p.id) || p.mean <= failedBest)) excluded = CASCADE
+      return { p, pool, family, excluded }
+    })
+    // The cascade only narrows: when nothing stronger is left, the normal pick stands.
+    if (failed.size && !rows.some((r) => !r.excluded)) for (const r of rows) if (r.excluded === CASCADE) r.excluded = undefined
+    // Pareto pruning among the models still allowed, within each pool (each in its own unit): one no
+    // better and no cheaper than another is out.
+    for (const pool of ['first', 'other'] as const) {
+      const allowed = rows.filter((r) => !r.excluded && r.pool === pool)
+      const front = paretoFront(allowed.map((r) => ({ id: r.p.id, mean: r.p.mean, cost: costs.get(r.p.id)!.value })))
+      for (const r of allowed) if (!front.has(r.p.id)) r.excluded = 'dominated: another model is at least as good for less'
+    }
+    for (const r of rows) {
+      const cost = costs.get(r.p.id)!
+      const lambdaOpp = lambdaOppOf(r.pool)
+      const lambdaPace = lambdaOpp * Math.max(0, acct.pacing?.[r.pool] ?? 0)
+      const lambda = Math.max(lambdaOpp, lambdaPace)
+      const sample = draws.get(r.p.id)!
+      all.push({ modelId: r.p.info.id, spec: r.p.spec, family: r.family, pool: r.pool, keyId: acct.keyId, alpha: r.p.alpha, beta: r.p.beta, mean: r.p.mean, ci: cis.get(r.p.id)!, sample, cost, lambda, lambdaOpp, lambdaPace, score: sample - lambda * cost.value, ...(r.excluded ? { excluded: r.excluded } : {}) })
     }
   }
 
@@ -494,25 +620,66 @@ export function chooseModel(input: RouterInput): RouterPick {
   const shown = ranked.slice(0, 6)
   const win = ranked.find((c) => !c.excluded)
   if (!win) return { ok: false, role, why: ranked[0]?.excluded ?? 'no candidate', candidates: shown }
-  return {
-    ok: true,
-    role,
-    spec: win.spec,
-    modelId: win.modelId,
-    family: win.family,
-    pool: win.pool,
-    keyId: win.keyId,
-    mean: win.mean,
-    sample: win.sample,
-    alpha: win.alpha,
-    beta: win.beta,
-    cost: win.cost,
-    lambda: win.lambda,
-    rho: win.rho,
-    score: win.score,
-    candidates: shown,
-    scale,
-  }
+  return { ok: true, role, scale, candidates: shown, ...win }
+}
+
+/**
+ * The price of one given model for a role (a model an app's setting fixed, which the optimiser did
+ * not pick): λ = max(λ_opp, λ_pace) of the pool it bills on the first account, and its cost in that
+ * pool's unit, known or pessimistic. Null when the model is not listed with evidence for the role.
+ */
+export function priceOf(input: RouterInput, modelId: string): { lambda: number; cost: CostEstimate; pool: CursorPool } | null {
+  const id = modelIdOf(modelId)
+  const { list } = posteriors(input.role, input)
+  const acct = input.accounts[0]
+  if (!acct || !list.some((p) => p.id === id)) return null
+  const fresh = acct.usage && input.now.getTime() - Date.parse(acct.usage.at) <= 40 * 60_000 ? acct.usage : null
+  const units = input.units ?? { first: 'usd', other: 'usd' }
+  const withPool = list.map((p) => {
+    const pool = poolForModel(p.spec, fresh)
+    return { id: p.id, pool, cost: costIn(input.costs.get(p.id) ?? { usd: null, measured: null }, units[pool], input.k[pool]) }
+  })
+  const costs = pessimisticCosts(withPool, units)
+  const me = withPool.find((w) => w.id === id)!
+  const by = creditPricesByPool({ catalog: input.catalog, priors: input.priors, outcomes: input.outcomes, k: input.k, units, writeCosts: input.writeCosts ?? input.costs, usage: fresh })
+  const opp = by[me.pool] ?? (Math.max(by.first ?? 0, by.other ?? 0) || Number.MIN_VALUE)
+  return { lambda: Math.max(opp, opp * Math.max(0, acct.pacing?.[me.pool] ?? 0)), cost: costs.get(id)!, pool: me.pool }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The plan step: a two-armed bandit per kind of report
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface PlanArms {
+  withPlan: { successes: number; failures: number }
+  withoutPlan: { successes: number; failures: number }
+}
+
+export interface PlanDecision {
+  run: boolean
+  /** Sampled fix success with and without a plan (Beta(1,1) priors plus this kind's outcomes). */
+  thetaWith: number
+  thetaWithout: number
+  uplift: number
+  /** λ·c_plan: what the plan step's credit is worth. */
+  threshold: number
+  why: string
+}
+
+/**
+ * Run the plan step iff θ_with − θ_without > λ·c_plan, each θ a Thompson draw from Beta(1 + wins,
+ * 1 + losses) of this kind of report's fixes with and without a plan. The app can force it on or
+ * off (`fix_plan_mode`).
+ */
+export function decidePlan(arms: PlanArms, lambda: number, planCost: number, rand: () => number, mode: 'on' | 'off' | null = null): PlanDecision {
+  const thetaWith = sampleBeta(1 + arms.withPlan.successes, 1 + arms.withPlan.failures, rand)
+  const thetaWithout = sampleBeta(1 + arms.withoutPlan.successes, 1 + arms.withoutPlan.failures, rand)
+  const uplift = thetaWith - thetaWithout
+  const threshold = lambda * planCost
+  if (mode === 'on') return { run: true, thetaWith, thetaWithout, uplift, threshold, why: "the app's setting: always plan" }
+  if (mode === 'off') return { run: false, thetaWith, thetaWithout, uplift, threshold, why: "the app's setting: never plan" }
+  const run = uplift > threshold
+  return { run, thetaWith, thetaWithout, uplift, threshold, why: run ? 'the sampled uplift beats the plan step’s cost' : 'the sampled uplift does not pay for the plan step' }
 }
 
 /** A seed from text (attempt id + role), so a retried pick draws the same sample. */

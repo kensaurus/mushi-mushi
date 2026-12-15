@@ -48,7 +48,7 @@ import {
   type FixAttemptRow,
 } from '../_shared/agent-adapters.ts'
 import { advancePlanSteps, type PlanAdvanceSummary } from '../_shared/fix-plan-phase-db.ts'
-import { markRouterRunFinished } from '../_shared/model-router-db.ts'
+import { markRouterRunFinished } from '../_shared/model-router-meter.ts'
 
 const log = rootLog.child('agent-status-poll')
 
@@ -204,12 +204,13 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
         summary.working++
         continue
       }
-      const applied = await applyCloudAgentOutcome(db, target, outcome)
-      // ADR 0140: the routed writer's run ended (its share of the meter is weighed by run time).
+      // ADR 0140: the routed writer's run ended, with Cursor's own duration (before the outcome path
+      // records it without one).
       if (row.agent === 'cursor_cloud' && poll.status !== 'working') {
         const ms = typeof poll.ref?.durationMs === 'number' ? poll.ref.durationMs : null
         await markRouterRunFinished(db, { attemptId: row.id, role: 'write' }, ms, now).catch(() => null)
       }
+      const applied = await applyCloudAgentOutcome(db, target, outcome)
       if (!applied.applied) {
         summary.skipped++
         continue
