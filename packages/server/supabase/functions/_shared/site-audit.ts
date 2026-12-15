@@ -180,9 +180,69 @@ export function pageFindings(page: AuditPage, siblings: ReadonlySet<string>): Pa
   return out
 }
 
+/** Quoted attribute on one tag, or null. */
+function tagAttr(tag: string, name: string): string | null {
+  const m = tag.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i'))
+  return m?.[1] ?? m?.[2] ?? null
+}
+
+/** `ja` from `ja-JP`. `x-default` names no language. */
+function languageSubtag(value: string): string | null {
+  return value.trim().toLowerCase().match(/^([a-z]{2,3})(?:-[a-z0-9]{2,8})*$/)?.[1] ?? null
+}
+
+/** True when the anchor's hreflang or lang names a language other than `locale`. */
+function anchorSwitchesLanguage(tag: string, locale: string): boolean {
+  const pageLang = locale.toLowerCase().slice(0, 2)
+  for (const name of ['hreflang', 'lang']) {
+    const raw = tagAttr(tag, name)
+    const lang = raw ? languageSubtag(raw) : null
+    if (lang && lang.slice(0, 2) !== pageLang) return true
+  }
+  return false
+}
+
+/** origin + path + search, so `/why` and `https://host/why` are one target. */
+function linkKey(u: URL): string {
+  const path = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, '') : u.pathname
+  return `${u.origin}${path}${u.search}`
+}
+
+/**
+ * Resolved hrefs of `<a>` tags that switch language. A missing or anchor-less
+ * html yields nothing, and the caller then flags every dropped prefix.
+ */
+function languageSwitchTargets(html: string, pageUrl: string, locale: string): Set<string> {
+  const out = new Set<string>()
+  for (const tag of html.match(/<a\b[^>]*>/gi) ?? []) {
+    if (!anchorSwitchesLanguage(tag, locale)) continue
+    const href = tagAttr(tag, 'href')?.replace(/&amp;/gi, '&').trim()
+    if (!href) continue
+    try {
+      out.add(linkKey(new URL(href, pageUrl)))
+    } catch {
+      // unparseable href
+    }
+  }
+  return out
+}
+
+/**
+ * The slice of a render the rules read. A 200-page batch cannot keep every
+ * document, so this is the `<img>` tags plus each `<a>` that names a language.
+ */
+export function pageHtmlForRules(html: string): string {
+  const imgs = html.match(/<img\b[^>]*>/gi) ?? []
+  const anchors = (html.match(/<a\b[^>]*>/gi) ?? []).filter((tag) => /\s(?:hreflang|lang)\s*=/i.test(tag))
+  return `${imgs.join('')}${anchors.join('')}`
+}
+
 /**
  * Links on a `/th/…` page that point at the same site's page without the
  * locale when the localized page exists in the crawl (`siblings`).
+ * An `<a>` whose hreflang or lang names another language is a language
+ * toggle (Japanese at `/why`, English at `/en/why`), not a dropped prefix.
+ * With no html, every such link is still flagged.
  */
 export function droppedLocaleLinks(page: AuditPage, locale: string, siblings: ReadonlySet<string>): string[] {
   let origin: string
@@ -196,6 +256,7 @@ export function droppedLocaleLinks(page: AuditPage, locale: string, siblings: Re
   } catch {
     return []
   }
+  const switches = page.html ? languageSwitchTargets(page.html, page.url, locale) : new Set<string>()
   const out = new Set<string>()
   for (const link of page.links) {
     let u: URL
@@ -205,6 +266,7 @@ export function droppedLocaleLinks(page: AuditPage, locale: string, siblings: Re
       continue
     }
     if (u.origin !== origin || pathLocale(u.href)) continue
+    if (switches.has(linkKey(u))) continue
     const rest = u.pathname.startsWith(localePrefix) ? u.pathname.slice(localePrefix.length) : null
     if (rest == null || rest === '' || rest === '/') continue
     const localized = `${origin}${localePrefix}/${locale}${rest}`.replace(/\/$/, '')

@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import {
   droppedLocaleLinks,
   imagesWithoutAlt,
+  pageHtmlForRules,
   isBrokenStatus,
   isDocumentUrl,
   leakedStrings,
@@ -71,6 +72,28 @@ describe('pageFindings', () => {
     const rules = pageFindings(th, siblings).map((f) => f.rule)
     expect(rules).toEqual(['locale_metadata_mismatch', 'locale_metadata_mismatch', 'locale_link_drop'])
     expect(droppedLocaleLinks(th, 'th', siblings)).toEqual(['/events/pizza-night-trial-2026-10-24'])
+  })
+
+  const enWhy = (links: string[], html: string | null) => page({ url: 'https://kensaur.us/en/why', links, html })
+  const enSiblings = new Set(['https://kensaur.us/en/why', 'https://kensaur.us/en/pricing'])
+
+  // mushi-report: 8aa02534-8250-40c7-9560-48b9cdc1291d
+  it('does not flag a language toggle from /en/why to /why', () => {
+    // Relative and absolute hrefs, and lang as well as hreflang.
+    expect(droppedLocaleLinks(enWhy(['https://kensaur.us/why'], '<a href="/why" hreflang="ja">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a hreflang="ja-JP" href="https://kensaur.us/why">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="/why" lang="ja">日本語</a>'), 'en', enSiblings)).toEqual([])
+  })
+
+  it('still flags a plain link from /en/why to /pricing when /en/pricing exists', () => {
+    expect(droppedLocaleLinks(enWhy(['/pricing'], '<a href="/pricing">Pricing</a>'), 'en', enSiblings)).toEqual(['/pricing'])
+    expect(droppedLocaleLinks(enWhy(['https://kensaur.us/pricing'], '<a href="https://kensaur.us/pricing">Pricing</a>'), 'en', enSiblings)).toEqual(['/pricing'])
+    expect(droppedLocaleLinks(enWhy(['/pricing'], '<a href="/pricing" hreflang="en">Pricing</a>'), 'en', enSiblings)).toEqual(['/pricing'])
+    expect(droppedLocaleLinks(enWhy(['/why'], null), 'en', enSiblings)).toEqual(['/why'])
+  })
+
+  it('keeps images and language anchors, and drops plain anchors, from the stored html', () => {
+    expect(pageHtmlForRules('<img src="/a.jpg"><a href="/why" hreflang="ja"></a><a href="/pricing">x</a>')).toBe('<img src="/a.jpg"><a href="/why" hreflang="ja">')
   })
 
   it('reports missing metadata and images without alt, and skips sitemaps, error pages and unreadable renders', () => {
