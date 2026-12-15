@@ -137,6 +137,7 @@ export function signOffReadTime(row: Pick<HeldFixRow, 'readBucket' | 'readBasis'
 /**
  * "at least 8½ hours" for a lower bound in minutes (r4 P1-4): a sum of lower bounds is said as one,
  * to the half hour below, never rounded up past what was summed.
+ * @internal Exported for tests.
  */
 export function atLeastWords(minutes: number): string {
   if (minutes < 60) return `at least ${minutes} minutes`
@@ -204,6 +205,7 @@ export function signOffHeroShown(s: SignOffCountsState, opts: { setupOpen: boole
  * The unread held fixes Home leads with (r4 P1-5): unknown risk, or high risk in tier 1–2 (sign-in,
  * payments, the database, server functions, dependencies, deploy config). A check's own baseline
  * (tier 3) is listed, never the lead. An older server sends no tiers: every high-risk one leads.
+ * @internal Exported for tests.
  */
 export function leadCount(c: Pick<HeldCounts, 'highUnreviewed' | 'leadUnreviewed'>): number {
   return c.leadUnreviewed ?? c.highUnreviewed

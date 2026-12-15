@@ -18,6 +18,7 @@ const TIMES = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times
  * "12 checks × 4 rounds, all passed" or "12 checks × 4 rounds, all passed but Build & Test cancelled
  * once" (the review's own wording). A check is named by the event's detail (the check's name, as the
  * fix graph folds them, lib/ciEventFold.ts); a round is one result of a check.
+ * @internal Exported for tests.
  */
 export function ciSummary(entries: readonly Pick<UnifiedTimelineEntry, 'kind' | 'title' | 'status' | 'body'>[]): { line: string; failed: boolean } {
   const resolved = entries.filter((e) => e.kind === 'ci_resolved')
