@@ -17,6 +17,7 @@ import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
 import { readFixCi } from '../lib/ciInfra'
 import { agentFlaggedFix, verdictFromError } from '../lib/pdcaAct'
 import { ProposedFix } from './fixes/ProposedFix'
+import { HelpNote } from './ui/HelpNote'
 import type { CiInfraVerdict } from '../lib/ciTypes'
 
 interface FixAttempt {
@@ -203,9 +204,9 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
 
       {isInFlight && (
         <ContainedBlock tone="info">
-          <p className="text-xs text-fg-secondary leading-relaxed">
+          <HelpNote>
             The fix-worker is generating a structured patch with your BYOK key. Status updates stream in live; you can close this page without losing progress — the work continues server-side.
-          </p>
+          </HelpNote>
         </ContainedBlock>
       )}
 

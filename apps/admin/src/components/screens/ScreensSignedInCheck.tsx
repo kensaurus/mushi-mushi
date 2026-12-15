@@ -21,6 +21,7 @@ import { SCREEN_SIZE_OPTIONS } from '../../lib/screens'
 import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
 import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../../lib/useFocusRefresh'
 import { asUserRetry } from '../../lib/userRetry'
+import { HelpNote } from '../ui/HelpNote'
 
 type RunnerState = 'ready' | 'busy' | 'paused' | 'outdated' | 'offline' | 'none'
 
@@ -127,9 +128,9 @@ export function ScreensSignedInCheck({ projectId, onOpen }: { projectId: string;
     <Card className="flex flex-col gap-4 p-4 sm:p-5" data-testid="screens-signed-in">
       <div className="min-w-0">
         <h3 className="text-base font-semibold text-fg">Check signed-in pages</h3>
-        <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">
+        <HelpNote className="mt-0.5">
           For pages behind a sign-in. A computer of yours opens your app in its own browser, signs in with a test account and has Claude review each page.
-        </p>
+        </HelpNote>
       </div>
       {q.loading && !s ? <p className="text-sm text-fg-secondary" role="status">Checking your workers…</p> : null}
       {q.error && !s ? (

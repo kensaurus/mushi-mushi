@@ -23,6 +23,7 @@ import { Btn, CopyButton, Tooltip } from '../ui'
 import { apiFetch } from '../../lib/supabase'
 import { isGithubHostname } from '../../lib/githubUrl'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   /** Active project id -- the card fetches its own `repo_url` from
@@ -243,11 +244,11 @@ export function DeploymentReadinessCard({ projectId, githubAppInstalled, vercelP
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-sm font-medium text-fg">Deployment readiness</h3>
-          <p className="text-2xs text-fg-muted mt-0.5 leading-relaxed">
+          <HelpNote className="mt-0.5">
             What to enable on your repo so every Mushi Mushi fix PR is reviewed and
             shipped safely. Each item is opt-in — pick the ones that match your
             release process.
-          </p>
+          </HelpNote>
         </div>
         {coords && (
           <Tooltip content={`Linked to ${coords.owner}/${coords.repo}`}>

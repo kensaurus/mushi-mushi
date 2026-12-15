@@ -7,6 +7,7 @@ import { DetailRows, type DetailRowItem } from '../ui/fields'
 import { EndpointCodeRow, ReadoutSection, ReadoutPanel } from '../readout'
 import { CodeInline } from '../CodePanel'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
+import { HelpNote } from '../ui/HelpNote'
 import { IconGlobe, IconHealth, IconTerminal } from '../icons'
 
 export interface SetupCopilotReadoutProps {
@@ -58,10 +59,10 @@ export function SetupCopilotReadout({
   return (
     // The same "Setup endpoints and raw signals" label as on the other Set up tabs (round-3 review).
     <ReadoutPanel title="Setup readout" freshness={fetchedAt === undefined ? undefined : { at: fetchedAt, isValidating: validating }}>
-      <p className="mb-4 text-xs leading-relaxed text-fg-muted">
+      <HelpNote className="mb-4">
         Canonical endpoints and refs for this project — paste the connect command in your repo, then
         verify heartbeat on the steps below.
-      </p>
+      </HelpNote>
       <div className="grid gap-4 lg:grid-cols-2">
         <ReadoutSection title="Endpoints" icon={<IconGlobe size={14} aria-hidden />}>
           <EndpointCodeRow label="Ingest API" url={RESOLVED_EXTERNAL_API_URL} />

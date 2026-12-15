@@ -11,6 +11,7 @@
 
 import { useState } from 'react'
 import type { PoolKey } from './byokPool'
+import { HelpNote } from '../ui/HelpNote'
 
 export interface UsageLine {
   tone: 'ok' | 'warn' | 'muted'
@@ -136,9 +137,9 @@ export function CursorUsageLine({
             setForm('none')
           }}
         >
-          <span className="text-fg-faint">
+          <HelpNote>
             Mushi Mushi will read this account&apos;s usage every 10 minutes with Cursor&apos;s own usage call, which Cursor does not document. Why turn it on? (kept in the audit log)
-          </span>
+          </HelpNote>
           <input className={`${input} w-56`} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. route fixes to the account with credit left" aria-label="Why turn the usage meter on" data-testid="byok-cursor-usage-reason" />
           <button type="submit" className={link} disabled={saving || reason.trim().length < 5} data-testid="byok-cursor-usage-on-save">
             Turn on

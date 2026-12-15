@@ -34,6 +34,7 @@ import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { sortSurfaces, UX_RUN_STATUS_LABEL, UX_STATUS_META, uxKeptEdits, type UxRunDetail, type UxRunListItem } from '../lib/uxRuns'
+import { HelpNote } from '../components/ui/HelpNote'
 
 export function UxRunsPage() {
   const projectId = useActiveProjectId()
@@ -229,9 +230,9 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                 />
               ) : (
                 run?.branch && (
-                  <p className="text-xs text-fg-secondary">
+                  <HelpNote>
                     Kept changes are on <code className="font-mono">{run.branch}</code>. When you are happy with them, open a draft PR with the Open draft PR button in the studio (<code className="font-mono">mushi ux ui</code>).
-                  </p>
+                  </HelpNote>
                 )
               )}
               <div className="flex flex-col gap-3 xl:flex-row xl:items-start">

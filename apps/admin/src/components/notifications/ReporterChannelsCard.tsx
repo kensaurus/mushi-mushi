@@ -27,6 +27,7 @@ import {
 } from '../../lib/reporterChannels'
 import { Badge, Btn, ErrorAlert, InfoHint, Textarea, Toggle } from '../ui'
 import { reporterChannelBadge } from '../../lib/notificationsView'
+import { HelpNote } from '../ui/HelpNote'
 
 /**
  * Server first, then the switch: a channel switched OFF reads "Off" in grey,
@@ -152,10 +153,10 @@ export function ReporterChannelsCard({ projectId }: { projectId: string }) {
         </Btn>
         {showWording && (
           <div className="space-y-3">
-            <p className="text-2xs text-fg-muted">
+            <HelpNote>
               Leave a box empty to keep the default. You can use {'{version}'}, {'{app}'} and {'{n}'} (how many reports a
               release fixed). Your own replies are never changed. Up to {TEMPLATE_MAX} characters each.
-            </p>
+            </HelpNote>
             {TEMPLATE_KEYS.map((key) => (
               <Textarea
                 key={key}

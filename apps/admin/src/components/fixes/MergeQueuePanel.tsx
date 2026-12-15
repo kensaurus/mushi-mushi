@@ -22,6 +22,7 @@
  *          lib/heldReason.ts), with the full sentence as its tooltip.
  */
 
+import { InfoHint } from '../ui/fields'
 import { useCallback, useEffect, useState } from 'react'
 import { Badge, Btn, Card, FILTER_SELECT_CLASS, RelativeTime, SegmentedControl, Toggle } from '../ui'
 import { useToast } from '../../lib/toast'
@@ -358,7 +359,8 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
         </form>
       )}
       {release?.autoDecideChange?.on && release.autoDecide && (
-        <p className="text-2xs text-fg-muted wrap-anywhere" data-testid="auto-decide-change">
+        // One line; the person's full reason is the tooltip (owner, 2026-12-15: text walls).
+        <p className="truncate text-2xs text-fg-muted" title={autoDecideChangeLine(release.autoDecideChange)} data-testid="auto-decide-change">
           {autoDecideChangeLine(release.autoDecideChange)}
         </p>
       )}
@@ -379,7 +381,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           </span>
           <span className="inline-flex items-center gap-1">
             <StatusGlyph tone="warn" />
-            <span className="font-semibold text-fg">quality gate</span> → a screen got worse, a design rule broke, a vague title, a risky file, or a model this app does not trust: held for you
+            <span className="font-semibold text-fg" title="A screen got worse, a design rule broke, a vague title, a risky file, or a model this app does not trust.">quality gate</span> → held for you
           </span>
           <span className="text-fg-muted">closed PRs can be reopened</span>
         </p>
@@ -389,9 +391,10 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
         <p role="status" className="flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="auto-decide-paused">
           <StatusGlyph tone="warn" />
           <span className="font-semibold text-fg">Paused:</span>
-          <span>Mushi Mushi queues and closes nothing on its own. Only fixes a person queues can merge, and each still needs the AI review, CI and the quality gate.</span>
+          <span>nothing merges on its own</span>
+          <InfoHint content="Mushi Mushi queues and closes nothing on its own. Only fixes a person queues can merge, and each still needs the AI review, CI and the quality gate." />
           {release.autoDecideChange && !release.autoDecideChange.on && (
-            <span className="basis-full text-fg-muted wrap-anywhere" data-testid="auto-decide-paused-by">
+            <span className="basis-full truncate text-fg-muted" title={autoDecideChangeLine(release.autoDecideChange)} data-testid="auto-decide-paused-by">
               {autoDecideChangeLine(release.autoDecideChange)}
             </span>
           )}

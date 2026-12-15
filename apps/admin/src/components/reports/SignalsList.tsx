@@ -42,6 +42,7 @@ import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { PageLoadError } from '../PageLoadError'
 import type { ReportRow } from './types'
 import { SignalHeatStrip } from './SignalHeatStrip'
+import { HelpNote } from '../ui/HelpNote'
 
 const SIGNALS_PAGE_SIZE = 50
 
@@ -240,11 +241,11 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
 
   return (
     <section aria-label="Signals" data-testid="mushi-signals">
-      <p className="mb-3 text-sm text-fg-secondary text-pretty">
+      <HelpNote className="mb-3">
         Nobody reported these. They are code-audit findings, rage clicks, and the Sentry issues your Sentry settings
         keep out of Bugs (web vitals, noise titles, issues under your minimum). A new one is not diagnosed or counted
         until you promote it. Each leaves after 14 days.
-      </p>
+      </HelpNote>
       {cards.length > 0 && (
         // One status card per source (North Star spec 2026-12-14, §3.5): Collecting, or Not run yet, never "Failed".
         <ul className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="What is collected" data-testid="mushi-signals-sources">

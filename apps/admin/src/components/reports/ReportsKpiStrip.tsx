@@ -18,6 +18,7 @@ import { PageLoadError } from '../PageLoadError'
 import { SEVERITY_TRAFFIC } from '../../lib/severityTraffic'
 import { StatLine, type StatLineItem } from '../ui'
 import { DayBars } from '../charts/DayBars'
+import { HelpNote } from '../ui/HelpNote'
 
 type SeverityKey = 'critical' | 'high' | 'medium' | 'low'
 
@@ -184,9 +185,9 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
         </p>
       ) : null}
       {trendHidden ? (
-        <p className="text-2xs text-fg-muted" data-testid="reports-kpi-trend-cap">
+        <HelpNote data-testid="reports-kpi-trend-cap">
           Daily trend is hidden: this window has more bugs than the chart can read. The counts include every bug.
-        </p>
+        </HelpNote>
       ) : null}
     </div>
   )

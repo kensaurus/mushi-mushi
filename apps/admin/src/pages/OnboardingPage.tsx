@@ -69,6 +69,7 @@ import { IconBolt } from '../components/icons'
 import { PageLoadError } from '../components/PageLoadError'
 import { Mascot } from '../components/mascot/Mascot'
 import { FIRST_RUN_NAME_PROJECT, onboardingTabGuide } from '../lib/fieldGuide'
+import { HelpNote } from '../components/ui/HelpNote'
 import { newKeyLabel } from '../lib/keyLabel'
 
 const SetupCopilotPage = lazy(() => import('./SetupCopilotPage').then((m) => ({ default: m.SetupCopilotPage })))
@@ -550,9 +551,9 @@ export function OnboardingPage() {
               : 'Add your first app'}
         </h3>
         <ContainedBlock tone="muted" className="mt-2">
-          <p className="text-xs text-fg-muted">
+          <HelpNote>
             Each app keeps its own bug reports, key and fixes (the sidebar lists them under Apps). Use your app's name.
-          </p>
+          </HelpNote>
         </ContainedBlock>
       </div>
       <div className="flex gap-2">
@@ -836,9 +837,9 @@ export function OnboardingPage() {
           <div>
             <h3 className="text-sm font-semibold text-fg">{SETUP_STEP_NAMES.api_key_generated}</h3>
             <ContainedBlock tone="warn" className="mt-2">
-              <p className="text-xs text-fg-muted">
+              <HelpNote>
                 Your app sends bug reports with this key. It can only send reports. The full key is shown <strong>only once</strong>, so copy it before you leave this page.
-              </p>
+              </HelpNote>
             </ContainedBlock>
           </div>
           {!apiKey ? (
@@ -939,10 +940,10 @@ export function OnboardingPage() {
                 working
               </span>
             </div>
-            <p className="text-xs text-fg-muted mt-1">
+            <HelpNote className="mt-1">
               Mushi Mushi is working on your test bug. Follow it from report to diagnosis
               to fix to see what happens to a real user's bug.
-            </p>
+            </HelpNote>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {/* /reports reads no `filter` param, so ?filter=test showed every

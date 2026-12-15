@@ -13,6 +13,7 @@ import type { StatusSeverity } from '../../lib/chipTone'
 import { fetchFixVerification, recheckFixVerification } from '../../lib/fixVerification'
 import type { FixVerification } from '../../lib/verifyTypes'
 import { autoMergeView, gateStatusMeta, gatesSummary, regressionLabel, revertLine } from '../../lib/verifyView'
+import { HelpNote } from '../ui/HelpNote'
 
 function StatusChip({ glyph, word, tone }: { glyph: string; word: string; tone: StatusSeverity }) {
   return (
@@ -117,9 +118,9 @@ export function FixGateChecklist({ fixId }: Props) {
         </p>
       )}
       {!loading && !error && !verification && (
-        <p className="text-2xs text-fg-muted" data-testid="fix-gate-unchecked">
+        <HelpNote data-testid="fix-gate-unchecked">
           Not checked yet. Mushi Mushi checks a cloud agent&apos;s pull request once the AI review has checked its latest commit.
-        </p>
+        </HelpNote>
       )}
 
       {gates.length > 0 && (

@@ -41,6 +41,7 @@ import {
 } from '../components/anomalies/AnomaliesStatsTypes'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { BarSparkline } from '../components/charts'
+import { HelpNote } from '../components/ui/HelpNote'
 import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
 
 interface AnomalyDetection {
@@ -631,9 +632,9 @@ function CheckNowCard({ projectId, onDone, hasMetrics }: { projectId: string; on
       <SignalChip tone="neutral" className="uppercase tracking-wider font-semibold">
         Check now
       </SignalChip>
-      <p className="text-sm text-fg-secondary leading-relaxed">
+      <HelpNote>
         Looks for spikes in your numbers now, including ones that started with a release. What it finds is listed below.
-      </p>
+      </HelpNote>
       {/* Blocked: the button stays visible, disabled, with its reason beside it; no form to fill. */}
       {blocker ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="anomalies-check-blocked">

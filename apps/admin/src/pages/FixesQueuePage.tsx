@@ -41,6 +41,7 @@ import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
 import { agentSaysFixed, fixQueueHeadline, sentryQuietClose, queueRowLabel, queueRowsShown, showAllLabel, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { FIXED_NAMES, MUSHI_FIX_SCOPE } from '../lib/numberNames'
+import { InfoHint } from '../components/ui/fields'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
 import { chipToneKeyOf } from '../lib/chipTone'
 import { FixSupervisionStrip, type FixSupervision } from '../components/fixes/FixSupervisionStrip'
@@ -148,14 +149,16 @@ export function FixesQueuePage() {
                 <h2 className="mb-1 flex flex-wrap items-baseline gap-2 text-sm font-semibold text-fg">
                   {s.title}
                   <span className="text-xs font-normal tabular-nums text-fg-muted">{count}</span>
+                  {s.id === 'done' ? <InfoHint content={MUSHI_FIX_SCOPE} /> : null}
                   {s.id === 'needs_you' && needsYouSince && (
                     <span className="text-2xs font-normal text-fg-muted" data-testid="fixes-needs-you-since">
                       {needsYouSince}
                     </span>
                   )}
                 </h2>
+                {/* What "done" counts, read to screen readers; on screen it is the (i) beside the heading (owner, 2026-12-15). */}
                 {s.id === 'done' && (
-                  <p className="mb-1 text-2xs text-fg-muted" data-testid="fixes-queue-done-scope">
+                  <p className="sr-only" data-testid="fixes-queue-done-scope">
                     {MUSHI_FIX_SCOPE}
                   </p>
                 )}

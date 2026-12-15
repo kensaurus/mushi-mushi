@@ -90,7 +90,9 @@ import { useRealtimeReload } from '../lib/realtime';
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton';
 import { IconSettings } from '../components/icons';
 import { StartingPointSettings } from '../components/settings/StartingPointSettings';
-import { useStartingPointOn } from '../lib/startingPoint';
+import { useStartingPointOn } from '../lib/startingPoint'
+import { HelpNote } from '../components/ui/HelpNote'
+;
 
 /** Sections behind the General tab's "Fixes and CI" toggle that links point at. */
 const FIXES_AND_CI_ANCHORS: readonly string[] = [
@@ -411,7 +413,7 @@ function SettingsPageBody({
           <>
             <Card className="px-4 py-2" data-testid="settings-display">
               <h2 className="pt-1 text-sm font-semibold text-fg">Display</h2>
-              <p className="text-xs text-fg-muted">Saved in this browser. The same controls are in the menu under your name at the foot of the sidebar.</p>
+              <HelpNote>Saved in this browser. The same controls are in the menu under your name at the foot of the sidebar.</HelpNote>
               <DisplayPreferences layout="page" focusMode={focusMode} onFocusChange={setFocusMode} />
             </Card>
             <StartingPointSettings applies={startingPointApplies} />

@@ -10,6 +10,7 @@ import { Section } from '../ui'
 import { MetricTimeline } from '../charts/MetricTimeline'
 import type { DesignPlaneResponse, DesignToken } from '../../lib/recipeTypes'
 import { swatchColor } from './designTokens'
+import { HelpNote } from '../ui/HelpNote'
 
 const MAX_SWATCHES = 24
 
@@ -69,12 +70,12 @@ export function DesignAtAGlance({ design }: { design: DesignPlaneResponse }) {
               formatValue={(v) => String(Math.round(v))}
               height={80}
             />
-            <p className="mt-1 text-2xs text-fg-faint">
+            <HelpNote className="mt-1">
               How much of your code uses colours, spacing or fonts that are not in your design. Run a drift check to add a point.
-            </p>
+            </HelpNote>
           </>
         ) : (
-          <p className="text-xs text-fg-muted">No drift check has been scored yet. Run one below to see how closely the code follows your design.</p>
+          <HelpNote>No drift check has been scored yet. Run one below to see how closely the code follows your design.</HelpNote>
         )}
       </Section>
     </div>

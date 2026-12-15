@@ -18,6 +18,7 @@ import { Btn, Input } from '../ui'
 import { formatRelative } from '../ui/metrics'
 import { StatusMark } from '../signal/StatusMark'
 import { ResponsiveTable } from '../ResponsiveTable'
+import { HelpNote } from '../ui/HelpNote'
 import type { CostStats, UnpricedModelRow } from './types'
 
 interface Props {
@@ -38,10 +39,10 @@ export function CostUnpricedPanel({ stats, projectId, onPriced }: Props) {
         <StatusMark status="slow" />
         {total.toLocaleString()} unpriced call{total === 1 ? '' : 's'}
       </h3>
-      <p className="mt-0.5 text-2xs text-fg-secondary">
+      <HelpNote className="mt-0.5">
         The price book has no price for these models, so they are not in any dollar figure on this page.
         {stats.unpricedCallsOlder > 0 ? ` ${stats.unpricedCallsOlder.toLocaleString()} are older than 30 days.` : ''}
-      </p>
+      </HelpNote>
       {stats.unpriced.length > 0 && (
         <ResponsiveTable ariaLabel="Unpriced calls by model" className="mt-2">
           <table className="w-full text-2xs">

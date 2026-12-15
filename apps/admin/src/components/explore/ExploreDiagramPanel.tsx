@@ -13,6 +13,7 @@ import { githubPathUrl, type DiagramOverlayResponse, type DiagramResponse } from
 import { Btn, Card, ErrorAlert } from '../ui'
 import { ExploreDiagramCanvas } from './ExploreDiagramCanvas'
 import { ExploreDiagramPublishCard } from './ExploreDiagramPublishCard'
+import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 
 interface Props {
@@ -101,10 +102,10 @@ export function ExploreDiagramPanel({ projectId }: Props) {
       <div data-testid="explore-diagram-empty">
       <Card className="p-6 space-y-3 text-center">
         <h3 className="text-sm font-semibold text-fg">See how your app fits together</h3>
-        <p className="mx-auto max-w-prose text-xs text-fg-muted">
+        <HelpNote className="mx-auto">
           Mushi Mushi reads your repo on GitHub at the latest commit and asks AI to draw the main parts and how they connect.
           Every file path is checked against the real repo. It costs one AI call, and nothing changes until you redraw.
-        </p>
+        </HelpNote>
         {canDraw ? (
           <Btn kind="run" onClick={() => void draw(false)} loading={drawing}>
             Draw diagram

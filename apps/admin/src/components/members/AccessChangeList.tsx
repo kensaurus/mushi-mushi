@@ -9,6 +9,7 @@
 
 import { usePageData } from '../../lib/usePageData'
 import { consoleDate, pluralizeWithCount } from '../../lib/format'
+import { HelpNote } from '../ui/HelpNote'
 import { Checkbox } from '../ui/forms'
 
 interface PlanKey {
@@ -112,10 +113,10 @@ export function AccessChangeList({
       )}
       {narrowed.length > 0 && (
         <div>
-          <p>
+          <HelpNote>
             These keys they made also send bug reports. They keep sending reports, now as the team's owner, and can
             do nothing else:
-          </p>
+          </HelpNote>
           <ul className="mt-1 list-disc pl-4 space-y-0.5">
             {narrowed.map((k) => (
               <li key={k.id}>
@@ -129,10 +130,10 @@ export function AccessChangeList({
       {rows.length > 0 && <p>Their own access to {pluralizeWithCount(rows.length, 'app')} in this team is removed.</p>}
       {unknown.length > 0 && (
         <div>
-          <p>
+          <HelpNote>
             Mushi Mushi does not know who made these keys, so they keep working unless you tick them. Tick any this person
             may hold:
-          </p>
+          </HelpNote>
           <div className="mt-1 space-y-1">
             {unknown.map((k) => (
               <div key={k.id} className="space-y-0.5">

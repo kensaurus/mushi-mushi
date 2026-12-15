@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { Btn, Input, Section, Toggle } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { HelpNote } from '../ui/HelpNote'
 import { liveTestsLine, type SecurityCheckResponse } from '../../lib/securityCheckView'
 
 export function LiveTestSettings({ projectId, settings, summary, onSaved }: { projectId: string; settings: NonNullable<SecurityCheckResponse['settings']>; summary: NonNullable<SecurityCheckResponse['lastRun']>['summary']; onSaved: () => void }) {
@@ -52,7 +53,7 @@ export function LiveTestSettings({ projectId, settings, summary, onSaved }: { pr
             </Btn>
           </div>
           <div>
-            <p className="text-fg-secondary">Account A is the login Mushi Mushi signs in as, for example to send endpoint probes. Add account B to also check whether one signed-in user can read another user's rows; B needs at least one row of its own. Use test accounts, never real ones. The logins are kept in Vault.</p>
+            <HelpNote>Account A is the login Mushi Mushi signs in as, for example to send endpoint probes. Add account B to also check whether one signed-in user can read another user's rows; B needs at least one row of its own. Use test accounts, never real ones. The logins are kept in Vault.</HelpNote>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <Input label="Account A email" value={a.email} onChange={(e) => setA({ ...a, email: e.target.value })} autoComplete="off" />
               <Input label="Account A password" type="password" value={a.password} onChange={(e) => setA({ ...a, password: e.target.value })} autoComplete="new-password" />

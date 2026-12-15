@@ -94,13 +94,13 @@ describe('PR list: every PR and its CI', () => {
     expect(countCiFailing([{ checks: mixed }, pr(2, [check('gate', 'failure')]), pr(3, [check('gate', null)])])).toBe(1)
   })
 
-  it('shows "Optional check failing" beside a passing required check, and reports what the tile counts', () => {
+  it('shows an optional failing check beside a passing required check, and reports what the tile counts', () => {
     const optional = (c: ReturnType<typeof check>) => ({ ...c, required: false })
     const onCounts = vi.fn()
     const p = { ...pr(14, [check('gate', 'success')]), checks: { ...pr(14, [check('gate', 'success')]).checks, items: [check('gate', 'success'), optional(check('lint', 'failure'))] } }
     mocks.usePageData.mockReturnValue({ data: { pullRequests: [p, pr(15, [check('gate', 'failure')])], repos: ['o/web'] }, loading: false, error: null, reload: vi.fn() })
     act(() => root.render(createElement(OpenPullRequests, { projectId: P, onCounts })))
-    expect(host.textContent).toContain('Optional check failing')
+    expect(host.textContent).toContain('Optional ✕')
     expect(onCounts).toHaveBeenLastCalledWith({ open: 2, mergeable: 1, ciFailing: 1 })
   })
 
@@ -124,7 +124,8 @@ describe('PR list: every PR and its CI', () => {
 describe('OpenPullRequests', () => {
   it('merges only after the confirmation, with the chosen method', async () => {
     const { reload } = render([pr(7, [check('gate', 'success')])])
-    expect(host.textContent).toContain('its required check passed')
+    // The checks sentence is the CI chip's tooltip; the row shows the chip (owner 2026-12-15: text walls).
+    expect(host.innerHTML).toContain('its required check passed')
     act(() => button('Merge')?.click())
     expect(mocks.apiFetchMutate).not.toHaveBeenCalled()
     mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { merged: true, alreadyMerged: false } })
@@ -142,8 +143,11 @@ describe('OpenPullRequests', () => {
 
   it('keeps Merge off while a required check fails', () => {
     render([pr(8, [check('gate', 'failure')])])
-    expect(button('Merge')?.disabled).toBe(true)
-    expect(host.textContent).toContain('Required check failing: gate.')
+    // No disabled Merge that reads as clickable: one word, its sentence in the tooltip (owner, 2026-12-15).
+    expect(button('Merge')).toBeUndefined()
+    const off = host.querySelector('[data-testid="open-pr-merge-off"]')!
+    expect(off.textContent).toBe('Merge off · CI failing')
+    expect(off.getAttribute('title')).toBe('Required check failing: gate.')
   })
 
   // Changed for ADR 0088: confirming no longer skips a running review (confirmPendingReview is gone);
@@ -220,7 +224,8 @@ describe('OpenPullRequests', () => {
     expect(host.textContent).toContain('AI review: hold')
     expect(host.textContent).toContain('AI review: merge')
     const mergeIn = (group: string) => [...host.querySelectorAll(`[data-testid="open-prs-${group}"] button`)].find((b) => b.textContent?.trim() === 'Merge') as HTMLButtonElement
-    expect(mergeIn('hold').disabled).toBe(true)
+    expect(mergeIn('hold')).toBeUndefined()
+    expect(host.querySelector('[data-testid="open-prs-hold"] [data-testid="open-pr-merge-off"]')!.textContent).toBe('Merge off · Held by review')
     expect(mergeIn('mergeable').disabled).toBe(false)
   })
 
@@ -267,7 +272,7 @@ describe('the settings slot', () => {
     mocks.usePageData.mockReturnValue({ data: { pullRequests: [pr(7, [check('gate', 'success')])], repos: ['o/web'] }, loading: false, error: null, reload })
     act(() => root.render(createElement(OpenPullRequests, { projectId: P, settings: createElement('div', { 'data-testid': 'slot' }, 'Mushi check') })))
     const slot = host.querySelector('[data-testid="slot"]')!
-    const heading = [...host.querySelectorAll('h2')].find((h) => h.textContent === 'Open pull requests')!
+    const heading = [...host.querySelectorAll('h2')].find((h) => h.textContent?.startsWith('Open pull requests'))!
     const firstGroup = host.querySelector('section[data-testid^="open-prs-"]')!
     expect(heading.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(slot.compareDocumentPosition(firstGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

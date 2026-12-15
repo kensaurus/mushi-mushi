@@ -31,6 +31,7 @@ import { useRecheckOnFocus } from '../../lib/useRecheckOnFocus'
 import { inOrder } from '../../lib/stepOrder'
 import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
 import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../../lib/useFocusRefresh'
+import { HelpNote } from '../ui/HelpNote'
 
 interface FoundAppId {
   id: string
@@ -405,7 +406,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
               </span>
             ) : null}
           </h3>
-          <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">A small workflow in your app's repo builds it. A computer of yours with Android Studio's emulator takes each screen and sends it here.</p>
+          <HelpNote className="mt-0.5">A small workflow in your app's repo builds it. A computer of yours with Android Studio's emulator takes each screen and sends it here.</HelpNote>
           {view?.computer ? (
             <p className="mt-1 flex items-center gap-1.5 text-sm text-fg" data-testid="screens-auto-capture-computer">
               <span aria-hidden="true" className={`size-2 rounded-full ${view.computer.on ? 'bg-ok' : 'bg-warn'}`} />

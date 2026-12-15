@@ -16,6 +16,7 @@ import { PageLoadError } from '../PageLoadError'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
 import { radarStateMeta } from './portfolioView'
+import { HelpNote } from '../ui/HelpNote'
 
 interface StoreStatus {
   checkedAt: string | null
@@ -63,7 +64,7 @@ export function StorePanel({ projectId }: { projectId: string }) {
 
   return (
     <Section title="Store review" action={<Btn kind="run" size="sm" variant="ghost" onClick={run} loading={running} disabled={running}>Run store review</Btn>}>
-      <p className="mb-3 text-xs text-fg-muted">Checks your store listing against your code and against what is live, before a reviewer does. A check against the code, not legal advice.</p>
+      <HelpNote className="mb-3">Checks your store listing against your code and against what is live, before a reviewer does. A check against the code, not legal advice.</HelpNote>
       {notice && (
         <Callout tone={notice.tone}>
           <span role="status">{notice.text}</span>

@@ -52,6 +52,7 @@ import { Badge, Btn, Callout, ErrorAlert, Input, Loading, RelativeTime, ResultCh
 import { IconAlertTriangle, IconLock, IconShield } from '../icons'
 import { RepoVisibilityBadge } from './RepoVisibilityBadge'
 import { machinePresenceWord, machinesWithLabel, type MachineNow } from '../../lib/ciStatus'
+import { HelpNote } from '../ui/HelpNote'
 
 /**
  * Who serves a runner label, from the one machine status every CI tab uses (the machines' own
@@ -331,7 +332,7 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
                       </option>
                     ))}
                   </SelectField>
-                  <p className="mt-1 text-2xs text-fg-muted">GitHub-hosted minutes are billed on private repos. Mushi Mushi puts the current runner back when the time is up.</p>
+                  <HelpNote className="mt-1">GitHub-hosted minutes are billed on private repos. Mushi Mushi puts the current runner back when the time is up.</HelpNote>
                 </div>
               )}
               <p id={`${groupId}-hint`} className="text-2xs text-fg-muted">

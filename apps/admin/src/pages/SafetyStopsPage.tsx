@@ -44,6 +44,7 @@ import {
   type SwitchState,
   type WidgetSwitchState,
 } from '../lib/safetyStops'
+import { HelpNote } from '../components/ui/HelpNote'
 
 const STAGE_WORDS: Record<ReleaseStage, string> = { off: 'Off', ring0: 'Early access only', everyone: 'Everyone' }
 
@@ -421,9 +422,9 @@ function ThresholdEditor({ view, onSave }: { view: SafetyView; onSave: (patch: R
           )
         })}
       </div>
-      <p className="text-xs text-fg-secondary">
+      <HelpNote>
         Leave the monthly alert empty to turn it off. It only sends an alert; to stop AI calls at a set amount, set a monthly AI budget in Settings.
-      </p>
+      </HelpNote>
       {view.canManage && changed.length > 0 && (
         <Btn kind="save"
           size="sm"

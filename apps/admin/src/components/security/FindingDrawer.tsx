@@ -29,6 +29,7 @@ import {
   sharedDatabaseLine,
   type SecFindingView,
 } from '../../lib/securityCheckView'
+import { HelpNote } from '../ui/HelpNote'
 
 export type SecurityDecision = 'accept' | 'later' | 'reopen'
 
@@ -130,12 +131,12 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
       )}
       {objects.length > 0 && !driftReadOnly && (
         <div className="mt-2 text-sm">
-          <p className="text-fg-secondary">
+          <HelpNote>
             {attributed
               ? `This app's own ${objectsWord(objects.length)} (its migrations and name prefix match them): live, but in none of your repo's SQL files.`
               : `${objectsWord(objects.length, true)} live but in none of your repo's SQL files.`}{' '}
             Fix it writes them into a migration as they are, so your repo matches. Set any that should not exist to Remove.
-          </p>
+          </HelpNote>
           <Details className="mt-1" summary={`Review the ${objectsWord(objects.length)}${remove.size ? ` (${remove.size} to remove)` : ''}`}>
             <DriftObjectsTable
               objects={objects}

@@ -15,6 +15,7 @@ import { ContainedBlock } from '../../components/report-detail/ReportSurface'
 import { KycForm } from '../../components/tester/KycForm'
 import { TesterPageIntro } from '../../components/tester/tester-ui'
 import { SELECTED_TONE, SELECTED_TONE_IDLE } from '../../lib/chipTone'
+import { HelpNote } from '../../components/ui/HelpNote'
 
 const EXPERTISE_OPTIONS = [
   'web', 'ios', 'android', 'accessibility', 'security',
@@ -276,10 +277,10 @@ export function TesterSettingsPage() {
             ) : (
               <div className="space-y-3">
                 <ContainedBlock tone="muted">
-                  <p className="text-xs text-fg-secondary">
+                  <HelpNote>
                     Identity verification (W-9 or W-8BEN) is required once your gift-card redemptions
                     reach $400 in a calendar year. You can also complete it proactively.
-                  </p>
+                  </HelpNote>
                 </ContainedBlock>
                 <KycForm
                   countryCode={profile?.country ?? null}
@@ -373,10 +374,10 @@ export function TesterSettingsPage() {
               </div>
             }
           >
-            <p className="text-2xs text-fg-secondary">
+            <HelpNote>
               This permanently deletes your tester profile, submission history, and unredeemed balance.
               This action cannot be undone. Any pending redemptions will be cancelled.
-            </p>
+            </HelpNote>
           </Modal>
         </>
       )}

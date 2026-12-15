@@ -75,6 +75,7 @@ import { WorkerUpdateHint, WorkerUpdateLink } from './WorkerUpdateHint'
 import { WhoPaysSection } from './WhoPaysSection'
 import { workerAccounts } from '../../lib/whoPays'
 import { CURSOR_CLI_URL } from './LaneAgentPicker'
+import { HelpNote } from '../ui/HelpNote'
 import { maskEmail } from '../../lib/maskEmail'
 
 interface Props {
@@ -261,7 +262,7 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
   if (!t.checks && !t.slots) {
     return (
       <div className="text-2xs text-fg-faint" data-testid={`${testId}-update-cli`}>
-        <p>This machine's Mushi Mushi CLI does not report its checks or what each agent space runs. Update it there to see them.</p>
+        <HelpNote>This machine's Mushi Mushi CLI does not report its checks or what each agent space runs. Update it there to see them.</HelpNote>
         <WorkerUpdateHint platform={host.platform} />
       </div>
     )
@@ -373,10 +374,10 @@ function UnsandboxedDecision({ host, onChanged }: { host: WorkerHost; onChanged:
   }
   return (
     <div className="space-y-1.5 rounded-sm border border-warn/40 p-2 text-2xs" data-testid={testId}>
-      <p className="text-fg">
+      <HelpNote>
         Its worker config turns the sandbox off ("sandbox": "off"), so its coding agents could read every file and key on this machine.
         Until you decide, it takes captures only. The reason goes to the audit log.
-      </p>
+      </HelpNote>
       <Input id={`${testId}-reason`} label="Reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} data-testid={`${testId}-reason`} />
       <div className="flex flex-wrap gap-2">
         <Btn kind="save" size="sm" variant="danger" disabled={!reason.trim()} loading={busy} onClick={() => void decide(true)} data-testid={`${testId}-allow`}>
@@ -723,7 +724,7 @@ export function WorkersPanel({ projectId, now }: Props) {
             </p>
             <p>On the machine, with the Cursor CLI and gh signed in:</p>
             <CodeValue value={INSTALL_ONE} className="w-full" />
-            <p>Already run lanes from a lanes.conf file (name, profile, clone, app id, model, mode)? Import it; each lane keeps its model, and its queue now lives here:</p>
+            <HelpNote>Already run lanes from a lanes.conf file (name, profile, clone, app id, model, mode)? Import it; each lane keeps its model, and its queue now lives here:</HelpNote>
             <CodeValue value={INSTALL_CONF} className="w-full" />
             {showKeyForm && <WorkerKeyForm projects={data.projects} onCreated={reload} />}
           </div>

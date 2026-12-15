@@ -48,6 +48,7 @@ import { Btn, ErrorAlert, Input, ResultChip, SelectField, Textarea, Toggle } fro
 import { IconDiff, IconGithub, IconJudge, IconShield, IconShieldCheck, IconTerminal, IconUndo } from '../icons'
 import { SettingsFormFooter } from './SettingsFormFooter'
 import { SettingsList, SettingsRow } from './SettingsRow'
+import { HelpNote } from '../ui/HelpNote'
 
 /** Where `?tab=fixes` scrolls to. */
 const VERIFIED_MERGE_SECTION_ID = SETTINGS_SECTION_IDS.verifiedMerge
@@ -294,9 +295,9 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         description="Mushi Mushi merges an agent's fix by itself only on proof, never on an AI's opinion alone."
       >
         {readOnly && (
-          <p className="py-2 text-sm text-fg-muted" data-testid="verified-merge-readonly">
+          <HelpNote data-testid="verified-merge-readonly">
             You are a viewer in this team, so these settings are read-only. An owner, admin or member can change them.
-          </p>
+          </HelpNote>
         )}
 
         <SettingsRow

@@ -25,6 +25,7 @@ import { Btn, Callout, Input, SelectField } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
+import { HelpNote } from '../ui/HelpNote'
 import type { OpsAlertRules as Rules, OpsTestIncidentStep } from '../../lib/opsTypes'
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
@@ -124,9 +125,9 @@ export function OpsAlertRules({ rules, orgId, canEdit, onSaved }: { rules: Rules
     <section className="space-y-3 border-t border-edge-subtle pt-3" data-testid="ops-alert-rules">
       <div>
         <h3 className="text-xs font-semibold text-fg">Alert rules</h3>
-        <p className="max-w-prose text-xs text-fg-muted">
+        <HelpNote>
           One problem is one Slack message: repeats and updates edit it, a fix turns it ✅. Low-priority alerts wait for a digest.
-        </p>
+        </HelpNote>
         <p className="mt-1 text-2xs text-fg-secondary" data-testid="ops-alert-rules-summary">
           Now: {rulesSummary(rules)}
         </p>

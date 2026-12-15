@@ -31,6 +31,7 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { SCREEN_SIZE_OPTIONS } from '../../lib/screens'
 import { CHECK_STATE_WORDS } from '../../lib/checkOutcome'
+import { HelpNote } from '../ui/HelpNote'
 
 interface SiteCheckInfo {
   /** The stored address, or null. */
@@ -345,7 +346,7 @@ export function ScreensSiteCheck({
     <Card className="flex flex-col gap-4 p-4 sm:p-5" data-testid="screens-site-check">
       <div>
         <h3 className="text-base font-semibold text-fg">Check my website</h3>
-        <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">Mushi Mushi opens your app's own pages signed out, takes each picture and has Claude review it. A page that needs a sign-in says so.</p>
+        <HelpNote className="mt-0.5">Mushi Mushi opens your app's own pages signed out, takes each picture and has Claude review it. A page that needs a sign-in says so.</HelpNote>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="flex flex-col gap-1.5 text-sm font-medium text-fg sm:col-span-2">
@@ -412,10 +413,10 @@ export function ScreensSiteCheck({
         ) : null}
       </div>
       {d?.moved && d.url ? (
-        <p className="max-w-reading text-xs text-fg" data-testid="screens-site-check-moved">
+        <HelpNote data-testid="screens-site-check-moved">
           The saved address, {d.moved.from.replace(/^https?:\/\//i, '')}, is where your app used to run: Mushi last heard from it there on {shortDay(d.moved.lastSeenFrom)}. It runs at{' '}
           {d.moved.to.replace(/^https?:\/\//i, '')} now. {d.canSave ? 'The button saves the new address in Settings, General, then checks it.' : 'An owner or admin can change it in Settings, General.'}
-        </p>
+        </HelpNote>
       ) : null}
       {d && !d.url ? (
         <p className="max-w-reading text-xs text-fg-muted" data-testid="screens-site-check-address">

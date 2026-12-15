@@ -36,6 +36,7 @@ import { Badge, Btn, Callout, Checkbox, DisclosurePanel, Input, SelectField } fr
 import { ConfirmDialog } from '../ConfirmDialog'
 import { AssetChecks } from './AssetChecks'
 import { consoleDate } from '../../lib/format'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   projectId: string
@@ -75,11 +76,11 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
     <div className="space-y-2" data-testid="store-uploads">
       <h4 className="text-2xs font-semibold text-fg-secondary">To the stores</h4>
       {data.storeTargets.length === 0 ? (
-        <p className="text-2xs text-fg-faint">
+        <HelpNote>
           No App Store Connect or Google Play connector is bound to this app. Connect one under{' '}
           <Link to="/portfolio" className={LINK_ACCENT}>Portfolio → Connectors</Link>
           , then upload screenshots and previews from here, each approved by a person first.
-        </p>
+        </HelpNote>
       ) : (
         <ul role="list" className="grid grid-cols-1 gap-2">
           {data.storeTargets.map((t) => (

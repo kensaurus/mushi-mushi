@@ -53,6 +53,7 @@ import { CHIP_TONE } from '../lib/chipTone'
 import { shortReporterKey } from '../lib/reporterKey'
 import { REPORTS_RECEIVED } from '../lib/numberNames'
 import { PageLoadError } from '../components/PageLoadError'
+import { HelpNote } from '../components/ui/HelpNote'
 
 /** An empty section as one plain line (2026-11-18 sweep: dashed cards sat inside cards). */
 function FlatEmptyLine({ text, hint }: { text: string; hint?: string }) {
@@ -588,10 +589,10 @@ export function AntiGamingPage() {
           count lives here rather than as a fifth tile that wrapped alone. */}
       {withheldCount > 0 && (
         <Section title={`Withheld tester redemptions (${withheldCount})`} icon={<IconRewards />}>
-          <p className="text-2xs text-fg-muted mb-3">
+          <HelpNote className="mb-3">
             Mushi Mushi Bounties gift-card redemptions paused by the anti-fraud engine (velocity cap
             exceeded or an anti-fraud flag). Review each one and approve or deny.
-          </p>
+          </HelpNote>
           <div className="space-y-2">
             {withheldRedemptions.map((r) => (
               <WithheldRedemptionRow

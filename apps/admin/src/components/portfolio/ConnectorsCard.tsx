@@ -27,6 +27,7 @@ import { actionErrorText } from '../../lib/actionErrorText'
 import { ORG_ADMIN_ONLY_HINT, useOrgCanManage } from '../../lib/useOrgCanManage'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Instance {
   id: string
@@ -173,7 +174,7 @@ export function ConnectorsCard({
 
   return (
     <Section title="Connected sources">
-      <p className="mb-3 text-xs text-fg-muted">Optional. Each one lets Mushi Mushi read one more thing it checks. Read-only unless you turn on more, and any release action still needs your approval each time.</p>
+      <HelpNote className="mb-3">Optional. Each one lets Mushi Mushi read one more thing it checks. Read-only unless you turn on more, and any release action still needs your approval each time.</HelpNote>
       {error && <PageLoadError error={error} resource="connected sources" endpoint={path} onRetry={reload} />}
       {canManage === false && <p className="mb-2 text-xs text-fg-muted">Adding, checking and removing sources: {ORG_ADMIN_ONLY_HINT}</p>}
       <TimedLoading waiting={loading && !data && !error} text="Reading connectors…" what="Connected sources" onRetry={reload} testId="portfolio-connectors-not-checked" />

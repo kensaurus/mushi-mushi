@@ -27,6 +27,7 @@ import { CiAdviceList } from './CiSections'
 import { CiCompareTable } from './CiCompareTable'
 import { CiCostExplainer } from './CiCostExplainer'
 import { CiBillCard } from './CiBillCard'
+import { HelpNote } from '../ui/HelpNote'
 import { machineByName, machinePresenceWord, type MachineNow } from '../../lib/ciStatus'
 
 /**
@@ -169,7 +170,7 @@ function Speed({ data }: { data: CiCompare }) {
   return (
     <div>
       <h3 className="mb-1 text-xs font-semibold text-fg">Speed: your machine vs GitHub</h3>
-      <p className="mb-1.5 text-2xs text-fg-muted">Measured only on jobs that passed on both, with at least 5 runs on each side. Under 1× means your machine is faster.</p>
+      <HelpNote className="mb-1.5">Measured only on jobs that passed on both, with at least 5 runs on each side. Under 1× means your machine is faster.</HelpNote>
       {measured.length > 0 ? (
         <ul className="flex flex-col gap-1 text-xs" data-testid="ci-cost-speed">
           {measured.map((s) => (
@@ -293,10 +294,10 @@ export function CiCostSection({
   return (
     <div className="flex flex-col gap-4" data-testid="ci-cost-section">
       {bill}
-      <p className="text-xs text-fg-muted">
+      <HelpNote>
         GitHub-hosted runners against your own machines, last {data.window.days} days. Waits and run times are measured; minutes and money are estimated
         from GitHub’s list prices (read {data.rates.fetchedAt}).
-      </p>
+      </HelpNote>
       {data.lowConfidence && (
         <Callout tone="warn" label="Thin data" icon={<IconAlertTriangle size={14} />}>
           Only {data.dataDays} days of job data so far. Every figure here will move; trust it after a week.

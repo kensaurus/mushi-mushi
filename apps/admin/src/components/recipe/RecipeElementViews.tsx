@@ -14,6 +14,7 @@ import type { ReactNode } from 'react'
 import { Badge, DataTableCell, DataTableHead, formatRelative, type BadgeTone } from '../ui'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import type { CiView, DeployTargetStatus, DeployView, EnvCell, EnvView, SchemaView } from '../../lib/recipeTypes'
+import { HelpNote } from '../ui/HelpNote'
 
 export type ElementView =
   | { kind: 'schema'; view: SchemaView }
@@ -223,10 +224,10 @@ const DEPLOY_STATUS: Record<DeployTargetStatus, { label: string; tone: BadgeTone
 function DeployPanel({ view }: { view: DeployView }) {
   if (view.targets.length === 0) {
     return (
-      <p className="text-xs text-fg-secondary">
+      <HelpNote>
         Not set up. To see what each place runs, add <span className="font-mono">deploy.targets</span> (with a version URL) to the{' '}
         <span className="font-mono">mushi.recipe.json</span> file at your repo root.
-      </p>
+      </HelpNote>
     )
   }
   return (
@@ -324,9 +325,9 @@ function EnvPanel({ view }: { view: EnvView }) {
         </tbody>
       </TableShell>
       {unchecked.length > 0 && (
-        <p className="text-xs text-fg-muted">
+        <HelpNote>
           {unchecked.map((c) => c.label).join(', ')}: not checked. GitHub did not list these names, so Mushi Mushi probably lacks the secrets permission. Reconnect GitHub with secrets read access in Settings.
-        </p>
+        </HelpNote>
       )}
       {view.truncated && <p className="text-2xs text-fg-muted">More undeclared names exist than are shown.</p>}
     </div>

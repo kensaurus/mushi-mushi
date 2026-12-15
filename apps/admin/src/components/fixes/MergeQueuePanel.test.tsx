@@ -175,7 +175,7 @@ describe('MergeQueuePanel', () => {
     expect(host.querySelector('[data-testid="auto-decide-note"]')).toBeNull()
     // Off reads as a plain "Paused" line, not only an unticked switch (2026-12-04).
     expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('Paused:')
-    expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('queues and closes nothing on its own')
+    expect(host.querySelector('[data-testid="auto-decide-paused"]')?.innerHTML).toContain('queues and closes nothing on its own')
     // Turning it on asks why first (owner 2026-12-05): nothing is saved until a reason is given.
     await act(async () => sw.click())
     expect(mocks.saved).toEqual([])

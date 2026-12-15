@@ -11,6 +11,7 @@ import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { Badge, Btn, Card, CodeValue, Input } from '../ui'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { HelpNote } from '../ui/HelpNote'
 
 export interface SsoDomain {
   domain: string
@@ -83,10 +84,10 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
     <Card id="sso-domains" className="scroll-mt-16 p-3 space-y-3" data-testid="sso-domains">
       <div>
         <h3 className="text-xs font-semibold text-fg-secondary">Sign-in domains</h3>
-        <p className="text-2xs text-fg-muted max-w-prose">
+        <HelpNote>
           A domain sends people to your identity provider only after you prove you own it. Add the TXT record
           to your DNS, then press Check. We check again every day.
-        </p>
+        </HelpNote>
       </div>
 
       {domains.length === 0 ? (

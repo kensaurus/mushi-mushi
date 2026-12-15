@@ -33,6 +33,7 @@ import { Modal } from '../Modal'
 import { Btn } from '../ui'
 import { IconExternalLink } from '../icons'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { HelpNote } from '../ui/HelpNote'
 import { clearVisibleTimeout, visibleTimeout } from '../../lib/visibleTimeout'
 
 /** How often a bundle in flight is read again, and for how long. */
@@ -166,10 +167,10 @@ function RolloutModal({ onClose }: { onClose: () => void }) {
           <p className="text-fg-secondary">No CI cost fix Mushi Mushi can open for your apps right now.{preview.partial ? ` ${preview.partial}` : ''}</p>
         ) : (
           <>
-            <p className="text-fg-secondary">
+            <HelpNote>
               Each repo gets <strong>one draft pull request</strong> with all its fixes, so it runs CI once. Nothing changes until you review, mark ready and
               merge each one. Mushi Mushi still refuses an edit that could do harm, and lists it in the pull request.
-            </p>
+            </HelpNote>
             {preview.partial && <p className="text-warn">{preview.partial}</p>}
             <ul className="flex flex-col gap-2">
               {preview.repos.map((r) => (

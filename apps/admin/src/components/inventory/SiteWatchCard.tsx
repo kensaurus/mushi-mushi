@@ -21,6 +21,7 @@ import { CiNotChecked } from '../ci/CiNotChecked'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { SITE_WATCH_ANCHOR } from '../../lib/homeConnectHref'
 import { checkOutcomeLine, type CheckRun } from '../../lib/checkOutcome'
+import { HelpNote } from '../ui/HelpNote'
 
 interface SiteWatch {
   id: string
@@ -191,10 +192,10 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
               />
             </div>
           )}
-          <p className="text-2xs text-fg-muted mt-0.5">
+          <HelpNote className="mt-0.5">
             Firecrawl checks your live pages once a day. A page that errors, 404s, fails to load or turns blank becomes a
             bug report before a user finds it.
-          </p>
+          </HelpNote>
         </div>
         {data && (data.firecrawlReady || watch) && !editing && (
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -294,10 +295,10 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
               error={pagesText && !pagesValid ? 'Between 1 and 100.' : undefined}
             />
           </div>
-          <p className="text-2xs text-fg-muted">
+          <HelpNote>
             Firecrawl loads the pages your site lists under this address, up to this many. About {creditRange(pagesValid ? pages : 25)} credits a month on
             your Firecrawl key: one per page each day, plus one per changed page it checks for breakage.
-          </p>
+          </HelpNote>
           <div className="flex items-center gap-2">
             <Btn kind="save" type="submit" size="sm" loading={busy === 'save'} disabled={!url.trim() || !pagesValid}>
               {watch ? 'Save' : 'Turn on'}

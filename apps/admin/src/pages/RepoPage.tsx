@@ -374,7 +374,9 @@ export function RepoPage() {
       {
         id: 'branches' as const,
         label: 'Pull requests',
-        count: repoStats.totalBranches > 0 ? repoStats.totalBranches : undefined,
+        // The open pull requests this tab lists, not fix branches (owner 2026-12-15: 133 here, 133 in the
+        // header and 200 in the footer for one thing).
+        count: prCounts && prCounts.open > 0 ? prCounts.open : undefined,
       },
       {
         id: 'activity' as const,
@@ -384,7 +386,7 @@ export function RepoPage() {
       // Repo clean-up (ADR 0051): this page is itself a Lab (Pull requests), so the tab is opt-in.
       { id: 'cleanup' as const, label: 'Clean up' },
     ],
-    [copy?.tabLabels, repoStats.totalBranches, activity],
+    [copy?.tabLabels, prCounts, activity],
   )
 
   // No app, nothing to read: `load` returns before its first read, so the skeleton stayed up for good
@@ -395,7 +397,7 @@ export function RepoPage() {
   if (error && !overview) return <ErrorAlert message={error} onRetry={reload} />
   if (!overview) return <TableSkeleton rows={6} columns={4} label="Loading repo view" />
 
-  const { repo, counts, branches } = overview
+  const { repo, branches } = overview
   const hasRepo = Boolean(repo.repo_url)
 
   const activityPanel = (
@@ -554,11 +556,6 @@ export function RepoPage() {
           'Review: Pull requests lists every fix PR with CI status. Activity lists dispatches, commits, and CI results; filter it by event type.',
         ].join('\n')}
       >
-        {(counts.branches ?? counts.total) > 0 && (
-          <span className="text-2xs text-fg-faint whitespace-nowrap tabular-nums" title="Branches Mushi Mushi pushed for fixes">
-            {pluralizeWithCount(counts.branches ?? counts.total, 'fix branch', 'fix branches')}
-          </span>
-        )}
         <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={statsValidating}>
           Refresh
         </Btn>
@@ -619,8 +616,8 @@ export function RepoPage() {
             // A status link ("Fix PRs failing CI", the banner) lands open on its filter (ADR 0131 N4).
             key={bucket === 'all' ? 'all' : 'filtered'}
             defaultOpen={bucket !== 'all'}
-            title="Fix attempt branches"
-            trailing={<span className="text-2xs font-normal text-fg-faint">{branches.length} attempts</span>}
+            title="Fix branches"
+            trailing={<span className="text-2xs font-normal tabular-nums text-fg-faint">{repoStats.totalBranches > 0 ? repoStats.totalBranches : branches.length}</span>}
           >
             {branchList}
           </DisclosurePanel>

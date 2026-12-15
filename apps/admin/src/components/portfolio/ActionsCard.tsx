@@ -22,6 +22,7 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { actionErrorText } from '../../lib/actionErrorText'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
+import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 
 interface ActionRow {
@@ -111,7 +112,7 @@ export function ActionsCard({ orgId, connectors }: { orgId: string; connectors: 
   if (actable.length === 0 && (data?.actions.length ?? 0) === 0) return null
   return (
     <Section title="Store and payment actions">
-      <p className="mb-3 text-xs text-fg-muted">Nothing here runs on its own. Each action needs your approval, covers exactly the payload shown, expires after an hour, and runs once.</p>
+      <HelpNote className="mb-3">Nothing here runs on its own. Each action needs your approval, covers exactly the payload shown, expires after an hour, and runs once.</HelpNote>
       {error && <PageLoadError error={error} resource="actions" endpoint={path} onRetry={reload} />}
       <TimedLoading waiting={loading && !data && !error} text="Reading actions…" what="Actions" onRetry={reload} testId="portfolio-actions-not-checked" />
       {notice && (

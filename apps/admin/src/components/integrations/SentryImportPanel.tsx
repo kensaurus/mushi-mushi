@@ -21,6 +21,7 @@ import {
   SENTRY_SINCE_DAYS_OPTIONS,
   type SentrySearchParams,
 } from '../../lib/sentryImport'
+import { HelpNote } from '../ui/HelpNote'
 
 interface ImportItem {
   input: string
@@ -126,11 +127,11 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
           </Link>
         </div>
       ) : null}
-      <p className="text-2xs text-fg-faint leading-snug">
+      <HelpNote>
         Alerts only reach Mushi Mushi after the webhook is set up. Paste issue ids or short ids (up to 10), or leave it
         empty to search a Sentry project for unresolved issues. A backlog comes in pages of {SENTRY_IMPORT_MAX};
         importing again is safe, issues already in Mushi Mushi are linked, not duplicated.
-      </p>
+      </HelpNote>
       {sentryProjects.length > 0 ? (
         // Shown up front: an app often reports to several Sentry projects
         // (web + server), and the search covers one at a time.

@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-15-fewer-words-on-the-console",
+      "date": "2026-12-15",
+      "title": "Console · fewer words: states are marks, the rest is one click away",
+      "summary": "Pull requests now shows its numbers without a sentence repeating them, one control row for Mushi check with a count of setup gaps, group headers with a mark and a count, and on each row one short reason and one main action (Check again and Override sit behind ⋯). A blocked pull request says why in a word instead of a greyed Merge button. Triage grading, Signals and Fixes moved their explanations into the (i) beside each heading, and a new check keeps new console copy short."
+    },
+    {
       "id": "2026-12-15-sign-offs-read-first-and-one-promise-state",
       "date": "2026-12-15",
       "title": "Sign-offs · a high-risk fix is read before it counts, and every page shows a promise the same way",

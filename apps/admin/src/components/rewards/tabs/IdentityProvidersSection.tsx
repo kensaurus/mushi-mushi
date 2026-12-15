@@ -11,6 +11,7 @@ import { Card, Section, Badge, Btn, Input, EmptyState, ErrorAlert, SelectField, 
 import { IconShield, IconTrash } from '../../icons'
 import { TableSkeleton } from '../../skeletons/TableSkeleton'
 import { plainApiError } from '../../../lib/humanizeApiError'
+import { HelpNote } from '../../ui/HelpNote'
 import { useConfirmAction } from '../useConfirmAction'
 
 interface ProjectOption {
@@ -105,10 +106,10 @@ export function IdentityProvidersSection({ canEdit }: { canEdit: boolean }) {
         ) : undefined
       }
     >
-      <p className="text-2xs text-fg-muted mb-3">
+      <HelpNote className="mb-3">
         Configure JWKS endpoints for Apple, Google, or Supabase sign-in. A verified JWT is{' '}
         <strong>required</strong> before any monetary payout is processed (KYC/AML gate).
-      </p>
+      </HelpNote>
 
       {showForm && (
         <Card className="p-3 mb-3 space-y-2.5">

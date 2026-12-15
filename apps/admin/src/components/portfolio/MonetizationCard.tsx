@@ -54,6 +54,7 @@ import {
   type MonetizationHubView,
   type MonetizationResponse,
 } from './monetizationView'
+import { HelpNote } from '../ui/HelpNote'
 
 const SEV_MARK: Record<MonetizationFinding['severity'], { status: RunStatus; word: string }> = {
   error: { status: 'failed', word: 'Fix' },
@@ -99,9 +100,9 @@ export function MonetizationCard({ orgId, iconFor }: { orgId: string; iconFor?: 
         </Callout>
       )}
       {data && data.hubs.length === 0 && data.outsideHub.length === 0 && (
-        <p className="text-sm text-fg-muted">
+        <HelpNote>
           No RevenueCat project is connected yet, so nothing here is checked. Add RevenueCat under Connected sources below with a read-only v2 key, then bind each app to the project id.
-        </p>
+        </HelpNote>
       )}
       {data && (
         <div className="flex flex-col gap-3 divide-y divide-edge-subtle [&>*:not(:first-child)]:pt-3">

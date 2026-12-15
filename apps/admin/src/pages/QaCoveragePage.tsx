@@ -72,6 +72,7 @@ import { QaProviderGuideCard } from '../components/qa-coverage/QaProviderGuideCa
 import { useEntitlements } from '../lib/useEntitlements'
 import { CHIP_TONE, runStatusChipTone } from '../lib/chipTone'
 import { qaCoverageLinks } from '../lib/statCardLinks'
+import { HelpNote } from '../components/ui/HelpNote'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -1162,9 +1163,9 @@ export function QaCoveragePage() {
           <span className="text-sm font-semibold text-fg">Generated tests to review</span>
           <CountBadge count={pendingReview.length} tone="warn" label={`${pendingReview.length} generated tests to review`} />
         </div>
-        <p className="text-2xs text-fg-muted">
+        <HelpNote>
           Mushi Mushi wrote these tests from your user stories or from a failing test. Approve to add one to the schedule, or reject to turn it off.
-        </p>
+        </HelpNote>
           <div className="space-y-2">
             {pendingReview.map((story) => (
               <div key={story.id} className="flex items-center gap-3 p-2.5 rounded-md bg-surface-overlay border border-edge-subtle text-2xs">

@@ -29,6 +29,7 @@ import {
   type UxScorecardData,
   type UxScorecardRow,
 } from '../../lib/uxScorecard'
+import { HelpNote } from '../ui/HelpNote'
 
 const SEVERITY_TONE = { high: 'danger', medium: 'warn', low: 'info' } as const
 /** Viewports offered for the next run: desktop first (console apps), a laptop, a phone. */
@@ -92,7 +93,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
       <PageEmpty
         title="No scorecard yet"
         sentence={`Score every page of this app on your machine, with your signed-in browser profile: mushi-ux scorecard --url <your app> --profile-dir <cached profile> --sync. Pages are scored at ${d?.viewport ?? '1440x900'}; add --file to file the top root causes as bugs.`}
-        secondary={<span className="text-xs text-fg-secondary">A phone app: take its screenshots (Maestro, adb or the iOS simulator), then upload them with mushi-ux upload &lt;dir&gt; --platform android (or ios).</span>}
+        secondary={<HelpNote>A phone app: take its screenshots (Maestro, adb or the iOS simulator), then upload them with mushi-ux upload &lt;dir&gt; --platform android (or ios).</HelpNote>}
       />
     )
   }

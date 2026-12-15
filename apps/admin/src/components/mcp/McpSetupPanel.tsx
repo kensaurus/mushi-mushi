@@ -25,6 +25,7 @@ import type { validateMcpJsonSyntax } from '../../lib/mcpPageHelpers'
 import { mcpKeyStep } from '../../lib/mcpSetupView'
 import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import type { McpProjectRow, McpStats } from './types'
+import { HelpNote } from '../ui/HelpNote'
 import { CURSOR_CLIENT, VSCODE_CLIENT } from './mcp-clients'
 
 export interface McpSetupPanelProps {
@@ -511,12 +512,12 @@ export function McpSetupPanel({
               </Badge>
             </div>
             <ContainedBlock tone="muted" className="mt-2">
-              <p className="text-xs text-fg-muted leading-relaxed">
+              <HelpNote>
                 Each Mushi Mushi project uses its own API key and gets a uniquely-named MCP server entry
                 (<span className="font-mono text-fg-secondary">mushi-{'{'}name{'}'}-{'{'}id{'}'}</span>).
                 Click <strong>Add to Cursor</strong> for each project below — all of them will appear
                 simultaneously in your IDE so you can triage bugs across all your apps in one session.
-              </p>
+              </HelpNote>
             </ContainedBlock>
           </div>
           <div className="space-y-2">
@@ -580,9 +581,9 @@ export function McpSetupPanel({
       <Card className="p-5 space-y-3" data-testid="mcp-connected-apps-section">
         <div>
           <h3 className="text-sm font-semibold text-fg">Connected apps</h3>
-          <p className="mt-0.5 text-xs text-fg-muted">
+          <HelpNote className="mt-0.5">
             Editors and AI apps you signed in to Mushi Mushi from. Remove one to cut it off everywhere at once.
-          </p>
+          </HelpNote>
         </div>
         <McpConnectedApps onRemoved={() => setKeysEpoch((n) => n + 1)} />
       </Card>
@@ -600,23 +601,23 @@ export function McpSetupPanel({
         <McpAccountKeyCard compact />
         <div className="space-y-2" data-testid="mcp-account-keys-section">
           <h4 className="text-xs font-semibold text-fg">Account keys</h4>
-          <p className="text-2xs text-fg-muted">
+          <HelpNote>
             Keys that reach all your projects, or the ones you picked when you connected an MCP client. They are not on any
             project's Keys page — revoke them here.
-          </p>
+          </HelpNote>
           <McpAccountKeysList key={keysEpoch} />
         </div>
       </Card>
 
       {/* The app's own report button is Set up's job: one place for the SDK snippet, not a second
           copy here (re-check 2026-12-01, R21). */}
-      <p className="text-xs text-fg-secondary" data-testid="mcp-sdk-pointer">
+      <HelpNote data-testid="mcp-sdk-pointer">
         This page connects your coding agent. To add the report button to your app, use{' '}
         <Link to={activeProjectId ? `/onboarding?tab=sdk&project=${activeProjectId}` : '/onboarding?tab=sdk'} className="font-medium text-accent-foreground underline underline-offset-2 hover:text-accent">
           Set up
         </Link>
         . The app has its own key there, which only sends reports.
-      </p>
+      </HelpNote>
     </div>
   )
 }
