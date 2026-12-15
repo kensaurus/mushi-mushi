@@ -85,7 +85,7 @@ export async function cursorReviewTurn(db: SupabaseClient, input: CursorReviewTu
       } catch (err) {
         clog.warn('Cursor review run not read (next tick, or the time limit)', { reviewId: input.reviewId, err: err instanceof Error ? err.message : String(err) })
       }
-      const step = cursorReviewStep(prior, run, input.now)
+      const step = cursorReviewStep(prior, run, input.now, input.prUrl)
       const ended = { ...prior, run_id: run?.runId ?? prior.run_id, finished_at: input.now.toISOString() }
       if (step.kind === 'wait') return { kind: 'pending', state: { ...prior, run_id: run?.runId ?? prior.run_id } }
       await markRouterRunFinished(db, { attemptId: input.attemptId, role: 'review', reviewId: input.reviewId }, run?.durationMs ?? null, input.now)

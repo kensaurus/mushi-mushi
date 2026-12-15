@@ -118,10 +118,20 @@ export function parseCursorReviewReply(text: string | null | undefined): ParsedR
 
 export type CursorReviewStep = { kind: 'wait' } | { kind: 'answered'; object: AgentPrReviewRaw } | { kind: 'fallback'; why: string }
 
-/** One look at a running Cursor review. */
-export function cursorReviewStep(state: CursorReviewState, run: ReadOnlyRun | null, now: Date): CursorReviewStep {
+/** One spelling of a GitHub PR URL for comparison: lowercased owner and repo, no trailing slash. */
+function samePr(a: string | null | undefined, b: string | null | undefined): boolean {
+  const norm = (u: string | null | undefined) => (u ?? '').trim().replace(/\/+$/, '').toLowerCase()
+  return !!a && !!b && norm(a) === norm(b)
+}
+
+/**
+ * One look at a running Cursor review. Cursor lists the pull request the reviewer checked out
+ * (verified 2026-12-15: `git.branches[].prUrl` is the reviewed PR); only a DIFFERENT pull request
+ * means the reviewer opened one, which a review must never do.
+ */
+export function cursorReviewStep(state: CursorReviewState, run: ReadOnlyRun | null, now: Date, reviewedPrUrl?: string | null): CursorReviewStep {
   if (run?.status === 'completed') {
-    if (run.prUrl) return { kind: 'fallback', why: 'the Cursor reviewer opened a pull request, which a review must never do' }
+    if (run.prUrl && !samePr(run.prUrl, reviewedPrUrl)) return { kind: 'fallback', why: 'the Cursor reviewer opened a pull request, which a review must never do' }
     const parsed = parseCursorReviewReply(run.result)
     return parsed.ok ? { kind: 'answered', object: parsed.object } : { kind: 'fallback', why: parsed.why }
   }
