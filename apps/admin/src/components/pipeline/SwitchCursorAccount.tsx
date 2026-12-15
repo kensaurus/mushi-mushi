@@ -23,6 +23,7 @@ import { readCursorSwitch, switchCursorAccount, type CursorSwitchStatus } from '
 import { maskEmail } from '../../lib/maskEmail'
 import { WorkerUpdateHint } from './WorkerUpdateHint'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   hostId: string
@@ -131,10 +132,10 @@ export function SwitchCursorAccountDialog({ hostId, hostname, platform, onClose,
             }}
             data-testid="cursor-switch-form"
           >
-            <p>
+            <HelpNote>
               The lanes on {hostname} will spend this account's Cursor credits. The machine finishes the runs in progress, then
               shows a Cursor sign-in link here; open it and approve as this account.
-            </p>
+            </HelpNote>
             <Input
               id={`cursor-switch-${hostId}`}
               label="Cursor account (e-mail)"
@@ -180,14 +181,14 @@ function Progress({ status, hostname, onRestart }: { status: CursorSwitchStatus;
           <p data-testid="cursor-switch-offline">{hostname} is offline. It starts the switch when it checks in again; this page updates by itself.</p>
         ))}
       {login.state === 'waiting_for_runs' && (
-        <p data-testid="cursor-switch-runs">
+        <HelpNote data-testid="cursor-switch-runs">
           Waiting for {status.runs ? `${status.runs} run${status.runs === 1 ? '' : 's'}` : 'the runs'} on {hostname} to finish. It takes
           nothing new meanwhile, and goes on after 30 minutes at most.
-        </p>
+        </HelpNote>
       )}
       {login.state === 'link_ready' && login.url && (
         <div className="space-y-2">
-          <p>Open the Cursor sign-in and approve it as {maskEmail(login.account)}. The link works once and only for the next 15 minutes.</p>
+          <HelpNote>Open the Cursor sign-in and approve it as {maskEmail(login.account)}. The link works once and only for the next 15 minutes.</HelpNote>
           <Btn kind="open" variant="primary" href={login.url} data-testid="cursor-switch-open-link">
             Open Cursor sign-in
           </Btn>

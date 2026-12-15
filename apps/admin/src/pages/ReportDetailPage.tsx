@@ -154,6 +154,7 @@ import { offersFix, reportPageFixOffer } from '../lib/fixOffer'
 import { useConfirmedDispatch } from '../components/report-detail/useConfirmedDispatch'
 import { DispatchSetupLine } from '../components/report-detail/DispatchSetupLine'
 import { isReporterKeyHash, reportHasReporter } from '../components/report-detail/reporterPresence'
+import { HelpNote } from '../components/ui/HelpNote'
 import { foldForAttempt } from '../lib/foldView'
 
 // Same shape the API accepts (api/ids.ts isUuid): RFC 4122, version 1-5.
@@ -473,9 +474,9 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
   return (
     <Section title="Recommended skills" icon={<IconSkills />}>
       <div className="flex flex-col gap-2">
-        <p className="text-xs text-fg-muted">
+        <HelpNote>
           Skills matched to this report during classification. Start a skill run to guide a Cursor agent through the fix.
-        </p>
+        </HelpNote>
 
         <div className="flex gap-2 items-center mb-1">
           <label htmlFor="skill-run-mode" className="text-xs text-fg-muted">
@@ -706,7 +707,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   )
 
   return (
-    <div>
+    <HelpNote>
       <PageHeaderBar
         title="Bug report"
         contextChip={null}
@@ -1237,7 +1238,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       </Section>
 
       <ReportRelatedFooter report={report} dispatchState={dispatchState} />
-    </div>
+    </HelpNote>
   )
 }
 

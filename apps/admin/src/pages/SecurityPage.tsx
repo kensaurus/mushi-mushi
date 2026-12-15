@@ -91,6 +91,7 @@ import {
   withDecisions,
   type SecurityCheckResponse,
 } from '../lib/securityCheckView'
+import { HelpNote } from '../components/ui/HelpNote'
 import { LIVE_RUN_POLL_MS } from '../lib/useFocusRefresh'
 
 /** While a check runs, the page refreshes itself until the result lands. */
@@ -655,7 +656,7 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
         <div className="flex flex-col gap-1 text-sm">
           <p className="text-fg-secondary wrap-break-word">{evidenceLine(f)}</p>
           {backOpen && (
-            <p className="text-fg" data-testid="security-new-since-accepted">
+            <HelpNote data-testid="security-new-since-accepted">
               {/* Mushi Mushi's sentence; the names are the app's own database objects, shown as names (walk r9 #38). */}
               Back open: you accepted it for the database objects it named then. It now also names {f.newSinceAccepted!.length === 1 ? '1 more' : `${f.newSinceAccepted!.length} more`}:{' '}
               {f.newSinceAccepted!.map((name, i) => (
@@ -665,7 +666,7 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
                 </Fragment>
               ))}
               . Accept it again if {f.newSinceAccepted!.length === 1 ? 'this one is' : 'these are'} meant to be this way too.
-            </p>
+            </HelpNote>
           )}
           {f.prChecks && (
             <p className="text-warn wrap-anywhere" data-testid="security-pr-checks">

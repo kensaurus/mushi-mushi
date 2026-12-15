@@ -24,6 +24,7 @@ import { CONFIRMED_WORD, LIVE_WORD } from '../../lib/doneWords'
 import { appVersionLabel, liveDeployLabel, type LiveDeploy, type SeenInApp } from '../../lib/projectHome'
 import { Badge, Btn, Card, ErrorAlert, ListRow, ListRows, RelativeTime, Skeleton } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
+import { HelpNote } from '../ui/HelpNote'
 import { DeployAgeText } from '../release/DeployAgeText'
 
 /** @internal Exported for tests. */
@@ -280,7 +281,7 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
           {failed > 0 ? `, ${failed} failed` : ''})
         </h3>
         {data.deploys.length === 0 ? (
-          <p className="mt-1 text-xs text-fg-muted">
+          <HelpNote className="mt-1">
             No deploy in the last {data.windowDays} days. Mushi Mushi reads GitHub deployments and deploy workflow runs on your main branch
             {data.repoUrl ? '.' : (
               <>
@@ -288,7 +289,7 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
                 once your repo is connected: <Link to="/connect" className={LINK_ACCENT}>Connect GitHub</Link>.
               </>
             )}
-          </p>
+          </HelpNote>
         ) : (
           <ListRows ordered className="mt-1" aria-label="Deploys, newest first">
             {rows.map((row, i) => (

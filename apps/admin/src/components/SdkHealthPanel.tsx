@@ -40,6 +40,7 @@ import {
 } from '../lib/sdkHealth'
 import { CHIP_TONE } from '../lib/chipTone'
 import { asUserRetry } from '../lib/userRetry'
+import { HelpNote } from './ui/HelpNote'
 
 // JSX text does not decode \u escapes, so the glyph is a constant.
 const WARNING_SIGN = '⚠'
@@ -334,9 +335,9 @@ function MintedKey({ rawKey, prefix }: { rawKey: string; prefix?: string }) {
           </Btn>
         )}
       </div>
-      <p className="text-2xs text-fg-faint">
+      <HelpNote>
         This is the only time the full key is shown. If the app also builds on a host (Vercel, Netlify, EAS), set it there too.
-      </p>
+      </HelpNote>
     </div>
   )
 }

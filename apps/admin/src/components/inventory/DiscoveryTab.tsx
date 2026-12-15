@@ -18,6 +18,7 @@ import { ObservedRouteCard, type ObservedRoute } from './ObservedRouteCard'
 import { ProposalReviewModal } from './ProposalReviewModal'
 import { SiteWatchCard } from './SiteWatchCard'
 import { consoleDate } from '../../lib/format'
+import { HelpNote } from '../ui/HelpNote'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
 
 /**
@@ -423,12 +424,12 @@ function ActionCard({
           </div>
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-fg" data-testid="discovery-zero">No page views seen yet: discoverInventory is off</h3>
-            <p className="mt-1 text-xs text-fg-muted">
+            <HelpNote className="mt-1">
               Your SDK can be connected and still send nothing here: discovery is its own switch. Turn on{' '}
               <code className="px-1 py-0.5 rounded bg-surface-overlay/60 font-mono text-2xs">discoverInventory</code> in the{' '}
               <code className="px-1 py-0.5 rounded bg-surface-overlay/60 font-mono text-2xs">mushi-mushi</code> setup you already have. Each page
               view then sends its route, title, data-testids and API calls; after 3 routes and 10 views Claude can draft your stories.
-            </p>
+            </HelpNote>
           </div>
         </div>
         {/* The same package and init as the install guide on Manage apps (2026-11-18: this said @mushi-mushi/web). */}
@@ -450,13 +451,13 @@ function ActionCard({
             <SignalChip tone="warn" className="mb-1.5 text-3xs font-semibold">Step 2 — Observe</SignalChip>
             <h3 className="text-sm font-semibold text-fg">A bit more traffic and we can draft</h3>
             <ContainedBlock tone="muted" className="mt-2">
-              <p className="text-xs text-fg-muted">
+              <HelpNote>
                 We've seen <span className="text-fg font-medium tabular-nums">{eventCount}</span> event
                 {eventCount === 1 ? '' : 's'} across{' '}
                 <span className="text-fg font-medium tabular-nums">{routeCount}</span> route
                 {routeCount === 1 ? '' : 's'}. To make a useful proposal, Claude wants{' '}
                 <strong>at least 3 routes and 10 events</strong> — keep clicking through your app, or have a teammate try it out.
-              </p>
+              </HelpNote>
             </ContainedBlock>
             <div className="flex flex-wrap gap-1.5 mt-2">
               {needRoutes > 0 && <SignalChip tone="warn">Need {needRoutes} more route{needRoutes === 1 ? '' : 's'}</SignalChip>}
@@ -625,11 +626,11 @@ function ObservedRoutesSection({
         <p className="text-xs text-fg-muted">Loading observed routes…</p>
       ) : routes.length === 0 ? (
         <div className="rounded-md border border-dashed border-edge-subtle p-4 text-center">
-          <p className="text-xs text-fg-muted">
+          <HelpNote>
             No routes observed yet. Once your SDK is wired up with{' '}
             <code className="px-1 py-0.5 rounded bg-surface-overlay/60 font-mono text-2xs">discoverInventory: true</code>{' '}
             and someone navigates your app, this fills up automatically.
-          </p>
+          </HelpNote>
         </div>
       ) : (
         // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)

@@ -11,6 +11,7 @@
 
 import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
+import { HelpNote } from '../ui/HelpNote'
 import { ResultChip, Toggle } from '../ui'
 
 interface Props {
@@ -74,9 +75,9 @@ export function ReporterNotificationsToggle({ enabled, onChanged }: Props) {
         disabled={saving}
         onChange={(v) => void setEnabled(v)}
       />
-      <p className="text-xs text-fg-secondary">
+      <HelpNote>
         When it is on, people who reported a bug see when it is triaged, fixed and shipped, in the bug widget.
-      </p>
+      </HelpNote>
       {outcome && (
         <ResultChip tone={outcome.ok ? 'success' : 'error'} at={outcome.at}>
           {outcome.text}

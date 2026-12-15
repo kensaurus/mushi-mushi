@@ -39,6 +39,7 @@ import { modelLine } from '../../lib/reportInternals'
 import type { ReportDetail } from './types'
 import { VitalText } from '../signal/VitalText'
 import { reportEvidence } from '../../lib/assessment'
+import { HelpNote } from '../ui/HelpNote'
 import { EvidenceLadder, type EvidenceLadderValue } from '../evidence/EvidenceLadder'
 
 /** Below this, we hedge instead of asserting a root cause. */
@@ -115,10 +116,10 @@ export function DiagnosisFixHero({
           summaryInHeading ? null : <p className="text-sm leading-relaxed text-fg-secondary"><VitalText text={summary ?? ''} /></p>
         ) : (
           <div className="text-sm leading-relaxed text-fg-secondary">
-            <p>
+            <HelpNote>
               The diagnosis here is shaky, so I won&rsquo;t guess at a single root cause. Start with these and the
               evidence below:
-            </p>
+            </HelpNote>
             {checkFirst.length > 0 ? (
               <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-fg-muted">
                 {checkFirst.map((item, i) => (

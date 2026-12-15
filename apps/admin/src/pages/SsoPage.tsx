@@ -26,6 +26,7 @@ import { SsoReadout } from '../components/sso/SsoReadout';
 import { SsoDomainsCard } from '../components/sso/SsoDomainsCard';
 import { EMPTY_SSO_STATS, type SsoStats } from '../components/sso/types';
 import { CHIP_TONE } from '../lib/chipTone'
+import { HelpNote } from '../components/ui/HelpNote'
 import { PageLoadError } from '../components/PageLoadError'
 
 interface SsoConfig {
@@ -296,10 +297,10 @@ export function SsoPage() {
                     value={form.clientId}
                     onChange={(e) => setForm({ ...form, clientId: e.target.value })}
                   />
-                  <p className="col-span-2 text-xs text-fg-secondary">
+                  <HelpNote>
                     Mushi Mushi saves the issuer and client ID for your support ticket. Don&rsquo;t paste the client
                     secret here: give it to Supabase support directly when they ask for it.
-                  </p>
+                  </HelpNote>
                 </>
               )}
               <Input

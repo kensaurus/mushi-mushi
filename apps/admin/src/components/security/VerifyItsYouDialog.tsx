@@ -38,6 +38,7 @@ import {
   type ProofAnswer,
   type ProofAsk,
 } from '../../lib/personProof'
+import { HelpNote } from '../ui/HelpNote'
 
 /** Items listed in the dialog before it scrolls. */
 const ITEMS_SHOWN_MAX = 50
@@ -186,10 +187,10 @@ export function VerifyItsYouDialog({ request, onDone }: Props) {
             />
           ) : null
         ) : pendingFirst ? (
-          <p className="text-fg" data-testid="verify-its-you-pending">
+          <HelpNote data-testid="verify-its-you-pending">
             {added ? 'Added. ' : ''}Your {pendingFirst.type === 'webauthn' ? 'passkey' : 'authenticator app'} is new. It counts 24 hours after Mushi Mushi emailed you about it, or as soon as you confirm it from that email.
             {countsFrom ? ` It counts from ${countsFrom.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}.` : ''}
-          </p>
+          </HelpNote>
         ) : adding ? (
           <div className="space-y-2" data-testid="verify-its-you-enrol">
             <TwoStepEnrol onDone={() => void appAdded()} />
@@ -199,9 +200,9 @@ export function VerifyItsYouDialog({ request, onDone }: Props) {
           </div>
         ) : (
           <div className="space-y-1.5" data-testid="verify-its-you-no-factor">
-            <p className="text-fg">
+            <HelpNote>
               Add an authenticator app to {request.action}. It counts once you confirm it from the email Mushi Mushi sends, or after 24 hours.
-            </p>
+            </HelpNote>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <Btn data-primary kind="save" glyph="key" size="sm" onClick={() => setAdding(true)} data-testid="verify-its-you-add-app">
                 Add an authenticator app

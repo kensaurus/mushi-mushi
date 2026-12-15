@@ -30,12 +30,36 @@ interface Props {
   onChanged: () => void
 }
 
+/** Plain names for the server's long hold reasons (the full sentence stays in the tooltip). */
+const REASON_WORDS: ReadonlyArray<[RegExp, string]> = [
+  [/changes a fact in the copy/i, 'Copy fact changed'],
+  [/screen|page score|score drop/i, 'Screen got worse'],
+  [/destructive|deletes|drops? (a |the )?table/i, 'Destructive change'],
+  [/design rule|token|arbitrary/i, 'Design rule'],
+  [/easy to understand|reading level|plain/i, 'Harder to read'],
+  [/policy|security/i, 'Policy'],
+]
+
+/**
+ * One short reason for a row ("Copy fact changed · photoAskCopy.ts:132"), never the quoted excerpt
+ * (owner, 2026-12-15: "text walls"). @internal Exported for tests.
+ */
+export function shortReason(line: string): string {
+  const text = line.replace(/^Held:\s*/, '')
+  const loc = text.match(/\(([^()\s]+:\d+)\)/)?.[1]
+  const named = REASON_WORDS.find(([re]) => re.test(text))?.[1]
+  const head = named ?? text.split(/[:(.]/)[0]!.trim()
+  const short = head.length > 42 ? `${head.slice(0, 41).trimEnd()}…` : head
+  return loc ? `${short} · ${loc.split('/').pop()}` : short
+}
+
 export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [overriding, setOverriding] = useState(false)
   const [reason, setReason] = useState('')
   const [showHits, setShowHits] = useState(false)
+  const [more, setMore] = useState(false)
 
   if (!check && (mode === null || mode === 'off')) return null
 
@@ -76,21 +100,32 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
     <div id={`mushi-check-${check.id}`} className="flex flex-col gap-1 text-2xs" data-testid="mushi-check">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={s.tone}>Mushi check: {s.word}</Badge>
-        <span className="min-w-0 flex-1 text-fg-secondary wrap-break-word" data-testid="mushi-check-line">{s.line}</span>
+        {/* One short reason; the whole sentence is the tooltip and the problems sit behind the toggle. */}
+        <span className="min-w-0 truncate text-fg-secondary" title={s.line} data-testid="mushi-check-line">
+          {s.word === 'OK' && s.tone === 'ok' ? null : shortReason(s.line)}
+        </span>
         {shown > 0 && (
           <Btn kind="open" glyph="down" size="sm" variant="link" aria-expanded={showHits} onClick={() => setShowHits((v) => !v)}>
             {hits.length + facts.length === 0
-              ? showHits ? 'Hide the notes' : `Show the notes (${noteHits.length})`
-              : showHits ? 'Hide the problems' : `Show the problems (${shown})`}
+              ? showHits ? 'Hide notes' : `${noteHits.length} note${noteHits.length === 1 ? '' : 's'}`
+              : showHits ? 'Hide' : `${shown} problem${shown === 1 ? '' : 's'}`}
           </Btn>
         )}
-        <Btn kind="run" size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => (check.stale ? runMushiCheck(projectId, repo, number) : recheckMushiCheck(check.id)))} data-testid="mushi-check-again">
-          Check again
-        </Btn>
-        {canOverride && !overriding && (
-          <Btn kind="send" size="sm" variant="ghost" disabled={busy} onClick={() => { setOverriding(true); setError(null) }} data-testid="mushi-check-override">
-            Override…
-          </Btn>
+        {more ? (
+          <>
+            <Btn kind="run" size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => (check.stale ? runMushiCheck(projectId, repo, number) : recheckMushiCheck(check.id)))} data-testid="mushi-check-again">
+              Check again
+            </Btn>
+            {canOverride && !overriding && (
+              <Btn kind="send" size="sm" variant="ghost" disabled={busy} onClick={() => { setOverriding(true); setError(null) }} data-testid="mushi-check-override">
+                Override…
+              </Btn>
+            )}
+          </>
+        ) : (
+          <button type="button" className="rounded-sm px-1 text-fg-muted hover:bg-surface-overlay hover:text-fg" aria-label="More Mushi check actions" aria-expanded={false} onClick={() => setMore(true)} data-testid="mushi-check-more">
+            ⋯
+          </button>
         )}
       </div>
       {showHits && facts.length > 0 && (

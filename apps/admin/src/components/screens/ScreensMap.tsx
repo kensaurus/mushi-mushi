@@ -21,6 +21,7 @@ import { DOT_TONE } from '../../lib/chipTone'
 import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type SitePageTag, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
 import { ScreensGrid } from './ScreensGrid'
+import { HelpNote } from '../ui/HelpNote'
 import type { ScreenGroupId } from '../../lib/screensOverview'
 
 /** Where a verdict on a finding is saved (R5): the app, the check shown, the causes, what to do after. */
@@ -324,7 +325,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
         </p>
       ) : screen.looksLikeHome ? (
         <div className="flex flex-col items-start gap-2" data-testid="screen-looks-like-home">
-          <p className="text-sm text-fg-secondary">This picture looks like the launch screen, and there are no words to compare. It has no score and is not counted in the numbers above.</p>
+          <HelpNote>This picture looks like the launch screen, and there are no words to compare. It has no score and is not counted in the numbers above.</HelpNote>
           {scoreAnyway?.(screen.key)}
         </div>
       ) : notReady ? (
@@ -341,9 +342,9 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
         <>
           {sameAsLabel ? <p className="text-sm text-fg-secondary">Same as {sameAsLabel}, so it is not counted in the numbers above.</p> : null}
           {screen.row.noText ? (
-            <p className="text-sm text-fg-secondary">
+            <HelpNote>
               {NO_TEXT_LINE}: Android could not read this screen&apos;s words while its animation ran, so it was reviewed from its picture alone.
-            </p>
+            </HelpNote>
           ) : null}
           <div className="flex items-center gap-3">
             <span className="text-3xl font-semibold leading-none tabular-nums text-fg">

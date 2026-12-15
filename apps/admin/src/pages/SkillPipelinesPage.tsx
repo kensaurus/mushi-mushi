@@ -92,6 +92,7 @@ import {
 } from '../lib/skillPipelines'
 import { consoleDate } from '../lib/format'
 import { bugRunLabel, skillDisplayName, skillSlugIsSecondary } from '../lib/skillDisplay'
+import { HelpNote } from '../components/ui/HelpNote'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -1072,9 +1073,9 @@ function PipelinesTab({
           // steps. Its old steps also said to copy the report ID from the URL,
           // while the catalog now picks the bug by title (round-2 review).
           <div className="py-6 flex flex-col items-center gap-3 text-center" data-testid="pipeline-runs-empty">
-            <p className="text-xs text-fg-muted">
+            <HelpNote>
               No pipeline runs on this app. Pick a skill in the catalog, then pick the bug by its title.
-            </p>
+            </HelpNote>
             <div className="flex flex-wrap justify-center gap-2">
               <Btn kind="open" type="button" variant="primary" size="sm" onClick={onGoToCatalog}>
                 Browse Catalog →
@@ -1410,9 +1411,9 @@ function RunDetail({
           <code className="font-mono">mushi pipeline checkin {run.id.slice(0, 8)} --step 0 --status passed</code>
         </div>
       ) : (
-        <div className="border-t border-edge-subtle px-4 py-2 bg-surface-overlay text-2xs text-fg-muted">
+        <HelpNote>
           Cloud mode sends each step to Cursor Cloud on its own. Agents check in via MCP when done — or use the CLI checkin command above.
-        </div>
+        </HelpNote>
       )}
     </>
   )

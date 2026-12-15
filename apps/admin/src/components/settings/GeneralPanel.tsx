@@ -58,6 +58,7 @@ import { SettingsList, SettingsRow, type RowStatusValue } from './SettingsRow'
 import { slackAlertStatus, slackCanOfferTest } from './slackAlertStatus'
 import { fixBranchFieldState } from './fixBranchField'
 import { sentryDsnFieldNote, sentryRowStatus, useSentryConnection } from '../../lib/useSentryConnection'
+import { HelpNote } from '../ui/HelpNote'
 import type { HealthRow, PlatformResponse } from '../integrations/types'
 
 /** Tri-state select values for `widget_brand_footer` (null = plan default). */
@@ -504,13 +505,13 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             spellCheck={false}
             validate={supabaseProjectRef()}
           />
-          <p className="text-xs text-fg-muted">
+          <HelpNote>
             The 20 characters in https://&lt;ref&gt;.supabase.co. Then create a scoped token at{' '}
             <a href={SUPABASE_TOKENS_URL} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>
               supabase.com/dashboard/account/tokens
             </a>
             : this project only, Read access to Database, Edge Functions, Advisors and Logs, and an expiry date.
-          </p>
+          </HelpNote>
           <SettingsChangeHint current={settings.supabase_project_ref ?? ''} saved={saved.supabase_project_ref ?? ''} kind="text" />
         </SettingsRow>
       </SettingsList>

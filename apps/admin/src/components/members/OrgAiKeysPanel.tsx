@@ -26,6 +26,7 @@ import {
   type OrgAiKey,
   type OrgAiKeysResponse,
 } from '../../lib/orgAiKeys'
+import { HelpNote } from '../ui/HelpNote'
 
 const TONE_CLASS: Record<'ok' | 'danger' | 'warn' | 'neutral', string> = {
   ok: 'text-ok',
@@ -64,9 +65,9 @@ export function OrgAiKeysPanel({ orgId }: { orgId: string }) {
     <section aria-labelledby="org-ai-keys-heading" className="space-y-3" data-testid="org-ai-keys">
       <div>
         <h2 id="org-ai-keys-heading" className="text-base font-semibold">AI keys of {orgName}</h2>
-        <p className="text-sm text-fg-muted">
+        <HelpNote>
           Keys shared by every app in {orgName}, and its owners&apos; keys for all their apps. A key for one app only is on that app&apos;s Settings, AI keys.
-        </p>
+        </HelpNote>
       </div>
 
       {notice && (

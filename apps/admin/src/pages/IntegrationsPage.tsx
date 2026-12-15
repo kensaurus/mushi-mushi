@@ -65,6 +65,7 @@ import { readIntegrationOAuthReturn } from '../lib/integrationOAuthReturn'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { PageLoadError } from '../components/PageLoadError'
+import { HelpNote } from '../components/ui/HelpNote'
 import { GitHubConnectCard } from '../components/GitHubConnectCard'
 
 export function IntegrationsPage() {
@@ -794,9 +795,9 @@ export function IntegrationsPage() {
                       id: 'integrations-monitoring',
                       heading: <PanelSectionLabel>Errors you already catch (optional)</PanelSectionLabel>,
                       lede: (
-                        <span data-testid="integrations-monitoring-lede">
+                        <HelpNote data-testid="integrations-monitoring-lede">
                           Mushi Mushi works without a monitoring tool. If you already use Sentry, the errors it catches can become bugs here too.
-                        </span>
+                        </HelpNote>
                       ),
                       tools: ['sentry', 'langfuse'],
                     },

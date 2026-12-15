@@ -11,6 +11,7 @@ import { Section, Badge, Btn, Input, StatCard } from '../../ui'
 import { IconQuery, IconClose } from '../../icons'
 import { DEFAULT_SIM_LINES, knownActionNames } from '../rewardsView'
 import type { ActivityFeed } from './panelShared'
+import { HelpNote } from '../../ui/HelpNote'
 import type { RewardRule } from './panelShared'
 
 interface SimulationResult {
@@ -50,10 +51,10 @@ export function SandboxSimulatorTab() {
 
   return (
     <Section title="Sandbox simulator" icon={<IconQuery />}>
-      <p className="text-2xs text-fg-muted mb-4">
+      <HelpNote className="mb-4">
         Enter a hypothetical activity log and see how many points it would earn and which tier it would
         reach — without touching real user data. Use this to tune rules before going live.
-      </p>
+      </HelpNote>
 
       <div className="space-y-1.5 mb-4">
         {lines.map((line, i) => (

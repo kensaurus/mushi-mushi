@@ -7,6 +7,7 @@ import { DetailRows, type DetailRowItem } from '../ui/fields'
 import { EndpointCodeRow, ReadoutSection, ReadoutPanel } from '../readout'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import { IconGlobe, IconTerminal } from '../icons'
+import { HelpNote } from '../ui/HelpNote'
 
 function deviceAuthBase(): string {
   const base = RESOLVED_EXTERNAL_API_URL.replace(/\/$/, '')
@@ -44,10 +45,10 @@ export function CliAuthReadout({ userCode, fetchedAt }: Props) {
 
   return (
     <ReadoutPanel title="CLI device auth" freshness={{ at: fetchedAt ?? null }}>
-      <p className="mb-4 text-xs leading-relaxed text-fg-muted">
+      <HelpNote className="mb-4">
         RFC 8628 device flow — the CLI polls the token endpoint while you approve here. Do not paste
         the user code into your terminal.
-      </p>
+      </HelpNote>
       <div className="grid gap-4 lg:grid-cols-2">
         <ReadoutSection title="Endpoints" icon={<IconGlobe size={14} aria-hidden />}>
           <EndpointCodeRow label="Approval page" url={approveUrl} />

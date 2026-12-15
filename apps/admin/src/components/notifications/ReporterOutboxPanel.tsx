@@ -22,6 +22,7 @@ import { Badge, Btn, Card, ErrorAlert, RelativeTime, SegmentedControl } from '..
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { ReporterViewPanel } from '../report-detail/ReporterViewPanel'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { HelpNote } from '../ui/HelpNote'
 
 interface OutboxMessage {
   id: string
@@ -117,10 +118,10 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-fg">Reporter updates</h3>
-            <p className="text-xs text-fg-muted">
+            <HelpNote>
               “Fix in progress”, “Fix is in the app”, “Shipped in vX” and “Closed” messages to the people who reported bugs.
               Your own replies always go out immediately.
-            </p>
+            </HelpNote>
           </div>
           <SegmentedControl<Mode>
             ariaLabel="Reporter update mode"

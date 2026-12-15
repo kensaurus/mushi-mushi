@@ -25,6 +25,7 @@ import {
   type FixTogetherResult,
   type FixTogetherRow,
 } from '../../lib/fixTogether'
+import { HelpNote } from '../ui/HelpNote'
 import { LINK_ACCENT } from '../../lib/chipTone'
 
 const OUTCOME: Record<FixTogetherRow['outcome'], { label: string; tone: 'info' | 'neutral' | 'danger' }> = {
@@ -141,10 +142,10 @@ function FixTogetherDialog({ projectId, reportIds, titleOf, onStarted, onClose }
       }
     >
       <div className="flex flex-col gap-3 text-sm">
-        <p className="text-fg-secondary">
+        <HelpNote>
           One agent fixes them together and opens one pull request. Findings already being fixed, closed, or not fixable stay out, and the result says why.
           {leftOut > 0 ? ` Only the first ${FIX_TOGETHER_MAX} go in; send the other ${leftOut} next.` : ''}
-        </p>
+        </HelpNote>
         <fieldset className="flex flex-col gap-1.5" data-testid="fix-together-who">
           <legend className="mb-1 text-xs font-medium text-fg-muted">Who fixes them</legend>
           {lanes.map((l) => {

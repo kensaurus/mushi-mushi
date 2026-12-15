@@ -12,6 +12,7 @@ import { useMemo, useState } from 'react'
 import { Btn, Callout, Checkbox, CodeValue, Input, SelectField } from '../ui'
 import { createWorkerKey, WORKER_KEY_LIFETIMES } from '../../lib/workers'
 import { usePageData } from '../../lib/usePageData'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   projects: Array<{ id: string; name: string }>
@@ -67,7 +68,7 @@ export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
         <p className="text-xs text-fg-muted" data-testid="worker-key-expiry">
           {created.expiresAt ? `Stops working ${new Date(created.expiresAt).toLocaleString()}.` : 'Works until you revoke it.'}
         </p>
-        <p className="text-xs text-fg-muted">On the machine, paste it into the install (it is read from stdin, so it stays out of your shell history):</p>
+        <HelpNote>On the machine, paste it into the install (it is read from stdin, so it stays out of your shell history):</HelpNote>
         <CodeValue value="mushi worker install --key-stdin --lane my-app --project <app id> --repo-dir ~/src/my-app" className="w-full" />
       </div>
     )

@@ -16,6 +16,7 @@ import { Link } from 'react-router-dom'
 import { Toggle } from '../ui'
 import { IconArrowRight } from '../icons'
 import { SIGNAL_ICON_LINK } from '../signal/AlertCards'
+import { HelpNote } from '../ui/HelpNote'
 import { LAB_FEATURES, LAB_GROUP_LABEL, useLabs, type LabFeature } from '../../lib/labs'
 
 const GROUPS = Object.keys(LAB_GROUP_LABEL) as LabFeature['group'][]
@@ -27,9 +28,9 @@ export function LabsPanel() {
     <div className="space-y-3" data-testid="settings-labs">
       {/* "Under Labs" named a group the sidebar only shows once a page is on,
           so it read as missing (round-3 review 2026-11-19). */}
-      <p className="text-sm text-fg-muted">
+      <HelpNote>
         Switch a page on to pin it in your sidebar. Every page is also in the sidebar under Bugs, Fixes, Health or Settings, and in ⌘K.
-      </p>
+      </HelpNote>
       {/* The query sits on this wrapper; the grid inside reads it (a container never matches its own @min-*). */}
       <div className="@container">
         <div className="grid grid-cols-1 gap-x-6 gap-y-3 @2xl:grid-cols-2 @5xl:grid-cols-3">

@@ -65,6 +65,7 @@ import {
   type FreshEyesSession,
   type FreshEyesStep,
 } from '../../lib/freshEyes'
+import { HelpNote } from '../ui/HelpNote'
 
 type Mode = 'look' | 'file' | 'account'
 
@@ -405,7 +406,7 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
         </div>
       </div>
       {!successText.trim() && (
-        <p className="text-2xs text-fg-muted">Without words to look for, the test shows where visitors got stuck but cannot time how long it took to get there.</p>
+        <HelpNote>Without words to look for, the test shows where visitors got stuck but cannot time how long it took to get there.</HelpNote>
       )}
 
       <div className="flex flex-col gap-1">
@@ -458,9 +459,9 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
         )}
         {queued && <span className="text-2xs text-fg-secondary">Started. It shows in the list of tests and updates by itself.</span>}
         {queued && reservedUsd != null && (
-          <span className="text-2xs text-fg-muted" data-testid="fresh-eyes-reserved">
+          <HelpNote data-testid="fresh-eyes-reserved">
             Holding up to {formatUsd(reservedUsd)} of AI budget for this test; what it does not use comes back when it ends.
-          </span>
+          </HelpNote>
         )}
         {error && (
           <span role="alert" className="text-2xs text-danger">

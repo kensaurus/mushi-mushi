@@ -38,6 +38,7 @@ import {
   type MarketingLinkProps,
   type MarketingTheme,
 } from '@mushi-mushi/marketing-ui'
+import { HelpNote } from '../components/ui/HelpNote'
 import { SUPPORT_EMAIL } from '../lib/supportContact'
 
 const DOCS_BASE = PUBLIC_DOCS_BASE
@@ -387,12 +388,12 @@ export function PublicIntegrationsPage() {
             >
               {inboundCount} sources in. {outboundCount} destinations out.
             </h1>
-            <p className="mt-3 max-w-2xl text-[1.0625rem] leading-relaxed text-editorial-ink-muted">
+            <HelpNote className="mt-3">
               Mushi Mushi is the layer between your existing observability stack and your
               team&rsquo;s workflow tools. Wire an inbound adapter to receive alerts from
               Datadog, Sentry, or Crashlytics — then route triaged reports out to
               Jira, Slack, or PagerDuty without changing how your team operates.
-            </p>
+            </HelpNote>
 
             {/* Stats row */}
             <div className="mt-6 flex flex-wrap gap-4">
@@ -546,14 +547,14 @@ export function PublicIntegrationsPage() {
             <h2 className="mt-2 font-serif text-xl leading-snug tracking-[-0.02em] text-editorial-ink sm:text-2xl">
               Don&rsquo;t see your tool? Build the adapter.
             </h2>
-            <p className="mt-2 max-w-xl text-[0.9375rem] leading-relaxed text-editorial-ink-muted">
+            <HelpNote className="mt-2">
               <code className="rounded bg-editorial-paper-wash px-1.5 py-0.5 font-mono text-[0.8125rem] text-editorial-ink">
                 @mushi-mushi/plugin-sdk
               </code>{' '}
               exposes the same webhook-to-report and report-to-destination
               interface the built-in adapters use. Ship a custom plugin in a
               single TypeScript file.
-            </p>
+            </HelpNote>
             <div className="mt-5 flex flex-wrap gap-3">
               <a
                 href={PLUGIN_SDK_DOCS_URL}

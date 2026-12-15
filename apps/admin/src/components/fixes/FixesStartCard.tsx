@@ -15,6 +15,7 @@ import type { ReactNode } from 'react'
 import { Btn, Card } from '../ui'
 import { useDispatchPreflight } from '../../lib/useDispatchPreflight'
 import { useTurnOnAutofix } from '../../lib/useTurnOnAutofix'
+import { HelpNote } from '../ui/HelpNote'
 
 /** The Bugs list, worst first (severity_rank: critical=4 … low=1). @internal Exported for unit tests only. */
 export const WORST_BUG_HREF = '/reports?sort=severity&dir=desc'
@@ -62,10 +63,10 @@ export function FixesStartCard({
       {!githubReady && (
         <div className="border-t border-edge-subtle pt-3">
           <p className="text-xs font-medium text-fg">Optional: let Mushi Mushi make the change for you</p>
-          <p className="mt-0.5 text-2xs text-fg-muted">
+          <HelpNote className="mt-0.5">
             Connect the GitHub repository your app&apos;s code lives in. Mushi Mushi then writes the change and opens it as a
             pull request for you to review. Nothing goes live without you.
-          </p>
+          </HelpNote>
           <Btn kind="open" size="sm" variant="ghost" to="/connect#connect-github" className="mt-2">
             Connect GitHub
           </Btn>

@@ -44,6 +44,7 @@ import { MergeGateRefusal } from './MergeGateRefusal'
 import type { MergeRefusal } from '../../lib/mergeGates'
 import { CLOUD_FIX_AGENTS } from '../../lib/fixVerification'
 import type { CiInfraVerdict } from '../../lib/ciTypes'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   fixId: string
@@ -264,12 +265,12 @@ export function MergeFixPreflight({
           <div className="text-xs font-medium text-fg mb-1">
             {prState === 'draft' ? 'Merge draft PR' : 'Merge PR'}{prNumber ? ` #${prNumber}` : ''}
           </div>
-          <p className="text-2xs text-fg-muted leading-relaxed">
+          <HelpNote>
             Squash-merge into your default branch via GitHub. This closes the linked report as{' '}
             <span className="font-medium text-fg">Merged</span>, tells the reporter, and runs
             your connected integrations (Sentry resolve, Jira done, etc.).{' '}
             <span className="text-fg-faint">You confirm — nothing merges automatically.</span>
-          </p>
+          </HelpNote>
 
           {summary && (
             <p className="mt-2 text-2xs text-fg-secondary line-clamp-2" title={summary}>
@@ -293,9 +294,9 @@ export function MergeFixPreflight({
             {agent == null || CLOUD_FIX_AGENTS.has(agent) ? (
               <FixGateChecklist fixId={fixId} />
             ) : (
-              <p className="text-2xs text-fg-muted" data-testid="fix-gate-local">
+              <HelpNote data-testid="fix-gate-local">
                 Merge checks: a fix from your own lane is checked by its AI review above and its CI. The extra gates run on cloud agents&apos; pull requests.
-              </p>
+              </HelpNote>
             )}
           </div>
 
@@ -330,10 +331,10 @@ export function MergeFixPreflight({
 
           {reviewBlocksMerge(review) && !refusal && (
             <div className={`mt-2 rounded-sm px-2 py-1.5 text-2xs ${CHIP_TONE.danger}`}>
-              <p className="mb-1">
+              <HelpNote className="mb-1">
                 The review says hold: Mushi Mushi will not merge this until an owner or admin overrides it. Fix the findings
                 and re-run the review, or merge anyway if you have checked them yourself.
-              </p>
+              </HelpNote>
               <Checkbox label="Merge anyway (override the hold)" checked={overrideHold} onChange={setOverrideHold} />
               {overrideHold && (
                 <div className="mt-1.5">

@@ -38,6 +38,7 @@ import {
   type RegisterAccount,
   type TriState,
 } from './accountsRegisterView'
+import { HelpNote } from '../ui/HelpNote'
 
 export function AccountsRegisterCard({ orgId }: { orgId: string }) {
   const path = `/v1/admin/orgs/${orgId}/accounts`
@@ -152,7 +153,7 @@ export function AccountsRegisterCard({ orgId }: { orgId: string }) {
           )}
 
           {data.accounts.length === 0 ? (
-            <p className="text-sm text-fg-muted">No accounts recorded yet. Start with the ones that would end the business if you lost them: Apple, Google Play, your registrar and your database host.</p>
+            <HelpNote>No accounts recorded yet. Start with the ones that would end the business if you lost them: Apple, Google Play, your registrar and your database host.</HelpNote>
           ) : (
             <ul className="flex flex-col divide-y divide-edge-subtle">
               {data.accounts.map((a) => {

@@ -12,6 +12,7 @@ import { RESOLVED_PUBLIC_ORIGIN } from '../../lib/env'
 import { useToast } from '../../lib/toast'
 import { useTesterStatus } from '../../lib/useTesterStatus'
 import { TesterHowItWorksFlow, TesterPointsEconomyStrip } from './TesterVisuals'
+import { HelpNote } from '../ui/HelpNote'
 import { TESTER_PANEL, TesterPrimaryCta } from './tester-ui'
 
 // The public site, not the console's own origin (ADR 0091).
@@ -54,10 +55,10 @@ export function TesterWelcomeEnroll() {
         <h1 className="text-xl font-semibold text-fg text-balance">
           Turn real bugs into mushi-points
         </h1>
-        <p className="max-w-xl text-sm text-fg-muted text-pretty">
+        <HelpNote>
           You&apos;re signed in — activate your free tester profile to browse apps, submit reports,
           and earn points. Redeeming them is not open yet.
-        </p>
+        </HelpNote>
       </div>
 
       <TesterHowItWorksFlow />

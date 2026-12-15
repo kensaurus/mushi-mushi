@@ -17,6 +17,7 @@ import { CopyPromptButton } from '../gates/CopyFixPromptButton'
 import { apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { HelpNote } from '../ui/HelpNote'
 import { pqRows, pqSummary, type PqReadinessResponse } from '../../lib/pqReadinessView'
 
 /** After Check now, refresh until the new result lands, at most this long. */
@@ -77,12 +78,12 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
           </Btn>
         }
       >
-        <p className="text-sm text-fg-secondary">
+        <HelpNote>
           Mushi Mushi checks each layer of this app for the move to post-quantum encryption and says what to do. It changes nothing in your app or your accounts.
-        </p>
-        <p className="mt-1 text-sm text-fg-secondary">
+        </HelpNote>
+        <HelpNote className="mt-1">
           Nothing here is urgent: US agencies said on 2 December 2026 that recent reports are no immediate threat, and NIST retires today&apos;s key exchange and signatures after 2030.
-        </p>
+        </HelpNote>
         <p className="mt-3 text-sm font-medium text-fg" data-testid="encryption-summary">
           {pqSummary(rows)}
           {checkedAt ? <span className="font-normal text-fg-secondary"> Last checked {whenChecked(checkedAt)}.</span> : null}

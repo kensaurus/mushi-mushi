@@ -13,6 +13,8 @@
  */
 
 import { usePageData } from '../../lib/usePageData'
+import { InfoHint } from '../ui/fields'
+import { HelpNote } from '../ui/HelpNote'
 import { HEAT_CELL_WORDS, heatStripRows, type HeatCellState, type SignalHeatData } from '../../lib/signalHeat'
 
 /** Each state's look. Dashed outline vs solid fill: not measured never looks like a quiet day (G4). */
@@ -50,7 +52,11 @@ export function SignalHeatStripView({ heat, now, timeZone }: { heat: SignalHeatD
   return (
     <section aria-label="Days with a signal, per screen" className="mb-4 border-t border-edge-subtle pt-3" data-testid="mushi-signal-heat">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="text-sm font-semibold text-fg">Last 30 days, per screen</h3>
+        <h3 className="flex items-center gap-1 text-sm font-semibold text-fg">
+          Last 30 days, per screen
+          {/* How a day counts, in its tooltip: a 51-word line sat under the strip (owner, 2026-12-15: text walls). */}
+          <InfoHint content="A screen is measured on a day a visit started there in Mushi Mushi web SDK 1.47 or later, which counts rage clicks. A Sentry signal marks its day, but a quiet Sentry day is not counted as measured. A signal leaves the list after 14 days; its day stays here." />
+        </h3>
         <ul className="flex flex-wrap gap-x-3 gap-y-1 text-2xs text-fg-secondary" aria-label="What the cells mean">
           {LEGEND.map((s) => (
             <li key={s} className="flex items-center gap-1.5">
@@ -67,9 +73,9 @@ export function SignalHeatStripView({ heat, now, timeZone }: { heat: SignalHeatD
           Could not read the last 30 days. This does not mean nothing happened. Try again in a moment.
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-xs text-fg-secondary" data-testid="mushi-signal-heat-empty">
+        <HelpNote data-testid="mushi-signal-heat-empty">
           No screen was watched and no signal arrived in the last 30 days. Watching starts with Mushi Mushi web SDK 1.47 or later.
-        </p>
+        </HelpNote>
       ) : (
         <>
           <ul className="space-y-2 sm:space-y-1.5">
@@ -109,11 +115,6 @@ export function SignalHeatStripView({ heat, now, timeZone }: { heat: SignalHeatD
           ) : null}
         </>
       )}
-      <p className="mt-2 text-2xs text-fg-secondary">
-        A screen is measured on a day a visit started there in Mushi Mushi web SDK 1.47 or later, which counts rage clicks. A
-        Sentry signal marks its day, but a quiet Sentry day is not counted as measured. A signal leaves the list after 14 days;
-        its day stays here.
-      </p>
     </section>
   )
 }

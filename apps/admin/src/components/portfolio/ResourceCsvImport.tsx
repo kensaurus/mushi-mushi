@@ -10,6 +10,7 @@
 
 import { useState } from 'react'
 import { Btn, Callout } from '../ui'
+import { HelpNote } from '../ui/HelpNote'
 import { apiFetchMutate } from '../../lib/supabase'
 
 interface CsvImportResult {
@@ -84,11 +85,11 @@ export function ResourceCsvImport({ orgId, onImported }: Props) {
   return (
     // A plain row under a hairline, not a dashed box inside the card (2026-11-18 sweep).
     <div className="flex flex-col gap-2 border-t border-edge-subtle pt-2.5" data-testid="resource-csv-import">
-      <p className="text-xs text-fg-secondary">
+      <HelpNote>
         Import resources from a CSV with the columns <code className="font-mono">kind, external_id, project</code> and,
         optionally, <code className="font-mono">role</code>. <code className="font-mono">project</code> is a project&apos;s
         id, slug or name in this team.
-      </p>
+      </HelpNote>
       <details className="text-2xs text-fg-muted">
         <summary className="cursor-pointer">Example</summary>
         <pre className="mt-1 overflow-x-auto rounded-sm bg-surface-overlay p-2 font-mono">{CSV_EXAMPLE}</pre>

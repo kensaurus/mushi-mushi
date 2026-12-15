@@ -151,6 +151,7 @@ export function ScreensGrid<T extends OverviewScreen>({
             renderTile={renderTile}
             caption={caption}
             action={groupAction?.(g.id) ?? null}
+            total={groups.reduce((n, x) => n + x.count, 0)}
           />
         )
       })}

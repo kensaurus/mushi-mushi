@@ -51,6 +51,7 @@ import {
   type AiScanResponse,
   type TokenReportView,
 } from '../../lib/aiScanView'
+import { HelpNote } from '../ui/HelpNote'
 
 /**
  * The page passes `data` and `reload` (it fetches once for its one Scan now)
@@ -207,9 +208,9 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   return (
     <div className="flex flex-col gap-4" data-testid="ai-scan-section">
       <Section title="AI and agents">
-        <p className="text-sm text-fg-secondary">
+        <HelpNote>
           Agent skills and rules, MCP servers and the code that calls a model, checked with fixed rules. No AI decides a finding.
-        </p>
+        </HelpNote>
         {/* The page's one status line carries this section's status; repeated here only when the section stands alone. */}
         {standalone && (
           <div className="mt-2">
@@ -269,10 +270,10 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
 
       {toApprove.length > 0 && (
         <Section title="MCP tools waiting for approval">
-          <p className="text-sm text-fg-secondary">
+          <HelpNote>
             The latest CLI run listed {toApprove.length} tool{toApprove.length === 1 ? '' : 's'} from this repo's MCP config that no one approved yet: {toApprove.slice(0, 8).join(', ')}
             {toApprove.length > 8 ? ', …' : ''}. Once approved, a later change to a tool's description or inputs is flagged.
-          </p>
+          </HelpNote>
           <div className="mt-2">
             <Btn kind="save" size="sm" variant="ghost" onClick={approveTools} disabled={busy === 'tools'} aria-busy={busy === 'tools' || undefined}>
               Approve these tools
@@ -446,11 +447,11 @@ function TokenUse({ projectId }: { projectId: string }) {
   if (!data || !Array.isArray(data.stages)) return <p className="mt-2 text-sm text-fg-secondary">Loading the last 30 days of model calls.</p>
   return (
     <div className="mt-2 text-sm" data-testid="ai-scan-tokens">
-      <p className="text-fg-secondary">
+      <HelpNote>
         The model calls Mushi made for this app (diagnosis, fixes, reviews) in the last {data.days} days: {data.calls} calls, ${data.costUsd.toFixed(2)}
         {data.sampled ? ' (the newest 10,000 calls)' : ''}. From Mushi's own record of each call; no model reads it.
-      </p>
-      <p className="mt-1 text-fg-secondary">These are Mushi Mushi's stages, paid by your AI key. Mushi Mushi tunes them from these numbers; a smaller model replaces one only after it passes that stage's golden set.</p>
+      </HelpNote>
+      <HelpNote className="mt-1">These are Mushi Mushi's stages, paid by your AI key. Mushi Mushi tunes them from these numbers; a smaller model replaces one only after it passes that stage's golden set.</HelpNote>
       {data.suggestions.length > 0 ? (
         <ul className="mt-2 list-disc pl-5 text-fg-secondary">
           {data.suggestions.map((s) => (

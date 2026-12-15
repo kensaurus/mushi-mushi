@@ -10,6 +10,7 @@ import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import type { OnboardingStats } from './types'
 import { IconCheck, IconGlobe, IconHealth, IconNetwork } from '../icons'
 import { Badge } from '../ui'
+import { HelpNote } from '../ui/HelpNote'
 
 export interface OnboardingSetupReadoutProps {
   stats: OnboardingStats
@@ -62,10 +63,10 @@ export function OnboardingSetupReadout({ stats }: OnboardingSetupReadoutProps) {
     // "Setup", as on the Fix a problem tab ("Setup provenance" there read "Copilot setup"), and no
     // freshness pill: Setup gaps above already carries the page's one (round-3 review, 2026-11-19).
     <ReadoutPanel title="Setup readout">
-      <p className="mb-4 text-xs leading-relaxed text-fg-muted">
+      <HelpNote className="mb-4">
         Where your SDK should send reports and whether the pipeline is aligned with this console.
         Copy the ingest URL into your app env or SDK init.
-      </p>
+      </HelpNote>
       <div className="grid gap-4 lg:grid-cols-2">
         <ReadoutSection title="Endpoints" icon={<IconGlobe size={14} aria-hidden />}>
           <EndpointCodeRow label="Ingest API" url={RESOLVED_EXTERNAL_API_URL} />

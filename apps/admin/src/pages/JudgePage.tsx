@@ -61,6 +61,7 @@ import {
   promptGradesLinked,
   type JudgePromptRow,
 } from '../components/judge/judgePrompts'
+import { HelpNote } from '../components/ui/HelpNote'
 import { consoleDate } from '../lib/format'
 
 interface WeekData {
@@ -790,10 +791,10 @@ export function JudgePage() {
 
       {/* Said once, on Overview: it repeated under every tab (round-2 review, 2026-11-18). */}
       {activeTab === 'overview' && (
-      <p className="text-xs text-fg-muted">
+      <HelpNote>
         Grading scores one report at a time. A bug pattern that keeps coming back across reports becomes a rule under{' '}
         <Link to="/lessons" className={LINK_ACCENT}>Lessons</Link>.
-      </p>
+      </HelpNote>
       )}
 
       {activeTab === 'trend' && trendPanel}

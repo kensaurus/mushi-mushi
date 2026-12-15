@@ -28,6 +28,7 @@ import {
 } from '../../lib/releaseBatch'
 import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { plainTitleOr } from '../../lib/plainTitle'
+import { HelpNote } from '../ui/HelpNote'
 import { Badge, Card, ErrorAlert, HelpPopover, Loading, PageFirstStep, PageStatus, RelativeTime } from '../ui'
 
 function ExternalLink({ href, children }: { href: string; children: string }) {
@@ -65,13 +66,13 @@ function TrainLine({ b }: { b: RepoBatch }) {
   const t = b.train
   if (b.mode === 'each') {
     return (
-      <p className="text-xs text-fg-muted">
+      <HelpNote>
         This app merges each fix on its own (release mode &ldquo;each&rdquo;), so there is no batch. Change it in the{' '}
         <Link to="/fixes" className={LINK_ACCENT}>
           merge queue on Fixes
         </Link>
         .
-      </p>
+      </HelpNote>
     )
   }
   if (t.kind === 'open') {
@@ -129,9 +130,9 @@ function Migrations({ b }: { b: RepoBatch }) {
       <h4 className="text-2xs font-semibold text-fg-secondary">Database migrations</h4>
       {m.files.length > 0 ? (
         <div className={`mt-1 rounded-sm px-2.5 py-2 ${CHIP_TONE.warn}`}>
-          <p className="text-xs">
+          <HelpNote>
             This batch changes the database: {m.files.length} migration file{m.files.length === 1 ? '' : 's'}. Mushi Mushi does not run them; apply them when you deploy.
-          </p>
+          </HelpNote>
           <ul className="mt-1 space-y-0.5">
             {m.files.map((f) => (
               <li key={`${f.prNumber}:${f.path}`} className="min-w-0 break-all font-mono text-2xs">

@@ -11,6 +11,7 @@ import { useToast } from '../../lib/toast'
 import { describeApiFailure } from '../../lib/humanizeApiError'
 import { Btn, Toggle } from '../ui/forms'
 import { Card } from '../ui'
+import { HelpNote } from '../ui/HelpNote'
 
 interface NotifPrefs {
   'report.classified': boolean
@@ -193,10 +194,10 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, on
         <p className="text-xs font-semibold text-fg">
           Couldn&apos;t load notification preferences for this project
         </p>
-        <p className="text-2xs text-fg-muted leading-snug">
+        <HelpNote>
           The toggles aren&apos;t shown because we can&apos;t tell which events are currently
           enabled — showing defaults would misrepresent your settings.
-        </p>
+        </HelpNote>
         <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => setReloadNonce((n) => n + 1)}>
           Retry
         </Btn>

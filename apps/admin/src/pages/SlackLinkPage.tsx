@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Btn, Card, Loading } from '../components/ui'
 import { useAuth } from '../lib/auth'
+import { HelpNote } from '../components/ui/HelpNote'
 import { confirmSlackLink, previewSlackLink, SLACK_LINK_INVALID, type SlackLinkPreview } from '../lib/slackLink'
 
 export function SlackLinkPage() {
@@ -58,11 +59,11 @@ export function SlackLinkPage() {
           <p className="text-xs text-fg-secondary">{error}</p>
         ) : preview ? (
           <>
-            <p className="text-xs text-fg-secondary">
+            <HelpNote>
               Slack user <code>{preview.slackUserId}</code> in workspace <code>{preview.slackTeamId}</code> will act as you
               {session?.user?.email ? <> ({session.user.email})</> : null} when it presses Mushi buttons, on the apps where
               your role allows it.
-            </p>
+            </HelpNote>
             <p className="text-xs font-medium text-fg">Only link it if this is your own Slack account.</p>
             <div className="flex gap-2">
               <Btn kind="save" glyph="link" size="sm" onClick={() => void confirm()} disabled={busy}>

@@ -31,6 +31,7 @@ import {
   type RepoList,
   type SavedRepo,
 } from '../lib/githubConnect'
+import { HelpNote } from './ui/HelpNote'
 import { GITHUB_ACCESS_LABEL, githubAccessMissingSentence, type GithubAccess } from '../lib/githubAccess'
 
 interface Props {
@@ -194,10 +195,10 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-fg">Your code on GitHub</h3>
-          <p className="mt-0.5 text-xs text-fg-muted">
+          <HelpNote className="mt-0.5">
             Mushi Mushi reads the repository to explain bugs and opens each fix as a draft pull request you review.
             You choose which repositories it can see.
-          </p>
+          </HelpNote>
         </div>
         {accessMissing && phase.kind !== 'picking' && phase.kind !== 'saving' ? (
           <span data-testid="github-access-missing">
@@ -267,7 +268,7 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
           )}
           {phase.list.repos.length === 0 ? (
             <div className="rounded-sm border border-edge-subtle p-3 text-xs text-fg-secondary space-y-2">
-              <p>The Mushi Mushi GitHub App cannot see any repository yet. On GitHub, choose the repositories it may use, then come back.</p>
+              <HelpNote>The Mushi Mushi GitHub App cannot see any repository yet. On GitHub, choose the repositories it may use, then come back.</HelpNote>
               <div className="flex flex-wrap gap-2">
                 {phase.list.manageUrl && (
                   <a className="text-xs underline underline-offset-2" href={phase.list.manageUrl} target="_blank" rel="noreferrer">Choose repositories on GitHub</a>

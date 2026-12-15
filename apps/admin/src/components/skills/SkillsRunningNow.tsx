@@ -25,6 +25,7 @@ import { Btn, Card } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { loadSkillRuns, skillRunLine, type SkillRun, type SkillRunSkill } from '../../lib/skillRuns'
+import { HelpNote } from '../ui/HelpNote'
 import { bugRunLabel, skillDisplayName, skillSlugIsSecondary } from '../../lib/skillDisplay'
 
 interface PipelineRunLite {
@@ -185,13 +186,13 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
       {!ready ? (
         <p className="px-3 py-3 text-xs text-fg-muted">Reading your runs…</p>
       ) : items.length === 0 ? (
-        <p className="px-3 py-3 text-xs text-fg-muted">
+        <HelpNote>
           Nothing has run on this app yet. Pick a bug and a skill, or improve one part of the app round by round from{' '}
           <Link to="/credits" className="text-accent-foreground underline underline-offset-2 hover:text-accent">
             Spend credits
           </Link>
           .
-        </p>
+        </HelpNote>
       ) : (
         <ul aria-label="Skill runs" className="divide-y divide-edge-subtle">
           {items.map((i) => (
@@ -215,13 +216,13 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
         </ul>
       )}
       {hideWhenEmpty && skillRunOnly ? (
-        <p className="border-t border-edge-subtle px-3 py-2 text-2xs text-fg-muted">
+        <HelpNote>
           This is a skill run from{' '}
           <Link to="/credits" className="text-accent-foreground underline underline-offset-2 hover:text-accent">
             Spend credits
           </Link>
           . It is not a pipeline run, so the list below does not include it.
-        </p>
+        </HelpNote>
       ) : null}
     </Card>
   )

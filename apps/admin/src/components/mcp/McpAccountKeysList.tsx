@@ -14,6 +14,7 @@ import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { Btn, ErrorAlert } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 
 export interface AccountKeyRow {
@@ -111,9 +112,9 @@ export function McpAccountKeysList() {
     return (
       <>
         {noticeLine}
-        <p className="text-xs text-fg-muted" data-testid="mcp-account-keys-empty">
+        <HelpNote data-testid="mcp-account-keys-empty">
           No account keys. Connecting an MCP client with “All my projects” or “Only the projects I pick” creates one here.
-        </p>
+        </HelpNote>
       </>
     )
   }

@@ -41,6 +41,7 @@ import { Badge, Card, Btn, Callout, CodeValue, CopyButton, ImageZoom, RelativeTi
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
 import { StoreUploadCards } from './StoreUploadCards'
+import { HelpNote } from '../ui/HelpNote'
 import { AssetChecks } from './AssetChecks'
 
 interface Props {
@@ -326,7 +327,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
           disabled={!canEdit || busy !== null}
           onChange={(next) => void mutate('clips', base, { method: 'PUT', body: JSON.stringify({ clipsEnabled: next }) }, next ? 'Clips are on for this app.' : 'Clips are off.').then(() => reload())}
         />
-        <p className="text-3xs text-fg-faint">Off by default. When on, <code className="font-mono">mushi-ux clips</code> may record your top flows with Playwright: at most {d.settings.clipMaxSeconds} s and {d.settings.clipMaxMb} MB each, 12 per kit. Clips are WebM footage for the video tool, not store-ready on their own.</p>
+        <HelpNote>Off by default. When on, <code className="font-mono">mushi-ux clips</code> may record your top flows with Playwright: at most {d.settings.clipMaxSeconds} s and {d.settings.clipMaxMb} MB each, 12 per kit. Clips are WebM footage for the video tool, not store-ready on their own.</HelpNote>
       </div>
 
       <div className="space-y-1">

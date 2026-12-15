@@ -31,7 +31,9 @@ import {
   spendDownStops,
   type SpendDownKeyStatus,
   type SpendDownResponse,
-} from './spendDown';
+} from './spendDown'
+import { HelpNote } from '../ui/HelpNote'
+;
 import { followupScoreLine } from './reviewFollowups';
 
 interface Draft {
@@ -180,10 +182,10 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
               ))}
               {spendDownOutOfWork(k) && (
                 <div className="space-y-1 rounded-sm border border-edge-subtle bg-surface-raised/40 px-2.5 py-2 text-xs">
-                  <p className="text-fg-secondary">
+                  <HelpNote>
                     Nothing left to send: every open report was tried in the last 7 days or the agent said it needs a
                     person. These credits wait until new bugs come in.
-                  </p>
+                  </HelpNote>
                   <p className="flex flex-wrap gap-x-3 gap-y-1">
                     <Link className="text-brand underline-offset-2 hover:underline" to="/reports">
                       See open reports

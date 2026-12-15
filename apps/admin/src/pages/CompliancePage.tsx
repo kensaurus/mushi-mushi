@@ -55,6 +55,7 @@ import {
 } from '../components/compliance/types'
 import { CHIP_TONE, runStatusChipTone, runStatusTone } from '../lib/chipTone'
 import { consoleDate } from '../lib/format'
+import { HelpNote } from '../components/ui/HelpNote'
 
 interface RetentionPolicy {
   project_id: string
@@ -974,11 +975,11 @@ export function CompliancePage() {
                 </div>
               </div>
               <ContainedBlock tone="muted" className="max-w-2xl">
-                <p className="text-xs leading-relaxed">
+                <HelpNote>
                   <strong>Stored in Tokyo, Japan.</strong> Mushi Mushi Cloud keeps every project's reports, screenshots
                   and logs in one place: Tokyo (AWS ap-northeast-1). You cannot choose another region yet. If you
                   self-host Mushi Mushi, the database and file storage are wherever you run them.
-                </p>
+                </HelpNote>
               </ContainedBlock>
             </Card>
           )}
@@ -1150,10 +1151,10 @@ export function CompliancePage() {
                 )}
               </div>
               <ContainedBlock tone="muted" className="mb-3">
-                <p className="max-w-prose text-2xs leading-relaxed text-fg-muted">
+                <HelpNote>
                   File a request when a user invokes their GDPR/CCPA right to access, export, deletion, or rectification.
                   Mark it complete within {GDPR_SLA_DAYS} days to stay compliant.
-                </p>
+                </HelpNote>
               </ContainedBlock>
 
               {/* Filing form is hidden on focused views — the user clicked

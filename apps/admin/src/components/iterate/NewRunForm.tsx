@@ -9,6 +9,7 @@ import { useToast } from '../../lib/toast'
 import { Card, Btn, Input } from '../ui'
 import { IconIterate } from '../icons'
 import { MODEL_OPTIONS, PDCA_DEFAULT_MODEL, PERSONA_OPTIONS } from './types'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   projectId: string | null
@@ -69,10 +70,10 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
     <Card className="max-w-2xl space-y-5 p-6">
       <div className="space-y-1">
         <h2 className="text-sm font-semibold text-fg">Start an improvement run</h2>
-        <p className="text-2xs text-fg-muted text-pretty">
+        <HelpNote>
           The runner fetches the target URL, loops producer → critic until the target score is met or max
           iterations{projectName ? ` for ${projectName}` : ''}.
-        </p>
+        </HelpNote>
       </div>
 
       <div className="grid gap-4">

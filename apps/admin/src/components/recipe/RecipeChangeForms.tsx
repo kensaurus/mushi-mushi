@@ -29,6 +29,7 @@ import {
   type EnvRow,
   type GatesDraft,
 } from './recipeChangeEdits'
+import { HelpNote } from '../ui/HelpNote'
 
 const FIELD_BASE =
   'min-w-0 rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-60'
@@ -108,10 +109,10 @@ export function GatesForm({ files, locked, previewing, onPreview, onEdit }: Chan
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xs text-fg-secondary">
+      <HelpNote>
         Budgets fail the <span className="font-mono">code_health</span> gate when a metric goes over its number. Cadence says how often a
         gate must run before Mushi Mushi calls it stale.
-      </p>
+      </HelpNote>
       <fieldset className="flex flex-col gap-1.5" disabled={off}>
         <legend className="text-xs font-medium text-fg-secondary">Budgets</legend>
         {draft.budgets.length === 0 && <p className="text-2xs text-fg-muted">No budgets yet.</p>}
@@ -194,10 +195,10 @@ export function EnvForm({ files, locked, previewing, onPreview, onEdit }: Change
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xs text-fg-secondary">
+      <HelpNote>
         Declare the env <span className="font-medium">names</span> your builds need and where each must be set. Mushi Mushi checks names only;
         values stay in GitHub and your host, never here.
-      </p>
+      </HelpNote>
       <fieldset className="flex flex-col gap-2" disabled={off}>
         <legend className="sr-only">Declared env names</legend>
         {rows.length === 0 && <p className="text-2xs text-fg-muted">No env names declared yet.</p>}
@@ -262,13 +263,13 @@ export function RoutesForm({ files, locked, previewing, onPreview, onEdit }: Cha
   const built = useMemo(() => buildRoutesEdits(files, text), [files, text])
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xs text-fg-secondary">
+      <HelpNote>
         This edits <span className="font-mono">{path}</span>, which lists your pages, user stories and actions; the inventory gates
         check the app against it. It must be the file your CI ingests: if that is not{' '}
         <span className="font-mono">{path}</span>, set <span className="font-mono">routes.inventory</span> in{' '}
         <span className="font-mono">{MANIFEST_PATH}</span> to its path and refresh the recipe.{' '}
         {inv && !inv.exists ? 'The repo has no such file yet: this creates it.' : ''}
-      </p>
+      </HelpNote>
       <textarea
         className={`${FIELD_CLS} min-h-64 font-mono leading-relaxed`}
         value={text}

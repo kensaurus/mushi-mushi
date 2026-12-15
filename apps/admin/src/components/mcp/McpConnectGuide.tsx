@@ -13,6 +13,7 @@ import {
 } from '../../lib/mcpExplainer'
 import { mcpToolCountLine } from '../../lib/mcpPageHelpers'
 import type { McpStats } from './types'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   topPriority?: McpStats['topPriority']
@@ -57,12 +58,12 @@ export function McpConnectGuide({ topPriority, toolCount = 0, coreToolCount = 0 
           Tools: {tools}. The Catalog tab lists them all.
         </p>
       )}
-      <p className="text-2xs text-fg-faint">
+      <HelpNote>
         <Link to="/connect" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           Connect
         </Link>{' '}
         makes a key and adds it to your editor in one click. The key your app uses to send bug reports cannot talk to your editor.
-      </p>
+      </HelpNote>
       <details className="text-2xs text-fg-faint" data-testid="mcp-guide-developer-details">
         <summary className="cursor-pointer select-none">Developer details</summary>
         <p className="mt-1">

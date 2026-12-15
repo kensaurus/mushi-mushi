@@ -54,6 +54,7 @@ import {
 } from '../../lib/repoCleanup'
 import { consoleDate } from '../../lib/format'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
+import { HelpNote } from '../ui/HelpNote'
 import { asUserRetry } from '../../lib/userRetry'
 
 type Notice = { tone: 'info' | 'danger'; text: string } | null
@@ -564,7 +565,7 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
       </div>
       {/* The reason is stated once at the top of the tab (cleanupBlockers). */}
       {repo.error && <p className="text-2xs text-fg-muted">Not read: see the note at the top.</p>}
-      {repo.truncated && <p className="text-2xs text-fg-muted">GitHub listed more than Mushi Mushi reads at once; run another clean-up after this one to see the rest.</p>}
+      {repo.truncated && <HelpNote>GitHub listed more than Mushi Mushi reads at once; run another clean-up after this one to see the rest.</HelpNote>}
 
       {!repo.error && (
         <section className="flex flex-col gap-1.5">
@@ -573,7 +574,7 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
             <p className="text-2xs text-fg-muted">Nothing to delete: every branch Mushi Mushi made is gone or still in use.{repo.gone > 0 ? ` ${repo.gone} are already gone from GitHub.` : ''}</p>
           ) : (
             <>
-              <p className="text-2xs text-fg-muted" data-testid="repo-cleanup-branch-note">Nothing is ticked for you. Tick the ones you want gone; a deleted branch can be restored from this tab.</p>
+              <HelpNote data-testid="repo-cleanup-branch-note">Nothing is ticked for you. Tick the ones you want gone; a deleted branch can be restored from this tab.</HelpNote>
               <ul className="flex flex-col gap-1">
                 {repo.branches.map((b) => (
                   <li key={b.key} className="flex flex-col gap-0.5">
@@ -622,7 +623,7 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
         <section className="flex flex-col gap-1.5">
           <h4 className="text-xs font-medium text-fg">Fix pull requests to close ({repo.prs.length})</h4>
           {repo.prs.length === 0 ? (
-            <p className="text-2xs text-fg-muted">None: no open Mushi Mushi fix is replaced by a newer one, held by the AI review, or without new commits for {staleDays} days.</p>
+            <HelpNote>None: no open Mushi Mushi fix is replaced by a newer one, held by the AI review, or without new commits for {staleDays} days.</HelpNote>
           ) : (
             <>
               <p className="text-2xs text-fg-muted">A fix whose CI passes is never listed, and nothing is ticked for you.</p>
@@ -663,10 +664,10 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
       {!repo.error && repo.deleteBranchOnMerge === false && (
         <section className="flex flex-col gap-1">
           <h4 className="text-xs font-medium text-fg">Delete branches when a pull request merges</h4>
-          <p className="text-2xs text-fg-muted">
+          <HelpNote>
             GitHub can delete a pull request’s branch as soon as it merges, so branches stop piling up. This turns on “Automatically delete head branches” for {repo.repo}; Mushi Mushi never turns it off.
             {!repo.canChangeSetting && ' The stored GitHub token cannot change repository settings: it needs "Administration: Read and write" on this repository.'}
-          </p>
+          </HelpNote>
           <div>
             <Btn kind="send" size="sm" variant="ghost" disabled={busy || !canRequest || !repo.canChangeSetting || repo.settingPending} onClick={() => onAsk(repo.repo, 'set_delete_branch_on_merge')}>
               {repo.settingPending ? 'Waiting for a decision' : 'Ask to turn it on'}
@@ -705,7 +706,7 @@ function RestoreCard({ items, canRequest, busy, onRestore }: {
   return (
     <DisclosurePanel title="Restore a deleted branch" trailing={<span className="text-2xs font-normal text-fg-faint">{items.length}</span>}>
       <div className="flex flex-col gap-2 px-3 py-2">
-        <p className="text-2xs text-fg-muted">Mushi Mushi recreates the branch at the commit it pointed at when Mushi Mushi deleted it. It never overwrites a branch that exists again under the same name.</p>
+        <HelpNote>Mushi Mushi recreates the branch at the commit it pointed at when Mushi Mushi deleted it. It never overwrites a branch that exists again under the same name.</HelpNote>
         <ul className="flex flex-col gap-1">
           {items.map((i) => (
             <li key={i.id}>

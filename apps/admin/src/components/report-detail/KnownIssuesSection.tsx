@@ -18,6 +18,7 @@ import { IconExternalLink, IconLink } from '../icons'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import type { ReportDetail } from './types'
+import { HelpNote } from '../ui/HelpNote'
 
 type KnownIssue = NonNullable<ReportDetail['known_issues']>[number]
 
@@ -128,9 +129,9 @@ export function KnownIssuesSection({
   return (
     <Section title="Others who hit this" icon={<IconLink />}>
       <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
-        <p className="text-2xs text-fg-faint leading-snug min-w-0">
+        <HelpNote>
           Issues, merged fixes and answers about this error. Check whether one already has the cause or a fix before digging in.
-        </p>
+        </HelpNote>
         {action}
       </div>
       <ul className="space-y-2">

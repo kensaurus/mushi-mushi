@@ -18,6 +18,7 @@ import { reportGroupLabel, reportGroupSeverity, type ReportGroupLike } from '../
 import { severityTone } from '../../lib/chipTone'
 import { pluralize } from '../../lib/format'
 import { usePageCopy } from '../../lib/copy'
+import { HelpNote } from '../ui/HelpNote'
 
 interface ClusterGroup extends ReportGroupLike {
   report_count: number
@@ -52,9 +53,9 @@ export function BugClusterList() {
       {loading && !data ? (
         <p className="text-xs text-fg-muted">Reading the clusters…</p>
       ) : clusters.length === 0 ? (
-        <p className="text-xs text-fg-muted" data-testid="graph-clusters-empty">
+        <HelpNote data-testid="graph-clusters-empty">
           No two bugs share a cause yet. Mushi Mushi groups reports with the same root cause as they are diagnosed.
-        </p>
+        </HelpNote>
       ) : (
         <ul className="divide-y divide-edge-subtle" data-testid="graph-clusters">
           {clusters.slice(0, MAX_SHOWN).map((g) => {

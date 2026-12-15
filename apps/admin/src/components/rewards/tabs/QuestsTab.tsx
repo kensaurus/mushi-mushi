@@ -15,6 +15,7 @@ import { CHIP_TONE } from '../../../lib/chipTone'
 import { numberInRange } from '../../../lib/validators'
 import { plainApiError } from '../../../lib/humanizeApiError'
 import { useConfirmAction } from '../useConfirmAction'
+import { HelpNote } from '../../ui/HelpNote'
 
 interface QuestStep { action: string; label: string; metadata_match?: Record<string, unknown> | null }
 interface QuestRow {
@@ -102,10 +103,10 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
         ) : undefined
       }
     >
-      <p className="text-2xs text-fg-muted mb-3">
+      <HelpNote className="mb-3">
         Multi-step goals users complete to earn bonus points. Each step matches an SDK activity action.
         When all steps complete in order the quest awards bonus points and fires a webhook.
-      </p>
+      </HelpNote>
 
       {showForm && (
         <div className="mb-3 space-y-2.5 border-b border-edge-subtle pb-3">

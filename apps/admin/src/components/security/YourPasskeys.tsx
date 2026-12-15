@@ -31,6 +31,7 @@ import {
   removeFactor,
   type PersonProofStatus,
 } from '../../lib/personProof'
+import { HelpNote } from '../ui/HelpNote'
 
 export function YourPasskeys() {
   const [params, setParams] = useSearchParams()
@@ -116,9 +117,9 @@ export function YourPasskeys() {
     <section aria-label={heading} className="layout-section" data-testid="your-passkeys">
       <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="text-sm font-semibold text-fg">{heading}</h2>
-        <span className="min-w-0 flex-1 text-xs text-fg-secondary">
+        <HelpNote>
           A decision counts as yours only after a check with your {words} in this browser, so an agent using your browser cannot decide for you.
-        </span>
+        </HelpNote>
         <Btn kind="save" glyph="key" size="sm" disabled={busy !== null || adding} onClick={() => { setMessage(null); setAdding(true) }} data-testid="your-passkeys-add-app">
           Add an authenticator app
         </Btn>
@@ -158,9 +159,9 @@ export function YourPasskeys() {
           Loading…
         </p>
       ) : status.factors.length === 0 ? (
-        <p className="text-xs text-fg-secondary" data-testid="your-passkeys-empty">
+        <HelpNote data-testid="your-passkeys-empty">
           {`No ${words} yet. Without one, "I read it: fine" on a held fix and Merge anyway are turned off for you.`}
-        </p>
+        </HelpNote>
       ) : (
         <ul className="divide-y divide-rule-subtle" data-testid="your-passkeys-list">
           {status.factors.map((f) => (
