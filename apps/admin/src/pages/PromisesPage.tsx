@@ -30,7 +30,7 @@ import { REPORTER_GROUP } from '../lib/reporterLabel'
 import { consoleDate } from '../lib/format'
 import { countsReports, populationWords, windowWords } from '../lib/population'
 import { metricFinding, type PromiseHealthData, type PromiseHealthMetric } from '../lib/promiseHealth'
-import { PromiseTargetsControl } from '../components/promises/PromiseTargetsControl'
+import { PromiseTargetsDrawer } from '../components/promises/PromiseTargetsDrawer'
 import {
   predictedNumbers,
   predictedWords,
@@ -72,7 +72,7 @@ export function PromisesPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-promises">
       {header}
       {q.data ? <PromisesTable data={q.data} now={Date.now()} /> : null}
-      {q.data?.canSetTargets ? <PromiseTargetsControl projectId={projectId} data={q.data} onSaved={q.reload} /> : null}
+      {q.data?.canSetTargets ? <PromiseTargetsDrawer projectId={projectId} data={q.data} onSaved={q.reload} /> : null}
     </div>
   )
 }

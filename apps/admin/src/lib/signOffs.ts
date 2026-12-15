@@ -25,16 +25,16 @@ export const SIGN_OFFS_PATH = '/sign-offs'
 export const HIGH_RISK_READ_MINUTES = 10
 
 /**
- * @internal The least each bucket takes, in minutes (review r4 P1-4): "About 30 minutes" and "More than
+ * The least each bucket takes, in minutes (review r4 P1-4): "About 30 minutes" and "More than
  * 30 minutes" are both at least 30. The total is the sum of these, never one floor times the count.
  */
-export const BUCKET_LEAST_MINUTES: Readonly<Record<ReviewTimeBucket, number>> = { le2: 2, le10: 10, le30: 30, gt30: 30 }
+const BUCKET_LEAST_MINUTES: Readonly<Record<ReviewTimeBucket, number>> = { le2: 2, le10: 10, le30: 30, gt30: 30 }
 
 /**
  * The least the unread high-risk rows take to read (r4 P1-4): each row's own bucket, else the
  * high-risk floor. Null when none is unread.
  */
-export function unreadHighRiskMinutes(rows: ReadonlyArray<Pick<HeldFixRow, 'high' | 'person' | 'readBucket'>>): number | null {
+function unreadHighRiskMinutes(rows: ReadonlyArray<Pick<HeldFixRow, 'high' | 'person' | 'readBucket'>>): number | null {
   const unread = rows.filter((r) => r.high && (r.person === null || r.person === 'acknowledged'))
   if (unread.length === 0) return null
   return unread.reduce((sum, r) => sum + (r.readBucket ? BUCKET_LEAST_MINUTES[r.readBucket] : HIGH_RISK_READ_MINUTES), 0)

@@ -301,6 +301,11 @@ health row on Home, a worker, a stage) says one of these, through `StatusWord`
 mark's colour and the count's words ("2 serious"), never a fifth word. A link says where it
 goes ("Set it up", "Open Fixes").
 
+Amended 2026-12-15 (owner's review r4, P0-2; Proposed in ADR 0069's amendment of that day): the seven
+promises have their own state language (`apps/admin/src/lib/promiseTiles.ts`: Meets target, Partly
+checked, Needs you, Measured no target, Too few to judge, Not measured, Planned, Predicted), each with
+its own mark. "Partly checked" is a promise state there, never one of the four status words.
+
 Enforced in code (2026-12-06): `apps/admin/src/design-system/status-words.test.ts` fails on a
 string literal that is exactly a retired word ("Healthy", "Failing", "Passing", "Degraded",
 "Partly checked", "Having trouble", "Broken", ...). A file keeps one only where the word names a

@@ -224,8 +224,8 @@ describe('predicted numbers', () => {
 
   it('a predicted number never changes the state, whatever the measured or planned ones say', () => {
     for (const states of [['planned'], ['meets'], ['needs_you'], ['no_target'], ['not_measured'], ['planned', 'meets'], ['not_measured', 'meets']] as TileState[][]) {
-      expect(tileState([...states, 'predicted'])).toBe(tileState(states))
-      expect(tileState(['predicted', 'predicted', ...states])).toBe(tileState(states))
+      expect(tileState(st(...states, 'predicted'))).toBe(tileState(st(...states)))
+      expect(tileState(st('predicted', 'predicted', ...states))).toBe(tileState(st(...states)))
     }
   })
 

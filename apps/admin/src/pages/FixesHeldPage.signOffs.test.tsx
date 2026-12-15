@@ -115,7 +115,7 @@ describe('Sign-offs page', () => {
 
   it('says how many of the high-risk ones were read and how long the rest take (G9)', async () => {
     await render('/sign-offs')
-    expect(container.querySelector('[data-testid="sign-offs-progress"]')!.textContent).toBe('0 of 2 high risk read · about 20 minutes at 10 minutes or more each for the 2 left')
+    expect(container.querySelector('[data-testid="sign-offs-progress"]')!.textContent).toBe("0 of 2 high risk read · at least 40 minutes, adding up each fix's reading time, for the 2 left")
   })
 
   it('gives the sidebar count what it read', async () => {
@@ -193,11 +193,12 @@ describe('Sign-offs detail pane', () => {
     expect(pane().querySelector('[data-testid="sign-off-read-time"]')!.textContent).toBe('Reading time not sent by this server yet')
   })
 
-  it('offers the two decisions it had, and no new one', async () => {
+  // Review r4 §6.3: "Revert it" joined the two decisions, behind a reason and the same check.
+  it('offers the two decisions and Revert it', async () => {
     await render('/sign-offs')
     await select('High risk one')
     expect(pane().querySelector('[data-testid="fixes-held-fine"]')!.textContent).toContain('I read it: fine')
     expect(pane().querySelector('[data-testid="fixes-held-needs-fix"]')!.textContent).toContain('Needs a fix')
-    expect(pane().textContent).not.toContain('Revert')
+    expect(pane().querySelector('[data-testid="sign-off-revert-open"]')!.textContent).toBe('Revert it')
   })
 })
