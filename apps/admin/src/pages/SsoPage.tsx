@@ -297,10 +297,11 @@ export function SsoPage() {
                     value={form.clientId}
                     onChange={(e) => setForm({ ...form, clientId: e.target.value })}
                   />
-                  <HelpNote>
-                    Mushi Mushi saves the issuer and client ID for your support ticket. Don&rsquo;t paste the client
-                    secret here: give it to Supabase support directly when they ask for it.
-                  </HelpNote>
+                  {/* Text walls round 3 regression: the warning stays on screen as one line. */}
+                  <div className="flex items-center gap-1.5 text-xs text-warn">
+                    <span>Don&rsquo;t paste the client secret here: give it to Supabase support when they ask.</span>
+                    <HelpNote label="What is saved">Mushi Mushi saves the issuer and client ID for your support ticket.</HelpNote>
+                  </div>
                 </>
               )}
               <Input

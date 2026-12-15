@@ -325,9 +325,15 @@ function EnvPanel({ view }: { view: EnvView }) {
         </tbody>
       </TableShell>
       {unchecked.length > 0 && (
-        <HelpNote>
-          {unchecked.map((c) => c.label).join(', ')}: not checked. GitHub did not list these names, so Mushi Mushi probably lacks the secrets permission. Reconnect GitHub with secrets read access in Settings.
-        </HelpNote>
+        // text walls round 3: a "not checked" reason and its recovery stay on screen (T6); the detail is the (i).
+        <div className="flex items-start gap-1 text-2xs text-fg-secondary" data-testid="recipe-env-unchecked">
+          <span>
+            {unchecked.map((c) => c.label).join(', ')}: not checked (no secrets permission). Reconnect GitHub in Settings.
+          </span>
+          <HelpNote>
+            {unchecked.map((c) => c.label).join(', ')}: not checked. GitHub did not list these names, so Mushi Mushi probably lacks the secrets permission. Reconnect GitHub with secrets read access in Settings.
+          </HelpNote>
+        </div>
       )}
       {view.truncated && <p className="text-2xs text-fg-muted">More undeclared names exist than are shown.</p>}
     </div>

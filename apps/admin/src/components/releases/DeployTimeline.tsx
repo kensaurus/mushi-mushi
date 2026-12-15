@@ -281,15 +281,22 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
           {failed > 0 ? `, ${failed} failed` : ''})
         </h3>
         {data.deploys.length === 0 ? (
-          <HelpNote className="mt-1">
-            No deploy in the last {data.windowDays} days. Mushi Mushi reads GitHub deployments and deploy workflow runs on your main branch
-            {data.repoUrl ? '.' : (
-              <>
-                {' '}
-                once your repo is connected: <Link to="/connect" className={LINK_ACCENT}>Connect GitHub</Link>.
-              </>
-            )}
-          </HelpNote>
+          // text walls round 3: the state (and the connect step) is one visible line again (regression from #1498).
+          <div className="mt-1 flex items-start gap-1 text-xs text-fg-secondary" data-testid="deploy-none">
+            <span>
+              No deploy in the last {data.windowDays} days.
+              {data.repoUrl ? null : (
+                <>
+                  {' '}
+                  <Link to="/connect" className={LINK_ACCENT}>Connect GitHub</Link>.
+                </>
+              )}
+            </span>
+            <HelpNote>
+              Mushi Mushi reads GitHub deployments and deploy workflow runs on your main branch
+              {data.repoUrl ? '.' : ' once your repo is connected.'}
+            </HelpNote>
+          </div>
         ) : (
           <ListRows ordered className="mt-1" aria-label="Deploys, newest first">
             {rows.map((row, i) => (

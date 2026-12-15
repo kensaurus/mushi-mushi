@@ -21,6 +21,14 @@ import { metricScope, metricSplit, metricValue, noUserReportsLine, type PromiseH
 import { promiseTile, tileStateWords } from '../../lib/promiseTiles'
 import { comprehensionProblems, visibleText } from '../../lib/comprehension'
 
+/**
+ * What a row says on screen plus its tooltips: a metric's short name and a compact reason chip carry
+ * the full words in `title` (text walls round 3), so the full name and reason are still checked here.
+ */
+function withTooltips(el: Element): string {
+  return [el.textContent ?? '', ...[...el.querySelectorAll('[title]')].map((n) => n.getAttribute('title') ?? '')].join(' ')
+}
+
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let container: HTMLDivElement
@@ -88,7 +96,7 @@ describe('PromiseHealthView', () => {
     expect(container.textContent).not.toContain('Not computed yet')
     // A computed number with no value lately says so, never "0".
     const hr = container.querySelector('[data-metric="high_risk_unread"]')!
-    expect(hr.textContent).toContain('Not checked: no value in the last 30 days')
+    expect(withTooltips(hr)).toContain('Not checked: no value in the last 30 days')
     expect(rows()[5].querySelector('[data-testid="promise-health-state"]')!.textContent).toContain('Needs you')
   })
 
@@ -103,13 +111,15 @@ describe('PromiseHealthView', () => {
 
   it('N7 reads the grader\'s diagnosis agreement; N3 counts closes nobody was told about; N2 says its slowest tap is from reports', () => {
     render(DATA)
-    const text = visibleText(container)
     const agreement = container.querySelector('[data-metric="diagnosis_agreement"]')!
-    expect(agreement.textContent).toContain('Diagnoses the grader agreed with')
+    expect(withTooltips(agreement)).toContain('Diagnoses the grader agreed with')
     expect(agreement.textContent).toContain('0% of 15')
     expect(agreement.textContent).toContain('last 14 days')
     expect(agreement.querySelector('.text-danger')).not.toBeNull()
-    expect(text).toContain('User reports closed without a fix and without telling the reporter')
+    // The short name is on screen; the full name is its tooltip and screen-reader name (text walls round 3).
+    const untold = container.querySelector('[data-metric="closed_untold"] [data-testid="promise-health-name"]')!
+    expect(untold.textContent).toContain('Closed, no fix, untold')
+    expect(untold.getAttribute('title')).toBe('User reports closed without a fix and without telling the reporter')
     expect(container.querySelector('[data-metric="closed_untold"]')!.textContent).toContain('20 of 32')
     expect(container.querySelector('[data-metric="inp_p95"]')!.textContent).toContain('184 ms, from 8 reports')
   })
@@ -207,7 +217,7 @@ describe('PromiseHealthView', () => {
   it("N6 counts held fixes shipped without a person's decision, out of the fixes shipped", () => {
     render(DATA)
     const held = container.querySelector('[data-metric="held_shipped_without_person"]')!
-    expect(held.textContent).toContain("Held fixes shipped without a person's decision")
+    expect(withTooltips(held)).toContain("Held fixes shipped without a person's decision")
     expect(held.textContent).toContain('62 of 78 fixes shipped')
     expect(held.textContent).toContain('last 30 days')
     expect(held.querySelector('.text-danger')).not.toBeNull()
@@ -218,7 +228,7 @@ describe('PromiseHealthView', () => {
     const rage = m('rage_clicks_per_1000_sessions', { unit: 'rate', value: 4.2, of: 3100 })
     render({ ...DATA, promises: DATA.promises.map((p) => (p === n2 ? { ...n2, metrics: [rage, ...n2.metrics.slice(1)] } : p)) })
     const line = container.querySelector('[data-metric="rage_clicks_per_1000_sessions"]')!
-    expect(line.textContent).toContain('Rage taps per 1,000 visits')
+    expect(withTooltips(line)).toContain('Rage taps per 1,000 visits')
     expect(line.textContent).toContain('4.2, from 3,100 visits that count rage taps (no target yet)')
     expect(line.textContent).not.toContain('%')
     expect(comprehensionProblems(container)).toEqual([])
@@ -302,7 +312,7 @@ describe('PromiseHealthView', () => {
     const n4 = DATA.promises[3]!
     render({ ...DATA, promises: DATA.promises.map((p) => (p === n4 ? { ...n4, metrics: [n4.metrics[0]!, n4.metrics[1]!, own({ value: null, of: null, state: 'not_checked', detail: { signed_in_checks: 0 } }), ...n4.metrics.slice(2)] } : p)) })
     const line = container.querySelector('[data-metric="mushi_own_displays"]')!
-    expect(line.textContent).toContain("Mushi Mushi's own screens: open findings where numbers don't agree")
+    expect(withTooltips(line)).toContain("Mushi Mushi's own screens: open findings where numbers don't agree")
     expect(line.textContent).toContain('Not measured: needs a signed-in Screens check')
     expect(comprehensionProblems(container)).toEqual([])
   })

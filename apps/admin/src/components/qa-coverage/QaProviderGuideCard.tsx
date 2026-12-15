@@ -47,13 +47,17 @@ export function QaProviderGuideCard() {
           </li>
         ))}
       </ul>
-      <HelpNote>
-        Add Browserbase or Firecrawl keys under{' '}
-        <Link to="/settings?tab=byok#key-browserbase" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
-          Settings → AI keys
-        </Link>
-        . TDD-generated tests default to local Playwright until you approve and pick a provider.
-      </HelpNote>
+      {/* Text walls round 3 regression: the setup step stays on screen as one line. */}
+      <div className="flex items-center gap-1.5 text-xs text-fg-secondary">
+        <span>
+          Add Browserbase or Firecrawl keys under{' '}
+          <Link to="/settings?tab=byok#key-browserbase" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
+            Settings → AI keys
+          </Link>
+          .
+        </span>
+        <HelpNote label="Until then">TDD-generated tests default to local Playwright until you approve and pick a provider.</HelpNote>
+      </div>
     </FeatureExplainPanel>
   )
 }

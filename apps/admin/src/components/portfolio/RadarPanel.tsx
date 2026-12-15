@@ -193,6 +193,10 @@ function ProblemRow({ d, holes, onRerun, running }: { d: Detector; holes: HoleRo
   )
 }
 
+/** A finding message longer than this shows its first words and opens the rest. */
+const LONG_FINDING_WORDS = 12
+const FINDING_PREVIEW_WORDS = 8
+
 /**
  * A check's findings, each with its own labeled "Copy fix prompt" (ADR 0078:
  * visible name, 28px on a desktop, 40px on a phone). An icon-only 24px target
@@ -203,7 +207,15 @@ function FindingList({ findings }: { findings: Detector['findings'] }) {
     <ul className="flex flex-col gap-0.5 border-l-2 border-edge-subtle pl-2.5" data-testid="radar-findings">
       {list.map((f) => (
         <li key={f.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
-          <span className="min-w-0 text-fg">{f.message}</span>
+          {/* text walls round 3: a long finding shows its first words; the whole message opens under it. */}
+          {f.message.split(/\s+/).length > LONG_FINDING_WORDS ? (
+            <details className="min-w-0 flex-1 text-fg">
+              <summary className="cursor-pointer truncate">{f.message.split(/\s+/).slice(0, FINDING_PREVIEW_WORDS).join(' ')}…</summary>
+              <span className="block text-fg-secondary">{f.message}</span>
+            </details>
+          ) : (
+            <span className="min-w-0 text-fg">{f.message}</span>
+          )}
           {f.fix && (
             <span className="shrink-0">
               <CopyPromptButton text={`${f.message}\n\nFix: ${f.fix}`} label="Copy fix prompt" testId="copy-finding-prompt" />

@@ -69,6 +69,23 @@ export function rulesSummary(r: Rules): string {
   return `${parts.join(' · ')} (${r.timezone})`
 }
 
+/**
+ * The same rules as short chips (text walls round 3, owner
+ * 2026-12-15): the 32-word "Now: …" sentence moved to the chips' tooltip and screen-reader text.
+ */
+function rulesChips(r: Rules): string[] {
+  const chips = [
+    r.releaseMode === 'daily' ? 'Releases: daily' : 'Releases: each',
+    r.warnDelivery === 'digest' ? `Warnings: digest ${hh(r.digestHour)}` : 'Warnings: at once',
+  ]
+  if (r.quietStartHour != null && r.quietEndHour != null && r.quietStartHour !== r.quietEndHour) chips.push(`Quiet ${hh(r.quietStartHour)}–${hh(r.quietEndHour)}`)
+  const to = r.escalateTo === 'channel' ? '@channel' : r.escalateTo && r.escalateTo !== 'here' ? 'a person' : '@here'
+  chips.push(r.escalateAfterMin ? `Escalate → ${to}, ${r.escalateAfterMin} min` : 'No escalation')
+  chips.push(r.reopenWindowMin > 0 ? `Reopen within ${reopenWords(r.reopenWindowMin)}` : 'Repeat = new message')
+  chips.push(r.timezone)
+  return chips
+}
+
 const STEP_LABEL: Record<OpsTestIncidentStep['step'], string> = { opened: 'Opened', repeated: 'Happened again', resolved: 'Resolved' }
 
 export function OpsAlertRules({ rules, orgId, canEdit, onSaved }: { rules: Rules; orgId: string; canEdit: boolean; onSaved: () => void }) {
@@ -128,15 +145,14 @@ export function OpsAlertRules({ rules, orgId, canEdit, onSaved }: { rules: Rules
         <HelpNote>
           One problem is one Slack message: repeats and updates edit it, a fix turns it ✅. Low-priority alerts wait for a digest.
         </HelpNote>
-        <p className="mt-1 text-2xs text-fg-secondary" data-testid="ops-alert-rules-summary">
-          Now: {rulesSummary(rules)}
-        </p>
-        <p className="mt-1 text-2xs text-fg-secondary">
-          Rather read it by email? The daily digest across your apps can go to your inbox too:{' '}
-          <Link to="/portfolio?tab=digest" className={`font-medium ${LINK_ACCENT}`} data-testid="ops-email-digest-link">
-            Portfolio → Digest
+        <p className="mt-1 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="ops-alert-rules-summary" title={`Now: ${rulesSummary(rules)}`}>
+          <span className="sr-only">Now: {rulesSummary(rules)}</span>
+          {rulesChips(rules).map((c) => (
+            <span key={c} aria-hidden className="rounded-sm border border-edge-subtle px-1 tabular-nums">{c}</span>
+          ))}
+          <Link to="/portfolio?tab=digest" className={`ml-1 font-medium ${LINK_ACCENT}`} data-testid="ops-email-digest-link" title="The daily digest across your apps can go to your inbox too (Portfolio → Digest)">
+            Email digest →
           </Link>
-          .
         </p>
       </div>
 

@@ -364,7 +364,7 @@ export function SecurityPage() {
       <PageHeaderBar
         title="Security"
         icon={<IconShieldCheck />}
-        purpose="Find what your Supabase data and your AI setup leave open, fix it, and prove it's closed."
+        purpose="Find what your data and AI setup leave open, fix it, prove it's closed."
         helpTitle="About Security"
         helpWhatIsIt="Mushi Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. It also scans your repo's agent setup and model calls, and, if you agree, sends fixed prompt-injection probes to your own model endpoint. A finding closes only when a re-test proves it closed."
         helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi Mushi re-tests it."
@@ -479,13 +479,23 @@ export function SecurityPage() {
 
       {pageView === 'history' && data?.lastRun && (
         <Section title="What this run checked">
-          <p className="text-sm text-fg-secondary">
-            {data.running
-              ? 'A check is running. What it checked appears here when it finishes.'
-              : data.lastRun.status === 'error'
-                ? lastRunStopped(data.lastRun)
-                : `Checked: ${(data.lastRun.summary?.checked ?? []).map((c) => CHECK_LABEL[c] ?? c).join(', ') || 'nothing'}.`}
-          </p>
+          {data.running || data.lastRun.status === 'error' ? (
+            <p className="text-sm text-fg-secondary">
+              {data.running ? 'A check is running. What it checked appears here when it finishes.' : lastRunStopped(data.lastRun)}
+            </p>
+          ) : (
+            // Text walls round 3: what ran is a row of chips, not a 40-word list sentence.
+            <p className="flex flex-wrap items-center gap-1 text-sm text-fg-secondary" data-testid="security-checked">
+              <span className="font-medium text-fg">Checked:</span>
+              {(data.lastRun.summary?.checked ?? []).length === 0 ? (
+                <span>nothing</span>
+              ) : (
+                (data.lastRun.summary?.checked ?? []).map((c) => (
+                  <span key={c} className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">{CHECK_LABEL[c] ?? c}</span>
+                ))
+              )}
+            </p>
+          )}
           {notChecked.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="security-not-checked">
               {/* Checks skipped for the same reason share one line: the live walk (2026-12-05) found one

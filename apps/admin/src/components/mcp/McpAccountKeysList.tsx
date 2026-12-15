@@ -69,6 +69,30 @@ export function accountKeyExpiryNote(key: Pick<AccountKeyRow, 'expires_at'> & Pa
   return 'Renews automatically while the client is connected'
 }
 
+/**
+ * The expiry as a slim chip (text walls round 3): the full note is the chip's
+ * title and sr-only copy, so "Sign in again from your editor by …" is not a
+ * sentence repeated under every key.
+ */
+function accountKeyExpiryChip(key: Pick<AccountKeyRow, 'expires_at' | 'scopes'>, nowMs = Date.now()): string | null {
+  if (!key.expires_at) return null
+  const t = Date.parse(key.expires_at)
+  if (!Number.isFinite(t)) return null
+  if (isWorkerKey(key)) return `Stops ${shortDate(key.expires_at)}`
+  if (t - nowMs > 2 * 60 * 60 * 1000) return `Sign in by ${shortDate(key.expires_at)}`
+  return 'Renews itself'
+}
+
+/** What a key reaches, as short chips: names past the third fold into "+N". */
+function reachChips(key: Pick<AccountKeyRow, 'all_projects' | 'projects'>): string[] {
+  if (key.all_projects) return ['All projects']
+  if (key.projects.length === 0) return ['No projects']
+  const names = key.projects.map((p) => p.name)
+  return names.length > 3 ? [...names.slice(0, 3), `+${names.length - 3}`] : names
+}
+
+const KEY_CHIP = 'rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary'
+
 /** A key a local worker runs with (`worker:run`), made on Fix progress › Workers. */
 function isWorkerKey(key: Partial<Pick<AccountKeyRow, 'scopes'>>): boolean {
   return (key.scopes ?? []).includes('worker:run')
@@ -105,8 +129,12 @@ export function McpAccountKeysList() {
 
   const keys = data?.keys ?? []
   const notice = reauthNotice(data?.reauth_by)
+  // Text walls round 3: the required step stays one visible line; the why opens behind the (i).
   const noticeLine = notice ? (
-    <p className="text-xs text-fg-secondary" role="status" data-testid="mcp-reauth-notice">{notice}</p>
+    <div className="flex items-center gap-1.5 text-xs text-fg-secondary" role="status" data-testid="mcp-reauth-notice">
+      <span>Older editor connections: sign in again by {shortDate(data?.reauth_by ?? '')}</span>
+      <HelpNote label="Why sign in again">{notice}</HelpNote>
+    </div>
   ) : null
   if (keys.length === 0) {
     return (
@@ -130,12 +158,27 @@ export function McpAccountKeysList() {
                 {key.label ?? 'Account key'}
                 <code className="ml-2 font-mono text-2xs text-fg-muted">{key.prefix}…</code>
               </p>
-              <p className="text-2xs text-fg-muted">
-                {accountKeyReach(key)} · {key.scopes.join(', ') || 'no scopes'} · created {shortDate(key.created_at)}
+              {/* Text walls round 3: reach, scopes and expiry are chips, not a sentence per key. */}
+              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-2xs text-fg-muted">
+                <span className="sr-only">{accountKeyReach(key)}</span>
+                {reachChips(key).map((chip) => (
+                  <span key={chip} className={KEY_CHIP} title={accountKeyReach(key)} aria-hidden="true">{chip}</span>
+                ))}
+                {key.scopes.length > 0 ? (
+                  key.scopes.map((scope) => (
+                    <code key={scope} className={`${KEY_CHIP} font-mono`}>{scope}</code>
+                  ))
+                ) : (
+                  <span className={KEY_CHIP}>no scopes</span>
+                )}
+                <span className="text-fg-faint">created {shortDate(key.created_at)}</span>
+                {accountKeyExpiryNote(key) ? (
+                  <span data-testid="mcp-account-key-expiry" title={accountKeyExpiryNote(key) ?? undefined}>
+                    <span className={KEY_CHIP} aria-hidden="true">{accountKeyExpiryChip(key)}</span>
+                    <span className="sr-only">{accountKeyExpiryNote(key)}</span>
+                  </span>
+                ) : null}
               </p>
-              {accountKeyExpiryNote(key) ? (
-                <p className="text-2xs text-fg-muted" data-testid="mcp-account-key-expiry">{accountKeyExpiryNote(key)}</p>
-              ) : null}
             </div>
             <Btn kind="destructive" variant="ghost" size="sm" onClick={() => setConfirming(key)} aria-label={`Revoke ${key.label ?? 'account key'} ${key.prefix ?? ''}`}>
               Revoke

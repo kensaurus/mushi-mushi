@@ -553,10 +553,10 @@ function FallbackCommandsFromDiag({
     <Card  className="space-y-2 p-3">
       <p className="text-xs font-medium text-fg-secondary">Manual setup commands (no API key pre-filled):</p>
       {!repoUrl && (
-        <HelpNote>
-          No GitHub repo is linked yet, so replace <span className="font-mono">your-org/your-repo</span> with
-          your repo, or link it in the GitHub section above.
-        </HelpNote>
+        // Text walls round 3 regression: a step the commands need, so it stays on screen.
+        <p className="text-2xs text-fg-secondary">
+          Replace <span className="font-mono">your-org/your-repo</span> with your repo, or link it under GitHub above.
+        </p>
       )}
       <div className="space-y-1.5">
         {commands.map((cmd) => (
@@ -568,10 +568,11 @@ function FallbackCommandsFromDiag({
           </div>
         ))}
       </div>
-      <HelpNote>
-        With a GitHub token stored, "Sync CI secrets" mints a key and writes these for you.
-        Until then, run these commands yourself.
-      </HelpNote>
+      {/* Text walls round 3 regression: the step stays visible; the why opens behind the (i). */}
+      <div className="flex items-center gap-1.5 text-2xs text-fg-secondary">
+        <span>Until then, run these commands yourself.</span>
+        <HelpNote label="Until when">With a GitHub token stored, "Sync CI secrets" mints a key and writes these for you.</HelpNote>
+      </div>
     </Card>
   )
 }

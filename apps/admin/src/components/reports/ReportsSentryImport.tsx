@@ -55,9 +55,10 @@ export function ReportsSentryImport({ onClose, onImported }: Props) {
         <SentryImportPanel sentryProjects={sentryProjectsFromConfig(config)} onImported={onImported} showHeading={false} />
       ) : (
         <div className="border-t border-edge-subtle px-3 py-2 mt-2 flex flex-wrap items-center gap-2">
-          <HelpNote>
-            Sentry is not connected for this app yet. Add your Sentry org slug and an auth token, then come back.
-          </HelpNote>
+          {/* The setup step is one visible line (text walls round 3, regression fix). */}
+          <p className="min-w-48 flex-1 text-2xs text-fg-secondary">
+            Sentry is not connected for this app yet. Add your Sentry org slug and an auth token.
+          </p>
           <Btn kind="open" to="/integrations/config" size="sm">
             Connect Sentry
           </Btn>

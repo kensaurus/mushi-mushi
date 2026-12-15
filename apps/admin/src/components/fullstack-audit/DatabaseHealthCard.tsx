@@ -152,9 +152,22 @@ function HealthBody({ payload }: { payload: DbHealthPayload }) {
       {h.advice.length > 0 && (
         <Callout tone={h.grade === 'act' ? 'danger' : h.grade === 'watch' ? 'warn' : 'info'}>
           <ul className="list-disc space-y-1 pl-4 text-sm">
-            {h.advice.map((a) => (
-              <li key={a}>{a}</li>
-            ))}
+            {/* text walls round 3: a long piece of advice shows its finding; what to do opens under it. */}
+            {h.advice.map((a) => {
+              const cut = a.indexOf(': ')
+              return (
+                <li key={a}>
+                  {a.split(/\s+/).length > 15 && cut > 0 ? (
+                    <details>
+                      <summary className="cursor-pointer">{a.slice(0, cut)}</summary>
+                      <span className="block text-xs">{a.slice(cut + 2)}</span>
+                    </details>
+                  ) : (
+                    a
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </Callout>
       )}

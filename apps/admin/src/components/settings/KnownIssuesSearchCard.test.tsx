@@ -71,12 +71,14 @@ describe('KnownIssuesSearchCard', () => {
     await render()
     // The lead line is visible; the full rule sits behind the (i) (round-3 review 2026-11-19).
     const text = container.textContent ?? ''
-    expect(text).toContain('Off by default')
+    // Text walls round 3: a short name on screen, the whole rule (default off included) in the (i).
     expect(text).toContain('Firecrawl')
-    expect(text).toContain('GitHub and Stack Overflow')
+    expect(text).toContain('Stack Overflow')
     const hint = Array.from(container.querySelectorAll('[aria-label]'))
       .map((el) => el.getAttribute('aria-label') ?? '')
       .find((label) => label.includes('error message'))
+    expect(hint).toContain('Off by default')
+    expect(hint).toContain('GitHub and Stack Overflow')
     expect(hint).toContain('IDs, URLs and long numbers removed')
   })
 

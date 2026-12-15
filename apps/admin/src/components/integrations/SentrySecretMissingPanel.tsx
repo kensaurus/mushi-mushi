@@ -88,10 +88,13 @@ export function SentrySecretMissingPanel({
 
   return (
     <div className={`mx-3 mb-2 rounded-sm px-3 py-2 text-2xs space-y-2 ${CHIP_TONE.warn}`} data-testid="mushi-sentry-secret-missing">
-      <HelpNote>
-        <strong>Sentry alerts are being dropped.</strong> Sentry sends them to this app, but Mushi Mushi has no webhook
-        secret to check them with, so it rejects each one.
-      </HelpNote>
+      {/* Text walls round 3 regression: an error line stays on screen; the why opens behind the (i). */}
+      <div className="flex items-center gap-1.5">
+        <strong>Sentry alerts are being dropped.</strong>
+        <HelpNote label="Why">
+          Sentry sends them to this app, but Mushi Mushi has no webhook secret to check them with, so it rejects each one.
+        </HelpNote>
+      </div>
       {canManage ? (
         <>
           <div className="space-y-1.5">

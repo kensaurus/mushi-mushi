@@ -97,7 +97,9 @@ describe('AutofixModePanel', () => {
     state.get = { autofix_enabled: true, autofix_mode: 'confident', can_toggle: true, certified_kinds: ["Mushi Mushi's own check findings with a deep diagnosis"] }
     await render()
     const line = () => container.querySelector('[data-testid="autofix-certified-kinds"]')?.textContent
-    expect(line()).toBe("Starts fixes on its own for: Mushi Mushi's own check findings with a deep diagnosis.")
+    // Text walls round 3: the kinds sit in a fold under one line, each one its own item.
+    expect(line()).toContain('Starts fixes on its own for these kinds of report')
+    expect(container.querySelector('[data-testid="autofix-certified-kinds"] li')?.textContent).toBe("Mushi Mushi's own check findings with a deep diagnosis")
     expect(line()).not.toMatch(/\d/)
     act(() => root.unmount())
     root = createRoot(container)

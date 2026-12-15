@@ -16,7 +16,7 @@
  *          comparison lives on `/billing` by default, not behind a click.
  */
 
-import { Badge, Btn } from '../ui'
+import { Badge, Btn, InfoHint } from '../ui'
 import { ContainedBlock } from '../report-detail/ReportSurface'
 import { ENTERPRISE_MAILTO, isSalesLedPlan } from '../../lib/salesContact'
 
@@ -40,6 +40,11 @@ interface FeatureRow {
   key: string
   label: string
   hint?: string
+  /**
+   * A money or limit fact the hint holds, kept on screen as a few words (text walls round 3: the
+   * explanation moved to the (i) tooltip; what is billed and what each plan includes never hides).
+   */
+  note?: string
   /** Render the value for a given plan. `true/false` → ✓/—, anything else rendered as-is. */
   render: (plan: PlanCatalogEntry) => string | boolean
 }
@@ -63,6 +68,7 @@ const GROUPS: FeatureGroup[] = [
         key: 'diagnoses',
         label: 'Diagnoses / month',
         hint: 'Plain-English diagnoses of your bug reports, counted across every app in the team. Reports are still captured past the limit.',
+        note: 'reports still captured past the limit',
         render: p =>
           p.included_diagnoses_per_month == null ? 'Unlimited' : p.included_diagnoses_per_month.toLocaleString(),
       },
@@ -70,6 +76,7 @@ const GROUPS: FeatureGroup[] = [
         key: 'diagnosis_overage',
         label: 'Then, per diagnosis',
         hint: 'What each diagnosis past the monthly amount costs, up to the spend cap you set.',
+        note: 'up to the spend cap you set',
         render: p =>
           p.overage_unit_amount_decimal_diagnoses != null
             ? `$${Number(p.overage_unit_amount_decimal_diagnoses).toFixed(2)} each`
@@ -87,6 +94,7 @@ const GROUPS: FeatureGroup[] = [
         key: 'seats',
         label: 'Admin seats',
         hint: 'Team members that can use the console. Teams start at Studio.',
+        note: 'teams start at Studio',
         render: p => Boolean(p.feature_flags?.teams) ? (p.seat_limit == null ? 'Unlimited' : String(p.seat_limit)) : 'Solo',
       },
     ],
@@ -98,6 +106,7 @@ const GROUPS: FeatureGroup[] = [
         key: 'byok',
         label: 'Use your own AI and Cursor keys',
         hint: 'Fix PRs and their reviews run on your own Anthropic / Cursor key; we bill nothing for those calls.',
+        note: 'we bill nothing for those calls',
         render: p => Boolean(p.feature_flags?.byok),
       },
       {
@@ -118,6 +127,7 @@ const GROUPS: FeatureGroup[] = [
         // sells is Mushi Mushi running it for you in your cloud.
         label: 'Managed in your cloud account',
         hint: 'We run and support Mushi Mushi inside your own cloud account. Self-hosting it yourself is free on any plan.',
+        note: 'self-hosting is free on any plan',
         render: p => Boolean(p.feature_flags?.self_hosted),
       },
     ],
@@ -135,6 +145,7 @@ const GROUPS: FeatureGroup[] = [
         key: 'audit_log',
         label: 'Audit log',
         hint: 'Every plan: admin actions and MCP calls, sealed so changes show, exportable.',
+        note: 'every plan',
         render: () => true,
       },
       {
@@ -293,11 +304,16 @@ export function PlanComparisonTable({
             Plans at a glance
           </h3>
           <ContainedBlock tone="muted" className="mt-1">
-            <p className="text-2xs text-fg-muted">
-              Billed monthly or yearly (2 months free) · cancel any time · prices in USD
+            {/* text walls round 3: the billing terms as separate short facts, each still visible. */}
+            <p className="flex flex-wrap gap-x-1 text-2xs text-fg-muted">
+              <span>Billed monthly or yearly (2 months free)</span>
+              <span aria-hidden>·</span>
+              <span>cancel any time</span>
+              <span aria-hidden>·</span>
+              <span>prices in USD</span>
               {currentUsage && (
                 <>
-                  {' · '}
+                  <span aria-hidden>·</span>
                   <span className="text-fg-secondary">
                     Each column shows whether your{' '}
                     <span className="font-mono text-fg">{currentUsage.apps.toLocaleString()}</span>{' '}
@@ -453,10 +469,12 @@ function RowCells({
         role="rowheader"
         className={`py-1.5 text-2xs text-fg-muted ${isLastRow ? '' : 'border-b border-edge-subtle/60'}`}
       >
-        <span className="font-medium text-fg-secondary">{row.label}</span>
-        {row.hint && (
-          <span className="block text-3xs text-fg-faint mt-0.5">{row.hint}</span>
-        )}
+        {/* text walls round 3: the row's explanation is its (i) tooltip; a money or limit note stays visible. */}
+        <span className="inline-flex items-center gap-1">
+          <span className="font-medium text-fg-secondary">{row.label}</span>
+          {row.hint && <InfoHint content={row.hint} />}
+        </span>
+        {row.note && <span className="block text-3xs text-fg-faint mt-0.5">{row.note}</span>}
       </div>
       {plans.map(p => {
         const value = row.render(p)

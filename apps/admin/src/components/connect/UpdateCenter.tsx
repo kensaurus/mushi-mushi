@@ -185,10 +185,13 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
             </span>
             <StatusPill status={ci.status} label={ci.label} />
           </p>
-          <HelpNote>
-            Review and merge it on GitHub. Lockfile: your Mushi lockfile workflow refreshes it on
-            the PR branch; without one, run your package manager after merging.
-          </HelpNote>
+          {/* Text walls round 3 regression: the required step stays on screen as one line. */}
+          <div className="flex items-center gap-1.5 text-xs text-fg-secondary">
+            <span>Review and merge it on GitHub, then run your package manager if no lockfile workflow did.</span>
+            <HelpNote label="About the lockfile">
+              Your Mushi Mushi lockfile workflow refreshes the lockfile on the PR branch; without one, run your package manager after merging.
+            </HelpNote>
+          </div>
         </div>
       )}
       {view.mode === 'pr_merged' && (

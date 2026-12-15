@@ -95,10 +95,14 @@ export function FunnelCard({ orgId }: { orgId: string }) {
         </div>
       )}
       {data && data.state === 'not_set_up' && !editing && (
-        <HelpNote>
-          Not set up. Pick the event names every app sends, in order, to compare sign-up to first use to coming back across apps.
-          {canManage === false ? ` Setting it up: ${ORG_ADMIN_ONLY_HINT}` : ''}
-        </HelpNote>
+        // text walls round 3: the setup step is one visible line again (regression from #1498).
+        <div className="flex items-start gap-1 text-xs text-fg-secondary" data-testid="funnel-not-set-up">
+          <span>
+            Not set up. Pick the event names every app sends, in order.
+            {canManage === false ? ` Setting it up: ${ORG_ADMIN_ONLY_HINT}` : ''}
+          </span>
+          <HelpNote>The steps compare sign-up to first use to coming back across apps.</HelpNote>
+        </div>
       )}
       {data && data.definition && (
         <div className="flex flex-col gap-2">

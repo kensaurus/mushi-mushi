@@ -48,7 +48,6 @@ import { Btn, ErrorAlert, Input, ResultChip, SelectField, Textarea, Toggle } fro
 import { IconDiff, IconGithub, IconJudge, IconShield, IconShieldCheck, IconTerminal, IconUndo } from '../icons'
 import { SettingsFormFooter } from './SettingsFormFooter'
 import { SettingsList, SettingsRow } from './SettingsRow'
-import { HelpNote } from '../ui/HelpNote'
 
 /** Where `?tab=fixes` scrolls to. */
 const VERIFIED_MERGE_SECTION_ID = SETTINGS_SECTION_IDS.verifiedMerge
@@ -295,9 +294,10 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         description="Mushi Mushi merges an agent's fix by itself only on proof, never on an AI's opinion alone."
       >
         {readOnly && (
-          <HelpNote data-testid="verified-merge-readonly">
-            You are a viewer in this team, so these settings are read-only. An owner, admin or member can change them.
-          </HelpNote>
+          // Why every control is locked stays on screen (text walls round 3, regression fix).
+          <p className="text-xs text-fg-secondary" data-testid="verified-merge-readonly">
+            Read-only: you are a viewer here. An owner, admin or member can change these.
+          </p>
         )}
 
         <SettingsRow
@@ -346,6 +346,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         <SettingsRow
           icon={<IconTerminal size={16} />}
           title="Where the proof runs"
+          tag="Where verify runs"
           purpose="The runner labels the Mushi Mushi verify workflow asks for. Pick your own machine's label to run it there instead of on GitHub's."
         >
           <div className="space-y-2">
@@ -431,6 +432,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         <SettingsRow
           icon={<IconTerminal size={16} />}
           title="Test command"
+          tag="Test command for fixes"
           purpose="How to run the tests a fix adds or changes. Mushi Mushi puts those test files where {files} is."
         >
           <div className="max-w-lg">
@@ -481,6 +483,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         <SettingsRow
           icon={<IconShield size={16} />}
           title="Extra protected files"
+          tag="Touching these waits for you"
           purpose="A fix that touches these waits for you. Deleted tests, removed assertions, skipped tests, CI config and lockfiles always do."
         >
           <div className="max-w-lg">
@@ -500,6 +503,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         <SettingsRow
           icon={<IconJudge size={16} />}
           title="Second review"
+          tag="Can stop a merge, never start"
           purpose="A model from another company reviews the fix after every other check passes, on your own key. It can stop a merge, never start one."
           status={
             <p className="text-sm text-fg-secondary" data-testid="verify-judge-key">
@@ -550,6 +554,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         <SettingsRow
           icon={<IconUndo size={16} />}
           title="If a merged fix breaks something"
+          tag="72 h watch; revert waits for you"
           purpose="For 72 hours after Mushi Mushi merges a fix, it watches CI on the merge, the report, and new reports in the files the fix changed. A revert PR waits for you to merge it."
         >
           <div className="max-w-xs">
@@ -571,6 +576,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         <SettingsRow
           icon={<IconGithub size={16} />}
           title="Mushi Mushi verify workflow"
+          tag="Fix tests run twice"
           purpose="A GitHub Actions workflow in your repository that runs the fix's tests twice: with the fix they must pass, without it they must fail. It needs no Mushi Mushi secret."
           status={workflowStatus}
           action={

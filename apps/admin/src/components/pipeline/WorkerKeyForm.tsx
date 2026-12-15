@@ -68,7 +68,11 @@ export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
         <p className="text-xs text-fg-muted" data-testid="worker-key-expiry">
           {created.expiresAt ? `Stops working ${new Date(created.expiresAt).toLocaleString()}.` : 'Works until you revoke it.'}
         </p>
-        <HelpNote>On the machine, paste it into the install (it is read from stdin, so it stays out of your shell history):</HelpNote>
+        {/* The setup step is a visible line; why stdin sits in the (i) (text walls round 3, regression fix). */}
+        <div className="flex flex-wrap items-center gap-1 text-xs text-fg-secondary">
+          <span>On the machine, paste it into the install:</span>
+          <HelpNote>The install reads the key from stdin, so it stays out of your shell history.</HelpNote>
+        </div>
         <CodeValue value="mushi worker install --key-stdin --lane my-app --project <app id> --repo-dir ~/src/my-app" className="w-full" />
       </div>
     )

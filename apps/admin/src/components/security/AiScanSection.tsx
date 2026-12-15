@@ -270,10 +270,19 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
 
       {toApprove.length > 0 && (
         <Section title="MCP tools waiting for approval">
-          <HelpNote>
-            The latest CLI run listed {toApprove.length} tool{toApprove.length === 1 ? '' : 's'} from this repo's MCP config that no one approved yet: {toApprove.slice(0, 8).join(', ')}
-            {toApprove.length > 8 ? ', …' : ''}. Once approved, a later change to a tool's description or inputs is flagged.
-          </HelpNote>
+          {/* Text walls round 3 regression: what needs approval stays on screen, one line plus the tool names as chips. */}
+          <div className="flex flex-wrap items-center gap-1 text-sm text-fg-secondary" data-testid="ai-scan-tools-to-approve">
+            <span>{toApprove.length} tool{toApprove.length === 1 ? '' : 's'} from the latest CLI run need your approval</span>
+            <HelpNote label="What approval does">
+              The latest CLI run listed {toApprove.length} tool{toApprove.length === 1 ? '' : 's'} from this repo's MCP config that no one approved yet. Once approved, a later change to a tool's description or inputs is flagged.
+            </HelpNote>
+          </div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {toApprove.slice(0, 8).map((t) => (
+              <code key={t} className="rounded-sm border border-edge-subtle px-1 font-mono text-2xs text-fg-secondary">{t}</code>
+            ))}
+            {toApprove.length > 8 ? <span className="text-2xs text-fg-muted">+{toApprove.length - 8}</span> : null}
+          </div>
           <div className="mt-2">
             <Btn kind="save" size="sm" variant="ghost" onClick={approveTools} disabled={busy === 'tools'} aria-busy={busy === 'tools' || undefined}>
               Approve these tools

@@ -277,10 +277,14 @@ export function TesterSettingsPage() {
             ) : (
               <div className="space-y-3">
                 <ContainedBlock tone="muted">
-                  <HelpNote>
-                    Identity verification (W-9 or W-8BEN) is required once your gift-card redemptions
-                    reach $400 in a calendar year. You can also complete it proactively.
-                  </HelpNote>
+                  {/* KYC copy stays on screen as one line (text walls round 3, regression fix). */}
+                  <div className="flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
+                    <span>W-9 or W-8BEN is required once redemptions reach $400 a year.</span>
+                    <HelpNote>
+                      Identity verification (W-9 or W-8BEN) is required once your gift-card redemptions reach $400 in a
+                      calendar year. You can also complete it proactively.
+                    </HelpNote>
+                  </div>
                 </ContainedBlock>
                 <KycForm
                   countryCode={profile?.country ?? null}
@@ -374,10 +378,11 @@ export function TesterSettingsPage() {
               </div>
             }
           >
-            <HelpNote>
-              This permanently deletes your tester profile, submission history, and unredeemed balance.
-              This action cannot be undone. Any pending redemptions will be cancelled.
-            </HelpNote>
+            {/* A warning before a destructive action is never behind an (i) (text walls round 3, regression fix). */}
+            <p className="text-sm text-fg-secondary">
+              This permanently deletes your tester profile, submissions and unredeemed balance. It cannot be undone; pending
+              redemptions are cancelled.
+            </p>
           </Modal>
         </>
       )}

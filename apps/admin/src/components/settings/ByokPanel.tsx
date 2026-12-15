@@ -36,7 +36,8 @@ import {
 } from './byokPool';
 import { useByokPool } from './ByokPoolContext';
 import { usePageData } from '../../lib/usePageData';
-import { creditsLine, spendLine, type ByokCreditsResponse } from './byokCredits';
+import { creditsLine, spendLine, type ByokCreditsResponse, type ProviderSpend } from './byokCredits';
+import { ChipLine } from './ChipLine';
 import {
   isLegacyKey,
   keyStatusView,
@@ -100,21 +101,21 @@ const PROVIDER_META: Record<string, ProviderMeta> = {
     purpose: 'Reads each bug report, writes the diagnosis, and drafts the fix.',
     placeholder: 'sk-ant-api03-…',
     consoleUrl: 'https://console.anthropic.com/settings/keys',
-    emptyDetail: "Using Mushi Mushi's shared key. Add yours to bill your own Anthropic account.",
+    emptyDetail: "Using Mushi Mushi's shared key.",
   },
   openai: {
     name: 'OpenAI',
     purpose: 'Backup when Anthropic is unavailable, search embeddings, and speech-to-text for voice reports.',
     placeholder: 'sk-proj-…',
     consoleUrl: 'https://platform.openai.com/api-keys',
-    emptyDetail: "No backup key of your own. Mushi Mushi's shared backup is used when the server has one.",
+    emptyDetail: "No backup key: the server's shared one, if any.",
   },
   openrouter: {
     name: 'OpenRouter',
     purpose: 'One key for many models. Used as a backup after your OpenAI keys (not for speech-to-text or fine-tuning).',
     placeholder: 'sk-or-v1-…',
     consoleUrl: 'https://openrouter.ai/settings/keys',
-    emptyDetail: 'Optional. Add a key to use OpenRouter as a backup and see its remaining credits here.',
+    emptyDetail: 'Optional backup.',
   },
   cursor: {
     name: 'Cursor cloud agent',
@@ -128,25 +129,58 @@ const PROVIDER_META: Record<string, ProviderMeta> = {
     purpose: 'Reads public web pages, such as library docs, while diagnosing and mapping your app.',
     placeholder: 'fc-…',
     consoleUrl: 'https://www.firecrawl.dev/app/api-keys',
-    emptyDetail: "No key of your own. Web tools use Mushi Mushi's shared key when the server has one.",
+    emptyDetail: "No key: the server's shared one, if any.",
   },
   browserbase: {
     name: 'Browserbase',
     purpose: 'Runs your scheduled browser tests in a cloud browser on your own account.',
     placeholder: 'bb-…',
     consoleUrl: 'https://www.browserbase.com/settings',
-    emptyDetail: "No key of your own. Scheduled browser tests use Mushi Mushi's shared account when the server has one.",
+    emptyDetail: "No key: the server's shared account, if any.",
   },
   supabase: {
     name: 'Supabase (read-only)',
     purpose: "Lets diagnoses read your app's database structure, advisors, functions and logs. Mushi Mushi never writes to it.",
     placeholder: 'sbp_…',
     consoleUrl: 'https://supabase.com/dashboard/account/tokens',
-    emptyDetail: 'Not linked. Diagnoses work without it, but miss your database.',
+    emptyDetail: 'Not linked: diagnoses miss your database.',
     guidance:
       'Create a scoped token: this one project only; Database, Edge Functions, Advisors and Logs set to Read and nothing else; with an expiry date (copy that date into "Expires on" below). Save the project ref under General first, because the token is checked against it.',
   },
 };
+
+/**
+ * Two to four words per provider shown under its name; the full purpose sits in the (i) beside
+ * them. Seven one-line purposes made this tab a wall (text walls round 3, owner 2026-12-15).
+ */
+function providerTag(provider: string, aiProvider: AiProvider | null): string | undefined {
+  if (aiProvider === 'openai' && provider === 'anthropic') return 'Not used on OpenAI';
+  if (aiProvider === 'openai' && provider === 'openai') return 'Runs every AI step';
+  return PROVIDER_TAG[provider];
+}
+
+const PROVIDER_TAG: Record<string, string> = {
+  anthropic: 'Diagnosis and fixes',
+  openai: 'Backup, search, voice',
+  openrouter: 'Many-model backup',
+  cursor: 'Fixes as Cursor PRs',
+  firecrawl: 'Reads web pages',
+  browserbase: 'Cloud browser tests',
+  supabase: 'Reads your database',
+};
+
+/** "$2.47 · 619 calls · 5,411,238 tokens · 619 on your keys": spendLine's facts as chips. */
+function spendChips(s: ProviderSpend | undefined): string[] {
+  if (!s || s.calls === 0) return ['No calls from this app · 30 d'];
+  const n = new Intl.NumberFormat('en-US');
+  return [
+    `$${s.costUsd.toFixed(2)} · 30 d`,
+    `${n.format(s.calls)} ${s.calls === 1 ? 'call' : 'calls'}`,
+    `${n.format(s.inputTokens + s.outputTokens)} tokens`,
+    `${n.format(s.byokCalls)} on your keys`,
+    ...(s.unpricedCalls ? [`${n.format(s.unpricedCalls)} not priced yet`] : []),
+  ];
+}
 
 // Kept on one line: byok-lifecycle-contract.test.ts asserts the provider order.
 // prettier-ignore
@@ -686,7 +720,7 @@ export function ByokPanel() {
             return (
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-secondary" data-testid="byok-duplicate-key">
                 <StatusPill status="slow" label="Same key twice" />
-                <span>This key is also saved {where}. One copy is enough: remove one.</span>
+                <span>Also saved {where} · remove one</span>
               </p>
             );
           })()}
@@ -920,7 +954,16 @@ export function ByokPanel() {
               id={`key-${provider}`}
               icon={<BrandIcon brand={provider} size={18} decorative />}
               title={meta.name}
-              purpose={providerPurpose(provider, aiProvider) ?? meta.purpose}
+              purpose={(() => {
+                const full = providerPurpose(provider, aiProvider) ?? meta.purpose;
+                const tag = providerTag(provider, aiProvider);
+                return tag ? (
+                  <span className="inline-flex items-center gap-1" data-testid={`byok-purpose-${provider}`}>
+                    <span title={full}>{tag}</span>
+                    <InfoHint content={full} />
+                  </span>
+                ) : full;
+              })()}
               status={providerStatus}
               action={
                 <>
@@ -954,11 +997,11 @@ export function ByokPanel() {
                   }}
                 />
               )}
-              {Array.isArray(credits.data?.spend30d) && SPEND_PROVIDERS.has(provider) && (
-                <p className="text-xs text-fg-muted">
-                  {spendLine(credits.data?.spend30d?.find((s) => s.provider === provider))}
-                </p>
-              )}
+              {Array.isArray(credits.data?.spend30d) && SPEND_PROVIDERS.has(provider) && (() => {
+                // This app's 30 days as chips; the sentence is the line's title and screen-reader text.
+                const s = credits.data?.spend30d?.find((x) => x.provider === provider);
+                return <ChipLine text={spendLine(s)} chips={spendChips(s)} className="text-fg-muted" />;
+              })()}
               {keyCount > 0 && (
                 <ul className="divide-y divide-edge-subtle border-t border-edge-subtle">
                   {providerKeys.map(keyLine)}

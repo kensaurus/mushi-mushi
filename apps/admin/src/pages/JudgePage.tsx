@@ -34,7 +34,7 @@ import {
 } from '../components/charts'
 import { useToast } from '../lib/toast'
 import { useEntitlements } from '../lib/useEntitlements'
-import { agreementSummary, breakdownAgreement, peopleAgreement, type GraderPatch } from '../lib/judgeReview'
+import { agreementSummary, breakdownAgreement, firstSentence, peopleAgreement, type GraderPatch } from '../lib/judgeReview'
 import { JudgeReviewRows } from '../components/judge/JudgeReviewRows'
 import { describeJudgeRun, useJudgeRunPrefill, type JudgeRunResponse } from '../lib/judgeRun'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -984,8 +984,9 @@ export function JudgePage() {
                         {disagreementReason && (
                           // A note, not a warning: grey, no glyph (2026-11-19: amber italic "⚠").
                           <Tooltip content={disagreementReason}>
-                            <p className="mt-1 text-3xs text-fg-muted line-clamp-2 cursor-help" data-testid="judge-note">
-                              {disagreementReason}
+                            {/* The first sentence on screen; the grader's whole note on hover (text walls round 3). */}
+                            <p className="mt-1 text-3xs text-fg-muted line-clamp-1 cursor-help" data-testid="judge-note">
+                              {firstSentence(disagreementReason) ?? disagreementReason}
                             </p>
                           </Tooltip>
                         )}
@@ -1098,7 +1099,8 @@ function JudgeGradeRows({ evals }: { evals: readonly EvalRow[] }) {
                 </span>
               ))}
             </p>
-            {note ? <p className="line-clamp-2 text-2xs text-fg-muted">{note}</p> : null}
+            {/* The grader's first sentence; the whole note is the tooltip (text walls round 3: 100–165-word notes at 390). */}
+            {note ? <p className="line-clamp-1 text-2xs text-fg-muted" title={note}>{firstSentence(note) ?? note}</p> : null}
             <p className="flex flex-wrap items-center gap-x-2 text-2xs text-fg-faint">
               {e.report_severity ? <SignalChip tone={severityChipTone(e.report_severity)}>{e.report_severity}</SignalChip> : null}
               {e.prompt_version ? <span className="font-mono">{e.prompt_version}</span> : null}

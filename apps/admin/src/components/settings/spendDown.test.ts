@@ -5,6 +5,8 @@ import {
   spendDownPauses,
   spendDownScoreLine,
   spendDownStops,
+  spendDownStopGroups,
+  shortStopReason,
   type SpendDownKeyStatus,
 } from './spendDown'
 
@@ -104,6 +106,41 @@ describe('spendDownStops', () => {
     expect(spendDownStops(k)).toEqual(['glot.it, yen-yen and 2 more: No open report to fix', 'solo-boss: Auto-fix is off'])
     const three = { ...k, lastSummary: { projects: stopped([0, 1, 2], 'No open report to fix') } }
     expect(spendDownStops(three)).toEqual(['glot.it, yen-yen and tsumagoi: No open report to fix'])
+  })
+})
+
+describe('spendDownStopGroups', () => {
+  // Text walls round 3: four "Already fixed by PR #N" lines differed only in the number.
+  it('folds reasons that differ only by PR number into one group, each app keeping its own reason', () => {
+    const projects = ['glot.it', 'yen-yen', 'tsumagoi'].map((name, i) => ({ id: `p${i}`, name }))
+    const k = {
+      ...base,
+      projects,
+      lastSummary: {
+        projects: [
+          { projectId: 'p0', dispatched: 0, stopped: 'Already fixed by PR #1710 — reopen the report to dispatch again.' },
+          { projectId: 'p1', dispatched: 0, stopped: 'Already fixed by PR #57 — reopen the report to dispatch again.' },
+          { projectId: 'p2', dispatched: 0, stopped: 'Auto-fix is off' },
+        ],
+      },
+    }
+    const groups = spendDownStopGroups(k)
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).toEqual({
+      short: 'Already fixed by a PR',
+      reason: 'Already fixed by a PR — reopen the report to dispatch again.',
+      apps: [
+        { name: 'glot.it', reason: 'Already fixed by PR #1710 — reopen the report to dispatch again.' },
+        { name: 'yen-yen', reason: 'Already fixed by PR #57 — reopen the report to dispatch again.' },
+      ],
+    })
+    expect(groups[1]).toMatchObject({ short: 'Auto-fix is off', apps: [{ name: 'tsumagoi' }] })
+  })
+
+  it('names a long reason by its head, at most six words', () => {
+    expect(shortStopReason('Diagnosed, not drafted: few fixes Mushi Mushi drafted on its own for library_modernizer reports shipped.')).toBe('Diagnosed, not drafted')
+    expect(shortStopReason('Daily auto-fix dispatch quota reached (3/3).')).toBe('Daily auto-fix dispatch quota reached (3/3)')
+    expect(shortStopReason('The worker skipped every report because none had a code location yet')).toBe('The worker skipped every report because…')
   })
 })
 

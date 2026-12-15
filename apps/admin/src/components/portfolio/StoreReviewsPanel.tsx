@@ -103,13 +103,14 @@ export function StoreReviewsPanel({ projectId }: { projectId: string }) {
       {data && s && data.sources.length === 0 && (
         // The blocker first and alone: the controls do nothing until a store is bound (round 3:
         // a checkbox and "Only reviews of 1–2 stars" came first, the reason at the bottom).
-        <HelpNote data-testid="store-reviews-blocker">
-          No App Store Connect or Google Play source is bound to this app. Connect one under{' '}
+        // text walls round 3: the setup step is one visible line again (regression from #1498).
+        <p className="text-xs text-fg-secondary" data-testid="store-reviews-blocker" title="No App Store Connect or Google Play source is bound to this app.">
+          No store source is bound: connect one under{' '}
           <Link to="/portfolio?tab=spend#portfolio-connectors" className="font-medium text-brand hover:underline">
             Apps → Spend → Connected sources
           </Link>{' '}
-          and bind this app&apos;s Apple id or Android package.
-        </HelpNote>
+          then bind its Apple id or Android package.
+        </p>
       )}
       {data && s && data.sources.length > 0 && (
         <div className="flex flex-col gap-3 text-sm">

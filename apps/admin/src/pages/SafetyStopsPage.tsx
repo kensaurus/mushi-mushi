@@ -45,8 +45,15 @@ import {
   type WidgetSwitchState,
 } from '../lib/safetyStops'
 import { HelpNote } from '../components/ui/HelpNote'
+import { Details } from '../components/ui/Details'
 
 const STAGE_WORDS: Record<ReleaseStage, string> = { off: 'Off', ring0: 'Early access only', everyone: 'Everyone' }
+
+/** A release flag's code name in words: "scan_closes_advisory" -> "Scan closes advisory". */
+function flagTitle(name: string): string {
+  const words = name.replace(/[_-]+/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : name
+}
 
 /** ADR 0122: "Get Mushi changes first", and what that means right now. */
 function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit: boolean; onSave: (value: 0 | 1, reason: string) => Promise<void> }) {
@@ -59,23 +66,34 @@ function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit:
   return (
     <div className="space-y-3" data-testid="safety-ring">
       <p className="text-sm text-fg" data-testid="safety-ring-status">{ringStatusLine(ring)}</p>
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1" checked={early} disabled={!canEdit} onChange={(e) => setEarly(e.target.checked)} />
-        <span>
+      <div className="flex items-start gap-2">
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={early} disabled={!canEdit} onChange={(e) => setEarly(e.target.checked)} />
           <span className="font-medium text-fg">Get Mushi Mushi changes first</span>
-          <span className="block text-xs text-fg-secondary">
-            Changes to how Mushi Mushi holds, merges or reverts fixes reach this app at least a day before everyone else, so a problem shows up on apps that chose it. Off by default; turn it off any time.
-          </span>
-        </span>
-      </label>
+        </label>
+        {/* text walls round 3: the explanation moved behind the (i). */}
+        <HelpNote label="About early access" className="mt-0.5">
+          Changes to how Mushi Mushi holds, merges or reverts fixes reach this app at least a day before everyone else, so a problem shows up on apps that chose it. Off by default; turn it off any time.
+        </HelpNote>
+      </div>
       {changes.length > 0 && (
-        <ul className="space-y-1 text-xs text-fg-secondary" data-testid="safety-ring-changes">
-          {changes.map((f) => (
-            <li key={f.name}>
-              {f.description} <span className="text-fg-faint">(early access until {f.removeBy} at the latest)</span>
-            </li>
-          ))}
-        </ul>
+        // text walls round 3: each change is a name + end date; its description opens per row.
+        <Details summary={`${changes.length} change${changes.length === 1 ? '' : 's'} in early access`} className="text-xs">
+          <ul className="grid gap-x-4 gap-y-0.5 text-xs text-fg-secondary sm:grid-cols-2" data-testid="safety-ring-changes">
+            {changes.map((f) => (
+              <li key={f.name}>
+                <details>
+                  <summary className="cursor-pointer text-fg hover:text-fg">
+                    {flagTitle(f.name)} <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-faint">until {f.removeBy}</span>
+                  </summary>
+                  <p className="mt-0.5 pl-3">
+                    {f.description} <span className="text-fg-faint">(early access until {f.removeBy} at the latest)</span>
+                  </p>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </Details>
       )}
       {canEdit && changed && (
         <div className="space-y-2">
@@ -106,12 +124,21 @@ function FlagRow({ flag, onSave }: { flag: ReleaseFlagView; onSave: (stage: Rele
   const [busy, setBusy] = useState(false)
   useEffect(() => setStage(flag.stage), [flag.stage])
   return (
-    <li className="space-y-2 text-sm" data-testid="safety-flag">
-      <p className="font-medium text-fg">{flag.name}</p>
-      <p className="text-xs text-fg-secondary">
-        {flag.description} Stage: {STAGE_WORDS[flag.stage]}
-        {flag.override ? ` (set by the operator: ${flag.override.reason})` : ' (from the code)'}. Remove by {flag.removeBy}.
-      </p>
+    <li className="space-y-1 text-sm" data-testid="safety-flag">
+      {/* text walls round 3: name + stage chips on one line; the description and any override note open per row. */}
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="font-medium text-fg">{flagTitle(flag.name)}</span>
+        <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">Stage: {STAGE_WORDS[flag.stage]}</span>
+        <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">{flag.override ? 'set by the operator' : 'from the code'}</span>
+        <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-faint">remove by {flag.removeBy}</span>
+      </div>
+      <details className="text-xs text-fg-secondary">
+        <summary className="cursor-pointer select-none hover:text-fg">What it changes</summary>
+        <p className="mt-1">
+          <code className="text-2xs">{flag.name}</code> · {flag.description}
+          {flag.override ? ` Set by the operator: ${flag.override.reason}` : ''}
+        </p>
+      </details>
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-xs text-fg-secondary">
           Stage{' '}
@@ -422,9 +449,10 @@ function ThresholdEditor({ view, onSave }: { view: SafetyView; onSave: (patch: R
           )
         })}
       </div>
-      <HelpNote>
-        Leave the monthly alert empty to turn it off. It only sends an alert; to stop AI calls at a set amount, set a monthly AI budget in Settings.
-      </HelpNote>
+      {/* text walls round 3: spend guidance stays on screen as one line (money copy never hides). */}
+      <p className="text-2xs text-fg-secondary" data-testid="safety-threshold-money">
+        Empty monthly alert = off. It only alerts; to stop AI calls, set a monthly AI budget in Settings.
+      </p>
       {view.canManage && changed.length > 0 && (
         <Btn kind="save"
           size="sm"
@@ -507,7 +535,9 @@ export function SafetyStopsPage() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-fg-secondary">No stops are on. Mushi Mushi checks every hour and before it starts or merges any fix.</p>
+              <p className="text-sm text-fg-secondary" title="Mushi Mushi checks every hour and before it starts or merges any fix.">
+                No stops are on.<span className="sr-only"> Mushi Mushi checks every hour and before it starts or merges any fix.</span>
+              </p>
             )}
           </Section>
 
@@ -642,7 +672,7 @@ export function SafetyStopsPage() {
             {data.events.length ? (
               <ul className="space-y-1 text-sm">
                 {data.events.map((e, i) => (
-                  <li key={`${e.created_at}-${i}`} className="text-fg">
+                  <li key={`${e.created_at}-${i}`} className="line-clamp-1 text-fg" title={e.reason ?? undefined}>
                     <span className="text-fg-secondary">{when(e.created_at)}</span> · {EVENT_WORDS[e.kind] ?? e.kind}
                     {e.reason ? `: ${e.reason}` : ''}
                   </li>

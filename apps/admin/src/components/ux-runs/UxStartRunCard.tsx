@@ -18,7 +18,6 @@ import { useState, type ReactNode } from 'react'
 import { CodeValue, DisclosurePanel, SegmentedControl } from '../ui'
 import { UxCloudRunCard } from './UxCloudRunCard'
 import { StatusPill } from '../signal/StatusMark'
-import { HelpNote } from '../ui/HelpNote'
 import { CHIP_TONE } from '../../lib/chipTone'
 
 const STUDIO_COMMAND = 'mushi ux ui'
@@ -126,14 +125,17 @@ export function UxStartRunCard({ hasRuns, projectId }: { hasRuns: boolean; proje
             ))}
           </ol>
         </MoreLine>
-        <MoreLine summary="What it costs" testId="ux-start-costs">
-          <HelpNote>
-            A run spends your agent account’s usage at the model’s rate, for example Grok 4.7 at $2 in and $6 out per million tokens ($4 and
-            $12 on the Fast tier, the default on Cursor Pro and above). No agent reports how much credit is left, so check your provider’s
-            usage page. To use another Cursor account, sign in with it (<code className="font-mono">agent login</code>) before starting the
-            studio. If an account runs out, the run stops and can be resumed later; Mushi Mushi never switches accounts for you, because Cursor’s
-            usage policy forbids getting around its limits.
-          </HelpNote>
+        {/* Text walls round 3 regression: money copy, so its one line (the summary) is always on screen; the detail opens under it. */}
+        <MoreLine summary="Cost: a run spends your agent account’s usage at the model’s rate" testId="ux-start-costs">
+          <ul className="list-disc space-y-0.5 pl-4">
+            <li>Grok 4.7: $2 in and $6 out per million tokens; $4 and $12 on the Fast tier (Cursor Pro default).</li>
+            <li>No agent reports how much credit is left, so check your provider’s usage page.</li>
+            <li>
+              To use another Cursor account, sign in with it (<code className="font-mono">agent login</code>) before starting the studio.
+            </li>
+            <li>If an account runs out, the run stops and can be resumed later.</li>
+            <li>Mushi Mushi never switches accounts for you: Cursor’s usage policy forbids getting around its limits.</li>
+          </ul>
         </MoreLine>
         </>
         )}

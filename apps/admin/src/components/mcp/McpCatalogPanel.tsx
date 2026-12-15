@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { Badge, Input, SegmentedControl } from '../ui'
+import { useState, type ReactNode } from 'react'
+import { Badge, InfoHint, Input, SegmentedControl } from '../ui'
 import { Card } from '../../components/ui'
-import { McpToolCard, scopeBadgeTone } from './McpToolCard'
+import { McpToolCard, scopeBadgeTone, toolLeadClause } from './McpToolCard'
 import { SignalChip } from '../report-detail/ReportSurface'
 import {
   TOOL_CATALOG,
@@ -9,7 +9,7 @@ import {
   PROMPT_CATALOG,
 } from '../../lib/mcpCatalog'
 import { CODEBASE_TOOL_CATALOG, TDD_TOOL_CATALOG } from '@mushi-mushi/mcp/catalog'
-import { DEFAULT_FEATURE_GROUPS, PRESET_TOOLS } from '@mushi-mushi/mcp/feature-groups'
+import { DEFAULT_FEATURE_GROUPS, FEATURE_GROUPS, PRESET_TOOLS, TOOL_FEATURE_MAP } from '@mushi-mushi/mcp/feature-groups'
 import { MCP_USE_CASE_GROUPS, mcpToolCountLine } from '../../lib/mcpPageHelpers'
 import type { CatalogTabId } from './types'
 import { HelpNote } from '../ui/HelpNote'
@@ -36,6 +36,43 @@ export function filterTools<T extends { name: string; title: string; description
     const hay = `${t.name} ${t.title} ${t.description}`.toLowerCase()
     return words.every((w) => hay.includes(w))
   })
+}
+
+/**
+ * @internal Exported for tests. Tools grouped by the toolset that turns them
+ * on (TOOL_FEATURE_MAP), in FEATURE_GROUPS order; a tool with no toolset goes
+ * last under "other". Text walls round 3: one heading per toolset instead of
+ * two 80-card Read / Write walls.
+ */
+export function groupToolsByToolset<T extends { name: string }>(tools: readonly T[]): Array<{ toolset: string; tools: T[] }> {
+  const byGroup = new Map<string, T[]>()
+  for (const t of tools) {
+    const g = TOOL_FEATURE_MAP[t.name] ?? 'other'
+    byGroup.set(g, [...(byGroup.get(g) ?? []), t])
+  }
+  const order: string[] = [...FEATURE_GROUPS, 'other']
+  return [...byGroup.entries()]
+    .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+    .map(([toolset, list]) => ({ toolset, tools: list }))
+}
+
+/** One-line catalog row for resources and prompts: the long text opens under it. */
+function CatalogRow({ head, description, extra }: { head: ReactNode; description: string; extra?: ReactNode }) {
+  return (
+    <details className="group border-b border-edge-subtle last:border-b-0">
+      <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 py-1 pr-1 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden">
+        {head}
+        <span className="line-clamp-1 min-w-0 flex-1 text-xs text-fg-muted" title={description}>
+          {toolLeadClause(description)}
+        </span>
+        {extra}
+        <span className="shrink-0 text-2xs text-fg-faint group-open:rotate-90 motion-safe:transition-transform" aria-hidden="true">
+          ›
+        </span>
+      </summary>
+      <p className="pb-2 pl-2.5 text-xs leading-snug text-fg-muted [overflow-wrap:anywhere]">{description}</p>
+    </details>
+  )
 }
 
 export interface McpCatalogPanelProps {
@@ -110,8 +147,11 @@ export function McpCatalogPanel({
               if (groupTools.length === 0) return null
               return (
                 <Card key={group.label}  className="p-3">
-                  <p className="text-xs font-semibold text-fg mb-0.5">{group.label}</p>
-                  <p className="text-2xs text-fg-muted mb-2">{group.description}</p>
+                  {/* Text walls round 3: the group's one sentence is a tooltip on its name. */}
+                  <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-fg">
+                    {group.label}
+                    <InfoHint content={group.description} />
+                  </p>
                   <div className="flex flex-wrap gap-1">
                     {groupTools.map((t) => (
                       <span
@@ -129,27 +169,31 @@ export function McpCatalogPanel({
           </div>
           )}
 
-          {readTools.length > 0 && (
-          <div>
-            <SignalChip tone="info" className="mb-2 uppercase tracking-wider font-medium">
-              Read only — changes nothing ({readTools.length})
-            </SignalChip>
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-2" data-testid="mcp-tool-catalog-read">
-              {readTools.map((tool) => (
-                <McpToolCard key={tool.name} tool={tool} />
-              ))}
+          {matches.length > 0 && (
+          <div className="space-y-3" data-testid="mcp-tool-catalog">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <SignalChip tone="info" className="font-medium">
+                Read only ({readTools.length})
+              </SignalChip>
+              <SignalChip tone="warn" className="font-medium">
+                Read and change ({writeTools.length})
+              </SignalChip>
+              <InfoHint content="Read-only tools change nothing. Tools marked “changes” change your bugs and fixes and need a read and change key. Open a row for the full description." />
             </div>
-          </div>
-          )}
-          {writeTools.length > 0 && (
-          <div>
-            <SignalChip tone="warn" className="mb-2 uppercase tracking-wider font-medium">
-              Read and change — changes your bugs and fixes ({writeTools.length})
-            </SignalChip>
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-2" data-testid="mcp-tool-catalog-write">
-              {writeTools.map((tool) => (
-                <McpToolCard key={tool.name} tool={tool} />
-              ))}
+            <div className="grid gap-x-6 gap-y-3 xl:grid-cols-2">
+            {groupToolsByToolset(matches).map(({ toolset, tools }) => (
+              <section key={toolset} aria-label={`${toolset} tools`} data-testid={`mcp-toolset-${toolset}`}>
+                <h4 className="mb-0.5 flex items-baseline gap-1.5 border-b border-edge-subtle pb-0.5 text-xs font-semibold text-fg">
+                  <span className="font-mono">{toolset}</span>
+                  <span className="text-2xs font-normal tabular-nums text-fg-faint">{tools.length}</span>
+                </h4>
+                <div>
+                  {tools.map((tool) => (
+                    <McpToolCard key={tool.name} tool={tool} />
+                  ))}
+                </div>
+              </section>
+            ))}
             </div>
           </div>
           )}
@@ -157,39 +201,31 @@ export function McpCatalogPanel({
       )}
 
       {catalogTab === 'resources' && (
-        <div className="space-y-2" data-testid="mcp-resource-catalog">
+        <div data-testid="mcp-resource-catalog">
           {RESOURCE_CATALOG.map((r) => (
-            <div
+            <CatalogRow
               key={r.name}
-              // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-              className="rounded-md border border-edge-subtle bg-surface-raised p-3 motion-safe:transition-opacity hover:border-edge"
-            >
-              <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
-                <SignalChip tone="neutral" className="font-mono text-xs wrap-anywhere max-w-full">
-                  {r.uri}
-                </SignalChip>
-                <Badge className={scopeBadgeTone(r.scope)}>{r.scope}</Badge>
-              </div>
-              <p className="text-xs leading-snug text-fg-muted [overflow-wrap:anywhere]">{r.description}</p>
-            </div>
+              head={<code className="shrink-0 font-mono text-xs font-semibold text-fg">{r.uri}</code>}
+              description={r.description}
+              extra={<Badge className={scopeBadgeTone(r.scope)}>{r.scope}</Badge>}
+            />
           ))}
         </div>
       )}
 
       {catalogTab === 'prompts' && (
-        <div className="space-y-2" data-testid="mcp-prompt-catalog">
+        <div data-testid="mcp-prompt-catalog">
           {PROMPT_CATALOG.map((p) => (
-            <div
+            <CatalogRow
               key={p.name}
-              // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-              className="rounded-md border border-edge-subtle bg-surface-raised p-3 motion-safe:transition-opacity hover:border-edge"
-            >
-              <div className="text-sm font-semibold text-fg">{p.title}</div>
-              <SignalChip tone="neutral" className="font-mono text-2xs mt-0.5 mb-1">
-                /{p.name}
-              </SignalChip>
-              <p className="text-xs leading-snug text-fg-muted [overflow-wrap:anywhere]">{p.description}</p>
-            </div>
+              head={
+                <>
+                  <span className="shrink-0 text-xs font-semibold text-fg">{p.title}</span>
+                  <code className="shrink-0 font-mono text-2xs text-fg-muted">/{p.name}</code>
+                </>
+              }
+              description={p.description}
+            />
           ))}
         </div>
       )}

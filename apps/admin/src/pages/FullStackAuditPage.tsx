@@ -40,6 +40,7 @@ import { PageStatus, type PageStatusTone } from '../components/ui/page-status'
 import { latestOpenFindings, latestRunPerGate, type GateFindingsPayload } from '../lib/gateFindings'
 import { pluralizeWithCount, consoleDate } from '../lib/format'
 import { StatusGlyph, TONE_INK, type SignalTone } from '../components/signal/StatusGlyph'
+import { HelpNote } from '../components/ui/HelpNote'
 
 // ─── Local type definitions (mirrors fullstack-audit.ts response shapes) ─────
 
@@ -352,9 +353,8 @@ export function FullStackAuditPage() {
         }
       >
         <Section title="Open findings by check">
-          <p className="mb-2 text-xs text-fg-muted">
-            The newest run of every check, with the file, line and rule behind each count.
-          </p>
+          {/* text walls round 3: the section's explanation moved behind the (i). */}
+          <HelpNote className="mb-2">The newest run of every check, with the file, line and rule behind each count.</HelpNote>
           <GateFindingsSection
             projectId={projectId}
             neverRunText="No check has run for this project yet."

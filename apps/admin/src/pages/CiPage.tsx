@@ -46,6 +46,7 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { PanelErrorBoundary } from '../components/PanelErrorBoundary'
 import { Btn, Callout, EmptyState, Loading, Section, SegmentedControl } from '../components/ui'
+import { HelpNote } from '../components/ui/HelpNote'
 import { IconAlertTriangle, IconBolt, IconClock, IconCost, IconGauge, IconNetwork, IconQueue, IconRefresh, IconServerOff, IconSliders } from '../components/icons'
 import { CiStatusBoard, MACHINE_GRID, MachineCard, MissingLabelsLine, sharedMissingLabels } from '../components/ci/CiStatusBoard'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
@@ -536,7 +537,8 @@ export function CiPage() {
             icon={<IconBolt />}
             action={<CiCostFixRollout />}
           >
-            <p className={HINT}>Changes that would land your fixes sooner, each with the evidence and a copy-ready fix.</p>
+            {/* text walls round 3: the section's explanation moved behind the (i). */}
+            <HelpNote className="mb-2">Changes that would land your fixes sooner, each with the evidence and a copy-ready fix.</HelpNote>
             <CiAdviceList advice={data.advice} />
           </Section>
 
@@ -554,7 +556,11 @@ export function CiPage() {
 
       {data && !empty && view === 'settings' && (
         <Section title="Where CI runs" id="ci-placement" icon={<IconSliders />}>
-          <p className={HINT}>Move a repo's jobs between GitHub-hosted runners and your own machines through the one runner variable its workflows read. Every change is previewed, approved and watched.</p>
+          {/* text walls round 3: one line on screen, the mechanism behind the (i). */}
+          <div className="mb-2 flex items-start gap-1 text-xs text-fg-muted">
+            <span>Every change is previewed, approved and watched.</span>
+            <HelpNote>Move a repo's jobs between GitHub-hosted runners and your own machines through the one runner variable its workflows read. Every change is previewed, approved and watched.</HelpNote>
+          </div>
           <PanelErrorBoundary label="Where CI runs">
             <CiPlacementSection projectId={projectId} scope={scope} apps={placementApps} onPickApp={pickApp} machines={machinesAll} />
           </PanelErrorBoundary>

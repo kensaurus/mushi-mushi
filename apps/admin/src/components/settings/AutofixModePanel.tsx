@@ -21,6 +21,8 @@ import { SettingsList, SettingsRow } from './SettingsRow'
 import { AUTOFIX_MODE_OPTIONS, autofixModeHelp, isAutofixMode, type AutofixMode } from './autofixMode'
 import { CursorTurns } from './CursorTurns'
 import { FixAgentChoice } from './FixAgentChoice'
+import { Details } from '../ui/Details'
+import { PurposeTag } from './ChipLine'
 import { FixRoleModels } from './FixRoleModels'
 
 interface AutofixState {
@@ -105,17 +107,29 @@ export function AutofixModePanel() {
           </p>
         )}
         {mode === 'confident' && certifiedKinds && (
-          <p className="text-xs text-fg-muted" data-testid="autofix-certified-kinds">
-            {certifiedKinds.length > 0
-              ? `Starts fixes on its own for: ${certifiedKinds.join('; ')}.`
-              : 'No kind of report has shipped often enough yet, so nothing starts on its own. Press Fix on a bug to start one.'}
-          </p>
+          // The kinds sit in a fold under one line: a 25-word list ran on as a sentence (text walls round 3).
+          <div className="text-xs text-fg-muted" data-testid="autofix-certified-kinds">
+            {certifiedKinds.length > 0 ? (
+              <Details className="text-xs" summary="Starts fixes on its own for these kinds of report">
+                <ul className="list-disc space-y-0.5 pl-5">
+                  {certifiedKinds.map((k) => (
+                    <li key={k}>{k}</li>
+                  ))}
+                </ul>
+              </Details>
+            ) : (
+              'No kind of report has shipped often enough yet, so nothing starts on its own. Press Fix on a bug to start one.'
+            )}
+          </div>
         )}
         {!canChange && <p className="text-xs text-fg-muted">Only a project owner or admin can change this.</p>}
       </SettingsRow>
       {/* Diagnose only never writes a fix, so who writes them is asked only once fixes are on. */}
       {mode !== 'diagnose_only' && (
-        <SettingsRow title="Who writes the fixes" purpose="The coding agent Start a fix and Answer and try again use. A Retry can pick another.">
+        <SettingsRow
+          title="Who writes the fixes"
+          purpose={<PurposeTag tag="Default for Start a fix" full="The coding agent Start a fix and Answer and try again use. A Retry can pick another." />}
+        >
           <FixAgentChoice
             projectId={projectId}
             cursorSettings={
