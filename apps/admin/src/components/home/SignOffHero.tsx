@@ -7,21 +7,26 @@
  *          (lib/useSignOffCounts.tsx); DashboardPage decides when it shows (signOffHeroShown).
  */
 
-import { Btn } from '../ui'
+import { Badge, Btn } from '../ui'
 import type { HeldCounts } from '../../lib/heldCounts'
-import { SIGN_OFFS_PATH, signOffDetail, signOffHeadline } from '../../lib/signOffs'
+import { SIGN_OFFS_PATH, signOffDetail, signOffDetailShort, signOffHeadline } from '../../lib/signOffs'
 
 export function SignOffHero({ counts, projectId }: { counts: HeldCounts; projectId: string }) {
   const detail = signOffDetail(counts)
   return (
     <section aria-labelledby="home-sign-off-title" className="border-t-2 border-warn pt-3" data-testid="home-sign-off-hero">
-      <p className="text-2xs font-semibold text-warn-foreground">Only a person can clear these</p>
+      <Badge tone="warn">Only a person can clear these</Badge>
       <div className="mt-1 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="min-w-0 max-w-3xl">
           <h2 id="home-sign-off-title" className="text-base font-semibold text-fg">
             {signOffHeadline(counts)}
           </h2>
-          {detail ? <p className="mt-0.5 text-xs text-fg-secondary">{detail}</p> : null}
+          {detail ? (
+            <p className="mt-0.5 text-xs tabular-nums text-fg-secondary" title={detail} data-testid="home-sign-off-detail">
+              {signOffDetailShort(counts)}
+              <span className="sr-only"> ({detail})</span>
+            </p>
+          ) : null}
         </div>
         <Btn kind="open" size="sm" to={`${SIGN_OFFS_PATH}?project=${encodeURIComponent(projectId)}`} data-testid="home-sign-off-open">
           Read them, riskiest first

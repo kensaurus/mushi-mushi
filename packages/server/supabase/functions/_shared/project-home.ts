@@ -676,7 +676,8 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
         id: 'fixes_need_you',
         impact: 75,
         count: n,
-        text: `${plural(n, 'bug')} ${n === 1 ? 'needs' : 'need'} you: a fix to review, a fix that failed, or a decision.`,
+        // A count and its link (text walls round 2, owner 2026-12-15); Fixes says which kind each is.
+        text: `${plural(n, 'bug')} ${n === 1 ? 'needs' : 'need'} you`,
         action: { label: 'Open Fixes', to: `/fixes?project=${encodeURIComponent(input.projectId)}` },
       })
     }

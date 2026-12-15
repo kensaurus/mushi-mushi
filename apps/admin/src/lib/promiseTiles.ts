@@ -404,6 +404,18 @@ export function numberScopeWords(n: Pick<TileNumber, 'population' | 'n' | 'windo
 }
 
 /**
+ * The scope in marks (text walls round 2, owner 2026-12-15): "Your users · 7d · n3 · 12 Dec". The
+ * population word stays whole (r4 P0-3); numberScopeWords is the tooltip and screen-reader text.
+ */
+export function numberScopeShort(n: Pick<TileNumber, 'population' | 'n' | 'windowDays' | 'newestAt'>): string {
+  const parts = [n.population]
+  if (typeof n.windowDays === 'number') parts.push(`${n.windowDays}d`)
+  if (n.n != null) parts.push(`n${n.n.toLocaleString('en-US')}`)
+  parts.push(n.newestAt ? consoleDate(n.newestAt) : 'no data')
+  return parts.join(' · ')
+}
+
+/**
  * The Promise health read, as the Judge page's section asks for it (components/judge/
  * PromiseHealthSection.tsx): on the Mushi Mushi app itself N4 also counts its own screens.
  */

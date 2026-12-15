@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-15-fewer-words-round-2",
+      "date": "2026-12-15",
+      "title": "Console · Home, Sign-offs and Settings say less",
+      "summary": "Home opens on the count and its button: the sign-off estimate reads like \"≥30 min · +3 to read later\", Whose voice is a count and a time, and each promise number shows \"Your users · 7d · n3 · 12 Dec\" with the words in its tooltip. A status line that only repeats the numbers under it is gone in every colour. Sign-offs shows the first line of the AI review with Show the review, and each setting explains itself behind the (i) beside its name."
+    },
+    {
       "id": "2026-12-15-fewer-words-on-the-console",
       "date": "2026-12-15",
       "title": "Console · fewer words: states are marks, the rest is one click away",

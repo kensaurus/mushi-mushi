@@ -17,6 +17,7 @@ import {
   signOffWhy,
   signOffBadgeCount,
   signOffDetail,
+  signOffDetailShort,
   signOffHeadline,
   signOffHeroShown,
   signOffOrder,
@@ -74,6 +75,8 @@ describe("Home's Sign-offs line", () => {
     expect(signOffHeadline(counts())).toBe('17 high-risk fixes shipped past a hold, and nobody read the diff since')
     expect(signOffHeadline(counts({ highUnreviewed: 1 }))).toBe('1 high-risk fix shipped past a hold, and nobody read the diff since')
     expect(signOffDetail(counts())).toBe('Reading them takes at least 2½ hours, at 10 minutes or more each · 44 more held fixes to read later')
+    // The hero draws it in marks; the sentence is its tooltip (text walls round 2).
+    expect(signOffDetailShort(counts())).toBe('≥2.5 h · +44 to read later')
   })
 })
 
