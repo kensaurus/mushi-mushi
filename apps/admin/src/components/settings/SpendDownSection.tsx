@@ -131,7 +131,7 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
       <h4 className="text-sm font-medium text-fg">Spend down expiring credits</h4>
       {/* One line + (i); the paragraph ran three lines with a link dangling at its end (round-3 review 2026-11-19). */}
       <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
-        <span>Before credits expire, send open bugs to Cursor, best first.</span>
+        <span>Sends open bugs to Cursor, best first.</span>
         <InfoHint content="Mushi Mushi only uses the apps this key already pays for, never goes past their auto-fix limits, and every fix opens a draft pull request for you to review." />
         <Link className="text-brand underline-offset-2 hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center" to="/credits">
           Other ways to use credits →

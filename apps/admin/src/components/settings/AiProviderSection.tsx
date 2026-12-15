@@ -41,7 +41,7 @@ const OPTIONS: Array<{ id: AiProvider; label: string }> = [
 function aiProviderLine(provider: AiProvider): { line: string; models: string | null } {
   return provider === 'openai'
     ? {
-        line: 'Every AI step runs on your OpenAI keys. No Claude key is used.',
+        line: 'OpenAI keys only. No Claude key is used.',
         models: 'Fixes and pull request reviews: GPT-6.1 Sol. Sorting bugs and Review: GPT-6.1 Terra. Chat and summaries: GPT-6 Luna.',
       }
     : { line: 'Your Claude keys first; OpenAI only when Claude has no working key.', models: null };
