@@ -82,17 +82,11 @@ export function BlindLabelSection({ projectId }: { projectId: string | null }) {
       {proof.dialog}
       {!item ? (
         // The empty state stays visible; when reports arrive sits in the (i) (text walls round 3).
-        <div className="flex flex-wrap items-center gap-1 text-xs text-fg-secondary" data-testid="blind-label-empty">
-          <span>Nothing to label in this app now.</span>
-          <HelpNote>Reports arrive here once both Stage 2 and the System One model have read them.</HelpNote>
-        </div>
+        <HelpNote lead={<>Nothing to label in this app now.</>} className="text-xs text-fg-secondary" data-testid="blind-label-empty">Reports arrive here once both Stage 2 and the System One model have read them.</HelpNote>
       ) : (
         <div className="space-y-2" data-testid="blind-label-item">
           {/* The question to answer is the instruction: on screen (text walls round 3, regression fix). */}
-          <div className="flex flex-wrap items-center gap-1 text-xs text-fg-secondary">
-            <span>How did the experience break for this person?</span>
-            <HelpNote>You see only what the reporter said, as Stage 2 reads it.</HelpNote>
-          </div>
+          <HelpNote lead={<>How did the experience break for this person?</>} className="text-xs text-fg-secondary">You see only what the reporter said, as Stage 2 reads it.</HelpNote>
           {unverifiedHere.has(item.reportId) ? (
             <p className="text-xs font-medium text-fg" data-testid="blind-label-again">
               You labelled this one without verifying. Label it again and verify to count it.

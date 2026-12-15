@@ -838,10 +838,7 @@ export function OnboardingPage() {
             <h3 className="text-sm font-semibold text-fg">{SETUP_STEP_NAMES.api_key_generated}</h3>
             <ContainedBlock tone="warn" className="mt-2">
               {/* Text walls round 3 regression: a secret shown once; the warning stays on screen as one line. */}
-              <div className="flex items-center gap-1.5 text-xs text-fg-secondary">
-                <span>The full key is shown <strong>only once</strong>, so copy it before you leave this page.</span>
-                <HelpNote label="About this key">Your app sends bug reports with this key. It can only send reports.</HelpNote>
-              </div>
+              <HelpNote lead={<>The full key is shown <strong>only once</strong>, so copy it before you leave this page.</>} className="text-xs text-fg-secondary" label="About this key">Your app sends bug reports with this key. It can only send reports.</HelpNote>
             </ContainedBlock>
           </div>
           {!apiKey ? (

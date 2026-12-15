@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   apiFetch: vi.fn(),
   reload: vi.fn(),
   data: null as unknown,
+  error: null as string | null,
   paths: [] as string[],
 }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
@@ -42,7 +43,7 @@ vi.mock('../../lib/usePageData', () => ({
         reload: vi.fn(),
       }
     }
-    return { data: mocks.data, loading: false, error: null, reload: mocks.reload }
+    return { data: mocks.data, loading: false, error: mocks.error, reload: mocks.reload }
   },
 }))
 
@@ -128,6 +129,7 @@ describe('ReviewFollowupsSection', () => {
     mocks.apiFetch.mockReset()
     mocks.apiFetch.mockResolvedValue({ ok: true, data: {} })
     mocks.paths = []
+    mocks.error = null
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -146,6 +148,26 @@ describe('ReviewFollowupsSection', () => {
     expect(text).toContain('Review changes, last 7 days: 5 sent → 4 pushed, 1 no change → AI review after: 3 merge, 1 fix first, 0 hold (75% fix first → merge)')
     expect(text).toContain('glot.it: pushed bbbbbbb, AI review: merge')
     expect(text).toContain("yen-yen: queued, waiting: The app's auto-fix limit is reached.")
+  })
+
+  // Text walls round 5: the review status lives only in this section since round 3, so it never
+  // vanishes: a read that failed is a Not checked mark, and a week with nothing sent says so.
+  it('says it could not be read when the read failed, instead of rendering nothing', async () => {
+    mocks.data = null
+    mocks.error = 'Network error'
+    await render()
+    const unread = document.body.querySelector('[data-testid="review-followups-unread"]')
+    expect(unread).not.toBeNull()
+    expect(unread!.textContent).toContain('Review changes')
+    expect(unread!.querySelector('[data-status-word="not_checked"]')).not.toBeNull()
+    expect(unread!.textContent).toContain('could not be read')
+  })
+
+  it('shows "None sent" when follow-ups are on and nothing went out in the window', async () => {
+    mocks.data = { ...BASE, scoreboard: { ...BASE.scoreboard!, dispatched: 0, pushed: 0, noChange: 0 }, recent: [] }
+    await render()
+    expect(document.body.querySelector('[data-testid="review-followups-none"]')!.textContent).toBe('None sent in 7 d')
+    expect(document.body.textContent).not.toContain('Review changes, last 7 days')
   })
 
   it('an admin picks the hirose key, a model from its list and a limit', async () => {

@@ -298,10 +298,7 @@ export function SsoPage() {
                     onChange={(e) => setForm({ ...form, clientId: e.target.value })}
                   />
                   {/* Text walls round 3 regression: the warning stays on screen as one line. */}
-                  <div className="flex items-center gap-1.5 text-xs text-warn">
-                    <span>Don&rsquo;t paste the client secret here: give it to Supabase support when they ask.</span>
-                    <HelpNote label="What is saved">Mushi Mushi saves the issuer and client ID for your support ticket.</HelpNote>
-                  </div>
+                  <HelpNote lead={<>Don&rsquo;t paste the client secret here: give it to Supabase support when they ask.</>} className="text-xs text-warn" label="What is saved">Mushi Mushi saves the issuer and client ID for your support ticket.</HelpNote>
                 </>
               )}
               <Input

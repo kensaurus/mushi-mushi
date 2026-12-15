@@ -133,12 +133,9 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
               validate={token({ minLength: 16, optional: true })}
             />
             {/* A secret shown once: that warning stays visible (text walls round 3, regression fix). */}
-            <div className="flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
-              <span>The secret is shown once after saving: copy it immediately.</span>
-              <HelpNote>
+            <HelpNote lead={<>The secret is shown once after saving: copy it immediately.</>} className="text-2xs text-fg-secondary">
                 Leave blank to auto-generate a secret. Wire it as <code className="font-mono text-fg-secondary">MUSHI_REWARD_WEBHOOK_SECRET</code> in your server environment to verify the HMAC signature.
               </HelpNote>
-            </div>
             <div className="flex gap-2 justify-end pt-1">
               <Btn kind="quiet" variant="cancel" size="sm" onClick={() => setShowNewWebhook(false)}>Cancel</Btn>
               <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={createWebhook}>Save</Btn>

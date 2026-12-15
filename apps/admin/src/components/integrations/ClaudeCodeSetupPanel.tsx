@@ -89,10 +89,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
       <DisclosurePanel title="Repo setup">
         <div className="space-y-3">
           {/* Text walls round 3 regression: a required setup step, one visible line. */}
-          <div className="flex items-center gap-1.5 text-xs text-fg-secondary">
-            <span>Add this workflow file and these secrets to your own GitHub repo.</span>
-            <HelpNote label="Where the keys live">Keys stay in your repo&apos;s secrets, never in the workflow file.</HelpNote>
-          </div>
+          <HelpNote lead={<>Add this workflow file and these secrets to your own GitHub repo.</>} className="text-xs text-fg-secondary" label="Where the keys live">Keys stay in your repo&apos;s secrets, never in the workflow file.</HelpNote>
 
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">

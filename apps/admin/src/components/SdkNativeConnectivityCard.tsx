@@ -569,10 +569,7 @@ function FallbackCommandsFromDiag({
         ))}
       </div>
       {/* Text walls round 3 regression: the step stays visible; the why opens behind the (i). */}
-      <div className="flex items-center gap-1.5 text-2xs text-fg-secondary">
-        <span>Until then, run these commands yourself.</span>
-        <HelpNote label="Until when">With a GitHub token stored, "Sync CI secrets" mints a key and writes these for you.</HelpNote>
-      </div>
+      <HelpNote lead={<>Until then, run these commands yourself.</>} className="text-2xs text-fg-secondary" label="Until when">With a GitHub token stored, "Sync CI secrets" mints a key and writes these for you.</HelpNote>
     </Card>
   )
 }

@@ -22,7 +22,6 @@ import { AUTOFIX_MODE_OPTIONS, autofixModeHelp, isAutofixMode, type AutofixMode 
 import { CursorTurns } from './CursorTurns'
 import { FixAgentChoice } from './FixAgentChoice'
 import { Details } from '../ui/Details'
-import { PurposeTag } from './ChipLine'
 import { FixRoleModels } from './FixRoleModels'
 
 interface AutofixState {
@@ -128,7 +127,8 @@ export function AutofixModePanel() {
       {mode !== 'diagnose_only' && (
         <SettingsRow
           title="Who writes the fixes"
-          purpose={<PurposeTag tag="Default for Start a fix" full="The coding agent Start a fix and Answer and try again use. A Retry can pick another." />}
+          tag="Default for Start a fix"
+          purpose="The coding agent Start a fix and Answer and try again use. A Retry can pick another."
         >
           <FixAgentChoice
             projectId={projectId}
