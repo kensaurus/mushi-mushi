@@ -201,3 +201,18 @@ describe('changes a person asked for', () => {
     expect(line()!.textContent).toBe('Needs you: The changes a person asked for were not made. The pull request is still open.')
   })
 })
+
+describe('the row action of a finished fix with an open pull request', () => {
+  it('shows a labelled Ask for changes button on the row, without opening the row', () => {
+    const onToggle = vi.fn()
+    render(fix({ status: 'completed', project_id: 'p1', pr_url: 'https://github.com/o/r/pull/1435', pr_number: 1435, pr_state: 'open', merged_at: null }), onToggle)
+    const ask = host.querySelector('[data-testid="fix-ask-for-changes"]') as HTMLButtonElement | null
+    expect(ask?.textContent).toBe('Ask for changes')
+    expect(onToggle).not.toHaveBeenCalled()
+  })
+
+  it('shows no Ask for changes button once the pull request is merged', () => {
+    render(fix({ status: 'merged', project_id: 'p1', pr_url: 'https://github.com/o/r/pull/1435', pr_number: 1435, pr_state: 'merged', merged_at: '2026-12-05T10:00:00Z' }))
+    expect(host.querySelector('[data-testid="fix-ask-for-changes"]')).toBeNull()
+  })
+})
