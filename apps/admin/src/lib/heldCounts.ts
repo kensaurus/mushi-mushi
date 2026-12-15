@@ -14,6 +14,10 @@ export interface HeldCounts {
   /** Absent from an older server. */
   riskUnknown?: number
   riskUnknownUnreviewed?: number
+  /** r4 P1-5: unread with unknown risk or high risk in tier 1–2; Home leads with these. Older servers omit it. */
+  leadUnreviewed?: number
+  /** r4 P0-1: a verified "fine" on a high-risk fix given without opening its diff (not a read). */
+  acknowledged?: number
 }
 
 /**

@@ -307,10 +307,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     paletteGroup: 'Plan',
   },
   {
-    // Owner's North Star UI spec (2026-12-14, P3): Signals is a top-level row. It is the Bugs page's
-    // Signals tab (ADR 0075 §7), so the row opens that view; no new route.
+    // Owner's North Star UI spec (2026-12-14, P3): Signals is a top-level row. Review r4 P2-11b: it is
+    // its own route, /signals, headed Signals (ReportsPage forcedView); /reports?view=signals redirects.
     id: 'nav:signals',
-    path: '/reports?view=signals',
+    path: '/signals',
     kind: 'list',
     label: 'Signals',
     sectionId: 'plan',
@@ -1432,10 +1432,10 @@ export const CORE_NAV_PATHS: readonly string[] = [
 ]
 
 /**
- * The Bugs page's Signals tab, a top-level row of its own (spec P3).
+ * Signals, a top-level row of its own (spec P3), on its own route since review r4 P2-11b.
  * @internal Exported for tests.
  */
-export const SIGNALS_NAV_PATH = '/reports?view=signals'
+export const SIGNALS_NAV_PATH = '/signals'
 
 /**
  * The top level under Home, in the owner's order (North Star UI spec, 2026-12-14, P3: Promises ·

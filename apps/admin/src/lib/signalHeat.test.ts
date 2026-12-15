@@ -53,7 +53,7 @@ describe('heatStripRows', () => {
       { now: NOW, timeZone: 'UTC' },
     )
     expect(row!.daysSeen).toBe(4)
-    expect(row!.sum).toBe('4 of 30 days')
+    expect(row!.sum).toBe('4 of 5 watched days')
     expect(row!.cells.filter((c) => c.signals > 0).map((c) => c.day)).toEqual(['2026-11-19', '2026-11-24', '2026-11-28', '2026-12-12'])
     expect(row!.cells.find((c) => c.day === '2026-11-28')!.state).toBe('high')
   })
@@ -61,7 +61,7 @@ describe('heatStripRows', () => {
   it('days, never a percentage; a day before the window does not count', () => {
     const [row] = heatStripRows(heat([{ kind: 'screen', route: '/fixes', measured: [daysAgo(1)], signals: [[daysAgo(31), 5], [daysAgo(1), 1]] }]), { now: NOW, timeZone: 'UTC' })
     expect(row!.daysSeen).toBe(1)
-    expect(row!.sum).toBe('1 of 30 days')
+    expect(row!.sum).toBe('1 of 1 watched day')
     expect(`${row!.sum} ${row!.summary}`).not.toMatch(/%|percent/i)
   })
 
@@ -71,6 +71,8 @@ describe('heatStripRows', () => {
     expect(states.filter((s) => s === 'zero')).toHaveLength(3)
     expect(states.filter((s) => s === 'not_measured')).toHaveLength(27)
     expect(row!.daysMeasured).toBe(3)
+    // r4 P2-11: the 27 days nobody watched are not in the count.
+    expect(row!.sum).toBe('0 of 3 watched days')
     expect(row!.summary).toBe('/fixes: signals on 0 of the last 30 days, watched on 3 days.')
   })
 
@@ -83,7 +85,7 @@ describe('heatStripRows', () => {
 
   it('names the rows that are not screens, and says they are never measured', () => {
     const rows = heatStripRows(heat([{ kind: 'code_audit', route: null, measured: [], signals: [[daysAgo(4), 2]] }]), { now: NOW, timeZone: 'UTC' })
-    expect(rows[0]!.label).toBe('Code audit (names files, not screens)')
+    expect(rows[0]!.label).toBe("Mushi Mushi's code audit (names files, not screens)")
     expect(rows[0]!.summary).toContain('never measured')
     expect(rows[0]!.cells.filter((c) => c.state === 'zero')).toHaveLength(0)
   })

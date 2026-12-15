@@ -42,6 +42,8 @@ import { MODEL_RECORD_DAYS, modelStanding, parseQualityPolicyPatch, QUALITY_POLI
 import { alreadyRolledBack, revertFix, rollbackRelease, standingRollback, type RevertFixAttempt } from '../../_shared/quality-rollback.ts'
 import { activeFreezes, freezeMessage, liftFreeze } from '../../_shared/quality-gate-read.ts'
 import { liveRollbackGithub } from '../../_shared/quality-rollback-github.ts'
+import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
+import { wantsProof } from '../../_shared/person-proof.ts'
 import { queueBranchCapture, SIGNIN_GRANT_MAX_DAYS } from '../../_shared/branch-capture-queue.ts'
 import { testAccountMode } from '../../_shared/fresh-eyes-queue.ts'
 
@@ -268,6 +270,12 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const rawAlso = (body as { alsoUndo?: unknown } | null)?.alsoUndo
     const alsoUndo = Array.isArray(rawAlso) ? rawAlso.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)).slice(0, 50) : []
     const userId = c.get('userId') as string
+    // Sign-offs' "Revert it" (review r4 §6.3) asks for the same fresh check as "I read it: fine":
+    // when the console says it verified, the proof must hold, or nothing starts.
+    if (wantsProof(body)) {
+      const proof = await claimPersonProof(c, db, { purpose: 'fix_revert', items: [attempt.id] })
+      if (!proof.ok) return c.json({ ok: false, error: proofRefusalBody(proof.code, 'to revert a fix') }, 403)
+    }
     // Audit first (ADR 0090), right before the first write: a preview that names other fixes writes nothing.
     const audit: { refused: Response | null } = { refused: null }
     const result = await revertFix(db, liveRollbackGithub(db), {

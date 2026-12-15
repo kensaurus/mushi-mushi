@@ -20,7 +20,11 @@ import type { HeldCounts } from './heldCounts'
 import type { ReviewTimeBucket } from './diffRead'
 export { HELD_SCOPE, heldCountsLine } from './heldCounts'
 
-type HoldPerson = 'cleared' | 'needs_fix' | null
+/**
+ * Where a held fix stands with a person. 'acknowledged' (review r4 P0-1): a verified "fine" on a
+ * high-risk fix given without opening its diff; recorded, never a read, so it still waits.
+ */
+type HoldPerson = 'cleared' | 'needs_fix' | 'acknowledged' | null
 
 /** One finding of the AI review on a held fix (server `HeldFinding`, hold-decisions-db.ts). */
 export interface HeldFinding {
@@ -58,6 +62,8 @@ export interface HeldFixRow {
   riskUnknown?: boolean
   areas: string[]
   highFiles: string[]
+  /** r4 P1-5: 1 sign-in, payments, the database, server functions…; 2 dependencies, deploy config; 3 a check's own baseline. */
+  riskTier?: 1 | 2 | 3 | null
   person: HoldPerson
   decidedAt: string | null
   note: string | null
@@ -82,11 +88,26 @@ export type HeldFilter = 'unread' | 'all'
 /** The rows a filter shows: "Not read yet" keeps the ones no person decided (and the one a link opened). */
 export function heldRowsShown(rows: readonly HeldFixRow[], filter: HeldFilter, focus: string | null): HeldFixRow[] {
   if (filter === 'all') return [...rows]
-  return rows.filter((r) => r.person === null || r.attemptId === focus)
+  return rows.filter((r) => r.person === null || r.person === 'acknowledged' || r.attemptId === focus)
+}
+
+/**
+ * May this row be picked for "I read them: fine" (one check for many)? Only an undecided low-risk
+ * one (review r4 P0-1): a high-risk or unknown-risk fix is decided on its own after reading its diff,
+ * and the server refuses it in a batch.
+ */
+export function heldPickable(r: Pick<HeldFixRow, 'person' | 'high'>): boolean {
+  return r.person === null && !r.high
+}
+
+/** Still waiting for a person's read: nobody decided, or a "fine" was given without opening the diff. */
+export function heldUnread(r: Pick<HeldFixRow, 'person'>): boolean {
+  return r.person === null || r.person === 'acknowledged'
 }
 
 /** One status word per row: a person decided (OK), said it needs a fix (Blocks), or nobody did yet (Needs you). */
 export function heldRowState(r: Pick<HeldFixRow, 'person'>): StatusWordState {
+  // An acknowledged "fine" still waits for a read (r4 P0-1).
   return r.person === 'cleared' ? 'ok' : r.person === 'needs_fix' ? 'blocks' : 'needs_you'
 }
 
@@ -94,6 +115,7 @@ export function heldRowState(r: Pick<HeldFixRow, 'person'>): StatusWordState {
 export function heldPersonWords(r: Pick<HeldFixRow, 'person' | 'pending' | 'unverified'>): string {
   if (r.person === 'cleared') return 'A person said fine (verified)'
   if (r.person === 'needs_fix') return 'A person said it needs a fix (verified)'
+  if (r.person === 'acknowledged') return 'Said fine without opening the diff, so not counted as read. Open the diff, then decide again'
   // R4-2: an AI agent's own account (the owner's decision, 2026-12-10): shown as the agent's, never a person's.
   if (r.unverified?.outcome === 'needs_fix' && r.unverified.evidence === 'agent_account') {
     return 'An agent account (Claude) said it needs a fix, so it still waits for a person'
@@ -114,14 +136,33 @@ export function verdictWords(v: HeldFixRow['verdict']): string {
   return v === 'fix_first' ? 'AI review: fix first' : 'AI review: hold'
 }
 
-/** "High risk: sign-in, dependencies (src/lib/auth/session.ts and 2 more)". */
-export function riskLine(r: Pick<HeldFixRow, 'high' | 'areas' | 'highFiles' | 'riskUnknown'>): string | null {
+/** What each tier means, in a few words (r4 P1-5). */
+const TIER_WORDS: Readonly<Record<1 | 2 | 3, string>> = {
+  1: 'sign-in, money, data or server code',
+  2: 'dependencies or deploy settings',
+  3: "only a check's own baseline or settings",
+}
+
+/**
+ * Why a row is high risk (r4 P1-5): "High risk, sign-in, money, data or server code: sign-in
+ * (src/lib/auth/session.ts and 2 more)". The tier says how serious; the areas and the first file say why.
+ */
+export function riskLine(r: Pick<HeldFixRow, 'high' | 'areas' | 'highFiles' | 'riskUnknown' | 'riskTier'>): string | null {
   if (r.riskUnknown) return 'Risk unknown: no file list was stored for this fix. Read the diff.'
   if (!r.high) return null
   const areas = r.areas.slice(0, 3).join(', ') || 'a sensitive area'
   const first = r.highFiles[0]
   const more = r.highFiles.length > 1 ? ` and ${r.highFiles.length - 1} more` : ''
-  return `High risk: ${areas}${first ? ` (${first}${more})` : ''}`
+  const tier = r.riskTier ? `, ${TIER_WORDS[r.riskTier]}` : ''
+  return `High risk${tier}: ${areas}${first ? ` (${first}${more})` : ''}`
+}
+
+/** The short tag a queue row shows (r4 P1-5): the tier says why without opening the fix. */
+export function riskTag(r: Pick<HeldFixRow, 'high' | 'riskUnknown' | 'riskTier' | 'areas'>): string | null {
+  if (r.riskUnknown) return 'Risk unknown'
+  if (!r.high) return null
+  if (r.riskTier === 3) return "High risk: a check's baseline"
+  return r.areas[0] ? `High risk: ${r.areas[0]}` : 'High risk'
 }
 
 export interface DecideResult {
@@ -131,9 +172,11 @@ export interface DecideResult {
   rechecked?: number[]
   /** A person's check proved it (R4-2). */
   verified?: boolean
+  /** r4 P0-1: false when a high-risk "fine" was given without opening the diff (acknowledged, not read). */
+  read?: boolean
 }
 
-type DecideData = { reopened?: boolean; rechecked?: number[]; verified?: boolean }
+type DecideData = { reopened?: boolean; rechecked?: number[]; verified?: boolean; read?: boolean }
 
 /** Record a person's decision ("needs_fix" needs a note); `personProof` after "Verify it's you". A new request each call. */
 export function decideHeldFixRequest(projectId: string, attemptId: string, outcome: 'fine' | 'needs_fix', note: string | null, personProof = false): Promise<ApiResult<DecideData>> {
@@ -145,7 +188,7 @@ export function decideHeldFixRequest(projectId: string, attemptId: string, outco
 
 export function decideResultOf(res: ApiResult<DecideData>): DecideResult {
   if (!res.ok) return { ok: false, error: res.error?.message ?? 'The decision was not saved.' }
-  return { ok: true, reopened: res.data?.reopened ?? false, rechecked: res.data?.rechecked ?? [], verified: res.data?.verified === true }
+  return { ok: true, reopened: res.data?.reopened ?? false, rechecked: res.data?.rechecked ?? [], verified: res.data?.verified === true, read: res.data?.read !== false }
 }
 
 /** At most this many in one check (the server's PROOF_ITEMS_MAX). */

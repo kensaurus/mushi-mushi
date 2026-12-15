@@ -349,7 +349,9 @@ describe('BugStateBar', () => {
   })
 
   // P-SBC2 (live walk 2026-12-04): the line said "or close the bug" with no button beside it.
-  it('a PR closed without merging offers Close as fixed beside the main button, asking how it was fixed', async () => {
+  // Review r4 P2-10b: closing a bug whose fix never merged, with no evidence, is the quiet "Close without
+  // proof" and closes it as not reproduced (dismissed: N3's closed without a fix), never as fixed.
+  it('a PR closed without merging offers a quiet Close without proof, closing it as not reproduced', async () => {
     const closedPr: BugState = {
       state: 'diagnosed',
       label: 'Diagnosed',
@@ -361,24 +363,19 @@ describe('BugStateBar', () => {
     const onDone = vi.fn()
     render(closedPr, { decide: { reportId: 'r1', projectId: 'p1', onDone } })
     expect(q('bug-state-action')?.textContent).toBe('Copy the fix prompt')
-    expect(q('bug-state-close-fixed')?.textContent).toBe('Close as fixed')
-    act(() => (q('bug-state-close-fixed') as HTMLButtonElement).click())
-    const field = document.body.querySelector('[data-testid="fixed-how"]') as HTMLInputElement
-    expect(field).not.toBeNull()
-    act(() => {
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-      set.call(field, 'abc1234 on main')
-      field.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Close as fixed' && b !== q('bug-state-close-fixed'))!
+    expect(q('bug-state-close-without-proof')?.textContent).toBe('Close without proof')
+    act(() => (q('bug-state-close-without-proof') as HTMLButtonElement).click())
+    expect(document.body.querySelector('[data-testid="fixed-how"]')).toBeNull()
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Close it')!
     await act(async () => confirm.click())
-    expect(vi.mocked(apiFetch)).toHaveBeenCalledWith('/v1/admin/reports/r1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ status: 'fixed', fixed_how: 'abc1234 on main' }) }))
-    expect(onDone).toHaveBeenCalledTimes(1)
+    const call = vi.mocked(apiFetch).mock.calls.find((c) => c[0] === '/v1/admin/reports/r1')
+    expect(call).toBeDefined()
+    expect(JSON.parse(String((call![1] as RequestInit).body))).toMatchObject({ status: 'dismissed' })
   })
 
-  it('no Close as fixed when the server does not offer it', () => {
+  it('no Close without proof when the server does not offer it', () => {
     render(FAILED, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
-    expect(q('bug-state-close-fixed')).toBeNull()
+    expect(q('bug-state-close-without-proof')).toBeNull()
   })
 })
 

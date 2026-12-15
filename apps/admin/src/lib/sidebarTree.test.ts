@@ -25,7 +25,7 @@ describe('the top level (spec P3)', () => {
     expect(TOP_LEVEL_NAV_PATHS).toEqual(['/promises', '/sign-offs', '/reports', '/fixes', SIGNALS_NAV_PATH, '/screens', '/checks', '/settings'])
     expect(TOP_LEVEL_NAV_PATHS.map(labelOf)).toEqual(['Promises', 'Sign-offs', 'Bugs', 'Fixes', 'Signals', 'Screens', 'Health', 'Settings'])
     expect(BUILDER_CORE_NAV_PATHS).toEqual(['/dashboard', ...TOP_LEVEL_NAV_PATHS])
-    expect(SIGNALS_NAV_PATH).toBe('/reports?view=signals')
+    expect(SIGNALS_NAV_PATH).toBe('/signals')
   })
 
   it('moves Security under Health and Connect under Settings, and lists no "More pages"', () => {
@@ -156,10 +156,10 @@ describe('which page is open', () => {
     expect(isNavPathActive('/reportsx', '', '/reports')).toBe(false)
   })
 
-  it('marks Signals, not Bugs, on the Signals view, and Bugs elsewhere on /reports', () => {
-    expect(activeTopLevel('/reports', '?view=signals')).toBe(SIGNALS_NAV_PATH)
-    expect(isSidebarRowCurrent('/reports', '?view=signals', SIGNALS_NAV_PATH)).toBe(true)
-    expect(isSidebarRowCurrent('/reports', '?view=signals', '/reports')).toBe(false)
+  it('marks Signals, not Bugs, on the Signals page (r4 P2-11b: /signals), and Bugs on /reports', () => {
+    expect(activeTopLevel('/signals', '')).toBe(SIGNALS_NAV_PATH)
+    expect(isSidebarRowCurrent('/signals', '', SIGNALS_NAV_PATH)).toBe(true)
+    expect(isSidebarRowCurrent('/signals', '', '/reports')).toBe(false)
     expect(isSidebarRowCurrent('/reports', '?status=open', '/reports')).toBe(true)
     expect(isSidebarRowCurrent('/reports', '?status=open', SIGNALS_NAV_PATH)).toBe(false)
     expect(isSidebarRowCurrent('/reports/abc', '', '/reports')).toBe(true)
@@ -173,7 +173,7 @@ describe('which page is open', () => {
     expect(activeParent('/graph', '')).toBe('/reports')
     expect(activeParent('/explore', '')).toBe('/fixes')
     expect(activeParent('/checks', '')).toBe('/checks')
-    expect(activeParent('/reports', '?view=signals')).toBeNull()
+    expect(activeParent('/signals', '')).toBeNull()
     expect(activeParent('/dashboard', '')).toBeNull()
     // A super-admin page looks like a 404 to everyone else, so it names no family.
     expect(activeParent('/users', '')).toBeNull()

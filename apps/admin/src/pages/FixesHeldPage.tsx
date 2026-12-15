@@ -25,6 +25,11 @@
  *          at in the diff, its reading time and the same decisions. The first fix in reading order
  *          (or the one a link opened) is selected; picking another changes no URL, so the list is
  *          not read again.
+ *
+ *          Review r4 (2026-12-15): only low-risk rows can be picked for "I read them: fine"; a high-risk or
+ *          unknown-risk fix is decided on its own after its diff was opened, or its "fine" is recorded as
+ *          acknowledged, not read (P0-1). The reading time adds up each unread high-risk fix's own
+ *          reading time instead of one floor times the count (P1-4).
  */
 
 import { NoAppState } from '../components/NoAppState'
@@ -41,7 +46,7 @@ import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { withPersonProof } from '../lib/personProof'
 import { SignOffDetail, SignOffQueueRow } from '../components/signoffs/SignOffInbox'
 import { usePageCopy } from '../lib/copy'
-import { signOffOrder, signOffProgress } from '../lib/signOffs'
+import { highRiskReadTimeFromRows, signOffOrder, signOffProgress } from '../lib/signOffs'
 import { publishSignOffCounts } from '../lib/signOffCountsStore'
 import {
   batchOutcomeWords,
@@ -50,6 +55,7 @@ import {
   HELD_SCOPE,
   heldCountsLine,
   heldItemWords,
+  heldPickable,
   heldRowsShown,
   type HeldFilter,
   type HeldFixesData,
@@ -102,8 +108,9 @@ export function FixesHeldPage() {
   }
   // An answer without counts (an older server) is not "0 shipped" (review r7 S1): it says so.
   const counts = data?.counts ?? null
-  // Only undecided rows still on screen can be ticked.
-  const picked = rows.filter((r) => r.person === null && selected.has(r.attemptId)).slice(0, HELD_BATCH_MAX)
+  // Only undecided low-risk rows still on screen can be ticked (r4 P0-1).
+  const picked = rows.filter((r) => heldPickable(r) && selected.has(r.attemptId)).slice(0, HELD_BATCH_MAX)
+  const anyHighUnread = rows.some((r) => r.high && r.person === null)
   const toggle = (id: string, on: boolean) =>
     setSelected((prev) => {
       const next = new Set(prev)
@@ -173,7 +180,12 @@ export function FixesHeldPage() {
             </Btn>
           ) : null}
         </div>
-        {counts ? <SignOffProgressLine counts={counts} /> : null}
+        {counts ? <SignOffProgressLine counts={counts} rows={data?.rows ?? []} /> : null}
+        {anyHighUnread ? (
+          <p className="mb-1 text-2xs text-fg-secondary" data-testid="sign-offs-one-at-a-time">
+            High-risk and unknown-risk fixes are decided one at a time: open the diff in the pane for a minute, or review it on GitHub, so your "fine" counts as read.
+          </p>
+        ) : null}
         {counts ? (
           <p className="mb-1 text-2xs text-fg-muted" data-testid="fixes-held-scope">
             {HELD_SCOPE}
@@ -206,7 +218,7 @@ export function FixesHeldPage() {
                   open={r.attemptId === openRow?.attemptId}
                   onOpen={() => openFix(r.attemptId)}
                   ticked={selected.has(r.attemptId)}
-                  onTick={r.person === null ? (on) => toggle(r.attemptId, on) : undefined}
+                  onTick={heldPickable(r) ? (on) => toggle(r.attemptId, on) : undefined}
                 />
               ))}
             </ul>
@@ -221,14 +233,18 @@ export function FixesHeldPage() {
   )
 }
 
-/** "0 of 17 high risk read · about 3 hours at 10 minutes or more each" (spec §3.4, G9). */
-function SignOffProgressLine({ counts }: { counts: HeldFixesData['counts'] }) {
+/**
+ * "0 of 17 high risk read · at least 8½ hours, adding up each fix's reading time, for the 17 left"
+ * (spec §3.4, G9; r4 P1-4: the sum of each row's own reading time when the rows are here).
+ */
+function SignOffProgressLine({ counts, rows }: { counts: HeldFixesData['counts']; rows: HeldFixesData['rows'] }) {
   const p = signOffProgress(counts)
   if (p.high === 0) return null
+  const time = highRiskReadTimeFromRows(rows) ?? p.time
   return (
     <p className="mb-1 text-xs text-fg" data-testid="sign-offs-progress">
       <span className="font-medium tabular-nums">{p.line}</span>
-      {p.time ? <span className="text-fg-secondary">{` · ${p.time} for the ${p.highUnread} left`}</span> : null}
+      {time ? <span className="text-fg-secondary">{` · ${time}, for the ${p.highUnread} left`}</span> : null}
     </p>
   )
 }

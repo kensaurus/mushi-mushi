@@ -2,6 +2,7 @@ import { usePageData } from '../../lib/usePageData'
 import { withAgentNames } from '../../lib/fixAgentName'
 import { EmptyState, RelativeTime, Badge } from '../ui'
 import type { UnifiedTimelineEntry, UnifiedTimelineLane } from './types'
+import { groupTimelineCi } from '../../lib/timelineCi'
 
 const LANE_LABEL: Record<UnifiedTimelineLane, string> = {
   report: 'report',
@@ -62,8 +63,35 @@ export function UnifiedTimelineCard({ reportId }: { reportId: string }) {
       aria-label="Unified timeline"
       className="relative ml-1 max-h-72 overflow-y-auto border-l border-edge-subtle pl-3 pr-1 space-y-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
     >
-      {timeline.map((entry) => (
-        <li key={entry.id} className="relative py-0.5">
+      {groupTimelineCi(timeline).map((item) =>
+        item.type === 'ci' ? (
+          // Review r4 P2-10c: every CI event in one line; the rows one click away.
+          <li key={`ci-${item.entries[0]!.id}`} className="relative py-0.5" data-testid="timeline-ci-summary">
+            <details>
+              <summary className={`cursor-pointer text-2xs font-medium ${item.failed ? 'text-warn-foreground' : 'text-fg'}`}>
+                <span aria-hidden>{item.failed ? '◷ ' : '✓ '}</span>
+                {item.line}
+              </summary>
+              <ul className="mt-1 space-y-0.5 pl-2 text-3xs text-fg-secondary">
+                {item.entries.map((c) => (
+                  <li key={c.id}>
+                    <RelativeTime value={c.at} /> · {c.title}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </li>
+        ) : (
+          <TimelineEntryRow key={item.entry.id} entry={item.entry} />
+        ),
+      )}
+    </ol>
+  )
+}
+
+function TimelineEntryRow({ entry }: { entry: UnifiedTimelineEntry }) {
+  return (
+        <li className="relative py-0.5">
           <span
             aria-hidden
             // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
@@ -97,8 +125,6 @@ export function UnifiedTimelineCard({ reportId }: { reportId: string }) {
             </div>
           </div>
         </li>
-      ))}
-    </ol>
   )
 }
 

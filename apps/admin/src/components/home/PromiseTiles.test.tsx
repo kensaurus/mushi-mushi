@@ -98,7 +98,7 @@ describe('PromiseTilesView', () => {
     for (const t of tiles()) expect(t.querySelectorAll('[data-testid="promise-tile-number"]').length).toBeLessThanOrEqual(2)
     const n6 = tile('N6').querySelectorAll('[data-testid="promise-tile-number"]')
     expect(n6[0]!.textContent).toContain('0%')
-    expect(n6[0]!.textContent).toMatch(/this app · n 20 · 30 days · newest data/)
+    expect(n6[0]!.textContent).toMatch(/All activity in this app · n 20 · last 30 days · newest data/)
     // The stale grade says how old its data is, never the page's load time (M2).
     expect(tile('N7').textContent).toMatch(/newest data \d+ Dec/)
   })
@@ -138,7 +138,7 @@ describe('PromiseTilesView, predicted numbers', () => {
     await render({ ...data, predicted })
     expect(tiles().map((t) => t.dataset.state)).toEqual(before)
     const block = tile('N4').querySelector('[data-testid="promise-tile-predicted"]')!
-    expect(block.textContent).toContain('Predicted, estimated from code, not measured')
+    expect(block.textContent).toContain("Predicted from CI's code count, not measured")
     expect(Array.from(block.querySelectorAll<HTMLElement>('[data-testid="promise-tile-predicted-number"]')).map((n) => n.dataset.key)).toEqual(['emptyCatch', 'todo'])
     expect(block.textContent).toContain('Errors caught and dropped387')
     // Never among the tile's measured numbers (at most two).

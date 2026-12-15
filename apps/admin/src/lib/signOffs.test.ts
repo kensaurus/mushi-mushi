@@ -8,6 +8,9 @@ import type { HeldCounts } from './heldCounts'
 import type { HeldFinding } from './heldFixes'
 import {
   HIGH_RISK_READ_MINUTES,
+  atLeastWords,
+  highRiskReadTimeFromRows,
+  leadCount,
   LOOK_FOR_MAX,
   signOffLookFor,
   signOffReadTime,
@@ -40,7 +43,8 @@ describe('signOffProgress', () => {
   it('"0 of 17 high risk read" and how long the 17 take (G9)', () => {
     const p = signOffProgress(counts())
     expect(p.line).toBe('0 of 17 high risk read')
-    expect(p.time).toBe(`about 3 hours at ${HIGH_RISK_READ_MINUTES} minutes or more each`)
+    // A lower bound, said as one (r4 P1-4): 17 × 10 minutes is at least 2½ hours.
+    expect(p.time).toBe(`at least 2½ hours, at ${HIGH_RISK_READ_MINUTES} minutes or more each`)
     expect(p.otherUnread).toBe(44)
   })
 
@@ -69,7 +73,7 @@ describe("Home's Sign-offs line", () => {
   it('says how many, how long, and what else waits', () => {
     expect(signOffHeadline(counts())).toBe('17 high-risk fixes shipped past a hold, and nobody read the diff since')
     expect(signOffHeadline(counts({ highUnreviewed: 1 }))).toBe('1 high-risk fix shipped past a hold, and nobody read the diff since')
-    expect(signOffDetail(counts())).toBe('Reading them takes about 3 hours at 10 minutes or more each · 44 more held fixes to read later')
+    expect(signOffDetail(counts())).toBe('Reading them takes at least 2½ hours, at 10 minutes or more each · 44 more held fixes to read later')
   })
 })
 
@@ -148,5 +152,27 @@ describe('signOffWhy and signOffReadTime', () => {
     expect(signOffReadTime({ readBucket: 'gt30', readBasis: 'file_list' })).toBe('More than 30 minutes to read, from its file list')
     expect(signOffReadTime({ readBucket: null, readBasis: null })).toBe('Reading time not known: no file list was stored for this fix')
     expect(signOffReadTime({})).toBe('Reading time not sent by this server yet')
+  })
+})
+
+// Review r4 P1-4, P1-5 (2026-12-15).
+describe('reading time from the rows, and the lead count', () => {
+  it('adds up each unread high-risk fix\'s own reading time: 17 rows of 30 minutes or more is at least 8½ hours', () => {
+    const rows = Array.from({ length: 17 }, (_, i) => ({ high: true, person: null, readBucket: i % 2 ? ('le30' as const) : ('gt30' as const) }))
+    expect(highRiskReadTimeFromRows(rows)).toBe("at least 8½ hours, adding up each fix's reading time")
+    // A row with no bucket counts at the floor; a decided or low-risk row not at all.
+    expect(highRiskReadTimeFromRows([{ high: true, person: null, readBucket: null }, { high: true, person: 'cleared', readBucket: 'gt30' }, { high: false, person: null, readBucket: 'le30' }])).toBe("at least 10 minutes, adding up each fix's reading time")
+    // An acknowledged "fine" is still unread (r4 P0-1).
+    expect(highRiskReadTimeFromRows([{ high: true, person: 'acknowledged', readBucket: 'le30' }])).toBe("at least 30 minutes, adding up each fix's reading time")
+    expect(highRiskReadTimeFromRows([])).toBeNull()
+    expect(atLeastWords(90)).toBe('at least 1½ hours')
+    expect(atLeastWords(60)).toBe('at least 1 hour')
+  })
+
+  it('Home leads with tiers 1–2 and unknown risk; a check\'s own baseline never leads', () => {
+    expect(leadCount({ highUnreviewed: 17, leadUnreviewed: 16 })).toBe(16)
+    expect(leadCount({ highUnreviewed: 17 })).toBe(17)
+    expect(signOffHeadline({ highUnreviewed: 17, riskUnknownUnreviewed: 0, leadUnreviewed: 16 })).toBe('16 high-risk fixes shipped past a hold, and nobody read the diff since')
+    expect(signOffDetail(counts({ leadUnreviewed: 16 }))).toContain("1 more only change a check's own baseline or settings")
   })
 })

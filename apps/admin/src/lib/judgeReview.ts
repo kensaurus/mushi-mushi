@@ -22,7 +22,8 @@
 
 import type { JudgeStats } from '../components/judge/JudgeStatsTypes'
 import type { PageStatusTone } from '../components/ui/page-status'
-import { isStale, POPULATION_WORDS } from './promiseHealth'
+import { isStale } from './promiseHealth'
+import { populationWords } from './population'
 import { consoleDate } from './format'
 
 /** Agreement the page treats as healthy: the same 80% line the grade colours use (ScorePill). */
@@ -145,7 +146,7 @@ export function judgeStaleness(stats: Pick<JudgeStats, 'lastEvalAt' | 'recentWin
 }
 
 /** Whose grades the Judge header counts: every grade, whoever wrote the report (M1, T2). */
-export const JUDGE_POPULATION = POPULATION_WORDS.everyone
+export const JUDGE_POPULATION = populationWords('everyone')
 
 /**
  * The breakdown line under the header's "Agreed 11/14 79%" (review r8 #28): the same diagnoses, a

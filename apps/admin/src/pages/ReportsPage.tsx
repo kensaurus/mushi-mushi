@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { reportDetailPath, reportPermalink } from '../lib/reportUrl'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
@@ -45,7 +45,6 @@ import { FixFirstQueue } from '../components/reports/FixFirstQueue'
 import { ReportsStatusBanner, reportsBannerCoversQueue } from '../components/reports/ReportsStatusBanner'
 import { ReportsSentryImport } from '../components/reports/ReportsSentryImport'
 import { ReportsFileIssue } from '../components/reports/ReportsFileIssue'
-import { SignalsList } from '../components/reports/SignalsList'
 import {
   EMPTY_REPORTS_STATS,
   type ReportsStats,
@@ -88,9 +87,12 @@ export function ReportsPage() {
   const preflight = useDispatchPreflight(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/reports')
-  // Bugs (people's reports, thrown errors, promoted guesses) or Signals
-  // (machine guesses, ADR 0075 §7). `?view=signals` opens the Signals tab.
-  const view: 'bugs' | 'signals' = searchParams.get('view') === 'signals' ? 'signals' : 'bugs'
+  // Bugs: people's reports, thrown errors, promoted guesses. Signals (machine guesses, ADR 0075 §7)
+  // is its own page.
+  // Review r4 P2-11b (2026-12-15): Signals is its own page, /signals (SignalsPage); an old
+  // `/reports?view=signals` link opens it. This page is Bugs.
+  const view = 'bugs' as const
+  const oldSignalsLink = searchParams.get('view') === 'signals'
 
   // Opens on Open (waiting on a decision); `?status=all` lists every bug.
   // '' means every status below (lib/reportsListFilters resolveStatusParam).
@@ -185,7 +187,7 @@ export function ReportsPage() {
   const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null; testFallback?: boolean }>(
     // One app: wait for the pin so the first fetch doesn't briefly show
     // every app. All apps is the opposite — fetch with no pin.
-    view === 'bugs' && (allApps || activeProjectId) ? `/v1/admin/reports?${queryString}` : null,
+    !oldSignalsLink && (allApps || activeProjectId) ? `/v1/admin/reports?${queryString}` : null,
     // fetchScope: All apps keeps the last concrete id, so activeProjectId
     // does not change when the switcher toggles. The list must refetch.
     { deps: [queryString, activeProjectId, fetchScope], scope: fetchScope },
@@ -516,18 +518,12 @@ export function ReportsPage() {
     !loading && !error && total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStats.totalAllTime > 0
   const emptyProject = !loading && !error && total === 0 && !hasFilters && !noOpenButSomeClosed && !(status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
 
-  // The Signals tab names itself in the browser tab (re-check 2026-12-01, N6: it read "Bugs · glot.it · No reports yet").
-  const pageWord = view === 'signals' ? 'Signals' : 'Bugs'
+  // Signals names itself on its own page (SignalsPage, r4 P2-11b).
+  const pageWord = 'Bugs'
   usePublishPageContext({
     route: '/reports',
     title: allApps ? `${pageWord} · All apps` : projectName ? `${pageWord} · ${projectName}` : pageWord,
-    summary: view === 'signals'
-      ? reportsStatsLoading
-        ? undefined
-        : (reportsStats.openSignals ?? 0) > 0
-          ? pluralizeWithCount(reportsStats.openSignals ?? 0, 'open signal')
-          : 'No open signals'
-      : loading
+    summary: loading
       ? 'Loading reports…'
       : total === 0
         ? hasFilters
@@ -875,11 +871,8 @@ export function ReportsPage() {
   )
 
   const setView = (next: 'bugs' | 'signals') => {
-    const params = new URLSearchParams(searchParams)
-    if (next === 'signals') params.set('view', 'signals')
-    else params.delete('view')
-    params.delete('page')
-    setSearchParams(params)
+    // Two pages (r4 P2-11b): Signals is /signals, Bugs is /reports.
+    if (next === 'signals') navigate('/signals')
   }
   // One tab strip: the Signals count is the server's (open guesses still in their 14 days).
   const viewTabs = (
@@ -894,24 +887,7 @@ export function ReportsPage() {
     />
   )
 
-  if (view === 'signals') {
-    return (
-      <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-reports">
-        <PageHeaderBar
-          title={copy?.title ?? 'Bugs'}
-          icon={<IconReports />}
-          projectScope={allApps ? 'All apps' : projectName}
-          purpose="Guesses Mushi Mushi made on its own. Keep the real bugs; the rest leave after 14 days."
-          helpTitle="About signals"
-          helpWhatIsIt="A signal is a guess nobody reported: a code-audit finding, or rage or dead clicks seen by Sentry. It has no Fix button and is not diagnosed or counted against your plan."
-          helpUseCases={['Promote a real one: it moves to Bugs and is diagnosed.', 'Dismiss a wrong one.', 'Ignore the rest: each leaves after 14 days.']}
-          helpHowToUse="Open a signal to read its evidence, then promote or dismiss it."
-        />
-        {viewTabs}
-        <SignalsList scope={fetchScope} enabled onChanged={reloadReportsStats} />
-      </div>
-    )
-  }
+  if (oldSignalsLink) return <Navigate to="/signals" replace />
 
   // The list's header: one element at one place in the tree, so a search that empties the
   // list never remounts it (the field would lose focus while you type).

@@ -13,7 +13,7 @@
 import { EB_CODES, EB_FAMILY, EB_FAMILY_LABEL, ebLabel, isEbCode, type EbCode, type EbFamily } from './experienceBreakdown'
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { fromCheck, type AssessableReport } from './assessment'
-import { REPORTER_GROUP } from './reporterLabel'
+import { populationWords } from './population'
 
 /** The families a person can filter on, in the taxonomy's order. "No impact" is not a breakdown. */
 export const BREAKDOWN_FAMILIES = ['T', 'R', 'F', 'W', 'B', 'O'] as const satisfies readonly EbFamily[]
@@ -127,8 +127,9 @@ export type HeatScope = 'users' | 'everyone'
  * Promise health (review r7 S2) show these two choices, Your users first and by default.
  */
 export const HEAT_SCOPES = [
-  { id: 'users', label: REPORTER_GROUP.end_user },
-  { id: 'everyone', label: 'Everyone' },
+  { id: 'users', label: populationWords('your_users') },
+  // r4 P0-3: the population words come from population.ts only.
+  { id: 'everyone', label: populationWords('everyone') },
 ] as const satisfies ReadonlyArray<{ id: HeatScope; label: string }>
 
 /**

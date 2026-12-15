@@ -51,6 +51,7 @@ const envStatus = checkEnv()
 const ContentQualityPage = lazy(() => import('./pages/ContentQualityPage').then(m => ({ default: m.ContentQualityPage })))
 const ContentQualityDetailPage = lazy(() => import('./pages/ContentQualityDetailPage').then(m => ({ default: m.ContentQualityDetailPage })))
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then(m => ({ default: m.ReportsPage })))
+const SignalsPage = lazy(() => import('./pages/SignalsPage').then(m => ({ default: m.SignalsPage })))
 const ReportDetailPage = lazy(() => import('./pages/ReportDetailPage').then(m => ({ default: m.ReportDetailPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage })))
 const ProjectsPage = lazy(() => import('./pages/ProjectsPage').then(m => ({ default: m.ProjectsPage })))
@@ -438,6 +439,8 @@ export function App() {
                   <Route path="/dashboard" element={<FirstRunGate><DashboardPage /></FirstRunGate>} />
                   <Route path="/console" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/reports" element={<FirstRunGate><ReportsPage /></FirstRunGate>} />
+                  {/* Review r4 P2-11b: Signals is a page of its own, not the Bugs page's ?view=signals. */}
+                  <Route path="/signals" element={<FirstRunGate><SignalsPage /></FirstRunGate>} />
                   <Route path="/reports/:id" element={<ReportDetailPage />} />
                   <Route path="/content" element={<ContentQualityPage />} />
                   <Route path="/content/:id" element={<ContentQualityDetailPage />} />

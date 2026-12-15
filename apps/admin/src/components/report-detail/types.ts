@@ -120,6 +120,8 @@ export interface UnifiedTimelineEntry {
   status?: string | null
   actor?: string | null
   links?: Record<string, string>
+  /** A fix event's kind ('ci_started', 'ci_resolved', …): CI events are grouped (review r4 P2-10c). */
+  kind?: string | null
 }
 
 /**

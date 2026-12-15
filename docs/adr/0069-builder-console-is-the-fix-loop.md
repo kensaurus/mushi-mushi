@@ -141,7 +141,7 @@ Health · Settings, with every other page under one of them.
   - **Sign-offs** `/sign-offs`;
   - **Bugs** `/reports`;
   - **Fixes** `/fixes`;
-  - **Signals** `/reports?view=signals`. This is the existing Signals tab of Bugs. No new route.
+  - **Signals** `/reports?view=signals`. This is the existing Signals tab of Bugs. No new route. (Changed by the 2026-12-15 amendment below: `/signals`.)
   - **Screens** `/screens`;
   - **Health** `/checks`. The Checks page is renamed Health, and "Checks" stays a search alias.
   - **Settings** `/settings`.
@@ -182,3 +182,26 @@ Owner questions:
    top level?
 4. **Bug clusters, Voice reports, Spam & abuse and the Fix tools** sit under Bugs and Fixes (their
    "hubs", spec P3). The spec named only Health and Settings. Keep them there?
+
+## Amendment 2026-12-15: the spec corrections of review r4 (Proposed)
+
+Status: **Proposed**. From the owner's review r4 of the North Star UI (2026-12-15, §4), which corrects
+the owner's own spec of 2026-12-14. Awaiting owner acceptance; the code implements the corrected spec
+so it can be judged in the console.
+
+| Where | Before | Now |
+|---|---|---|
+| §3.1 Meets target | every measured number meets its target | every number **with a target** is measured, and meets it |
+| §3.1 states | six | six, plus **Partly checked** (the checked part meets, the rest is not checked yet) and **Too few to judge** (a value on fewer rows than it can be held to) |
+| §3.1 one rule | Home, Promises and Judge each had their own state words | one function (`apps/admin/src/lib/promiseTiles.ts` promiseTile) for all three |
+| §3.4 verification | one check per batch | one check per batch of **low-risk** fixes only; a high-risk or unknown-risk fix is decided on its own, and its "fine" is a read only when its diff was opened first (else it is recorded as acknowledged, not read) |
+| §3.4 reading time | one floor times the count | the sum of each fix's own reading time ("at least 8½ hours") |
+| §3.4 high risk | every high-risk path alike | three tiers; Home leads with tiers 1–2 (sign-in, money, data, server code; dependencies, deploy config); a check's own baseline (tier 3) is listed, never the lead |
+| §3.5 right edge | days of 30 | days of the **watched** days ("0 of 6 watched days") |
+| §4 population | two values | three: `your_users`, `everyone`, `all_activity`, said by one function (`apps/admin/src/lib/population.ts`), with what the window counts back from |
+
+- **Signals** is its own route, `/signals`, headed Signals (`/reports?view=signals` redirects).
+- **N6's verified-person targets** are the owner's to set, on Promises (owner only). Until set, the
+  numbers read Needs you, "no target set by the owner"; nothing picks a number for the owner.
+- **Sign-offs** has "Revert it": a reason and a fresh check, then the console's one revert path opens
+  a revert pull request.

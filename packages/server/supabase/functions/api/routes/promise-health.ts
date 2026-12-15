@@ -19,6 +19,13 @@
  *          (Health › Code size's weekly count, _shared/promise-predicted.ts), beside the promises and
  *          never in their metrics, so they never count toward a state. Null when the read failed.
  *
+ *          PUT /v1/admin/projects/:id/promise-targets  { high, other }  (review r4 P1-6, 2026-12-15)
+ *          The owner's own targets for N6's verified-person numbers, as shares 0..1 (null clears one):
+ *          `high` for high-risk "fine" decisions made after opening the diff, `other` for fix
+ *          decisions made by a verified person. Owner only, audited first (ADR 0090). Until the owner
+ *          sets one, its number reads Needs you, "no target set by the owner": nothing picks it for them.
+ *          The GET says `canSetTargets` so the console offers the control only to the owner.
+ *
  *          Served by api-more (api, api-ext and api-loop are at their upload budgets); `api` forwards the path.
  */
 
@@ -29,7 +36,15 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { buildPromiseHealth } from '../../_shared/promise-health.ts'
 import { loadPromiseHealthInputs } from '../../_shared/promise-health-db.ts'
 import { readPredicted } from '../../_shared/promise-predicted.ts'
-import { parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { requireAudit } from '../../_shared/audit-required.ts'
+
+/** A share 0..1, or null to clear it; undefined when the body did not say (left as it is). */
+function targetOf(v: unknown): number | null | undefined | 'bad' {
+  if (v === undefined) return undefined
+  if (v === null) return null
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? Math.round(v * 1000) / 1000 : 'bad'
+}
 
 type Ctx = Context<{ Variables: Variables }>
 
@@ -48,6 +63,38 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     ])
     const everyone = buildPromiseHealth(inputs, now, 'everyone')
     // Predicted numbers ride beside the promises, never in their metrics: they never count toward a state.
-    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted } })
+    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, canSetTargets: access.role === 'owner' } })
+  })
+
+  app.put('/v1/admin/projects/:id/promise-targets', jwtAuth, async (c: Ctx) => {
+    const parsed = parseUuidParam(c)
+    if (!parsed.ok) return parsed.error
+    const projectId = parsed.value
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const access = await userCanAccessProject(db, userId, projectId)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found.', 404)
+    if (access.role !== 'owner') return jsonError(c, 'FORBIDDEN', "Only the app's owner sets these targets.", 403)
+    const body = (await c.req.json().catch(() => null)) as { high?: unknown; other?: unknown } | null
+    const high = targetOf(body?.high)
+    const other = targetOf(body?.other)
+    if (high === 'bad' || other === 'bad' || (high === undefined && other === undefined)) {
+      return jsonError(c, 'VALIDATION_ERROR', 'Send high and other as shares from 0 to 1 (null clears one).', 400)
+    }
+    const patch: Record<string, unknown> = { verified_decision_targets_set_by: userId, verified_decision_targets_set_at: new Date().toISOString() }
+    if (high !== undefined) patch.verified_decision_target_high = high
+    if (other !== undefined) patch.verified_decision_target_other = other
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'settings.updated',
+      resourceType: 'project_settings',
+      resourceId: projectId,
+      metadata: { promise_targets: { ...(high !== undefined ? { high } : {}), ...(other !== undefined ? { other } : {}) } },
+    })
+    if (refused) return refused
+    const { error } = await db.from('project_settings').update(patch).eq('project_id', projectId)
+    if (error) return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save the targets. Try again.', 503)
+    return c.json({ ok: true, data: { projectId, ...(high !== undefined ? { high } : {}), ...(other !== undefined ? { other } : {}) } })
   })
 }
