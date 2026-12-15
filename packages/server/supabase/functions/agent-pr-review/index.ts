@@ -1066,9 +1066,11 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     throw err
   }
   // The project's own (or its organization's shared) key only: a review the
-  // project did not pay for would be an unbilled call on the platform key.
-  if (!key) return finishSkipped(attempt, 'no_anthropic_key')
-  let reviewModel = key.reviewProvider === 'openai'
+  // project did not pay for would be an unbilled call on the platform key. No key is no reason to
+  // skip yet: on the router's apps the Cursor review below runs on Cursor credit (ADR 0140), so the
+  // skip waits until neither path can answer.
+  const apiKey = key
+  let reviewModel = apiKey?.reviewProvider === 'openai'
     ? pickOpenAiReviewModel(settings.model)
     : pickReviewModel(
         settings.model,
@@ -1215,7 +1217,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     projectId: attempt.project_id,
     reportId: attempt.report_id,
     model: reviewModel,
-    keySource: key.source,
+    keySource: apiKey?.source ?? null,
     startedAt: Date.now(),
   } as const
   // ADR 0140 (ADR 0030 amendment 2026-12-15): on the router's apps a read-only Cursor agent on the
@@ -1264,13 +1266,15 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
 
   let result: ModelCallResult
   if (cursorAnswer) result = cursorAnswer
+  // Neither path can answer: no Cursor review (off, or it fell back) and no AI key.
+  else if (!apiKey) return finishSkipped(attempt, 'no_anthropic_key')
   else try {
     // An OpenRouter key runs under the project's AI privacy setting (ADR 0096).
     const call = deps.callModel ?? defaultCallModel
-    result = await runWithKeyPrivacy(key, () => call({
-      apiKey: key.key,
-      provider: key.reviewProvider,
-      ...(key.baseUrl ? { baseUrl: key.baseUrl } : {}),
+    result = await runWithKeyPrivacy(apiKey, () => call({
+      apiKey: apiKey.key,
+      provider: apiKey.reviewProvider,
+      ...(apiKey.baseUrl ? { baseUrl: apiKey.baseUrl } : {}),
       model: reviewModel,
       system: withPlainWriting(AGENT_PR_REVIEW_SYSTEM_PROMPT),
       prompt,

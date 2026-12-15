@@ -980,7 +980,7 @@ export type ReviewStatus = (typeof REVIEW_STATUSES)[number]
 /** Why a review was skipped; the row's `skip_reason`. */
 export const REVIEW_SKIP_REASONS = {
   review_off: 'Agent PR review is turned off for this project',
-  no_anthropic_key: 'No Anthropic key: add one under Settings, AI keys',
+  no_anthropic_key: 'No reviewer available: no Cursor review and no AI key; add one under Settings, AI keys',
   llm_budget_exceeded: "The project's monthly AI budget is used up",
   no_github_token: 'Mushi Mushi has no GitHub access to this repository',
   no_pr: 'The fix attempt has no pull request',

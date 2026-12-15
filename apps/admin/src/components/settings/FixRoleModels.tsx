@@ -40,8 +40,12 @@ interface LastPick {
   ci_low?: number | null
   ci_high?: number | null
   cost_value: number | null
+  /** 'pct': percent of the pool per run (a metered pool); 'usd': list-price dollars. */
+  cost_unit?: 'pct' | 'usd' | null
   cost_source: string | null
   risk_tier?: number | null
+  /** The pick's stored reason; for an optimiser review, V_tier with its n and source. */
+  why?: string | null
   report_kind?: string | null
   plan_ran?: boolean | null
   plan_uplift?: number | null
@@ -66,10 +70,14 @@ interface FixRoles {
 
 const num = (v: number | null | undefined, digits = 2) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(digits) : '–')
 
-/** @internal Exported for tests. Dollars per run, marked "est." when no price exists yet (priced at the dearest known). */
-export function costText(last: Pick<LastPick, 'cost_value' | 'cost_source'>): string {
+/**
+ * @internal Exported for tests. The cost per run in its pool's unit (percent of the pool once
+ * metered, else list-price dollars), marked "est." when no price exists yet (the dearest known).
+ */
+export function costText(last: Pick<LastPick, 'cost_value' | 'cost_source' | 'cost_unit'>): string {
   if (last.cost_value === null || last.cost_value === undefined) return '–'
-  return `$${last.cost_value.toFixed(2)}${last.cost_source === 'estimated' ? ' est.' : ''}`
+  const est = last.cost_source === 'estimated' ? ' est.' : ''
+  return last.cost_unit === 'pct' ? `${last.cost_value.toFixed(2)}% of pool${est}` : `$${last.cost_value.toFixed(2)}${est}`
 }
 
 function PickMark({ last, role }: { last: LastPick; role: Role }) {
@@ -85,6 +93,8 @@ function PickMark({ last, role }: { last: LastPick; role: Role }) {
       <span>Pool</span><span>{last.pool === 'first' ? 'Cursor models' : last.pool === 'other' ? 'Other models' : '–'}</span>
       {role === 'review' && last.risk_tier ? <span>Risk tier</span> : null}
       {role === 'review' && last.risk_tier ? <span>{last.risk_tier}</span> : null}
+      {role === 'review' && last.why ? <span>Review worth</span> : null}
+      {role === 'review' && last.why ? <span>{last.why}</span> : null}
       {role === 'plan' && typeof last.plan_ran === 'boolean' ? <span>Plan ran</span> : null}
       {role === 'plan' && typeof last.plan_ran === 'boolean' ? (
         <span>{last.plan_ran ? 'yes' : 'no'}: uplift {num(last.plan_uplift, 3)} vs λ·c {num(last.plan_threshold, 3)}</span>

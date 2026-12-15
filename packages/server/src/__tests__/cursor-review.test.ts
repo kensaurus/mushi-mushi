@@ -89,7 +89,9 @@ describe('cursorReviewStep', () => {
   it('answers with a valid verdict, and falls back on anything else', () => {
     expect(cursorReviewStep(state(), run({ status: 'completed', raw: 'FINISHED', result: JSON.stringify(VERDICT) }), NOW)).toMatchObject({ kind: 'answered' })
     expect(cursorReviewStep(state(), run({ status: 'completed', raw: 'FINISHED', result: 'fine' }), NOW)).toMatchObject({ kind: 'fallback' })
-    expect(cursorReviewStep(state(), run({ status: 'completed', raw: 'FINISHED', result: JSON.stringify(VERDICT), prUrl: 'https://github.com/o/r/pull/9' }), NOW)).toMatchObject({ kind: 'fallback', why: 'the Cursor reviewer opened a pull request, which a review must never do' })
+    expect(cursorReviewStep(state(), run({ status: 'completed', raw: 'FINISHED', result: JSON.stringify(VERDICT), prUrl: 'https://github.com/o/r/pull/9' }), NOW, 'https://github.com/o/r/pull/7')).toMatchObject({ kind: 'fallback', why: 'the Cursor reviewer opened a pull request, which a review must never do' })
+    // Cursor lists the reviewed PR itself (live 2026-12-15): that is not a PR the reviewer opened.
+    expect(cursorReviewStep(state(), run({ status: 'completed', raw: 'FINISHED', result: JSON.stringify(VERDICT), prUrl: 'https://github.com/O/R/pull/7/' }), NOW, 'https://github.com/o/r/pull/7')).toMatchObject({ kind: 'answered' })
     expect(cursorReviewStep(state(), run({ status: 'failed', raw: 'ERROR' }), NOW)).toEqual({ kind: 'fallback', why: "the Cursor reviewer's run ended ERROR" })
     expect(cursorReviewStep(state(), run({}), NOW)).toEqual({ kind: 'wait' })
     const old = state({ started_at: new Date(NOW.getTime() - CURSOR_REVIEW_TIMEOUT_MS).toISOString() })
