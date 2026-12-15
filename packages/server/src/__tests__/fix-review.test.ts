@@ -456,7 +456,7 @@ describe('merge gate', () => {
     expect(toPublicReview(null)).toMatchObject({ state: 'not_reviewed', label: 'Not reviewed', findings: [], fixAttemptId: null })
     const skipped = toPublicReview({ ...(row({ status: 'skipped', verdict: null }) as FixReviewRow), skip_reason: 'no_anthropic_key' } as FixReviewRow)
     expect(skipped.state).toBe('skipped')
-    expect(skipped.reason).toContain('No Anthropic key')
+    expect(skipped.reason).toContain('No reviewer available')
     const held = toPublicReview({ ...(row({ verdict: 'hold' }) as FixReviewRow), cost_usd: '0.2134' } as FixReviewRow, 'sha1')
     expect(held).toMatchObject({ state: 'hold', label: 'AI review: hold', verdict: 'hold', costUsd: 0.2134, stale: false })
     expect(held.untrustedFields).toContain('summary')

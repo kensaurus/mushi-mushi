@@ -43,6 +43,7 @@ import {
   type RouterAccount,
   type RouterPick,
   type RouterPriorRow,
+  type TierValue,
 } from './model-router.ts'
 import { diagnosisMethodOf, strataSourceOf, type StrataReportRow } from './fix-outcome-strata.ts'
 import { releaseFlagOn } from './rollout.ts'
@@ -232,7 +233,7 @@ export async function routerAccounts(db: SupabaseClient, projectId: string, opts
 }
 
 export type RolePick =
-  | (Extract<RouterPick, { ok: true }> & { source: 'optimiser'; usdPrior: number | null; apiKey: string })
+  | (Extract<RouterPick, { ok: true }> & { source: 'optimiser'; usdPrior: number | null; apiKey: string; why?: string })
   | { ok: true; source: 'setting' | 'override'; role: FixRole; spec: string; modelId: string; keyId: string | null; apiKey: string | null; why: string; lambda?: number; cost?: CostEstimate }
   | { ok: false; role: FixRole; why: string; candidates?: Extract<RouterPick, { ok: false }>['candidates'] }
 
@@ -294,6 +295,8 @@ export interface PickInput {
   writerModel?: string | null
   /** Review: the change's risk tier. */
   tier?: RiskTier | null
+  /** Review: what a verdict on this tier is worth (model-router.ts tierValue; model-router-harm.ts). */
+  tierValue?: TierValue | null
   /** Spend-down's pool hint: only models billing it. */
   poolHint?: CursorPool | null
   /** Write: the report, for the cascade (models that already failed it). */
@@ -356,13 +359,21 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
     accounts: routerAccts,
     writerModel: input.writerModel ?? null,
     tier: input.tier ?? null,
+    value: input.tierValue?.v ?? null,
     poolHint: input.poolHint ?? null,
     failedModels,
     now,
     seed: seedOf(`${input.attemptId}:${input.role}`),
   })
   if (!pick.ok) return { ok: false, role: input.role, why: pick.why, candidates: pick.candidates }
-  return { ...pick, source: 'optimiser', usdPrior: costs.get(pick.modelId.toLowerCase())?.usd ?? null, apiKey: accounts.find((a) => a.keyId === pick.keyId)!.key }
+  const tv = input.role === 'review' ? input.tierValue : null
+  return {
+    ...pick,
+    source: 'optimiser',
+    usdPrior: costs.get(pick.modelId.toLowerCase())?.usd ?? null,
+    apiKey: accounts.find((a) => a.keyId === pick.keyId)!.key,
+    ...(tv ? { why: `V_tier ${tv.v.toFixed(2)} (tier ${input.tier ?? 3}, n ${tv.n}, ${tv.source.replace(/_/g, ' ')})` } : {}),
+  }
 }
 
 /** Per kind of report: fix outcomes with and without a plan (model_router_plan_arms), cached a minute. */
@@ -418,6 +429,41 @@ export async function decidePlanStep(
   return { ...d, kind, lambda, planCost }
 }
 
+/**
+ * A review follow-up's writer (ADR 0140): on the router's apps, a `write` pick through the
+ * optimiser, paid by the follow-up's own key and limited to the pool the fix's dispatch was sent to
+ * spend (its `spend_down_pool`). Null when the router is off for the app or nothing could be picked:
+ * the follow-up then runs the model it would have run before.
+ */
+export async function routeFollowupWriter(
+  db: SupabaseClient,
+  input: { projectId: string; attemptId: string; reportId: string | null; keyId: string; now?: Date },
+): Promise<Exclude<RolePick, { ok: false }> | null> {
+  if (!(await routerFlagOn(db, input.projectId))) return null
+  const { data } = await db
+    .from('fix_dispatch_jobs')
+    .select('dispatch_metadata')
+    .eq('fix_attempt_id', input.attemptId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  const hint = ((data as { dispatch_metadata?: Record<string, unknown> | null } | null)?.dispatch_metadata ?? {}).spend_down_pool
+  const pick = await pickRoleModel(db, {
+    projectId: input.projectId,
+    role: 'write',
+    attemptId: input.attemptId,
+    namedKeyId: input.keyId,
+    poolHint: hint === 'first' || hint === 'other' ? hint : null,
+    reportId: input.reportId,
+    ...(input.now ? { now: input.now } : {}),
+  })
+  if (!pick.ok) {
+    log.child('model-router').info('No routed follow-up writer; the saved model runs', { attemptId: input.attemptId, why: pick.why })
+    return null
+  }
+  return pick
+}
+
 /** Store one pick. Best effort: a failed write never stops the fix. Returns the row id. */
 export async function recordRouterDecision(
   db: SupabaseClient,
@@ -457,7 +503,7 @@ export async function recordRouterDecision(
     candidates: opt
       ? opt.candidates.map((c) => ({ model: c.modelId, pool: c.pool, mean: round(c.mean), ci: [round(c.ci[0]), round(c.ci[1])], sample: round(c.sample), cost: round(c.cost.value), unit: c.cost.unit, cost_source: c.cost.source, lambda: round(c.lambda), score: round(c.score), ...(c.excluded ? { excluded: c.excluded } : {}) }))
       : [],
-    why: opt ? null : (p as { why: string }).why,
+    why: (opt ? opt.why ?? null : (p as { why: string }).why)?.slice(0, 300) ?? null,
     run_agent_id: row.runAgentId ?? null,
   }
   // Columns of migration 20261217140000; dropped once if the database does not have them yet.

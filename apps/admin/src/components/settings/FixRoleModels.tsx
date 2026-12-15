@@ -44,6 +44,8 @@ interface LastPick {
   cost_unit?: 'pct' | 'usd' | null
   cost_source: string | null
   risk_tier?: number | null
+  /** The pick's stored reason; for an optimiser review, V_tier with its n and source. */
+  why?: string | null
   report_kind?: string | null
   plan_ran?: boolean | null
   plan_uplift?: number | null
@@ -91,6 +93,8 @@ function PickMark({ last, role }: { last: LastPick; role: Role }) {
       <span>Pool</span><span>{last.pool === 'first' ? 'Cursor models' : last.pool === 'other' ? 'Other models' : '–'}</span>
       {role === 'review' && last.risk_tier ? <span>Risk tier</span> : null}
       {role === 'review' && last.risk_tier ? <span>{last.risk_tier}</span> : null}
+      {role === 'review' && last.why ? <span>Review worth</span> : null}
+      {role === 'review' && last.why ? <span>{last.why}</span> : null}
       {role === 'plan' && typeof last.plan_ran === 'boolean' ? <span>Plan ran</span> : null}
       {role === 'plan' && typeof last.plan_ran === 'boolean' ? (
         <span>{last.plan_ran ? 'yes' : 'no'}: uplift {num(last.plan_uplift, 3)} vs λ·c {num(last.plan_threshold, 3)}</span>

@@ -252,8 +252,30 @@ pick argmax_m θ_m − λ·c_m, with θ_m a Thompson draw from the Beta posterio
 typed by the owner (λ_opp and pacing derive it from data); one shared dollar unit for both pools
 (the "Cursor models" pool has no list prices, so its models could never be measured into it).
 
-**Open, for the owner:** a value weight per risk tier. With review value 1, β per tier changes what
-review quality means, but a dear high-recall reviewer still wins only when its ICER reaches λ. On
-2026-12-15 Astra's extra recall at tier 1 cost about $13 per unit of F2, against λ ≈ $6. For tier 1 to
-buy that recall, the score would need a stored weight of about 2.2 on tier-1 reviews. That is a typed
-number, which the owner's no-typed-numbers rule leaves out until they decide.
+**Decided 2026-12-16 (was open): a review's worth per risk tier comes from evidence.**
+- V_tier = 1 + (harm_tier − harm_all) / harm_all. Harm is the rate at which merged AI fixes of
+  that tier regressed, were reverted or reopened within 30 days (`fix_regressions`, or the report's
+  `reopened_at`). The tier comes from the fix's stored file list, by the review's own path rules
+  (review r4 P1-5).
+- harm_tier is shrunk toward harm_all with a Beta-style pseudo-count of 20. V is floored at 1, so a
+  review is never worth less than plain quality. Under 30 outcomes in a tier, V = 1.
+- The review score is V_tier·θ − λ·c. Each pick stores V_tier with its n and source in its `why`.
+- So a tier whose fixes really come back more often buys recall from the evidence, not from a
+  number anyone typed.
+- On 2026-12-16, over merged fixes 30 to 90 days old: tier 1 had 41 (11 came back, V = 1, below
+  the overall rate), tier 2 had 13 (too few, V = 1), tier 3 had 295 (117 came back, V = 1.05).
+
+**Amendment (2026-12-16): two paths the router left out.**
+- An app with Cursor credit but no AI key still gets the Cursor review. The review is skipped as "no
+  reviewer available" only when neither the Cursor path nor an API key can answer.
+- A review follow-up (findings round or CI repair) is a `write` pick through the optimiser, paid by
+  the follow-up's own key and limited to the pool the fix's dispatch was sent to spend. A model a
+  person set for follow-ups, or for the escalation round, still wins.
+
+**Known limits (accepted, 2026-12-16).**
+- At posterior means the writer is always the best-value model above the floor. This is the
+  intended behaviour: a dearer writer is tried through Thompson draws and takes over only when our
+  outcomes show it is the better value.
+- The "Cursor models" pool starts with equal estimated costs until its runs are metered.
+- A follow-up's run is not metered on its own: its pick is stored, but the meter rise during it is
+  shared among the routed fix runs that overlap it.

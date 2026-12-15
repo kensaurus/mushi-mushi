@@ -1017,6 +1017,29 @@ describe('the Cursor review turn (ADR 0140, ADR 0030 amendment 2026-12-15)', () 
     expect(saved).toMatchObject({ review_path: 'api_fallback', cursor_review: { status: 'fallback', why: 'the Cursor review did not finish within 30 minutes' } })
   })
 
+  it('an app with Cursor credit but no AI key still gets the Cursor review', async () => {
+    const { db, queries } = scripted()
+    const d = deps({
+      resolveAnthropicKey: async () => null,
+      cursorReview: async () => ({ kind: 'answered', object: MERGE_OBJ, state: { ...RUNNING, status: 'answered' }, durationMs: 60_000 }),
+    })
+    const summary = await runAgentPrReview(db, {}, d)
+    expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: 'merge' })
+    expect(d.calls.model).toBe(0)
+    expect(payloads(queries).find((p) => p.status === 'completed')).toMatchObject({ review_path: 'cursor' })
+  })
+
+  it('no AI key and a Cursor review that falls back: no reviewer is available, so it skips', async () => {
+    const { db } = scripted()
+    const d = deps({
+      resolveAnthropicKey: async () => null,
+      cursorReview: async () => ({ kind: 'fallback', why: 'no Cursor account may pay for the review', state: null }),
+    })
+    const summary = await runAgentPrReview(db, {}, d)
+    expect(summary.results[0]).toMatchObject({ outcome: 'skipped', reason: 'no_anthropic_key' })
+    expect(d.calls.model).toBe(0)
+  })
+
   it('a database without the new columns still saves the verdict', async () => {
     const { db, queries } = scripted({ missingColumns: ['review_path', 'cursor_review'] })
     const d = deps({ cursorReview: async () => ({ kind: 'off' }) })
