@@ -39,6 +39,7 @@ import {
   linkFindings,
   linkTargets,
   pageFindings,
+  pageHtmlForRules,
   reportDrafts,
   SITE_AUDIT_RULES,
   type AuditPage,
@@ -122,8 +123,9 @@ function toPage(raw: Record<string, unknown>): AuditPage | null {
     language: str(m.language),
     ogImage: str(m.ogImage) ?? str(m['og:image']),
     // Keep only what the rules read, so a 200-page batch of 500 KB pages fits
-    // in the edge runtime: the <img> tags, and the lines of the body with kana.
-    html: typeof raw.html === 'string' ? (raw.html.match(/<img\b[^>]*>/gi) ?? []).join('') : null,
+    // in the edge runtime: the <img> tags, the <a> tags that name a language,
+    // and the lines of the body with kana.
+    html: typeof raw.html === 'string' ? pageHtmlForRules(raw.html) : null,
     markdown:
       typeof raw.markdown === 'string'
         ? raw.markdown
