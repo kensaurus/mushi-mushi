@@ -195,17 +195,27 @@ export const HELD_MAX_ATTEMPTS = 3
  * attempt did and why it was held (_shared/prior-attempts.ts), so it does not
  * start from the same theory. On 2026-10-24, 126 reports sat held while the
  * Cursor keys idled on "No open report to fix".
+ *
+ * It also covers a report Decide for me already closed the held PR of (back
+ * to `classified`), and the count starts at the report's last reopen
+ * (`reopenedAt`), the per-report budget's window (report-auto-budget.ts). On
+ * 2026-12-15 report f22ee9ef had its held PR #1494 closed with "starts a new
+ * fix", and no path would start one for 7 days: the retry only read `fixing`
+ * reports, and two attempts from before the report's reopen counted.
  */
 export function reportsToRetryAfterHold(
   attempts: Array<{ id: string; report_id: string; created_at: string }>,
   heldAttemptIds: ReadonlySet<string>,
   now: Date,
+  reopenedAt: ReadonlyMap<string, string | null> = new Map(),
 ): Set<string> {
   const byReport = new Map<string, Array<{ id: string; created_at: string }>>()
   for (const a of attempts) byReport.set(a.report_id, [...(byReport.get(a.report_id) ?? []), a])
   const out = new Set<string>()
   for (const [id, list] of byReport) {
-    if (list.length >= HELD_MAX_ATTEMPTS) continue
+    const since = Date.parse(reopenedAt.get(id) ?? '')
+    const counted = Number.isFinite(since) ? list.filter((a) => !(Date.parse(a.created_at) <= since)) : list
+    if (counted.length >= HELD_MAX_ATTEMPTS) continue
     const latest = list.reduce((x, y) => (y.created_at > x.created_at ? y : x))
     if (!heldAttemptIds.has(latest.id)) continue
     if (now.getTime() - Date.parse(latest.created_at) < HELD_RETRY_AFTER_MS) continue
