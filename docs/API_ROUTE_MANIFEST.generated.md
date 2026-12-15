@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-15 · **1103** routes.
+> Generated: 2026-12-15 · **1105** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 585 |
+| `jwtAuth` | 587 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -513,6 +513,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/experience/heat` | `jwtAuth` | `packages/server/supabase/functions/api/routes/experience-heat.ts` |
 | GET | `/v1/admin/projects/:id/fix-agent` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fix-agent.ts` |
 | PUT | `/v1/admin/projects/:id/fix-agent` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fix-agent.ts` |
+| GET | `/v1/admin/projects/:id/fix-roles` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-roles.ts` |
+| PUT | `/v1/admin/projects/:id/fix-roles` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-roles.ts` |
 | GET | `/v1/admin/projects/:id/fixes/:fixId/ask-options` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-ask.ts` |
 | POST | `/v1/admin/projects/:id/fixes/ask` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fix-ask.ts` |
 | POST | `/v1/admin/projects/:id/fixes/dry-run` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |

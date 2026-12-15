@@ -23,6 +23,7 @@ import { CursorTurns } from './CursorTurns'
 import { FixAgentChoice } from './FixAgentChoice'
 import { Details } from '../ui/Details'
 import { PurposeTag } from './ChipLine'
+import { FixRoleModels } from './FixRoleModels'
 
 interface AutofixState {
   autofix_enabled: boolean
@@ -129,7 +130,16 @@ export function AutofixModePanel() {
           title="Who writes the fixes"
           purpose={<PurposeTag tag="Default for Start a fix" full="The coding agent Start a fix and Answer and try again use. A Retry can pick another." />}
         >
-          <FixAgentChoice projectId={projectId} cursorSettings={<CursorTurns projectId={projectId} />} />
+          <FixAgentChoice
+            projectId={projectId}
+            cursorSettings={
+              <>
+                <CursorTurns projectId={projectId} />
+                {/* ADR 0140: Plan / Write / Review models, on the router's apps only. */}
+                <FixRoleModels projectId={projectId} />
+              </>
+            }
+          />
         </SettingsRow>
       )}
     </SettingsList>

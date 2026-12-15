@@ -47,19 +47,26 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
     migration: '20261207150000_work_host_unsandboxed_optin',
     columns: ['unsandboxed_decision', 'unsandboxed_reason', 'unsandboxed_decided_by', 'unsandboxed_decided_at'],
   },
-  fix_reviews: { migration: '20261207150200_fix_reviews_members, 20261213300000_reports_experience_breakdown', columns: ['members', 'experience'] },
+  fix_reviews: { migration: '20261207150200_fix_reviews_members, 20261213300000_reports_experience_breakdown, 20261217130000_fix_role_router', columns: ['members', 'experience', 'cursor_review'] },
   project_api_keys: {
     migration: '20261208120000_project_api_keys_revoked_seen_at, 20261212600300_team_removal_takes_access',
     columns: ['revoked_seen_at', 'created_by'],
   },
   projects: { migration: '20261207200000_projects_no_live_site', columns: ['no_live_site'] },
   project_settings: {
-    migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting',
-    columns: ['ai_task_policies', 'cursor_turn_key_ids', 'reporter_fix_link'],
+    migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting, 20261217130000_fix_role_router',
+    columns: ['ai_task_policies', 'cursor_turn_key_ids', 'reporter_fix_link', 'fix_plan_model', 'fix_write_model', 'fix_review_model'],
   },
   project_retention_policies: { migration: '20261212600000_legal_hold_before_erasure', columns: ['legal_hold_ended_at'] },
   // F4: the report page reads them in their own query, so a database without them still serves it.
-  fix_attempts: { migration: '20261215130100_fix_attempts_pr_mergeable_state', columns: ['pr_mergeable_state', 'pr_base_ref'] },
+  fix_attempts: { migration: '20261215130100_fix_attempts_pr_mergeable_state, 20261217130000_fix_role_router', columns: ['pr_mergeable_state', 'pr_base_ref', 'fix_plan'] },
+  // ADR 0140: the role router's own tables (service role only).
+  model_router_priors: { migration: '20261217130000_fix_role_router', columns: ['roles', 'model_id', 'metric', 'value', 'weight', 'params', 'source', 'source_url', 'observed_on'] },
+  model_router_catalog: { migration: '20261217130000_fix_role_router', columns: ['model_id', 'info', 'fetched_at'] },
+  model_router_decisions: {
+    migration: '20261217130000_fix_role_router',
+    columns: ['id', 'project_id', 'fix_attempt_id', 'fix_review_id', 'role', 'source', 'model', 'model_id', 'pool', 'key_id', 'lambda', 'rho', 'quality_mean', 'quality_sample', 'alpha', 'beta', 'cost_value', 'cost_unit', 'cost_source', 'cost_usd_prior', 'candidates', 'why', 'run_agent_id', 'run_finished_at', 'run_duration_ms', 'measured_pct', 'created_at'],
+  },
   ai_probe_targets: { migration: '20261212600100_probe_consent_company', columns: ['consent_company'] },
   // R4-2: a person's proof on blind labels, and on a queued merge.
   breakdown_person_labels: { migration: '20261216180000_person_proofs', columns: ['evidence'] },

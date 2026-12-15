@@ -109,6 +109,7 @@ describe('fix-worker wiring', () => {
 
   it('a cloud agent gets it after the earlier tries, inside the prompt it is sent', () => {
     expect(src).toMatch(/const withEarlier = answerBlock \? `\$\{withPrior\.trimEnd\(\)\}\\n\\n\$\{answerBlock\}` : withPrior;/)
-    expect(src).toMatch(/buildCloudAgentPrompt\(togetherNote \? `\$\{withEarlier\.trimEnd\(\)\}/)
+    expect(src).toMatch(/const core = togetherNote \? `\$\{withEarlier\.trimEnd\(\)\}/)
+    expect(src).toMatch(/buildCloudAgentPrompt\(planNote \? `\$\{core\.trimEnd\(\)\}\\n\\n\$\{planNote\}` : core, promptCtx\)/)
   })
 })

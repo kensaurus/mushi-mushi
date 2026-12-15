@@ -1,0 +1,162 @@
+/**
+ * FILE: model-router-db.test.ts
+ * PURPOSE: ADR 0140's reads and writes: which accounts the router may spend (never a key whose
+ *          owner left spend-down off, the suzu.haruka case; a person's named payer obeyed), the
+ *          live model list cached a day, a published per-run cost before tokens × catalog price
+ *          and "unpriced" never made up, the pick order override → setting → optimiser, and the
+ *          meter's rise shared among routed runs by run time.
+ */
+import { describe, expect, it, vi } from 'vitest'
+import { createFakeDb, findQueries } from './__stubs__/fake-query-recorder.ts'
+
+const mocks = vi.hoisted(() => ({
+  resolveLlmKeys: vi.fn(),
+  priceLlmCall: vi.fn(),
+}))
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const l: Record<string, unknown> = {}
+  for (const k of ['debug', 'info', 'warn', 'error']) l[k] = () => {}
+  l.child = () => l
+  return { log: l }
+})
+vi.mock('../../supabase/functions/_shared/byok.ts', () => ({ resolveLlmKeys: mocks.resolveLlmKeys }))
+vi.mock('../../supabase/functions/_shared/llm-cost.ts', () => ({ priceLlmCall: mocks.priceLlmCall }))
+vi.mock('../../supabase/functions/_shared/rollout.ts', () => ({ releaseFlagOn: vi.fn(async () => true) }))
+
+const { routerAccounts, loadRouterCatalog, listPriceUsd, pickRoleModel, CATALOG_TTL_MS } = await import('../../supabase/functions/_shared/model-router-db.ts')
+const { apportionMeterDelta } = await import('../../supabase/functions/_shared/model-router-meter.ts')
+
+const NOW = new Date('2026-12-15T12:00:00Z')
+const reading = (first: number, other: number) => ({ at: '2026-12-15T11:50:00Z', first, other, total: null, resetAt: '2026-12-21T10:03:41Z', onDemand: { enabled: false, spentCents: 0 }, firstModels: ['grok-4.7', 'composer-2.5'], plan: null })
+const KEYS = [
+  { id: 'kenji', status: 'active', spend_down_enabled: true, exhausted_until: '2026-11-21T23:59:59Z', usage_reading: reading(7.5, 1.7), usage_cap_first: 97, usage_cap_other: 98 },
+  { id: 'kensaurus', status: 'active', spend_down_enabled: true, exhausted_until: null, usage_reading: reading(76.2, 26.1), usage_cap_first: 97, usage_cap_other: 98 },
+  { id: 'suzu', status: 'active', spend_down_enabled: false, exhausted_until: null, usage_reading: reading(0.1, 1.3), usage_cap_first: null, usage_cap_other: null },
+  { id: 'spent', status: 'active', spend_down_enabled: true, exhausted_until: '2026-12-20T00:00:00Z', usage_reading: null, usage_cap_first: null, usage_cap_other: null },
+]
+const CATALOG = [
+  { id: 'gpt-6.3-astra', parameters: [{ id: 'reasoning', values: [{ value: 'high' }, { value: 'xhigh' }] }], variants: [{ params: [{ id: 'reasoning', value: 'high' }], isDefault: true }] },
+  { id: 'claude-opus-5-5', parameters: [{ id: 'effort', values: [{ value: 'medium' }, { value: 'high' }] }], variants: [{ params: [{ id: 'effort', value: 'medium' }], isDefault: true }] },
+  { id: 'grok-4.7', parameters: [{ id: 'reasoning_effort', values: [{ value: 'high' }, { value: 'xhigh' }] }], variants: [{ params: [{ id: 'reasoning_effort', value: 'high' }], isDefault: true }] },
+]
+const PRIORS = [
+  { roles: ['plan', 'write'], model_id: 'gpt-6.3-astra', metric: 'cursorbench', value: 67.7, weight: 10, params: null, source: 's', source_url: null, observed_on: '2026-12-15' },
+  { roles: ['plan', 'write'], model_id: 'claude-opus-5-5', metric: 'cursorbench', value: 58.1, weight: 10, params: null, source: 's', source_url: null, observed_on: '2026-12-15' },
+  { roles: ['plan', 'write'], model_id: 'grok-4.7', metric: 'cursorbench', value: 48.6, weight: 10, params: null, source: 's', source_url: null, observed_on: '2026-12-15' },
+  { roles: ['review'], model_id: 'claude-opus-5-5', metric: 'usd_per_run', value: 0.72, weight: null, params: null, source: 'Kodus', source_url: null, observed_on: '2026-12-14' },
+  { roles: ['write'], model_id: null, metric: 'tokens_in', value: 1_000_000, weight: null, params: null, source: 'e', source_url: null, observed_on: '2026-12-15' },
+  { roles: ['write'], model_id: null, metric: 'tokens_out', value: 10_000, weight: null, params: null, source: 'e', source_url: null, observed_on: '2026-12-15' },
+]
+
+function routerDb(over: { settings?: Record<string, unknown> | null; catalogAt?: string; outcomes?: unknown[] } = {}) {
+  return createFakeDb((q) => {
+    if (q.table === 'byok_keys') return { data: KEYS }
+    if (q.table === 'model_router_catalog' && q.op === 'select') return { data: CATALOG.map((info) => ({ model_id: info.id, info, fetched_at: over.catalogAt ?? '2026-12-15T06:00:00Z' })) }
+    if (q.table === 'model_router_priors') return { data: PRIORS }
+    if (q.table === 'model_router_outcomes') return { data: over.outcomes ?? [] }
+    if (q.table === 'model_router_decisions') return { data: [] }
+    if (q.table === 'project_settings') return { data: over.settings ?? null }
+    return { data: null }
+  })
+}
+
+const pool = () => mocks.resolveLlmKeys.mockResolvedValue(['kenji', 'kensaurus', 'suzu', 'spent'].map((id) => ({ keyId: id, key: `crsr_${id}`, source: 'byok', hint: 'x' })))
+
+describe('routerAccounts', () => {
+  it('never spends a key whose owner left spend-down off, nor one used up', async () => {
+    pool()
+    const { db } = routerDb()
+    const accts = await routerAccounts(db, 'p1', { now: NOW })
+    expect(accts.map((a) => a.keyId)).toEqual(['kenji', 'kensaurus'])
+  })
+
+  it("puts the writer's payer first, prices every active key for the writer, and obeys a named payer", async () => {
+    pool()
+    const { db } = routerDb()
+    expect((await routerAccounts(db, 'p1', { prefer: 'kensaurus', now: NOW })).map((a) => a.keyId)).toEqual(['kensaurus', 'kenji'])
+    expect((await routerAccounts(db, 'p1', { anyActive: true, now: NOW })).map((a) => a.keyId)).toEqual(['kenji', 'kensaurus', 'suzu'])
+    expect((await routerAccounts(db, 'p1', { named: 'kenji', now: NOW })).map((a) => a.keyId)).toEqual(['kenji'])
+    expect(await routerAccounts(db, 'p1', { named: 'spent', now: NOW })).toEqual([])
+  })
+
+  it('reads no key when the pool cannot be read', async () => {
+    mocks.resolveLlmKeys.mockRejectedValue(new Error('budget'))
+    expect(await routerAccounts(routerDb().db, 'p1', { now: NOW })).toEqual([])
+  })
+})
+
+describe('loadRouterCatalog', () => {
+  it('uses the cached list for a day, then reads GET /v1/models again and replaces it', async () => {
+    const fresh = routerDb()
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ items: [{ id: 'gpt-6.3-astra' }] }), { status: 200 }))
+    expect((await loadRouterCatalog(fresh.db, 'crsr_x', NOW, fetchImpl as never)).map((m) => m.id)).toEqual(['gpt-6.3-astra', 'claude-opus-5-5', 'grok-4.7'])
+    expect(fetchImpl).not.toHaveBeenCalled()
+    const stale = routerDb({ catalogAt: new Date(NOW.getTime() - CATALOG_TTL_MS - 1).toISOString() })
+    expect((await loadRouterCatalog(stale.db, 'crsr_x', NOW, fetchImpl as never)).map((m) => m.id)).toEqual(['gpt-6.3-astra'])
+    expect(findQueries(stale.queries, 'model_router_catalog', 'upsert')).toHaveLength(1)
+    expect(findQueries(stale.queries, 'model_router_catalog', 'delete')).toHaveLength(1)
+  })
+
+  it('keeps the cached list when Cursor cannot be read', async () => {
+    const stale = routerDb({ catalogAt: '2026-11-01T00:00:00Z' })
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 503 }))
+    expect(await loadRouterCatalog(stale.db, 'crsr_x', NOW, fetchImpl as never)).toHaveLength(3)
+  })
+})
+
+describe('listPriceUsd', () => {
+  it('takes a published per-run cost first, then tokens × the catalog, and never invents a price', async () => {
+    expect(await listPriceUsd('review', 'claude-opus-5-5', PRIORS as never)).toBe(0.72)
+    mocks.priceLlmCall.mockResolvedValueOnce({ costUsd: 4.2, unpricedReason: null })
+    expect(await listPriceUsd('write', 'claude-opus-5-5', PRIORS as never, 1)).toBe(4.2)
+    expect(mocks.priceLlmCall).toHaveBeenCalledWith({ model: 'claude-opus-5-5', inputTokens: 1_000_000, outputTokens: 10_000 })
+    mocks.priceLlmCall.mockResolvedValueOnce({ costUsd: null, unpricedReason: 'no price for xai grok-4.7' })
+    expect(await listPriceUsd('write', 'grok-4.7', PRIORS as never, 1)).toBeNull()
+    // No typical tokens for the role: unpriced, without a lookup.
+    expect(await listPriceUsd('plan', 'grok-4.7', PRIORS as never, 1)).toBeNull()
+  })
+})
+
+describe('pickRoleModel', () => {
+  it("lets the dispatch's own model win, then the app's role setting, then the optimiser", async () => {
+    pool()
+    mocks.priceLlmCall.mockResolvedValue({ costUsd: null, unpricedReason: 'none' })
+    const o = await pickRoleModel(routerDb().db, { projectId: 'p1', role: 'write', attemptId: 'a1', override: 'grok-4.7?reasoning_effort=xhigh', now: NOW })
+    expect(o).toMatchObject({ ok: true, source: 'override', spec: 'grok-4.7?reasoning_effort=xhigh' })
+    const s = await pickRoleModel(routerDb({ settings: { fix_write_model: 'claude-opus-5-5?effort=high' } }).db, { projectId: 'p1', role: 'write', attemptId: 'a1', now: NOW })
+    expect(s).toMatchObject({ ok: true, source: 'setting', spec: 'claude-opus-5-5?effort=high' })
+    const opt = await pickRoleModel(routerDb().db, { projectId: 'p1', role: 'plan', attemptId: 'a1', now: NOW })
+    expect(opt).toMatchObject({ ok: true, source: 'optimiser', lambda: 0 })
+    if (opt.ok && opt.source === 'optimiser') {
+      expect(['kenji', 'kensaurus']).toContain(opt.keyId)
+      expect(opt.apiKey).toBe(`crsr_${opt.keyId}`)
+    }
+  })
+
+  it("ignores a saved role model Cursor no longer takes, and the optimiser picks", async () => {
+    pool()
+    const p = await pickRoleModel(routerDb({ settings: { fix_plan_model: 'gpt-6.3-astra?reasoning_effort=high' } }).db, { projectId: 'p1', role: 'plan', attemptId: 'a1', now: NOW })
+    expect(p).toMatchObject({ ok: true, source: 'optimiser' })
+  })
+
+  it('says why when no account may pay', async () => {
+    mocks.resolveLlmKeys.mockResolvedValue([])
+    expect(await pickRoleModel(routerDb().db, { projectId: 'p1', role: 'plan', attemptId: 'a1', now: NOW })).toEqual({ ok: false, role: 'plan', why: 'no Cursor account may pay for this run' })
+  })
+})
+
+describe('apportionMeterDelta', () => {
+  it("splits each pool's rise among its finished runs by run time, and nothing across a reset", () => {
+    const before = { ...reading(10, 2), at: '2026-12-15T11:00:00Z' }
+    const after = { ...reading(13, 2.5), at: '2026-12-15T11:10:00Z' }
+    const shares = apportionMeterDelta(before, after, [
+      { id: 'a', pool: 'first', duration_ms: 60_000 },
+      { id: 'b', pool: 'first', duration_ms: 120_000 },
+      { id: 'c', pool: 'other', duration_ms: null },
+    ])
+    expect(shares.find((s) => s.id === 'a')!.pct).toBeCloseTo(1, 9)
+    expect(shares.find((s) => s.id === 'b')!.pct).toBeCloseTo(2, 9)
+    expect(shares.find((s) => s.id === 'c')!.pct).toBeCloseTo(0.5, 9)
+    expect(apportionMeterDelta(before, { ...after, resetAt: '2027-01-21T10:03:41Z' }, [{ id: 'a', pool: 'first', duration_ms: 1 }])).toEqual([])
+  })
+})

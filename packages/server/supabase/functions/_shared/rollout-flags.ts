@@ -268,6 +268,16 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-08',
   },
   {
+    name: 'fix_role_router',
+    description: "For each Cursor fix, Mushi Mushi picks the model that plans, the one that writes and the one that reviews by what has shipped and by what each account's credit is worth before it resets. A read-only agent plans first, and the pull request is reviewed on Cursor credit; the paid AI review answers if that fails.",
+    // ADR 0140. It starts extra agents (a plan and a review per fix) on the app's Cursor accounts,
+    // hence owner only in ring 0.
+    ownerOnly: true,
+    stage: 'ring0',
+    added: '2026-12-15',
+    removeBy: '2027-01-14',
+  },
+  {
     name: 'screens_explore',
     description: "Screens can explore your app on your own computer as one of your personas: it signs in with a test account, opens every page it can reach and the tabs, dialogs, menus and sections each page opens, and shows which of your app's routes it reached, which need a sign-in or a role, and which were not found.",
     // ADR 0137. It signs in with a test account the app's hook makes and clicks through the app on the
