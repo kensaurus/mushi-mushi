@@ -29,7 +29,7 @@ vi.mock('../../supabase/functions/_shared/health-gate.ts', () => ({
   pauseReason: () => 'paused',
 }))
 vi.mock('../../supabase/functions/_shared/rollout.ts', () => ({ releaseFlagOn: async () => false }))
-vi.mock('../../supabase/functions/_shared/fix-outcome-strata-db.ts', () => ({ loadFixOutcomeStrata: async () => null }))
+vi.mock('../../supabase/functions/_shared/fix-outcome-strata-db.ts', () => ({ loadFixOutcomeStrata: async () => null, spendDownPurposeFor: async () => 'spend_down' }))
 vi.mock('../../supabase/functions/_shared/report-auto-budget-db.ts', () => ({ storeAutoPause: vi.fn(async () => {}) }))
 vi.mock('../../supabase/functions/_shared/autofix-brakes.ts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

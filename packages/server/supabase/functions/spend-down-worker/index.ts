@@ -41,7 +41,7 @@
 import { fromPublicChannel, uncertifiedFor } from '../_shared/autofix-brakes.ts'
 import { releaseFlagOn } from '../_shared/rollout.ts'
 import { automaticFixRefusal } from '../_shared/report-auto-budget.ts'
-import { loadFixOutcomeStrata } from '../_shared/fix-outcome-strata-db.ts'
+import { loadFixOutcomeStrata, spendDownPurposeFor } from '../_shared/fix-outcome-strata-db.ts'
 import { contentClaimOf } from '../_shared/content-claim.ts'
 import { personOnly, putOffUntil } from '../_shared/security-check/later.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -210,6 +210,8 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
   // Only a kind of report whose fixes provably ship at least one time in three is fixed on its own
   // here (ADR 0134: the credits are prepaid). fix-worker checks the stricter automatic rule.
   const strata = await loadFixOutcomeStrata(db)
+  // The operator's own apps take the wider spend-down rule while it holds (fix-outcome-strata-db.ts).
+  const purpose = await spendDownPurposeFor(db, projectId, now)
   // fix-worker skips a public-widget report a person has not queued (release flag
   // public_reports_wait, decideAutomaticFixGate): picking one only spends the slot.
   const publicReportsWait = await releaseFlagOn(db, projectId, 'public_reports_wait', now.getTime())
@@ -246,7 +248,7 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
         stage2_analysis: { confidence: r.stage2_confidence },
         stage1_model: r.stage1_model ?? null,
         stage2_model: r.stage2_model ?? null,
-      }, strata, 'spend_down'),
+      }, strata, purpose),
   )
   const fixing = new Set(raw.filter((r) => r.status === 'fixing').map((r) => r.id))
   const rows = raw.map(spendDownCandidateFromReport)

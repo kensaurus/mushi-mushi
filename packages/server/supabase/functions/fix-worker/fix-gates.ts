@@ -19,7 +19,8 @@ import { localWorkClaims, reportHasActiveWorkClaim } from '../_shared/work-claim
 import { askForDispatch, type DispatchedAsk } from '../_shared/person-changes-db.ts';
 import { safetyCheck } from '../_shared/safety-stops.ts';
 import { releaseFlagOn } from '../_shared/rollout.ts';
-import { loadFixOutcomeStrata } from '../_shared/fix-outcome-strata-db.ts';
+import { loadFixOutcomeStrata, spendDownPurposeFor } from '../_shared/fix-outcome-strata-db.ts';
+import type { CertifyPurpose } from '../_shared/fix-outcome-strata.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
 import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
 import { storeAutoPause } from '../_shared/report-auto-budget-db.ts';
@@ -127,7 +128,7 @@ export async function runFixGates(
     // (cross-repo fan-out), so only the brakes below apply to it.
     const dial: BrakeVerdict = isSiblingDispatch(dispatch)
       ? { allowed: true }
-      : await automaticFixGateVerdict(db, dispatch.project_id, dispatch.report_id, log, spendDownPurpose(dispatch.dispatch_metadata));
+      : await automaticFixGateVerdict(db, dispatch.project_id, dispatch.report_id, log, await gatePurpose(db, dispatch.project_id, dispatch.dispatch_metadata));
     const brake = dial.allowed ? await autofixBrakeVerdict(db, dispatch.project_id, log) : dial;
     if (!brake.allowed) {
       const reason = brake.reason.slice(0, 500);
@@ -182,6 +183,14 @@ export function spendDownPurpose(meta: unknown): 'auto' | 'spend_down' {
 }
 
 /**
+ * The bound for this dispatch: a spend-down one asks spendDownPurposeFor (the app's owner and the
+ * time limit, read here, never from the dispatch's metadata), so picking and the gate agree.
+ */
+async function gatePurpose(db: ReturnType<typeof getServiceClient>, projectId: string, meta: unknown): Promise<CertifyPurpose> {
+  return spendDownPurpose(meta) === 'spend_down' ? await spendDownPurposeFor(db, projectId) : 'auto';
+}
+
+/**
  * The dial and the low-confidence rules for an automatic dispatch
  * (decideAutomaticFixGate in _shared/autofix-brakes.ts). Any read that fails
  * skips this dispatch: a failed read is never "allowed"; the next one tries
@@ -192,7 +201,7 @@ async function automaticFixGateVerdict(
   projectId: string,
   reportId: string,
   log: Logger,
-  purpose: 'auto' | 'spend_down' = 'auto',
+  purpose: CertifyPurpose = 'auto',
 ): Promise<BrakeVerdict> {
   const unread = (what: string, err: string): BrakeVerdict => {
     log.warn('autofix gate: read failed, skipping', { projectId, reportId, what, err });
