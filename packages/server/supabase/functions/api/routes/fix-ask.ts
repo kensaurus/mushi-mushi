@@ -28,7 +28,7 @@ import { log as rootLog } from '../../_shared/logger.ts'
 import { parsePersonAnswer } from '../../_shared/person-answer.ts'
 import { ASKS_NOT_SET_UP, endActiveAsks } from '../../_shared/person-changes-db.ts'
 import { parsePullRequestUrl } from '../../_shared/pr-substance.ts'
-import { parseCursorKeyChoice } from '../../_shared/cursor-payer.ts'
+import { parseCursorKeyChoice, startWithOf } from '../../_shared/cursor-payer.ts'
 import { resolveChosenCursorKey } from '../../_shared/cursor-payer-db.ts'
 import { enqueueReports } from '../../_shared/work-claims.ts'
 import { readPullLive, type ReadPull } from '../../_shared/work-asks.ts'
@@ -114,12 +114,8 @@ async function loadFix(c: Context, db: Db, projectId: string, fixId: unknown): P
   return { fix, reportIds: [...new Set([fix.report_id, ...others])], madeOnLane: ((claims.data ?? []) as Array<{ lane_id: string | null }>)[0]?.lane_id ?? null }
 }
 
-/** The account that paid for the fix's own run, as the picker's starting choice. */
-export function startWithOf(ref: unknown): string | null {
-  const r = ref as { key_id?: unknown; key_source?: unknown } | null
-  if (typeof r?.key_id === 'string') return r.key_id
-  return r?.key_source === 'legacy' ? INTEGRATIONS_KEY : null
-}
+/** The account that paid for the fix's own run, as the picker's starting choice (cursor-payer.ts). */
+export { startWithOf }
 
 async function open(c: Context, deps: FixTogetherDeps, write: boolean): Promise<{ db: Db; projectId: string; userId: string } | Response> {
   const projectId = c.req.param('id') ?? ''
