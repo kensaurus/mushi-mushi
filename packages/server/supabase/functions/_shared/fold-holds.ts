@@ -118,11 +118,17 @@ export interface HoldDecision {
   decidedAt: string | null
   decidedBy?: string | null
   note?: string | null
+  /**
+   * Review r4 P0-1: how the person read the diff before a "fine". 'console' or 'github_review': read
+   * (diff-read-gate.ts evidenceFromRows); 'not_required': not high risk; 'none': a high-risk "fine"
+   * given without opening the diff (acknowledged, never a read). Null on rows from before the column.
+   */
+  readVia?: 'console' | 'github_review' | 'not_required' | 'none' | null
 }
 
 /** The table and columns a reader selects for holdDecisionFromRow (migration 20261216150000). */
 export const HOLD_DECISION_TABLE = 'fix_hold_decisions'
-export const HOLD_DECISION_COLUMNS = 'fix_attempt_id, outcome, evidence, head_sha, decided_at, decided_by, note'
+export const HOLD_DECISION_COLUMNS = 'fix_attempt_id, outcome, evidence, head_sha, decided_at, decided_by, note, read_via'
 
 /** A fix_hold_decisions row; null when there is none or its outcome is not one we know. */
 export function holdDecisionFromRow(row: Record<string, unknown> | null | undefined): HoldDecision | null {
@@ -137,6 +143,7 @@ export function holdDecisionFromRow(row: Record<string, unknown> | null | undefi
     decidedAt: str(row.decided_at),
     decidedBy: str(row.decided_by),
     note: str(row.note),
+    readVia: row.read_via === 'console' || row.read_via === 'github_review' || row.read_via === 'not_required' || row.read_via === 'none' ? row.read_via : null,
   }
 }
 
@@ -144,17 +151,20 @@ export function holdDecisionFromRow(row: Record<string, unknown> | null | undefi
  * Where a held fix stands with a person, on the head being shipped:
  *   cleared    a person said fine, with a fresh passkey or authenticator proof (R4-2), on this head
  *   needs_fix  a verified person said it needs a fix, on this head
+ *   acknowledged  a verified person said fine to a high-risk fix without opening its diff (review r4
+ *              P0-1): recorded, never a read, so it never clears the hold
  *   null       no verified person decided on this head (a decision on an older commit, an unverified
  *              console's word, or a batch's "Resolved" line never counts)
  * Deny by default: anything missing or unreadable is null.
  */
-export type HoldState = 'cleared' | 'needs_fix' | null
+export type HoldState = 'cleared' | 'needs_fix' | 'acknowledged' | null
 
 export function holdState(d: HoldDecision | null | undefined, head: string | null | undefined): HoldState {
   if (!d || d.evidence !== 'person_verified' || !d.outcome) return null
   // Pinned to the head: a "fine" on an older commit says nothing about the code that ships now.
   if ((d.headSha ?? null) !== (head ?? null)) return null
-  return d.outcome === 'fine' ? 'cleared' : 'needs_fix'
+  if (d.outcome === 'needs_fix') return 'needs_fix'
+  return d.readVia === 'none' ? 'acknowledged' : 'cleared'
 }
 
 /** The one predicate the Mushi check, the timeline, the console list and N6 share. */

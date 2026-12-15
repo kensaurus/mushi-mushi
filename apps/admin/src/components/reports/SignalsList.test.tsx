@@ -118,7 +118,7 @@ describe('SignalsList', () => {
     const rows = container.querySelectorAll('[data-testid="mushi-signal-row"]')
     expect(rows).toHaveLength(2)
     expect(rows[0]!.textContent).toContain('Study hub loading has no name a screen reader can speak')
-    expect(rows[0]!.textContent).toContain('Code audit')
+    expect(rows[0]!.textContent).toContain("Mushi Mushi's code audit")
     expect(rows[0]!.textContent).toContain('Leaves in 3 days')
     expect(rows[1]!.textContent).toContain('Rage clicks (Sentry)')
     expect(rows[1]!.textContent).toContain('Leaves tomorrow')
@@ -195,7 +195,7 @@ describe('signal evidence and grouping', () => {
 
 describe('signal helpers', () => {
   it('names the origin', () => {
-    expect(signalOrigin({ source: 'code_audit', description: '' })).toBe('Code audit')
+    expect(signalOrigin({ source: 'code_audit', description: '' })).toBe("Mushi Mushi's code audit")
     expect(signalOrigin({ source: 'sentry', description: 'Dead click on a' })).toBe('Dead clicks (Sentry)')
   })
 
@@ -315,6 +315,6 @@ describe('the 30-day strip per screen', () => {
     await render()
     const row = container.querySelector<HTMLElement>('[data-testid="mushi-signal-heat-row"]')!
     expect(row.dataset.daysSeen).toBe('1')
-    expect(row.textContent).toContain('1 of 30 days')
+    expect(row.textContent).toContain('1 of 1 watched day')
   })
 })

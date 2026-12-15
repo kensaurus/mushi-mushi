@@ -114,8 +114,18 @@ export function inAudience(kind: string | null | undefined, audience: ReportAudi
   return audience === 'everyone' || kind === 'end_user'
 }
 
-/** Whose rows a number counts (North Star §4): your app's users only, or everyone. */
-export type Population = 'your_users' | 'everyone'
+/**
+ * Whose rows a number counts (North Star §4, corrected in review r4 P0-3, 2026-12-15):
+ *   your_users    reports your app's users sent, or the repairs of them
+ *   everyone      every report: your users', your team's, agents' and Mushi Mushi's checks
+ *   all_activity  not counted from reports at all (fixes, decisions, visits, checks): all of it
+ */
+export type Population = 'your_users' | 'everyone' | 'all_activity'
+/**
+ * What the window counts back from (review r4 P0-3: "closed in 30 days" and "reported in 30 days" are
+ * different windows over the same reports, and said apart).
+ */
+export type WindowFrom = 'reported' | 'visited' | 'repaired' | 'told' | 'closed' | 'shipped' | 'decided' | 'graded' | 'checked' | 'fitted'
 /** What worked a number out: this request, the grader (judge-batch), or the nightly fit. */
 export type ComputedBy = 'request' | 'grader' | 'nightly'
 /**
@@ -128,7 +138,9 @@ export type ComputedBy = 'request' | 'grader' | 'nightly'
  *   too_few             it has a value it cannot be held to yet (too few watched fixes);
  *   first_reads_only    a breakdown count with no checked breakdown behind it lately;
  *   risk_unknown        unread shipped fixes whose risk nobody knows;
- *   not_lately          its newest row is older than FRESH_DAYS.
+ *   not_lately          its newest row is older than FRESH_DAYS;
+ *   no_owner_target     its target is the owner's to set, and the owner has not (r4 P1-6). Its state
+ *                       is needs_you: an owner's number with no target is not "fine".
  */
 export type NotMeasuredReason =
   | 'planned'
@@ -140,6 +152,7 @@ export type NotMeasuredReason =
   | 'first_reads_only'
   | 'risk_unknown'
   | 'not_lately'
+  | 'no_owner_target'
 
 /** A nightly number is stale after this many days: two nightly runs missed. */
 export const NIGHTLY_STALE_DAYS = 2
@@ -184,6 +197,13 @@ export interface PromiseMetric {
   reports?: number
   /** Whose rows it counts, always set (T1). Report numbers follow `audience`. */
   population: Population
+  /** What the window counts back from (r4 P0-3). */
+  windowFrom: WindowFrom
+  /**
+   * The owner's own target for this number (r4 P1-6), as a share; null when the owner set none yet.
+   * Absent for numbers whose bar is fixed in this file.
+   */
+  ownerTarget?: number | null
   /** How many rows the value rests on (`of`, else the count itself); 0 with no value. */
   n: number
   /** When the number was worked out (T1): this request, the newest grade, or the nightly fit. */
@@ -197,7 +217,7 @@ export interface PromiseMetric {
 }
 
 /** A metric as the builders below make it, before who, when and why are said (`finish`). */
-type DraftMetric = Omit<PromiseMetric, 'population' | 'n' | 'lastComputedAt' | 'computedBy' | 'stale' | 'notMeasuredReason'> & { notMeasuredReason?: NotMeasuredReason }
+type DraftMetric = Omit<PromiseMetric, 'population' | 'windowFrom' | 'n' | 'lastComputedAt' | 'computedBy' | 'stale' | 'notMeasuredReason'> & { notMeasuredReason?: NotMeasuredReason }
 
 export interface PromiseHealthRow {
   promise: PromiseId
@@ -313,6 +333,13 @@ export interface PromiseHealthInputs {
   strata: { kinds: number; fittedAt: string | null } | null
   /** The nightly fit's stored evidence for Stage 2's ambiguous veto (its cron run). */
   ambiguousRefusal: { evidence: AmbiguousRefusalEvidence | null; at: string | null } | null
+  /**
+   * r4 P0-1: verified "fine" decisions on high-risk held fixes in the supervision window, and whether
+   * each was a read (the diff opened first). Absent or null when unread.
+   */
+  highRiskFines?: Array<{ decided_at: string; read: boolean }> | null
+  /** r4 P1-6: the owner's targets (project_settings), shares; null each when unset, the whole when unread. */
+  ownerTargets?: { high: number | null; other: number | null } | null
   /** N2's rage-click input (promise-health-db.ts readRageSessions); absent or null when unread. */
   rageSessions?: HealthRageSessions | null
   /**
@@ -522,12 +549,49 @@ const COMPUTED_BY: Readonly<Record<string, ComputedBy>> = {
  */
 const USERS_ONLY: ReadonlySet<string> = new Set(['reporter_told', 'closed_untold', 'told_fixed_before_live'])
 
+/** Report numbers that count everyone's reports though they carry no audience (every grade). */
+const REPORTS_OF_EVERYONE: ReadonlySet<string> = new Set(['diagnosis_agreement', 'both_sides_evidence', 'layer_trace_agreement'])
+
+/** What each number's window counts back from (r4 P0-3); a number not listed counts from its reports. */
+const WINDOW_FROM: Readonly<Record<string, WindowFrom>> = {
+  rage_clicks_per_1000_sessions: 'visited',
+  journey_completion: 'visited',
+  repair_paths: 'repaired',
+  reporter_told: 'repaired',
+  told_fixed_before_live: 'told',
+  closed_untold: 'closed',
+  high_risk_unread: 'shipped',
+  held_shipped_without_person: 'shipped',
+  decisions_by_person: 'decided',
+  high_risk_fine_read: 'decided',
+  ai_vs_hand_regression: 'decided',
+  diagnosis_agreement: 'graded',
+  breakdown_agreement: 'graded',
+  mushi_own_displays: 'checked',
+  shipped_clean_by_kind: 'fitted',
+  ambiguous_veto: 'fitted',
+}
+
+/**
+ * r4 P1-6: a number held to the owner's own target. With no target set, a value is Needs you ("no
+ * target set by the owner"), never a quiet "measured, no target"; with no value it stays not measured.
+ */
+function withOwnerTarget(m: DraftMetric, targets: { high: number | null; other: number | null } | null, bar: number | null): DraftMetric & { ownerTarget?: number | null } {
+  // Targets not read: nothing is said about them, and the number keeps its own state.
+  if (!targets) return m
+  if (bar != null || m.value == null) return { ...m, ownerTarget: bar }
+  return { ...m, ownerTarget: null, state: 'needs_you', notMeasuredReason: 'no_owner_target' }
+}
+
 /**
  * Says who, when and why for one metric (T1, T3, T6): its population, n, when it was worked out,
  * whether that is stale (a stale job's value is Needs you, never OK), and why it is not checked.
  */
 function finish(m: DraftMetric, ctx: { now: number; generatedAt: string; gradedAt: string | null }): PromiseMetric {
-  const population: Population = m.audience ? (m.audience === 'users' ? 'your_users' : 'everyone') : USERS_ONLY.has(m.id) ? 'your_users' : 'everyone'
+  const population: Population = m.audience
+    ? (m.audience === 'users' ? 'your_users' : 'everyone')
+    : USERS_ONLY.has(m.id) ? 'your_users' : REPORTS_OF_EVERYONE.has(m.id) ? 'everyone' : 'all_activity'
+  const windowFrom: WindowFrom = WINDOW_FROM[m.id] ?? 'reported'
   const n = m.value == null ? (m.of ?? 0) : (m.of ?? m.value)
   const computedBy: ComputedBy = m.computed ? (COMPUTED_BY[m.id] ?? 'request') : 'request'
   const lastComputedAt = !m.computed ? null : computedBy === 'request' ? ctx.generatedAt : computedBy === 'grader' ? (ctx.gradedAt ?? m.lastAt) : m.lastAt
@@ -537,11 +601,13 @@ function finish(m: DraftMetric, ctx: { now: number; generatedAt: string; gradedA
   const stale = m.computed && isStale(lastComputedAt, staleWindow, ctx.now)
   // A stale value is Needs you (North Star §3.1); with no value it stays not measured, with why.
   const state: HealthState = stale && m.value != null ? 'needs_you' : m.state
-  const out: PromiseMetric = { ...m, population, n, lastComputedAt, computedBy, stale, state }
-  if (state !== 'not_checked') {
+  const out: PromiseMetric = { ...m, population, windowFrom, n, lastComputedAt, computedBy, stale, state }
+  // A missing owner target is said even though the state is needs_you (r4 P1-6).
+  if (state !== 'not_checked' && out.notMeasuredReason !== 'no_owner_target') {
     delete out.notMeasuredReason
     return out
   }
+  if (state !== 'not_checked') return out
   out.notMeasuredReason = m.notMeasuredReason ?? (m.value == null
     ? (m.audience === 'users' && m.reports === 0 ? 'no_user_reports' : 'empty_window')
     : 'not_lately')
@@ -667,12 +733,28 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
       maxIso(ships.map((r) => r.shippedAt)), now, (v) => v === 0, { detail: { in_batch: inBatch } })
   }
   const totalDecisions = sup ? Object.values(sup.byKind).reduce((a, b) => a + b, 0) : 0
-  const byPerson = sup
-    ? metric('decisions_by_person', 'share', share(sup.byKind.person ?? 0, totalDecisions), totalDecisions, sd, decisionsLast, now, null, {
+  const targets = input.ownerTargets ?? null
+  const otherBar = targets?.other ?? null
+  const byPersonDraft = sup
+    ? metric('decisions_by_person', 'share', share(sup.byKind.person ?? 0, totalDecisions), totalDecisions, sd, decisionsLast, now, otherBar == null ? null : (v) => v >= otherBar, {
       // person: verified only (R4-2); console_unverified: console decisions nobody proved, counted in external.
       detail: { person: sup.byKind.person ?? 0, agent: sup.byKind.agent ?? 0, fold_agent: sup.byKind.fold_agent ?? 0, mushi_policy: sup.byKind.mushi_policy ?? 0, external: sup.byKind.external ?? 0, console_unverified: sup.consoleUnverified ?? 0 },
     })
     : unreadable('decisions_by_person', 'share', sd)
+  const byPerson = withOwnerTarget(byPersonDraft, targets, otherBar)
+  // r4 P0-1: of the high-risk "fine" decisions, how many came after opening the diff.
+  const fines = input.highRiskFines
+  const highBar = targets?.high ?? null
+  const fineRead = withOwnerTarget(
+    fines
+      ? metric('high_risk_fine_read', 'share', share(fines.filter((f) => f.read).length, fines.length), fines.length, sd,
+        maxIso(fines.map((f) => f.decided_at)), now, highBar == null ? null : (v) => v >= highBar, {
+          detail: { read: fines.filter((f) => f.read).length, acknowledged: fines.filter((f) => !f.read).length },
+        })
+      : unreadable('high_risk_fine_read', 'share', sd),
+    targets,
+    highBar,
+  )
   let regression: DraftMetric
   const author = sup?.byAuthor ?? null
   if (!author || author.ai.watched == null || author.hand.watched == null) {
@@ -693,8 +775,10 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
     : unreadable('shipped_clean_by_kind', 'kinds', null)
   const amb = input.ambiguousRefusal
   const ambiguous = amb?.evidence
+    // r4 P1-9: "its evidence still holds" could not be checked by anyone, so it is no target: the
+    // number is measured with no target, and how close it is to the clear rate is the finding.
     ? metric('ambiguous_veto', 'rate', amb.evidence.ambiguous.upper95, amb.evidence.ambiguous.n, amb.evidence.windowDays, amb.at, now,
-      () => amb.evidence!.holds !== false, {
+      null, {
         allApps: true,
         detail: {
           confident_tried: amb.evidence.confident.n,
@@ -734,7 +818,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
     N3: [repairPaths, reporterTold, closedUntold, code('dead_control_reports', 'dead'), notComputed('recovery_after_error', 'share'), notComputed('self_repair_rate', 'share')],
     N4: [toldEarly, code('mismatch_reports', 'mis'), ...ownDisplays, notComputed('not_fixed_replies'), notComputed('comprehension_pages')],
     N5: [code('body_reports', 'body'), code('habit_reports', 'hab'), notComputed('task_time', 'rate')],
-    N6: [highRisk, heldShipped, byPerson, regression, strata, ambiguous],
+    N6: [highRisk, heldShipped, byPerson, fineRead, regression, strata, ambiguous],
     N7: [breakdownCoverage, diagnosisAgreed, agreement, notComputed('both_sides_evidence', 'share'), notComputed('layer_trace_agreement', 'share')],
   }
 

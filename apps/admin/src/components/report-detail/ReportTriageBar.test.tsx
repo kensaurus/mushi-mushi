@@ -578,11 +578,14 @@ describe('ReportTriageBar with the status bar on the page', () => {
     await render(choice([FRONTEND], 'repo-front'), vi.fn(), { reasonInHeader: true })
     expect(statusLabel()).toBeUndefined()
     expect(container.textContent).not.toContain('Classified')
-    // The real moves stay: close, severity, category.
+    // The real moves stay: close, and correcting severity or category (r4 P2-10c: behind one button,
+    // since the strip already shows them).
     expect(buttonByText('Not a code bug')).toBeDefined()
-    const labels = Array.from(container.querySelectorAll('label')).map((l) => l.textContent ?? '')
-    expect(labels.some((t) => t.startsWith('Severity'))).toBe(true)
-    expect(labels.some((t) => t.startsWith('Category'))).toBe(true)
+    const labels = () => Array.from(container.querySelectorAll('label')).map((l) => l.textContent ?? '')
+    expect(labels().some((t) => t.startsWith('Severity'))).toBe(false)
+    await act(async () => buttonByText('Correct severity or category')!.click())
+    expect(labels().some((t) => t.startsWith('Severity'))).toBe(true)
+    expect(labels().some((t) => t.startsWith('Category'))).toBe(true)
   })
 
   it('keeps the Status select on a server too old to send bug_state', async () => {

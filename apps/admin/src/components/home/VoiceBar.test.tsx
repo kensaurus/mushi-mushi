@@ -57,7 +57,7 @@ describe('VoiceBarView', () => {
 
   it('adds the note when your users wrote under 10%, and not otherwise', async () => {
     await render(voiceModel({ end_user: 36, operator: 13, agent: 5, machine: 611, all: 665 }))
-    expect(byTestId('home-voice-note')!.textContent).toBe('Only 36 of 665 reports came from your users. The promise numbers count your users only.')
+    expect(byTestId('home-voice-note')!.textContent).toBe('Only 36 of 665 reports came from your users. Numbers counted from reports count your users only; the rest count all activity in this app.')
     await render(voiceModel({ end_user: 50, operator: 10, agent: 0, machine: 40, all: 100 }))
     expect(byTestId('home-voice-note')).toBeNull()
   })

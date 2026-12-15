@@ -979,6 +979,11 @@ const PAGE_COPY: Record<string, PageCopy> = {
         'Every number opens the list it counts. A grey light is not connected yet; its button says how to connect it. "How this works" at the bottom explains what Mushi Mushi does with a bug.',
     },
   },
+  // Review r4 P2-11b (2026-12-15): Signals is its own page, /signals.
+  '/signals': {
+    title: 'Signals',
+    description: 'Guesses Mushi Mushi made on its own. Keep the real bugs; the rest leave after 14 days.',
+  },
   '/reports': {
     title: 'Bugs',
     description:

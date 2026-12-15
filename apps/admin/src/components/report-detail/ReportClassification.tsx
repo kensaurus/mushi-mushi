@@ -1,3 +1,4 @@
+import { modelWords } from '../../lib/modelWords'
 import type { ReactNode } from 'react'
 import {
   ImageZoom,
@@ -117,7 +118,7 @@ function ModelFooter({ model, latency, showInternals }: { model: string | null; 
       {model && (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm bg-surface-overlay/35 px-1.5 py-px text-2xs">
           <span className="shrink-0 text-3xs font-semibold text-fg-secondary">Model</span>
-          <code className="min-w-0 truncate font-mono text-fg-secondary">{model}</code>
+          <span className="min-w-0 truncate text-fg-secondary" title={model}>{modelWords(model)}</span>
         </span>
       )}
       {latency != null && (

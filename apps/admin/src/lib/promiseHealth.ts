@@ -17,20 +17,18 @@
  */
 
 import { EB_FAMILY, EB_FAMILY_LABEL, ebLabel, type EbCode } from './experienceBreakdown'
-import { HEAT_SCOPES, type HeatScope } from './experienceView'
-import type { StatusWordState } from './statusWords'
+import type { HeatScope } from './experienceView'
+import { populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { consoleDate } from './format'
 
 /** One metric's state. */
 type PromiseHealthState = 'ok' | 'needs_you' | 'not_checked'
 /**
- * One promise's state (D15 rev 2, lead on the owner's delegation, 2026-12-10), from its computed
- * metrics only: a planned metric is listed but never counted. Needs you when any computed metric
- * misses its bar; OK when every computed one is OK; Partly checked when some are OK and the rest
- * have no value yet; Not checked when none has one.
+ * One promise's state as the server sends it. The console never shows it: Home, Promises and Judge
+ * all show the state lib/promiseTiles.ts works out from the numbers (review r4 P0-2, T13).
  */
-export type PromiseRowState = PromiseHealthState | 'partly_checked'
+type PromiseRowState = PromiseHealthState | 'partly_checked'
 
 export interface PromiseHealthMetric {
   id: string
@@ -49,8 +47,12 @@ export interface PromiseHealthMetric {
   audience?: HeatScope
   /** With `audience`: how many of those reports the window had (0: not measured). */
   reports?: number
-  /** Whose rows it counts (T1); older servers omit it (then `audience`, else everyone). */
+  /** Whose rows it counts (T1, r4 P0-3); older servers omit it (then `audience`, else all activity). */
   population?: Population
+  /** What its window counts back from (r4 P0-3); older servers omit it. */
+  windowFrom?: WindowFrom
+  /** The owner's own target as a share (r4 P1-6); null: not set yet; absent: a target fixed in code. */
+  ownerTarget?: number | null
   /** How many rows the value rests on. Older servers omit it. */
   n?: number
   /** When the number was worked out: this request, the newest grade, the nightly fit (T1, M2). */
@@ -63,9 +65,6 @@ export interface PromiseHealthMetric {
   state: PromiseHealthState
 }
 
-/** Whose rows a number counts (server promise-health.ts Population). */
-type Population = 'your_users' | 'everyone'
-
 /** Why a number is not checked (server promise-health.ts NotMeasuredReason). */
 type NotMeasuredReason =
   | 'planned'
@@ -77,6 +76,7 @@ type NotMeasuredReason =
   | 'first_reads_only'
   | 'risk_unknown'
   | 'not_lately'
+  | 'no_owner_target'
 
 /**
  * True when a job last produced a number more than half its window ago (North Star §3.1, T3); the
@@ -89,15 +89,12 @@ export function isStale(lastComputedAt: string | null | undefined, windowDays: n
   return Number.isFinite(t) && now - t > (windowDays / 2) * 86_400_000
 }
 
-/** The population in the switch's own words (experienceView.ts HEAT_SCOPES), so a row and the switch agree. */
-export const POPULATION_WORDS: Record<Population, string> = {
-  your_users: HEAT_SCOPES.find((s) => s.id === 'users')!.label,
-  everyone: HEAT_SCOPES.find((s) => s.id === 'everyone')!.label,
-}
-
-/** A metric's population; an older server said it only through `audience` (and nothing for everyone's numbers). */
+/**
+ * A metric's population; an older server said it only through `audience`, and for a number not
+ * counted from reports it said nothing, which is all activity.
+ */
 export function metricPopulation(m: Pick<PromiseHealthMetric, 'population' | 'audience'>): Population {
-  return m.population ?? (m.audience === 'users' ? 'your_users' : 'everyone')
+  return m.population ?? (m.audience === 'users' ? 'your_users' : m.audience === 'everyone' ? 'everyone' : 'all_activity')
 }
 
 export interface PromiseHealthRow {
@@ -121,6 +118,8 @@ export interface PromiseHealthData {
   promises: PromiseHealthRow[]
   /** The same promises counted over every report. Older servers omit it (no switch then). */
   everyone?: PromiseHealthRow[]
+  /** r4 P1-6: the caller is the app's owner and may set N6's targets. Older servers omit it. */
+  canSetTargets?: boolean
   /**
    * Numbers estimated from code (North Star spec 2026-12-14, §1.5): beside the promises, never in
    * their metrics, so never in a state. Empty when CI never counted the app; null when the read
@@ -204,6 +203,8 @@ const METRIC_LABEL: Record<string, string> = {
   held_shipped_without_person: "Held fixes shipped without a person's decision",
   // R4-2: a person's decision counts only when a fresh check proved it (person_verified).
   decisions_by_person: 'Fix decisions made by a verified person',
+  // r4 P0-1: a "fine" on a high-risk fix is a read only after its diff was opened.
+  high_risk_fine_read: 'High-risk fixes said fine after opening the diff',
   ai_vs_hand_regression: 'AI fixes that came back, against hand fixes',
   shipped_clean_by_kind: 'Kinds of report with a shipped-clean rate',
   ambiguous_veto: 'Fixes for unclear diagnoses that shipped (upper bound)',
@@ -265,6 +266,11 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
     const base = m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
     const unknown = m.detail?.unclassified ?? 0
     return unknown > 0 ? `${base} · risk unknown for ${unknown} unread ${unknown === 1 ? 'fix' : 'fixes'}` : base
+  }
+  if (m.id === 'high_risk_fine_read' && m.unit === 'share') {
+    const ack = m.detail?.acknowledged ?? 0
+    const base = m.of != null ? `${pct(m.value)} of ${m.of}` : pct(m.value)
+    return ack > 0 ? `${base} · ${ack} said fine without opening the diff` : base
   }
   if (m.id === 'decisions_by_person' && m.unit === 'share') {
     // R4-2: console decisions nobody proved, and an AI agent's own account, are not a person's; say how many.
@@ -351,6 +357,8 @@ function metricComputed(m: PromiseHealthMetric): string | null {
  */
 export function metricNote(m: PromiseHealthMetric): string | null {
   if (!m.computed) return null
+  // r4 P1-6: the owner's number with no target is never a quiet "measured, no target".
+  if (m.notMeasuredReason === 'no_owner_target') return 'Needs you: no target set by the owner'
   if (m.stale && m.state === 'needs_you') {
     const when = metricComputed(m) ?? 'not worked out lately'
     return m.computedBy === 'grader' && m.windowDays
@@ -368,6 +376,21 @@ export function metricNote(m: PromiseHealthMetric): string | null {
     default:
       return null
   }
+}
+
+/**
+ * What a number found, said as a finding rather than a target (review r4 P1-9): the shipped rate of
+ * fixes for unclear diagnoses beside the clear one. Within 5 points means Stage 2's "unclear" holds
+ * nothing back. Null when there is nothing to say.
+ */
+export function metricFinding(m: PromiseHealthMetric): string | null {
+  if (m.id !== 'ambiguous_veto' || m.value == null) return null
+  const clear = m.detail?.confident_rate
+  if (clear == null) return null
+  const gap = Math.abs(m.value - clear)
+  return gap <= 0.05
+    ? `Finding: fixes for unclear diagnoses ship about as often as for clear ones (${pct(m.value)} against ${pct(clear)}), so "unclear" holds nothing back`
+    : `Finding: fixes for unclear diagnoses ship ${m.value < clear ? 'less' : 'more'} often than for clear ones (${pct(m.value)} against ${pct(clear)})`
 }
 
 /** A report number over "Your users" with no user reports in its window (not the grader's agreement). */
@@ -410,28 +433,15 @@ export function metricSplit(m: PromiseHealthMetric, speciesShown: boolean = FIRS
 }
 
 /**
- * What a promise's row says beside its status word (D15 rev 2): how many of its computed numbers
- * were checked, and how many are planned. An OK row says only how many are planned.
- */
-export function promiseCount(p: PromiseHealthRow): string {
-  const planned = p.planned ?? p.metrics.filter(isPlanned).length
-  const computed = p.total - planned
-  const plannedWords = planned > 0 ? `${planned} planned` : ''
-  if (computed === 0 || p.state === 'ok') return plannedWords
-  return [`${p.measured} of ${computed} checked`, plannedWords].filter(Boolean).join(' · ')
-}
-
-/**
  * What the window and scope are, said once per row; a number counted from reports also says how
  * many it rests on and whose they are ("12 reports from your users").
  */
 export function metricScope(m: PromiseHealthMetric): string {
   if (!m.computed) return ''
   // M1 (T2): whose rows, always first; the same number over two populations never shows unlabelled.
-  const parts: string[] = [POPULATION_WORDS[metricPopulation(m)]]
-  if (m.windowDays) parts.push(`last ${m.windowDays} days`)
-  else parts.push('nightly')
-  if (m.allApps) parts.push('all apps')
+  // r4 P0-3: one function says it (population.ts), with what the window counts back from.
+  const parts: string[] = [populationWords(metricPopulation(m), { allApps: m.allApps })]
+  parts.push(windowWords(m.windowDays, m.windowFrom))
   if (m.audience && typeof m.reports === 'number' && m.reports > 0) {
     const what = m.id === 'breakdown_agreement' ? (m.reports === 1 ? 'graded report' : 'graded reports') : m.reports === 1 ? 'report' : 'reports'
     // Whose reports is said first (the population), so the count does not say it again.
@@ -440,15 +450,4 @@ export function metricScope(m: PromiseHealthMetric): string {
   const computed = metricComputed(m)
   if (computed) parts.push(computed)
   return parts.join(', ')
-}
-
-/**
- * The console's status word for a state. Partly checked says "Not checked" (the shared words,
- * statusWords.ts, retire "Partly checked"; "ran only in part" is Not checked there), and the row's
- * "N of M checked" (promiseCount) says how much was.
- */
-export function statusFor(state: PromiseRowState, blocking = false): StatusWordState {
-  if (state === 'needs_you') return blocking ? 'blocks' : 'needs_you'
-  if (state === 'partly_checked') return 'not_checked'
-  return state
 }

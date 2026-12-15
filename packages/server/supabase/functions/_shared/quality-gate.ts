@@ -381,6 +381,37 @@ const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
   },
 ]
 
+/**
+ * How serious a high-risk area is (review r4 P1-5, 2026-12-15): every high-risk path still needs a
+ * person, but "high risk" for a check's baseline file and for a payment path are not the same claim.
+ *   1  sign-in, permissions, secrets, payments, the database, server functions, access rules, headers
+ *   2  dependencies, CI, deploy and app configuration, instructions for coding agents
+ *   3  checks and build config (a check's own baseline or settings)
+ * Home's lead count and the Sign-offs headline count tiers 1 and 2 only; tier 3 is listed, named apart.
+ */
+export type RiskSeverity = 1 | 2 | 3
+const AREA_SEVERITY: Readonly<Record<string, RiskSeverity>> = {
+  'the database': 1,
+  'sign-in': 1,
+  permissions: 1,
+  secrets: 1,
+  payments: 1,
+  'server functions': 1,
+  'access rules': 1,
+  'security headers': 1,
+  dependencies: 2,
+  CI: 2,
+  'deploy and app configuration': 2,
+  'instructions for coding agents': 2,
+  'checks and build config': 3,
+}
+
+/** The most serious tier among a change's high-risk areas (an area this list does not know counts as 1). Null: none. */
+export function riskSeverity(areas: readonly string[]): RiskSeverity | null {
+  if (areas.length === 0) return null
+  return areas.reduce<RiskSeverity>((best, a) => Math.min(best, AREA_SEVERITY[a] ?? 1) as RiskSeverity, 3)
+}
+
 const LOW_RISK = /\.(css|scss|sass|less|md|mdx|txt|png|jpe?g|gif|webp|avif|svg|ico)$/i
 
 /** The risk of one changed path, and what it touches when high. */

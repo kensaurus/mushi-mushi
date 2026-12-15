@@ -16,7 +16,12 @@
  *        with the note. Either way the open batches that carry the fix are checked again.
  *
  *   POST /v1/admin/projects/:id/held-fixes/decide-batch  { items: [{ attemptId, outcome, note? }], personProof }
- *        The same for a batch the person saw listed, with one verification (R4-2).
+ *        The same for a batch the person saw listed, with one verification (R4-2). Review r4 P0-1
+ *        (2026-12-15): high-risk and unknown-risk fixes are never in a batch (400 ONE_AT_A_TIME); each
+ *        is decided on its own, and its "fine" counts as a read only when its diff was opened first
+ *        (a console view of a minute or more of that head, or a GitHub review: diff-read-db.ts).
+ *        Without one the "fine" is recorded as acknowledged (read_via 'none'): it never clears the
+ *        hold, never counts as read and never lets the merge queue merge.
  *
  *   A person only: a console session (jwtAuth, never an API key or MCP), and a console that reports
  *   automation (navigator.webdriver, a headless or driver user agent) is refused, the same rule as
@@ -38,9 +43,9 @@ import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from '../../_sh
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
 import { PROOF_ITEMS_MAX, wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
 import { isHeldVerdict } from '../../_shared/fold-holds.ts'
-import { batchChecksCarrying, HELD_SHIPS_DAYS, loadHeldShips, recordHoldDecision } from '../../_shared/hold-decisions-db.ts'
+import { batchChecksCarrying, HELD_SHIPS_DAYS, heldRiskOf, loadHeldShips, recordHoldDecision } from '../../_shared/hold-decisions-db.ts'
 import { checkPullNow } from '../../_shared/pr-check-db.ts'
-import { requeueAfterRead } from '../../_shared/diff-read-db.ts'
+import { readDiffReadEvidence, requeueAfterRead } from '../../_shared/diff-read-db.ts'
 import { recordVerifiedReads } from '../../_shared/verified-read.ts'
 import { liveDetailsUrl, liveGithub } from '../../_shared/pr-check-github.ts'
 import { postTeamNote } from '../../_shared/reporter-comms.ts'
@@ -150,6 +155,16 @@ export function registerHeldFixesRoutes(app: Hono<{ Variables: Variables }>): vo
       if (held === 'not_held') return jsonError(c, 'NOT_HELD', `${HELD_MESSAGE} (${it.attemptId.slice(0, 8)})`, 409)
       helds.push(held)
     }
+    // r4 P0-1: one proof for many is for low-risk fixes only; a high-risk one needs its own read.
+    const risky = helds.filter((h) => h.high)
+    if (risky.length > 0) {
+      return jsonError(
+        c,
+        'ONE_AT_A_TIME',
+        `High-risk and unknown-risk fixes are decided one at a time, after reading the diff (${risky.length === 1 ? '1 fix' : `${risky.length} fixes`} in this batch: ${risky.slice(0, 3).map((h) => h.attempt.id.slice(0, 8)).join(', ')}).`,
+        400,
+      )
+    }
     const needsProof = items.some((i) => i.outcome === 'fine')
     const proof = needsProof || wantsProof(body)
       ? await claimPersonProof(c, db, { purpose: 'hold_batch', items: items.map((i) => i.attemptId) })
@@ -196,19 +211,24 @@ function proofRequired(c: Ctx, proof: ProofOutcome | null): Response {
 interface HeldAttempt {
   attempt: { id: string; project_id: string; report_id: string; pr_number: number | null; pr_url: string | null; merged_via_pr_number: number | null; shipped_at: string | null; commit_sha: string | null }
   verdict: string
+  /** High or unknown risk (hold-decisions-db.ts heldRiskOf, the list's own rule). */
+  high: boolean
 }
 
 /** The attempt and its hold; null when missing, 'not_held' when the AI review did not hold it. */
 async function readHeldAttempt(db: Db, projectId: string, attemptId: string): Promise<HeldAttempt | 'not_held' | 'read_failed' | null> {
   const { data: attempt, error } = await db
     .from('fix_attempts')
-    .select('id, project_id, report_id, pr_number, pr_url, merged_via_pr_number, shipped_at, commit_sha')
+    .select('id, project_id, report_id, pr_number, pr_url, merged_via_pr_number, shipped_at, commit_sha, files_changed')
     .eq('id', attemptId)
     .eq('project_id', projectId)
     .maybeSingle()
   if (error) return 'read_failed'
-  const at = attempt as HeldAttempt['attempt'] | null
+  const at = attempt as (HeldAttempt['attempt'] & { files_changed?: unknown }) | null
   if (!at) return null
+  const files = Array.isArray(at.files_changed) ? at.files_changed.filter((f): f is string => typeof f === 'string') : []
+  const high = heldRiskOf(files).isHigh
+  delete at.files_changed
   const { data: review } = await db
     .from('fix_reviews')
     .select('verdict')
@@ -220,7 +240,7 @@ async function readHeldAttempt(db: Db, projectId: string, attemptId: string): Pr
     .maybeSingle()
   const verdict = (review as { verdict?: unknown } | null)?.verdict
   if (!isHeldVerdict(verdict)) return 'not_held'
-  return { attempt: at, verdict }
+  return { attempt: at, verdict, high }
 }
 
 /** Record one decision (audit first, ADR 0090), its timeline event, a reopen, and re-check the batches. */
@@ -250,10 +270,27 @@ async function decideOne(
     return jsonError(c, 'NOT_RECORDED', 'Mushi Mushi could not record the decision. Try again.', 503)
   }
 
+  // r4 P0-1: how the person read it. A high-risk "fine" is a read only when its diff was opened on
+  // this head first; otherwise it is acknowledged (read_via 'none'), never a read.
+  let read = decision.outcome !== 'fine' || !held.high
+  if (proofId && !agent && decision.outcome === 'fine') {
+    let readVia: 'console' | 'github_review' | 'not_required' | 'none' = 'not_required'
+    if (held.high) {
+      const ev = await readDiffReadEvidence(db, { projectId: at.project_id, attemptIds: [at.id], headSha: at.commit_sha })
+      readVia = ev.status === 'read' && ev.via ? ev.via : 'none'
+      read = readVia !== 'none'
+    }
+    const { error: viaErr } = await db.from('fix_hold_decisions').update({ read_via: readVia }).eq('fix_attempt_id', at.id)
+    // Not stored: never claim a read the table does not hold.
+    if (viaErr) read = false
+  }
+
   const shipped = !!at.shipped_at
   const who = agent ? 'An agent account' : verified ? 'A person' : 'Someone in the console (not verified)'
   const label = shipped
-    ? decision.outcome === 'fine' ? `${who} read it after it shipped: fine` : `${who} read it after it shipped: needs a fix`
+    ? decision.outcome === 'fine'
+      ? read ? `${who} read it after it shipped: fine` : `${who} said fine without opening the diff (not counted as read)`
+      : `${who} read it after it shipped: needs a fix`
     : decision.outcome === 'fine' ? `${who} decided the AI review's hold: fine to ship` : `${who} said it needs a fix before it ships`
   await db.from('fix_events').insert({
     fix_attempt_id: at.id,
@@ -263,8 +300,8 @@ async function decideOne(
     label,
     detail: decision.note,
     at: new Date().toISOString(),
-    dedupe_key: `hold_decision:${at.id}:${at.commit_sha ?? 'none'}:${decision.outcome}:${verified ? 'v' : 'u'}`,
-    payload: { hold_decision: decision.outcome, head_sha: at.commit_sha, shipped, evidence: agent ? 'agent_account' : proofId ? 'person_verified' : 'console_unverified' },
+    dedupe_key: `hold_decision:${at.id}:${at.commit_sha ?? 'none'}:${decision.outcome}:${verified ? 'v' : 'u'}${read ? '' : ':ack'}`,
+    payload: { hold_decision: decision.outcome, head_sha: at.commit_sha, shipped, evidence: agent ? 'agent_account' : proofId ? 'person_verified' : 'console_unverified', read },
   }).then(() => undefined, () => undefined)
 
   let reopened = false
@@ -283,8 +320,8 @@ async function decideOne(
     }
   }
 
-  // R4-2: a verified "fine" is a verified read of this head: the merge queue and trains may now merge it.
-  if (proofId && decision.outcome === 'fine') {
+  // R4-2: a verified "fine" that is a read of this head: the merge queue and trains may now merge it.
+  if (proofId && decision.outcome === 'fine' && read) {
     const recorded = await recordVerifiedReads(db, { attemptIds: [at.id], proofId, userId, via: 'hold_fine' })
     if (recorded.length) await requeueAfterRead(db, recorded)
   }
@@ -296,5 +333,5 @@ async function decideOne(
     const out = await checkPullNow(db, deps, { projectId: at.project_id, repo: pr.repo, prNumber: pr.prNumber }).catch(() => null)
     if (out?.ok) rechecked.push(pr.prNumber)
   }
-  return { attemptId: at.id, outcome: decision.outcome, headSha: at.commit_sha, reopened, rechecked, verified }
+  return { attemptId: at.id, outcome: decision.outcome, headSha: at.commit_sha, reopened, rechecked, verified, read }
 }

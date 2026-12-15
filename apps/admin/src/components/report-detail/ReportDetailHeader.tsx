@@ -68,7 +68,7 @@ export function ReportDetailHeader({
       <div className="flex items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 flex-wrap">
-          <ReportSourceTag report={sourceRow} />
+          <ReportSourceTag report={sourceRow} reporterKind={(report as { reporter_kind?: string | null }).reporter_kind ?? null} />
           {stateInHeader ? null : <StatusPill status={reportRunStatus(report.status)} label={statusLabel(report.status)} />}
           {/* Source and status only: severity and category are set in the
               triage bar and read in the classification card. "Medium" and

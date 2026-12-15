@@ -17,7 +17,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { PromiseHealthView } from './PromiseHealthSection'
-import { metricScope, metricSplit, metricValue, noUserReportsLine, promiseCount, type PromiseHealthData, type PromiseHealthMetric, type PromiseHealthRow } from '../../lib/promiseHealth'
+import { metricScope, metricSplit, metricValue, noUserReportsLine, type PromiseHealthData, type PromiseHealthMetric } from '../../lib/promiseHealth'
+import { promiseTile, tileStateWords } from '../../lib/promiseTiles'
 import { comprehensionProblems, visibleText } from '../../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -67,12 +68,12 @@ describe('PromiseHealthView', () => {
   it('shows N1–N7, each with one status word and its numbers', () => {
     render(DATA)
     expect(rows().map((r) => r.getAttribute('data-promise'))).toEqual(['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'])
-    for (const r of rows()) expect(r.querySelectorAll('[data-status-word]').length).toBe(1)
+    for (const r of rows()) expect(r.querySelectorAll('[data-testid="promise-health-state"]').length).toBe(1)
     const n7 = rows()[6]
     expect(n7.textContent).toContain('N7 Join what was felt with what was seen')
     expect(n7.textContent).toContain('Reports with a breakdown')
     expect(n7.textContent).toContain('5% of 56')
-    expect(n7.querySelector('[data-status-word]')!.textContent).toContain('Needs you')
+    expect(n7.querySelector('[data-testid="promise-health-state"]')!.textContent).toContain('Needs you')
   })
 
   it('marks every number nothing computes as "Planned", never as a status word, and never gives it a value', () => {
@@ -88,7 +89,7 @@ describe('PromiseHealthView', () => {
     // A computed number with no value lately says so, never "0".
     const hr = container.querySelector('[data-metric="high_risk_unread"]')!
     expect(hr.textContent).toContain('Not checked: no value in the last 30 days')
-    expect(rows()[5].querySelector('[data-status-word]')!.textContent).toContain('Needs you')
+    expect(rows()[5].querySelector('[data-testid="promise-health-state"]')!.textContent).toContain('Needs you')
   })
 
   it('names breakdowns in plain words and keeps codes and ids off the screen', () => {
@@ -122,39 +123,16 @@ describe('PromiseHealthView', () => {
     expect(metricValue(m('repair_paths', { value: 4, of: null, windowDays: 30, detail: { agent_fix: 3, owner_fix: 1, none: 0 } }))).toBe('4 with a fix · 0 closed without one')
   })
 
-  it('a partly checked promise keeps the shared words: Not checked, with how many computed numbers were checked beside it', () => {
+  // Review r4 P0-2, T13: N4 read "Meets target" on Home and "Not checked" here. Every Judge row now
+  // shows the state promiseTile works out, the one Home and Promises show.
+  it('each promise reads the same state as Home and Promises (promiseTile), in the same words (T13)', () => {
+    const now = Date.now()
     render(DATA)
-    const n2 = rows()[1]
-    expect(n2.getAttribute('data-state')).toBe('partly_checked')
-    expect(n2.querySelector('[data-status-word]')!.getAttribute('data-status-word')).toBe('not_checked')
-    // The count sits on the promise row itself, right beside its word; planned numbers are not in it.
-    const head = n2.firstElementChild!
-    expect(head.querySelector('[data-status-word]')!.nextElementSibling!.getAttribute('data-testid')).toBe('promise-health-count')
-    expect(head.querySelector('[data-testid="promise-health-count"]')!.textContent).toBe('· 1 of 2 checked · 1 planned')
-    expect(n2.textContent).not.toContain('OK')
+    const tiles = DATA.promises.map((p) => promiseTile(p, now))
+    expect(rows().map((r) => r.getAttribute('data-state'))).toEqual(tiles.map((t) => t.state))
+    rows().forEach((r, i) => expect(r.querySelector('[data-testid="promise-health-state"]')!.textContent).toContain(tileStateWords(tiles[i]!)))
   })
 
-  it('D15 rev 2: every computed number OK with one planned reads "OK · 1 planned", never "Not checked · 1 of 2 checked"', () => {
-    render(DATA)
-    const n1 = rows()[0]
-    expect(n1.querySelector('[data-status-word]')!.getAttribute('data-status-word')).toBe('ok')
-    expect(n1.querySelector('[data-testid="promise-health-count"]')!.textContent).toBe('· 1 planned')
-    expect(n1.textContent).not.toContain('1 of 2 checked')
-    expect(n1.textContent).not.toContain('Not checked')
-    // A promise that needs you says how many of its computed numbers were checked.
-    expect(rows()[5].querySelector('[data-testid="promise-health-count"]')!.textContent).toBe('· 3 of 6 checked')
-  })
-
-  it('promiseCount: planned left out of the denominator; OK says only the planned count; no computed number says only planned', () => {
-    const row = (over: Partial<PromiseHealthRow>): PromiseHealthRow => ({ promise: 'N1', state: 'ok', measured: 2, total: 3, planned: 1, metrics: [], ...over })
-    expect(promiseCount(row({}))).toBe('1 planned')
-    expect(promiseCount(row({ planned: 0, total: 2 }))).toBe('')
-    expect(promiseCount(row({ state: 'needs_you', measured: 1 }))).toBe('1 of 2 checked · 1 planned')
-    expect(promiseCount(row({ state: 'partly_checked', measured: 1, planned: 0, total: 2 }))).toBe('1 of 2 checked')
-    expect(promiseCount(row({ state: 'not_checked', measured: 0, total: 2, planned: 2 }))).toBe('2 planned')
-    // An older server without `planned`: counted from the metrics.
-    expect(promiseCount(row({ state: 'not_checked', measured: 0, total: 2, planned: undefined, metrics: [none('a'), m('b', { state: 'not_checked' })] }))).toBe('0 of 1 checked · 1 planned')
-  })
 
   it('P0-1.3: breakdown numbers say how many are first reads; the grader\'s breakdown agreement says when most are', () => {
     render(DATA)

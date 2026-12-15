@@ -20,7 +20,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { changeRisk } from './quality-gate.ts'
+import { changeRisk, riskSeverity, type RiskSeverity } from './quality-gate.ts'
 import { isUnverifiedConsole } from './person-proof.ts'
 import { isFixUndone } from './fix-report-truth.ts'
 import { mushiReportIds } from './release-ship.ts'
@@ -113,6 +113,12 @@ export interface HeldShipView {
   areas: string[]
   /** The files that made it high-risk (at most 8). */
   highFiles: string[]
+  /**
+   * How serious its high-risk areas are (quality-gate.ts riskSeverity; review r4 P1-5): 1 sign-in,
+   * payments, the database, server functions…; 2 dependencies and deploy config; 3 a check's own
+   * baseline or settings. Null when not high risk or the risk is unknown.
+   */
+  riskTier: RiskSeverity | null
   /** Where it stands with a person on its shipped head. */
   person: HoldState
   decidedAt: string | null
@@ -137,6 +143,13 @@ export interface HeldShipCounts {
   highUnreviewed: number
   riskUnknown: number
   riskUnknownUnreviewed: number
+  /**
+   * Review r4 P1-5: the unread ones whose risk is unknown or tier 1–2, the count Home leads with;
+   * tier 3 (a check's own baseline) is listed but never leads.
+   */
+  leadUnreviewed: number
+  /** Review r4 P0-1: a verified "fine" on a high-risk fix given without opening its diff (not a read). */
+  acknowledged: number
 }
 
 /** One finding of the AI review, as the Sign-offs pane shows it. */
@@ -189,6 +202,20 @@ export function heldReadBucket(expectation: unknown, files: readonly string[], l
   return fromList ? { bucket: fromList.bucket, basis: 'file_list' } : { bucket: null, basis: null }
 }
 
+/**
+ * A held fix's risk from its stored file list (the quality gate's path classifier). An empty list is
+ * no evidence of low risk: changeRisk([]) is medium. Unknown needs a person, so it counts with high
+ * risk, and apart (console walk r8, 2026-12-11, #2a). The list and the decide routes share it, so a
+ * row shown as high risk is the one decide-batch refuses (review r4 P0-1).
+ */
+export function heldRiskOf(files: readonly string[]): { unknownRisk: boolean; risk: ReturnType<typeof changeRisk> | null; isHigh: boolean; tier: RiskSeverity | null } {
+  const unknownRisk = files.length === 0
+  const risk = unknownRisk ? null : changeRisk(files.map((filename) => ({ filename, patch: null })), true)
+  const isHigh = unknownRisk || risk?.tier === 'high'
+  const tier = risk?.tier === 'high' ? riskSeverity([...new Set(risk.high.map((h) => h.what))]) : null
+  return { unknownRisk, risk, isHigh, tier }
+}
+
 /** Days the list reads back. */
 export const HELD_SHIPS_DAYS = 30
 const HELD_SHIPS_MAX = 400
@@ -231,7 +258,7 @@ export async function loadHeldShips(
     const { data: f } = await db.from('fix_attempts').select(cols).eq('project_id', projectId).eq('id', opts.focus).maybeSingle()
     if (f) attempts.push(f as unknown as A)
   }
-  if (attempts.length === 0) return { rows: [], counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0, riskUnknown: 0, riskUnknownUnreviewed: 0 } }
+  if (attempts.length === 0) return { rows: [], counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 0, acknowledged: 0 } }
   const ids = attempts.map((a) => a.id)
   type Review = { verdict: string; summary: string | null; findings?: unknown; needs_human_decision?: string | null }
   const reviews = new Map<string, Review>()
@@ -276,6 +303,8 @@ export async function loadHeldShips(
   let highUnreviewed = 0
   let riskUnknown = 0
   let riskUnknownUnreviewed = 0
+  let leadUnreviewed = 0
+  let acknowledged = 0
   for (const a of held) {
     const review = reviews.get(a.id)!
     const files = Array.isArray(a.files_changed) ? a.files_changed.filter((f): f is string => typeof f === 'string') : []
@@ -284,13 +313,10 @@ export async function loadHeldShips(
     const pending = !a.shipped_at
     // A focus fix that has not shipped is shown for its decision; anything else must be a batch ship.
     if (!isShip && !(pending && a.id === opts.focus)) continue
-    // An empty file list is no evidence of low risk: changeRisk([]) is medium. Unknown needs a person,
-    // so it counts with high risk, and apart (console walk r8, 2026-12-11, #2a: PRs #1421 and #1415
-    // were high risk with no stored list, and the page said 16 where 18 were).
-    const unknownRisk = files.length === 0
-    const risk = unknownRisk ? null : changeRisk(files.map((filename) => ({ filename, patch: null })), true)
-    const isHigh = unknownRisk || risk?.tier === 'high'
+    const { unknownRisk, risk, isHigh, tier } = heldRiskOf(files)
     const person = holdState(ship.decision, a.commit_sha)
+    // Not read: nobody decided, or a verified "fine" on a high-risk fix given without opening its diff (r4 P0-1).
+    const unread = person === null || person === 'acknowledged'
     const report = reports.get(a.report_id)
     // The one rule for "the fix no longer stands" (fix-report-truth.ts isFixUndone; review r7 S1). A
     // fix that has not shipped only came back through its own regression.
@@ -298,11 +324,13 @@ export async function loadHeldShips(
       isFixUndone({ id: a.id, report_id: a.report_id, shipped_at: a.shipped_at, regressed_at: a.regressed_at }, a.shipped_at && report ? { status: report.status, reopened_at: report.cameBackAt } : null)
     if (isShip) {
       shipped++
-      if (person === null) unreviewed++
+      if (unread) unreviewed++
+      if (person === 'acknowledged') acknowledged++
       if (isHigh) high++
-      if (isHigh && person === null) highUnreviewed++
+      if (isHigh && unread) highUnreviewed++
+      if (isHigh && unread && (unknownRisk || (tier ?? 1) <= 2)) leadUnreviewed++
       if (unknownRisk) riskUnknown++
-      if (unknownRisk && person === null) riskUnknownUnreviewed++
+      if (unknownRisk && unread) riskUnknownUnreviewed++
     }
     if (opts.countsOnly) continue
     const read = heldReadBucket(a.expectation, files, typeof a.lines_changed === 'number' ? a.lines_changed : null)
@@ -326,6 +354,7 @@ export async function loadHeldShips(
       riskUnknown: unknownRisk,
       areas: risk?.tier === 'high' ? [...new Set(risk.high.map((h) => h.what))] : [],
       highFiles: risk?.tier === 'high' ? risk.high.map((h) => h.file).slice(0, 8) : [],
+      riskTier: tier,
       person,
       decidedAt: person ? ship.decision?.decidedAt ?? null : null,
       note: person ? ship.decision?.note ?? null : null,
@@ -342,7 +371,7 @@ export async function loadHeldShips(
     if (opts.focus && (x.attemptId === opts.focus) !== (y.attemptId === opts.focus)) return x.attemptId === opts.focus ? -1 : 1
     return heldShipOrder({ high: x.high, unreviewed: x.person === null, shippedAt: x.shippedAt }, { high: y.high, unreviewed: y.person === null, shippedAt: y.shippedAt })
   })
-  return { rows, counts: { shipped, unreviewed, high, highUnreviewed, riskUnknown, riskUnknownUnreviewed } }
+  return { rows, counts: { shipped, unreviewed, high, highUnreviewed, riskUnknown, riskUnknownUnreviewed, leadUnreviewed, acknowledged } }
 }
 
 /**

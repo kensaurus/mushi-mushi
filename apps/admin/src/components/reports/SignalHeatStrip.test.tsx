@@ -5,7 +5,7 @@
 /**
  * The Signals tab's 30-day strip per screen (owner's North Star UI spec, 2026-12-14, §3.5, T10):
  * a day nobody watched looks different from a watched, quiet day in shape and in words, not only
- * in colour; the right edge says "N of 30 days", never a percentage; a strip that could not be
+ * in colour; the right edge says "N of M watched days" (r4 P2-11), never a percentage; a strip that could not be
  * read says so instead of drawing nothing.
  */
 
@@ -67,14 +67,14 @@ describe('SignalHeatStripView', () => {
     expect(quiet.title).toBe('13 Dec: Measured, none')
   })
 
-  it('says each row in a sentence and counts days of 30, never a percentage', async () => {
+  it('says each row in a sentence and counts days of the watched days, never a percentage (r4 P2-11)', async () => {
     await render(heat)
     const [practice, fixes] = rows()
-    expect(practice!.querySelector('[data-testid="mushi-signal-heat-sum"]')!.textContent).toBe('2 of 30 days')
+    expect(practice!.querySelector('[data-testid="mushi-signal-heat-sum"]')!.textContent).toBe('2 of 3 watched days')
     expect(practice!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('/practice: signals on 2 of the last 30 days, watched on 1 day.')
     expect(cell(practice!, '5 Dec').dataset.state).toBe('high')
     expect(cell(practice!, '24 Nov').dataset.state).toBe('low')
-    expect(fixes!.querySelector('[data-testid="mushi-signal-heat-sum"]')!.textContent).toBe('0 of 30 days')
+    expect(fixes!.querySelector('[data-testid="mushi-signal-heat-sum"]')!.textContent).toBe('0 of 2 watched days')
     expect(container.querySelector('[data-testid="mushi-signal-heat"]')!.textContent).not.toMatch(/%/)
     expect(container.querySelector('[data-testid="mushi-signal-heat-more"]')!.textContent).toContain('3 more screens')
     expect(comprehensionProblems(container)).toEqual([])

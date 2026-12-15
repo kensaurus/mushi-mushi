@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-14T07:20:32.293Z",
+  "generatedAt": "2026-12-15T04:42:19.270Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -147,13 +147,13 @@
       "content_hash": "4090a293c7ad40907f72c7f856307f65dd34e6091e98060a3731a5fd30627906"
     },
     {
-      "doc_path": "pages/reports--view-signals.md",
+      "doc_path": "pages/signals.md",
       "section": "main",
       "title": "Signals",
-      "body": "# Signals\n\nWhat nobody reported: rage and dead clicks, code-audit guesses, and which sources are collecting.\n\nRoute: /reports?view=signals\nSection: Plan\n\nKeywords: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings, promote to bug\n\nUse this page when the user asks about: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings",
-      "route_path": "/reports",
+      "body": "# Signals\n\nWhat nobody reported: rage and dead clicks, code-audit guesses, and which sources are collecting.\n\nRoute: /signals\nSection: Plan\n\nKeywords: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings, promote to bug\n\nUse this page when the user asks about: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings",
+      "route_path": "/signals",
       "kind": "page",
-      "content_hash": "274c427eedc4b0798564f465dea491a1b36f1f11d73613c3a177ca4c78dd06de"
+      "content_hash": "e89062be4b7cfb78bcfa03ef688553084c1caf910d7b77b838f907aa1539a94a"
     },
     {
       "doc_path": "pages/graph.md",

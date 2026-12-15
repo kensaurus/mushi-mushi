@@ -60,6 +60,12 @@ export interface VoiceModel {
 }
 
 /**
+ * Whose rows the promise numbers count, in one sentence (review r4 P0-3, corrected): only the numbers
+ * counted from reports count your users; fixes, decisions and visits count all activity in the app.
+ */
+export const PROMISE_POPULATION_SENTENCE = 'Numbers counted from reports count your users only; the rest count all activity in this app.'
+
+/**
  * The bar from the five totals (`all` is the unfiltered list). Null while any is missing: a part
  * that could not be read is never drawn as 0.
  */
@@ -76,7 +82,7 @@ export function voiceModel(counts: Readonly<Record<VoiceKind, number | null>> & 
   const users = parts[0]!
   const note =
     total > 0 && users.share < USERS_SHARE_NOTE_BELOW
-      ? `Only ${users.count.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} reports came from your users. The promise numbers count your users only.`
+      ? `Only ${users.count.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} reports came from your users. ${PROMISE_POPULATION_SENTENCE}`
       : null
   return { total, parts, unknown: total - known, note }
 }

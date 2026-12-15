@@ -185,7 +185,7 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
   override.
 - **Evidence:** Promise health counts high-risk fixes merged with nobody reading the diff (N6, bar 0).
 - **Written in:** ADR 0132 Rejected.
-- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
+- **Status:** proposed — awaiting the owner's own acceptance (owner's review r4 §6.4, 2026-12-15: these six bind the agents themselves). The rule stays in force meanwhile. Before: accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. The gate stays: an unread high-risk diff is a refusal no override reaches (gated-merge.ts).
@@ -200,7 +200,7 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
 - **Evidence:** ADR 0134 Context and Consequences (60-day counts, AUC of the model's number 0.49 to
   0.60).
 - **Written in:** ADR 0134 Decision 3 and 4.
-- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
+- **Status:** proposed — awaiting the owner's own acceptance (owner's review r4 §6.4, 2026-12-15: these six bind the agents themselves). The rule stays in force meanwhile. Before: accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. The code's STRATA_RULES match every number above. The ratios remain judgements for the owner to weigh.
@@ -340,7 +340,7 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
 - **Written in:** `packages/server/supabase/functions/_shared/acceptance-check.ts`,
   `_shared/assessment.ts` (`baselineFalsifies`), `_shared/live-proof.ts`, migration
   `20261216123700_report_acceptance_checks.sql`; ADR 0139.
-- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
+- **Status:** proposed — awaiting the owner's own acceptance (owner's review r4 §6.4, 2026-12-15: these six bind the agents themselves). The rule stays in force meanwhile. Before: accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("fix them all", 2026-12-09), adopting review r2's recommendation
 - **Consulted:** the owner's reviewer (review r2 recommended the change)
 - **Lead's answer (2026-12-11):** confirm, tightened. The rule stands, and the approval that lets a check count now needs the same person check as every other person decision (D29): agent accounts and automated consoles are refused, and a fresh authenticator or passkey check is required. Approvals made before 2026-12-11 keep counting.
@@ -372,7 +372,7 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
   with no person's decision, 45 of them touching a high-risk path (review r3 P0-2).
 - **Written in:** `packages/server/supabase/functions/_shared/fold-holds.ts`,
   `_shared/pr-check*.ts`, `_shared/fix-merge.ts`; ADR 0124 amendment 2026-12-10.
-- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
+- **Status:** proposed — awaiting the owner's own acceptance (owner's review r4 §6.4, 2026-12-15: these six bind the agents themselves). The rule stays in force meanwhile. Before: accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("be Kenji … implement for me", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r3 recommended the change)
 - **Lead's answer (2026-12-11):** confirm, corrected. The code is stricter than the words: only a verified person decision (D29) clears a hold.
@@ -488,7 +488,7 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
 - **Written in:** `packages/server/supabase/functions/_shared/pr-check.ts` (`conclusionFor`),
   `_shared/fold-holds.ts`; the changelog's upgrade note says how to turn it off (set the Mushi check
   to Off, or decide the fix in Fixes › Shipped past a hold).
-- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
+- **Status:** proposed — awaiting the owner's own acceptance (owner's review r4 §6.4, 2026-12-15: these six bind the agents themselves). The rule stays in force meanwhile. Before: accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("implement for me", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r3 P0-2)
 - **Lead's answer (2026-12-11):** confirm, corrected. The gate stays. The high-risk count (49) disagrees with D22's (45) for the same 202 fixes; see D22.
@@ -523,7 +523,7 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
   owner's phone is the next step if that is not enough. On hosted Supabase the check is a 6-digit code, which an agent controlling the page could relay as the owner types it (NIST SP 800-63B-4: codes typed by hand are not phishing-resistant).
 - **Written in:** ADR 0124 (amended), the person-proof check in the api and the console's "Verify
   it's you" dialog; [review-2026-12-10-r4-answers.md](review-2026-12-10-r4-answers.md).
-- **Status:** accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
+- **Status:** proposed — awaiting the owner's own acceptance (owner's review r4 §6.4, 2026-12-15: these six bind the agents themselves). The rule stays in force meanwhile. Before: accepted — by the lead on the owner's explicit delegation of 2026-12-11 ("do it for me"); the owner may still change any entry
 - **Decision-makers:** lead (Claude), on the owner's delegation ("/research … if still unsure", 2026-12-10)
 - **Consulted:** the owner's reviewer (review r4 R4-2)
 - **Lead's answer (2026-12-11):** confirm, reworded. The gate stays; the heading now says what the code accepts: a fresh authenticator code or passkey (person-proof.ts). On hosted Supabase that is always the authenticator code, which NIST SP 800-63B-4 (read 2026-12-11) does not count as phishing-resistant; a phishing-resistant option (passkeys) follows when the platform allows it.

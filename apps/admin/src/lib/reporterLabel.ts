@@ -53,6 +53,16 @@ export function feltHeading(reporterKind: string | null | undefined): string {
   return k ? `${KIND_WORDS[k].verb} — by ${KIND_WORDS[k].by}` : 'Felt'
 }
 
+/**
+ * The bug page's source chip for a report sent through the widget or SDK (review r4 P2-10): "From your
+ * team", "From a user", never a bare "User report" over a report the strip says your team felt.
+ * Null when the kind is unknown (an older row): the chip keeps its source label.
+ */
+export function reportChipLabel(reporterKind: string | null | undefined): string | null {
+  const k = kindOf(reporterKind)
+  return k ? `From ${KIND_WORDS[k].by}` : null
+}
+
 /** The diagnosis map's first node: "Reported by Mika", else "Reported by your team"; unknown reads as a user. */
 export function reportedBy(name: string | null, reporterKind: string | null | undefined): string {
   return `Reported by ${name ?? KIND_WORDS[kindOf(reporterKind) ?? 'end_user'].by}`
