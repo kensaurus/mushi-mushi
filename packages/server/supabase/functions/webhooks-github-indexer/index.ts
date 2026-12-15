@@ -2611,8 +2611,8 @@ app.post('/webhooks-github-indexer', async (c) => {
     return await handleReviewAttention(event, JSON.parse(raw));
   }
 
-  // "@cursor" on a Mushi pull request asks for changes, when the commenter may change the repository
-  // (github-comment-ask.ts). Other comments are ignored there, without a reply.
+  // "/mushi change" on a Mushi pull request asks for changes, when the commenter may change the repository
+  // (github-comment-ask.ts). Other comments, including @cursor, are ignored there, without a reply.
   if (event === 'issue_comment') {
     const outcome = await handleIssueCommentDelivery(JSON.parse(raw) as IssueCommentPayload, deliveryId);
     return c.json({ ok: true, outcome: outcome.outcome, reason: outcome.reason }, 202);

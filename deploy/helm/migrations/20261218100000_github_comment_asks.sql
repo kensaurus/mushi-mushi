@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Migration: 20261218100000_github_comment_asks
--- Purpose:   "@cursor" on a Mushi fix's open pull request, from GitHub, starts
+-- Purpose:   "/mushi change" on a Mushi fix's open pull request, from GitHub, starts
 --            the same ask for changes as the console's Ask for changes. The
 --            commenter's permission is checked with the app's installation
 --            token before any paid work (least privilege, see

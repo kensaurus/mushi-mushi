@@ -1,18 +1,25 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/github-comment-ask.ts
- * PURPOSE: "@cursor" on a Mushi fix's open pull request, written on GitHub, starts the same ask for changes as
- *          the console's "Ask for changes". The report: a Cursor pull request opened by Mushi could not be
+ * PURPOSE: A "/mushi change" comment on a pull request Mushi opened starts the same ask for changes as the
+ *          console's "Ask for changes". The report: a Cursor pull request opened by Mushi could not be
  *          continued from GitHub, and the console's "Ask for changes" closed it. Rules (least privilege):
- *          - only issue_comment "created" on a pull request, mentioning @cursor; bots never start work;
- *          - the commenter may already change the repository (admin, maintain or write), or is the organization's
- *            admin (an active admin membership); anyone else, or a failed GitHub read, is refused;
- *          - each delivery and each comment is handled once (github_comment_asks, unique on both);
+ *          - only issue_comment "created" on a pull request, whose first line starts with "/mushi change"
+ *            (any case). The text after that command is the request. Every other comment is ignored,
+ *            including @cursor, which belongs to Cursor, so the two never act on the same comment;
+ *          - bots never start work;
+ *          - the commenter may already change the repository (admin, maintain or write), or is the
+ *            organization's admin (an active admin membership); anyone else, or a failed GitHub read, is refused;
+ *          - the fix is the one open Cursor pull request among the projects bound to this repository and
+ *            installation. None: ignore. More than one: refuse, and queue nothing;
+ *          - each delivery and each comment is recorded once (github_comment_asks, unique on both) and then
+ *            the ask is created in one database transaction (admit_github_comment_ask). A redelivery after a
+ *            crash resumes a row that has no ask, and no-ops once the ask exists. It is never lost and never doubled;
  *          - the account that paid for the fix pays, and only while it passes the console's own check; a comment
  *            never chooses a payer and never falls back to another account;
- *          - the ask stores the commenter's login, id and comment id, with source github_comment;
- *          - at most COMMENT_ASKS_PER_REPO_PER_HOUR accepted asks per repository per hour.
- *          A refusal gets a short reply on the pull request that never quotes the comment and never names the
- *          check that failed beyond the permission line. Bots get no reply, so two bots cannot talk to each other.
+ *          - at most COMMENT_ASKS_PER_REPO_PER_HOUR accepted asks per repository per hour, counted in that
+ *            same transaction.
+ *          A refusal gets a short reply on the pull request that never quotes the comment. Bots get no reply,
+ *          so two bots cannot talk to each other.
  *
  * Pure: the database, GitHub and the review follow-up kick come in through `deps`
  * (github-comment-ask-live.ts wires them). vitest imports this file directly.
@@ -22,14 +29,35 @@ import { parsePersonAnswer, PERSON_ANSWER_MAX } from './person-answer.ts'
 import { canonicalPrUrl } from './pr-substance.ts'
 import { startWithOf } from './cursor-payer.ts'
 
-/** The mention that asks Cursor for changes, the way people already write to Cursor on GitHub. */
-export const COMMENT_ASK_MENTION = /@cursor\b/i
+/** First line, after trimming, starts with this. The rest of the comment is the request. */
+const MUSHI_CHANGE = /^\/mushi[ \t]+change\b/i
+/** Also hardcoded in admit_github_comment_ask (migration 20261218110000). */
 export const COMMENT_ASKS_PER_REPO_PER_HOUR = 5
 /** Roles that may already change the repository. */
 const WRITE_ROLES: ReadonlySet<string> = new Set(['admin', 'maintain', 'write'])
 
 export const PERMISSION_REFUSAL = 'Only people with write access to this repository can ask Mushi Mushi for changes here. Nothing was started, and the pull request is still open.'
 export const PAYER_REFUSAL = 'The account that paid for this fix cannot pay now, so nothing was started. Use Ask for changes in the Mushi Mushi console to choose who pays. The pull request is still open.'
+export const AMBIGUOUS_REFUSAL = 'This pull request is connected to more than one Mushi Mushi app, so nothing was started. The pull request is still open.'
+const EMPTY_REFUSAL = 'Write what to change after /mushi change. Nothing was started, and the pull request is still open.'
+const LIMIT_REFUSAL = 'Mushi Mushi has reached its limit of changes for this repository this hour. Nothing was started. Try again later, or use Ask for changes in the Mushi Mushi console.'
+const BUSY_REFUSAL = 'Changes are already being made to this pull request. Wait for them, or use Ask for changes in the Mushi Mushi console.'
+const SAVE_REFUSAL = 'Your request could not be saved. Nothing was started. Try again.'
+
+/**
+ * The request after a "/mushi change" command, or null when the comment is not that command.
+ * The command is the start of the first line, any case. A mention of @cursor is not a command.
+ */
+export function mushiChangeRequest(body: string): string | null {
+  const text = body.replace(/^\uFEFF/, '')
+  const breakAt = text.search(/\r?\n/)
+  const first = (breakAt < 0 ? text : text.slice(0, breakAt)).trim()
+  const match = MUSHI_CHANGE.exec(first)
+  if (!match) return null
+  const restOfFirst = first.slice(match[0].length).trim()
+  const after = breakAt < 0 ? '' : text.slice(breakAt).replace(/^\r?\n/, '')
+  return [restOfFirst, after].filter((part) => part.trim().length > 0).join('\n').trim()
+}
 
 export interface CommentAskUser {
   login?: string
@@ -75,46 +103,76 @@ export interface CommentPayer {
   kind: 'pool' | 'legacy'
 }
 
+/** A delivery already recorded. `received` or `failed` with no ask is resumed, not treated as done. */
+export interface StoredComment {
+  outcome: 'received' | 'queued' | 'refused' | 'failed'
+  askId: string | null
+}
+
+export type AdmitResult =
+  | { status: 'queued'; askId: string }
+  | { status: 'duplicate'; askId: string | null }
+  | { status: 'limited' }
+  | { status: 'busy' }
+  | { status: 'failed' }
+
 export type CommentAskOutcome =
   | { outcome: 'ignored'; reason: string }
   | { outcome: 'duplicate'; reason: string }
   | { outcome: 'refused'; reason: string }
   | { outcome: 'queued'; reason: string; askId: string }
 
+export interface CommentClaimRow {
+  deliveryId: string
+  commentId: number
+  projectId: string | null
+  repoFullName: string
+  prUrl: string
+  login: string
+  userId: number
+}
+
 export interface CommentAskDeps {
-  /** The project whose repository this is, bound to this installation; null when none. */
-  projectFor(repoFullName: string, installationId: number): Promise<string | null>
-  /** The open, unmerged Cursor fix that owns this pull request in the project; null when none. */
-  fixFor(projectId: string, prUrl: string): Promise<CommentFix | null>
-  /** Stores the delivery and comment as handled. false: already handled (a redelivery). */
-  claim(row: { deliveryId: string; commentId: number; projectId: string; repoFullName: string; prUrl: string; login: string; userId: number }): Promise<boolean>
+  /** Open Cursor fixes for this pull request among the projects bound to the repository and installation. */
+  fixesFor(repoFullName: string, installationId: number, prUrl: string): Promise<CommentFix[]>
+  /** The stored handling of this delivery or this comment, if either was recorded. */
+  prior(deliveryId: string, commentId: number): Promise<StoredComment | null>
+  /** Records the delivery and the comment. 'conflict': one of them is already stored. */
+  claim(row: CommentClaimRow): Promise<'inserted' | 'conflict'>
   settle(deliveryId: string, outcome: 'queued' | 'refused' | 'failed', reason: string, askId: string | null): Promise<void>
   /** The commenter's repository role (admin, maintain, write, triage, read), 'none' when GitHub has no such collaborator, 'failed' when the read failed. */
   collaboratorRole(owner: string, repo: string, login: string): Promise<string | 'none' | 'failed'>
   /** Whether the login is an active admin of the organization: true, false, or 'failed'. */
   orgAdmin(org: string, login: string): Promise<boolean | 'failed'>
   flagOn(projectId: string): Promise<boolean>
-  /** Accepted comment asks for this repository since the given time; null when it cannot be read. */
-  recentAsks(repoFullName: string, sinceIso: string): Promise<number | null>
-  /** The account that paid for this fix, if it can pay now. */
+  /** The account that paid for this fix, if it can pay now. Never another account. */
   payerFor(projectId: string, fix: CommentFix, repoFullName: string): Promise<{ ok: true; payer: CommentPayer } | { ok: false }>
   readPull(fix: CommentFix): Promise<LivePull | null>
-  createAsk(input: {
+  /**
+   * Reserves the hourly slot and creates the ask, in one transaction. A second call for the same
+   * comment returns the ask that already exists.
+   */
+  admit(input: {
+    deliveryId: string
+    commentId: number
     projectId: string
+    repoFullName: string
+    prUrl: string
+    login: string
+    userId: number
     fix: CommentFix
     reportIds: string[]
-    prUrl: string
     body: string
     headSha: string
     payer: CommentPayer
-    requestedBy: { login: string; userId: number; commentId: number }
-  }): Promise<{ ok: true; askId: string } | { ok: false; duplicate: boolean }>
+  }): Promise<AdmitResult>
   kick(): Promise<void>
   /** Posts the short reply on the pull request. Never throws. */
   reply(owner: string, repo: string, prNumber: number, body: string): Promise<void>
 }
 
 const isBot = (u: CommentAskUser | null | undefined): boolean => !u || u.type === 'Bot' || (u.login ?? '').toLowerCase().endsWith('[bot]')
+const finished = (row: StoredComment | null): boolean => !!row && (row.outcome === 'queued' || row.outcome === 'refused' || !!row.askId)
 
 /**
  * Decides what one issue_comment delivery does. Each step that can refuse replies once and records why.
@@ -123,7 +181,6 @@ export async function handleCommentAsk(
   payload: IssueCommentPayload,
   deliveryId: string,
   deps: CommentAskDeps,
-  now: Date = new Date(),
 ): Promise<CommentAskOutcome> {
   if (payload.action !== 'created') return { outcome: 'ignored', reason: `action ${payload.action ?? 'unknown'}: only a new comment starts work` }
   if (!payload.issue?.pull_request) return { outcome: 'ignored', reason: 'not a pull request' }
@@ -139,32 +196,45 @@ export async function handleCommentAsk(
   if (!owner || !repo || !number || !commentId || !installationId || !login || typeof userId !== 'number') {
     return { outcome: 'ignored', reason: 'the delivery is missing fields' }
   }
-  const body = payload.comment?.body ?? ''
-  if (!COMMENT_ASK_MENTION.test(body)) return { outcome: 'ignored', reason: 'no @cursor in the comment' }
+  const request = mushiChangeRequest(payload.comment?.body ?? '')
+  if (request === null) return { outcome: 'ignored', reason: 'not a /mushi change comment' }
   const prUrl = canonicalPrUrl(`https://github.com/${repoFullName}/pull/${number}`)
   if (!prUrl) return { outcome: 'ignored', reason: 'the pull request address is not one Mushi Mushi stores' }
 
-  const projectId = await deps.projectFor(repoFullName, installationId)
-  if (!projectId) return { outcome: 'ignored', reason: 'the repository is not connected to a Mushi Mushi app' }
-  const fix = await deps.fixFor(projectId, prUrl)
-  if (!fix) return { outcome: 'ignored', reason: 'not an open Cursor pull request of Mushi Mushi' }
+  const fixes = await deps.fixesFor(repoFullName, installationId, prUrl)
+  if (fixes.length === 0) return { outcome: 'ignored', reason: 'not an open Cursor pull request of Mushi Mushi' }
 
+  const claimRow = (projectId: string | null): CommentClaimRow => ({ deliveryId, commentId, projectId, repoFullName, prUrl, login, userId })
+  /** 'done': this delivery or comment was already finished. Otherwise the caller continues, including a stale claim. */
+  const begin = async (projectId: string | null): Promise<'continue' | 'done'> => {
+    const seen = await deps.prior(deliveryId, commentId)
+    if (finished(seen)) return 'done'
+    if (!seen) {
+      const claimed = await deps.claim(claimRow(projectId))
+      if (claimed === 'conflict' && finished(await deps.prior(deliveryId, commentId))) return 'done'
+    }
+    return 'continue'
+  }
+
+  const duplicate = { outcome: 'duplicate' as const, reason: 'this delivery or comment was already handled' }
   const refuse = async (reason: string, text: string = PERMISSION_REFUSAL): Promise<CommentAskOutcome> => {
     await deps.settle(deliveryId, 'refused', reason, null)
     await deps.reply(owner, repo, number, text)
     return { outcome: 'refused', reason }
   }
 
-  const claimed = await deps.claim({ deliveryId, commentId, projectId, repoFullName, prUrl, login, userId })
-  if (!claimed) return { outcome: 'duplicate', reason: 'this delivery or comment was already handled' }
+  if (fixes.length > 1) {
+    if ((await begin(null)) === 'done') return duplicate
+    return refuse('the pull request is connected to more than one app', AMBIGUOUS_REFUSAL)
+  }
+  const fix = fixes[0]!
+  if ((await begin(fix.project_id)) === 'done') return duplicate
 
-  const parsed = parsePersonAnswer(body, PERSON_ANSWER_MAX)
+  const parsed = parsePersonAnswer(request, PERSON_ANSWER_MAX)
   if (!parsed.ok) {
     return refuse('the comment is longer than the limit', `That comment is longer than Mushi Mushi takes (${PERSON_ANSWER_MAX} characters). Use Ask for changes in the Mushi Mushi console. The pull request is still open.`)
   }
-  if (!parsed.text || !parsed.text.replace(COMMENT_ASK_MENTION, '').trim()) {
-    return refuse('the comment says nothing to change', 'Write what to change after @cursor. Nothing was started, and the pull request is still open.')
-  }
+  if (!parsed.text) return refuse('the comment says nothing to change', EMPTY_REFUSAL)
 
   const ownerIsUser = payload.repository?.owner?.type === 'User' && owner === login.toLowerCase()
   if (!ownerIsUser) {
@@ -179,19 +249,12 @@ export async function handleCommentAsk(
     }
   }
 
-  if (!(await deps.flagOn(projectId))) {
+  if (!(await deps.flagOn(fix.project_id))) {
     return refuse('the app does not continue pull requests yet', 'Mushi Mushi does not add changes to pull requests for this app yet. Nothing was started, and the pull request is still open.')
   }
 
-  const since = new Date(now.getTime() - 3600_000).toISOString()
-  const accepted = await deps.recentAsks(repoFullName, since)
-  if (accepted === null) return refuse('the hourly count could not be read')
-  if (accepted >= COMMENT_ASKS_PER_REPO_PER_HOUR) {
-    return refuse('the hourly limit for this repository is reached', 'Mushi Mushi has reached its limit of changes for this repository this hour. Nothing was started. Try again later, or use Ask for changes in the Mushi Mushi console.')
-  }
-
   if (!startWithOf(fix.external_agent_ref)) return refuse('no account paid for the fix', PAYER_REFUSAL)
-  const payer = await deps.payerFor(projectId, fix, repoFullName)
+  const payer = await deps.payerFor(fix.project_id, fix, repoFullName)
   if (!payer.ok) return refuse('the paying account cannot pay now', PAYER_REFUSAL)
 
   const live = await deps.readPull(fix)
@@ -200,22 +263,25 @@ export async function handleCommentAsk(
   if (!live.headRepoId || live.headRepoId !== live.baseRepoId) return refuse('the branch is gone or in a fork', "The pull request's branch is gone or in a fork, so nobody can add to it. Nothing was started.")
   if (live.mergeable === false) return refuse('the pull request conflicts', 'The pull request conflicts with its base branch. Resolve that on GitHub first. Nothing was started.')
 
-  const created = await deps.createAsk({
-    projectId,
+  const admitted = await deps.admit({
+    deliveryId,
+    commentId,
+    projectId: fix.project_id,
+    repoFullName,
+    prUrl,
+    login,
+    userId,
     fix,
     reportIds: fix.reportIds,
-    prUrl,
     body: parsed.text,
     headSha: live.headSha,
     payer: payer.payer,
-    requestedBy: { login, userId, commentId },
   })
-  if (!created.ok) {
-    return created.duplicate
-      ? refuse('changes are already being made', 'Changes are already being made to this pull request. Wait for them, or use Ask for changes in the Mushi Mushi console.')
-      : refuse('the request could not be saved', 'Your request could not be saved. Nothing was started. Try again.')
-  }
-  await deps.settle(deliveryId, 'queued', '', created.askId)
+  if (admitted.status === 'duplicate') return duplicate
+  if (admitted.status === 'limited') return refuse('the hourly limit for this repository is reached', LIMIT_REFUSAL)
+  if (admitted.status === 'busy') return refuse('changes are already being made', BUSY_REFUSAL)
+  if (admitted.status === 'failed') return refuse('the request could not be saved', SAVE_REFUSAL)
+  await deps.settle(deliveryId, 'queued', '', admitted.askId)
   await deps.kick()
-  return { outcome: 'queued', reason: '', askId: created.askId }
+  return { outcome: 'queued', reason: '', askId: admitted.askId }
 }

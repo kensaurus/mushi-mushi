@@ -252,6 +252,20 @@ describe('AskForChanges that continues the pull request', () => {
   }
   const write = (v: string) => type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, v)
 
+  it('sends a review longer than the old limits, whole, and the pull request stays open', async () => {
+    const done = await open()
+    const text = `${'Keep the existing branch. '.repeat(180)}PIN_PLAYWRIGHT_ON_THIS_BRANCH`
+    expect(text.length).toBeGreaterThan(4000)
+    expect(text.length).toBeLessThan(8000)
+    await write(text)
+    expect(confirmBtn().disabled).toBe(false)
+    await click(confirmBtn())
+    expect(state.calls[0]!.path).toBe('/v1/admin/projects/p1/fixes/ask')
+    expect(state.calls[0]!.body).toMatchObject({ fixId: 'f1', answer: text, runner: 'cursor_cloud' })
+    expect(state.calls.some((c) => c.path.endsWith('/redo'))).toBe(false)
+    expect(done).toHaveBeenCalledTimes(1)
+  })
+
   it('says the pull request stays open, and sends the words to Cursor on the account that paid', async () => {
     const done = await open()
     expect(document.body.textContent).toContain('An agent adds your changes to pull request #1435, on the same branch. The pull request stays open.')
