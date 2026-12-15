@@ -33,6 +33,10 @@ beforeAll(async () => {
       id uuid primary key default gen_random_uuid(), fix_attempt_id uuid not null unique references public.fix_attempts(id),
       verdict text, model text, status text not null default 'completed', created_at timestamptz not null default now()
     );
+    create table public.fix_decisions (
+      id uuid primary key default gen_random_uuid(), fix_attempt_id uuid not null, decision text not null,
+      decided_by_kind text not null, created_at timestamptz not null default now()
+    );
     insert into public.projects values ('${P}');
   `)
   await db.exec(MIGRATION)
@@ -40,13 +44,14 @@ beforeAll(async () => {
 })
 afterAll(async () => db.close())
 
-async function attempt(o: { model: string; status?: string; pr?: boolean; prState?: string; merged?: boolean; ci?: string; verdict?: string; reviewModel?: string; agent?: string }) {
+async function attempt(o: { model: string; status?: string; pr?: boolean; prState?: string; merged?: boolean; ci?: string; verdict?: string; reviewModel?: string; agent?: string; decided?: [string, string] }) {
   const a = id()
   await db.query(
     `insert into public.fix_attempts (id, project_id, agent, status, llm_model, pr_url, pr_state, merged_at, check_run_conclusion) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [a, P, o.agent ?? 'cursor_cloud', o.status ?? 'completed', o.model, o.pr === false ? null : `https://github.com/o/r/pull/${n}`, o.prState ?? 'open', o.merged ? new Date().toISOString() : null, o.ci ?? null],
   )
   if (o.verdict) await db.query(`insert into public.fix_reviews (fix_attempt_id, verdict, model) values ($1, $2, $3)`, [a, o.verdict, o.reviewModel ?? 'gpt-6.2-sol'])
+  if (o.decided) await db.query(`insert into public.fix_decisions (fix_attempt_id, decision, decided_by_kind) values ($1, $2, $3)`, [a, o.decided[0], o.decided[1]])
   return a
 }
 
@@ -87,7 +92,7 @@ describe('migration 20261217130000: the role router', () => {
   })
 
   it('counts write, plan and review outcomes by the stated rules', async () => {
-    await db.exec(`delete from public.fix_reviews; delete from public.fix_attempts;`)
+    await db.exec(`delete from public.fix_decisions; delete from public.fix_reviews; delete from public.fix_attempts;`)
     // write: astra wins twice (merged; CI green + review merge), loses three ways; one still open.
     const won = await attempt({ model: 'gpt-6.3-astra?reasoning=high', merged: true, verdict: 'merge', reviewModel: 'claude-opus-5-5' })
     await attempt({ model: 'gpt-6.3-astra', ci: 'success', verdict: 'merge', reviewModel: 'claude-opus-5-5' })
@@ -95,6 +100,10 @@ describe('migration 20261217130000: the role router', () => {
     await attempt({ model: 'gpt-6.3-astra', verdict: 'hold', prState: 'closed', reviewModel: 'claude-opus-5-5' })
     await attempt({ model: 'gpt-6.3-astra', ci: 'failure' })
     await attempt({ model: 'gpt-6.3-astra', status: 'running' })
+    // Folded into another PR: not a loss. Closed by Mushi Mushi's own policy after a hold: the
+    // write still lost, but the close is no evidence the hold was right.
+    await attempt({ model: 'gpt-6.3-astra', prState: 'closed', decided: ['folded', 'fold_agent'] })
+    await attempt({ model: 'gpt-6.3-astra', verdict: 'hold', prState: 'closed', reviewModel: 'claude-opus-5-5', decided: ['closed_by_policy', 'mushi_policy'] })
     // Not Cursor Cloud: never counted.
     await attempt({ model: 'gpt-6.3-astra', agent: 'mcp', merged: true })
     await db.query(`insert into public.model_router_decisions (project_id, fix_attempt_id, role, source, model, model_id) values ($1, $2, 'plan', 'optimiser', 'gemini-4-neon', 'gemini-4-neon')`, [P, won])
@@ -103,7 +112,7 @@ describe('migration 20261217130000: the role router', () => {
       { role: 'plan', model_id: 'gemini-4-neon', successes: '1', failures: '0' },
       // opus reviewed: merge+merged (agree), merge+open (pending), hold+closed (agree).
       { role: 'review', model_id: 'claude-opus-5-5', successes: '2', failures: '0' },
-      { role: 'write', model_id: 'gpt-6.3-astra', successes: '2', failures: '3' },
+      { role: 'write', model_id: 'gpt-6.3-astra', successes: '2', failures: '4' },
     ])
   })
 })

@@ -52,8 +52,10 @@ Serves promise: N4 (displays agree with reality) and N6 (people keep their judge
    - Our outcomes (`model_router_outcomes`, 60 days, Cursor Cloud only): a write wins when the fix
      merged, or its pull request passed CI and the review said merge; it loses when the run failed,
      ended without a pull request, the review said hold or fix first, CI failed, or the pull request
-     closed unmerged. A plan takes its fix's outcome. A review wins when its verdict agreed with what
-     happened (merge and merged; hold or fix first and closed unmerged).
+     closed unmerged; a pull request folded into another counts as neither. A plan takes its fix's
+     outcome. A review wins when its verdict agreed with what happened (merge and merged; hold or
+     fix first and closed unmerged). A close that Mushi Mushi's own policy or a fold decided is not
+     counted for the review: it may have followed the verdict, so it is no evidence for it.
    - The pick draws θ ~ Beta(α, β) (Thompson sampling, seeded by attempt and role so a retried pick
      draws the same): new models get tried while their evidence is thin, and measured winners win.
 4. **Cost per run**, one unit per pool: percent of the pool when runs have been measured and priced,
@@ -88,8 +90,8 @@ Serves promise: N4 (displays agree with reality) and N6 (people keep their judge
    spend-down) wins, then the app's per-role setting (`fix_plan_model`, `fix_write_model`,
    `fix_review_model`; null = the optimiser), then the optimiser. `cursor_default_model` keeps its
    meaning where the flag is off and is the writer's fallback when the router cannot pick (no model
-   list, no evidence); nothing writes it any more.
-9. **The plan step.** fix-worker starts the planner (no pull request, a read-only prompt, the
+   list, no evidence). Integrations still sets it; under the flag it decides nothing else.
+9. **The plan step.** When a planner can be picked, fix-worker starts it (no pull request, a read-only prompt, the
    agent id seeded `<dispatch>:plan` so it never collides with the writer's) and stores it on
    `fix_attempts.fix_plan` with the writer's inputs. agent-status-poll reads it each tick; its own
    scan skips attempts still planning. When the plan ends (or fails, or runs 20 minutes) one
@@ -118,8 +120,14 @@ Serves promise: N4 (displays agree with reality) and N6 (people keep their judge
   spend-down accounts, which on the operator's plan is credit that would otherwise expire.
 - A fix takes longer: the writer waits for the plan (up to 20 minutes) and the review for its agent
   (up to 30 minutes, then the API review).
-- Spend-down dispatches name their own model, so the optimiser does not choose for them until the
-  owner decides it should (an open decision).
+- Spend-down dispatches name their own writer model, so the optimiser does not choose the writer
+  for them until the owner decides it should (an open decision). They do get a plan step and a
+  Cursor review, paid from their spend-down key: up to three agent starts per fix instead of one.
+- When no planner can be picked (before this migration, or with no spend-down account), the writer
+  runs as before the flag, with no note about a plan.
+- A person's close after a hold still counts as agreement, and people often close what the review
+  held: the review's measured agreement leans towards reviewers that hold. Folds and Mushi Mushi's
+  own policy closes are left out to limit this; the bias is not otherwise corrected.
 - Cost stays unknown for most candidates until runs are measured; with scarce credit those models
   are not picked, which can leave a scarce pool with only priced (Claude, GPT Sol/Terra) candidates.
 

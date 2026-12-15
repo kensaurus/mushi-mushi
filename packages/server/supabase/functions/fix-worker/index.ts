@@ -2524,8 +2524,8 @@ async function dispatchToCloudAgent(
   };
 
   // ADR 0140 plan step: a read-only agent plans first; agent-status-poll starts the writer with
-  // the plan once it ends (fix-plan-phase-db.ts). If it cannot start, the writer runs now without
-  // one, and its prompt says so.
+  // the plan once it ends (fix-plan-phase-db.ts). A planner that was picked but could not start:
+  // the writer runs now without a plan, and its prompt says so.
   let planNote = '';
   if (routed && model) {
     const planPick = await pickRoleModel(db, { projectId: dispatch.project_id, role: 'plan', attemptId: fixAttemptId, namedKeyId: chosenCursorKeyId ?? pinnedCursorKeyId ?? null })
@@ -2564,7 +2564,9 @@ async function dispatchToCloudAgent(
         planNote = planBlock({ status: 'failed', model: planPick.spec, error: `it did not start: ${why.slice(0, 200)}` });
       }
     } else {
-      planNote = planBlock({ status: 'failed', model: '', error: `no planner could be picked: ${planPick.why}` });
+      // No planner could be picked (no evidence or model list yet, no spend-down account): the
+      // writer runs exactly as before the flag, with no "no plan" note (none was attempted).
+      log.info('No plan step for this fix', { fixAttemptId, why: planPick.why });
     }
   }
 

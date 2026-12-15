@@ -5,6 +5,8 @@
  *          so), and the poller's advance: one claim per plan, the writer started with the plan,
  *          and a refused writer failing the fix.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb, eqValue, findQueries } from './__stubs__/fake-query-recorder.ts'
 import {
@@ -192,5 +194,17 @@ describe('advancePlanSteps', () => {
     const scan = findQueries(queries, 'fix_attempts', 'select')[0]!
     expect(eqValue(scan, 'fix_plan->>status')).toBe('running')
     expect(eqValue(scan, 'agent')).toBe('cursor_cloud')
+  })
+})
+
+describe('fix-worker: the "no plan" note only after a planner was attempted', () => {
+  const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
+  it('adds it only when a picked planner failed to start, never when none could be picked', () => {
+    // One place sets it: the catch around startPlanStep.
+    expect(src.match(/planNote = planBlock\(/g)).toHaveLength(1)
+    expect(src).toMatch(/await startPlanStep\(db, \{[\s\S]*?\} catch \(err\) \{[\s\S]*?planNote = planBlock\(\{ status: 'failed', model: planPick\.spec/)
+    expect(src).not.toContain('no planner could be picked')
+    // Without a note the writer's prompt is the one it had before the flag.
+    expect(src).toContain('buildCloudAgentPrompt(planNote ? `${core.trimEnd()}\\n\\n${planNote}` : core, promptCtx)')
   })
 })

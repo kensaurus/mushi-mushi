@@ -102,10 +102,13 @@ alter table public.fix_reviews
 -- Our own outcomes per (role, model id) since p_since (ADR 0140 §2):
 --   write  a Cursor Cloud fix succeeded when it merged, or its PR passed CI and the review said
 --          merge; it failed when the run failed, ended with no PR, the review said hold or fix
---          first, CI failed, or the PR closed unmerged. Anything else is still open and not counted.
+--          first, CI failed, or the PR closed unmerged. A PR folded into another (fix_decisions
+--          'folded') is neither. Anything else is still open and not counted.
 --   plan   the outcome of the fix its plan was written for.
 --   review the verdict agreed with what happened: merge and merged, or hold / fix first and closed
---          unmerged. Merge then closed unmerged, or hold then merged, disagreed.
+--          unmerged by a person or outside Mushi Mushi. Merge then closed unmerged, or hold then
+--          merged, disagreed. A close Mushi Mushi's own policy or a fold decided is not counted: it
+--          may have followed the verdict, so it is no evidence for it.
 create or replace function public.model_router_outcomes(p_since timestamptz)
 returns table (role text, model_id text, successes bigint, failures bigint)
 language sql
@@ -118,6 +121,7 @@ as $$
            lower(split_part(fa.llm_model, '?', 1)) as model_id,
            case
              when fa.merged_at is not null then true
+             when fd.decision = 'folded' then null
              when fa.pr_url is not null and fa.check_run_conclusion = 'success' and r.verdict = 'merge' then true
              when fa.status in ('failed', 'cancelled') then false
              when fa.status = 'completed' and fa.pr_url is null then false
@@ -128,6 +132,9 @@ as $$
            end as ok
       from public.fix_attempts fa
       left join public.fix_reviews r on r.fix_attempt_id = fa.id
+      left join lateral (
+        select d.decision from public.fix_decisions d where d.fix_attempt_id = fa.id order by d.created_at desc limit 1
+      ) fd on true
      where fa.agent = 'cursor_cloud'
        and fa.combined_into is null
        and fa.started_at >= p_since
@@ -147,6 +154,7 @@ as $$
       select lower(split_part(r.model, '?', 1)) as model_id,
              case
                when r.verdict = 'merge' and fa.merged_at is not null then true
+               when fd.decided_by_kind in ('mushi_policy', 'fold_agent') then null
                when r.verdict in ('hold', 'fix_first') and fa.pr_state = 'closed' and fa.merged_at is null then true
                when r.verdict = 'merge' and fa.pr_state = 'closed' and fa.merged_at is null then false
                when r.verdict = 'hold' and fa.merged_at is not null then false
@@ -154,6 +162,9 @@ as $$
              end as agree
         from public.fix_reviews r
         join public.fix_attempts fa on fa.id = r.fix_attempt_id
+        left join lateral (
+          select d.decided_by_kind from public.fix_decisions d where d.fix_attempt_id = fa.id order by d.created_at desc limit 1
+        ) fd on true
        where r.verdict is not null and r.model is not null and r.created_at >= p_since
     ) x
    where x.agree is not null
