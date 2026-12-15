@@ -23,7 +23,10 @@
  *            - "hold" → close and redo after a short grace;
  *          and a redo is a fresh fix with the review's findings in its
  *          prompt, at most MAX_PR_ATTEMPTS_PER_REPORT pull requests per
- *          report; after that the report waits for a person.
+ *          report; after that the report waits for a person. Decide for me
+ *          starts no agent itself: it puts the report back in line, and a
+ *          fix lane or spend-down's held retry starts the redo (the close
+ *          comment says so, since an app may have neither on).
  *
  *          The quality gate (ADR 0102, gateQueue) sits on "queue": a screen
  *          score drop, a broken design rule or a stalled first-time user test
@@ -129,7 +132,7 @@ function closeOrPark(reason: string, input: Pick<DecideInput, 'prAttempts' | 'fi
   if (fixBudgetSpent(fixes)) {
     return { do: 'close_park', reason: `${reason} This report has had ${fixes} fix attempts, so Mushi Mushi stops trying on its own; a person decides what is next.` }
   }
-  return { do: 'close_redo', reason: `${reason} Mushi Mushi closes it and starts a new fix that is told what this review found.` }
+  return { do: 'close_redo', reason: `${reason} Mushi Mushi closes it and puts the report back in line for a new fix, which is told what this review found. A fix lane or a cloud agent starts it when one is on for this app; if none is, the report waits for a person.` }
 }
 
 /** The wait when the review thinks the bug may already be fixed: no close, no redo (review r3 P1-3). */

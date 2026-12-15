@@ -284,7 +284,11 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
   const keyLimited = reportsToRetryAfterKeyLimit(attemptRows, now)
   // A report still `fixing` is picked only when its PR was held (with what the
   // held attempt did in the new prompt); an open PR that waits to merge is not.
-  const held = await heldRetries(db, attemptRows.filter((a) => fixing.has(a.report_id)), now)
+  // A held PR Decide for me already closed (the report is back to `classified`)
+  // retries the same way, inside the 7-day cooldown: its close put the report back in line.
+  const heldCandidate = (reportId: string) => fixing.has(reportId) || (recentlyDispatched.has(reportId) && !keyLimited.has(reportId))
+  const reopenedAt = new Map(raw.map((r) => [r.id, r.reopened_at ?? null]))
+  const held = await heldRetries(db, attemptRows.filter((a) => heldCandidate(a.report_id)), now, reopenedAt)
   // A local worker's lease (ADR 0048): its agent is on the report now. An
   // unreadable lease skips this app's reports for this tick.
   const claimed = await activeWorkClaims(db, rows.map((r) => r.id), now)
@@ -307,13 +311,13 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
       !queued.ids.has(r.id) &&
       !skippedRecently.has(r.id) &&
       !spent.has(r.id) &&
-      (fixing.has(r.id) ? held.has(r.id) : (!recentlyDispatched.has(r.id) || keyLimited.has(r.id)) && !settled.has(r.id)),
+      (fixing.has(r.id) ? held.has(r.id) : (!recentlyDispatched.has(r.id) || keyLimited.has(r.id) || held.has(r.id)) && !settled.has(r.id)),
     ),
   )
 }
 
 /** Reports among these attempts whose newest PR the AI review held (reportsToRetryAfterHold). */
-async function heldRetries(db: SupabaseClient, attempts: Array<{ id: string; report_id: string; created_at: string }>, now: Date): Promise<Set<string>> {
+async function heldRetries(db: SupabaseClient, attempts: Array<{ id: string; report_id: string; created_at: string }>, now: Date, reopenedAt: ReadonlyMap<string, string | null>): Promise<Set<string>> {
   if (!attempts.length) return new Set()
   const { data, error } = await db
     .from('fix_reviews')
@@ -327,7 +331,7 @@ async function heldRetries(db: SupabaseClient, attempts: Array<{ id: string; rep
     if (!latest.has(r.fix_attempt_id)) latest.set(r.fix_attempt_id, r.verdict)
   }
   const heldIds = new Set([...latest].filter(([, v]) => v === 'hold').map(([id]) => id))
-  return reportsToRetryAfterHold(attempts, heldIds, now)
+  return reportsToRetryAfterHold(attempts, heldIds, now, reopenedAt)
 }
 
 async function openCloudAttempts(db: SupabaseClient, projectId: string): Promise<number> {
