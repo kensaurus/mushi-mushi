@@ -28,7 +28,7 @@ afterEach(() => {
 function draw() {
   act(() =>
     root.render(
-      createElement(HelpNote, { lead: 'Copy it now: you won’t see it again.', label: 'About this key', className: 'text-xs', 'data-testid': 'note' }, 'It can only send reports.'),
+      createElement(HelpNote, { lead: 'Copy it now: you won’t see it again.', label: 'About this key', className: 'text-xs', 'data-testid': 'note', children: 'It can only send reports.' }),
     ),
   )
 }
@@ -57,7 +57,7 @@ describe('HelpNote with a lead line', () => {
   })
 
   it('without a lead is the closed <details> it always was', () => {
-    act(() => root.render(createElement(HelpNote, { 'data-testid': 'plain' }, 'Words')))
+    act(() => root.render(createElement(HelpNote, { 'data-testid': 'plain', children: 'Words' })))
     const plain = host.querySelector('[data-testid="plain"]')!
     expect(plain.tagName).toBe('DETAILS')
     expect(plain.querySelector('summary')!.getAttribute('aria-label')).toBe('About this')
