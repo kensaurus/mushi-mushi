@@ -4,7 +4,12 @@
       "id": "2026-12-15-fix-models-chosen-by-evidence",
       "date": "2026-12-15",
       "title": "Fixes · the models that plan, write and review are chosen by evidence",
-      "summary": "On apps in early access, a read-only Cursor agent plans each fix before the coding agent writes it, and the pull request is reviewed on Cursor credit by a model of another family, with the paid AI review as the backup. Each model is picked by what has shipped, the published benchmarks and what the account's credit is worth before it resets: credit that would expire unused costs nothing, so the strongest model wins. Settings › Fixes shows Plan, Write and Review, each on Auto, with the last pick and why."
+      "summary": "On apps in early access, a read-only Cursor agent plans each fix before the coding agent writes it, and the pull request is reviewed on Cursor credit by a model of another family, with the paid AI review as the backup. Each model is picked by what has shipped, the published benchmarks and what the account's credit is worth before it resets: credit that would expire unused costs nothing, so the strongest model wins. Settings › Fixes shows Plan, Write and Review, each on Auto, with the last pick and why.",
+      "upgrade": {
+        "change": "Only on apps in early access whose Mushi Mushi operator turned it on: each Cursor fix also starts a read-only plan agent and a Cursor review agent, paid from Cursor accounts with spend-down on. Every other app works as before.",
+        "default": "unchanged",
+        "turnOff": "Pick a model for each role in Settings › Fixes to stop the optimiser choosing it, or leave early access (Get Mushi Mushi changes first) to turn the plan and Cursor review off."
+      }
     },
     {
       "id": "2026-12-15-fewer-words-round-2",
