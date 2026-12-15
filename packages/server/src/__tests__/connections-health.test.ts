@@ -77,6 +77,17 @@ describe('Connections', () => {
     expect(buildConnections(input({ ...one, health: [probe] })).apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
   })
 
+  it('fix agent: an app set to Cursor with an active Cursor key that serves it has a fix agent, as Home says (report: lazycow-studio)', () => {
+    const cursorApp = { projects: [{ id: A, name: 'Alpha', canManage: true }], settings: [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud', autofix_mode: 'auto_fix' }] }
+    const withKey = buildConnections(input({ ...cursorApp, cursorKeyApps: new Set([A]) }))
+    expect(withKey.apps[0]!.fixAgent).toMatchObject({ state: 'ok' })
+    expect(withKey.apps[0]!.needsAttention).toBe(false)
+    expect(withKey.needsAttention).toBe(0)
+    const noKey = buildConnections(input({ ...cursorApp }))
+    expect(noKey.apps[0]!.fixAgent.state).toBe('problem')
+    expect(noKey.needsAttention).toBe(1)
+  })
+
   it('Sentry: refused credentials are a problem with a reconnect button', () => {
     const r = buildConnections(input({
       projects: [{ id: A, name: 'Alpha', canManage: true }],
