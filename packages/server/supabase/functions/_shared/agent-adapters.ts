@@ -27,6 +27,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { markRouterRunFinished } from './model-router-run.ts'
 import { log } from './logger.ts'
 import { keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn } from './byok-scope.ts'
 import { isCursorKeyLimitError } from './spend-down.ts'
@@ -1060,6 +1061,9 @@ export async function applyCloudAgentOutcome(
   }
   const outcome: CloudAgentOutcome =
     preliminary.kind === 'pr_opened' ? { ...preliminary, prUrl: canonicalUrl! } : preliminary
+  // ADR 0140: the routed writer's run ended (Cursor opens its PR as it finishes). Whichever path
+  // closes the attempt first (poller, webhook, GitHub indexer) records it; the first write wins.
+  if (target.agent === 'cursor_cloud') await markRouterRunFinished(db, { attemptId: target.attemptId, role: 'write' }, null)
 
   if (outcome.kind === 'pr_opened') {
     const finished = outcome.agentFinished === true

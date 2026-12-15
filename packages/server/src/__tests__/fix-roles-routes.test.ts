@@ -129,6 +129,18 @@ describe('fix roles', () => {
     expect(setting(db, 'fix_write_model')).toBeNull()
   })
 
+  it('forces the plan step on or off, or hands it back to the optimiser, audited', async () => {
+    const { db, app, audits } = setup()
+    expect((await app.call('PUT', url, { body: { plan_mode: 'off' } })).body).toEqual({ ok: true, data: { plan_mode: 'off' } })
+    expect(setting(db, 'fix_plan_mode')).toBe('off')
+    expect(audits.at(-1)![6]).toMatchObject({ action: 'fix_plan_mode.set', from: null, to: 'off' })
+    expect((await app.call('GET', url)).body.data!.plan_mode).toBe('off')
+    await app.call('PUT', url, { body: { plan_mode: null } })
+    expect(setting(db, 'fix_plan_mode')).toBeNull()
+    expect((await app.call('PUT', url, { body: { plan_mode: 'sometimes' } })).status).toBe(400)
+    expect((await app.call('PUT', url, { user: MEMBER, body: { plan_mode: 'on' } })).status).toBe(403)
+  })
+
   it("refuses another model's parameter name, an unknown role, and a member", async () => {
     const { app } = setup()
     const bad = await app.call('PUT', url, { body: { role: 'write', model: 'gpt-6.3-astra?reasoning_effort=high' } })

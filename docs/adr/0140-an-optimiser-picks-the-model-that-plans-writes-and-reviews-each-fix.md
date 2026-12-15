@@ -4,6 +4,9 @@
 Status: Proposed (2026-12-15). The owner asked to "stop hard coding and go with what is
 mathematically optimized" for the Cursor models that fix bugs, and asked whether GPT-6.3 Astra is too
 expensive. Ships behind the release flag `fix_role_router` (ring 0, operator apps, ADR 0122).
+**Amended the same day (below): a budgeted optimum.** The amendment replaces Decision §4 to §6 and
+§9 to §10 where they differ: credit always has a price, the plan step runs only when it pays, and
+spend-down runs through the optimiser.
 Amends ADR [0030](0030-agent-pr-review-gate.md) (the review can run on Cursor credit; see its
 amendment of the same date) and ADR [0028](0028-spend-down-expiring-agent-credits.md) /
 [0109](0109-a-worker-routes-each-run-to-the-cursor-account-with-credit.md) (reads their meters; changes neither's pacing).
@@ -141,3 +144,116 @@ Serves promise: N4 (displays agree with reality) and N6 (people keep their judge
 - **Per-run cost from Cursor**: not offered by the API (point 4).
 - **A pace from the last two readings**: they are ten minutes apart and swing with one run; the
   average since the cycle began is steadier.
+
+## Amendment (2026-12-15): a budgeted optimum, never "credit is free"
+
+Serves promise: N4 and N6 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
+
+The first version set the price of credit λ to 0 whenever a pool was on pace to reach its reset
+with credit left, so it picked on quality alone. It planned every fix and left spend-down on a fixed
+model. The owner: "expensive doesn't mean better… expensive for a little bit of accuracy or score is
+not worth it… be mathematically optimal." Unused Cursor credit rolls over to the next cycle, so a
+unit of credit always buys something later. The lead paused the flag on 2026-12-15; this
+amendment is what turned it back on.
+
+**The model.** Each step (plan, write, review) is a bandit with knapsacks (Badanidiyuru, Kleinberg
+and Slivkins, [arXiv:1305.2545](https://arxiv.org/abs/1305.2545)). A model m has an unknown success
+rate p_m and a cost c_m per run from a finite credit budget. The near-optimal policy is Lagrangian:
+pick argmax_m θ_m − λ·c_m, with θ_m a Thompson draw from the Beta posterior (§3, unchanged).
+
+1. **λ = max(λ_opp, λ_pace) per pool, never 0.** Each pool ("Cursor models", "Other models") is
+   its own budget, so each has its own multiplier, as in bandits with knapsacks.
+   - **λ_opp is the opportunity cost of the pool's credit:** max over the writer candidates that
+     bill that pool of p̂_m / c_m. It uses posterior means, costs in the pool's own unit (known or
+     pessimistic, point 3), the writer's floor and the Pareto front. A unit of that pool's credit is
+     worth what it buys at the best value for money there.
+   - A pricier model m beats the most cost-effective model e only when its incremental
+     cost-effectiveness (p_m − p_e)/(c_m − c_e) reaches λ: the ICER threshold rule. That is exactly
+     "a little accuracy for much more credit is not worth it". For the writers who set λ, it means
+     the pick at posterior means is always the best-value writer above the floor. A dearer writer
+     wins only through a Thompson draw (exploration) or once our outcomes move which writer has the
+     best ratio. The rule bites for plan and review, whose λ the writers set.
+   - The writer's success is the value every step serves, so the pool's λ prices plan, write and
+     review alike.
+   - **Units.** A pool's costs are in its own percent once any routed run on it has been metered,
+     else in list-price dollars. List prices convert to percent by the fitted k when k exists. Pools
+     are never compared in a shared unit. Their λs are separate, and pacing tilts the choice between
+     pools.
+2. **λ_pace is dual (mirror) descent pacing** (Balseiro and Gur, Management Science 2019;
+   [arXiv:2002.10421](https://arxiv.org/abs/2002.10421),
+   [arXiv:2011.10124](https://arxiv.org/abs/2011.10124)).
+   - Per account and pool, a multiplier μ is stored in `model_router_pacing`.
+   - After each routed run ends: μ ← max(0, μ + (c_t/ρ − 1)/√(n+1)).
+     - c_t is the run's measured share of the meter.
+     - ρ is the pool's room ÷ the routed runs expected before the reset (their rate over the last
+       7 days × days left, at least one).
+     - n is the number of updates so far.
+   - λ_pace = λ_opp·μ. Overspending raises it and cheaper models win; underspending lowers μ, but λ
+     never drops below λ_opp.
+3. **An unknown cost is never free.** A model with no cost in its pool's unit is priced at the
+   dearest known cost on its pool. If nothing on the pool is priced, every model there costs the
+   same, and quality and the pool's own λ decide. The cost is flagged `estimated` until the meter
+   measures it.
+   - The "Cursor models" pool has no list prices (Grok, Composer). Its models start at equal
+     estimated costs, and the pool switches to its own percent once a routed run on it is metered.
+4. **Measured cost.** Cursor reports no usage per run, so each pool's rise between two meter
+   readings is shared among the routed runs that were *running* in that window, by the time each
+   ran inside it. The first version charged only the runs that *finished* in the window, which put
+   a still-running writer's burn on its planner. A run's start is stored (`run_started_at`). The
+   writer's end is recorded on whichever path closes its attempt first.
+5. **Pareto pruning first.** Among the models still allowed (family, floor, cap, pool hint,
+   cascade), a model no better and no cheaper than another is out, with the reason stored.
+6. **Weak priors.** CursorBench is worth 5 of our own outcomes and the single-run review bench 2
+   (resampling moved its recall by about 20 points). Our outcomes dominate as they accrue. Each pick
+   stores p̂ and its 90% posterior interval.
+7. **The write cascade** (FrugalGPT, [arXiv:2305.05176](https://arxiv.org/abs/2305.05176);
+   RouteLLM, [arXiv:2406.18665](https://arxiv.org/abs/2406.18665)).
+   - The first write is the best by θ − λ·c, which favours value for money.
+   - After a write on the same report failed (the run failed, opened no PR, CI went red, or the
+     review said hold or fix first), only models with a higher posterior mean than every model that
+     failed it are tried.
+   - The ladder is learned through the posteriors. With nothing stronger left, the normal pick
+     stands.
+8. **The plan step is its own bandit per kind of report** (ADR 0134's kinds: how it was diagnosed ×
+   where it came from).
+   - It has two arms, with a plan and without one, each Beta(1,1) plus that kind's fixes over 60
+     days (`model_router_plan_arms`). A plan that failed or timed out counts as without.
+   - The step runs iff the sampled uplift θ_with − θ_without > λ·c_plan, where c_plan is the chosen
+     planner's cost.
+   - A skipped step is stored, with its uplift and threshold, and is not a plan model's outcome.
+   - `project_settings.fix_plan_mode` forces it on or off; null leaves it to the optimiser. In the
+     console these are "Always", "Never" and "When it pays".
+9. **Review by risk tier.**
+   - The tier is the change's quality-gate tier (sign-in, payments, data and server = 1; deps, CI and
+     deploy = 2; the rest = 3; an unread file list = 1).
+   - The reviewer's skill is F-beta of recall and precision, with β stored per tier as role-wide
+     rows: 2, 1 and 0.5. β is how many times recall counts over precision (the F-measure, van
+     Rijsbergen 1979).
+   - The pick is θ − λ·c, so a dear high-recall reviewer wins only when its gain beats its cost at λ.
+   - Cursor credit is already paid and the API review is new money, so the API review answers only
+     when no Cursor reviewer can be picked or the Cursor run fails. The family rule stays.
+10. **Spend-down runs through the optimiser** where the flag is on.
+    - Spend-down still names the payer key, and it passes the pool `spendDownPlan` chose
+      (`dispatch_metadata.spend_down_pool`) instead of a model.
+    - The optimiser picks the writer and planner within that pool.
+    - A person's own `model_override` still wins. With the flag off, `SPEND_DOWN_POOL_MODEL` stays.
+
+**Consequences.**
+- At posterior means the writer is the best quality-per-credit model above the floor, not the
+  strongest. A dearer writer gets tried through Thompson draws, and takes over once our outcomes
+  show it is the better value.
+- A pricier model has to earn its place through our own outcomes.
+- Plans run only on kinds of report where they measurably lift the ship rate, plus the
+  exploration Thompson sampling gives an untried arm.
+- Grok and Composer start at equal estimated costs on their own pool until their meter shares are
+  measured.
+
+**Rejected:** λ = 0 when credit would expire (credit rolls over); a fixed dollar budget per fix
+typed by the owner (λ_opp and pacing derive it from data); one shared dollar unit for both pools
+(the "Cursor models" pool has no list prices, so its models could never be measured into it).
+
+**Open, for the owner:** a value weight per risk tier. With review value 1, β per tier changes what
+review quality means, but a dear high-recall reviewer still wins only when its ICER reaches λ. On
+2026-12-15 Astra's extra recall at tier 1 cost about $13 per unit of F2, against λ ≈ $6. For tier 1 to
+buy that recall, the score would need a stored weight of about 2.2 on tier-1 reviews. That is a typed
+number, which the owner's no-typed-numbers rule leaves out until they decide.

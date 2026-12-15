@@ -453,6 +453,23 @@ describe('runSpendDownForKey', () => {
     expect(summary).toMatchObject({ state: 'active', dispatched: 2, remainingToday: 8 })
   })
 
+  it('ADR 0140: on an app with the role router, sends no model, only the payer and its chosen pool', async () => {
+    const calls: Array<Record<string, unknown>> = []
+    await worker.runSpendDownForKey(seed() as never, key(), {
+      now: NOW,
+      checkBudget: allowAll,
+      routerOn: async () => true,
+      dispatch: async (input) => (calls.push(input as never), { ok: true }),
+    })
+    expect(calls.length).toBeGreaterThan(0)
+    for (const c of calls) {
+      const meta = c.metadata as Record<string, unknown>
+      expect(meta).not.toHaveProperty('model_override')
+      expect(meta).toMatchObject({ spend_down_key_id: 'k1' })
+      expect(['first', 'other']).toContain(meta.spend_down_pool)
+    }
+  })
+
   // ADR 0075 §7: dispatch refuses an unpromoted Signal (SIGNAL_NOT_PROMOTED),
   // so spend-down must not spend a slot on one.
   it('never dispatches a Signal, only a Signal a person promoted to a bug', async () => {
@@ -893,6 +910,15 @@ describe('spendDownDispatchMetadata', () => {
       agent_override: 'cursor_cloud',
       spend_down_key_id: 'k',
     })
+  })
+
+  it('ADR 0140: with the role router on, names the payer and the pool and no model; off, the key model as before', () => {
+    const key = { id: 'k', spend_down_model: 'grok-4.7?reasoning_effort=high' }
+    const routed = spendDownDispatchMetadata(key, { routedPool: 'other' })
+    expect(routed).not.toHaveProperty('model_override')
+    expect(routed).toMatchObject({ spend_down_key_id: 'k', spend_down_pool: 'other' })
+    expect(spendDownDispatchMetadata(key, { routedPool: null })).toMatchObject({ model_override: 'grok-4.7?reasoning_effort=high' })
+    expect(spendDownDispatchMetadata(key)).not.toHaveProperty('spend_down_pool')
   })
 })
 

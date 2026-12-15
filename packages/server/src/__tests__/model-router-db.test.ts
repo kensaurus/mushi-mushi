@@ -23,7 +23,7 @@ vi.mock('../../supabase/functions/_shared/byok.ts', () => ({ resolveLlmKeys: moc
 vi.mock('../../supabase/functions/_shared/llm-cost.ts', () => ({ priceLlmCall: mocks.priceLlmCall }))
 vi.mock('../../supabase/functions/_shared/rollout.ts', () => ({ releaseFlagOn: vi.fn(async () => true) }))
 
-const { routerAccounts, loadRouterCatalog, listPriceUsd, pickRoleModel, CATALOG_TTL_MS } = await import('../../supabase/functions/_shared/model-router-db.ts')
+const { routerAccounts, loadRouterCatalog, listPriceUsd, pickRoleModel, decidePlanStep, CATALOG_TTL_MS } = await import('../../supabase/functions/_shared/model-router-db.ts')
 const { apportionMeterDelta } = await import('../../supabase/functions/_shared/model-router-meter.ts')
 
 const NOW = new Date('2026-12-15T12:00:00Z')
@@ -126,7 +126,9 @@ describe('pickRoleModel', () => {
     const s = await pickRoleModel(routerDb({ settings: { fix_write_model: 'claude-opus-5-5?effort=high' } }).db, { projectId: 'p1', role: 'write', attemptId: 'a1', now: NOW })
     expect(s).toMatchObject({ ok: true, source: 'setting', spec: 'claude-opus-5-5?effort=high' })
     const opt = await pickRoleModel(routerDb().db, { projectId: 'p1', role: 'plan', attemptId: 'a1', now: NOW })
-    expect(opt).toMatchObject({ ok: true, source: 'optimiser', lambda: 0 })
+    expect(opt).toMatchObject({ ok: true, source: 'optimiser' })
+    // Credit rolls over: it always has a price.
+    expect(opt.ok && opt.source === 'optimiser' && opt.lambda).toBeGreaterThan(0)
     if (opt.ok && opt.source === 'optimiser') {
       expect(['kenji', 'kensaurus']).toContain(opt.keyId)
       expect(opt.apiKey).toBe(`crsr_${opt.keyId}`)
@@ -145,18 +147,36 @@ describe('pickRoleModel', () => {
   })
 })
 
+describe('the plan step for a planner an app fixed', () => {
+  it('prices the set planner (λ > 0, a real cost), so its threshold is never 0', async () => {
+    pool()
+    mocks.priceLlmCall.mockResolvedValue({ costUsd: 1.2, unpricedReason: null })
+    const { db } = routerDb()
+    const setPick = { ok: true as const, source: 'setting' as const, role: 'plan' as const, spec: 'claude-opus-5-5?effort=medium', modelId: 'claude-opus-5-5', keyId: 'kenji', apiKey: 'crsr_kenji', why: "the app's setting for this role" }
+    const d = await decidePlanStep(db, { projectId: 'p1', attemptId: 'a1', report: { source: 'widget', stage2_model: 'claude' }, planPick: setPick })
+    expect(d.lambda).toBeGreaterThan(0)
+    expect(d.planCost).toBeGreaterThan(0)
+    expect(d.threshold).toBeGreaterThan(0)
+    expect(d.kind).toBe('stage2:widget')
+  })
+})
+
 describe('apportionMeterDelta', () => {
-  it("splits each pool's rise among its finished runs by run time, and nothing across a reset", () => {
+  it("splits each pool's rise among the runs RUNNING in the window by time inside it, and nothing across a reset", () => {
     const before = { ...reading(10, 2), at: '2026-12-15T11:00:00Z' }
     const after = { ...reading(13, 2.5), at: '2026-12-15T11:10:00Z' }
     const shares = apportionMeterDelta(before, after, [
-      { id: 'a', pool: 'first', duration_ms: 60_000 },
-      { id: 'b', pool: 'first', duration_ms: 120_000 },
-      { id: 'c', pool: 'other', duration_ms: null },
+      // a ran 11:00–11:02 (2 min), b from 10:50 and still running (10 min in the window): 1 : 5.
+      { id: 'a', pool: 'first', started_at: '2026-12-15T10:59:00Z', finished_at: '2026-12-15T11:02:00Z' },
+      { id: 'b', pool: 'first', started_at: '2026-12-15T10:50:00Z', finished_at: null },
+      { id: 'c', pool: 'other', started_at: '2026-12-15T11:05:00Z', finished_at: '2026-12-15T11:06:00Z' },
+      // Ended before the window: no share.
+      { id: 'd', pool: 'first', started_at: '2026-12-15T10:00:00Z', finished_at: '2026-12-15T10:30:00Z' },
     ])
-    expect(shares.find((s) => s.id === 'a')!.pct).toBeCloseTo(1, 9)
-    expect(shares.find((s) => s.id === 'b')!.pct).toBeCloseTo(2, 9)
+    expect(shares.find((s) => s.id === 'a')!.pct).toBeCloseTo(3 * (2 / 12), 9)
+    expect(shares.find((s) => s.id === 'b')!.pct).toBeCloseTo(3 * (10 / 12), 9)
     expect(shares.find((s) => s.id === 'c')!.pct).toBeCloseTo(0.5, 9)
-    expect(apportionMeterDelta(before, { ...after, resetAt: '2027-01-21T10:03:41Z' }, [{ id: 'a', pool: 'first', duration_ms: 1 }])).toEqual([])
+    expect(shares.find((s) => s.id === 'd')).toBeUndefined()
+    expect(apportionMeterDelta(before, { ...after, resetAt: '2027-01-21T10:03:41Z' }, [{ id: 'a', pool: 'first', started_at: before.at, finished_at: null }])).toEqual([])
   })
 })
