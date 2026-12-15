@@ -14,6 +14,10 @@
  * button here, and the page hides it (`showDispatch`) until GitHub is
  * connected; the collapsed "let Mushi Mushi dispatch the fix" card says how
  * to get there. With no code location, "Not a code bug" still leads (BL-061).
+ *
+ * Review r4 P2-10c (2026-12-15): the Severity and Category selects repeated what the Felt › Broke › Saw
+ * strip's derived labels already say. They are a correction now, behind "Correct severity or category",
+ * so the bar no longer shows the same two facts a second time.
  */
 import { useEffect, useId, useState } from 'react'
 import { useInRouterContext } from 'react-router-dom'
@@ -104,6 +108,8 @@ export function ReportTriageBar({
   const [showSaved, setShowSaved] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [closing, setClosing] = useState(false)
+  // r4 P2-10c: the selects only when the person asks to correct them.
+  const [editLabels, setEditLabels] = useState(false)
   const [closeReason, setCloseReason] = useState('')
   const [closeNote, setCloseNote] = useState('')
   // "Same as which report?": a pasted link or id; the server groups this report under it.
@@ -297,6 +303,12 @@ export function ReportTriageBar({
         </div>
       )}
 
+      {!editLabels ? (
+        <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setEditLabels(true)} data-testid="triage-correct-labels">
+          Correct severity or category
+        </Btn>
+      ) : (
+      <>
       <SelectField
         label="Severity"
         value={report.severity ?? ''}
@@ -317,6 +329,8 @@ export function ReportTriageBar({
       >
         {CATEGORY_OPTS.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c] ?? c}</option>)}
       </SelectField>
+      </>
+      )}
       {/* A select cannot "confirm" the value it already shows, so a feature
           request the classifier already called a defect gets a button. */}
       {featureRequestDispatchBlock(report) && report.category && report.category !== 'other' && (

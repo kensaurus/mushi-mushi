@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-15-sign-offs-read-first-and-one-promise-state",
+      "date": "2026-12-15",
+      "title": "Sign-offs · a high-risk fix is read before it counts, and every page shows a promise the same way",
+      "summary": "In Sign-offs, one verification for many fixes now covers low-risk fixes only. A high-risk fix is decided on its own, and its \"I read it: fine\" counts as read only after its diff was open for a minute in the pane or reviewed on GitHub. Without that it is saved as acknowledged and still waits. The reading time adds up each fix's own time, each row says why it is high risk, and Revert it opens a revert pull request. Home, Promises and Judge now show each promise in the same state: Meets target only when every number with a target was measured. Signals has its own page at /signals.",
+      "upgrade": {
+        "change": "A batch \"I read them: fine\" that includes a high-risk or unknown-risk fix is refused, and a high-risk \"fine\" given without opening the diff no longer clears its hold or lets the merge queue merge it.",
+        "default": "safer",
+        "turnOff": "No switch. Open the fix's diff in the Sign-offs pane for a minute, or review it on GitHub, then say fine again."
+      }
+    },
+    {
       "id": "2026-12-14-server-product-name",
       "date": "2026-12-14",
       "title": "Everywhere · Server messages name the product Mushi Mushi",

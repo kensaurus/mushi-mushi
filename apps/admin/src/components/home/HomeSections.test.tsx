@@ -155,6 +155,8 @@ describe('HealthStrip layout and times', () => {
     expect(byTestId('home-health-site')?.textContent).toMatch(/Checked (yesterday|1 day ago)/)
     expect(healthAtLabel('ci')).toBe('Last run')
     expect(healthAtLabel('unknown')).toBe('Updated')
+    // r4 P2-12: a check that did not run was only tried.
+    expect(healthAtLabel('site', 'Last check did not run')).toBe('Last tried')
   })
 })
 

@@ -142,7 +142,7 @@ function current(): string[] {
   return [...nav().querySelectorAll('a[aria-current="page"]')].map((a) => a.getAttribute('href') ?? '')
 }
 
-const TOP = ['/dashboard', '/promises', '/sign-offs', '/reports', '/fixes', '/reports?view=signals', '/screens', '/checks', '/settings']
+const TOP = ['/dashboard', '/promises', '/sign-offs', '/reports', '/fixes', '/signals', '/screens', '/checks', '/settings']
 /** The top-level rows: links in the core section that are not inside a folded sub-page list. */
 function topRows(): string[] {
   return [...nav().querySelectorAll('#nav-section-core a[href]')]
@@ -168,9 +168,9 @@ describe('the sidebar shows where you are', () => {
     expect(nav().querySelector('a[href="/fixes"]')).not.toBeNull()
   })
 
-  it('marks Signals, not Bugs, on the Signals view', () => {
-    renderAt('/reports?view=signals')
-    expect(current()).toEqual(['/reports?view=signals'])
+  it('marks Signals, not Bugs, on the Signals page (r4 P2-11b: its own route)', () => {
+    renderAt('/signals')
+    expect(current()).toEqual(['/signals'])
   })
 
   it('marks Bugs, not Signals, on Bugs', () => {

@@ -5,11 +5,13 @@
  *            1. why the AI review held it, in one paragraph (the review's own words, labelled);
  *            2. up to 3 things to look at in the diff, as checkboxes (lib/signOffs.ts
  *               signOffLookFor: the review's findings, then the high-risk files; never padded);
- *            3. the decisions the page already had: "I read it: fine" and "Needs a fix" (R4-2,
- *               unchanged). No new decision here. The spec's "Revert it" is not on this page: the
- *               only revert (FixQualityPanel) lives in Fixes › All attempts, which loads the newest
- *               200 attempts, so a link there was a dead end for an older held fix. An inline
- *               revert is an owner question.
+ *            3. the decisions: "I read it: fine" and "Needs a fix" (R4-2), and "Revert it" (review
+ *               r4 §6.3, 2026-12-15): a fix that came back needs a way out other than reading. It
+ *               opens a revert pull request through the console's one revert path (POST
+ *               /v1/admin/fixes/:id/revert, owner or admin, with a reason), after "Verify it's you";
+ *               nothing is pushed or merged here.
+ *          Review r4 P0-1: a high-risk fix's diff can be read in the pane (FixDiffReader); open for a
+ *          minute, it is recorded as a read of that head, and only then does "fine" count as read.
  *          and how long the diff takes to read (G9, ADR 0124's buckets).
  *
  *          The checkboxes are a reading aid kept in this component's state: never sent, and they
@@ -30,6 +32,8 @@ import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { withPersonProof } from '../../lib/personProof'
 import { renderInlineCode } from '../qa-coverage/QaProviderGuideCard'
 import { signOffLookFor, signOffReadTime, signOffWhy } from '../../lib/signOffs'
+import { FixDiffReader } from '../fixes/FixDiffReader'
+import { revertFix, type RollbackResult } from '../../lib/qualityGate'
 import {
   decideHeldFixRequest,
   decideResultOf,
@@ -37,7 +41,9 @@ import {
   heldPersonWords,
   heldRowState,
   heldShipLine,
+  heldUnread,
   riskLine,
+  riskTag,
   verdictWords,
   type HeldFixRow,
 } from '../../lib/heldFixes'
@@ -82,7 +88,7 @@ export function SignOffQueueRow({
         <span className="mt-0.5 block text-xs text-fg-secondary">
           {heldShipLine(row)}
           {row.cameBack ? <span className="font-medium text-danger"> · Came back after shipping</span> : null}
-          {row.high ? <span className="font-medium text-danger">{row.riskUnknown ? ' · Risk unknown' : ' · High risk'}</span> : null}
+          {row.high ? <span className={`font-medium ${row.riskTier === 3 ? 'text-warn-foreground' : 'text-danger'}`}>{` · ${riskTag(row)}`}</span> : null}
           {/* The time only when known: the pane says why it is not, once, instead of on every row. */}
           {row.readBucket ? ` · ${signOffReadTime(row)}` : null}
         </span>
@@ -97,6 +103,9 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
   const proof = useVerifyItsYou()
   const [note, setNote] = useState('')
   const [message, setMessage] = useState<string | null>(null)
+  // r4 P0-1: the diff read in the pane (a minute open is recorded as a read of this head).
+  const [showDiff, setShowDiff] = useState(false)
+  const [diffRead, setDiffRead] = useState(false)
   // The reading aid: which "look for" items the person ticked. Local only; reset per fix (the page keys this by fix).
   const [looked, setLooked] = useState<ReadonlySet<string>>(() => new Set())
   const risk = riskLine(row)
@@ -131,7 +140,8 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
     setStep('idle')
     setNote('')
     const counted = out.verified ? '' : ' Not counted as yours: you did not verify.'
-    setMessage(outcome === 'needs_fix' ? (out.reopened ? `Saved. The bug is open again.${counted}` : `Saved.${counted}`) : 'Saved.')
+    const ack = out.read === false ? ' Saved as acknowledged, not read: the diff was not open for a minute and has no GitHub review. Open it, then decide again.' : ''
+    setMessage(outcome === 'needs_fix' ? (out.reopened ? `Saved. The bug is open again.${counted}` : `Saved.${counted}`) : `Saved.${ack}`)
     onDone()
   }
   const toggleLooked = (key: string, on: boolean) =>
@@ -169,6 +179,22 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
         <p className="text-xs text-fg-secondary" data-testid="sign-off-read-time">
           {signOffReadTime(row)}
         </p>
+        {row.high && row.prUrl && heldUnread(row) ? (
+          <div data-testid="sign-off-diff">
+            {showDiff ? (
+              <>
+                <FixDiffReader fixId={row.attemptId} prUrl={row.prUrl} onRead={() => setDiffRead(true)} />
+                <p className="mt-1 text-2xs text-fg-secondary" role="status">
+                  {diffRead ? 'Recorded as read. "I read it: fine" now counts as read.' : 'Keep it open for a minute: then it is recorded as read, and your "fine" counts.'}
+                </p>
+              </>
+            ) : (
+              <Btn kind="open" size="sm" variant="ghost" onClick={() => setShowDiff(true)} data-testid="sign-off-open-diff">
+                Read the diff here
+              </Btn>
+            )}
+          </div>
+        ) : null}
       </div>
 
       <div className="space-y-1" data-testid="sign-off-why">
@@ -215,7 +241,7 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
       </div>
 
       {row.note ? <p className="text-xs text-fg-secondary">Note: {row.note}</p> : null}
-      {row.person === null ? (
+      {heldUnread(row) ? (
         <div className="flex flex-wrap items-start gap-2 border-t border-rule-subtle pt-2">
           {step === 'note' || (step === 'saving' && note) ? (
             <div className="flex w-full max-w-xl flex-col gap-1.5">
@@ -253,6 +279,74 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
           {message}
         </p>
       ) : null}
+      {!row.pending ? <RevertIt row={row} /> : null}
     </section>
+  )
+}
+
+/**
+ * "Revert it" (review r4 §6.3): a reason, "Verify it's you", then the console's one revert path opens a
+ * revert pull request. A fix that shipped in a batch with others that changed the same files names
+ * them first; reverting them too is a second, explicit choice. Nothing merges here.
+ */
+function RevertIt({ row }: { row: HeldFixRow }) {
+  const proof = useVerifyItsYou()
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<RollbackResult | null>(null)
+  const go = async (alsoUndo: string[] = []) => {
+    setBusy(true)
+    const res = await withPersonProof(
+      proof.ask,
+      { title: "Verify it's you: revert this fix", action: 'revert a fix', items: [heldItemWords(row)], gate: true },
+      (withProof) => revertFix(row.attemptId, reason.trim(), alsoUndo, { personProof: withProof }),
+    )
+    setBusy(false)
+    if (!res) return
+    setResult(res.ok && res.data ? res.data : { ok: false, headline: res.error?.message ?? 'The revert could not start.', steps: [], revertPrUrl: null, deployRunUrl: null })
+  }
+  const reasonOk = reason.trim().length >= 3 && reason.trim().length <= 300
+  return (
+    <div className="border-t border-rule-subtle pt-2" data-testid="sign-off-revert">
+      {proof.dialog}
+      {result?.revertPrUrl ? (
+        <p className="text-xs text-fg" role="status">
+          {result.headline}{' '}
+          <a href={result.revertPrUrl} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
+            Open the revert pull request
+          </a>
+        </p>
+      ) : !open ? (
+        <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="sign-off-revert-open">
+          Revert it
+        </Btn>
+      ) : (
+        <div className="flex w-full max-w-xl flex-col gap-1.5">
+          <Textarea label="Why revert it (kept in the audit log)" rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="sign-off-revert-reason" />
+          {result?.needsConfirm && result.alsoUndoes?.length ? (
+            <p className="text-xs text-warn-foreground" data-testid="sign-off-revert-also">
+              {`It shipped in a batch with ${result.alsoUndoes.length === 1 ? '1 other fix' : `${result.alsoUndoes.length} other fixes`} that changed the same files: ${result.alsoUndoes.map((o) => o.title).slice(0, 3).join('; ')}. Reverting it reverts ${result.alsoUndoes.length === 1 ? 'that one' : 'those'} too.`}
+            </p>
+          ) : result && !result.ok ? (
+            <p className="text-xs text-danger" role="status">{result.headline}</p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {result?.needsConfirm && result.alsoUndoes?.length ? (
+              <Btn kind="destructive" size="sm" loading={busy} disabled={!reasonOk} onClick={() => void go(result.alsoUndoes!.map((o) => o.id))}>
+                Revert all of them
+              </Btn>
+            ) : (
+              <Btn kind="destructive" size="sm" loading={busy} disabled={!reasonOk} onClick={() => void go()} data-testid="sign-off-revert-go">
+                Open a revert pull request
+              </Btn>
+            )}
+            <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Btn>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

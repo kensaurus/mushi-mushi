@@ -130,7 +130,7 @@ export function isNavPathActive(pathname: string, search: string, navPath: strin
 
 /**
  * The top-level row that is the page you are on, when one is: the most specific match, so the
- * Signals row (/reports?view=signals) is current on that view and Bugs (/reports) is not.
+ * Signals row (/signals) is current on its page and Bugs (/reports) is not.
  * @internal Exported for tests.
  */
 export function activeTopLevel(pathname: string, search: string): string | null {

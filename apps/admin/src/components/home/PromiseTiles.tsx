@@ -16,6 +16,7 @@ import { Link } from 'react-router-dom'
 import { Section } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { consoleDate } from '../../lib/format'
+import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
 import type { PromiseHealthData } from '../../lib/promiseHealth'
 import { numberScopeWords, predictedWords, promiseHealthPath, promiseTiles, TILE_TONE, tileStateWords, type PromiseTile } from '../../lib/promiseTiles'
 
@@ -45,7 +46,7 @@ export function PromiseTilesView({ data, failed = false, now }: { data: PromiseH
         ) : (
           <>
             <p className="mb-2 text-2xs text-fg-secondary">
-              Numbers that count reports count your users only. Counted {consoleDate(data.generatedAt, { time: true })}; each number says how new its data is.
+              {PROMISE_POPULATION_SENTENCE} Counted {consoleDate(data.generatedAt, { time: true })}; each number says how new its data is.
             </p>
             <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
               {tiles.map((t) => (
@@ -84,8 +85,14 @@ function PromiseTileView({ tile }: { tile: PromiseTile }) {
           ))}
         </dl>
       ) : null}
+      {tile.predictsTrouble ? (
+        <p className={`mt-1 text-2xs font-medium ${TILE_TONE.predicted.ink}`} data-testid="promise-tile-trouble">
+          <span aria-hidden>{TILE_TONE.predicted.mark} </span>
+          {tile.predictsTrouble}
+        </p>
+      ) : null}
       {tile.predicted.length > 0 ? <PredictedBlock tile={tile} /> : null}
-      {tile.reason && tile.state !== 'not_measured' ? (
+      {tile.reason && tile.state !== 'not_measured' && tile.state !== 'partly_checked' && tile.state !== 'too_few' ? (
         <p className="mt-1 text-2xs text-fg-secondary" data-testid="promise-tile-reason">
           {tile.reason}
         </p>

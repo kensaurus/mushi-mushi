@@ -80,7 +80,8 @@ const SIGNAL_KIND_ORIGIN: Readonly<Record<string, string>> = {
 
 /** Where a signal came from, in a few words. @internal Exported for tests. */
 export function signalOrigin(row: Pick<ReportRow, 'source' | 'description' | 'signal_kind'>): string {
-  if (row.source === 'code_audit') return 'Code audit'
+  // r4 P2-11: named apart from CI's code count (Promises › Predicted): a different job.
+  if (row.source === 'code_audit') return "Mushi Mushi's code audit"
   const byKind = row.signal_kind ? SIGNAL_KIND_ORIGIN[row.signal_kind] : undefined
   if (byKind) return byKind
   const head = (row.description ?? '').slice(0, 10).toLowerCase()

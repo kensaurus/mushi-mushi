@@ -15,17 +15,23 @@
  *          users by default; the server sends both counts in one answer, so switching reads
  *          nothing (S2). On the Mushi Mushi app itself (isMushiSelfProject) it asks for N4's
  *          "Mushi Mushi's own displays" too (S1).
+ *
+ *          Review r4 P0-2 (2026-12-15): N4 read "Meets target" on Home and "Not checked" here. Each
+ *          promise's state is now the one lib/promiseTiles.ts works out (promiseTile), in the same
+ *          words and marks as Home and Promises (T13); this section no longer has its own three words.
  */
 
 import { useState } from 'react'
 import { Section, SegmentedControl } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
+import { promiseTile, TILE_STATE_TEXT, TILE_TONE, tileStateWords } from '../../lib/promiseTiles'
 import { usePageData } from '../../lib/usePageData'
 import { HEAT_SCOPES, type HeatScope } from '../../lib/experienceView'
 import { isMushiSelfProject } from '../../lib/projectMushiEnv'
 import {
   PROMISE_NAME,
   isPlanned,
+  metricFinding,
   metricLabel,
   metricNote,
   metricPopulation,
@@ -33,8 +39,6 @@ import {
   metricSplit,
   metricValue,
   noUserReportsLine,
-  promiseCount,
-  statusFor,
   type PromiseHealthData,
   type PromiseHealthMetric,
   type PromiseHealthRow,
@@ -51,6 +55,7 @@ function MetricLine({ m, noUserReportsSaid }: { m: PromiseHealthMetric; noUserRe
   const scope = metricScope(m)
   const split = metricSplit(m)
   const note = metricNote(m)
+  const finding = metricFinding(m)
   const planned = isPlanned(m)
   return (
     <li
@@ -70,6 +75,7 @@ function MetricLine({ m, noUserReportsSaid }: { m: PromiseHealthMetric; noUserRe
           <span className={`font-medium tabular-nums ${m.state === 'needs_you' ? 'text-danger' : 'text-fg'}`}>{metricValue(m, undefined, { noUserReportsSaid })}</span>
           {split ? <span className="tabular-nums text-fg-secondary" data-testid="promise-health-split">{split}</span> : null}
           {note ? <span className="text-fg-secondary" data-testid="promise-health-note">{note}</span> : null}
+          {finding ? <span className="text-fg" data-testid="promise-health-finding">{finding}</span> : null}
           {scope ? <span className="text-fg-muted" data-testid="promise-health-scope">({scope})</span> : null}
         </>
       )}
@@ -77,14 +83,18 @@ function MetricLine({ m, noUserReportsSaid }: { m: PromiseHealthMetric; noUserRe
   )
 }
 
-/** One promise: its status word with the count right beside it (D15 rev 2), then its numbers. */
-function PromiseRow({ p, noUserReportsSaid }: { p: PromiseHealthRow; noUserReportsSaid: boolean }) {
-  const count = promiseCount(p)
+/** One promise: its state in the tiles' words and mark (r4 P0-2), then its numbers. */
+function PromiseRow({ p, noUserReportsSaid, now }: { p: PromiseHealthRow; noUserReportsSaid: boolean; now: number }) {
+  const tile = promiseTile(p, now)
+  const tone = TILE_TONE[tile.state]
   return (
-    <li className="py-2" data-testid="promise-health-row" data-promise={p.promise} data-state={p.state}>
+    <li className="py-2" data-testid="promise-health-row" data-promise={p.promise} data-state={tile.state}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <StatusWord state={statusFor(p.state)} />
-        {count ? <span className="text-xs text-fg-secondary" data-testid="promise-health-count">· {count}</span> : null}
+        <span className={`text-xs font-medium ${tone.ink}`} data-testid="promise-health-state">
+          <span aria-hidden>{tone.mark} </span>
+          {/* The section says "no reports from your users" once (r8 #28): the row then says only its state. */}
+          {noUserReportsSaid && tile.state === 'not_measured' ? TILE_STATE_TEXT.not_measured : tileStateWords(tile)}
+        </span>
         <span className="text-sm font-medium text-fg">{p.promise} {PROMISE_NAME[p.promise]}</span>
       </div>
       <ul className="mt-1 space-y-0.5 pl-1">
@@ -97,7 +107,7 @@ function PromiseRow({ p, noUserReportsSaid }: { p: PromiseHealthRow; noUserRepor
 }
 
 /** @internal Exported for tests: the section for a given answer. */
-export function PromiseHealthView({ data, failed = false }: { data: PromiseHealthData | null; failed?: boolean }) {
+export function PromiseHealthView({ data, failed = false, now = Date.now() }: { data: PromiseHealthData | null; failed?: boolean; now?: number }) {
   const [scope, setScope] = useState<HeatScope>('users')
   // An older server sends one count over every report and no switch.
   const canSwitch = Boolean(data?.everyone)
@@ -134,7 +144,7 @@ export function PromiseHealthView({ data, failed = false }: { data: PromiseHealt
           ) : null}
           <ul className="divide-y divide-edge-subtle" data-testid="promise-health" data-audience={canSwitch ? scope : 'everyone'}>
             {promises.map((p) => (
-              <PromiseRow key={p.promise} p={p} noUserReportsSaid={noUserReports != null} />
+              <PromiseRow key={p.promise} p={p} noUserReportsSaid={noUserReports != null} now={now} />
             ))}
           </ul>
         </>

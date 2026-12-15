@@ -76,6 +76,7 @@ beforeEach(() => {
     fix_reviews: [review(LOW, 'hold'), review(HIGH, 'fix_first'), review(MERGED, 'merge'), review(OWN, 'hold')],
     fix_hold_decisions: [],
     fix_verified_reads: [],
+    fix_attention_events: [],
     fix_merge_queue: [],
     fix_regressions: [],
     fix_events: [],
@@ -122,7 +123,9 @@ describe('GET held-fixes', () => {
     const data = await list()
     expect(data.rows.map((r) => r.attemptId)).toEqual([HIGH, LOW])
     expect(data.rows[0]).toMatchObject({ high: true, areas: ['sign-in'], person: null, diffUrl: 'https://github.com/acme/app/pull/1414/files', reviewSummary: expect.stringContaining('sign-in redirect'), reportTitle: 'Sign-in loops back to the login page' })
-    expect(data.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0 })
+    expect(data.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 1, acknowledged: 0 })
+    // r4 P1-5: why it is high risk, and how serious (sign-in: tier 1).
+    expect(data.rows[0]).toMatchObject({ riskTier: 1 })
   })
 
   // Review r7 S5: Home's "shipped past a hold" row reads the counts only, the same counts.
@@ -150,6 +153,8 @@ describe('GET held-fixes', () => {
 
 describe('POST held-fixes/:attemptId/decide', () => {
   it('records a person\'s "fine" on the fix\'s head and checks the batches again', async () => {
+    // r4 P0-1: the person read the high-risk diff in the console for a minute or more, on this head.
+    ;(db.table('fix_attention_events') as Array<Record<string, unknown>>).push({ project_id: P, fix_attempt_id: HIGH, source: 'console_view', actor_kind: 'person', dwell_bucket: 'lt5m', head_sha: 'head-1', at: shipped, external_id: 'v1' })
     const res = await app().request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'fine', personProof: true }))
     expect(res.status).toBe(200)
     const calls = db.rpcCalls as Array<{ fn: string; args: Record<string, unknown> }>
@@ -164,7 +169,27 @@ describe('POST held-fixes/:attemptId/decide', () => {
     expect(data.counts.highUnreviewed).toBe(0)
     // The open batch that carries it is checked again, so its Mushi check shows the decision.
     expect(checked.calls).toEqual([[expect.anything(), expect.anything(), { projectId: P, repo: 'acme/app', prNumber: 1418 }]])
-    expect(((await res.json()) as { data: { rechecked: number[] } }).data.rechecked).toEqual([1418])
+    expect(((await res.json()) as { data: { rechecked: number[]; read: boolean } }).data).toMatchObject({ rechecked: [1418], read: true })
+    expect((db.table('fix_hold_decisions') as Array<Record<string, unknown>>)[0]).toMatchObject({ read_via: 'console' })
+  })
+
+  // Review r4 P0-1, T12: a high-risk "fine" with no diff read is acknowledged, never a read.
+  it('T12: a high-risk "fine" without opening the diff is recorded as acknowledged: no verified read, still unread', async () => {
+    const res = await app().request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'fine', personProof: true }))
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { data: { read: boolean } }).data.read).toBe(false)
+    expect((db.table('fix_hold_decisions') as Array<Record<string, unknown>>)[0]).toMatchObject({ evidence: 'person_verified', read_via: 'none' })
+    expect(db.table('fix_verified_reads')).toEqual([])
+    expect((db.table('fix_events') as Array<Record<string, unknown>>)[0]).toMatchObject({ label: 'A person said fine without opening the diff (not counted as read)' })
+    const data = await list()
+    expect(data.rows.find((r) => r.attemptId === HIGH)).toMatchObject({ person: 'acknowledged' })
+    expect(data.counts).toMatchObject({ highUnreviewed: 1, acknowledged: 1 })
+  })
+
+  it('a low-risk "fine" needs no diff read', async () => {
+    const res = await app().request(`/v1/admin/projects/${P}/held-fixes/${LOW}/decide`, post({ outcome: 'fine', personProof: true }))
+    expect(((await res.json()) as { data: { read: boolean } }).data.read).toBe(true)
+    expect((db.table('fix_hold_decisions') as Array<Record<string, unknown>>)[0]).toMatchObject({ read_via: 'not_required' })
   })
 
   it('"needs a fix" needs a note, and reopens the shipped report', async () => {
@@ -234,7 +259,21 @@ describe('R4-2: a person\'s proof', () => {
     expect((await list()).rows.find((r) => r.attemptId === LOW)).toMatchObject({ person: null, unverified: { outcome: 'needs_fix', note: 'The redirect still loops on Safari.', evidence: 'console_unverified' } })
   })
 
+  // Review r4 P0-1, T11: one proof for many is for low-risk fixes only.
+  it('T11: a batch with a high-risk or unknown-risk fix is refused (400) before anything is claimed or recorded', async () => {
+    const res = await app().request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({ personProof: true, items: [{ attemptId: LOW, outcome: 'fine' }, { attemptId: HIGH, outcome: 'fine' }] }))
+    expect(res.status).toBe(400)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('ONE_AT_A_TIME')
+    expect(db.table('fix_hold_decisions')).toEqual([])
+    expect((db.rpcCalls as Array<{ fn: string }>).filter((c) => c.fn === 'claim_person_proof')).toEqual([])
+    // No file list stored: risk unknown, refused the same way.
+    ;(db.table('fix_attempts') as Array<Record<string, unknown>>).find((a) => a.id === LOW)!.files_changed = []
+    expect((await app().request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({ personProof: true, items: [{ attemptId: LOW, outcome: 'fine' }] }))).status).toBe(400)
+  })
+
   it('decides a listed batch with one verification', async () => {
+    // Both low risk (r4 P0-1: a high-risk one is decided on its own).
+    ;(db.table('fix_attempts') as Array<Record<string, unknown>>).find((a) => a.id === HIGH)!.files_changed = ['src/components/Card.tsx']
     const res = await app().request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({
       personProof: true,
       items: [{ attemptId: HIGH, outcome: 'fine' }, { attemptId: LOW, outcome: 'needs_fix', note: 'Loops on Safari.' }],
@@ -250,6 +289,7 @@ describe('R4-2: a person\'s proof', () => {
   })
 
   it('refuses a batch with a "fine" and no proof before recording anything; checks every item first', async () => {
+    ;(db.table('fix_attempts') as Array<Record<string, unknown>>).find((a) => a.id === HIGH)!.files_changed = ['src/components/Card.tsx']
     amr = []
     const noProof = await app().request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({ items: [{ attemptId: HIGH, outcome: 'fine' }] }))
     expect(noProof.status).toBe(403)

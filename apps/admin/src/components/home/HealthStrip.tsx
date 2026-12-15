@@ -72,8 +72,12 @@ const AT_LABEL: Record<string, string> = {
   setup: 'Last test',
 }
 
-/** @internal Exported for tests. */
-export function healthAtLabel(id: string): string {
+/**
+ * @internal Exported for tests. Review r4 P2-12 (2026-12-15): beside "Last check did not run" the time
+ * read "Checked 3 days ago", which says the opposite. A check that did not run was only tried.
+ */
+export function healthAtLabel(id: string, headline?: string | null): string {
+  if (headline && /did not run/i.test(headline)) return 'Last tried'
   return AT_LABEL[id] ?? 'Updated'
 }
 
@@ -152,7 +156,7 @@ function HealthTile({
       <div className="flex shrink-0 items-center justify-end gap-2 whitespace-nowrap">
         {s.at && (
           <span className="text-2xs tabular-nums text-fg-faint">
-            {healthAtLabel(s.id)} <RelativeTime value={s.at} />
+            {healthAtLabel(s.id, s.headline)} <RelativeTime value={s.at} />
           </span>
         )}
         {s.liveSite && projectId ? (

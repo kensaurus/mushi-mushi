@@ -374,6 +374,38 @@ async function readOwnDisplays(db: SupabaseClient, projectId: string, since: str
   return { run: { localRunId: run.local_run_id, at: run.started_at, findings }, openMismatch: open.length, split: sourceSplit(open.map((r) => ({ source: r.eb_source }))) }
 }
 
+/**
+ * r4 P0-1: verified "fine" decisions on high-risk held fixes in the window, and whether each was a read
+ * (read_via 'console' or 'github_review'; 'none' was given without opening the diff). Rows from before
+ * read_via existed (null) are left out: nobody knows whether they were read.
+ */
+async function readHighRiskFines(db: SupabaseClient, projectId: string, since: string): Promise<PromiseHealthInputs['highRiskFines']> {
+  const { data, error } = await db
+    .from(HOLD_DECISION_TABLE)
+    .select('fix_attempt_id, decided_at, read_via')
+    .eq('project_id', projectId)
+    .eq('outcome', 'fine')
+    .eq('evidence', 'person_verified')
+    .in('read_via', ['console', 'github_review', 'none'])
+    .gte('decided_at', since)
+    .limit(PAGE)
+  if (error) return null
+  return ((data ?? []) as Array<{ decided_at: string; read_via: string }>).map((r) => ({ decided_at: r.decided_at, read: r.read_via !== 'none' }))
+}
+
+/** r4 P1-6: the owner's targets; null each when unset, null when the read failed (before the migration too). */
+async function readOwnerTargets(db: SupabaseClient, projectId: string): Promise<PromiseHealthInputs['ownerTargets']> {
+  const { data, error } = await db
+    .from('project_settings')
+    .select('verified_decision_target_high, verified_decision_target_other')
+    .eq('project_id', projectId)
+    .maybeSingle()
+  if (error) return null
+  const row = (data ?? {}) as { verified_decision_target_high?: number | string | null; verified_decision_target_other?: number | string | null }
+  const num = (v: unknown) => (v == null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
+  return { high: num(row.verified_decision_target_high), other: num(row.verified_decision_target_other) }
+}
+
 async function readStrata(db: SupabaseClient): Promise<PromiseHealthInputs['strata']> {
   const { data, error } = await db.from('fix_outcome_strata').select('fitted_at')
   if (error) return null
@@ -404,7 +436,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
   const t = now.getTime()
   const iso = (days: number) => new Date(t - days * DAY_MS).toISOString()
   const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
-  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, ownDisplays] = await Promise.all([
+  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, ownDisplays, highRiskFines, ownerTargets] = await Promise.all([
     safe(readReports(db, projectId, reportWindowStartIso(REPORT_DAYS, now)), null),
     safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
     safe(loadFixSupervision(db, projectId, now), null),
@@ -418,6 +450,8 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     safe(readAmbiguousRefusal(db), null),
     safe(readRageSessions(db, projectId, reportWindowStartIso(SESSION_DAYS, now)), null),
     opts.ownDisplays ? safe(readOwnDisplays(db, projectId, iso(OWN_DISPLAYS_DAYS)), null) : Promise.resolve(undefined),
+    safe(readHighRiskFines(db, projectId, iso(SUPERVISION_DAYS)), null),
+    safe(readOwnerTargets(db, projectId), null),
   ])
   return {
     reports,
@@ -436,6 +470,8 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     strata,
     ambiguousRefusal,
     rageSessions,
+    highRiskFines,
+    ownerTargets,
     ...(ownDisplays === undefined ? {} : { ownDisplays }),
   }
 }

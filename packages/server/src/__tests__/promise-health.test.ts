@@ -168,8 +168,10 @@ describe('buildPromiseHealth', () => {
     const h = buildPromiseHealth({ ...EMPTY, strata: { kinds: 9, fittedAt: daysAgo(1) }, ambiguousRefusal: { evidence, at: daysAgo(1) } }, NOW)
     expect(metricOf(h, 'shipped_clean_by_kind').metric).toMatchObject({ value: 9, allApps: true, state: 'ok' })
     expect(metricOf(h, 'ambiguous_veto').metric).toMatchObject({ value: 0.312, of: 25, state: 'ok' })
+    // r4 P1-9: "its evidence still holds" is no target anybody can check: the number has none, so a
+    // dropped veto no longer turns it Needs you; how close it is to the clear rate is the finding.
     const drop = buildPromiseHealth({ ...EMPTY, ambiguousRefusal: { evidence: { ...evidence, holds: false }, at: daysAgo(1) } }, NOW)
-    expect(metricOf(drop, 'ambiguous_veto').metric.state).toBe('needs_you')
+    expect(metricOf(drop, 'ambiguous_veto').metric.state).toBe('ok')
     const before = buildPromiseHealth({ ...EMPTY, ambiguousRefusal: { evidence: null, at: daysAgo(1) } }, NOW)
     expect(metricOf(before, 'ambiguous_veto').metric.state).toBe('not_checked')
   })
@@ -560,7 +562,8 @@ describe('who, when and why for every number', () => {
       const h = buildPromiseHealth(FULL, NOW, audience)
       for (const p of h.promises) {
         for (const m of p.metrics) {
-          expect(['your_users', 'everyone']).toContain(m.population)
+          expect(['your_users', 'everyone', 'all_activity']).toContain(m.population)
+          expect(typeof m.windowFrom).toBe('string')
           expect(typeof m.n).toBe('number')
           // Counted now: always a time. A job's number with no run to read (a failed read) has none,
           // and then it is not checked, with why.
@@ -581,7 +584,28 @@ describe('who, when and why for every number', () => {
     expect(metricOf(users, 'diagnosis_agreement').metric.population).toBe('everyone')
     expect(metricOf(users, 'closed_untold').metric.population).toBe('your_users')
     expect(metricOf(all, 'closed_untold').metric.population).toBe('your_users')
-    expect(metricOf(users, 'held_shipped_without_person').metric.population).toBe('everyone')
+    // r4 P0-3: not counted from reports at all, said apart from Everyone; the window says what it counts from.
+    expect(metricOf(users, 'held_shipped_without_person').metric).toMatchObject({ population: 'all_activity', windowFrom: 'shipped' })
+    expect(metricOf(users, 'closed_untold').metric.windowFrom).toBe('closed')
+    expect(metricOf(users, 'intent_share').metric.windowFrom).toBe('reported')
+  })
+
+  // Review r4 P1-6 and P0-1.
+  it("the owner's targets: unset reads Needs you; set, the numbers are held to them", () => {
+    const sup = { days: 30, shipped: 20, byKind: { person: 0, agent: 0, fold_agent: 0, mushi_policy: 20, external: 0 }, byAuthor: null }
+    const unset = buildPromiseHealth({ ...EMPTY, supervision: sup, decisionsLastAt: daysAgo(1), ownerTargets: { high: null, other: null } }, NOW)
+    expect(metricOf(unset, 'decisions_by_person').metric).toMatchObject({ value: 0, state: 'needs_you', ownerTarget: null, notMeasuredReason: 'no_owner_target' })
+    const set = buildPromiseHealth({ ...EMPTY, supervision: sup, decisionsLastAt: daysAgo(1), ownerTargets: { high: 1, other: 0.8 } }, NOW)
+    expect(metricOf(set, 'decisions_by_person').metric).toMatchObject({ state: 'needs_you', ownerTarget: 0.8 })
+    expect(metricOf(set, 'decisions_by_person').metric.notMeasuredReason).toBeUndefined()
+    // Targets not read: nothing is said about them.
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, supervision: sup, decisionsLastAt: daysAgo(1) }, NOW), 'decisions_by_person').metric.ownerTarget).toBeUndefined()
+  })
+
+  it('counts the high-risk "fine" decisions made after opening the diff', () => {
+    const fines = [{ decided_at: daysAgo(1), read: true }, { decided_at: daysAgo(2), read: false }]
+    const h = buildPromiseHealth({ ...EMPTY, highRiskFines: fines, ownerTargets: { high: 1, other: 0.8 } }, NOW)
+    expect(metricOf(h, 'high_risk_fine_read').metric).toMatchObject({ value: 0.5, of: 2, state: 'needs_you', population: 'all_activity', windowFrom: 'decided', detail: { read: 1, acknowledged: 1 } })
   })
 
   it('M2: a number counted now says now; the grader\'s says when it last graded, never the page load', () => {

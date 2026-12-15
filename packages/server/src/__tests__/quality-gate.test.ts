@@ -524,3 +524,15 @@ describe('the score-drop default', () => {
     expect(sql).toMatch(/quality_score_drop smallint NOT NULL DEFAULT 2[^0-9]/)
   })
 })
+
+// Review r4 P1-5 (2026-12-15): how serious a high-risk change is.
+describe('riskSeverity', async () => {
+  const { riskSeverity } = await import('../../supabase/functions/_shared/quality-gate.ts')
+  it('sign-in, money, data and server code are tier 1; dependencies and deploy config 2; a check baseline 3', () => {
+    expect(riskSeverity(['checks and build config'])).toBe(3)
+    expect(riskSeverity(['dependencies'])).toBe(2)
+    expect(riskSeverity(['checks and build config', 'payments'])).toBe(1)
+    expect(riskSeverity(['an area nobody listed'])).toBe(1)
+    expect(riskSeverity([])).toBeNull()
+  })
+})

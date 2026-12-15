@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/lib/signalHeat.ts
  * PURPOSE: The Signals tab's 30-day strip per screen (owner's North Star UI spec, 2026-12-14,
  *          §3.5, G4, G10, T10). Pure: turns GET /v1/admin/signals/heat (hours, UTC) into one row
- *          per screen of 30 cells in the viewer's own days, and the row's "N of 30 days".
+ *          per screen of 30 cells in the viewer's own days, and the row's "N of M watched days".
  *
  *          Four cell states, and two of them are the empty ones the spec keeps apart (G4, T10):
  *            not_measured  nothing watched the screen that day (dashed outline, no fill)
@@ -12,7 +12,7 @@
  *          Each cell also says its state in words (title), and each row in one sentence for screen
  *          readers, so no state rests on colour alone.
  *
- *          Days, never a percentage (spec §3.5): a row is "N of 30 days" with a signal. A guess
+ *          Days, never a percentage (spec §3.5): a row is "N of M watched days" with a signal (r4 P2-11). A guess
  *          that left the Signals list after 14 days still counts its day (G10): the server reads
  *          every guess that arrived, whatever happened to it after (_shared/signal-heat.ts).
  */
@@ -71,7 +71,10 @@ interface HeatStripRow {
   daysSeen: number
   /** Days of the window something watched the screen. */
   daysMeasured: number
-  /** "13 of 30 days": days, never a percentage. */
+  /**
+   * "4 of 6 watched days": days, never a percentage, over the days something watched the screen or a
+   * signal arrived (review r4 P2-11: "0 of 30 days" put 24 days nobody watched in the denominator).
+   */
   sum: string
   /** The row in one sentence, for screen readers. */
   summary: string
@@ -91,7 +94,8 @@ export function windowDays(now: number, days: number, timeZone?: string): string
 }
 
 function rowLabel(r: HeatRowData): string {
-  if (r.kind === 'code_audit') return 'Code audit (names files, not screens)'
+  // r4 P2-11: Mushi Mushi's own code audit, not CI's code count that Promises' "Predicted" reads.
+  if (r.kind === 'code_audit') return "Mushi Mushi's code audit (names files, not screens)"
   if (r.kind === 'no_page') return 'No page given'
   return r.route ?? 'No page given'
 }
@@ -123,7 +127,9 @@ function heatStripRow(r: HeatRowData, opts: { now: number; days: number; timeZon
   const daysSeen = cells.filter((c) => c.signals > 0).length
   const daysMeasured = [...measured].filter((d) => inWindow.has(d)).length
   const label = rowLabel(r)
-  const sum = `${daysSeen} of ${opts.days} days`
+  // r4 P2-11: the denominator is the days anything watched (a measured visit, or a signal's own day).
+  const watchedDays = cells.filter((c) => measured.has(c.day) || c.signals > 0).length
+  const sum = r.kind === 'screen' ? `${daysSeen} of ${watchedDays} watched ${dayWord(watchedDays)}` : `${daysSeen} ${dayWord(daysSeen)} with a signal`
   const watched = r.kind === 'screen' ? `, watched on ${daysMeasured} ${dayWord(daysMeasured)}` : ', never measured'
   return {
     key: `${r.kind}:${r.route ?? ''}`,

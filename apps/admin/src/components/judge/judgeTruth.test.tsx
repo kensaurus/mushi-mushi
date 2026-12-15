@@ -29,7 +29,10 @@ import { JudgeAgreementOverview } from './JudgeAgreementOverview'
 import { PromiseHealthView } from './PromiseHealthSection'
 import { EMPTY_JUDGE_STATS, type JudgeStats } from './JudgeStatsTypes'
 import { breakdownAgreement, judgeStaleness } from '../../lib/judgeReview'
-import { POPULATION_WORDS, type PromiseHealthData, type PromiseHealthMetric } from '../../lib/promiseHealth'
+import type { PromiseHealthData, PromiseHealthMetric } from '../../lib/promiseHealth'
+import { populationWords } from '../../lib/population'
+
+const POPULATION_WORDS = { your_users: populationWords('your_users'), everyone: populationWords('everyone') }
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

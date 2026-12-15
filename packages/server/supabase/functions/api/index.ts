@@ -1237,7 +1237,7 @@ forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thu
 // experience-heat.ts: Home's "Where flow breaks" grid (ADR 0131); api's and api-ext's deploy size limits.
 forwardToApiLoop(['/v1/admin/projects/:id/experience/heat']);
 // promise-health.ts: the Judge page's Promise health (owner's review 2026-12-09, P1-8); api's and api-ext's upload budgets.
-forwardToApiMore(['/v1/admin/projects/:id/promise-health']);
+forwardToApiMore(['/v1/admin/projects/:id/promise-health', '/v1/admin/projects/:id/promise-targets']);
 // signal-heat.ts: the Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5); api's upload budget.
 forwardToApiMore(['/v1/admin/signals/heat']);
 // held-fixes.ts: Shipped past a hold and a person's decision on a held fix (review r3 P0-2, D22); api's upload budget.

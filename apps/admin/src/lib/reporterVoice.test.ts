@@ -25,7 +25,7 @@ describe('voiceModel', () => {
   it('adds its note under 10% from your users, and not at 10%', () => {
     expect(USERS_SHARE_NOTE_BELOW).toBe(0.1)
     // 99 of 1,000 is 9.9%.
-    expect(voiceModel(counts(99, 1, 0, 900, 1000))!.note).toBe('Only 99 of 1,000 reports came from your users. The promise numbers count your users only.')
+    expect(voiceModel(counts(99, 1, 0, 900, 1000))!.note).toBe('Only 99 of 1,000 reports came from your users. Numbers counted from reports count your users only; the rest count all activity in this app.')
     expect(voiceModel(counts(100, 0, 0, 900, 1000))!.note).toBeNull()
     // Nothing reported: no note, nothing to compare.
     expect(voiceModel(counts(0, 0, 0, 0, 0))!.note).toBeNull()

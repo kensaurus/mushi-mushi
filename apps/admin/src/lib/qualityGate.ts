@@ -191,10 +191,11 @@ export async function approveFixQuality(fixId: string, headSha: string) {
 }
 
 /** Owner/admin, with a reason. `alsoUndo`: the other batch fixes the person agreed to undo too. */
-export async function revertFix(fixId: string, reason: string, alsoUndo: string[] = []) {
+export async function revertFix(fixId: string, reason: string, alsoUndo: string[] = [], opts: { personProof?: boolean } = {}) {
   return apiFetch<RollbackResult>(`/v1/admin/fixes/${encodeURIComponent(fixId)}/revert`, {
     method: 'POST',
-    body: JSON.stringify({ reason, ...(alsoUndo.length ? { alsoUndo } : {}) }),
+    // `personProof`: Sign-offs' "Revert it" goes through "Verify it's you" first (review r4 §6.3).
+    body: JSON.stringify({ reason, ...(alsoUndo.length ? { alsoUndo } : {}), ...(opts.personProof ? { personProof: true } : {}) }),
   })
 }
 

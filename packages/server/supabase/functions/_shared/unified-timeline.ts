@@ -40,6 +40,8 @@ export interface UnifiedTimelineEntry {
   status?: string | null
   actor?: string | null
   links?: Record<string, string>
+  /** A fix event's kind (fix_events.kind: 'ci_started', 'ci_resolved', …): the console groups CI events (review r4 P2-10c). */
+  kind?: string | null
   /** Added in Phase 1c: which system emitted this event and via which hook. */
   provenance?: UnifiedTimelineProvenance
 }
@@ -132,6 +134,7 @@ export async function buildUnifiedReportTimeline(
         title: e.label ?? e.kind,
         body: e.detail,
         status: e.status,
+        kind: e.kind ?? null,
         links: { fix_id: fixId },
       })
     }

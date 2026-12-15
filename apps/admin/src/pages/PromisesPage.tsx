@@ -10,6 +10,12 @@
  *          call (`promises` = Your users, `everyone`). The Judge page's Promise health section
  *          (operator only) reads the same answer. Numbers estimated from code (`predicted`, §1.5)
  *          are listed apart under the table, in purple, and never count toward a state.
+ *
+ *          Review r4 (2026-12-15): a number not counted from reports (fixes, decisions, visits) is one
+ *          value for all activity in the app, so its two columns merge into one cell and it never
+ *          stands in the Your users column (P0-3); the window says what it counts back from; the
+ *          owner sets N6's verified-person targets here (P1-6); a finding is said beside its number
+ *          (P1-9). The state of each promise is the tiles' (promiseTile), as on Home and Judge (P0-2).
  */
 
 import { NoAppState } from '../components/NoAppState'
@@ -22,7 +28,9 @@ import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { usePageCopy } from '../lib/copy'
 import { REPORTER_GROUP } from '../lib/reporterLabel'
 import { consoleDate } from '../lib/format'
-import type { PromiseHealthData, PromiseHealthMetric } from '../lib/promiseHealth'
+import { countsReports, populationWords, windowWords } from '../lib/population'
+import { metricFinding, type PromiseHealthData, type PromiseHealthMetric } from '../lib/promiseHealth'
+import { PromiseTargetsDrawer } from '../components/promises/PromiseTargetsDrawer'
 import {
   predictedNumbers,
   predictedWords,
@@ -64,21 +72,20 @@ export function PromisesPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-promises">
       {header}
       {q.data ? <PromisesTable data={q.data} now={Date.now()} /> : null}
+      {q.data?.canSetTargets ? <PromiseTargetsDrawer projectId={projectId} data={q.data} onSaved={q.reload} /> : null}
     </div>
   )
 }
 
 /**
- * One cell's value and what it rests on ("79% · n 14"); a number not counted from reports also
- * names whose it is ("this app", "all apps"). No value: Your users' State column says why; the
- * Everyone cell says its own why (`sayWhy`).
+ * One cell's value and what it rests on ("79% · n 14"). No value: Your users' State column says
+ * why; the Everyone cell says its own why (`sayWhy`).
  */
 function valueCell(n: TileNumber, opts: { sayWhy?: boolean } = {}): string {
   if (n.state === 'planned') return 'Planned'
   if (n.value == null) return opts.sayWhy && n.reason ? `Not measured: ${n.reason}` : '—'
   const parts = [n.value]
   if (n.n != null) parts.push(`n ${n.n.toLocaleString('en-US')}`)
-  if (n.population !== 'your users' && n.population !== 'everyone') parts.push(n.population)
   return parts.join(' · ')
 }
 
@@ -89,7 +96,7 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
   return (
     <section aria-label="Promise numbers" className="layout-section">
       <p className="mb-2 text-2xs text-fg-secondary">
-        Counted {consoleDate(data.generatedAt, { time: true })}. Your users counts the reports your app’s users sent; Everyone adds your team, agents and checks. A number not counted from reports is the same in both.
+        Counted {consoleDate(data.generatedAt, { time: true })}. {populationWords('your_users')} counts the reports your app’s users sent; {populationWords('everyone')} adds your team, agents and checks. A number not counted from reports spans both columns: it counts {populationWords('all_activity').toLowerCase()}.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-4xl text-left text-xs" data-testid="promises-table">
@@ -115,6 +122,8 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                   const users = tileNumber(m, now)
                   const other = everyoneById.get(`${row.promise}:${m.id}`)
                   const everyone = m.audience && other ? tileNumber(other, now) : null
+                  const fromReports = countsReports(users.populationKind)
+                  const finding = metricFinding(m)
                   return (
                     <tr key={m.id} className="align-top" data-testid="promises-row" data-metric={m.id} data-number-state={users.state}>
                       {i === 0 ? (
@@ -128,17 +137,29 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                           </span>
                         </th>
                       ) : null}
-                      <td className="py-1.5 pr-3 text-fg">{users.label}</td>
-                      <td className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-users">{valueCell(users)}</td>
-                      <td className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-everyone">
-                        {everyone ? valueCell(everyone, { sayWhy: true }) : <span className="text-fg-secondary">Same: not counted from reports</span>}
+                      <td className="py-1.5 pr-3 text-fg">
+                        {users.label}
+                        {finding ? <span className="block text-2xs text-fg-secondary" data-testid="promises-finding">{finding}</span> : null}
                       </td>
+                      {fromReports ? (
+                        <>
+                          <td className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-users">{valueCell(users)}</td>
+                          <td className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-everyone">
+                            {everyone ? valueCell(everyone, { sayWhy: true }) : <span className="text-fg-secondary">Counts {populationWords(users.populationKind).toLowerCase()} only</span>}
+                          </td>
+                        </>
+                      ) : (
+                        <td colSpan={2} className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-all-activity">
+                          {valueCell(users)}
+                          {users.state !== 'planned' ? <span className="text-fg-secondary"> · {users.population}</span> : null}
+                        </td>
+                      )}
                       <td className="py-1.5 pr-3 text-fg-secondary">{users.target ?? 'No target yet'}</td>
-                      <td className="py-1.5 pr-3 text-fg-secondary">{users.state === 'planned' ? '' : users.windowDays ? `${users.windowDays} days` : 'nightly'}</td>
+                      <td className="py-1.5 pr-3 text-fg-secondary">{users.state === 'planned' ? '' : windowWords(users.windowDays, users.windowFrom)}</td>
                       <td className="py-1.5 pr-3 text-fg-secondary">{users.newestAt ? consoleDate(users.newestAt) : users.state === 'planned' ? '' : 'none yet'}</td>
                       <td className={`py-1.5 font-medium ${TILE_TONE[users.state].ink}`}>
                         {TILE_STATE_TEXT[users.state]}
-                        {users.reason && (users.stale || users.state === 'not_measured') ? (
+                        {users.reason && (users.stale || users.state === 'not_measured' || users.state === 'too_few' || users.state === 'needs_you') ? (
                           <span className="block text-2xs font-normal text-fg-secondary">{users.reason}</span>
                         ) : null}
                       </td>
