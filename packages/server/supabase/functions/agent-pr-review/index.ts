@@ -126,6 +126,9 @@ import {
   type ReviewPlan,
 } from '../_shared/fix-review-incremental.ts'
 import { enqueueReviewFollowup } from '../_shared/review-followup-db.ts'
+import { cursorReviewTurn, type CursorReviewTurn, type CursorReviewTurnInput } from '../_shared/cursor-review-db.ts'
+import { CURSOR_REVIEW_POLL_MS, type CursorReviewState } from '../_shared/cursor-review.ts'
+import { modelFamily } from '../_shared/model-router.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import {
   AGENT_PR_REVIEW_SYSTEM_PROMPT,
@@ -275,6 +278,8 @@ export interface ReviewDeps {
     n: number,
   ) => Promise<{ ok: boolean; alreadyReady: boolean; message?: string }>
   consoleBaseUrl?: () => string
+  /** ADR 0140: the review's Cursor turn on the router's apps; tests pin it (default: cursorReviewTurn). */
+  cursorReview?: (db: SupabaseClient, input: CursorReviewTurnInput) => Promise<CursorReviewTurn>
   /** Where a "may already be fixed" review sends the report's approved acceptance check (review r3 P1-3). */
   runAcceptanceCheck?: (db: ReturnType<typeof getServiceClient>, input: { projectId: string; reportId: string }) => Promise<boolean>
 }
@@ -472,12 +477,21 @@ export async function resolveReviewKey(
 }
 
 /**
- * How a verdict names its reviewer: "Opus" for Claude, "GPT" for an OpenAI model.
+ * How a verdict names its reviewer: "Opus" for Claude Opus, "GPT" for an OpenAI model, and the
+ * family's own name for the others a Cursor review can run on.
  *
  * @internal Exported for tests only.
  */
 export function reviewerName(model: string): string {
-  return /(^|\/)gpt-/.test(model) ? 'GPT' : 'Opus'
+  // ADR 0140: a Cursor review can run on any family the router picks.
+  const id = (model.split('/').pop() ?? model).toLowerCase()
+  if (id.startsWith('gpt-')) return 'GPT'
+  if (id.startsWith('gemini')) return 'Gemini'
+  if (id.startsWith('grok')) return 'Grok'
+  if (id.startsWith('claude-sonnet')) return 'Sonnet'
+  if (id.startsWith('claude-fable')) return 'Fable'
+  if (id.startsWith('claude-haiku')) return 'Haiku'
+  return 'Opus'
 }
 
 /**
@@ -899,7 +913,7 @@ export async function readReportExperience(db: SupabaseClient, ids: readonly str
 }
 
 /** Review columns a database may not have yet; a save drops the one it names and keeps the verdict. */
-const OPTIONAL_REVIEW_COLUMNS = ['members', 'experience', 'possibly_already_fixed', 'already_fixed_evidence'] as const
+const OPTIONAL_REVIEW_COLUMNS = ['members', 'experience', 'possibly_already_fixed', 'already_fixed_evidence', 'review_path', 'cursor_review'] as const
 type OptionalReviewColumn = (typeof OPTIONAL_REVIEW_COLUMNS)[number]
 
 /**
@@ -1053,7 +1067,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   // The project's own (or its organization's shared) key only: a review the
   // project did not pay for would be an unbilled call on the platform key.
   if (!key) return finishSkipped(attempt, 'no_anthropic_key')
-  const reviewModel = key.reviewProvider === 'openai'
+  let reviewModel = key.reviewProvider === 'openai'
     ? pickOpenAiReviewModel(settings.model)
     : pickReviewModel(
         settings.model,
@@ -1203,8 +1217,50 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     keySource: key.source,
     startedAt: Date.now(),
   } as const
-  let result: ModelCallResult
+  // ADR 0140 (ADR 0030 amendment 2026-12-15): on the router's apps a read-only Cursor agent on the
+  // PR's head reviews first, on Cursor credit, with the same prompt and verdict schema. It spans
+  // ticks; if it fails or runs out of time the API review below answers, so no fix goes unreviewed.
+  const systemPrompt = withPlainWriting(AGENT_PR_REVIEW_SYSTEM_PROMPT)
+  let reviewPath: 'api' | 'cursor' | 'api_fallback' = 'api'
+  let cursorState: CursorReviewState | null = null
+  let cursorAnswer: ModelCallResult | null = null
   try {
+    const turn = await (deps.cursorReview ?? cursorReviewTurn)(db, {
+      reviewId: row.id,
+      attemptId: attempt.id,
+      projectId: attempt.project_id,
+      prUrl: canonicalPrUrl(attempt.pr_url) ?? attempt.pr_url,
+      repoUrl: `https://github.com/${pr.owner}/${pr.repo}`,
+      headSha: details.headSha,
+      system: systemPrompt,
+      prompt,
+      now,
+    })
+    if (turn.kind === 'pending') {
+      // Back to the queue without counting a try: the Cursor run is working.
+      const { data } = await ownWrite({ status: 'queued', run_id: null, attempts: row.attempts ?? 0, queued_at: new Date(now.getTime() + CURSOR_REVIEW_POLL_MS).toISOString(), cursor_review: turn.state })
+      return data && data.length ? { outcome: 'retry', error: 'The Cursor review is still running.' } : { outcome: 'superseded' }
+    }
+    if (turn.kind === 'answered') {
+      cursorAnswer = { object: turn.object }
+      reviewModel = turn.state.model
+      reviewPath = 'cursor'
+      cursorState = turn.state
+    } else if (turn.kind === 'fallback') {
+      reviewPath = 'api_fallback'
+      const writer = await db.from('fix_attempts').select('llm_model').eq('id', attempt.id).maybeSingle().then((r) => (r.data as { llm_model?: string | null } | null)?.llm_model ?? null, () => null)
+      const independence = writer && modelFamily(writer) === modelFamily(reviewModel) ? 'breached' : 'kept'
+      cursorState = turn.state ? { ...turn.state, status: 'fallback', why: turn.why, independence } : null
+      log.info('Cursor review fell back to the API review', { reviewId: row.id, why: turn.why, independence })
+    }
+  } catch (err) {
+    reviewPath = 'api_fallback'
+    log.warn('Cursor review turn failed; the API review answers', { reviewId: row.id, err: err instanceof Error ? err.message : String(err) })
+  }
+
+  let result: ModelCallResult
+  if (cursorAnswer) result = cursorAnswer
+  else try {
     // An OpenRouter key runs under the project's AI privacy setting (ADR 0096).
     const call = deps.callModel ?? defaultCallModel
     result = await runWithKeyPrivacy(key, () => call({
@@ -1242,8 +1298,9 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     }
     return final ? { outcome: 'failed', error: message } : { outcome: 'retry', error: message }
   }
-  // Record the spend first: everything below may throw.
-  void recordLlmUsage(db, usageCtx, { result })
+  // Record the spend first: everything below may throw. A Cursor review spent Cursor credit, not
+  // the app's AI key: the router's decision row holds it (model_router_decisions).
+  if (!cursorAnswer) void recordLlmUsage(db, usageCtx, { result })
 
   // A re-review saw only the new commits: an earlier blocker or major finding on a file they did
   // not touch is kept (fix-review-incremental.ts), so a push elsewhere cannot clear it.
@@ -1326,6 +1383,10 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     // Review r3 P1-3: migration 20261216160000; dropped like the columns above until it is applied.
     possibly_already_fixed: review.possibly_already_fixed === true,
     already_fixed_evidence: review.already_fixed_evidence ?? null,
+    // ADR 0140: which path answered, and the Cursor run when there was one. Dropped like the
+    // columns above until migration 20261217130000 is applied.
+    review_path: reviewPath,
+    ...(cursorState ? { cursor_review: cursorState } : {}),
     // The cost centre (P2-14): every run's tokens and cost add up per pull request, and an
     // automatic run counts toward the round cap. Only where migration 20261215171500 is applied.
     ...(rounds ? roundTotals(memory, tokens, cost) : {}),

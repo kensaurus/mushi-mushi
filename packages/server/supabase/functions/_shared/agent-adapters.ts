@@ -1655,6 +1655,23 @@ export async function cancelCloudAgentAttempt(
       alog.info('Cursor run cancel skipped', { attemptId: input.attemptId, err: String(err).slice(0, 200) })
     }
   }
+  if (input.kind === 'cursor_cloud') {
+    // ADR 0140: a fix still in its plan step has no writer yet; stop its planner instead. Before
+    // the router's migration the read fails and there is nothing to stop.
+    try {
+      const { data: planRow } = await db.from('fix_attempts').select('fix_plan').eq('id', input.attemptId).maybeSingle()
+      const plan = (planRow as { fix_plan?: { status?: unknown; agent_id?: unknown; run_id?: unknown; key_id?: unknown } | null } | null)?.fix_plan
+      if (plan?.status === 'running' && typeof plan.agent_id === 'string' && typeof plan.run_id === 'string') {
+        const apiKey = await cursorKeyForRun(db, input.projectId, { key_id: typeof plan.key_id === 'string' ? plan.key_id : null, key_source: 'pool' })
+        if (apiKey) {
+          await cancelCursorRun({ apiKey }, plan.agent_id, plan.run_id)
+          vendorCancelled = true
+        }
+      }
+    } catch (err) {
+      alog.info('Cursor plan run cancel skipped', { attemptId: input.attemptId, err: String(err).slice(0, 200) })
+    }
+  }
   await db
     .from('fix_attempts')
     .update({

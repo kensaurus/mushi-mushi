@@ -18,6 +18,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { freshUsage, keyRoom, poolForModel, storedUsage, type CursorPool, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
+import { storeMeasuredShares } from './model-router-meter.ts'
 
 const ulog = log.child('cursor-usage')
 
@@ -228,6 +229,9 @@ export async function refreshCursorUsage(
     }
     const { error: upErr } = await db.from('byok_keys').update(patch).eq('id', row.id)
     if (upErr) ulog.warn('usage reading not stored', { keyId: row.id, err: upErr.message })
+    // The role router's measured cost (ADR 0140): routed runs that ended since the last reading
+    // share its rise. Best effort; before the router's migration it finds nothing.
+    else await storeMeasuredShares(db, row.id, before, usage).catch(() => 0)
   }
   let deferred = 0
   for (let i = 0; i < due.length; i += CONCURRENCY) {
