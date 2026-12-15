@@ -125,7 +125,7 @@ describe('QualityGateSettings fix screens', () => {
     })
     await render()
     await tick()
-    expect(host.querySelector('[data-testid="screens-scoring"]')!.textContent).toContain('no serve command yet, so a fix that changes screens waits for you')
+    expect(host.querySelector('[data-testid="screens-scoring"]')!.textContent).toContain('no serve command yet: screen changes wait for you')
     await act(async () => typeInto(host.querySelector('[data-testid="screens-serve-command"]') as HTMLInputElement, 'npm run dev -- --port {port}'))
     await act(async () => (host.querySelector('[data-testid="screens-serve-save"]') as HTMLButtonElement).click())
     await tick()

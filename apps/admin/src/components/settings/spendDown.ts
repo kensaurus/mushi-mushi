@@ -101,7 +101,7 @@ export function spendDownLine(k: SpendDownKeyStatus): { text: string; tone: 'mut
     case 'off':
       return { text: 'Spend-down is off.', tone: 'muted' }
     case 'expired':
-      return { text: `The credits expired on ${day(k.creditsExpireAt)}, so spend-down stopped.`, tone: 'muted' }
+      return { text: `Credits expired ${day(k.creditsExpireAt)} · spend-down stopped`, tone: 'muted' }
     case 'key_unusable':
       return { text: 'Spend-down is paused: the key failed its last test. Test it again to resume.', tone: 'warn' }
     case 'not_started':

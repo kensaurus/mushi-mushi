@@ -95,7 +95,15 @@ export function RowStatus({ status }: { status: RowStatusValue }) {
       })()}
       {status.detail ? (
         <span className="line-clamp-1 text-sm text-fg-secondary" title={typeof status.detail === 'string' ? status.detail : undefined}>
-          {status.detail}
+          {/* "Verified 19h ago · last used 4m ago" is two facts, drawn as two (text walls round 4). */}
+          {typeof status.detail === 'string' && status.detail.includes(' · ')
+            ? status.detail.split(' · ').map((part, i) => (
+                <span key={i}>
+                  {i > 0 ? <span className="text-fg-faint"> · </span> : null}
+                  <span className="tabular-nums">{part}</span>
+                </span>
+              ))
+            : status.detail}
         </span>
       ) : null}
     </div>

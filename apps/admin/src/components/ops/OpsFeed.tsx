@@ -157,9 +157,10 @@ function EventRow({
                 <summary className="cursor-pointer">{body.text.slice(0, LONG_BODY_PREVIEW).trimEnd()}…</summary>
                 <span className="block whitespace-pre-wrap">{body.text}</span>
               </details>
-            ) : (
-              body.text
-            )}
+            ) : body.text ? (
+              // One line, the rest on hover: commit subjects ran to two lines each (text walls round 4).
+              <span className="inline-block max-w-full truncate align-bottom" title={body.text}>{body.text}</span>
+            ) : null}
             {body.cta && e.url && (
               <>
                 {body.text ? ' ' : ''}

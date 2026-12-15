@@ -15,6 +15,7 @@ import { FixDetailPanel } from './FixDetailPanel'
 import type { FixAttempt } from './types'
 import { pluralizeWithCount } from '../../lib/format'
 import { useMediaQuery } from '../../lib/useMediaQuery'
+import { plainTitle } from '../../lib/plainTitle'
 import { FIXES_STICKY_LEAD, FIXES_TABLE_COL, TABLE_CELL } from './fixesTableLayout'
 import { Btn } from '../ui'
 
@@ -98,6 +99,12 @@ interface Props {
   }
 }
 
+/** The row above is the same bug with the same summary: say it once (text walls round 4). */
+function sameSummaryAsAbove(above: FixAttempt, fix: FixAttempt): boolean {
+  const a = plainTitle(above.summary)
+  return Boolean(a) && above.report_id === fix.report_id && a === plainTitle(fix.summary)
+}
+
 export function FixesTable({
   fixes,
   expandedId,
@@ -133,6 +140,7 @@ export function FixesTable({
     onSelectChange: onSelectFix ? (on: boolean) => onSelectFix(fix.id, on) : undefined,
     selectionDisabled,
     actionLabels,
+    repeatsAbove: idx > 0 && sameSummaryAsAbove(fixes[idx - 1]!, fix),
   })
   const detail = (fix: FixAttempt) => (
     <FixDetailPanel

@@ -126,3 +126,13 @@ describe('EncryptionSection', () => {
     expect(words()).toEqual(['needs_you', 'not_checked', 'not_checked', 'ok', 'ok'])
   })
 })
+
+// Text walls round 4: a partial read keeps its reason on screen, short; the full sentence is the tooltip.
+describe('compactPqSentence', () => {
+  it('shortens the partial-read and no-site sentences and keeps anything else', async () => {
+    const { compactPqSentence } = await import('./EncryptionSection')
+    expect(compactPqSentence('Not checked fully: Mushi Mushi read 80 files (its limit) and found no certificate pin in them.')).toBe('80 files read (its limit) · none found')
+    expect(compactPqSentence('Not checked: this app declares no site address, so there is no site to test.')).toBe('Not checked: no site address declared')
+    expect(compactPqSentence('Your server offers the new key exchange.')).toBeNull()
+  })
+})

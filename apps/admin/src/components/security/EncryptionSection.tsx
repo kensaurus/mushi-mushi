@@ -28,6 +28,19 @@ function whenChecked(iso: string): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
 }
 
+/**
+ * The server's long partial-read sentences, short: "Not checked fully: Mushi Mushi read 80 files (its
+ * limit) and found no certificate pin in them." → "80 files read (its limit) · none found".
+ * The row's status word already says Not checked. Null keeps the sentence as it is.
+ * @internal Exported for tests.
+ */
+export function compactPqSentence(sentence: string): string | null {
+  const partial = /^Not checked fully: Mushi Mushi read (\d+ files?) \(its limit\) and found no .+ in them\.$/.exec(sentence)
+  if (partial) return `${partial[1]} read (its limit) · none found`
+  if (/^Not checked: this app declares no site address, so there is no site to test\.$/.test(sentence)) return 'Not checked: no site address declared'
+  return null
+}
+
 export function EncryptionSection({ projectId, data, reload, now = () => new Date() }: { projectId: string | null; data: PqReadinessResponse | null; reload: () => void; now?: () => Date }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
@@ -110,7 +123,21 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
                 </Details>
               </div>
             )
-            const sentence = <p className="mt-0.5 text-sm text-fg-secondary wrap-anywhere" data-testid="encryption-sentence">{r.sentence}</p>
+            const short = compactPqSentence(r.sentence)
+            // A partial read keeps its reason on screen, short (T6); the server's full sentence is the
+            // tooltip and the screen-reader text (text walls round 4).
+            const sentence = (
+              <p className="mt-0.5 text-sm text-fg-secondary wrap-anywhere" data-testid="encryption-sentence" title={short ? r.sentence : undefined}>
+                {short ? (
+                  <>
+                    <span aria-hidden>{short}</span>
+                    <span className="sr-only">{r.sentence}</span>
+                  </>
+                ) : (
+                  r.sentence
+                )}
+              </p>
+            )
             // Text walls round 3: an OK layer is one line (its mark and name); what was found opens
             // under it. A layer that needs you or was not checked keeps its one-line reason on screen.
             return (

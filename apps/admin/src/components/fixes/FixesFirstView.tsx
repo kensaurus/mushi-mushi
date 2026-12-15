@@ -68,9 +68,9 @@ function nextStep(cause: string, pipelineHref: string): { text: string; link: { 
     case 'wrong_repo':
       return { text: 'The code lives in another repo. Connect that repo to its app, or dismiss these.', link: { label: 'Connect a repo', to: '/connect' } }
     case 'pr_closed_unmerged':
-      return { text: 'Someone closed the pull request without merging. Reopen it on GitHub, or start a new fix from the report.', link: null }
+      return { text: 'Closed without merging: reopen it on GitHub, or start a new fix.', link: null }
     case 'ci_failed':
-      return { text: 'Their own CI is red. CI repair sends an agent to fix the failing check.', link: { label: 'Send to CI repair', to: pipelineHref } }
+      return { text: 'Their own CI is red.', link: { label: 'Send to CI repair', to: pipelineHref } }
     default:
       return null
   }
