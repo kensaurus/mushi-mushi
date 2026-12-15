@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-16-review-worth-by-evidence",
+      "date": "2026-12-16",
+      "title": "Fixes · the Cursor review runs without an AI key, and follow-ups pick their model by value",
+      "summary": "On apps in early access, a fix's pull request is reviewed on Cursor credit even when the app has no AI key; it is skipped as \"no reviewer available\" only when neither path can review. A review follow-up now picks its model the way a fix does, on the same account and credit pool. How much catching problems is worth on risky changes now comes from how often merged fixes of that risk later came back; until there is enough history it counts the same as on any change. Settings › Fixes shows it on the review's last pick. The writer is the model with the most quality per credit; a dearer one is tried now and then and takes over only when its results are better value.",
+      "upgrade": {
+        "change": "Only on apps in early access whose Mushi Mushi operator turned it on: a pull request on an app with no AI key gets the Cursor review instead of none, and review follow-ups no longer run the app's saved Cursor model unless a person set a follow-up model.",
+        "default": "unchanged",
+        "turnOff": "Set a model for review follow-ups in Settings › Fixes, or leave early access (Get Mushi Mushi changes first)."
+      }
+    },
+    {
       "id": "2026-12-16-fewer-words-round-4",
       "date": "2026-12-16",
       "title": "Console · the last long pages say less",

@@ -571,6 +571,8 @@ function deps(over: Partial<FollowupDeps> = {}, headSha = HEAD): FollowupDeps & 
       return { queued: true }
     },
     safety: async () => ({ allowed: true, tripped: [] }),
+    routeWriter: async () => null,
+    recordPick: async () => null,
     ...over,
   }
 }
@@ -710,6 +712,36 @@ describe('review-followup worker', () => {
     await runReviewFollowups(db3 as never, d3)
     expect(d3.calls.create[0].input.model).toBeDefined()
     expect(rowOf(db3)).toMatchObject({ status: 'dispatched' })
+  })
+
+  it('ADR 0140: on the router\'s apps the follow-up runs the routed writer, on its own payer, and the pick is stored', async () => {
+    const routedPick = { ok: true as const, source: 'setting' as const, role: 'write' as const, spec: 'composer-2.5', modelId: 'composer-2.5', keyId: 'key-hirose', apiKey: null, why: 'test pick' }
+    const asked: Array<{ keyId: string; attemptId: string }> = []
+    const stored: unknown[] = []
+    const db = seed({ org: { review_followup_model: null }, settings: { cursor_default_model: 'grok-4.7?reasoning_effort=xhigh' } })
+    const d = deps({
+      routeWriter: async (_db, input) => {
+        asked.push({ keyId: input.keyId, attemptId: input.attemptId })
+        return routedPick
+      },
+      recordPick: async (_db, row) => {
+        stored.push(row)
+        return null
+      },
+    })
+    await runReviewFollowups(db as never, d)
+    expect(asked).toEqual([{ keyId: 'key-hirose', attemptId: ATTEMPT }])
+    expect(buildCreateAgentV1Body(d.calls.create[0].input as never).model).toEqual({ id: 'composer-2.5' })
+    expect(stored).toEqual([expect.objectContaining({ keyId: 'key-hirose', attemptId: ATTEMPT, pick: routedPick })])
+  })
+
+  it('ADR 0140: a follow-up model a person set wins over the router', async () => {
+    let routedCalls = 0
+    const db = seed()
+    const d = deps({ routeWriter: async () => { routedCalls++; return null } })
+    await runReviewFollowups(db as never, d)
+    expect(routedCalls).toBe(0)
+    expect(buildCreateAgentV1Body(d.calls.create[0].input as never).model).toEqual({ id: 'grok-4.7', params: [{ id: 'reasoning_effort', value: 'xhigh' }] })
   })
 
   it('"Pause: Coding agents" or an open safety stop: the follow-up waits queued and no agent starts', async () => {

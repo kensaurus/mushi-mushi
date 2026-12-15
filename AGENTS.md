@@ -580,7 +580,9 @@ each with a model an optimiser picks; nothing in code names a model.
 | The math (pure) | `_shared/model-router.ts` | Bandit with knapsacks: argmax θ − λ·c; θ Thompson from weak benchmark priors plus our outcomes; λ = max(λ_opp best p̂/c, λ_pace dual pacing), never 0; unpriced = dearest known cost; Pareto pruning; write cascade; plan bandit per report kind; review F-beta by risk tier; reviewer never the writer's family |
 | Reads / writes | `_shared/model-router-db.ts`, `model-router-meter.ts` | Live GET /v1/models (cached a day), `model_router_priors`, `model_router_outcomes()`, accounts the router may spend (spend-down on), `model_router_decisions`, meter-delta cost |
 | Plan step | `_shared/fix-plan-phase*.ts`, `fix-worker`, `agent-status-poll` | Read-only planner first (`fix_attempts.fix_plan`); the poller starts the writer with the plan (or without one after 20 min, and says so) via `_shared/cloud-writer-start.ts` |
-| Review on Cursor | `_shared/cursor-review*.ts`, `agent-pr-review` | Read-only reviewer on the PR head, same verdict schema; API review on failure (`fix_reviews.review_path`) |
+| Review on Cursor | `_shared/cursor-review*.ts`, `agent-pr-review` | Read-only reviewer on the PR head, same verdict schema; runs with no AI key too; API review on failure (`fix_reviews.review_path`) |
+| Review worth per tier | `_shared/model-router-harm.ts` | V_tier from merged fixes per risk tier that regressed, were reverted or reopened within 30 days (pseudo-count 20, V = 1 under 30 outcomes, floor 1) |
+| Follow-ups | `review-followup` (`routeFollowupWriter`) | A follow-up's model is a `write` pick on its own payer and the fix's spend-down pool; a person's follow-up model wins |
 | Console | `GET/PUT /v1/admin/projects/:id/fix-roles` (api-repo), `FixRoleModels.tsx` | Plan / Write / Review pickers, Auto by default, last pick and why |
 
 Overrides: the dispatch's `model_override` > `project_settings.fix_{plan,write,review}_model` > the

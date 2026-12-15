@@ -142,6 +142,7 @@ import { isCursorKeyRefused } from '../_shared/cursor-keys.ts'
 import { isCursorKeyLimitError } from '../_shared/spend-down.ts'
 import { projectOrgRow } from '../_shared/project-org.ts'
 import { fixesWithActiveAsk } from '../_shared/person-changes-db.ts'
+import { recordRouterDecision, routeFollowupWriter, type RolePick } from '../_shared/model-router-db.ts'
 import { runPersonChanges } from './person-changes.ts'
 
 const log = rootLog.child('review-followup')
@@ -236,6 +237,10 @@ export interface FollowupDeps {
    * or CI repair pushes to the PR branch, so it asks as a fix does.
    */
   safety?: (db: SupabaseClient, projectId: string) => Promise<SafetyVerdict>
+  /** ADR 0140: the routed writer on the router's apps (null: off, or nothing picked). */
+  routeWriter?: (db: SupabaseClient, input: { projectId: string; attemptId: string; reportId: string | null; keyId: string; now: Date }) => Promise<Exclude<RolePick, { ok: false }> | null>
+  /** ADR 0140: store the routed pick (best effort). */
+  recordPick?: (db: SupabaseClient, row: { projectId: string; attemptId: string; pick: Exclude<RolePick, { ok: false }>; keyId: string }) => Promise<unknown>
 }
 
 export type FollowupOutcome =
@@ -320,6 +325,8 @@ function defaults(deps: FollowupDeps): Required<FollowupDeps> {
     now: deps.now ?? (() => new Date()),
     newRunId: deps.newRunId ?? (() => crypto.randomUUID()),
     resolveKey: deps.resolveKey ?? resolveFollowupKey,
+    routeWriter: deps.routeWriter ?? routeFollowupWriter,
+    recordPick: deps.recordPick ?? ((db, r) => recordRouterDecision(db, { projectId: r.projectId, attemptId: r.attemptId, pick: { ...r.pick, why: `follow-up: ${r.pick.why}`.slice(0, 300) }, keyId: r.keyId })),
     keyForRun: deps.keyForRun ?? defaultKeyForRun,
     listModels: deps.listModels ?? ((apiKey) => listCursorModelsV1({ apiKey })),
     createAgent: deps.createAgent ?? ((apiKey, input) => createCursorAgentV1({ apiKey }, input)),
@@ -652,11 +659,18 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     appDefault: typeof s.cursor_default_model === 'string' && s.cursor_default_model.trim() ? s.cursor_default_model.trim() : null,
     priorDispatched: ((priorData ?? []) as PriorFollowup[]).filter((p) => p.id !== row.id && p.cursor_agent_id).length,
   })
+  // ADR 0140: on the router's apps the follow-up is a write pick through the optimiser, on the
+  // payer this follow-up already resolved and the fix's spend-down pool. A model a person set for
+  // follow-ups (or for the escalation round) wins, as a dispatch's named model does.
+  const routed = !settings.model && !settings.escalationModel && key.keyId
+    ? await d.routeWriter(db, { projectId: row.project_id, attemptId: row.fix_attempt_id, reportId: row.report_id ?? null, keyId: key.keyId, now }).catch(() => null)
+    : null
+  const chosenSpec = routed?.spec ?? spec
   // No model anywhere: refuse rather than let Cursor run its account default
   // (which may be a cheaper model than the one the app chose).
-  if (!spec) return wait('no_model')
+  if (!chosenSpec) return wait('no_model')
   let model: string | null = null
-  if (spec) {
+  if (chosenSpec) {
     let models: CursorModelInfo[] | null = null
     while (!models) {
       try {
@@ -666,9 +680,10 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
         return wait('models_unavailable', err instanceof Error ? err.message.slice(0, 300) : String(err))
       }
     }
-    const check = validateCursorModel(spec, models)
+    const check = validateCursorModel(chosenSpec, models)
     if (!check.ok) return wait(check.reason, check.detail)
     model = check.model
+    if (routed && key.keyId) await d.recordPick(db, { projectId: row.project_id, attemptId: row.fix_attempt_id, pick: routed, keyId: key.keyId }).catch(() => null)
   }
 
   const prUrl = attempt!.pr_url!

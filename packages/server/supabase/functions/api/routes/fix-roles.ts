@@ -29,7 +29,7 @@ import type { Variables } from '../types.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const COLUMN: Record<FixRole, string> = { plan: 'fix_plan_model', write: 'fix_write_model', review: 'fix_review_model' }
-const LAST_BASE = 'role, source, model, model_id, pool, lambda, quality_mean, quality_sample, cost_value, cost_source, candidates, why, created_at'
+const LAST_BASE = 'role, source, model, model_id, pool, lambda, quality_mean, quality_sample, cost_value, cost_unit, cost_source, candidates, why, created_at'
 // Columns of migration 20261217140000 (read without them before it is applied).
 const LAST_COLUMNS = `${LAST_BASE}, lambda_opp, lambda_pace, ci_low, ci_high, report_kind, risk_tier, plan_ran, plan_uplift, plan_threshold`
 
