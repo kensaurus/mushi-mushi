@@ -1576,6 +1576,25 @@ describe('reportsToRetryAfterHold', () => {
     // e: the held attempt is not the newest one (a later attempt is merge-approved or still open).
     expect([...reportsToRetryAfterHold(attempts, held, now)].sort()).toEqual(['a', 'c'])
   })
+
+  it('counts attempts only since the report was last reopened (report f22ee9ef, 2026-12-15)', () => {
+    const now = new Date('2026-12-15T18:00:00Z')
+    // Two PRs before the reopen on 12-10, then one held PR that Decide for me closed.
+    const attempts = [
+      { id: 'f1', report_id: 'f', created_at: '2026-12-03T23:59:27Z' },
+      { id: 'f2', report_id: 'f', created_at: '2026-12-05T01:31:35Z' },
+      { id: 'f3', report_id: 'f', created_at: '2026-12-15T04:28:11Z' },
+      { id: 'g1', report_id: 'g', created_at: '2026-12-11T00:00:00Z' },
+      { id: 'g2', report_id: 'g', created_at: '2026-12-12T00:00:00Z' },
+      { id: 'g3', report_id: 'g', created_at: '2026-12-13T00:00:00Z' },
+    ]
+    const held = new Set(['f3', 'g3'])
+    const reopened = new Map([['f', '2026-12-10T05:40:04Z'], ['g', '2026-12-10T05:40:04Z']])
+    // Without the window f has three attempts and is never retried.
+    expect([...reportsToRetryAfterHold(attempts, held, now)]).toEqual([])
+    // With it, f has one attempt since the reopen; g still has three.
+    expect([...reportsToRetryAfterHold(attempts, held, now, reopened)]).toEqual(['f'])
+  })
 })
 
 describe('spendDownOutrankNote', () => {

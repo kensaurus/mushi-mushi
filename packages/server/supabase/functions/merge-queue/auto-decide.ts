@@ -370,7 +370,7 @@ export async function runAutoDecide(
           db,
           a,
           'pr_state_changed',
-          decision.do === 'close_superseded' ? 'Closed: superseded' : decision.do === 'close_park' ? 'Closed: waits for a person' : 'Closed: a new fix starts',
+          decision.do === 'close_superseded' ? 'Closed: superseded' : decision.do === 'close_park' ? 'Closed: waits for a person' : 'Closed: back in line for a new fix',
           decision.reason,
           decision.do,
         )

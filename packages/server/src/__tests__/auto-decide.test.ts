@@ -79,6 +79,11 @@ describe('decideFix', () => {
     const notFix = decideFix(input({}, { verdict: 'hold', fixesReport: false, completedAt: ago(HOLD_GRACE_MS + 1) }))
     expect(notFix.do).toBe('close_redo')
     expect(notFix.reason).toContain('does not fix the report')
+    // Decide for me starts no agent itself: the close never promises a fix that no path may start
+    // (report f22ee9ef, 2026-12-15: "starts a new fix", and nothing did).
+    expect(notFix.reason).not.toContain('starts a new fix')
+    expect(notFix.reason).toContain('back in line for a new fix')
+    expect(notFix.reason).toContain('waits for a person')
     // "accept ADR 0043 first" holds are never merged: closed and redone without the flagged part.
     expect(decideFix(input({}, { verdict: 'hold', fixesReport: true, completedAt: ago(HOLD_GRACE_MS + 1) })).do).toBe('close_redo')
   })
