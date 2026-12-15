@@ -77,7 +77,8 @@ function PromiseTileView({ tile }: { tile: PromiseTile }) {
         <dl className="mt-1 space-y-1">
           {tile.numbers.map((n) => (
             <div key={n.id} data-testid="promise-tile-number" data-metric={n.id} data-number-state={n.state}>
-              <dt className="text-2xs text-fg-secondary">{n.label}</dt>
+              {/* The short name, as on Triage grading; the full name is its tooltip (text walls round 3: Home at 390). */}
+              <dt className="text-2xs text-fg-secondary" title={n.short === n.label ? undefined : n.label}>{n.short}</dt>
               <dd>
                 <span className="text-sm font-semibold tabular-nums text-fg">{n.state === 'planned' ? 'Planned' : (n.value ?? '—')}</span>
                 {n.state !== 'planned' ? (

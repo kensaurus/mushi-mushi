@@ -51,6 +51,7 @@ import { feltHeading } from '../../lib/reporterLabel'
 import { SIGN_HINT, SIGN_KINDS, SIGN_LABEL, reportEvidence, writtenByPerson } from '../../lib/assessment'
 import { EVIDENCE_RUNG, RUNG_KEY_LINE, evidenceRung } from '../../lib/evidenceRung'
 import { clipAtWord } from '../../lib/clipText'
+import { InfoHint } from '../ui/fields'
 import { evidenceClaims, type ClaimsReport } from '../../lib/evidenceClaims'
 import { BreakdownCorrection } from './BreakdownCorrection'
 
@@ -215,7 +216,13 @@ export function FeltBrokeSawStrip({
         </div>
 
         <div data-testid="fbs-saw">
-          <dt className="text-2xs font-semibold text-fg-secondary">Saw</dt>
+          {/* The rung key is the heading's tooltip, not a line under the list (text walls round 3). */}
+          <dt className="flex items-center gap-1 text-2xs font-semibold text-fg-secondary">
+            Saw
+            <span data-testid="fbs-rung-key" className="inline-flex">
+              <InfoHint content={RUNG_KEY_LINE} />
+            </span>
+          </dt>
           <dd className="font-semibold text-fg" data-testid="fbs-rung" data-rung={rung.rung} title={rung.hint}>
             <span aria-hidden="true" className="mr-1">{EVIDENCE_RUNG[rung.rung].glyph}</span>
             {EVIDENCE_RUNG[rung.rung].label}
@@ -266,7 +273,6 @@ export function FeltBrokeSawStrip({
               ))}
             </dd>
           )}
-          <dd className="text-2xs text-fg-secondary" data-testid="fbs-rung-key">{RUNG_KEY_LINE}</dd>
         </div>
       </dl>
     </section>

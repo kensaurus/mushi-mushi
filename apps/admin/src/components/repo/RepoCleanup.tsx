@@ -575,7 +575,10 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
             <p className="text-2xs text-fg-muted">Nothing to delete: every branch Mushi Mushi made is gone or still in use.{repo.gone > 0 ? ` ${repo.gone} are already gone from GitHub.` : ''}</p>
           ) : (
             <>
-              <HelpNote data-testid="repo-cleanup-branch-note">Nothing is ticked for you. Tick the ones you want gone; a deleted branch can be restored from this tab.</HelpNote>
+              {/* Before a delete, on screen as one line (text walls round 3: it sat behind an (i)). */}
+              <p className="text-2xs text-fg-secondary" data-testid="repo-cleanup-branch-note">
+                Nothing is ticked for you; a deleted branch can be restored from this tab.
+              </p>
               <ul className="flex flex-col gap-1">
                 {repo.branches.map((b) => (
                   <li key={b.key} className="flex flex-col gap-0.5">
@@ -583,7 +586,16 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
                       <Checkbox label={`${b.branch} at ${shortSha(b.headSha)}`} checked={ticked(b)} disabled={!canRequest} onChange={(on) => onChoose(repo.repo, [b.key], on)} />
                       {b.shippedIn ? <Badge tone="ok">Shipped in #{b.shippedIn}</Badge> : null}
                     </div>
-                    <span className="pl-5 text-2xs text-fg-muted">{b.reason}</span>
+                    {/* "PR number · closed, not merged · date": the same 16-word sentence stood under every
+                        branch (90 at 390 px, text walls round 3); the sentence is the tooltip and the
+                        screen-reader text. */}
+                    <span className="pl-5 text-2xs tabular-nums text-fg-muted" title={b.reason} data-testid="repo-cleanup-branch-why">
+                      <span aria-hidden>
+                        #{b.prNumber} · {b.shippedIn ? 'shipped' : b.prState === 'merged' ? 'merged' : 'closed, not merged'}
+                        {b.closedAt ? ` · ${consoleDate(b.closedAt)}` : ''}
+                      </span>
+                      <span className="sr-only">{b.reason}</span>
+                    </span>
                   </li>
                 ))}
               </ul>
