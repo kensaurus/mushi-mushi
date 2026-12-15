@@ -19,9 +19,11 @@ import { SignalsList } from '../components/reports/SignalsList'
 import { IconReports } from '../components/icons'
 import { EMPTY_REPORTS_STATS, type ReportsStats } from '../components/reports/ReportsStatsTypes'
 import { usePublishPageContext } from '../lib/pageContext'
+import { usePageCopy } from '../lib/copy'
 
 export function SignalsPage() {
   const navigate = useNavigate()
+  const copy = usePageCopy('/signals')
   const activeProjectId = useActiveProjectId()
   const allApps = useProjectScopeMode() === 'all'
   const fetchScope = combinedFetchScope(allApps ? 'all' : 'project')
@@ -38,10 +40,10 @@ export function SignalsPage() {
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-signals">
       <PageHeaderBar
-        title="Signals"
+        title={copy?.title ?? 'Signals'}
         icon={<IconReports />}
         projectScope={allApps ? 'All apps' : projectName}
-        purpose="Guesses Mushi Mushi made on its own. Keep the real bugs; the rest leave after 14 days."
+        purpose={copy?.description ?? 'Guesses Mushi Mushi made on its own. Keep the real bugs; the rest leave after 14 days.'}
         helpTitle="About signals"
         helpWhatIsIt="A signal is a guess nobody reported: a code-audit finding, or rage or dead clicks seen by Sentry. It has no Fix button and is not diagnosed or counted against your plan."
         helpUseCases={['Promote a real one: it moves to Bugs and is diagnosed.', 'Dismiss a wrong one.', 'Ignore the rest: each leaves after 14 days.']}

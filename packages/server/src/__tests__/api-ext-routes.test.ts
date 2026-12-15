@@ -174,7 +174,8 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'breakdown-labels', register: 'registerBreakdownLabelRoutes', count: 2 },
   { file: 'acceptance-checks', register: 'registerAcceptanceCheckRoutes', count: 3 },
   // Review r2: Promise health grew api-loop past its upload budget; the Judge page's one read moves here.
-  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 1 },
+  // r4 P1-6: the owner's targets (PUT promise-targets) joined the promise-health read.
+  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 2 },
 ]
 
 // 2026-12-09: api-ext and api-more over their upload budgets, api-loop about 35 KB from its own.
