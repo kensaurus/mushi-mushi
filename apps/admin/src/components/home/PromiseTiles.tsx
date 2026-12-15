@@ -18,7 +18,7 @@ import { usePageData } from '../../lib/usePageData'
 import { consoleDate } from '../../lib/format'
 import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
 import type { PromiseHealthData } from '../../lib/promiseHealth'
-import { numberScopeWords, predictedWords, promiseHealthPath, promiseTiles, TILE_TONE, tileStateWords, type PromiseTile } from '../../lib/promiseTiles'
+import { numberScopeShort, numberScopeWords, predictedWords, promiseHealthPath, promiseTiles, TILE_TONE, tileStateWords, type PromiseTile } from '../../lib/promiseTiles'
 
 export function PromiseTiles({ projectId }: { projectId: string }) {
   const q = usePageData<PromiseHealthData>(promiseHealthPath(projectId))
@@ -45,7 +45,8 @@ export function PromiseTilesView({ data, failed = false, now }: { data: PromiseH
           <p className="text-xs text-fg-secondary">Could not read the promise numbers just now. Home tries again on its next refresh.</p>
         ) : (
           <>
-            <p className="mb-2 text-2xs text-fg-secondary">
+            {/* Whose rows each number counts sits on the number; Whose voice says it once (text walls round 2). */}
+            <p className="sr-only">
               {PROMISE_POPULATION_SENTENCE} Counted {consoleDate(data.generatedAt, { time: true })}; each number says how new its data is.
             </p>
             <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -79,7 +80,14 @@ function PromiseTileView({ tile }: { tile: PromiseTile }) {
               <dt className="text-2xs text-fg-secondary">{n.label}</dt>
               <dd>
                 <span className="text-sm font-semibold tabular-nums text-fg">{n.state === 'planned' ? 'Planned' : (n.value ?? '—')}</span>
-                {n.state !== 'planned' ? <span className="block text-2xs text-fg-secondary">{numberScopeWords(n)}</span> : null}
+                {n.state !== 'planned' ? (
+                  <>
+                    <span aria-hidden className="block text-2xs tabular-nums text-fg-secondary" title={numberScopeWords(n)} data-testid="promise-tile-scope">
+                      {numberScopeShort(n)}
+                    </span>
+                    <span className="sr-only">{numberScopeWords(n)}</span>
+                  </>
+                ) : null}
               </dd>
             </div>
           ))}

@@ -93,7 +93,11 @@ export function RowStatus({ status }: { status: RowStatusValue }) {
           <ConnectionStatus state={status.state} label={status.label} expiresAt={status.expiresAt} />
         )
       })()}
-      {status.detail ? <span className="text-sm text-fg-secondary">{status.detail}</span> : null}
+      {status.detail ? (
+        <span className="line-clamp-1 text-sm text-fg-secondary" title={typeof status.detail === 'string' ? status.detail : undefined}>
+          {status.detail}
+        </span>
+      ) : null}
     </div>
   )
 }
@@ -141,8 +145,12 @@ export function SettingsRow({
           </span>
         ) : null}
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-medium text-fg">{title}</h3>
-          {purpose ? <RowPurpose purpose={purpose} /> : null}
+          {/* A plain purpose sits in the (i) beside the title (text walls round 2, owner 2026-12-15); a node (a link, a value) stays a line. */}
+          <h3 className="flex items-center gap-1 text-sm font-medium text-fg">
+            {title}
+            {typeof purpose === 'string' ? <InfoHint content={purpose} /> : null}
+          </h3>
+          {typeof purpose === 'string' ? <span className="sr-only">{purpose}</span> : purpose ? <RowPurpose purpose={purpose} /> : null}
           {statusNode ? <div className="mt-1">{statusNode}</div> : null}
         </div>
       </div>

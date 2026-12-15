@@ -16,6 +16,7 @@
  *       GET /v1/admin/judge/evaluations?disagreement=1&sort=score_asc&limit=3&from&to
  */
 
+import { InfoHint } from '../ui/fields'
 import { useState } from 'react'
 import { Loading, Section } from '../ui'
 import { usePageData } from '../../lib/usePageData'
@@ -178,7 +179,9 @@ export function JudgeAgreementOverview({
           <span>{breakdownNote!.lead}</span>
           <span className="font-semibold tabular-nums">{breakdownNote!.value}</span>
           <span className="text-fg-muted tabular-nums">{breakdownNote!.detail}</span>
-          <span className="basis-full text-fg-muted" data-testid="judge-breakdown-agreement-note">{breakdownNote!.note}</span>
+          {/* What this line grades, in its (i) (text walls round 2); read in full to screen readers. */}
+          <span className="sr-only" data-testid="judge-breakdown-agreement-note">{breakdownNote!.note}</span>
+          <InfoHint content={breakdownNote!.note} />
         </p>
       ) : null}
       {people ? <PeopleAgreementLine people={people} /> : null}

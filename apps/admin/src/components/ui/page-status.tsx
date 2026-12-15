@@ -17,8 +17,8 @@
  *
  *          Text walls (owner, 2026-12-15: "text walls? I thought we discussed this already"): when
  *          the numbers are shown and nothing needs the person (ok, info or neutral, no action), the
- *          sentence only restates them, so it is read to screen readers and not drawn. A warn or
- *          danger sentence stays: it is the instruction (console-status-visual-language).
+ *          sentence only restates them, so it is read to screen readers and not drawn. Round 2: in
+ *          every tone, when no action goes with it; the number's own colour carries warn and danger.
  */
 
 import type { ReactNode } from 'react'
@@ -115,7 +115,9 @@ export function PageStatus({
   const allEmpty = metrics.length > 0 && metrics.every((m) => isEmptyMetricValue(m.value))
   if (allEmpty && empty) return <PageFirstStep {...empty} />
   const shown = allEmpty ? [] : metrics
-  const restates = shown.length > 0 && !action && !handedAction && (tone === 'ok' || tone === 'info' || tone === 'neutral')
+  // Round 2 (owner, 2026-12-15): a warn or danger sentence over its own numbers restates them too
+  // ("4 fix PRs failing CI" above a red 4). The coloured number carries the state; an action keeps it.
+  const restates = shown.length > 0 && !action && !handedAction
 
   return (
     <section

@@ -470,7 +470,7 @@ describe('buildNeedsYou', () => {
     const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline, sdk: null, fixQueue: { needs_you: 4 } })
     expect(items.map((i) => i.id)).toEqual(['pipeline_review_no_key', 'fixes_need_you'])
     expect(items[1]).toMatchObject({
-      text: '4 bugs need you: a fix to review, a fix that failed, or a decision.',
+      text: '4 bugs need you',
       action: { label: 'Open Fixes', to: '/fixes?project=p1' },
       // The number itself, for Home's "+3 since you last looked" (live walk 2026-12-01).
       count: 4,

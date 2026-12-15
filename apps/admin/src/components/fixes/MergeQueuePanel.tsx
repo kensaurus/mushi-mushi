@@ -23,6 +23,7 @@
  */
 
 import { InfoHint } from '../ui/fields'
+import { consoleDate } from '../../lib/format'
 import { useCallback, useEffect, useState } from 'react'
 import { Badge, Btn, Card, FILTER_SELECT_CLASS, RelativeTime, SegmentedControl, Toggle } from '../ui'
 import { useToast } from '../../lib/toast'
@@ -360,8 +361,11 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       )}
       {release?.autoDecideChange?.on && release.autoDecide && (
         // One line; the person's full reason is the tooltip (owner, 2026-12-15: text walls).
-        <p className="truncate text-2xs text-fg-muted" title={autoDecideChangeLine(release.autoDecideChange)} data-testid="auto-decide-change">
-          {autoDecideChangeLine(release.autoDecideChange)}
+        // Who turned it on and why, in the (i) (text walls round 2); read in full to screen readers.
+        <p className="flex items-center gap-1 text-2xs text-fg-muted" data-testid="auto-decide-change">
+          <span aria-hidden>Turned on {consoleDate(release.autoDecideChange.at)}</span>
+          <span className="sr-only">{autoDecideChangeLine(release.autoDecideChange)}</span>
+          <InfoHint content={autoDecideChangeLine(release.autoDecideChange)} />
         </p>
       )}
       {release?.autoDecide && (
@@ -394,8 +398,9 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           <span>nothing merges on its own</span>
           <InfoHint content="Mushi Mushi queues and closes nothing on its own. Only fixes a person queues can merge, and each still needs the AI review, CI and the quality gate." />
           {release.autoDecideChange && !release.autoDecideChange.on && (
-            <span className="basis-full truncate text-fg-muted" title={autoDecideChangeLine(release.autoDecideChange)} data-testid="auto-decide-paused-by">
-              {autoDecideChangeLine(release.autoDecideChange)}
+            <span className="inline-flex items-center gap-1 text-fg-muted" data-testid="auto-decide-paused-by">
+              <span className="sr-only">{autoDecideChangeLine(release.autoDecideChange)}</span>
+              <InfoHint content={autoDecideChangeLine(release.autoDecideChange)} />
             </span>
           )}
         </p>
