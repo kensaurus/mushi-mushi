@@ -71,7 +71,8 @@ function liveDeps(db: Db, installationId: number): CommentAskDeps {
       for (const fix of leads) {
         const { data: kids, error: kidsErr } = await db.from('fix_attempts').select('report_id').eq('combined_into', fix.id)
         if (kidsErr) throw new Error(`fix read failed: ${kidsErr.message}`)
-        const reportIds = [...new Set([fix.report_id, ...((kids ?? []) as Array<{ report_id: string | null }>).map((k) => k.report_id).filter((x): x is string => !!x)])]
+        const kidIds = ((kids ?? []) as Array<{ report_id: string | null }>).map((k) => k.report_id)
+        const reportIds = [...new Set([fix.report_id, ...kidIds].filter((x): x is string => !!x))]
         out.push({ ...fix, report_id: fix.report_id, reportIds })
       }
       return out
