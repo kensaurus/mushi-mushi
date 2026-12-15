@@ -13,7 +13,7 @@
  *     { plan_mode: 'on' | 'off' | null }: force the plan step on or off; null = the optimiser.
  *
  * Console only, like cursor-turns.ts: which models spend an app's Cursor credit is a console
- * decision. Served by api-loop (next to fix-agent.ts); api forwards the path.
+ * decision. Served by api-repo (the router it imports is heavy); api forwards the path.
  */
 
 import type { Hono } from 'npm:hono@4'

@@ -27,7 +27,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { markRouterRunFinished } from './model-router-meter.ts'
+import { markRouterRunFinished } from './model-router-run.ts'
 import { log } from './logger.ts'
 import { keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn } from './byok-scope.ts'
 import { isCursorKeyLimitError } from './spend-down.ts'

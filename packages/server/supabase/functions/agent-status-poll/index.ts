@@ -48,7 +48,7 @@ import {
   type FixAttemptRow,
 } from '../_shared/agent-adapters.ts'
 import { advancePlanSteps, type PlanAdvanceSummary } from '../_shared/fix-plan-phase-db.ts'
-import { markRouterRunFinished } from '../_shared/model-router-meter.ts'
+import { markRouterRunFinished } from '../_shared/model-router-run.ts'
 
 const log = rootLog.child('agent-status-poll')
 

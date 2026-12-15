@@ -24,6 +24,8 @@
  *            - AI keys (byok-keys.ts) and Research (research.ts), from api on
  *              2026-12-14, split out of settings-research.ts when api was 254
  *              bytes under its budget.
+ *            - The fix role router's settings (fix-roles.ts, ADR 0140), from api-loop on
+ *              2026-12-15, when the budgeted router took api-loop 13 KB past its budget.
  *          All four are rarely called and carry heavy imports no route left
  *          behind uses, so the move freed about 138 KB in api-ext and 264 KB
  *          in api-more.
@@ -53,6 +55,7 @@ import { registerCodeHealthRoutes } from '../api/routes/code-health.ts'
 import { registerPluginsMarketplaceRoutes } from '../api/routes/plugins-marketplace.ts'
 import { registerByokKeysRoutes } from '../api/routes/byok-keys.ts'
 import { registerResearchRoutes } from '../api/routes/research.ts'
+import { registerFixRolesRoutes } from '../api/routes/fix-roles.ts'
 
 ensureSentry('api-repo')
 
@@ -80,6 +83,8 @@ registerPluginsMarketplaceRoutes(app)
 // their order from settings-research.ts; Research shares no path with them, so it can follow.
 registerByokKeysRoutes(app)
 registerResearchRoutes(app)
+// The models that plan, write and review an app's fixes (ADR 0140), here for its imports (the router).
+registerFixRolesRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

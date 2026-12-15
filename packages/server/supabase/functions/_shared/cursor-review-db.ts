@@ -24,7 +24,7 @@ import { buildCursorReviewPrompt, cursorReviewStep, parseCursorReviewState, type
 import type { AgentPrReviewRaw } from './fix-review.ts'
 import { log } from './logger.ts'
 import { pickRoleModel, recordRouterDecision, routerFlagOn } from './model-router-db.ts'
-import { markRouterRunFinished } from './model-router-meter.ts'
+import { markRouterRunFinished } from './model-router-run.ts'
 import type { RiskTier } from './model-router.ts'
 import { projectOrgRow } from './project-org.ts'
 import { safetyCheck } from './safety-stops.ts'

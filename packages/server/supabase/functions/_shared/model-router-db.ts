@@ -491,4 +491,4 @@ export async function markRouterRunStarted(db: SupabaseClient, decisionId: strin
 
 const round = (n: number) => Math.round(n * 10_000) / 10_000
 
-export { markRouterRunFinished } from './model-router-meter.ts'
+export { markRouterRunFinished } from './model-router-run.ts'
