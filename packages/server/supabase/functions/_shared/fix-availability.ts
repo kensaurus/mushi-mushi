@@ -64,19 +64,37 @@ export async function readFixerOnRequest(db: Db, projectId: string): Promise<boo
   return fixerRunsOnRequest(settings.data, hasRepo, hasCursorKey)
 }
 
+export interface CursorKeyScope {
+  project_id: string | null
+  organization_id: string | null
+  owner_user_id: string | null
+  exhausted_until: string | null
+}
+
+export interface AppKeyScope {
+  id: string
+  organization_id: string | null
+  owner_id: string | null
+}
+
+/**
+ * Pure: does one of these active Cursor keys serve the app? Its own key, else its team's, else its owner's,
+ * and never a key that is out of usage right now. Home and Connections both read the answer through this.
+ */
+export function cursorKeyServesApp(keys: readonly CursorKeyScope[], app: AppKeyScope, nowMs: number): boolean {
+  return keys.some((k) => {
+    if (k.exhausted_until && Date.parse(k.exhausted_until) > nowMs) return false
+    if (k.project_id) return k.project_id === app.id
+    if (k.organization_id) return k.organization_id === app.organization_id
+    return !!k.owner_user_id && k.owner_user_id === app.owner_id
+  })
+}
+
 /** An active Cursor key (AI keys, byok_keys) that serves the app: its own, its team's or its owner's. */
 export async function readCursorKeyServes(db: Db, projectId: string): Promise<boolean | undefined> {
   const project = await (db.from('projects').select('organization_id, owner_id').eq('id', projectId).maybeSingle() as Read<{ organization_id: string | null; owner_id: string | null }>)
   if (project.error) return undefined
-  const keys = await (db.from('byok_keys').select('project_id, organization_id, owner_user_id, status, exhausted_until').eq('provider_slug', 'cursor').eq('status', 'active').limit(500) as Read<Array<{ project_id: string | null; organization_id: string | null; owner_user_id: string | null; exhausted_until: string | null }>>)
+  const keys = await (db.from('byok_keys').select('project_id, organization_id, owner_user_id, status, exhausted_until').eq('provider_slug', 'cursor').eq('status', 'active').limit(500) as Read<CursorKeyScope[]>)
   if (keys.error) return undefined
-  const org = project.data?.organization_id ?? null
-  const owner = project.data?.owner_id ?? null
-  const now = Date.now()
-  return (keys.data ?? []).some((k) => {
-    if (k.exhausted_until && Date.parse(k.exhausted_until) > now) return false
-    if (k.project_id) return k.project_id === projectId
-    if (k.organization_id) return k.organization_id === org
-    return !!k.owner_user_id && k.owner_user_id === owner
-  })
+  return cursorKeyServesApp(keys.data ?? [], { id: projectId, organization_id: project.data?.organization_id ?? null, owner_id: project.data?.owner_id ?? null }, Date.now())
 }
