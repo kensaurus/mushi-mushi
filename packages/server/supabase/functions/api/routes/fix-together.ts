@@ -261,7 +261,9 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
   const viewer = denyViewerWrite(c, (a.role as string | null | undefined) ?? null, 'start fixes')
   if (viewer) return viewer
 
-  const body = (await c.req.json().catch(() => ({}))) as { reportIds?: unknown; via?: unknown; laneId?: unknown }
+  const body = (await c.req.json().catch(() => ({}))) as { reportIds?: unknown; via?: unknown; laneId?: unknown; cursorKeyId?: unknown }
+  const keyChoice = parseCursorKeyChoice(body.cursorKeyId)
+  if (!keyChoice.ok) return jsonError(c, 'INVALID_CURSOR_KEY', keyChoice.message, 400)
   const ids = Array.isArray(body.reportIds) ? [...new Set(body.reportIds.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))] : []
   if (ids.length < 2) return jsonError(c, 'VALIDATION_ERROR', 'Pick at least two findings to fix together.', 400)
   if (ids.length > TOGETHER_MAX_SELECTED) return jsonError(c, 'VALIDATION_ERROR', `Pick at most ${TOGETHER_MAX_SELECTED} findings at a time (you picked ${ids.length}).`, 400)
@@ -271,7 +273,23 @@ async function fixTogether(c: Context, deps: FixTogetherDeps): Promise<Response>
   // else Mushi's cloud fix. The queue row and the audit row name the caller.
   const way = await chooseWay(c, db, { projectId, userId, via: body.via, laneId: body.laneId, together: true, answers: false, appLanesFor: a })
   if (way instanceof Response) return way
-  return startFixes(c, deps, db, { projectId, userId, ids, way })
+  // Who pays (#1417), as on a single fix and on Ask for changes: the Cursor account the person
+  // chose, checked before anything starts. A worker lane never bills one (2026-12-15: combined
+  // fixes ignored the choice and fell back to the pool's hourly key).
+  const cursorKeyId = way.via === 'cloud' ? keyChoice.id : null
+  if (cursorKeyId) {
+    const [{ data: settings, error: settingsErr }, { data: repos, error: reposErr }] = await Promise.all([
+      db.from('project_settings').select('cursor_default_model, github_repo_url, codebase_repo_url').eq('project_id', projectId).maybeSingle(),
+      db.from('project_repos').select('repo_url, is_primary').eq('project_id', projectId),
+    ])
+    if (settingsErr || reposErr) return jsonError(c, 'DB_ERROR', 'Could not read the app settings. Try again.', 500)
+    const st = (settings ?? {}) as { cursor_default_model?: string | null; github_repo_url?: string | null; codebase_repo_url?: string | null }
+    const linked = (repos ?? []) as Array<{ repo_url: string; is_primary: boolean }>
+    const repoUrl = linked.find((x) => x.is_primary)?.repo_url ?? st.github_repo_url ?? st.codebase_repo_url ?? null
+    const paid = await deps.chosenKey(db as never, projectId, cursorKeyId, { repoUrl, model: st.cursor_default_model ?? null, viewerId: userId })
+    if (!paid.ok) return jsonError(c, 'ACCOUNT_CANNOT_PAY', paid.message, 409)
+  }
+  return startFixes(c, deps, db, { projectId, userId, ids, way, cursorKeyId })
 }
 
 /** The app's own stops on this way of fixing, or null when it may start. */
