@@ -116,8 +116,10 @@ describe('FixRoleModels', () => {
 
   it('marks an estimated cost, never presents it as a price', async () => {
     const { costText } = await import('./FixRoleModels')
-    expect(costText({ cost_value: 12, cost_source: 'estimated' })).toBe('$12.00 est.')
-    expect(costText({ cost_value: 4.21, cost_source: 'list_price' })).toBe('$4.21')
+    expect(costText({ cost_value: 12, cost_source: 'estimated', cost_unit: 'usd' })).toBe('$12.00 est.')
+    expect(costText({ cost_value: 4.21, cost_source: 'list_price', cost_unit: 'usd' })).toBe('$4.21')
+    // A metered pool is priced in its own percent, never shown as dollars.
+    expect(costText({ cost_value: 0.1, cost_source: 'list_price', cost_unit: 'pct' })).toBe('0.10% of pool')
     expect(costText({ cost_value: null, cost_source: null })).toBe('–')
   })
 })
