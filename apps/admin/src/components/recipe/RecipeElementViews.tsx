@@ -224,10 +224,10 @@ const DEPLOY_STATUS: Record<DeployTargetStatus, { label: string; tone: BadgeTone
 function DeployPanel({ view }: { view: DeployView }) {
   if (view.targets.length === 0) {
     return (
-      <HelpNote>
-        Not set up. To see what each place runs, add <span className="font-mono">deploy.targets</span> (with a version URL) to the{' '}
-        <span className="font-mono">mushi.recipe.json</span> file at your repo root.
-      </HelpNote>
+      <p className="text-xs text-fg-secondary">
+        Not set up: add <span className="font-mono">deploy.targets</span> with a version URL to{' '}
+        <span className="font-mono">mushi.recipe.json</span>.
+      </p>
     )
   }
   return (

@@ -54,10 +54,10 @@ export function DirectionsBoardView({ projectId, data }: { projectId: string; da
 
   if (data.directions.length === 0) {
     return (
-      <HelpNote>
-        No art directions found. Put each direction&apos;s token files in its own <span className="font-mono">directions/&lt;name&gt;/</span>{' '}
-        folder and point mushi.recipe.json at the active one.
-      </HelpNote>
+      <p className="text-sm text-fg-muted">
+        No art directions: add token folders under <span className="font-mono">directions/&lt;name&gt;/</span>{' '}
+        and point mushi.recipe.json at one.
+      </p>
     )
   }
 

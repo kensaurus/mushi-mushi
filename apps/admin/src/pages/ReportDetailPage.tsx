@@ -377,7 +377,7 @@ function ReportNotFound({ id }: { id: string }) {
           We can't find <em>that report</em>.
         </>
       }
-      lead="It may have been deleted, or it belongs to an app you can't open. Open it from the Bugs list instead."
+      lead="Deleted, or in an app you can't open. Open it from the Bugs list."
       detail={
         <code className="break-all rounded bg-editorial-paper-wash px-2 py-0.5">
           {id}
@@ -707,7 +707,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   )
 
   return (
-    <HelpNote>
+    <div>
       <PageHeaderBar
         title="Bug report"
         contextChip={null}
@@ -789,8 +789,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} onChanged={onReload} />
       {report.restricted_at && (
         <Callout tone="warn" label="Restricted while an erasure waits" className="mb-3" data-testid="report-restricted">
-          This person asked to be erased, and the request waits for a legal hold on this app. Until then no AI runs on this
-          report, no fix starts and no notification goes out about it. You can still read and export it.
+          Erasure waits on a legal hold: no AI, fixes or notifications for this report. You can still read and export it.
         </Callout>
       )}
 
@@ -1238,7 +1237,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       </Section>
 
       <ReportRelatedFooter report={report} dispatchState={dispatchState} />
-    </HelpNote>
+    </div>
   )
 }
 
