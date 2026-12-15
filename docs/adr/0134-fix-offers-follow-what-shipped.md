@@ -152,18 +152,25 @@ It changes nothing until the owner accepts it or lets it lapse.
   from the dispatch's metadata, so a tenant's app never gets the rule.
 - **Time limit:** the rule ends on its own at that time. A time more than 14 days ahead, or one
   that cannot be read, holds nothing, so a forgotten value cannot widen it for good.
-- **What it admits on the fit of 2026-12-15:**
+- **Kinds that cross the bar on the fit of 2026-12-15:**
 
   | Kind | Shipped | Fixes | Rate |
   |---|---|---|---|
-  | rule check (library-modernizer and security findings) | 54 | 155 | 0.35 |
+  | rule check | 54 | 155 | 0.35 |
   | stage1 Sentry | 28 | 77 | 0.36 |
   | stage2 API | 23 | 47 | 0.49 |
   | stage2 widget | 65 | 176 | 0.37 |
 
   stage2 Sentry (0.28) stays out.
-- **Public widget:** stage2 widget reports also still wait for a person while the app's
-  `public_reports_wait` flag is on. Anyone can write those reports, and their words reach the agent.
+- **What gets through the later brakes:** the floor and cap of `ask_cap_and_source_floor` and
+  `public_reports_wait` still apply. Both are at stage ring0, and every operator app is ring 0.
+  - **Admitted:** security findings (`security_check`, `security_advisory`). They are exempt from
+    the floor and the cap, so these are what this rule adds: 8 never tried and up to 10 retries on
+    the operator's apps that day.
+  - **Still held:** library-modernizer and Sentry by the source floor; API reports by the ask
+    cap; widget reports until a person queues them.
+- **Not in this amendment:** to spend more, the owner can decide the fixes that wait (the ask cap
+  counts them) or lift the source floor. Both are owner calls.
 - **Unchanged:** the ask cap, the per-report budget and the high-risk diff gate (ADR 0132) apply
   as before.
 
