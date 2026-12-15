@@ -87,6 +87,7 @@ function MetricLine({ m, noUserReportsSaid, sharedScope }: { m: PromiseHealthMet
         <span className="text-fg-muted" data-testid="promise-health-planned">Planned</span>
       ) : (
         <>
+          {/* The value keeps its reason on screen ("Not measured: …", #1495 T6): never a tooltip. */}
           <span className={`font-medium tabular-nums ${m.state === 'needs_you' ? 'text-danger' : 'text-fg'}`}>{metricValue(m, undefined, { noUserReportsSaid })}</span>
           {split ? <span className="tabular-nums text-fg-secondary" data-testid="promise-health-split">{split}</span> : null}
           {note ? <span className="text-fg-secondary" data-testid="promise-health-note">{note}</span> : null}

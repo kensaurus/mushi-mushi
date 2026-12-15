@@ -237,6 +237,19 @@ export function signOffDetail(c: HeldCounts): string {
   return parts.filter(Boolean).join(' · ')
 }
 
+/** The hero's second line in marks (text walls round 2): "≥30 min · +3 to read later"; the sentence is its tooltip. */
+export function signOffDetailShort(c: HeldCounts): string {
+  const p = signOffProgress(c)
+  const lead = leadCount(c)
+  const baseline = Math.max(0, c.highUnreviewed - lead)
+  const mins = lead * HIGH_RISK_READ_MINUTES
+  const time = mins < 60 ? `${mins} min` : `${Math.floor(mins / 30) / 2} h`
+  const parts = [lead > 0 ? `≥${time}` : null]
+  if (baseline > 0) parts.push(`+${baseline} baseline only`)
+  if (p.otherUnread > 0) parts.push(`+${p.otherUnread} to read later`)
+  return parts.filter(Boolean).join(' · ')
+}
+
 /** The sidebar badge: held fixes nobody read since they shipped (null: no badge). */
 export function signOffBadgeCount(s: SignOffCountsState): number | null {
   return s.kind === 'ready' && s.counts.unreviewed > 0 ? s.counts.unreviewed : null

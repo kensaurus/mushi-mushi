@@ -51,8 +51,11 @@ describe('VoiceBarView', () => {
   it('says whose reports, how many, over what window and when they were counted (G3)', async () => {
     await render(voiceModel({ end_user: 36, operator: 13, agent: 5, machine: 611, all: 665 }), false, '2026-12-14T05:02:00Z')
     expect(container.textContent).toContain('Whose voice, last 30 days')
-    expect(container.textContent).toContain('665 reports, as the Bugs list counts them')
-    expect(container.textContent).toMatch(/Counted 14 Dec \d\d:\d\d\./)
+    // Round 2 of the text walls: a count and a time on screen, how it is counted in the (i).
+    expect(container.querySelector('[data-testid="home-voice-caption"]')!.textContent).toContain('665 reports')
+    expect(container.innerHTML).toContain('Counted as the Bugs list counts them, test reports left out.')
+    // When it was counted, as "665 reports · 14 Dec 05:02" (G3 kept: whose, how many, when).
+    expect(container.querySelector('[data-testid="home-voice-caption"]')!.textContent).toMatch(/665 reports · 14 Dec \d\d:\d\d/)
   })
 
   it('adds the note when your users wrote under 10%, and not otherwise', async () => {

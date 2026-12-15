@@ -11,6 +11,7 @@
 
 import { Link } from 'react-router-dom'
 import { Section } from '../ui'
+import { InfoHint } from '../ui/fields'
 import { usePageData } from '../../lib/usePageData'
 import { consoleDate } from '../../lib/format'
 import { VOICE_WINDOW_DAYS, voiceListQuery, voiceModel, type VoiceKind, type VoiceModel } from '../../lib/reporterVoice'
@@ -67,9 +68,10 @@ export function VoiceBarView({ model, failed = false, countedAt = null }: { mode
           </p>
         ) : (
           <>
-            <p className="mb-1.5 text-2xs text-fg-secondary">
-              {model.total.toLocaleString('en-US')} reports, as the Bugs list counts them (test reports left out).
-              {countedAt ? ` Counted ${consoleDate(countedAt, { time: true })}.` : ''}
+            {/* Round 2 of the text walls (owner, 2026-12-15): a count and a time, the rest in the (i). */}
+            <p className="mb-1.5 flex items-center gap-1 text-2xs tabular-nums text-fg-secondary" data-testid="home-voice-caption">
+              {model.total.toLocaleString('en-US')} reports{countedAt ? ` · ${consoleDate(countedAt, { time: true })}` : ''}
+              <InfoHint content="Counted as the Bugs list counts them, test reports left out. Numbers counted from reports count your users only; the rest count all activity in this app." />
             </p>
             <div
               role="img"
@@ -102,7 +104,8 @@ export function VoiceBarView({ model, failed = false, countedAt = null }: { mode
               </p>
             ) : null}
             {model.note ? (
-              <p className="mt-1 text-xs font-medium text-warn-foreground" data-testid="home-voice-note">
+              // The bar and its legend already show it; the sentence is read to screen readers only.
+              <p className="sr-only" data-testid="home-voice-note">
                 {model.note}
               </p>
             ) : null}

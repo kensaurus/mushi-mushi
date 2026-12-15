@@ -201,10 +201,16 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
         <h3 className="text-sm font-semibold text-fg">Why the AI review held it</h3>
         {why ? (
           // The AI review's own words, labelled as such (walk r9 #38); code in <code>, nothing else rendered.
-          <p className="text-sm text-fg" data-testid="fixes-held-review">
-            <span className="text-fg-faint">AI reviewer: </span>
-            {renderInlineCode(why)}
-          </p>
+          // First line on screen, the whole review one click away (text walls round 2, owner 2026-12-15).
+          <details className="group text-sm text-fg" data-testid="fixes-held-review-box">
+            <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+              <span className="line-clamp-1 group-open:line-clamp-none" data-testid="fixes-held-review">
+                <span className="text-fg-faint">AI reviewer: </span>
+                {renderInlineCode(why)}
+              </span>
+              <span className="text-2xs font-medium text-link group-open:hidden">Show the review</span>
+            </summary>
+          </details>
         ) : (
           <p className="text-sm text-fg-secondary">The review stored no reason for this fix. Read the diff.</p>
         )}
