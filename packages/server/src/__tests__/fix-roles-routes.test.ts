@@ -90,8 +90,7 @@ function setup() {
   }, { uniques: { project_settings: ['project_id'] } })
   const audits: unknown[][] = []
   const app = new FakeApp()
-  const pass = (async (_c: unknown, next: () => Promise<void>) => next()) as never
-  routes.registerFixRolesRoutes(app as never, { getServiceClient: () => db as never, adminOrApiKeyRead: pass, adminOrApiKeyWrite: pass, logAudit: (async (...a: unknown[]) => { audits.push(a) }) as never })
+  routes.registerFixRolesRoutes(app as never, { getServiceClient: () => db as never, logAudit: (async (...a: unknown[]) => { audits.push(a) }) as never })
   return { db, app, audits }
 }
 

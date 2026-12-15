@@ -1,20 +1,21 @@
 /**
  * fix-roles.ts — which Cursor model plans, writes and reviews an app's fixes (ADR 0140).
  *
- *   GET /v1/admin/projects/:id/fix-roles   adminOrApiKey(mcp:read)
+ *   GET /v1/admin/projects/:id/fix-roles   jwtAuth (a console session)
  *     { on, can_change, roles: { plan|write|review: { setting, choices[], last } } }
  *     `on`: the release flag fix_role_router is on for this app. `setting` null = the optimiser.
  *     `choices`: the live Cursor models with evidence for the role. `last`: the latest pick and
  *     why (model, source, quality mean and draw, cost and its unit, λ, ρ, pool, candidates).
- *   PUT /v1/admin/projects/:id/fix-roles   adminOrApiKey(mcp:write), owner or admin, audited
+ *   PUT /v1/admin/projects/:id/fix-roles   jwtAuth, owner or admin, audited
  *     { role, model: string | null }: null hands the role back to the optimiser; a model is
  *     checked against the live list first (validateModelSpec), so a bad name never reaches Cursor.
  *
- * Served by api-loop (next to fix-agent.ts); api forwards the path.
+ * Console only, like cursor-turns.ts: which models spend an app's Cursor credit is a console
+ * decision. Served by api-loop (next to fix-agent.ts); api forwards the path.
  */
 
-import type { Hono, MiddlewareHandler } from 'npm:hono@4'
-import { adminOrApiKey } from '../../_shared/auth.ts'
+import type { Hono } from 'npm:hono@4'
+import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { canToggleAutofix } from '../../_shared/autofix-toggle.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -30,15 +31,11 @@ const LAST_COLUMNS = 'role, source, model, model_id, pool, lambda, rho, quality_
 
 export interface FixRolesRouteDeps {
   getServiceClient: typeof getServiceClient
-  adminOrApiKeyRead: MiddlewareHandler
-  adminOrApiKeyWrite: MiddlewareHandler
   logAudit: typeof logAudit
 }
 
 const defaultDeps: FixRolesRouteDeps = {
   getServiceClient,
-  adminOrApiKeyRead: adminOrApiKey({ scope: 'mcp:read' }) as MiddlewareHandler,
-  adminOrApiKeyWrite: adminOrApiKey({ scope: 'mcp:write' }) as MiddlewareHandler,
   logAudit,
 }
 
@@ -50,7 +47,7 @@ async function catalogFor(db: Db, projectId: string) {
 }
 
 export function registerFixRolesRoutes(app: Hono<{ Variables: Variables }>, deps: FixRolesRouteDeps = defaultDeps): void {
-  app.get('/v1/admin/projects/:id/fix-roles', deps.adminOrApiKeyRead, async (c) => {
+  app.get('/v1/admin/projects/:id/fix-roles', jwtAuth, async (c) => {
     const projectId = c.req.param('id') ?? ''
     const userId = c.get('userId') as string
     const db = deps.getServiceClient()
@@ -77,7 +74,7 @@ export function registerFixRolesRoutes(app: Hono<{ Variables: Variables }>, deps
     return c.json({ ok: true, data: { on: true, can_change: canToggleAutofix(access.role), roles } })
   })
 
-  app.put('/v1/admin/projects/:id/fix-roles', deps.adminOrApiKeyWrite, async (c) => {
+  app.put('/v1/admin/projects/:id/fix-roles', jwtAuth, async (c) => {
     const projectId = c.req.param('id') ?? ''
     const userId = c.get('userId') as string
     const db = deps.getServiceClient()
@@ -109,7 +106,7 @@ export function registerFixRolesRoutes(app: Hono<{ Variables: Variables }>, deps
         role,
         from,
         to: model,
-        via: c.get('authMethod') === 'apiKey' ? 'api_key' : 'console',
+        via: 'console',
       })
       .catch((err: unknown) => log.warn('fix role audit write failed', { projectId, userId, err: err instanceof Error ? err.message : String(err) }))
     return c.json({ ok: true, data: { role, model } })
