@@ -40,7 +40,7 @@ import { contentClaimOf, contentClaimReason } from './content-claim.ts'
 import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
 import { WAITING_ON_OWNER_REASON, waitingOnOwner } from './waiting-on-owner.ts'
-import { certifiedFor, type FixOutcomeStrata } from './fix-outcome-strata.ts'
+import { certifiedFor, type CertifyPurpose, type FixOutcomeStrata } from './fix-outcome-strata.ts'
 import { automaticFixRefusal, type AutoPauseWhy } from './report-auto-budget.ts'
 
 /**
@@ -415,7 +415,7 @@ export const PUBLIC_REPORT_REASON =
 export function uncertifiedFor(
   r: DiagnosisReportRow,
   strata: FixOutcomeStrata | null | undefined,
-  purpose: 'auto' | 'spend_down' = 'auto',
+  purpose: CertifyPurpose = 'auto',
 ): boolean {
   if (r.custom_metadata?.source === 'admin_test_report') return false
   return !certifiedFor(r, strata, purpose)
@@ -489,7 +489,7 @@ export function decideAutomaticFixGate(input: {
   /** How often fixes for each kind of report shipped (fix-outcome-strata-db.ts). Missing = not certified. */
   strata?: FixOutcomeStrata | null
   /** spend_down: a spend-down dispatch, certified at its own bound (ADR 0134 §4, prepaid credits). */
-  purpose?: 'auto' | 'spend_down'
+  purpose?: CertifyPurpose
 }): BrakeVerdict {
   const byMode = automaticFixBlockedByMode(input.mode)
   if (byMode || !allowsAutomaticFixes(input.mode)) {
