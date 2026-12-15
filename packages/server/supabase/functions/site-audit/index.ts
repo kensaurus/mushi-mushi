@@ -32,14 +32,13 @@ import { resolveFirecrawl } from '../_shared/firecrawl.ts'
 import { assertProviderAddress, FIRECRAWL_CLOUD_BASE, isProviderUrl, requireCap, webFetchProviderOf, type WebFetchProvider } from '../_shared/web-fetch-provider.ts'
 import { SITE_WATCH_USER_AGENT } from '../_shared/site-watch.ts'
 import { monitorScrapeBody, untagMonitorUrl } from '../_shared/monitor-url.ts'
+import { pageFindings, pageHtmlForRules } from '../_shared/site-audit-locale.ts'
 import {
   isBrokenStatus,
   isDocumentUrl,
   isUnreadableRender,
   linkFindings,
   linkTargets,
-  pageFindings,
-  pageHtmlForRules,
   reportDrafts,
   SITE_AUDIT_RULES,
   type AuditPage,

@@ -6,17 +6,15 @@
  *          without alt, dead links, and the bot walls that must not count.
  */
 import { describe, expect, it } from 'vitest'
+import { droppedLocaleLinks, pageFindings, pageHtmlForRules } from '../../supabase/functions/_shared/site-audit-locale.ts'
 import {
-  droppedLocaleLinks,
   imagesWithoutAlt,
-  pageHtmlForRules,
   isBrokenStatus,
   isDocumentUrl,
   leakedStrings,
   linkFindings,
   linkTargets,
   nextRunAfterCadenceChange,
-  pageFindings,
   pathLocale,
   reportDrafts,
   wrongScript,
