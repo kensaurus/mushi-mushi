@@ -178,4 +178,30 @@ describe('runSiteAudits', () => {
     expect(report.description).toContain('— /pricing')
     expect(report.description).not.toContain('— /why')
   })
+
+  it('files a locale drop when an ordinary link shares the toggle URL', async () => {
+    const db = seed()
+    const pages = [
+      {
+        metadata: {
+          sourceURL: `${BASE}/en/why?${AUDIT_TAG}`,
+          statusCode: 200,
+          title: 'Why this camp exists for visitors who read English',
+          description: 'An English page about the camp and who it is for',
+          language: 'en',
+        },
+        html: `<a href="/why" hreflang="ja">日本語</a><a href="${BASE}/why">Why</a>`,
+        markdown: '',
+        links: [`${BASE}/why`],
+      },
+    ]
+    const { f } = fakeFetch({}, { v: 'completed' }, pages)
+    const deps = { now: () => T0, fetch: f, resolveKey: async () => 'fc-test' }
+    await w.runSiteAudits(db as never, deps)
+    const out = await w.runSiteAudits(db as never, { ...deps, now: () => new Date(T0.getTime() + 3_600_000) })
+    expect(out[0].outcome).toBe('audited 1 pages, filed 1')
+    const report = db.table('reports')[0]
+    expect((report.custom_metadata as { rule: string }).rule).toBe('locale_link_drop')
+    expect(report.description).toContain('— /why')
+  })
 })

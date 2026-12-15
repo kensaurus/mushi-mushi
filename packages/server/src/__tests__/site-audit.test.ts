@@ -89,7 +89,48 @@ describe('pageFindings', () => {
     expect(droppedLocaleLinks(enWhy(['/pricing'], '<a href="/pricing">Pricing</a>'), 'en', enSiblings)).toEqual(['/pricing'])
     expect(droppedLocaleLinks(enWhy(['https://kensaur.us/pricing'], '<a href="https://kensaur.us/pricing">Pricing</a>'), 'en', enSiblings)).toEqual(['/pricing'])
     expect(droppedLocaleLinks(enWhy(['/pricing'], '<a href="/pricing" hreflang="en">Pricing</a>'), 'en', enSiblings)).toEqual(['/pricing'])
+    expect(droppedLocaleLinks(enWhy(['/pricing'], '<a href="/pricing" hreflang="en-GB">Pricing</a>'), 'en', enSiblings)).toEqual(['/pricing'])
     expect(droppedLocaleLinks(enWhy(['/why'], null), 'en', enSiblings)).toEqual(['/why'])
+  })
+
+  it('flags an ordinary anchor that shares a language toggle URL', () => {
+    const html = '<img src="/a.jpg"><a href="/why" hreflang="ja"></a><a href="https://kensaur.us/why">Why</a><a href="/pricing">x</a>'
+    const stored = pageHtmlForRules(html, 'https://kensaur.us/en/why')
+    expect(stored).toBe('<img src="/a.jpg"><a href="/why" hreflang="ja"><a href="https://kensaur.us/why">')
+    expect(droppedLocaleLinks(enWhy(['https://kensaur.us/why'], stored), 'en', enSiblings)).toEqual(['/why'])
+  })
+
+  it('reads unquoted attributes and ignores language text inside a quoted value', () => {
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href=/why hreflang=ja>日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a title="a>b" href=/why hreflang=ja>日本語</a>'), 'en', enSiblings)).toEqual([])
+    const quoted = `<a href="/why" title="see lang='ja' docs">Why</a>`
+    expect(droppedLocaleLinks(enWhy(['/why'], quoted), 'en', enSiblings)).toEqual(['/why'])
+    expect(pageHtmlForRules(`<img src="/a.jpg">${quoted}`)).toBe('<img src="/a.jpg">')
+    expect(pageHtmlForRules('<a title="a>b" href=/why hreflang=ja></a>')).toBe('<a title="a>b" href=/why hreflang=ja>')
+    const inScript = `<script>var h = '<a href="/why" hreflang="ja"></a>'</script>`
+    expect(droppedLocaleLinks(enWhy(['/why'], inScript), 'en', enSiblings)).toEqual(['/why'])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<!-- <a href="/why" hreflang="ja"></a> -->'), 'en', enSiblings)).toEqual(['/why'])
+  })
+
+  it('does not treat primary subtags that share two letters as one language', () => {
+    const asSiblings = new Set(['https://example.com/as/why'])
+    const astSiblings = new Set(['https://example.com/ast/why'])
+    expect(droppedLocaleLinks(page({
+      url: 'https://example.com/as/why',
+      links: ['https://example.com/why'],
+      html: '<a href="/why" hreflang="as">Assamese</a>',
+    }), 'as', asSiblings)).toEqual(['/why'])
+    // ast (Asturian) is not as (Assamese), in either direction.
+    expect(droppedLocaleLinks(page({
+      url: 'https://example.com/as/why',
+      links: ['https://example.com/why'],
+      html: '<a href="/why" hreflang="ast">Asturian</a>',
+    }), 'as', asSiblings)).toEqual([])
+    expect(droppedLocaleLinks(page({
+      url: 'https://example.com/ast/why',
+      links: ['/why'],
+      html: '<a href="/why" hreflang="as">Assamese</a>',
+    }), 'ast', astSiblings)).toEqual([])
   })
 
   it('keeps images and language anchors, and drops plain anchors, from the stored html', () => {
