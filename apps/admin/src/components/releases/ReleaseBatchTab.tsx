@@ -28,7 +28,6 @@ import {
 } from '../../lib/releaseBatch'
 import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { plainTitleOr } from '../../lib/plainTitle'
-import { HelpNote } from '../ui/HelpNote'
 import { Badge, Card, ErrorAlert, HelpPopover, Loading, PageFirstStep, PageStatus, RelativeTime } from '../ui'
 
 function ExternalLink({ href, children }: { href: string; children: string }) {
