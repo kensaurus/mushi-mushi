@@ -124,7 +124,8 @@ describe('FixesTable on a phone', () => {
   // Text walls round 4 (live walk 2026-12-15): six attempts on one bug each repeated the same summary.
   it('says a summary the row above already said once, and points up', () => {
     setPhone(true)
-    const same = (n: number): FixAttempt => ({ ...fix(n), report_id: 'r1', summary: 'The six reports are the static marketing pages.' }) as FixAttempt
+    // Different bugs, one grouped fix: the same summary on each row.
+    const same = (n: number): FixAttempt => ({ ...fix(n), summary: 'The six reports are the static marketing pages.' }) as FixAttempt
     render(3, null, vi.fn(), same)
     const rows = [...host.querySelectorAll('ul[data-testid="fixes-card-list"] > li')]
     expect(rows[0]!.querySelector('[data-testid="fix-row-summary-same"]')).toBeNull()
