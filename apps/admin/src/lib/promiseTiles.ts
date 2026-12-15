@@ -35,7 +35,7 @@
  *          each `metric(…, passes)` call). A server `target` field should replace it.
  */
 
-import { isPlanned, metricLabel, metricPopulation, PROMISE_NAME, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
+import { isPlanned, metricLabel, metricPopulation, metricShortLabel, PROMISE_NAME, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
 import { populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { consoleDate } from './format'
 import { isMushiSelfProject } from './projectMushiEnv'
@@ -145,6 +145,8 @@ const TILE_METRICS: Readonly<Record<PromiseId, readonly string[]>> = {
 export interface TileNumber {
   id: string
   label: string
+  /** The name shown on a tile, at most five words (metricShortLabel); `label` is its tooltip. */
+  short: string
   /** The value in a few words ("79%", "3 of 4"), or null when there is none. */
   value: string | null
   /** Whose, in population.ts's words (populationWords). */
@@ -293,6 +295,7 @@ export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
   return {
     id: m.id,
     label: metricLabel(m.id),
+    short: metricShortLabel(m.id),
     value: isPlanned(m) ? null : shortValue(m),
     population: populationWords(metricPopulation(m), { allApps: m.allApps }),
     populationKind: metricPopulation(m),
