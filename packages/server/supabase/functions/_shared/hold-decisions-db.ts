@@ -57,14 +57,18 @@ export async function readHoldDecisions(db: SupabaseClient, attemptIds: readonly
 }
 
 export type HoldOutcome = 'fine' | 'needs_fix'
+/** How a verified "fine" was read (fix_hold_decisions.read_via): 'none' is acknowledged, never a read. */
+export type HoldReadVia = 'console' | 'github_review' | 'not_required' | 'none'
 
 /** Write a person's decision. Returns the RPC's word ('inserted', 'updated', 'no_attempt') or an error. */
 export async function recordHoldDecision(
   db: SupabaseClient,
-  input: { attemptId: string; outcome: HoldOutcome; userId: string; note: string | null; proofId: string | null; agent?: boolean },
+  input: { attemptId: string; outcome: HoldOutcome; userId: string; note: string | null; proofId: string | null; agent?: boolean; readVia?: HoldReadVia | null },
 ): Promise<{ ok: true; result: string } | { ok: false; error: string }> {
   // "Fine" lets a held fix ship: never without a person's proof, never from an agent's account (the SQL refuses both too).
   if (input.outcome === 'fine' && (!input.proofId || input.agent)) return { ok: false, error: 'fine needs a verified person' }
+  // r4 P0-1: a "fine" says how the diff was read, stored in the same statement (migration 20261217120000).
+  if (input.outcome === 'fine' && !input.readVia) return { ok: false, error: 'fine needs read_via' }
   const { data, error } = await db.rpc('record_hold_decision', {
     p_fix_attempt_id: input.attemptId,
     p_outcome: input.outcome,
@@ -72,6 +76,7 @@ export async function recordHoldDecision(
     p_note: input.note,
     p_evidence: input.agent ? 'agent_account' : input.proofId ? 'person_verified' : 'console_unverified',
     p_proof_id: input.agent ? null : input.proofId,
+    p_read_via: input.outcome === 'fine' ? input.readVia : null,
   })
   if (error) return { ok: false, error: String(error.message ?? 'record_hold_decision failed').slice(0, 200) }
   return { ok: true, result: typeof data === 'string' ? data : 'updated' }

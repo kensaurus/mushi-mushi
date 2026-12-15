@@ -28,7 +28,7 @@ const U = 'u-1'
 const R = (n: number) => `20000000-0000-4000-8000-00000000000${n}`
 const report = (n: number, over: Record<string, unknown> = {}) => ({ id: R(n), project_id: P, status: 'classified', summary: `bug ${n}`, ...over })
 
-function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { autofix?: boolean; safety?: FixTogetherDeps['safety'] } = {}) {
+function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { autofix?: boolean; safety?: FixTogetherDeps['safety']; chosenKey?: FixTogetherDeps['chosenKey'] } = {}) {
   const db = makeFakeDb(
     {
       project_settings: [{ project_id: P, autofix_enabled: opts.autofix ?? true, github_repo_url: 'https://github.com/o/r' }],
@@ -63,6 +63,7 @@ function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { aut
     token: async () => null,
     closePull: async () => false,
     comment: async () => false,
+    chosenKey: opts.chosenKey ?? ((async () => ({ ok: false, message: 'unused' })) as never),
   }
   const app = new Hono()
   registerFixTogetherRoutes(app as never, deps)
@@ -112,6 +113,32 @@ describe('POST /v1/admin/projects/:id/fixes/together', () => {
     expect(job).toMatchObject({ report_id: R(1), status: 'queued', dispatch_metadata: { trigger: 'manual', together: { report_ids: [R(1), R(2)] } } })
     expect(s.invoked).toEqual([job.id])
     expect(s.audits.map((a) => [a.action, a.resourceId])).toEqual([['fix.together_requested', R(1)], ['fix.together_requested', R(2)]])
+  })
+
+  // 2026-12-15: a combined fix ignored the Cursor account the person chose and the pool's hourly key paid.
+  it('a cloud combined fix is paid by the Cursor account the person chose, checked first', async () => {
+    const asked: unknown[] = []
+    const KEY = '30000000-0000-4000-8000-000000000001'
+    const s = setup({ reports: [report(1), report(2)] }, {
+      chosenKey: (async (_db: unknown, _p: string, id: string, o: unknown) => {
+        asked.push([id, o])
+        return { ok: true }
+      }) as never,
+    })
+    const res = await s.post({ reportIds: [R(1), R(2)], cursorKeyId: KEY })
+    expect(res.status).toBe(200)
+    expect(asked).toEqual([[KEY, expect.objectContaining({ repoUrl: 'https://github.com/o/r', viewerId: U })]])
+    expect(s.db.table('fix_dispatch_jobs')[0]).toMatchObject({ dispatch_metadata: { cursor_key_id: KEY } })
+    expect(res.body.data.agent).toBe('cursor_cloud')
+  })
+
+  it('refuses a combined fix the chosen account cannot pay for, and starts nothing', async () => {
+    const s = setup({ reports: [report(1), report(2)] }, { chosenKey: (async () => ({ ok: false, message: 'This account cannot reach the repository.' })) as never })
+    const res = await s.post({ reportIds: [R(1), R(2)], cursorKeyId: '30000000-0000-4000-8000-000000000001' })
+    expect(res.status).toBe(409)
+    expect(res.body.error?.code).toBe('ACCOUNT_CANNOT_PAY')
+    expect(s.db.table('fix_dispatch_jobs')).toEqual([])
+    expect(s.invoked).toEqual([])
   })
 
   it('leaves out a drift finding whose saved removals wait for a person on Security, with the reason', async () => {
