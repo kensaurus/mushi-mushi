@@ -63,6 +63,7 @@ import { registerSiteWatchRoutes } from '../api/routes/site-watch.ts'
 import { registerFixAskRoutes } from '../api/routes/fix-ask.ts'
 import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
 import { registerFixAgentRoutes } from '../api/routes/fix-agent.ts'
+import { registerFixRolesRoutes } from '../api/routes/fix-roles.ts'
 import { registerCursorPayerRoutes } from '../api/routes/cursor-payers.ts'
 import { registerStoreOpsRoutes } from '../api/routes/store-ops.ts'
 import { registerStoreReviewIntakeRoutes } from '../api/routes/store-review-intake.ts'
@@ -167,6 +168,8 @@ registerFixAskRoutes(app)
 // Who writes an app's fixes and Who pays, beside the dialogs that use them; from api-more for its upload
 // budget (release 16).
 registerFixAgentRoutes(app)
+// ADR 0140: which Cursor model plans, writes and reviews an app's fixes (fix-roles.ts).
+registerFixRolesRoutes(app)
 registerCursorPayerRoutes(app)
 // A UX run in the cloud, moved from api for its upload budget (release 15).
 registerUxCloudRoutes(app)

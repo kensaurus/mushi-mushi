@@ -182,13 +182,15 @@ import {
   applyCloudAgentOutcome,
   buildCloudAgentPrompt,
   cloudAgentBranchName,
-  getCloudAgentAdapter,
   isDispatchableCloudAgent,
   cursorPayerOfError,
   cursorReachBlock,
   pinnedCursorKeyIdFromDispatch,
-  recordCloudAgentDispatched,
 } from '../_shared/agent-adapters.ts';
+import { startCloudWriter } from '../_shared/cloud-writer-start.ts';
+import { pickRoleModel, recordRouterDecision, routerFlagOn, type RolePick } from '../_shared/model-router-db.ts';
+import { startPlanStep } from '../_shared/fix-plan-phase-db.ts';
+import { planBlock } from '../_shared/fix-plan-phase.ts';
 import { isChosenAccountRefusal } from '../_shared/cursor-payer.ts';
 import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
 import { confirmBaseRef, fetchRepoTreeWithBranchFallback } from '../_shared/github-branch.ts';
@@ -2334,9 +2336,12 @@ async function dispatchToCloudAgent(
 ): Promise<Response> {
   const { dispatch, settings, report, requestedAgent, fixAttemptId, inventoryAnchor, trace } = ctx;
   const dispatchMeta = (dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {};
+  // ADR 0140: on the router's apps the optimiser picks the writer's model (and starts a plan step).
+  const routed = requestedAgent === 'cursor_cloud' && (await routerFlagOn(db, dispatch.project_id));
   // Never Cursor's account default: it may be a cheaper model than anyone chose,
-  // and the fix would carry no model record (ADR 0102). Refused before any call.
-  if (requestedAgent === 'cursor_cloud' && !cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model)) {
+  // and the fix would carry no model record (ADR 0102). Refused before any call
+  // (on the router's apps, after the router had its turn, below).
+  if (!routed && requestedAgent === 'cursor_cloud' && !cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model)) {
     throw new Error(
       'No Cursor model is chosen for this app, and Mushi Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud, then try again.',
     );
@@ -2433,7 +2438,8 @@ async function dispatchToCloudAgent(
   // "Answer and try again": the person's answer follows the earlier tries it answers (person-answer.ts).
   const answerBlock = personAnswerBlock(dispatch.dispatch_metadata);
   const withEarlier = answerBlock ? `${withPrior.trimEnd()}\n\n${answerBlock}` : withPrior;
-  const prompt = buildCloudAgentPrompt(togetherNote ? `${withEarlier.trimEnd()}\n\n${togetherNote}` : withEarlier, {
+  const core = togetherNote ? `${withEarlier.trimEnd()}\n\n${togetherNote}` : withEarlier;
+  const promptCtx = {
     reportId: dispatch.report_id,
     repoOwner: repo.owner,
     repoName: repo.repo,
@@ -2442,36 +2448,140 @@ async function dispatchToCloudAgent(
     kind: requestedAgent,
     existingPr: reusable ? { number: reusable.prNumber, url: reusable.prUrl, branch: reusable.branch } : null,
     autoCreatePR,
-  });
+  };
   const repoUrl = `https://github.com/${repo.owner}/${repo.repo}`;
+  // Spend-down stored the key it is billing. Pin it so the Cursor call does
+  // not resolve the pool again and land on a quota-held key.
+  const pinnedCursorKeyId = pinnedCursorKeyIdFromDispatch(dispatchMeta);
+  // "Who pays" (#1417): the account the person chose. The adapter checks it and never swaps it.
+  const chosenCursorKeyId = typeof dispatchMeta.cursor_key_id === 'string' ? dispatchMeta.cursor_key_id : null;
   // A per-dispatch model (CLI --model, spend-down) wins over the project default.
-  const model = cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model);
+  let model = cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model);
+  // ADR 0140: the dispatch's own model, else the app's writer setting, else the optimiser. When the
+  // router cannot pick (no evidence, no model list), the app's saved Cursor model runs, as before.
+  let writeDecisionId: string | null = null;
+  if (routed) {
+    const override = typeof dispatchMeta.model_override === 'string' && dispatchMeta.model_override.trim() ? dispatchMeta.model_override.trim() : null;
+    const writePick = await pickRoleModel(db, { projectId: dispatch.project_id, role: 'write', attemptId: fixAttemptId, override, namedKeyId: chosenCursorKeyId ?? pinnedCursorKeyId ?? null, anyActive: true })
+      .catch((err): RolePick => ({ ok: false, role: 'write', why: err instanceof Error ? err.message : String(err) }));
+    if (writePick.ok) {
+      model = writePick.spec;
+      writeDecisionId = await recordRouterDecision(db, { projectId: dispatch.project_id, attemptId: fixAttemptId, pick: writePick });
+    } else {
+      log.warn("Router picked no writer model; the app's saved Cursor model runs", { fixAttemptId, why: writePick.why });
+    }
+    if (!model) {
+      throw new Error(
+        'No Cursor model is chosen for this app, and Mushi Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud, then try again.',
+      );
+    }
+  }
   const now = new Date().toISOString();
+  const name = `Mushi Mushi fix ${dispatch.report_id.slice(0, 8)}`;
 
   await db
     .from('fix_attempts')
     .update({ branch_name: branchName, started_at: now })
     .eq('id', fixAttemptId);
 
-  const adapter = getCloudAgentAdapter(requestedAgent);
+  const target = {
+    attemptId: fixAttemptId,
+    projectId: dispatch.project_id,
+    reportId: dispatch.report_id,
+    agent: requestedAgent,
+  };
+  const notifyRequested = (externalAgentId: string, externalRunId: string | null, statusUrl: string | null, prUrl: string | null) => {
+    dispatchPluginEventDetached(db, dispatch.project_id, 'fix.requested', {
+      report: {
+        id: dispatch.report_id,
+        status: typeof report.status === 'string' ? report.status : 'classified',
+      },
+      fix: {
+        id: fixAttemptId,
+        status: 'requested',
+        agent: requestedAgent,
+        externalAgentId,
+        externalRunId,
+        statusUrl,
+        branch: branchName,
+        pullRequestUrl: prUrl ?? undefined,
+      },
+      reportId: dispatch.report_id,
+      dispatchId: dispatch.id,
+      attemptId: fixAttemptId,
+      agent: requestedAgent,
+      externalAgentId,
+      prUrl,
+    }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.requested', err: String(e) }));
+
+    if (typeof dispatchMeta.source !== 'string') {
+      void notifyTeamFixEvent(db, dispatch.project_id, dispatch.report_id, 'fix_dispatched', {
+        branch: branchName,
+      }).catch((e) =>
+        log.warn('Team fix notification failed', { event: 'fix_dispatched', err: String(e) }),
+      );
+    }
+  };
+
+  // ADR 0140 plan step: a read-only agent plans first; agent-status-poll starts the writer with
+  // the plan once it ends (fix-plan-phase-db.ts). If it cannot start, the writer runs now without
+  // one, and its prompt says so.
+  let planNote = '';
+  if (routed && model) {
+    const planPick = await pickRoleModel(db, { projectId: dispatch.project_id, role: 'plan', attemptId: fixAttemptId, namedKeyId: chosenCursorKeyId ?? pinnedCursorKeyId ?? null })
+      .catch((err): RolePick => ({ ok: false, role: 'plan', why: err instanceof Error ? err.message : String(err) }));
+    if (planPick.ok) {
+      try {
+        const plan = await startPlanStep(db, {
+          writer: {
+            dispatchId: dispatch.id,
+            projectId: dispatch.project_id,
+            reportId: dispatch.report_id,
+            attemptId: fixAttemptId,
+            repoUrl,
+            baseRef,
+            branchName,
+            core,
+            promptCtx,
+            model,
+            name,
+            autoCreatePR,
+            ...(pinnedCursorKeyId ? { pinnedCursorKeyId } : {}),
+            ...(chosenCursorKeyId ? { chosenCursorKeyId } : {}),
+            writeDecisionId,
+          },
+          pick: planPick,
+        });
+        notifyRequested(plan.agent_id, plan.run_id, null, null);
+        log.info('cloud.plan_started', { dispatchId: dispatch.id, fixAttemptId, planModel: plan.model, writerModel: model, planAgentId: plan.agent_id });
+        return new Response(
+          JSON.stringify({ ok: true, dispatched: true, phase: 'plan', agent: requestedAgent, fixAttemptId, planAgentId: plan.agent_id, planModel: plan.model, writerModel: model }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err);
+        log.warn('Plan step not started; the writer runs without a plan', { fixAttemptId, why });
+        planNote = planBlock({ status: 'failed', model: planPick.spec, error: `it did not start: ${why.slice(0, 200)}` });
+      }
+    } else {
+      planNote = planBlock({ status: 'failed', model: '', error: `no planner could be picked: ${planPick.why}` });
+    }
+  }
+
+  const prompt = buildCloudAgentPrompt(planNote ? `${core.trimEnd()}\n\n${planNote}` : core, promptCtx);
   const dispatchSpan = trace.span('cloud.dispatch');
-  // Spend-down stored the key it is billing. Pin it so the Cursor call does
-  // not resolve the pool again and land on a quota-held key.
-  const pinnedCursorKeyId = pinnedCursorKeyIdFromDispatch(dispatchMeta);
-  // "Who pays" (#1417): the account the person chose. The adapter checks it and never swaps it.
-  const chosenCursorKeyId = typeof dispatchMeta.cursor_key_id === 'string' ? dispatchMeta.cursor_key_id : null;
-  const result = await adapter.dispatch({
-    db,
+  const { result } = await startCloudWriter(db, {
     projectId: dispatch.project_id,
     reportId: dispatch.report_id,
     dispatchId: dispatch.id,
     attemptId: fixAttemptId,
+    agent: requestedAgent,
     repoUrl,
     baseRef,
     prompt,
     branchName,
     model,
-    name: `Mushi Mushi fix ${dispatch.report_id.slice(0, 8)}`,
+    name,
     autoCreatePR,
     ...(pinnedCursorKeyId ? { pinnedCursorKeyId } : {}),
     ...(chosenCursorKeyId ? { chosenCursorKeyId } : {}),
@@ -2481,101 +2591,11 @@ async function dispatchToCloudAgent(
     externalAgentId: result.externalAgentId,
     externalRunId: result.externalRunId ?? null,
   });
-
-  const attemptUpdate: Record<string, unknown> = {
-    status: 'running',
-    branch_name: branchName,
-    external_agent_ref: {
-      ...(result.ref ?? {}),
-      kind: requestedAgent,
-      external_agent_id: result.externalAgentId,
-      external_run_id: result.externalRunId ?? null,
-      status_url: result.statusUrl ?? null,
-      branch_name: branchName,
-      dispatched_at: now,
-    },
-  };
-  // The model the agent was asked to run (Cursor model id plus params), so
-  // the Fix card says what ran instead of leaving it blank.
-  // GitHub's agent picks its own model: name the agent, so the record never reads as blank.
-  if (model) attemptUpdate.llm_model = model.slice(0, 200);
-  else if (requestedAgent === 'github_cloud_agent') attemptUpdate.llm_model = 'github-copilot-agent';
-  if (requestedAgent === 'cursor_cloud') {
-    attemptUpdate.cursor_agent_id = result.externalAgentId;
-    if (result.externalRunId) attemptUpdate.cursor_run_id = result.externalRunId;
-  } else {
-    attemptUpdate.github_task_id = result.externalAgentId;
-    attemptUpdate.github_task_url = result.statusUrl ?? null;
-  }
-  const { error: attemptUpdateErr } = await db
-    .from('fix_attempts')
-    .update(attemptUpdate)
-    .eq('id', fixAttemptId);
-  if (attemptUpdateErr) {
-    // The vendor agent is already running; losing its id would orphan it.
-    throw new Error(`Cloud agent dispatched (${result.externalAgentId}) but fix_attempts update failed: ${attemptUpdateErr.message}`);
+  if (writeDecisionId) {
+    await db.from('model_router_decisions').update({ run_agent_id: result.externalAgentId, key_id: (result.ref as { key_id?: string | null } | undefined)?.key_id ?? null }).eq('id', writeDecisionId).then(() => null, () => null);
   }
 
-  // Keep the job 'running' (sweeper-safe) and expose the vendor pointer to
-  // the console / A2A GET without a join.
-  await db
-    .from('fix_dispatch_jobs')
-    .update({
-      dispatch_metadata: {
-        ...dispatchMeta,
-        cloud_agent: {
-          kind: requestedAgent,
-          externalAgentId: result.externalAgentId,
-          externalRunId: result.externalRunId ?? null,
-          statusUrl: result.statusUrl ?? null,
-          branchName,
-          // Which key paid (Cursor): its byok_keys id, or null for the Integrations / env key.
-          ...(result.ref && 'key_source' in result.ref
-            ? { keyId: result.ref.key_id ?? null, keySource: result.ref.key_source }
-            : {}),
-        },
-      },
-    })
-    .eq('id', dispatch.id);
-
-  const target = {
-    attemptId: fixAttemptId,
-    projectId: dispatch.project_id,
-    reportId: dispatch.report_id,
-    agent: requestedAgent,
-  };
-  await recordCloudAgentDispatched(db, target, result);
-
-  dispatchPluginEventDetached(db, dispatch.project_id, 'fix.requested', {
-    report: {
-      id: dispatch.report_id,
-      status: typeof report.status === 'string' ? report.status : 'classified',
-    },
-    fix: {
-      id: fixAttemptId,
-      status: 'requested',
-      agent: requestedAgent,
-      externalAgentId: result.externalAgentId,
-      externalRunId: result.externalRunId ?? null,
-      statusUrl: result.statusUrl ?? null,
-      branch: branchName,
-      pullRequestUrl: result.prUrl ?? undefined,
-    },
-    reportId: dispatch.report_id,
-    dispatchId: dispatch.id,
-    attemptId: fixAttemptId,
-    agent: requestedAgent,
-    externalAgentId: result.externalAgentId,
-    prUrl: result.prUrl ?? null,
-  }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.requested', err: String(e) }));
-
-  if (typeof dispatchMeta.source !== 'string') {
-    void notifyTeamFixEvent(db, dispatch.project_id, dispatch.report_id, 'fix_dispatched', {
-      branch: branchName,
-    }).catch((e) =>
-      log.warn('Team fix notification failed', { event: 'fix_dispatched', err: String(e) }),
-    );
-  }
+  notifyRequested(result.externalAgentId, result.externalRunId ?? null, result.statusUrl ?? null, result.prUrl ?? null);
 
   // Rare: the vendor already reports a PR (an agent_id_conflict reuse of a
   // run that finished between invokes). Close the loop right away.

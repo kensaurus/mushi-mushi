@@ -65,6 +65,7 @@ import {
   ALLOWED_AGENT_OVERRIDES,
   applyCloudAgentOutcome,
   buildCloudAgentPrompt,
+  cancelCloudAgentAttempt,
   cloudAgentBranchName,
   getCloudAgentAdapter,
   inspectCloudAgentPr,
@@ -903,7 +904,10 @@ describe('branch-only Cursor runs (mushi fix --no-auto-pr, cursor_auto_create_pr
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf-8')
     expect(src).toContain('cursor_auto_create_pr')
     expect(src).toContain('const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);')
-    expect(src.match(/^\s+autoCreatePR,$/gm)?.length).toBe(2)
+    // The prompt context, the plan step's writer inputs (ADR 0140) and the writer's start.
+    expect(src.match(/^\s+autoCreatePR,$/gm)?.length).toBe(3)
+    const start = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/cloud-writer-start.ts'), 'utf-8')
+    expect(start).toContain('    autoCreatePR: input.autoCreatePR,')
   })
 })
 
@@ -1027,7 +1031,9 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf-8')
     expect(src).toContain('const cloudPayer = cursorPayerOfError(err);')
     expect(src).toContain("...(cloudPayer ? { external_agent_ref: { kind: 'cursor_cloud', ...cloudPayer } } : {}),")
-    expect(src).toContain('keySource: result.ref.key_source')
+    // The dispatch's pointer is written by the shared writer start (fix-worker and the plan step).
+    expect(readFileSync(resolve(__dirname, '../../supabase/functions/_shared/cloud-writer-start.ts'), 'utf-8')).toContain('keySource: result.ref.key_source')
+    expect(src).toContain('await startCloudWriter(db, {')
   })
 
   it('a run is read back with its own key: never the Integrations key once Cursor refused it, or for a pool or server run', async () => {
@@ -1776,5 +1782,29 @@ describe('cursorKeyForNewWork: keys ordered by what each account still has (ADR 
     expect(await cursorKeyForNewWork(one.db, PROJECT)).toMatchObject({ keyId: 'spare' })
     const both = poolDb([{ id: 'ayako', priority: 1, usage_reading: full }, { id: 'spare', priority: 2, usage_reading: full }])
     expect(await cursorKeyForNewWork(both.db, PROJECT)).toBeNull()
+  })
+})
+
+describe('cancelling a fix still in its plan step (ADR 0140)', () => {
+  it("stops the planner's run with the key that started it, and cancels the attempt", async () => {
+    const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: { fix_plan: { status: 'running', agent_id: 'bc-plan', run_id: 'run-plan', key_id: 'kenji' } } }
+      if (q.table === 'byok_keys') return { data: { vault_secret_id: 'sec-1', provider_slug: 'cursor' } }
+      return { data: null }
+    })
+    ;(db as unknown as { rpc: unknown }).rpc = async () => ({ data: 'crsr_kenji', error: null })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"id":"run-plan"}', { status: 200 }))
+    const out = await cancelCloudAgentAttempt(db, { attemptId: 'a1', projectId: 'p1', kind: 'cursor_cloud', externalAgentId: null, externalRunId: null })
+    expect(out.vendorCancelled).toBe(true)
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain('/v1/agents/bc-plan/runs/run-plan/cancel')
+    expect(findQueries(queries, 'fix_attempts', 'update')[0]!.payload).toMatchObject({ status: 'cancelled' })
+    fetchSpy.mockRestore()
+  })
+
+  it('reads no planner before the migration and still cancels', async () => {
+    const { db, queries } = createFakeDb((q) => (q.table === 'fix_attempts' && q.op === 'select' ? { error: { code: '42703', message: 'column fix_attempts.fix_plan does not exist' } } : { data: null }))
+    const out = await cancelCloudAgentAttempt(db, { attemptId: 'a1', projectId: 'p1', kind: 'cursor_cloud' })
+    expect(out.vendorCancelled).toBe(false)
+    expect(findQueries(queries, 'fix_attempts', 'update')).toHaveLength(1)
   })
 })
