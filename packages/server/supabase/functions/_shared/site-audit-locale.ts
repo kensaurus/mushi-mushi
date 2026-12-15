@@ -1,10 +1,31 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/site-audit-locale.ts
- * PURPOSE: The locale-link rule and the HTML scan it reads. Kept out of
- *          site-audit.ts because the admin API imports that file, and this
- *          scan would push api-ext over the deploy size budget.
+ * PURPOSE: Detect locale-link audit findings while retaining only the HTML
+ *          needed by locale and image rules.
  *
- * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
+ * OVERVIEW:
+ * - Parses anchor and image start tags without treating quoted `>` as markup.
+ * - Distinguishes language switches from ordinary locale-dropping links.
+ * - Builds page-level metadata, locale, and image findings.
+ *
+ * DEPENDENCIES:
+ * - site-audit.ts supplies shared page types and deterministic rule helpers.
+ * - URL provides standards-based relative-link resolution.
+ *
+ * USAGE:
+ * - The site-audit worker stores pageHtmlForRules output and passes it to
+ *   pageFindings after a Firecrawl batch completes.
+ * - Unit tests import the pure helpers directly.
+ *
+ * TECHNICAL DETAILS:
+ * - Attribute values are decoded before href resolution.
+ * - Valid hreflang values describe destinations and take precedence over lang.
+ * - Stored anchors and image snippets have separate sections.
+ *
+ * NOTES:
+ * - This module stays separate from site-audit.ts to keep api-ext within its
+ *   deployment upload budget.
+ * - It has no Deno globals or npm: specifiers.
  */
 
 import {
@@ -56,8 +77,14 @@ interface ParsedAnchor {
   attrs: Map<string, string>
 }
 
+interface ParsedRuleMarkup {
+  anchors: ParsedAnchor[]
+  images: string[]
+}
+
 /** script, style and textarea hold text, not markup a visitor can click. */
 const RAWTEXT_TAGS = new Set(['script', 'style', 'textarea'])
+const RULE_IMAGE_SEPARATOR = '<!--mushi-rule-images-->'
 
 function isWs(c: string | undefined): boolean {
   return c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === '\f'
@@ -151,9 +178,10 @@ function scanStartTag(html: string, start: number): { attrs: Map<string, string>
   return null
 }
 
-/** `<a>` opening tags. Comments, and the text of script, style and textarea, are not markup. */
-function parseAnchors(html: string): ParsedAnchor[] {
-  const out: ParsedAnchor[] = []
+/** Rule-relevant opening tags. Comments and raw-text element contents are not markup. */
+function parseRuleMarkup(html: string): ParsedRuleMarkup {
+  const anchors: ParsedAnchor[] = []
+  const images: string[] = []
   const lower = html.toLowerCase()
   let i = 0
   while (i < html.length) {
@@ -177,14 +205,42 @@ function parseAnchors(html: string): ParsedAnchor[] {
       i = end < 0 ? scanned.end : end
       continue
     }
-    if (!closing && isAnchorAt(html, lt)) out.push({ raw: html.slice(lt, scanned.end), attrs: scanned.attrs })
+    if (!closing && isAnchorAt(html, lt)) anchors.push({ raw: html.slice(lt, scanned.end), attrs: scanned.attrs })
+    if (!closing && name === 'img') images.push(html.slice(lt, scanned.end))
     i = scanned.end
   }
-  return out
+  return { anchors, images }
+}
+
+function parseAnchors(html: string): ParsedAnchor[] {
+  return parseRuleMarkup(html).anchors
+}
+
+function storedAnchorMarkup(html: string): string {
+  const separator = html.indexOf(RULE_IMAGE_SEPARATOR)
+  return separator < 0 ? html : html.slice(0, separator)
+}
+
+const NAMED_ATTRIBUTE_ENTITIES: Readonly<Record<string, string>> = {
+  amp: '&',
+  apos: "'",
+  gt: '>',
+  lt: '<',
+  nbsp: ' ',
+  quot: '"',
+}
+
+/** Decode numeric references and the named references valid in URL attributes. */
+function decodeHtmlAttribute(value: string): string {
+  return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, ref: string) => {
+    if (ref[0] !== '#') return NAMED_ATTRIBUTE_ENTITIES[ref.toLowerCase()] ?? whole
+    const code = ref[1] === 'x' || ref[1] === 'X' ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10)
+    return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
+  })
 }
 
 function anchorHref(attrs: Map<string, string>): string | null {
-  const href = attrs.get('href')?.replace(/&amp;/gi, '&').trim()
+  const href = decodeHtmlAttribute(attrs.get('href') ?? '').trim()
   return href ? href : null
 }
 
@@ -198,15 +254,19 @@ function anchorLinkKey(attrs: Map<string, string>, pageUrl: string): string | nu
   }
 }
 
-/** True when hreflang or lang names a primary language other than the page's. `ast` is not `as`. */
+/**
+ * True when an anchor identifies a destination in another language.
+ * A valid hreflang is authoritative. `lang` describes the anchor text, so it
+ * is only a destination fallback when `rel=alternate` supplies that signal.
+ */
 function anchorSwitchesLanguage(attrs: Map<string, string>, locale: string): boolean {
   const pageLang = languageSubtag(locale)
   if (!pageLang) return false
-  for (const name of ['hreflang', 'lang']) {
-    const lang = languageSubtag(attrs.get(name) ?? '')
-    if (lang && lang !== pageLang) return true
-  }
-  return false
+  const hrefLang = languageSubtag(attrs.get('hreflang') ?? '')
+  if (hrefLang) return hrefLang !== pageLang
+  const textLang = languageSubtag(attrs.get('lang') ?? '')
+  const rel = (attrs.get('rel') ?? '').toLowerCase().split(/\s+/)
+  return textLang != null && textLang !== pageLang && rel.includes('alternate')
 }
 
 function hasLanguageAttr(attrs: Map<string, string>): boolean {
@@ -220,7 +280,7 @@ function hasLanguageAttr(attrs: Map<string, string>): boolean {
 function anchorTargets(html: string, pageUrl: string, locale: string): { switches: Set<string>; ordinary: Set<string> } {
   const switches = new Set<string>()
   const ordinary = new Set<string>()
-  for (const a of parseAnchors(html)) {
+  for (const a of parseAnchors(storedAnchorMarkup(html))) {
     const key = anchorLinkKey(a.attrs, pageUrl)
     if (!key) continue
     if (anchorSwitchesLanguage(a.attrs, locale)) switches.add(key)
@@ -245,27 +305,25 @@ function anchorsToKeep(anchors: ParsedAnchor[], pageUrl: string, locale: string)
 
 /**
  * The slice of a render the rules read. A 200-page batch cannot keep every
- * document, so this is the `<img>` tags plus the `<a>` tags the locale-link
- * rule needs: each language switch, and an ordinary `<a>` to the same URL
- * (a switch must not hide it). `pageUrl` resolves relative hrefs against the
- * page. Without a locale in that URL, only anchors that name a language are kept.
+ * document, so this stores the `<a>` tags needed by the locale-link rule in
+ * one section and the `<img>` tags needed by the alt rule in another. The
+ * locale rule reads only the anchor section. `pageUrl` resolves relative
+ * hrefs against the page. Without a locale in that URL, only anchors that
+ * name a language are kept.
  */
 export function pageHtmlForRules(html: string, pageUrl?: string): string {
-  const imgs = html.match(/<img\b[^>]*>/gi) ?? []
-  const anchors = parseAnchors(html)
+  const parsed = parseRuleMarkup(html)
   const locale = pageUrl ? pathLocale(pageUrl) : null
-  const kept =
-    !locale || !pageUrl
-      ? anchors.filter((a) => hasLanguageAttr(a.attrs))
-      : anchorsToKeep(anchors, pageUrl, locale)
-  return `${imgs.join('')}${kept.map((a) => a.raw).join('')}`
+  const kept = !locale || !pageUrl ? parsed.anchors.filter((a) => hasLanguageAttr(a.attrs)) : anchorsToKeep(parsed.anchors, pageUrl, locale)
+  const anchorHtml = kept.map((a) => a.raw).join('')
+  return parsed.images.length ? `${anchorHtml}${RULE_IMAGE_SEPARATOR}${parsed.images.join('')}` : anchorHtml
 }
 
 /**
  * Links on a `/th/…` page that point at the same site's page without the
  * locale when the localized page exists in the crawl (`siblings`).
- * An `<a>` whose hreflang or lang names another language is a language
- * toggle (Japanese at `/why`, English at `/en/why`), not a dropped prefix.
+ * An `<a>` whose hreflang names another language, or whose lang is paired
+ * with rel=alternate, is a language toggle rather than a dropped prefix.
  * The toggle hides that URL only when no ordinary `<a>` points at it too.
  * With no html, every such link is still flagged.
  */
