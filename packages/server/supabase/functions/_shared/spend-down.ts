@@ -568,13 +568,16 @@ export function projectCapacity(args: {
  */
 export function spendDownDispatchMetadata(
   key: Pick<SpendDownKey, 'id' | 'spend_down_model'>,
-  opts: { probe?: boolean } = {},
+  opts: { probe?: boolean; routedPool?: 'first' | 'other' | null } = {},
 ): Record<string, unknown> {
   return {
     source: 'spend_down',
     agent_override: 'cursor_cloud',
     spend_down_key_id: key.id,
-    ...(key.spend_down_model ? { model_override: key.spend_down_model } : {}),
+    // ADR 0140 amendment: on an app with the role router, spend-down names the payer and the pool
+    // it chose (spendDownPlan) and the optimiser picks the model within that pool. Elsewhere the
+    // key's model (or SPEND_DOWN_POOL_MODEL for the other pool) runs, as before.
+    ...(opts.routedPool ? { spend_down_pool: opts.routedPool } : key.spend_down_model ? { model_override: key.spend_down_model } : {}),
     ...(opts.probe ? { spend_down_probe: true } : {}),
   }
 }

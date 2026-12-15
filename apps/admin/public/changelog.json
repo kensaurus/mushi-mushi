@@ -7,6 +7,17 @@
       "summary": "Home’s promise tiles use the same short metric names as Triage grading, with the full name on hover. On a bug report, the status line no longer repeats the pull request the status already names, and the key to the evidence marks moved into the (i) beside Saw."
     },
     {
+      "id": "2026-12-15-fix-models-budgeted",
+      "date": "2026-12-15",
+      "title": "Fixes · a pricier model has to earn its cost",
+      "summary": "On apps in early access, the model that writes a fix is the one with the most quality per credit (a dearer one takes over only once its results show it is the better value), a plan step runs only for kinds of bug where planning has paid off, and the review weighs catching problems by how risky the change is. Credit always has a price (unused credit rolls over). Spend-down picks its model the same way. Settings › Fixes shows each pick with its chance of shipping and its range, its cost, and the price of credit.",
+      "upgrade": {
+        "change": "Only on apps in early access whose Mushi Mushi operator turned it on: fixes run on the model with the best value for money, a plan step runs only when it pays, and spend-down no longer runs one fixed model.",
+        "default": "unchanged",
+        "turnOff": "Pick a model for each role, or set planning to Always or Never, in Settings › Fixes; or leave early access (Get Mushi Mushi changes first)."
+      }
+    },
+    {
       "id": "2026-12-15-fewer-words-round-3",
       "date": "2026-12-15",
       "title": "Console · every page says less, and the warnings are back on screen",

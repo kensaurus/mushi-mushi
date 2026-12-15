@@ -129,6 +129,7 @@ import { enqueueReviewFollowup } from '../_shared/review-followup-db.ts'
 import { cursorReviewTurn, type CursorReviewTurn, type CursorReviewTurnInput } from '../_shared/cursor-review-db.ts'
 import { CURSOR_REVIEW_POLL_MS, type CursorReviewState } from '../_shared/cursor-review.ts'
 import { modelFamily } from '../_shared/model-router.ts'
+import { changeRisk, riskSeverity } from '../_shared/quality-gate.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import {
   AGENT_PR_REVIEW_SYSTEM_PROMPT,
@@ -1235,6 +1236,9 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       system: systemPrompt,
       prompt,
       now,
+      // Recall is worth more on sign-in, payments and data than on a check's baseline (ADR 0140).
+      // An unread file list counts as the riskiest tier.
+      tier: listed.complete ? (riskSeverity(changeRisk(listed.files.map((f) => ({ filename: f.filename, patch: null })), true).high.map((h) => h.what)) ?? 3) : 1,
     })
     if (turn.kind === 'pending') {
       // Back to the queue without counting a try: the Cursor run is working.
