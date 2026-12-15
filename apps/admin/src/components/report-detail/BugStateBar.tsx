@@ -98,8 +98,10 @@ function firstSentence(line: string): string {
  * merged"): the fact stays on the bar once. A line that is only that sentence is kept.
  */
 function withoutPrSentence(line: string, sentence: string, clause: string | null): string {
-  const pr = clause ? /#(\d+)/.exec(clause)?.[1] : null
-  if (!pr || !new RegExp(`#${pr}(?!\\d)`).test(sentence)) return line
+  // Every PR the clause names counts: "fix PR #28 closed, folded into #30 (merged)" beside "The fix
+  // shipped in PR #30 and is running in production." said #30 twice (text walls round 3).
+  const prs = clause ? [...clause.matchAll(/#(\d+)/g)].map((m) => m[1]!) : []
+  if (!prs.some((pr) => new RegExp(`#${pr}(?!\\d)`).test(sentence))) return line
   const rest = line.trim().slice(firstSentence(line).length).trim()
   return rest || line
 }

@@ -67,14 +67,14 @@ afterEach(() => {
   window.matchMedia = realMatchMedia
 })
 
-function render(count: number, expandedId: string | null, onToggle = vi.fn()) {
+function render(count: number, expandedId: string | null, onToggle = vi.fn(), make: (n: number) => FixAttempt = fix) {
   act(() => {
     root.render(
       createElement(
         MemoryRouter,
         null,
         createElement(FixesTable, {
-          fixes: Array.from({ length: count }, (_, i) => fix(i + 1)),
+          fixes: Array.from({ length: count }, (_, i) => make(i + 1)),
           expandedId,
           timelines: { f2: [] },
           traceUrlFor: () => null,
@@ -119,6 +119,18 @@ describe('FixesTable on a phone', () => {
     act(() => (row.querySelector('[data-testid="fix-row-started-phone"]') as HTMLElement).click())
     expect(onToggle).toHaveBeenCalledWith('f1')
     expect(row.querySelector('a[href="https://github.com/o/r/pull/1001"]')?.textContent).toBe('PR #1001')
+  })
+
+  // Text walls round 4 (live walk 2026-12-15): six attempts on one bug each repeated the same summary.
+  it('says a summary the row above already said once, and points up', () => {
+    setPhone(true)
+    const same = (n: number): FixAttempt => ({ ...fix(n), report_id: 'r1', summary: 'The six reports are the static marketing pages.' }) as FixAttempt
+    render(3, null, vi.fn(), same)
+    const rows = [...host.querySelectorAll('ul[data-testid="fixes-card-list"] > li')]
+    expect(rows[0]!.querySelector('[data-testid="fix-row-summary-same"]')).toBeNull()
+    expect(rows[1]!.querySelector('[data-testid="fix-row-summary-same"]')!.textContent).toContain('↑ same summary')
+    // The words stay for screen readers and the tooltip.
+    expect(rows[2]!.querySelector('[data-testid="fix-row-summary-same"]')!.getAttribute('title')).toContain('The six reports')
   })
 
   it('keeps "Show more" on a phone', () => {

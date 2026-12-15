@@ -37,11 +37,29 @@ export function BugGuardsTile({ projectId }: { projectId: string | null }) {
   return (
     <Card className="p-4" data-testid="bug-guards-tile">
       <h3 className="text-sm font-semibold">Bug guards</h3>
-      <p className="mt-1 text-sm">{guardsHeadline(c, data.days)}</p>
-      {c.shipped > 0 && (
-        <p className="mt-1 text-xs text-fg-muted">
-          {c.byAssertion} proven by an assertion · {c.exitCodeOnly} by exit code only · {c.unguarded} with no test
-        </p>
+      {/* A count and a bar, not two sentences (text walls round 4); the sentences stay for screen readers and tests. */}
+      {c.shipped > 0 ? (
+        <>
+          <p className="mt-1 flex items-baseline gap-1.5 text-sm" title={guardsHeadline(c, data.days)}>
+            <span aria-hidden className="font-semibold tabular-nums">{c.guarded}/{c.shipped}</span>
+            <span aria-hidden className="text-xs text-fg-secondary">guarded · {data.days} d</span>
+            <span className="sr-only">{guardsHeadline(c, data.days)}</span>
+          </p>
+          <div aria-hidden className="mt-1 flex h-1.5 max-w-xs overflow-hidden rounded-full bg-surface-overlay">
+            <span className="bg-ok" style={{ width: `${(c.byAssertion / c.shipped) * 100}%` }} />
+            <span className="bg-warn" style={{ width: `${(c.exitCodeOnly / c.shipped) * 100}%` }} />
+          </div>
+          <p className="mt-1 flex flex-wrap gap-x-2 text-2xs tabular-nums text-fg-muted">
+            <span aria-hidden>● {c.byAssertion} assertion</span>
+            <span aria-hidden>◆ {c.exitCodeOnly} exit code</span>
+            <span aria-hidden>○ {c.unguarded} no test</span>
+            <span className="sr-only">
+              {c.byAssertion} proven by an assertion · {c.exitCodeOnly} by exit code only · {c.unguarded} with no test
+            </span>
+          </p>
+        </>
+      ) : (
+        <p className="mt-1 text-sm">{guardsHeadline(c, data.days)}</p>
       )}
       {data.lax.length > 0 && (
         <details className="mt-3">

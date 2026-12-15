@@ -319,7 +319,8 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             <span className="text-fg-secondary">Fix screens: </span>
             {screens.serveCommand
               ? 'a worker serves each fix\'s base and head with the command below and compares the same pages.'
-              : 'no serve command yet, so a fix that changes screens waits for you.'}
+              : // A state and its consequence, short (text walls round 4); the field below is the fix.
+                'no serve command yet: screen changes wait for you.'}
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
             <input
@@ -354,7 +355,9 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             // A grant acts only through the app's test accounts: offering it here would change nothing.
             // The setup step is one visible line with its link (text walls round 3, regression fix).
             <p className="text-fg-muted" data-testid="screens-signin-no-accounts">
-              Signed-out captures leave pages behind a sign-in Not checked: this app needs test accounts first.{' '}
+              <span title="Signed-out captures leave pages behind a sign-in Not checked: this app needs test accounts first.">
+                Pages behind sign-in: Not checked · needs test accounts first.
+              </span>{' '}
               <Link to={`/personas?${ACTIVE_PROJECT_QUERY_PARAM}=${encodeURIComponent(projectId)}`} className={LINK}>
                 Set up test accounts
               </Link>

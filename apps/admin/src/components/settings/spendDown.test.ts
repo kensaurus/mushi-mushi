@@ -78,7 +78,7 @@ describe('spendDownLine', () => {
     expect(spendDownLine({ ...base, state: 'not_started', dailyLimit: 1 }).text).toBe(
       'Starts 17 Oct: up to 1 fix a day until the credits expire on 31 Oct.',
     )
-    expect(spendDownLine({ ...base, state: 'expired' }).text).toContain('expired on 31 Oct')
+    expect(spendDownLine({ ...base, state: 'expired' }).text).toContain('expired 31 Oct')
     expect(spendDownLine({ ...base, state: 'off' }).text).toBe('Spend-down is off.')
     expect(spendDownLine({ ...base, state: 'key_unusable' }).tone).toBe('warn')
   })
