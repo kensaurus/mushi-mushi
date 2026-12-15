@@ -128,14 +128,11 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
         </div>
       ) : null}
       {/* Text walls round 3 regression: the setup step stays on screen; how the import works opens behind the (i). */}
-      <div className="flex items-center gap-1.5 text-xs text-fg-secondary">
-        <span>Alerts only reach Mushi Mushi after the webhook is set up.</span>
-        <HelpNote label="How the import works">
+      <HelpNote lead={<>Alerts only reach Mushi Mushi after the webhook is set up.</>} className="text-xs text-fg-secondary" label="How the import works">
           Paste issue ids or short ids (up to 10), or leave it empty to search a Sentry project for unresolved issues. A
           backlog comes in pages of {SENTRY_IMPORT_MAX}; importing again is safe, issues already in Mushi Mushi are
           linked, not duplicated.
         </HelpNote>
-      </div>
       {sentryProjects.length > 0 ? (
         // Shown up front: an app often reports to several Sentry projects
         // (web + server), and the search covers one at a time.

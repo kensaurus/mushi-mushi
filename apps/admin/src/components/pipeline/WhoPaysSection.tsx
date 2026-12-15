@@ -195,12 +195,9 @@ export function WhoPaysSection({ host, now, onChanged }: { host: WorkerHost; now
         })}
       </ol>
       {/* Who pays stays on screen as one line; the terms caveat sits in the (i) (text walls round 3, regression fix). */}
-      <div className="flex flex-wrap items-center gap-1" data-testid={`${testId}-terms`}>
-        <span>Each account here pays only for this machine owner&apos;s apps.</span>
-        <HelpNote>
+      <HelpNote lead={<>Each account here pays only for this machine owner&apos;s apps.</>} data-testid={`${testId}-terms`}>
           Usage is read with Cursor&apos;s own usage call, which Cursor does not document. We found nothing in Cursor&apos;s terms about one person using several accounts, which does not mean it is allowed: check your plan&apos;s terms.
         </HelpNote>
-      </div>
       {owner ? (
         <div className="flex flex-wrap items-start gap-x-3 gap-y-1 pt-1">
           {/* The order, the limits and Stop per account fold under one line (live walk 2026-12-05); the

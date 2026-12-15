@@ -6,33 +6,70 @@
  *          them still work, and screen readers and tests read the same text as before.
  *
  *          For one sentence on a number, use InfoHint (a tooltip). For a step the person must take,
- *          keep one visible line instead: that is an instruction, not an explanation.
+ *          keep one visible line instead: that is an instruction, not an explanation. `lead` is that
+ *          line: it stays on screen with the (i) beside it, and the rest opens under both (text walls
+ *          round 5: helpers had built "one visible line + (i)" by hand about 15 times).
  */
 
-import type { ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { IconInfo } from '../icons'
+
+const TRIGGER =
+  'inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden'
 
 export function HelpNote({
   children,
+  lead,
   label = 'About this',
   className = '',
   id,
+  role,
   'data-testid': testId,
 }: {
   children: ReactNode
+  /**
+   * One visible line (an instruction, a warning, a state) that stays on screen beside the (i). The
+   * wrapper then takes `className` for its text size and colour; the explanation opens under it.
+   */
+  lead?: ReactNode
   /** What the (i) opens, for screen readers and the hover title. */
   label?: string
   className?: string
   id?: string
+  /** For a lead line that is a live state ("status"). */
+  role?: string
   'data-testid'?: string
 }) {
+  const bodyId = useId()
+  const [open, setOpen] = useState(false)
+  if (lead != null) {
+    // A button, not a <details>: the line sits beside the (i) and the words open under both, which a
+    // <summary> cannot do without taking the line into its own accessible name.
+    return (
+      <div className={className} id={id} role={role} data-testid={testId} data-help-note="" data-help-note-lead="">
+        <div className="flex items-start gap-1">
+          <span className="min-w-0">{lead}</span>
+          <button
+            type="button"
+            className={`${TRIGGER} mt-0.5 shrink-0`}
+            aria-label={label}
+            title={label}
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <IconInfo size={13} aria-hidden className="shrink-0" />
+          </button>
+        </div>
+        <div id={bodyId} hidden={!open} className="mt-1 max-w-prose text-2xs leading-relaxed text-fg-secondary">
+          {children}
+        </div>
+      </div>
+    )
+  }
   return (
     <details className={`group text-2xs text-fg-secondary ${className}`} id={id} data-testid={testId} data-help-note="">
-      <summary
-        className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden"
-        aria-label={label}
-        title={label}
-      >
+      <summary className={TRIGGER} aria-label={label} title={label}>
         <IconInfo size={13} aria-hidden className="shrink-0" />
       </summary>
       <div className="mt-1 max-w-prose leading-relaxed">{children}</div>

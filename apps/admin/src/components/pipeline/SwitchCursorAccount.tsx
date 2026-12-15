@@ -133,12 +133,9 @@ export function SwitchCursorAccountDialog({ hostId, hostname, platform, onClose,
             data-testid="cursor-switch-form"
           >
             {/* Whose credits get spent stays on screen; the steps sit in the (i) (text walls round 3). */}
-            <div className="flex flex-wrap items-center gap-1">
-              <span>The lanes on {hostname} will spend this account&apos;s Cursor credits.</span>
-              <HelpNote>
+            <HelpNote lead={<>The lanes on {hostname} will spend this account&apos;s Cursor credits.</>}>
                 The machine finishes the runs in progress, then shows a Cursor sign-in link here; open it and approve as this account.
               </HelpNote>
-            </div>
             <Input
               id={`cursor-switch-${hostId}`}
               label="Cursor account (e-mail)"

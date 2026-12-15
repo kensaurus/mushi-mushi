@@ -331,13 +331,10 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
       {/* The reason once, for every row below (it repeated on all seven, 2026-11-18). */}
       <div className="mb-1.5 flex flex-wrap items-start justify-between gap-2">
         {/* text walls round 3: the error and its recovery are one visible line (regression from #1498); the cause stays in the (i). */}
-        <div className="flex flex-wrap items-start gap-1 text-2xs text-fg-secondary" data-testid="ci-infra-reason">
-          <span>The machine stopped before these jobs finished, so the code was never tested. Re-run them here.</span>
-          <HelpNote label="Why the machine stopped">
+        <HelpNote lead={<>The machine stopped before these jobs finished, so the code was never tested. Re-run them here.</>} className="text-2xs text-fg-secondary" data-testid="ci-infra-reason" label="Why the machine stopped">
             The machine lost touch with GitHub before these jobs finished (it crashed, ran out of memory or lost its network), so the code was never
             tested. Re-run them here.
           </HelpNote>
-        </div>
         {/* Re-run in the console (2026-11-19; it linked to each run on GitHub). Jobs and runs named apart:
             "7 stopped" on the tab beside "Re-run all (6 runs)" read as two counts of one thing (round 3). */}
         {perRun.length > 1 && single && (

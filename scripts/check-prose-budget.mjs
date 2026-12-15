@@ -77,6 +77,15 @@ function tagName(node) {
 }
 
 function insideAllowed(node) {
+  // A `lead` is the one line a HelpNote keeps on screen: it is body text, not the (i)'s explanation.
+  for (let n = node; n; n = n.parent) {
+    if (ts.isJsxAttribute(n) && n.name.getText() === 'lead') return false
+    if (n !== node && (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n))) {
+      const opening = ts.isJsxElement(n) ? n.openingElement : n
+      if (node.pos >= opening.pos && node.end <= opening.end) continue
+      break
+    }
+  }
   for (let n = node.parent; n; n = n.parent) {
     const name = tagName(n)
     if (name && ALLOWED_COMPONENTS.has(name.split('.').pop())) return true

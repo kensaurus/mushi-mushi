@@ -127,8 +127,8 @@ export function SettingsRow({
   /** One plain-English line: what this does for you. */
   purpose?: ReactNode
   /**
-   * Two to four words that name the row's job when its purpose is long enough to sit in the (i)
-   * (text walls round 3, owner 2026-12-15): without it such a row showed nothing under its title.
+   * Two to four words that name the row's job; the purpose then sits in the (i) (text walls rounds 3
+   * and 5, owner 2026-12-15): without it a row whose purpose moved there showed nothing under its title.
    */
   tag?: string
   status?: RowStatusValue | ReactNode
@@ -138,7 +138,9 @@ export function SettingsRow({
   children?: ReactNode
 }) {
   // The purposes that already had an (i) (a lead sentence plus more): now wholly in it, no line on screen.
-  const longPurpose = typeof purpose === 'string' && splitPurpose(purpose).more != null
+  // A row with a `tag` always shows the tag and keeps its purpose in the (i), short or long (text
+  // walls round 5); without one, only a long purpose moves into the (i).
+  const longPurpose = typeof purpose === 'string' && (Boolean(tag) || splitPurpose(purpose).more != null)
   const statusNode =
     status && typeof status === 'object' && 'state' in (status as RowStatusValue) ? (
       <RowStatus status={status as RowStatusValue} />

@@ -17,6 +17,7 @@ import { usePageData } from '../../lib/usePageData';
 import { describeByokError } from '../../lib/byokErrors';
 import { Btn, Checkbox, InfoHint, Input, ResultChip, SelectField } from '../ui';
 import { StatusMark } from '../signal/StatusMark';
+import { StatusWord } from '../ui/StatusWord';
 import { CursorModelPicker } from './CursorModelPicker';
 import { ChipLine } from './ChipLine';
 import {
@@ -71,7 +72,19 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
   }, [loaded]);
 
   const data = status.data;
-  if (status.loading || !data || !data.available || !data.settings) return null;
+  if (status.loading) return null;
+  // The review status used to vanish with this section: since round 3 it is said only here, so a
+  // read that failed says so as a mark instead of leaving AI keys silent about it (text walls round 5).
+  if ((!data && status.error) || (data?.available && !data.settings)) {
+    return (
+      <section id="review-followups" aria-label="Review changes" className="flex flex-wrap items-center gap-2 border-t border-edge-subtle pt-3 text-xs" data-testid="review-followups-unread">
+        <h4 className="text-sm font-medium text-fg">Review changes</h4>
+        <StatusWord state="not_checked" />
+        <span className="text-fg-secondary">could not be read</span>
+      </section>
+    );
+  }
+  if (!data || !data.available || !data.settings) return null;
   const settings = data.settings;
   const keys = data.keys ?? [];
   const score = followupScoreLine(data.scoreboard);
@@ -127,6 +140,13 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
         <p className="text-xs text-fg-secondary">Off.</p>
       )}
       {!settings.enabled && settings.offReason && <p className="text-xs text-warn">{settings.offReason}</p>}
+      {/* No follow-up in the window is a state, not silence (text walls round 5). */}
+      {!score && settings.enabled ? (
+        <p className="flex items-center gap-1.5 text-xs text-fg-secondary" data-testid="review-followups-none">
+          <StatusMark status="idle" size={10} />
+          <span>None sent in {board?.days ?? 7} d</span>
+        </p>
+      ) : null}
       {score && board && (() => {
         const b = board;
         const v = b.verdictsAfter;
