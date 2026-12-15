@@ -23,6 +23,7 @@
 
 import { useState } from 'react'
 import { Section, SegmentedControl } from '../ui'
+import { InfoHint } from '../ui/fields'
 import { StatusWord } from '../ui/StatusWord'
 import { promiseTile, TILE_STATE_TEXT, TILE_TONE, tileStateWords } from '../../lib/promiseTiles'
 import { usePageData } from '../../lib/usePageData'
@@ -51,7 +52,21 @@ export function PromiseHealthSection({ projectId }: { projectId: string | null }
   return <PromiseHealthView data={q.data ?? null} failed={Boolean(q.error) && !q.data} />
 }
 
-function MetricLine({ m, noUserReportsSaid }: { m: PromiseHealthMetric; noUserReportsSaid: boolean }) {
+const POPULATION_SHORT = { your_users: 'Users', everyone: 'Everyone', all_activity: 'All activity' } as const
+
+/**
+ * Whose rows and how far back, as a short chip ("Users · 7d · n3"); the full words stay for screen
+ * readers and in the tooltip (owner, 2026-12-15: "text walls").
+ */
+function compactScope(m: PromiseHealthMetric): string {
+  if (!m.computed) return ''
+  const parts: string[] = [POPULATION_SHORT[metricPopulation(m)]]
+  if (typeof m.windowDays === 'number') parts.push(`${m.windowDays}d`)
+  if (m.audience && typeof m.reports === 'number' && m.reports > 0) parts.push(`n${m.reports}`)
+  return parts.join(' · ')
+}
+
+function MetricLine({ m, noUserReportsSaid, sharedScope }: { m: PromiseHealthMetric; noUserReportsSaid: boolean; sharedScope: string | null }) {
   const scope = metricScope(m)
   const split = metricSplit(m)
   const note = metricNote(m)
@@ -76,7 +91,11 @@ function MetricLine({ m, noUserReportsSaid }: { m: PromiseHealthMetric; noUserRe
           {split ? <span className="tabular-nums text-fg-secondary" data-testid="promise-health-split">{split}</span> : null}
           {note ? <span className="text-fg-secondary" data-testid="promise-health-note">{note}</span> : null}
           {finding ? <span className="text-fg" data-testid="promise-health-finding">{finding}</span> : null}
-          {scope ? <span className="text-fg-muted" data-testid="promise-health-scope">({scope})</span> : null}
+          {/* Full words for screen readers (and the tests); a short chip on screen, once per promise when shared. */}
+          {scope ? <span className="sr-only" data-testid="promise-health-scope">({scope})</span> : null}
+          {scope && compactScope(m) !== sharedScope ? (
+            <span aria-hidden className="text-2xs tabular-nums text-fg-muted" title={scope}>{compactScope(m)}</span>
+          ) : null}
         </>
       )}
     </li>
@@ -87,6 +106,9 @@ function MetricLine({ m, noUserReportsSaid }: { m: PromiseHealthMetric; noUserRe
 function PromiseRow({ p, noUserReportsSaid, now }: { p: PromiseHealthRow; noUserReportsSaid: boolean; now: number }) {
   const tile = promiseTile(p, now)
   const tone = TILE_TONE[tile.state]
+  // The same "Users · 7d" under every number is said once, beside the promise (group repeats).
+  const chips = [...new Set(p.metrics.filter((m) => m.computed && !isPlanned(m)).map(compactScope))]
+  const sharedScope = chips.length === 1 && p.metrics.filter((m) => m.computed && !isPlanned(m)).length > 1 ? chips[0]! : null
   return (
     <li className="py-2" data-testid="promise-health-row" data-promise={p.promise} data-state={tile.state}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -96,10 +118,11 @@ function PromiseRow({ p, noUserReportsSaid, now }: { p: PromiseHealthRow; noUser
           {noUserReportsSaid && tile.state === 'not_measured' ? TILE_STATE_TEXT.not_measured : tileStateWords(tile)}
         </span>
         <span className="text-sm font-medium text-fg">{p.promise} {PROMISE_NAME[p.promise]}</span>
+        {sharedScope ? <span aria-hidden className="text-2xs tabular-nums text-fg-muted">{sharedScope}</span> : null}
       </div>
       <ul className="mt-1 space-y-0.5 pl-1">
         {p.metrics.map((m) => (
-          <MetricLine key={m.id} m={m} noUserReportsSaid={noUserReportsSaid} />
+          <MetricLine key={m.id} m={m} noUserReportsSaid={noUserReportsSaid} sharedScope={sharedScope} />
         ))}
       </ul>
     </li>
@@ -123,11 +146,12 @@ export function PromiseHealthView({ data, failed = false, now = Date.now() }: { 
         ) : undefined
       }
     >
-      <p className="mb-2 text-xs text-fg-muted">
-        Each promise, the numbers that check it, and whether each produced a value in the last {data?.freshDays ?? 7} days.
-        A planned number is listed but not counted. A first read is Mushi Mushi's quick sort of a report that nobody has checked yet.
-        Each number says whose rows it counts. Numbers are counted when you open this page; the grader's and the nightly ones say when they last ran.
-        {canSwitch ? (scope === 'users' ? " Numbers from reports count your app's users only." : " Numbers from reports count everyone's: your team's, agents' and machines' too.") : null}
+      {/* The how-to-read sits in a tooltip: a 76-word paragraph led this section (owner, 2026-12-15). */}
+      <p className="mb-1 flex items-center gap-1 text-2xs text-fg-muted" data-testid="promise-health-legend">
+        <span>Last {data?.freshDays ?? 7} days · Users / Everyone / All activity · nN = reports</span>
+        <InfoHint
+          content={`Each promise, the numbers that check it, and whether each produced a value in the last ${data?.freshDays ?? 7} days. A planned number is listed but not counted. A first read is Mushi Mushi's quick sort of a report that nobody has checked yet. Each number says whose rows it counts. Numbers are counted when you open this page; the grader's and the nightly ones say when they last ran.${canSwitch ? (scope === 'users' ? " Numbers from reports count your app's users only." : " Numbers from reports count everyone's: your team's, agents' and machines' too.") : ''}`}
+        />
       </p>
       {failed || !data ? (
         <div className="flex items-center gap-2 text-sm" data-testid="promise-health-failed">

@@ -16,6 +16,7 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { actionErrorText } from '../../lib/actionErrorText'
 import { ORG_ADMIN_ONLY_HINT, useOrgCanManage } from '../../lib/useOrgCanManage'
 import { PageLoadError } from '../PageLoadError'
+import { HelpNote } from '../ui/HelpNote'
 
 interface FunnelResponse {
   state: 'ok' | 'not_set_up'
@@ -94,10 +95,10 @@ export function FunnelCard({ orgId }: { orgId: string }) {
         </div>
       )}
       {data && data.state === 'not_set_up' && !editing && (
-        <p className="text-sm text-fg-muted">
+        <HelpNote>
           Not set up. Pick the event names every app sends, in order, to compare sign-up to first use to coming back across apps.
           {canManage === false ? ` Setting it up: ${ORG_ADMIN_ONLY_HINT}` : ''}
-        </p>
+        </HelpNote>
       )}
       {data && data.definition && (
         <div className="flex flex-col gap-2">

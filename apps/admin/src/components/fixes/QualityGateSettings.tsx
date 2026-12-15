@@ -29,6 +29,7 @@ import {
   saveScreensScoring,
   type ScreensScoringView,
 } from '../../lib/qualityGate'
+import { HelpNote } from '../ui/HelpNote'
 import { ACTIVE_PROJECT_QUERY_PARAM } from '../../lib/activeProject'
 
 interface Props {
@@ -332,12 +333,12 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             </p>
           ) : screens.testAccounts === false ? (
             // A grant acts only through the app's test accounts: offering it here would change nothing.
-            <p className="text-fg-muted" data-testid="screens-signin-no-accounts">
+            <HelpNote data-testid="screens-signin-no-accounts">
               Automatic captures run signed out: pages behind a sign-in are Not checked. To check them, this app needs test accounts first.{' '}
               <Link to={`/personas?${ACTIVE_PROJECT_QUERY_PARAM}=${encodeURIComponent(projectId)}`} className={LINK}>
                 Set up test accounts
               </Link>
-            </p>
+            </HelpNote>
           ) : grantOpen ? (
             <div className="flex flex-wrap items-center gap-1.5" data-testid="screens-signin-form">
               <select className={`${INPUT} w-auto`} value={grantDays} onChange={(e) => setGrantDays(Number(e.target.value))} aria-label="How long">

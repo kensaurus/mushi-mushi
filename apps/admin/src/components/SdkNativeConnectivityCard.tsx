@@ -32,6 +32,7 @@ import { describeActionError } from '../lib/actionError'
 import { sdkCiStatusMeta, type SdkDiagnosticsResult, type SdkDiagnosticStatus } from '../lib/sdkCiSecrets'
 import { bundlerKindForFramework, mushiEnvVarsForBundler, mushiEnvVarsForProject } from '../lib/projectMushiEnv'
 import { CHIP_TONE, runStatusChipTone } from '../lib/chipTone'
+import { HelpNote } from './ui/HelpNote'
 
 // ---------------------------------------------------------------------------
 // Status visual helpers
@@ -552,10 +553,10 @@ function FallbackCommandsFromDiag({
     <Card  className="space-y-2 p-3">
       <p className="text-xs font-medium text-fg-secondary">Manual setup commands (no API key pre-filled):</p>
       {!repoUrl && (
-        <p className="text-2xs text-fg-muted">
+        <HelpNote>
           No GitHub repo is linked yet, so replace <span className="font-mono">your-org/your-repo</span> with
           your repo, or link it in the GitHub section above.
-        </p>
+        </HelpNote>
       )}
       <div className="space-y-1.5">
         {commands.map((cmd) => (
@@ -567,10 +568,10 @@ function FallbackCommandsFromDiag({
           </div>
         ))}
       </div>
-      <p className="text-2xs text-fg-faint">
+      <HelpNote>
         With a GitHub token stored, "Sync CI secrets" mints a key and writes these for you.
         Until then, run these commands yourself.
-      </p>
+      </HelpNote>
     </Card>
   )
 }

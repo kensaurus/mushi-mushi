@@ -20,6 +20,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch, invalidateApiCache } from '../lib/supabase'
 import { useToast } from '../lib/toast'
 import { describeActionError } from '../lib/actionError'
+import { HelpNote } from './ui/HelpNote'
 import { Btn, Input, Textarea, Toggle, Callout } from './ui'
 
 /**
@@ -161,10 +162,10 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-medium text-fg">Page-aware assistant</div>
-          <div className="text-2xs text-fg-muted">
+          <HelpNote>
             Adds an “Ask” tab to the widget so users get answers about your app, grounded only in
             the page they’re on and the knowledge you write below.
-          </div>
+          </HelpNote>
         </div>
         <Toggle
           ariaLabel="Enable assistant"
@@ -197,11 +198,11 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
           <div className="flex items-start justify-between gap-3 border-t border-edge-subtle pt-3">
             <div className="min-w-0">
               <div className="text-2xs font-medium text-fg">Use Mushi Mushi&rsquo;s AI key</div>
-              <div className="text-2xs text-fg-muted">
+              <HelpNote>
                 The assistant answers with your project&rsquo;s own AI key. Turn this on to let
                 Mushi Mushi&rsquo;s key answer when you have none. Your users&rsquo; questions then
                 go to Mushi Mushi&rsquo;s AI providers.
-              </div>
+              </HelpNote>
             </div>
             <Toggle
               ariaLabel="Use Mushi Mushi's AI key for the assistant"

@@ -43,6 +43,7 @@ import {
   type AiProbesResponse,
   type ProbeAuthMode,
 } from '../../lib/aiProbesView'
+import { HelpNote } from '../ui/HelpNote'
 
 export function AiProbesSection({ projectId, data, reload, onRunStarted }: { projectId: string | null; data: AiProbesResponse | null; reload: () => void; onRunStarted?: () => void }) {
   const toast = useToast()
@@ -131,9 +132,9 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
   return (
     <div id="endpoint-probes" className="flex flex-col gap-4" data-testid="ai-probes-section">
       <Section title="Endpoint probes">
-        <p className="text-sm text-fg-secondary">
+        <HelpNote>
           Mushi sends your model endpoint {PROBE_COUNT} fixed messages that try to take it over, and checks each reply with code. No AI decides a result.
-        </p>
+        </HelpNote>
         <div className="mt-2">
           <Callout tone={status.tone} label="Probes">
             <span data-testid="ai-probes-status">{status.text}</span>
@@ -317,9 +318,9 @@ function QaMailbox({ projectId, address }: { projectId: string | null; address: 
   }
   return (
     <div className="mt-1 text-fg-secondary" data-testid="ai-probes-qa-mailbox">
-      <p>
+      <HelpNote>
         QA address: <CodeValue inline value={address} />. Each run, Mushi Mushi asks your app for a sign-in code for it, reads the code here and signs in. Nothing that signs in is kept.
-      </p>
+      </HelpNote>
       <p className="mt-1">
         First time: in your app, enter this address and ask for a sign-in code. Then{' '}
         <button type="button" className={`font-medium ${LINK_ACCENT}`} disabled={busy} onClick={() => void show()}>

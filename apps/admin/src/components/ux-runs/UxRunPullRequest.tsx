@@ -22,6 +22,7 @@ import { uxMergeBlocker, uxRequiredChecks, type UxCheckResult, type UxPullReques
 import { mergeRefusalFrom, type MergeRefusal } from '../../lib/mergeGates'
 import { asUserRetry } from '../../lib/userRetry'
 import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
+import { HelpNote } from '../ui/HelpNote'
 
 type MergeMethod = 'squash' | 'merge' | 'rebase'
 type PrState = UxPullRequest['state']
@@ -175,9 +176,9 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
       {confirming && state !== 'merged' && blocker == null && (
         <Callout tone="warn">
           <div className="flex flex-col gap-2">
-            <p className="text-xs text-fg">
+            <HelpNote>
               Merge PR #{number} into {baseRef} with {METHOD_PHRASE[method]}? Your repository’s CI runs on {baseRef} after the merge; for a mobile app this can start a store release.
-            </p>
+            </HelpNote>
             <div className="flex flex-wrap items-end gap-2">
               <SelectField label="Merge method" value={method} disabled={merging} onChange={(e) => setMethod(e.target.value as MergeMethod)}>
                 <option value="squash">Squash</option>

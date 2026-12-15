@@ -32,6 +32,7 @@ import { docsUrl } from '../../lib/docsUrl'
 import { actionErrorText } from '../../lib/actionErrorText'
 import { BENCHMARK_CATEGORIES, CURRENCIES, PRICE_PERIODS, type BenchmarkCategory, type BreakEvenApp, type BreakEvenResponse, type CostLine, type Currency, type PricePeriod } from '../../lib/breakEvenTypes'
 import { formatUsd } from './portfolioView'
+import { HelpNote } from '../ui/HelpNote'
 import { CATEGORY_LABEL, CONNECT_PAYMENTS_PATH, costCell, costImporterCommand, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, payersConnectHint, pct, priceSourceText, shortDate, SOURCE_LABEL, supabaseBinding, targetCell, withoutDemo, type Cell } from './breakEvenView'
 
 const TD = 'px-2 py-1.5 text-right font-mono tabular-nums'
@@ -234,12 +235,12 @@ function DrillDown({ app, data, canEdit, onOverride, onSaveInputs }: { app: Brea
           </p>
         )}
         {r.installs && <p>Installs: {r.installs.conversion.label}{r.installs.conversion.url ? <> (<a className="underline" href={r.installs.conversion.url} target="_blank" rel="noreferrer">source</a>)</> : null}</p>}
-        <p>
+        <HelpNote>
           Fees: App Store {pct(fees.appleSmallBusinessCommission?.value ?? 0)} (<a className="underline" href={fees.appleSmallBusinessCommission?.url} target="_blank" rel="noreferrer">Small Business Program</a>),
           Google Play {pct((fees.playSubscriptionServiceFee?.value ?? 0) + (fees.playBillingFee?.value ?? 0))} on subscriptions (<a className="underline" href={fees.playSubscriptionServiceFee?.url} target="_blank" rel="noreferrer">service + billing fee</a>),
           Stripe {pct(fees.stripeJpCard?.value ?? 0)} + {pct(fees.stripeJpCurrencyConversion?.value ?? 0)} when a currency conversion is needed (<a className="underline" href={fees.stripeJpCard?.url} target="_blank" rel="noreferrer">stripe.com/jp/pricing</a>), read {fees.stripeJpCard?.readDate}.
           {bench && <> Benchmark for {CATEGORY_LABEL[app.inputs.category]}: {pct(bench.value)}, read {bench.readDate}.</>}
-        </p>
+        </HelpNote>
       </div>
       {canEdit && <PriceForm app={app} onSave={onSaveInputs} />}
     </div>

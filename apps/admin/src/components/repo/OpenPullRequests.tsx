@@ -28,6 +28,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Callout, Card, SelectField } from '../ui'
+import { InfoHint } from '../ui/fields'
+import { StatusMark, type RunStatus } from '../signal/StatusMark'
 import { IconExternalLink } from '../icons'
 import { formatRelative } from '../ui/metrics'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -43,6 +45,7 @@ import { mushiCheckBlocker, type MushiCheckMode, type MushiCheckView } from '../
 import { StartingPointHint } from '../onboarding/StartingPointHint'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { withPersonProof } from '../../lib/personProof'
+import { HelpNote } from '../ui/HelpNote'
 
 type MergeMethod = 'squash' | 'merge' | 'rebase'
 
@@ -129,6 +132,20 @@ export function openPrMergeBlocker(pr: Pick<OpenPullRequest, 'checks' | 'review'
   return null
 }
 
+/**
+ * The blocker in one word for the row's chip (text walls, owner 2026-12-15): the sentence stays in
+ * its tooltip. Null when the PR can merge. @internal Exported for tests.
+ */
+export function mergeBlockerWord(pr: Pick<OpenPullRequest, 'checks' | 'review' | 'mushiCheck'> & { draft?: boolean }, mode: MushiCheckMode | null = null): string | null {
+  if (pr.draft) return 'Draft'
+  if (pr.review?.verdict === 'hold') return 'Held by review'
+  if (mushiCheckBlocker(pr.mushiCheck, mode)) return 'Held by Mushi check'
+  const checks = uxRequiredChecks(pr.checks)
+  if (checks.some((c) => c.result === 'fail')) return 'CI failing'
+  if (checks.some((c) => c.result === 'pending')) return 'CI running'
+  return null
+}
+
 export type OpenPrGroup = 'mergeable' | 'needs_fix' | 'hold' | 'waiting'
 
 /**
@@ -148,6 +165,8 @@ function openPrGroup(pr: Pick<OpenPullRequest, 'checks' | 'review' | 'draft' | '
   if (pr.draft || checks.some((c) => c.result === 'pending') || state === 'queued' || state === 'stale' || pr.review?.pending) return 'waiting'
   return 'mergeable'
 }
+
+const GROUP_MARK: Record<OpenPrGroup, RunStatus> = { mergeable: 'passed', needs_fix: 'failed', hold: 'slow', waiting: 'waiting' }
 
 const GROUPS: Array<{ id: OpenPrGroup; title: string; hint: string }> = [
   // "Any PR": Fixes' Queue counts only Mushi Mushi fixes ready to merge (re-check 2026-12-01 night: 2 there, 4 here).
@@ -215,12 +234,11 @@ export function OpenPullRequests({
 
   return (
     <Card className="flex flex-col gap-3 p-4">
-      <div>
-        <h2 className="text-sm font-semibold text-fg">Open pull requests</h2>
-        <p className="text-xs text-fg-secondary">
-          Every open PR in this app’s repositories. Merge one here once its required checks pass; your repository’s release workflow runs on the merge.
-        </p>
-      </div>
+      <h2 className="flex items-center gap-1 text-sm font-semibold text-fg">
+        Open pull requests
+        {loaded ? <span className="font-normal tabular-nums text-fg-muted">{openCount}</span> : null}
+        <InfoHint content="Every open PR in this app’s repositories. Merge one here once its required checks pass; your repository’s release workflow runs on the merge." />
+      </h2>
       {settings}
       {list.error && (
         <Callout tone={list.errorCode === 'GITHUB_NOT_CONNECTED' ? 'info' : 'danger'}>{list.errorMessage ?? list.error}</Callout>
@@ -236,11 +254,12 @@ export function OpenPullRequests({
             <section key={g.id} aria-label={g.title} data-testid={`open-prs-${g.id}`}>
               {/* The page status line already says "N PRs ready to merge": that group's heading is for
                   screen readers only (round 3: the strip and a "Ready to merge" heading one under the other). */}
-              <h3 className={`text-xs font-semibold text-fg ${g.id === 'mergeable' ? 'sr-only' : ''}`}>
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+                <StatusMark status={GROUP_MARK[g.id]} />
                 {g.title}
-                {g.id !== 'mergeable' ? <> <span className="font-normal tabular-nums text-fg-muted">{mine.length}</span></> : null}
+                <span className="font-normal tabular-nums text-fg-muted">{mine.length}</span>
+                <InfoHint content={g.hint} />
               </h3>
-              <p className="text-2xs text-fg-muted">{g.hint}</p>
               <ul className="flex flex-col divide-y divide-edge-subtle">
                 {mine.map((pr) => (
                   <OpenPullRequestRow key={`${pr.repo}#${pr.number}`} projectId={projectId} pr={pr} showRepo={multiRepo} onMerged={reload} primary={g.id === 'mergeable'} mushiMode={mushiMode} />
@@ -303,9 +322,7 @@ function OpenPullRequestRow({
   const proof = useVerifyItsYou()
   const checks = uxRequiredChecks(pr.checks)
   const blocker = openPrMergeBlocker(pr, mushiMode)
-  // Say it once: a Mushi check hold is told on its own line below, so this line keeps CI and the review.
-  const otherBlocker = openPrMergeBlocker(pr, null)
-  const passed = checks.filter((c) => c.result === 'pass').length
+  const blockerWord = mergeBlockerWord(pr, mushiMode)
   // Any linked review still running (the server says which); older servers only send the shown state.
   const reviewPending = pr.review?.pending === true || pr.review?.state === 'queued'
   const ci = prCiChip(pr.checks)
@@ -364,9 +381,9 @@ function OpenPullRequestRow({
           <IconExternalLink className="h-3 w-3 shrink-0" />
         </a>
         <span className="flex flex-wrap items-center gap-1.5">
-          {pr.draft && <Badge tone="neutral">Draft</Badge>}
-          <Badge tone={ci.tone}>{ci.label}</Badge>
-          {ci.optionalFailing && <Badge tone="neutral">Optional check failing</Badge>}
+          {pr.draft && <span title="Draft: mark it ready on GitHub first."><Badge tone="neutral">Draft</Badge></span>}
+          <span title={checksPassedText(checks.filter((c) => c.result === 'pass').length, checks.length, pr.baseRef)}><Badge tone={ci.tone}>{ci.label}</Badge></span>
+          {ci.optionalFailing && <span title="A check GitHub does not require failed."><Badge tone="neutral">Optional ✕</Badge></span>}
           {pr.review && (
             <Badge tone={reviewTone({ state: pr.review.state, verdict: pr.review.verdict ?? null })}>
               {pr.review.fixId ? <Link to={fixDeepLinkPath(pr.review.fixId)} className="hover:underline">{pr.review.label}</Link> : pr.review.label}
@@ -374,8 +391,13 @@ function OpenPullRequestRow({
           )}
           {merged ? (
             <Badge tone="ok">Merged</Badge>
+          ) : blocker != null ? (
+            // One word for why Merge is off (its sentence in the tooltip): a disabled ghost Merge read as clickable (owner, 2026-12-15).
+            <span className="whitespace-nowrap text-2xs text-fg-muted" title={blocker} data-testid="open-pr-merge-off">
+              Merge off · {blockerWord ?? 'Blocked'}
+            </span>
           ) : (
-            <Btn kind="send" glyph="merge" size="sm" variant={primary ? 'primary' : 'ghost'} className="whitespace-nowrap" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
+            <Btn kind="send" glyph="merge" size="sm" variant={primary ? 'primary' : 'ghost'} className="whitespace-nowrap" disabled={merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
               Merge
             </Btn>
           )}
@@ -389,8 +411,6 @@ function OpenPullRequestRow({
         {showRepo ? `${pr.repo} · ` : ''}
         {pr.headRef} → {pr.baseRef}
         {pr.author ? ` · ${pr.author}` : ''} · updated {formatRelative(pr.updatedAt)}
-        {' · '}
-        {merged ? 'merged' : otherBlocker ?? checksPassedText(passed, checks.length, pr.baseRef)}
       </p>
       {!merged && !pr.draft && (
         <MushiCheckLine projectId={projectId} repo={pr.repo} number={pr.number} check={pr.mushiCheck} mode={mushiMode} onChanged={onMerged} />
@@ -398,10 +418,10 @@ function OpenPullRequestRow({
       {confirming && !merged && blocker == null && (
         <Callout tone="warn">
           <div className="flex flex-col gap-2">
-            <p className="text-xs text-fg">
+            <HelpNote>
               Merge #{pr.number} into {pr.baseRef}?{' '}
               {reviewPending ? 'Its AI review is still running; Mushi Mushi merges once it finishes, or an owner or admin can merge anyway. ' : ''}Your repository’s CI runs on {pr.baseRef} after the merge; for a mobile app this can start a store release.
-            </p>
+            </HelpNote>
             <div className="flex flex-wrap items-end gap-2">
               <SelectField label="Merge method" value={method} disabled={merging} onChange={(e) => setMethod(e.target.value as MergeMethod)}>
                 <option value="squash">Squash</option>

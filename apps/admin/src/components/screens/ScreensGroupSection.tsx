@@ -18,6 +18,24 @@ import { IconChevronRight } from '../icons'
 import { DOT_TONE } from '../../lib/chipTone'
 import { groupNote, screenGroupHeadingId, type OverviewScreen, type ScreenGroup, type ScreenLayout } from '../../lib/screensOverview'
 
+/**
+ * The group's share of every screen, at the heading row's right end (text walls, owner 2026-12-15):
+ * the width the explanations used to fill now holds data. A bar (svg, so it is ink) and "N of M".
+ */
+function GroupShare({ count, total }: { count: number; total: number }) {
+  if (total <= 0) return null
+  const w = Math.max(count > 0 ? 2 : 0, Math.round((count / total) * 120))
+  return (
+    <span className="ml-auto inline-flex shrink-0 items-center gap-2 text-xs tabular-nums text-fg-muted" data-testid="screens-group-share">
+      <svg width="120" height="6" viewBox="0 0 120 6" aria-hidden="true" className="max-sm:hidden">
+        <rect width="120" height="6" rx="3" className="fill-surface-overlay" />
+        <rect width={w} height="6" rx="3" className="fill-fg-muted" />
+      </svg>
+      {count} of {total}
+    </span>
+  )
+}
+
 export function ScreensGroupSection<T extends OverviewScreen>({
   group: g,
   open,
@@ -31,6 +49,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
   renderTile,
   caption,
   action,
+  total = 0,
 }: {
   group: ScreenGroup<T>
   open: boolean
@@ -46,6 +65,8 @@ export function ScreensGroupSection<T extends OverviewScreen>({
   renderTile: (screen: T) => ReactNode
   caption: (screen: T) => string
   action: ReactNode
+  /** Every screen across the groups, for the share at the heading row's right end. */
+  total?: number
 }) {
   const headingText = (
     <span className="text-base font-semibold text-fg">
@@ -117,7 +138,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
   )
   const summary = (
     <summary
-      className={`inline-flex min-h-8 list-none items-center gap-1.5 max-sm:min-h-10 [&::-webkit-details-marker]:hidden ${heldNote ? 'cursor-default' : 'cursor-pointer'}`}
+      className={`${g.collapsed ? 'flex w-full' : 'inline-flex'} min-h-8 list-none items-center gap-1.5 max-sm:min-h-10 [&::-webkit-details-marker]:hidden ${heldNote ? 'cursor-default' : 'cursor-pointer'}`}
       aria-disabled={heldNote ? true : undefined}
       onClick={(e) => {
         e.preventDefault()
@@ -128,6 +149,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
       <IconChevronRight size={14} className="shrink-0 text-fg-muted motion-safe:transition-transform group-open:rotate-90" />
       {/* A scored group's name is the h2 beside this control. The summary stays a disclosure, not the heading. */}
       {g.collapsed ? headingText : <span className="sr-only">{heldNote ?? (open ? `Hide ${g.label}` : `Show ${g.label}`)}</span>}
+      {g.collapsed ? <GroupShare count={g.count} total={total} /> : null}
     </summary>
   )
   // A heading inside a closed details, or inside the summary, drops out of heading navigation.
@@ -155,6 +177,9 @@ export function ScreensGroupSection<T extends OverviewScreen>({
           <details className="group order-1 shrink-0 text-sm" open={open} data-testid={`screens-group-section-${g.id}`}>
             {summary}
           </details>
+          <span className="order-3 ml-auto">
+            <GroupShare count={g.count} total={total} />
+          </span>
         </div>
         {held}
         {open ? null : extra}

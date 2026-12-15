@@ -22,6 +22,7 @@ import { docsUrl } from '../../lib/docsUrl'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import type { OpsCategory, OpsSlackSettings } from '../../lib/opsTypes'
 import { OpsAlertRules } from './OpsAlertRules'
+import { HelpNote } from '../ui/HelpNote'
 
 const CATEGORIES: ReadonlyArray<{ id: OpsCategory; label: string; example: string }> = [
   { id: 'payments', label: '#payments', example: 'money in and out' },
@@ -128,12 +129,12 @@ export function SlackBotCard({ id }: { id?: string }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-fg">Team Slack bot</h2>
-          <p className="max-w-prose text-xs text-fg-muted">
+          <HelpNote>
             Your team's own Slack app posts every app's payments, releases and alerts, replies in threads, and answers a slash command. One bot for every app.{' '}
             <a href={docsUrl('/integrations/ops-hub#slack-bot')} target="_blank" rel="noopener noreferrer" className={`font-medium ${LINK_ACCENT}`}>
               How to set it up ↗
             </a>
-          </p>
+          </HelpNote>
         </div>
         <Badge tone={status.tone} data-testid="ops-slack-status" icon={status.glyph}>
           {status.label}

@@ -89,6 +89,7 @@ import { screensBandsLine,
   type UxScorecardData,
   type UxScorecardRun,
 } from '../lib/uxScorecard'
+import { HelpNote } from '../components/ui/HelpNote'
 
 type View = 'overview' | 'checks' | 'add'
 const VIEWS: Array<{ id: View; label: string }> = [
@@ -305,7 +306,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         {!run || run.saved === 0 ? (
           <div>
             <h2 className="text-lg font-semibold text-fg">See your app's screens, and what to fix</h2>
-            <p className="mt-1 max-w-reading text-sm text-fg-secondary">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</p>
+            <HelpNote className="mt-1">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</HelpNote>
           </div>
         ) : (
           <p className="max-w-reading text-sm text-fg-secondary">Set up checks opens the ways to add screens.</p>

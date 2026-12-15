@@ -19,6 +19,7 @@ import {
   submitReporterEmailLink,
   type ReporterEmailOutcome,
 } from '../lib/reporterEmailLink'
+import { HelpNote } from '../components/ui/HelpNote'
 
 export function ReporterEmailLinkPage() {
   const { search } = useLocation()
@@ -38,9 +39,9 @@ export function ReporterEmailLinkPage() {
       <main className="w-full max-w-sm rounded-lg border border-edge-subtle bg-surface p-6 space-y-3">
         <h1 className="text-lg font-semibold text-fg">{title}</h1>
         {!link ? (
-          <p className="text-sm text-fg-secondary">
+          <HelpNote>
             It may have been cut off by your mail client. Open the latest email and use its link instead.
-          </p>
+          </HelpNote>
         ) : outcome?.ok ? (
           <p className="text-sm text-fg-secondary" role="status">
             {outcome.message}

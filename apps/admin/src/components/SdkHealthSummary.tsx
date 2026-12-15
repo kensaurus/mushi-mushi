@@ -63,6 +63,7 @@ import { sdkPlatformHintFromUserAgent, sdkOriginKind } from '../lib/sdkClientPla
 import { CHIP_TONE } from '../lib/chipTone'
 import { SDK_COLD_MS, SDK_HEALTHY_MS, freshestHeartbeatKey, isSdkKeyScopes } from '../lib/heartbeat'
 import { consoleDate } from '../lib/format'
+import { HelpNote } from './ui/HelpNote'
 
 // Heartbeat columns mirror the server-side select in
 // routes/billing-projects-queue-graph.ts on /v1/admin/projects.
@@ -1045,14 +1046,14 @@ export function SdkConnectivityEmptyState({
         onTestReportSent={onTestReportSent}
         hideTestCta={hideTestCta}
       />
-      <p className="text-2xs text-fg-faint">
+      <HelpNote>
         For per-key detail (which API key is active, when each was last seen, where it was last
         reaching us from), see{' '}
         <Link to="/projects" className="underline underline-offset-2 hover:text-fg">
           Projects
         </Link>
         .
-      </p>
+      </HelpNote>
     </Card>
   )
 }

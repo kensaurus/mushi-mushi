@@ -18,6 +18,7 @@ import { useToast } from '../../lib/toast'
 import { LABEL_CHOICES, counterLine, extractRows, type NextLabelResponse, type PersonLabelCode, type SaveLabelResponse } from '../../lib/personLabels'
 import { proofReasonWords, withPersonProof } from '../../lib/personProof'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
+import { HelpNote } from '../ui/HelpNote'
 
 export function BlindLabelSection({ projectId }: { projectId: string | null }) {
   const q = usePageData<NextLabelResponse>(projectId ? `/v1/admin/projects/${projectId}/breakdown-labels/next` : null)
@@ -73,12 +74,12 @@ export function BlindLabelSection({ projectId }: { projectId: string | null }) {
       </p>
       {proof.dialog}
       {!item ? (
-        <p className="text-sm text-fg-secondary" data-testid="blind-label-empty">
+        <HelpNote data-testid="blind-label-empty">
           Nothing to label in this app now. Reports arrive here once both Stage 2 and the System One model have read them.
-        </p>
+        </HelpNote>
       ) : (
         <div className="space-y-2" data-testid="blind-label-item">
-          <p className="text-xs text-fg-muted">How did the experience break for this person? You see only what the reporter said, as Stage 2 reads it.</p>
+          <HelpNote>How did the experience break for this person? You see only what the reporter said, as Stage 2 reads it.</HelpNote>
           {unverifiedHere.has(item.reportId) ? (
             <p className="text-xs font-medium text-fg" data-testid="blind-label-again">
               You labelled this one without verifying. Label it again and verify to count it.

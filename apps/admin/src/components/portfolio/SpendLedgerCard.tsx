@@ -29,6 +29,7 @@ import { formatUsd } from './portfolioView'
 import { billsBreakdown, importSummary, ledgerCell, ledgerTotal, notConnectedCount, removalSummary, sortBySpend, SPEND_PARTS, spendSplit, supabaseUsage, vendorLabel, withoutPublicDemo, type SpendPart } from './spendView'
 import { BarCell } from '../signal/BarCell'
 import { ProjectFavicon } from '../ProjectFavicon'
+import { HelpNote } from '../ui/HelpNote'
 import type { IconFor } from './AppIconChips'
 
 const VENDORS: BillVendor[] = ['vercel', 'aws', 'supabase', 'other']
@@ -272,9 +273,9 @@ export function SpendLedgerCard({
             </div>
           )}
           {data.unattributedProviderUsd !== null && data.unattributedProviderUsd > 0 && (
-            <p className="text-xs text-fg-muted">
+            <HelpNote>
               {formatUsd(data.unattributedProviderUsd)} of AI provider spend is not tied to any app. Give each app its own OpenAI project or Anthropic workspace to see it here.
-            </p>
+            </HelpNote>
           )}
 
           {canManage === false ? (
@@ -282,9 +283,9 @@ export function SpendLedgerCard({
           ) : (
           <fieldset ref={importRef} id="spend-import" className="flex flex-col gap-2 rounded-md border border-edge-subtle p-3 text-xs" disabled={busy}>
             <legend className="px-1 text-xs font-medium text-fg">Import a bill</legend>
-            <p className="text-fg-muted">
+            <HelpNote>
               A FOCUS export from Vercel or AWS, an AWS Cost and Usage Report, or any CSV with date, service and cost columns. Importing the same bill again replaces those days. Owners and admins only.
-            </p>
+            </HelpNote>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1">
                 <span className="text-fg-muted">From</span>
@@ -308,9 +309,9 @@ export function SpendLedgerCard({
           {data.imports.length > 0 && (
             <div className="flex flex-col gap-1">
               <p className="text-xs font-medium text-fg">Recent imports</p>
-              <p className="text-xs text-fg-muted">
+              <HelpNote>
                 A newer import of the same days replaces the older figures. Removing it puts the older import's figures back.
-              </p>
+              </HelpNote>
               <ul className="flex flex-col divide-y divide-edge-subtle text-xs">
                 {data.imports.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">

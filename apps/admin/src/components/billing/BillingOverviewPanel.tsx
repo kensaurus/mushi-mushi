@@ -8,6 +8,7 @@ import { ContainedBlock } from '../report-detail/ReportSurface'
 import { ProjectBillingCard } from './ProjectBillingCard'
 import type { BillingProject, PlanCatalog } from './types'
 import type { useSetupStatus } from '../../lib/useSetupStatus'
+import { HelpNote } from '../ui/HelpNote'
 
 export interface BillingOverviewPanelProps {
   projects: BillingProject[]
@@ -74,9 +75,9 @@ export function BillingOverviewPanel({
         <ContainedBlock tone="muted" className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-fg">Richer bug context with Sentry</p>
-            <p className="mt-0.5 text-2xs leading-relaxed text-fg-muted">
+            <HelpNote className="mt-0.5">
               Connect Sentry to pull stack traces, breadcrumbs, and Seer AI summaries directly into each triage diagnosis — so Cursor gets more context without you copying anything.
-            </p>
+            </HelpNote>
           </div>
           <Link to="/integrations/config" className="shrink-0">
             <span className="text-2xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity underline-offset-2">

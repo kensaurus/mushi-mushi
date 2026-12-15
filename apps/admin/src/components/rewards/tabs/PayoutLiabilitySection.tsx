@@ -7,6 +7,7 @@ import { usePageData } from '../../../lib/usePageData'
 import { useEntitlements } from '../../../lib/useEntitlements'
 import { Section, Badge, EmptyState, ErrorAlert, RelativeTime } from '../../ui'
 import { TableSkeleton } from '../../skeletons/TableSkeleton'
+import { HelpNote } from '../../ui/HelpNote'
 import { CHIP_TONE, chipToneKeyOf } from '../../../lib/chipTone'
 
 interface PayoutRow {
@@ -44,10 +45,10 @@ export function PayoutLiabilitySection() {
 
   return (
     <Section title="Payout ledger" icon={<IconBilling />}>
-      <p className="text-2xs text-fg-muted mb-3">
+      <HelpNote className="mb-3">
         Monetary payouts via Stripe Connect Express. Aggregator runs on the 1st of each month.
         KYC must be complete and anti-fraud flags must be clear before funds transfer.
-      </p>
+      </HelpNote>
       {(payouts ?? []).length === 0 ? (
         <EmptyState
           title="No payouts yet"

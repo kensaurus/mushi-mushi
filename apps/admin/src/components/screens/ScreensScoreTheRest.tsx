@@ -11,6 +11,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { Btn } from '../ui'
+import { HelpNote } from '../ui/HelpNote'
 import { scoreTheRest, scoreTheRestUsd, type UploadProgress } from '../../lib/screens'
 
 /** @internal Exported for tests only. Pure: the line for a check whose budget ran out. */
@@ -124,9 +125,9 @@ export function ScreensScoreTheRest({
           {busy ? 'Scoring…' : scoreTheRestLabel(left)}
         </Btn>
       </p>
-      <p className="text-xs text-fg-muted">
+      <HelpNote>
         It holds more of this app&apos;s monthly AI budget for these screens only, and gives back what it does not use. {notes}
-      </p>
+      </HelpNote>
       {error ? (
         <p className="text-sm text-danger" role="alert">
           {error}

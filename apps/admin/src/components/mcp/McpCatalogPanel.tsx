@@ -12,6 +12,7 @@ import { CODEBASE_TOOL_CATALOG, TDD_TOOL_CATALOG } from '@mushi-mushi/mcp/catalo
 import { DEFAULT_FEATURE_GROUPS, PRESET_TOOLS } from '@mushi-mushi/mcp/feature-groups'
 import { MCP_USE_CASE_GROUPS, mcpToolCountLine } from '../../lib/mcpPageHelpers'
 import type { CatalogTabId } from './types'
+import { HelpNote } from '../ui/HelpNote'
 import { CHIP_TONE } from '../../lib/chipTone'
 
 /**
@@ -86,9 +87,9 @@ export function McpCatalogPanel({
           {!searching && countLine && (
             <Card className="p-3" data-testid="mcp-catalog-default-tools">
               <p className="text-xs font-semibold text-fg mb-0.5">Tools: {countLine}</p>
-              <p className="text-2xs text-fg-muted mb-2">
+              <HelpNote className="mb-2">
                 These are on when your editor connects. Ask it to find or turn on the others when you need them.
-              </p>
+              </HelpNote>
               <div className="flex flex-wrap gap-1">
                 {ON_BY_DEFAULT_TOOLS.map((name) => (
                   <Badge tone="neutral" className="font-mono" key={name}>

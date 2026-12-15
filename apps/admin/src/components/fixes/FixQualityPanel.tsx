@@ -25,6 +25,7 @@ import {
   type FixQualityView,
   type RollbackResult,
 } from '../../lib/qualityGate'
+import { HelpNote } from '../ui/HelpNote'
 import { RollbackResultView } from './RollbackResultView'
 
 interface Props {
@@ -277,10 +278,10 @@ export function FixQualityPanel({ fixId }: Props) {
 
       {confirmRevert && (
         <div className="space-y-1 rounded-sm border border-danger/40 p-2 text-2xs" data-testid="fix-quality-revert-confirm">
-          <p className="text-fg">
+          <HelpNote>
             Open a pull request that puts this fix&apos;s files back as they were before it merged? Nothing changes until you merge that pull request on GitHub.
             {view?.mergedVia ? ' It shipped in a batch: Mushi Mushi first checks whether another fix of that batch changed the same files, and asks again if so.' : ''}
-          </p>
+          </HelpNote>
           <Input
             id="fix-quality-revert-reason"
             label="Why revert it? (kept in the audit log)"

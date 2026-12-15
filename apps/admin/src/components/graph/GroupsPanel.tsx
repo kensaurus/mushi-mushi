@@ -27,6 +27,7 @@ interface ReportGroup {
 
 import { severityChipTone } from '../../lib/chipTone'
 import { reportGroupCategory, reportGroupLabel, reportGroupSeverity } from '../../lib/reportGroupDisplay'
+import { HelpNote } from '../ui/HelpNote'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
 
 export function GroupsPanel() {
@@ -162,11 +163,11 @@ export function GroupsPanel() {
       >
         {mergeSource && (
           <div className="space-y-3">
-            <p className="text-2xs text-fg-faint">
+            <HelpNote>
               All {mergeSource.report_count} reports from{' '}
               <span className="font-medium text-fg-muted">{reportGroupLabel(mergeSource).slice(0, 80)}</span>
               {' '}will move into the destination group. This group is then deleted, and a merge cannot be undone.
-            </p>
+            </HelpNote>
             <div>
               <label className="text-2xs text-fg-muted block mb-1">Destination group</label>
               <select

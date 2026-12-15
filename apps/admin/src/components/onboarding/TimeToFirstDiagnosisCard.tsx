@@ -21,6 +21,7 @@
 
 import { Btn, Card } from '../ui'
 import { formatDiagnosisDuration } from '../../lib/setupRail'
+import { HelpNote } from '../ui/HelpNote'
 import { useTimeToFirstDiagnosis } from '../../lib/useTimeToFirstDiagnosis'
 
 export function TimeToFirstDiagnosisCard({ hasApiKey, onOpenSdk }: { hasApiKey: boolean; onOpenSdk: () => void }) {
@@ -64,10 +65,10 @@ export function TimeToFirstDiagnosisCard({ hasApiKey, onOpenSdk }: { hasApiKey: 
       <Card className="p-5 border border-ok/25 bg-ok/5" data-testid="ttfd-test-only">
         <p className="text-3xs font-semibold text-fg-secondary">First report from your app</p>
         <p className="mt-0.5 text-sm text-fg-secondary">Your test bug got its plain-English read, so Mushi Mushi works for this app.</p>
-        <p className="mt-1 text-xs text-fg-muted leading-relaxed">
+        <HelpNote className="mt-1">
           The 2-minute clock starts with the first report from your app. Install the SDK, then report a bug from your
           app with its bug button.
-        </p>
+        </HelpNote>
         <Btn kind="open" size="sm" variant="ghost" className="mt-2" onClick={onOpenSdk}>
           Install the SDK
         </Btn>
@@ -79,10 +80,10 @@ export function TimeToFirstDiagnosisCard({ hasApiKey, onOpenSdk }: { hasApiKey: 
     <Card className="p-5 border border-edge-subtle" data-testid="ttfd-waiting">
       <p className="text-3xs font-semibold text-fg-secondary">First report from your app</p>
       <p className="mt-0.5 text-sm text-fg-secondary">Waiting on the first report from your app.</p>
-      <p className="mt-1 text-xs text-fg-muted leading-relaxed">
+      <HelpNote className="mt-1">
         Send a test bug below, then report a bug from your app. Target: a plain-English read in under 2 minutes
         from making the key.
-      </p>
+      </HelpNote>
     </Card>
   )
 }

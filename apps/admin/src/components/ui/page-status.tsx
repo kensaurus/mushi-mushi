@@ -14,6 +14,11 @@
  *          card the page shows its one "do this first" step instead
  *          (PageFirstStep), otherwise just the sentence. A wall of zeros is
  *          never rendered.
+ *
+ *          Text walls (owner, 2026-12-15: "text walls? I thought we discussed this already"): when
+ *          the numbers are shown and nothing needs the person (ok, info or neutral, no action), the
+ *          sentence only restates them, so it is read to screen readers and not drawn. A warn or
+ *          danger sentence stays: it is the instruction (console-status-visual-language).
  */
 
 import type { ReactNode } from 'react'
@@ -110,6 +115,7 @@ export function PageStatus({
   const allEmpty = metrics.length > 0 && metrics.every((m) => isEmptyMetricValue(m.value))
   if (allEmpty && empty) return <PageFirstStep {...empty} />
   const shown = allEmpty ? [] : metrics
+  const restates = shown.length > 0 && !action && !handedAction && (tone === 'ok' || tone === 'info' || tone === 'neutral')
 
   return (
     <section
@@ -118,8 +124,10 @@ export function PageStatus({
       className="w-full min-w-0 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2.5"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        {sentence == null ? null : (
-          <p className="flex min-w-0 flex-1 basis-64 items-start gap-2 text-sm leading-snug text-fg">
+        {sentence == null ? null : restates ? (
+          <p className="sr-only" data-testid="page-status-sentence">{sentence}</p>
+        ) : (
+          <p className="flex min-w-0 flex-1 basis-64 items-start gap-2 text-sm leading-snug text-fg" data-testid="page-status-sentence">
             {marked ? null : <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${TONE_DOT[tone]}`} />}
             <span className="min-w-0 text-pretty">{sentence}</span>
           </p>

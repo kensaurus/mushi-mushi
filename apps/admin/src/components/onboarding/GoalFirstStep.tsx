@@ -8,6 +8,7 @@
 
 import { Btn, Card } from '../ui'
 import { docsUrl } from '../../lib/docsUrl'
+import { HelpNote } from '../ui/HelpNote'
 import type { GoalId } from '../../lib/startingPoint'
 
 interface Props {
@@ -25,10 +26,10 @@ export function GoalFirstStep({ goal, projectName, setupProgress }: Props) {
       {goal === 'pr_check' ? (
         <>
           <h2 className="text-base font-semibold text-fg">Connect GitHub with the Mushi Mushi app</h2>
-          <p className="text-sm text-fg-secondary">
+          <HelpNote>
             Mushi checks each pull request on {projectName}&apos;s repo before it merges. It needs the Mushi GitHub app on
             that repo; then turn on Mushi check (Report only) and open a pull request.
-          </p>
+          </HelpNote>
           <div className="flex flex-wrap items-center gap-3">
             <Btn kind="open" size="sm" to="/connect#connect-github" data-testid="onboarding-goal-next">
               Connect GitHub
@@ -41,10 +42,10 @@ export function GoalFirstStep({ goal, projectName, setupProgress }: Props) {
       ) : (
         <>
           <h2 className="text-base font-semibold text-fg">Run Mushi Mushi on your own server</h2>
-          <p className="text-sm text-fg-secondary">
+          <HelpNote>
             Start your own server from the guide, then point this console at it in Settings. To keep using hosted Mushi Mushi
             with your own models, add your model key or a local model URL.
-          </p>
+          </HelpNote>
           <div className="flex flex-wrap items-center gap-3">
             <Btn kind="open" size="sm" href={docsUrl('/self-hosting/docker-compose')} data-testid="onboarding-goal-next">
               Open the self-hosting guide

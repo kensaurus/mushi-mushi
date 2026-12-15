@@ -18,6 +18,7 @@ import {
   formatDuration,
   isAcceptableAudioFile,
 } from '../../lib/voiceRecorder'
+import { HelpNote } from '../ui/HelpNote'
 
 export type SubmitStage = 'signing' | 'uploading' | 'transcribing'
 
@@ -125,9 +126,9 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
         )}
 
         {!recording && !busy && (
-          <p className="text-center text-xs text-fg-muted">
+          <HelpNote>
             Say what broke or what to change. You will see the exact words before Mushi Mushi does anything with them.
-          </p>
+          </HelpNote>
         )}
 
         {recorder.error && <SignalChip tone="danger">{recorder.error}</SignalChip>}

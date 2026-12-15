@@ -22,6 +22,7 @@ import {
 } from '../../lib/claimedCheck'
 import { Card, CopyButton } from '../ui'
 import { ContainedBlock, SignalChip } from '../report-detail/ReportSurface'
+import { HelpNote } from '../ui/HelpNote'
 import { LINK_ACCENT } from '../../lib/chipTone'
 
 /** The words the check report on the docs site uses (apps/docs/lib/production-check.ts). */
@@ -84,10 +85,10 @@ export function ClaimedCheckCard({ checkId, apiBase, projectId, fetchImpl }: Cla
       </div>
       {shown.length === 0 ? (
         <ContainedBlock tone="muted">
-          <p className="text-xs text-fg-muted" data-testid="claimed-check-clean">
+          <HelpNote data-testid="claimed-check-clean">
             Nothing to fix in what a first visitor sees. Bugs your users meet after that come in through the report
             button below.
-          </p>
+          </HelpNote>
         </ContainedBlock>
       ) : (
         <ul className="space-y-3" data-testid="claimed-check-findings">

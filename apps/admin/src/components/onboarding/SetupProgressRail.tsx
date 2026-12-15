@@ -39,6 +39,7 @@ import type { OnboardingTabId } from './types'
 import { useDispatchPreflight } from '../../lib/useDispatchPreflight'
 import { dispatchSetupSteps } from '../../lib/dispatchSetupSteps'
 import { DispatchSetupLine } from '../report-detail/DispatchSetupLine'
+import { HelpNote } from '../ui/HelpNote'
 
 interface SetupProgressRailProps {
   project: SetupProject | null
@@ -217,9 +218,9 @@ function NextStepPanel({
   if (next.id === 'key') {
     return (
       <div className={panel} data-testid="setup-next-step">
-        <p className="text-xs text-fg-secondary">
+        <HelpNote>
           Your app sends reports with a key. One press makes it and fills it into the code for your app. It is shown once.
-        </p>
+        </HelpNote>
         <Btn kind="save" glyph="key" size="sm" variant="primary" className="mt-2" onClick={onMintKey} loading={minting} disabled={minting}>
           Make the key and show the code
         </Btn>
@@ -243,10 +244,10 @@ function ReportFromAppStep({ onSendTest, testing, sawTest }: { onSendTest: () =>
   return (
     <div className="mt-3 min-w-0 border-t border-edge-subtle pt-3" data-testid="setup-next-step">
       <h3 className="text-sm font-semibold text-fg">Report something now from your app</h3>
-      <p className="mt-1 text-xs text-fg-secondary">
+      <HelpNote className="mt-1">
         {sawTest ? 'Your test report arrived. ' : ''}
         Open your app, press the report button, write one line and send it. It shows here within a minute, with a plain-English diagnosis.
-      </p>
+      </HelpNote>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <Btn kind="run" glyph="plane" size="sm" variant={sawTest ? 'ghost' : 'primary'} onClick={onSendTest} loading={testing} disabled={testing}>
           {sawTest ? 'Send another test report' : 'Send a test report from here'}

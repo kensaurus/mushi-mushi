@@ -21,6 +21,7 @@ import { useConfirmAction } from '../useConfirmAction'
 import { describeWebhookTest, type WebhookTestSummary } from '../webhookTestOutcome'
 import { DisputesSection } from './DisputesSection'
 import { IdentityProvidersSection } from './IdentityProvidersSection'
+import { HelpNote } from '../../ui/HelpNote'
 import { PayoutLiabilitySection } from './PayoutLiabilitySection'
 
 interface WebhookRow {
@@ -107,9 +108,9 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
           ) : undefined
         }
       >
-        <p className="text-2xs text-fg-muted mb-3">
+        <HelpNote className="mb-3">
           Receive a signed POST when a user's tier changes. Use this to apply credits, badges, or Pro access in your app.
-        </p>
+        </HelpNote>
 
         {revealedSecret && (
           <WebhookSecretReveal revealed={revealedSecret} onDismiss={() => setRevealedSecret(null)} />
@@ -131,10 +132,10 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
               onChange={(ev) => setWebhookSecret(ev.target.value)}
               validate={token({ minLength: 16, optional: true })}
             />
-            <p className="text-2xs text-fg-faint">
+            <HelpNote>
               Leave blank to auto-generate a secret. It is shown once after saving — copy it immediately.
               Wire it as <code className="font-mono text-fg-secondary">MUSHI_REWARD_WEBHOOK_SECRET</code> in your server environment to verify the HMAC signature.
-            </p>
+            </HelpNote>
             <div className="flex gap-2 justify-end pt-1">
               <Btn kind="quiet" variant="cancel" size="sm" onClick={() => setShowNewWebhook(false)}>Cancel</Btn>
               <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={createWebhook}>Save</Btn>

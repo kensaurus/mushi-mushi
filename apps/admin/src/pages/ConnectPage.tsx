@@ -49,6 +49,7 @@ import { useScrollToHash } from '../lib/useScrollToHash'
 import { Mascot } from '../components/mascot/Mascot'
 import { editorConnectGuide } from '../lib/fieldGuide'
 import { connectedEditor } from '../lib/connectEditor'
+import { HelpNote } from '../components/ui/HelpNote'
 import { NoAppState } from '../components/NoAppState'
 
 interface ProjectRepoLite {
@@ -274,12 +275,12 @@ export function ConnectPage() {
             icon={<IconAlertTriangle className="h-5 w-5 text-warn-foreground" />}
             className="mb-3"
           >
-            <p className="text-xs leading-relaxed">
+            <HelpNote>
               Keys exist but no store build has checked in. Set{' '}
               <code className="font-mono text-2xs">EXPO_PUBLIC_MUSHI_*</code> in your app&apos;s
               env file and as GitHub repo variables or secrets, then run a store build: an OTA
               update cannot add build-time env.
-            </p>
+            </HelpNote>
             <Link
               to={`/onboarding?tab=diagnose&project=${project.id}`}
               className={`mt-2 inline-block text-xs ${LINK_ACCENT}`}

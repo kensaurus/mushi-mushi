@@ -29,6 +29,7 @@ import {
   statusLabel,
   severityLabel,
 } from '../../lib/tokens'
+import { HelpNote } from '../ui/HelpNote'
 
 /** Below this Stage-2 confidence we hedge instead of asserting a root cause. */
 const LOW_CONFIDENCE = 0.7
@@ -211,10 +212,10 @@ export function ReportPreviewDrawer({ previewId, onClose, onSeen }: Props) {
 
             {report.fix_packet && (
               <ContainedBlock label="Paste-ready fix" tone="info">
-                <p className="text-2xs leading-relaxed text-fg-muted">
+                <HelpNote>
                   A plain-English diagnosis + fix prompt is ready. Copy it into Cursor or Claude Code, or open the
                   full report for the one-click launcher.
-                </p>
+                </HelpNote>
               </ContainedBlock>
             )}
 

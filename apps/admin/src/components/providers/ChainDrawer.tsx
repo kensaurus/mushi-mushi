@@ -35,6 +35,7 @@ import { IconTrash } from '../icons'
 import { Chip } from '../signal/Chip'
 import { StatusMark } from '../signal/StatusMark'
 import { healthStatus } from './RoutesOverview'
+import { HelpNote } from '../ui/HelpNote'
 
 const ICON_BTN =
   'inline-flex h-7 w-7 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-xs font-bold text-fg-secondary ' +
@@ -305,9 +306,9 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
             ))}
           </ul>
         </section>
-        <p className="text-2xs text-fg-muted">
+        <HelpNote>
           Sent as one change per feature, one at a time; each is recorded on History. If one is refused, the save stops there and says which features changed.
-        </p>
+        </HelpNote>
         <details className="text-2xs text-fg-secondary">
           <summary className="cursor-pointer">Features ({features.length})</summary>
           <p className="pt-1 font-mono break-words">{features.join(', ')}</p>

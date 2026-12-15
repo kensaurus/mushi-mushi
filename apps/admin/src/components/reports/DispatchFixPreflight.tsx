@@ -28,6 +28,7 @@ import { Link } from 'react-router-dom'
 import type { PreflightCheck, PreflightState } from '../../lib/useDispatchPreflight'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { Badge, Btn, btnClassName, IntentDot } from '../ui'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   busy: boolean
@@ -213,14 +214,14 @@ export function DispatchFixPreflight({
               )
             })()}
           </div>
-          <p className="text-2xs text-fg-muted leading-relaxed">
+          <HelpNote>
             We&apos;ll queue a Mushi Mushi fix-worker that reads your repo, picks the
             file it thinks owns this bug, and drafts a pull request on a new
             feature branch.{' '}
             <span className="text-fg-faint">
               You stay in control: a fix opens a draft PR; you review and merge in the console or on GitHub.
             </span>
-          </p>
+          </HelpNote>
 
           <ul className="mt-2 space-y-1 text-2xs text-fg-secondary">
             <li className="flex items-start gap-1">

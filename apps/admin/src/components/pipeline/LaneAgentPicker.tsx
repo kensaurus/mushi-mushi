@@ -22,6 +22,7 @@ import { MODEL_RE, workerAgentLabel, type LaneAgent, type LaneSettings, type Wor
 import { SwitchCursorAccountDialog } from './SwitchCursorAccount'
 import { workerUpdate } from '../../lib/workerUpdate'
 import { WorkerUpdateHint } from './WorkerUpdateHint'
+import { HelpNote } from '../ui/HelpNote'
 
 const LABEL: Record<LaneAgent, string> = { claude: 'Claude Code', cursor: 'Cursor' }
 /** Claude Code takes these aliases (worker/work-agents.ts isClaudeModel); a full claude-… id goes in "Other". */
@@ -202,7 +203,7 @@ export function LaneAgentPicker({ lane, host, testId, busy, save, onChanged }: P
         )}
       </div>
       {agentNow === 'cursor' && options.length === 0 && view.steps.length === 0 && (
-        <p className="text-2xs text-fg-muted">The machine lists its Cursor account's models once Cursor is signed in there. Until then, type a model id or keep Cursor's default.</p>
+        <HelpNote>The machine lists its Cursor account's models once Cursor is signed in there. Until then, type a model id or keep Cursor's default.</HelpNote>
       )}
       {view.steps.length > 0 && (
         <ol className="list-decimal space-y-1 pl-5 text-2xs text-warn-foreground" data-testid={`${testId}-agent-steps`}>

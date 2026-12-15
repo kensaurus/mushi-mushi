@@ -19,6 +19,7 @@ import { Badge, Btn, Callout, Loading, Section, formatRelative, type BadgeTone }
 import { PageLoadError } from '../PageLoadError'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
+import { HelpNote } from '../ui/HelpNote'
 import { LINK_ACCENT } from '../../lib/chipTone'
 
 type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info'
@@ -158,10 +159,10 @@ export function KnownHolesCard({ projectId }: { projectId: string }) {
         ) : undefined
       }
     >
-      <p className="mb-3 text-xs text-fg-muted">
+      <HelpNote className="mb-3">
         Published security advisories that match the exact versions in your lockfiles and pinned runtimes. Each one with a fix in production
         code becomes a bug report with the upgrade to make.
-      </p>
+      </HelpNote>
       {notice && (
         <Callout tone={notice.tone} className="mb-2">
           <span role="status">{notice.text}</span>
@@ -214,10 +215,10 @@ export function KnownHolesCard({ projectId }: { projectId: string }) {
               </select>
               <span className="text-fg-faint">{data.filedToday} filed today</span>
             </label>
-            <span className="text-2xs text-fg-faint">
+            <HelpNote>
               Data: <a className={LINK_ACCENT} href="https://osv.dev" target="_blank" rel="noreferrer">OSV.dev</a> (GitHub, PyPI and Go advisories, CC-BY 4.0), CISA KEV, FIRST EPSS, endoflife.date.
               Only package names and versions are sent.
-            </span>
+            </HelpNote>
           </div>
         </div>
       )}

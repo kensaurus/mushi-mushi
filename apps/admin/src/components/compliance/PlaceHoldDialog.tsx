@@ -7,6 +7,7 @@
  */
 import { useState } from 'react'
 import { Modal } from '../Modal'
+import { HelpNote } from '../ui/HelpNote'
 import { Btn, Input, Textarea } from '../ui'
 
 /** YYYY-MM-DD, `months` from today (UTC). */
@@ -58,12 +59,12 @@ export function PlaceHoldDialog({ projectName, busy, extend = false, onConfirm, 
       }
     >
       <div className="space-y-3 text-sm">
-        <p className="text-fg-secondary">
+        <HelpNote>
           {extend ? 'The hold stays on. Keep it only while you still need this data for the matter it protects. ' : ''}
           While the hold is on, nothing of this app is deleted: no retention sweep, no erasure, and the app itself
           cannot be deleted. Erasure requests wait and are listed under Data requests. AI runs and notifications on
           its reports continue as usual.
-        </p>
+        </HelpNote>
         {!extend && (
           <Textarea
             label="Why is this app on hold?"

@@ -14,6 +14,7 @@ import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { LANES_PATH, type WorkLanesData } from '../../lib/workers'
 import { Btn, Card, Input, SelectField, Textarea } from '../ui'
+import { HelpNote } from '../ui/HelpNote'
 
 const ISSUE_KINDS = [
   { id: 'bug', label: 'Something is broken' },
@@ -105,9 +106,9 @@ export function ReportsFileIssue({ projectId, projectName, onClose, onFiled }: P
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-fg">Report an issue in {projectName ?? 'this app'}</h2>
-          <p className="text-xs text-fg-muted">
+          <HelpNote>
             Write it the way a user would. Mushi Mushi explains it and, with a worker lane chosen, opens a fix PR.
-          </p>
+          </HelpNote>
         </div>
         <Btn kind="quiet" type="button" variant="ghost" size="sm" onClick={onClose} aria-label="Close report form">
           Close

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Btn, Card, Badge, ErrorAlert } from '../ui'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { HelpNote } from '../ui/HelpNote'
 import { usePageData } from '../../lib/usePageData'
 
 /**
@@ -145,11 +146,11 @@ export function CrawlerSettingsCard({ projectId }: Props) {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h3 className="text-sm font-semibold text-fg">Crawler & probes</h3>
-          <p className="text-2xs text-fg-muted mt-0.5 max-w-prose">
+          <HelpNote className="mt-0.5">
             Where the inventory crawler should fetch each <code className="font-mono">page.path</code> from,
             and how it should authenticate. The crawler runs on demand (Run crawler) and the synthetic
             monitor runs every 15 minutes when enabled.
-          </p>
+          </HelpNote>
         </div>
         {!editing && (
           <Btn kind="save" glyph="edit" type="button" size="sm" variant="ghost" onClick={startEdit}>
@@ -334,11 +335,11 @@ export function CrawlerSettingsCard({ projectId }: Props) {
                     />
                     <span className="font-medium text-warn-fg">Allow mutating verbs (POST / PUT / PATCH / DELETE)</span>
                   </label>
-                  <p className="text-2xs text-fg-faint leading-relaxed pl-5">
+                  <HelpNote>
                     Only enable when <strong>synthetic target URL</strong> points at a sandboxed or test environment
                     where data loss is acceptable. By default the monitor only exercises GET / HEAD / OPTIONS
                     so your production data is never touched.
-                  </p>
+                  </HelpNote>
                 </div>
               </>
             )}

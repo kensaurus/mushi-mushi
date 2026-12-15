@@ -42,6 +42,7 @@ import {
   tileStateWords,
   type TileNumber,
 } from '../lib/promiseTiles'
+import { HelpNote } from '../components/ui/HelpNote'
 
 export function PromisesPage() {
   const projectId = useActiveProjectId()
@@ -95,9 +96,9 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
   for (const row of data.everyone ?? []) for (const m of row.metrics) everyoneById.set(`${row.promise}:${m.id}`, m)
   return (
     <section aria-label="Promise numbers" className="layout-section">
-      <p className="mb-2 text-2xs text-fg-secondary">
+      <HelpNote className="mb-2">
         Counted {consoleDate(data.generatedAt, { time: true })}. {populationWords('your_users')} counts the reports your app’s users sent; {populationWords('everyone')} adds your team, agents and checks. A number not counted from reports spans both columns: it counts {populationWords('all_activity').toLowerCase()}.
-      </p>
+      </HelpNote>
       <div className="overflow-x-auto">
         <table className="w-full min-w-4xl text-left text-xs" data-testid="promises-table">
           <caption className="sr-only">Each promise’s numbers for your users and for everyone, with target, window, newest data and state</caption>

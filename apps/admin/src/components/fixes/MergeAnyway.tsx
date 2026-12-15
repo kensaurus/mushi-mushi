@@ -24,6 +24,7 @@ import { flushFixViews } from '../../lib/fixViewAttention'
 import { mergeFixAttempt, mergeProofView } from '../../lib/mergeFix'
 import { withPersonProof } from '../../lib/personProof'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
+import { HelpNote } from '../ui/HelpNote'
 
 const REASON_MIN = 3
 const REASON_MAX = 300
@@ -99,9 +100,9 @@ export function MergeAnyway({ fixId, prUrl, label, onMerged }: Props) {
   return (
     <div className="flex w-full max-w-2xl flex-col gap-1.5" data-testid="fix-merge-anyway-form">
       {proof.dialog}
-      <p className="text-xs text-fg-secondary">
+      <HelpNote>
         You merge it past the AI review. Say why in one line; it is kept with the merge. Then verify it's you.
-      </p>
+      </HelpNote>
       {unread && why ? (
         <>
           <p className="text-xs font-medium text-danger" role="status" data-testid="fix-merge-anyway-read-first">

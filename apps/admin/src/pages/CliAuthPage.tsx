@@ -36,6 +36,7 @@ import { apiFetch } from '../lib/supabase'
 import { CliAuthReadout } from '../components/cli-auth/CliAuthReadout'
 import { Btn, Callout, ErrorAlert } from '../components/ui'
 import { LIVE_RUN_POLL_MS } from '../lib/useFocusRefresh'
+import { HelpNote } from '../components/ui/HelpNote'
 
 type ApproveState = 'idle' | 'approving' | 'waiting' | 'connected' | 'denied' | 'error'
 
@@ -218,10 +219,10 @@ export function CliAuthPage() {
         />
         <div>
           <h1 className="text-2xl font-bold text-fg">Approved — waiting for your terminal…</h1>
-          <p className="mt-2 text-sm text-fg-muted">
+          <HelpNote className="mt-2">
             Keep this tab open for a moment. It will confirm as soon as your
             terminal picks up the connection (usually within a few seconds).
-          </p>
+          </HelpNote>
           {pollTrouble && (
             <p className="mt-2 text-xs text-fg-muted" role="status">
               Can&apos;t reach Mushi Mushi to confirm right now. Your approval stands; still checking.

@@ -12,6 +12,7 @@ import { useMemo, useState } from 'react'
 import { Btn, Callout, Card, CodeValue, Input, SelectField } from '../ui'
 import { IconExternalLink, IconPlay } from '../icons'
 import { apiFetchMutate } from '../../lib/supabase'
+import { HelpNote } from '../ui/HelpNote'
 import { usePageData } from '../../lib/usePageData'
 
 interface Started {
@@ -86,10 +87,10 @@ export function UxCloudRunCard({ projectId, embedded = false }: { projectId: str
       {!embedded && (
         <div>
           <h2 className="text-sm font-semibold text-fg">Run in the cloud</h2>
-          <p className="text-xs text-fg-secondary">
+          <HelpNote>
             Runs on your repo’s GitHub Actions with a Cursor Cloud agent and opens one draft PR. It sees your app signed
             out. Needs <code className="whitespace-nowrap font-mono">.github/workflows/mushi-ux.yml</code>.
-          </p>
+          </HelpNote>
         </div>
       )}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">

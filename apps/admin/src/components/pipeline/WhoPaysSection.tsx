@@ -37,6 +37,7 @@ import {
   type AccountRoutingEntry,
   type WorkerAccount,
 } from '../../lib/whoPays'
+import { HelpNote } from '../ui/HelpNote'
 
 function Meter({ label, used, cap, testId }: { label: string; used: number | null; cap: number; testId: string }) {
   if (used === null) return null
@@ -193,9 +194,9 @@ export function WhoPaysSection({ host, now, onChanged }: { host: WorkerHost; now
           return <AccountRow key={entry.id} account={account} entry={entry} index={i} now={now} testId={testId} />
         })}
       </ol>
-      <p className="text-fg-faint" data-testid={`${testId}-terms`}>
+      <HelpNote data-testid={`${testId}-terms`}>
         Each account here pays only for this machine owner&apos;s apps. Usage is read with Cursor&apos;s own usage call, which Cursor does not document. We found nothing in Cursor&apos;s terms about one person using several accounts, which does not mean it is allowed: check your plan&apos;s terms.
-      </p>
+      </HelpNote>
       {owner ? (
         <div className="flex flex-wrap items-start gap-x-3 gap-y-1 pt-1">
           {/* The order, the limits and Stop per account fold under one line (live walk 2026-12-05); the

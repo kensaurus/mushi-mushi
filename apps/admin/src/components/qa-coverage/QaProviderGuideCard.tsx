@@ -13,6 +13,7 @@ import { Fragment, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FeatureExplainPanel } from '../FeatureExplainPanel'
 import { QA_COVERAGE_EXPLAINER_SUMMARY, QA_PROVIDER_DEFINITIONS } from '../../lib/qaProviderGuide'
+import { HelpNote } from '../ui/HelpNote'
 
 /** Render `inline code` spans from guide copy as <code>, never as raw backticks. */
 export function renderInlineCode(text: string): ReactNode {
@@ -46,13 +47,13 @@ export function QaProviderGuideCard() {
           </li>
         ))}
       </ul>
-      <p className="text-2xs text-fg-faint">
+      <HelpNote>
         Add Browserbase or Firecrawl keys under{' '}
         <Link to="/settings?tab=byok#key-browserbase" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           Settings → AI keys
         </Link>
         . TDD-generated tests default to local Playwright until you approve and pick a provider.
-      </p>
+      </HelpNote>
     </FeatureExplainPanel>
   )
 }

@@ -19,6 +19,7 @@ import { Btn, Callout, ErrorAlert, Loading, Section, Toggle } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
+import { HelpNote } from '../ui/HelpNote'
 import type { DesignActionSettingsView, DesignFindingsDispatchResult } from '../../lib/recipeTypes'
 
 /** Files sent per click; the server allows 1–20. */
@@ -101,9 +102,9 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
   return (
     <Section title="When the score is too high">
       <div className="flex flex-col gap-3">
-        <p className="text-xs text-fg-secondary">
+        <HelpNote>
           Off by default. Above the threshold, Mushi Mushi can fail your CI check and start a fix for drift that is new since the last scan.
-        </p>
+        </HelpNote>
         {error && <ErrorAlert message={error} endpoint={path} onRetry={reload} />}
         {loading && !data && <Loading text="Reading design settings…" />}
         {data && (
@@ -154,11 +155,11 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
                 disabled={off}
                 onChange={(v) => void save({ autofix: v })}
               />
-              <p className="text-2xs text-fg-muted">
+              <HelpNote>
                 A CI push sets the shown score and may dispatch only with a CLI key from{' '}
                 <code className="font-mono">mushi login</code>. A push with the SDK key keeps its findings and
                 the CI check, because that key ships inside your app.
-              </p>
+              </HelpNote>
             </div>
             {data.canEdit && (
               <div className="flex flex-wrap items-center gap-2">

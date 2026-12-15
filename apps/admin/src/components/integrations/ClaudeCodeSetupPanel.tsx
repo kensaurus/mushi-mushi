@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { Btn, DisclosurePanel, ErrorAlert } from '../ui'
 import { IconExternalLink } from '../icons'
+import { HelpNote } from '../ui/HelpNote'
 
 interface SetupPayload {
   workflowYaml: string
@@ -87,10 +88,10 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
     <div className="border-t border-edge-subtle px-3 py-3">
       <DisclosurePanel title="Repo setup">
         <div className="space-y-3">
-          <p className="text-2xs text-fg-muted leading-snug">
+          <HelpNote>
             Add this workflow file and these secrets to your own GitHub repo. Keys stay in your repo&apos;s
             secrets, never in the workflow file.
-          </p>
+          </HelpNote>
 
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">

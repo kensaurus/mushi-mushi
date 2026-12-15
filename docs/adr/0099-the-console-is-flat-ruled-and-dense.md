@@ -147,3 +147,28 @@ Counted on the base (b10, 2026-12-02), not counting tests:
 - **Making the dark tokens light at the root.** The light theme is an override
   of dark `@theme` roots, and flipping the root would touch every token. A static
   `data-theme="light"` on `<html>` gives the same first paint.
+
+## Amendment 2026-12-15: a prose budget (Proposed)
+
+The owner, on Fixes › Pull requests: "are you sure we are good uiux? text walls? what is going on?
+I thought we discussed about this already?" That page restated its own numbers in a sentence
+("2 PRs ready to merge; 2 fix PRs open, CI green on 0"), printed five lines of setup prose above the
+list, explained every group in a paragraph, quoted raw diff text in each row, and gave each row
+three large buttons. The visual language agreed on 2026-11-17 (state = colour + glyph, numbers =
+marks or bars, repeats grouped, prose only for an instruction) was never enforced, so it drifted.
+
+- **Rule:** static body text in the console is at most 18 words. Longer copy becomes a mark, a chip,
+  a bar or a grouped row, or moves into a tooltip (`InfoHint`), help, a closed disclosure or an
+  empty state. One primary action per row; the rest go behind "⋯".
+- **PageStatus:** when its numbers are shown and the state is ok, info or neutral with no action,
+  its sentence is read to screen readers only. A warn or danger sentence stays, because it is the
+  instruction.
+- **Guard:** `scripts/check-prose-budget.mjs` (`pnpm check:prose-budget`, part of `check:design`)
+  reads the TSX syntax tree. It counts JSX text and body-text props (`description`, `subtitle`,
+  `sentence`, `detail`, `body`, `message`, `line`, `text`), never tooltips. Help drawers, empty
+  states, confirmations, closed disclosures and legal copy are allowed, each with its reason.
+- **Ratchet:** `scripts/prose-budget-baseline.json` held 390 findings in 237 files when it landed.
+  A file may only go down; `--update` cannot raise a count or add a file.
+- **Not covered:** text built in `lib/` helpers or sent by the server (a hold reason, an audit
+  note). Rows show those as one short chip with the full sentence as the tooltip
+  (`shortReason`, `mergeBlockerWord`), and the live walk measures them per page.

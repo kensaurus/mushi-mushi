@@ -36,6 +36,7 @@ import { SentrySecretMissingPanel } from './SentrySecretMissingPanel'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { usePageData } from '../../lib/usePageData'
 import { platformRequiredOk, projectStoredSecretFields, sentryProjectsFromConfig } from '../../lib/platformIntegrationForm'
+import { HelpNote } from '../ui/HelpNote'
 
 /**
  * Triggers a one-shot success-pulse signal when the latest probe transitions
@@ -598,9 +599,9 @@ export function PlatformIntegrationCard({
                       autoComplete="off"
                     />
                     {field.name === 'cursor_default_model' ? (
-                    <p className="mt-1 text-2xs text-fg-muted" data-testid="cursor-model-after-save">
+                    <HelpNote className="mt-1" data-testid="cursor-model-after-save">
                       The model list is for the saved key. Save the new key to pick from its models, or type a model id now.
-                    </p>
+                    </HelpNote>
                     ) : null}
                   </div>
                 ) : isCursorModel ? (
@@ -647,9 +648,9 @@ export function PlatformIntegrationCard({
                   </p>
                 )}
                 {isDraftEmpty && fieldSource === 'org' && (
-                  <p className="mt-0.5 text-2xs text-fg-faint leading-snug">
+                  <HelpNote className="mt-0.5">
                     ↳ Inherited from org defaults — leave empty to keep using it, or enter a value to set a project override.
-                  </p>
+                  </HelpNote>
                 )}
                 {field.help ? <InlineProof className="mt-1">{field.help}</InlineProof> : null}
               </div>

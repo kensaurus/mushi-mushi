@@ -60,6 +60,7 @@ import { Drawer } from '../components/Drawer'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { CHIP_TONE } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
+import { HelpNote } from '../components/ui/HelpNote'
 import { groupClusters, groupedClustersLabel } from '../lib/lessonsView'
 
 // ─── Types ────────────────────────────────────────────────────
@@ -719,10 +720,10 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-fg-muted">
+      <HelpNote>
         Simulate the <code className="text-xs bg-surface-overlay px-1 rounded font-mono border border-edge/40">lessons.query</code> MCP call.
         Paste a PR diff or code description and see which lessons would be injected into the review context.
-      </p>
+      </HelpNote>
 
       <div>
         <label className="block text-xs font-medium text-fg-secondary mb-1">

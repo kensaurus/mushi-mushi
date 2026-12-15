@@ -28,6 +28,7 @@ import { SettingsList, SettingsRow } from './SettingsRow'
 import { telegramRowStatus } from './telegramStatus'
 import { PageLoadError } from '../PageLoadError'
 import { consoleDate } from '../../lib/format'
+import { HelpNote } from '../ui/HelpNote'
 
 interface VoiceSettings {
   voice_intake_enabled?: boolean
@@ -287,9 +288,9 @@ export function VoiceIntakePanel() {
                 : '123456789:AA…'
             }
           />
-          <p className="text-xs text-fg-muted">
+          <HelpNote>
             Save the token, connect the webhook, then make a link code and send it to the bot from the chat you want to use.
-          </p>
+          </HelpNote>
           {bindCode && (
             <div className="flex flex-wrap items-center gap-2">
               <code className="rounded-sm border border-edge bg-surface-raised px-2 py-1 font-mono text-sm tracking-widest text-fg">

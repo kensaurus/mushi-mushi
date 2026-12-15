@@ -5,6 +5,7 @@
 
 import { Card, Toggle } from '../ui'
 import type { BenchmarkSettings } from './types'
+import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 
 interface Props {
@@ -24,9 +25,9 @@ export function BenchmarkOptInCard({ benchmark, onToggle }: Props) {
             {/* The toggle says on/off once; an "Opted out" chip beside "Sharing off"
                 said it twice (round-2 sweep 2026-11-18). */}
           </div>
-          <p className="max-w-xl text-2xs leading-relaxed text-fg-muted">
+          <HelpNote>
             Compare your weekly numbers with other apps. Only totals from 5+ apps per bucket are shared: never names, IDs or report text.
-          </p>
+          </HelpNote>
           {benchmark.optInAt && benchmark.optIn && (
             <p className="mt-1 text-2xs text-fg-faint">
               Opted in {consoleDate(benchmark.optInAt, { time: true })}.

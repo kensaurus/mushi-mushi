@@ -49,6 +49,7 @@ import {
 } from '../../lib/workers'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { LaneAgentPicker, laneAgentView } from './LaneAgentPicker'
+import { HelpNote } from '../ui/HelpNote'
 
 /** Settings every lane shares, said once above the lanes; undefined where they differ. */
 export interface CommonLaneSettings {
@@ -576,9 +577,9 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         )}
         {(capturesOnly || host?.revoked) && lane.queue.length > 0 && (
           moveTargets.length === 0 ? (
-            <p className="text-2xs text-fg-muted" data-testid={`${testId}-move-none`}>
+            <HelpNote data-testid={`${testId}-move-none`}>
               No other lane of yours serves this app yet. Add one on a working machine, then move them there.
-            </p>
+            </HelpNote>
           ) : (
             <div className="flex flex-wrap items-end gap-2" data-testid={`${testId}-move`}>
               <div className="w-56">

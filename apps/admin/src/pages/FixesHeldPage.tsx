@@ -60,6 +60,7 @@ import {
   type HeldFilter,
   type HeldFixesData,
 } from '../lib/heldFixes'
+import { HelpNote } from '../components/ui/HelpNote'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -182,9 +183,9 @@ export function FixesHeldPage() {
         </div>
         {counts ? <SignOffProgressLine counts={counts} rows={data?.rows ?? []} /> : null}
         {anyHighUnread ? (
-          <p className="mb-1 text-2xs text-fg-secondary" data-testid="sign-offs-one-at-a-time">
+          <HelpNote className="mb-1" data-testid="sign-offs-one-at-a-time">
             High-risk and unknown-risk fixes are decided one at a time: open the diff in the pane for a minute, or review it on GitHub, so your "fine" counts as read.
-          </p>
+          </HelpNote>
         ) : null}
         {counts ? (
           <p className="mb-1 text-2xs text-fg-muted" data-testid="fixes-held-scope">

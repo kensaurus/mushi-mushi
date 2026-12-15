@@ -28,6 +28,7 @@ import { CopyPromptButton } from '../gates/CopyFixPromptButton'
 import { DependencyHolesTable } from '../recipe/DependencyHolesTable'
 import { fixAllHolesPrompt, type HoleRow } from '../recipe/dependencyHoles'
 import { DEPENDENCY_RULE, rankProblems } from '../recipe/recipeVerdict'
+import { HelpNote } from '../ui/HelpNote'
 import { groupRadarDetectors, radarBadge, radarErrorSentence } from './portfolioView'
 
 type Detector = RadarView['detectors'][number]
@@ -97,9 +98,9 @@ export function RadarPanel({
         </Btn>
       }
     >
-      <p className="mb-2 text-xs text-fg-muted">
+      <HelpNote className="mb-2">
         Problems that never throw an error: store rules, an expiring domain, a broken privacy link, a known hole in a dependency.
-      </p>
+      </HelpNote>
       {notice && (
         <Callout tone={notice.tone}>
           <span role="status">{notice.text}</span>

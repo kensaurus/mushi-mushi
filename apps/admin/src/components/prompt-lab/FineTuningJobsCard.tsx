@@ -16,6 +16,7 @@ import {
 } from '../icons'
 import type { FineTuningJob } from './types'
 import { fineTuneNextActions } from './fineTuneActions'
+import { HelpNote } from '../ui/HelpNote'
 import { CHIP_TONE, runStatusChipTone } from '../../lib/chipTone'
 
 // See PromptStageTable for the icon-button pattern. Same `!px-1.5` trick
@@ -254,9 +255,9 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
       </div>
 
       {jobs.length === 0 ? (
-        <p className="text-xs text-fg-muted">
+        <HelpNote>
           No fine-tuning jobs yet. Most projects never need one: testing prompt versions on this page is the supported workflow.
-        </p>
+        </HelpNote>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-2xs">

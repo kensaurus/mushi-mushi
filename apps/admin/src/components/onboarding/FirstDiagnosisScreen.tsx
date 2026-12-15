@@ -52,6 +52,7 @@ import { firstDiagnosisGuide } from '../../lib/fieldGuide'
 import { setupProgressLabel } from '../../lib/setupRail'
 import { Mascot } from '../mascot/Mascot'
 import { useStartingPointOn } from '../../lib/startingPoint'
+import { HelpNote } from '../ui/HelpNote'
 
 const CURSOR_SETUP_COMMAND = 'npx mushi-mushi setup --ide cursor'
 
@@ -354,12 +355,12 @@ export function FirstDiagnosisScreen({
           ) : null}
           <h2 className={`${setupProgress ? 'mt-1.5 ' : ''}text-base font-semibold text-fg`}>See a sample diagnosis</h2>
           <ContainedBlock tone="muted" className="mt-2">
-            <p className="text-xs leading-relaxed text-fg-muted">
+            <HelpNote>
               See what Mushi Mushi gives you for each bug: a sample report for{' '}
               <span className="font-medium text-fg-secondary">{projectName}</span> with its plain-English
               explanation and fix prompt, shown in a few seconds. The explanation is pre-written; your real
               bugs get one written for them. Nothing to install yet: connecting your app comes next.
-            </p>
+            </HelpNote>
           </ContainedBlock>
         </div>
 
@@ -418,11 +419,11 @@ export function FirstDiagnosisScreen({
               <h3 className="text-sm font-semibold text-fg">
                 {diagnosed ? 'Now get this for real bugs' : 'Put the report button in your app'}
               </h3>
-              <p className="mt-0.5 text-xs text-fg-muted">
+              <HelpNote className="mt-0.5">
                 Add the report button to your live app, and every bug your users report gets the same explanation.
                 The quickest ways are listed first: one line to paste for Lovable or Bolt, one command if you have a
                 terminal.
-              </p>
+              </HelpNote>
             </div>
             <SdkInstallCard
               projectId={projectId}
@@ -445,10 +446,10 @@ export function FirstDiagnosisScreen({
           <Card className="p-4 space-y-3" data-testid="onboarding-cursor-card">
             <div>
               <h3 className="text-sm font-semibold text-fg">Pull fixes into your editor</h3>
-              <p className="mt-0.5 text-xs text-fg-muted">
+              <HelpNote className="mt-0.5">
                 Connect Cursor once and ask it for the fix context of any report — the diagnosis,
                 the logs, and the code it points at.
-              </p>
+              </HelpNote>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <ClientConnectButton
@@ -501,10 +502,10 @@ export function FirstDiagnosisInline({
       <div className="flex flex-wrap items-start justify-between gap-3" data-testid="first-diagnosis-inline">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-fg">No reports yet — see your first diagnosis</h3>
-          <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
+          <HelpNote className="mt-0.5">
             Open a sample bug for <span className="font-medium text-fg-secondary">{projectName}</span> with a
             pre-written explanation and fix prompt, so you see what a real report gets. Takes a few seconds.
-          </p>
+          </HelpNote>
         </div>
         {!diagnosed && (
           <Btn kind="run" glyph="plane"

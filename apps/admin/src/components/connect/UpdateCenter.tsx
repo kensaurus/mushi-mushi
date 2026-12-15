@@ -27,6 +27,7 @@ import {
   IconAlertTriangle,
   IconArrowRight,
 } from '../icons'
+import { HelpNote } from '../ui/HelpNote'
 
 interface UpdateCenterProject {
   id: string
@@ -50,10 +51,10 @@ function prNumberFrom(url: string | undefined): string | null {
 function VersionTable({ view }: { view: UpdateCenterView }) {
   if (view.packages.length === 0) {
     return (
-      <p className="text-xs text-fg-muted">
+      <HelpNote>
         Not checked yet — no app has reported its Mushi Mushi SDK version. It shows up after your app
         checks in or sends its first report.
-      </p>
+      </HelpNote>
     )
   }
   // The package name stays on one line ("@mushi-/mushi/web" broke at its hyphen on a phone); a
@@ -171,10 +172,10 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
         </p>
       )}
       {view.mode === 'awaiting_lockfile' && (
-        <p className="text-xs text-fg-muted">
+        <HelpNote>
           The version bump is pushed. Your Mushi lockfile workflow is refreshing the lockfile; the
           upgrade PR opens on its own within about 30 minutes.
-        </p>
+        </HelpNote>
       )}
       {view.mode === 'pr_open' && state.prUrl && (
         <div className="space-y-1.5">
@@ -185,10 +186,10 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
             </span>
             <StatusPill status={ci.status} label={ci.label} />
           </p>
-          <p className="text-2xs text-fg-muted">
+          <HelpNote>
             Review and merge it on GitHub. Lockfile: your Mushi lockfile workflow refreshes it on
             the PR branch; without one, run your package manager after merging.
-          </p>
+          </HelpNote>
         </div>
       )}
       {view.mode === 'pr_merged' && (

@@ -19,6 +19,7 @@ import { CiRerunRunButton, CiWhyButton } from './CiJobDebug'
 import { oneJobPerRun } from '../../lib/ciDebug'
 import { CiCostFixButton, costFixKey, useCostFixJobs } from './CiCostFixButton'
 import type { CiCostFixJob } from '../../lib/ciCostFix'
+import { HelpNote } from '../ui/HelpNote'
 
 /** Severity as a mark (high, medium, low as the triangle, diamond, square), not a text pill; the word stays for readers and on hover. */
 // Advice is not a failure: amber at most, never the red ▲ of a broken job (round 3, 2026-11-19).
@@ -321,10 +322,10 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
     <div data-testid="ci-infra-failures">
       {/* The reason once, for every row below (it repeated on all seven, 2026-11-18). */}
       <div className="mb-1.5 flex flex-wrap items-start justify-between gap-2">
-        <p className="max-w-prose text-xs text-fg-secondary">
+        <HelpNote>
           The machine lost touch with GitHub before these jobs finished (it crashed, ran out of memory or lost its network), so the code was never
           tested. Re-run them here.
-        </p>
+        </HelpNote>
         {/* Re-run in the console (2026-11-19; it linked to each run on GitHub). Jobs and runs named apart:
             "7 stopped" on the tab beside "Re-run all (6 runs)" read as two counts of one thing (round 3). */}
         {perRun.length > 1 && single && (
