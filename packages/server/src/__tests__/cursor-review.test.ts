@@ -161,6 +161,32 @@ describe('cursorReviewTurn', () => {
     expect((start.mock.calls[0] as unknown as [Record<string, string>])[0].seed).toBe('rv1:review:abc:1')
   })
 
+  // Judge 2026-12-15: a moved head left the old run going and both decisions shared later meter rises.
+  it('cancels a review still running on an older head and closes its decision, then starts the new one', async () => {
+    const cancel = vi.fn(async () => ({ id: 'run-r' }))
+    const start = vi.fn(async () => ({ agentId: 'bc-review-2', runId: 'run-2', reused: false }))
+    const { db, queries } = turnDb(state({ head_sha: 'old' }))
+    const t = await cursorReviewTurn(db, input, { flagOn: async () => true, keyFor: async () => 'k', pick: pickOk as never, start, cancel })
+    expect(cancel).toHaveBeenCalledWith('k', 'bc-review', 'run-r')
+    const closed = findQueries(queries, 'model_router_decisions', 'update')
+    expect(closed).toHaveLength(1)
+    expect(closed[0]!.filters).toEqual(expect.arrayContaining([{ method: 'eq', args: ['id', 'd'] }, { method: 'is', args: ['run_finished_at', null] }]))
+    expect(t.kind).toBe('pending')
+    expect(start).toHaveBeenCalledTimes(1)
+  })
+
+  it('still starts the new review when the old run cannot be cancelled', async () => {
+    const start = vi.fn(async () => ({ agentId: 'bc-review-2', runId: 'run-2', reused: false }))
+    const t = await cursorReviewTurn(turnDb(state({ head_sha: 'old' })).db, input, { flagOn: async () => true, keyFor: async () => 'k', pick: pickOk as never, start, cancel: async () => { throw new Error('gone') } })
+    expect(t.kind).toBe('pending')
+  })
+
+  it('does not cancel anything when the running review is on the same head', async () => {
+    const cancel = vi.fn(async () => ({}))
+    await cursorReviewTurn(turnDb(state()).db, input, { flagOn: async () => true, keyFor: async () => 'k', readRun: async () => run({}), cancel })
+    expect(cancel).not.toHaveBeenCalled()
+  })
+
   it('reads the review row for its Cursor state only', async () => {
     const { db, queries } = turnDb(null)
     await cursorReviewTurn(db, input, { flagOn: async () => true, pick: pickOk as never, start: async () => ({ agentId: 'x', runId: null, reused: false }) })
