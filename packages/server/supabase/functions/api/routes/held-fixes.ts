@@ -43,7 +43,7 @@ import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from '../../_sh
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
 import { PROOF_ITEMS_MAX, wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
 import { isHeldVerdict } from '../../_shared/fold-holds.ts'
-import { batchChecksCarrying, HELD_SHIPS_DAYS, heldRiskOf, loadHeldShips, recordHoldDecision } from '../../_shared/hold-decisions-db.ts'
+import { batchChecksCarrying, HELD_SHIPS_DAYS, heldRiskOf, loadHeldShips, recordHoldDecision, type HoldReadVia } from '../../_shared/hold-decisions-db.ts'
 import { checkPullNow } from '../../_shared/pr-check-db.ts'
 import { readDiffReadEvidence, requeueAfterRead } from '../../_shared/diff-read-db.ts'
 import { recordVerifiedReads } from '../../_shared/verified-read.ts'
@@ -264,26 +264,26 @@ async function decideOne(
     metadata: { hold_decision: decision.outcome, head_sha: at.commit_sha, shipped: !!at.shipped_at, batch_pr: at.merged_via_pr_number, verdict: held.verdict, evidence: agent ? 'agent_account' : proofId ? 'person_verified' : 'console_unverified', ...(proofId ? { proof_id: proofId } : {}) },
   })
   if (refused) return refused
-  const rec = await recordHoldDecision(db, { attemptId: at.id, outcome: decision.outcome, userId, note: decision.note, proofId: agent ? null : proofId, agent })
+
+  // r4 P0-1: how the person read it, decided BEFORE the write and stored with it (one statement):
+  // a high-risk "fine" is a read only when its diff was opened on this head first; otherwise it is
+  // acknowledged (read_via 'none'), never a read. Evidence that cannot be read counts as not read.
+  let read = decision.outcome !== 'fine' || !held.high
+  let readVia: HoldReadVia | null = null
+  if (proofId && !agent && decision.outcome === 'fine') {
+    readVia = 'not_required'
+    if (held.high) {
+      const ev = await readDiffReadEvidence(db, { projectId: at.project_id, attemptIds: [at.id], headSha: at.commit_sha }).catch(() => null)
+      readVia = ev?.status === 'read' && ev.via ? ev.via : 'none'
+      read = readVia !== 'none'
+    }
+  }
+  const rec = await recordHoldDecision(db, { attemptId: at.id, outcome: decision.outcome, userId, note: decision.note, proofId: agent ? null : proofId, agent, readVia })
   if (!rec.ok) {
     await logAudit(db, at.project_id, userId, 'fix.reviewed', 'fix_attempt', at.id, { hold_decision: decision.outcome, outcome: 'failed' }).catch(() => {})
     return jsonError(c, 'NOT_RECORDED', 'Mushi Mushi could not record the decision. Try again.', 503)
   }
 
-  // r4 P0-1: how the person read it. A high-risk "fine" is a read only when its diff was opened on
-  // this head first; otherwise it is acknowledged (read_via 'none'), never a read.
-  let read = decision.outcome !== 'fine' || !held.high
-  if (proofId && !agent && decision.outcome === 'fine') {
-    let readVia: 'console' | 'github_review' | 'not_required' | 'none' = 'not_required'
-    if (held.high) {
-      const ev = await readDiffReadEvidence(db, { projectId: at.project_id, attemptIds: [at.id], headSha: at.commit_sha })
-      readVia = ev.status === 'read' && ev.via ? ev.via : 'none'
-      read = readVia !== 'none'
-    }
-    const { error: viaErr } = await db.from('fix_hold_decisions').update({ read_via: readVia }).eq('fix_attempt_id', at.id)
-    // Not stored: never claim a read the table does not hold.
-    if (viaErr) read = false
-  }
 
   const shipped = !!at.shipped_at
   const who = agent ? 'An agent account' : verified ? 'A person' : 'Someone in the console (not verified)'

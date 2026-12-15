@@ -19,6 +19,7 @@ let role = 'owner'
 /** The request's amr (R4-2): a fresh passkey verification unless a test changes it. */
 let amr: Array<{ method: string; timestamp: number }> = []
 let factorCount = 1
+let rpcFails = false
 const usedProofs = new Set<string>()
 const checked = vi.hoisted(() => ({ calls: [] as unknown[] }))
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
@@ -64,6 +65,7 @@ beforeEach(() => {
   checked.calls = []
   amr = [{ method: 'mfa/webauthn', timestamp: Math.floor(Date.now() / 1000) - 5 }, { method: 'password', timestamp: Math.floor(Date.now() / 1000) - 3600 }]
   factorCount = 1
+  rpcFails = false
   usedProofs.clear()
   db = makeFakeDb({
     fix_attempts: [
@@ -96,7 +98,10 @@ beforeEach(() => {
       if (fn !== 'record_hold_decision') return undefined
       const rows = db.table('fix_hold_decisions') as Array<Record<string, unknown>>
       const a = (db.table('fix_attempts') as Array<Record<string, unknown>>).find((x) => x.id === args.p_fix_attempt_id)!
-      rows.push({ fix_attempt_id: args.p_fix_attempt_id, project_id: a.project_id, outcome: args.p_outcome, note: args.p_note, decided_by: args.p_user, decided_at: new Date().toISOString(), evidence: args.p_evidence, head_sha: a.commit_sha })
+      // Migration 20261217120000: a "fine" says how it was read, in the same statement.
+      if (args.p_outcome === 'fine' && !args.p_read_via) throw new Error('record_hold_decision: fine needs read_via')
+      if (rpcFails) throw new Error('connection reset')
+      rows.push({ fix_attempt_id: args.p_fix_attempt_id, project_id: a.project_id, outcome: args.p_outcome, note: args.p_note, decided_by: args.p_user, decided_at: new Date().toISOString(), evidence: args.p_evidence, head_sha: a.commit_sha, read_via: args.p_outcome === 'fine' ? args.p_read_via : null })
       return 'inserted'
     },
   })
@@ -160,7 +165,7 @@ describe('POST held-fixes/:attemptId/decide', () => {
     const calls = db.rpcCalls as Array<{ fn: string; args: Record<string, unknown> }>
     expect(calls.map((c) => c.fn)).toEqual(['claim_person_proof', 'record_hold_decision'])
     expect(calls[0]!.args).toMatchObject({ p_user: 'user-a', p_session: 'session-1', p_method: 'mfa/webauthn', p_purpose: 'hold_fine', p_items: [HIGH] })
-    expect(calls[1]!.args).toEqual({ p_fix_attempt_id: HIGH, p_outcome: 'fine', p_user: 'user-a', p_note: null, p_evidence: 'person_verified', p_proof_id: 'proof-1' })
+    expect(calls[1]!.args).toEqual({ p_fix_attempt_id: HIGH, p_outcome: 'fine', p_user: 'user-a', p_note: null, p_evidence: 'person_verified', p_proof_id: 'proof-1', p_read_via: 'console' })
     expect((db.table('fix_events') as Array<Record<string, unknown>>)[0]).toMatchObject({ kind: 'reviewed', status: 'ok', label: 'A person read it after it shipped: fine' })
     // R4-2: a verified "fine" is a verified read of this head, what the queue and trains need.
     expect(db.table('fix_verified_reads')).toEqual([expect.objectContaining({ fix_attempt_id: HIGH, head_sha: 'head-1', proof_id: 'proof-1', user_id: 'user-a', via: 'hold_fine' })])
@@ -184,6 +189,27 @@ describe('POST held-fixes/:attemptId/decide', () => {
     const data = await list()
     expect(data.rows.find((r) => r.attemptId === HIGH)).toMatchObject({ person: 'acknowledged' })
     expect(data.counts).toMatchObject({ highUnreviewed: 1, acknowledged: 1 })
+  })
+
+  // Completion review 2026-12-15: the decision and its read_via are one write, so no failure can
+  // leave a high-risk "fine" stored without read_via (which every reader takes as cleared).
+  it('a failed write stores nothing: never a high-risk "fine" that reads as cleared', async () => {
+    rpcFails = true
+    const res = await app().request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'fine', personProof: true }))
+    expect(res.status).toBeGreaterThanOrEqual(500)
+    expect(db.table('fix_hold_decisions')).toEqual([])
+    expect(db.table('fix_verified_reads')).toEqual([])
+    const data = await list()
+    expect(data.rows.find((r) => r.attemptId === HIGH)).toMatchObject({ person: null })
+    expect(data.counts.highUnreviewed).toBe(1)
+  })
+
+  it('a high-risk "fine" is never written without read_via, and no separate update sets it later', async () => {
+    const update = vi.spyOn(db, 'from')
+    await app().request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'fine', personProof: true }))
+    const call = (db.rpcCalls as Array<{ fn: string; args: Record<string, unknown> }>).find((c) => c.fn === 'record_hold_decision')!
+    expect(call.args.p_read_via).toBe('none')
+    expect(update.mock.calls.filter((c) => c[0] === 'fix_hold_decisions')).toHaveLength(0)
   })
 
   it('a low-risk "fine" needs no diff read', async () => {
