@@ -120,7 +120,14 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
             </dl>
           </li>
         ))}
-        <li className="list-none pt-1.5 text-2xs text-fg-secondary">● last day · ◐ this week · ○ older · – never. ×n = events in 7 days.</li>
+        {/* The phone legend as keys, like the table's (text walls round 4). */}
+        <li className="flex list-none flex-wrap gap-x-3 pt-1.5 text-2xs text-fg-secondary">
+          <span>● last day</span>
+          <span>◐ this week</span>
+          <span>○ older</span>
+          <span>– never</span>
+          <span>×n = 7-day events</span>
+        </li>
       </ul>
       <div className="sm:hidden">{emptyNote}</div>
     <div className="hidden overflow-x-auto sm:block" data-testid="ops-coverage">

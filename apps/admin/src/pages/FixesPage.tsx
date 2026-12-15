@@ -1266,7 +1266,9 @@ export function FixesPage() {
               {fixesTotal != null && fixesTotal > fixes.length ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-2xs text-fg-muted">
                   <span>
-                    Showing the latest {fixes.length} of {pluralizeWithCount(fixesTotal, 'attempt')}. Filter counts cover the loaded ones.
+                    <span className="rounded-sm border border-edge-subtle px-1 tabular-nums" title="Filter counts cover the loaded attempts.">
+                      latest {fixes.length} of {pluralizeWithCount(fixesTotal, 'attempt')}
+                    </span>
                   </span>
                   <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => void loadOlderFixes()} loading={loadingOlder}>
                     Load {Math.min(FIXES_PAGE_SIZE, fixesTotal - fixes.length)} older

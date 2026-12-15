@@ -261,9 +261,10 @@ export function PrCheckLink({ projectId }: { projectId: string }) {
   if (!mode) return null
   return (
     <p className="text-2xs text-fg-secondary" data-testid="pr-check-link">
-      Mushi check on pull requests: <span className="font-medium text-fg">{MUSHI_CHECK_MODE_META[mode].word}</span>.{' '}
-      <Link className="underline" to={`/fixes?view=prs&project=${encodeURIComponent(projectId)}#mushi-check`}>
-        Change it on Pull requests
+      {/* A label, its state and the link; no sentence around them (text walls round 4). */}
+      PR check: <span className="font-medium text-fg">{MUSHI_CHECK_MODE_META[mode].word}</span>{' '}
+      <Link className="underline" to={`/fixes?view=prs&project=${encodeURIComponent(projectId)}#mushi-check`} aria-label="Change the Mushi check on pull requests on Pull requests">
+        Change
       </Link>
     </p>
   )

@@ -894,7 +894,7 @@ export function ByokPanel() {
         // One line; the rest behind the (i). It ran to six lines at 390 px (round-2 review 2026-11-18).
         description={
           <span className="inline-flex items-center gap-1.5">
-            <span>Stored encrypted, billed to your own accounts.</span>
+            <span>Encrypted · billed to you</span>
             <InfoHint
               content={`Add more than one key for a service and Mushi Mushi switches to the next when one runs out.${
                 universal?.canAdd

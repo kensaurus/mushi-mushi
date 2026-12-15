@@ -51,6 +51,11 @@ interface Props {
   /** Locks the checkbox while a bulk action runs against its start-time selection. */
   selectionDisabled?: boolean
   actionLabels?: ActionLabels
+  /**
+   * The row above has the same report and the same summary (six attempts on one bug each said "The six
+   * reports are…" at 390 px, text walls round 4): the summary is said once, this row points up.
+   */
+  repeatsAbove?: boolean
 }
 
 /** What a row says about its fix, read against the report's current state. */
@@ -171,6 +176,7 @@ function FixRowReport({
   isExpanded,
   onToggle,
   wrapTitle,
+  repeatsAbove = false,
 }: {
   fix: FixAttempt
   model: FixRowModel
@@ -178,6 +184,7 @@ function FixRowReport({
   onToggle: () => void
   /** Phones: the title wraps to three lines instead of one cut line. */
   wrapTitle: boolean
+  repeatsAbove?: boolean
 }) {
   const { superseded, stopped, headline, keyAdvice } = model
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -229,8 +236,9 @@ function FixRowReport({
         </div>
       ) : plainTitle(fix.summary) ? (
         // One plain line: the summary is often an agent's whole message (U15, 2026-12-01).
-        <p className="text-2xs text-fg-muted truncate" title={plainTitle(fix.summary, 300)}>
-          <VitalText text={plainTitle(fix.summary)} />
+        <p className="text-2xs text-fg-muted truncate" title={plainTitle(fix.summary, 300)} data-testid={repeatsAbove ? 'fix-row-summary-same' : undefined}>
+          {repeatsAbove ? <span aria-hidden>↑ same summary</span> : <VitalText text={plainTitle(fix.summary)} />}
+          {repeatsAbove ? <span className="sr-only">{plainTitle(fix.summary)}</span> : null}
         </p>
       ) : null}
       {/* MB-007: an agent is making the changes a person asked for, made them, or needs the person. */}
@@ -356,6 +364,7 @@ function FixRowViewInner({
   onSelectChange,
   selectionDisabled = false,
   actionLabels,
+  repeatsAbove = false,
 }: Props) {
   const model = useFixRowModel(fix)
   const { flash, style } = useFixRowMotion(fix, index)
@@ -387,7 +396,7 @@ function FixRowViewInner({
         </div>
       </td>
       <td className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 align-middle min-w-0 overflow-hidden`}>
-        <FixRowReport fix={fix} model={model} isExpanded={isExpanded} onToggle={onToggle} wrapTitle={false} />
+        <FixRowReport fix={fix} model={model} isExpanded={isExpanded} onToggle={onToggle} wrapTitle={false} repeatsAbove={repeatsAbove} />
       </td>
 
       <td className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 align-middle text-right tabular-nums whitespace-nowrap`}>
@@ -426,6 +435,7 @@ function FixRowCardInner({
   onSelectChange,
   selectionDisabled = false,
   actionLabels,
+  repeatsAbove = false,
   children,
 }: Props & { children?: ReactNode }) {
   const model = useFixRowModel(fix)
@@ -468,7 +478,7 @@ function FixRowCardInner({
               />
             </div>
           </div>
-          <FixRowReport fix={fix} model={model} isExpanded={isExpanded} onToggle={onToggle} wrapTitle />
+          <FixRowReport fix={fix} model={model} isExpanded={isExpanded} onToggle={onToggle} wrapTitle repeatsAbove={repeatsAbove} />
 
         </div>
       </div>

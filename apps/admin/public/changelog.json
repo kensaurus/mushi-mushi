@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-16-fewer-words-round-4",
+      "date": "2026-12-16",
+      "title": "Console · the last long pages say less",
+      "summary": "All attempts says a repeated summary once (↑ same summary) and shows bug guards as a count and a bar. Settings › AI keys draws key status as short facts, Security › Encryption says a partial read as “80 files read (its limit) · none found” with the full sentence on hover, and Ops shows each event body on one line."
+    },
+    {
       "id": "2026-12-15-fewer-words-round-3b",
       "date": "2026-12-15",
       "title": "Console · Home and the bug report say less",
