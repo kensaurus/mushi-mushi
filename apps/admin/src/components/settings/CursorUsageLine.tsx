@@ -11,7 +11,8 @@
 
 import { useState } from 'react'
 import type { PoolKey } from './byokPool'
-import { HelpNote } from '../ui/HelpNote'
+import { ThresholdBar } from '../signal/BarCell'
+import { StatusMark } from '../signal/StatusMark'
 
 export interface UsageLine {
   tone: 'ok' | 'warn' | 'muted'
@@ -85,6 +86,57 @@ export function cursorUsageLine(
 
 const capValue = (v: string): number | null => (v.trim() === '' ? null : Number(v))
 
+/**
+ * The meter drawn: one bar per model group with the stop as a tick, the reset as a chip
+ * (text walls round 3, owner 2026-12-15: two 24-word sentences per Cursor key). The sentence
+ * from cursorUsageLine stays the hover title and screen-reader text.
+ */
+function UsageMarks({ keyRow, line, now }: { keyRow: PoolKey; line: UsageLine; now: number }) {
+  const chip = 'rounded-sm border border-edge-subtle px-1 text-2xs whitespace-nowrap'
+  const u = keyRow.usage
+  if (!line.meterOn) {
+    return (
+      <span aria-hidden="true" className="inline-flex items-center gap-1">
+        <StatusMark status="idle" size={10} />
+        <span className="font-semibold">Usage meter off</span>
+        <span className={chip}>counts as unknown</span>
+      </span>
+    )
+  }
+  if (!u || now - Date.parse(u.at) > 40 * 60_000) {
+    return (
+      <span aria-hidden="true" className="inline-flex flex-wrap items-center gap-1">
+        <StatusMark status="waiting" size={10} />
+        <span className="font-semibold">Meter on, not read</span>
+        <span className={chip}>{keyRow.usageReadError ? (READ_ERROR[keyRow.usageReadError] ?? keyRow.usageReadError) : 'within 10 minutes'}</span>
+      </span>
+    )
+  }
+  const capFirst = keyRow.usageCapFirst ?? DEFAULT_CAP
+  const capOther = keyRow.usageCapOther ?? DEFAULT_CAP
+  const level = (used: number, cap: number) => (used >= cap ? 'crit' : used >= cap - 10 ? 'warn' : 'ok') as 'ok' | 'warn' | 'crit'
+  const bars: Array<{ name: string; used: number; cap: number }> =
+    u.first !== null && u.other !== null
+      ? [
+          { name: "Cursor's", used: u.first, cap: capFirst },
+          { name: 'Other', used: u.other, cap: capOther },
+        ]
+      : [{ name: 'Plan', used: u.total ?? u.first ?? 0, cap: capFirst }]
+  return (
+    <span aria-hidden="true" className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      {bars.map((b) => (
+        <span key={b.name} className="inline-flex items-center gap-1">
+          <span className="text-2xs text-fg-muted">{b.name}</span>
+          <ThresholdBar fill={b.used / 100} warn={null} crit={b.cap / 100} level={level(b.used, b.cap)} label={`${Math.round(b.used)}%`} />
+        </span>
+      ))}
+      <span className={chip}>{resetWords(u.resetAt, now)}</span>
+      <span className={chip}>stops at {capFirst === capOther ? `${capFirst}%` : `${capFirst}% / ${capOther}%`}</span>
+      {u.onDemand?.enabled ? <span className={chip}>on-demand on</span> : null}
+    </span>
+  )
+}
+
 export function CursorUsageLine({
   keyRow,
   now,
@@ -110,7 +162,10 @@ export function CursorUsageLine({
   return (
     <div className={`space-y-1 text-xs ${tone}`} data-testid="byok-cursor-usage">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span>{line.text}</span>
+        <span className="sr-only">{line.text}</span>
+        <span title={line.text} className="inline-flex">
+          <UsageMarks keyRow={keyRow} line={line} now={now} />
+        </span>
         {canEdit && form === 'none' && (
           <>
             {line.meterOn ? (
@@ -137,9 +192,10 @@ export function CursorUsageLine({
             setForm('none')
           }}
         >
-          <HelpNote>
-            Mushi Mushi will read this account&apos;s usage every 10 minutes with Cursor&apos;s own usage call, which Cursor does not document. Why turn it on? (kept in the audit log)
-          </HelpNote>
+          {/* Consent copy before the action: on screen (text walls round 3, regression fix). */}
+          <span>
+            Reads usage every 10 min with Cursor&apos;s undocumented usage call. Why turn it on? (kept in the audit log)
+          </span>
           <input className={`${input} w-56`} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. route fixes to the account with credit left" aria-label="Why turn the usage meter on" data-testid="byok-cursor-usage-reason" />
           <button type="submit" className={link} disabled={saving || reason.trim().length < 5} data-testid="byok-cursor-usage-on-save">
             Turn on

@@ -177,7 +177,8 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
             <p className="text-xs text-fg-secondary" data-testid="whats-stuck-lead">
               {stuck.length === 0
                 ? 'Nothing is stuck.'
-                : `${total} ${total === 1 ? 'item is' : 'items are'} stuck, for ${stuck.length} ${stuck.length === 1 ? 'reason' : 'reasons'}. Each reason's row has its next step.`}
+                : // Counts, not a sentence (text walls round 3): each row carries its own next step.
+                  `${total} stuck · ${stuck.length} ${stuck.length === 1 ? 'reason' : 'reasons'}`}
             </p>
           )}
           <ListRows aria-label="What's stuck" data-testid="whats-stuck-list">
@@ -207,7 +208,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                   actions={
                     heroGroupIds?.has(c.groupId) ? (
                       <span className="text-2xs text-fg-muted" data-testid={`whats-stuck-${c.groupId}-hero`}>
-                        Start here, above, runs this.
+                        ↑ Runs with Start here
                       </span>
                     ) : c.action.kind === 'link' ? (
                       // Nothing to do here: where the cause is fixed (refused reports → SDK health).

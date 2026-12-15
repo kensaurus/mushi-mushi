@@ -224,10 +224,13 @@ const DEPLOY_STATUS: Record<DeployTargetStatus, { label: string; tone: BadgeTone
 function DeployPanel({ view }: { view: DeployView }) {
   if (view.targets.length === 0) {
     return (
-      <HelpNote>
-        Not set up. To see what each place runs, add <span className="font-mono">deploy.targets</span> (with a version URL) to the{' '}
-        <span className="font-mono">mushi.recipe.json</span> file at your repo root.
-      </HelpNote>
+      // text walls round 3: the setup step is one visible line again (regression from #1498).
+      <div className="flex items-start gap-1 text-xs text-fg-secondary" data-testid="recipe-deploy-not-set-up">
+        <span>
+          Not set up: add <span className="font-mono">deploy.targets</span> to <span className="font-mono">mushi.recipe.json</span>.
+        </span>
+        <HelpNote>To see what each place runs, add deploy.targets (with a version URL) to the mushi.recipe.json file at your repo root.</HelpNote>
+      </div>
     )
   }
   return (
@@ -325,9 +328,15 @@ function EnvPanel({ view }: { view: EnvView }) {
         </tbody>
       </TableShell>
       {unchecked.length > 0 && (
-        <HelpNote>
-          {unchecked.map((c) => c.label).join(', ')}: not checked. GitHub did not list these names, so Mushi Mushi probably lacks the secrets permission. Reconnect GitHub with secrets read access in Settings.
-        </HelpNote>
+        // text walls round 3: a "not checked" reason and its recovery stay on screen (T6); the detail is the (i).
+        <div className="flex items-start gap-1 text-2xs text-fg-secondary" data-testid="recipe-env-unchecked">
+          <span>
+            {unchecked.map((c) => c.label).join(', ')}: not checked (no secrets permission). Reconnect GitHub in Settings.
+          </span>
+          <HelpNote>
+            {unchecked.map((c) => c.label).join(', ')}: not checked. GitHub did not list these names, so Mushi Mushi probably lacks the secrets permission. Reconnect GitHub with secrets read access in Settings.
+          </HelpNote>
+        </div>
       )}
       {view.truncated && <p className="text-2xs text-fg-muted">More undeclared names exist than are shown.</p>}
     </div>

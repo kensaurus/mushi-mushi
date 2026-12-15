@@ -45,10 +45,11 @@ export function CliAuthReadout({ userCode, fetchedAt }: Props) {
 
   return (
     <ReadoutPanel title="CLI device auth" freshness={{ at: fetchedAt ?? null }}>
-      <HelpNote className="mb-4">
-        RFC 8628 device flow — the CLI polls the token endpoint while you approve here. Do not paste
-        the user code into your terminal.
-      </HelpNote>
+      {/* Text walls round 3 regression: the warning stays on screen; the protocol note opens behind the (i). */}
+      <div className="mb-4 flex items-center gap-1.5 text-xs text-warn">
+        <span>Do not paste the user code into your terminal.</span>
+        <HelpNote label="How the device flow works">RFC 8628 device flow — the CLI polls the token endpoint while you approve here.</HelpNote>
+      </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <ReadoutSection title="Endpoints" icon={<IconGlobe size={14} aria-hidden />}>
           <EndpointCodeRow label="Approval page" url={approveUrl} />

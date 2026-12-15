@@ -28,7 +28,6 @@ import { SettingsList, SettingsRow } from './SettingsRow'
 import { telegramRowStatus } from './telegramStatus'
 import { PageLoadError } from '../PageLoadError'
 import { consoleDate } from '../../lib/format'
-import { HelpNote } from '../ui/HelpNote'
 
 interface VoiceSettings {
   voice_intake_enabled?: boolean
@@ -196,6 +195,7 @@ export function VoiceIntakePanel() {
         <SettingsRow
           icon={<IconClock size={16} />}
           title="Keep recordings for"
+          tag="0 deletes on transcribe"
           purpose="0 deletes each recording as soon as it is transcribed. The transcript stays on the report either way."
         >
           <Input
@@ -288,9 +288,10 @@ export function VoiceIntakePanel() {
                 : '123456789:AA…'
             }
           />
-          <HelpNote>
-            Save the token, connect the webhook, then make a link code and send it to the bot from the chat you want to use.
-          </HelpNote>
+          {/* Required setup steps: one visible line (text walls round 3, regression fix). */}
+          <p className="text-xs text-fg-secondary">
+            Save the token, connect the webhook, then send a link code to the bot from your chat.
+          </p>
           {bindCode && (
             <div className="flex flex-wrap items-center gap-2">
               <code className="rounded-sm border border-edge bg-surface-raised px-2 py-1 font-mono text-sm tracking-widest text-fg">
@@ -336,6 +337,7 @@ export function VoiceIntakePanel() {
         <SettingsRow
           icon={<BrandIcon brand="github" size={18} decorative />}
           title="GitHub cloud agent"
+          tag="Needs a personal token"
           purpose="Lets Mushi Mushi hand a fix to GitHub's cloud coding agent. GitHub only accepts a personal token here, not the app connection used for your code."
           status={
             githubConfigured

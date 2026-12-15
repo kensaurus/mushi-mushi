@@ -214,6 +214,8 @@ export function DispatchFixPreflight({
               )
             })()}
           </div>
+          {/* What the dispatch does, inside its confirm: one visible line (text walls round 3, regression fix). */}
+          <p className="text-2xs text-fg-secondary">Opens a draft PR on a new branch; you review and merge it.</p>
           <HelpNote>
             We&apos;ll queue a Mushi Mushi fix-worker that reads your repo, picks the
             file it thinks owns this bug, and drafts a pull request on a new

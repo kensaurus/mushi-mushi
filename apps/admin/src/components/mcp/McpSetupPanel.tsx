@@ -178,11 +178,12 @@ export function McpSetupPanel({
             </div>
           )}
           <p className="text-2xs text-fg-muted">
+            {/* Text walls round 3: the how is in the Connect page itself. */}
             Faster:{' '}
             <Link to="/connect" className="text-accent-foreground hover:text-accent underline underline-offset-2">
               Connect
             </Link>{' '}
-            makes a key and adds it to your editor in one click.
+            does steps 1 and 2 in one click.
           </p>
           <div className="flex flex-wrap items-start gap-2">
             {activeProjectId ? (
@@ -236,11 +237,9 @@ export function McpSetupPanel({
       <Card className="p-5 space-y-4" data-testid="mcp-install">
         <div>
           <h3 className="text-sm font-semibold text-fg">Configuration values</h3>
-          <ContainedBlock tone="muted" className="mt-2">
-            <p className="text-xs text-fg-muted">
-              These settings connect your editor to <span className="font-mono text-fg-secondary">{displayName}</span>.
-            </p>
-          </ContainedBlock>
+          <p className="mt-1 text-xs text-fg-muted">
+            For <span className="font-mono text-fg-secondary">{displayName}</span>
+          </p>
         </div>
 
         <div className="rounded-md border border-edge-subtle bg-surface-raised">
@@ -452,8 +451,9 @@ export function McpSetupPanel({
           >
             {snippet}
           </pre>
+          {/* Text walls round 3: an optional fallback, so it opens behind the (i). */}
           {projectIdNote ? (
-            <p className="mt-1 text-2xs text-fg-muted" data-testid="mcp-snippet-project-note">{projectIdNote}</p>
+            <HelpNote className="mt-1" label="If it picks the wrong app" data-testid="mcp-snippet-project-note">{projectIdNote}</HelpNote>
           ) : null}
         </div>
 
@@ -466,11 +466,11 @@ export function McpSetupPanel({
           data-testid="mcp-json-helper"
         >
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div>
+            <div className="flex items-center gap-1.5">
               <h3 className="text-sm font-semibold text-fg">mcp.json syntax helper</h3>
-              <p className="text-xs text-fg-muted">
+              <HelpNote>
                 Paste the block Cursor is using. We check JSON shape, stdio/HTTP fields, and Mushi Mushi env names.
-              </p>
+              </HelpNote>
             </div>
             <Btn kind="bring" glyph="refresh"
               size="sm"
@@ -567,13 +567,11 @@ export function McpSetupPanel({
               )
             })}
           </div>
-          <ContainedBlock tone="muted">
-            <p className="text-2xs text-fg-muted">
-              Once connected, call <span className="font-mono text-fg-secondary">get_account_overview</span> on
-              any server to see all your projects and their health. Ask the agent:
-              <em className="not-italic text-fg-secondary"> "What are my most urgent bugs across all projects?"</em>
-            </p>
-          </ContainedBlock>
+          <HelpNote label="Ask across all projects">
+            Once connected, call <span className="font-mono text-fg-secondary">get_account_overview</span> on
+            any server to see all your projects and their health. Ask the agent:
+            <em className="not-italic text-fg-secondary"> "What are my most urgent bugs across all projects?"</em>
+          </HelpNote>
         </Card>
       )}
 

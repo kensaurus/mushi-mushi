@@ -707,7 +707,11 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   )
 
   return (
-    <HelpNote>
+    // A <div>, not a HelpNote: #1498's codemod wrapped the whole report page in a closed (i)
+    // (text walls round 3, regression fix). The fragment keeps the prose guard from reading the
+    // page's 34 {…} children as 34 words.
+    <div>
+      <>
       <PageHeaderBar
         title="Bug report"
         contextChip={null}
@@ -789,8 +793,14 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} onChanged={onReload} />
       {report.restricted_at && (
         <Callout tone="warn" label="Restricted while an erasure waits" className="mb-3" data-testid="report-restricted">
-          This person asked to be erased, and the request waits for a legal hold on this app. Until then no AI runs on this
-          report, no fix starts and no notification goes out about it. You can still read and export it.
+          {/* What is stopped stays one line; why sits in the (i) (text walls round 3). */}
+          <span className="flex flex-wrap items-center gap-1">
+            <span>No AI, fix or notification runs on it until then. You can still read and export it.</span>
+            <HelpNote>
+              This person asked to be erased, and the request waits for a legal hold on this app. Until then no AI runs on this
+              report, no fix starts and no notification goes out about it.
+            </HelpNote>
+          </span>
         </Callout>
       )}
 
@@ -1238,7 +1248,8 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       </Section>
 
       <ReportRelatedFooter report={report} dispatchState={dispatchState} />
-    </HelpNote>
+      </>
+    </div>
   )
 }
 

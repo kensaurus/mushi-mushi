@@ -66,8 +66,9 @@ export function AcceptanceCheckSettingsCard({ projectId, id }: { projectId: stri
         title="Make one at triage"
         purpose={
           <span className="inline-flex flex-wrap items-center gap-x-1.5">
-            <span>Turns a report's acceptance criteria into a check that runs on your app. It counts as proof of a fix only after a person approves it.</span>
-            <InfoHint content="A reporter can list acceptance criteria (Acceptance: …). Mushi Mushi writes a check from them and runs it daily against your app's web address. It must fail before the fix goes live and pass after, so it can tell the bug from the fix. A check made at triage proves nothing until a person approves it once on the bug page or in the QA review queue. Off: only when someone asks on the bug page. Review: made, and runs once approved. Auto: made and run at once. Each check uses your AI budget once." />
+            {/* Short name on screen, the rule in the (i) (text walls round 3); "a person approves" stays visible. */}
+            <span>Counts once a person approves</span>
+            <InfoHint content="Turns a report's acceptance criteria into a check that runs on your app. It counts as proof of a fix only after a person approves it. A reporter can list acceptance criteria (Acceptance: …). Mushi Mushi writes a check from them and runs it daily against your app's web address. It must fail before the fix goes live and pass after, so it can tell the bug from the fix. A check made at triage proves nothing until a person approves it once on the bug page or in the QA review queue. Off: only when someone asks on the bug page. Review: made, and runs once approved. Auto: made and run at once. Each check uses your AI budget once." />
           </span>
         }
         action={

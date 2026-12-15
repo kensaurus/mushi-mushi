@@ -100,6 +100,7 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
         <SettingsRow
           icon={<IconShield size={16} />}
           title="No paid GitHub-hosted minutes on private repos"
+          tag="Only an owner turns it off"
           purpose="When on, Mushi Mushi refuses any change that would send a private repo's jobs to GitHub-hosted runners, at the request and again when it runs. Only an owner can turn it off."
           action={
             <Toggle
@@ -126,6 +127,7 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
         <SettingsRow
           icon={<IconLock size={16} />}
           title="External controllers"
+          tag="Other CI dispatcher"
           purpose="Another tool that decides where some repos' CI runs (a dispatcher that flips labels). Mushi Mushi shows those repos read-only and never competes with it."
         >
           <div className="max-w-xl">
@@ -141,7 +143,8 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
           </div>
         </SettingsRow>
 
-        <SettingsRow icon={<IconServer size={16} />} title="Standby runners" purpose="Runners or labels that are only a fallback. Mushi Mushi never sends jobs to them. Use * for any characters.">
+        <SettingsRow icon={<IconServer size={16} />} title="Standby runners" tag="Fallback-only runners"
+          purpose="Runners or labels that are only a fallback. Mushi Mushi never sends jobs to them. Use * for any characters.">
           <div className="max-w-xl">
             <Textarea
               label="One runner name or label per line"

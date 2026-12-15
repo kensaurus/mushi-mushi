@@ -29,7 +29,6 @@ import {
   saveScreensScoring,
   type ScreensScoringView,
 } from '../../lib/qualityGate'
-import { HelpNote } from '../ui/HelpNote'
 import { ACTIVE_PROJECT_QUERY_PARAM } from '../../lib/activeProject'
 
 interface Props {
@@ -226,12 +225,32 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             setPendingMode(mode === policy.mode ? null : mode)
           }}
         />
-        <span className="min-w-0 text-fg-muted" data-testid="quality-gate-summary">
-          {policy.mode === 'off'
+        {/* The policy as chips; the sentence is the hover title and screen-reader text (text walls round 3). */}
+        {(() => {
+          const text = `${policy.mode === 'off'
             ? 'Off: fixes are not held for quality.'
-            : `${policy.mode === 'warn' ? 'Warn only · ' : ''}Screens may ship without you from: ${policy.uiModels.length ? policy.uiModels.join(', ') : 'no model'} · holds a ${policy.scoreDrop}-point score drop · risky files and vague titles wait for you`}
-          {workflow ? ` · rollback redeploys with ${workflow}` : ''}
-        </span>
+            : `${policy.mode === 'warn' ? 'Warn only · ' : ''}Screens may ship without you from: ${policy.uiModels.length ? policy.uiModels.join(', ') : 'no model'} · holds a ${policy.scoreDrop}-point score drop · risky files and vague titles wait for you`}${workflow ? ` · rollback redeploys with ${workflow}` : ''}`
+          const chip = 'rounded-sm border border-edge-subtle px-1 text-2xs whitespace-nowrap'
+          return (
+            <span className="flex min-w-0 flex-wrap items-center gap-1 text-fg-muted" data-testid="quality-gate-summary" title={text}>
+              <span className="sr-only">{text}</span>
+              {policy.mode === 'off' ? (
+                <span aria-hidden="true">Off: fixes are not held for quality.</span>
+              ) : (
+                <>
+                  {policy.mode === 'warn' ? <span aria-hidden="true" className="font-semibold">Warn only</span> : null}
+                  <span aria-hidden="true" className={chip}>
+                    screens ship alone: {policy.uiModels.length ? `${policy.uiModels.length} model${policy.uiModels.length === 1 ? '' : 's'}` : 'no model'}
+                  </span>
+                  <span aria-hidden="true" className={chip}>holds −{policy.scoreDrop} pts</span>
+                  <span aria-hidden="true" className={chip}>risky files wait</span>
+                  <span aria-hidden="true" className={chip}>vague titles wait</span>
+                </>
+              )}
+              {workflow ? <span aria-hidden="true" className={chip}>rollback: {workflow}</span> : null}
+            </span>
+          )
+        })()}
         {!open && (
           <Btn kind="open" size="sm" variant="ghost" onClick={startEdit} data-testid="quality-gate-change">
             Change
@@ -333,12 +352,13 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             </p>
           ) : screens.testAccounts === false ? (
             // A grant acts only through the app's test accounts: offering it here would change nothing.
-            <HelpNote data-testid="screens-signin-no-accounts">
-              Automatic captures run signed out: pages behind a sign-in are Not checked. To check them, this app needs test accounts first.{' '}
+            // The setup step is one visible line with its link (text walls round 3, regression fix).
+            <p className="text-fg-muted" data-testid="screens-signin-no-accounts">
+              Signed-out captures leave pages behind a sign-in Not checked: this app needs test accounts first.{' '}
               <Link to={`/personas?${ACTIVE_PROJECT_QUERY_PARAM}=${encodeURIComponent(projectId)}`} className={LINK}>
                 Set up test accounts
               </Link>
-            </HelpNote>
+            </p>
           ) : grantOpen ? (
             <div className="flex flex-wrap items-center gap-1.5" data-testid="screens-signin-form">
               <select className={`${INPUT} w-auto`} value={grantDays} onChange={(e) => setGrantDays(Number(e.target.value))} aria-label="How long">

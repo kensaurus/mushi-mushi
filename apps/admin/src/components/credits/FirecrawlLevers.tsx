@@ -23,7 +23,6 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { apiFetch } from '../../lib/supabase'
 import { expiryLabel, firecrawlPace, paceLine, type FirecrawlPace, type WatchCost } from '../../lib/creditPlan'
 import { SiteAuditControl, type AuditRow } from './SiteAuditControl'
-import { HelpNote } from '../ui/HelpNote'
 import { RankChips, SearchRankControl, type RankKeyword } from './SearchRankControl'
 
 /** The most pages one check may read (PUT /v1/admin/projects/:id/site-watch). */
@@ -166,10 +165,11 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                     )}
                   </p>
                 ) : !a.firecrawlReady ? (
-                  <HelpNote>
-                    This app has no Firecrawl key it can use. Add one, or share yours with all your apps, in{' '}
+                  // text walls round 3: the setup step is one visible line again (regression from #1498).
+                  <p className="text-xs text-fg-secondary" data-testid="firecrawl-no-key">
+                    This app has no Firecrawl key it can use. Add or share one in{' '}
                     <Link className="text-brand underline underline-offset-2" to="/settings?tab=tools">Settings → Web tools</Link>.
-                  </HelpNote>
+                  </p>
                 ) : (
                   <div className="max-w-md">
                     <Input

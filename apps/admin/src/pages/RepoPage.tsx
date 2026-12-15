@@ -766,7 +766,23 @@ function ActivityRow({ event: e }: { event: RepoActivityEvent }) {
       ) : e.branch ? (
         <span className="font-mono text-fg-muted">{e.branch}</span>
       ) : null}
-      {e.detail ? <span className="min-w-0 wrap-break-word text-fg-muted">{e.detail}</span> : null}
+      {e.detail ? <ActivityDetail detail={e.detail} /> : null}
     </li>
+  )
+}
+
+/**
+ * An event's detail on one line: a 71-word AI review summary ran as a paragraph in the feed (text walls
+ * round 3, owner 2026-12-15). Up to eight words show; the whole detail is the hover title and the
+ * screen-reader text.
+ */
+function ActivityDetail({ detail }: { detail: string }) {
+  const words = detail.trim().split(/\s+/)
+  if (words.length <= 10) return <span className="min-w-0 wrap-break-word text-fg-muted">{detail}</span>
+  return (
+    <span className="min-w-0 text-fg-muted" title={detail}>
+      <span aria-hidden="true">{words.slice(0, 8).join(' ').replace(/[.,;:]$/, '')}…</span>
+      <span className="sr-only">{detail}</span>
+    </span>
   )
 }

@@ -130,9 +130,10 @@ function Migrations({ b }: { b: RepoBatch }) {
       <h4 className="text-2xs font-semibold text-fg-secondary">Database migrations</h4>
       {m.files.length > 0 ? (
         <div className={`mt-1 rounded-sm px-2.5 py-2 ${CHIP_TONE.warn}`}>
-          <HelpNote>
-            This batch changes the database: {m.files.length} migration file{m.files.length === 1 ? '' : 's'}. Mushi Mushi does not run them; apply them when you deploy.
-          </HelpNote>
+          {/* text walls round 3: the required step is on screen again (regression from #1498). */}
+          <p className="text-2xs text-fg-secondary" data-testid="batch-migrations-step">
+            This batch has {m.files.length} migration file{m.files.length === 1 ? '' : 's'}. Mushi Mushi does not run them: apply them when you deploy.
+          </p>
           <ul className="mt-1 space-y-0.5">
             {m.files.map((f) => (
               <li key={`${f.prNumber}:${f.path}`} className="min-w-0 break-all font-mono text-2xs">

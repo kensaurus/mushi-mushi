@@ -120,6 +120,7 @@ export function CiCostSettingsCard({ projectId }: { projectId: string | null }) 
         <SettingsRow
           icon={<IconGithub size={16} />}
           title="GitHub plan"
+          tag="Free minutes per account"
           purpose="Included minutes are per GitHub account and shared by its private repositories. Public repositories never use them."
         >
           <div className="grid max-w-xl gap-3 sm:grid-cols-2">
@@ -196,6 +197,7 @@ export function CiCostSettingsCard({ projectId }: { projectId: string | null }) 
         <SettingsRow
           icon={<IconServer size={16} />}
           title="Machines"
+          tag="Machines sharing power"
           purpose="Runners on one physical machine share its electricity. Group them so busy time counts once. Hosts that send a heartbeat from WSL2 on the same PC are grouped already."
         >
           <div className="max-w-xl">
@@ -215,6 +217,7 @@ export function CiCostSettingsCard({ projectId }: { projectId: string | null }) 
         <SettingsRow
           icon={<IconCost size={16} />}
           title="GitHub's self-hosted fee"
+          tag="Leave 0 unless billed"
           purpose="GitHub announced $0.002 a minute for self-hosted runners and then postponed it. Leave 0 unless your bill shows it."
         >
           <div className="max-w-xs">

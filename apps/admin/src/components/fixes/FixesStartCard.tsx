@@ -63,10 +63,13 @@ export function FixesStartCard({
       {!githubReady && (
         <div className="border-t border-edge-subtle pt-3">
           <p className="text-xs font-medium text-fg">Optional: let Mushi Mushi make the change for you</p>
-          <HelpNote className="mt-0.5">
-            Connect the GitHub repository your app&apos;s code lives in. Mushi Mushi then writes the change and opens it as a
-            pull request for you to review. Nothing goes live without you.
-          </HelpNote>
+          {/* The setup step stays on screen; the why sits in the (i) (text walls round 3, regression fix). */}
+          <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-fg-secondary">
+            <span>Connect the GitHub repository your app&apos;s code lives in.</span>
+            <HelpNote>
+              Mushi Mushi then writes the change and opens it as a pull request for you to review. Nothing goes live without you.
+            </HelpNote>
+          </div>
           <Btn kind="open" size="sm" variant="ghost" to="/connect#connect-github" className="mt-2">
             Connect GitHub
           </Btn>

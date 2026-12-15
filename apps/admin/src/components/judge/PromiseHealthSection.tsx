@@ -33,8 +33,10 @@ import {
   PROMISE_NAME,
   isPlanned,
   metricFinding,
+  compactReason,
   metricLabel,
   metricNote,
+  metricShortLabel,
   metricPopulation,
   metricScope,
   metricSplit,
@@ -82,16 +84,27 @@ function MetricLine({ m, noUserReportsSaid, sharedScope }: { m: PromiseHealthMet
       data-population={metricPopulation(m)}
       data-stale={m.stale ? 'yes' : undefined}
     >
-      <span className="text-fg-secondary">{metricLabel(m.id)}</span>
+      {/* A short name on screen; the full name in the tooltip and for screen readers (text walls round 3). */}
+      {metricShortLabel(m.id) === metricLabel(m.id) ? (
+        <span className="text-fg-secondary">{metricLabel(m.id)}</span>
+      ) : (
+        // The short name is what everyone reads (screen readers too); the full name is its tooltip.
+        <span className="text-fg-secondary" title={metricLabel(m.id)} data-testid="promise-health-name" data-full={metricLabel(m.id)}>
+          {metricShortLabel(m.id)}
+        </span>
+      )}
       {planned ? (
         <span className="text-fg-muted" data-testid="promise-health-planned">Planned</span>
       ) : (
         <>
-          {/* The value keeps its reason on screen ("Not measured: …", #1495 T6): never a tooltip. */}
-          <span className={`font-medium tabular-nums ${m.state === 'needs_you' ? 'text-danger' : 'text-fg'}`}>{metricValue(m, undefined, { noUserReportsSaid })}</span>
+          {/* The value keeps its reason on screen ("Not measured: …", #1495 T6): a compact chip, full words on hover. */}
+          <ReasonText
+            text={metricValue(m, undefined, { noUserReportsSaid })}
+            className={`font-medium tabular-nums ${m.state === 'needs_you' ? 'text-danger' : 'text-fg'}`}
+          />
           {split ? <span className="tabular-nums text-fg-secondary" data-testid="promise-health-split">{split}</span> : null}
-          {note ? <span className="text-fg-secondary" data-testid="promise-health-note">{note}</span> : null}
-          {finding ? <span className="text-fg" data-testid="promise-health-finding">{finding}</span> : null}
+          {note ? <ReasonText text={note} className="text-fg-secondary" data-testid="promise-health-note" /> : null}
+          {finding ? <FindingChip m={m} finding={finding} /> : null}
           {/* Full words for screen readers (and the tests); a short chip on screen, once per promise when shared. */}
           {scope ? <span className="sr-only" data-testid="promise-health-scope">({scope})</span> : null}
           {scope && compactScope(m) !== sharedScope ? (
@@ -100,6 +113,40 @@ function MetricLine({ m, noUserReportsSaid, sharedScope }: { m: PromiseHealthMet
         </>
       )}
     </li>
+  )
+}
+
+/**
+ * A value or note. A state line ("Not measured: nothing to count in the last 7 days") draws as an
+ * outlined chip with the state and a short reason; the full sentence is the chip's tooltip and is
+ * read by screen readers. Anything else is plain text.
+ */
+function ReasonText({ text, className, 'data-testid': testId }: { text: string; className: string; 'data-testid'?: string }) {
+  const short = compactReason(text)
+  if (!short) return <span className={className} data-testid={testId}>{text}</span>
+  const needs = short.state === 'Needs you'
+  // The glyph is drawn by CSS, so the chip's text stays the state line itself.
+  const chip = `inline-flex items-center rounded-sm border px-1 text-2xs before:mr-1 ${needs ? "border-danger/50 text-danger before:content-['▲']" : "border-edge-subtle text-fg-secondary before:content-['○']"}`
+  const compact = `${short.state}: ${short.reason}`
+  if (compact === text) return <span className={chip} title={text} data-testid={testId}>{text}</span>
+  return (
+    // The compact line is what everyone reads, screen readers and the unread-value guard too; the full
+    // sentence is its tooltip.
+    <span className={chip} title={text} data-testid={testId} data-full={text}>
+      {compact}
+    </span>
+  )
+}
+
+/** The unclear-vs-clear finding as two numbers; the finding sentence is its tooltip and screen-reader text. */
+function FindingChip({ m, finding }: { m: PromiseHealthMetric; finding: string }) {
+  const clear = m.detail?.confident_rate
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  const visible = m.value != null && clear != null ? `unclear ${pct(m.value)} · clear ${pct(clear)}` : finding
+  return (
+    <span className="inline-flex items-center gap-1 rounded-sm border border-edge-subtle px-1 text-2xs text-fg" title={finding} data-testid="promise-health-finding">
+      Finding: {visible}
+    </span>
   )
 }
 

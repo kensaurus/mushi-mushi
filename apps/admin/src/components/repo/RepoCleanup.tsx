@@ -565,7 +565,8 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
       </div>
       {/* The reason is stated once at the top of the tab (cleanupBlockers). */}
       {repo.error && <p className="text-2xs text-fg-muted">Not read: see the note at the top.</p>}
-      {repo.truncated && <HelpNote>GitHub listed more than Mushi Mushi reads at once; run another clean-up after this one to see the rest.</HelpNote>}
+      {/* text walls round 3: the instruction is on screen again (regression from #1498). */}
+      {repo.truncated && <p className="text-2xs text-fg-secondary" data-testid="repo-cleanup-truncated">GitHub listed more than Mushi Mushi reads at once: run another clean-up to see the rest.</p>}
 
       {!repo.error && (
         <section className="flex flex-col gap-1.5">
@@ -664,10 +665,14 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
       {!repo.error && repo.deleteBranchOnMerge === false && (
         <section className="flex flex-col gap-1">
           <h4 className="text-xs font-medium text-fg">Delete branches when a pull request merges</h4>
-          <HelpNote>
-            GitHub can delete a pull request’s branch as soon as it merges, so branches stop piling up. This turns on “Automatically delete head branches” for {repo.repo}; Mushi Mushi never turns it off.
-            {!repo.canChangeSetting && ' The stored GitHub token cannot change repository settings: it needs "Administration: Read and write" on this repository.'}
-          </HelpNote>
+          {/* text walls round 3: what the action does (and why it cannot) is on screen again (regression from #1498); the why stays in the (i). */}
+          <div className="flex items-start gap-1 text-2xs text-fg-secondary" data-testid="repo-cleanup-setting-note">
+            <span>
+              This turns on “Automatically delete head branches” for {repo.repo}; Mushi Mushi never turns it off.
+              {!repo.canChangeSetting && ' The stored GitHub token needs "Administration: Read and write" on this repository.'}
+            </span>
+            <HelpNote>GitHub can delete a pull request’s branch as soon as it merges, so branches stop piling up.</HelpNote>
+          </div>
           <div>
             <Btn kind="send" size="sm" variant="ghost" disabled={busy || !canRequest || !repo.canChangeSetting || repo.settingPending} onClick={() => onAsk(repo.repo, 'set_delete_branch_on_merge')}>
               {repo.settingPending ? 'Waiting for a decision' : 'Ask to turn it on'}

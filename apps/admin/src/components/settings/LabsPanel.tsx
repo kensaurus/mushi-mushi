@@ -51,15 +51,14 @@ export function LabsPanel() {
                             is turned off" while it kept working (console journeys
                             2026-10-27), so the row says where the page is listed. */}
                         <Toggle ariaLabel={`${f.label} in the sidebar`} checked={on} onChange={(next) => setEnabled(f.id, next)} />
-                        <span className="min-w-0 flex-1 leading-tight">
+                        {/* A page's description is its name's tooltip and screen-reader text: 25 two-line
+                            descriptions made this tab a wall (text walls round 3, owner 2026-12-15). */}
+                        <span className="min-w-0 flex-1 leading-tight" title={f.description}>
                           <span className="block truncate text-xs font-semibold text-fg">{f.label}</span>
                           {/* Only an "on" row says so: "Not in sidebar" on twenty rows was a wall next to
                               the switches the heading already explains (fresh-eyes 2026-11-18). */}
-                          {/* Two lines, not one: one line cut every description mid-word. */}
-                          <span className="line-clamp-2 text-3xs text-fg-secondary" title={f.description}>
-                            {on && <span className="font-semibold text-ok-foreground">● In sidebar · </span>}
-                            {f.description}
-                          </span>
+                          {on && <span className="block text-3xs font-semibold text-ok-foreground">● In sidebar</span>}
+                          <span className="sr-only">{f.description}</span>
                         </span>
                         <Link
                           to={f.paths[0]}

@@ -14,7 +14,6 @@
 
 import { usePageData } from '../../lib/usePageData'
 import { InfoHint } from '../ui/fields'
-import { HelpNote } from '../ui/HelpNote'
 import { HEAT_CELL_WORDS, heatStripRows, type HeatCellState, type SignalHeatData } from '../../lib/signalHeat'
 
 /** Each state's look. Dashed outline vs solid fill: not measured never looks like a quiet day (G4). */
@@ -73,9 +72,10 @@ export function SignalHeatStripView({ heat, now, timeZone }: { heat: SignalHeatD
           Could not read the last 30 days. This does not mean nothing happened. Try again in a moment.
         </p>
       ) : rows.length === 0 ? (
-        <HelpNote data-testid="mushi-signal-heat-empty">
-          No screen was watched and no signal arrived in the last 30 days. Watching starts with Mushi Mushi web SDK 1.47 or later.
-        </HelpNote>
+        // An empty state with its next step: one visible line (text walls round 3, regression fix).
+        <p className="text-xs text-fg-secondary" data-testid="mushi-signal-heat-empty">
+          Nothing watched in 30 days. Watching needs Mushi Mushi web SDK 1.47 or later.
+        </p>
       ) : (
         <>
           <ul className="space-y-2 sm:space-y-1.5">

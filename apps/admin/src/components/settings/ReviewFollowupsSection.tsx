@@ -18,6 +18,7 @@ import { describeByokError } from '../../lib/byokErrors';
 import { Btn, Checkbox, InfoHint, Input, ResultChip, SelectField } from '../ui';
 import { StatusMark } from '../signal/StatusMark';
 import { CursorModelPicker } from './CursorModelPicker';
+import { ChipLine } from './ChipLine';
 import {
   cursorModelName,
   followupKeyLabel,
@@ -74,6 +75,7 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
   const settings = data.settings;
   const keys = data.keys ?? [];
   const score = followupScoreLine(data.scoreboard);
+  const board = data.scoreboard ?? null;
   const recent = (data.recent ?? []).slice(0, 5);
   const chosen = keys.find((k) => k.id === settings.keyId);
 
@@ -105,22 +107,52 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
       <h4 className="text-sm font-medium text-fg">Review changes</h4>
       {/* One line + (i): the rules ran three lines, six at 390 px (round-3 review 2026-11-19). */}
       <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
-        <span>A fix-first pull request goes back to a new Cursor agent once, with the review&apos;s findings.</span>
-        <InfoHint content="The AI review checks the push. Only pull requests a Mushi Mushi cloud agent opened, at most two per pull request, never on a hold, inside each app's auto-fix limits. Off until you turn it on; turning it on also picks up the last 3 days of fix-first pull requests." />
+        {/* Four words + (i) (text walls round 3); the rule is the (i)'s first sentence. */}
+        <span>Fix-first PRs go back once</span>
+        <InfoHint content="A fix-first pull request goes back to a new Cursor agent once, with the review's findings. The AI review checks the push. Only pull requests a Mushi Mushi cloud agent opened, at most two per pull request, never on a hold, inside each app's auto-fix limits. Off until you turn it on; turning it on also picks up the last 3 days of fix-first pull requests." />
       </p>
-      <p className="text-xs text-fg-secondary">
-        {settings.enabled
-          ? `On: up to ${settings.dailyLimit} a day, on ${chosen ? followupKeyLabel(chosen) : "the key each app's fixes use"}${settings.model ? `, model ${cursorModelName(settings.model)}` : ''}${settings.escalationModel ? `, last round on ${cursorModelName(settings.escalationModel)}` : ''}.`
-          : 'Off.'}
-      </p>
+      {/* The settings as a mark + chips; the sentence is the line's title and screen-reader text (text walls round 3). */}
+      {settings.enabled ? (
+        <ChipLine
+          text={`On: up to ${settings.dailyLimit} a day, on ${chosen ? followupKeyLabel(chosen) : "the key each app's fixes use"}${settings.model ? `, model ${cursorModelName(settings.model)}` : ''}${settings.escalationModel ? `, last round on ${cursorModelName(settings.escalationModel)}` : ''}.`}
+          lead={<><StatusMark status="passed" size={10} /><span className="font-semibold">On</span></>}
+          chips={[
+            `≤ ${settings.dailyLimit}/day`,
+            chosen ? followupKeyLabel(chosen) : "each app's key",
+            settings.model ? cursorModelName(settings.model) : null,
+            settings.escalationModel ? `last round ${cursorModelName(settings.escalationModel)}` : null,
+          ]}
+        />
+      ) : (
+        <p className="text-xs text-fg-secondary">Off.</p>
+      )}
       {!settings.enabled && settings.offReason && <p className="text-xs text-warn">{settings.offReason}</p>}
-      {score && <p className="text-xs tabular-nums text-fg-secondary">{score}</p>}
+      {score && board && (() => {
+        const b = board;
+        const v = b.verdictsAfter;
+        return (
+          <ChipLine
+            text={score}
+            chips={[
+              `${b.days} d`,
+              `${b.dispatched} sent → ${b.pushed} pushed`,
+              `${b.noChange} no change`,
+              b.inFlight > 0 ? `${b.inFlight} running` : null,
+              v.merge + v.fix_first + v.hold > 0 ? `after: ${v.merge} merge · ${v.fix_first} fix first · ${v.hold} hold` : null,
+              b.conversionRate != null ? `${Math.round(b.conversionRate * 100)}% → merge` : null,
+              b.awaitingReview > 0 ? `${b.awaitingReview} awaiting review` : null,
+              b.findingsDropped ? `${b.findingsDropped} unsafe not sent` : null,
+            ]}
+          />
+        );
+      })()}
       {recent.length > 0 && (
         <ul className="space-y-0.5" aria-label="Latest review changes">
           {recent.map((r) => (
             <li key={r.id} className="flex items-start gap-1.5 text-xs text-fg-muted">
               <StatusMark status={followupRecentMark(r)} size={12} className="mt-0.5 shrink-0" />
-              <span className="min-w-0">
+              {/* One line each; a skipped row's server error is the title (text walls round 3). */}
+              <span className="min-w-0 line-clamp-1" title={`${r.appName ?? 'An app'}: ${followupRecentResult(r)}`}>
                 <span className="font-medium text-fg-secondary">{r.appName ?? 'An app'}</span>: {followupRecentResult(r)}
               </span>
             </li>

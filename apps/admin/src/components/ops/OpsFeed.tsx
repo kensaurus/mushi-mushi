@@ -13,6 +13,7 @@
 import { useState } from 'react'
 import type { OpsApp, OpsEvent } from '../../lib/opsTypes'
 import { Btn, Badge } from '../ui'
+import { HelpNote } from '../ui/HelpNote'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import {
   SEVERITY_META,
@@ -37,6 +38,16 @@ import { codeName } from '../../lib/displayName'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { OpsAppIcon } from './OpsCoverage'
 import { consoleDate } from '../../lib/format'
+
+/** "Store: Over the air" -> label + value; a fact without a short label stays whole. */
+function factParts(f: string): { label: string | null; value: string } {
+  const m = /^([^:]{1,24}):\s+(.+)$/.exec(f)
+  return m ? { label: m[1], value: m[2] } : { label: null, value: f }
+}
+
+/** An event body longer than this shows one line and opens the rest (a daily report ran 62 words). */
+const LONG_BODY = 140
+const LONG_BODY_PREVIEW = 90
 
 interface FeedProps {
   events: OpsEvent[]
@@ -68,6 +79,7 @@ function EventRow({
   severityHeaded = false,
   lastEndedAt = null,
   latestAt = null,
+  parentBody = null,
 }: {
   e: OpsEvent
   app: OpsApp | undefined
@@ -88,12 +100,16 @@ function EventRow({
   lastEndedAt?: string | null
   /** Repeats folded in: when the newest arrived ("×4 · last 4h ago"). */
   latestAt?: string | null
+  /** A reply's thread head body: the same commit subject is not printed twice (text walls round 3). */
+  parentBody?: string | null
 }) {
   const sev = SEVERITY_META[e.severity]
   const slack = slackState(e)
   const rawBody = splitBodyCta(e.body, e.url)
   // A bare "in /" (the error's location when it is the site root) says nothing (round 3).
-  const body = /^\s*in\s*\/?\s*$/i.test(rawBody.text ?? '') ? { ...rawBody, text: '' } : rawBody
+  // A reply that repeats its thread head's body (released, then deployed: one commit) shows only its title.
+  const repeatsParent = parentBody != null && e.body != null && e.body.trim() === parentBody.trim()
+  const body = repeatsParent || /^\s*in\s*\/?\s*$/i.test(rawBody.text ?? '') ? { ...rawBody, text: '' } : rawBody
   // Under a "1 warning" heading a "Level: error" fact classified the row a second, different way
   // (round 3): the heading's severity is the one shown; the source's level stays on hover.
   const levelFact = e.facts.find((f) => /^level$/i.test(f.label))
@@ -134,8 +150,16 @@ function EventRow({
           )}
         </p>
         {(body.text || body.cta) && (
-          <p className="max-w-prose text-xs break-words text-fg-secondary">
-            {body.text}
+          <div className="max-w-prose text-xs break-words text-fg-secondary">
+            {/* text walls round 3: a long event body (a daily report) is one line; the whole text opens under it. */}
+            {body.text && body.text.length > LONG_BODY ? (
+              <details className="inline" data-testid={`ops-body-more-${e.id}`}>
+                <summary className="cursor-pointer">{body.text.slice(0, LONG_BODY_PREVIEW).trimEnd()}…</summary>
+                <span className="block whitespace-pre-wrap">{body.text}</span>
+              </details>
+            ) : (
+              body.text
+            )}
             {body.cta && e.url && (
               <>
                 {body.text ? ' ' : ''}
@@ -144,13 +168,20 @@ function EventRow({
                 </a>
               </>
             )}
-          </p>
+          </div>
         )}
         {facts.length > 0 && (
           <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-2xs text-fg-secondary" data-testid={`ops-facts-${e.id}`}>
             {facts.map((f) => (
               <li key={f} className="break-words">
-                {f}
+                {/* A fact is a label and a value ("Platform: Android"), drawn as two, not as a sentence. */}
+                {factParts(f).label ? (
+                  <>
+                    <span className="text-fg-muted">{factParts(f).label}:</span> <span>{factParts(f).value}</span>
+                  </>
+                ) : (
+                  f
+                )}
               </li>
             ))}
           </ul>
@@ -212,7 +243,7 @@ function ThreadItem({ item, ctx, inGroup = false }: { item: FeedThreadItem; ctx:
         <ol className="ml-8 pb-1" aria-label={`Replies to ${event.title}`}>
           {replies.map((r) => (
             <li key={r.id}>
-              <EventRow e={r} app={byId.get(r.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(r.id)} onAck={onAck} reply focused={focusId === r.id} slackEnabled={slackEnabled} />
+              <EventRow e={r} app={byId.get(r.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(r.id)} onAck={onAck} reply focused={focusId === r.id} slackEnabled={slackEnabled} parentBody={event.body} />
             </li>
           ))}
         </ol>
@@ -325,10 +356,11 @@ export function OpsNeedsLook({ view, apps, ...rest }: Omit<FeedProps, 'events'> 
       {group('danger', view.failures, ['failure', 'failures'])}
       {group('warn', view.warnings, ['warning', 'warnings'])}
       {/* Every row has Acknowledge; say once what it does (scorecard 2026-12-02). */}
+      {/* text walls round 3: behind the (i); the button itself says Acknowledge. */}
       {rest.canAck && (
-        <p className="text-2xs text-fg-secondary" data-testid="ops-needs-look-note">
+        <HelpNote label="What Acknowledge does" data-testid="ops-needs-look-note">
           Acknowledge marks a row as seen, here and in Slack, and takes it off this list.
-        </p>
+        </HelpNote>
       )}
     </section>
   )

@@ -31,16 +31,31 @@ function When({ at, now }: { at: string; now: number }) {
   )
 }
 
+/** A change longer than this many words folds behind its field name. */
+const LONG_CHANGE_WORDS = 6
+
 /** What changed, in plain words (plainChanges); wraps instead of cutting off at 390. */
 function Changes({ changes }: { changes: readonly string[] }) {
   return (
-    <span className="flex min-w-0 flex-wrap gap-x-2" data-testid="hist-changes">
-      {changes.map((c) => (
-        <span key={c} className="min-w-0 wrap-anywhere text-fg-secondary">
-          {c}
-        </span>
-      ))}
-    </span>
+    <div className="flex min-w-0 flex-wrap gap-x-2" data-testid="hist-changes">
+      {changes.map((c) => {
+        // text walls round 3: a long free-text change ("note: …" before → after) is its field name; the text opens on request.
+        const cut = c.indexOf(': ')
+        if (c.split(/\s+/).length > LONG_CHANGE_WORDS && cut > 0) {
+          return (
+            <details key={c} className="min-w-0 text-fg-secondary">
+              <summary className="cursor-pointer whitespace-nowrap">{c.slice(0, cut)} changed</summary>
+              <span className="block wrap-anywhere">{c.slice(cut + 2)}</span>
+            </details>
+          )
+        }
+        return (
+          <span key={c} className="min-w-0 wrap-anywhere text-fg-secondary">
+            {c}
+          </span>
+        )
+      })}
+    </div>
   )
 }
 

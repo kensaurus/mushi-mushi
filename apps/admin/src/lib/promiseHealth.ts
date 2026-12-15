@@ -220,6 +220,70 @@ export function metricLabel(id: string): string {
   return METRIC_LABEL[id] ?? 'Another check'
 }
 
+/**
+ * The name a row shows on the Judge page, at most five words (text walls round 3, owner
+ * 2026-12-15): 7–11-word names made Promise health a wall. The full name (metricLabel) stays in the
+ * tooltip and for screen readers, so the meaning is unchanged. Unlisted ids show the full name.
+ */
+const METRIC_SHORT: Record<string, string> = {
+  intent_share: 'Reports with an intent',
+  rage_clicks_per_1000_sessions: 'Rage taps / 1,000 visits',
+  inp_p95: 'Slowest tap response (p95)',
+  repair_paths: 'Bugs closed, fix or not',
+  reporter_told: 'Reporters told the fix',
+  closed_untold: 'Closed, no fix, untold',
+  recovery_after_error: 'Recovered after an error',
+  self_repair_rate: 'Got past it alone',
+  told_fixed_before_live: 'Told "fixed" before live',
+  not_fixed_replies: '"Not fixed" replies',
+  comprehension_pages: 'Pages reading-checked',
+  task_time: 'Task time, before / after',
+  high_risk_unread: 'High-risk merged unread',
+  held_shipped_without_person: 'Held fixes shipped unsigned',
+  decisions_by_person: 'Decisions by a verified person',
+  high_risk_fine_read: 'High-risk "fine" after reading',
+  ai_vs_hand_regression: 'AI vs hand fixes reopened',
+  shipped_clean_by_kind: 'Clean-ship rate by kind',
+  ambiguous_veto: 'Unclear diagnoses shipped',
+  diagnosis_agreement: 'Grader agreed: diagnoses',
+  breakdown_agreement: 'Grader agreed: breakdowns',
+  both_sides_evidence: 'Evidence from both sides',
+  layer_trace_agreement: 'Traces match the reporter',
+  mushi_own_displays: 'Own screens: mismatches',
+}
+
+export function metricShortLabel(id: string): string {
+  return METRIC_SHORT[id] ?? metricLabel(id)
+}
+
+/**
+ * A state-and-reason line ("Not measured: nothing to count in the last 7 days") as a compact chip:
+ * the state word and a short reason ("none in 7 d"). The full words stay in the chip's tooltip and
+ * for screen readers (#1495 T6: the reason never leaves the screen). Null when the text is not a
+ * state line; an unknown reason keeps its own words.
+ */
+const REASON_SHORT: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^nothing to count in the last (\d+) days$/, 'none in $1 d'],
+  [/^no reports from your users in (\d+) days$/, 'no user reports, $1 d'],
+  [/^no graded reports from your users in (\d+) days$/, 'no graded user reports, $1 d'],
+  [/^no value in the last (\d+) days$/, 'no value in $1 d'],
+  [/^no value from the nightly run lately$/, 'no nightly value lately'],
+  [/^the nightly run has nothing stored yet$/, 'nightly run empty'],
+  [/^it could not be read just now$/, 'read failed'],
+  [/^too few fixes watched on each side to compare$/, 'too few to compare'],
+  [/^only first reads, which nobody has checked yet$/, 'first reads only'],
+  [/^the newest row is over (.+) old$/, 'newest row over $1 old'],
+  [/^no target set by the owner$/, 'no target set'],
+]
+
+export function compactReason(text: string): { state: string; reason: string } | null {
+  const m = /^(Not measured|Not checked|Needs you|Stale|Planned): (.+)$/.exec(text)
+  if (!m) return null
+  const [, state, rest] = m
+  for (const [re, short] of REASON_SHORT) if (re.test(rest!)) return { state: state!, reason: rest!.replace(re, short) }
+  return { state: state!, reason: rest! }
+}
+
 const pct = (v: number) => `${Math.round(v * 100)}%`
 
 export function isPlanned(m: PromiseHealthMetric): boolean {

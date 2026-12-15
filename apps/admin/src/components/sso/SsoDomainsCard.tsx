@@ -84,10 +84,13 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
     <Card id="sso-domains" className="scroll-mt-16 p-3 space-y-3" data-testid="sso-domains">
       <div>
         <h3 className="text-xs font-semibold text-fg-secondary">Sign-in domains</h3>
-        <HelpNote>
-          A domain sends people to your identity provider only after you prove you own it. Add the TXT record
-          to your DNS, then press Check. We check again every day.
-        </HelpNote>
+        {/* Text walls round 3 regression: the setup step stays on screen as one line. */}
+        <div className="flex items-center gap-1.5 text-2xs text-fg-secondary">
+          <span>Add the TXT record to your DNS, then press Check.</span>
+          <HelpNote label="Why a TXT record">
+            A domain sends people to your identity provider only after you prove you own it. We check again every day.
+          </HelpNote>
+        </div>
       </div>
 
       {domains.length === 0 ? (

@@ -70,31 +70,37 @@ function AdviceCard({ group, jobs }: { group: CiAdviceGroup; jobs: Map<string, C
           ))}
         </div>
       )}
-      <p className="text-xs text-fg-secondary">{group.detail}</p>
-      {/* One line per chip that only names the chip again: the chips carry it on hover instead. */}
-      {!group.evidenceRepeatsTargets && (
-      <div className="text-2xs text-fg-muted">
-        <p className="flex items-center gap-1 font-medium">
+      {/* text walls round 3 (owner, 2026-12-15): the explanation and the evidence open on request; the
+          title, the places it applies to and the copy-ready fix stay on screen. */}
+      {(group.detail || !group.evidenceRepeatsTargets) && (
+      <details className="text-2xs text-fg-muted" data-testid="ci-advice-why">
+        <summary className="flex cursor-pointer list-none items-center gap-1 font-medium hover:text-fg-secondary [&::-webkit-details-marker]:hidden">
           <IconInfo size={12} className="shrink-0" />
-          Why Mushi Mushi thinks so
-        </p>
-        {group.evidence.length === 1 ? (
-          <p className="mt-0.5 wrap-break-word pl-4">{group.evidence[0]}</p>
-        ) : (
-          <ul className="mt-0.5 flex list-disc flex-col gap-0.5 pl-8">
-            {evidence.map((line) => (
-              <li key={line} className="wrap-break-word">
-                {line}
-              </li>
+          {/* Evidence that only names each chip again is dropped: then only the explanation is behind it. */}
+          {group.evidenceRepeatsTargets ? 'What this means' : 'Why Mushi Mushi thinks so'}
+        </summary>
+        <div className="mt-0.5 pl-4">
+          {group.detail && <p className="text-xs text-fg-secondary">{group.detail}</p>}
+          {/* One line per chip that only names the chip again: the chips carry it on hover instead. */}
+          {!group.evidenceRepeatsTargets &&
+            (group.evidence.length === 1 ? (
+              <p className="mt-0.5 wrap-break-word">{group.evidence[0]}</p>
+            ) : (
+              <ul className="mt-0.5 flex list-disc flex-col gap-0.5 pl-4">
+                {evidence.map((line) => (
+                  <li key={line} className="wrap-break-word">
+                    {line}
+                  </li>
+                ))}
+              </ul>
             ))}
-          </ul>
-        )}
-        {(hiddenEvidence > 0 || allEvidence) && (
-          <Btn kind="open" glyph="down" size="sm" variant="ghost" className="mt-0.5 ml-4" onClick={() => setAllEvidence((v) => !v)} aria-expanded={allEvidence}>
-            {allEvidence ? 'Show less' : `Show ${hiddenEvidence} more`}
-          </Btn>
-        )}
-      </div>
+          {!group.evidenceRepeatsTargets && (hiddenEvidence > 0 || allEvidence) && (
+            <Btn kind="open" glyph="down" size="sm" variant="ghost" className="mt-0.5" onClick={() => setAllEvidence((v) => !v)} aria-expanded={allEvidence}>
+              {allEvidence ? 'Show less' : `Show ${hiddenEvidence} more`}
+            </Btn>
+          )}
+        </div>
+      </details>
       )}
       {group.fixes.map((fix) => (
         <div key={fix} className="flex items-start gap-2 rounded-sm bg-surface-overlay/60 px-2 py-1.5">
@@ -232,7 +238,10 @@ function SlowStepsTable({ steps, repoNames }: { steps: ReturnType<typeof groupSl
       <thead>
         <tr className="border-b border-edge-subtle">
           <DataTableHead>Step</DataTableHead>
-          <DataTableHead align="right">Typical</DataTableHead>
+          <DataTableHead align="right">
+            {/* text walls round 3: the definition moved to the column's tooltip. */}
+            <span title="Typical time is the median over the runs Mushi Mushi holds.">Typical</span>
+          </DataTableHead>
           <DataTableHead align="right">Runs</DataTableHead>
         </tr>
       </thead>
@@ -280,7 +289,6 @@ export function CiSlowJobs({
       </div>
       <div className="@container min-w-0 overflow-x-auto">
         <h3 className="mb-1.5 text-xs font-semibold text-fg">Slowest steps</h3>
-        <p className="mb-1.5 text-2xs text-fg-muted">Typical time is the median over the runs Mushi Mushi holds.</p>
         {steps.length === 0 ? <p className="text-xs text-fg-muted">No step timings yet.</p> : <SlowStepsTable steps={steps} repoNames={repoNames} />}
       </div>
     </div>
@@ -322,10 +330,14 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
     <div data-testid="ci-infra-failures">
       {/* The reason once, for every row below (it repeated on all seven, 2026-11-18). */}
       <div className="mb-1.5 flex flex-wrap items-start justify-between gap-2">
-        <HelpNote>
-          The machine lost touch with GitHub before these jobs finished (it crashed, ran out of memory or lost its network), so the code was never
-          tested. Re-run them here.
-        </HelpNote>
+        {/* text walls round 3: the error and its recovery are one visible line (regression from #1498); the cause stays in the (i). */}
+        <div className="flex flex-wrap items-start gap-1 text-2xs text-fg-secondary" data-testid="ci-infra-reason">
+          <span>The machine stopped before these jobs finished, so the code was never tested. Re-run them here.</span>
+          <HelpNote label="Why the machine stopped">
+            The machine lost touch with GitHub before these jobs finished (it crashed, ran out of memory or lost its network), so the code was never
+            tested. Re-run them here.
+          </HelpNote>
+        </div>
         {/* Re-run in the console (2026-11-19; it linked to each run on GitHub). Jobs and runs named apart:
             "7 stopped" on the tab beside "Re-run all (6 runs)" read as two counts of one thing (round 3). */}
         {perRun.length > 1 && single && (

@@ -24,7 +24,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn, Checkbox, Textarea } from '../ui'
+import { Btn, Checkbox, InfoHint, Textarea } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { relativeTime } from '../../lib/setupGuideSteps'
@@ -241,7 +241,11 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
                 </span>
               </label>
             ))}
-            <p className="text-2xs text-fg-muted">The ticks are for your reading only. They stay on this page and decide nothing.</p>
+            {/* A chip + (i), not a sentence (text walls round 3). */}
+            <p className="flex items-center gap-1 text-2xs text-fg-muted">
+              <span className="rounded-sm border border-edge-subtle px-1">ticks decide nothing</span>
+              <InfoHint content="The ticks are for your reading only. They stay on this page and decide nothing." />
+            </p>
           </fieldset>
         )}
       </div>

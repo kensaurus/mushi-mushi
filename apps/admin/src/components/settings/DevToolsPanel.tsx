@@ -42,6 +42,7 @@ export function DevToolsPanel() {
         <SettingsRow
           icon={<IconTerminal size={16} />}
           title="Log to the browser console"
+          tag="Console debug logging"
           purpose="Prints every API call, sign-in event and timing to the browser console. Useful when reporting a console problem."
           action={
             <Toggle

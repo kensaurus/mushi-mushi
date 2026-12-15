@@ -340,9 +340,10 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             placeholder="e.g. C0123ABCDEF"
           />
           <p className="text-xs text-fg-muted">
+            {/* One instruction line each (text walls round 3); "not the team bot" is the row's purpose already. */}
             {slackInput.botSet || slackCanPost
-              ? "In Slack, open the channel's details and copy the channel ID at the bottom. Then invite the Mushi Mushi bot to the channel."
-              : 'Bug alerts need the Mushi Mushi Slack app or the older webhook under Advanced. The team bot below posts payments, releases and ops only.'}
+              ? "Copy the ID from the channel's details in Slack, then invite the Mushi Mushi bot."
+              : 'Needs the Mushi Mushi Slack app, or the older webhook under Advanced.'}
           </p>
 
           <SettingsChangeHint current={settings.slack_channel_id ?? ''} saved={saved.slack_channel_id ?? ''} kind="text" />
@@ -360,8 +361,12 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         id="settings-advanced"
         className="flex scroll-mt-6 flex-wrap items-center justify-between gap-2 rounded-md border border-edge-subtle px-4 py-3"
       >
-        <p className="min-w-0 text-sm text-fg-secondary">
-          Advanced: Sentry, the older Slack webhook, your Supabase link, bug sorting, daily limits{entitlements.canCloseAccount ? ', the widget line and account closing' : ' and the widget line'}.
+        {/* What Advanced holds, as short tags rather than a 19-word sentence (text walls round 3). */}
+        <p className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-fg-secondary">
+          <span className="mr-1 font-medium text-fg">Advanced</span>
+          {['Sentry', 'Slack webhook', 'Supabase link', 'Bug sorting', 'Daily limits', 'Widget line', ...(entitlements.canCloseAccount ? ['Close account'] : [])].map((t) => (
+            <span key={t} className="rounded-sm border border-edge-subtle px-1 text-2xs">{t}</span>
+          ))}
         </p>
         <Btn kind="open" glyph="down"
           size="sm"
@@ -380,6 +385,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         <SettingsRow
           icon={<IconChat size={16} />}
           title="Older Slack webhook"
+          tag="Older Slack alerts"
           purpose="A simpler way to post alerts, without threads or buttons. Use the channel above if you can."
           status={
             saved.slack_webhook_url_set
@@ -485,6 +491,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         <SettingsRow
           icon={<BrandIcon brand="supabase" size={18} decorative />}
           title="Supabase project"
+          tag="Read-only database link"
           purpose="Diagnoses can read its schema, advisors, edge functions and logs. Mushi Mushi never writes to it."
           status={supabaseStatus}
           action={
@@ -505,13 +512,19 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             spellCheck={false}
             validate={supabaseProjectRef()}
           />
-          <HelpNote>
-            The 20 characters in https://&lt;ref&gt;.supabase.co. Then create a scoped token at{' '}
-            <a href={SUPABASE_TOKENS_URL} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>
-              supabase.com/dashboard/account/tokens
-            </a>
-            : this project only, Read access to Database, Edge Functions, Advisors and Logs, and an expiry date.
-          </HelpNote>
+          {/* The setup step and its link stay on screen; the token's scope sits in the (i) (text walls round 3, regression fix). */}
+          <div className="flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
+            <span>
+              The 20 characters in https://&lt;ref&gt;.supabase.co, then a scoped token at{' '}
+              <a href={SUPABASE_TOKENS_URL} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>
+                supabase.com/dashboard/account/tokens
+              </a>
+              .
+            </span>
+            <HelpNote>
+              The token: this project only, Read access to Database, Edge Functions, Advisors and Logs, and an expiry date.
+            </HelpNote>
+          </div>
           <SettingsChangeHint current={settings.supabase_project_ref ?? ''} saved={saved.supabase_project_ref ?? ''} kind="text" />
         </SettingsRow>
       </SettingsList>
@@ -532,6 +545,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             <SettingsRow
               icon={<IconJudge size={16} />}
               title="Diagnosis model"
+              tag="Model that sorts bugs"
               purpose="The AI model that decides each bug's severity and category. To run on OpenAI instead, switch Run AI on under AI keys."
             >
               {/* No OpenAI ids here: a GPT id went to the Claude call, failed, and the
@@ -573,6 +587,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             <SettingsRow
               icon={<IconGit size={16} />}
               title="Fix model"
+              tag="Costliest AI call"
               purpose="The model Mushi Mushi's own fix agent writes fixes with. Fixes cost the most of any AI call."
             >
               <ClaudeModelSelect
@@ -588,6 +603,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         <SettingsRow
           icon={<IconGauge size={16} />}
           title="Quick check confidence"
+          tag="Second-opinion threshold"
           purpose="A fast first pass sorts the easy bugs. Below this confidence, the diagnosis model above takes a second look."
         >
           <Slider
@@ -611,6 +627,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         <SettingsRow
           icon={<IconGauge size={16} />}
           title="Grouping similar bugs"
+          tag="How alike duplicates must be"
           purpose="Higher: only near-identical reports merge. Lower: fewer duplicates, but unrelated bugs may end up together."
         >
           <Slider
@@ -728,6 +745,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         <SettingsRow
           icon={<IconChat size={16} />}
           title="“Bug reports by Mushi Mushi” line"
+          tag="On for Free, off for paid"
           purpose="A small line at the foot of the widget that links to Mushi Mushi. On by default for Free, off for paid and self-hosted."
         >
           <SelectField

@@ -332,7 +332,11 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
                       </option>
                     ))}
                   </SelectField>
-                  <HelpNote className="mt-1">GitHub-hosted minutes are billed on private repos. Mushi Mushi puts the current runner back when the time is up.</HelpNote>
+                  {/* text walls round 3: money copy never hides; the rest stays in the (i). */}
+                  <div className="mt-1 flex items-start gap-1 text-2xs text-fg-secondary" data-testid="ci-placement-billed">
+                    <span>GitHub-hosted minutes are billed on private repos.</span>
+                    <HelpNote>Mushi Mushi puts the current runner back when the time is up.</HelpNote>
+                  </div>
                 </div>
               )}
               <p id={`${groupId}-hint`} className="text-2xs text-fg-muted">

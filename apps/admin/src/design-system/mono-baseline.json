@@ -128,7 +128,6 @@
   "components/mcp/McpCatalogPanel.tsx": 4,
   "components/mcp/McpExamplesPanel.tsx": 1,
   "components/mcp/McpSetupPanel.tsx": 9,
-  "components/mcp/McpToolCard.tsx": 1,
   "components/notifications/ReporterChannelsCard.tsx": 1,
   "components/onboarding/SetupProgressRail.tsx": 1,
   "components/ops/SlackBotCard.tsx": 2,

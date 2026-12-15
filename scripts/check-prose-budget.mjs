@@ -28,7 +28,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // TypeScript through the admin app, which depends on it (the workspace root does not list it).
 const ts = createRequire(join(ROOT, 'apps/admin/package.json'))('typescript')
 const BASELINE = join(ROOT, 'scripts', 'prose-budget-baseline.json')
-const DIRS = ['apps/admin/src/pages', 'apps/admin/src/components']
+// Every file that renders a route or a drawer: the pages, their components, the .tsx helpers in lib
+// and the router itself (text walls round 3: App.tsx held a 20-word paragraph no scan saw).
+const DIRS = ['apps/admin/src/pages', 'apps/admin/src/components', 'apps/admin/src/lib']
+const FILES = ['apps/admin/src/App.tsx', 'apps/admin/src/main.tsx']
 
 /** Over this many words, static body text is a wall (one line at about 11px is ~18 words). */
 export const MAX_WORDS = 18
@@ -141,7 +144,7 @@ function listTsx(dir, acc = []) {
 export function scan(root = ROOT) {
   const result = new Map()
   for (const d of DIRS) {
-    for (const file of listTsx(join(root, d))) {
+    for (const file of [...listTsx(join(root, d)), ...(d === DIRS[0] ? FILES.map((f) => join(root, f)) : [])]) {
       const rel = relative(root, file).split('\\').join('/')
       if (ALLOWED_FILES.has(rel)) continue
       const found = findingsIn(readFileSync(file, 'utf8'), rel)
