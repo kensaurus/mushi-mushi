@@ -12,7 +12,6 @@ import { RecipeStateChip } from './RecipeStateChip'
 import { RecipeIssueList } from './RecipeIssueList'
 import { classifyLinkTarget, elementStateMeta, elementsBehindWorst, firstSentence, recipeReasonText, worstState } from './recipeState'
 import { StatusGlyph, TONE_INK } from '../signal/StatusGlyph'
-import { HelpNote } from '../ui/HelpNote'
 
 /** Rank of a tone for "which is worse": red over amber over the rest. */
 function toneRank(tone: string): number {
@@ -28,10 +27,9 @@ function relativeOrNull(iso: string | null | undefined): string | null {
 function ManifestLine({ manifest }: { manifest: RecipeManifestStatus }) {
   if (!manifest.present) {
     return (
-      <HelpNote>
-        Not added yet. This page is built from what Mushi Mushi already sees. To declare design tokens, deploy targets and budgets, add a file named{' '}
-        <span className="font-mono">mushi.recipe.json</span> at your repo root.
-      </HelpNote>
+      <span className="text-xs text-fg-secondary">
+        Not added yet: add <span className="font-mono">mushi.recipe.json</span> at your repo root to declare tokens, targets and budgets.
+      </span>
     )
   }
   const captured = relativeOrNull(manifest.capturedAt)
