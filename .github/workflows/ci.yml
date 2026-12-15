@@ -200,7 +200,8 @@ jobs:
   build:
     name: Build & Test
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # 35, not 25 (2026-12-15): the suite grew and hosted runners ran ~1.5x slower; #1490, #1501 and #1509 were cancelled at 25 with no failing test.
+    timeout-minutes: 35
     steps:
       - uses: step-security/harden-runner@8d3c67de8e2fe68ef647c8db1e6a09f647780f40  # v2.19.0
         with:

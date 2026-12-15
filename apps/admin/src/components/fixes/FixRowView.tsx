@@ -52,8 +52,8 @@ interface Props {
   selectionDisabled?: boolean
   actionLabels?: ActionLabels
   /**
-   * The row above has the same report and the same summary (six attempts on one bug each said "The six
-   * reports are…" at 390 px, text walls round 4): the summary is said once, this row points up.
+   * The row above has the same summary (six rows each said "The six reports are…" at 390 px, text
+   * walls round 4): the summary is said once, this row points up.
    */
   repeatsAbove?: boolean
 }

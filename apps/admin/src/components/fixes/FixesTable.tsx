@@ -99,10 +99,13 @@ interface Props {
   }
 }
 
-/** The row above is the same bug with the same summary: say it once (text walls round 4). */
+/**
+ * The row above has the same summary: say it once (text walls round 4). Not only the same bug: one
+ * grouped fix gave six reports one summary each ("The six reports are…", live walk 2026-12-15).
+ */
 function sameSummaryAsAbove(above: FixAttempt, fix: FixAttempt): boolean {
   const a = plainTitle(above.summary)
-  return Boolean(a) && above.report_id === fix.report_id && a === plainTitle(fix.summary)
+  return Boolean(a) && a === plainTitle(fix.summary)
 }
 
 export function FixesTable({
