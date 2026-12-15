@@ -184,6 +184,8 @@ interface MeterRow {
   vault_secret_id: string | null
   usage_reading: unknown
   usage_read_at: string | null
+  usage_cap_first?: unknown
+  usage_cap_other?: unknown
 }
 
 /** Read the meters that are due. Returns what it did, for the tick's log line. */
@@ -196,7 +198,7 @@ export async function refreshCursorUsage(
   const deadline = o.deadlineMs ?? REFRESH_DEADLINE_MS
   const { data, error } = await db
     .from('byok_keys')
-    .select('id, vault_secret_id, usage_reading, usage_read_at')
+    .select('id, vault_secret_id, usage_reading, usage_read_at, usage_cap_first, usage_cap_other')
     .eq('provider_slug', 'cursor')
     .eq('status', 'active')
     .eq('usage_meter', true)
@@ -231,7 +233,7 @@ export async function refreshCursorUsage(
     if (upErr) ulog.warn('usage reading not stored', { keyId: row.id, err: upErr.message })
     // The role router's measured cost (ADR 0140): routed runs that ended since the last reading
     // share its rise. Best effort; before the router's migration it finds nothing.
-    else await storeMeasuredShares(db, row.id, before, usage).catch(() => 0)
+    else await storeMeasuredShares(db, row.id, before, usage, row).catch(() => 0)
   }
   let deferred = 0
   for (let i = 0; i < due.length; i += CONCURRENCY) {

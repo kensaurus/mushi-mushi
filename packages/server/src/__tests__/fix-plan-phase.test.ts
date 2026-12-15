@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   startCloudWriter: vi.fn(),
   applyCloudAgentOutcome: vi.fn(async () => ({ applied: true })),
   markRouterRunFinished: vi.fn(async () => undefined),
+  markRouterRunStarted: vi.fn(async () => undefined),
   safety: vi.fn(async () => ({ allowed: true, tripped: [] }) as { allowed: boolean; reason?: string }),
 }))
 
@@ -35,7 +36,7 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 })
 vi.mock('../../supabase/functions/_shared/safety-stops.ts', () => ({ safetyCheck: mocks.safety }))
 vi.mock('../../supabase/functions/_shared/cloud-writer-start.ts', () => ({ startCloudWriter: mocks.startCloudWriter }))
-vi.mock('../../supabase/functions/_shared/model-router-db.ts', () => ({ markRouterRunFinished: mocks.markRouterRunFinished, recordRouterDecision: vi.fn(async () => 'decision-1') }))
+vi.mock('../../supabase/functions/_shared/model-router-db.ts', () => ({ markRouterRunFinished: mocks.markRouterRunFinished, markRouterRunStarted: mocks.markRouterRunStarted, recordRouterDecision: vi.fn(async () => 'decision-1') }))
 vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({
   applyCloudAgentOutcome: mocks.applyCloudAgentOutcome,
   buildCloudAgentPrompt: (base: string) => `WRAPPED\n${base}`,
@@ -140,8 +141,7 @@ describe('advancePlanSteps', () => {
     expect(call.chosenCursorKeyId).toBe('kenji')
     expect(mocks.markRouterRunFinished).toHaveBeenCalledWith(db, { attemptId: 'a1', role: 'plan' }, 42_000, NOW)
     // The writer's decision learns its agent; the stored plan drops the writer's inputs.
-    const decision = findQueries(queries, 'model_router_decisions', 'update')[0]!
-    expect(decision.payload).toEqual({ run_agent_id: 'bc-writer', key_id: 'kenji' })
+    expect(mocks.markRouterRunStarted).toHaveBeenCalledWith(db, 'd-write', 'bc-writer', 'kenji')
     const last = findQueries(queries, 'fix_attempts', 'update').at(-1)!
     expect((last.payload as { fix_plan: FixPlanState }).fix_plan.writer).toBeNull()
     expect((last.payload as { fix_plan: FixPlanState }).fix_plan.status).toBe('done')

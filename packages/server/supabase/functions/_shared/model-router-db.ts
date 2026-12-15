@@ -24,18 +24,27 @@ import { priceLlmCall } from './llm-cost.ts'
 import { log } from './logger.ts'
 import {
   chooseModel,
+  decidePlan,
   isFixRole,
   modelIdOf,
+  seededRandom,
   seedOf,
   validateModelSpec,
+  priceOf,
+  type CostEstimate,
   type CostInput,
+  type CostUnit,
   type FixRole,
   type MeasuredCost,
+  type PlanArms,
+  type PlanDecision,
+  type RiskTier,
   type RoleOutcome,
   type RouterAccount,
   type RouterPick,
   type RouterPriorRow,
 } from './model-router.ts'
+import { diagnosisMethodOf, strataSourceOf, type StrataReportRow } from './fix-outcome-strata.ts'
 import { releaseFlagOn } from './rollout.ts'
 
 const rlog = log.child('model-router')
@@ -120,6 +129,8 @@ export async function loadMeasuredCosts(db: SupabaseClient, now = new Date()): P
     .from('model_router_decisions')
     .select('role, model_id, pool, measured_pct, cost_usd_prior')
     .not('measured_pct', 'is', null)
+    // Only runs that ended: a running run's share is still growing.
+    .not('run_finished_at', 'is', null)
     .gte('created_at', new Date(now.getTime() - COST_WINDOW_MS).toISOString())
     .limit(2000)
   if (error) return { measured: [], k: { first: null, other: null } }
@@ -222,25 +233,89 @@ export async function routerAccounts(db: SupabaseClient, projectId: string, opts
 
 export type RolePick =
   | (Extract<RouterPick, { ok: true }> & { source: 'optimiser'; usdPrior: number | null; apiKey: string })
-  | { ok: true; source: 'setting' | 'override'; role: FixRole; spec: string; modelId: string; keyId: string | null; apiKey: string | null; why: string }
+  | { ok: true; source: 'setting' | 'override'; role: FixRole; spec: string; modelId: string; keyId: string | null; apiKey: string | null; why: string; lambda?: number; cost?: CostEstimate }
   | { ok: false; role: FixRole; why: string; candidates?: Extract<RouterPick, { ok: false }>['candidates'] }
+
+/** The pacing multiplier μ per (key, pool); none read (or before the migration): 0. */
+export async function loadPacing(db: SupabaseClient, keyIds: readonly string[]): Promise<Map<string, { first?: number; other?: number }>> {
+  const out = new Map<string, { first?: number; other?: number }>()
+  if (!keyIds.length) return out
+  const { data, error } = await db.from('model_router_pacing').select('key_id, pool, mu').in('key_id', [...keyIds])
+  if (error) return out
+  for (const r of (data ?? []) as Array<{ key_id: string; pool: CursorPool; mu: number | string }>) {
+    const cur = out.get(r.key_id) ?? {}
+    cur[r.pool] = Math.max(0, Number(r.mu) || 0)
+    out.set(r.key_id, cur)
+  }
+  return out
+}
+
+/**
+ * The models that already failed this report (the cascade): earlier Cursor Cloud attempts that
+ * failed, ended with no pull request, got a hold or fix-first review, or a red CI.
+ */
+export async function failedModelsForReport(db: SupabaseClient, reportId: string, exceptAttemptId: string): Promise<string[]> {
+  const { data, error } = await db
+    .from('fix_attempts')
+    .select('id, status, pr_url, check_run_conclusion, llm_model')
+    .eq('report_id', reportId)
+    .eq('agent', 'cursor_cloud')
+    .neq('id', exceptAttemptId)
+    .not('llm_model', 'is', null)
+    .limit(20)
+  if (error || !data?.length) return []
+  const rows = data as Array<{ id: string; status: string; pr_url: string | null; check_run_conclusion: string | null; llm_model: string }>
+  const { data: reviews } = await db.from('fix_reviews').select('fix_attempt_id, verdict').in('fix_attempt_id', rows.map((r) => r.id))
+  const held = new Set(((reviews ?? []) as Array<{ fix_attempt_id: string; verdict: string | null }>).filter((r) => r.verdict === 'hold' || r.verdict === 'fix_first').map((r) => r.fix_attempt_id))
+  return [...new Set(rows
+    .filter((r) => r.status === 'failed' || (r.status === 'completed' && !r.pr_url) || r.check_run_conclusion === 'failure' || r.check_run_conclusion === 'timed_out' || held.has(r.id))
+    .map((r) => modelIdOf(r.llm_model)))]
+}
+
+async function roleCosts(role: FixRole, priors: readonly RouterPriorRow[], measured: MeasuredCost[]): Promise<Map<string, CostInput>> {
+  const ids = [...new Set(priors.filter((p) => p.model_id && p.roles.includes(role)).map((p) => p.model_id!.toLowerCase()))]
+  const costs = new Map<string, CostInput>()
+  for (const id of ids) {
+    const m = measured.filter((x) => x.role === role && x.model_id === id)
+    const runs = m.reduce((s, x) => s + x.runs, 0)
+    costs.set(id, { usd: await listPriceUsd(role, id, priors), measured: runs ? { runs, pct: m.reduce((s, x) => s + x.pct_per_run * x.runs, 0) / runs } : null })
+  }
+  return costs
+}
+
+export interface PickInput {
+  projectId: string
+  role: FixRole
+  attemptId: string
+  override?: string | null
+  namedKeyId?: string | null
+  preferKeyId?: string | null
+  anyActive?: boolean
+  writerModel?: string | null
+  /** Review: the change's risk tier. */
+  tier?: RiskTier | null
+  /** Spend-down's pool hint: only models billing it. */
+  poolHint?: CursorPool | null
+  /** Write: the report, for the cascade (models that already failed it). */
+  reportId?: string | null
+  /** Price this model (one an app's setting fixed) instead of picking: its λ and cost. */
+  priceModel?: string | null
+  now?: Date
+}
 
 /**
  * One role's model for one fix: the dispatch's own model, else the app's per-role setting
- * (validated against the live list), else the optimiser. The seed is the attempt and role, so a
- * retried pick draws the same sample.
+ * (validated against the live list), else the optimiser (model-router.ts). The seed is the attempt
+ * and role, so a retried pick draws the same sample.
  */
-export async function pickRoleModel(
-  db: SupabaseClient,
-  input: { projectId: string; role: FixRole; attemptId: string; override?: string | null; namedKeyId?: string | null; preferKeyId?: string | null; anyActive?: boolean; writerModel?: string | null; now?: Date },
-): Promise<RolePick> {
+export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promise<RolePick> {
   const now = input.now ?? new Date()
   const accounts = await routerAccounts(db, input.projectId, { named: input.namedKeyId ?? null, prefer: input.preferKeyId ?? null, anyActive: input.anyActive === true, now })
   const catalog = await loadRouterCatalog(db, accounts[0]?.key ?? null, now)
-  if (input.override) {
+  if (input.override && !input.priceModel) {
     return { ok: true, source: 'override', role: input.role, spec: input.override, modelId: modelIdOf(input.override), keyId: accounts[0]?.keyId ?? null, apiKey: accounts[0]?.key ?? null, why: 'the dispatch named its model' }
   }
-  const setting = (await readRoleSettings(db, input.projectId))[input.role]
+  const setting = input.priceModel ? null : (await readRoleSettings(db, input.projectId))[input.role]
   if (setting) {
     const checked = catalog.length ? validateModelSpec(setting, catalog) : null
     if (!checked || checked.ok) {
@@ -250,25 +325,39 @@ export async function pickRoleModel(
   }
   if (!accounts.length) return { ok: false, role: input.role, why: 'no Cursor account may pay for this run' }
   if (!catalog.length) return { ok: false, role: input.role, why: "Cursor's model list could not be read" }
-  const [priors, outcomes, measured] = await Promise.all([loadRouterPriors(db), loadRouterOutcomes(db, now), loadMeasuredCosts(db, now)])
+  const [priors, outcomes, measured, pacing] = await Promise.all([loadRouterPriors(db), loadRouterOutcomes(db, now), loadMeasuredCosts(db, now), loadPacing(db, accounts.map((a) => a.keyId))])
   if (!priors.length) return { ok: false, role: input.role, why: 'no stored evidence (migration not applied)' }
-  const ids = [...new Set(priors.filter((p) => p.model_id && p.roles.includes(input.role)).map((p) => p.model_id!.toLowerCase()))]
-  const costs = new Map<string, CostInput>()
-  for (const id of ids) {
-    const m = measured.measured.filter((x) => x.role === input.role && x.model_id === id)
-    const runs = m.reduce((s, x) => s + x.runs, 0)
-    costs.set(id, { usd: await listPriceUsd(input.role, id, priors), measured: runs ? { runs, pct: m.reduce((s, x) => s + x.pct_per_run * x.runs, 0) / runs } : null })
+  const costs = await roleCosts(input.role, priors, measured.measured)
+  const writeCosts = input.role === 'write' ? costs : await roleCosts('write', priors, measured.measured)
+  const failedModels = input.role === 'write' && input.reportId ? await failedModelsForReport(db, input.reportId, input.attemptId).catch(() => []) : []
+  const routerAccts: RouterAccount[] = accounts.map((a) => ({ keyId: a.keyId, usage: a.usage, caps: a.caps, pacing: pacing.get(a.keyId) ?? {} }))
+  // A pool is priced in its own percent once any routed run on it has been metered (ADR 0140).
+  const units: Record<CursorPool, CostUnit> = {
+    first: measured.measured.some((m) => m.pool === 'first') ? 'pct' : 'usd',
+    other: measured.measured.some((m) => m.pool === 'other') ? 'pct' : 'usd',
   }
-  const routerAccts: RouterAccount[] = accounts.map((a) => ({ keyId: a.keyId, usage: a.usage, caps: a.caps }))
+  const routerInput = { role: input.role, catalog, priors, outcomes, costs, writeCosts, k: measured.k, units, accounts: routerAccts, now }
+  // An app's setting fixed the model: price it all the same, for the plan step's threshold.
+  if (input.priceModel) {
+    const priced = priceOf({ ...routerInput, seed: 0 }, input.priceModel)
+    return priced
+      ? { ok: true, source: 'setting', role: input.role, spec: input.priceModel, modelId: modelIdOf(input.priceModel), keyId: accounts[0]!.keyId, apiKey: accounts[0]!.key, why: "the app's setting for this role", lambda: priced.lambda, cost: priced.cost }
+      : { ok: false, role: input.role, why: 'the set model has no evidence for this role' }
+  }
   const pick = chooseModel({
     role: input.role,
     catalog,
     priors,
     outcomes,
     costs,
+    writeCosts,
     k: measured.k,
+    units,
     accounts: routerAccts,
     writerModel: input.writerModel ?? null,
+    tier: input.tier ?? null,
+    poolHint: input.poolHint ?? null,
+    failedModels,
     now,
     seed: seedOf(`${input.attemptId}:${input.role}`),
   })
@@ -276,14 +365,77 @@ export async function pickRoleModel(
   return { ...pick, source: 'optimiser', usdPrior: costs.get(pick.modelId.toLowerCase())?.usd ?? null, apiKey: accounts.find((a) => a.keyId === pick.keyId)!.key }
 }
 
+/** Per kind of report: fix outcomes with and without a plan (model_router_plan_arms), cached a minute. */
+let armsCache: { at: number; rows: Map<string, PlanArms> } | null = null
+export async function loadPlanArms(db: SupabaseClient, kind: string, now = new Date()): Promise<PlanArms> {
+  if (!armsCache || now.getTime() - armsCache.at > 60_000) {
+    const { data, error } = await db.rpc('model_router_plan_arms', { p_since: new Date(now.getTime() - OUTCOME_WINDOW_MS).toISOString() })
+    const rows = new Map<string, PlanArms>()
+    if (!error) {
+      for (const r of (data ?? []) as Array<{ kind: string; with_plan: boolean; successes: number | string; failures: number | string }>) {
+        const cur = rows.get(r.kind) ?? { withPlan: { successes: 0, failures: 0 }, withoutPlan: { successes: 0, failures: 0 } }
+        cur[r.with_plan ? 'withPlan' : 'withoutPlan'] = { successes: Number(r.successes) || 0, failures: Number(r.failures) || 0 }
+        rows.set(r.kind, cur)
+      }
+    }
+    armsCache = { at: now.getTime(), rows }
+  }
+  return armsCache.rows.get(kind) ?? { withPlan: { successes: 0, failures: 0 }, withoutPlan: { successes: 0, failures: 0 } }
+}
+
+/** The app's plan step setting: 'on', 'off', or null (the optimiser). Before the migration: null. */
+export async function readPlanMode(db: SupabaseClient, projectId: string): Promise<'on' | 'off' | null> {
+  const { data, error } = await db.from('project_settings').select('fix_plan_mode').eq('project_id', projectId).maybeSingle()
+  const v = error ? null : (data as { fix_plan_mode?: unknown } | null)?.fix_plan_mode
+  return v === 'on' || v === 'off' ? v : null
+}
+
+/** A report's kind (ADR 0134): how it was diagnosed × where it came from. */
+export function reportKindOf(report: Record<string, unknown>): string {
+  return `${diagnosisMethodOf(report as StrataReportRow)}:${strataSourceOf(report.source as string | null | undefined)}`
+}
+
+/**
+ * Whether this fix gets a plan step: the plan bandit for its kind of report against the planner's
+ * credit (λ of its pool × its cost). A planner an app's setting fixed is priced the same way
+ * (pickRoleModel priceModel), never at 0.
+ */
+export async function decidePlanStep(
+  db: SupabaseClient,
+  input: { projectId: string; attemptId: string; report: Record<string, unknown>; planPick: Exclude<RolePick, { ok: false }>; namedKeyId?: string | null; poolHint?: CursorPool | null },
+): Promise<PlanDecision & { kind: string; lambda: number; planCost: number }> {
+  const kind = reportKindOf(input.report)
+  const [arms, mode] = await Promise.all([loadPlanArms(db, kind), readPlanMode(db, input.projectId)])
+  let p: Exclude<RolePick, { ok: false }> = input.planPick
+  if (p.source !== 'optimiser' && p.lambda === undefined) {
+    const priced = await pickRoleModel(db, { projectId: input.projectId, role: 'plan', attemptId: input.attemptId, priceModel: p.spec, namedKeyId: input.namedKeyId ?? null, poolHint: input.poolHint ?? null })
+    if (priced.ok) p = priced
+  }
+  // Unpriced even so (no evidence for the set model): the plan step never looks free.
+  const lambda = p.lambda ?? Number.POSITIVE_INFINITY
+  const planCost = p.cost?.value ?? 1
+  const d = decidePlan(arms, lambda, planCost, seededRandom(seedOf(`${input.attemptId}:plan-step`)), mode)
+  return { ...d, kind, lambda, planCost }
+}
+
 /** Store one pick. Best effort: a failed write never stops the fix. Returns the row id. */
 export async function recordRouterDecision(
   db: SupabaseClient,
-  row: { projectId: string; attemptId: string | null; reviewId?: string | null; pick: Exclude<RolePick, { ok: false }>; keyId?: string | null; runAgentId?: string | null },
+  row: {
+    projectId: string
+    attemptId: string | null
+    reviewId?: string | null
+    pick: Exclude<RolePick, { ok: false }>
+    keyId?: string | null
+    runAgentId?: string | null
+    reportKind?: string | null
+    tier?: RiskTier | null
+    plan?: { ran: boolean; uplift: number; threshold: number } | null
+  },
 ): Promise<string | null> {
   const p = row.pick
   const opt = p.source === 'optimiser' ? p : null
-  const record: Record<string, unknown> = {
+  const base: Record<string, unknown> = {
     project_id: row.projectId,
     fix_attempt_id: row.attemptId,
     fix_review_id: row.reviewId ?? null,
@@ -294,33 +446,49 @@ export async function recordRouterDecision(
     pool: opt?.pool ?? null,
     key_id: row.keyId ?? (opt ? opt.keyId : p.keyId) ?? null,
     lambda: opt?.lambda ?? null,
-    rho: opt ? Math.min(opt.rho, 999) : null,
     quality_mean: opt?.mean ?? null,
     quality_sample: opt?.sample ?? null,
     alpha: opt?.alpha ?? null,
     beta: opt?.beta ?? null,
     cost_value: opt?.cost.value ?? null,
-    cost_unit: opt?.cost.unit ?? null,
-    cost_source: opt?.cost.source ?? null,
+    cost_unit: opt ? 'usd' : null,
     cost_usd_prior: opt?.usdPrior ?? null,
-    candidates: opt ? opt.candidates.map((c) => ({ model: c.modelId, pool: c.pool, mean: round(c.mean), sample: round(c.sample), cost: c.cost.value === null ? null : round(c.cost.value), unit: c.cost.unit, lambda: round(c.lambda), score: round(c.score), ...(c.excluded ? { excluded: c.excluded } : {}) })) : [],
+    candidates: opt
+      ? opt.candidates.map((c) => ({ model: c.modelId, pool: c.pool, mean: round(c.mean), ci: [round(c.ci[0]), round(c.ci[1])], sample: round(c.sample), cost: round(c.cost.value), cost_source: c.cost.source, lambda: round(c.lambda), score: round(c.score), ...(c.excluded ? { excluded: c.excluded } : {}) }))
+      : [],
     why: opt ? null : (p as { why: string }).why,
     run_agent_id: row.runAgentId ?? null,
   }
-  const { data, error } = await db.from('model_router_decisions').insert(record).select('id').single()
-  if (error) {
-    if (!missing(error)) rlog.warn('router decision not stored', { role: p.role, err: error.message })
+  // Columns of migration 20261217140000; dropped once if the database does not have them yet.
+  const extra: Record<string, unknown> = {
+    cost_source: opt?.cost.source ?? null,
+    lambda_opp: opt?.lambdaOpp ?? null,
+    lambda_pace: opt?.lambdaPace ?? null,
+    ci_low: opt ? opt.ci[0] : null,
+    ci_high: opt ? opt.ci[1] : null,
+    report_kind: row.reportKind ?? null,
+    risk_tier: row.tier ?? null,
+    plan_ran: row.plan ? row.plan.ran : null,
+    plan_uplift: row.plan ? row.plan.uplift : null,
+    plan_threshold: row.plan && Number.isFinite(row.plan.threshold) ? row.plan.threshold : null,
+    run_started_at: row.runAgentId ? new Date().toISOString() : null,
+  }
+  let res = await db.from('model_router_decisions').insert({ ...base, ...extra }).select('id').single()
+  if (res.error && missing(res.error)) res = await db.from('model_router_decisions').insert({ ...base, cost_source: extra.cost_source === 'estimated' ? 'unknown' : extra.cost_source }).select('id').single()
+  if (res.error) {
+    if (!missing(res.error)) rlog.warn('router decision not stored', { role: p.role, err: res.error.message })
     return null
   }
-  return (data as { id: string }).id
+  return (res.data as { id: string }).id
+}
+
+/** A routed run started (the writer after its plan step): its agent, key and start time. */
+export async function markRouterRunStarted(db: SupabaseClient, decisionId: string, agentId: string, keyId: string | null): Promise<void> {
+  const at = new Date().toISOString()
+  let r = await db.from('model_router_decisions').update({ run_agent_id: agentId, key_id: keyId, run_started_at: at }).eq('id', decisionId)
+  if (r.error && missing(r.error)) r = await db.from('model_router_decisions').update({ run_agent_id: agentId, key_id: keyId }).eq('id', decisionId)
 }
 
 const round = (n: number) => Math.round(n * 10_000) / 10_000
 
-/** A routed run ended: when, and for how long (the weight of its share of the meter). */
-export async function markRouterRunFinished(db: SupabaseClient, where: { attemptId: string; role: FixRole; reviewId?: string | null }, durationMs: number | null, now = new Date()): Promise<void> {
-  let q = db.from('model_router_decisions').update({ run_finished_at: now.toISOString(), run_duration_ms: durationMs !== null && Number.isFinite(durationMs) ? Math.max(0, Math.round(durationMs)) : null }).eq('fix_attempt_id', where.attemptId).eq('role', where.role).is('run_finished_at', null)
-  if (where.reviewId) q = q.eq('fix_review_id', where.reviewId)
-  const { error } = await q
-  if (error && !missing(error)) rlog.warn('router run end not stored', { ...where, err: error.message })
-}
+export { markRouterRunFinished } from './model-router-run.ts'
