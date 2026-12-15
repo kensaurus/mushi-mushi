@@ -144,6 +144,8 @@ export function PageStatus({
       </div>
       {shown.length > 0 ? (
         <dl className="mt-2 grid grid-cols-3 gap-x-4 gap-y-2 pl-4 sm:flex sm:flex-wrap sm:gap-x-6">
+          {/* The sentence is read to screen readers; its tone stays as the dot beside the numbers. */}
+          {restates && sentence != null && !marked ? <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 self-start rounded-full ${TONE_DOT[tone]}`} /> : null}
           {shown.map((m) => (
             <MetricItem key={m.label} metric={m} />
           ))}
