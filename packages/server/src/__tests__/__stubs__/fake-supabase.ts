@@ -17,6 +17,12 @@ interface FakeDbOptions {
   /** table → columns that form a unique key (insert conflicts return 23505). */
   uniques?: Record<string, string[]>
   /**
+   * table → unique indexes, each a column list. A row that matches any one
+   * index is 23505, the way two separate UNIQUE constraints do (a composite
+   * `uniques` entry would require every column to match).
+   */
+  uniqueIndexes?: Record<string, string[][]>
+  /**
    * table → a partial unique index (`CREATE UNIQUE INDEX … WHERE …`): rows for
    * which `where` holds may not share `keys`; an insert that would returns 23505.
    */
@@ -373,6 +379,12 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
           if (uniques && rows.some((r) => uniques.every((k) => r[k] === item[k]))) {
             return { data: null, error: { code: '23505', message: `duplicate key on ${this.table}` } }
           }
+          const indexes = this.db.options.uniqueIndexes?.[this.table] ?? []
+          for (const keys of indexes) {
+            if (rows.some((r) => keys.every((k) => r[k] === item[k]))) {
+              return { data: null, error: { code: '23505', message: `duplicate key on ${this.table} (${keys.join(',')})` } }
+            }
+          }
           const partial = this.db.options.partialUniques?.[this.table]
           if (partial && partial.where(item) && rows.some((r) => partial.where(r) && partial.keys.every((k) => r[k] === item[k]))) {
             return { data: null, error: { code: '23505', message: `duplicate key on ${this.table} (partial unique index)` } }
@@ -495,7 +507,8 @@ export class FakeDb {
     }
     if (fn === 'project_latest_reports' && !this.options.rpc) return this.projectLatestReports(args)
     if (fn === 'local_followup_inputs' && !this.options.rpc) return this.localFollowupInputs(args)
-    return { data: this.options.rpc ? this.options.rpc(fn, args) : null, error: null }
+    const produced = this.options.rpc ? this.options.rpc(fn, args) : null
+    return { data: await produced, error: null }
   }
 
   /**

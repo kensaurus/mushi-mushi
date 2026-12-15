@@ -1,8 +1,10 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/github-comment-ask-live.ts
- * PURPOSE: The database, GitHub and review follow-up wiring of the "@cursor" comment ask (github-comment-ask.ts).
- *          Called by webhooks-github-indexer for issue_comment deliveries. Reads use the service role; permission
- *          reads and the reply use the App's installation token for the repository.
+ * PURPOSE: The database, GitHub and review follow-up wiring of a "/mushi change" comment
+ *          (github-comment-ask.ts). Called by webhooks-github-indexer for issue_comment deliveries.
+ *          Reads use the service role; permission reads and the reply use the App's installation token
+ *          for the repository. The ask itself is created by admit_github_comment_ask, one transaction
+ *          per repository, so a redelivery cannot start a second run and cannot pass the hourly limit.
  */
 
 import { getServiceClient } from './db.ts'
@@ -14,12 +16,24 @@ import { readPullLive } from './work-asks.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { resolveChosenCursorKey } from './cursor-payer-db.ts'
 import { startWithOf } from './cursor-payer.ts'
-import { handleCommentAsk, type CommentAskDeps, type CommentAskOutcome, type CommentFix, type IssueCommentPayload } from './github-comment-ask.ts'
+import {
+  handleCommentAsk,
+  type CommentAskDeps,
+  type CommentAskOutcome,
+  type CommentFix,
+  type IssueCommentPayload,
+  type StoredComment,
+} from './github-comment-ask.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 const log = rootLog.child('github-comment-ask')
 const GITHUB_TIMEOUT_MS = 8_000
-const FIX_COLUMNS = 'id, project_id, report_id, pr_url, pr_number, pr_state, merged_at, external_agent_ref, repo_id'
+const FIX_COLUMNS = 'id, project_id, report_id, pr_url, pr_number, pr_state, merged_at, external_agent_ref, repo_id, combined_into'
+
+function edgeEnv(name: string): string | undefined {
+  const deno = (globalThis as { Deno?: { env?: { get?: (key: string) => string | undefined } } }).Deno
+  return deno?.env?.get?.(name)
+}
 
 function liveDeps(db: Db, installationId: number): CommentAskDeps {
   let token: Promise<string> | null = null
@@ -31,33 +45,49 @@ function liveDeps(db: Db, installationId: number): CommentAskDeps {
   })
 
   return {
-    async projectFor(repoFullName, inst) {
+    async fixesFor(repoFullName, inst, prUrl) {
       const { data, error } = await db
         .from('project_repos')
         .select('project_id')
         .ilike('repo_url', `https://github.com/${repoFullName}`)
         .eq('github_app_installation_id', inst)
-        .limit(1)
-        .maybeSingle()
       if (error) throw new Error(`project_repos read failed: ${error.message}`)
-      return (data as { project_id: string | null } | null)?.project_id ?? null
-    },
-
-    async fixFor(projectId, prUrl) {
-      const { data, error } = await db
+      const projectIds = [...new Set(((data ?? []) as Array<{ project_id: string | null }>).map((r) => r.project_id).filter((id): id is string => !!id))]
+      if (projectIds.length === 0) return []
+      const { data: rows, error: fixErr } = await db
         .from('fix_attempts')
         .select(FIX_COLUMNS)
-        .eq('project_id', projectId)
+        .in('project_id', projectIds)
         .eq('pr_url', prUrl)
         .eq('agent', 'cursor_cloud')
-        .maybeSingle()
-      if (error) throw new Error(`fix read failed: ${error.message}`)
-      const fix = data as (Omit<CommentFix, 'reportIds'> & { report_id: string | null }) | null
-      if (!fix || !fix.report_id || (fix.pr_state !== 'open' && fix.pr_state !== 'draft') || fix.merged_at) return null
-      const { data: kids, error: kidsErr } = await db.from('fix_attempts').select('report_id').eq('combined_into', fix.id)
-      if (kidsErr) throw new Error(`fix read failed: ${kidsErr.message}`)
-      const reportIds = [...new Set([fix.report_id, ...((kids ?? []) as Array<{ report_id: string | null }>).map((k) => k.report_id).filter((x): x is string => !!x)])]
-      return { ...fix, reportIds }
+      if (fixErr) throw new Error(`fix read failed: ${fixErr.message}`)
+      const open = ((rows ?? []) as Array<Omit<CommentFix, 'reportIds'> & { combined_into?: string | null }>).filter(
+        (f) => !!f.report_id && (f.pr_state === 'open' || f.pr_state === 'draft') && !f.merged_at,
+      )
+      const ids = new Set(open.map((f) => f.id))
+      // A combined fix's child points at its lead. The lead is the pull request. Two leads is ambiguous.
+      const leads = open.filter((f) => !f.combined_into || !ids.has(f.combined_into))
+      const out: CommentFix[] = []
+      for (const fix of leads) {
+        const { data: kids, error: kidsErr } = await db.from('fix_attempts').select('report_id').eq('combined_into', fix.id)
+        if (kidsErr) throw new Error(`fix read failed: ${kidsErr.message}`)
+        const reportIds = [...new Set([fix.report_id, ...((kids ?? []) as Array<{ report_id: string | null }>).map((k) => k.report_id).filter((x): x is string => !!x)])]
+        out.push({ ...fix, report_id: fix.report_id, reportIds })
+      }
+      return out
+    },
+
+    async prior(deliveryId, commentId) {
+      const [byDelivery, byComment] = await Promise.all([
+        db.from('github_comment_asks').select('outcome, ask_id').eq('delivery_id', deliveryId).maybeSingle(),
+        db.from('github_comment_asks').select('outcome, ask_id').eq('comment_id', commentId).maybeSingle(),
+      ])
+      if (byDelivery.error) throw new Error(`comment read failed: ${byDelivery.error.message}`)
+      if (byComment.error) throw new Error(`comment read failed: ${byComment.error.message}`)
+      const rows = [byDelivery.data, byComment.data].filter((r): r is { outcome: string; ask_id: string | null } => !!r)
+      const row = rows.find((r) => r.ask_id) ?? rows[0]
+      if (!row) return null
+      return { outcome: row.outcome as StoredComment['outcome'], askId: row.ask_id }
     },
 
     async claim(row) {
@@ -71,8 +101,8 @@ function liveDeps(db: Db, installationId: number): CommentAskDeps {
         commenter_id: row.userId,
         outcome: 'received',
       })
-      if (!error) return true
-      if (error.code === '23505') return false
+      if (!error) return 'inserted'
+      if (error.code === '23505') return 'conflict'
       throw new Error(`comment claim failed: ${error.message}`)
     },
 
@@ -115,16 +145,6 @@ function liveDeps(db: Db, installationId: number): CommentAskDeps {
 
     flagOn: (projectId) => releaseFlagOn(db as never, projectId, 'ask_continues_pr').catch(() => false),
 
-    async recentAsks(repoFullName, sinceIso) {
-      const { count, error } = await db
-        .from('github_comment_asks')
-        .select('id', { count: 'exact', head: true })
-        .eq('repo', repoFullName)
-        .eq('outcome', 'queued')
-        .gte('created_at', sinceIso)
-      return error ? null : (count ?? 0)
-    },
-
     async payerFor(projectId, fix, repoFullName) {
       const startWith = startWithOf(fix.external_agent_ref)
       if (!startWith) return { ok: false }
@@ -133,54 +153,64 @@ function liveDeps(db: Db, installationId: number): CommentAskDeps {
         const model = (data as { cursor_default_model?: string | null } | null)?.cursor_default_model ?? null
         const chosen = await resolveChosenCursorKey(db as never, projectId, startWith, { repoUrl: `https://github.com/${repoFullName}`, model, viewerId: null })
         if (!chosen.ok) return { ok: false }
-        return chosen.key.source === 'legacy' ? { ok: true, payer: { keyId: null, kind: 'legacy' } } : { ok: true, payer: { keyId: chosen.key.keyId, kind: 'pool' } }
+        if (chosen.key.source === 'legacy') return { ok: true, payer: { keyId: null, kind: 'legacy' } }
+        if (!chosen.key.keyId) return { ok: false }
+        return { ok: true, payer: { keyId: chosen.key.keyId, kind: 'pool' } }
       } catch {
         return { ok: false }
       }
     },
 
     async readPull(fix) {
-      return (await readPullLive(db as never, fix as never)) ?? null
+      const live = await readPullLive(db as never, fix as never)
+      return live ? { open: live.open, headSha: live.headSha, headRepoId: live.headRepoId, baseRepoId: live.baseRepoId, mergeable: live.mergeable } : null
     },
 
-    async createAsk(input) {
-      const { data, error } = await db.rpc('create_fix_change_request', {
+    async admit(input) {
+      const { data, error } = await db.rpc('admit_github_comment_ask', {
+        p_delivery_id: input.deliveryId,
+        p_comment_id: input.commentId,
         p_project_id: input.projectId,
+        p_repo: input.repoFullName,
+        p_pr_url: input.prUrl,
+        p_login: input.login,
+        p_github_user_id: input.userId,
         p_fix_id: input.fix.id,
         p_report_ids: input.reportIds,
-        p_pr_url: input.prUrl,
         p_body: input.body,
-        p_asked_by: null,
-        p_runner: 'cursor_cloud',
         p_head_sha: input.headSha,
-        p_lane_id: null,
         p_key_id: input.payer.keyId,
         p_key_kind: input.payer.kind,
-        p_source: 'github_comment',
-        p_requested_by_login: input.requestedBy.login,
-        p_requested_by_github_id: input.requestedBy.userId,
-        p_comment_id: input.requestedBy.commentId,
       })
-      if (error?.code === '23505') return { ok: false, duplicate: true }
-      if (error || typeof data !== 'string') {
-        log.warn('comment ask not stored', { fixId: input.fix.id, err: error?.message ?? 'no id' })
-        return { ok: false, duplicate: false }
+      if (error) {
+        log.warn('comment ask not stored', { fixId: input.fix.id, err: error.message })
+        return { status: 'failed' }
       }
-      return { ok: true, askId: data }
+      const status = (data as { status?: unknown } | null)?.status
+      const askId = (data as { ask_id?: unknown } | null)?.ask_id
+      if (status === 'queued' && typeof askId === 'string') return { status: 'queued', askId }
+      if (status === 'duplicate') return { status: 'duplicate', askId: typeof askId === 'string' ? askId : null }
+      if (status === 'limited' || status === 'busy' || status === 'failed') return { status }
+      log.warn('comment ask not stored', { fixId: input.fix.id, err: 'no id' })
+      return { status: 'failed' }
     },
 
     async kick() {
-      const url = Deno.env.get('SUPABASE_URL')
-      const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+      const url = edgeEnv('SUPABASE_URL')
+      const key = edgeEnv('SUPABASE_SERVICE_ROLE_KEY')
       if (!url || !key) return
-      await fetch(`${url}/functions/v1/review-followup`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ asksOnly: true }),
-        signal: AbortSignal.timeout(2_000),
-      }).catch(() => {
-        /* The next tick starts it. */
-      })
+      try {
+        const res = await fetch(`${url}/functions/v1/review-followup`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ asksOnly: true }),
+          signal: AbortSignal.timeout(2_000),
+        })
+        if (!res.ok) log.warn('comment ask worker not started', { status: res.status })
+      } catch {
+        // The next scheduled tick starts it. The error text can carry the function address; the status does not.
+        log.warn('comment ask worker not started', { status: 'fetch failed' })
+      }
     },
 
     async reply(owner, repo, prNumber, body) {
