@@ -18,6 +18,13 @@ const UNNAMED = 'Cursor account'
 export const INTEGRATIONS = 'integrations'
 export const INTEGRATIONS_LABEL = "This app's Cursor connection"
 
+/** The account that paid for a fix's own run (external_agent_ref), as a "Who pays" choice: a pool key id, INTEGRATIONS, or null. */
+export function startWithOf(ref: unknown): string | null {
+  const r = ref as { key_id?: unknown; key_source?: unknown } | null
+  if (typeof r?.key_id === 'string') return r.key_id
+  return r?.key_source === 'legacy' ? INTEGRATIONS : null
+}
+
 /** Someone else's universal key never shows its label (ADR 0031). */
 export const TEAMMATE_ACCOUNT = "A teammate's account"
 
