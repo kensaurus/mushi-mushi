@@ -117,8 +117,21 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
                 {row.name}
                 {row.host ? <span className="ml-1.5 text-2xs font-normal text-fg-muted">from {row.host}</span> : null}
               </p>
-              <p className="text-2xs text-fg-muted">
-                {connectionReach(row)} · {row.can_write ? 'can read and make changes' : 'read only'} · {lastUsed(row)}
+              {/* Text walls round 3: three chips, not one sentence per row; sr-only keeps the words. */}
+              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-2xs text-fg-muted">
+                <span className="sr-only">
+                  {connectionReach(row)} · {row.can_write ? 'can read and make changes' : 'read only'} · {lastUsed(row)}
+                </span>
+                <span className="rounded-sm border border-edge-subtle px-1 text-fg-secondary" aria-hidden="true" title={connectionReach(row)}>
+                  {row.all_projects ? 'All projects' : connectionReach(row)}
+                </span>
+                <span
+                  className={`rounded-sm border px-1 ${row.can_write ? 'border-warn/40 text-warn' : 'border-edge-subtle text-fg-secondary'}`}
+                  aria-hidden="true"
+                >
+                  {row.can_write ? 'read + change' : 'read only'}
+                </span>
+                <span className="text-fg-faint" aria-hidden="true">{lastUsed(row)}</span>
               </p>
             </div>
             <Btn kind="destructive" variant="ghost" size="sm" onClick={() => setConfirming(row)} aria-label={`Remove ${row.name}`}>

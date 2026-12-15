@@ -56,6 +56,7 @@ export function LifecycleEmailsToggle() {
       <SettingsRow
         icon={<IconBell size={16} />}
         title="Onboarding emails"
+        tag="Setup emails"
         purpose="A short series while you set up: a welcome with your snippet, a nudge if no report has arrived after two days, and a one-question check-in after a week. Account email only; no marketing list, no tracking pixels."
         status={
           error ? (

@@ -178,6 +178,8 @@ const SPEND_DOWN_NO_REPORT = 'No open report to fix'
  * of work read as one sentence, not seven.
  * Pauses are left to spendDownPauses, which reads the live state: a pause the
  * last tick recorded may already have lifted.
+ * The section draws spendDownStopGroups now (one row per reason, app chips); this sentence form
+ * stays the tested reference for the same grouping. @internal Exported for tests.
  */
 export function spendDownStops(k: SpendDownKeyStatus): string[] {
   const names = new Map(k.projects.map((p) => [p.id, p.name]))
@@ -188,6 +190,42 @@ export function spendDownStops(k: SpendDownKeyStatus): string[] {
     byReason.set(p.stopped, [...(byReason.get(p.stopped) ?? []), names.get(p.projectId) ?? 'An app'])
   }
   return [...byReason].map(([reason, apps]) => `${appList(apps)}: ${reason}`)
+}
+
+export interface SpendDownStopGroup {
+  /** A few words naming the reason ("Already fixed by a PR"); the full reason is `reason`. */
+  short: string
+  /** The reason with PR numbers folded ("Already fixed by a PR — reopen …"). */
+  reason: string
+  /** Each app with its own full reason (its PR number), for a chip's title. */
+  apps: Array<{ name: string; reason: string }>
+}
+
+/** Up to six words before the first ":", " — " or ".", PR numbers folded. @internal Exported for tests. */
+export function shortStopReason(reason: string): string {
+  const folded = reason.replace(/\bPR #\d+/g, 'a PR')
+  const head = folded.split(/:\s| — |\.(\s|$)/)[0]!.trim()
+  const words = head.split(/\s+/)
+  return words.length <= 6 ? head : `${words.slice(0, 6).join(' ')}…`
+}
+
+/**
+ * spendDownStops, grouped one step further for display (text walls round 3, owner 2026-12-15):
+ * "Already fixed by PR #1710 — reopen …" for four apps differed only in the PR number and read as
+ * four paragraphs. Reasons that differ only by PR number share one group; each app keeps its own.
+ */
+export function spendDownStopGroups(k: SpendDownKeyStatus): SpendDownStopGroup[] {
+  const names = new Map(k.projects.map((p) => [p.id, p.name]))
+  const livePaused = new Set(k.projects.filter((p) => p.stopLoss?.paused).map((p) => p.id))
+  const groups = new Map<string, SpendDownStopGroup>()
+  for (const p of k.lastSummary?.projects ?? []) {
+    if (p.dispatched !== 0 || !p.stopped || p.paused || livePaused.has(p.projectId)) continue
+    const folded = p.stopped.replace(/\bPR #\d+/g, 'a PR')
+    const g = groups.get(folded) ?? { short: shortStopReason(p.stopped), reason: folded, apps: [] }
+    g.apps.push({ name: names.get(p.projectId) ?? 'An app', reason: p.stopped })
+    groups.set(folded, g)
+  }
+  return [...groups.values()]
 }
 
 function appList(apps: string[]): string {

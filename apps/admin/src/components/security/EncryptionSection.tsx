@@ -78,24 +78,22 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
           </Btn>
         }
       >
+        {/* Text walls round 3: one (i), not two stacked. */}
         <HelpNote>
-          Mushi Mushi checks each layer of this app for the move to post-quantum encryption and says what to do. It changes nothing in your app or your accounts.
-        </HelpNote>
-        <HelpNote className="mt-1">
-          Nothing here is urgent: US agencies said on 2 December 2026 that recent reports are no immediate threat, and NIST retires today&apos;s key exchange and signatures after 2030.
+          <p>
+            Mushi Mushi checks each layer of this app for the move to post-quantum encryption and says what to do. It changes nothing in your app or your accounts.
+          </p>
+          <p className="mt-1">
+            Nothing here is urgent: US agencies said on 2 December 2026 that recent reports are no immediate threat, and NIST retires today&apos;s key exchange and signatures after 2030.
+          </p>
         </HelpNote>
         <p className="mt-3 text-sm font-medium text-fg" data-testid="encryption-summary">
           {pqSummary(rows)}
           {checkedAt ? <span className="font-normal text-fg-secondary"> Last checked {whenChecked(checkedAt)}.</span> : null}
         </p>
         <ul className="mt-2 divide-y divide-rule-subtle" data-testid="encryption-rows">
-          {rows.map((r) => (
-            <li key={r.ids.join('|')} className="py-2.5 first:pt-1 last:pb-0" data-testid="encryption-row" data-layer={r.ids.join(' ')}>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <StatusWord state={r.word} />
-                <span className="text-sm font-medium text-fg">{r.label}</span>
-              </div>
-              <p className="mt-0.5 text-sm text-fg-secondary wrap-anywhere" data-testid="encryption-sentence">{r.sentence}</p>
+          {rows.map((r) => {
+            const actions = (
               <div className="mt-1.5 flex flex-wrap items-start gap-x-4 gap-y-1">
                 {r.prompt && <CopyPromptButton text={r.prompt} testId="encryption-copy-prompt" />}
                 {r.places.length > 0 && (
@@ -111,8 +109,35 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
                   </ol>
                 </Details>
               </div>
-            </li>
-          ))}
+            )
+            const sentence = <p className="mt-0.5 text-sm text-fg-secondary wrap-anywhere" data-testid="encryption-sentence">{r.sentence}</p>
+            // Text walls round 3: an OK layer is one line (its mark and name); what was found opens
+            // under it. A layer that needs you or was not checked keeps its one-line reason on screen.
+            return (
+              <li key={r.ids.join('|')} className="py-2.5 first:pt-1 last:pb-0" data-testid="encryption-row" data-layer={r.ids.join(' ')}>
+                {r.word === 'ok' ? (
+                  <details className="group">
+                    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 [&::-webkit-details-marker]:hidden">
+                      <StatusWord state={r.word} />
+                      <span className="text-sm font-medium text-fg">{r.label}</span>
+                      <span className="text-2xs text-fg-faint group-open:rotate-90 motion-safe:transition-transform" aria-hidden="true">›</span>
+                    </summary>
+                    {sentence}
+                    {actions}
+                  </details>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <StatusWord state={r.word} />
+                      <span className="text-sm font-medium text-fg">{r.label}</span>
+                    </div>
+                    {sentence}
+                    {actions}
+                  </>
+                )}
+              </li>
+            )
+          })}
         </ul>
       </Section>
     </div>

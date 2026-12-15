@@ -242,7 +242,7 @@ describe('ReviewFollowupsSection', () => {
     expect(document.body.textContent).toContain('An organization owner or admin can change these settings.')
     // No action buttons; the only button left is the (i) beside the one-line intro.
     const actions = Array.from(document.body.querySelectorAll('button')).filter(
-      (b) => !(b.getAttribute('aria-label') ?? '').startsWith('The AI review checks the push'),
+      (b) => !(b.getAttribute('aria-label') ?? '').startsWith('A fix-first pull request goes back'),
     )
     expect(actions.length).toBe(0)
   })

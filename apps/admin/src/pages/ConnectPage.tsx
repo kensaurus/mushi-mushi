@@ -275,12 +275,17 @@ export function ConnectPage() {
             icon={<IconAlertTriangle className="h-5 w-5 text-warn-foreground" />}
             className="mb-3"
           >
-            <HelpNote>
-              Keys exist but no store build has checked in. Set{' '}
-              <code className="font-mono text-2xs">EXPO_PUBLIC_MUSHI_*</code> in your app&apos;s
-              env file and as GitHub repo variables or secrets, then run a store build: an OTA
-              update cannot add build-time env.
-            </HelpNote>
+            {/* Text walls round 3 regression: the setup step stays on screen as one line. */}
+            <div className="flex items-center gap-1.5 text-xs">
+              <span>
+                Set <code className="font-mono text-2xs">EXPO_PUBLIC_MUSHI_*</code> in your env file and GitHub repo
+                variables, then run a store build.
+              </span>
+              <HelpNote label="Why a store build">
+                Keys exist but no store build has checked in. Set the variables as GitHub repo variables or secrets too:
+                an OTA update cannot add build-time env.
+              </HelpNote>
+            </div>
             <Link
               to={`/onboarding?tab=diagnose&project=${project.id}`}
               className={`mt-2 inline-block text-xs ${LINK_ACCENT}`}

@@ -12,6 +12,12 @@
       }
     },
     {
+      "id": "2026-12-15-fewer-words-round-3",
+      "date": "2026-12-15",
+      "title": "Console · every page says less, and the warnings are back on screen",
+      "summary": "Long explanations on the remaining pages moved behind the (i): Health › Safety stops, Apps › Weekly insights › Jobs, CI › Speed and cost, MCP Setup and Catalog, Security, Settings › AI keys and Display, Triage grading, Ops and Billing › Plans now show a short name, a mark and one line per row, with the full text one click away. Lines you must act on came back out of the (i): a key or secret shown only once, a delete that cannot be undone, payout and identity-check limits, and setup steps such as connecting a repository."
+    },
+    {
       "id": "2026-12-15-fix-models-chosen-by-evidence",
       "date": "2026-12-15",
       "title": "Fixes · the models that plan, write and review are chosen by evidence",

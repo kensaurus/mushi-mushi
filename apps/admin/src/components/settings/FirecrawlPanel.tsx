@@ -22,7 +22,7 @@
 import { useState } from 'react';
 import { apiFetch } from '../../lib/supabase';
 import { usePageData } from '../../lib/usePageData';
-import { Btn, ErrorAlert, ResultChip, Toggle } from '../ui';
+import { Btn, ErrorAlert, InfoHint, ResultChip, Toggle } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { IconGlobe, IconGauge, IconShield } from '../icons';
 import { PanelSkeleton } from '../skeletons/PanelSkeleton';
@@ -38,6 +38,7 @@ import { useByokPool } from './ByokPoolContext';
 import { duplicateKeyCopies, providerStatusView } from './keyStatus';
 import { SettingsList, SettingsRow } from './SettingsRow';
 import { firecrawlServerLine } from '../../lib/firecrawlServer';
+import { PurposeTag } from './ChipLine';
 
 interface FirecrawlConfig {
   configured: boolean;
@@ -202,7 +203,11 @@ export function FirecrawlPanel() {
               const s = firecrawlServerLine(poolKey?.base_url);
               return (
                 <>
-                  <span className="font-medium text-fg">{s.where}.</span> {s.can}
+                  {/* What it can do sits in the (i); what it cannot stays on screen (text walls round 3). */}
+                  <span className="inline-flex items-center gap-1">
+                    <span className="font-medium text-fg">{s.where}</span>
+                    <InfoHint content={s.can} />
+                  </span>
                   {s.cannot ? <span className="block text-fg-secondary">{s.cannot}</span> : null}
                 </>
               );
@@ -218,7 +223,8 @@ export function FirecrawlPanel() {
         <SettingsRow
           icon={<IconGlobe size={16} />}
           title="Allowed websites"
-          purpose="Only these websites are read, one per line. Leave empty to allow any public website."
+          // Text walls round 3: a short instruction on screen, the rest in the (i).
+          purpose={<PurposeTag tag="One per line; empty = any" full="Only these websites are read, one per line. Leave empty to allow any public website." />}
         >
           <label className="block">
             <span className="sr-only">Allowed websites, one per line</span>
@@ -236,7 +242,7 @@ export function FirecrawlPanel() {
         <SettingsRow
           icon={<IconGauge size={16} />}
           title="Pages per lookup"
-          purpose="The most pages one lookup may read. Lower keeps costs down; higher finds more."
+          purpose={<PurposeTag tag="Lower costs less" full="The most pages one lookup may read. Lower keeps costs down; higher finds more." />}
           status={
             <span className="flex items-center gap-1 text-sm text-fg-secondary">
               <span className="font-medium tabular-nums">{pages}</span> {pages === 1 ? 'page' : 'pages'}
@@ -260,6 +266,7 @@ export function FirecrawlPanel() {
         <SettingsRow
           icon={<IconShield size={16} />}
           title="Zero data retention"
+          tag="Needs a ZDR plan, or fails"
           purpose="Ask Firecrawl to keep nothing from each request. Needs a Firecrawl plan with zero data retention; without it, Firecrawl refuses the request."
           action={
             <Toggle

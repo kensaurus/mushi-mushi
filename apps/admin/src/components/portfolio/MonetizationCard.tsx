@@ -100,9 +100,11 @@ export function MonetizationCard({ orgId, iconFor }: { orgId: string; iconFor?: 
         </Callout>
       )}
       {data && data.hubs.length === 0 && data.outsideHub.length === 0 && (
-        <HelpNote>
-          No RevenueCat project is connected yet, so nothing here is checked. Add RevenueCat under Connected sources below with a read-only v2 key, then bind each app to the project id.
-        </HelpNote>
+        // text walls round 3: the "not checked" reason and the setup step stay on screen (regression from #1498).
+        <div className="flex items-start gap-1 text-xs text-fg-secondary" data-testid="monetization-not-connected">
+          <span>No RevenueCat project is connected yet, so nothing here is checked. Add RevenueCat under Connected sources below.</span>
+          <HelpNote>Use a read-only v2 key, then bind each app to the project id.</HelpNote>
+        </div>
       )}
       {data && (
         <div className="flex flex-col gap-3 divide-y divide-edge-subtle [&>*:not(:first-child)]:pt-3">

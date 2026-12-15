@@ -235,6 +235,13 @@ function DrillDown({ app, data, canEdit, onOverride, onSaveInputs }: { app: Brea
           </p>
         )}
         {r.installs && <p>Installs: {r.installs.conversion.label}{r.installs.conversion.url ? <> (<a className="underline" href={r.installs.conversion.url} target="_blank" rel="noreferrer">source</a>)</> : null}</p>}
+        {/* text walls round 3: the fee rates (money) stay on screen as short facts; sources and read dates stay in the (i). */}
+        <p className="flex flex-wrap gap-x-2" data-testid="break-even-fees">
+          <span>Fees:</span>
+          <span>App Store {pct(fees.appleSmallBusinessCommission?.value ?? 0)}</span>
+          <span>Google Play {pct((fees.playSubscriptionServiceFee?.value ?? 0) + (fees.playBillingFee?.value ?? 0))}</span>
+          <span>Stripe {pct(fees.stripeJpCard?.value ?? 0)} + {pct(fees.stripeJpCurrencyConversion?.value ?? 0)} conversion</span>
+        </p>
         <HelpNote>
           Fees: App Store {pct(fees.appleSmallBusinessCommission?.value ?? 0)} (<a className="underline" href={fees.appleSmallBusinessCommission?.url} target="_blank" rel="noreferrer">Small Business Program</a>),
           Google Play {pct((fees.playSubscriptionServiceFee?.value ?? 0) + (fees.playBillingFee?.value ?? 0))} on subscriptions (<a className="underline" href={fees.playSubscriptionServiceFee?.url} target="_blank" rel="noreferrer">service + billing fee</a>),

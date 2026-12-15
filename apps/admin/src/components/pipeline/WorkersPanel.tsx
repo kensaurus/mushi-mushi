@@ -29,7 +29,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
-import { Badge, Btn, CodeValue, HelpPopover, Input, Loading, PageStatus, Section, toMetrics } from '../ui'
+import { Badge, Btn, CodeValue, HelpPopover, InfoHint, Input, Loading, PageStatus, Section, toMetrics } from '../ui'
 import { Details } from '../ui/Details'
 import { IconServer } from '../icons'
 import { BarCell } from '../signal/BarCell'
@@ -262,7 +262,11 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
   if (!t.checks && !t.slots) {
     return (
       <div className="text-2xs text-fg-faint" data-testid={`${testId}-update-cli`}>
-        <HelpNote>This machine's Mushi Mushi CLI does not report its checks or what each agent space runs. Update it there to see them.</HelpNote>
+        {/* The recovery step stays visible (text walls round 3, regression fix). */}
+        <div className="flex flex-wrap items-center gap-1">
+          <span>Update this machine&apos;s Mushi Mushi CLI to see its checks.</span>
+          <HelpNote>This machine&apos;s Mushi Mushi CLI does not report its checks or what each agent space runs. Update it there to see them.</HelpNote>
+        </div>
         <WorkerUpdateHint platform={host.platform} />
       </div>
     )
@@ -321,7 +325,22 @@ function SandboxRow({ status, unsandboxed, stale, testId, platform }: { status: 
     <p className="flex flex-wrap items-center gap-1.5" data-testid={`${testId}-sandbox`}>
       <span>Sandbox:</span>
       <StatusPill status={stale ? 'idle' : sb.status} label={sb.label} />
-      <span>{sb.text}</span>
+      {sb.status === 'passed' ? (
+        // A working sandbox needs nothing from you: its rule is the (i), its disk use a chip (text walls round 3).
+        <>
+          <InfoHint content={sb.text} />
+          {(() => {
+            const d = (status as { sandbox?: { diskGb?: unknown; diskCapGb?: unknown } } | null)?.sandbox
+            return typeof d?.diskGb === 'number' ? (
+              <span className="rounded-sm border border-edge-subtle px-1 text-2xs tabular-nums">
+                run folders {d.diskGb} GB{typeof d.diskCapGb === 'number' ? ` / ${d.diskCapGb} GB` : ''}
+              </span>
+            ) : null
+          })()}
+        </>
+      ) : (
+        <span>{sb.text}</span>
+      )}
       {sb.update && <WorkerUpdateLink platform={platform} />}
     </p>
   )
@@ -374,10 +393,14 @@ function UnsandboxedDecision({ host, onChanged }: { host: WorkerHost; onChanged:
   }
   return (
     <div className="space-y-1.5 rounded-sm border border-warn/40 p-2 text-2xs" data-testid={testId}>
-      <HelpNote>
-        Its worker config turns the sandbox off ("sandbox": "off"), so its coding agents could read every file and key on this machine.
-        Until you decide, it takes captures only. The reason goes to the audit log.
-      </HelpNote>
+      {/* The risk this decision carries stays on screen (text walls round 3, regression fix). */}
+      <div className="flex flex-wrap items-center gap-1">
+        <span>Sandbox off: its coding agents could read every file and key on this machine.</span>
+        <HelpNote>
+          Its worker config turns the sandbox off ("sandbox": "off"). Until you decide, it takes captures only. The reason goes to
+          the audit log.
+        </HelpNote>
+      </div>
       <Input id={`${testId}-reason`} label="Reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} data-testid={`${testId}-reason`} />
       <div className="flex flex-wrap gap-2">
         <Btn kind="save" size="sm" variant="danger" disabled={!reason.trim()} loading={busy} onClick={() => void decide(true)} data-testid={`${testId}-allow`}>
@@ -724,7 +747,11 @@ export function WorkersPanel({ projectId, now }: Props) {
             </p>
             <p>On the machine, with the Cursor CLI and gh signed in:</p>
             <CodeValue value={INSTALL_ONE} className="w-full" />
-            <HelpNote>Already run lanes from a lanes.conf file (name, profile, clone, app id, model, mode)? Import it; each lane keeps its model, and its queue now lives here:</HelpNote>
+            {/* The instruction before the command is a visible line (text walls round 3, regression fix). */}
+            <div className="flex flex-wrap items-center gap-1">
+              <span>Already run lanes from a lanes.conf file? Import it:</span>
+              <HelpNote>A lanes.conf line holds name, profile, clone, app id, model and mode. Each imported lane keeps its model, and its queue now lives here.</HelpNote>
+            </div>
             <CodeValue value={INSTALL_CONF} className="w-full" />
             {showKeyForm && <WorkerKeyForm projects={data.projects} onCreated={reload} />}
           </div>

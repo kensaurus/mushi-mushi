@@ -39,7 +39,7 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Btn, SegmentedControl } from '../components/ui'
+import { Btn, InfoHint, SegmentedControl } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
@@ -183,13 +183,19 @@ export function FixesHeldPage() {
         </div>
         {counts ? <SignOffProgressLine counts={counts} rows={data?.rows ?? []} /> : null}
         {anyHighUnread ? (
-          <HelpNote className="mb-1" data-testid="sign-offs-one-at-a-time">
-            High-risk and unknown-risk fixes are decided one at a time: open the diff in the pane for a minute, or review it on GitHub, so your "fine" counts as read.
-          </HelpNote>
+          // How a "fine" counts is a step to take: one visible line (text walls round 3, regression fix).
+          <div className="mb-1 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="sign-offs-one-at-a-time">
+            <span>High and unknown risk: one at a time, diff open a minute or reviewed on GitHub.</span>
+            <HelpNote>
+              High-risk and unknown-risk fixes are decided one at a time: open the diff in the pane for a minute, or review it on GitHub, so your &quot;fine&quot; counts as read.
+            </HelpNote>
+          </div>
         ) : null}
         {counts ? (
-          <p className="mb-1 text-2xs text-fg-muted" data-testid="fixes-held-scope">
-            {HELD_SCOPE}
+          // What this page counts, as a chip with the full scope in the (i) (text walls round 3).
+          <p className="mb-1 flex items-center gap-1 text-2xs text-fg-muted" data-testid="fixes-held-scope">
+            <span className="rounded-sm border border-edge-subtle px-1">part of the fixes shipped · 30 d</span>
+            <InfoHint content={HELD_SCOPE} />
           </p>
         ) : null}
         {batchMessage ? (

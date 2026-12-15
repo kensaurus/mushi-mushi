@@ -268,7 +268,8 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
           )}
           {phase.list.repos.length === 0 ? (
             <div className="rounded-sm border border-edge-subtle p-3 text-xs text-fg-secondary space-y-2">
-              <HelpNote>The Mushi Mushi GitHub App cannot see any repository yet. On GitHub, choose the repositories it may use, then come back.</HelpNote>
+              {/* Text walls round 3 regression: a required setup step, back on screen as one line. */}
+              <p>The Mushi Mushi GitHub App cannot see any repository yet. Choose them on GitHub, then come back.</p>
               <div className="flex flex-wrap gap-2">
                 {phase.list.manageUrl && (
                   <a className="text-xs underline underline-offset-2" href={phase.list.manageUrl} target="_blank" rel="noreferrer">Choose repositories on GitHub</a>

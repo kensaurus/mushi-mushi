@@ -17,7 +17,6 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { SegmentedControl } from '../ui'
-import { HelpNote } from '../ui/HelpNote'
 import { fixAgentKind } from '../../lib/fixAgentName'
 
 type FixAgent = 'claude_code' | 'cursor_cloud' | 'github_cloud_agent'
@@ -79,9 +78,10 @@ export function FixAgentChoice({ projectId, cursorSettings }: { projectId: strin
         wrap
       />
       {value === 'cursor_cloud' && state.cursor_key !== true && (
-        <HelpNote data-testid="fix-agent-no-cursor-key">
-          This app has no Cursor key yet, so a Cursor fix cannot start. Add one in Settings, AI keys.
-        </HelpNote>
+        // An error and its setup step: one visible line (text walls round 3, regression fix).
+        <p className="text-xs text-warn" data-testid="fix-agent-no-cursor-key">
+          No Cursor key for this app, so a Cursor fix cannot start. Add one in Settings, AI keys.
+        </p>
       )}
       {value === 'cursor_cloud' && state.cursor_key === true ? cursorSettings : null}
       {state.can_change !== true && <p className="text-xs text-fg-muted">Only a project owner or admin can change this.</p>}

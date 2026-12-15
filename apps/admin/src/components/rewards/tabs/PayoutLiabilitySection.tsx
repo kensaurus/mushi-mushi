@@ -45,10 +45,11 @@ export function PayoutLiabilitySection() {
 
   return (
     <Section title="Payout ledger" icon={<IconBilling />}>
-      <HelpNote className="mb-3">
-        Monetary payouts via Stripe Connect Express. Aggregator runs on the 1st of each month.
-        KYC must be complete and anti-fraud flags must be clear before funds transfer.
-      </HelpNote>
+      {/* The KYC rule before money moves stays on screen (text walls round 3, regression fix). */}
+      <div className="mb-3 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
+        <span>KYC must be complete and anti-fraud flags clear before any payout.</span>
+        <HelpNote>Monetary payouts via Stripe Connect Express. Aggregator runs on the 1st of each month.</HelpNote>
+      </div>
       {(payouts ?? []).length === 0 ? (
         <EmptyState
           title="No payouts yet"

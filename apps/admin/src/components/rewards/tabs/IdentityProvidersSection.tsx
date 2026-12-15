@@ -106,10 +106,13 @@ export function IdentityProvidersSection({ canEdit }: { canEdit: boolean }) {
         ) : undefined
       }
     >
-      <HelpNote className="mb-3">
-        Configure JWKS endpoints for Apple, Google, or Supabase sign-in. A verified JWT is{' '}
-        <strong>required</strong> before any monetary payout is processed (KYC/AML gate).
-      </HelpNote>
+      {/* The money rule stays on screen (text walls round 3, regression fix). */}
+      <div className="mb-3 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
+        <span>
+          A verified JWT is <strong>required</strong> before any monetary payout.
+        </span>
+        <HelpNote>Configure JWKS endpoints for Apple, Google, or Supabase sign-in. The verified JWT is the KYC/AML gate for payouts.</HelpNote>
+      </div>
 
       {showForm && (
         <Card className="p-3 mb-3 space-y-2.5">

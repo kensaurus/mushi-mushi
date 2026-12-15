@@ -76,11 +76,14 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
     <div className="space-y-2" data-testid="store-uploads">
       <h4 className="text-2xs font-semibold text-fg-secondary">To the stores</h4>
       {data.storeTargets.length === 0 ? (
-        <HelpNote>
-          No App Store Connect or Google Play connector is bound to this app. Connect one under{' '}
-          <Link to="/portfolio" className={LINK_ACCENT}>Portfolio → Connectors</Link>
-          , then upload screenshots and previews from here, each approved by a person first.
-        </HelpNote>
+        // text walls round 3: the setup step is one visible line again (regression from #1498); the rest stays in the (i).
+        <div className="flex items-start gap-1 text-xs text-fg-secondary" data-testid="store-uploads-not-bound">
+          <span>
+            No App Store Connect or Google Play connector is bound to this app. Connect one under{' '}
+            <Link to="/portfolio" className={LINK_ACCENT}>Portfolio → Connectors</Link>.
+          </span>
+          <HelpNote>Then upload screenshots and previews from here, each approved by a person first.</HelpNote>
+        </div>
       ) : (
         <ul role="list" className="grid grid-cols-1 gap-2">
           {data.storeTargets.map((t) => (

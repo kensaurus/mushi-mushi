@@ -1077,9 +1077,10 @@ export function ReportsPage() {
         icon={<IconReports />}
         projectScope={allApps ? 'All apps' : projectName}
         description={copy?.description ?? 'User-felt friction reports waiting for review. Sort by severity, start fixes, or dismiss noise.'}
-        purpose={bugsPurpose(data?.facets?.bySourceKind)}
+        // Six words on screen; how Fix first ranks is the help's first line (text walls round 3).
+        purpose="Ranked: bugs people hit first"
         helpTitle={copy?.help?.title ?? 'About bugs'}
-        helpWhatIsIt={copy?.help?.whatIsIt ?? "Every bug from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad it is and how many people it reaches. Confirm severity, then send it to a fix or dismiss it."}
+        helpWhatIsIt={`${bugsPurpose(data?.facets?.bySourceKind)} ${copy?.help?.whatIsIt ?? "Every bug from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad it is and how many people it reaches. Confirm severity, then send it to a fix or dismiss it."}`}
         helpUseCases={[
           ...(copy?.help?.useCases ?? [
             'Review incoming reports — sort by severity, filter by status',

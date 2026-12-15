@@ -768,7 +768,8 @@ export function IntegrationsPage() {
                     {
                       id: 'integrations-alert-channels',
                       heading: <PanelSectionLabel>Alerts</PanelSectionLabel>,
-                      lede: 'Where Mushi Mushi tells you about a new bug, a failing test or a merged fix. One channel is enough.',
+                      // Text walls round 3: section ledes cut to the one fact each section needs.
+                      lede: 'New bugs, failing tests and merged fixes. One channel is enough.',
                       tools: ['slack', 'discord', 'teams'],
                     },
                     {
@@ -788,7 +789,7 @@ export function IntegrationsPage() {
                     {
                       id: 'integrations-routing',
                       heading: <PanelSectionLabel>Issue trackers</PanelSectionLabel>,
-                      lede: 'Send diagnosed reports to the tracker or pager your team already uses. Linear also syncs status back.',
+                      lede: 'Diagnosed reports go to your tracker or pager; Linear syncs status back.',
                       tools: ['linear', 'jira', 'github_issues', 'pagerduty'],
                     },
                     {
