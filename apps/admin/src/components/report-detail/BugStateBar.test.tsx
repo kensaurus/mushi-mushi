@@ -258,6 +258,20 @@ describe('BugStateBar', () => {
     expect(q('bug-state-line')?.textContent).toContain('Not a code bug')
   })
 
+  // Text walls round 3 (live walk 2026-12-15): "Live since 5 Dec · fix PR #28 closed, folded into #30
+  // (merged)" sat beside "The fix shipped in PR #30 and is running in production. Not confirmed yet."
+  it('drops the line\'s PR sentence when the chip names that PR as the batch it was folded into', () => {
+    const live: BugState = {
+      state: 'live',
+      label: 'Live',
+      line: 'The fix shipped in PR #30 and is running in production. Not confirmed yet.',
+      action: { kind: 'none', label: '' },
+      fix_offered: false,
+    }
+    render(live, { prClause: 'fix PR #28 closed, folded into #30 (merged)' })
+    expect(q('bug-state-line')?.textContent).toBe('Not confirmed yet.')
+  })
+
   it("this page's own running dispatch reads Drafting, with no button", () => {
     render(FAILED, { dispatchBusy: true })
     expect(q('bug-state-chip')?.textContent).toBe('Drafting')

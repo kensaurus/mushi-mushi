@@ -288,7 +288,8 @@ describe('FeltBrokeSawStrip', () => {
     act(() => root.render(createElement(FeltBrokeSawStrip, { report: REPORT, guards: [{ state: 'active', testPath: 'e2e/save.spec.ts' }] })))
     expect(rung()).toEqual(['proven', '●A test failed before the fix and passed after it'])
     expect(byTestId('fbs-rung')!.getAttribute('title')).toBe('The test e2e/save.spec.ts failed before the fix and passed after it.')
-    expect(byTestId('fbs-rung-key')!.textContent).toBe('○ not reproduced · ◐ reproduced · ● a test failed before the fix and passed after')
+    // The key is the Saw heading's tooltip now (text walls round 3), with the same words.
+    expect(byTestId('fbs-rung-key')!.querySelector('[aria-label]')!.getAttribute('aria-label')).toBe('○ not reproduced · ◐ reproduced · ● a test failed before the fix and passed after')
     expect(comprehensionProblems(container)).toEqual([])
   })
 })
