@@ -75,7 +75,8 @@ export function DesignAtAGlance({ design }: { design: DesignPlaneResponse }) {
             </HelpNote>
           </>
         ) : (
-          <HelpNote>No drift check has been scored yet. Run one below to see how closely the code follows your design.</HelpNote>
+          // Text walls round 3 regression: an empty state with its next step stays on screen.
+          <p className="text-xs text-fg-secondary" data-testid="design-drift-empty">No drift check has been scored yet. Run one below.</p>
         )}
       </Section>
     </div>

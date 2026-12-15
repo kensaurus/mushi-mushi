@@ -107,6 +107,7 @@ export function SettingsRow({
   icon,
   title,
   purpose,
+  tag,
   status,
   action,
   children,
@@ -117,6 +118,11 @@ export function SettingsRow({
   title: ReactNode
   /** One plain-English line: what this does for you. */
   purpose?: ReactNode
+  /**
+   * Two to four words that name the row's job when its purpose is long enough to sit in the (i)
+   * (text walls round 3, owner 2026-12-15): without it such a row showed nothing under its title.
+   */
+  tag?: string
   status?: RowStatusValue | ReactNode
   /** The one obvious action. */
   action?: ReactNode
@@ -154,8 +160,13 @@ export function SettingsRow({
             {title}
             {longPurpose ? <InfoHint content={purpose as string} /> : null}
           </h3>
-          {/* The (i)'s accessible name carries the long purpose to screen readers; no second copy. */}
-          {longPurpose ? null : purpose ? <RowPurpose purpose={purpose} /> : null}
+          {/* The (i)'s accessible name carries the long purpose to screen readers; no second copy.
+              Its short tag stays on screen, so the row still says what it is for. */}
+          {longPurpose ? (
+            tag ? <p className="mt-0.5 text-sm text-fg-muted" data-testid="settings-row-tag">{tag}</p> : null
+          ) : purpose ? (
+            <RowPurpose purpose={purpose} />
+          ) : null}
           {statusNode ? <div className="mt-1">{statusNode}</div> : null}
         </div>
       </div>

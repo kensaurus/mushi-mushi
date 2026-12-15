@@ -50,7 +50,7 @@ export const SPEND_LIMITS: readonly SpendLimitMeta[] = [
   {
     field: 'autofix_max_open_prs',
     label: 'Fixes waiting for review',
-    help: 'Automatic fixes pause at this many open Mushi Mushi PRs. Empty: no limit.',
+    help: 'Fixes pause at this many open PRs. Empty: no limit.',
     unit: 'count',
     placeholder: 'No limit',
   },

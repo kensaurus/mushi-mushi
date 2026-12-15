@@ -120,9 +120,15 @@ function Machines({ data, live }: { data: CiCompare; live: readonly MachineNow[]
   return (
     <div>
       <h3 className="mb-1 text-xs font-semibold text-fg">Your machines</h3>
-      <p className="mb-1.5 text-2xs text-fg-muted">
-        Busy time is measured (parallel jobs count once). Electricity is the extra draw while busy, from{' '}
-        {data.settings.every((s) => s.source === 'default') ? 'example figures' : 'your figures'}: estimated.
+      {/* text walls round 3: measured vs estimated as two chips; the sentence is their tooltip. */}
+      <p
+        className="mb-1.5 flex flex-wrap gap-1 text-2xs text-fg-muted"
+        title={`Busy time is measured (parallel jobs count once). Electricity is the extra draw while busy, from ${data.settings.every((s) => s.source === 'default') ? 'example figures' : 'your figures'}: estimated.`}
+      >
+        <span className="rounded-sm border border-edge-subtle px-1">busy time: measured</span>
+        <span className="rounded-sm border border-edge-subtle px-1">
+          electricity: estimated, {data.settings.every((s) => s.source === 'default') ? 'example figures' : 'your figures'}
+        </span>
       </p>
       <ul className="flex flex-col divide-y divide-edge-subtle" data-testid="ci-cost-machines">
         {machines.map((m) => {
@@ -206,7 +212,10 @@ function WhatIfs({ data }: { data: CiCompare }) {
   return (
     <div>
       <h3 className="mb-1 text-xs font-semibold text-fg">What if</h3>
-      <p className="mb-1.5 text-2xs text-fg-muted">Estimates for 30 days. Moving a workflow is your decision; this only shows what would change.</p>
+      <p className="mb-1.5 flex flex-wrap gap-1 text-2xs text-fg-muted" title="Estimates for 30 days. Moving a workflow is your decision; this only shows what would change.">
+        <span className="rounded-sm border border-edge-subtle px-1">estimated, 30 days</span>
+        <span className="rounded-sm border border-edge-subtle px-1">preview only</span>
+      </p>
       <ul className="grid gap-2 lg:grid-cols-2" data-testid="ci-cost-whatifs">
         {data.whatIfs.map((w) => {
           const saves = w.monthCostDelta < 0

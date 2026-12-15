@@ -132,7 +132,8 @@ export function McpStatusBanner({ stats, onTab, accountKey = null }: Props) {
       <StatusBannerShell
         tone="info"
         title="No editor has called in the last 7 days"
-        subtitle={`${stats.lastSeenAt ? `Last call ${formatRelative(stats.lastSeenAt)}. ` : ''}Ask your editor about a report and it counts as connected again.`}
+        // Text walls round 3: the fact plus one short instruction.
+        subtitle={`${stats.lastSeenAt ? `Last call ${formatRelative(stats.lastSeenAt)} · ` : ''}ask it about a report to reconnect`}
       />
     )
   }

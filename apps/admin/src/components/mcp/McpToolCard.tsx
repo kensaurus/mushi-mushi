@@ -1,6 +1,3 @@
-import { Badge } from '../ui'
-import { Card } from '../../components/ui'
-import { SignalChip } from '../report-detail/ReportSurface'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { type ToolSpec, type McpScope } from '../../lib/mcpCatalog'
 
@@ -11,8 +8,8 @@ export function scopeBadgeTone(scope: McpScope): string {
 }
 
 /**
- * The chips a card shows: only what differs from its section. The catalog is
- * split into Read and Write sections, so "mcp:read", "read-only" and
+ * The chips a row shows beyond its scope mark: only what differs from the
+ * scope. The catalog was split into Read and Write sections, so "mcp:read", "read-only" and
  * "idempotent" on every read card said the section heading 61 times
  * (round-2 review 2026-11-18). A read tool that writes, a destructive tool,
  * and a write tool that is safe to retry still get a chip.
@@ -41,42 +38,78 @@ export function splitToolDescription(text: string): { lead: string; more: string
   return m ? { lead: m[1], more: m[2] } : { lead: text.trim(), more: null }
 }
 
+/**
+ * The first short clause of a description, for the one line a row shows
+ * (text walls round 3): the catalog's first sentences run to 150 words, so
+ * the row stops at the first "(", ":", ";", " — ", ", " or sentence end.
+ */
+export function toolLeadClause(text: string): string {
+  const { lead } = splitToolDescription(text)
+  // The first cut that leaves at least four words: "Open, extend or stop …" and
+  // "Send (action=release) …" keep going; a comma after a lead-in ("For each …,")
+  // is not a cut either. line-clamp-1 still holds the row to one line.
+  const cuts = /\s\(|[:;]\s|\s[—–]\s|[.!?]\s|,\s/g
+  let clause = lead
+  for (let m = cuts.exec(lead); m; m = cuts.exec(lead)) {
+    const head = lead.slice(0, m.index)
+    if (head.trim().split(/\s+/).length < 4) continue
+    if (m[0] === ', ' && /^(For|If|When|Once|Given|After|Before)\b/i.test(head)) continue
+    clause = head
+    break
+  }
+  return clause.replace(/[\s.,:;!?]+$/, '').trim()
+}
+
+/** Slim outlined chip (ADR 0077): a label is never a tinted box. */
+const ROW_CHIP = 'shrink-0 rounded-sm border px-1 text-2xs'
+
+function chipOutline(label: string): string {
+  if (label === 'destructive') return 'border-danger/40 text-danger'
+  if (label === 'writes') return 'border-warn/40 text-warn'
+  return 'border-edge-subtle text-fg-secondary'
+}
+
+/**
+ * One catalog row (text walls round 3): the tool's name and the first clause
+ * of its description on one line, clamped, the full description as the
+ * line's title; the title, use case and full description open under it. The
+ * 158 cards each carried a quoted use case and a first sentence of up to 150
+ * words: 7,252 words on one tab.
+ */
 export function McpToolCard({ tool }: { tool: ToolSpec }) {
-  const stripeTone = tool.scope === 'mcp:write' ? 'bg-warn' : 'bg-info'
+  const writes = tool.scope === 'mcp:write'
   const chips = toolCardChips(tool)
-  const { lead, more } = splitToolDescription(tool.description)
-  // One frame, text that wraps anywhere: at 390 px the raw API text in a
-  // nested grey box pushed every card off the side of the page.
   return (
-    <Card className="relative min-w-0 p-3 pl-4">
-      <span className={`absolute left-0 top-2 bottom-2 w-0.5 rounded-sm ${stripeTone}`} aria-hidden="true" />
-      <div className="mb-1 min-w-0">
-        <div className="text-sm font-semibold text-fg">{tool.title}</div>
-        <SignalChip tone="neutral" className="font-mono wrap-anywhere max-w-full">
-          {tool.name}
-        </SignalChip>
+    <details className="group border-b border-edge-subtle last:border-b-0" data-testid="mcp-tool-row">
+      <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 py-1 pr-1 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden">
+        <span className={`h-3.5 w-0.5 shrink-0 rounded-sm ${writes ? 'bg-warn' : 'bg-info'}`} aria-hidden="true" />
+        <code className="shrink-0 font-mono text-xs font-semibold text-fg">{tool.name}</code>
+        <span className="line-clamp-1 min-w-0 flex-1 text-xs text-fg-muted" title={tool.description}>
+          {toolLeadClause(tool.description)}
+        </span>
+        {writes ? (
+          <span className={`${ROW_CHIP} border-warn/40 text-warn`} title="Needs a read and change key">
+            changes
+          </span>
+        ) : null}
+        {chips.map((chip) => (
+          <span key={chip.label} className={`${ROW_CHIP} ${chipOutline(chip.label)}`} title={chip.title}>
+            {chip.label}
+          </span>
+        ))}
+        <span className="shrink-0 text-2xs text-fg-faint group-open:rotate-90 motion-safe:transition-transform" aria-hidden="true">
+          ›
+        </span>
+      </summary>
+      <div className="space-y-1 pb-2 pl-2.5 text-xs leading-snug [overflow-wrap:anywhere]">
+        <p className="font-medium text-fg">{tool.title}</p>
+        <p className="text-fg-secondary">
+          <span className="text-accent">“</span>
+          {tool.useCase}
+          <span className="text-accent">”</span>
+        </p>
+        <p className="text-fg-muted">{tool.description}</p>
       </div>
-      <div className="mb-1 text-sm leading-snug text-fg-secondary [overflow-wrap:anywhere]">
-        <span className="text-accent">“</span>
-        {tool.useCase}
-        <span className="text-accent">”</span>
-      </div>
-      <p className="text-xs leading-snug text-fg-muted [overflow-wrap:anywhere]">{lead}</p>
-      {more ? (
-        <details className="mt-1 text-xs text-fg-muted">
-          <summary className="cursor-pointer text-2xs font-medium text-fg-secondary">API details</summary>
-          <p className="mt-1 leading-snug [overflow-wrap:anywhere]">{more}</p>
-        </details>
-      ) : null}
-      {chips.length > 0 ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1">
-          {chips.map((chip) => (
-            <Badge key={chip.label} className={chip.tone} title={chip.title}>
-              {chip.label}
-            </Badge>
-          ))}
-        </div>
-      ) : null}
-    </Card>
+    </details>
   )
 }

@@ -212,10 +212,14 @@ export function ReportPreviewDrawer({ previewId, onClose, onSeen }: Props) {
 
             {report.fix_packet && (
               <ContainedBlock label="Paste-ready fix" tone="info">
-                <HelpNote>
-                  A plain-English diagnosis + fix prompt is ready. Copy it into Cursor or Claude Code, or open the
-                  full report for the one-click launcher.
-                </HelpNote>
+                {/* The block held only an (i): the step it names stays on screen (text walls round 3, regression fix). */}
+                <div className="flex flex-wrap items-center gap-1 text-xs text-fg-secondary">
+                  <span>Diagnosis + fix prompt ready: copy it into your editor.</span>
+                  <HelpNote>
+                    A plain-English diagnosis + fix prompt is ready. Copy it into Cursor or Claude Code, or open the
+                    full report for the one-click launcher.
+                  </HelpNote>
+                </div>
               </ContainedBlock>
             )}
 

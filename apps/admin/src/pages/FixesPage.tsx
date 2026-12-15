@@ -1170,9 +1170,12 @@ export function FixesPage() {
               See pull requests →
             </Link>
           </div>
+          {/* Said once, beside Load older below: the two lines repeated each other (text walls round 3). */}
           {fixesTotal != null && fixesTotal > fixes.length && (
             <p className="text-2xs text-fg-muted" data-testid="fixes-tab-scope">
-              The tab counts cover the {fixes.length} newest attempts shown here, not all {fixesTotal}.
+              <span className="rounded-sm border border-edge-subtle px-1 tabular-nums" title={`The tab counts cover the ${fixes.length} newest attempts shown here, not all ${fixesTotal}.`}>
+                counts: newest {fixes.length} of {fixesTotal}
+              </span>
             </p>
           )}
           {statusBucket === 'failed' && (

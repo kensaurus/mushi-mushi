@@ -12,6 +12,7 @@
 import { ageLabel, STAGE_PLAIN, type PipelineStage } from '../../lib/pipeline'
 import { stageTones } from '../../lib/pipelineSignals'
 import { StatusGlyph, TONE_INK, type SignalTone } from '../signal/StatusGlyph'
+import { InfoHint } from '../ui/fields'
 
 /**
  * @internal Exported for tests only. The Diagnosed box's stuck words. Only
@@ -237,7 +238,7 @@ export function FunnelLegend({ stages, selected = null }: { stages: PipelineStag
         darker part = stuck
       </span>
       )}
-      <span>Bar width: items in the stage (square-root scale). Click a stage to see only its groups.</span>
+      <InfoHint content="Bar width: items in the stage (square-root scale). Click a stage to see only its groups." />
     </p>
   )
 }

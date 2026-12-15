@@ -182,7 +182,7 @@ export function SettingsStatusBanner({
         <StatusBannerShell
           tone="info"
           title="Optional: add your own Claude key"
-          subtitle="Without one, diagnoses and fixes use the server's shared key. Add your Anthropic key to bill your own account."
+          subtitle="Until then, diagnoses and fixes bill the shared server key."
           action={go('byok', actions.byok ?? 'Add Claude key')}
         />
       )

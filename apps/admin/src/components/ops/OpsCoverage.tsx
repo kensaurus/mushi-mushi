@@ -169,7 +169,14 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
           ))}
         </tbody>
       </table>
-      <p className="mt-1 text-2xs text-fg-secondary">● in the last day · ◐ this week · ○ older · – never (hatched). ×n = events in 7 days.</p>
+      {/* text walls round 3: the legend as separate keys, not one sentence. */}
+      <p className="mt-1 flex flex-wrap gap-x-3 text-2xs text-fg-secondary" data-testid="ops-coverage-legend">
+        <span>● in the last day</span>
+        <span>◐ this week</span>
+        <span>○ older</span>
+        <span>– never (hatched)</span>
+        <span>×n = events in 7 days</span>
+      </p>
       {emptyNote}
     </div>
     </>

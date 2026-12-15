@@ -28,13 +28,15 @@ import {
   spendDownOutOfWork,
   spendDownPauses,
   spendDownScoreLine,
-  spendDownStops,
+  spendDownStopGroups,
   type SpendDownKeyStatus,
   type SpendDownResponse,
 } from './spendDown'
 import { HelpNote } from '../ui/HelpNote'
 ;
-import { followupScoreLine } from './reviewFollowups';
+import { ChipLine } from './ChipLine';
+import { consoleDate } from '../../lib/format';
+import { StatusMark } from '../signal/StatusMark';
 
 interface Draft {
   enabled: boolean;
@@ -79,8 +81,6 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
   const [resuming, setResuming] = useState<string | null>(null);
 
   const keys = status.data?.keys ?? [];
-  // What the review follow-ups (ADR 0032) turned fix-first PRs into.
-  const followups = followupScoreLine(status.data?.reviewFollowups);
   if (status.loading || keys.length === 0) return null;
 
   async function save(k: SpendDownKeyStatus) {
@@ -137,11 +137,11 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
           Other ways to use credits →
         </Link>
       </p>
-      {followups && <p className="text-xs tabular-nums text-fg-secondary">{followups}</p>}
+      {/* "Review changes, last 7 days: …" is said once, in Review changes below (text walls round 3). */}
       <ul className="divide-y divide-edge-subtle">
         {keys.map((k) => {
           const line = spendDownLine(k);
-          const stops = spendDownStops(k);
+          const stops = spendDownStopGroups(k);
           const score = spendDownScoreLine(k);
           const pauses = spendDownPauses(k);
           const readOnly =
@@ -153,8 +153,37 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
                 <span className="font-mono text-fg-secondary">{k.keyHint ?? '…****'}</span>
                 {k.label && <span className="text-fg-muted">{k.label}</span>}
               </p>
-              <p className={`text-xs ${TONE[line.tone]}`}>{line.text}</p>
-              {score && <p className="text-xs tabular-nums text-fg-secondary">{score}</p>}
+              {k.state === 'active' && line.tone === 'ok' && !k.lastSummary?.pace ? (
+                // The spending state as chips; the sentence is its title and screen-reader text (text walls round 3).
+                <ChipLine
+                  text={line.text}
+                  lead={<StatusMark status="running" size={10} />}
+                  chips={[
+                    'Spending down',
+                    `${k.dispatchedToday}/${k.dailyLimit} today`,
+                    k.creditsExpireAt ? `until ${consoleDate(k.creditsExpireAt, { timeZone: 'UTC' })}` : null,
+                    ...k.projects.map((p) => p.name),
+                    (k.otherApps ?? 0) > 0 ? `+${k.otherApps} other app${k.otherApps === 1 ? '' : 's'}` : null,
+                  ]}
+                />
+              ) : (
+                <p className={`text-xs ${TONE[line.tone]}`}>{line.text}</p>
+              )}
+              {score && k.scoreboard && (
+                <ChipLine
+                  text={score}
+                  chips={[
+                    `${k.scoreboard.days} d`,
+                    `${k.scoreboard.totals.runs} runs`,
+                    `→ ${k.scoreboard.totals.prsOpened} PRs`,
+                    `→ ${k.scoreboard.totals.verdicts.merge} mergeable`,
+                    `${k.scoreboard.totals.merged} merged`,
+                    k.scoreboard.totals.reviewed > 0 || k.scoreboard.totals.latestReviewCostUsd > 0
+                      ? `AI review $${k.scoreboard.totals.latestReviewCostUsd.toFixed(2)}`
+                      : null,
+                  ]}
+                />
+              )}
               {k.projectsNote && <p className="text-xs text-fg-muted">{k.projectsNote}</p>}
               {k.scoreboardNote && <p className="text-xs text-fg-muted">{k.scoreboardNote}</p>}
               {k.stopLossNote && <p className="text-xs text-fg-muted">{k.stopLossNote}</p>}
@@ -175,17 +204,32 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
                   )}
                 </p>
               ))}
-              {stops.map((s) => (
-                <p key={s} className="text-xs text-fg-muted">
-                  {s}
+              {/* One row per reason, with a count and the apps as chips: four "Already fixed by PR #N" rows
+                  differed only in the number (text walls round 3). Each chip's title keeps its own reason. */}
+              {stops.map((g) => (
+                <p key={g.reason} className="flex flex-wrap items-center gap-1 text-xs text-fg-muted" data-testid="spend-down-stop">
+                  <span className="sr-only">{g.apps.map((a) => `${a.name}: ${a.reason}`).join(' ')}</span>
+                  <span aria-hidden="true" className="inline-flex items-center gap-1" title={g.reason}>
+                    <StatusMark status="idle" size={10} />
+                    {g.short}
+                    {g.apps.length > 1 ? <span className="font-semibold tabular-nums">× {g.apps.length}</span> : null}
+                  </span>
+                  {g.apps.map((a) => (
+                    <span key={a.name} aria-hidden="true" title={a.reason} className="rounded-sm border border-edge-subtle px-1 text-2xs">
+                      {a.name}
+                    </span>
+                  ))}
                 </p>
               ))}
               {spendDownOutOfWork(k) && (
                 <div className="space-y-1 rounded-sm border border-edge-subtle bg-surface-raised/40 px-2.5 py-2 text-xs">
-                  <HelpNote>
-                    Nothing left to send: every open report was tried in the last 7 days or the agent said it needs a
-                    person. These credits wait until new bugs come in.
-                  </HelpNote>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span>Nothing left to send: these credits wait for new bugs.</span>
+                    <HelpNote>
+                      Every open report was tried in the last 7 days or the agent said it needs a person. These credits
+                      wait until new bugs come in.
+                    </HelpNote>
+                  </div>
                   <p className="flex flex-wrap gap-x-3 gap-y-1">
                     <Link className="text-brand underline-offset-2 hover:underline" to="/reports">
                       See open reports

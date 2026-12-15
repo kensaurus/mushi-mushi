@@ -273,9 +273,11 @@ export function SpendLedgerCard({
             </div>
           )}
           {data.unattributedProviderUsd !== null && data.unattributedProviderUsd > 0 && (
-            <HelpNote>
-              {formatUsd(data.unattributedProviderUsd)} of AI provider spend is not tied to any app. Give each app its own OpenAI project or Anthropic workspace to see it here.
-            </HelpNote>
+            // text walls round 3: money copy is on screen again; how to attribute it stays in the (i).
+            <div className="flex items-start gap-1 text-xs text-fg-secondary" data-testid="spend-unattributed">
+              <span>{formatUsd(data.unattributedProviderUsd)} of AI provider spend is not tied to any app.</span>
+              <HelpNote>Give each app its own OpenAI project or Anthropic workspace to see it here.</HelpNote>
+            </div>
           )}
 
           {canManage === false ? (
@@ -283,9 +285,13 @@ export function SpendLedgerCard({
           ) : (
           <fieldset ref={importRef} id="spend-import" className="flex flex-col gap-2 rounded-md border border-edge-subtle p-3 text-xs" disabled={busy}>
             <legend className="px-1 text-xs font-medium text-fg">Import a bill</legend>
-            <HelpNote>
-              A FOCUS export from Vercel or AWS, an AWS Cost and Usage Report, or any CSV with date, service and cost columns. Importing the same bill again replaces those days. Owners and admins only.
-            </HelpNote>
+            {/* text walls round 3: the destructive + money line is on screen again (regression from #1498); the formats stay in the (i). */}
+            <div className="flex items-start gap-1 text-2xs text-fg-secondary" data-testid="spend-import-replaces">
+              <span>Importing the same bill again replaces those days.</span>
+              <HelpNote>
+                A FOCUS export from Vercel or AWS, an AWS Cost and Usage Report, or any CSV with date, service and cost columns. Importing the same bill again replaces those days. Owners and admins only.
+              </HelpNote>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1">
                 <span className="text-fg-muted">From</span>

@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Modal } from '../Modal'
 import { Btn, Input } from '../ui'
-import { StatusPill } from '../signal/StatusMark'
+import { StatusMark, StatusPill } from '../signal/StatusMark'
 import { readCursorSwitch, switchCursorAccount, type CursorSwitchStatus } from '../../lib/workers'
 import { maskEmail } from '../../lib/maskEmail'
 import { WorkerUpdateHint } from './WorkerUpdateHint'
@@ -132,10 +132,13 @@ export function SwitchCursorAccountDialog({ hostId, hostname, platform, onClose,
             }}
             data-testid="cursor-switch-form"
           >
-            <HelpNote>
-              The lanes on {hostname} will spend this account's Cursor credits. The machine finishes the runs in progress, then
-              shows a Cursor sign-in link here; open it and approve as this account.
-            </HelpNote>
+            {/* Whose credits get spent stays on screen; the steps sit in the (i) (text walls round 3). */}
+            <div className="flex flex-wrap items-center gap-1">
+              <span>The lanes on {hostname} will spend this account&apos;s Cursor credits.</span>
+              <HelpNote>
+                The machine finishes the runs in progress, then shows a Cursor sign-in link here; open it and approve as this account.
+              </HelpNote>
+            </div>
             <Input
               id={`cursor-switch-${hostId}`}
               label="Cursor account (e-mail)"
@@ -181,14 +184,17 @@ function Progress({ status, hostname, onRestart }: { status: CursorSwitchStatus;
           <p data-testid="cursor-switch-offline">{hostname} is offline. It starts the switch when it checks in again; this page updates by itself.</p>
         ))}
       {login.state === 'waiting_for_runs' && (
-        <HelpNote data-testid="cursor-switch-runs">
-          Waiting for {status.runs ? `${status.runs} run${status.runs === 1 ? '' : 's'}` : 'the runs'} on {hostname} to finish. It takes
-          nothing new meanwhile, and goes on after 30 minutes at most.
-        </HelpNote>
+        // A live state, drawn as a running mark; the rule behind it sits in the (i) (text walls round 3, regression fix).
+        <div className="flex flex-wrap items-center gap-1" data-testid="cursor-switch-runs">
+          <StatusMark status="running" size={10} />
+          <span>Waiting for {status.runs ? `${status.runs} run${status.runs === 1 ? '' : 's'}` : 'the runs'} on {hostname} to finish.</span>
+          <HelpNote>It takes nothing new meanwhile, and goes on after 30 minutes at most.</HelpNote>
+        </div>
       )}
       {login.state === 'link_ready' && login.url && (
         <div className="space-y-2">
-          <HelpNote>Open the Cursor sign-in and approve it as {maskEmail(login.account)}. The link works once and only for the next 15 minutes.</HelpNote>
+          {/* The step and its time limit stay on screen (text walls round 3, regression fix). */}
+          <p>Open it and approve it as {maskEmail(login.account)}. It works once, for the next 15 minutes.</p>
           <Btn kind="open" variant="primary" href={login.url} data-testid="cursor-switch-open-link">
             Open Cursor sign-in
           </Btn>

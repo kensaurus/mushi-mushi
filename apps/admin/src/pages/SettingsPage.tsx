@@ -354,8 +354,12 @@ function SettingsPageBody({
                 <AutofixModePanel />
                 <SpendLimitsPanel />
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-edge-subtle px-4 py-3">
-                  <p className="min-w-0 text-sm text-fg-secondary">
-                    Fixes and CI: pull request review, verified merge, CI cost and CI policy.
+                  {/* What the fold holds, as tags like Advanced's (text walls round 3). */}
+                  <p className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-fg-secondary">
+                    <span className="mr-1 font-medium text-fg">Fixes and CI</span>
+                    {['PR review', 'Verified merge', 'CI cost', 'CI policy'].map((t) => (
+                      <span key={t} className="rounded-sm border border-edge-subtle px-1 text-2xs">{t}</span>
+                    ))}
                   </p>
                   <Btn kind="open" glyph="down"
                     size="sm"
