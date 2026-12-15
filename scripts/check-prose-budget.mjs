@@ -113,7 +113,11 @@ export function findingsIn(source, fileName = 'x.tsx') {
         const text = node.children
           .map((c) => (ts.isJsxText(c) ? c.text : ts.isJsxExpression(c) ? (literalText(c) ?? ' X ') : ' '))
           .join('')
-        add(node, text)
+        // An element with no static words of its own (only elements and computed values, e.g. a
+        // page root) is layout, not prose: its ' X ' placeholders are not words (2026-12-15: a page
+        // root with 34 children read as a 34-word paragraph).
+        const ownWords = node.children.some((c) => (ts.isJsxText(c) && /[A-Za-z]/.test(c.text)) || (ts.isJsxExpression(c) && literalText(c) != null))
+        if (ownWords) add(node, text)
       }
     }
     if (ts.isJsxAttribute(node) && BODY_PROPS.has(node.name.getText())) {

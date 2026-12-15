@@ -45,3 +45,10 @@ test('a string description on SettingsList is its (i) tooltip, not body text', (
   assert.equal(findingsIn(`export const A = () => <SettingsList title="T" description="${long}"><p>x</p></SettingsList>`).length, 0)
   assert.equal(findingsIn(`export const A = () => <Section description="${long}" />`).length, 1)
 })
+
+test('a layout element with no words of its own is not prose, however many children it has', () => {
+  const kids = Array.from({ length: 30 }, (_, i) => `{x${i}}<Card${i} />`).join('\n')
+  assert.equal(findingsIn(`export const A = () => <div>\n${kids}\n</div>`).length, 0)
+  // A real sentence with values in it still counts.
+  assert.equal(findingsIn(`export const A = () => <p>${long} {n} more</p>`).length, 1)
+})

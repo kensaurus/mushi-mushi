@@ -51,11 +51,9 @@ function prNumberFrom(url: string | undefined): string | null {
 function VersionTable({ view }: { view: UpdateCenterView }) {
   if (view.packages.length === 0) {
     return (
-      // Text walls round 3 regression: a "Not checked" reason stays on screen (T6).
-      <div className="flex items-center gap-1.5 text-xs text-fg-secondary">
-        <span>Not checked yet: no app has reported its SDK version.</span>
-        <HelpNote>It shows up after your app checks in or sends its first Mushi Mushi report.</HelpNote>
-      </div>
+      <p className="text-xs text-fg-muted">
+        Not checked yet: it shows once an app checks in or sends its first report.
+      </p>
     )
   }
   // The package name stays on one line ("@mushi-/mushi/web" broke at its hyphen on a phone); a

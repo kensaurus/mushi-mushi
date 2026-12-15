@@ -66,13 +66,13 @@ function TrainLine({ b }: { b: RepoBatch }) {
   const t = b.train
   if (b.mode === 'each') {
     return (
-      <HelpNote>
-        This app merges each fix on its own (release mode &ldquo;each&rdquo;), so there is no batch. Change it in the{' '}
+      <p className="text-xs text-fg-muted">
+        No batch: this app merges each fix on its own. Change it in the{' '}
         <Link to="/fixes" className={LINK_ACCENT}>
           merge queue on Fixes
         </Link>
         .
-      </HelpNote>
+      </p>
     )
   }
   if (t.kind === 'open') {

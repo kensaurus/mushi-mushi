@@ -6,7 +6,7 @@
  *          The filename appears only as the exact next step, never as a heading.
  */
 
-import { Btn, Card, InfoHint, formatRelative } from '../ui'
+import { Btn, Card, formatRelative } from '../ui'
 import type { RecipeElementKey, RecipeElementSummary, RecipeManifestStatus, RecipeResponse } from '../../lib/recipeTypes'
 import { RecipeStateChip } from './RecipeStateChip'
 import { RecipeIssueList } from './RecipeIssueList'
@@ -27,12 +27,8 @@ function relativeOrNull(iso: string | null | undefined): string | null {
 function ManifestLine({ manifest }: { manifest: RecipeManifestStatus }) {
   if (!manifest.present) {
     return (
-      // text walls round 3: the setup step is one visible line again (regression from #1498); the why is the (i).
-      <span className="inline-flex flex-wrap items-center gap-1 text-xs text-fg-secondary sm:justify-end" data-testid="recipe-manifest-missing">
-        <span>
-          Not added yet: add <span className="font-mono">mushi.recipe.json</span> at your repo root.
-        </span>
-        <InfoHint content="This page is built from what Mushi Mushi already sees. To declare design tokens, deploy targets and budgets, add a file named mushi.recipe.json at your repo root." />
+      <span className="text-xs text-fg-secondary">
+        Not added yet: add <span className="font-mono">mushi.recipe.json</span> at your repo root to declare tokens, targets and budgets.
       </span>
     )
   }

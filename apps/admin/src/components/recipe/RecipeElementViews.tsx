@@ -224,13 +224,10 @@ const DEPLOY_STATUS: Record<DeployTargetStatus, { label: string; tone: BadgeTone
 function DeployPanel({ view }: { view: DeployView }) {
   if (view.targets.length === 0) {
     return (
-      // text walls round 3: the setup step is one visible line again (regression from #1498).
-      <div className="flex items-start gap-1 text-xs text-fg-secondary" data-testid="recipe-deploy-not-set-up">
-        <span>
-          Not set up: add <span className="font-mono">deploy.targets</span> to <span className="font-mono">mushi.recipe.json</span>.
-        </span>
-        <HelpNote>To see what each place runs, add deploy.targets (with a version URL) to the mushi.recipe.json file at your repo root.</HelpNote>
-      </div>
+      <p className="text-xs text-fg-secondary">
+        Not set up: add <span className="font-mono">deploy.targets</span> with a version URL to{' '}
+        <span className="font-mono">mushi.recipe.json</span>.
+      </p>
     )
   }
   return (

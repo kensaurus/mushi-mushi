@@ -377,7 +377,7 @@ function ReportNotFound({ id }: { id: string }) {
           We can't find <em>that report</em>.
         </>
       }
-      lead="It may have been deleted, or it belongs to an app you can't open. Open it from the Bugs list instead."
+      lead="Deleted, or in an app you can't open. Open it from the Bugs list."
       detail={
         <code className="break-all rounded bg-editorial-paper-wash px-2 py-0.5">
           {id}
@@ -707,11 +707,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   )
 
   return (
-    // A <div>, not a HelpNote: #1498's codemod wrapped the whole report page in a closed (i)
-    // (text walls round 3, regression fix). The fragment keeps the prose guard from reading the
-    // page's 34 {…} children as 34 words.
     <div>
-      <>
       <PageHeaderBar
         title="Bug report"
         contextChip={null}
@@ -793,14 +789,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} onChanged={onReload} />
       {report.restricted_at && (
         <Callout tone="warn" label="Restricted while an erasure waits" className="mb-3" data-testid="report-restricted">
-          {/* What is stopped stays one line; why sits in the (i) (text walls round 3). */}
-          <span className="flex flex-wrap items-center gap-1">
-            <span>No AI, fix or notification runs on it until then. You can still read and export it.</span>
-            <HelpNote>
-              This person asked to be erased, and the request waits for a legal hold on this app. Until then no AI runs on this
-              report, no fix starts and no notification goes out about it.
-            </HelpNote>
-          </span>
+          Erasure waits on a legal hold: no AI, fixes or notifications for this report. You can still read and export it.
         </Callout>
       )}
 
@@ -1248,7 +1237,6 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       </Section>
 
       <ReportRelatedFooter report={report} dispatchState={dispatchState} />
-      </>
     </div>
   )
 }
