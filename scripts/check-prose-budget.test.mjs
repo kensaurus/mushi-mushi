@@ -23,6 +23,10 @@ test('help, empty states and closed details are allowed places', () => {
   assert.equal(findingsIn(`export const A = () => <EmptyState description="${long}" />`).length, 0)
   assert.equal(findingsIn(`export const A = () => <details><summary>More</summary><p>${long}</p></details>`).length, 0)
   assert.equal(findingsIn(`export const A = () => <PageHelp><p>${long}</p></PageHelp>`).length, 0)
+  // A HelpNote's body is read on request, but its `lead` stays on screen: it counts (text walls round 5).
+  assert.equal(findingsIn(`export const A = () => <HelpNote lead="${long}">x</HelpNote>`).length, 1)
+  assert.equal(findingsIn(`export const A = () => <HelpNote lead={<span>${long}</span>}>x</HelpNote>`).length, 1)
+  assert.equal(findingsIn(`export const A = () => <HelpNote lead="Short line.">${long}</HelpNote>`).length, 0)
 })
 
 test('dynamic children are one word each, so data never trips it', () => {

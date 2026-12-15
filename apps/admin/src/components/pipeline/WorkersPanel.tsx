@@ -263,10 +263,7 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
     return (
       <div className="text-2xs text-fg-faint" data-testid={`${testId}-update-cli`}>
         {/* The recovery step stays visible (text walls round 3, regression fix). */}
-        <div className="flex flex-wrap items-center gap-1">
-          <span>Update this machine&apos;s Mushi Mushi CLI to see its checks.</span>
-          <HelpNote>This machine&apos;s Mushi Mushi CLI does not report its checks or what each agent space runs. Update it there to see them.</HelpNote>
-        </div>
+        <HelpNote lead={<>Update this machine&apos;s Mushi Mushi CLI to see its checks.</>}>This machine&apos;s Mushi Mushi CLI does not report its checks or what each agent space runs. Update it there to see them.</HelpNote>
         <WorkerUpdateHint platform={host.platform} />
       </div>
     )
@@ -394,13 +391,10 @@ function UnsandboxedDecision({ host, onChanged }: { host: WorkerHost; onChanged:
   return (
     <div className="space-y-1.5 rounded-sm border border-warn/40 p-2 text-2xs" data-testid={testId}>
       {/* The risk this decision carries stays on screen (text walls round 3, regression fix). */}
-      <div className="flex flex-wrap items-center gap-1">
-        <span>Sandbox off: its coding agents could read every file and key on this machine.</span>
-        <HelpNote>
+      <HelpNote lead={<>Sandbox off: its coding agents could read every file and key on this machine.</>}>
           Its worker config turns the sandbox off ("sandbox": "off"). Until you decide, it takes captures only. The reason goes to
           the audit log.
         </HelpNote>
-      </div>
       <Input id={`${testId}-reason`} label="Reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} data-testid={`${testId}-reason`} />
       <div className="flex flex-wrap gap-2">
         <Btn kind="save" size="sm" variant="danger" disabled={!reason.trim()} loading={busy} onClick={() => void decide(true)} data-testid={`${testId}-allow`}>
@@ -748,10 +742,7 @@ export function WorkersPanel({ projectId, now }: Props) {
             <p>On the machine, with the Cursor CLI and gh signed in:</p>
             <CodeValue value={INSTALL_ONE} className="w-full" />
             {/* The instruction before the command is a visible line (text walls round 3, regression fix). */}
-            <div className="flex flex-wrap items-center gap-1">
-              <span>Already run lanes from a lanes.conf file? Import it:</span>
-              <HelpNote>A lanes.conf line holds name, profile, clone, app id, model and mode. Each imported lane keeps its model, and its queue now lives here.</HelpNote>
-            </div>
+            <HelpNote lead={<>Already run lanes from a lanes.conf file? Import it:</>}>A lanes.conf line holds name, profile, clone, app id, model and mode. Each imported lane keeps its model, and its queue now lives here.</HelpNote>
             <CodeValue value={INSTALL_CONF} className="w-full" />
             {showKeyForm && <WorkerKeyForm projects={data.projects} onCreated={reload} />}
           </div>

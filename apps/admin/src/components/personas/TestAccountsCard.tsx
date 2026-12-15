@@ -148,12 +148,9 @@ export function TestAccountsCard({ projectId, setting, onSaved }: { projectId: s
       <DisclosurePanel title="How the hook works">
         <div className="flex flex-col gap-2 text-xs text-fg-secondary">
           {/* Text walls round 3 regression: the instruction before the code stays on screen; the detail opens behind the (i). */}
-          <div className="flex items-center gap-1.5">
-            <span>Check the signature first, and answer within 8 seconds:</span>
-            <HelpNote label="About the create call">
+          <HelpNote lead={<>Check the signature first, and answer within 8 seconds:</>} label="About the create call">
               When a test starts, Mushi Mushi asks your hook for one account per visitor. The signature is an HMAC-SHA256 of <code className="font-mono">{'"<t>.<body>"'}</code> with your signing secret.
             </HelpNote>
-          </div>
           <CodeValue multiline value={CREATE_EXAMPLE} />
           <p>When the test ends, Mushi Mushi asks the hook to delete its accounts, signed the same way:</p>
           <CodeValue multiline value={EXPIRE_EXAMPLE} />

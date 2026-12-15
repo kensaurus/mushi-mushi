@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-16-review-changes-status-and-lead-lines",
+      "date": "2026-12-16",
+      "title": "Settings · Review changes always says where it stands",
+      "summary": "Under Settings › AI keys, Review changes now says “None sent in 7 d” when follow-ups are on and nothing went out, and “Not checked · could not be read” when its read fails, instead of disappearing. Lines you must act on that sit beside an (i), such as a key shown once or a setup step, all use one shared layout now."
+    },
+    {
       "id": "2026-12-16-fewer-words-round-4",
       "date": "2026-12-16",
       "title": "Console · the last long pages say less",

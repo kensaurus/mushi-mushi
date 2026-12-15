@@ -207,10 +207,7 @@ export function VerifyItsYouDialog({ request, onDone }: Props) {
         ) : (
           <div className="space-y-1.5" data-testid="verify-its-you-no-factor">
             {/* Text walls round 3 regression: a required step, back on screen as one line. */}
-            <div className="flex items-start gap-1.5 text-sm text-fg-secondary">
-              <span>Add an authenticator app to {request.action}. Then confirm it from the email.</span>
-              <HelpNote label="When it counts">It counts once you confirm it from the email Mushi Mushi sends, or after 24 hours.</HelpNote>
-            </div>
+            <HelpNote lead={<>Add an authenticator app to {request.action}. Then confirm it from the email.</>} className="text-sm text-fg-secondary" label="When it counts">It counts once you confirm it from the email Mushi Mushi sends, or after 24 hours.</HelpNote>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <Btn data-primary kind="save" glyph="key" size="sm" onClick={() => setAdding(true)} data-testid="verify-its-you-add-app">
                 Add an authenticator app

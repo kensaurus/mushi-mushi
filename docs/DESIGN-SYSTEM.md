@@ -483,5 +483,6 @@ Visual regression: Playwright dogfood specs
 
 Public marketing: [`docs/marketing/VOICE.md`](./marketing/VOICE.md) + `pnpm check:public-voice`.  
 Console body text is at most 18 words: longer copy becomes a mark, chip or bar, or moves into a tooltip, help or a closed disclosure (ADR [0099](./adr/0099-the-console-is-flat-ruled-and-dense.md) amendment 2026-12-15, Proposed; `pnpm check:prose-budget`, a ratchet on `scripts/prose-budget-baseline.json`).  
+A line the person must act on (a setup step, a warning, a money limit) never moves behind the (i): `<HelpNote lead={…}>` keeps it on screen with the (i) beside it, and the guard counts the `lead` as body text.  
 Console microcopy: prefer `apps/admin/src/lib/copy.ts`; `pnpm check:console-voice` bans VOICE.md corporate lexicon in admin TSX strings.
 It also bans the leftover internal words of the 2026-12-01 re-check (R20) in readable strings and JSX text, comments excepted: say "Start a fix" or "Send to my worker", not "Dispatch"; "review changes", not "follow-ups"; "the apps on your own computer", not "work lanes"; "setup items", not "blueprint parts". Dates use one format, `consoleDate` in `lib/format.ts` ("1 Dec 22:07", with the year only when it is not this one).

@@ -38,7 +38,6 @@ import { useByokPool } from './ByokPoolContext';
 import { duplicateKeyCopies, providerStatusView } from './keyStatus';
 import { SettingsList, SettingsRow } from './SettingsRow';
 import { firecrawlServerLine } from '../../lib/firecrawlServer';
-import { PurposeTag } from './ChipLine';
 
 interface FirecrawlConfig {
   configured: boolean;
@@ -224,7 +223,8 @@ export function FirecrawlPanel() {
           icon={<IconGlobe size={16} />}
           title="Allowed websites"
           // Text walls round 3: a short instruction on screen, the rest in the (i).
-          purpose={<PurposeTag tag="One per line; empty = any" full="Only these websites are read, one per line. Leave empty to allow any public website." />}
+          tag="One per line; empty = any"
+          purpose="Only these websites are read, one per line. Leave empty to allow any public website."
         >
           <label className="block">
             <span className="sr-only">Allowed websites, one per line</span>
@@ -242,7 +242,8 @@ export function FirecrawlPanel() {
         <SettingsRow
           icon={<IconGauge size={16} />}
           title="Pages per lookup"
-          purpose={<PurposeTag tag="Lower costs less" full="The most pages one lookup may read. Lower keeps costs down; higher finds more." />}
+          tag="Lower costs less"
+          purpose="The most pages one lookup may read. Lower keeps costs down; higher finds more."
           status={
             <span className="flex items-center gap-1 text-sm text-fg-secondary">
               <span className="font-medium tabular-nums">{pages}</span> {pages === 1 ? 'page' : 'pages'}

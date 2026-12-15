@@ -223,13 +223,10 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
               ))}
               {spendDownOutOfWork(k) && (
                 <div className="space-y-1 rounded-sm border border-edge-subtle bg-surface-raised/40 px-2.5 py-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span>Nothing left to send: these credits wait for new bugs.</span>
-                    <HelpNote>
+                  <HelpNote lead={<>Nothing left to send: these credits wait for new bugs.</>}>
                       Every open report was tried in the last 7 days or the agent said it needs a person. These credits
                       wait until new bugs come in.
                     </HelpNote>
-                  </div>
                   <p className="flex flex-wrap gap-x-3 gap-y-1">
                     <Link className="text-brand underline-offset-2 hover:underline" to="/reports">
                       See open reports
