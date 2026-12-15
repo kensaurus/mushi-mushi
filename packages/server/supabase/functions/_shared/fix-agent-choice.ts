@@ -18,13 +18,17 @@ export function isFixAgentChoice(v: unknown): v is FixAgentChoice {
 }
 
 /**
- * The agent a dispatch runs: its own override first, then the app's choice, then Mushi Mushi's
- * fixer. 'auto' means no override, and the legacy 'rest_worker' is the fixer's REST name.
+ * The agent a dispatch runs: its own override first, then Cursor's agent when the dispatch names
+ * the Cursor account that pays (#1417 "who pays"), then the app's choice, then Mushi Mushi's fixer.
+ * 'auto' means no override, and the legacy 'rest_worker' is the fixer's REST name.
+ *
+ * 2026-12-15: an API dispatch on an app set to the fixer named a Cursor payer; the fixer ran on
+ * code snippets instead, said "needs a person" each time, and the chosen account paid for nothing.
  */
-export function resolveRequestedAgent(override: unknown, settingsAgent: unknown): string {
+export function resolveRequestedAgent(override: unknown, settingsAgent: unknown, o: { cursorPayerChosen?: boolean } = {}): string {
   const norm = (a: unknown): string | null => {
     if (typeof a !== 'string' || !a || a === 'auto') return null
     return a === 'rest_worker' ? 'rest_fix_worker' : a
   }
-  return norm(override) ?? norm(settingsAgent) ?? 'claude_code'
+  return norm(override) ?? (o.cursorPayerChosen ? 'cursor_cloud' : null) ?? norm(settingsAgent) ?? 'claude_code'
 }

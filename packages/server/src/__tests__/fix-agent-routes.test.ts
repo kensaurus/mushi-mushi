@@ -101,6 +101,17 @@ describe('fix agent choice', () => {
     }
   })
 
+  it('a dispatch that names the Cursor account paying runs Cursor, on an app set to the fixer (2026-12-15)', () => {
+    expect(resolveRequestedAgent(undefined, 'claude_code', { cursorPayerChosen: true })).toBe('cursor_cloud')
+    expect(resolveRequestedAgent(undefined, null, { cursorPayerChosen: true })).toBe('cursor_cloud')
+    // No payer named: the app's choice, as before.
+    expect(resolveRequestedAgent(undefined, 'claude_code', { cursorPayerChosen: false })).toBe('claude_code')
+    expect(resolveRequestedAgent(undefined, 'claude_code')).toBe('claude_code')
+    // The dispatch's own agent still wins over the payer.
+    expect(resolveRequestedAgent('github_cloud_agent', 'claude_code', { cursorPayerChosen: true })).toBe('github_cloud_agent')
+    expect(resolveRequestedAgent('auto', 'claude_code', { cursorPayerChosen: true })).toBe('cursor_cloud')
+  })
+
   it('a member cannot change it; an unknown agent is refused; nothing is written', async () => {
     const { db, app, audits } = setup()
     expect((await app.call('PUT', url, { user: MEMBER, body: { agent: 'cursor_cloud' } })).status).toBe(403)

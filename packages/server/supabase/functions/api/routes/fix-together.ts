@@ -414,7 +414,7 @@ async function startFixes(
       via,
       lane: via === 'worker' ? { id: lane!.id, name: lane!.name, mine: lane!.mine } : null,
       // Who runs a cloud fix: the app's agent, as the fix worker resolves it (no override is sent).
-      agent: via === 'cloud' ? resolveRequestedAgent(undefined, settings?.autofix_agent) : null,
+      agent: via === 'cloud' ? resolveRequestedAgent(undefined, settings?.autofix_agent, { cursorPayerChosen: !!input.cursorKeyId }) : null,
       groups,
       skipped: plan.skipped,
       splitReason: plan.splitReason,

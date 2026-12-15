@@ -393,7 +393,9 @@ Deno.serve(
     const rawOverride = ((dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {})
       .agent_override;
     // The app's choice is set in the console (fix-agent.ts); one rule for both (fix-agent-choice.ts).
-    const requestedAgent = resolveRequestedAgent(rawOverride, requestedSettings?.autofix_agent);
+    const requestedAgent = resolveRequestedAgent(rawOverride, requestedSettings?.autofix_agent, {
+      cursorPayerChosen: typeof ((dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {}).cursor_key_id === 'string',
+    });
 
     // Agents the fix-worker can actually execute today. 'claude_code' is the
     // migration default and maps to the LLM path (Anthropic primary, OpenAI
