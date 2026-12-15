@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2024–2026 kensaurus LLC — Mushi Mushi
+/**
+ * FILE: packages/server/supabase/functions/_shared/cursor-review-db.ts
+ * PURPOSE: One review tick's Cursor turn (ADR 0030 amendment 2026-12-15, ADR 0140). On an app
+ *          with fix_role_router on, agent-pr-review asks here before it calls the API reviewer:
+ *            off       the flag is off, or the database has no cursor_review column: API review;
+ *            pending   a Cursor reviewer was started or is still working: the row goes back to
+ *                      the queue (CURSOR_REVIEW_POLL_MS) without counting a try;
+ *            answered  the reviewer's verdict object, saved by the normal path;
+ *            fallback  why the API review answers instead (it runs in the same tick).
+ *          The reviewer's model is the router's pick for the review role, never of the writer's
+ *          family; its account is one the router may spend (model-router-db.ts routerAccounts),
+ *          the writer's payer first.
+ */
+
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { cursorKeyById } from './cursor-key-by-id.ts'
+import { markCursorKeyPaid } from './cursor-keys.ts'
+import { readReadOnlyRun, startReadOnlyAgent, type ReadOnlyRun } from './cursor-readonly-agent.ts'
+import { buildCursorReviewPrompt, cursorReviewStep, parseCursorReviewState, type CursorReviewState } from './cursor-review.ts'
+import type { AgentPrReviewRaw } from './fix-review.ts'
+import { log } from './logger.ts'
+import { markRouterRunFinished, pickRoleModel, recordRouterDecision, routerFlagOn } from './model-router-db.ts'
+import { projectOrgRow } from './project-org.ts'
+import { safetyCheck } from './safety-stops.ts'
+
+const clog = log.child('cursor-review')
+
+export type CursorReviewTurn =
+  | { kind: 'off' }
+  | { kind: 'pending'; state: CursorReviewState }
+  | { kind: 'answered'; object: AgentPrReviewRaw; state: CursorReviewState; durationMs: number | null }
+  | { kind: 'fallback'; why: string; state: CursorReviewState | null }
+
+export interface CursorReviewTurnInput {
+  reviewId: string
+  attemptId: string
+  projectId: string
+  prUrl: string
+  repoUrl: string
+  headSha: string
+  system: string
+  prompt: string
+  now: Date
+}
+
+export interface CursorReviewDeps {
+  flagOn?: (db: SupabaseClient, projectId: string) => Promise<boolean>
+  readRun?: (apiKey: string, state: CursorReviewState) => Promise<ReadOnlyRun>
+  keyFor?: (projectId: string, keyId: string) => Promise<string | null>
+  pick?: typeof pickRoleModel
+  start?: typeof startReadOnlyAgent
+  /** The app's safety stops (ADR 0121): a paused app starts no Cursor reviewer; the API review answers. */
+  safety?: (db: SupabaseClient, projectId: string) => Promise<{ allowed: boolean; reason?: string }>
+}
+
+async function keyForProject(db: SupabaseClient, projectId: string, keyId: string): Promise<string | null> {
+  const { data } = await projectOrgRow(db as never, projectId)
+  if (!data?.organization_id) return null
+  const k = await cursorKeyById(db, keyId, data.organization_id, { requireActive: false, projectId })
+  return k.ok ? k.apiKey : null
+}
+
+export async function cursorReviewTurn(db: SupabaseClient, input: CursorReviewTurnInput, deps: CursorReviewDeps = {}): Promise<CursorReviewTurn> {
+  if (!(await (deps.flagOn ?? routerFlagOn)(db, input.projectId))) return { kind: 'off' }
+  const { data: rowData, error: rowErr } = await db.from('fix_reviews').select('cursor_review').eq('id', input.reviewId).maybeSingle()
+  // Before migration 20261217130000 there is nowhere to keep a running review: API review.
+  if (rowErr) return { kind: 'off' }
+  const prior = parseCursorReviewState((rowData as { cursor_review?: unknown } | null)?.cursor_review)
+
+  if (prior && prior.head_sha === input.headSha) {
+    if (prior.status === 'fallback') return { kind: 'fallback', why: prior.why ?? 'the Cursor review failed on this commit', state: prior }
+    if (prior.status === 'running') {
+      let run: ReadOnlyRun | null = null
+      try {
+        const apiKey = await (deps.keyFor ?? ((p, k) => keyForProject(db, p, k)))(input.projectId, prior.key_id)
+        if (apiKey) run = await (deps.readRun ?? ((key, s) => readReadOnlyRun(key, s.agent_id, s.run_id)))(apiKey, prior)
+      } catch (err) {
+        clog.warn('Cursor review run not read (next tick, or the time limit)', { reviewId: input.reviewId, err: err instanceof Error ? err.message : String(err) })
+      }
+      const step = cursorReviewStep(prior, run, input.now)
+      const ended = { ...prior, run_id: run?.runId ?? prior.run_id, finished_at: input.now.toISOString() }
+      if (step.kind === 'wait') return { kind: 'pending', state: { ...prior, run_id: run?.runId ?? prior.run_id } }
+      await markRouterRunFinished(db, { attemptId: input.attemptId, role: 'review', reviewId: input.reviewId }, run?.durationMs ?? null, input.now)
+      if (step.kind === 'answered') return { kind: 'answered', object: step.object, state: { ...ended, status: 'answered' }, durationMs: run?.durationMs ?? null }
+      return { kind: 'fallback', why: step.why, state: { ...ended, status: 'fallback', why: step.why } }
+    }
+    // Answered on this head already: a person asked for a fresh review; a new Cursor run starts below.
+  }
+
+  // A new Cursor review on this head: an agent start, so the app's safety stops are asked first.
+  const safety = await (deps.safety ?? ((d, p) => safetyCheck(d, p, 'fix')))(db, input.projectId)
+  if (!safety.allowed) return { kind: 'fallback', why: `no Cursor reviewer: ${safety.reason ?? 'coding agents are paused for this app'}`, state: null }
+  const { data: att } = await db.from('fix_attempts').select('llm_model, external_agent_ref').eq('id', input.attemptId).maybeSingle()
+  const a = (att ?? null) as { llm_model?: string | null; external_agent_ref?: { key_id?: string | null } | null } | null
+  const pick = await (deps.pick ?? pickRoleModel)(db, {
+    projectId: input.projectId,
+    role: 'review',
+    attemptId: input.attemptId,
+    preferKeyId: a?.external_agent_ref?.key_id ?? null,
+    writerModel: a?.llm_model ?? null,
+    now: input.now,
+  })
+  if (!pick.ok) return { kind: 'fallback', why: `no Cursor reviewer: ${pick.why}`, state: null }
+  if (!pick.apiKey || !pick.keyId) return { kind: 'fallback', why: 'no Cursor account may pay for the review', state: null }
+  const n = (prior?.head_sha === input.headSha ? Number(prior.n ?? 1) : 0) + 1
+  try {
+    const started = await (deps.start ?? startReadOnlyAgent)({
+      apiKey: pick.apiKey,
+      seed: `${input.reviewId}:review:${input.headSha}:${n}`,
+      repoUrl: input.repoUrl,
+      prUrl: input.prUrl,
+      prompt: buildCursorReviewPrompt(input.system, input.prompt),
+      model: pick.spec,
+      name: `Mushi Mushi review ${input.attemptId.slice(0, 8)}`,
+    })
+    await markCursorKeyPaid(db, pick.keyId)
+    const decisionId = await recordRouterDecision(db, { projectId: input.projectId, attemptId: input.attemptId, reviewId: input.reviewId, pick, keyId: pick.keyId, runAgentId: started.agentId })
+    const state: CursorReviewState = {
+      status: 'running',
+      model: pick.spec,
+      key_id: pick.keyId,
+      agent_id: started.agentId,
+      run_id: started.runId,
+      head_sha: input.headSha,
+      started_at: input.now.toISOString(),
+      decision_id: decisionId,
+      n,
+    }
+    return { kind: 'pending', state }
+  } catch (err) {
+    const why = `the Cursor reviewer did not start (${(err instanceof Error ? err.message : String(err)).slice(0, 200)})`
+    clog.warn('Cursor review not started; the API review answers', { reviewId: input.reviewId, why })
+    return { kind: 'fallback', why, state: null }
+  }
+}

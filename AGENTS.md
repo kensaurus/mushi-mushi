@@ -570,6 +570,22 @@ Admin UI: `MergeFixPreflight`, `FixCiFeedback`, `pickPrimaryFixAttempt()` in
 
 ---
 
+## Fix role router (ADR 0140, Dec 2026)
+
+Behind the release flag `fix_role_router` (ring 0, operator apps). Each Cursor fix has three roles,
+each with a model an optimiser picks; nothing in code names a model.
+
+| Piece | Where | What |
+| --- | --- | --- |
+| The math (pure) | `_shared/model-router.ts` | Beta posterior per (role, model) from stored benchmarks rescaled to our outcomes; Thompson pick; cost per run; λ per pool (0 when credit would expire unused); reviewer never the writer's family |
+| Reads / writes | `_shared/model-router-db.ts`, `model-router-meter.ts` | Live GET /v1/models (cached a day), `model_router_priors`, `model_router_outcomes()`, accounts the router may spend (spend-down on), `model_router_decisions`, meter-delta cost |
+| Plan step | `_shared/fix-plan-phase*.ts`, `fix-worker`, `agent-status-poll` | Read-only planner first (`fix_attempts.fix_plan`); the poller starts the writer with the plan (or without one after 20 min, and says so) via `_shared/cloud-writer-start.ts` |
+| Review on Cursor | `_shared/cursor-review*.ts`, `agent-pr-review` | Read-only reviewer on the PR head, same verdict schema; API review on failure (`fix_reviews.review_path`) |
+| Console | `GET/PUT /v1/admin/projects/:id/fix-roles` (api-loop), `FixRoleModels.tsx` | Plan / Write / Review pickers, Auto by default, last pick and why |
+
+Overrides: the dispatch's `model_override` > `project_settings.fix_{plan,write,review}_model` > the
+optimiser. `cursor_default_model` is the writer's fallback when the router cannot pick.
+
 ## One package for users (ADR 0060, Nov 2026)
 
 Users install ONE package: `npm install mushi-mushi`, then import from

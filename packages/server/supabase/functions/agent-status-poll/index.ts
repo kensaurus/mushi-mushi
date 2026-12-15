@@ -23,7 +23,10 @@
  *     copied onto `fix_attempts.branch_name` so the GitHub indexer can match
  *     the PR by head ref even before this poller sees it;
  *   - open attempts older than 24 h are failed ("gave up") so the dispatch
- *     job stops blocking re-dispatch of the report.
+ *     job stops blocking re-dispatch of the report;
+ *   - first, every fix still in its plan step (ADR 0140, fix_plan.status
+ *     running) is moved on by advancePlanSteps, which starts the writer when
+ *     the plan ends; the scan below skips those attempts (no writer yet).
  *
  * Auth: `requireServiceRoleAuth` — invoked by pg_cron `mushi-agent-status-poll`
  * (migration 20260912007000, schedule `5-55/5 * * * *`) via
@@ -44,6 +47,8 @@ import {
   type CloudAgentAdapter,
   type FixAttemptRow,
 } from '../_shared/agent-adapters.ts'
+import { advancePlanSteps, type PlanAdvanceSummary } from '../_shared/fix-plan-phase-db.ts'
+import { markRouterRunFinished } from '../_shared/model-router-db.ts'
 
 const log = rootLog.child('agent-status-poll')
 
@@ -65,13 +70,27 @@ export interface PollSummary {
   expired: number
   errors: number
   skipped: number
+  /** ADR 0140 plan steps moved on this tick. */
+  plans?: PlanAdvanceSummary
 }
 
 export interface PollOptions {
   now?: Date
   /** Override for tests. */
   adapterFor?: (kind: string) => CloudAgentAdapter
+  /** Override for tests (default: advancePlanSteps). */
+  advancePlans?: (db: SupabaseClient, now: Date) => Promise<PlanAdvanceSummary>
 }
+
+/** The open-attempt scan, with fix_plan where migration 20261217130000 added it. */
+async function selectOpen(build: (columns: string) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>) {
+  const first = await build(`${ATTEMPT_COLUMNS}, fix_plan`)
+  if (!first.error || !/fix_plan|42703|PGRST204/.test(`${first.error.code ?? ''} ${first.error.message ?? ''}`)) return first
+  return build(ATTEMPT_COLUMNS)
+}
+
+/** An attempt still in its plan step has no writer run to poll. */
+const inPlanStep = (row: unknown) => ((row as { fix_plan?: { status?: unknown } | null }).fix_plan?.status === 'running')
 
 export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions = {}): Promise<PollSummary> {
   const now = opts.now ?? new Date()
@@ -91,18 +110,25 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
     skipped: 0,
   }
 
+  // 0. ADR 0140: plan steps first, so a plan that ended starts its writer on this tick.
+  try {
+    summary.plans = await (opts.advancePlans ?? ((d, n) => advancePlanSteps(d, { now: n })))(db, now)
+  } catch (err) {
+    log.warn('plan steps not advanced (next tick)', { err: err instanceof Error ? err.message : String(err) })
+  }
+
   // 1. Give up on zombies (> 24 h open) so ALREADY_DISPATCHED stops blocking
   //    the report. Same batch cap as the poll loop.
-  const { data: stale, error: staleErr } = await db
+  const { data: stale, error: staleErr } = await selectOpen((cols) => db
     .from('fix_attempts')
-    .select(ATTEMPT_COLUMNS)
+    .select(cols)
     .in('agent', kinds)
     // A combined fix's children have no vendor run of their own (ADR 0111).
     .is('combined_into', null)
     .in('status', OPEN_STATUSES)
     .lt('started_at', maxAgeIso)
     .order('started_at', { ascending: true })
-    .limit(POLL_BATCH)
+    .limit(POLL_BATCH))
   if (staleErr) {
     log.warn('stale attempt scan failed', { error: staleErr.message })
   }
@@ -120,9 +146,9 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
   }
 
   // 2. Poll the open ones.
-  const { data: rows, error: rowsErr } = await db
+  const { data: rows, error: rowsErr } = await selectOpen((cols) => db
     .from('fix_attempts')
-    .select(ATTEMPT_COLUMNS)
+    .select(cols)
     .in('agent', kinds)
     // A combined fix's children have no vendor run of their own (ADR 0111).
     .is('combined_into', null)
@@ -130,13 +156,18 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
     .lt('started_at', minAgeIso)
     .gte('started_at', maxAgeIso)
     .order('started_at', { ascending: true })
-    .limit(POLL_BATCH)
+    .limit(POLL_BATCH))
   if (rowsErr) {
     logDbFailure(log, 'open attempt scan failed', rowsErr, { error: rowsErr.message })
     return summary
   }
 
   for (const row of (rows ?? []) as FixAttemptRow[]) {
+    // ADR 0140: still planning; advancePlanSteps owns it until the writer starts.
+    if (inPlanStep(row)) {
+      summary.working++
+      continue
+    }
     summary.scanned++
     const target = {
       attemptId: row.id,
@@ -174,6 +205,11 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
         continue
       }
       const applied = await applyCloudAgentOutcome(db, target, outcome)
+      // ADR 0140: the routed writer's run ended (its share of the meter is weighed by run time).
+      if (row.agent === 'cursor_cloud' && poll.status !== 'working') {
+        const ms = typeof poll.ref?.durationMs === 'number' ? poll.ref.durationMs : null
+        await markRouterRunFinished(db, { attemptId: row.id, role: 'write' }, ms, now).catch(() => null)
+      }
       if (!applied.applied) {
         summary.skipped++
         continue

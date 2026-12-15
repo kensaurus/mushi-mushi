@@ -126,7 +126,13 @@ describe('runAgentStatusPoll — selection', () => {
   it('scans open cloud attempts inside the 2 min … 24 h window, oldest first, 20 per tick, PR or not', async () => {
     const { db, queries } = pollDb([])
     await runAgentStatusPoll(db, { now: NOW, adapterFor: () => fakeAdapter(async () => ({ status: 'working' })) })
-    const scans = findQueries(queries, 'fix_attempts', 'select')
+    const all = findQueries(queries, 'fix_attempts', 'select')
+    // ADR 0140: the plan-step scan runs first; it reads only attempts still planning.
+    expect(all).toHaveLength(3)
+    const planScan = all.find((q) => hasFilter(q, 'eq', 'fix_plan->>status'))!
+    expect(planScan.filters).toContainEqual({ method: 'eq', args: ['fix_plan->>status', 'running'] })
+    expect(planScan.filters).toContainEqual({ method: 'eq', args: ['agent', 'cursor_cloud'] })
+    const scans = all.filter((q) => q !== planScan)
     expect(scans).toHaveLength(2)
     const open = scans.find((q) => hasFilter(q, 'gte', 'started_at'))!
     expect(open.filters).toContainEqual({ method: 'in', args: ['agent', ['cursor_cloud', 'github_cloud_agent']] })

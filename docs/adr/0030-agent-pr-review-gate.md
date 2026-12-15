@@ -296,3 +296,29 @@ the verdict, but no new fix starts on its own: the report's approved acceptance 
 production, and otherwise a person checks. A person's request (the note sent with Start a fix, or an
 Ask for changes) reaches the review as the intended goal, fenced as untrusted data, so a fix a
 person steered is judged against what they asked, not only the original report.
+
+## Amendment (2026-12-15): the review can run on Cursor credit
+
+Serves promise: N4 and N6 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
+
+On apps with the release flag `fix_role_router` (ADR [0140](0140-an-optimiser-picks-the-model-that-plans-writes-and-reviews-each-fix.md)),
+a read-only Cursor agent reviews the pull request first, on Cursor credit, before the review on the
+app's own AI key.
+
+- **The model** is the role router's pick for review: never of the writer's family, chosen by our
+  reviews' agreement with what happened and the published review benchmark, priced against what the
+  account's credit is worth before its reset. An app can fix it (`fix_review_model`).
+- **The same review.** The agent checks out the pull request's head (it opens no pull request and
+  never pushes to the branch, so no `synchronize` re-queues the review), reads the same instructions
+  and input the API review reads, and answers with the same verdict object. That object goes through
+  `normalizeReview`, the PR comment, the timeline and the merge gate unchanged. The reviewer is named
+  by its family ("Gemini review: hold").
+- **It spans ticks.** While the agent works, the review row goes back to the queue every 4 minutes
+  without counting a try. The app's safety stops are asked before a reviewer starts.
+- **Never unreviewed.** If the agent cannot start, fails, answers without a valid verdict, opens a
+  pull request, or takes 30 minutes, the API review answers in the same tick, as before this
+  amendment. `fix_reviews.review_path` records `cursor`, `api` or `api_fallback`; `cursor_review`
+  records the run, why it fell back, and whether the fallback reviewer shares the writer's family
+  (an app whose only AI key is OpenAI cannot avoid it when GPT wrote the fix: it is recorded, not
+  hidden).
+- A Cursor review spends no AI budget and records no AI usage; its cost is the router's decision row.
