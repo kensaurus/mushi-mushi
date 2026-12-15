@@ -127,6 +127,8 @@ describe('pickRoleModel', () => {
     expect(s).toMatchObject({ ok: true, source: 'setting', spec: 'claude-opus-5-5?effort=high' })
     const opt = await pickRoleModel(routerDb().db, { projectId: 'p1', role: 'plan', attemptId: 'a1', now: NOW })
     expect(opt).toMatchObject({ ok: true, source: 'optimiser' })
+    // No metered run yet: list-price dollars.
+    expect(opt.ok && opt.source === 'optimiser' && opt.cost.unit).toBe('usd')
     // Credit rolls over: it always has a price.
     expect(opt.ok && opt.source === 'optimiser' && opt.lambda).toBeGreaterThan(0)
     if (opt.ok && opt.source === 'optimiser') {

@@ -451,10 +451,11 @@ export async function recordRouterDecision(
     alpha: opt?.alpha ?? null,
     beta: opt?.beta ?? null,
     cost_value: opt?.cost.value ?? null,
-    cost_unit: opt ? 'usd' : null,
+    // A pool once metered is priced in its own percent, else list-price dollars (ADR 0140).
+    cost_unit: opt ? opt.cost.unit : null,
     cost_usd_prior: opt?.usdPrior ?? null,
     candidates: opt
-      ? opt.candidates.map((c) => ({ model: c.modelId, pool: c.pool, mean: round(c.mean), ci: [round(c.ci[0]), round(c.ci[1])], sample: round(c.sample), cost: round(c.cost.value), cost_source: c.cost.source, lambda: round(c.lambda), score: round(c.score), ...(c.excluded ? { excluded: c.excluded } : {}) }))
+      ? opt.candidates.map((c) => ({ model: c.modelId, pool: c.pool, mean: round(c.mean), ci: [round(c.ci[0]), round(c.ci[1])], sample: round(c.sample), cost: round(c.cost.value), unit: c.cost.unit, cost_source: c.cost.source, lambda: round(c.lambda), score: round(c.score), ...(c.excluded ? { excluded: c.excluded } : {}) }))
       : [],
     why: opt ? null : (p as { why: string }).why,
     run_agent_id: row.runAgentId ?? null,
