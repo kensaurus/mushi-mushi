@@ -51,10 +51,9 @@ function prNumberFrom(url: string | undefined): string | null {
 function VersionTable({ view }: { view: UpdateCenterView }) {
   if (view.packages.length === 0) {
     return (
-      <HelpNote>
-        Not checked yet — no app has reported its Mushi Mushi SDK version. It shows up after your app
-        checks in or sends its first report.
-      </HelpNote>
+      <p className="text-xs text-fg-muted">
+        Not checked yet: it shows once an app checks in or sends its first report.
+      </p>
     )
   }
   // The package name stays on one line ("@mushi-/mushi/web" broke at its hyphen on a phone); a
