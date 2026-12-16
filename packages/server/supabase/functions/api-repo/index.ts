@@ -56,6 +56,7 @@ import { registerPluginsMarketplaceRoutes } from '../api/routes/plugins-marketpl
 import { registerByokKeysRoutes } from '../api/routes/byok-keys.ts'
 import { registerResearchRoutes } from '../api/routes/research.ts'
 import { registerFixRolesRoutes } from '../api/routes/fix-roles.ts'
+import { registerAuditPipelineRoutes } from '../api/routes/audit-pipelines.ts'
 
 ensureSentry('api-repo')
 
@@ -85,6 +86,8 @@ registerByokKeysRoutes(app)
 registerResearchRoutes(app)
 // The models that plan, write and review an app's fixes (ADR 0140), here for its imports (the router).
 registerFixRolesRoutes(app)
+// Read-only audit pipelines (skill-audit-steps.ts): the payer and router modules are already here.
+registerAuditPipelineRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

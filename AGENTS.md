@@ -467,6 +467,21 @@ git repo skills/SKILL.md
 | `handoff` | Composes a "run packet" (skill instructions + report context) for the dev's local Cursor agent via CLI/MCP |
 | `cloud` | Each step dispatches a Cursor Cloud agent run via the existing plugin; step status streams to the console |
 
+### Read-only audit steps (Dec 2026)
+
+A step whose skill only reads is a **read-only step**. That covers `audit-*` and `plan-*` slugs, catalog category `audit` or `plan`, and runs started through the audit route. It never takes the draft-PR dispatch above.
+
+- `agent-status-poll` starts it with `startReadOnlyAgent`: `autoCreatePR` false plus the read-only rules. A run that lists a pull request fails the step.
+- **Who pays:** the pool account chosen on the run (`skill_pipeline_runs.cursor_key_id`, through `resolveChosenCursorKey`), otherwise the app's next pool account (`cursorKeyForNewWork`). The Integrations key never pays.
+- **Model:** the role router's `plan` pick on that account (`pickRoleModel`), recorded in `model_router_decisions` (`fix_attempt_id` null; the step keeps `router_decision_id`).
+- **Output:** the agent's final answer is kept in `skill_pipeline_step_runs.output`, up to 60,000 characters.
+- **Write steps** keep today's behaviour. A write step after a read-only one goes through the plugin dispatch.
+- **Code:** `_shared/skill-audit-steps.ts` (pure) and `_shared/skill-audit-steps-db.ts`. Migration `20261217150000_skill_pipeline_readonly_steps.sql`.
+
+| Route | Auth | Purpose |
+|-------|------|---------|
+| `POST /v1/admin/projects/:id/audit-pipelines` | `jwtAuth` (console or agent account), non-viewers, 4 per app an hour | `{ skills?, cursorKeyId?, focus? }` starts a cloud run of read-only steps. The default is the catalog's `audit-security`, `audit-ux-journeys`, `audit-performance` and `audit-accessibility`. A payer the app cannot use, or the Integrations key, returns **409 `ACCOUNT_CANNOT_PAY`** and nothing is written. Served by `api-repo`. |
+
 ### CLI Quick Reference
 
 ```bash

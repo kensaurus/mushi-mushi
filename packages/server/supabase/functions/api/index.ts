@@ -1157,6 +1157,8 @@ forwardToApiMore(['/v1/admin/needs-you/counts']);
 forwardToApiLoop(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']);
 // fix-roles.ts (ADR 0140: the models that plan, write and review each fix): api-repo, the overflow with room.
 forwardToApiRepo(['/v1/admin/projects/:id/fix-roles']);
+// audit-pipelines.ts (read-only audit steps on the pool, routed like a plan step): api-repo, beside fix-roles.
+forwardToApiRepo(['/v1/admin/projects/:id/audit-pipelines'], ['POST']);
 // cursor-turns.ts (which accounts take turns) stays on api-more; its key guards are in byok-key-guards.ts.
 forwardToApiMore(['/v1/admin/projects/:id/cursor-turns']);
 // telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
