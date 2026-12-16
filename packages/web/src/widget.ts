@@ -262,6 +262,10 @@ export class MushiWidget {
   private assistantThreadId: string | null = null;
   private assistantSending = false;
   private assistantError: string | null = null;
+  /** The on-demand views chunk is being fetched for the open panel. */
+  private viewsPending = false;
+  /** The last fetch of the views chunk failed; only Retry imports it again. */
+  private viewsFailed = false;
 
   constructor(config: MushiWidgetConfig = {}, callbacks: WidgetCallbacks) {
     this.config = {
@@ -1505,8 +1509,8 @@ export class MushiWidget {
       return;
     }
     const ctx = this.renderCtx();
-    if (!viewsModule && (LAZY_STEPS.has(this.step) || (this.step === 'success' && (this.channels.email || this.channels.push)))) {
-      void this.preloadViews().then(() => { if (this.isOpen) this.render(); });
+    if (!viewsModule && !this.viewsFailed && !this.viewsPending && (LAZY_STEPS.has(this.step) || (this.step === 'success' && (this.channels.email || this.channels.push)))) {
+      this.startViewsLoad();
     }
     const view = renderView(ctx);
     this.nudgeShake = false;
@@ -1901,6 +1905,7 @@ export class MushiWidget {
       rc: this.rc,
       lang: this.lang,
       views: viewsModule,
+      viewsFailed: this.viewsFailed,
       step: this.step,
       callbacks: this.callbacks,
       chip: this.chip,
@@ -2121,6 +2126,7 @@ export class MushiWidget {
       case 'track-report': if (this.lastReportId) void this.openTrackedReport(this.lastReportId); return;
       case 'copy-report-id': copyId(el); return;
       case 'reports': this.showMoreNav = false; void this.loadReporterReports(); return;
+      case 'retry-views': this.retryViewsLoad(); return;
       case 'retry-list': void this.loadReporterReports(); return;
       case 'retry-thread': if (this.selectedReportId) void this.openThread(this.selectedReportId); return;
       case 'reporter-reply': this.submitReporterReply(); return;
@@ -2563,13 +2569,30 @@ export class MushiWidget {
    * on a device that has filed a report, so Your reports opens instantly).
    * Devices that never filed one never download it. Never rejects.
    */
-  async preloadViews(): Promise<void> {
+  async preloadViews(): Promise<boolean> {
     try {
       await loadViews();
+      return true;
     } catch {
-      // A failed chunk fetch (offline, CSP) is retried on the next need.
+      // Clear the cached rejection so an explicit Retry imports again.
       viewsLoading = null;
+      return false;
     }
+  }
+
+  /** Load the views chunk for the open panel. A failure renders one error with Retry; nothing imports again until Retry. */
+  private startViewsLoad(): void {
+    this.viewsPending = true;
+    void this.preloadViews().then((ok) => {
+      this.viewsPending = false;
+      this.viewsFailed = !ok;
+      if (this.isOpen) this.render();
+    });
+  }
+
+  private retryViewsLoad(): void {
+    this.viewsFailed = false;
+    this.render();
   }
 
   /** The toast from GET /v1/reporter/updates (core's wording), naming the report when there is one. */

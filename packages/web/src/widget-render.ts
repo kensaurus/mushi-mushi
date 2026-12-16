@@ -61,6 +61,8 @@ import type {
 export interface WidgetRenderCtx {
   /** Lazily loaded Your reports + overflow views; null until the chunk arrives. */
   views: typeof Views | null;
+  /** The views chunk failed to load; show an error with Retry instead of the skeleton. */
+  viewsFailed: boolean;
   config: Required<MushiWidgetConfig>;
   locale: MushiLocale;
   /** Reporter-facing copy from core, already resolved to the widget locale. */
@@ -206,7 +208,10 @@ export const LAZY_STEPS: ReadonlySet<WidgetStep> = new Set(['reports', 'report-d
 function loadingView(ctx: WidgetRenderCtx): ViewRegions {
   const f = ctx.locale.flows;
   const title = ctx.step === 'report-detail' ? ctx.locale.panel.reportTitle : ctx.step === 'reports' ? f.reports.title : '';
-  return { header: renderHeader(ctx, title, true), lead: '', body: skeleton(f.reports.loading), footer: '' };
+  const body = ctx.viewsFailed
+    ? `<p class="mushi-error-inline" role="alert">${esc(ctx.rc.ui.loadError)} ${btn('retry-views', esc(ctx.rc.ui.retry), 'mushi-link-btn')}</p>`
+    : skeleton(f.reports.loading);
+  return { header: renderHeader(ctx, title, true), lead: '', body, footer: '' };
 }
 
 /** Render helpers the lazy views share with this module, passed in so the chunk never imports runtime code from the main entry. */
