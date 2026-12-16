@@ -207,6 +207,26 @@ describe('connector-backed radar rules', () => {
     const summary = await run.runRadar(db as never, P_A, deps() as never)
     expect(summary.results.filter((r) => r.ruleId.startsWith('revenuecat_')).every((r) => r.state === 'error')).toBe(true)
   })
+
+  // mushi-report: 186662b9-0612-452e-a30f-4d2dce7e256a
+  it('marks findings and detector reasons with "facts from <date>" when a connector snapshot is older than 30 h', async () => {
+    const staleAt = '2026-09-30T03:41:00Z'
+    const db = seed({
+      connector_snapshots: [{
+        kind: 'supabase', project_id: P_A, is_current: true, ok: true, error: null, observed_at: staleAt,
+        snapshot: { observedAt: staleAt, elements: {}, resources: [], facts: {
+          secretRpcs: [{ schema: 'public', name: 'get_secret', args: '', security_definer: true, anon_execute: true, public_execute: false, reads_secrets: true }],
+          buckets: [], functions: [], billedStorageBytes: null, pitrEnabled: null,
+        } },
+      }],
+    })
+    const summary = await run.runRadar(db as never, P_A, deps() as never)
+    const det = summary.results.find((r) => r.ruleId === 'rpc_secret_reachable_by_anon')
+    expect(det?.state).toBe('finding')
+    expect(det?.reason).toContain('facts from 2026-09-30')
+    const finding = db.table('gate_findings').find((f) => f.rule_id === 'rpc_secret_reachable_by_anon')
+    expect(String(finding?.message)).toContain('facts from 2026-09-30')
+  })
 })
 
 describe('recordCiRadar and readRadar', () => {
