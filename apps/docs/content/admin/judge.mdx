@@ -65,7 +65,7 @@ promises (N1 Intent first to N7 Join what was felt with what was seen), with a s
 and, right beside it, how many of its numbers were checked ("1 of 2 checked") or are planned
 ("1 planned"). Under each row are the numbers that check it, for example "Reports with a
 breakdown", "Reporters told "fixed" before the fix was live", "High-risk fixes merged with
-nobody reading the diff" or "Held fixes shipped without a person's decision".
+nobody reading the diff" or "Shipped past a hold, unsigned (held only)".
 
 - A number shows its value over its own window: 7 days for reports, 14 days for grades
   (the same as this page's header), 30 days for repairs and closes.
@@ -95,7 +95,7 @@ nobody reading the diff" or "Held fixes shipped without a person's decision".
 
 Among the numbers: "Diagnoses the grader agreed with" (this page's header agreement, target
 80%), "User reports closed without a fix and without telling the reporter" (30 days, target
-none), "Held fixes shipped without a person's decision" (a fix the AI review held that shipped
+none), "Shipped past a hold, unsigned (held only)" (a fix the AI review held that shipped
 inside a batch pull request with no person deciding; 30 days, out of every fix shipped, target
 none) and "Slowest response to a tap, in reports" (the 95th percentile of the INP the SDK
 attached to reports; a sample of moments someone reported, so it has no target).

@@ -24,6 +24,7 @@
 import type { NeedsYouItem, OwnerGateItem } from './projectHome'
 import { factorCountsFrom } from './personProof'
 import { heldRiskWords, type HeldCounts } from './heldCounts'
+import { factAttrs, factWords, heldNotReadSinceShip } from './facts'
 import { SIGN_OFFS_PATH } from './signOffs'
 
 /**
@@ -57,7 +58,9 @@ export function heldShipsGate(data: HeldShipCounts | null, projectId: string): N
     id: 'gate_held_ships',
     impact: 0,
     count: n,
-    text: `${n} ${n === 1 ? 'fix' : 'fixes'} shipped past a hold, not read since ${n === 1 ? 'it' : 'they'} shipped, ${heldRiskWords(c)}.`,
+    // The fact's one wording (lib/facts.ts), as Sign-offs says it.
+    text: `Shipped past a hold: ${factWords('held.not_read_since_ship_30d', heldNotReadSinceShip(c))}, ${heldRiskWords(c)}.`,
+    fact: factAttrs('held.not_read_since_ship_30d', heldNotReadSinceShip(c)),
     action: { label: 'Read them', to: `${SIGN_OFFS_PATH}?project=${encodeURIComponent(projectId)}` },
   }
 }

@@ -128,7 +128,7 @@ describe('GET held-fixes', () => {
     const data = await list()
     expect(data.rows.map((r) => r.attemptId)).toEqual([HIGH, LOW])
     expect(data.rows[0]).toMatchObject({ high: true, areas: ['sign-in'], person: null, diffUrl: 'https://github.com/acme/app/pull/1414/files', reviewSummary: expect.stringContaining('sign-in redirect'), reportTitle: 'Sign-in loops back to the login page' })
-    expect(data.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 1, acknowledged: 0 })
+    expect(data.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 1, acknowledged: 0, highUnreadLeastMinutes: 30 })
     // r4 P1-5: why it is high risk, and how serious (sign-in: tier 1).
     expect(data.rows[0]).toMatchObject({ riskTier: 1 })
   })
