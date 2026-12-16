@@ -132,7 +132,7 @@ vi.mock('../components/dashboard/QuotaBanner', () => ({ QuotaBanner: () => null 
 // Home's own reads (whose voice, promise tiles, where flow breaks) as markers: this file checks
 // where they sit, their own tests check what they say.
 vi.mock('../components/home/VoiceBar', () => ({ VoiceBar: () => createElement('div', { 'data-testid': 'mock-voice' }) }))
-vi.mock('../components/home/PromiseTiles', () => ({ PromiseTiles: () => createElement('div', { 'data-testid': 'mock-promises' }) }))
+vi.mock('../components/home/PromiseTiles', () => ({ usePromiseTileReads: () => ({}), PromiseTiles: () => createElement('div', { 'data-testid': 'mock-promises' }) }))
 vi.mock('../components/home/FlowBreaksCard', () => ({ FlowBreaksCard: () => createElement('div', { 'data-testid': 'mock-flow-breaks' }) }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

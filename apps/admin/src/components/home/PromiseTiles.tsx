@@ -9,12 +9,14 @@
  *          Numbers estimated from code (§1.5, N4) sit apart in purple and never count toward a
  *          state (Predicted).
  *
- *          Its own read of GET /v1/admin/projects/:id/promise-health (Your users).
+ *          Home asks for GET /v1/admin/projects/:id/promise-health (Your users) beside its own read,
+ *          through usePromiseTileReads: asked only once Home had answered, the tiles stayed grey for
+ *          both waits in a row (5.0 s on a cold start, 2026-12-17).
  */
 
 import { Link } from 'react-router-dom'
 import { Section } from '../ui'
-import { usePageData } from '../../lib/usePageData'
+import { usePageData, type PageDataState } from '../../lib/usePageData'
 import { factAttrs } from '../../lib/facts'
 import { waitingWords, type AttentionSummary } from '../../lib/attention'
 import { NorthStarLine } from '../promises/NorthStarLine'
@@ -23,10 +25,20 @@ import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
 import { promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseOwnerData } from '../../lib/promiseHealth'
 import { numberScopeShort, numberScopeWords, predictedWords, promiseHealthPath, promiseTiles, TILE_TONE, tileStateWords, type PromiseTile } from '../../lib/promiseTiles'
 
-export function PromiseTiles({ projectId }: { projectId: string }) {
-  const q = usePageData<PromiseHealthData>(promiseHealthPath(projectId))
-  // The owner's side (debt, baseline) arrives on its own read: the tiles never wait on it (PR 5).
-  const owner = usePageData<PromiseOwnerData>(promiseOwnerPath(projectId))
+export interface PromiseTileReads {
+  health: PageDataState<PromiseHealthData>
+  /** The owner's side (debt, baseline) arrives on its own read: the tiles never wait on it (PR 5). */
+  owner: PageDataState<PromiseOwnerData>
+}
+
+/** The tiles' two reads, started by the page so they run beside its own; null asks nothing. */
+export function usePromiseTileReads(projectId: string | null): PromiseTileReads {
+  const health = usePageData<PromiseHealthData>(projectId ? promiseHealthPath(projectId) : null)
+  const owner = usePageData<PromiseOwnerData>(projectId ? promiseOwnerPath(projectId) : null)
+  return { health, owner }
+}
+
+export function PromiseTiles({ projectId, reads: { health: q, owner } }: { projectId: string; reads: PromiseTileReads }) {
   // No answer yet is not "nothing measured": a placeholder of the tiles' own height, so nothing below moves.
   if (!q.data && !q.error) return <PromiseTilesPlaceholder />
   return <PromiseTilesView data={withOwner(q.data, owner.data)} failed={Boolean(q.error) && !q.data} now={Date.now()} projectId={projectId} />
