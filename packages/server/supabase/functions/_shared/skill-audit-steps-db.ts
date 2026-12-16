@@ -17,6 +17,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { capsOf, storedUsage, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
 import { cancelCursorRun } from './cursor-cloud.ts'
 import { cursorKeyById } from './cursor-key-by-id.ts'
 import { cursorKeyForNewWork, markCursorKeyPaid } from './cursor-keys.ts'
@@ -28,7 +29,7 @@ import { pickRoleModel, recordRouterDecision, routerAccounts, type RolePick } fr
 import { isAgentAccount } from './fix-decisions.ts'
 import { dispatchPluginEvent } from './plugins.ts'
 import { projectOrgRow } from './project-org.ts'
-import { auditStepOutcome, buildAuditStepPrompt, classifyAuditAnswer, type AuditArmOutcome } from './skill-audit-steps.ts'
+import { auditPoolHint, auditStepOutcome, buildAuditStepPrompt, buildVerifyStepPrompt, classifyAuditAnswer, type AuditArmOutcome } from './skill-audit-steps.ts'
 
 const alog = log.child('skill-audit-steps')
 export const AUDIT_BATCH = 20
@@ -43,6 +44,10 @@ export interface AuditRunRow {
   context_packet: string | null
   cursor_key_id: string | null
   created_by: string | null
+  /** A verification run: never a model of this family (the family of the answer it checks). */
+  avoid_family?: string | null
+  /** A verification run: the audit run whose answer it checks. */
+  verifies_run_id?: string | null
 }
 
 export interface AuditStepRow {
@@ -60,7 +65,7 @@ export interface AuditStepRow {
 }
 
 const STEP_COLUMNS = 'id, run_id, step_index, skill_slug, status, read_only, agent_ref, agent_run_id, cursor_key_id, router_decision_id, started_at'
-const RUN_COLUMNS = 'id, project_id, status, mode, context_packet, cursor_key_id, created_by'
+const RUN_COLUMNS = 'id, project_id, status, mode, context_packet, cursor_key_id, created_by, avoid_family, verifies_run_id'
 
 export type AuditPayer = { ok: true; keyId: string; apiKey: string } | { ok: false; message: string }
 
@@ -119,6 +124,8 @@ export async function auditRepoUrl(db: SupabaseClient, projectId: string): Promi
 }
 
 export interface AuditStepDeps {
+  /** The paying key's meter reading and caps, for the pool hint. */
+  keyUsage: (db: SupabaseClient, keyId: string) => Promise<{ usage: CursorUsage | null; caps: KeyCaps }>
   payer: typeof resolveAuditPayer
   repoUrl: typeof auditRepoUrl
   pick: typeof pickRoleModel
@@ -146,7 +153,15 @@ async function dispatchWriteStepDefault(db: SupabaseClient, run: AuditRunRow, st
   await dispatchPluginEvent(db, run.project_id, 'skill_pipeline.step.dispatched', { runId: run.id, stepIndex, skillSlug, contextPacket: run.context_packet ?? '', projectId: run.project_id })
 }
 
+/** A key's stored meter reading and caps (byok_keys.usage_reading, usage_cap_*). */
+async function readKeyUsage(db: SupabaseClient, keyId: string): Promise<{ usage: CursorUsage | null; caps: KeyCaps }> {
+  const { data } = await db.from('byok_keys').select('usage_reading, usage_cap_first, usage_cap_other').eq('id', keyId).maybeSingle()
+  const r = data as { usage_reading?: unknown; usage_cap_first?: unknown; usage_cap_other?: unknown } | null
+  return { usage: storedUsage(r?.usage_reading), caps: capsOf(r) }
+}
+
 export const defaultAuditStepDeps: AuditStepDeps = {
+  keyUsage: readKeyUsage,
   payer: resolveAuditPayer,
   repoUrl: auditRepoUrl,
   pick: pickRoleModel,
@@ -204,7 +219,23 @@ export async function startAuditStep(
     if (!repoUrl) return await fail('the app has no connected GitHub repo.')
     const payer = await deps.payer(db, run.project_id, run.cursor_key_id, { repoUrl, viewerId: run.created_by })
     if (!payer.ok) return await fail(payer.message)
-    const pick = await deps.pick(db, { projectId: run.project_id, role: 'plan', attemptId: step.id, namedKeyId: payer.keyId, skillSlug: step.skill_slug })
+    // A verification checks another model's answer: its family is never picked, and its own arm is verify:<skill>.
+    let source: { model: string; output: string } | null = null
+    if (run.verifies_run_id) {
+      const { data: src } = await db.from('skill_pipeline_step_runs').select('model, output').eq('run_id', run.verifies_run_id).order('step_index', { ascending: true }).limit(1).maybeSingle()
+      const row = src as { model?: string | null; output?: string | null } | null
+      if (!row?.output || !row.model) return await fail('the audit it verifies has no stored answer.')
+      source = { model: row.model, output: row.output }
+    }
+    const arm = source ? `verify:${step.skill_slug}`.slice(0, 80) : step.skill_slug
+    const avoidFamily = run.avoid_family ?? null
+    if (source && !avoidFamily) return await fail('a verification needs the family to avoid.')
+    // The pool furthest behind pace on the paying key (auditPoolHint); a pick with no model on it goes again without the hint.
+    const { usage, caps } = await deps.keyUsage(db, payer.keyId).catch(() => ({ usage: null, caps: { first: 98, other: 98 } }))
+    const poolHint = auditPoolHint(usage, caps, now)
+    const base = { projectId: run.project_id, role: 'plan' as const, attemptId: step.id, namedKeyId: payer.keyId, skillSlug: arm, avoidFamily }
+    let pick = await deps.pick(db, { ...base, poolHint })
+    if (!pick.ok && poolHint) pick = await deps.pick(db, base)
     if (!pick.ok) return await fail(`the router found no model (${pick.why}).`)
     // Only the payer pays: a pick priced on any other account starts nothing.
     if (pick.keyId !== payer.keyId) return await fail('the router priced another account than the one that pays.')
@@ -214,14 +245,16 @@ export async function startAuditStep(
       apiKey: payer.apiKey,
       seed: `skill-step:${step.id}`,
       repoUrl,
-      prompt: buildAuditStepPrompt({ skillSlug: step.skill_slug, skillBody: (skill as { body_md?: string | null } | null)?.body_md ?? null, contextPacket: run.context_packet, stepIndex: step.step_index, stepCount: count ?? step.step_index + 1 }),
+      prompt: source
+        ? buildVerifyStepPrompt({ skillSlug: step.skill_slug, sourceModel: source.model, sourceAnswer: source.output })
+        : buildAuditStepPrompt({ skillSlug: step.skill_slug, skillBody: (skill as { body_md?: string | null } | null)?.body_md ?? null, contextPacket: run.context_packet, stepIndex: step.step_index, stepCount: count ?? step.step_index + 1 }),
       model: pick.spec,
-      name: `Mushi Mushi audit ${step.skill_slug.slice(0, 40)}`,
+      name: `Mushi Mushi ${source ? 'verify' : 'audit'} ${step.skill_slug.slice(0, 40)}`,
     })
     await deps.markPaid(db, payer.keyId)
     const decisionId = await deps.record(db, { projectId: run.project_id, attemptId: null, pick: pick as Exclude<RolePick, { ok: false }>, keyId: payer.keyId, runAgentId: started.agentId })
     // The skill's own arm (model-router-skill-arm.ts): its outcome is written when the step ends.
-    if (decisionId) await db.from('model_router_decisions').update({ skill_slug: step.skill_slug.slice(0, 80) }).eq('id', decisionId)
+    if (decisionId) await db.from('model_router_decisions').update({ skill_slug: arm }).eq('id', decisionId)
     const { error } = await db
       .from('skill_pipeline_step_runs')
       .update({ agent_ref: started.agentId, agent_run_id: started.runId, model: pick.spec.slice(0, 200), cursor_key_id: payer.keyId, router_decision_id: decisionId, updated_at: new Date().toISOString() })
