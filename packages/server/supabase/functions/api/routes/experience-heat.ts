@@ -2,7 +2,7 @@
  * FILE: packages/server/supabase/functions/api/routes/experience-heat.ts
  * PURPOSE: GET /v1/admin/projects/:id/experience/heat?days=30 — Home's "Where flow breaks"
  *          card (ADR 0131): diagnosed reports grouped by area × breakdown code, split by who
- *          wrote them (end user, operator, agent, machine), so a person's pain is never
+ *          wrote them (end user, operator, paid tester, agent, machine), so a person's pain is never
  *          mixed with an agent's audit.
  *
  *          The rows counted are the ones the Bugs list shows for

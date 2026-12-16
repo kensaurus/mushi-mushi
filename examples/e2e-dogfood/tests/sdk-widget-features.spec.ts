@@ -95,11 +95,10 @@ async function openToDetailsStep(page: Page) {
   await openMushiWidget(page)
   await shadowWaitFor(page, '.mushi-panel.open')
 
-  // Step 2: pick the optional "Bug" type chip
-  await shadowWaitFor(page, '[data-category="bug"]')
-  await shadowClick(page, '[data-category="bug"]')
+  // Step 2: the report screen leads with ① "What were you trying to do?"; no type to pick first
+  await shadowWaitFor(page, '[data-role="trying"]')
 
-  // The textarea is on the same screen
+  // The free text is on the same screen
   await shadowWaitFor(page, '.mushi-textarea', 8000)
 }
 
@@ -152,57 +151,61 @@ test.describe('Mushi SDK widget — May 2026 Quality Pass', () => {
   })
 
   // ── 2. Panel opens ────────────────────────────────────────────────────────
-  test('2. Clicking launcher opens the one-screen report with type chips', async ({ page }) => {
+  test('2. Clicking launcher opens the one-screen report, intent first', async ({ page }) => {
     await openMushiWidget(page)
     await shadowWaitFor(page, '.mushi-panel.open')
-    await shadowWaitFor(page, '[data-category]')
+    await shadowWaitFor(page, '[data-role="trying"]')
 
     const info = await page.evaluate(() => {
       const host = document.querySelector('#mushi-mushi-widget') as HTMLElement & { shadowRoot: ShadowRoot }
       const shadow = host?.shadowRoot
+      const lead = shadow?.querySelector('[data-region="lead"]')
+      const order = ['[data-role="trying"]', '[data-role="feeling-step"]', '[data-role="description"]']
+        .map((sel) => (lead ? Array.from(lead.querySelectorAll('*')).indexOf(lead.querySelector(sel) as Element) : -1))
       return {
         panelOpen: shadow?.querySelector('.mushi-panel')?.classList.contains('open'),
-        categoryButtons: Array.from(shadow?.querySelectorAll('[data-category]') ?? []).map(b => b.getAttribute('data-category')),
+        order,
       }
     })
     expect(info.panelOpen, 'panel is open').toBe(true)
-    expect(info.categoryButtons.length, 'category options rendered').toBeGreaterThan(0)
-    expect(info.categoryButtons, 'bug category present').toContain('bug')
+    expect(info.order.every((i) => i >= 0), 'all three questions rendered').toBe(true)
+    expect([...info.order].sort((a, b) => a - b), '① trying, ② what happened, ③ free text').toEqual(info.order)
   })
 
   // ── 3. Type chips ─────────────────────────────────────────────────────────
-  test('3. Type chips are an optional single-select radio group', async ({ page }) => {
+  test('3. "What happened?" is an optional single-select radio group', async ({ page }) => {
     await openToDetailsStep(page)
+    await shadowClick(page, '[data-action="feeling"][data-value="stuck_after_error"]')
     const checked = await page.evaluate(() => {
       const host = document.querySelector('#mushi-mushi-widget') as HTMLElement & { shadowRoot: ShadowRoot }
-      return Array.from(host?.shadowRoot?.querySelectorAll('[role="radio"][data-category]') ?? [])
+      return Array.from(host?.shadowRoot?.querySelectorAll('[role="radio"][data-action="feeling"]') ?? [])
         .filter((c) => c.getAttribute('aria-checked') === 'true')
-        .map((c) => c.getAttribute('data-category'))
+        .map((c) => c.getAttribute('data-value'))
     })
-    expect(checked, 'exactly the Bug chip is selected').toEqual(['bug'])
+    expect(checked, 'exactly one answer is selected').toEqual(['stuck_after_error'])
   })
 
   // ── 4. Send hint ──────────────────────────────────────────────────────────
-  test('4. Send stays disabled with an inline hint until the minimum is met', async ({ page }) => {
+  test('4. Send is not ready until the reporter says one thing, with an inline hint', async ({ page }) => {
     await openToDetailsStep(page)
-
-    await shadowFill(page, '.mushi-textarea', 'Hello')
-    await page.waitForTimeout(400)
-    const state = await page.evaluate(() => {
+    const ready = () => page.evaluate(() => {
       const host = document.querySelector('#mushi-mushi-widget') as HTMLElement & { shadowRoot: ShadowRoot }
-      const shadow = host?.shadowRoot
-      return shadow?.querySelector('[data-action="submit"]')?.getAttribute('aria-disabled')
+      return host?.shadowRoot?.querySelector('[data-action="submit"]')?.getAttribute('data-ready')
     })
-    expect(state, 'Send disabled under the minimum').toBe('true')
-    expect((await shadowText(page, '[data-role="hint"]')).length, 'hint explains why').toBeGreaterThan(0)
+    expect(await ready(), 'nothing said yet').toBe('false')
+    expect((await shadowText(page, '[data-role="hint"]')).length, 'hint says what is enough').toBeGreaterThan(0)
+
+    // No minimum length: one short line is enough. Nothing is sent.
+    await shadowFill(page, '.mushi-textarea', 'Hi')
+    await page.waitForTimeout(400)
+    expect(await ready(), 'one short line is enough').toBe('true')
   })
 
-  // ── 5. Too-short text is never sent ───────────────────────────────────────
-  test('5. Submitting too-short text keeps the panel on the report screen', async ({ page }) => {
+  // ── 5. An empty report is never sent ──────────────────────────────────────
+  // Runs against the live console: it must never file a real report, so it sends nothing at all.
+  test('5. Submitting with nothing said keeps the panel on the report screen', async ({ page }) => {
     await openToDetailsStep(page)
 
-    await shadowFill(page, '.mushi-textarea', 'Bug')
-    await page.waitForTimeout(200)
     await shadowClick(page, '[data-action="submit"]')
     await page.waitForTimeout(600)
 
@@ -211,7 +214,7 @@ test.describe('Mushi SDK widget — May 2026 Quality Pass', () => {
       const shadow = host?.shadowRoot
       return !!shadow?.querySelector('.mushi-textarea') && !shadow?.querySelector('.mushi-success')
     })
-    expect(stillOnReport, 'no receipt for a too-short report').toBe(true)
+    expect(stillOnReport, 'no receipt for an empty report').toBe(true)
   })
 
   // ── 6. Screenshot button loading state ────────────────────────────────────

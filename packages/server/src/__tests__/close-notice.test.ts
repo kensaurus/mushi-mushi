@@ -71,7 +71,8 @@ describe('decideCloseNotice: no end user report closes in silence', () => {
   })
 
   it('records nothing for a report no end user wrote', () => {
-    for (const k of ['operator', 'agent', 'machine']) expect(decide({ report: { reporter_kind: k, addressable: true } })).toBeNull()
+    // A paid tester (reporter-kind.ts rule 7) is not the app's user: no close notice either.
+    for (const k of ['operator', 'tester', 'agent', 'machine']) expect(decide({ report: { reporter_kind: k, addressable: true } })).toBeNull()
     // No stored kind: the rules of reporter-kind.ts (a widget report is an end user's; Sentry is a machine).
     expect(decide({ report: { reporter_kind: null, source: 'widget', addressable: true } })).toMatchObject({ sent: true })
     expect(decide({ report: { reporter_kind: null, source: 'sentry', addressable: true } })).toBeNull()
