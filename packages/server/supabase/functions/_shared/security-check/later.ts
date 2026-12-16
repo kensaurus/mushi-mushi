@@ -37,3 +37,9 @@ export function putOffUntil(meta: Record<string, unknown> | null | undefined, no
 export function personOnly(meta: Record<string, unknown> | null | undefined): boolean {
   return ((meta ?? {}) as { security_check?: { person_only?: unknown } }).security_check?.person_only === true
 }
+
+/** Why only a person may start it: 'tenancy' (who can reach each tenant's data), else the drift choice. */
+export function personOnlyWhy(meta: Record<string, unknown> | null | undefined): 'tenancy' | 'drift' | null {
+  if (!personOnly(meta)) return null
+  return ((meta ?? {}) as { security_check?: { person_why?: unknown } }).security_check?.person_why === 'tenancy' ? 'tenancy' : 'drift'
+}
