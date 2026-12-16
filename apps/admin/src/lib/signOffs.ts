@@ -195,9 +195,17 @@ export function signOffHeadline(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnkn
 export function signOffDetail(c: HeldCounts): string {
   const p = signOffProgress(c)
   const baseline = Math.max(0, c.highUnreviewed - leadCount(c))
+  const lead = leadCount(c)
   const parts: string[] = []
-  if (p.time) parts.push(`${p.time} to read all ${c.highUnreviewed} high-risk`)
-  if (baseline > 0) parts.push(`${baseline} of them only ${baseline === 1 ? 'changes' : 'change'} a check's own baseline`)
+  // The headline counts the lead ones; the time covers them and the baseline-only ones, said so the
+  // two numbers add up on screen (live walk 2026-12-16: "16 high-risk …" above "all 17 high-risk").
+  if (p.time) {
+    parts.push(
+      baseline > 0
+        ? `${p.time} to read these ${lead} and ${baseline} more that only ${baseline === 1 ? 'changes' : 'change'} a check's own baseline`
+        : `${p.time} to read ${lead === 1 ? 'it' : `these ${lead}`}`,
+    )
+  } else if (baseline > 0) parts.push(`${baseline} more only ${baseline === 1 ? 'changes' : 'change'} a check's own baseline`)
   if (p.otherUnread > 0) parts.push(`${p.otherUnread} more held ${p.otherUnread === 1 ? 'fix' : 'fixes'} to read later`)
   return parts.join(' · ')
 }

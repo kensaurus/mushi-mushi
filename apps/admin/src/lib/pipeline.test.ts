@@ -30,8 +30,8 @@ describe('pipeline helpers', () => {
   it('ageLabel: minutes, hours, then days', () => {
     const now = Date.parse('2026-10-26T12:00:00Z')
     expect(ageLabel('2026-10-26T11:45:00Z', now)).toBe('15 min')
-    expect(ageLabel('2026-10-26T02:00:00Z', now)).toBe('10 h')
-    expect(ageLabel('2026-10-23T12:00:00Z', now)).toBe('3 d')
+    expect(ageLabel('2026-10-26T02:00:00Z', now)).toBe('10 hours')
+    expect(ageLabel('2026-10-23T12:00:00Z', now)).toBe('3 days')
     expect(ageLabel(null, now)).toBe('')
   })
 
@@ -145,8 +145,8 @@ describe('pipeline helpers', () => {
 
   // Console walk r8 (2026-12-11, #5): "Who opens fixes: server 0 · local 0" beside "Merged, 7 d 19".
   it('openerSummaryLine names its unit (apps) and window (24 h)', () => {
-    expect(openerSummaryLine({ server: 0, local: 0, nobody: 1, total: 1 }, false)).toBe('Apps that opened a fix, last 24 h: server 0 apps · your computer 0 apps (of 1)')
-    expect(openerSummaryLine({ server: 1, local: 2, nobody: 1, total: 4 }, true)).toBe('Apps that opened a fix, last 24 h: server 1 app · your computer 2 apps · none 1 app (of 4)')
+    expect(openerSummaryLine({ server: 0, local: 0, nobody: 1, total: 1 }, false)).toBe('Apps that opened a fix, last 24 hours: server 0 apps · your computer 0 apps (of 1)')
+    expect(openerSummaryLine({ server: 1, local: 2, nobody: 1, total: 4 }, true)).toBe('Apps that opened a fix, last 24 hours: server 1 app · your computer 2 apps · none 1 app (of 4)')
   })
 
   it('openerSummary counts apps by who opened a fix in 24 h', () => {

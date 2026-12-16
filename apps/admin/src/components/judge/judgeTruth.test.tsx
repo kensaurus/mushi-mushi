@@ -117,7 +117,7 @@ describe('M1 (T2): one number, two populations, never unlabelled on one screen',
   it('the header, its breakdown line and every Promise health row say whose rows they count', () => {
     drawOverview(stats(ago(4)), promiseData(ago(4)))
     const header = host.querySelector('[aria-label="Triage grading status"]')!
-    expect(header.textContent).toContain(`Agreed · ${POPULATION_WORDS.everyone} · 14d`)
+    expect(header.textContent).toContain(`Agreed · ${POPULATION_WORDS.everyone} · 14 days`)
     const line = host.querySelector('[data-testid="judge-breakdown-agreement"]')!
     expect(line.textContent).toContain('36% agreed')
     expect(line.textContent).toContain(POPULATION_WORDS.everyone)
@@ -131,8 +131,8 @@ describe('M1 (T2): one number, two populations, never unlabelled on one screen',
     const users = host.querySelector('[data-metric="breakdown_agreement"]')!
     expect(users.getAttribute('data-population')).toBe('your_users')
     expect(users.textContent).toContain(POPULATION_WORDS.your_users)
-    // The chip shows "Not measured: no graded user reports, 14 d"; the full reason is its tooltip (text walls round 3).
-    expect(users.textContent).toContain('Not measured: no graded user reports, 14 d')
+    // The chip shows "Not measured: no graded user reports in 14 days"; the full reason is its tooltip (text walls round 3).
+    expect(users.textContent).toContain('Not measured: no graded user reports in 14 days')
     expect(withTooltips(users)).toContain('Not measured: no graded reports from your users in 14 days')
     // The header's own number in Promise health: every grade, labelled so, whichever switch is on.
     expect(host.querySelector('[data-metric="diagnosis_agreement"]')!.getAttribute('data-population')).toBe('everyone')

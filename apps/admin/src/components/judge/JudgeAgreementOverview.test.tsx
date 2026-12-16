@@ -60,10 +60,13 @@ describe('agreementPoints', () => {
 })
 
 describe('agreementStatus', () => {
-  it('is green at or over the 80% target, amber under it, red under 60%', () => {
-    expect(agreementStatus(80)).toBe('passed')
-    expect(agreementStatus(79)).toBe('slow')
-    expect(agreementStatus(59)).toBe('failed')
+  // Review 2026-12-16: one rule from the 95% interval (lib/uncertainty.ts), never a flip at the line.
+  it("is green when the whole interval meets 80%, red when it is all below, grey when it can't tell", () => {
+    expect(agreementStatus(190, 200)).toBe('passed')
+    expect(agreementStatus(12, 15)).toBe('idle')
+    expect(agreementStatus(11, 14)).toBe('idle')
+    expect(agreementStatus(5, 51)).toBe('failed')
+    expect(agreementStatus(0, 0)).toBe('idle')
   })
 })
 
@@ -98,7 +101,8 @@ describe('JudgeAgreementOverview', () => {
     const bars = host.querySelector('[data-testid="judge-agreement-bars"]')!
     expect(bars.querySelectorAll('[role="listitem"]')).toHaveLength(2)
     expect(bars.querySelector('[data-testid="judge-agreement-target"]')).not.toBeNull()
-    expect([...bars.querySelectorAll('[role="listitem"]')].map((b) => b.getAttribute('data-status'))).toEqual(['passed', 'slow'])
+    // 4 of 4 and 6 of 10 are both within noise of 80% (review 2026-12-16): grey, never green beside amber.
+    expect([...bars.querySelectorAll('[role="listitem"]')].map((b) => b.getAttribute('data-status'))).toEqual(['idle', 'idle'])
     const worst = host.querySelector('[data-testid="judge-worst-disagreements"]')!
     expect(worst.textContent).toContain('Pay button does nothing')
     expect(worst.textContent).toContain('12%')

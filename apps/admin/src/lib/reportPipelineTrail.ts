@@ -57,7 +57,7 @@ export interface ReportTrail {
 
 export const reportTrailPath = (reportId: string) => `/v1/admin/reports/${reportId}/pipeline`
 
-/** "0.9 s", "42 s", "4 min", "2 h 5 min", "3 d". */
+/** "0.9 s", "42 s", "4 min", "2 hours 5 min", "3 days": in words, never "3 d" (review 2026-12-16). */
 export function durationWords(ms: number | null | undefined): string | null {
   if (ms == null || !Number.isFinite(ms) || ms < 0) return null
   if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`
@@ -65,8 +65,9 @@ export function durationWords(ms: number | null | undefined): string | null {
   const min = Math.round(ms / 60_000)
   if (min < 60) return `${min} min`
   const h = Math.floor(min / 60)
-  if (h < 48) return min % 60 ? `${h} h ${min % 60} min` : `${h} h`
-  return `${Math.round(h / 24)} d`
+  const hours = `${h} ${h === 1 ? 'hour' : 'hours'}`
+  if (h < 48) return min % 60 ? `${hours} ${min % 60} min` : hours
+  return `${Math.round(h / 24)} days`
 }
 
 /**

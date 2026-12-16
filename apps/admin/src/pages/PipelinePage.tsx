@@ -259,10 +259,10 @@ export function PipelinePage() {
   const statusMetrics = [
     { label: 'Stuck', value: needYou, tone: counted.failing > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral', hint: `${COUNT_HINTS.stuck} Includes bugs diagnosed over 3 days ago with no fix started. These are steps of fixes, not the bugs Home and Fixes say need you.` },
     ...(nobodyApps > 0
-      ? [{ label: 'Apps no one fixes, 24 h', value: nobodyApps, tone: 'warn', to: '#pipeline-openers', hint: 'Apps where neither the cloud agent nor the Mushi Mushi worker on your computer started a fix in the last 24 hours, while bugs wait for one. Who opens fixes, below, has each app.' }]
+      ? [{ label: 'Apps no one fixes, 24 hours', value: nobodyApps, tone: 'warn', to: '#pipeline-openers', hint: 'Apps where neither the cloud agent nor the Mushi Mushi worker on your computer started a fix in the last 24 hours, while bugs wait for one. Who opens fixes, below, has each app.' }]
       : []),
     ...(rejectedTotal > 0
-      ? [{ label: 'Reports refused, 7 d', value: rejectedTotal, tone: 'danger', hint: 'Reports your app sent that the API refused (HTTP 400): they never reached the queue.' }]
+      ? [{ label: 'Reports refused, 7 days', value: rejectedTotal, tone: 'danger', hint: 'Reports your app sent that the API refused (HTTP 400): they never reached the queue.' }]
       : []),
   ] as unknown as PageStatusMetrics
 
@@ -719,9 +719,9 @@ export function PaceRow({ pace, openersInTile = false }: { pace: PaceFigures; op
   return (
     <p className="-mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 px-1 text-xs" data-testid="pipeline-pace">
       <span className="text-3xs font-bold tracking-wider text-fg-secondary uppercase">Pace</span>
-      <PaceFigure label="Merged, 7 d" value={pace.merged7} note={pace.rate} testId="pipeline-pace-merged" />
+      <PaceFigure label="Merged, 7 days" value={pace.merged7} note={pace.rate} testId="pipeline-pace-merged" />
       {pace.clears && <PaceFigure label="Backlog clears in" value={`~${pace.clears}`} testId="pipeline-pace-clears" />}
-      {started && <PaceFigure label="Fixes started, 24 h" value={pace.started24h!} note={pace.startedBy} testId="pipeline-pace-started" />}
+      {started && <PaceFigure label="Fixes started, 24 hours" value={pace.started24h!} note={pace.startedBy} testId="pipeline-pace-started" />}
       {quiet.length > 0 && (
         <span className="text-fg-muted" title={quiet.join(', ')} data-testid="pipeline-pace-quiet">
           none for {quiet.length > 3 ? `${quiet.slice(0, 3).join(', ')} +${quiet.length - 3}` : quiet.join(', ')}
