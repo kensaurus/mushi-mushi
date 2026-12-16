@@ -18,6 +18,7 @@ import { z } from 'npm:zod@3'
 import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, apiKeyAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
+import { requireCiIngestKey } from '../../_shared/ci-ingest-key.ts'
 import { log } from '../../_shared/logger.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { invokeVulnWatch } from '../../_shared/vuln-watch-invoke.ts'
@@ -177,7 +178,7 @@ export function registerRadarRoutes(app: Hono<{ Variables: Variables }>, deps: R
     }
   })
 
-  app.post('/v1/ingest/radar', deps.apiKeyAuth, async (c) => {
+  app.post('/v1/ingest/radar', deps.apiKeyAuth, requireCiIngestKey(deps.getServiceClient), async (c) => {
     const projectId = c.get('projectId') as string | null
     if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use a key bound to the project this CI builds.', 400)
     const db = deps.getServiceClient()

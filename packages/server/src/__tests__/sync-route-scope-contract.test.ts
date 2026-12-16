@@ -26,7 +26,8 @@ const OPEN_SYNC_ROUTES = new Set([
 
 /** Writes require mcp:write; everything else at least mcp:read. */
 const WRITE_METHODS = new Set(['PATCH', 'PUT', 'DELETE'])
-const WRITE_POSTS = new Set(['/v1/sync/reports/:id/reply'])
+// The codebase uploads change the index that steers diagnoses and fix prompts (2026-12-16).
+const WRITE_POSTS = new Set(['/v1/sync/reports/:id/reply', '/v1/sync/codebase/upload', '/v1/admin/codebase/upload'])
 
 interface Route {
   method: string

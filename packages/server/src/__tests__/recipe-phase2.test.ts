@@ -438,18 +438,21 @@ describe('recipe ingest routes', () => {
     expect(scheduleAutoRelease).not.toHaveBeenCalled()
   })
 
-  it('an mcp:write key a web page has sent records the event but never releases', async () => {
+  it('refuses a key a web page has sent: it records nothing and never releases (2026-12-16)', async () => {
     const db = seed()
     const scheduleAutoRelease = vi.fn()
     const app = new FakeApp()
     ingest.registerRecipeIngestRoutes(app as never, {
       getServiceClient: () => db as never, apiKeyAuth: pass, jwtAuth: pass, adminOrApiKeyRead: pass, now: () => NOW, scheduleAutoRelease,
     } as never)
+    const before = (db.tables.deploy_observations ?? []).length
     const exposed = await app.call('POST', '/v1/ingest/recipe/events', {
       body: { events: [{ type: 'release.published', targetId: 'web', version: '2.0.1' }] },
       vars: { projectId: P1, apiKeyScopes: ['mcp:write'], apiKeyBrowserSignals: { last_seen_origin: null, browser_seen_at: '2026-10-01T00:00:00Z' } },
     })
-    expect(exposed.body.data).toEqual({ received: 1, stored: 1, autoReleaseChecked: 0, autoReleaseVersion: '2.0.1', autoReleaseSkipped: 'browser_exposed_key' })
+    expect(exposed.status).toBe(403)
+    expect(exposed.body.error.code).toBe('CI_KEY_REQUIRED')
+    expect((db.tables.deploy_observations ?? []).length).toBe(before)
     expect(scheduleAutoRelease).not.toHaveBeenCalled()
   })
 
