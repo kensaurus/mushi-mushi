@@ -84,4 +84,57 @@ describe('createElementSelector', () => {
       expect(el?.textContent).toBeUndefined();
     });
   });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('navigates visible elements with Tab and arrow keys, announces the target in a live region, and selects on Enter', async () => {
+    document.body.innerHTML = `
+      <div id="mushi-mushi-widget"><button id="widget-btn">Widget</button></div>
+      <main>
+        <button id="first">Save changes</button>
+        <button id="hidden-btn" hidden>Hidden action</button>
+        <a id="second" href="/pricing">Pricing</a>
+      </main>
+    `;
+    const selector = createElementSelector();
+    const promise = selector.activate();
+
+    // Tab moves highlight to the first visible page element, skipping the widget host.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    const live = document.querySelector('[aria-live="polite"]');
+    expect(live).not.toBeNull();
+    expect(live!.textContent).toContain('Save changes');
+
+    // ArrowDown moves to the next visible element, skipping the hidden button.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(live!.textContent).toContain('Pricing');
+
+    // Shift+Tab moves back to the first element.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(live!.textContent).toContain('Save changes');
+
+    // ArrowRight moves forward again, then Enter confirms the highlighted element.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+    const result = await promise;
+    expect(result?.id).toBe('second');
+    expect(result?.tagName).toBe('a');
+    expect(selector.isActive()).toBe(false);
+    expect(document.querySelector('[data-mushi-picker-live="true"]')).toBeNull();
+  });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('omits private element text from the keyboard picker live region', async () => {
+    document.body.innerHTML = '<section data-private><button id="secret-btn">Account balance $4200</button></section>';
+    const selector = createElementSelector(() => '[data-private]');
+    const promise = selector.activate();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    const live = document.querySelector('[aria-live="polite"]');
+    expect(live?.textContent).toContain('button');
+    expect(live?.textContent).not.toContain('4200');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(await promise).toBeNull();
+  });
 });
