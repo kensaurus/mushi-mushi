@@ -276,6 +276,8 @@ export type HealthShipRow = HeldShipRow
 
 /** A report_repair row (the view) whose repair or "fixed" notice falls in the window. */
 export interface HealthRepairRow {
+  /** Absent from an older read. */
+  report_id?: string | null
   initiator: string | null
   path: string | null
   visibility: string | null
@@ -304,6 +306,11 @@ export interface PromiseHealthInputs {
   reportsWindowDays: number
   repair: HealthRepairRow[] | null
   repairWindowDays: number
+  /**
+   * ADR 0139: the reports a person or a re-check verified (reports.verified_at), by id. Null when it
+   * could not be read; absent from an older caller.
+   */
+  verifiedAt?: Map<string, string> | null
   supervision: HealthSupervision | null
   /**
    * High-risk fixes shipped in the supervision window, and how many nobody read first; and how
@@ -559,6 +566,7 @@ const WINDOW_FROM: Readonly<Record<string, WindowFrom>> = {
   repair_paths: 'repaired',
   reporter_told: 'repaired',
   told_fixed_before_live: 'told',
+  confirmed_after_ship: 'shipped',
   closed_untold: 'closed',
   high_risk_unread: 'shipped',
   held_shipped_without_person: 'shipped',
@@ -689,6 +697,22 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
       notices.length, pd, maxIso(notices.map((r) => r.told_fixed_at)), now, (v) => v === 0)
   }
 
+  // N4 (ADR 0139, owner's console audit 2026-12-16): of the fixes shipped in the window, how many a
+  // person or a re-check verified after shipping. A lower bound: the acceptance-check and quiet-signal
+  // routes are worked out on the bug page's read and are not counted here. No target yet.
+  let confirmedAfterShip: DraftMetric
+  const verified = input.verifiedAt
+  if (!repair || verified === null || verified === undefined) confirmedAfterShip = unreadable('confirmed_after_ship', 'share', pd)
+  else {
+    const shipped = repair.filter((r) => r.report_id && r.shipped_at && (r.path === 'agent_fix' || r.path === 'owner_fix') && inWindow(r.shipped_at, pd, now))
+    const confirmed = shipped.filter((r) => {
+      const at = verified.get(r.report_id!)
+      return !!at && Date.parse(at) >= Date.parse(r.shipped_at!)
+    })
+    confirmedAfterShip = metric('confirmed_after_ship', 'share', share(confirmed.length, shipped.length), shipped.length, pd,
+      maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length } })
+  }
+
   // N3: an end user's report closed without a fix, and nobody told the reporter. Bar: none.
   const cd = input.closeWindowDays
   let closedUntold: DraftMetric
@@ -816,7 +840,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
     N1: [intentShare, notComputed('journey_completion', 'share')],
     N2: [rage, inp, code('lost_input_reports', 'con')],
     N3: [repairPaths, reporterTold, closedUntold, code('dead_control_reports', 'dead'), notComputed('recovery_after_error', 'share'), notComputed('self_repair_rate', 'share')],
-    N4: [toldEarly, code('mismatch_reports', 'mis'), ...ownDisplays, notComputed('not_fixed_replies'), notComputed('comprehension_pages')],
+    N4: [toldEarly, confirmedAfterShip, code('mismatch_reports', 'mis'), ...ownDisplays, notComputed('not_fixed_replies'), notComputed('comprehension_pages')],
     N5: [code('body_reports', 'body'), code('habit_reports', 'hab'), notComputed('task_time', 'rate')],
     N6: [highRisk, heldShipped, byPerson, fineRead, regression, strata, ambiguous],
     N7: [breakdownCoverage, diagnosisAgreed, agreement, notComputed('both_sides_evidence', 'share'), notComputed('layer_trace_agreement', 'share')],

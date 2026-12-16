@@ -22,6 +22,7 @@ import { populationWords, windowWords, type Population, type WindowFrom } from '
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { consoleDate } from './format'
 import type { AttentionSummary } from './attention'
+import type { BaselineAnswer } from './northStar'
 import { factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
 
 /** The registered fact a promise metric is (lib/facts.ts), with its value; null for any other metric or no value. */
@@ -140,6 +141,11 @@ export interface PromiseHealthData {
    * lib/attention.ts). Null when it could not be read; older servers omit it.
    */
   attention?: AttentionSummary | null
+  /**
+   * Whose voice the north-star numbers test (owner's console audit, 2026-12-16; lib/northStar.ts): the
+   * baseline app and why. Null when it could not be read; older servers omit it.
+   */
+  baseline?: BaselineAnswer | null
 }
 
 /** A number estimated from code, as the server sends it (_shared/promise-predicted.ts). */
@@ -207,6 +213,8 @@ const METRIC_LABEL: Record<string, string> = {
   recovery_after_error: 'People who recovered after an error',
   self_repair_rate: 'Problems people got past on their own',
   told_fixed_before_live: 'Reporters told "fixed" before the fix was live',
+  // ADR 0139: Confirmed ÷ shipped (owner's console audit, 2026-12-16).
+  confirmed_after_ship: 'Shipped fixes confirmed by a person or a re-check after shipping',
   mismatch_reports: codeReports('mis'),
   not_fixed_replies: 'Reporters who said "not fixed" after a fixed notice',
   comprehension_pages: 'Pages the reading check covers',
@@ -251,6 +259,7 @@ const METRIC_SHORT: Record<string, string> = {
   recovery_after_error: 'Recovered after an error',
   self_repair_rate: 'Got past it alone',
   told_fixed_before_live: 'Told "fixed" before live',
+  confirmed_after_ship: 'Confirmed after shipping',
   not_fixed_replies: '"Not fixed" replies',
   comprehension_pages: 'Pages reading-checked',
   task_time: 'Task time, before / after',
@@ -348,6 +357,11 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
     const base = m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
     const unknown = m.detail?.unclassified ?? 0
     return unknown > 0 ? `${base} · risk unknown for ${unknown} unread ${unknown === 1 ? 'fix' : 'fixes'}` : base
+  }
+  // ADR 0139: a lower bound (the acceptance-check and quiet-signal routes are counted on the bug page only).
+  if (m.id === 'confirmed_after_ship' && m.unit === 'share') {
+    const confirmed = m.detail?.confirmed ?? 0
+    return m.of != null ? `at least ${pct(m.value)} (${confirmed} of ${m.of} shipped)` : `at least ${pct(m.value)}`
   }
   if (m.id === 'high_risk_fine_read' && m.unit === 'share') {
     const ack = m.detail?.acknowledged ?? 0
