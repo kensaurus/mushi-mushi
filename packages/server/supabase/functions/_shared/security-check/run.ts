@@ -460,7 +460,7 @@ async function checkTenancy(
   }
   const det = detectTenancyModel(cat, choice, shared ? ownTables : null)
   if (!det.model) return { findings: [], run: { status: 'none', files: false, reason: det.reason, candidates: det.candidates.slice(0, 10), summary: null } }
-  const { findings, summary } = evaluateTenancy(cat, det.model, { existingKeys, advisorLints })
+  const { findings, summary } = evaluateTenancy(cat, det.model, { existingKeys, advisorLints, shared })
   return { findings, run: { status: 'model', files: det.model.source === 'confirmed', reason: null, candidates: det.candidates.slice(0, 10), summary } }
 }
 

@@ -34485,7 +34485,8 @@ at least three tables point at one table with a foreign key. The Security page
 shows it with **Confirm** and **No tenants**. Until you confirm it, tenancy
 findings are only shown, never filed. An app with no such column has no tenancy
 findings: the per-user rules above cover it. On a database other apps share,
-only the tables your own migrations create are judged.
+only the tables your own migrations create are judged, and login roles and
+functions (they belong to the whole database) are shown, not filed.
 
 | Rule | What it finds | Severity |
 | --- | --- | --- |
@@ -34495,7 +34496,7 @@ only the tables your own migrations create are judged.
 | Tenant data without row level security | A tenant table no client can reach, with row level security off | Medium |
 | Server role skips row level security | A login role of your own (not Supabase's) that is a superuser, has `BYPASSRLS`, or owns tenant tables without `FORCE ROW LEVEL SECURITY` | Medium |
 | Unique across all tenants | A unique key a person types (a slug, an email, a name, an integer number) that leaves out the tenant column | Low |
-| Foreign key can cross tenants | A key between two tenant tables that leaves out the tenant column | Low |
+| Foreign key can cross tenants | A key between two tenant tables that leaves out the tenant column, on a table a client can write. A key only your server writes is counted, not filed | Low |
 | No index on the tenant | A tenant table with no index that starts with the tenant column, the owner column, or the column its policies filter on | Low |
 | Tenant column without a foreign key | A tenant table whose tenant column has no foreign key to the tenant table, so offboarding cannot find its rows | Low |
 

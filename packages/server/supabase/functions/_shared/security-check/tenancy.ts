@@ -413,6 +413,10 @@ export interface TenancySummary {
     reachedViaParent: string[]
     /** Tables with a trigger that reads or sets the tenant column: not judged by the write and key rules. */
     triggerGuarded: string[]
+    /** Foreign keys that could cross tenants but only your server writes: counted, not filed. */
+    serverOnlyKeys: number
+    /** On a shared database: login roles and functions that are database-wide, shown, not filed. */
+    sharedNotFiled: string[]
   }
 }
 
@@ -421,6 +425,11 @@ export interface TenancyContext {
   advisorLints: ReadonlySet<string> | null
   /** Keys of findings the other rules made this run, so one problem is filed once. */
   existingKeys: ReadonlySet<string>
+  /**
+   * Other apps use this database too. Login roles and functions belong to the whole database, so on a
+   * shared one they are shown, never filed on this app (the drift check's lesson: one place per object).
+   */
+  shared?: boolean
 }
 
 const TENANCY_KIND = 'tenancy' as const
@@ -563,10 +572,13 @@ export function evaluateTenancy(cat: TenancyCatalog, model: TenancyModel, ctx: T
   // A policy that reads it (unless Supabase's advisor already said so), a policy that calls a
   // function that reads it, or a function that reads a tenant- or role-named key from it
   // (raw_user_meta_data ->> 'org_id'). Reading a name or a sign-up source is not access.
-  const metaPolicies = ctx.advisorLints?.has('rls_references_user_metadata') ? [] : cat.metadataPolicies.map((p) => `${p.table}.${p.name}`)
+  // On a shared database only this app's own tables count, and functions (database-wide) are shown, not filed.
+  const mine = (table: string) => !ctx.shared || tenantSet.has(table) || table === model.root
+  const metaPolicies = ctx.advisorLints?.has('rls_references_user_metadata') ? [] : cat.metadataPolicies.filter((p) => mine(p.table)).map((p) => `${p.table}.${p.name}`)
   const fnNames = new Set(cat.metadataFunctions.map((f) => f.name.toLowerCase()))
-  const callers = cat.policies.filter((p) => [...ownCalls(p.qual), ...ownCalls(p.withCheck)].some((c) => fnNames.has(c.split('.').pop()!))).map((p) => `${p.table}.${p.name}`)
-  const metaFns = cat.metadataFunctions.filter((f) => (f.keys ?? []).some((k) => ACCESS_KEY.test(k))).map((f) => `function ${f.schema}.${f.name} (${f.keys.filter((k) => ACCESS_KEY.test(k)).join(', ')})`)
+  const callers = cat.policies.filter((p) => mine(p.table) && [...ownCalls(p.qual), ...ownCalls(p.withCheck)].some((c) => fnNames.has(c.split('.').pop()!))).map((p) => `${p.table}.${p.name}`)
+  const accessFns = cat.metadataFunctions.filter((f) => (f.keys ?? []).some((k) => ACCESS_KEY.test(k))).map((f) => `function ${f.schema}.${f.name} (${f.keys.filter((k) => ACCESS_KEY.test(k)).join(', ')})`)
+  const metaFns = ctx.shared ? [] : accessFns
   const meta = [...new Set([...metaPolicies, ...callers, ...metaFns])]
   mark('tenant_user_metadata', meta.length, false)
   if (meta.length) {
@@ -617,6 +629,9 @@ export function evaluateTenancy(cat: TenancyCatalog, model: TenancyModel, ctx: T
 
   // ── Foreign keys that can point into another tenant ──
   const crossing: string[] = []
+  let serverOnlyKeys = 0
+  const clientWrites = (t: TenancyTable | undefined) => Boolean(t && (t.grants.insert || t.grants.update)
+    && (policiesOf.get(t.name) ?? []).some((p) => (p.cmd === 'INSERT' || p.cmd === 'UPDATE' || p.cmd === 'ALL') && !serviceRoleOnly(writeExpr(p)) && !isFalseExpr(writeExpr(p))))
   for (const k of cat.fks) {
     if (!tenantSet.has(k.table) || k.refSchema !== 'public' || k.refTable === model.root) continue
     if (!tenantSet.has(k.refTable) || guarded(byName.get(k.table))) continue
@@ -625,6 +640,11 @@ export function evaluateTenancy(cat: TenancyCatalog, model: TenancyModel, ctx: T
     // keeps the client from pointing it elsewhere: not judged.
     const checkedByPolicy = (policiesOf.get(k.table) ?? []).some((p) => (p.cmd === 'INSERT' || p.cmd === 'UPDATE' || p.cmd === 'ALL') && k.columns.every((c) => mentions(writeExpr(p), c)))
     if (checkedByPolicy) continue
+    // Only a key a client can write is filed: one only your server writes is counted, not filed.
+    if (!clientWrites(byName.get(k.table))) {
+      serverOnlyKeys++
+      continue
+    }
     crossing.push(`${k.table}.${k.columns.join('+')} → ${k.refTable}`)
   }
   mark('tenant_fk_cross', crossing.length, false)
@@ -682,7 +702,9 @@ export function evaluateTenancy(cat: TenancyCatalog, model: TenancyModel, ctx: T
 
   // ── Login roles that row level security does not apply to ──
   const tenantOwners = new Set(tenantTables.filter((t) => !t.force).map((t) => t.owner))
-  const bypass = cat.loginRoles.filter((r) => !isSupabaseRole(r.name) && (r.bypassRls || r.super || tenantOwners.has(r.name)))
+  const bypassAll = cat.loginRoles.filter((r) => !isSupabaseRole(r.name) && (r.bypassRls || r.super || tenantOwners.has(r.name)))
+  // A login role belongs to the whole database: on a shared one it is shown, never filed on one app.
+  const bypass = ctx.shared ? [] : bypassAll
   mark('tenant_rls_bypass_role', bypass.length, false)
   for (const r of bypass) {
     const why = r.super ? 'is a superuser' : r.bypassRls ? 'has BYPASSRLS' : 'owns tenant tables that do not force row level security'
@@ -700,7 +722,7 @@ export function evaluateTenancy(cat: TenancyCatalog, model: TenancyModel, ctx: T
     summary: {
       model: { column: model.column, root: model.root, parent: model.parent, source: model.source, tables: tenantTables.length },
       marks,
-      facts: { keptOnDelete, notJudged: notJudged.slice(0, 50), roleGated: roleGated.slice(0, 50), publicSlices: publicSlices.slice(0, 50), keptByDesign: keptByDesign.slice(0, 50), reachedViaParent: reachedViaParent.slice(0, 50), triggerGuarded: triggerGuarded.slice(0, 100) },
+      facts: { keptOnDelete, notJudged: notJudged.slice(0, 50), roleGated: roleGated.slice(0, 50), publicSlices: publicSlices.slice(0, 50), keptByDesign: keptByDesign.slice(0, 50), reachedViaParent: reachedViaParent.slice(0, 50), triggerGuarded: triggerGuarded.slice(0, 100), serverOnlyKeys, sharedNotFiled: ctx.shared ? [...bypassAll.map((r) => `role ${r.name}`), ...accessFns].slice(0, 50) : [] },
     },
   }
 }

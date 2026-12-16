@@ -124,7 +124,7 @@
     },
     "tenant_user_metadata": {
       "title": "Access decided by user_metadata",
-      "check": "A policy, or a function a policy calls or that sets the tenant column, reads user_metadata (raw_user_meta_data).",
+      "check": "A policy, or a function a policy calls or that sets the tenant column, reads user_metadata (raw_user_meta_data). On a database other apps share, only this app's tables count, and functions are shown, not filed.",
       "severity": "high",
       "provenSeverity": "high",
       "probe": null,
@@ -144,7 +144,7 @@
     },
     "tenant_fk_cross": {
       "title": "Foreign key can cross tenants",
-      "check": "A foreign key between two tenant tables that leaves out the tenant column.",
+      "check": "A foreign key between two tenant tables that leaves out the tenant column, on a table a client can write (an insert or update grant and a client write policy). A key only your server writes is counted on the page, not filed.",
       "severity": "low",
       "provenSeverity": "low",
       "probe": null,
@@ -174,7 +174,7 @@
     },
     "tenant_rls_bypass_role": {
       "title": "Server role skips row level security",
-      "check": "A login role that is not Supabase's own is a superuser, has BYPASSRLS, or owns tenant tables without FORCE ROW LEVEL SECURITY.",
+      "check": "A login role that is not Supabase's own is a superuser, has BYPASSRLS, or owns tenant tables without FORCE ROW LEVEL SECURITY. On a database other apps share, a login role belongs to the whole database, so it is shown, not filed on one app.",
       "severity": "medium",
       "provenSeverity": "medium",
       "probe": null,

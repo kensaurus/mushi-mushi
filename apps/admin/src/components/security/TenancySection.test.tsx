@@ -83,6 +83,14 @@ describe('TenancySection', () => {
     expect(q('security-tenancy-facts')!.textContent).toBe('6 keep rows on delete1 public by design')
   })
 
+  it('right after Confirm, before the next scan: confirmed, no Confirm button, and it says to scan', () => {
+    render(RUN, 2, { column: 'company_id', root: 'companies', confirmed: true })
+    expect(q('security-tenancy-confirm')).toBeNull()
+    expect(host.textContent).toContain('Change')
+    expect(q('security-tenancy-proposed')!.textContent).toBe('Confirmed. Scan now to file them.')
+    expect(modelStatus(RUN, { column: 'company_id', root: 'companies', confirmed: true })).toBe('passed')
+  })
+
   it('an app with no tenant column shows one grey line and nothing to act on', () => {
     render({ status: 'none', files: false, reason: 'No column names a tenant on enough tables.', candidates: [], summary: null })
     expect(q('security-tenancy-none')!.textContent).toBe('No column names a tenant on enough tables.')

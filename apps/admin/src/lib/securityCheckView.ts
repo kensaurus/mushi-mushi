@@ -95,6 +95,8 @@ export interface TenancyRun {
       keptByDesign?: string[]
       reachedViaParent?: string[]
       triggerGuarded?: string[]
+      serverOnlyKeys?: number
+      sharedNotFiled?: string[]
     }
   } | null
 }

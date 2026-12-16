@@ -20,11 +20,14 @@ import { TENANCY_MARK_LABEL, type TenancyChoice, type TenancyRun } from '../../l
 /** Rules whose finding is low (hygiene): drawn orange, not red. */
 const LOW_RULES = new Set(['tenant_unique_global', 'tenant_fk_cross', 'tenant_no_index', 'tenant_no_root_fk'])
 
-/** The mark for the model row. @internal Exported for tests. */
-export function modelStatus(run: TenancyRun | null | undefined): RunStatus {
+/**
+ * The mark for the model row. Confirmed follows the saved choice, not the last run: right after
+ * Confirm the last run still says "proposed" until the next scan. @internal Exported for tests.
+ */
+export function modelStatus(run: TenancyRun | null | undefined, choice?: TenancyChoice | null): RunStatus {
   if (!run || run.status === 'not_checked') return 'cancelled'
   if (run.status === 'none') return 'idle'
-  return run.files ? 'passed' : 'waiting'
+  return run.files || (choice && 'confirmed' in choice) ? 'passed' : 'waiting'
 }
 
 /** The facts shown as grey chips: count and the names behind it. @internal Exported for tests. */
@@ -39,8 +42,10 @@ export function tenancyFacts(run: TenancyRun | null | undefined): Array<{ id: st
     { id: 'audit', text: `${f.keptByDesign?.length ?? 0} audit or archive`, names: f.keptByDesign ?? [] },
     { id: 'trigger', text: `${f.triggerGuarded?.length ?? 0} set by a trigger`, names: f.triggerGuarded ?? [] },
     { id: 'unjudged', text: `${f.notJudged.length} not judged`, names: f.notJudged },
+    { id: 'server', text: `${f.serverOnlyKeys ?? 0} keys only your server writes`, names: [] },
+    { id: 'shared', text: `${f.sharedNotFiled?.length ?? 0} database-wide, not filed here`, names: f.sharedNotFiled ?? [] },
   ]
-  return rows.filter((r) => (r.id === 'kept' ? f.keptOnDelete > 0 : r.names.length > 0))
+  return rows.filter((r) => (r.id === 'kept' ? f.keptOnDelete > 0 : r.id === 'server' ? (f.serverOnlyKeys ?? 0) > 0 : r.names.length > 0))
 }
 
 export function TenancySection({ projectId, run, choice, proposed, onSaved }: {
@@ -66,9 +71,11 @@ export function TenancySection({ projectId, run, choice, proposed, onSaved }: {
     } else toast.error(res.error?.message ?? 'Could not save.')
   }
 
-  const status = modelStatus(run)
+  const status = modelStatus(run, choice)
   const facts = tenancyFacts(run)
   const markedNone = Boolean(choice && 'none' in choice)
+  // The saved choice, not the last run: a confirm shows at once, before the next scan files anything.
+  const confirmed = Boolean(choice && 'confirmed' in choice)
 
   return (
     <Section title="Tenancy" id="tenancy">
@@ -85,7 +92,7 @@ export function TenancySection({ projectId, run, choice, proposed, onSaved }: {
             <span className="text-fg-secondary" data-testid="security-tenancy-none">{markedNone ? 'Marked as an app with no tenants.' : run.reason ?? 'No tenant column.'}</span>
           )}
           <span className="ml-auto flex items-center gap-1">
-            {model && !run.files && (
+            {model && !confirmed && !markedNone && (
               <>
                 <Btn kind="save" size="sm" variant="primary" disabled={saving} onClick={() => void save({ column: model.column, root: model.root }, `Tenancy confirmed: ${model.column}. The next scan files its findings.`)} data-testid="security-tenancy-confirm">
                   Confirm
@@ -100,7 +107,7 @@ export function TenancySection({ projectId, run, choice, proposed, onSaved }: {
                 Use {c.column}
               </Btn>
             ))}
-            {(run.files || markedNone) && (
+            {(confirmed || markedNone) && (
               <Btn kind="quiet" size="sm" variant="ghost" disabled={saving} onClick={() => void save(null, 'Tenancy choice cleared. The next scan detects it again and files nothing until you confirm.')}>
                 Change
               </Btn>
@@ -130,7 +137,9 @@ export function TenancySection({ projectId, run, choice, proposed, onSaved }: {
 
         {proposed > 0 && !run.files && (
           <p className="text-fg-secondary" data-testid="security-tenancy-proposed">
-            {proposed} finding{proposed === 1 ? '' : 's'} file{proposed === 1 ? 's' : ''} after you confirm.
+            {confirmed
+              ? 'Confirmed. Scan now to file them.'
+              : `${proposed} finding${proposed === 1 ? '' : 's'} file${proposed === 1 ? 's' : ''} after you confirm.`}
           </p>
         )}
       </div>

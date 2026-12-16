@@ -248,6 +248,26 @@ describe('evaluateTenancy', () => {
     expect(rules(checked)).not.toContain('tenant_fk_cross')
   })
 
+  it('a key only the server writes (no client grant or write policy) is counted, not filed', () => {
+    const cat = base()
+    cat.fks.push(fk('invoices', 'customer_id', 'customers'))
+    cat.tables[1] = { ...cat.tables[1]!, grants: { select: true, insert: false, update: false, delete: false } }
+    const r = judge(cat)
+    expect(r.findings.map((f) => f.ruleId)).not.toContain('tenant_fk_cross')
+    expect(r.summary.facts.serverOnlyKeys).toBe(1)
+  })
+
+  it('on a shared database, login roles and functions are shown, not filed on this app', () => {
+    const cat = base()
+    cat.loginRoles.push({ name: 'powersync_role', bypassRls: true, super: false })
+    cat.metadataFunctions = [{ schema: 'public', name: 'other_app_signup', keys: ['org_id'] }]
+    const det = detectTenancyModel(cat, null)
+    const r = evaluateTenancy(cat, det.model!, { ...CTX, shared: true })
+    expect(r.findings).toEqual([])
+    expect(r.summary.facts.sharedNotFiled).toEqual(['role powersync_role', 'function public.other_app_signup (org_id)'])
+    expect(evaluateTenancy(cat, det.model!, CTX).findings.map((f) => f.ruleId).sort()).toEqual(['tenant_rls_bypass_role', 'tenant_user_metadata'])
+  })
+
   it('an index on an expression over the tenant column, or on the column the policy filters on, counts', () => {
     const cat = base()
     cat.leading = cat.leading.map((l) => (l.table === 'notes' ? { table: 'notes', columns: ['id'] } : l))
