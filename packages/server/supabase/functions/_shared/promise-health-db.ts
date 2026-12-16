@@ -72,7 +72,7 @@ async function readReports(db: SupabaseClient, projectId: string, since: string)
   for (let from = 0; from < MAX_REPORTS; from += PAGE) {
     const { data, error } = await db
       .from('reports')
-      .select('eb_primary, eb_source:experience->>source, intent:experience->>intent, inp:performance_metrics->>inp, reporter_kind, created_at')
+      .select('eb_primary, eb_source:experience->>source, intent:experience->>intent, inp:performance_metrics->>inp, lcp:performance_metrics->>lcp, cls:performance_metrics->>cls, reporter_kind, created_at')
       .eq('project_id', projectId)
       .eq('lane', laneForKind('bugs'))
       .neq('status', 'dismissed')

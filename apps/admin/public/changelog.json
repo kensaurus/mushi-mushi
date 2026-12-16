@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-16-body-targets-speed",
+      "date": "2026-12-16",
+      "title": "Home loads its promises without waiting, every control is easier to press, and N2 shows page load and jumps",
+      "summary": "Home's promise tiles no longer wait for what waits for you to read: that arrives on its own, and the tiles keep their space while they load, so the page stops jumping. Every link and button in a page is at least 24 × 24 px to press, with nothing on screen growing; the Bugs list's tick boxes too. A health light whose last check is too old no longer shows green. N2 now shows how long pages took to show their main content and how much they jumped, from the reports people sent."
+    },
+    {
       "id": "2026-12-16-north-star-baseline",
       "date": "2026-12-16",
       "title": "Home and Promises say whose voice the promise numbers test",

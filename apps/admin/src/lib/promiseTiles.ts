@@ -44,6 +44,7 @@ import { consoleDate } from './format'
 import { isMushiSelfProject } from './projectMushiEnv'
 import { unknownKnownRows } from './unknownKnowns'
 import { judgeShare, SHARE_VERDICT_WORDS, successesOf } from './uncertainty'
+import { isStaleAt } from './freshness'
 
 type PromiseId = PromiseHealthRow['promise']
 
@@ -140,7 +141,8 @@ function hasTarget(m: Pick<PromiseHealthMetric, 'id' | 'ownerTarget'>): boolean 
  */
 const TILE_METRICS: Readonly<Record<PromiseId, readonly string[]>> = {
   N1: ['intent_share', 'journey_completion'],
-  N2: ['rage_clicks_per_1000_sessions', 'inp_p95'],
+  // Owner's console audit, 2026-12-16: the page's load and tap response the SDK sends with each report.
+  N2: ['lcp_p75', 'inp_p95', 'cls_p75', 'rage_clicks_per_1000_sessions'],
   N3: ['closed_untold', 'reporter_told'],
   // ADR 0139 (owner's console audit, 2026-12-16): "is it really fixed" sits beside "told too early".
   N4: ['told_fixed_before_live', 'confirmed_after_ship', 'mushi_own_displays', 'mismatch_reports'],
@@ -225,18 +227,12 @@ export function predictedWords(numbers: readonly PredictedNumber[]): string {
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
 
-/** The newest data's age in days, or null when it has none or it does not parse. */
-function ageDays(at: string | null, now: number): number | null {
-  if (!at) return null
-  const t = Date.parse(at)
-  return Number.isFinite(t) ? (now - t) / DAY_MS : null
-}
 
 /** @internal T3: a value whose newest data is older than half its window. A number with no value is never stale. */
 export function isStale(m: Pick<PromiseHealthMetric, 'value' | 'lastAt' | 'windowDays'>, now: number): boolean {
-  if (m.value == null) return false
-  const age = ageDays(m.lastAt, now)
-  return age != null && age > (m.windowDays ?? NIGHTLY_WINDOW_DAYS) * STALE_FRACTION
+  if (m.value == null || !m.lastAt) return false
+  // The one freshness rule (lib/freshness.ts): a number may be half its window old.
+  return isStaleAt(m.lastAt, (m.windowDays ?? NIGHTLY_WINDOW_DAYS) * STALE_FRACTION * DAY_MS, now)
 }
 
 
@@ -256,6 +252,8 @@ function shortValue(m: PromiseHealthMetric): string | null {
       return pct(m.value)
     case 'ms':
       return `${Math.round(m.value)} ms`
+    case 'score':
+      return m.value.toFixed(2)
     case 'kinds':
       return `${m.value} kinds`
     default:

@@ -20,14 +20,36 @@ import { waitingWords, type AttentionSummary } from '../../lib/attention'
 import { NorthStarLine } from '../promises/NorthStarLine'
 import { consoleDate } from '../../lib/format'
 import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
-import type { PromiseHealthData } from '../../lib/promiseHealth'
+import { promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseOwnerData } from '../../lib/promiseHealth'
 import { numberScopeShort, numberScopeWords, predictedWords, promiseHealthPath, promiseTiles, TILE_TONE, tileStateWords, type PromiseTile } from '../../lib/promiseTiles'
 
 export function PromiseTiles({ projectId }: { projectId: string }) {
   const q = usePageData<PromiseHealthData>(promiseHealthPath(projectId))
-  // No answer yet is not "nothing measured": draw nothing until the server answered or failed.
-  if (!q.data && !q.error) return null
-  return <PromiseTilesView data={q.data ?? null} failed={Boolean(q.error) && !q.data} now={Date.now()} projectId={projectId} />
+  // The owner's side (debt, baseline) arrives on its own read: the tiles never wait on it (PR 5).
+  const owner = usePageData<PromiseOwnerData>(promiseOwnerPath(projectId))
+  // No answer yet is not "nothing measured": a placeholder of the tiles' own height, so nothing below moves.
+  if (!q.data && !q.error) return <PromiseTilesPlaceholder />
+  return <PromiseTilesView data={withOwner(q.data, owner.data)} failed={Boolean(q.error) && !q.data} now={Date.now()} projectId={projectId} />
+}
+
+/**
+ * The tiles' space while Promise health is read (PR 5: the tiles arriving pushed Home down, a 0.177
+ * layout shift). Same grid, same rows; marked busy, nothing to read.
+ */
+function PromiseTilesPlaceholder() {
+  return (
+    <Section title="Seven promises" id="home-promises">
+      <div aria-busy="true" aria-label="Reading the promise numbers" data-testid="home-promises-placeholder">
+        <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 7 }, (_, i) => (
+            <li key={i} className="h-36 border-t-2 border-edge pt-2">
+              <span className="block h-3 w-24 rounded-xs bg-surface-overlay motion-safe:animate-pulse" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Section>
+  )
 }
 
 /** @internal Exported for tests: the tiles for a given answer at a given time. */

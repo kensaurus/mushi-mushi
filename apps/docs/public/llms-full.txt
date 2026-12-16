@@ -31680,6 +31680,10 @@ Under N4, **Confirmed after shipping** counts the fixes shipped in the last 30 d
 or a re-check verified after they shipped. It is a lower bound: a bug confirmed by its acceptance
 check or by its error going quiet shows as Confirmed on its own page, and is not counted here yet.
 
+N2 (keep the time span) shows, from the reports your users sent, how long the page took to show
+its main content and how much it jumped while loading (both at the 75th percentile), beside the
+slowest response to a tap. They are moments someone reported, not every visit, so they have no target.
+
 ### What waits for you to read
 
 N6 (people keep their judgement) starts with **Waiting for you to read**: the least time it takes
