@@ -70,7 +70,7 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
       'lambda_opp', 'lambda_pace', 'ci_low', 'ci_high', 'report_kind', 'risk_tier', 'plan_ran', 'plan_uplift', 'plan_threshold', 'run_started_at'],
   },
   recipe_collection_jobs: {
-    migration: '20261217150000_recipe_collector_queue',
+    migration: '20261217150100_recipe_collector_queue',
     columns: ['id', 'run_date', 'kind', 'project_id', 'status', 'attempts', 'max_attempts', 'run_after', 'claimed_at', 'lease_until', 'started_at', 'finished_at', 'last_error', 'result', 'created_at'],
   },
   model_router_pacing: { migration: '20261217140000_fix_role_router_budget', columns: ['key_id', 'pool', 'mu', 'updates', 'updated_at'] },

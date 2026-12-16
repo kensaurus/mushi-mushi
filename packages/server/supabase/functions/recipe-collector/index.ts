@@ -4,10 +4,11 @@
 //
 // Trigger:
 //   - pg_cron daily at 03:35 UTC (`mushi-recipe-collector-daily`) enqueues one
-//     staggered row per project + one `finalize` row in `recipe_collection_jobs`.
+//     row per project + one `finalize` row in `recipe_collection_jobs`.
 //   - pg_cron every minute (`mushi-recipe-collector-tick`) posts
 //     `{"trigger":"cron","mode":"tick"}` only when `mushi.recipe_collector_has_work()`
-//     is true (zero active leases, at least one due job).
+//     is true (zero active leases, at least one due job). Each tick processes
+//     up to MAX_PROJECTS_PER_TICK projects sequentially inside TICK_START_BUDGET_MS.
 //   - POST `{"projectId": "<uuid>"}` refreshes one project immediately.
 // Auth: requireServiceRoleAuth (internal only).
 // ============================================================
@@ -27,6 +28,7 @@ import {
   completeJob,
   DEFAULT_LEASE_SECONDS,
   discoverCollectableProjects,
+  emitRecipeJobFailed,
   enqueueDailyJobs,
 } from '../_shared/recipe-collector-queue.ts'
 
@@ -37,6 +39,10 @@ declare const Deno: {
 type Db = ReturnType<typeof getServiceClient>
 
 const clog = log.child('recipe-collector')
+/** Up to 3 projects sequentially per 1-min tick (~90 projects inside the 03:35–04:05 window before radar-scan). */
+const MAX_PROJECTS_PER_TICK = 3
+/** Stop starting another project in the same tick after 45 s so a single heavy project stays isolated. */
+const TICK_START_BUDGET_MS = 45_000
 const ORG_START_BUDGET_MS = 90_000
 const SCAN_EVERY_HOURS = 20
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -92,7 +98,7 @@ async function collectOneProject(db: Db, projectId: string): Promise<ProjectColl
   return row
 }
 
-async function runFinalize(db: Db, projectIds: string[], now: Date) {
+async function runFinalize(db: Db, runDate: string, projectIds: string[], now: Date) {
   const t0 = Date.now()
   const lookupIds = projectIds.length ? projectIds : ['00000000-0000-0000-0000-000000000000']
   const { data: orgRows } = await db.from('projects').select('organization_id').in('id', lookupIds)
@@ -135,10 +141,25 @@ async function runFinalize(db: Db, projectIds: string[], now: Date) {
   } catch (err) {
     clog.error('llm cost reconciliation failed', { err: String(err) })
   }
-  const staleAlerts = await alertStaleConnectorSnapshots(db as never, now, (projectId, input) =>
+
+  // Alert on any project job that exhausted retries (including worker crashes/546s reclaimed as failed).
+  const { data: failedJobs } = await db
+    .from('recipe_collection_jobs')
+    .select('project_id, last_error')
+    .eq('run_date', runDate)
+    .eq('kind', 'project')
+    .eq('status', 'failed')
+  let failedAlerts = 0
+  for (const fj of (failedJobs ?? []) as Array<{ project_id: string | null; last_error: string | null }>) {
+    if (!fj.project_id) continue
+    await emitRecipeJobFailed((pid, input) => emitOpsEvent(db, { projectId: pid, input }), fj.project_id, runDate, fj.last_error).catch(() => {})
+    failedAlerts++
+  }
+
+  const staleAlerts = await alertStaleConnectorSnapshots(db, now, (projectId, input) =>
     emitOpsEvent(db, { projectId, input }),
   ).catch(() => 0)
-  return { orgs: orgIds.length, reconcile, repriced, staleAlerts }
+  return { orgs: orgIds.length, reconcile, repriced, failedAlerts, staleAlerts }
 }
 
 async function handler(req: Request): Promise<Response> {
@@ -172,64 +193,79 @@ async function handler(req: Request): Promise<Response> {
 
   // Record a cron_runs row immediately so edge_call_watchdog never starts an overlapping retry.
   const cronRun = await startCronRun(db, 'recipe-collector', trigger)
-  const now = new Date()
+  const tickStart = Date.now()
+  const now = new Date(tickStart)
 
   try {
     // Legacy `{"trigger":"cron"}` (no mode=tick): idempotently enqueue today's chunked queue first.
     if (mode !== 'tick') {
-      const enq = await enqueueDailyJobs(db as never, now)
+      const enq = await enqueueDailyJobs(db, now)
       if (!enq.ok && !enq.missingTable) {
         await cronRun.fail(enq.error)
         return json({ ok: false, error: enq.error }, 500)
       }
     }
 
-    const claimed = await claimNextJob(db as never, now, DEFAULT_LEASE_SECONDS)
-    if (!claimed.ok) {
-      // Deploy-before-migration fallback: collect at most ONE least-recently refreshed project.
-      if (claimed.missingTable) {
-        const discovered = await discoverCollectableProjects(db as never)
-        if (!discovered.ok) {
-          await cronRun.fail(discovered.error)
-          return json({ ok: false, error: discovered.error }, 500)
+    const projectResults: ProjectCollectionRow[] = []
+    let finalizeSummary: Awaited<ReturnType<typeof runFinalize>> | null = null
+
+    for (let i = 0; i < MAX_PROJECTS_PER_TICK; i++) {
+      if (i > 0 && Date.now() - tickStart >= TICK_START_BUDGET_MS) break
+
+      const claimed = await claimNextJob(db as never, new Date(), DEFAULT_LEASE_SECONDS)
+      if (!claimed.ok) {
+        if (claimed.missingTable && i === 0) {
+          const discovered = await discoverCollectableProjects(db)
+          if (!discovered.ok) {
+            await cronRun.fail(discovered.error)
+            return json({ ok: false, error: discovered.error }, 500)
+          }
+          const target = discovered.projectIds[0]
+          const results = target ? [await collectOneProject(db, target)] : []
+          await cronRun.finish({ rowsAffected: results.length, metadata: { mode: 'fallback_single', total: discovered.projectIds.length } })
+          return json({ ok: true, data: { total: discovered.projectIds.length, collected: results.length, results } })
         }
-        const target = discovered.projectIds[0]
-        const results = target ? [await collectOneProject(db, target)] : []
-        await cronRun.finish({ rowsAffected: results.length, metadata: { mode: 'fallback_single', total: discovered.projectIds.length } })
-        return json({ ok: true, data: { total: discovered.projectIds.length, collected: results.length, results } })
+        await cronRun.fail(claimed.error)
+        return json({ ok: false, error: claimed.error }, 500)
       }
-      await cronRun.fail(claimed.error)
-      return json({ ok: false, error: claimed.error }, 500)
+
+      const job = claimed.job
+      if (!job) break
+
+      if (job.kind === 'project' && job.project_id) {
+        const row = await collectOneProject(db, job.project_id)
+        const outcome = row.failed
+          ? await completeJob(db, job, { ok: false, error: row.error ?? 'project collection failed', result: row }, new Date())
+          : await completeJob(db, job, { ok: true, result: row }, new Date())
+        if (outcome.status === 'failed') {
+          await emitRecipeJobFailed((pid, input) => emitOpsEvent(db, { projectId: pid, input }), job.project_id, job.run_date, row.error).catch(() => {})
+        }
+        projectResults.push(row)
+        clog.info('recipe collection chunk complete', { projectId: job.project_id, status: outcome.status })
+        continue
+      }
+
+      // Finalize chunk: org rollups, pruning, LLM reconciliation, failed-job + stale-snapshot alerting.
+      const { data: dayJobs } = await db
+        .from('recipe_collection_jobs')
+        .select('project_id')
+        .eq('run_date', job.run_date)
+        .eq('kind', 'project')
+      const projectIds = ((dayJobs ?? []) as Array<{ project_id: string | null }>).map((r) => r.project_id).filter((id): id is string => Boolean(id))
+      finalizeSummary = await runFinalize(db, job.run_date, projectIds, new Date())
+      await completeJob(db, job, { ok: true, result: finalizeSummary }, new Date())
+      clog.info('recipe collection finalize complete', { runDate: job.run_date, orgs: finalizeSummary.orgs, failedAlerts: finalizeSummary.failedAlerts, staleAlerts: finalizeSummary.staleAlerts })
+      break
     }
 
-    const job = claimed.job
-    if (!job) {
+    if (projectResults.length === 0 && !finalizeSummary) {
       await cronRun.finish({ rowsAffected: 0, metadata: { idle: true } })
       return json({ ok: true, data: { idle: true, collected: 0 } })
     }
 
-    if (job.kind === 'project' && job.project_id) {
-      const row = await collectOneProject(db, job.project_id)
-      const outcome = row.failed
-        ? await completeJob(db as never, job, { ok: false, error: row.error ?? 'project collection failed', result: row }, new Date())
-        : await completeJob(db as never, job, { ok: true, result: row }, new Date())
-      await cronRun.finish({ rowsAffected: 1, metadata: { jobId: job.id, kind: 'project', projectId: job.project_id, status: outcome.status } })
-      clog.info('recipe collection chunk complete', { projectId: job.project_id, status: outcome.status })
-      return json({ ok: true, data: { jobId: job.id, kind: 'project', status: outcome.status, collected: 1, results: [row] } })
-    }
-
-    // Finalize chunk: org rollups, pruning, LLM reconciliation, stale snapshot alerting.
-    const { data: dayJobs } = await db
-      .from('recipe_collection_jobs')
-      .select('project_id')
-      .eq('run_date', job.run_date)
-      .eq('kind', 'project')
-    const projectIds = ((dayJobs ?? []) as Array<{ project_id: string | null }>).map((r) => r.project_id).filter((id): id is string => Boolean(id))
-    const summary = await runFinalize(db, projectIds, now)
-    await completeJob(db as never, job, { ok: true, result: summary }, new Date())
-    await cronRun.finish({ rowsAffected: summary.orgs, metadata: { jobId: job.id, kind: 'finalize', ...summary } })
-    clog.info('recipe collection finalize complete', { runDate: job.run_date, orgs: summary.orgs, staleAlerts: summary.staleAlerts })
-    return json({ ok: true, data: { jobId: job.id, kind: 'finalize', runDate: job.run_date, ...summary } })
+    const rowsAffected = projectResults.length + (finalizeSummary?.orgs ?? 0)
+    await cronRun.finish({ rowsAffected, metadata: { collected: projectResults.length, finalized: Boolean(finalizeSummary) } })
+    return json({ ok: true, data: { collected: projectResults.length, results: projectResults, finalize: finalizeSummary } })
   } catch (err) {
     const msg = String((err as Error)?.message ?? err).slice(0, 500)
     clog.error('recipe-collector threw', { err: msg })

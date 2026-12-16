@@ -1,5 +1,5 @@
 -- ============================================================================
--- 20261217150000_recipe_collector_queue
+-- 20261217150100_recipe_collector_queue
 --
 -- Report 186662b9-0612-452e-a30f-4d2dce7e256a: scheduled all-project recipe
 -- collection exceeded the 60 s HTTP timeout and hit 546 WORKER_RESOURCE_LIMIT,
@@ -8,17 +8,20 @@
 -- Fix:
 --   1. Durable per-project queue (`public.recipe_collection_jobs`), service-role
 --      only, one row per (run_date, project_id) plus one daily `finalize` row
---      (org portfolio rollups, retention prune, LLM cost reconciliation, stale
---      snapshot alerting).
---   2. `mushi-recipe-collector-daily` (03:35 UTC) enqueues staggered per-project
---      jobs in SQL (least-recently refreshed connector/recipe snapshot first).
+--      (org portfolio rollups, retention prune, LLM cost reconciliation, failed
+--      job and stale snapshot alerting).
+--   2. `mushi-recipe-collector-daily` (03:35 UTC) enqueues all projects in SQL
+--      (oldest connector/recipe snapshot first, no unused stagger).
 --   3. `mushi-recipe-collector-tick` (* * * * *) posts to `recipe-collector`
 --      with `{"trigger":"cron","mode":"tick"}` ONLY when
 --      `mushi.recipe_collector_has_work()` is true: zero active leases (no
---      overlapping runs) and at least one due job or expired lease.
+--      overlapping runs) and at least one due job or expired lease. Each tick
+--      runs up to 3 projects sequentially inside a 45 s start budget (stopping
+--      after 1 if a heavy project uses the budget), so ~90 projects finish in
+--      the 30 min window before `radar-scan` at 04:05 UTC.
 --   4. `public.claim_next_recipe_collection_job()` atomically reclaims expired
 --      leases (retrying only the failed project up to max_attempts) and claims
---      at most one job per invocation under an advisory transaction lock.
+--      at most one job at a time under an advisory transaction lock.
 -- ============================================================================
 
 create table if not exists public.recipe_collection_jobs (
@@ -68,12 +71,11 @@ revoke all on table public.recipe_collection_jobs from public, anon, authenticat
 grant all on table public.recipe_collection_jobs to service_role;
 
 comment on table public.recipe_collection_jobs is
-  'Durable per-project daily queue for recipe-collector so each edge invocation collects one project without overlapping retries.';
+  'Durable per-project daily queue for recipe-collector so each edge invocation collects bounded chunks without overlapping retries.';
 
--- Enqueue staggered per-project collection jobs plus one finalize job for a UTC day.
+-- Enqueue per-project collection jobs (oldest snapshot first) plus one finalize job for a UTC day.
 create or replace function mushi.enqueue_daily_recipe_collection(
-  p_run_date date default (now() at time zone 'utc')::date,
-  p_stagger_seconds integer default 45
+  p_run_date date default (now() at time zone 'utc')::date
 )
 returns integer
 language plpgsql
@@ -82,7 +84,6 @@ set search_path = ''
 as $function$
 declare
   v_inserted integer := 0;
-  v_step integer := greatest(0, coalesce(p_stagger_seconds, 45));
 begin
   with candidates as (
     select project_id from public.project_repos where is_primary = true
@@ -117,12 +118,13 @@ begin
     join public.projects p on p.id = c.project_id
   ),
   ins as (
-    insert into public.recipe_collection_jobs (run_date, kind, project_id, run_after)
+    insert into public.recipe_collection_jobs (run_date, kind, project_id, run_after, created_at)
     select
       p_run_date,
       'project',
       r.project_id,
-      now() + ((r.ord - 1) * make_interval(secs => v_step))
+      now(),
+      now() + ((r.ord - 1) * interval '1 millisecond')
     from ranked r
     on conflict (run_date, kind, coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid))
       do nothing
@@ -143,8 +145,8 @@ begin
 end;
 $function$;
 
-revoke all on function mushi.enqueue_daily_recipe_collection(date, integer) from public, anon, authenticated;
-grant execute on function mushi.enqueue_daily_recipe_collection(date, integer) to service_role;
+revoke all on function mushi.enqueue_daily_recipe_collection(date) from public, anon, authenticated;
+grant execute on function mushi.enqueue_daily_recipe_collection(date) to service_role;
 
 -- True only when no worker holds an active lease AND at least one job is due or expired.
 create or replace function mushi.recipe_collector_has_work()
@@ -278,7 +280,7 @@ $function$;
 revoke all on function public.claim_next_recipe_collection_job(integer) from public, anon, authenticated;
 grant execute on function public.claim_next_recipe_collection_job(integer) to service_role;
 
--- Rewire pg_cron: daily SQL enqueue at 03:35 UTC + gated 1-minute tick (zero overlap, 1 project per call).
+-- Rewire pg_cron: daily SQL enqueue at 03:35 UTC + gated 1-minute tick.
 do $$
 begin
   if to_regclass('cron.job') is null then

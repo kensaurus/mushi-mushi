@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/recipe-collector-queue.ts
- * PURPOSE: Durable per-project queue helpers for recipe-collector and stale
- *          connector snapshot alerting (report 186662b9).
+ * PURPOSE: Durable per-project queue helpers for recipe-collector, failed job
+ *          alerting, and stale connector snapshot alerting (report 186662b9).
  */
 
 import type { OpsEventInput } from './ops-format.ts'
@@ -15,7 +15,6 @@ export const STALE_CONNECTOR_SNAPSHOT_HOURS = 30
 export const STALE_CONNECTOR_SNAPSHOT_MS = STALE_CONNECTOR_SNAPSHOT_HOURS * 3600_000
 export const DEFAULT_LEASE_SECONDS = 300
 export const RETRY_BACKOFF_MS = 5 * 60_000
-export const DEFAULT_STAGGER_SECONDS = 45
 
 const CONNECTOR_LABELS: Record<string, string> = {
   supabase: 'Supabase',
@@ -50,7 +49,7 @@ export function isMissingQueueTableError(err: { code?: string; message?: string 
   if (!err) return false
   const code = String(err.code ?? '')
   const msg = String(err.message ?? '')
-  return code === '42P01' || code === 'PGRST205' || /recipe_collection_jobs/i.test(msg) && /does not exist|not find/i.test(msg)
+  return code === '42P01' || code === 'PGRST205' || (/recipe_collection_jobs/i.test(msg) && /does not exist|not find/i.test(msg))
 }
 
 export function utcDayOf(now: Date): string {
@@ -58,7 +57,7 @@ export function utcDayOf(now: Date): string {
 }
 
 /** Projects with a primary repo or bound/owned connector, least-recently collected first. */
-export async function discoverCollectableProjects(db: Db): Promise<{ ok: true; projectIds: string[] } | { ok: false; error: string }> {
+export async function discoverCollectableProjects(db: DbFrom): Promise<{ ok: true; projectIds: string[] } | { ok: false; error: string }> {
   const [{ data: repos, error: repoErr }, { data: binds }, { data: owned }] = await Promise.all([
     db.from('project_repos').select('project_id').eq('is_primary', true),
     db.from('connector_bindings').select('project_id').limit(1000),
@@ -91,11 +90,10 @@ export async function discoverCollectableProjects(db: Db): Promise<{ ok: true; p
   return { ok: true, projectIds: ids }
 }
 
-/** Idempotently enqueue today's staggered per-project jobs plus one finalize job. */
+/** Idempotently enqueue today's per-project jobs (oldest snapshot first) plus one finalize job. */
 export async function enqueueDailyJobs(
-  db: Db,
+  db: DbFrom,
   now: Date,
-  staggerSeconds = DEFAULT_STAGGER_SECONDS,
 ): Promise<{ ok: true; enqueued: number; runDate: string } | { ok: false; missingTable?: boolean; error: string }> {
   const runDate = utcDayOf(now)
   const discovered = await discoverCollectableProjects(db)
@@ -115,11 +113,11 @@ export async function enqueueDailyJobs(
   const hasFinalize = ((existing ?? []) as Array<{ kind: string }>).some((r) => r.kind === 'finalize')
 
   let enqueued = 0
-  let offset = 0
+  let ord = 0
   for (const projectId of discovered.projectIds) {
     if (seenProjects.has(projectId)) continue
-    const runAfter = new Date(now.getTime() + offset * staggerSeconds * 1000).toISOString()
-    offset++
+    const createdAt = new Date(now.getTime() + ord).toISOString()
+    ord++
     const { error } = await db.from('recipe_collection_jobs').insert({
       run_date: runDate,
       kind: 'project',
@@ -127,8 +125,8 @@ export async function enqueueDailyJobs(
       status: 'queued',
       attempts: 0,
       max_attempts: 2,
-      run_after: runAfter,
-      created_at: now.toISOString(),
+      run_after: now.toISOString(),
+      created_at: createdAt,
     })
     if (error && !/duplicate|unique/i.test(String(error.message ?? ''))) {
       return { ok: false, missingTable: isMissingQueueTableError(error), error: error.message }
@@ -172,7 +170,7 @@ export async function claimNextJob(
 }
 
 async function claimNextJobFromTable(
-  db: Db,
+  db: DbFrom,
   now: Date,
   leaseSeconds: number,
 ): Promise<{ ok: true; job: RecipeCollectionJob | null } | { ok: false; missingTable?: boolean; error: string }> {
@@ -185,11 +183,9 @@ async function claimNextJobFromTable(
   const list = (rows ?? []) as RecipeCollectionJob[]
   const nowMs = now.getTime()
 
-  // 1. Reclaim expired leases: retry only that job if attempts remain, else mark failed.
   for (const r of list) {
     if (r.status !== 'running') continue
     if (r.lease_until && Date.parse(r.lease_until) > nowMs) {
-      // Active lease held by another run: never overlap.
       return { ok: true, job: null }
     }
     const exhausted = r.attempts >= r.max_attempts
@@ -203,13 +199,11 @@ async function claimNextJobFromTable(
   const byOrder = (a: RecipeCollectionJob, b: RecipeCollectionJob) =>
     a.run_date.localeCompare(b.run_date) || Date.parse(a.run_after) - Date.parse(b.run_after) || Date.parse(a.created_at) - Date.parse(b.created_at)
 
-  // 2. Pick the oldest due project job first.
   const dueProjects = list
     .filter((r) => r.status === 'queued' && r.kind === 'project' && Date.parse(r.run_after) <= nowMs)
     .sort(byOrder)
   let pick: RecipeCollectionJob | undefined = dueProjects[0]
 
-  // 3. Otherwise pick a due finalize job whose day's project jobs have all finished.
   if (!pick) {
     const dueFinalize = list
       .filter((r) => r.status === 'queued' && r.kind === 'finalize' && Date.parse(r.run_after) <= nowMs)
@@ -232,7 +226,7 @@ async function claimNextJobFromTable(
 
 /** Mark a claimed job done, or schedule a per-project retry if attempts remain. */
 export async function completeJob(
-  db: Db,
+  db: DbFrom,
   job: Pick<RecipeCollectionJob, 'id' | 'attempts' | 'max_attempts'>,
   outcome: { ok: true; result: unknown } | { ok: false; error: string; result?: unknown },
   now: Date,
@@ -260,7 +254,41 @@ export async function completeJob(
   return { status }
 }
 
-/** Alert once per (project, connector kind, UTC day) when a current snapshot is older than 30 h. */
+/** Emit a deduped ops alert when a project's daily recipe collection job exhausts retries. */
+export async function emitRecipeJobFailed(
+  emit: (projectId: string, input: OpsEventInput) => Promise<unknown>,
+  projectId: string,
+  runDate: string,
+  error: string | null | undefined,
+): Promise<void> {
+  const reason = (error || 'Collection failed after retries').slice(0, 200)
+  await emit(projectId, {
+    category: 'alerts',
+    severity: 'warn',
+    kind: 'recipe_collector.failed',
+    title: `Daily connector snapshot collection failed on ${runDate}`,
+    facts: [
+      { label: 'Run date', value: runDate },
+      { label: 'Reason', value: reason },
+    ],
+    threadKey: `recipe-collector-failed:${projectId}`,
+    dedupeKey: `recipe-collector-failed:${projectId}:${runDate}`,
+    source: 'mushi',
+  })
+}
+
+type StaleSnapRow = {
+  project_id: string | null
+  connector_instance_id?: string | null
+  kind: string
+  observed_at: string
+}
+
+/**
+ * Alert once per (project, connector kind, UTC day) when an active connector's
+ * current snapshot is older than 30 h (oldest first). Removed or disconnected
+ * connectors are skipped so deleted bindings do not alert forever.
+ */
 export async function alertStaleConnectorSnapshots(
   db: DbFrom,
   now: Date,
@@ -269,16 +297,52 @@ export async function alertStaleConnectorSnapshots(
   const cutoff = new Date(now.getTime() - STALE_CONNECTOR_SNAPSHOT_MS).toISOString()
   const { data, error } = await db
     .from('connector_snapshots')
-    .select('id, project_id, kind, observed_at, is_current')
+    .select('id, project_id, connector_instance_id, kind, observed_at, is_current')
     .eq('is_current', true)
     .lt('observed_at', cutoff)
+    .order('observed_at', { ascending: true })
     .limit(100)
   if (error) return 0
+  const rows = ((data ?? []) as StaleSnapRow[]).filter((r): r is StaleSnapRow & { project_id: string } => Boolean(r.project_id))
+  if (!rows.length) return 0
+
+  const instanceIds = [...new Set(rows.map((r) => r.connector_instance_id).filter((id): id is string => Boolean(id)))]
+  const legacyProjectIds = [...new Set(rows.filter((r) => !r.connector_instance_id).map((r) => r.project_id))]
+
+  const [instRes, bindRes, repoRes, settingsRes] = await Promise.all([
+    instanceIds.length ? db.from('connector_instances').select('id, project_id, status').in('id', instanceIds) : Promise.resolve({ data: [] }),
+    instanceIds.length ? db.from('connector_bindings').select('connector_instance_id, project_id').in('connector_instance_id', instanceIds) : Promise.resolve({ data: [] }),
+    legacyProjectIds.length ? db.from('project_repos').select('project_id').eq('is_primary', true).in('project_id', legacyProjectIds) : Promise.resolve({ data: [] }),
+    legacyProjectIds.length ? db.from('project_settings').select('project_id, supabase_project_ref, sentry_org_slug, sentry_auth_token_ref').in('project_id', legacyProjectIds) : Promise.resolve({ data: [] }),
+  ])
+
+  const instById = new Map(((instRes.data ?? []) as Array<{ id: string; project_id: string | null; status: string | null }>).map((i) => [i.id, i]))
+  const boundKeys = new Set(((bindRes.data ?? []) as Array<{ connector_instance_id: string; project_id: string }>).map((b) => `${b.connector_instance_id}:${b.project_id}`))
+  const repoProjects = new Set(((repoRes.data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id))
+  const settingsByProject = new Map(
+    ((settingsRes.data ?? []) as Array<{ project_id: string; supabase_project_ref?: string | null; sentry_org_slug?: string | null; sentry_auth_token_ref?: string | null }>).map((s) => [s.project_id, s]),
+  )
+
+  const isStillConnected = (row: StaleSnapRow & { project_id: string }): boolean => {
+    if (row.connector_instance_id) {
+      const inst = instById.get(row.connector_instance_id)
+      if (!inst || inst.status === 'not_connected') return false
+      return inst.project_id === row.project_id || boundKeys.has(`${row.connector_instance_id}:${row.project_id}`)
+    }
+    if (row.kind === 'github') return repoProjects.has(row.project_id)
+    if (row.kind === 'supabase') return Boolean(settingsByProject.get(row.project_id)?.supabase_project_ref)
+    if (row.kind === 'sentry') {
+      const s = settingsByProject.get(row.project_id)
+      return Boolean(s?.sentry_org_slug || s?.sentry_auth_token_ref)
+    }
+    return true
+  }
+
   const day = utcDayOf(now)
   const seen = new Set<string>()
   let n = 0
-  for (const row of ((data ?? []) as Array<{ project_id: string | null; kind: string; observed_at: string }>)) {
-    if (!row.project_id) continue
+  for (const row of rows) {
+    if (!isStillConnected(row)) continue
     const key = `${row.project_id}:${row.kind}`
     if (seen.has(key)) continue
     seen.add(key)
