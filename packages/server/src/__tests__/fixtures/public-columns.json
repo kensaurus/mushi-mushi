@@ -178,7 +178,7 @@
   "product_events": ["anon_id","dedup_key","end_user_id","event_name","id","project_id","properties","received_at","sdk_version","session_id","surface","ts","written_by"],
   "production_checks": ["created_at","email","email_sent_at","error","findings","finished_at","id","ip_hash","origin","src","status","summary","url"],
   "project_api_key_origins": ["first_seen_at","key_id","last_seen_at","origin_kind","origin_sample","project_id","seen_count"],
-  "project_api_keys": ["allowed_project_ids","browser_seen_at","created_at","created_by","expires_at","id","is_active","is_org_scoped","key_hash","key_prefix","label","last_seen_at","last_seen_endpoint_host","last_seen_origin","last_seen_user_agent","owner_user_id","project_id","revoked_at","revoked_seen_at","rotated_from","scopes","updated_at"],
+  "project_api_keys": ["allowed_project_ids","browser_seen_at","ci_browser_exempt_until","created_at","created_by","expires_at","id","is_active","is_org_scoped","key_hash","key_prefix","label","last_seen_at","last_seen_endpoint_host","last_seen_origin","last_seen_user_agent","owner_user_id","project_id","revoked_at","revoked_seen_at","rotated_from","scopes","updated_at"],
   "project_codebase_diagrams": ["commit_sha","created_at","generated_by","graph","id","model","project_id","repo_name","repo_owner","stats","updated_at"],
   "project_codebase_domains": ["created_at","domains","id","index_fingerprint","model","project_id","updated_at"],
   "project_codebase_files": ["component_tag","content_hash","content_preview","created_at","embedding_768","embedding_dim","embedding_model","file_path","id","imports","indexed_at","language","last_modified","line_end","line_start","project_id","signature","symbol_name","tombstoned_at","updated_at"],
