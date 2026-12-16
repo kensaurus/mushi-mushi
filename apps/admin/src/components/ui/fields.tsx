@@ -390,7 +390,8 @@ export function MetricHelpTrigger({
   nowrap?: boolean
 }) {
   return (
-    <Tooltip content={content} side="auto" portal nowrap={nowrap}>
+    // Tap to open (review 2026-12-16): a phone has no hover, and iOS does not focus a tapped button.
+    <Tooltip content={content} side="auto" portal nowrap={nowrap} tapToOpen>
       <button
         type="button"
         aria-label={ariaLabel}

@@ -98,7 +98,7 @@ describe('PromiseTilesView', () => {
     for (const t of tiles()) expect(t.querySelectorAll('[data-testid="promise-tile-number"]').length).toBeLessThanOrEqual(2)
     const n6 = tile('N6').querySelectorAll('[data-testid="promise-tile-number"]')
     expect(n6[0]!.textContent).toContain('0%')
-    expect(n6[0]!.textContent).toMatch(/All activity in this app · n 20 · last 30 days · newest data/)
+    expect(n6[0]!.textContent).toMatch(/All activity in this app · based on 20 · last 30 days · newest data/)
     // The stale grade says how old its data is, never the page's load time (M2).
     expect(tile('N7').textContent).toMatch(/newest data \d+ Dec/)
   })

@@ -102,7 +102,7 @@ function PromiseTileView({ tile }: { tile: PromiseTile }) {
         </p>
       ) : null}
       {tile.predicted.length > 0 ? <PredictedBlock tile={tile} /> : null}
-      {tile.reason && tile.state !== 'not_measured' && tile.state !== 'partly_checked' && tile.state !== 'too_few' ? (
+      {tile.reason && tile.state !== 'not_measured' && tile.state !== 'partly_checked' && tile.state !== 'cant_tell' ? (
         <p className="mt-1 text-2xs text-fg-secondary" data-testid="promise-tile-reason">
           {tile.reason}
         </p>

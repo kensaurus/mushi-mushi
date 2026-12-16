@@ -59,14 +59,15 @@ export function PromiseHealthSection({ projectId }: { projectId: string | null }
 const POPULATION_SHORT = { your_users: 'Users', everyone: 'Everyone', all_activity: 'All activity' } as const
 
 /**
- * Whose rows and how far back, as a short chip ("Users · 7d · n3"); the full words stay for screen
- * readers and in the tooltip (owner, 2026-12-15: "text walls").
+ * Whose rows and how far back, as a short chip ("Users · 7 days · 3 reports"); the full words stay
+ * for screen readers and in the tooltip (owner, 2026-12-15: "text walls"; review 2026-12-16: in words,
+ * never codes like "7d · n3").
  */
 function compactScope(m: PromiseHealthMetric): string {
   if (!m.computed) return ''
   const parts: string[] = [POPULATION_SHORT[metricPopulation(m)]]
-  if (typeof m.windowDays === 'number') parts.push(`${m.windowDays}d`)
-  if (m.audience && typeof m.reports === 'number' && m.reports > 0) parts.push(`n${m.reports}`)
+  if (typeof m.windowDays === 'number') parts.push(`${m.windowDays} ${m.windowDays === 1 ? 'day' : 'days'}`)
+  if (m.audience && typeof m.reports === 'number' && m.reports > 0) parts.push(`${m.reports} ${m.reports === 1 ? 'report' : 'reports'}`)
   return parts.join(' · ')
 }
 
@@ -200,7 +201,7 @@ export function PromiseHealthView({ data, failed = false, now = Date.now() }: { 
     >
       {/* The how-to-read sits in a tooltip: a 76-word paragraph led this section (owner, 2026-12-15). */}
       <p className="mb-1 flex items-center gap-1 text-2xs text-fg-muted" data-testid="promise-health-legend">
-        <span>Last {data?.freshDays ?? 7} days · Users / Everyone / All activity · nN = reports</span>
+        <span>Last {data?.freshDays ?? 7} days · Users / Everyone / All activity</span>
         <InfoHint
           content={`Each promise, the numbers that check it, and whether each produced a value in the last ${data?.freshDays ?? 7} days. A planned number is listed but not counted. A first read is Mushi Mushi's quick sort of a report that nobody has checked yet. Each number says whose rows it counts. Numbers are counted when you open this page; the grader's and the nightly ones say when they last ran.${canSwitch ? (scope === 'users' ? " Numbers from reports count your app's users only." : " Numbers from reports count everyone's: your team's, agents' and machines' too.") : ''}`}
         />

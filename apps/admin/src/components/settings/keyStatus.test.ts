@@ -57,8 +57,8 @@ const view = (key: PoolKey | LegacyKey, keys: PoolKey[] = []) =>
 
 describe('keyStatusView', () => {
   it('a tested, active key is working and says when it was verified', () => {
-    expect(view(pool())).toEqual({ state: 'working', detail: 'Verified 2h ago', action: null })
-    expect(view(pool({ last_used_at: iso(-H / 2) })).detail).toBe('Verified 2h ago · last used 30m ago')
+    expect(view(pool())).toEqual({ state: 'working', detail: 'Verified 2 hours ago', action: null })
+    expect(view(pool({ last_used_at: iso(-H / 2) })).detail).toBe('Verified 2 hours ago · last used 30 minutes ago')
   })
 
   it('a rejected key needs attention and offers Replace', () => {
@@ -262,10 +262,10 @@ describe('usedHere', () => {
   it('scopes "last used" to another app when this app made no call on the key', () => {
     const k = pool({ last_used_at: iso(-12 * H) })
     expect(keyStatusView(k, { pool: [k], now: NOW, usedHere: false }).detail).toBe(
-      'Verified 2h ago · last used 12h ago by another app',
+      'Verified 2 hours ago · last used 12 hours ago by another app',
     )
-    expect(keyStatusView(k, { pool: [k], now: NOW, usedHere: true }).detail).toBe('Verified 2h ago · last used 12h ago')
-    expect(keyStatusView(k, { pool: [k], now: NOW }).detail).toBe('Verified 2h ago · last used 12h ago')
+    expect(keyStatusView(k, { pool: [k], now: NOW, usedHere: true }).detail).toBe('Verified 2 hours ago · last used 12 hours ago')
+    expect(keyStatusView(k, { pool: [k], now: NOW }).detail).toBe('Verified 2 hours ago · last used 12 hours ago')
   })
 })
 

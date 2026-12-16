@@ -42,7 +42,7 @@ export function BugGuardsTile({ projectId }: { projectId: string | null }) {
         <>
           <p className="mt-1 flex items-baseline gap-1.5 text-sm" title={guardsHeadline(c, data.days)}>
             <span aria-hidden className="font-semibold tabular-nums">{c.guarded}/{c.shipped}</span>
-            <span aria-hidden className="text-xs text-fg-secondary">guarded · {data.days} d</span>
+            <span aria-hidden className="text-xs text-fg-secondary">guarded · {data.days} days</span>
             <span className="sr-only">{guardsHeadline(c, data.days)}</span>
           </p>
           <div aria-hidden className="mt-1 flex h-1.5 max-w-xs overflow-hidden rounded-full bg-surface-overlay">
