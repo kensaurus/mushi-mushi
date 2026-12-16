@@ -114,7 +114,8 @@ export async function runWebCaptureClaim(
     const taken = r.stdout.split('\n').map((l) => l.trim()).find((l) => /^Captured \d+ of \d+ page\(s\)/.test(l))
     if (taken) opts.log(`  ${taken.replace(/ to .*$/, '')}; sending them to Mushi`)
 
-    const up = uxCommandLine(['upload', out, '--platform', 'web', '--source', 'playwright', '--device', webCaptureDevice(t.viewport)], base)
+    // --file: the check files its top causes as reports, as "Check my site" does (at most 5 a run, the app's open cap).
+    const up = uxCommandLine(['upload', out, '--platform', 'web', '--source', 'playwright', '--device', webCaptureDevice(t.viewport), '--file'], base)
     if (up.shell) return { result: 'failed', failureKind: 'infra', detail: NO_UX }
     const u = await run(up.cmd, up.argv, { env: freshEyesEnv(base, { apiKey: opts.apiKey, projectId: opts.projectId, endpoint: opts.endpoint }), timeoutMs: UPLOAD_TIMEOUT_MS, signal: opts.signal })
     if (opts.signal.aborted) return webCaptureOutcome('upload', null, { aborted: true })

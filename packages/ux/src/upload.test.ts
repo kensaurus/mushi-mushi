@@ -202,6 +202,32 @@ describe('uploadCaptures', () => {
     expect(closed.body).not.toHaveProperty('start_url')
   })
 
+  it('files with --file, and a refused filing is said, never thrown: the scored, closed check stands', async () => {
+    const dir = captures({ welcome: { 'settled.png': png() } })
+    const run = (fileAnswer: Response) =>
+      (async (url: string, init: RequestInit = {}) => {
+        const body = typeof init.body === 'string' ? JSON.parse(init.body) : null
+        const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ ok: true, data }), { status })
+        if (url === 'https://api.test/v1/ux/captures') {
+          const pages = (body as { pages: Array<{ facts: { key: string }; shots: string[] }> }).pages
+          return ok({ runId: '20261216-100000-abcd', reservedUsd: 0.13, uploads: pages.flatMap((p) => p.shots.map((s) => ({ page: p.facts.key, name: `w/${s}.png`, signedUrl: `https://storage.test/w/${s}.png` }))) }, 201)
+        }
+        if (url.startsWith('https://storage.test/')) return new Response('', { status: 200 })
+        if (url.endsWith('/score')) return ok({ score: { overall: 4 } })
+        if (url.endsWith('/group')) return ok({ causes: [] })
+        if (url.endsWith('/file')) return fileAnswer
+        if (url.endsWith('/ux-scorecard/20261216-100000-abcd')) return ok({ id: 'x' })
+        return new Response('{}', { status: 404 })
+      }) as unknown as typeof fetch
+    const filed = await uploadCaptures(cfg, { dir, platform: 'web', score: true, file: true, fetchImpl: run(new Response(JSON.stringify({ ok: true, data: { filed: [{ reportId: 'r1', patternKey: 'ux:a:b', title: 'T' }], updated: [], skipped: [] } }), { status: 200 })) })
+    expect(filed.filed?.filed).toEqual([{ reportId: 'r1', patternKey: 'ux:a:b', title: 'T' }])
+    expect(filed.errors).toEqual([])
+    const refused = await uploadCaptures(cfg, { dir, platform: 'web', score: true, file: true, fetchImpl: run(new Response(JSON.stringify({ ok: false, error: { code: 'FORBIDDEN', message: 'no' } }), { status: 403 })) })
+    expect(refused.scored).toBe(1)
+    expect(refused.filed).toBeUndefined()
+    expect(refused.errors).toEqual([expect.stringMatching(/^filing: /)])
+  })
+
   it('keeps a screen the capture did not check with its picture, never scores it, and closes it with why (ADR 0113)', async () => {
     const why = 'The app showed Launch screen instead. It may need sign-in or onboarding first.'
     const dir = captures({
