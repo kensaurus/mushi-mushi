@@ -156,7 +156,7 @@ export function PageStatus({
 }
 
 function MetricItem({ metric }: { metric: PageStatusMetric }) {
-  const valueClass = `text-base font-semibold leading-tight tabular-nums ${TONE_VALUE[metric.tone ?? 'neutral']}`
+  const valueClass = `text-base font-semibold tabular-nums ${TONE_VALUE[metric.tone ?? 'neutral']}`
   return (
     <div className="flex min-w-0 flex-col-reverse">
       <dt className="flex items-center gap-1 text-2xs text-fg-muted">
@@ -165,7 +165,7 @@ function MetricItem({ metric }: { metric: PageStatusMetric }) {
       </dt>
       {metric.visual ? <dd className="m-0 py-0.5">{metric.visual}</dd> : null}
       <dd className="m-0">
-        {metric.to ? <MetricLink metric={metric} to={metric.to} className={valueClass} /> : <span className={valueClass}>{metric.value}</span>}
+        {metric.to ? <MetricLink metric={metric} to={metric.to} className={valueClass} /> : <span className={`${valueClass} leading-tight`}>{metric.value}</span>}
       </dd>
     </div>
   )
@@ -179,7 +179,9 @@ function MetricLink({ metric, to, className }: { metric: PageStatusMetric; to: s
       to={to}
       aria-label={`${metric.value} ${metric.label} — ${linkText}`}
       title={linkText}
-      className={`${className} rounded-sm underline decoration-edge decoration-1 underline-offset-4 hover:decoration-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50`}
+      // The link ends where its figure does, and its spare hit area goes up: the (i) of the label
+      // under it was partly covered (2.5.8 spacing, 2026-12-17). Same height on screen.
+      className={`${className} hit-up mb-1 inline-block leading-none rounded-sm underline decoration-edge decoration-1 underline-offset-4 hover:decoration-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50`}
     >
       {metric.value}
     </Link>

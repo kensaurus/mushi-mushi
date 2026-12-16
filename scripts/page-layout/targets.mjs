@@ -71,3 +71,109 @@ export function smallTargets() {
   }
   return { targets: all.length, fails, spacingOnly }
 }
+
+/**
+ * Runs in the page: the targets a thumb can hit by mistake (2.5.8's spacing rule, and the hit
+ * area the console adds). For each target whose visible box is under 24 × 24 px:
+ *   spacing   the 24 px circle on its centre touches another target, or another undersized
+ *             target's circle;
+ *   covered   its invisible ::after hit area lies over part of another target you can see, and a
+ *             hit test there finds this one: a tap on the neighbour lands here. (Overlap alone is
+ *             not enough: of two controls that overlap, the later one is on top.)
+ * An icon button that reaches past its place on purpose (negative margins) is held to the 24 px at
+ * its middle; the rest is spare room.
+ * Not counted: links inside a sentence, two controls that go to the same place, and a stretched
+ * link (its ::after covers its card by design, under the card's own controls).
+ * Returns { pairs: [{ what, near, why, gap }] }: one entry per crowded target, its nearest neighbour.
+ */
+export function crowdedTargets() {
+  const MIN = 24
+  const R = MIN / 2
+  const SLACK = 0.5
+  const sel = 'a[href], button, summary, input:not([type="hidden"]), select, textarea, [role="button"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="menuitem"]'
+  const root = document.querySelector('main') ?? document.body
+  const visible = (e) => {
+    if (e.closest('[role="dialog"], dialog[open], [aria-hidden="true"], [hidden], .sr-only')) return false
+    // Inside a closed <details> a control still has a box, over whatever follows; nobody can press it.
+    if (e.checkVisibility && !e.checkVisibility()) return false
+    const r = e.getBoundingClientRect()
+    const s = getComputedStyle(e)
+    return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.display !== 'none'
+  }
+  const inSentence = (e) => {
+    if (e.tagName !== 'A') return false
+    const block = e.closest('p, li, dd, td, span[data-sentence]')
+    if (!block) return false
+    const own = (e.textContent ?? '').trim().length
+    return (block.textContent ?? '').trim().length - own >= 12
+  }
+  const name = (e) => `${e.tagName.toLowerCase()}:${(e.getAttribute('aria-label') || e.textContent || e.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 28)}`
+  const targets = [...root.querySelectorAll(sel)].filter(visible).filter((e) => !e.parentElement?.closest(sel)).map((e) => {
+    // A form field is worked by the label that wraps it.
+    const box = /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) ? (e.closest('label') ?? e) : e
+    const full = box.getBoundingClientRect()
+    const own = getComputedStyle(box)
+    const trim = (size, a, b) => (parseFloat(a) < 0 || parseFloat(b) < 0 ? Math.max(0, (size - MIN) / 2) : 0)
+    const tx = trim(full.width, own.marginLeft, own.marginRight)
+    const ty = trim(full.height, own.marginTop, own.marginBottom)
+    const r = new DOMRect(full.left + tx, full.top + ty, full.width - 2 * tx, full.height - 2 * ty)
+    const after = getComputedStyle(box, '::after')
+    const grown = after.content !== 'none' && after.content !== 'normal' && after.position === 'absolute'
+    const stretched = grown && own.position === 'static'
+    const w = grown && !stretched ? Math.max(r.width, parseFloat(after.width) || 0) : r.width
+    const h = grown && !stretched ? Math.max(r.height, parseFloat(after.height) || 0) : r.height
+    const c = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+    // Where the hit area sits: centred, or grown upward only (`.hit-up`).
+    const up = grown && after.bottom === '0px'
+    const hit = { left: c.x - w / 2, right: c.x + w / 2, top: up ? r.bottom - h : c.y - h / 2, bottom: up ? r.bottom : c.y + h / 2 }
+    return { e, box, full, r, c, stretched, small: r.width < MIN || r.height < MIN, hit, goes: e.tagName === 'A' ? e.href : null }
+  })
+  const distToRect = (c, r) => Math.hypot(Math.max(r.left - c.x, 0, c.x - r.right), Math.max(r.top - c.y, 0, c.y - r.bottom))
+  // Does a tap on the part of `b` under `a`'s hit area land on `a`? Scrolled into view first: a hit
+  // test only sees the viewport.
+  const steals = (a, b, over) => {
+    const was = b.full
+    const dx = (over.left + over.right) / 2 - was.left
+    const dy = (over.top + over.bottom) / 2 - was.top
+    b.e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+    const now = b.box.getBoundingClientRect()
+    const at = document.elementFromPoint(now.left + dx, now.top + dy)
+    return Boolean(at && (a.e === at || a.e.contains(at)))
+  }
+  const scroll = [window.scrollX, window.scrollY]
+  const pairs = []
+  for (const a of targets) {
+    if (!a.small || a.stretched || inSentence(a.e)) continue
+    let worst = null
+    for (const b of targets) {
+      if (a === b || b.e.contains(a.e) || (a.goes && a.goes === b.goes)) continue
+      const centres = Math.hypot(a.c.x - b.c.x, a.c.y - b.c.y)
+      const spacing = distToRect(a.c, b.r) < R - SLACK || (b.small && !inSentence(b.e) && centres < MIN - SLACK)
+      const over = { left: Math.max(a.hit.left, b.r.left), right: Math.min(a.hit.right, b.r.right), top: Math.max(a.hit.top, b.r.top), bottom: Math.min(a.hit.bottom, b.r.bottom) }
+      const covered = over.right - over.left > SLACK && over.bottom - over.top > SLACK && steals(a, b, over)
+      if ((covered || spacing) && (!worst || centres < worst.gap)) worst = { what: name(a.e), near: name(b.e), why: covered ? 'covered' : 'spacing', gap: centres }
+    }
+    if (worst) pairs.push({ ...worst, gap: Math.round(worst.gap) })
+  }
+  window.scrollTo({ left: scroll[0], top: scroll[1], behavior: 'instant' })
+  return { targets: targets.length, pairs }
+}
+
+const HIT_AREA = 'main a{position:relative;display:block;width:120px;height:16px;font:12px/16px sans-serif}main a::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,24px);height:24px;transform:translate(-50%,-50%)}'
+
+/**
+ * Three links 16 px tall, `gap` px apart, and what the rule must say of them: a guard that reads 0
+ * on a page must have just seen a crowded one. [gap, crowded links]
+ */
+export const CROWDED_CASES = [[2, 3], [6, 3], [8, 0]]
+export const crowdedCase = (gap) => `<main><style>${HIT_AREA}</style>${[0, 1, 2].map((i) => `<a href="/${i}" style="margin-bottom:${gap}px">Link ${i}</a>`).join('')}<details><summary style="height:24px;margin-top:40px">Closed</summary><button style="height:10px">A</button><button style="height:10px">B</button></details></main>`
+
+/** Runs the cases in `page`; returns what went wrong, or null. */
+export async function crowdedSelfTest(page) {
+  for (const [gap, want] of CROWDED_CASES) {
+    await page.setContent(crowdedCase(gap))
+    const got = (await page.evaluate(crowdedTargets)).pairs.length
+    if (got !== want) return `links ${gap} px apart: ${got} crowded, expected ${want}`
+  }
+  return null
+}
