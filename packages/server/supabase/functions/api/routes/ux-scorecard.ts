@@ -654,7 +654,9 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   })
 
   // ── CLI: file the top root causes ─────────────────────────────────────────
-  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/file', adminOrApiKeyWrite(), async (c) => {
+  // A worker files its own capture's causes, as the server's site check does (writeAccess binds a worker
+  // key to the run its machine claimed): signed-in checks used to close with findings nobody filed.
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/file', adminOrWorker(), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
