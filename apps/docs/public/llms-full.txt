@@ -31707,9 +31707,12 @@ Under N4, **Confirmed after shipping** counts the fixes shipped in the last 30 d
 or a re-check verified after they shipped. It is a lower bound: a bug confirmed by its acceptance
 check or by its error going quiet shows as Confirmed on its own page, and is not counted here yet.
 
-N2 (keep the time span) shows, from the reports your users sent, how long the page took to show
-its main content and how much it jumped while loading (both at the 75th percentile), beside the
-slowest response to a tap. They are moments someone reported, not every visit, so they have no target.
+N2 (keep the time span) shows how long pages took to show their main content, how fast they
+answered a tap and how much they jumped, each at the 75th percentile: 3 of 4 visits did at least
+that well. They count every visit that measured them, whether or not anyone reported. Numbers
+marked **reporters only** come from reports, so they describe people already in trouble. An app
+sends visit numbers after you update `@mushi-mushi/web`; see
+[Page speed per session](/sdks/analytics#page-speed-per-session).
 
 ### What waits for you to read
 
