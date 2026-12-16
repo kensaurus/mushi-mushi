@@ -14,7 +14,7 @@ import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { finalPolicies } from './__fixtures__/migration-policies.ts'
 
-const MIGRATION = '20261218110000_region_routing_reads.sql'
+const MIGRATION = '20261218120000_region_routing_reads.sql'
 const migrationsDir = resolve(__dirname, '../../supabase/migrations')
 
 const state = vi.hoisted(() => ({ db: null as FakeDb | null }))
