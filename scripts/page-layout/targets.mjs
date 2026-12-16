@@ -165,8 +165,8 @@ const HIT_AREA = 'main a{position:relative;display:block;width:120px;height:16px
  * Three links 16 px tall, `gap` px apart, and what the rule must say of them: a guard that reads 0
  * on a page must have just seen a crowded one. [gap, crowded links]
  */
-export const CROWDED_CASES = [[2, 3], [6, 3], [8, 0]]
-export const crowdedCase = (gap) => `<main><style>${HIT_AREA}</style>${[0, 1, 2].map((i) => `<a href="/${i}" style="margin-bottom:${gap}px">Link ${i}</a>`).join('')}<details><summary style="height:24px;margin-top:40px">Closed</summary><button style="height:10px">A</button><button style="height:10px">B</button></details></main>`
+const CROWDED_CASES = [[2, 3], [6, 3], [8, 0]]
+const crowdedCase = (gap) => `<main><style>${HIT_AREA}</style>${[0, 1, 2].map((i) => `<a href="/${i}" style="margin-bottom:${gap}px">Link ${i}</a>`).join('')}<details><summary style="height:24px;margin-top:40px">Closed</summary><button style="height:10px">A</button><button style="height:10px">B</button></details></main>`
 
 /** Runs the cases in `page`; returns what went wrong, or null. */
 export async function crowdedSelfTest(page) {
