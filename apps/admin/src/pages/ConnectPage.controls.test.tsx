@@ -295,7 +295,7 @@ describe('Connect control budget (ADR 0069)', () => {
     act(() => root.unmount())
     root = createRoot(container)
     await mountConnect(ESTABLISHED)
-    expect(step('sdk').textContent).toContain('App checked in 1h ago')
+    expect(step('sdk').textContent).toContain('App checked in 1 hour ago')
   })
 
   it('keeps every step reachable on a brand-new app', async () => {
@@ -326,7 +326,7 @@ describe('Connect control budget (ADR 0069)', () => {
     console.log('[connect-budget] established', JSON.stringify(m))
     expect(opened()).toEqual([])
     for (const key of ['sdk', 'editor', 'github']) expect(step(key).getAttribute('data-done'), key).toBe('true')
-    expect(step('sdk').textContent).toContain('App checked in 1h ago')
+    expect(step('sdk').textContent).toContain('App checked in 1 hour ago')
     expect(step('github').textContent).toContain('acme/lets-talk')
     // 1.35.0 is behind 1.37.2: the upgrade shows in full, with SDK health beside it.
     expect(container.querySelector('#connect-update')?.textContent).toContain('1.37.2')

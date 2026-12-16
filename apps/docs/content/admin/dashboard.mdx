@@ -45,8 +45,9 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 3. **Whose voice, last 30 days**: the reports by who wrote them (your users, your team, agents,
    machines and checks). Each part opens the Bugs list it counts. When your users wrote under 10%
    of them, one line says so: the promise numbers count your users only.
-4. **Seven promises**: one tile per promise, in one of six states (Meets target, Needs you,
-   Measured with no target, Not measured with its reason, Planned, Predicted), with at most two
+4. **Seven promises**: one tile per promise, in one of its states (Meets target, Partly checked,
+   Needs you, Can't tell yet, Measured with no target, Not measured with its reason, Planned,
+   Predicted), with at most two
    numbers. Each number says whose reports it counts, how many, over how many days and how new
    its data is. A number whose newest data is older than half its window needs you. The full table
    is [Promises](/admin/promises).

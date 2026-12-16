@@ -2,7 +2,7 @@
 // not, and the baseline can only shrink (owner, 2026-12-15: "text walls").
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compare, findingsIn, MAX_WORDS, shrinkBaseline } from './check-prose-budget.mjs'
+import { codeFindingsIn, compare, findingsIn, MAX_WORDS, shrinkBaseline } from './check-prose-budget.mjs'
 
 const long = Array.from({ length: MAX_WORDS + 4 }, (_, i) => `word${i}`).join(' ')
 const short = 'Merge off · Draft'
@@ -55,4 +55,28 @@ test('a layout element with no words of its own is not prose, however many child
   assert.equal(findingsIn(`export const A = () => <div>\n${kids}\n</div>`).length, 0)
   // A real sentence with values in it still counts.
   assert.equal(findingsIn(`export const A = () => <p>${long} {n} more</p>`).length, 1)
+})
+
+// Owner's console audit, 2026-12-16: counting words rewarded cryptic text ("7d · n3", "+1 baseline
+// only"). A unit code glued to a number is its own finding; words and known units are not.
+test('a unit code glued to a number is a finding; spelled-out words are not', () => {
+  assert.equal(codeFindingsIn('export const f = (d: number) => `${d}d`', 'x.ts').length, 1)
+  assert.equal(codeFindingsIn('export const f = (d: number) => `${d} d ago`', 'x.ts').length, 1)
+  assert.equal(codeFindingsIn('export const f = (n: number) => `n${n}`', 'x.ts').length, 1)
+  assert.equal(codeFindingsIn('export const A = ({ d }: { d: number }) => <span>{d} d</span>').length, 1)
+  assert.equal(codeFindingsIn('export const A = () => <span>Devices (7d)</span>').length, 1)
+  assert.equal(codeFindingsIn("export const s = 'Slowest tap (p95)'", 'x.ts').length, 1)
+  // Spelled out, or a unit every reader knows.
+  assert.equal(codeFindingsIn('export const f = (d: number) => `${d} days`', 'x.ts').length, 0)
+  assert.equal(codeFindingsIn('export const f = (n: number) => `${n} reports`', 'x.ts').length, 0)
+  assert.equal(codeFindingsIn('export const f = (ms: number) => `${ms} ms`', 'x.ts').length, 0)
+  assert.equal(codeFindingsIn('export const f = (k: number) => `${k} KB, 4%`', 'x.ts').length, 0)
+})
+
+test('class lists, imports and opted-out API values are not codes', () => {
+  assert.equal(codeFindingsIn('export const A = () => <span className="h-5 w-5 mt-4 w-full">x</span>').length, 0)
+  assert.equal(codeFindingsIn("const c = 'inline-flex h-3 w-3 rounded-sm'", 'x.ts').length, 0)
+  assert.equal(codeFindingsIn("import x from './7d'", 'x.ts').length, 0)
+  assert.equal(codeFindingsIn("// mushi-mushi-allowlist: the API's window parameter\nconst w = '7d'", 'x.ts').length, 0)
+  assert.equal(codeFindingsIn("const w = '7d'", 'x.ts').length, 1)
 })

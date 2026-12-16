@@ -178,7 +178,7 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                   <span className="text-3xs text-fg-secondary" data-testid="pipeline-stage-pr-openers">
                     {/* Apps, not fixes: the pace line counts fixes. "cloud 0 · your worker 8"
                         beside "97 fixes started" read as one count (2026-11-16). */}
-                    Apps that started a fix in 24 h:{' '}
+                    Apps that started a fix in 24 hours:{' '}
                     <span className="font-semibold text-fg">
                       {openers.total - openers.nobody} of {openers.total}
                     </span>{' '}

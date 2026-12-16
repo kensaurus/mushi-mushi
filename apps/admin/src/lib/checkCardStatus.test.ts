@@ -46,7 +46,7 @@ describe('buildCheckCardViews', () => {
 
     expect(views['/qa-coverage']).toMatchObject({ state: 'not_set_up', chip: 'Not set up', setupTo: '/qa-coverage' })
     expect(views['/health']).toMatchObject({ state: 'watching', chip: 'No AI calls in 24h' })
-    expect(views['/fullstack-audit']).toMatchObject({ state: 'pass', chip: 'Pass', detail: 'Last run 12h ago' })
+    expect(views['/fullstack-audit']).toMatchObject({ state: 'pass', chip: 'Pass', detail: 'Last run 12 hours ago' })
     expect(views['/content']).toMatchObject({ state: 'findings', chip: '4 findings', detail: null })
 
     const chips = Object.values(views).map((v) => v?.chip ?? '')
@@ -81,7 +81,7 @@ describe('buildCheckCardViews', () => {
     const gate = buildCheckCardViews(input({
       audit: { topPriority: 'failures', failedGateCount: 2, lastRunAt: RECENT },
     }), NOW)['/fullstack-audit']
-    expect(gate).toMatchObject({ state: 'failed', chip: 'Failed', detail: 'Last run 12h ago' })
+    expect(gate).toMatchObject({ state: 'failed', chip: 'Failed', detail: 'Last run 12 hours ago' })
 
     const regen = buildCheckCardViews(input({
       content: { topPriority: 'regen_failed', failedRegenCount: 1 },
@@ -107,7 +107,7 @@ describe('buildCheckCardViews', () => {
     const view = buildCheckCardViews(input({
       qa: { totalStories: 4, failingStories: 2, pendingRuns: 0, lastRunAt: RECENT, topPriority: 'failing' },
     }), NOW)['/qa-coverage']
-    expect(view).toMatchObject({ state: 'findings', chip: '2 findings', detail: 'Last run 12h ago' })
+    expect(view).toMatchObject({ state: 'findings', chip: '2 findings', detail: 'Last run 12 hours ago' })
   })
 
   // Audit 2026-11-21: /checks said "Not run yet" while /qa-coverage showed 7 of 7
@@ -116,7 +116,7 @@ describe('buildCheckCardViews', () => {
     const view = buildCheckCardViews(input({
       qa: { totalStories: 7, failingStories: 0, pendingRuns: 2, lastRunAt: RECENT, topPriority: 'pending' },
     }), NOW)['/qa-coverage']
-    expect(view).toMatchObject({ state: 'pass', chip: 'Pass', detail: 'Last run 12h ago' })
+    expect(view).toMatchObject({ state: 'pass', chip: 'Pass', detail: 'Last run 12 hours ago' })
   })
 
   it('scheduled tests that never ran say Not run yet with no run time', () => {
@@ -145,7 +145,7 @@ describe('buildCheckCardViews', () => {
     }), NOW)['/judge']
     expect(stale?.state).not.toBe('pass')
     expect(stale?.chip).not.toBe('All clear')
-    expect(stale?.detail).toBe('Last run 6d ago')
+    expect(stale?.detail).toBe('Last run 6 days ago')
   })
 
   it('uses the server staleHours when it is present', () => {
@@ -182,7 +182,7 @@ describe('buildCheckCardViews', () => {
     const clear = buildCheckCardViews(input({
       inventory: { hasInventory: true, openFindings: 0, regressed: 0, lastGateRunAt: RECENT, topPriority: 'clear' },
     }), NOW)['/inventory']
-    expect(clear).toMatchObject({ state: 'pass', detail: 'Last run 12h ago' })
+    expect(clear).toMatchObject({ state: 'pass', detail: 'Last run 12 hours ago' })
   })
 
   it('prompt lab never says Pass, and a missing dataset links to the dataset tab', () => {
@@ -205,7 +205,7 @@ describe('buildCheckCardViews', () => {
       recipeElements: [el({ state: 'drift', findingsCount: 2 })],
     }), NOW)
     expect(views['/ci']).toMatchObject({ state: 'not_set_up', chip: 'Not set up', setupTo: '/integrations/config' })
-    expect(views['/design']).toMatchObject({ state: 'failed', chip: 'Failed', detail: 'Last run 12h ago' })
+    expect(views['/design']).toMatchObject({ state: 'failed', chip: 'Failed', detail: 'Last run 12 hours ago' })
     expect(views['/recipe']).toMatchObject({ state: 'findings', chip: '2 findings' })
   })
 
@@ -259,7 +259,7 @@ describe('buildCheckCardViews', () => {
     const both = buildCheckCardViews(input({
       audit: { errorCount: 2, warnCount: 3, failedGateCount: 0, lastRunAt: RECENT, topPriority: 'warnings' },
     }), NOW)['/fullstack-audit']
-    expect(both).toMatchObject({ state: 'findings', chip: '5 findings', detail: 'Last run 12h ago' })
+    expect(both).toMatchObject({ state: 'findings', chip: '5 findings', detail: 'Last run 12 hours ago' })
 
     const failed = buildCheckCardViews(input({
       audit: { errorCount: 2, warnCount: 3, failedGateCount: 1, lastRunAt: RECENT, topPriority: 'failures' },
@@ -284,12 +284,12 @@ describe('buildCheckCardViews', () => {
     const projectCall = buildCheckCardViews(input({
       health: { topPriority: 'healthy', lastLlmCallAt: RECENT, cronErrorCount: 0 },
     }), NOW)['/health']
-    expect(projectCall).toMatchObject({ state: 'pass', chip: 'Pass', detail: 'Last run 12h ago' })
+    expect(projectCall).toMatchObject({ state: 'pass', chip: 'Pass', detail: 'Last run 12 hours ago' })
 
     const llm = buildCheckCardViews(input({
       health: { topPriority: 'llm_errors', lastLlmCallAt: RECENT, cronErrorCount: 0 },
     }), NOW)['/health']
-    expect(llm).toMatchObject({ state: 'findings', chip: '1 finding', detail: 'Last run 12h ago' })
+    expect(llm).toMatchObject({ state: 'findings', chip: '1 finding', detail: 'Last run 12 hours ago' })
   })
 
   // Report 407c3ef4: /checks said "Not run yet" while /health showed its live readings.
@@ -297,7 +297,7 @@ describe('buildCheckCardViews', () => {
     const quiet = buildCheckCardViews(input({
       health: { topPriority: 'idle', lastLlmCallAt: STALE },
     }), NOW)['/health']
-    expect(quiet).toMatchObject({ state: 'watching', chip: 'No AI calls in 24h', detail: 'Last AI call 6d ago', tone: 'neutral' })
+    expect(quiet).toMatchObject({ state: 'watching', chip: 'No AI calls in 24h', detail: 'Last AI call 6 days ago', tone: 'neutral' })
 
     const never = buildCheckCardViews(input({ health: { topPriority: 'idle', lastLlmCallAt: null } }), NOW)['/health']
     expect(never).toMatchObject({ state: 'watching', chip: 'No AI calls in 24h', detail: 'Waiting for the first AI call' })

@@ -235,14 +235,16 @@ export const STAGE_LABEL: Record<RunStage, string> = {
   run: 'running',
 }
 
-/** "under a minute", "12 min", "4 h 20 min", "3 d": the server's durationText. */
+/** "under a minute", "12 min", "4 hours 20 min", "3 days": the server's durationText, in words. */
 export function durationLabel(sec: number): string {
   if (sec < 60) return 'under a minute'
   const min = Math.round(sec / 60)
   if (min < 60) return `${min} min`
   const h = Math.floor(min / 60)
-  if (h < 48) return min % 60 && h < 10 ? `${h} h ${min % 60} min` : `${h} h`
-  return `${Math.round(h / 24)} d`
+  // In words (owner's console audit, 2026-12-16): "3 hours", never the code "3 h".
+  const hours = `${h} ${h === 1 ? 'hour' : 'hours'}`
+  if (h < 48) return min % 60 && h < 10 ? `${hours} ${min % 60} min` : hours
+  return `${Math.round(h / 24)} days`
 }
 
 /**
@@ -446,7 +448,7 @@ export function sinceLabel(iso: string | null, now: number = Date.now()): string
   const m = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000))
   if (m < 60) return `${m} min ago`
   const h = Math.round(m / 60)
-  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} d ago`
+  return h < 48 ? `${h} ${h === 1 ? 'hour' : 'hours'} ago` : `${Math.round(h / 24)} days ago`
 }
 
 export const OUTCOME_LABEL: Record<string, string> = {
