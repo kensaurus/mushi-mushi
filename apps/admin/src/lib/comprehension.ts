@@ -16,7 +16,7 @@
  *               Not checked / Running
  *   code        a unit or count written as a code a first-timer cannot read
  *               ("7d", "n3", "p95"; owner's console audit, 2026-12-16). Only
- *               units every reader knows may follow a number (CODE_UNITS_ALLOWED).
+ *               units every reader knows may follow a number (ms, KB, MB, GB, px, %).
  *               scripts/check-prose-budget.mjs holds the same rule over source.
  *
  * What a person does not see is skipped: a closed <details> (its <summary>
@@ -124,9 +124,8 @@ function offVocabulary(root: Element): string[] {
   return bad
 }
 
-/** Units a person reads without help (scripts/check-prose-budget.mjs CODE_UNITS_ALLOWED). */
-export const CODE_UNITS_ALLOWED = ['ms', 'KB', 'MB', 'GB', 'px', '%'] as const
-
+// Units a person reads without help (ms, KB, MB, GB, px, %) are never matched below, as in
+// scripts/check-prose-budget.mjs CODE_UNITS_ALLOWED.
 const CODES: ReadonlyArray<{ what: string; re: RegExp }> = [
   { what: 'a time unit as a code', re: /(?<![\w.\-/:[])\d+(?:\.\d+)?\s?(?:d|w|h|mo|y)(?![\w'’\-/:.[])/g },
   { what: 'an "n" count', re: /(?<![\w])n\s?\d[\d,]*(?![\w])/g },
@@ -134,7 +133,7 @@ const CODES: ReadonlyArray<{ what: string; re: RegExp }> = [
 ]
 
 /** Codes a person sees: "7d", "n3", "p95". Spell them: "7 days", "3 reports", "95th percentile". */
-export function codesIn(text: string): string[] {
+function codesIn(text: string): string[] {
   const found: string[] = []
   for (const { what, re } of CODES) for (const m of text.matchAll(re)) found.push(`${what}: "${m[0].trim()}"`)
   return found

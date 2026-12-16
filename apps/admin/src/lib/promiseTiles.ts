@@ -288,9 +288,8 @@ function withheldOnlyForAge(m: PromiseHealthMetric): boolean {
  * A share held to "at least X" with the rows it rests on: Meets, Needs you or Can't tell yet from its
  * 95% Wilson interval (lib/uncertainty.ts). Null for any other number (a count held to none is a fact,
  * not a sample) and for one with no rows.
- * @internal Exported for tests.
  */
-export function shareJudgement(m: Pick<PromiseHealthMetric, 'id' | 'ownerTarget' | 'unit' | 'value' | 'of'>) {
+function shareJudgement(m: Pick<PromiseHealthMetric, 'id' | 'ownerTarget' | 'unit' | 'value' | 'of'>) {
   const bar = targetOf(m)?.atLeast
   if (bar == null || m.unit !== 'share' || m.value == null || m.of == null || m.of <= 0) return null
   return judgeShare(successesOf(m.value, m.of), m.of, bar)

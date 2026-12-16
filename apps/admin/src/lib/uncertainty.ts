@@ -18,7 +18,7 @@
 /** z for a two-sided 95% interval. */
 const Z95 = 1.959964
 
-/** The 95% Wilson score interval of `k` successes in `n` trials, as shares. Null when n is 0. */
+/** @internal Exported for tests. The 95% Wilson score interval of `k` successes in `n` trials, as shares. Null when n is 0. */
 export function wilsonInterval(k: number, n: number): { lo: number; hi: number } | null {
   if (!(n > 0) || k < 0 || k > n) return null
   const p = k / n
