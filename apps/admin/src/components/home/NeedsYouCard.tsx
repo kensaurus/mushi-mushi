@@ -185,7 +185,7 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
   return (
     <ol className="divide-y divide-rule-subtle" data-testid={testId}>
       {items.map((item, i) => (
-        <li key={item.id} className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-0.5" data-testid={`home-needs-you-${item.id}`}>
+        <li key={item.id} className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-0.5" data-testid={`home-needs-you-${item.id}`} {...item.fact}>
           <div className="min-w-0 flex-1">
             <p className="text-sm text-fg">{item.text}</p>
             {item.steps && item.steps.length > 0 ? (

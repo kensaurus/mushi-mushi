@@ -15,6 +15,7 @@
 import { Link } from 'react-router-dom'
 import { Section } from '../ui'
 import { usePageData } from '../../lib/usePageData'
+import { factAttrs } from '../../lib/facts'
 import { consoleDate } from '../../lib/format'
 import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
 import type { PromiseHealthData } from '../../lib/promiseHealth'
@@ -80,7 +81,7 @@ function PromiseTileView({ tile }: { tile: PromiseTile }) {
               {/* The short name, as on Triage grading; the full name is its tooltip (text walls round 3: Home at 390). */}
               <dt className="text-2xs text-fg-secondary" title={n.short === n.label ? undefined : n.label}>{n.short}</dt>
               <dd>
-                <span className="text-sm font-semibold tabular-nums text-fg">{n.state === 'planned' ? 'Planned' : (n.value ?? '—')}</span>
+                <span className="text-sm font-semibold tabular-nums text-fg" {...(n.fact ? factAttrs(n.fact.id, n.fact.value) : {})}>{n.state === 'planned' ? 'Planned' : (n.value ?? '—')}</span>
                 {n.state !== 'planned' ? (
                   <>
                     <span aria-hidden className="block text-2xs tabular-nums text-fg-secondary" title={numberScopeWords(n)} data-testid="promise-tile-scope">

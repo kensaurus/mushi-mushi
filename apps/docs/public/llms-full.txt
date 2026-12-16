@@ -28146,9 +28146,11 @@ fixes, coding agents and merges (AI calls and triage keep running). Owners and a
 change them; everyone else sees the links. See [Automatic safety stops](/admin/safety-stops).
 
 A strip shows how the app's AI fixes were supervised over the last 30 days:
-**Shipped before a person read it** (shipped with nobody reading the diff first, out of all
-shipped), **Shipped with no decision** (shipped in a batch or merged outside, with no merge or fold
-decision recorded, out of all shipped), **N decisions, by** (every merge, fold, rejection and close
+**Shipped before anyone read the diff (all fixes)** (shipped with nobody reading the diff first,
+out of all shipped), **Shipped with no decision (all fixes)** (shipped in a batch or merged
+outside, with no merge or fold decision recorded, out of all shipped). Both count every fix, held
+or not; [Sign-offs](/admin/sign-offs) counts held fixes only, and a read after they shipped.
+Then **N decisions, by** (every merge, fold, rejection and close
 in the window, by a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi;
 the parts add up to N), **Regressed**
 (shipped fixes the regression watch flagged), **Fixed by hand** (fixes a person made in their
@@ -29885,7 +29887,7 @@ promises (N1 Intent first to N7 Join what was felt with what was seen), with a s
 and, right beside it, how many of its numbers were checked ("1 of 2 checked") or are planned
 ("1 planned"). Under each row are the numbers that check it, for example "Reports with a
 breakdown", "Reporters told "fixed" before the fix was live", "High-risk fixes merged with
-nobody reading the diff" or "Held fixes shipped without a person's decision".
+nobody reading the diff" or "Shipped past a hold, unsigned (held only)".
 
 - A number shows its value over its own window: 7 days for reports, 14 days for grades
   (the same as this page's header), 30 days for repairs and closes.
@@ -29915,7 +29917,7 @@ nobody reading the diff" or "Held fixes shipped without a person's decision".
 
 Among the numbers: "Diagnoses the grader agreed with" (this page's header agreement, target
 80%), "User reports closed without a fix and without telling the reporter" (30 days, target
-none), "Held fixes shipped without a person's decision" (a fix the AI review held that shipped
+none), "Shipped past a hold, unsigned (held only)" (a fix the AI review held that shipped
 inside a batch pull request with no person deciding; 30 days, out of every fix shipped, target
 none) and "Slowest response to a tap, in reports" (the 95th percentile of the INP the SDK
 attached to reports; a sample of moments someone reported, so it has no target).
@@ -35243,7 +35245,8 @@ in a batch pull request does not decide. Sign-offs lists the held fixes that shi
 3. the rest.
 
 Above the list: how many of the high-risk ones a person read ("0 of 17 high risk read") and how
-long the rest take, at 10 minutes or more each.
+long the rest take: each fix's own reading time at its lower bound, added up ("at least 8½
+hours"), with 10 minutes for a fix that has no file list. Home shows the same time.
 
 The list is a queue: each row shows its state, whether it came back or is high risk, and how long
 its diff takes to read. Pick a row to open it beside the list (below it on a phone). The first one
