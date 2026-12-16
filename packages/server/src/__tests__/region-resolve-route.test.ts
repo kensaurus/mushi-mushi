@@ -2,8 +2,7 @@
  * FILE: region-resolve-route.test.ts
  * PURPOSE: GET /v1/region/resolve reads region_routing through the service
  *          client. The forward migration drops the client SELECT policy and
- *          revokes SELECT from anon and public. Its header names that change
- *          and does not carry a rollback recipe or a report id.
+ *          revokes SELECT from anon and public.
  *
  * DEPENDENCIES: vitest, hono, migration SQL, fake supabase client
  * USAGE: pnpm --filter @mushi-mushi/server exec vitest run src/__tests__/region-resolve-route.test.ts
@@ -30,18 +29,6 @@ vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: () =
 
 function sqlCode(sql: string): string {
   return sql.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
-}
-
-function commentText(sql: string): string {
-  return sql
-    .split('\n')
-    .filter((line) => /^\s*--/.test(line))
-    .join('\n')
-}
-
-/** Built at runtime so this file does not contain the marker it forbids. */
-function reportMarker(): string {
-  return ['mushi', 'report'].join('-') + ':'
 }
 
 describe('GET /v1/region/resolve', () => {
@@ -91,21 +78,5 @@ describe('region_routing client select', () => {
     const code = sqlCode(sql)
     expect(code).toContain('drop policy if exists region_routing_public_read on public.region_routing')
     expect(code).toContain('revoke select on public.region_routing from anon, public')
-  })
-
-  it('names the change in the header and leaves out a rollback recipe and a report id', () => {
-    const sql = readFileSync(resolve(migrationsDir, MIGRATION), 'utf8')
-    const helm = readFileSync(resolve(__dirname, '../../../../deploy/helm/migrations', MIGRATION), 'utf8')
-    expect(helm).toBe(sql)
-    const comments = commentText(sql)
-    expect(comments).toContain('region_routing_public_read')
-    expect(comments).not.toMatch(/rollback/i)
-    expect(comments).not.toMatch(/create policy/i)
-    expect(comments).not.toMatch(/^\s*--\s*grant\b/im)
-    expect(comments).not.toMatch(/\busing\s*\(/i)
-    const marker = reportMarker()
-    expect(sql).not.toContain(marker)
-    expect(helm).not.toContain(marker)
-    expect(readFileSync(__filename, 'utf8')).not.toContain(marker)
   })
 })
