@@ -35,7 +35,8 @@
  *          each `metric(…, passes)` call). A server `target` field should replace it.
  */
 
-import { isPlanned, metricLabel, metricPopulation, metricShortLabel, PROMISE_NAME, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
+import { factWords, type FactId, type FactValue } from './facts'
+import { isPlanned, metricFact, metricLabel, metricPopulation, metricShortLabel, PROMISE_NAME, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
 import { populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { consoleDate } from './format'
 import { isMushiSelfProject } from './projectMushiEnv'
@@ -167,6 +168,8 @@ export interface TileNumber {
   target: string | null
   /** It has a target (fixed in code or the owner's): only these decide Meets target (r4 P0-2). */
   targeted: boolean
+  /** The registered fact it is (lib/facts.ts): every page words and tags it the same. */
+  fact: { id: FactId; value: FactValue } | null
 }
 
 export interface PromiseTile {
@@ -228,6 +231,8 @@ export function isStale(m: Pick<PromiseHealthMetric, 'value' | 'lastAt' | 'windo
 /** The value in a few words: the tile has no room for metricValue's full sentence. */
 function shortValue(m: PromiseHealthMetric): string | null {
   if (m.value == null) return null
+  const fact = metricFact(m)
+  if (fact) return factWords(fact.id, fact.value)
   if (m.id === 'rage_clicks_per_1000_sessions') return `${m.value} per 1,000 visits`
   if (m.id === 'ai_vs_hand_regression') return `AI ${pct(m.value)}`
   if (m.id === 'ambiguous_veto') return `at most ${pct(m.value)}`
@@ -308,6 +313,7 @@ export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
     reason: s.reason,
     target: targetOf(m)?.words ?? null,
     targeted: hasTarget(m),
+    fact: isPlanned(m) ? null : metricFact(m),
   }
 }
 

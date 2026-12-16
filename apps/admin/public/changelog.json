@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-16-one-fact-one-place",
+      "date": "2026-12-16",
+      "title": "Home, Sign-offs, Promises and Fixes say each held-fix number the same way",
+      "summary": "The time to read the unread high-risk held fixes is now one number on Home and Sign-offs: each fix's own reading time at its lower bound, added up. Home used to say 10 minutes per fix, which was too low. Two counts that looked alike are named apart: “Shipped with no decision (all fixes)” on Fixes, and “Shipped past a hold, unsigned (held only)” on Home, Promises and Judge. Fixes now says “Shipped before anyone read the diff (all fixes)”, and Sign-offs says how many held fixes were “not read since shipping”."
+    },
+    {
       "id": "2026-12-16-review-changes-status-and-lead-lines",
       "date": "2026-12-16",
       "title": "Settings · Review changes always says where it stands",

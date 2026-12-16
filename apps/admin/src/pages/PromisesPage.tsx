@@ -43,6 +43,7 @@ import {
   type TileNumber,
 } from '../lib/promiseTiles'
 import { HelpNote } from '../components/ui/HelpNote'
+import { factAttrs } from '../lib/facts'
 
 export function PromisesPage() {
   const projectId = useActiveProjectId()
@@ -86,7 +87,8 @@ function valueCell(n: TileNumber, opts: { sayWhy?: boolean } = {}): string {
   if (n.state === 'planned') return 'Planned'
   if (n.value == null) return opts.sayWhy && n.reason ? `Not measured: ${n.reason}` : '—'
   const parts = [n.value]
-  if (n.n != null) parts.push(`n ${n.n.toLocaleString('en-US')}`)
+  // A registered fact's words already say what it is out of (lib/facts.ts): no "n" beside it.
+  if (n.n != null && !n.fact) parts.push(`n ${n.n.toLocaleString('en-US')}`)
   return parts.join(' · ')
 }
 
@@ -144,13 +146,13 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                       </td>
                       {fromReports ? (
                         <>
-                          <td className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-users">{valueCell(users)}</td>
+                          <td className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-users" {...(users.fact ? factAttrs(users.fact.id, users.fact.value) : {})}>{valueCell(users)}</td>
                           <td className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-everyone">
                             {everyone ? valueCell(everyone, { sayWhy: true }) : <span className="text-fg-secondary">Counts {populationWords(users.populationKind).toLowerCase()} only</span>}
                           </td>
                         </>
                       ) : (
-                        <td colSpan={2} className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-all-activity">
+                        <td colSpan={2} className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-all-activity" {...(users.fact ? factAttrs(users.fact.id, users.fact.value) : {})}>
                           {valueCell(users)}
                           {users.state !== 'planned' ? <span className="text-fg-secondary"> · {users.population}</span> : null}
                         </td>

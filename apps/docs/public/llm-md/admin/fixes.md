@@ -77,9 +77,11 @@ fixes, coding agents and merges (AI calls and triage keep running). Owners and a
 change them; everyone else sees the links. See [Automatic safety stops](/admin/safety-stops).
 
 A strip shows how the app's AI fixes were supervised over the last 30 days:
-**Shipped before a person read it** (shipped with nobody reading the diff first, out of all
-shipped), **Shipped with no decision** (shipped in a batch or merged outside, with no merge or fold
-decision recorded, out of all shipped), **N decisions, by** (every merge, fold, rejection and close
+**Shipped before anyone read the diff (all fixes)** (shipped with nobody reading the diff first,
+out of all shipped), **Shipped with no decision (all fixes)** (shipped in a batch or merged
+outside, with no merge or fold decision recorded, out of all shipped). Both count every fix, held
+or not; [Sign-offs](/admin/sign-offs) counts held fixes only, and a read after they shipped.
+Then **N decisions, by** (every merge, fold, rejection and close
 in the window, by a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi;
 the parts add up to N), **Regressed**
 (shipped fixes the regression watch flagged), **Fixed by hand** (fixes a person made in their

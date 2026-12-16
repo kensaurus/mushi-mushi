@@ -8,13 +8,21 @@ import { HELD_SCOPE, heldCountsLine } from './heldCounts'
 
 describe('heldCountsLine', () => {
   it("says the read it counts came after shipping, with the walk's numbers", () => {
-    const line = heldCountsLine({ shipped: 62, unreviewed: 62, high: 21, highUnreviewed: 18, riskUnknown: 0, riskUnknownUnreviewed: 0 })
-    expect(line).toBe('62 shipped past a hold, 62 not read since they shipped, 18 of them high risk')
+    const line = heldCountsLine({ shipped: 62, unreviewed: 62, high: 21, highUnreviewed: 18, riskUnknown: 0, riskUnknownUnreviewed: 0 }).text
+    expect(line).toBe('62 held fixes shipped past a hold, 62 not read since shipping, 18 of them high risk')
     expect(line).not.toMatch(/not read yet/)
   })
 
-  it('uses "it" for one', () => {
-    expect(heldCountsLine({ shipped: 3, unreviewed: 1, high: 0, highUnreviewed: 0 })).toBe('3 shipped past a hold, 1 not read since it shipped, 0 of them high risk')
+  it('says one fix in the singular', () => {
+    expect(heldCountsLine({ shipped: 1, unreviewed: 1, high: 0, highUnreviewed: 0 }).text).toBe('1 held fix shipped past a hold, 1 not read since shipping, 0 of them high risk')
+  })
+
+  it('tags each fact it says (lib/facts.ts)', () => {
+    const { parts } = heldCountsLine({ shipped: 62, unreviewed: 40, high: 21, highUnreviewed: 18 })
+    expect(parts.filter((p) => p.fact).map((p) => [p.fact!['data-fact'], p.fact!['data-fact-value']])).toEqual([
+      ['held.shipped_past_hold_30d', '62'],
+      ['held.not_read_since_ship_30d', '40'],
+    ])
   })
 
   it('places the held fixes inside every shipped fix and names the other count', () => {

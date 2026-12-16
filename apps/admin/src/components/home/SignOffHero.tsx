@@ -9,7 +9,8 @@
 
 import { Badge, Btn } from '../ui'
 import type { HeldCounts } from '../../lib/heldCounts'
-import { SIGN_OFFS_PATH, signOffDetail, signOffDetailShort, signOffHeadline } from '../../lib/signOffs'
+import { SIGN_OFFS_PATH, signOffDetail, signOffHeadline } from '../../lib/signOffs'
+import { factAttrs, heldReadLeast } from '../../lib/facts'
 
 export function SignOffHero({ counts, projectId }: { counts: HeldCounts; projectId: string }) {
   const detail = signOffDetail(counts)
@@ -22,9 +23,8 @@ export function SignOffHero({ counts, projectId }: { counts: HeldCounts; project
             {signOffHeadline(counts)}
           </h2>
           {detail ? (
-            <p className="mt-0.5 text-xs tabular-nums text-fg-secondary" title={detail} data-testid="home-sign-off-detail">
-              {signOffDetailShort(counts)}
-              <span className="sr-only"> ({detail})</span>
+            <p className="mt-0.5 text-xs tabular-nums text-fg-secondary" data-testid="home-sign-off-detail" {...factAttrs('held.read_least_minutes', heldReadLeast(counts))}>
+              {detail}
             </p>
           ) : null}
         </div>
