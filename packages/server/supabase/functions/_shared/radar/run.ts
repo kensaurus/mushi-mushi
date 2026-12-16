@@ -104,21 +104,24 @@ export function targetFromManifest(manifest: unknown): PublicProbeTarget {
 // ── connector-backed rules ───────────────────────────────────────────────────
 
 const CONNECTOR_TITLE: Record<string, string> = { supabase: 'Supabase', llm_usage: 'AI provider spend', revenuecat: 'RevenueCat' }
+const STALE_MS = 30 * 3600_000
+const withNote = (r: DetectorResult, n: string): DetectorResult =>
+  n ? { ...r, reason: r.reason + n, findings: r.findings.map((f) => ({ ...f, message: f.message + n })) } : r
 
 /**
  * Radar results from the connectors' current snapshots (recipe-collector runs
  * them earlier each day). No snapshot → `unknown` with the connect step; a
  * failed snapshot → `error`; never `ok` from nothing.
  */
-export async function connectorRadarResults(db: Db, projectId: string, manifest: unknown): Promise<DetectorResult[]> {
+export async function connectorRadarResults(db: Db, projectId: string, manifest: unknown, now = new Date()): Promise<DetectorResult[]> {
   const kinds = ['supabase', 'llm_usage', 'revenuecat'] as const
   const { data } = await db
     .from('connector_snapshots')
-    .select('kind, ok, error, snapshot')
+    .select('kind, ok, error, snapshot, observed_at')
     .eq('project_id', projectId)
     .eq('is_current', true)
     .in('kind', [...kinds])
-  const snaps = (data ?? []) as Array<{ kind: string; ok: boolean; error: string | null; snapshot: ConnectorSnapshot | null }>
+  const snaps = (data ?? []) as Array<{ kind: string; ok: boolean; error: string | null; snapshot: ConnectorSnapshot | null; observed_at?: string | null }>
   // Which of these kinds are connected but not collected yet (vs not connected at all).
   const [{ data: binds }, { data: owned }, { data: settings }] = await Promise.all([
     db.from('connector_bindings').select('connector_instance_id').eq('project_id', projectId),
@@ -145,9 +148,11 @@ export async function connectorRadarResults(db: Db, projectId: string, manifest:
       for (const ruleId of rules) out.push({ ruleId, state: 'error', reason: `${CONNECTOR_TITLE[kind]} could not be read: ${(snap.error ?? 'unknown error').slice(0, 200)}`, findings: [] })
       continue
     }
+    const at = snap.observed_at ?? snap.snapshot.observedAt
+    const note = at && now.getTime() - Date.parse(at) > STALE_MS ? ` (facts from ${at.slice(0, 10)})` : ''
     if (kind === 'supabase') {
       for (const r of supabaseRadarResults(snap.snapshot.facts as Record<string, unknown>)) {
-        if ((rules as readonly string[]).includes(r.ruleId)) out.push(r as unknown as DetectorResult)
+        if ((rules as readonly string[]).includes(r.ruleId)) out.push(withNote(r as unknown as DetectorResult, note))
       }
       continue
     }
@@ -155,12 +160,12 @@ export async function connectorRadarResults(db: Db, projectId: string, manifest:
     const drift = connector.detectDrift ? connector.detectDrift(null, snap.snapshot, kind === 'revenuecat' ? { [projectId]: manifest } : manifest) : []
     for (const ruleId of rules) {
       const hits = drift.filter((d) => d.ruleId === ruleId)
-      out.push({
+      out.push(withNote({
         ruleId,
         state: hits.length ? 'finding' : 'ok',
         reason: hits.length ? `${hits.length} to fix.` : `Checked through ${CONNECTOR_TITLE[kind]}; nothing found.`,
         findings: hits.map((d) => ({ ruleId, severity: d.severity, message: d.message, target: null, filePath: d.filePath ?? null, fix: d.suggestedFix?.text ?? 'Open the connector page for detail.' })),
-      })
+      }, note))
     }
   }
   out.push(...await monetizationRadarResults(db, projectId))
@@ -263,7 +268,7 @@ export async function runRadar(db: Db, projectId: string, deps: RadarRunDeps, tr
   const target = targetFromManifest((snap as { manifest?: unknown } | null)?.manifest ?? null)
   const manifest = (snap as { manifest?: unknown } | null)?.manifest ?? null
   const results: DetectorResult[] = await runPublicProbes(target, deps.fetcher, now)
-  results.push(...await connectorRadarResults(db, projectId, manifest))
+  results.push(...await connectorRadarResults(db, projectId, manifest, now))
   results.push(...await operatorRadarResults(db, projectId, manifest, now))
 
   const ci = await latestRun(db, projectId, RADAR_CI_GATE)

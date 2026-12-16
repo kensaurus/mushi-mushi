@@ -925,6 +925,48 @@ describe('MushiWidget — element selector error feedback', () => {
     expect((w as unknown as { elementError: boolean }).elementError).toBe(false);
     w.destroy();
   });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('restores focus to the Point-at-it button when showPanel() runs after canceling or finishing element picking', () => {
+    const w = new MushiWidget({}, noopCallbacks);
+    w.mount();
+    w.open({ featureRequest: true });
+
+    const btnBefore = elementBtn(w)!;
+    btnBefore.focus();
+    expect(getShadow(w).activeElement).toBe(btnBefore);
+
+    // Cancel path (Escape): setElementCapturing(true) -> hidePanel() -> setElementCapturing(false) -> showPanel()
+    w.setElementCapturing(true);
+    w.hidePanel();
+    w.setElementCapturing(false);
+    w.showPanel();
+    expect(getShadow(w).activeElement).toBe(elementBtn(w));
+
+    // Confirm path (Enter / click): setElementCapturing(true) -> hidePanel() -> setElementSelected(true) -> showPanel()
+    w.setElementCapturing(true);
+    w.hidePanel();
+    w.setElementSelected(true);
+    w.showPanel();
+    expect(getShadow(w).activeElement).toBe(elementBtn(w));
+
+    // Fallback path: if the picker button disappears on re-render, focus moves to the first focusable control in the panel.
+    w.setElementCapturing(true);
+    w.hidePanel();
+    w.setElementCapturing(false);
+    w.setCaptureAvailability({ element: false });
+    w.showPanel();
+    expect(elementBtn(w)).toBeNull();
+    const firstFocusable = Array.from(
+      getShadow(w).querySelectorAll<HTMLElement>(
+        '.mushi-panel button:not([disabled]), .mushi-panel [href], .mushi-panel input:not([disabled]), .mushi-panel textarea:not([disabled]), .mushi-panel [tabindex]:not([tabindex="-1"])',
+      ),
+    ).find((el) => !el.closest('[hidden]'));
+    expect(firstFocusable).toBeTruthy();
+    expect(getShadow(w).activeElement).toBe(firstFocusable);
+
+    w.destroy();
+  });
 });
 
 // ── Live-QA polish (2026-10-02, Windows Chrome), ported to the one-screen report ─

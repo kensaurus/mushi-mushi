@@ -382,6 +382,24 @@ describe('missed alerts and the weekly findings digest', () => {
     expect(t.topPosts()).toHaveLength(0)
   })
 
+  // mushi-report: 186662b9-0612-452e-a30f-4d2dce7e256a
+  it('alerts when an active project current connector snapshot is older than 30 hours, and skips fresh or disconnected ones', async () => {
+    const t = setup({ warn_delivery: 'digest' }, {
+      project_settings: [{ project_id: P1, supabase_project_ref: 'ref-p1', sentry_org_slug: null, sentry_auth_token_ref: null }],
+      project_repos: [{ project_id: P1, is_primary: true }],
+      connector_snapshots: [
+        { id: 'cs1', project_id: P1, connector_instance_id: null, kind: 'supabase', is_current: true, ok: true, observed_at: iso(-36 * 60) },
+        { id: 'cs2', project_id: P1, connector_instance_id: null, kind: 'github', is_current: true, ok: true, observed_at: iso(-12 * 60) },
+        { id: 'cs3', project_id: P1, connector_instance_id: null, kind: 'sentry', is_current: true, ok: true, observed_at: iso(-72 * 60) },
+      ],
+    })
+    const r = await runOpsSweep(t.db as never, { ...t.deps, everyRun: true, notify: async () => 1 })
+    expect(r.staleSnapshots).toBe(1)
+    const ev = t.db.table('ops_events').find((e) => e.kind === 'connector.stale')
+    expect(ev).toBeTruthy()
+    expect(String(ev?.title)).toMatch(/Supabase/i)
+  })
+
   it('automated findings below high post no card; the week’s go out as ONE message on Monday', async () => {
     const monday = Date.parse('2026-12-07T09:30:00Z')
     const t = setup({}, {

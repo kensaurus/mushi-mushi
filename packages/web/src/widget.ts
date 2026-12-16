@@ -146,6 +146,7 @@ export class MushiWidget {
   private elementSelected = false;
   private elementCapturing = false;
   private elementError = false;
+  private focusBeforeHide: string | null = null;
   private submitting = false;
   /** Hint element injected outside the shadow DOM during element selection. */
   private selectorHint: HTMLDivElement | null = null;
@@ -448,6 +449,7 @@ export class MushiWidget {
     this.elementSelected = false;
     this.elementCapturing = false;
     this.elementError = false;
+    this.focusBeforeHide = null;
     this.submitting = false;
     this.submittedAt = null;
     this.removeSelectorHint();
@@ -693,6 +695,7 @@ export class MushiWidget {
     this.elementCapturing = capturing;
     if (capturing) {
       this.elementError = false;
+      this.focusBeforeHide = '[data-action="element"]';
       this.showSelectorHint();
     } else {
       this.removeSelectorHint();
@@ -702,11 +705,25 @@ export class MushiWidget {
 
   /** Hide the panel (keep the host) during element selection so page clicks reach the page. */
   hidePanel(): void {
+    if (!this.focusBeforeHide) {
+      const active = this.shadow.activeElement as HTMLElement | null;
+      if (active && this.panel.contains(active)) {
+        this.focusBeforeHide = focusKey(active);
+      }
+    }
     this.panel.style.display = 'none';
   }
 
   showPanel(): void {
     this.panel.style.display = '';
+    const key = this.focusBeforeHide;
+    this.focusBeforeHide = null;
+    if (this.isOpen && key) {
+      const target =
+        this.panel.querySelector<HTMLElement>(key) ??
+        Array.from(this.panel.querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => !el.closest('[hidden]'));
+      target?.focus({ preventScroll: true });
+    }
   }
 
   private showSelectorHint(): void {
