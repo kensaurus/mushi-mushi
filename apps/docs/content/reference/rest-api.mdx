@@ -355,7 +355,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/orgs/{orgId}/connector-actions` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/orgs/{orgId}/connector-actions` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/orgs/{orgId}/connectors` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/orgs/{orgId}/digest` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/orgs/{orgId}/digest` | API key or console session | `contract-debt` | api-repo |
 | PATCH | `/v1/admin/orgs/{orgId}/domains/{id}` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
 | PUT | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |

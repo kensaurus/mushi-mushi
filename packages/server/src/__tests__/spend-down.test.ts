@@ -695,6 +695,20 @@ describe('runSpendDownForKey', () => {
     expect(summary.projects.find((p) => p.projectId === P1)).toMatchObject({ dispatched: 0, stopped: floor })
   })
 
+  // Owner's console audit, 2026-12-16: the owner's weekly reading time is full, so every next likely fix
+  // would wait too. Spend-down asks once, says why, and stops for that app.
+  it('stops at the first "Waiting for your time" and says why, without asking again for each report', async () => {
+    const waiting = 'Waiting for your time: at least 2 hours of fixes already wait for you to read, against your 1 hour a week.'
+    let calls = 0
+    const summary = await worker.runSpendDownForKey(seed() as never, key(), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async () => (calls++, { ok: false, code: 'WAITING_FOR_TIME', brake: 'attention_budget', message: waiting }),
+    })
+    expect(summary.projects.find((p) => p.projectId === P1)).toMatchObject({ dispatched: 0, stopped: waiting })
+    expect(calls).toBe(summary.projects.length)
+  })
+
   // 2026-12-14: a report past its automatic fix budget was sent and fix-worker skipped it ("Needs you").
   it('never picks a report whose automatic fix budget is spent', async () => {
     const row = (id: string, severity: string) => ({ id, project_id: P1, status: 'classified', severity, judge_score: 0.8, component: `${id}.ts`, report_group_id: null, created_at: '2026-10-19T00:00:00Z' })

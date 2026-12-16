@@ -31,6 +31,7 @@ import { consoleDate } from '../lib/format'
 import { countsReports, populationWords, windowWords } from '../lib/population'
 import { metricFinding, type PromiseHealthData, type PromiseHealthMetric } from '../lib/promiseHealth'
 import { PromiseTargetsDrawer } from '../components/promises/PromiseTargetsDrawer'
+import { AttentionBudgetDrawer } from '../components/promises/AttentionBudgetDrawer'
 import {
   predictedNumbers,
   predictedWords,
@@ -42,6 +43,7 @@ import {
   tileStateWords,
   type TileNumber,
   restsOnWords,
+  debtNumber,
 } from '../lib/promiseTiles'
 import { HelpNote } from '../components/ui/HelpNote'
 import { factAttrs } from '../lib/facts'
@@ -75,6 +77,7 @@ export function PromisesPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-promises">
       {header}
       {q.data ? <PromisesTable data={q.data} now={Date.now()} /> : null}
+      {q.data?.attention?.canSet ? <AttentionBudgetDrawer projectId={projectId} attention={q.data.attention} onSaved={q.reload} /> : null}
       {q.data?.canSetTargets ? <PromiseTargetsDrawer projectId={projectId} data={q.data} onSaved={q.reload} /> : null}
     </div>
   )
@@ -126,10 +129,40 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
             </tr>
           </thead>
           {data.promises.map((row) => {
-            const tile = promiseTile(row, now)
+            const tile = promiseTile(row, now, undefined, data.attention)
             const tone = TILE_TONE[tile.state]
+            // N6 leads with what waits for the owner to read (owner's console audit, 2026-12-16).
+            const debt = row.promise === 'N6' && data.attention ? debtNumber(data.attention, now) : null
+            const head = (
+              <th scope="rowgroup" rowSpan={row.metrics.length + (debt ? 1 : 0)} className="py-1.5 pr-3 font-normal max-sm:block">
+                <span className="block text-sm font-medium text-fg">
+                  {row.promise} {tile.name}
+                </span>
+                <span className={`block text-xs font-medium ${tone.ink}`}>
+                  <span aria-hidden>{tone.mark} </span>
+                  {tileStateWords(tile)}
+                </span>
+              </th>
+            )
             return (
               <tbody key={row.promise} className="border-b border-rule-subtle max-sm:block" data-testid="promises-group" data-promise={row.promise} data-state={tile.state}>
+                {debt ? (
+                  <tr className="align-top max-sm:block max-sm:py-1.5" data-testid="promises-row" data-metric={debt.id} data-number-state={debt.state}>
+                    {head}
+                    <td className={`${CELL} text-fg`}>{debt.short}</td>
+                    <td colSpan={2} className={`${CELL} tabular-nums text-fg`} data-testid="promises-all-activity" {...(debt.fact ? factAttrs(debt.fact.id, debt.fact.value) : {})}>
+                      {debt.value ?? '—'}
+                      <span className="text-fg-secondary"> · {debt.population}</span>
+                    </td>
+                    <td className={`${CELL} text-fg-secondary`} data-label="Target: ">{debt.target}</td>
+                    <td className={`${CELL} text-fg-secondary`} data-label="Window: ">{windowWords(debt.windowDays, debt.windowFrom)}</td>
+                    <td className={`${CELL} text-fg-secondary`} data-label="Newest data: ">now</td>
+                    <td className={`${CELL} font-medium ${TILE_TONE[debt.state].ink}`} data-label="State: ">
+                      {TILE_STATE_TEXT[debt.state]}
+                      {debt.reason ? <span className="block text-2xs font-normal text-fg-secondary">{debt.reason}</span> : null}
+                    </td>
+                  </tr>
+                ) : null}
                 {row.metrics.map((m, i) => {
                   const users = tileNumber(m, now)
                   const other = everyoneById.get(`${row.promise}:${m.id}`)
@@ -138,17 +171,7 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                   const finding = metricFinding(m)
                   return (
                     <tr key={m.id} className="align-top max-sm:block max-sm:py-1.5" data-testid="promises-row" data-metric={m.id} data-number-state={users.state}>
-                      {i === 0 ? (
-                        <th scope="rowgroup" rowSpan={row.metrics.length} className="py-1.5 pr-3 font-normal max-sm:block">
-                          <span className="block text-sm font-medium text-fg">
-                            {row.promise} {tile.name}
-                          </span>
-                          <span className={`block text-xs font-medium ${tone.ink}`}>
-                            <span aria-hidden>{tone.mark} </span>
-                            {tileStateWords(tile)}
-                          </span>
-                        </th>
-                      ) : null}
+                      {i === 0 && !debt ? head : null}
                       <td className={`${CELL} text-fg`}>
                         {users.label}
                         {finding ? <span className="block text-2xs text-fg-secondary" data-testid="promises-finding">{finding}</span> : null}

@@ -967,8 +967,8 @@ registerPortfolioRoutes(app);
 forwardToApiMore(['/v1/admin/projects/:id/radar', '/v1/admin/projects/:id/radar/run', '/v1/admin/orgs/:orgId/radar', '/v1/ingest/radar']);
 // pq-readiness.ts: Security › Encryption, post-quantum readiness by layer (ADR 0136); api-more.
 forwardToApiMore(['/v1/admin/projects/:id/pq-readiness', '/v1/admin/projects/:id/pq-readiness/run']);
-// The operator digest (_shared/operator-digest.ts): served by api-ext (api size budget, 2026-11-21, ADR 0065).
-forwardToApiExt(['/v1/admin/orgs/:orgId/digest', '/v1/admin/orgs/:orgId/digest/settings', '/v1/admin/orgs/:orgId/digest/send']);
+// The operator digest (_shared/operator-digest.ts): api-ext from 2026-11-21 (ADR 0065), api-repo since 2026-12-16.
+forwardToApiRepo(['/v1/admin/orgs/:orgId/digest', '/v1/admin/orgs/:orgId/digest/settings', '/v1/admin/orgs/:orgId/digest/send']);
 // Recipe connectors (connectors.ts, ADR 0017): served by api-loop (api size budget, 2026-11-30).
 // Exact paths: connector-actions under the same org prefix stays here (recipe-changes.ts).
 forwardToApiLoop([
@@ -1238,8 +1238,8 @@ forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sd
 forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thumbnail', '/v1/admin/projects/:id/home/live-site']);
 // experience-heat.ts: Home's "Where flow breaks" grid (ADR 0131); api's and api-ext's deploy size limits.
 forwardToApiLoop(['/v1/admin/projects/:id/experience/heat']);
-// promise-health.ts: the Judge page's Promise health (owner's review 2026-12-09, P1-8); api's and api-ext's upload budgets.
-forwardToApiMore(['/v1/admin/projects/:id/promise-health', '/v1/admin/projects/:id/promise-targets']);
+// promise-health.ts: Promise health, the owner's targets and the attention budget; api-repo since 2026-12-16 (api-more's upload budget).
+forwardToApiRepo(['/v1/admin/projects/:id/promise-health', '/v1/admin/projects/:id/promise-targets', '/v1/admin/projects/:id/attention-budget']);
 // signal-heat.ts: the Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5); api's upload budget.
 forwardToApiMore(['/v1/admin/signals/heat']);
 // held-fixes.ts: Shipped past a hold and a person's decision on a held fix (review r3 P0-2, D22); api's upload budget.

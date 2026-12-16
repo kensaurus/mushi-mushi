@@ -26,18 +26,35 @@
  *          sets one, its number reads Needs you, "no target set by the owner": nothing picks it for them.
  *          The GET says `canSetTargets` so the console offers the control only to the owner.
  *
- *          Served by api-more (api, api-ext and api-loop are at their upload budgets); `api` forwards the path.
+ *          `attention` (owner's console audit, 2026-12-16): the app owner's supervision debt, weekly
+ *          reading time and the automatic fixes that waited for it (attention-budget-db.ts), the one
+ *          number the gate uses. Null when it could not be read.
+ *
+ *          PUT /v1/admin/projects/:id/attention-budget  { weeklyMinutes }  (same audit): the app owner
+ *          sets their own minutes a week for reading fixes (15 to 10,080), or null to clear it. Owner
+ *          only, audited first. Unset, nothing waits.
+ *
+ *          POST /v1/internal/attention-verdict  { projectId, reportIds, reserve }  (service role only):
+ *          { wait }, why an app's next automatic fix waits for the owner's time, or null to start it,
+ *          for the gate where fixes start (attention-gate.ts in api, api-ext and api-loop, which cannot
+ *          carry the debt computation). The waits are recorded for Home.
+ *
+ *          Served by api-repo since 2026-12-16 (api, api-ext, api-loop and api-more are at their upload
+ *          budgets); `api` forwards the paths.
  */
 
 import type { Context, Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import { jwtAuth } from '../../_shared/auth.ts'
+import { jwtAuth, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { buildPromiseHealth } from '../../_shared/promise-health.ts'
 import { loadPromiseHealthInputs } from '../../_shared/promise-health-db.ts'
 import { readPredicted } from '../../_shared/promise-predicted.ts'
 import { jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
+import { attentionSummary, gateAnswer, writeBudget } from '../../_shared/attention-budget-db.ts'
+import { ATTENTION_VERDICT_PATH } from '../../_shared/attention-gate.ts'
+import { parseBudgetMinutes } from '../../_shared/attention-budget.ts'
 
 /** A share 0..1, or null to clear it; undefined when the body did not say (left as it is). */
 function targetOf(v: unknown): number | null | undefined | 'bad' {
@@ -57,13 +74,14 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const access = await userCanAccessProject(db, c.get('userId') as string, projectId)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404)
     const now = new Date()
-    const [inputs, predicted] = await Promise.all([
+    const [inputs, predicted, attention] = await Promise.all([
       loadPromiseHealthInputs(db, projectId, now, { ownDisplays: c.req.query('own_displays') === '1' }),
       readPredicted(db, projectId, now.getTime()),
+      attentionSummary(db, c.get('userId') as string, projectId).catch(() => null),
     ])
     const everyone = buildPromiseHealth(inputs, now, 'everyone')
     // Predicted numbers ride beside the promises, never in their metrics: they never count toward a state.
-    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, canSetTargets: access.role === 'owner' } })
+    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, attention, canSetTargets: access.role === 'owner' } })
   })
 
   app.put('/v1/admin/projects/:id/promise-targets', jwtAuth, async (c: Ctx) => {
@@ -96,5 +114,43 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const { error } = await db.from('project_settings').update(patch).eq('project_id', projectId)
     if (error) return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save the targets. Try again.', 503)
     return c.json({ ok: true, data: { projectId, ...(high !== undefined ? { high } : {}), ...(other !== undefined ? { other } : {}) } })
+  })
+
+  app.post(ATTENTION_VERDICT_PATH, async (c: Ctx) => {
+    const denied = requireServiceRoleAuth(c.req.raw)
+    if (denied) return denied
+    const body = (await c.req.json().catch(() => null)) as { projectId?: unknown; reportIds?: unknown; reserve?: unknown } | null
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    const projectId = typeof body?.projectId === 'string' && uuid.test(body.projectId) ? body.projectId : null
+    if (!projectId) return jsonError(c, 'VALIDATION_ERROR', 'Send a projectId.', 400)
+    const reportIds = Array.isArray(body?.reportIds) ? body.reportIds.filter((r): r is string => typeof r === 'string' && uuid.test(r)).slice(0, 20) : []
+    const wait = await gateAnswer(getServiceClient(), { projectId, reportIds, reserve: body?.reserve === true })
+    return c.json({ ok: true, data: { wait } })
+  })
+
+  app.put('/v1/admin/projects/:id/attention-budget', jwtAuth, async (c: Ctx) => {
+    const parsed = parseUuidParam(c)
+    if (!parsed.ok) return parsed.error
+    const projectId = parsed.value
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const access = await userCanAccessProject(db, userId, projectId)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found.', 404)
+    // The budget is the app owner's own time: nobody else sets it for them.
+    if (access.role !== 'owner') return jsonError(c, 'FORBIDDEN', "Only the app's owner sets their weekly reading time.", 403)
+    const body = (await c.req.json().catch(() => null)) as { weeklyMinutes?: unknown } | null
+    const minutes = parseBudgetMinutes(body?.weeklyMinutes === undefined ? 'missing' : body.weeklyMinutes)
+    if (!minutes.ok) return jsonError(c, 'VALIDATION_ERROR', minutes.message, 400)
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'settings.updated',
+      resourceType: 'owner_attention_budget',
+      resourceId: userId,
+      metadata: { attention_budget: { weekly_minutes: minutes.minutes } },
+    })
+    if (refused) return refused
+    if (!(await writeBudget(db, userId, minutes.minutes))) return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save your weekly reading time. Try again.', 503)
+    return c.json({ ok: true, data: { projectId, weeklyMinutes: minutes.minutes } })
   })
 }

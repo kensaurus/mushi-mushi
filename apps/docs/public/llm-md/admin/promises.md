@@ -32,6 +32,21 @@ when the whole range is below it, and says **Can't tell yet** when the range cro
 12 of 15 against 80% could be anywhere from 55% to 93%. A count held to "none" is exact. On a
 phone the table stacks, one line per cell.
 
+### What waits for you to read
+
+N6 (people keep their judgement) starts with **Waiting for you to read**: the least time it takes
+to read what waits on you, across your apps. It adds up held high-risk fixes nobody read since they
+shipped (the same sum as [Sign-offs](/admin/sign-offs)) and open pull requests the AI review held,
+each at the lower bound of its reading time. Home's N6 tile shows the same number.
+
+Under the table, **Set your weekly reading time** asks how many minutes a week you can read fixes
+that need you. Nothing is filled in for you. Until you set it, no fix waits for it, and N6 reads
+Needs you. Once it is set, a fix Mushi Mushi would start on its own that is likely to need you starts
+only while what already waits for you, plus that fix, fits in that time. Otherwise it waits, and
+Home's N6 tile says **Waiting for your time**. Your own **Fix it**, and fixes unlikely to need you,
+never wait. "Likely" comes from the app's own record: half or more of its last 30 reviewed fixes
+were held by the AI review or were high risk. This rolls out to apps in the early-access ring first.
+
 A number whose newest data is older than half its window needs you. A planned number (nothing
 computes it yet) never counts toward its promise's state.
 
