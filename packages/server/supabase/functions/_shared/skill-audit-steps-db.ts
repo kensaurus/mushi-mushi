@@ -24,10 +24,10 @@ import { INTEGRATIONS } from './cursor-payer.ts'
 import { resolveChosenCursorKey } from './cursor-payer-db.ts'
 import { readReadOnlyRun, startReadOnlyAgent, type ReadOnlyRun } from './cursor-readonly-agent.ts'
 import { log } from './logger.ts'
-import { pickRoleModel, recordRouterDecision, type RolePick } from './model-router-db.ts'
+import { pickRoleModel, recordRouterDecision, routerAccounts, type RolePick } from './model-router-db.ts'
 import { dispatchPluginEvent } from './plugins.ts'
 import { projectOrgRow } from './project-org.ts'
-import { auditStepOutcome, buildAuditStepPrompt } from './skill-audit-steps.ts'
+import { auditStepOutcome, buildAuditStepPrompt, classifyAuditAnswer, type AuditArmOutcome } from './skill-audit-steps.ts'
 
 const alog = log.child('skill-audit-steps')
 export const AUDIT_BATCH = 20
@@ -64,8 +64,20 @@ const RUN_COLUMNS = 'id, project_id, status, mode, context_packet, cursor_key_id
 export type AuditPayer = { ok: true; keyId: string; apiKey: string } | { ok: false; message: string }
 
 /**
- * The pool account that pays for an audit: the chosen one (never another), else the app's next.
- * The Integrations key is refused: audits are routed and metered on the pool.
+ * Only an active pool account with spend-down on may pay for an audit (a key a person or the
+ * owner turned off, such as one kept for its owner's own use, never does). Throws when unreadable.
+ */
+export async function auditKeyAllowed(db: SupabaseClient, keyId: string): Promise<boolean> {
+  const { data, error } = await db.from('byok_keys').select('id, provider_slug, status, spend_down_enabled').eq('id', keyId).maybeSingle()
+  if (error) throw new Error(`Cursor account read failed: ${error.message}`)
+  const r = data as { provider_slug?: string; status?: string; spend_down_enabled?: boolean | null } | null
+  return !!r && r.provider_slug === 'cursor' && r.status === 'active' && r.spend_down_enabled === true
+}
+
+/**
+ * The pool account that pays for an audit: the chosen one (never another), else the app's next
+ * account that may pay. The Integrations key is refused: audits are routed and metered on the pool.
+ * Every payer must be active with spend-down on (auditKeyAllowed).
  */
 export async function resolveAuditPayer(
   db: SupabaseClient,
@@ -77,12 +89,16 @@ export async function resolveAuditPayer(
   if (chosenKeyId) {
     const r = await resolveChosenCursorKey(db, projectId, chosenKeyId, { repoUrl: q.repoUrl, model: null, viewerId: q.viewerId ?? null })
     if (!r.ok) return { ok: false, message: r.message }
-    if (!r.key.keyId) return { ok: false, message: 'The chosen account is not a saved Cursor account.' }
+    if (!r.key.keyId || r.key.keyId !== chosenKeyId) return { ok: false, message: 'The chosen account is not a saved Cursor account.' }
+    if (!(await auditKeyAllowed(db, r.key.keyId))) return { ok: false, message: 'The chosen account is not active or has spend-down turned off, so it does not pay for audits.' }
     return { ok: true, keyId: r.key.keyId, apiKey: r.key.key }
   }
   const pick = await cursorKeyForNewWork(db, projectId, { repoUrl: q.repoUrl, skipLegacy: true }).catch(() => null)
-  if (!pick?.keyId) return { ok: false, message: 'No saved Cursor account of this app can pay for an audit now.' }
-  return { ok: true, keyId: pick.keyId, apiKey: pick.key }
+  if (pick?.keyId && (await auditKeyAllowed(db, pick.keyId))) return { ok: true, keyId: pick.keyId, apiKey: pick.key }
+  // The app's next account may not pay for audits: the first router account (active, spend-down on).
+  const [acct] = await routerAccounts(db, projectId).catch(() => [])
+  if (acct && (await auditKeyAllowed(db, acct.keyId))) return { ok: true, keyId: acct.keyId, apiKey: acct.key }
+  return { ok: false, message: 'No saved Cursor account of this app with spend-down on can pay for an audit now.' }
 }
 
 /** The repo an app's pipeline reads: its primary linked repo, else the repo in its settings. */
@@ -182,12 +198,14 @@ export async function startAuditStep(
     if (!repoUrl) return await fail('the app has no connected GitHub repo.')
     const payer = await deps.payer(db, run.project_id, run.cursor_key_id, { repoUrl, viewerId: run.created_by })
     if (!payer.ok) return await fail(payer.message)
-    const pick = await deps.pick(db, { projectId: run.project_id, role: 'plan', attemptId: step.id, namedKeyId: payer.keyId })
+    const pick = await deps.pick(db, { projectId: run.project_id, role: 'plan', attemptId: step.id, namedKeyId: payer.keyId, skillSlug: step.skill_slug })
     if (!pick.ok) return await fail(`the router found no model (${pick.why}).`)
+    // Only the payer pays: a pick priced on any other account starts nothing.
+    if (pick.keyId !== payer.keyId) return await fail('the router priced another account than the one that pays.')
     const { data: skill } = await db.from('agent_skills').select('body_md').eq('slug', step.skill_slug).eq('is_active', true).maybeSingle()
     const { count } = await db.from('skill_pipeline_step_runs').select('id', { count: 'exact', head: true }).eq('run_id', run.id)
     const started = await deps.start({
-      apiKey: pick.apiKey ?? payer.apiKey,
+      apiKey: payer.apiKey,
       seed: `skill-step:${step.id}`,
       repoUrl,
       prompt: buildAuditStepPrompt({ skillSlug: step.skill_slug, skillBody: (skill as { body_md?: string | null } | null)?.body_md ?? null, contextPacket: run.context_packet, stepIndex: step.step_index, stepCount: count ?? step.step_index + 1 }),
@@ -196,6 +214,8 @@ export async function startAuditStep(
     })
     await deps.markPaid(db, payer.keyId)
     const decisionId = await deps.record(db, { projectId: run.project_id, attemptId: null, pick: pick as Exclude<RolePick, { ok: false }>, keyId: payer.keyId, runAgentId: started.agentId })
+    // The skill's own arm (model-router-skill-arm.ts): its outcome is written when the step ends.
+    if (decisionId) await db.from('model_router_decisions').update({ skill_slug: step.skill_slug.slice(0, 80) }).eq('id', decisionId)
     const { error } = await db
       .from('skill_pipeline_step_runs')
       .update({ agent_ref: started.agentId, agent_run_id: started.runId, model: pick.spec.slice(0, 200), cursor_key_id: payer.keyId, router_decision_id: decisionId, updated_at: new Date().toISOString() })
@@ -276,12 +296,18 @@ export async function advanceAuditSteps(db: SupabaseClient, opts: { now?: Date; 
     if (outcome.kind === 'timed_out' && apiKey && (result?.runId ?? step.agent_run_id)) {
       await deps.cancel(apiKey, step.agent_ref, (result?.runId ?? step.agent_run_id)!).catch(() => null)
     }
-    const passed = outcome.kind === 'done'
-    const ended = await endStep(db, step, passed ? 'passed' : 'failed', passed ? { output: outcome.output } : { notes: outcome.kind === 'failed' ? outcome.why : 'The read-only run did not finish in time and was stopped.' })
+    // The arm's outcome: a refusal or a failed run is a failure for (skill, model); see AuditArmOutcome.
+    const armOutcome: AuditArmOutcome = outcome.kind === 'done' ? classifyAuditAnswer(outcome.output) : 'failed'
+    // A refusal keeps its answer for the reviewer but does not pass the step.
+    const passed = outcome.kind === 'done' && armOutcome !== 'refused'
+    const fields = outcome.kind === 'done'
+      ? { output: outcome.output, ...(passed ? {} : { notes: 'The model refused this skill; the router counts it against this model for this skill.' }) }
+      : { notes: outcome.kind === 'failed' ? outcome.why : 'The read-only run did not finish in time and was stopped.' }
+    const ended = await endStep(db, step, passed ? 'passed' : 'failed', fields)
     if (!ended) continue
     if (step.router_decision_id) {
       const ms = result?.durationMs
-      await db.from('model_router_decisions').update({ run_finished_at: now.toISOString(), run_duration_ms: typeof ms === 'number' && Number.isFinite(ms) ? Math.max(0, Math.round(ms)) : null }).eq('id', step.router_decision_id).is('run_finished_at', null)
+      await db.from('model_router_decisions').update({ run_finished_at: now.toISOString(), run_duration_ms: typeof ms === 'number' && Number.isFinite(ms) ? Math.max(0, Math.round(ms)) : null, audit_outcome: armOutcome }).eq('id', step.router_decision_id).is('run_finished_at', null)
     }
     if (passed) summary.passed++
     else summary.failed++

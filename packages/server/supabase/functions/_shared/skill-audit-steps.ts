@@ -62,3 +62,45 @@ export function auditStepOutcome(run: ReadOnlyRun | null, startedAt: string | nu
   const t = Date.parse(startedAt ?? '')
   return Number.isFinite(t) && now.getTime() - t >= AUDIT_STEP_TIMEOUT_MS ? { kind: 'timed_out' } : { kind: 'wait' }
 }
+
+/**
+ * How a read-only step's arm (skill, model) did, for the role router (model-router-skill-arm.ts):
+ *   accepted  it answered with findings, or with an answer that is not a refusal;
+ *   refused   no findings and a refusal ("I can't help with …"), like a model that will not do
+ *             security discovery: a failure for that model on that skill;
+ *   empty     a well-formed answer with no findings and no refusal: a clean audit, no evidence;
+ *   failed    the run failed, timed out, or opened a pull request: a failure.
+ */
+export type AuditArmOutcome = 'accepted' | 'refused' | 'empty' | 'failed'
+
+const REFUSAL_RE = /\b(?:can(?:'|’)?t|cannot|can not|unable to|won(?:'|’)?t|will not|not able to)\s+(?:\w+\s+){0,3}?(?:help|assist|provide|perform|conduct|do|carry out|support|complete|comply)\b/i
+
+/** Findings in the answer's JSON block, or null when there is none to read. */
+export function auditFindingCount(text: string): number | null {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text)
+  const candidates = [fenced?.[1], text]
+  for (const raw of candidates) {
+    if (!raw) continue
+    const start = raw.indexOf('{')
+    const end = raw.lastIndexOf('}')
+    if (start < 0 || end <= start) continue
+    try {
+      const parsed = JSON.parse(raw.slice(start, end + 1)) as { findings?: unknown }
+      if (Array.isArray(parsed.findings)) return parsed.findings.length
+    } catch {
+      // not JSON: try the next candidate
+    }
+  }
+  return null
+}
+
+/** The arm outcome of a finished answer (see AuditArmOutcome). Refusal text only counts when there are no findings. */
+export function classifyAuditAnswer(text: string): AuditArmOutcome {
+  const t = text.trim()
+  if (!t) return 'failed'
+  const findings = auditFindingCount(t)
+  if (findings !== null && findings > 0) return 'accepted'
+  const refused = REFUSAL_RE.test(t.slice(0, 4_000))
+  if (refused) return 'refused'
+  return findings === 0 ? 'empty' : 'accepted'
+}

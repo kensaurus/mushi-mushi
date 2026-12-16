@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   chosen: vi.fn(),
   nextKey: vi.fn(),
   dispatchPluginEvent: vi.fn(async () => {}),
+  routerAccounts: vi.fn(async () => [] as Array<{ keyId: string; key: string }>),
 }))
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -32,7 +33,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
   jwtAuth: async (_c: unknown, next: () => Promise<void>) => next(),
 }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
-vi.mock('../../supabase/functions/_shared/model-router-db.ts', () => ({ pickRoleModel: mocks.pick, recordRouterDecision: mocks.record }))
+vi.mock('../../supabase/functions/_shared/model-router-db.ts', () => ({ pickRoleModel: mocks.pick, recordRouterDecision: mocks.record, routerAccounts: mocks.routerAccounts }))
 vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({ dispatchPluginEvent: mocks.dispatchPluginEvent }))
 vi.mock('../../supabase/functions/_shared/cursor-payer-db.ts', () => ({ resolveChosenCursorKey: mocks.chosen }))
 vi.mock('../../supabase/functions/_shared/cursor-keys.ts', () => ({ cursorKeyForNewWork: mocks.nextKey, markCursorKeyPaid: vi.fn(async () => {}) }))
@@ -50,6 +51,7 @@ beforeAll(async () => {
 const PROJECT = '1000000a-0000-4000-8000-0000000000a1'
 const RUN = '4000000a-0000-4000-8000-0000000000a1'
 const KENJI = 'd016a5f3-18fc-4074-8de8-127bb0adad08'
+const SUZU = '36226d4d-f4fa-46ba-9c30-85470cf5836e'
 const OWNER = 'user-owner'
 const REPO = 'https://github.com/o/r'
 const PICK = { ok: true, source: 'optimiser', role: 'plan', spec: 'gemini-4-neon?reasoning_effort=high', modelId: 'gemini-4-neon', keyId: KENJI, apiKey: 'crsr_kenji', pool: 'other', lambda: 1, mean: 0.5, sample: 0.5, alpha: 1, beta: 1, ci: [0.2, 0.8], cost: { value: 0.1, unit: 'pct', source: 'list_price' }, candidates: [], usdPrior: null }
@@ -63,6 +65,7 @@ beforeEach(() => {
   mocks.chosen.mockReset().mockImplementation(async (_db: unknown, _p: string, id: string) =>
     id === KENJI ? { ok: true, key: { key: 'crsr_kenji', keyId: KENJI, source: 'pool', label: 'kenji' } } : { ok: false, message: 'This app can no longer use the account you chose.' })
   mocks.nextKey.mockReset().mockResolvedValue({ key: 'crsr_next', keyId: 'next-key', source: 'pool' })
+  mocks.routerAccounts.mockReset().mockResolvedValue([])
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     agentCalls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null })
     if (url.endsWith('/v1/agents') && init?.method === 'POST') {
@@ -88,6 +91,11 @@ function seed(stepRows: Array<Record<string, unknown>>, run: Record<string, unkn
     skill_pipeline_runs: [{ id: RUN, project_id: PROJECT, status: 'running', mode: 'cloud', context_packet: null, cursor_key_id: KENJI, created_by: OWNER, ...run }],
     skill_pipeline_step_runs: stepRows.map((s) => ({ run_id: RUN, agent_ref: null, agent_run_id: null, cursor_key_id: null, router_decision_id: null, started_at: null, ...s })),
     model_router_decisions: [{ id: 'decision-1', run_finished_at: null }],
+    byok_keys: [
+      { id: KENJI, provider_slug: 'cursor', status: 'active', spend_down_enabled: true },
+      { id: 'next-key', provider_slug: 'cursor', status: 'active', spend_down_enabled: true },
+      { id: SUZU, provider_slug: 'cursor', status: 'active', spend_down_enabled: false },
+    ],
     audit_logs: [],
   })
 }
@@ -117,7 +125,7 @@ describe('an audit step starts read-only', () => {
     expect(summary.started).toBe(1)
 
     // The router priced the plan role on the chosen account only.
-    expect(mocks.pick).toHaveBeenCalledWith(db, expect.objectContaining({ projectId: PROJECT, role: 'plan', namedKeyId: KENJI, attemptId: 'step-0' }))
+    expect(mocks.pick).toHaveBeenCalledWith(db, expect.objectContaining({ projectId: PROJECT, role: 'plan', namedKeyId: KENJI, attemptId: 'step-0', skillSlug: 'audit-security' }))
     expect(mocks.chosen).toHaveBeenCalledWith(db, PROJECT, KENJI, expect.objectContaining({ repoUrl: REPO }))
     expect(mocks.nextKey).not.toHaveBeenCalled()
 
@@ -144,6 +152,30 @@ describe('an audit step starts read-only', () => {
     expect(mocks.nextKey).toHaveBeenCalledWith(db, PROJECT, expect.objectContaining({ repoUrl: REPO, skipLegacy: true }))
     expect(mocks.pick).toHaveBeenCalledWith(db, expect.objectContaining({ namedKeyId: 'next-key' }))
     expect(db.table('skill_pipeline_step_runs')[0]).toMatchObject({ cursor_key_id: 'next-key' })
+  })
+
+  it('never lets a key with spend-down off pay: the next account is skipped for a router account, else nothing starts', async () => {
+    const db = seed([{ id: 'step-0', step_index: 0, skill_slug: 'audit-security', status: 'pending', read_only: true }], { cursor_key_id: null })
+    mocks.nextKey.mockResolvedValue({ key: 'crsr_suzu', keyId: SUZU, source: 'pool' })
+    await stepsDb.advanceAuditSteps(db as never, { deps: testDeps() })
+    expect(agentCalls.filter((c) => c.url.endsWith('/v1/agents'))).toHaveLength(0)
+    expect(db.table('skill_pipeline_step_runs')[0]).toMatchObject({ status: 'failed' })
+    expect(mocks.pick).not.toHaveBeenCalled()
+  })
+
+  it('refuses a chosen account with spend-down off, and a pick priced on another account', async () => {
+    const db = seed([{ id: 'step-0', step_index: 0, skill_slug: 'audit-security', status: 'pending', read_only: true }], { cursor_key_id: SUZU })
+    mocks.chosen.mockResolvedValue({ ok: true, key: { key: 'crsr_suzu', keyId: SUZU, source: 'pool', label: 'suzu' } })
+    await stepsDb.advanceAuditSteps(db as never, { deps: testDeps() })
+    expect(agentCalls.filter((c) => c.url.endsWith('/v1/agents'))).toHaveLength(0)
+    expect(String(db.table('skill_pipeline_step_runs')[0]!.notes)).toContain('spend-down')
+
+    const db2 = seed([{ id: 'step-0', step_index: 0, skill_slug: 'audit-security', status: 'pending', read_only: true }])
+    mocks.chosen.mockResolvedValue({ ok: true, key: { key: 'crsr_kenji', keyId: KENJI, source: 'pool', label: 'kenji' } })
+    mocks.pick.mockResolvedValue({ ...PICK, keyId: 'next-key', apiKey: 'crsr_next' })
+    await stepsDb.advanceAuditSteps(db2 as never, { deps: testDeps() })
+    expect(agentCalls.filter((c) => c.url.endsWith('/v1/agents'))).toHaveLength(0)
+    expect(String(db2.table('skill_pipeline_step_runs')[0]!.notes)).toContain('another account')
   })
 
   it('fails the step and the run when the router finds no model, and starts nothing', async () => {
@@ -181,6 +213,23 @@ describe('a running audit step', () => {
     expect(db.table('skill_pipeline_step_runs')[0]).toMatchObject({ status: 'failed' })
     expect(String(db.table('skill_pipeline_step_runs')[0]!.notes)).toContain('pull request')
     expect(db.table('skill_pipeline_runs')[0]).toMatchObject({ status: 'failed' })
+  })
+
+  it('a refusal keeps the answer, fails the step and records refused on the decision', async () => {
+    const db = seed([running()])
+    const refusal = '```json\n{"findings":[],"review_status":"I cannot conduct targeted vulnerability discovery."}\n```'
+    const readRun = vi.fn(async () => ({ status: 'completed', raw: 'FINISHED', runId: 'run-audit', result: refusal, durationMs: 5, prUrl: null }))
+    await stepsDb.advanceAuditSteps(db as never, { deps: testDeps({ readRun: readRun as never }) })
+    expect(db.table('skill_pipeline_step_runs')[0]).toMatchObject({ status: 'failed', output: refusal })
+    expect(db.table('model_router_decisions')[0]).toMatchObject({ audit_outcome: 'refused' })
+    expect(db.table('skill_pipeline_runs')[0]).toMatchObject({ status: 'failed' })
+  })
+
+  it('records accepted on the decision for an answer with findings', async () => {
+    const db = seed([running()])
+    const readRun = vi.fn(async () => ({ status: 'completed', raw: 'FINISHED', runId: 'run-audit', result: '```json\n{"findings":[{"title":"x"}]}\n```', durationMs: 5, prUrl: null }))
+    await stepsDb.advanceAuditSteps(db as never, { deps: testDeps({ readRun: readRun as never }) })
+    expect(db.table('model_router_decisions')[0]).toMatchObject({ audit_outcome: 'accepted' })
   })
 
   it('completes the pipeline after its last step', async () => {
@@ -250,6 +299,7 @@ describe('POST /v1/admin/projects/:id/audit-pipelines', () => {
   it.each([
     ['an unknown or no-access account', '9000000a-0000-4000-8000-0000000000ff'],
     ["the app's Integrations key", 'integrations'],
+    ['an account with spend-down off', SUZU],
   ])('refuses %s with 409 and writes nothing', async (_label, cursorKeyId) => {
     const db = seed([])
     db.table('skill_pipeline_runs').length = 0

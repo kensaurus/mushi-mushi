@@ -475,6 +475,17 @@ A step whose skill only reads is a **read-only step**. That covers `audit-*` and
 - **Who pays:** the pool account chosen on the run (`skill_pipeline_runs.cursor_key_id`, through `resolveChosenCursorKey`), otherwise the app's next pool account (`cursorKeyForNewWork`). The Integrations key never pays.
 - **Model:** the role router's `plan` pick on that account (`pickRoleModel`), recorded in `model_router_decisions` (`fix_attempt_id` null; the step keeps `router_decision_id`).
 - **Output:** the agent's final answer is kept in `skill_pipeline_step_runs.output`, up to 60,000 characters.
+- **Payer guard:** a payer must be an active pool account with spend-down on. A named payer must be exactly that key, and a pick priced on another account starts nothing. Keys kept off spend-down never pay for audits.
+- **The router learns refusals per skill:** each decision records `skill_slug`, and `audit_outcome` is written when the step ends (`classifyAuditAnswer`):
+
+  | Outcome | Meaning | Counts as |
+  |---------|---------|-----------|
+  | `accepted` | findings, or an answer that is not a refusal | success |
+  | `refused` | no findings plus refusal text | failure; the step fails and keeps its answer |
+  | `empty` | a clean audit with no findings | no evidence |
+  | `failed` | the run failed or timed out | failure |
+
+  `pickRoleModel({ skillSlug })` adds that skill's arm to the plan role's outcomes (`_shared/model-router-skill-arm.ts`). Thompson sampling then stops drawing a model that refuses the skill and lets it recover as it answers. No model is listed anywhere. Migration `20261217151000_router_skill_arm.sql`.
 - **Write steps** keep today's behaviour. A write step after a read-only one goes through the plugin dispatch.
 - **Code:** `_shared/skill-audit-steps.ts` (pure) and `_shared/skill-audit-steps-db.ts`. Migration `20261217150000_skill_pipeline_readonly_steps.sql`.
 
