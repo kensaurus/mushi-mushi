@@ -195,18 +195,6 @@ function rescored(pages: readonly ScoredPage[], platform: string | null | undefi
   })
 }
 
-/**
- * Charge one model call to the run's reservation (ADR 0073), or the refusal
- * to send. A run with no reservation (a CLI scorecard scored on the server,
- * or one started before reservations) goes on under the monthly budget alone.
- */
-async function chargeOrRefuse(c: Ctx, db: Db, runRowId: string, usd: number): Promise<Response | null> {
-  const charged = await chargeRunBudget(db, runRowId, usd)
-  if (charged === 'spent') return jsonError(c, 'RUN_BUDGET_SPENT', SCORECARD_BUDGET_SPENT_MESSAGE, 402)
-  if (charged === 'unavailable') return jsonError(c, 'RUN_BUDGET_UNAVAILABLE', 'The run’s AI budget could not be read, so the page was not scored. Retry in a minute.', 503)
-  return null
-}
-
 /** Pattern keys of the app's open scorecard reports. */
 async function openPatternKeys(db: Db, projectId: string): Promise<{ keys: Map<string, string> } | { error: { message: string } }> {
   const { data, error } = await db
@@ -522,8 +510,13 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       }
     }
     // A cached verdict costs nothing, so the run's reservation is charged only for a model call.
-    const budgetRefusal = await chargeOrRefuse(c, db, run.id, UX_SCORE_CALL_RESERVE_USD)
-    if (budgetRefusal) return budgetRefusal
+    // The grouping runs after the last page: a page is scored only while the grouping's share is still
+    // held, so a capture that took more screens than its budget covers still groups (the 2026-12-11/12
+    // explore runs scored 24 of 64 screens, then /group was refused and the check found no causes).
+    const charged = await chargeRunBudget(db, run.id, UX_SCORE_CALL_RESERVE_USD + UX_GROUP_CALL_RESERVE_USD)
+    if (charged === 'spent') return jsonError(c, 'RUN_BUDGET_SPENT', SCORECARD_BUDGET_SPENT_MESSAGE, 402)
+    if (charged === 'unavailable') return jsonError(c, 'RUN_BUDGET_UNAVAILABLE', 'The run’s AI budget could not be read, so the page was not scored. Retry in a minute.', 503)
+    if (charged === 'charged') await refundRunBudget(db, run.id, UX_GROUP_CALL_RESERVE_USD)
     const paths = shotNames.map((n) => scorecardShotPath(a.projectId, run.id, n)).filter((p): p is string => !!p)
     const images: string[] = []
     if (paths.length) {
@@ -617,9 +610,12 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const base = groupCauses(read.pages, prior)
     let causes: UxCause[] = base
     let modelUsed: string | null = null
-    if (read.pages.length >= 2) {
-      const budgetRefusal = await chargeOrRefuse(c, db, run.id, UX_GROUP_CALL_RESERVE_USD)
-      if (budgetRefusal) return budgetRefusal
+    // A run whose budget is spent still groups, by code (shared causes and evidence matches need no
+    // model): a refusal here closed checks with no causes, so nothing could be filed from them.
+    const charged = read.pages.length >= 2 ? await chargeRunBudget(db, run.id, UX_GROUP_CALL_RESERVE_USD) : 'none'
+    if (charged === 'unavailable') return jsonError(c, 'RUN_BUDGET_UNAVAILABLE', 'The run’s AI budget could not be read, so the causes were not grouped. Retry in a minute.', 503)
+    if (charged === 'spent') slog.info('run budget spent; grouping by code only', { projectId: a.projectId, run: a.localRunId })
+    if (read.pages.length >= 2 && charged !== 'spent') {
       const prompt = groupingPrompt(read.pages, prior)
       const usage = (model: string, keySource: 'byok' | 'env') => ({ functionName: 'api', stage: `${FEATURE}-group`, projectId: a.projectId, model, keySource, promptVersion: UX_SCORECARD_PROMPT_VERSION })
       try {
