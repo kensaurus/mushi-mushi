@@ -307,8 +307,8 @@ export interface PromiseHealthInputs {
   repair: HealthRepairRow[] | null
   repairWindowDays: number
   /**
-   * ADR 0139: the reports a person or a re-check verified (reports.verified_at), by id. Null when it
-   * could not be read; absent from an older caller.
+   * ADR 0139: the reports a person or a re-check confirmed (status `verified` now), by id, with
+   * verified_at when written ('' otherwise). Null when it could not be read; absent from an older caller.
    */
   verifiedAt?: Map<string, string> | null
   supervision: HealthSupervision | null
@@ -698,16 +698,18 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   }
 
   // N4 (ADR 0139, owner's console audit 2026-12-16): of the fixes shipped in the window, how many a
-  // person or a re-check verified after shipping. A lower bound: the acceptance-check and quiet-signal
-  // routes are worked out on the bug page's read and are not counted here. No target yet.
+  // person or a re-check confirmed (the report's status is verified now). A lower bound: the
+  // acceptance-check and quiet-signal routes are worked out on the bug page's read and are not counted
+  // here. No target yet.
   let confirmedAfterShip: DraftMetric
   const verified = input.verifiedAt
   if (!repair || verified === null || verified === undefined) confirmedAfterShip = unreadable('confirmed_after_ship', 'share', pd)
   else {
     const shipped = repair.filter((r) => r.report_id && r.shipped_at && (r.path === 'agent_fix' || r.path === 'owner_fix') && inWindow(r.shipped_at, pd, now))
+    // Confirmed now, and not before this fix shipped when the reporter's route wrote the time.
     const confirmed = shipped.filter((r) => {
       const at = verified.get(r.report_id!)
-      return !!at && Date.parse(at) >= Date.parse(r.shipped_at!)
+      return at !== undefined && (at === '' || Date.parse(at) >= Date.parse(r.shipped_at!))
     })
     confirmedAfterShip = metric('confirmed_after_ship', 'share', share(confirmed.length, shipped.length), shipped.length, pd,
       maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length } })

@@ -134,7 +134,7 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
             const tile = promiseTile(row, now, undefined, data.attention)
             const tone = TILE_TONE[tile.state]
             // N6 leads with what waits for the owner to read (owner's console audit, 2026-12-16).
-            const debt = row.promise === 'N6' && data.attention ? debtNumber(data.attention, now) : null
+            const debt = row.promise === 'N6' && data.attention ? debtNumber(data.attention) : null
             const head = (
               <th scope="rowgroup" rowSpan={row.metrics.length + (debt ? 1 : 0)} className="py-1.5 pr-3 font-normal max-sm:block">
                 <span className="block text-sm font-medium text-fg">
@@ -154,11 +154,11 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                     <td className={`${CELL} text-fg`}>{debt.short}</td>
                     <td colSpan={2} className={`${CELL} tabular-nums text-fg`} data-testid="promises-all-activity" {...(debt.fact ? factAttrs(debt.fact.id, debt.fact.value) : {})}>
                       {debt.value ?? '—'}
-                      <span className="text-fg-secondary"> · {debt.population}</span>
+                      <span className="text-fg-secondary"> · {debt.scope?.short ?? debt.population}</span>
                     </td>
                     <td className={`${CELL} text-fg-secondary`} data-label="Target: ">{debt.target}</td>
-                    <td className={`${CELL} text-fg-secondary`} data-label="Window: ">{windowWords(debt.windowDays, debt.windowFrom)}</td>
-                    <td className={`${CELL} text-fg-secondary`} data-label="Newest data: ">now</td>
+                    <td className={`${CELL} text-fg-secondary`} data-label="Window: ">held fixes 30 days, open held pull requests 60 days</td>
+                    <td className={`${CELL} text-fg-secondary`} data-label="Newest data: ">read now</td>
                     <td className={`${CELL} font-medium ${TILE_TONE[debt.state].ink}`} data-label="State: ">
                       {TILE_STATE_TEXT[debt.state]}
                       {debt.reason ? <span className="block text-2xs font-normal text-fg-secondary">{debt.reason}</span> : null}
