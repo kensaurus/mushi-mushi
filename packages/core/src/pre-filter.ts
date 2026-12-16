@@ -5,7 +5,9 @@ export interface PreFilterResult {
   reason?: string;
 }
 
-const DEFAULT_MIN_LENGTH = 10;
+// No minimum length (owner's console audit, 2026-12-16): a short report is still a report, and the
+// widget never sends empty words. A host can still set preFilter.minDescriptionLength.
+const DEFAULT_MIN_LENGTH = 1;
 const DEFAULT_MAX_LENGTH = 2000;
 
 const SPAM_PATTERNS: RegExp[] = [

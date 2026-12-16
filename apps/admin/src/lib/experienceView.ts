@@ -44,7 +44,7 @@ export function breakdownFilterLabel(value: string): string | null {
 // ---- Home: "Where flow breaks" -------------------------------------------------------------
 
 /** Who wrote it, as stored; `unknown` = the column is empty (older rows): only Everyone counts it. */
-type HeatReporterKind = 'end_user' | 'operator' | 'agent' | 'machine' | 'unknown'
+type HeatReporterKind = 'end_user' | 'operator' | 'tester' | 'agent' | 'machine' | 'unknown'
 
 /** One group from GET /v1/admin/projects/:id/experience/heat.
  * @internal Exported for tests.

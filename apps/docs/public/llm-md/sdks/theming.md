@@ -137,19 +137,26 @@ renamed or removed.
 
 ## Report type colours
 
-The report panel opens on six tiles, one per kind of report, each with its own
-icon and colour: Bug (red), Slow (amber), Looks wrong (violet), Confusing
-(blue), Idea (green) and Other (grey). The picked type tints the panel header
-and the prompt in the text box changes to match it. These colours come from
-`MUSHI_REPORT_TYPE_COLORS` in `@mushi-mushi/core`, with a light and a dark set
-that each reach WCAG AA on the panel. They are not CSS tokens: your accent
-still colours the Send button and focus rings, and the type colours never
-replace it ([ADR 0070](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0070-report-screen-leads-with-colour-coded-type-tiles.md)).
+The report panel asks three things, all optional: what you were trying to do,
+what happened, and anything else in your own words
+([ADR 0141](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0141-the-report-screen-asks-intent-first.md)).
+Mushi Mushi works out the kind of report, so there are no built-in type tiles to
+pick first.
 
-Your own `widget.categories` stay behind **More…**. A category whose `id` is
-`bug`, `slow`, `visual` or `confusing` relabels that tile and keeps its colour.
-Set `featureRequestLabel` to rename the Idea tile and `featureRequestDescription`
-to change its prompt.
+Each kind keeps its colour: Bug (red), Slow (amber), Looks wrong (violet),
+Confusing (blue), Idea (green) and Other (grey). A type set with
+`open({ category })`, or one of your own `widget.categories`, tints the panel
+header. These colours come from `MUSHI_REPORT_TYPE_COLORS` in
+`@mushi-mushi/core`, with a light and a dark set that each reach WCAG AA on the
+panel. They are not CSS tokens: your accent still colours the Send button and
+focus rings, and the type colours never replace it
+([ADR 0070](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0070-report-screen-leads-with-colour-coded-type-tiles.md)).
+
+Your own `widget.categories` show as tiles after the words. A category whose
+`id` is `bug`, `slow`, `visual` or `confusing` keeps that kind's colour and icon.
+"It's an idea, not a problem" is a link under the words; set
+`featureRequestDescription` to change the idea prompt, or
+`featureRequestCard: false` to hide the link.
 
 ## Contrast rule
 

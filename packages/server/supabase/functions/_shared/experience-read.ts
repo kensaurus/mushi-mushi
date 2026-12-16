@@ -70,7 +70,7 @@ export function parseBreakdownByFilter(raw: string | null | undefined): Breakdow
 
 export type ReporterKindFilter = { ok: true; kind: ReporterKind | null } | { ok: false; message: string }
 
-/** `reporter_kind=end_user|operator|agent|machine`; matches the stored column. */
+/** `reporter_kind=end_user|operator|tester|agent|machine`; matches the stored column. */
 export function parseReporterKindFilter(raw: string | null | undefined): ReporterKindFilter {
   const v = (raw ?? '').trim()
   if (!v) return { ok: true, kind: null }
