@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-16-security-tenancy-check",
+      "date": "2026-12-16",
+      "title": "Security · each customer's data stays with that customer",
+      "summary": "For apps where many customers share one database, Security reads which column names the customer (company_id, workspace_id, …) and checks nine rules: policies and writes on that column, user_metadata, unique keys, foreign keys, indexes, offboarding keys and server roles that skip row level security. Each rule is one mark on the Findings view. Nothing is filed until you confirm the column there; what the check cannot judge is shown, never filed.",
+      "upgrade": {
+        "change": "Scans of apps with a tenant column show a Tenancy card on Security › Findings. Tenancy findings are filed only after you press Confirm there, and their fixes never start on their own (except adding an index).",
+        "default": "opt-in",
+        "turnOff": "Press No tenants on the Tenancy card, or turn a tenancy rule off for the app."
+      }
+    },
+    {
       "id": "2026-12-16-honest-uncertainty-plain-words",
       "date": "2026-12-16",
       "title": "Promises and Triage grading say “Can't tell yet” when a number is within noise of its target",
