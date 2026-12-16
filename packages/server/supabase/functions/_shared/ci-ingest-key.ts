@@ -10,18 +10,19 @@
 //   - the key has checked in from an app or a web page
 //     (project_api_key_origins: native, live_web, localhost), which covers keys
 //     inside native apps, where no browser header is ever sent.
-// A key only CI has used passes. A failed read of the check-ins refuses (503).
+// A key only CI has used passes. A failed read refuses (503).
+//
+// Exemption: a key a CI job still relies on may pass the last two checks until
+// project_api_keys.ci_browser_exempt_until (set with an audit row, for a few
+// days, while its owner swaps in a key only CI holds). It never covers a
+// request a browser sends.
 // ============================================================
 
 import type { Context, MiddlewareHandler } from 'npm:hono@4'
 import { mcpKeyBrowserExposure } from './auth.ts'
+import { log } from './logger.ts'
 
-/**
- * Refuse a key that has ever been seen in an app or web page, not only a
- * request a browser sends now. Off would leave a key copied out of an app
- * usable from curl.
- */
-const REFUSE_KEYS_SEEN_IN_APPS = true
+const clog = log.child('ci-ingest-key')
 
 /** Check-in kinds that mean the key ships inside an app or a web page. */
 const PUBLIC_KEY_ORIGIN_KINDS = ['native', 'live_web', 'localhost'] as const
@@ -29,35 +30,52 @@ const PUBLIC_KEY_ORIGIN_KINDS = ['native', 'live_web', 'localhost'] as const
 type CiIngestKeyRefusal = 'browser_request' | 'key_seen_in_browser' | 'key_seen_in_app'
 
 // deno-lint-ignore no-explicit-any
-type OriginsReader = { from(table: 'project_api_key_origins'): any }
+type KeyReader = { from(table: 'project_api_key_origins' | 'project_api_keys'): any }
 
 /**
  * Why this request's key may not push CI data, or null when it may.
- * 'unavailable' when the key's check-ins could not be read.
+ * 'unavailable' when the key's check-ins or exemption could not be read.
  */
 async function ciIngestKeyRefusal(
   c: Context,
-  db: OriginsReader,
+  db: KeyReader,
+  now: Date,
 ): Promise<CiIngestKeyRefusal | 'unavailable' | null> {
+  const fromBrowser = mcpKeyBrowserExposure(
+    { origin: c.req.header('Origin'), referer: c.req.header('Referer'), secFetchSite: c.req.header('Sec-Fetch-Site') },
+    {},
+  )
+  if (fromBrowser) return fromBrowser
+
   const signals = (c.get('apiKeyBrowserSignals') as
     | { last_seen_origin?: string | null; browser_seen_at?: string | null }
     | undefined) ?? {}
-  const browser = mcpKeyBrowserExposure(
-    { origin: c.req.header('Origin'), referer: c.req.header('Referer'), secFetchSite: c.req.header('Sec-Fetch-Site') },
-    REFUSE_KEYS_SEEN_IN_APPS ? signals : {},
-  )
-  if (browser) return browser
-  if (!REFUSE_KEYS_SEEN_IN_APPS) return null
-
+  let seen: CiIngestKeyRefusal | null = mcpKeyBrowserExposure({}, signals)
   const keyId = c.get('apiKeyId') as string | undefined
-  if (!keyId) return null
-  const { count, error } = await db
-    .from('project_api_key_origins')
-    .select('key_id', { count: 'exact', head: true })
-    .eq('key_id', keyId)
-    .in('origin_kind', [...PUBLIC_KEY_ORIGIN_KINDS])
+  if (!seen && keyId) {
+    const { count, error } = await db
+      .from('project_api_key_origins')
+      .select('key_id', { count: 'exact', head: true })
+      .eq('key_id', keyId)
+      .in('origin_kind', [...PUBLIC_KEY_ORIGIN_KINDS])
+    if (error) return 'unavailable'
+    if ((count ?? 0) > 0) seen = 'key_seen_in_app'
+  }
+  if (!seen) return null
+  if (!keyId) return seen
+
+  const { data, error } = await db
+    .from('project_api_keys')
+    .select('ci_browser_exempt_until')
+    .eq('id', keyId)
+    .maybeSingle()
   if (error) return 'unavailable'
-  return (count ?? 0) > 0 ? 'key_seen_in_app' : null
+  const until = (data as { ci_browser_exempt_until?: string | null } | null)?.ci_browser_exempt_until
+  if (until && Date.parse(until) > now.getTime()) {
+    clog.warn('ci_key_exemption_used', { keyId, until, seen })
+    return null
+  }
+  return seen
 }
 
 const REFUSAL_MESSAGE: Record<CiIngestKeyRefusal, string> = {
@@ -71,9 +89,9 @@ const REFUSAL_MESSAGE: Record<CiIngestKeyRefusal, string> = {
 }
 
 /** After apiKeyAuth on a CI write route: refuse a public key (see the file header). */
-export function requireCiIngestKey(getDb: () => unknown): MiddlewareHandler {
+export function requireCiIngestKey(getDb: () => unknown, now: () => Date = () => new Date()): MiddlewareHandler {
   return async (c, next) => {
-    const refusal = await ciIngestKeyRefusal(c, getDb() as OriginsReader)
+    const refusal = await ciIngestKeyRefusal(c, getDb() as KeyReader, now())
     if (refusal === 'unavailable') {
       c.header('Retry-After', '30')
       return c.json({ ok: false, error: { code: 'KEY_CHECK_UNAVAILABLE', message: 'The key could not be checked right now. Retry shortly.' } }, 503)
