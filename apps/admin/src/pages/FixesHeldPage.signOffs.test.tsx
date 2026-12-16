@@ -86,7 +86,7 @@ const data: HeldFixesData = {
     row(4, 'Came back, low risk', { cameBack: true, reviewSummary: 'No test covers the last row.', findings: [], readBucket: 'le10', readBasis: 'file_list' }),
     row(5, 'Low risk two'),
   ],
-  counts: { shipped: 5, unreviewed: 5, high: 2, highUnreviewed: 2, riskUnknown: 0, riskUnknownUnreviewed: 0 },
+  counts: { shipped: 5, unreviewed: 5, high: 2, highUnreviewed: 2, riskUnknown: 0, riskUnknownUnreviewed: 0, highUnreadLeastMinutes: 40 },
 }
 
 function Badge() {
@@ -115,7 +115,7 @@ describe('Sign-offs page', () => {
 
   it('says how many of the high-risk ones were read and how long the rest take (G9)', async () => {
     await render('/sign-offs')
-    expect(container.querySelector('[data-testid="sign-offs-progress"]')!.textContent).toBe("0 of 2 high risk read · at least 40 minutes, adding up each fix's reading time, for the 2 left")
+    expect(container.querySelector('[data-testid="sign-offs-progress"]')!.textContent).toBe('0 of 2 high risk read · at least 40 minutes to read the 2 left')
   })
 
   it('gives the sidebar count what it read', async () => {

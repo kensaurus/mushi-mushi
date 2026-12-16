@@ -13,32 +13,10 @@
 
 import type { HeldCounts } from './heldCounts'
 import type { HeldFinding, HeldFixRow } from './heldFixes'
-import { REVIEW_TIME_WORDS, type ReviewTimeBucket } from './diffRead'
+import { REVIEW_TIME_WORDS } from './diffRead'
+import { factWords, heldReadLeast } from './facts'
 
 export const SIGN_OFFS_PATH = '/sign-offs'
-
-/**
- * @internal Minutes to read one high-risk held fix's diff when it has no reading-time bucket, from the
- * fixed lookup of ADR 0124 (`_shared/expectation-contract.ts` BUCKET_WORDS): a high-risk change never
- * gets "about 2 minutes", so its least is "about 10 minutes". A floor, said as one.
- */
-export const HIGH_RISK_READ_MINUTES = 10
-
-/**
- * The least each bucket takes, in minutes (review r4 P1-4): "About 30 minutes" and "More than
- * 30 minutes" are both at least 30. The total is the sum of these, never one floor times the count.
- */
-const BUCKET_LEAST_MINUTES: Readonly<Record<ReviewTimeBucket, number>> = { le2: 2, le10: 10, le30: 30, gt30: 30 }
-
-/**
- * The least the unread high-risk rows take to read (r4 P1-4): each row's own bucket, else the
- * high-risk floor. Null when none is unread.
- */
-function unreadHighRiskMinutes(rows: ReadonlyArray<Pick<HeldFixRow, 'high' | 'person' | 'readBucket'>>): number | null {
-  const unread = rows.filter((r) => r.high && (r.person === null || r.person === 'acknowledged'))
-  if (unread.length === 0) return null
-  return unread.reduce((sum, r) => sum + (r.readBucket ? BUCKET_LEAST_MINUTES[r.readBucket] : HIGH_RISK_READ_MINUTES), 0)
-}
 
 /** Where a row sits: what came back after shipping, then high risk, then the rest (spec §3.4). */
 function rank(r: Pick<HeldFixRow, 'cameBack' | 'high'>): number {
@@ -134,30 +112,6 @@ export function signOffReadTime(row: Pick<HeldFixRow, 'readBucket' | 'readBasis'
   return row.readBasis === 'file_list' ? `${words}, from its file list` : words
 }
 
-/**
- * "at least 8½ hours" for a lower bound in minutes (r4 P1-4): a sum of lower bounds is said as one,
- * to the half hour below, never rounded up past what was summed.
- * @internal Exported for tests.
- */
-export function atLeastWords(minutes: number): string {
-  if (minutes < 60) return `at least ${minutes} minutes`
-  const halves = Math.floor(minutes / 30) / 2
-  const whole = Math.floor(halves)
-  const words = halves === whole ? `${whole}` : whole === 0 ? '½' : `${whole}½`
-  return `at least ${words} ${halves === 1 ? 'hour' : 'hours'}`
-}
-
-/** G9: how long the unread high-risk fixes take to read, from the count alone (no rows): the floor. */
-function highRiskReadTime(highUnread: number): string {
-  return `${atLeastWords(highUnread * HIGH_RISK_READ_MINUTES)}, at ${HIGH_RISK_READ_MINUTES} minutes or more each`
-}
-
-/** G9 with the rows (r4 P1-4): the sum of each unread high-risk fix's own reading time. */
-export function highRiskReadTimeFromRows(rows: ReadonlyArray<Pick<HeldFixRow, 'high' | 'person' | 'readBucket'>>): string | null {
-  const minutes = unreadHighRiskMinutes(rows)
-  return minutes == null ? null : `${atLeastWords(minutes)}, adding up each fix's reading time`
-}
-
 interface SignOffProgress {
   /** High-risk held fixes a person read since they shipped. */
   read: number
@@ -167,8 +121,17 @@ interface SignOffProgress {
   otherUnread: number
   /** "0 of 17 high risk read". */
   line: string
-  /** "at least 2½ hours, at 10 minutes or more each" (counts only), or null when none is left. */
+  /**
+   * "at least 8½ hours": the one reading-time fact (lib/facts.ts held.read_least_minutes), the
+   * server's sum of each unread high-risk fix's own time. Null when none is left, or an older server
+   * did not send the sum (never the count times a floor: review 2026-12-16).
+   */
   time: string | null
+}
+
+function readLeast(c: Pick<HeldCounts, 'highUnreadLeastMinutes'>): string | null {
+  const v = heldReadLeast(c)
+  return v ? factWords('held.read_least_minutes', v) : null
 }
 
 /** Progress over the high-risk ones (spec §3.4), from the counts the list and Home share. */
@@ -181,7 +144,7 @@ export function signOffProgress(c: HeldCounts): SignOffProgress {
     otherUnread: Math.max(0, c.unreviewed - c.highUnreviewed),
     // `high` holds the unknown-risk ones too (heldCounts.ts): the line names both when there are any.
     line: `${read} of ${c.high} ${(c.riskUnknown ?? 0) > 0 ? 'high or unknown risk' : 'high risk'} read`,
-    time: c.highUnreviewed > 0 ? highRiskReadTime(c.highUnreviewed) : null,
+    time: c.highUnreviewed > 0 ? readLeast(c) : null,
   }
 }
 
@@ -225,29 +188,18 @@ export function signOffHeadline(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnkn
   return `${what} shipped past a hold, and nobody read the diff since`
 }
 
-/** The hero's second line: how long those take, and what else waits. */
+/**
+ * The hero's second line: how long the unread high-risk ones take to read (the same time Sign-offs
+ * shows), and what else waits. Plain words, no marks (review 2026-12-16: "+1 baseline only" was a code).
+ */
 export function signOffDetail(c: HeldCounts): string {
   const p = signOffProgress(c)
-  const lead = leadCount(c)
-  const baseline = Math.max(0, c.highUnreviewed - lead)
-  // "Them" is the headline's fixes: the lead ones (tier 1–2 and unknown), not the baseline-only ones.
-  const parts = [lead > 0 ? `Reading them takes ${highRiskReadTime(lead)}` : null]
-  if (baseline > 0) parts.push(`${baseline} more only change a check's own baseline or settings`)
+  const baseline = Math.max(0, c.highUnreviewed - leadCount(c))
+  const parts: string[] = []
+  if (p.time) parts.push(`${p.time} to read all ${c.highUnreviewed} high-risk`)
+  if (baseline > 0) parts.push(`${baseline} of them only ${baseline === 1 ? 'changes' : 'change'} a check's own baseline`)
   if (p.otherUnread > 0) parts.push(`${p.otherUnread} more held ${p.otherUnread === 1 ? 'fix' : 'fixes'} to read later`)
-  return parts.filter(Boolean).join(' · ')
-}
-
-/** The hero's second line in marks (text walls round 2): "≥30 min · +3 to read later"; the sentence is its tooltip. */
-export function signOffDetailShort(c: HeldCounts): string {
-  const p = signOffProgress(c)
-  const lead = leadCount(c)
-  const baseline = Math.max(0, c.highUnreviewed - lead)
-  const mins = lead * HIGH_RISK_READ_MINUTES
-  const time = mins < 60 ? `${mins} min` : `${Math.floor(mins / 30) / 2} h`
-  const parts = [lead > 0 ? `≥${time}` : null]
-  if (baseline > 0) parts.push(`+${baseline} baseline only`)
-  if (p.otherUnread > 0) parts.push(`+${p.otherUnread} to read later`)
-  return parts.filter(Boolean).join(' · ')
+  return parts.join(' · ')
 }
 
 /** The sidebar badge: held fixes nobody read since they shipped (null: no badge). */
