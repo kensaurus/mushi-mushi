@@ -227,6 +227,13 @@ describe('detectRuntimes', () => {
     expect(detectRuntimes({ Dockerfile: 'FROM nginx:1.27.0\nFROM node:lts\nFROM php@sha256:abc\nFROM registry.example.com:5000/app\n' })).toEqual([])
   })
 
+  // 2026-12-16: the Playwright image's own version tag read as Python 1.50.0.
+  it('reads a runtime only from the official library image, not a vendor image of the same name', () => {
+    expect(detectRuntimes({ Dockerfile: 'FROM mcr.microsoft.com/playwright/python:v1.50.0-noble\nFROM bitnami/node:20.1.0\nFROM ghcr.io/acme/php:1.2.3\n' })).toEqual([])
+    const pins = detectRuntimes({ Dockerfile: 'FROM python:3.12.4-slim\nFROM docker.io/library/node:20.11.1\nFROM public.ecr.aws/docker/library/php:8.3.30-fpm\nFROM library/golang:1.22.5\n' })
+    expect(pins.map((p) => `${p.runtime}@${p.version}`).sort()).toEqual(['go@1.22.5', 'node@20.11.1', 'php@8.3.30', 'python@3.12.4'])
+  })
+
   it('takes the floor of a range and the line of a version', () => {
     expect(rangeFloor('^8.1 || ^8.2')).toBe('8.1')
     expect(rangeFloor('>=3.10,<4')).toBe('3.10')

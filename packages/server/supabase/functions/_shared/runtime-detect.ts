@@ -85,6 +85,21 @@ function parseJson(text: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * The image name when the repository is the official Docker library image
+ * (`python`, `library/python`, `docker.io/library/python`, a mirror's
+ * `…/library/python`), else null. A vendor image such as
+ * `mcr.microsoft.com/playwright/python:v1.50.0` tags its own version, not the
+ * runtime's: reading it as Python 1.50.0 reported 92 holes (2026-12-16).
+ */
+function officialImageName(repo: string): string | null {
+  const parts = repo.toLowerCase().split('/')
+  if (parts.length > 1 && (/[.:]/.test(parts[0]) || parts[0] === 'localhost')) parts.shift()
+  if (parts[0] === 'docker' && parts[1] === 'library') parts.shift()
+  if (parts.length === 2 && parts[0] === 'library') parts.shift()
+  return parts.length === 1 ? parts[0] : null
+}
+
 function dockerPins(path: string, text: string): RuntimePin[] {
   const out: RuntimePin[] = []
   const args = new Map<string, string>()
@@ -115,8 +130,8 @@ function dockerPins(path: string, text: string): RuntimePin[] {
     const noDigest = image.split('@')[0]
     const colon = noDigest.lastIndexOf(':')
     if (colon < 0 || noDigest.lastIndexOf('/') > colon) continue
-    const name = noDigest.slice(0, colon).split('/').pop()!.toLowerCase()
-    const runtime = DOCKER_IMAGE[name]
+    const name = officialImageName(noDigest.slice(0, colon))
+    const runtime = name ? DOCKER_IMAGE[name] : undefined
     if (!runtime) continue
     const version = leadingVersion(noDigest.slice(colon + 1))
     if (!version) continue
