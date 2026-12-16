@@ -241,7 +241,7 @@ function shortValue(m: PromiseHealthMetric): string | null {
   const fact = metricFact(m)
   if (fact) return factWords(fact.id, fact.value)
   if (m.id === 'rage_clicks_per_1000_sessions') return `${m.value} per 1,000 visits`
-  if (m.id === 'confirmed_after_ship') return `at least ${pct(m.value)}`
+  if (m.id === 'confirmed_after_ship') return m.of != null ? `${m.detail?.confirmed ?? 0} of ${m.of}` : null
   if (m.id === 'ai_vs_hand_regression') return `AI ${pct(m.value)}`
   if (m.id === 'ambiguous_veto') return `at most ${pct(m.value)}`
   switch (m.unit) {
