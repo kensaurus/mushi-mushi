@@ -142,7 +142,8 @@ const TILE_METRICS: Readonly<Record<PromiseId, readonly string[]>> = {
   N1: ['intent_share', 'journey_completion'],
   N2: ['rage_clicks_per_1000_sessions', 'inp_p95'],
   N3: ['closed_untold', 'reporter_told'],
-  N4: ['told_fixed_before_live', 'mushi_own_displays', 'mismatch_reports'],
+  // ADR 0139 (owner's console audit, 2026-12-16): "is it really fixed" sits beside "told too early".
+  N4: ['told_fixed_before_live', 'confirmed_after_ship', 'mushi_own_displays', 'mismatch_reports'],
   N5: ['body_reports', 'habit_reports'],
   N6: ['decisions_by_person', 'held_shipped_without_person'],
   N7: ['diagnosis_agreement', 'breakdown_coverage'],
@@ -240,6 +241,7 @@ function shortValue(m: PromiseHealthMetric): string | null {
   const fact = metricFact(m)
   if (fact) return factWords(fact.id, fact.value)
   if (m.id === 'rage_clicks_per_1000_sessions') return `${m.value} per 1,000 visits`
+  if (m.id === 'confirmed_after_ship') return `at least ${pct(m.value)}`
   if (m.id === 'ai_vs_hand_regression') return `AI ${pct(m.value)}`
   if (m.id === 'ambiguous_veto') return `at most ${pct(m.value)}`
   switch (m.unit) {
