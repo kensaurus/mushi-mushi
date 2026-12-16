@@ -41,13 +41,14 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
 import { reportWindowStartIso } from './report-list-filters.ts'
 import { readRageCounts, SESSION_WEEK_DAYS } from './app-sessions.ts'
+import { readLookedAgain, type LookedAgain } from './looked-again.ts'
 import { laneForKind } from './report-signal.ts'
 import { loadFixSupervision, loadVerifiedIds, summarizeSupervision } from './fix-supervision.ts'
 import { storedBreakdownAgreed } from './judge-breakdown.ts'
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from './judge-agreement.ts'
 import { fixRisk } from './expectation-contract.ts'
-import { OWN_DISPLAYS_DAYS, sourceSplit, type HealthCloseRow, type HealthRageSessions, type HealthRepairRow, type HealthReportRow, type HealthShipRow, type LookedAgain, type OwnDisplaysInput, type PromiseHealthInputs } from './promise-health.ts'
+import { OWN_DISPLAYS_DAYS, sourceSplit, type HealthCloseRow, type HealthRageSessions, type HealthRepairRow, type HealthReportRow, type HealthShipRow, type OwnDisplaysInput, type PromiseHealthInputs } from './promise-health.ts'
 import { HOLD_DECISION_COLUMNS, HOLD_DECISION_TABLE, holdDecisionFromRow, type HoldDecision } from './fold-holds.ts'
 
 const DAY_MS = 86_400_000
@@ -115,44 +116,11 @@ async function readVerifiedAt(db: SupabaseClient, repair: readonly HealthRepairR
   return out
 }
 
-/**
- * ADR 0139, owner's recheck 2026-12-16: "5 of 74 confirmed" read as 69 failures. Of the shipped fixes
- * nobody confirmed, the ones something DID look at after they went live, and it did not confirm them,
- * by the same routes that can confirm (liveConfirmation, assessment.ts):
- *   came_back    the report was reopened after the fix went live, or the reporter said "not fixed";
- *   check_ran    an acceptance check made from the report finished after it went live;
- *   still_seen   a linked Sentry issue was seen again after it went live.
- * Every other one has had no chance yet: not live, nobody answered, and no check ran. Asking the
- * reporter is not a look: an unanswered question confirms and denies nothing. Null when unread.
- */
-async function readLookedAgain(db: SupabaseClient, projectId: string, repair: readonly HealthRepairRow[], verified: ReadonlyMap<string, string>): Promise<Map<string, LookedAgain> | null> {
+/** The shipped, live fixes nobody confirmed, and what looked at each again since (looked-again.ts). */
+async function readUnconfirmed(db: SupabaseClient, projectId: string, repair: readonly HealthRepairRow[], verified: ReadonlyMap<string, string>): Promise<Map<string, LookedAgain>> {
   const live = new Map<string, string>()
   for (const r of repair) if (r.report_id && r.shipped_at && r.live_at && !verified.has(r.report_id)) live.set(r.report_id, r.live_at)
-  const out = new Map<string, LookedAgain>()
-  const after = (at: string | null | undefined, id: string) => !!at && Date.parse(at) >= Date.parse(live.get(id)!)
-  for (const part of chunk([...live.keys()], ID_CHUNK)) {
-    const [reports, stories, links] = await Promise.all([
-      db.from('reports').select('id, reopened_at, regression_count').in('id', part),
-      db.from('qa_stories').select('id, origin_report_id').eq('project_id', projectId).in('origin_report_id', part).limit(PAGE),
-      db.from('report_external_issues').select('report_id, last_seen_at').eq('project_id', projectId).eq('system', 'sentry').in('report_id', part).limit(PAGE),
-    ])
-    if (reports.error || stories.error || links.error) return null
-    for (const l of (links.data ?? []) as Array<{ report_id: string; last_seen_at: string | null }>) if (after(l.last_seen_at, l.report_id)) out.set(l.report_id, 'still_seen')
-    const reportOf = new Map(((stories.data ?? []) as Array<{ id: string; origin_report_id: string }>).map((s) => [s.id, s.origin_report_id]))
-    for (const ids of chunk([...reportOf.keys()], ID_CHUNK)) {
-      const runs = await db.from('qa_story_runs').select('story_id, finished_at').in('story_id', ids).in('status', ['passed', 'failed']).order('finished_at', { ascending: false }).limit(PAGE)
-      if (runs.error) return null
-      for (const r of (runs.data ?? []) as Array<{ story_id: string; finished_at: string | null }>) {
-        const id = reportOf.get(r.story_id)!
-        if (after(r.finished_at, id)) out.set(id, 'check_ran')
-      }
-    }
-    // Last, so it wins: a person saying it came back says more than any check.
-    for (const r of (reports.data ?? []) as Array<{ id: string; reopened_at: string | null; regression_count: number | null }>) {
-      if (after(r.reopened_at, r.id) || (r.regression_count ?? 0) > 0) out.set(r.id, 'came_back')
-    }
-  }
-  return out
+  return live.size > 0 ? await readLookedAgain(db, projectId, live) : new Map()
 }
 
 /**
@@ -517,7 +485,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     repair,
     repairWindowDays: REPAIR_DAYS,
     verifiedAt,
-    lookedAgain: repair && verifiedAt ? await safe(readLookedAgain(db, projectId, repair, verifiedAt), null) : null,
+    lookedAgain: repair && verifiedAt ? await safe(readUnconfirmed(db, projectId, repair, verifiedAt), null) : null,
     supervision,
     highRisk: high.high,
     decisionsLastAt: high.lastAt,

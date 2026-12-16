@@ -216,7 +216,7 @@ const METRIC_LABEL: Record<string, string> = {
   self_repair_rate: 'Problems people got past on their own',
   told_fixed_before_live: 'Reporters told "fixed" before the fix was live',
   // ADR 0139: Confirmed ÷ shipped (owner's console audit, 2026-12-16).
-  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Checked, not confirmed": after the fix went live the bug came back, its check ran, or its error was seen again. "No chance yet": nothing has looked since',
+  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Came back": the problem was seen again after the fix went live. "Checked, not seen": something looked again and did not see it, which is not proof. "No chance yet": nothing has looked at all of it since',
   mismatch_reports: codeReports('mis'),
   not_fixed_replies: 'Reporters who said "not fixed" after a fixed notice',
   comprehension_pages: 'Pages the reading check covers',
@@ -335,12 +335,14 @@ const NOT_MEASURED_NO_USER_REPORTS = 'Not measured: no user reports'
  */
 /**
  * The fixes nobody confirmed, in words (owner's recheck, 2026-12-16: "5 of 74" read as 69 failures):
- * "1 checked, not confirmed · 68 no chance yet". Null for any other number and from an older server.
+ * "6 came back · 43 checked, not seen · 20 no chance yet". Null for any other number and from an
+ * older server.
  */
 export function unconfirmedWords(m: Pick<PromiseHealthMetric, 'id' | 'detail'>): string | null {
-  const { looked, no_chance: noChance } = m.detail ?? {}
-  if (m.id !== 'confirmed_after_ship' || typeof looked !== 'number' || typeof noChance !== 'number') return null
-  return [looked > 0 ? `${looked} checked, not confirmed` : null, noChance > 0 ? `${noChance} no chance yet` : null].filter(Boolean).join(' · ') || null
+  if (m.id !== 'confirmed_after_ship') return null
+  const words = ([['came_back', 'came back'], ['not_seen', 'checked, not seen'], ['no_chance', 'no chance yet']] as const)
+    .flatMap(([key, label]) => (m.detail?.[key] ? [`${m.detail[key]} ${label}`] : []))
+  return words.join(' · ') || null
 }
 
 export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRST_READ_SPECIES_SHOWN, opts: { noUserReportsSaid?: boolean } = {}): string {

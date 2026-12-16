@@ -3,8 +3,8 @@
     {
       "id": "2026-12-17-unconfirmed-split",
       "date": "2026-12-17",
-      "title": "Confirmed after shipping says which fixes were checked and which never had a chance",
-      "summary": "\"5 of 74 confirmed\" looked like 69 failures. It now splits the rest: checked but not confirmed (the bug came back, its check ran, or its error was seen again after the fix went live), and no chance yet (nothing has looked since)."
+      "title": "Confirmed after shipping says which fixes came back and which nothing has looked at",
+      "summary": "\"5 of 74 confirmed\" looked like 69 failures. It now splits the rest in three: came back (the problem was seen again after the fix went live), checked, not seen (a check looked again and did not find it, a good sign but not proof), and no chance yet (nothing has looked at all of it since)."
     },
     {
       "id": "2026-12-16-reporter-intent-first",

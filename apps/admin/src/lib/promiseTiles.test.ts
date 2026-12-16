@@ -80,11 +80,11 @@ describe('promise tile states', () => {
     expect(t.numbers[0]!.value).toBe('0 per 1,000 visits')
   })
 
-  it('Confirmed after shipping says which of the rest were checked and which never had a chance', () => {
+  it('Confirmed after shipping says which of the rest came back, were looked at, or had no chance', () => {
     const shipped = (detail: Record<string, number>) => promiseTile(row('N4', [metric({ id: 'confirmed_after_ship', value: 0.068, of: 74, windowDays: 30, detail })]), NOW).numbers[0]!
-    expect(shipped({ confirmed: 5, shipped: 74, looked: 1, no_chance: 68, asked: 10 })).toMatchObject({ value: '5 of 74', rest: '1 checked, not confirmed · 68 no chance yet' })
-    expect(shipped({ confirmed: 5, shipped: 74, looked: 0, no_chance: 69, asked: 0 }).rest).toBe('69 no chance yet')
-    expect(shipped({ confirmed: 74, shipped: 74, looked: 0, no_chance: 0, asked: 0 }).rest).toBeNull()
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 6, not_seen: 37, no_chance: 26, asked: 10 })).toMatchObject({ value: '5 of 74', rest: '6 came back · 37 checked, not seen · 26 no chance yet' })
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 0, not_seen: 0, no_chance: 69, asked: 0 }).rest).toBe('69 no chance yet')
+    expect(shipped({ confirmed: 74, shipped: 74, came_back: 0, not_seen: 0, no_chance: 0, asked: 0 }).rest).toBeNull()
     // An older server sends no split: nothing is guessed.
     expect(shipped({ confirmed: 5, shipped: 74 }).rest).toBeNull()
   })

@@ -83,6 +83,7 @@ import { aggregateBreakdownCoverage } from './experience-read.ts'
 import { heldShipsWithoutPerson, type HeldShipRow } from './fold-holds.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_BAR, type JudgeGradeRow } from './judge-agreement.ts'
 import { withFixInWindow } from './report-repair.ts'
+import type { LookedAgain } from './looked-again.ts'
 
 export const PROMISE_IDS = ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'] as const
 export type PromiseId = (typeof PROMISE_IDS)[number]
@@ -291,9 +292,6 @@ export interface HealthRepairRow {
   told_fixed_at: string | null
 }
 
-/** What looked at a live fix again and did not confirm it (promise-health-db.ts readLookedAgain). */
-export type LookedAgain = 'came_back' | 'check_ran' | 'still_seen'
-
 /** fix-supervision.ts's numbers, the subset read here. */
 export interface HealthSupervision {
   days: number
@@ -320,7 +318,7 @@ export interface PromiseHealthInputs {
   verifiedAt?: Map<string, string> | null
   /**
    * Of the shipped reports nobody confirmed, those something looked at again after the fix went live
-   * (promise-health-db.ts readLookedAgain), and what it saw. Null when unread; absent from an older caller.
+   * (looked-again.ts), and what it saw. Null when unread; absent from an older caller.
    */
   lookedAgain?: Map<string, LookedAgain> | null
   supervision: HealthSupervision | null
@@ -635,14 +633,14 @@ function finish(m: DraftMetric, ctx: { now: number; generatedAt: string; gradedA
 }
 
 /**
- * The shipped fixes nobody confirmed, in two: `looked` at again after going live and not confirmed,
- * and `no_chance` yet (nothing has looked; `asked` of them wait for the reporter's answer). Empty
- * when the second look was not read: never a guess at which is which.
+ * The shipped fixes nobody confirmed (looked-again.ts): the problem `came_back`, something looked and
+ * did `not_seen` it, or it had `no_chance` yet (`asked` of those wait for the reporter's answer).
+ * Empty when the second look was not read: never a guess at which is which.
  */
 function unconfirmedSplit(rows: readonly HealthRepairRow[], again: ReadonlyMap<string, LookedAgain> | null | undefined): Record<string, number> {
   if (!again) return {}
-  const untouched = rows.filter((r) => !again.has(r.report_id!))
-  return { looked: rows.length - untouched.length, no_chance: untouched.length, asked: untouched.filter((r) => r.told_fixed_at).length }
+  const count = (seen: LookedAgain | undefined) => rows.filter((r) => again.get(r.report_id!) === seen).length
+  return { came_back: count('came_back'), not_seen: count('not_seen'), no_chance: count(undefined), asked: rows.filter((r) => !again.has(r.report_id!) && r.told_fixed_at).length }
 }
 
 /**
