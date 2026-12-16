@@ -70,6 +70,7 @@ import { applyReportStatusTransition } from '../../_shared/report-transition.ts'
 import { sendSlackReporterReply } from '../../_shared/slack-reporter-reply.ts'
 import type { VoiceIngestInput, VoiceIngestResult } from '../../_shared/voice-intake.ts'
 import { clientIpOf } from '../../_shared/edge-proxy.ts'
+import { SLACK_ACTING_ROLES, slackMemberForProject, slackRefusalText, type MemberRole } from '../../_shared/slack-identity.ts'
 import {
   createWebhookMiddleware,
   ReplayAttackError,
@@ -77,6 +78,9 @@ import {
 } from '../../_shared/webhook-middleware.ts'
 
 const log = rootLog.child('slack-events')
+
+/** Roles that may read reports through a slash command (`list`, `open`). */
+const SLACK_READ_ROLES: readonly MemberRole[] = ['owner', 'admin', 'member', 'viewer']
 
 /** Injected so tests (and future adapters) can swap the intake pipeline. */
 export interface SlackVoiceDeps {
@@ -356,10 +360,27 @@ export function buildVoiceResultMessage(
 
 // ── Project + token resolution ───────────────────────────────────────────────
 
+type SlackProjectMatch = { kind: 'project'; projectId: string } | { kind: 'ambiguous' } | { kind: 'none' }
+
+/**
+ * The project a Slack request belongs to: the one bound to its channel, else
+ * the only project its workspace is connected to. A workspace connected to
+ * several projects, asked from a channel none of them is bound to, matches
+ * none of them (`ambiguous`): before 2026-12-16 it fell to whichever row came
+ * back first.
+ */
 export async function resolveSlackProject(
   db: SupabaseClient,
   input: { teamId?: string | null; channelId?: string | null },
 ): Promise<SlackProjectRef | null> {
+  const match = await matchSlackProject(db, input)
+  return match.kind === 'project' ? { projectId: match.projectId } : null
+}
+
+async function matchSlackProject(
+  db: SupabaseClient,
+  input: { teamId?: string | null; channelId?: string | null },
+): Promise<SlackProjectMatch> {
   type Row = { project_id: string; slack_channel_id: string | null; slack_team_id: string | null }
   let rows: Row[] = []
   if (input.teamId) {
@@ -376,9 +397,12 @@ export async function resolveSlackProject(
       .eq('slack_channel_id', input.channelId)
     rows = (data as Row[] | null) ?? []
   }
-  if (rows.length === 0) return null
+  if (rows.length === 0) return { kind: 'none' }
   const byChannel = input.channelId ? rows.find((r) => r.slack_channel_id === input.channelId) : undefined
-  return { projectId: (byChannel ?? rows[0]).project_id }
+  if (byChannel) return { kind: 'project', projectId: byChannel.project_id }
+  const projects = new Set(rows.map((r) => r.project_id))
+  if (projects.size > 1) return { kind: 'ambiguous' }
+  return { kind: 'project', projectId: rows[0].project_id }
 }
 
 /** Same order as `_shared/slack.ts sendBotMessage`: project vault → env. */
@@ -960,8 +984,16 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
     }
 
     const db = getServiceClient()
-    const project = await resolveSlackProject(db, { teamId: form.team_id, channelId: form.channel_id })
-    if (!project) {
+    const match = await matchSlackProject(db, { teamId: form.team_id, channelId: form.channel_id })
+    if (match.kind === 'ambiguous') {
+      await auditRow.resolve('accepted', 200, Date.now() - t0, 'Workspace has several apps; channel not bound')
+      return c.json(
+        eph(
+          ':link: This Slack workspace is connected to more than one Mushi Mushi app. Run the command in the channel connected to the app you mean.',
+        ),
+      )
+    }
+    if (match.kind === 'none') {
       await auditRow.resolve('accepted', 200, Date.now() - t0, 'Workspace not connected')
       return c.json(
         eph(
@@ -969,9 +1001,23 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
         ),
       )
     }
+    const project = { projectId: match.projectId }
     await auditRow.setProject(project.projectId).catch(() => {})
 
     const cmd = parseMushiCommand(form.text)
+
+    // A command acts as the Slack user's linked Mushi Mushi member (ADR 0093),
+    // as the buttons do: reading needs membership, changing anything needs a
+    // role above viewer. Help and usage need neither.
+    if (cmd.sub !== 'help' && cmd.sub !== 'usage') {
+      const actor = { teamId: form.team_id || null, slackUserId: form.user_id || null }
+      const allowed = cmd.sub === 'list' || cmd.sub === 'open' ? SLACK_READ_ROLES : SLACK_ACTING_ROLES
+      const member = await slackMemberForProject(db, actor, project.projectId, allowed)
+      if (!member.ok) {
+        await auditRow.resolve('accepted', 200, Date.now() - t0, `Refused: ${member.reason}`)
+        return c.json(eph(await slackRefusalText(db, actor, member, Deno.env.get('ADMIN_BASE_URL'))))
+      }
+    }
     if (cmd.sub === 'voice') {
       const work = runVoiceCommand(db, project.projectId, form, cmd.text, deps).catch((err) => {
         log.error('voice command failed', { projectId: project.projectId, err: String(err) })
