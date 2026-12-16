@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const NAME = '20261218110000_tenant_project_fkeys.sql'
+const NAME = '20261218110100_tenant_project_fkeys.sql'
 const sql = readFileSync(resolve(__dirname, '../../supabase/migrations', NAME), 'utf8')
 
 describe(NAME, () => {
