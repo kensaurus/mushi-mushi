@@ -288,8 +288,8 @@ export function localScorer(via: Exclude<ScoreVia, 'server'>, model: string, cli
   }
 }
 
-async function api(cfg: SyncConfig, path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; body: unknown }> {
-  const res = await fetch(`${cfg.endpoint}${path}`, {
+async function api(cfg: SyncConfig, path: string, init: RequestInit = {}, doFetch: typeof fetch = fetch): Promise<{ ok: boolean; status: number; body: unknown }> {
+  const res = await doFetch(`${cfg.endpoint}${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}`, 'X-Mushi-Api-Key': cfg.apiKey, 'X-Mushi-Project': cfg.projectId, ...(init.headers ?? {}) },
   })
@@ -602,8 +602,8 @@ export interface ScorecardFileOutcome {
 }
 
 /** File the run's top root causes (the server plans: one per pattern, the run and app caps). */
-export async function fileScorecard(cfg: SyncConfig, runId: string, input: { causes?: readonly UxCause[]; dryRun?: boolean }): Promise<ScorecardFileOutcome> {
-  const r = await api(cfg, `/v1/admin/projects/${cfg.projectId}/ux-scorecard/${runId}/file`, { method: 'POST', body: JSON.stringify({ ...(input.causes ? { causes: input.causes } : {}), dry_run: input.dryRun === true }) })
+export async function fileScorecard(cfg: SyncConfig, runId: string, input: { causes?: readonly UxCause[]; dryRun?: boolean }, doFetch: typeof fetch = fetch): Promise<ScorecardFileOutcome> {
+  const r = await api(cfg, `/v1/admin/projects/${cfg.projectId}/ux-scorecard/${runId}/file`, { method: 'POST', body: JSON.stringify({ ...(input.causes ? { causes: input.causes } : {}), dry_run: input.dryRun === true }) }, doFetch)
   if (!r.ok) throw new Error(`Causes not filed: ${apiError(r)}`)
   return ((r.body as { data?: ScorecardFileOutcome } | null)?.data ?? { filed: [], updated: [], skipped: [] }) as ScorecardFileOutcome
 }

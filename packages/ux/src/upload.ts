@@ -518,6 +518,13 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
     doFetch,
   )
   if (!closed.ok) result.errors.push(`closing the run: ${apiError(closed)}`)
-  if (opts.file) result.filed = await fileScorecard(cfg, runId, { causes: result.causes, dryRun: opts.dryRun })
+  // A refused filing never fails an upload whose pages are already scored and closed: it is said, not thrown.
+  if (opts.file) {
+    try {
+      result.filed = await fileScorecard(cfg, runId, { causes: result.causes, dryRun: opts.dryRun }, doFetch)
+    } catch (err) {
+      result.errors.push(`filing: ${(err as Error).message}`)
+    }
+  }
   return result
 }
