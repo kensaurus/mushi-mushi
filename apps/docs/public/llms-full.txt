@@ -27012,8 +27012,9 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 3. **Whose voice, last 30 days**: the reports by who wrote them (your users, your team, agents,
    machines and checks). Each part opens the Bugs list it counts. When your users wrote under 10%
    of them, one line says so: the promise numbers count your users only.
-4. **Seven promises**: one tile per promise, in one of six states (Meets target, Needs you,
-   Measured with no target, Not measured with its reason, Planned, Predicted), with at most two
+4. **Seven promises**: one tile per promise, in one of its states (Meets target, Partly checked,
+   Needs you, Can't tell yet, Measured with no target, Not measured with its reason, Planned,
+   Predicted), with at most two
    numbers. Each number says whose reports it counts, how many, over how many days and how new
    its data is. A number whose newest data is older than half its window needs you. The full table
    is [Promises](/admin/promises).
@@ -31659,7 +31660,13 @@ has numbers. This page is one table of them:
 | **Target** | What it is held to, or "No target yet" |
 | **Window** | How many days it counts |
 | **Newest data** | The newest row behind the number, never the time the page loaded |
-| **State** | Meets target, Needs you, Measured with no target, Not measured (with why), Planned, or Predicted |
+| **State** | Meets target, Needs you, Can't tell yet, Measured with no target, Not measured (with why), Planned, or Predicted |
+
+A share held to "at least" a target, such as the grader's agreement, is a sample, so Mushi Mushi
+reads it with its 95% range. It meets the target when the whole range is at or above it, needs you
+when the whole range is below it, and says **Can't tell yet** when the range crosses the target:
+12 of 15 against 80% could be anywhere from 55% to 93%. A count held to "none" is exact. On a
+phone the table stacks, one line per cell.
 
 A number whose newest data is older than half its window needs you. A planned number (nothing
 computes it yet) never counts toward its promise's state.

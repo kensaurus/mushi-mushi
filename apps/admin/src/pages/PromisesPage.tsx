@@ -41,6 +41,7 @@ import {
   tileNumber,
   tileStateWords,
   type TileNumber,
+  restsOnWords,
 } from '../lib/promiseTiles'
 import { HelpNote } from '../components/ui/HelpNote'
 import { factAttrs } from '../lib/facts'
@@ -80,17 +81,24 @@ export function PromisesPage() {
 }
 
 /**
- * One cell's value and what it rests on ("79% · n 14"). No value: Your users' State column says
+ * One cell's value and what it rests on ("79% · 14 reports"). No value: Your users' State column says
  * why; the Everyone cell says its own why (`sayWhy`).
  */
 function valueCell(n: TileNumber, opts: { sayWhy?: boolean } = {}): string {
   if (n.state === 'planned') return 'Planned'
   if (n.value == null) return opts.sayWhy && n.reason ? `Not measured: ${n.reason}` : '—'
   const parts = [n.value]
-  // A registered fact's words already say what it is out of (lib/facts.ts): no "n" beside it.
-  if (n.n != null && !n.fact) parts.push(`n ${n.n.toLocaleString('en-US')}`)
+  // A registered fact's words already say what it is out of (lib/facts.ts): nothing beside it.
+  const rests = n.fact ? null : restsOnWords(n)
+  if (rests) parts.push(rests)
   return parts.join(' · ')
 }
+
+/**
+ * One cell. Under 640px the table stacks: each cell is its own line, named by its column (`data-label`)
+ * so a phone reads "Target: at least 80%" without the header row.
+ */
+const CELL = 'py-1.5 pr-3 max-sm:block max-sm:py-0.5 max-sm:empty:hidden max-sm:before:text-fg-secondary max-sm:before:content-[attr(data-label)]'
 
 /** @internal Exported for tests: the table for a given answer at a given time. */
 export function PromisesTable({ data, now }: { data: PromiseHealthData; now: number }) {
@@ -102,9 +110,10 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
         Counted {consoleDate(data.generatedAt, { time: true })}. {populationWords('your_users')} counts the reports your app’s users sent; {populationWords('everyone')} adds your team, agents and checks. A number not counted from reports spans both columns: it counts {populationWords('all_activity').toLowerCase()}.
       </HelpNote>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-4xl text-left text-xs" data-testid="promises-table">
+        {/* Review 2026-12-16: no 896px minimum on a phone; under 640px each row stacks, each cell named. */}
+        <table className="w-full text-left text-xs max-sm:block sm:min-w-4xl" data-testid="promises-table">
           <caption className="sr-only">Each promise’s numbers for your users and for everyone, with target, window, newest data and state</caption>
-          <thead className="text-2xs text-fg-secondary">
+          <thead className="text-2xs text-fg-secondary max-sm:sr-only">
             <tr className="border-b border-rule">
               <th scope="col" className="py-1.5 pr-3 font-medium">Promise</th>
               <th scope="col" className="py-1.5 pr-3 font-medium">Number</th>
@@ -120,7 +129,7 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
             const tile = promiseTile(row, now)
             const tone = TILE_TONE[tile.state]
             return (
-              <tbody key={row.promise} className="border-b border-rule-subtle" data-testid="promises-group" data-promise={row.promise} data-state={tile.state}>
+              <tbody key={row.promise} className="border-b border-rule-subtle max-sm:block" data-testid="promises-group" data-promise={row.promise} data-state={tile.state}>
                 {row.metrics.map((m, i) => {
                   const users = tileNumber(m, now)
                   const other = everyoneById.get(`${row.promise}:${m.id}`)
@@ -128,9 +137,9 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                   const fromReports = countsReports(users.populationKind)
                   const finding = metricFinding(m)
                   return (
-                    <tr key={m.id} className="align-top" data-testid="promises-row" data-metric={m.id} data-number-state={users.state}>
+                    <tr key={m.id} className="align-top max-sm:block max-sm:py-1.5" data-testid="promises-row" data-metric={m.id} data-number-state={users.state}>
                       {i === 0 ? (
-                        <th scope="rowgroup" rowSpan={row.metrics.length} className="py-1.5 pr-3 font-normal">
+                        <th scope="rowgroup" rowSpan={row.metrics.length} className="py-1.5 pr-3 font-normal max-sm:block">
                           <span className="block text-sm font-medium text-fg">
                             {row.promise} {tile.name}
                           </span>
@@ -140,29 +149,29 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                           </span>
                         </th>
                       ) : null}
-                      <td className="py-1.5 pr-3 text-fg">
+                      <td className={`${CELL} text-fg`}>
                         {users.label}
                         {finding ? <span className="block text-2xs text-fg-secondary" data-testid="promises-finding">{finding}</span> : null}
                       </td>
                       {fromReports ? (
                         <>
-                          <td className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-users" {...(users.fact ? factAttrs(users.fact.id, users.fact.value) : {})}>{valueCell(users)}</td>
-                          <td className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-everyone">
+                          <td className={`${CELL} tabular-nums text-fg`} data-label={`${REPORTER_GROUP.end_user}: `} data-testid="promises-users" {...(users.fact ? factAttrs(users.fact.id, users.fact.value) : {})}>{valueCell(users)}</td>
+                          <td className={`${CELL} tabular-nums text-fg`} data-label="Everyone: " data-testid="promises-everyone">
                             {everyone ? valueCell(everyone, { sayWhy: true }) : <span className="text-fg-secondary">Counts {populationWords(users.populationKind).toLowerCase()} only</span>}
                           </td>
                         </>
                       ) : (
-                        <td colSpan={2} className="py-1.5 pr-3 tabular-nums text-fg" data-testid="promises-all-activity" {...(users.fact ? factAttrs(users.fact.id, users.fact.value) : {})}>
+                        <td colSpan={2} className={`${CELL} tabular-nums text-fg`} data-testid="promises-all-activity" {...(users.fact ? factAttrs(users.fact.id, users.fact.value) : {})}>
                           {valueCell(users)}
                           {users.state !== 'planned' ? <span className="text-fg-secondary"> · {users.population}</span> : null}
                         </td>
                       )}
-                      <td className="py-1.5 pr-3 text-fg-secondary">{users.target ?? 'No target yet'}</td>
-                      <td className="py-1.5 pr-3 text-fg-secondary">{users.state === 'planned' ? '' : windowWords(users.windowDays, users.windowFrom)}</td>
-                      <td className="py-1.5 pr-3 text-fg-secondary">{users.newestAt ? consoleDate(users.newestAt) : users.state === 'planned' ? '' : 'none yet'}</td>
-                      <td className={`py-1.5 font-medium ${TILE_TONE[users.state].ink}`}>
+                      <td className={`${CELL} text-fg-secondary`} data-label="Target: ">{users.target ?? 'No target yet'}</td>
+                      <td className={`${CELL} text-fg-secondary`} data-label="Window: ">{users.state === 'planned' ? '' : windowWords(users.windowDays, users.windowFrom)}</td>
+                      <td className={`${CELL} text-fg-secondary`} data-label="Newest data: ">{users.newestAt ? consoleDate(users.newestAt) : users.state === 'planned' ? '' : 'none yet'}</td>
+                      <td className={`${CELL} font-medium ${TILE_TONE[users.state].ink}`} data-label="State: ">
                         {TILE_STATE_TEXT[users.state]}
-                        {users.reason && (users.stale || users.state === 'not_measured' || users.state === 'too_few' || users.state === 'needs_you') ? (
+                        {users.reason && (users.stale || users.state === 'not_measured' || users.state === 'cant_tell' || users.state === 'needs_you') ? (
                           <span className="block text-2xs font-normal text-fg-secondary">{users.reason}</span>
                         ) : null}
                       </td>

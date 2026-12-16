@@ -51,7 +51,7 @@ describe('buildSetupRail', () => {
   it('a new app: app done, key is the current step, the rest to do', () => {
     const rail = buildSetupRail({ project: project(), ttfd: null, now: NOW })
     expect(rail.steps.map((s) => s.state)).toEqual(['done', 'current', 'todo', 'todo'])
-    expect(rail.steps[0].detail).toBe('1h ago')
+    expect(rail.steps[0].detail).toBe('1 hour ago')
     expect(rail.next?.id).toBe('key')
     expect(rail.next?.action).toBe('make an app key')
     expect(rail.doneCount).toBe(1)
@@ -84,8 +84,8 @@ describe('buildSetupRail', () => {
       ttfd: { keyMintedAt: '2026-10-27T11:30:00Z', firstDiagnosisAt: null, ms: null },
       now: NOW,
     })
-    expect(rail.steps[2]).toMatchObject({ state: 'done', detail: 'Last heard 2m ago' })
-    // The step says when; the sentence says how, without repeating "2m ago" (round-3 review).
+    expect(rail.steps[2]).toMatchObject({ state: 'done', detail: 'Last heard 2 minutes ago' })
+    // The step says when; the sentence says how, without repeating "2 minutes ago" (round-3 review).
     expect(heartbeatSentence(rail.heartbeat)).toBe('Checks in with key “web-prod” from https://app.example.com.')
     expect(rail.next?.id).toBe('report')
   })
@@ -163,12 +163,12 @@ describe('formatDiagnosisDuration', () => {
   })
 })
 
-// "Created 19d ago" under "App created", "Made 19d ago" under "Key made": the line is only when.
+// "Created 19 days ago" under "App created", "Made 19 days ago" under "Key made": the line is only when.
 describe('rail step lines', () => {
   it('give only when for the app and key, not the verb again', () => {
     const rail = buildSetupRail({ project: project({ key: true }), ttfd: { keyMintedAt: '2026-10-27T10:00:00Z' } as never, now: NOW })
-    expect(rail.steps[0].detail).toBe('1h ago')
-    expect(rail.steps[1].detail).toBe('2h ago')
+    expect(rail.steps[0].detail).toBe('1 hour ago')
+    expect(rail.steps[1].detail).toBe('2 hours ago')
   })
 })
 

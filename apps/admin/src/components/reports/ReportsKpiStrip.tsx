@@ -181,7 +181,7 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
         // The bars and their busiest-day number said nothing on their own (Screens check 2026-12-05).
         // A key, not a sentence: the reading sits in the (i) (text walls round 3).
         <p className="hidden items-center gap-1 text-2xs text-fg-muted sm:flex" data-testid="reports-kpi-trend-key">
-          <span>Bars: bugs a day, {windowDays} d</span>
+          <span>Bars: bugs a day, {windowDays} days</span>
           <InfoHint content={`Bars: bugs filed each day over the last ${windowDays} days; the small number is the busiest day.`} />
         </p>
       ) : null}

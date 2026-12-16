@@ -338,6 +338,11 @@ interface TooltipProps {
    *  the default `inline-flex` from collapsing children that rely on `w-full` to fill
    *  their parent's width (e.g. RecencyHeatLabel inside a flex-col container). */
   className?: string
+  /**
+   * A tap or click opens it at once and keeps it open until a tap elsewhere or Escape (review
+   * 2026-12-16: an (i) was hover-only, and a phone has no hover; iOS does not focus a tapped button).
+   */
+  tapToOpen?: boolean
 }
 
 const TOOLTIP_SURFACE =
@@ -445,9 +450,12 @@ export function Tooltip({
   nowrap,
   portal = true,
   className,
+  tapToOpen = false,
 }: TooltipProps) {
   const resolvedNowrap = shouldTooltipNowrap(content, nowrap)
-  const [visible, setVisible] = useState(false)
+  const [hovered, setVisible] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const visible = hovered || pinned
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const anchorRef = useRef<HTMLSpanElement>(null)
   const tooltipRef = useRef<HTMLSpanElement>(null)
@@ -489,6 +497,24 @@ export function Tooltip({
   useEffect(() => {
     return () => { if (timeoutRef.current) clearTimeout(timeoutRef.current) }
   }, [])
+
+  // A pinned tip closes on a tap outside its anchor, or on Escape.
+  useEffect(() => {
+    if (!pinned) return
+    const outside = (e: PointerEvent) => {
+      if (anchorRef.current && e.target instanceof Node && anchorRef.current.contains(e.target)) return
+      setPinned(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPinned(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [pinned])
 
   useLayoutEffect(() => {
     if (!visible || !portal) return
@@ -548,6 +574,8 @@ export function Tooltip({
       onMouseLeave={hide}
       onFocusCapture={show}
       onBlurCapture={hide}
+      onClick={tapToOpen ? () => { hide(); setPinned((p) => !p) } : undefined}
+      data-tip-open={tapToOpen ? (visible ? 'true' : 'false') : undefined}
     >
       {children}
       {portal && tooltipNode && typeof document !== 'undefined'

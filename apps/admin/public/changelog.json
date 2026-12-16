@@ -12,6 +12,12 @@
       }
     },
     {
+      "id": "2026-12-16-honest-uncertainty-plain-words",
+      "date": "2026-12-16",
+      "title": "Promises and Triage grading say “Can't tell yet” when a number is within noise of its target",
+      "summary": "A share held to a target, such as the grader agreeing with 12 of 15 diagnoses against 80%, is now read with its 95% range. It meets the target only when the whole range does, needs you when the whole range is below, and otherwise says “Can't tell yet” with the range, for example “could be 55% to 93%”. Before, 12 of 15 showed green and 11 of 14 amber. Numbers say their units in words (“7 days”, “3 reports”, “no reports yet”, “3 days ago”), every (i) opens on a tap, and the Promises table fits a phone."
+    },
+    {
       "id": "2026-12-16-one-fact-one-place",
       "date": "2026-12-16",
       "title": "Home, Sign-offs, Promises and Fixes say each held-fix number the same way",
