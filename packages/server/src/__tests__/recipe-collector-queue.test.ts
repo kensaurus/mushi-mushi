@@ -150,4 +150,13 @@ describe('recipe-collector durable per-project queue', () => {
       }),
     )
   })
+
+  // mushi-report: 186662b9-0612-452e-a30f-4d2dce7e256a
+  it('treats PGRST202 / 42883 missing-function errors as missing queue for deploy-before-migration safety', () => {
+    expect(q.isMissingQueueTableError({ code: 'PGRST202', message: 'Could not find the function public.claim_next_recipe_collection_job' })).toBe(true)
+    expect(q.isMissingQueueTableError({ code: '42883', message: 'function public.claim_next_recipe_collection_job(integer) does not exist' })).toBe(true)
+    expect(q.isMissingQueueTableError({ code: '42P01', message: 'relation "recipe_collection_jobs" does not exist' })).toBe(true)
+    expect(q.isMissingQueueTableError({ code: 'PGRST205', message: 'table not found' })).toBe(true)
+    expect(q.isMissingQueueTableError({ code: '57014', message: 'statement timeout' })).toBe(false)
+  })
 })

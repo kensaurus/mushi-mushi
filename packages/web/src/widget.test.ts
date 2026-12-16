@@ -957,7 +957,13 @@ describe('MushiWidget — element selector error feedback', () => {
     w.setCaptureAvailability({ element: false });
     w.showPanel();
     expect(elementBtn(w)).toBeNull();
-    expect(getShadow(w).activeElement).not.toBeNull();
+    const firstFocusable = Array.from(
+      getShadow(w).querySelectorAll<HTMLElement>(
+        '.mushi-panel button:not([disabled]), .mushi-panel [href], .mushi-panel input:not([disabled]), .mushi-panel textarea:not([disabled]), .mushi-panel [tabindex]:not([tabindex="-1"])',
+      ),
+    ).find((el) => !el.closest('[hidden]'));
+    expect(firstFocusable).toBeTruthy();
+    expect(getShadow(w).activeElement).toBe(firstFocusable);
 
     w.destroy();
   });

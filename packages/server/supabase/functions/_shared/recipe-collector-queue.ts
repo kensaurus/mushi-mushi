@@ -49,7 +49,14 @@ export function isMissingQueueTableError(err: { code?: string; message?: string 
   if (!err) return false
   const code = String(err.code ?? '')
   const msg = String(err.message ?? '')
-  return code === '42P01' || code === 'PGRST205' || (/recipe_collection_jobs/i.test(msg) && /does not exist|not find/i.test(msg))
+  return (
+    code === '42P01' ||
+    code === '42883' ||
+    code === 'PGRST202' ||
+    code === 'PGRST205' ||
+    /Could not find the function.*claim_next_recipe_collection_job/i.test(msg) ||
+    (/recipe_collection_jobs|claim_next_recipe_collection_job/i.test(msg) && /does not exist|not find/i.test(msg))
+  )
 }
 
 export function utcDayOf(now: Date): string {
