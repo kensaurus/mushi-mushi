@@ -154,14 +154,13 @@ export async function ownerDebt(db: Db, ownerId: string, opts: { fresh?: boolean
   if (hit && fresh(hit.at) && !opts.fresh) return hit.debt
   const apps = await ownedApps(db, ownerId)
   if (!apps) return null
-  let heldShippedMinutes = 0
-  for (const id of apps) {
-    const held = await loadHeldShips(db as SupabaseClient, id, { countsOnly: true }).catch(() => null)
-    if (!held) return null
-    heldShippedMinutes += held.counts.highUnreadLeastMinutes
-  }
-  const open = await openHeldMinutes(db, apps)
-  if (!open) return null
+  // In parallel: Promise health waits on this, and an owner can have many apps.
+  const [held, open] = await Promise.all([
+    Promise.all(apps.map((id) => loadHeldShips(db as SupabaseClient, id, { countsOnly: true }).catch(() => null))),
+    openHeldMinutes(db, apps),
+  ])
+  if (!open || held.some((h) => h === null)) return null
+  const heldShippedMinutes = held.reduce((n, h) => n + (h?.counts.highUnreadLeastMinutes ?? 0), 0)
   const debt: OwnerDebt = { minutes: heldShippedMinutes + open.minutes, heldShippedMinutes, openHeldMinutes: open.minutes, openHeld: open.count, apps: apps.length }
   debtCache.set(ownerId, { at: Date.now(), debt })
   return debt
