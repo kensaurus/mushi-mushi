@@ -20,12 +20,12 @@ describe('isStaleAt', () => {
 
 describe('Home health lights', () => {
   it("a good light past its age is not green: \"Last test 2 months ago\" reads Not current", () => {
-    const setup = { id: 'setup', light: 'good' as const, headline: 'Passed', status: 'ok' as const, at: ago(60) }
+    const setup = { id: 'setup' as const, light: 'good' as const, headline: 'Passed', status: 'ok' as const, at: ago(60) }
     expect(healthDisplayTone(setup, NOW)).toBe('off')
     expect(healthLightWord(setup, NOW)).toBe('Not current')
     const fresh = { ...setup, at: ago(2) }
     expect(healthDisplayTone(fresh, NOW)).toBe('ok')
     // A light with no age limit (bugs today) keeps its own rule.
-    expect(healthDisplayTone({ id: 'errors', light: 'good', headline: 'None new', status: 'ok', at: ago(60) }, NOW)).toBe('ok')
+    expect(healthDisplayTone({ id: 'errors' as const, light: 'good' as const, headline: 'None new', status: 'ok' as const, at: ago(60) }, NOW)).toBe('ok')
   })
 })
