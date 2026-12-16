@@ -134,7 +134,7 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
             const tile = promiseTile(row, now, undefined, data.attention)
             const tone = TILE_TONE[tile.state]
             // N6 leads with what waits for the owner to read (owner's console audit, 2026-12-16).
-            const debt = row.promise === 'N6' && data.attention ? debtNumber(data.attention, now) : null
+            const debt = row.promise === 'N6' && data.attention ? debtNumber(data.attention) : null
             const head = (
               <th scope="rowgroup" rowSpan={row.metrics.length + (debt ? 1 : 0)} className="py-1.5 pr-3 font-normal max-sm:block">
                 <span className="block text-sm font-medium text-fg">

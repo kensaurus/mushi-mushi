@@ -395,7 +395,7 @@ export function tileStateWords(t: Pick<PromiseTile, 'state' | 'reason'>): string
  * it meets; over it, it needs them. Not read, it says so. The gate holding automatic fixes reads the
  * same sum (attention-budget-db.ts).
  */
-export function debtNumber(a: AttentionSummary, now: number): TileNumber {
+export function debtNumber(a: AttentionSummary): TileNumber {
   const v = supervisionDebt(a)
   const budget = a.budgetMinutes
   const apps = a.debt?.apps ?? 1
@@ -440,7 +440,7 @@ export function debtNumber(a: AttentionSummary, now: number): TileNumber {
  * supervision debt when the answer carries it (`attention`).
  */
 export function promiseTile(row: PromiseHealthRow, now: number, predicted?: readonly PredictedMetric[] | null, attention?: AttentionSummary | null): PromiseTile {
-  const debt = row.promise === 'N6' && attention ? debtNumber(attention, now) : null
+  const debt = row.promise === 'N6' && attention ? debtNumber(attention) : null
   const all = [...(debt ? [debt] : []), ...row.metrics.map((m) => tileNumber(m, now))]
   const state = tileState(all)
   const wanted = [...(debt ? [debt.id] : []), ...(TILE_METRICS[row.promise] ?? [])]

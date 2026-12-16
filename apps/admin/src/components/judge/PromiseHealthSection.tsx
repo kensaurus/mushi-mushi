@@ -160,7 +160,7 @@ function FindingChip({ m, finding }: { m: PromiseHealthMetric; finding: string }
 function PromiseRow({ p, noUserReportsSaid, now, attention }: { p: PromiseHealthRow; noUserReportsSaid: boolean; now: number; attention: AttentionSummary | null }) {
   // The same state as Home and Promises, N6's supervision debt included (owner's console audit, 2026-12-16).
   const tile = promiseTile(p, now, undefined, attention)
-  const debt = p.promise === 'N6' && attention ? debtNumber(attention, now) : null
+  const debt = p.promise === 'N6' && attention ? debtNumber(attention) : null
   const tone = TILE_TONE[tile.state]
   // The same "Users · 7d" under every number is said once, beside the promise (group repeats).
   const chips = [...new Set(p.metrics.filter((m) => m.computed && !isPlanned(m)).map(compactScope))]
