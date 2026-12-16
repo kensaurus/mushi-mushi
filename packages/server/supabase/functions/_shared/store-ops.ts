@@ -124,7 +124,7 @@ function errorResult(ruleId: StoreReviewResult['ruleId'] | string, reason: strin
 
 /** Run status: serious findings first, then any check that failed to run (never a pass). */
 export function storeRunStatus(results: readonly StoreReviewResult[]): 'fail' | 'error' | 'warn' | 'pass' | 'skipped' {
-  const findings = results.flatMap((r) => r.findings).map(capSuspected)
+  const findings = results.flatMap((r) => r.findings)
   if (findings.some((f) => f.severity === 'error')) return 'fail'
   if (results.some((r) => r.state === 'error')) return 'error'
   if (findings.some((f) => f.severity === 'warn')) return 'warn'
@@ -269,8 +269,6 @@ export async function runStoreReview(db: Db, projectId: string, deps: StoreOpsDe
   })
 
   // Record one store_review run.
-  // A claim a model read out of the listing is a suspicion: a warning at most (finding-evidence.ts).
-  for (const r of results) r.findings = r.findings.map(capSuspected)
   const findings = results.flatMap((r) => r.findings)
   const status = storeRunStatus(results)
   const { data: run, error: runError } = await db.from('gate_runs').insert({
@@ -282,7 +280,7 @@ export async function runStoreReview(db: Db, projectId: string, deps: StoreOpsDe
   if (findings.length) {
     const { error: fErr } = await db.from('gate_findings').insert(findings.slice(0, 200).map((f) => ({
       gate_run_id: (run as { id: string }).id, project_id: projectId, severity: f.severity, rule_id: f.ruleId, message: f.message.slice(0, 1000),
-      suggested_fix: { fix: f.fix, target: f.target ?? null }, allowlisted: false,
+      suggested_fix: { fix: f.fix, target: f.target ?? null, ...(f.evidence?.tier ? { evidence: { tier: f.evidence.tier } } : {}) }, allowlisted: false,
     })))
     if (fErr) {
       // A run whose findings did not land must not read as a pass.

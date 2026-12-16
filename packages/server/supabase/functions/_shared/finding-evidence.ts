@@ -26,7 +26,7 @@ export const SUSPECTED_RULES: Readonly<Record<string, string>> = {
   provider_limit_unset: "mushi.recipe.json names no limit; the provider's own setting was not read.",
   'orphan-endpoint': 'No call was seen in 30 days; callers without the SDK are not seen.',
   'crawl-unverified': 'The page could not be read signed in.',
-  listing_claim_contradicts_code: 'A model compared the listing with the code; nobody checked it by hand.',
+  listing_claim_contradicts_code: 'The listing makes a claim the code cannot settle.',
   privacy_label_mismatch: "Worked out from the app's packages; what the app really sends was not checked.",
   pq_db_tls: 'Read from the connection code; the live connection was not tested.',
   pq_mobile_stack: "Worked out from the app's packages; its own traffic was not tested.",
