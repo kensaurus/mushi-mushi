@@ -7,11 +7,11 @@
 // `lesson_complete`), never the outcome of a report.
 //
 // Keep this in step with every server call of awardPointsForEndUser and
-// awardPoints (reward-actions.test.ts reads those call sites).
+// awardPoints (sec1216-reward-award-guards.test.ts reads those call sites).
 // ============================================================
 
 /** Exact action names the server awards (report ingest, triage, status changes, legacy reputation). */
-export const SERVER_AWARDED_ACTIONS: ReadonlySet<string> = new Set([
+const SERVER_AWARDED_ACTIONS: ReadonlySet<string> = new Set([
   // Legacy device-level reputation (fast-filter, report-status-notify, release-reporters).
   'submit',
   'screenshot',
@@ -30,7 +30,7 @@ export const SERVER_AWARDED_ACTIONS: ReadonlySet<string> = new Set([
 ])
 
 /** Prefixes of server-awarded families: any report outcome, any quest completion. */
-export const SERVER_AWARDED_PREFIXES: readonly string[] = ['report.', 'report_', 'quest_completed:']
+const SERVER_AWARDED_PREFIXES: readonly string[] = ['report.', 'report_', 'quest_completed:']
 
 /** True when only the server may award this action. Case and surrounding spaces do not matter. */
 export function isServerAwardedAction(action: string): boolean {

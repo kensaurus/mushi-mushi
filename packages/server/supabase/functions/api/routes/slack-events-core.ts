@@ -360,7 +360,7 @@ export function buildVoiceResultMessage(
 
 // ── Project + token resolution ───────────────────────────────────────────────
 
-export type SlackProjectMatch = { kind: 'project'; projectId: string } | { kind: 'ambiguous' } | { kind: 'none' }
+type SlackProjectMatch = { kind: 'project'; projectId: string } | { kind: 'ambiguous' } | { kind: 'none' }
 
 /**
  * The project a Slack request belongs to: the one bound to its channel, else
@@ -377,7 +377,7 @@ export async function resolveSlackProject(
   return match.kind === 'project' ? { projectId: match.projectId } : null
 }
 
-export async function matchSlackProject(
+async function matchSlackProject(
   db: SupabaseClient,
   input: { teamId?: string | null; channelId?: string | null },
 ): Promise<SlackProjectMatch> {

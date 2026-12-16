@@ -28,9 +28,9 @@ declare const Deno: { env: { get(name: string): string | undefined } }
 /**
  * POST /v1/tester/magic-link budgets: [actor key, scope, max, window].
  * Keys are hashed before they are stored (rateLimitActorId), so no IP or
- * address reaches the rate-limit table. @internal Exported for tests.
+ * address reaches the rate-limit table.
  */
-export const MAGIC_LINK_LIMITS = (ip: string, email: string): Array<[string, string, number, string]> => [
+const MAGIC_LINK_LIMITS = (ip: string, email: string): Array<[string, string, number, string]> => [
   [`magic_link_ip:${ip}`, 'tester_magic_link_ip', 5, '15 minutes'],
   [`magic_link_email:${email}`, 'tester_magic_link_email', 3, '1 hour'],
   ['magic_link_all', 'tester_magic_link_all', 200, '1 hour'],

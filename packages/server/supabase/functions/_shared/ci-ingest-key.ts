@@ -24,9 +24,9 @@ import { mcpKeyBrowserExposure } from './auth.ts'
 const REFUSE_KEYS_SEEN_IN_APPS = true
 
 /** Check-in kinds that mean the key ships inside an app or a web page. */
-export const PUBLIC_KEY_ORIGIN_KINDS = ['native', 'live_web', 'localhost'] as const
+const PUBLIC_KEY_ORIGIN_KINDS = ['native', 'live_web', 'localhost'] as const
 
-export type CiIngestKeyRefusal = 'browser_request' | 'key_seen_in_browser' | 'key_seen_in_app'
+type CiIngestKeyRefusal = 'browser_request' | 'key_seen_in_browser' | 'key_seen_in_app'
 
 // deno-lint-ignore no-explicit-any
 type OriginsReader = { from(table: 'project_api_key_origins'): any }
@@ -35,7 +35,7 @@ type OriginsReader = { from(table: 'project_api_key_origins'): any }
  * Why this request's key may not push CI data, or null when it may.
  * 'unavailable' when the key's check-ins could not be read.
  */
-export async function ciIngestKeyRefusal(
+async function ciIngestKeyRefusal(
   c: Context,
   db: OriginsReader,
 ): Promise<CiIngestKeyRefusal | 'unavailable' | null> {

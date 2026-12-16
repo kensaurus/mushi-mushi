@@ -308,7 +308,7 @@ const SDK_ME_READ_MAX_PER_MINUTE = 300
  * the per-IP cap allows a shared (carrier NAT, office) address; the per-app
  * cap bounds one key. All three fail closed.
  */
-export const ACTIVITY_LIMITS = {
+const ACTIVITY_LIMITS = {
   perUserPerMinute: 10,
   perIpPerMinute: 120,
   perProjectPerMinute: 1200,
@@ -334,8 +334,8 @@ async function claimStrictLimit(
   return 'unavailable'
 }
 
-/** The 429/503 for an activity batch over its budget, or null. @internal Exported for tests. */
-export async function claimActivityLimits(
+/** The 429/503 for an activity batch over its budget, or null. */
+async function claimActivityLimits(
   c: Context,
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
@@ -370,9 +370,9 @@ type ActivityProof =
  * when the project has a host auth provider) or X-Mushi-User-Token that names
  * this user makes it verified; either one sent and failing is refused. A batch
  * with neither is unverified, not refused: the SDK sends no proof when the
- * host app has none to give. @internal Exported for tests.
+ * host app has none to give.
  */
-export async function activityIdentityProof(
+async function activityIdentityProof(
   c: Context,
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
