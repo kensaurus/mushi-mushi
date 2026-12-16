@@ -14,6 +14,8 @@
  *          the app's Integrations key: an audit is metered work and the router prices pool keys.
  *          The model: the role router's plan pick on that account (pickRoleModel, role 'plan'),
  *          recorded in model_router_decisions like any routed run. The agent: startReadOnlyAgent.
+ *          What it reads: one linked repo (auditRepo), at one commit for every step of the run; the
+ *          run keeps both, and the app's other linked repos, and each stored answer starts with them.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -29,7 +31,9 @@ import { pickRoleModel, recordRouterDecision, routerAccounts, type RolePick } fr
 import { isAgentAccount } from './fix-decisions.ts'
 import { dispatchPluginEvent } from './plugins.ts'
 import { projectOrgRow } from './project-org.ts'
-import { auditPoolHint, auditStepOutcome, buildAuditStepPrompt, buildVerifyStepPrompt, classifyAuditAnswer, type AuditArmOutcome } from './skill-audit-steps.ts'
+import { parseGithubRepoUrl, resolveProjectGithubToken } from './github.ts'
+import { fetchWithTimeout } from './http.ts'
+import { auditPoolHint, auditStepOutcome, buildAuditStepPrompt, buildVerifyStepPrompt, classifyAuditAnswer, sameRepo, withAuditCoverage, type AuditArmOutcome } from './skill-audit-steps.ts'
 
 const alog = log.child('skill-audit-steps')
 export const AUDIT_BATCH = 20
@@ -48,6 +52,10 @@ export interface AuditRunRow {
   avoid_family?: string | null
   /** A verification run: the audit run whose answer it checks. */
   verifies_run_id?: string | null
+  /** The repo and commit every step reads, and the app's other linked repos (null: not started yet). */
+  audit_repo_url?: string | null
+  audit_repo_sha?: string | null
+  audit_uncovered_repos?: string[] | null
 }
 
 export interface AuditStepRow {
@@ -65,7 +73,7 @@ export interface AuditStepRow {
 }
 
 const STEP_COLUMNS = 'id, run_id, step_index, skill_slug, status, read_only, agent_ref, agent_run_id, cursor_key_id, router_decision_id, started_at'
-const RUN_COLUMNS = 'id, project_id, status, mode, context_packet, cursor_key_id, created_by, avoid_family, verifies_run_id'
+const RUN_COLUMNS = 'id, project_id, status, mode, context_packet, cursor_key_id, created_by, avoid_family, verifies_run_id, audit_repo_url, audit_repo_sha, audit_uncovered_repos'
 
 export type AuditPayer = { ok: true; keyId: string; apiKey: string } | { ok: false; message: string }
 
@@ -112,22 +120,54 @@ export async function resolveAuditPayer(
   return { ok: false, message: 'No saved Cursor account of this app with spend-down on can pay for an audit now.' }
 }
 
-/** The repo an app's pipeline reads: its primary linked repo, else the repo in its settings. */
-export async function auditRepoUrl(db: SupabaseClient, projectId: string): Promise<string | null> {
-  const [{ data: repos }, { data: st }] = await Promise.all([
-    db.from('project_repos').select('repo_url, is_primary').eq('project_id', projectId),
+/** The repo an audit reads, and the app's other linked repos, which it does not. */
+interface AuditRepo {
+  url: string
+  installationId: number | null
+  uncovered: string[]
+}
+
+/**
+ * The repo an app's pipeline reads: the linked repo asked for (by project_repos id, or by address for a
+ * run that already chose), else the primary linked repo, else the repo in its settings. Null: none, or
+ * the one asked for is not linked to THIS app. Throws when the links cannot be read.
+ */
+export async function auditRepo(db: SupabaseClient, projectId: string, ask: { id?: string; url?: string } = {}): Promise<AuditRepo | null> {
+  const [repos, st] = await Promise.all([
+    db.from('project_repos').select('id, repo_url, is_primary, github_app_installation_id').eq('project_id', projectId),
     db.from('project_settings').select('github_repo_url, codebase_repo_url').eq('project_id', projectId).maybeSingle(),
   ])
-  const linked = (repos ?? []) as Array<{ repo_url: string | null; is_primary: boolean | null }>
-  const s = (st ?? {}) as { github_repo_url?: string | null; codebase_repo_url?: string | null }
-  return linked.find((r) => r.is_primary && r.repo_url)?.repo_url ?? linked.find((r) => r.repo_url)?.repo_url ?? s.github_repo_url ?? s.codebase_repo_url ?? null
+  if (repos.error) throw new Error(`linked repos not read: ${repos.error.message}`)
+  type Row = { id: string; repo_url: string | null; is_primary: boolean | null; github_app_installation_id?: number | string | null }
+  const linked = ((repos.data ?? []) as Row[]).filter((r): r is Row & { repo_url: string } => !!r.repo_url)
+  const s = (st.data ?? {}) as { github_repo_url?: string | null; codebase_repo_url?: string | null }
+  const fromSettings = s.github_repo_url ?? s.codebase_repo_url ?? null
+  const row = ask.id ? linked.find((r) => r.id === ask.id) : ask.url ? linked.find((r) => sameRepo(r.repo_url, ask.url!)) : linked.find((r) => r.is_primary) ?? linked[0]
+  const url = row?.repo_url ?? (ask.id || !fromSettings || (ask.url && !sameRepo(fromSettings, ask.url)) ? null : fromSettings)
+  if (!url) return null
+  const installation = Number(row?.github_app_installation_id)
+  return { url, installationId: installation > 0 ? installation : null, uncovered: linked.map((r) => r.repo_url).filter((u) => !sameRepo(u, url)) }
+}
+
+/** The commit at the head of the repo's default branch, or null when GitHub does not give it. */
+export async function auditHeadSha(db: SupabaseClient, projectId: string, repo: AuditRepo): Promise<string | null> {
+  const ref = parseGithubRepoUrl(repo.url)
+  if (!ref) return null
+  const token = await resolveProjectGithubToken(db as never, projectId, repo.installationId, { allowEnvFallback: false })
+  if (!token) return null
+  const res = await fetchWithTimeout(`https://api.github.com/repos/${ref.owner}/${ref.repo}/commits/HEAD`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.sha', 'User-Agent': 'mushi-mushi' },
+  })
+  const sha = res.ok ? (await res.text()).trim().toLowerCase() : ''
+  return /^[0-9a-f]{40}$/.test(sha) ? sha : null
 }
 
 export interface AuditStepDeps {
   /** The paying key's meter reading and caps, for the pool hint. */
   keyUsage: (db: SupabaseClient, keyId: string) => Promise<{ usage: CursorUsage | null; caps: KeyCaps }>
   payer: typeof resolveAuditPayer
-  repoUrl: typeof auditRepoUrl
+  repo: typeof auditRepo
+  headSha: typeof auditHeadSha
   pick: typeof pickRoleModel
   start: typeof startReadOnlyAgent
   record: typeof recordRouterDecision
@@ -163,7 +203,8 @@ async function readKeyUsage(db: SupabaseClient, keyId: string): Promise<{ usage:
 export const defaultAuditStepDeps: AuditStepDeps = {
   keyUsage: readKeyUsage,
   payer: resolveAuditPayer,
-  repoUrl: auditRepoUrl,
+  repo: auditRepo,
+  headSha: auditHeadSha,
   pick: pickRoleModel,
   start: startReadOnlyAgent,
   record: recordRouterDecision,
@@ -215,8 +256,9 @@ export async function startAuditStep(
     return 'failed' as const
   }
   try {
-    const repoUrl = await deps.repoUrl(db, run.project_id)
-    if (!repoUrl) return await fail('the app has no connected GitHub repo.')
+    const repo = await deps.repo(db, run.project_id, run.audit_repo_url ? { url: run.audit_repo_url } : {})
+    if (!repo) return await fail(run.audit_repo_url ? 'the repo chosen for this audit is no longer linked to the app.' : 'the app has no connected GitHub repo.')
+    const repoUrl = repo.url
     const payer = await deps.payer(db, run.project_id, run.cursor_key_id, { repoUrl, viewerId: run.created_by })
     if (!payer.ok) return await fail(payer.message)
     // A verification checks another model's answer: its family is never picked, and its own arm is verify:<skill>.
@@ -239,15 +281,22 @@ export async function startAuditStep(
     if (!pick.ok) return await fail(`the router found no model (${pick.why}).`)
     // Only the payer pays: a pick priced on any other account starts nothing.
     if (pick.keyId !== payer.keyId) return await fail('the router priced another account than the one that pays.')
+    // One commit for the whole run, chosen and recorded before its first agent starts. A later step never
+    // picks one: the run would then claim a commit that its earlier steps did not read.
+    const sha = run.audit_repo_sha ?? (step.step_index === 0 ? await deps.headSha(db, run.project_id, repo).catch(() => null) : null)
+    const uncovered = run.audit_uncovered_repos ?? repo.uncovered
+    const { error: covErr } = await db.from('skill_pipeline_runs').update({ audit_repo_url: repoUrl, audit_repo_sha: sha, audit_uncovered_repos: uncovered }).eq('id', run.id)
+    if (covErr) return await fail('the repo and commit it reads could not be saved.')
     const { data: skill } = await db.from('agent_skills').select('body_md').eq('slug', step.skill_slug).eq('is_active', true).maybeSingle()
     const { count } = await db.from('skill_pipeline_step_runs').select('id', { count: 'exact', head: true }).eq('run_id', run.id)
     const started = await deps.start({
       apiKey: payer.apiKey,
       seed: `skill-step:${step.id}`,
       repoUrl,
+      ...(sha ? { startingRef: sha } : {}),
       prompt: source
         ? buildVerifyStepPrompt({ skillSlug: step.skill_slug, sourceModel: source.model, sourceAnswer: source.output })
-        : buildAuditStepPrompt({ skillSlug: step.skill_slug, skillBody: (skill as { body_md?: string | null } | null)?.body_md ?? null, contextPacket: run.context_packet, stepIndex: step.step_index, stepCount: count ?? step.step_index + 1 }),
+        : buildAuditStepPrompt({ skillSlug: step.skill_slug, skillBody: (skill as { body_md?: string | null } | null)?.body_md ?? null, contextPacket: run.context_packet, stepIndex: step.step_index, stepCount: count ?? step.step_index + 1, repoUrl, uncovered }),
       model: pick.spec,
       name: `Mushi Mushi ${source ? 'verify' : 'audit'} ${step.skill_slug.slice(0, 40)}`,
     })
@@ -339,8 +388,9 @@ export async function advanceAuditSteps(db: SupabaseClient, opts: { now?: Date; 
     const armOutcome: AuditArmOutcome = outcome.kind === 'done' ? classifyAuditAnswer(outcome.output) : 'failed'
     // A refusal keeps its answer for the reviewer but does not pass the step.
     const passed = outcome.kind === 'done' && armOutcome !== 'refused'
+    const coverage = run.audit_repo_url ? { repoUrl: run.audit_repo_url, sha: run.audit_repo_sha ?? null, uncovered: run.audit_uncovered_repos ?? [] } : null
     const fields = outcome.kind === 'done'
-      ? { output: outcome.output, ...(passed ? {} : { notes: 'The model refused this skill; the router counts it against this model for this skill.' }) }
+      ? { output: withAuditCoverage(outcome.output, coverage), ...(passed ? {} : { notes: 'The model refused this skill; the router counts it against this model for this skill.' }) }
       : { notes: outcome.kind === 'failed' ? outcome.why : 'The read-only run did not finish in time and was stopped.' }
     const ended = await endStep(db, step, passed ? 'passed' : 'failed', fields)
     if (!ended) continue
