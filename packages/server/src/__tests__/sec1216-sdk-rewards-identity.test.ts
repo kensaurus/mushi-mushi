@@ -194,6 +194,32 @@ describe('POST /v1/sdk/activity — consent and identity', () => {
     expect(awards).toEqual([{ action: 'session_minute', identityVerified: true }])
   })
 
+  it('credits nothing without proof in a project that can prove its users', async () => {
+    seed({ hostProvider: true, existing: { external: 'victim', opted: true } })
+    const res = await post('/v1/sdk/activity', { user_id: 'victim', events: [{ action: 'lesson_complete' }, { action: 'session_minute' }] })
+    expect(res.status).toBe(200)
+    expect((await res.json()).data).toMatchObject({ accepted: 0, reason: 'identity_required' })
+    expect(awards).toEqual([])
+
+    seed({ existing: { external: 'victim', opted: true } })
+    db.table('project_settings')[0].assistant_identity_secret_ref = 'vault-ref'
+    await post('/v1/sdk/activity', { user_id: 'victim', events: [{ action: 'lesson_complete' }] })
+    expect(awards).toEqual([])
+  })
+
+  it('credits nothing when it cannot read whether the project proves its users', async () => {
+    db = makeFakeDb(
+      {
+        projects: [{ id: PROJECT, organization_id: ORG }],
+        project_settings: [{ project_id: PROJECT, rewards_enabled: true }],
+        end_users: [{ id: 'eu-1', organization_id: ORG, external_user_id: 'u1', opted_in_to_rewards: true }],
+      },
+      { autoId: true, failRead: (t) => (t === 'host_auth_providers' ? 'pooler reset' : null) },
+    )
+    await post('/v1/sdk/activity', { user_id: 'u1', events: [{ action: 'session_minute' }] })
+    expect(awards).toEqual([])
+  })
+
   it('refuses a user token signed for someone else', async () => {
     seed({ existing: { external: 'victim', opted: true } })
     userTokenFor = 'attacker'

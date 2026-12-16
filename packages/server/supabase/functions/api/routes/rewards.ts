@@ -361,6 +361,28 @@ async function claimActivityLimits(
   return null
 }
 
+/**
+ * True when the project has a way to prove its end users: an enabled host auth
+ * provider or an identity secret for X-Mushi-User-Token. A failed read counts
+ * as true (fail closed: nothing is credited without proof).
+ */
+async function projectVerifiesIdentity(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<boolean> {
+  const { count, error: provErr } = await db
+    .from('host_auth_providers')
+    .select('project_id', { count: 'exact', head: true })
+    .eq('project_id', projectId)
+    .eq('enabled', true)
+  if (provErr) return true
+  if ((count ?? 0) > 0) return true
+  const { data, error } = await db
+    .from('project_settings')
+    .select('assistant_identity_secret_ref')
+    .eq('project_id', projectId)
+    .maybeSingle()
+  if (error) return true
+  return Boolean((data as { assistant_identity_secret_ref?: string | null } | null)?.assistant_identity_secret_ref)
+}
+
 type ActivityProof =
   | { ok: true; verified: boolean }
   | { ok: false; status: 403; code: string; message: string }
@@ -685,6 +707,14 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         ok: true,
         data: { accepted: 0, total: events.length, reason: consentUnverified ? 'consent_needs_identity' : 'not_opted_in' },
       })
+    }
+
+    // A project that can prove who its users are (a host auth provider or an
+    // identity secret) credits only batches that prove it: otherwise anyone
+    // holding the public key could credit any of its users. Answered like the
+    // other drops (200, nothing accepted) so the SDK keeps sending.
+    if (!proof.verified && (await projectVerifiesIdentity(db, projectId))) {
+      return c.json({ ok: true, data: { accepted: 0, total: events.length, reason: 'identity_required' } })
     }
 
     // Award points for each event (in sequence to avoid race on velocity caps)
