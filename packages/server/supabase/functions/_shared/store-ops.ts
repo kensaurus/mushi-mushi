@@ -124,7 +124,7 @@ function errorResult(ruleId: StoreReviewResult['ruleId'] | string, reason: strin
 
 /** Run status: serious findings first, then any check that failed to run (never a pass). */
 export function storeRunStatus(results: readonly StoreReviewResult[]): 'fail' | 'error' | 'warn' | 'pass' | 'skipped' {
-  const findings = results.flatMap((r) => r.findings)
+  const findings = results.flatMap((r) => r.findings).map(capSuspected)
   if (findings.some((f) => f.severity === 'error')) return 'fail'
   if (results.some((r) => r.state === 'error')) return 'error'
   if (findings.some((f) => f.severity === 'warn')) return 'warn'
@@ -269,6 +269,8 @@ export async function runStoreReview(db: Db, projectId: string, deps: StoreOpsDe
   })
 
   // Record one store_review run.
+  // A claim a model read out of the listing is a suspicion: a warning at most (finding-evidence.ts).
+  for (const r of results) r.findings = r.findings.map(capSuspected)
   const findings = results.flatMap((r) => r.findings)
   const status = storeRunStatus(results)
   const { data: run, error: runError } = await db.from('gate_runs').insert({

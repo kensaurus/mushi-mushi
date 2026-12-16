@@ -24,16 +24,13 @@ import type { PortfolioFindingsResponse, PortfolioReadError } from '../../lib/po
 import { appProblemList } from './portfolioView'
 import { FindingsMatrix, RowAction } from './FindingsMatrix'
 import { AppIconChips, type IconFor } from './AppIconChips'
-
-const SEV_STATUS: Record<'info' | 'warn' | 'error', { status: RunStatus; word: string }> = {
-  error: { status: 'failed', word: 'Serious' },
-  warn: { status: 'waiting', word: 'Look at' },
-  info: { status: 'idle', word: 'Note' },
-}
+import { findingMark } from '../../lib/findingEvidence'
+import { SuspectedTag } from './SuspectedTag'
 
 /** One grouped problem: mark, short title, count, app icons, one action. */
 function GroupedRow({
   mark,
+  evidence,
   title,
   detail,
   projectIds,
@@ -43,6 +40,7 @@ function GroupedRow({
   testId,
 }: {
   mark: { status: RunStatus; word: string }
+  evidence?: 'checked' | 'suspected'
   title: string
   detail?: string
   projectIds: readonly string[]
@@ -70,6 +68,7 @@ function GroupedRow({
         ) : (
           <span className="min-w-0 truncate text-xs font-semibold text-fg">{title}</span>
         )}
+        <SuspectedTag evidence={evidence} />
         <span className="text-2xs font-bold text-fg-secondary tabular-nums" title={`${projectIds.length} apps`}>
           {projectIds.length}
           <span className="sr-only"> apps</span>
@@ -155,7 +154,8 @@ export function PortfolioFindings({
                 <GroupedRow
                   key={r.ruleId}
                   testId={`fix-once-item-${r.ruleId}`}
-                  mark={SEV_STATUS[r.severity]}
+                  mark={findingMark(r)}
+                  evidence={r.evidence}
                   title={r.title}
                   detail={r.gateLabel ? `${r.gateLabel}: ${r.explanation}` : r.explanation}
                   projectIds={inOrder(r.projectIds)}

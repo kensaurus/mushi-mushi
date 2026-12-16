@@ -6,6 +6,7 @@
  */
 import type { getServiceClient } from '../db.ts'
 import type { DetectorResult, DetectorState, RadarFinding, RadarRuleId } from './types.ts'
+import { capSuspected } from '../finding-evidence.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -25,7 +26,7 @@ export interface RadarRunSummary {
 }
 
 export function runStatus(results: readonly DetectorResult[]): RadarRunSummary['status'] {
-  const findings = results.flatMap((r) => r.findings)
+  const findings = results.flatMap((r) => r.findings).map(capSuspected)
   if (findings.some((f) => f.severity === 'error')) return 'fail'
   // A check that failed to run is never a pass, even when the others found nothing.
   if (results.some((r) => r.state === 'error')) return 'error'
@@ -35,7 +36,7 @@ export function runStatus(results: readonly DetectorResult[]): RadarRunSummary['
 }
 
 function findingRows(projectId: string, runId: string, results: readonly DetectorResult[]) {
-  return results.flatMap((r) => r.findings).slice(0, MAX_STORED_FINDINGS).map((f: RadarFinding) => ({
+  return results.flatMap((r) => r.findings).slice(0, MAX_STORED_FINDINGS).map(capSuspected).map((f: RadarFinding) => ({
     gate_run_id: runId,
     project_id: projectId,
     severity: f.severity,

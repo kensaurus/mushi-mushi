@@ -19,17 +19,13 @@
  */
 
 import { Fragment, useState } from 'react'
-import { StatusMark, STATUS_FILL, STATUS_INK, type RunStatus } from '../signal/StatusMark'
+import { StatusMark, STATUS_FILL, STATUS_INK } from '../signal/StatusMark'
 import { ProjectFavicon } from '../ProjectFavicon'
 import { CopyFixButton, type IconFor } from './AppIconChips'
 import { Btn } from '../ui'
 import type { FixOnceRow } from '../../lib/groupAppFindings'
-
-const SEVERITY: Record<FixOnceRow['severity'], { status: RunStatus; word: string }> = {
-  error: { status: 'failed', word: 'Serious' },
-  warn: { status: 'waiting', word: 'Look at' },
-  info: { status: 'idle', word: 'Note' },
-}
+import { findingMark } from '../../lib/findingEvidence'
+import { SuspectedTag } from './SuspectedTag'
 
 export function FindingsMatrix({ rows, appOrder, iconFor }: { rows: readonly FixOnceRow[]; appOrder: readonly string[]; iconFor: IconFor }) {
   const [open, setOpen] = useState<string | null>(null)
@@ -70,12 +66,12 @@ export function FindingsMatrix({ rows, appOrder, iconFor }: { rows: readonly Fix
         </thead>
         <tbody>
           {rows.map((r) => {
-            const sev = SEVERITY[r.severity]
+            const sev = findingMark(r)
             const isOpen = open === r.ruleId
             const affectedHere = new Set(r.projectIds)
             return (
               <Fragment key={r.ruleId}>
-                <tr className="ci-rise border-b border-edge-subtle hover:bg-surface-overlay/60" data-testid={`fix-once-row-${r.ruleId}`} data-severity={r.severity}>
+                <tr className="ci-rise border-b border-edge-subtle hover:bg-surface-overlay/60" data-testid={`fix-once-row-${r.ruleId}`} data-severity={r.severity} data-evidence={r.evidence}>
                   <th scope="row" className="w-px whitespace-nowrap px-1.5 py-1 text-left font-normal">
                     <button
                       type="button"
@@ -93,6 +89,7 @@ export function FindingsMatrix({ rows, appOrder, iconFor }: { rows: readonly Fix
                       <span className="max-w-96 truncate font-semibold text-fg" title={r.fullTitle}>
                         {r.title}
                       </span>
+                      <SuspectedTag evidence={r.evidence} />
                       <span className={`shrink-0 text-2xs font-bold tabular-nums ${STATUS_INK[sev.status]}`} title={`${r.projectIds.length} apps`}>
                         {r.projectIds.length}
                         <span className="sr-only"> apps</span>
