@@ -38,7 +38,7 @@
  * (migration 20261020090056; every 10 minutes, `8-58/10 * * * *`, since 20261020140720).
  */
 
-import { fromPublicChannel, uncertifiedFor } from '../_shared/autofix-brakes.ts'
+import { fromPublicChannel, uncertifiedFor, type BrakeVerdict } from '../_shared/autofix-brakes.ts'
 import { releaseFlagOn } from '../_shared/rollout.ts'
 import { automaticFixRefusal } from '../_shared/report-auto-budget.ts'
 import { loadFixOutcomeStrata, spendDownPurposeFor } from '../_shared/fix-outcome-strata-db.ts'
@@ -84,6 +84,7 @@ import {
   claimKeyTick,
   keyDispatchesToday,
   keyProjects,
+  openPrBrake,
   stopLossResets,
   writeStopLossReset,
   type SpendDownYieldCache,
@@ -162,6 +163,8 @@ export interface SpendDownDeps {
   legacyKeyAlive?: (ref: string) => Promise<boolean>
   /** ADR 0140: whether the app's fix models are chosen by the role router (tests; absent = the release flag). */
   routerOn?: (db: SupabaseClient, projectId: string) => Promise<boolean>
+  /** The open-PR brake fix-worker applies, read before a job is created (tests; absent = spend-down-db.ts openPrBrake). */
+  openPrBrake?: (db: SupabaseClient, projectId: string) => Promise<BrakeVerdict>
 }
 
 /**
@@ -382,7 +385,8 @@ export async function runSpendDownForKey(
     return { ...base, projects: carried, dispatchedToday, remainingToday: 0, pace }
   }
   let remaining = remainingToday(key, dispatchedToday)
-  const { ids, settings } = await keyProjects(db, key, deps.legacyKeyAlive ? { legacyAlive: deps.legacyKeyAlive } : {})
+  // An app whose first key has used its cap of this tick's pool comes to this key (spendDownProjectIds).
+  const { ids, settings } = await keyProjects(db, key, { ...(deps.legacyKeyAlive ? { legacyAlive: deps.legacyKeyAlive } : {}), handover: { pool: plan.pool, now } })
   const { resets, error: resetErr } = await stopLossResets(db, ids)
   if (resetErr) {
     log.warn('spend-down stop-loss resets not read (migration not applied?); using the 14-day limit only', {
@@ -474,6 +478,13 @@ export async function runSpendDownForKey(
     )
     if (capacity <= 0) {
       if (!probe) outcome.stopped = `${(s.autofix_max_concurrent as number | null) ?? SPEND_DOWN_MAX_OPEN_PER_PROJECT} running already (the app's limit)`
+      continue
+    }
+    // The open-PR brake refuses every automatic fix of this app while it holds: say why and create
+    // no job (a refused job was created, skipped at once, and used the key's daily limit).
+    const prBrake = await (deps.openPrBrake ?? openPrBrake)(db, projectId)
+    if (!prBrake.allowed) {
+      if (!probe) outcome.stopped = prBrake.reason
       continue
     }
     const candidates = await candidatesFor(db, projectId, now)

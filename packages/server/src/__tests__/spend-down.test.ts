@@ -22,6 +22,8 @@ import { resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'
 import { autofixKeyGap, followupKeyGap } from '../../supabase/functions/_shared/setup-gaps.ts'
 import {
   cachedYieldSamples,
+  keyDispatchesToday,
+  openPrBrake,
   type SpendDownYieldCache,
 } from '../../supabase/functions/_shared/spend-down-db.ts'
 import {
@@ -64,6 +66,8 @@ import {
   spendDownIdleReasons,
   spendDownOutrankNote,
   spendDownProjectIds,
+  spendDownPayerFor,
+  poolAtCap,
   spendDownWindow,
   type SpendDownKey,
 } from '../../supabase/functions/_shared/spend-down.ts'
@@ -196,6 +200,53 @@ describe('spendDownProjectIds: the apps where this key is the resolver\'s first 
     expect(spendDownProjectIds({ id: 'ayako' }, [project(P1)], [ayako, spare])).toEqual([P1])
     const usedUp = { ...ayako, exhausted_until: '2099-01-01T00:00:00Z' }
     expect(firstCursorKeyFor(project(P1), [usedUp, spare], now)).toBe('spare')
+  })
+
+  describe('2026-12-16: a first key at its cap of the tick\'s pool hands the app to the next spend-down key', () => {
+    const at = '2026-10-20T08:55:00Z'
+    const reading = (first: number, other: number) => ({ at, first, other, total: null, resetAt: '2026-10-25T00:00:00Z', onDemand: { enabled: false, spentCents: 0 }, firstModels: null, plan: null, prev: null })
+    const ks = (first: number, other: number) => pool('ks', { priority: 49, spend_down_enabled: true, usage_reading: reading(first, other), usage_cap_first: 97, usage_cap_other: 98 })
+    const kenji = (first = 30, other = 36) => pool('kenji', { priority: 51, spend_down_enabled: true, usage_reading: reading(first, other), usage_cap_first: 97, usage_cap_other: 98 })
+    const suzu = pool('suzu', { priority: 200, spend_down_enabled: false, usage_reading: reading(10, 10) })
+    const first = { pool: 'first' as const, now: NOW }
+
+    it('at the cap: the next spend-down key pays for the app; the capped key no longer does', () => {
+      const keys = [ks(97, 50), kenji()]
+      expect(spendDownProjectIds({ id: 'kenji' }, [project(P1)], keys, undefined, first)).toEqual([P1])
+      expect(spendDownProjectIds({ id: 'ks' }, [project(P1)], keys, undefined, first)).toEqual([])
+      // Strict to the pool: room in Other does not keep a full Cursor pool first for a Cursor-pool tick.
+      expect(poolAtCap(ks(97, 50), 'first', NOW)).toBe(true)
+      expect(poolAtCap(ks(97, 50), 'other', NOW)).toBe(false)
+    })
+
+    it('below the cap ("ahead" of pace or not) nothing is handed over: the first key keeps the app', () => {
+      const keys = [ks(96.1, 50), kenji()]
+      expect(spendDownProjectIds({ id: 'kenji' }, [project(P1)], keys, undefined, first)).toEqual([])
+      expect(spendDownProjectIds({ id: 'ks' }, [project(P1)], keys, undefined, first)).toEqual([P1])
+    })
+
+    it('no other key under its cap: nobody pays for the app this tick', () => {
+      const keys = [ks(97, 50), kenji(97, 60)]
+      expect(spendDownPayerFor(project(P1), keys, NOW.getTime(), undefined, first)).toBeNull()
+      expect(spendDownProjectIds({ id: 'kenji' }, [project(P1)], keys, undefined, first)).toEqual([])
+    })
+
+    it('a key with spend-down off is never a fallback, even with room and a lower priority number', () => {
+      const keys = [ks(97, 50), { ...suzu, priority: 1 + 50 }, kenji(97, 60)]
+      expect(spendDownPayerFor(project(P1), keys, NOW.getTime(), undefined, first)).toBeNull()
+      expect(spendDownProjectIds({ id: 'suzu' }, [project(P1)], keys, undefined, first)).toEqual([])
+      // With a spend-down key under its cap, that one pays, not suzu.
+      expect(spendDownPayerFor(project(P1), [ks(97, 50), suzu, kenji()], NOW.getTime(), undefined, first)).toBe('kenji')
+    })
+
+    it('a stale reading is not a cap: without a fresh meter nothing is handed over', () => {
+      const stale = pool('ks', { priority: 49, spend_down_enabled: true, usage_reading: { ...reading(99, 99), at: '2026-10-19T00:00:00Z' }, usage_cap_first: 97 })
+      expect(spendDownProjectIds({ id: 'ks' }, [project(P1)], [stale, kenji()], undefined, first)).toEqual([P1])
+    })
+
+    it('without a handover pool (the console and radar readers), the resolver\'s first pick only, as before', () => {
+      expect(spendDownProjectIds({ id: 'ks' }, [project(P1)], [ks(97, 50), kenji()])).toEqual([P1])
+    })
   })
 })
 
@@ -367,6 +418,8 @@ function seed(extra: Record<string, unknown[]> = {}, opts: NonNullable<Parameter
 }
 
 const allowAll = async () => ({ allowed: true, dispatchesToday: 0, maxDispatchesPerDay: 30 }) as never
+/** The stop-loss suites seed historical fix PRs as yield evidence; the open-PR brake is tested on its own. */
+const noPrBrake = async () => ({ allowed: true }) as const
 
 describe('runSpendDownForKey', () => {
   describe('health gate (ADR 0054, Proposed): observe changes nothing, enforce only withholds', () => {
@@ -811,6 +864,44 @@ describe('runSpendDownForKey', () => {
     })
     expect(calls).toHaveLength(1)
     expect(summary).toMatchObject({ dispatchedToday: 2, remainingToday: 0 })
+  })
+
+  it('2026-12-16: a job fix-worker skipped does not use the daily limit (38 skipped + 22 done: 60 − 22 left)', async () => {
+    const jobs = [
+      ...Array.from({ length: 38 }, (_, i) => ({ id: `s${i}`, project_id: P1, report_id: `x${i}`, status: 'skipped', created_at: '2026-10-20T05:00:00Z', dispatch_metadata: { spend_down_key_id: 'k1' } })),
+      ...Array.from({ length: 22 }, (_, i) => ({ id: `c${i}`, project_id: P1, report_id: `y${i}`, status: 'completed', created_at: '2026-10-20T03:00:00Z', dispatch_metadata: { spend_down_key_id: 'k1' } })),
+    ]
+    expect(await keyDispatchesToday(seed({ fix_dispatch_jobs: jobs }) as never, 'k1', NOW)).toBe(22)
+    const summary = await worker.runSpendDownForKey(seed({ fix_dispatch_jobs: jobs }) as never, key({ spend_down_daily_limit: 60 }), {
+      now: NOW,
+      checkBudget: allowAll,
+      dispatch: async () => ({ ok: true }),
+    })
+    expect(summary.dispatchedToday).toBe(22 + summary.dispatched)
+    expect(summary.remainingToday).toBe(60 - 22 - summary.dispatched)
+  })
+
+  it('2026-12-16: the open-PR brake is read first, so a refused app gets no job and uses no count', async () => {
+    const calls: unknown[] = []
+    const reason = 'Skipped: 5 Mushi Mushi fixes are waiting for review; review those first.'
+    const summary = await worker.runSpendDownForKey(seed() as never, key(), {
+      now: NOW,
+      checkBudget: allowAll,
+      openPrBrake: async (_db, pid) => (pid === P1 ? { allowed: false, brake: 'open_pr_cap', reason } : { allowed: true }),
+      dispatch: async (i) => (calls.push(i), { ok: true }),
+    })
+    expect(calls).toEqual([])
+    expect(summary).toMatchObject({ dispatched: 0, dispatchedToday: 0, remainingToday: 10 })
+    expect(summary.projects.find((p) => p.projectId === P1)).toMatchObject({ dispatched: 0, stopped: reason })
+  })
+
+  it('the open-PR brake read: below the cap allows; at the cap refuses with fix-worker\'s words; an unreadable count refuses', async () => {
+    const open = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, project_id: P1, pr_url: `https://github.com/o/r/pull/${i + 1}`, pr_number: i + 1, pr_state: 'open', merged_at: null, status: 'completed' }))
+    expect(await openPrBrake(seed({ fix_attempts: open(2) }) as never, P1)).toEqual({ allowed: true })
+    const capped = await openPrBrake(seed({ fix_attempts: open(5) }) as never, P1)
+    expect(capped).toMatchObject({ allowed: false, brake: 'open_pr_cap', reason: expect.stringMatching(/^Skipped: 5 Mushi Mushi fixes are waiting for review/) })
+    const broken = await openPrBrake(seed({}, { failRead: (t) => (t === 'fix_attempts' ? 'down' : null) }) as never, P1)
+    expect(broken).toMatchObject({ allowed: false, brake: 'open_pr_cap' })
   })
 
   it('respects the auto-fix cap and the 3-running bound', async () => {
@@ -1296,7 +1387,7 @@ describe('runSpendDownForKey stop-loss', () => {
     logLines.length = 0
     const db = seed(yieldRows(20, 1, 0))
     const d = recordingDispatch(db, () => NOW)
-    const summary = await worker.runSpendDownForKey(db as never, key(), { now: NOW, checkBudget: allowAll, dispatch: d.fn })
+    const summary = await worker.runSpendDownForKey(db as never, key(), { now: NOW, checkBudget: allowAll, openPrBrake: noPrBrake, dispatch: d.fn })
     expect(d.calls).toHaveLength(1)
     expect(d.calls[0].metadata).toMatchObject({ source: 'spend_down', spend_down_probe: true })
     expect(summary.projects[0]).toMatchObject({
@@ -1323,11 +1414,11 @@ describe('runSpendDownForKey stop-loss', () => {
     const d = recordingDispatch(db, () => now)
     const k = key({ spend_down_daily_limit: 50 }) as SpendDownKey & { spend_down_last_summary?: unknown }
 
-    const t1 = await worker.runSpendDownForKey(db as never, k, { now, checkBudget: allowAll, dispatch: d.fn })
+    const t1 = await worker.runSpendDownForKey(db as never, k, { now, checkBudget: allowAll, openPrBrake: noPrBrake, dispatch: d.fn })
     expect(t1.projects[0]).toMatchObject({ paused: true, probe: true, dispatched: 1 })
 
     now = new Date(NOW.getTime() + 10 * 60_000)
-    const t2 = await worker.runSpendDownForKey(db as never, { ...k, spend_down_last_summary: t1 }, { now, checkBudget: allowAll, dispatch: d.fn })
+    const t2 = await worker.runSpendDownForKey(db as never, { ...k, spend_down_last_summary: t1 }, { now, checkBudget: allowAll, openPrBrake: noPrBrake, dispatch: d.fn })
     expect(t2.projects[0]).toMatchObject({ paused: true, dispatched: 0, pausedAt: NOW.toISOString() })
     expect(d.calls).toHaveLength(1)
     expect(logLines.filter((l) => l.msg === 'spend-down.paused')).toHaveLength(1)
@@ -1349,7 +1440,7 @@ describe('runSpendDownForKey stop-loss', () => {
       db.table('fix_reviews').push({ fix_attempt_id: id, verdict: 'merge', reviewed_at: reviewed, cost_usd: '0.4' })
     }
     now = new Date('2026-10-21T09:00:00Z')
-    const t3 = await worker.runSpendDownForKey(db as never, { ...k, spend_down_last_summary: t2 }, { now, checkBudget: allowAll, dispatch: d.fn })
+    const t3 = await worker.runSpendDownForKey(db as never, { ...k, spend_down_last_summary: t2 }, { now, checkBudget: allowAll, openPrBrake: noPrBrake, dispatch: d.fn })
     expect(t3.projects[0].paused).toBeUndefined()
     expect(t3.projects[0].dispatched).toBeGreaterThan(1)
     expect(logLines.find((l) => l.msg === 'spend-down.resumed')?.ctx).toMatchObject({ projectId: P1, resumedBy: 'probes' })
@@ -1365,7 +1456,7 @@ describe('runSpendDownForKey stop-loss', () => {
     delete settings.spend_down_stop_loss_reset_at
     logLines.length = 0
     now = new Date('2026-10-21T09:10:00Z')
-    const t4 = await worker.runSpendDownForKey(db as never, { ...k, spend_down_last_summary: t3 }, { now, checkBudget: allowAll, dispatch: d.fn })
+    const t4 = await worker.runSpendDownForKey(db as never, { ...k, spend_down_last_summary: t3 }, { now, checkBudget: allowAll, openPrBrake: noPrBrake, dispatch: d.fn })
     expect(t4.projects[0].paused).toBeUndefined()
     expect(t4.projects[0]).toMatchObject({ stopLossResetAt: NOW.toISOString(), yield: { reviewed: 2, mergeRate: 1, mergeUpper: null } })
     // Running, not paused: it only stops because every open report was tried this week.
@@ -1404,7 +1495,7 @@ describe('runSpendDownForKey stop-loss', () => {
     const summary = await worker.runSpendDownForKey(
       db as never,
       { ...key(), spend_down_last_summary: { projects: [{ projectId: P1, paused: true, pausedAt: '2026-10-19T13:00:00.000Z' }] } },
-      { now: NOW, checkBudget: allowAll, dispatch: d.fn },
+      { now: NOW, checkBudget: allowAll, openPrBrake: noPrBrake, dispatch: d.fn },
     )
     expect(summary.projects[0]).toMatchObject({ dispatched: 3, yield: { reviewed: 0, finishedRuns: 0 } })
     expect(summary.projects[0].paused).toBeUndefined()
@@ -1421,7 +1512,7 @@ describe('runSpendDownForKey stop-loss', () => {
     const summary = await worker.runSpendDownForKey(
       db as never,
       { ...key({ spend_down_daily_limit: 1 }), spend_down_last_summary: prev },
-      { now: NOW, checkBudget: allowAll, dispatch: async () => ({ ok: true }) },
+      { now: NOW, checkBudget: allowAll, openPrBrake: noPrBrake, dispatch: async () => ({ ok: true }) },
     )
     expect(summary.projects).toEqual([
       { projectId: P1, dispatched: 0, paused: true, pausedAt: '2026-10-19T13:00:00.000Z', stopped: 'Paused: x', carried: true },
@@ -1431,14 +1522,14 @@ describe('runSpendDownForKey stop-loss', () => {
   it('samples only spend-down runs: manual dispatches on the same app are not evidence', async () => {
     const rows = yieldRows(20, 0, 0)
     rows.fix_dispatch_jobs = rows.fix_dispatch_jobs.map((j) => ({ ...j, dispatch_metadata: { source: 'manual' } }))
-    const summary = await worker.runSpendDownForKey(seed(rows) as never, key(), { now: NOW, checkBudget: allowAll, dispatch: async () => ({ ok: true }) })
+    const summary = await worker.runSpendDownForKey(seed(rows) as never, key(), { now: NOW, checkBudget: allowAll, openPrBrake: noPrBrake, dispatch: async () => ({ ok: true }) })
     expect(summary.projects[0]).toMatchObject({ dispatched: 3, yield: { reviewed: 0 } })
   })
 
   it("counts another key's spend-down runs on the same app", async () => {
     const summary = await worker.runSpendDownForKey(seed(yieldRows(20, 0, 0, { spend_down_key_id: 'old-key' })) as never, key(), {
       now: NOW,
-      checkBudget: allowAll,
+      checkBudget: allowAll, openPrBrake: noPrBrake,
       dispatch: async () => ({ ok: true }),
     })
     expect(summary.projects[0]).toMatchObject({ paused: true, yield: { reviewed: 20 } })
@@ -1447,7 +1538,7 @@ describe('runSpendDownForKey stop-loss', () => {
   it('ignores runs older than 14 days', async () => {
     const rows = yieldRows(20, 0, 0)
     rows.fix_dispatch_jobs = rows.fix_dispatch_jobs.map((j) => ({ ...j, created_at: '2026-10-05T00:00:00.000Z' }))
-    const summary = await worker.runSpendDownForKey(seed(rows) as never, key(), { now: NOW, checkBudget: allowAll, dispatch: async () => ({ ok: true }) })
+    const summary = await worker.runSpendDownForKey(seed(rows) as never, key(), { now: NOW, checkBudget: allowAll, openPrBrake: noPrBrake, dispatch: async () => ({ ok: true }) })
     expect(summary.projects[0]).toMatchObject({ yield: { reviewed: 0 } })
     expect(summary.projects[0].paused).toBeUndefined()
   })
@@ -1456,7 +1547,7 @@ describe('runSpendDownForKey stop-loss', () => {
     logLines.length = 0
     const summary = await worker.runSpendDownForKey(seed(yieldRows(19, 0, 19)) as never, key(), {
       now: NOW,
-      checkBudget: allowAll,
+      checkBudget: allowAll, openPrBrake: noPrBrake,
       dispatch: async () => ({ ok: true }),
     })
     expect(summary.projects[0].paused).toBeUndefined()
@@ -1465,7 +1556,7 @@ describe('runSpendDownForKey stop-loss', () => {
 
   it('stores the pause on the key summary, so the next tick knows', async () => {
     const db = seed(yieldRows(20, 0, 10))
-    await worker.runSpendDown(db as never, { now: NOW, checkBudget: allowAll, dispatch: async () => ({ ok: true }) })
+    await worker.runSpendDown(db as never, { now: NOW, checkBudget: allowAll, openPrBrake: noPrBrake, dispatch: async () => ({ ok: true }) })
     const stored = db.table('byok_keys').find((k: Record<string, unknown>) => k.id === 'k1') as Record<string, unknown>
     expect([...previousPauseStates(stored.spend_down_last_summary).keys()]).toEqual([P1])
   })
@@ -1473,7 +1564,7 @@ describe('runSpendDownForKey stop-loss', () => {
 
 describe('runSpendDown tick lease', () => {
   const run = (db: ReturnType<typeof seed>) =>
-    worker.runSpendDown(db as never, { now: NOW, checkBudget: allowAll, dispatch: async () => ({ ok: true }) })
+    worker.runSpendDown(db as never, { now: NOW, checkBudget: allowAll, openPrBrake: noPrBrake, dispatch: async () => ({ ok: true }) })
   const k1 = (db: ReturnType<typeof seed>) => db.table('byok_keys').find((k) => k.id === 'k1') as Record<string, unknown>
 
   it('skips a key another tick holds, and frees the lease after its own tick', async () => {
