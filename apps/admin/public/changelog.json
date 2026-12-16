@@ -4,7 +4,12 @@
       "id": "2026-12-16-supervision-debt-and-reading-time",
       "date": "2026-12-16",
       "title": "Home and Promises show what waits for you to read, and you can set your weekly reading time",
-      "summary": "N6 now starts with “Waiting for you to read”: the least time it takes to read held high-risk fixes nobody read since they shipped, plus open pull requests the AI review held, across your apps. On Promises, “Set your weekly reading time” lets you say how many minutes a week you can read fixes. Until you set it, nothing changes. Once it is set, on apps in the early-access ring, a fix Mushi Mushi would start on its own that is likely to need you waits while what already waits for you is more than that time, and Home says “Waiting for your time”. Your own Fix it never waits."
+      "summary": "N6 now starts with “Waiting for you to read”: the least time it takes to read held high-risk fixes nobody read since they shipped, plus open pull requests the AI review held, across your apps. On Promises, “Set your weekly reading time” lets you say how many minutes a week you can read fixes. Until you set it, nothing changes. Once it is set, on apps in the early-access ring, a fix Mushi Mushi would start on its own that is likely to need you waits while what already waits for you is more than that time, and Home says “Waiting for your time”. Your own Fix it never waits.",
+      "upgrade": {
+        "change": "On apps in the early-access ring, once you set your weekly reading time, a fix Mushi Mushi would start on its own that is likely to need you waits while what already waits for you is more than that time. Your own Fix it never waits.",
+        "default": "opt-in",
+        "turnOff": "On Promises, open Set your weekly reading time and press Clear it. With no weekly reading time set, nothing waits."
+      }
     },
     {
       "id": "2026-12-16-keys-and-slack-act-as-you",
