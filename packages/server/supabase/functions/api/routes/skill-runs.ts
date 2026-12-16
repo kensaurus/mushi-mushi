@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/skill-runs.ts
- * PURPOSE: Skill runs (ADR 0042), served by `api-ext` (deploy size limit;
+ * PURPOSE: Skill runs (ADR 0042), served by `api-repo` (api-ext before 2026-12-16; deploy size limit;
  *          `api` forwards these paths).
  *
  *   GET  /v1/admin/skill-runs                      ?projectId= runs of the apps you can see, and the skills on offer

@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2024–2026 kensaurus LLC — Mushi Mushi
+/**
+ * FILE: packages/server/supabase/functions/_shared/skill-audit-steps-db.ts
+ * PURPOSE: Read-only skill-pipeline steps (skill-audit-steps.ts), reads and writes. The API only
+ *          writes the run and its pending steps; agent-status-poll moves them on every tick
+ *          (advanceAuditSteps):
+ *            1. a running step: read its run; on an end, keep the answer on the step (output),
+ *               close the router decision, then start the next step or close the pipeline;
+ *            2. a pending read-only step whose turn has come: start it (startAuditStep).
+ *
+ *          Who pays: the pool account chosen on the run (skill_pipeline_runs.cursor_key_id,
+ *          resolveChosenCursorKey), else the app's next pool account (cursorKeyForNewWork). Never
+ *          the app's Integrations key: an audit is metered work and the router prices pool keys.
+ *          The model: the role router's plan pick on that account (pickRoleModel, role 'plan'),
+ *          recorded in model_router_decisions like any routed run. The agent: startReadOnlyAgent.
+ */
+
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { cancelCursorRun } from './cursor-cloud.ts'
+import { cursorKeyById } from './cursor-key-by-id.ts'
+import { cursorKeyForNewWork, markCursorKeyPaid } from './cursor-keys.ts'
+import { INTEGRATIONS } from './cursor-payer.ts'
+import { resolveChosenCursorKey } from './cursor-payer-db.ts'
+import { readReadOnlyRun, startReadOnlyAgent, type ReadOnlyRun } from './cursor-readonly-agent.ts'
+import { log } from './logger.ts'
+import { pickRoleModel, recordRouterDecision, routerAccounts, type RolePick } from './model-router-db.ts'
+import { isAgentAccount } from './fix-decisions.ts'
+import { dispatchPluginEvent } from './plugins.ts'
+import { projectOrgRow } from './project-org.ts'
+import { auditStepOutcome, buildAuditStepPrompt, classifyAuditAnswer, type AuditArmOutcome } from './skill-audit-steps.ts'
+
+const alog = log.child('skill-audit-steps')
+export const AUDIT_BATCH = 20
+/** A step claimed but never given an agent (the start crashed) is failed after this long. */
+const NO_AGENT_GRACE_MS = 5 * 60_000
+
+export interface AuditRunRow {
+  id: string
+  project_id: string
+  status: string
+  mode: string
+  context_packet: string | null
+  cursor_key_id: string | null
+  created_by: string | null
+}
+
+export interface AuditStepRow {
+  id: string
+  run_id: string
+  step_index: number
+  skill_slug: string
+  status: string
+  read_only: boolean
+  agent_ref: string | null
+  agent_run_id: string | null
+  cursor_key_id: string | null
+  router_decision_id: string | null
+  started_at: string | null
+}
+
+const STEP_COLUMNS = 'id, run_id, step_index, skill_slug, status, read_only, agent_ref, agent_run_id, cursor_key_id, router_decision_id, started_at'
+const RUN_COLUMNS = 'id, project_id, status, mode, context_packet, cursor_key_id, created_by'
+
+export type AuditPayer = { ok: true; keyId: string; apiKey: string } | { ok: false; message: string }
+
+/** An audit payer's state: a Cursor pool row that is active, and whether spend-down is on. Throws when unreadable. */
+export async function auditKeyState(db: SupabaseClient, keyId: string): Promise<{ active: boolean; spendDown: boolean }> {
+  const { data, error } = await db.from('byok_keys').select('id, provider_slug, status, spend_down_enabled').eq('id', keyId).maybeSingle()
+  if (error) throw new Error(`Cursor account read failed: ${error.message}`)
+  const r = data as { provider_slug?: string; status?: string; spend_down_enabled?: boolean | null } | null
+  const active = !!r && r.provider_slug === 'cursor' && r.status === 'active'
+  return { active, spendDown: active && r!.spend_down_enabled === true }
+}
+
+/**
+ * The pool account that pays for an audit: the chosen one (never another), else the app's next
+ * account that may pay. The Integrations key is refused: audits are routed and metered on the pool.
+ * Left to Mushi Mushi, only an active account with spend-down on pays. A named account must be active;
+ * one with spend-down off (a key kept for its owner's own use) pays only when a person named it, never
+ * when an agent account did (isAgentAccount).
+ */
+export async function resolveAuditPayer(
+  db: SupabaseClient,
+  projectId: string,
+  chosenKeyId: string | null,
+  q: { repoUrl: string | null; viewerId?: string | null },
+): Promise<AuditPayer> {
+  if (chosenKeyId === INTEGRATIONS) return { ok: false, message: "Audits are paid from the app's saved Cursor accounts, not its Integrations key. Choose a saved account." }
+  if (chosenKeyId) {
+    const r = await resolveChosenCursorKey(db, projectId, chosenKeyId, { repoUrl: q.repoUrl, model: null, viewerId: q.viewerId ?? null })
+    if (!r.ok) return { ok: false, message: r.message }
+    if (!r.key.keyId || r.key.keyId !== chosenKeyId) return { ok: false, message: 'The chosen account is not a saved Cursor account.' }
+    const st = await auditKeyState(db, r.key.keyId)
+    if (!st.active) return { ok: false, message: 'The chosen account is not active, so it does not pay for audits.' }
+    const person = !!q.viewerId && !isAgentAccount(q.viewerId)
+    if (!st.spendDown && !person) return { ok: false, message: 'The chosen account has spend-down turned off; only a person can name it to pay for an audit.' }
+    return { ok: true, keyId: r.key.keyId, apiKey: r.key.key }
+  }
+  const pick = await cursorKeyForNewWork(db, projectId, { repoUrl: q.repoUrl, skipLegacy: true }).catch(() => null)
+  if (pick?.keyId && (await auditKeyState(db, pick.keyId)).spendDown) return { ok: true, keyId: pick.keyId, apiKey: pick.key }
+  // The app's next account may not pay for audits (cursorKeyForNewWork can fall back to any pool key
+  // that reaches the repo): the first router account instead (active, spend-down on, not used up).
+  for (const acct of await routerAccounts(db, projectId).catch(() => [])) {
+    if ((await auditKeyState(db, acct.keyId)).spendDown) return { ok: true, keyId: acct.keyId, apiKey: acct.key }
+  }
+  return { ok: false, message: 'No saved Cursor account of this app with spend-down on can pay for an audit now.' }
+}
+
+/** The repo an app's pipeline reads: its primary linked repo, else the repo in its settings. */
+export async function auditRepoUrl(db: SupabaseClient, projectId: string): Promise<string | null> {
+  const [{ data: repos }, { data: st }] = await Promise.all([
+    db.from('project_repos').select('repo_url, is_primary').eq('project_id', projectId),
+    db.from('project_settings').select('github_repo_url, codebase_repo_url').eq('project_id', projectId).maybeSingle(),
+  ])
+  const linked = (repos ?? []) as Array<{ repo_url: string | null; is_primary: boolean | null }>
+  const s = (st ?? {}) as { github_repo_url?: string | null; codebase_repo_url?: string | null }
+  return linked.find((r) => r.is_primary && r.repo_url)?.repo_url ?? linked.find((r) => r.repo_url)?.repo_url ?? s.github_repo_url ?? s.codebase_repo_url ?? null
+}
+
+export interface AuditStepDeps {
+  payer: typeof resolveAuditPayer
+  repoUrl: typeof auditRepoUrl
+  pick: typeof pickRoleModel
+  start: typeof startReadOnlyAgent
+  record: typeof recordRouterDecision
+  markPaid: typeof markCursorKeyPaid
+  readRun: (apiKey: string, agentId: string, runId: string | null) => Promise<ReadOnlyRun>
+  keyFor: (db: SupabaseClient, projectId: string, keyId: string) => Promise<string | null>
+  cancel: (apiKey: string, agentId: string, runId: string) => Promise<unknown>
+  dispatchWriteStep: (db: SupabaseClient, run: AuditRunRow, stepIndex: number, skillSlug: string) => Promise<void>
+}
+
+async function keyForPoll(db: SupabaseClient, projectId: string, keyId: string): Promise<string | null> {
+  const { data } = await projectOrgRow(db as never, projectId)
+  const org = data?.organization_id
+  if (!org) return null
+  const k = await cursorKeyById(db, keyId, org, { requireActive: false, projectId })
+  return k.ok ? k.apiKey : null
+}
+
+/** A write step after a read-only one: today's dispatch (plugins.ts, the draft-PR prompt). */
+async function dispatchWriteStepDefault(db: SupabaseClient, run: AuditRunRow, stepIndex: number, skillSlug: string): Promise<void> {
+  const now = new Date().toISOString()
+  await db.from('skill_pipeline_step_runs').update({ status: 'running', started_at: now, updated_at: now }).eq('run_id', run.id).eq('step_index', stepIndex).eq('status', 'pending')
+  await dispatchPluginEvent(db, run.project_id, 'skill_pipeline.step.dispatched', { runId: run.id, stepIndex, skillSlug, contextPacket: run.context_packet ?? '', projectId: run.project_id })
+}
+
+export const defaultAuditStepDeps: AuditStepDeps = {
+  payer: resolveAuditPayer,
+  repoUrl: auditRepoUrl,
+  pick: pickRoleModel,
+  start: startReadOnlyAgent,
+  record: recordRouterDecision,
+  markPaid: markCursorKeyPaid,
+  readRun: (apiKey, agentId, runId) => readReadOnlyRun(apiKey, agentId, runId),
+  keyFor: keyForPoll,
+  cancel: (apiKey, agentId, runId) => cancelCursorRun({ apiKey }, agentId, runId),
+  dispatchWriteStep: dispatchWriteStepDefault,
+}
+
+async function endStep(db: SupabaseClient, step: AuditStepRow, status: 'passed' | 'failed', fields: { output?: string; notes?: string }): Promise<boolean> {
+  const now = new Date().toISOString()
+  const { data, error } = await db
+    .from('skill_pipeline_step_runs')
+    .update({ status, finished_at: now, updated_at: now, ...(fields.output !== undefined ? { output: fields.output } : {}), ...(fields.notes ? { notes: fields.notes.slice(0, 1000) } : {}) })
+    .eq('id', step.id)
+    .eq('status', 'running')
+    .select('id')
+  return !error && !!data && data.length > 0
+}
+
+async function failRun(db: SupabaseClient, runId: string): Promise<void> {
+  await db.from('skill_pipeline_runs').update({ status: 'failed', finished_at: new Date().toISOString() }).eq('id', runId).in('status', ['pending', 'running'])
+}
+
+/**
+ * Start one pending read-only step. The claim (pending → running) is one conditional update, so two
+ * ticks never start two agents. Returns what happened; never throws for a refusal (the step fails).
+ */
+export async function startAuditStep(
+  db: SupabaseClient,
+  run: AuditRunRow,
+  step: AuditStepRow,
+  deps: AuditStepDeps = defaultAuditStepDeps,
+  now = new Date(),
+): Promise<'started' | 'failed' | 'skipped'> {
+  const at = now.toISOString()
+  const { data: claimed, error: claimErr } = await db
+    .from('skill_pipeline_step_runs')
+    .update({ status: 'running', started_at: at, updated_at: at })
+    .eq('id', step.id)
+    .eq('status', 'pending')
+    .select('id')
+  if (claimErr || !claimed || claimed.length === 0) return 'skipped'
+  const running = { ...step, status: 'running', started_at: at }
+  const fail = async (why: string) => {
+    await endStep(db, running, 'failed', { notes: `Not started: ${why}` })
+    await failRun(db, run.id)
+    return 'failed' as const
+  }
+  try {
+    const repoUrl = await deps.repoUrl(db, run.project_id)
+    if (!repoUrl) return await fail('the app has no connected GitHub repo.')
+    const payer = await deps.payer(db, run.project_id, run.cursor_key_id, { repoUrl, viewerId: run.created_by })
+    if (!payer.ok) return await fail(payer.message)
+    const pick = await deps.pick(db, { projectId: run.project_id, role: 'plan', attemptId: step.id, namedKeyId: payer.keyId, skillSlug: step.skill_slug })
+    if (!pick.ok) return await fail(`the router found no model (${pick.why}).`)
+    // Only the payer pays: a pick priced on any other account starts nothing.
+    if (pick.keyId !== payer.keyId) return await fail('the router priced another account than the one that pays.')
+    const { data: skill } = await db.from('agent_skills').select('body_md').eq('slug', step.skill_slug).eq('is_active', true).maybeSingle()
+    const { count } = await db.from('skill_pipeline_step_runs').select('id', { count: 'exact', head: true }).eq('run_id', run.id)
+    const started = await deps.start({
+      apiKey: payer.apiKey,
+      seed: `skill-step:${step.id}`,
+      repoUrl,
+      prompt: buildAuditStepPrompt({ skillSlug: step.skill_slug, skillBody: (skill as { body_md?: string | null } | null)?.body_md ?? null, contextPacket: run.context_packet, stepIndex: step.step_index, stepCount: count ?? step.step_index + 1 }),
+      model: pick.spec,
+      name: `Mushi Mushi audit ${step.skill_slug.slice(0, 40)}`,
+    })
+    await deps.markPaid(db, payer.keyId)
+    const decisionId = await deps.record(db, { projectId: run.project_id, attemptId: null, pick: pick as Exclude<RolePick, { ok: false }>, keyId: payer.keyId, runAgentId: started.agentId })
+    // The skill's own arm (model-router-skill-arm.ts): its outcome is written when the step ends.
+    if (decisionId) await db.from('model_router_decisions').update({ skill_slug: step.skill_slug.slice(0, 80) }).eq('id', decisionId)
+    const { error } = await db
+      .from('skill_pipeline_step_runs')
+      .update({ agent_ref: started.agentId, agent_run_id: started.runId, model: pick.spec.slice(0, 200), cursor_key_id: payer.keyId, router_decision_id: decisionId, updated_at: new Date().toISOString() })
+      .eq('id', step.id)
+    if (error) alog.warn('audit step started but not stored', { stepId: step.id, agentId: started.agentId, err: error.message })
+    return 'started'
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    alog.warn('audit step not started', { stepId: step.id, err: message })
+    return await fail(message.slice(0, 300))
+  }
+}
+
+/** After a step ended: the next step, or the pipeline's end. */
+async function afterStep(db: SupabaseClient, run: AuditRunRow, step: AuditStepRow, passed: boolean, deps: AuditStepDeps): Promise<void> {
+  if (!passed) return failRun(db, run.id)
+  const { data: next } = await db.from('skill_pipeline_step_runs').select(STEP_COLUMNS).eq('run_id', run.id).eq('step_index', step.step_index + 1).maybeSingle()
+  const n = next as AuditStepRow | null
+  if (n && n.status === 'pending') {
+    // A read-only next step is started by the pending scan of this same tick.
+    if (!n.read_only) await deps.dispatchWriteStep(db, run, n.step_index, n.skill_slug)
+    return
+  }
+  const { data: all } = await db.from('skill_pipeline_step_runs').select('status').eq('run_id', run.id)
+  if ((all ?? []).every((s) => ['passed', 'skipped'].includes((s as { status: string }).status))) {
+    await db.from('skill_pipeline_runs').update({ status: 'completed', finished_at: new Date().toISOString() }).eq('id', run.id).in('status', ['pending', 'running'])
+  }
+}
+
+export interface AuditAdvanceSummary {
+  scanned: number
+  waiting: number
+  passed: number
+  failed: number
+  started: number
+  errors: number
+}
+
+async function loadRun(db: SupabaseClient, runId: string): Promise<AuditRunRow | null> {
+  const { data } = await db.from('skill_pipeline_runs').select(RUN_COLUMNS).eq('id', runId).maybeSingle()
+  return (data as AuditRunRow | null) ?? null
+}
+
+/** One tick of every read-only step (agent-status-poll). */
+export async function advanceAuditSteps(db: SupabaseClient, opts: { now?: Date; deps?: AuditStepDeps } = {}): Promise<AuditAdvanceSummary> {
+  const now = opts.now ?? new Date()
+  const deps = opts.deps ?? defaultAuditStepDeps
+  const summary: AuditAdvanceSummary = { scanned: 0, waiting: 0, passed: 0, failed: 0, started: 0, errors: 0 }
+
+  // 1. Running steps. Before migration 20261217150000 there is no read_only column: nothing to do.
+  const { data: running, error } = await db.from('skill_pipeline_step_runs').select(STEP_COLUMNS).eq('read_only', true).eq('status', 'running').limit(AUDIT_BATCH)
+  if (error) return summary
+  for (const step of (running ?? []) as AuditStepRow[]) {
+    summary.scanned++
+    const run = await loadRun(db, step.run_id)
+    if (!run) continue
+    if (!step.agent_ref || !step.cursor_key_id) {
+      const t = Date.parse(step.started_at ?? '')
+      if (Number.isFinite(t) && now.getTime() - t >= NO_AGENT_GRACE_MS && (await endStep(db, step, 'failed', { notes: 'The read-only agent never started.' }))) {
+        summary.failed++
+        await failRun(db, run.id)
+      } else summary.waiting++
+      continue
+    }
+    let result: ReadOnlyRun | null = null
+    let apiKey: string | null = null
+    try {
+      apiKey = await deps.keyFor(db, run.project_id, step.cursor_key_id)
+      if (apiKey) result = await deps.readRun(apiKey, step.agent_ref, step.agent_run_id)
+    } catch (err) {
+      alog.warn('audit run not read (next tick, or the time limit)', { stepId: step.id, err: err instanceof Error ? err.message : String(err) })
+    }
+    const outcome = auditStepOutcome(result, step.started_at, now)
+    if (outcome.kind === 'wait') {
+      summary.waiting++
+      continue
+    }
+    if (outcome.kind === 'timed_out' && apiKey && (result?.runId ?? step.agent_run_id)) {
+      await deps.cancel(apiKey, step.agent_ref, (result?.runId ?? step.agent_run_id)!).catch(() => null)
+    }
+    // The arm's outcome: a refusal or a failed run is a failure for (skill, model); see AuditArmOutcome.
+    const armOutcome: AuditArmOutcome = outcome.kind === 'done' ? classifyAuditAnswer(outcome.output) : 'failed'
+    // A refusal keeps its answer for the reviewer but does not pass the step.
+    const passed = outcome.kind === 'done' && armOutcome !== 'refused'
+    const fields = outcome.kind === 'done'
+      ? { output: outcome.output, ...(passed ? {} : { notes: 'The model refused this skill; the router counts it against this model for this skill.' }) }
+      : { notes: outcome.kind === 'failed' ? outcome.why : 'The read-only run did not finish in time and was stopped.' }
+    const ended = await endStep(db, step, passed ? 'passed' : 'failed', fields)
+    if (!ended) continue
+    if (step.router_decision_id) {
+      const ms = result?.durationMs
+      await db.from('model_router_decisions').update({ run_finished_at: now.toISOString(), run_duration_ms: typeof ms === 'number' && Number.isFinite(ms) ? Math.max(0, Math.round(ms)) : null, audit_outcome: armOutcome }).eq('id', step.router_decision_id).is('run_finished_at', null)
+    }
+    if (passed) summary.passed++
+    else summary.failed++
+    try {
+      await afterStep(db, run, step, passed, deps)
+    } catch (err) {
+      summary.errors++
+      alog.warn('audit pipeline not moved on', { runId: run.id, err: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  // 2. Pending read-only steps whose turn has come: the run is a running cloud run and the step
+  //    before it (if any) passed.
+  const { data: pending } = await db.from('skill_pipeline_step_runs').select(STEP_COLUMNS).eq('read_only', true).eq('status', 'pending').order('step_index', { ascending: true }).limit(AUDIT_BATCH)
+  for (const step of (pending ?? []) as AuditStepRow[]) {
+    const run = await loadRun(db, step.run_id)
+    if (!run || run.mode !== 'cloud' || run.status !== 'running') continue
+    if (step.step_index > 0) {
+      const { data: prev } = await db.from('skill_pipeline_step_runs').select('status').eq('run_id', run.id).eq('step_index', step.step_index - 1).maybeSingle()
+      if ((prev as { status?: string } | null)?.status !== 'passed') continue
+    }
+    const r = await startAuditStep(db, run, step, deps, now)
+    if (r === 'started') summary.started++
+    else if (r === 'failed') summary.failed++
+  }
+
+  if (summary.scanned || summary.started) alog.info('audit-steps.advanced', { ...summary })
+  return summary
+}

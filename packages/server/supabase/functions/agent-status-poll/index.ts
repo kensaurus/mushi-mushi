@@ -26,7 +26,9 @@
  *     job stops blocking re-dispatch of the report;
  *   - first, every fix still in its plan step (ADR 0140, fix_plan.status
  *     running) is moved on by advancePlanSteps, which starts the writer when
- *     the plan ends; the scan below skips those attempts (no writer yet).
+ *     the plan ends; the scan below skips those attempts (no writer yet);
+ *   - read-only skill-pipeline steps (audits) are started and their answers
+ *     kept by advanceAuditSteps (skill-audit-steps-db.ts).
  *
  * Auth: `requireServiceRoleAuth` — invoked by pg_cron `mushi-agent-status-poll`
  * (migration 20260912007000, schedule `5-55/5 * * * *`) via
@@ -48,6 +50,7 @@ import {
   type FixAttemptRow,
 } from '../_shared/agent-adapters.ts'
 import { advancePlanSteps, type PlanAdvanceSummary } from '../_shared/fix-plan-phase-db.ts'
+import { advanceAuditSteps, type AuditAdvanceSummary } from '../_shared/skill-audit-steps-db.ts'
 import { markRouterRunFinished } from '../_shared/model-router-run.ts'
 
 const log = rootLog.child('agent-status-poll')
@@ -72,6 +75,8 @@ export interface PollSummary {
   skipped: number
   /** ADR 0140 plan steps moved on this tick. */
   plans?: PlanAdvanceSummary
+  /** Read-only skill-pipeline steps (skill-audit-steps-db.ts). */
+  audits?: AuditAdvanceSummary
 }
 
 export interface PollOptions {
@@ -80,6 +85,8 @@ export interface PollOptions {
   adapterFor?: (kind: string) => CloudAgentAdapter
   /** Override for tests (default: advancePlanSteps). */
   advancePlans?: (db: SupabaseClient, now: Date) => Promise<PlanAdvanceSummary>
+  /** Override for tests (default: advanceAuditSteps). */
+  advanceAudits?: (db: SupabaseClient, now: Date) => Promise<AuditAdvanceSummary>
 }
 
 /** The open-attempt scan, with fix_plan where migration 20261217130000 added it. */
@@ -115,6 +122,12 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
     summary.plans = await (opts.advancePlans ?? ((d, n) => advancePlanSteps(d, { now: n })))(db, now)
   } catch (err) {
     log.warn('plan steps not advanced (next tick)', { err: err instanceof Error ? err.message : String(err) })
+  }
+  // Read-only skill-pipeline steps (audits): start the ones whose turn came, keep the answers of those that ended.
+  try {
+    summary.audits = await (opts.advanceAudits ?? ((d, n) => advanceAuditSteps(d, { now: n })))(db, now)
+  } catch (err) {
+    log.warn('audit steps not advanced (next tick)', { err: err instanceof Error ? err.message : String(err) })
   }
 
   // 1. Give up on zombies (> 24 h open) so ALREADY_DISPATCHED stops blocking
