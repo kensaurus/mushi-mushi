@@ -24,16 +24,7 @@ export const AUDIT_MAX_STEPS = 6
 const PACKET_MAX = 24_000
 const SKILL_MAX = 16_000
 
-const READ_ONLY_PREFIXES = ['audit-', 'plan-'] as const
-const READ_ONLY_CATEGORIES = new Set(['audit', 'plan'])
-
-/** Does this skill only read? Its slug (audit-*, plan-*), its catalog category, or an explicit flag. */
-export function isReadOnlySkill(slug: string, opts: { category?: string | null; readOnly?: boolean | null } = {}): boolean {
-  if (opts.readOnly === true) return true
-  const s = slug.trim().toLowerCase()
-  if (READ_ONLY_PREFIXES.some((p) => s.startsWith(p))) return true
-  return !!opts.category && READ_ONLY_CATEGORIES.has(opts.category.trim().toLowerCase())
-}
+export { isReadOnlySkill } from './skill-read-only.ts'
 
 /** The prompt of one read-only step: the skill's instructions, the run's context, and how to answer. */
 export function buildAuditStepPrompt(input: { skillSlug: string; skillBody: string | null; contextPacket: string | null; stepIndex: number; stepCount: number }): string {

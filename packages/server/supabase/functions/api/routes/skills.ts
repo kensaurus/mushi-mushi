@@ -30,7 +30,7 @@ import { assertCallerProjectScope, assertTargetProjectAccess } from '../shared.t
 import { claimTenantRateLimit, logTenantContext, tenantContextFromHono } from '../../_shared/tenant-observability.ts'
 import { getRelevantCode } from '../../_shared/rag.ts'
 import { composeRunPacket, resolveChain } from '../../_shared/skill-packet.ts'
-import { isReadOnlySkill } from '../../_shared/skill-audit-steps.ts'
+import { isReadOnlySkill } from '../../_shared/skill-read-only.ts'
 import { dispatchPluginEvent } from '../../_shared/plugins.ts'
 import {
   DEFAULT_SKILL_SOURCE,
