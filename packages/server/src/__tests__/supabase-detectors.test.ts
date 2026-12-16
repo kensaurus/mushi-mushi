@@ -46,6 +46,32 @@ describe('rpc_secret_reachable_by_anon', () => {
     expect(evaluateSecretRpcs([row({}), row({ anon_execute: true, reads_secrets: false })]).state).toBe('ok')
     expect(evaluateSecretRpcs(null).state).toBe('unknown')
   })
+
+  it('puts the matched secret terms in the evidence', () => {
+    const r = evaluateSecretRpcs([row({ anon_execute: true, secret_terms: 'vault.decrypted_secrets' })])
+    expect(r.findings[0].evidence).toMatchObject({ anonExecute: true, secretTerms: 'vault.decrypted_secrets' })
+  })
+
+  // 2026-12-16: a bare "key" flagged six public functions (a `key` config
+  // column, `*_key` lookup columns, the word in a comment) as secret readers.
+  it('counts secret-like names, not every word containing "key"', () => {
+    // The term pattern exactly as the SQL sends it (Postgres word edges \m and \M become JS \b).
+    const terms = /\\m(\[a-z_\]\*\(secret\|[^)]*\)\[a-z_\]\*)\\M'\)/.exec(SQL_SECRET_RPCS)?.[1]
+    expect(terms).toBeTruthy()
+    const term = new RegExp(`\\b${terms}\\b`, 'i')
+    for (const hit of ['vault_secret_id', 'twm_webhook_secret', 'api_key', 'project_api_keys', 'apikey', 'private_key', 'signing_key', 'service_role_key', 'refresh_token', 'byok_keys', 'password_hash', 'oauth_credentials']) {
+      expect(term.test(hit), hit).toBe(true)
+    }
+    for (const miss of ['key', 'noun_key', 'classifier_key', 'distractor_keys', 'glot_pos_category_key', 'component_key', 'keyword', 'monkey', 'idempotency_key']) {
+      expect(term.test(miss), miss).toBe(false)
+    }
+  })
+
+  it('strips SQL comments before matching and skips trigger functions', () => {
+    expect(SQL_SECRET_RPCS).toContain("regexp_replace(regexp_replace(p.prosrc, '/\\*.*?\\*/', ' ', 'g'), '--[^\\n]*', ' ', 'g')")
+    expect(SQL_SECRET_RPCS).toContain("p.prorettype <> 'trigger'::regtype")
+    expect(SQL_SECRET_RPCS).not.toMatch(/\(secret\|key\)/)
+  })
 })
 
 describe('storage_orphaned_bytes', () => {
