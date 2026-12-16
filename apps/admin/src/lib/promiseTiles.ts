@@ -36,7 +36,8 @@
  *          each `metric(…, passes)` call). A server `target` field should replace it.
  */
 
-import { factWords, type FactId, type FactValue } from './facts'
+import { FACTS, factWords, supervisionDebt, type FactId, type FactValue } from './facts'
+import { budgetWords, type AttentionSummary } from './attention'
 import { isPlanned, metricFact, metricLabel, metricPopulation, metricShortLabel, PROMISE_NAME, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
 import { countsReports, populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { consoleDate } from './format'
@@ -141,7 +142,8 @@ const TILE_METRICS: Readonly<Record<PromiseId, readonly string[]>> = {
   N1: ['intent_share', 'journey_completion'],
   N2: ['rage_clicks_per_1000_sessions', 'inp_p95'],
   N3: ['closed_untold', 'reporter_told'],
-  N4: ['told_fixed_before_live', 'mushi_own_displays', 'mismatch_reports'],
+  // ADR 0139 (owner's console audit, 2026-12-16): "is it really fixed" sits beside "told too early".
+  N4: ['told_fixed_before_live', 'confirmed_after_ship', 'mushi_own_displays', 'mismatch_reports'],
   N5: ['body_reports', 'habit_reports'],
   N6: ['decisions_by_person', 'held_shipped_without_person'],
   N7: ['diagnosis_agreement', 'breakdown_coverage'],
@@ -239,6 +241,7 @@ function shortValue(m: PromiseHealthMetric): string | null {
   const fact = metricFact(m)
   if (fact) return factWords(fact.id, fact.value)
   if (m.id === 'rage_clicks_per_1000_sessions') return `${m.value} per 1,000 visits`
+  if (m.id === 'confirmed_after_ship') return `at least ${pct(m.value)}`
   if (m.id === 'ai_vs_hand_regression') return `AI ${pct(m.value)}`
   if (m.id === 'ambiguous_veto') return `at most ${pct(m.value)}`
   switch (m.unit) {
@@ -382,13 +385,52 @@ export function tileStateWords(t: Pick<PromiseTile, 'state' | 'reason'>): string
 }
 
 /**
- * One promise's tile: its state from every measured number, the numbers it shows (TILE_METRICS),
- * and, apart, what the code predicts for it (never part of the state).
+ * N6's first number (owner's console audit, 2026-12-16): what waits for the app owner to read, held
+ * against their weekly reading time. Unset, it needs them ("set your weekly reading time"); within it,
+ * it meets; over it, it needs them. Not read, it says so. The gate holding automatic fixes reads the
+ * same sum (attention-budget-db.ts).
  */
-export function promiseTile(row: PromiseHealthRow, now: number, predicted?: readonly PredictedMetric[] | null): PromiseTile {
-  const all = row.metrics.map((m) => tileNumber(m, now))
+export function debtNumber(a: AttentionSummary, now: number): TileNumber {
+  const v = supervisionDebt(a)
+  const budget = a.budgetMinutes
+  const state: TileState = !v ? 'not_measured' : budget == null ? 'needs_you' : v.value <= budget ? 'meets' : 'needs_you'
+  const reason = !v
+    ? 'Mushi Mushi could not add up what waits for you'
+    : budget == null
+      ? 'set your weekly reading time'
+      : v.value > budget
+        ? `more than your ${budgetWords(budget)}`
+        : null
+  return {
+    id: 'supervision_debt',
+    label: `${FACTS['supervision.debt_minutes'].name}: ${FACTS['supervision.debt_minutes'].scope}`,
+    short: FACTS['supervision.debt_minutes'].name,
+    value: v ? factWords('supervision.debt_minutes', v) : null,
+    population: populationWords('all_activity', { allApps: (a.debt?.apps ?? 1) > 1 }),
+    populationKind: 'all_activity',
+    windowFrom: null,
+    n: null,
+    windowDays: 30,
+    newestAt: new Date(now).toISOString(),
+    stale: false,
+    state,
+    reason,
+    target: budget == null ? 'your weekly reading time: not set yet' : `within your ${budgetWords(budget)}`,
+    targeted: true,
+    fact: v ? { id: 'supervision.debt_minutes', value: v } : null,
+  }
+}
+
+/**
+ * One promise's tile: its state from every measured number, the numbers it shows (TILE_METRICS),
+ * and, apart, what the code predicts for it (never part of the state). N6 leads with the
+ * supervision debt when the answer carries it (`attention`).
+ */
+export function promiseTile(row: PromiseHealthRow, now: number, predicted?: readonly PredictedMetric[] | null, attention?: AttentionSummary | null): PromiseTile {
+  const debt = row.promise === 'N6' && attention ? debtNumber(attention, now) : null
+  const all = [...(debt ? [debt] : []), ...row.metrics.map((m) => tileNumber(m, now))]
   const state = tileState(all)
-  const wanted = TILE_METRICS[row.promise] ?? []
+  const wanted = [...(debt ? [debt.id] : []), ...(TILE_METRICS[row.promise] ?? [])]
   const byId = new Map(all.map((n) => [n.id, n] as const))
   const numbers = wanted.map((id) => byId.get(id)).filter((n): n is TileNumber => n != null).slice(0, TILE_NUMBERS_MAX)
   let reason: string | null = null
@@ -422,8 +464,8 @@ function troubleWords(state: TileState, forecast: readonly PredictedNumber[]): s
 }
 
 /** The seven tiles, N1 to N7, in the answer's order. */
-export function promiseTiles(rows: readonly PromiseHealthRow[], now: number, predicted?: readonly PredictedMetric[] | null): PromiseTile[] {
-  return rows.map((r) => promiseTile(r, now, predicted))
+export function promiseTiles(rows: readonly PromiseHealthRow[], now: number, predicted?: readonly PredictedMetric[] | null, attention?: AttentionSummary | null): PromiseTile[] {
+  return rows.map((r) => promiseTile(r, now, predicted, attention))
 }
 
 /**

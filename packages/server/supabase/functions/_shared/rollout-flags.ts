@@ -35,6 +35,14 @@ export interface ReleaseFlag {
 
 export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
+    name: 'attention_budget',
+    description: "Once you set how many minutes a week you can read fixes, a fix Mushi Mushi would start on its own that is likely to need you starts only while what already waits for you, plus that fix, fits in that time. The rest waits as \"Waiting for your time\". Your own Fix it, and fixes unlikely to need you, never wait.",
+    // attention-budget-db.ts (owner's console audit, 2026-12-16). It only holds fixes back.
+    stage: 'ring0',
+    added: '2026-12-16',
+    removeBy: '2027-01-15',
+  },
+  {
     name: 'scan_closes_advisory',
     description: 'When the dependency scan reads every lockfile and finds each package of a known-hole report upgraded past the hole, Mushi Mushi closes the report and says which version it found. A report reopens when the hole comes back.',
     // vuln-watch-db.ts (R11, lead 2026-12-07). It closes report status by itself, hence owner only.

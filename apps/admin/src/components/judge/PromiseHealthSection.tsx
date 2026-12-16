@@ -25,7 +25,8 @@ import { useState } from 'react'
 import { Section, SegmentedControl } from '../ui'
 import { InfoHint } from '../ui/fields'
 import { StatusWord } from '../ui/StatusWord'
-import { promiseTile, TILE_STATE_TEXT, TILE_TONE, tileStateWords } from '../../lib/promiseTiles'
+import { debtNumber, promiseTile, TILE_STATE_TEXT, TILE_TONE, tileStateWords } from '../../lib/promiseTiles'
+import type { AttentionSummary } from '../../lib/attention'
 import { usePageData } from '../../lib/usePageData'
 import { factAttrs } from '../../lib/facts'
 import { HEAT_SCOPES, type HeatScope } from '../../lib/experienceView'
@@ -156,8 +157,10 @@ function FindingChip({ m, finding }: { m: PromiseHealthMetric; finding: string }
 }
 
 /** One promise: its state in the tiles' words and mark (r4 P0-2), then its numbers. */
-function PromiseRow({ p, noUserReportsSaid, now }: { p: PromiseHealthRow; noUserReportsSaid: boolean; now: number }) {
-  const tile = promiseTile(p, now)
+function PromiseRow({ p, noUserReportsSaid, now, attention }: { p: PromiseHealthRow; noUserReportsSaid: boolean; now: number; attention: AttentionSummary | null }) {
+  // The same state as Home and Promises, N6's supervision debt included (owner's console audit, 2026-12-16).
+  const tile = promiseTile(p, now, undefined, attention)
+  const debt = p.promise === 'N6' && attention ? debtNumber(attention, now) : null
   const tone = TILE_TONE[tile.state]
   // The same "Users · 7d" under every number is said once, beside the promise (group repeats).
   const chips = [...new Set(p.metrics.filter((m) => m.computed && !isPlanned(m)).map(compactScope))]
@@ -174,6 +177,13 @@ function PromiseRow({ p, noUserReportsSaid, now }: { p: PromiseHealthRow; noUser
         {sharedScope ? <span aria-hidden className="text-2xs tabular-nums text-fg-muted">{sharedScope}</span> : null}
       </div>
       <ul className="mt-1 space-y-0.5 pl-1">
+        {debt ? (
+          <li className="flex flex-wrap items-baseline gap-x-2 text-xs" data-testid="promise-health-metric" data-metric={debt.id} {...(debt.fact ? factAttrs(debt.fact.id, debt.fact.value) : {})}>
+            <span className="text-fg-secondary" title={debt.label}>{debt.short}</span>
+            <span className={`font-medium tabular-nums ${debt.state === 'needs_you' ? 'text-danger' : 'text-fg'}`}>{debt.value ?? '—'}</span>
+            <span className="text-fg-secondary">{debt.target}{debt.reason ? ` · ${debt.reason}` : ''}</span>
+          </li>
+        ) : null}
         {p.metrics.map((m) => (
           <MetricLine key={m.id} m={m} noUserReportsSaid={noUserReportsSaid} sharedScope={sharedScope} />
         ))}
@@ -221,7 +231,7 @@ export function PromiseHealthView({ data, failed = false, now = Date.now() }: { 
           ) : null}
           <ul className="divide-y divide-edge-subtle" data-testid="promise-health" data-audience={canSwitch ? scope : 'everyone'}>
             {promises.map((p) => (
-              <PromiseRow key={p.promise} p={p} noUserReportsSaid={noUserReports != null} now={now} />
+              <PromiseRow key={p.promise} p={p} noUserReportsSaid={noUserReports != null} now={now} attention={data?.attention ?? null} />
             ))}
           </ul>
         </>

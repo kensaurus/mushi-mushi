@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-16 · **1106** routes.
+> Generated: 2026-12-16 · **1108** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 588 |
+| `jwtAuth` | 590 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -453,6 +453,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/assistant` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-assistant.ts` |
 | PUT | `/v1/admin/projects/:id/assistant` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-assistant.ts` |
 | GET | `/v1/admin/projects/:id/assistant/logs` | `jwtAuth` | `packages/server/supabase/functions/api/routes/sdk-assistant.ts` |
+| PUT | `/v1/admin/projects/:id/attention-budget` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | POST | `/v1/admin/projects/:id/audit` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fullstack-audit.ts` |
 | POST | `/v1/admin/projects/:id/audit-pipelines` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-pipelines.ts` |
 | GET | `/v1/admin/projects/:id/autofix` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/autofix.ts` |
@@ -547,6 +548,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:id/keys/rotate` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-keys.ts` |
 | GET | `/v1/admin/projects/:id/local-followups` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/local-followups.ts` |
 | DELETE | `/v1/admin/projects/:id/membership` | `jwtAuth` | `packages/server/supabase/functions/api/routes/organizations.ts` |
+| PUT | `/v1/admin/projects/:id/north-star-baseline` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | POST | `/v1/admin/projects/:id/ops-key` | `jwtAuth` | `packages/server/supabase/functions/api/routes/ops.ts` |
 | GET | `/v1/admin/projects/:id/pq-readiness` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pq-readiness.ts` |
 | POST | `/v1/admin/projects/:id/pq-readiness/run` | `jwtAuth` | `packages/server/supabase/functions/api/routes/pq-readiness.ts` |

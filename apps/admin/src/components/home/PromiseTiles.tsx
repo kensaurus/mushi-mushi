@@ -16,6 +16,8 @@ import { Link } from 'react-router-dom'
 import { Section } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { factAttrs } from '../../lib/facts'
+import { waitingWords, type AttentionSummary } from '../../lib/attention'
+import { NorthStarLine } from '../promises/NorthStarLine'
 import { consoleDate } from '../../lib/format'
 import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
 import type { PromiseHealthData } from '../../lib/promiseHealth'
@@ -25,12 +27,12 @@ export function PromiseTiles({ projectId }: { projectId: string }) {
   const q = usePageData<PromiseHealthData>(promiseHealthPath(projectId))
   // No answer yet is not "nothing measured": draw nothing until the server answered or failed.
   if (!q.data && !q.error) return null
-  return <PromiseTilesView data={q.data ?? null} failed={Boolean(q.error) && !q.data} now={Date.now()} />
+  return <PromiseTilesView data={q.data ?? null} failed={Boolean(q.error) && !q.data} now={Date.now()} projectId={projectId} />
 }
 
 /** @internal Exported for tests: the tiles for a given answer at a given time. */
-export function PromiseTilesView({ data, failed = false, now }: { data: PromiseHealthData | null; failed?: boolean; now: number }) {
-  const tiles = data ? promiseTiles(data.promises, now, data.predicted) : []
+export function PromiseTilesView({ data, failed = false, now, projectId = null }: { data: PromiseHealthData | null; failed?: boolean; now: number; projectId?: string | null }) {
+  const tiles = data ? promiseTiles(data.promises, now, data.predicted, data.attention) : []
   return (
     <Section
       title="Seven promises"
@@ -50,9 +52,11 @@ export function PromiseTilesView({ data, failed = false, now }: { data: PromiseH
             <p className="sr-only">
               {PROMISE_POPULATION_SENTENCE} Counted {consoleDate(data.generatedAt, { time: true })}; each number says how new its data is.
             </p>
+            {/* Whose voice these numbers test, above them (owner's console audit, 2026-12-16). */}
+            {projectId ? <NorthStarLine projectId={projectId} baseline={data.baseline} /> : null}
             <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
               {tiles.map((t) => (
-                <PromiseTileView key={t.promise} tile={t} />
+                <PromiseTileView key={t.promise} tile={t} attention={t.promise === 'N6' ? (data.attention ?? null) : null} />
               ))}
             </ul>
           </>
@@ -62,7 +66,7 @@ export function PromiseTilesView({ data, failed = false, now }: { data: PromiseH
   )
 }
 
-function PromiseTileView({ tile }: { tile: PromiseTile }) {
+function PromiseTileView({ tile, attention }: { tile: PromiseTile; attention: AttentionSummary | null }) {
   const tone = TILE_TONE[tile.state]
   return (
     <li className={`min-w-0 border-t-2 pt-2 ${tone.rule}`} data-testid="promise-tile" data-promise={tile.promise} data-state={tile.state}>
@@ -102,12 +106,38 @@ function PromiseTileView({ tile }: { tile: PromiseTile }) {
         </p>
       ) : null}
       {tile.predicted.length > 0 ? <PredictedBlock tile={tile} /> : null}
+      {attention ? <AttentionLines a={attention} /> : null}
       {tile.reason && tile.state !== 'not_measured' && tile.state !== 'partly_checked' && tile.state !== 'cant_tell' ? (
         <p className="mt-1 text-2xs text-fg-secondary" data-testid="promise-tile-reason">
           {tile.reason}
         </p>
       ) : null}
     </li>
+  )
+}
+
+/**
+ * Under N6 (owner's console audit, 2026-12-16): the automatic fixes that waited for the owner's time,
+ * and, while the weekly reading time is not set, the one step to set it (Promises holds the control).
+ */
+function AttentionLines({ a }: { a: AttentionSummary }) {
+  const waiting = waitingWords(a)
+  const ask = a.budgetMinutes == null && a.canSet
+  if (!waiting && !ask) return null
+  return (
+    <div className="mt-1 space-y-0.5 text-2xs" data-testid="promise-tile-attention">
+      {waiting ? (
+        <p className="font-medium text-warn-foreground" data-testid="promise-tile-waiting">
+          <span aria-hidden>◷ </span>
+          {waiting}
+        </p>
+      ) : null}
+      {ask ? (
+        <Link to="/promises#attention" className="text-link hover:underline max-sm:leading-10" data-testid="promise-tile-set-budget">
+          Set your weekly reading time
+        </Link>
+      ) : null}
+    </div>
   )
 }
 

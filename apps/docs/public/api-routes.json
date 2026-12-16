@@ -1507,7 +1507,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/digest.ts"
     },

@@ -58,6 +58,8 @@ import { registerResearchRoutes } from '../api/routes/research.ts'
 import { registerFixRolesRoutes } from '../api/routes/fix-roles.ts'
 import { registerAuditPipelineRoutes } from '../api/routes/audit-pipelines.ts'
 import { registerSkillRunRoutes } from '../api/routes/skill-runs.ts'
+import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
+import { registerDigestRoutes } from '../api/routes/digest.ts'
 
 ensureSentry('api-repo')
 
@@ -91,6 +93,12 @@ registerFixRolesRoutes(app)
 registerAuditPipelineRoutes(app)
 // Skill runs (ADR 0042), from api-ext on 2026-12-16 (its upload budget).
 registerSkillRunRoutes(app)
+// Promise health (Judge, Home's tiles, Promises), the owner's targets, the attention budget and its gate's
+// internal verdict, from api-more on 2026-12-16 (api-more at its upload budget; the debt reads the held
+// fixes through the quality gate's path rules).
+registerPromiseHealthRoutes(app)
+// The operator digest (ADR 0065), from api-ext on 2026-12-16 (api-ext at its upload budget).
+registerDigestRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
