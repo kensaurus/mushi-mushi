@@ -46,7 +46,8 @@ import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { withPersonProof } from '../lib/personProof'
 import { SignOffDetail, SignOffQueueRow } from '../components/signoffs/SignOffInbox'
 import { usePageCopy } from '../lib/copy'
-import { highRiskReadTimeFromRows, signOffOrder, signOffProgress } from '../lib/signOffs'
+import { signOffOrder, signOffProgress } from '../lib/signOffs'
+import { factAttrs, heldReadLeast } from '../lib/facts'
 import { publishSignOffCounts } from '../lib/signOffCountsStore'
 import {
   batchOutcomeWords,
@@ -161,9 +162,12 @@ export function FixesHeldPage() {
             Last {data?.days ?? 30} days
           </h2>
           <span className="text-xs tabular-nums text-fg-secondary" data-testid="fixes-held-counts">
-            {counts
-              ? heldCountsLine(counts)
-              : 'Not checked: the server sent the list without its counts'}
+            {counts ? (
+              // Each fact in its own tagged span (lib/facts.ts, review 2026-12-16).
+              heldCountsLine(counts).parts.map((p, i) => (p.fact ? <span key={i} {...p.fact}>{p.text}</span> : p.text))
+            ) : (
+              'Not checked: the server sent the list without its counts'
+            )}
           </span>
           <SegmentedControl<HeldFilter>
             size="sm"
@@ -181,7 +185,7 @@ export function FixesHeldPage() {
             </Btn>
           ) : null}
         </div>
-        {counts ? <SignOffProgressLine counts={counts} rows={data?.rows ?? []} /> : null}
+        {counts ? <SignOffProgressLine counts={counts} /> : null}
         {anyHighUnread ? (
           // How a "fine" counts is a step to take: one visible line (text walls round 3, regression fix).
           <div className="mb-1 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="sign-offs-one-at-a-time">
@@ -241,17 +245,18 @@ export function FixesHeldPage() {
 }
 
 /**
- * "0 of 17 high risk read · at least 8½ hours, adding up each fix's reading time, for the 17 left"
- * (spec §3.4, G9; r4 P1-4: the sum of each row's own reading time when the rows are here).
+ * "0 of 17 high risk read · at least 8½ hours to read the 17 left" (spec §3.4, G9). The time is the
+ * one reading-time fact Home shows too (lib/facts.ts held.read_least_minutes, review 2026-12-16).
  */
-function SignOffProgressLine({ counts, rows }: { counts: HeldFixesData['counts']; rows: HeldFixesData['rows'] }) {
+function SignOffProgressLine({ counts }: { counts: HeldFixesData['counts'] }) {
   const p = signOffProgress(counts)
   if (p.high === 0) return null
-  const time = highRiskReadTimeFromRows(rows) ?? p.time
   return (
     <p className="mb-1 text-xs text-fg" data-testid="sign-offs-progress">
       <span className="font-medium tabular-nums">{p.line}</span>
-      {time ? <span className="text-fg-secondary">{` · ${time}, for the ${p.highUnread} left`}</span> : null}
+      {p.time ? (
+        <span className="text-fg-secondary" {...factAttrs('held.read_least_minutes', heldReadLeast(counts))}>{` · ${p.time} to read the ${p.highUnread} left`}</span>
+      ) : null}
     </p>
   )
 }

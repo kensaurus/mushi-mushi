@@ -31,6 +31,7 @@
  */
 
 import { BarCell } from '../signal/BarCell'
+import { FACTS, factAttrs, factWords, shippedBeforeRead, shippedNoDecision, type FactId, type FactValue } from '../../lib/facts'
 import { StackedShareBar, type ShareSegment } from '../charts/StackedShareBar'
 
 export interface FixSupervision {
@@ -61,6 +62,12 @@ const SMALL_SAMPLE = 10
 function ratio(n: number | null, of: number, tone: 'danger' | 'warn', label: string) {
   if (n === null) return <span className="text-2xs text-fg-muted">Not checked yet</span>
   return <BarCell value={n} max={Math.max(of, 1)} tone={n > 0 ? tone : 'ok'} text={`${n}/${of}`} label={label} widthClass="w-12" />
+}
+
+/** A registered fact's bar (lib/facts.ts): its one name, its one wording, and its tag. */
+function factCell(id: FactId, v: FactValue | null, tone: 'danger' | 'warn') {
+  if (v === null || v.of === undefined) return <span className="text-2xs text-fg-muted">Not checked yet</span>
+  return <BarCell value={v.value} max={Math.max(v.of, 1)} tone={v.value > 0 ? tone : 'ok'} text={factWords(id, v)} label={FACTS[id].scope} widthClass="w-12" />
 }
 
 /** Regressions over the watched fixes of one side, with its sample size in view. */
@@ -119,14 +126,19 @@ export function FixSupervisionStrip({ data }: { data: FixSupervision | null | un
         <span className="text-xs font-normal text-fg-muted">{data.days} d</span>
       </h2>
       <dl className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-2xs">
+        {/* One fact, one place (lib/facts.ts, review 2026-12-16): each name says whether it counts all fixes or held ones only. */}
         <div className="flex items-center gap-2">
-          <dt className="text-fg-secondary">Shipped before a person read it</dt>
-          <dd data-testid="fix-supervision-unread">{ratio(data.shippedUnread, data.shipped, 'danger', 'Shipped without a person reading the diff first')}</dd>
+          <dt className="text-fg-secondary">{FACTS['fixes.shipped_before_read_30d'].name}</dt>
+          <dd data-testid="fix-supervision-unread" {...factAttrs('fixes.shipped_before_read_30d', shippedBeforeRead(data))}>
+            {factCell('fixes.shipped_before_read_30d', shippedBeforeRead(data), 'danger')}
+          </dd>
         </div>
         {data.noDecision !== undefined && (
           <div className="flex items-center gap-2">
-            <dt className="text-fg-secondary">Shipped with no decision</dt>
-            <dd data-testid="fix-supervision-no-decision">{ratio(data.noDecision, data.shipped, 'warn', 'Shipped in a batch or merged outside, with no merge or fold decision recorded')}</dd>
+            <dt className="text-fg-secondary">{FACTS['fixes.shipped_no_decision_30d'].name}</dt>
+            <dd data-testid="fix-supervision-no-decision" {...factAttrs('fixes.shipped_no_decision_30d', shippedNoDecision(data))}>
+              {factCell('fixes.shipped_no_decision_30d', shippedNoDecision(data), 'warn')}
+            </dd>
           </div>
         )}
         <div className="flex min-w-60 flex-1 items-center gap-2 sm:max-w-md">

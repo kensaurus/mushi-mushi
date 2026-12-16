@@ -1,9 +1,11 @@
 /**
  * FILE: apps/admin/src/lib/heldCounts.ts
  * PURPOSE: The counts of Fixes › Shipped past a hold, and their one wording, shared by that page and
- *          Home's Needs you (lib/homeOwnerGates.ts). No imports, so Home reads it without the
+ *          Home's Needs you (lib/homeOwnerGates.ts). Only the facts registry, so Home reads it without the
  *          held-fixes client.
  */
+
+import { factAttrs, factWords, heldNotReadSinceShip, heldShippedPastHold } from './facts'
 
 /** The counts the server sends with the list (and alone for Home). `high` includes `riskUnknown`. */
 export interface HeldCounts {
@@ -18,6 +20,11 @@ export interface HeldCounts {
   leadUnreviewed?: number
   /** r4 P0-1: a verified "fine" on a high-risk fix given without opening its diff (not a read). */
   acknowledged?: number
+  /**
+   * Review 2026-12-16: the least the unread high-risk ones take to read, in minutes (each fix's own
+   * time, summed by the server). Home and Sign-offs show this one number (lib/facts.ts). Older servers omit it.
+   */
+  highUnreadLeastMinutes?: number
 }
 
 /**
@@ -40,8 +47,17 @@ export function heldRiskWords(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnknow
  *     shipped in the same 30 days (62, a part of the 78: both read fix_attempts.shipped_at).
  * This page's words say "since they shipped"; Supervision's say "before".
  */
-export function heldCountsLine(c: HeldCounts): string {
-  return `${c.shipped} shipped past a hold, ${c.unreviewed} not read since ${c.unreviewed === 1 ? 'it' : 'they'} shipped, ${heldRiskWords(c)}`
+export function heldCountsLine(c: HeldCounts): { text: string; parts: Array<{ text: string; fact?: ReturnType<typeof factAttrs> }> } {
+  const past = heldShippedPastHold(c)
+  const notRead = heldNotReadSinceShip(c)
+  // Each registered fact in its own part, so the page tags it (lib/facts.ts, review 2026-12-16).
+  const parts = [
+    { text: factWords('held.shipped_past_hold_30d', past), fact: factAttrs('held.shipped_past_hold_30d', past) },
+    { text: ', ' },
+    { text: factWords('held.not_read_since_ship_30d', notRead), fact: factAttrs('held.not_read_since_ship_30d', notRead) },
+    { text: `, ${heldRiskWords(c)}` },
+  ]
+  return { text: parts.map((p) => p.text).join(''), parts }
 }
 
 /** The line under it: where the held fixes sit among all shipped fixes. */

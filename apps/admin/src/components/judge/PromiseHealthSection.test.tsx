@@ -192,7 +192,7 @@ describe('PromiseHealthView', () => {
       expect(words).not.toMatch(/\bof 0\b|from 0\b/)
     }
     // With a total they read as before.
-    expect(metricValue(m('held_shipped_without_person', { value: 2, of: 5 }))).toBe('2 of 5 fixes shipped')
+    expect(metricValue(m('held_shipped_without_person', { value: 2, of: 5 }))).toBe('2 of 5 shipped')
     expect(metricValue(m('rage_clicks_per_1000_sessions', { unit: 'rate', value: 0, of: 25 }))).toBe('0, from 25 visits that count rage taps (no target yet)')
     // Review r8 #13: against every visit this week, as Signals says "23 of 942 sessions".
     expect(metricValue(m('rage_clicks_per_1000_sessions', { unit: 'rate', value: 0, of: 27, detail: { rage_clicks: 0, all_sessions: 952 } }))).toBe('0, from 27 of 952 visits that count rage taps (no target yet)')
@@ -217,8 +217,8 @@ describe('PromiseHealthView', () => {
   it("N6 counts held fixes shipped without a person's decision, out of the fixes shipped", () => {
     render(DATA)
     const held = container.querySelector('[data-metric="held_shipped_without_person"]')!
-    expect(withTooltips(held)).toContain("Held fixes shipped without a person's decision")
-    expect(held.textContent).toContain('62 of 78 fixes shipped')
+    expect(withTooltips(held)).toContain('Shipped past a hold, unsigned (held only)')
+    expect(held.textContent).toContain('62 of 78 shipped')
     expect(held.textContent).toContain('last 30 days')
     expect(held.querySelector('.text-danger')).not.toBeNull()
   })

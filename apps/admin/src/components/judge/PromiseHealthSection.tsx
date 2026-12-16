@@ -27,11 +27,13 @@ import { InfoHint } from '../ui/fields'
 import { StatusWord } from '../ui/StatusWord'
 import { promiseTile, TILE_STATE_TEXT, TILE_TONE, tileStateWords } from '../../lib/promiseTiles'
 import { usePageData } from '../../lib/usePageData'
+import { factAttrs } from '../../lib/facts'
 import { HEAT_SCOPES, type HeatScope } from '../../lib/experienceView'
 import { isMushiSelfProject } from '../../lib/projectMushiEnv'
 import {
   PROMISE_NAME,
   isPlanned,
+  metricFact,
   metricFinding,
   compactReason,
   metricLabel,
@@ -74,6 +76,7 @@ function MetricLine({ m, noUserReportsSaid, sharedScope }: { m: PromiseHealthMet
   const note = metricNote(m)
   const finding = metricFinding(m)
   const planned = isPlanned(m)
+  const fact = planned ? null : metricFact(m)
   return (
     <li
       className="flex flex-wrap items-baseline gap-x-2 text-xs"
@@ -83,6 +86,7 @@ function MetricLine({ m, noUserReportsSaid, sharedScope }: { m: PromiseHealthMet
       data-planned={planned ? 'yes' : 'no'}
       data-population={metricPopulation(m)}
       data-stale={m.stale ? 'yes' : undefined}
+      {...(fact ? factAttrs(fact.id, fact.value) : {})}
     >
       {/* A short name on screen; the full name in the tooltip and for screen readers (text walls round 3). */}
       {metricShortLabel(m.id) === metricLabel(m.id) ? (

@@ -5,6 +5,7 @@
  *          and small display helpers its sections share.
  */
 
+import type { factAttrs } from './facts'
 import type { ActivationStepsPayload } from './activationChecklist'
 import type { FirstStepsPayload } from './firstStepsCopy'
 
@@ -77,6 +78,8 @@ export interface NeedsYouItem {
   count?: number
   /** What to do about each Cursor key, when automatic fixes are already stopped. */
   steps?: string[]
+  /** The registered fact `text` says (lib/facts.ts), so the row carries its id for the parity test. */
+  fact?: ReturnType<typeof factAttrs>
 }
 
 /**

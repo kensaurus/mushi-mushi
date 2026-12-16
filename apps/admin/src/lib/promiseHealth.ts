@@ -21,6 +21,14 @@ import type { HeatScope } from './experienceView'
 import { populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { consoleDate } from './format'
+import { factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
+
+/** The registered fact a promise metric is (lib/facts.ts), with its value; null for any other metric or no value. */
+export function metricFact(m: Pick<PromiseHealthMetric, 'id' | 'value' | 'of'>): { id: FactId; value: FactValue } | null {
+  const id = METRIC_FACT[m.id]
+  const value = id ? heldShippedUnsigned(m) : null
+  return id && value ? { id, value } : null
+}
 
 /** One metric's state. */
 type PromiseHealthState = 'ok' | 'needs_you' | 'not_checked'
@@ -200,7 +208,8 @@ const METRIC_LABEL: Record<string, string> = {
   habit_reports: codeReports('hab'),
   task_time: 'Task time before and after a release',
   high_risk_unread: 'High-risk fixes merged with nobody reading the diff',
-  held_shipped_without_person: "Held fixes shipped without a person's decision",
+  // One fact, one place (lib/facts.ts, review 2026-12-16): not Fixes' "Shipped with no decision (all fixes)".
+  held_shipped_without_person: FACTS['held.shipped_unsigned_30d'].name,
   // R4-2: a person's decision counts only when a fresh check proved it (person_verified).
   decisions_by_person: 'Fix decisions made by a verified person',
   // r4 P0-1: a "fine" on a high-risk fix is a read only after its diff was opened.
@@ -239,7 +248,7 @@ const METRIC_SHORT: Record<string, string> = {
   comprehension_pages: 'Pages reading-checked',
   task_time: 'Task time, before / after',
   high_risk_unread: 'High-risk merged unread',
-  held_shipped_without_person: 'Held fixes shipped unsigned',
+  held_shipped_without_person: FACTS['held.shipped_unsigned_30d'].name,
   decisions_by_person: 'Decisions by a verified person',
   high_risk_fine_read: 'High-risk "fine" after reading',
   ai_vs_hand_regression: 'AI vs hand fixes reopened',
@@ -317,7 +326,8 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
   // A number whose total was not read is not shown against a made-up 0 (review r7, r7-gates' guard).
   if (m.of == null && TOTAL_REQUIRED.has(m.id)) return NO_TOTAL
   if (m.id === 'mushi_own_displays') return `${m.value} open, from ${m.of} ${m.of === 1 ? 'finding' : 'findings'} in the newest signed-in check`
-  if (m.id === 'held_shipped_without_person') return `${m.value} of ${m.of} fixes shipped`
+  const fact = metricFact(m)
+  if (fact) return factWords(fact.id, fact.value)
   if (m.id === 'repair_paths') {
     // The bugs with a fix lead: the Timeline's "Bugs with a fix, last 30 days", by one server rule
     // (report-repair.ts withFixInWindow, r8 #1). A dismissal is repair path "none" (docs/experience/repair.md).

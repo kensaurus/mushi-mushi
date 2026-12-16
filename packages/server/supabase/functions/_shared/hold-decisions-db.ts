@@ -155,6 +155,12 @@ export interface HeldShipCounts {
   leadUnreviewed: number
   /** Review r4 P0-1: a verified "fine" on a high-risk fix given without opening its diff (not a read). */
   acknowledged: number
+  /**
+   * Review 2026-12-16 (one fact, one place): the least the unread high-risk ones take to read, in
+   * minutes. Each fix's own reading-time bucket at its lower bound (heldReadLeastMinutes), summed;
+   * Home and Sign-offs both show this one number, never a count times a floor.
+   */
+  highUnreadLeastMinutes: number
 }
 
 /** One finding of the AI review, as the Sign-offs pane shows it. */
@@ -221,6 +227,19 @@ export function heldRiskOf(files: readonly string[]): { unknownRisk: boolean; ri
   return { unknownRisk, risk, isHigh, tier }
 }
 
+/** The least minutes a high-risk fix with no reading-time bucket takes: ADR 0124's high-risk floor ("about 10 minutes"). */
+export const HIGH_RISK_READ_FLOOR_MINUTES = 10
+const BUCKET_LEAST_MINUTES: Readonly<Record<ReviewBucket, number>> = { le2: 2, le10: 10, le30: 30, gt30: 30 }
+
+/**
+ * @internal The least one high-risk fix takes to read: its bucket's lower bound ("about 30 minutes"
+ * and "more than 30 minutes" are both at least 30), else the high-risk floor. A sum of these is a
+ * lower bound, said as one ("at least").
+ */
+export function heldReadLeastMinutes(bucket: ReviewBucket | null): number {
+  return bucket ? BUCKET_LEAST_MINUTES[bucket] : HIGH_RISK_READ_FLOOR_MINUTES
+}
+
 /** Days the list reads back. */
 export const HELD_SHIPS_DAYS = 30
 const HELD_SHIPS_MAX = 400
@@ -244,9 +263,9 @@ export async function loadHeldShips(
 ): Promise<{ rows: HeldShipView[]; counts: HeldShipCounts }> {
   const now = opts.now ?? new Date()
   const since = new Date(now.getTime() - (opts.days ?? HELD_SHIPS_DAYS) * 86_400_000).toISOString()
-  // The rows also read what the Sign-offs pane shows (the reading-time contract, lines changed);
-  // Home's counts never do.
-  const cols = `id, report_id, pr_number, pr_url, merged_via_pr_number, merged_via_pr_url, shipped_at, commit_sha, files_changed, regressed_at${opts.countsOnly ? '' : ', expectation, lines_changed'}`
+  // The reading-time contract and lines changed: the rows show each fix's time, and the counts sum
+  // them (highUnreadLeastMinutes), so Home and Sign-offs say one reading time (review 2026-12-16).
+  const cols = 'id, report_id, pr_number, pr_url, merged_via_pr_number, merged_via_pr_url, shipped_at, commit_sha, files_changed, regressed_at, expectation, lines_changed'
   const { data, error } = await db
     .from('fix_attempts')
     .select(cols)
@@ -263,7 +282,7 @@ export async function loadHeldShips(
     const { data: f } = await db.from('fix_attempts').select(cols).eq('project_id', projectId).eq('id', opts.focus).maybeSingle()
     if (f) attempts.push(f as unknown as A)
   }
-  if (attempts.length === 0) return { rows: [], counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 0, acknowledged: 0 } }
+  if (attempts.length === 0) return { rows: [], counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 0, acknowledged: 0, highUnreadLeastMinutes: 0 } }
   const ids = attempts.map((a) => a.id)
   type Review = { verdict: string; summary: string | null; findings?: unknown; needs_human_decision?: string | null }
   const reviews = new Map<string, Review>()
@@ -310,6 +329,7 @@ export async function loadHeldShips(
   let riskUnknownUnreviewed = 0
   let leadUnreviewed = 0
   let acknowledged = 0
+  let highUnreadLeastMinutes = 0
   for (const a of held) {
     const review = reviews.get(a.id)!
     const files = Array.isArray(a.files_changed) ? a.files_changed.filter((f): f is string => typeof f === 'string') : []
@@ -327,18 +347,19 @@ export async function loadHeldShips(
     // fix that has not shipped only came back through its own regression.
     const cameBack = regressedAttempts.has(a.id) ||
       isFixUndone({ id: a.id, report_id: a.report_id, shipped_at: a.shipped_at, regressed_at: a.regressed_at }, a.shipped_at && report ? { status: report.status, reopened_at: report.cameBackAt } : null)
+    const read = heldReadBucket(a.expectation, files, typeof a.lines_changed === 'number' ? a.lines_changed : null)
     if (isShip) {
       shipped++
       if (unread) unreviewed++
       if (person === 'acknowledged') acknowledged++
       if (isHigh) high++
       if (isHigh && unread) highUnreviewed++
+      if (isHigh && unread) highUnreadLeastMinutes += heldReadLeastMinutes(read.bucket)
       if (isHigh && unread && (unknownRisk || (tier ?? 1) <= 2)) leadUnreviewed++
       if (unknownRisk) riskUnknown++
       if (unknownRisk && unread) riskUnknownUnreviewed++
     }
     if (opts.countsOnly) continue
-    const read = heldReadBucket(a.expectation, files, typeof a.lines_changed === 'number' ? a.lines_changed : null)
     rows.push({
       attemptId: a.id,
       reportId: a.report_id,
@@ -376,7 +397,7 @@ export async function loadHeldShips(
     if (opts.focus && (x.attemptId === opts.focus) !== (y.attemptId === opts.focus)) return x.attemptId === opts.focus ? -1 : 1
     return heldShipOrder({ high: x.high, unreviewed: x.person === null, shippedAt: x.shippedAt }, { high: y.high, unreviewed: y.person === null, shippedAt: y.shippedAt })
   })
-  return { rows, counts: { shipped, unreviewed, high, highUnreviewed, riskUnknown, riskUnknownUnreviewed, leadUnreviewed, acknowledged } }
+  return { rows, counts: { shipped, unreviewed, high, highUnreviewed, riskUnknown, riskUnknownUnreviewed, leadUnreviewed, acknowledged, highUnreadLeastMinutes } }
 }
 
 /**
