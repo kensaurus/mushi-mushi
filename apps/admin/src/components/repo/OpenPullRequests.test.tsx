@@ -297,7 +297,10 @@ describe('Ask for changes beside Merge', () => {
     expect(ask?.textContent).toBe('Ask for changes')
     expect(button('Merge')?.parentElement).toBe(ask!.parentElement)
     await act(async () => ask!.click())
-    // MB-007: the dialog says first what sending does to the pull request.
+    // The answer here has no `continues`, so the dialog says it could not check and offers Start over as its own step.
+    expect(document.body.textContent).toContain('Mushi Mushi could not check this pull request. It is still open.')
+    await act(async () => (document.querySelector('[data-testid="fix-ask-start-over"]') as HTMLElement).click())
+    // MB-007: the dialog says first what starting over does to the pull request.
     expect(document.body.textContent).toContain('This closes pull request #21 and starts again from the base branch.')
     expect(document.querySelector('[data-testid="fix-ask-for-changes-text"]')).not.toBeNull()
   })

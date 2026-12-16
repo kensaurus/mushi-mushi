@@ -123,6 +123,8 @@ import { cachedLoadFreeze } from '../_shared/health-signals.ts';
 import { RADAR_VULN_GATE } from '../_shared/radar/gates.ts';
 import { projectOrgRow } from '../_shared/project-org.ts';
 import { clientIpOf } from '../_shared/edge-proxy.ts';
+import { handleIssueCommentDelivery } from '../_shared/github-comment-ask-live.ts';
+import type { IssueCommentPayload } from '../_shared/github-comment-ask.ts';
 
 ensureSentry('webhooks-github-indexer');
 
@@ -2607,6 +2609,13 @@ app.post('/webhooks-github-indexer', async (c) => {
   // Review attention on fix PRs (ADR 0124): delivered once the App subscribes to these events.
   if (event === 'pull_request_review' || event === 'pull_request_review_comment') {
     return await handleReviewAttention(event, JSON.parse(raw));
+  }
+
+  // "/mushi change" on a Mushi pull request asks for changes, when the commenter may change the repository
+  // (github-comment-ask.ts). Other comments, including @cursor, are ignored there, without a reply.
+  if (event === 'issue_comment') {
+    const outcome = await handleIssueCommentDelivery(JSON.parse(raw) as IssueCommentPayload, deliveryId);
+    return c.json({ ok: true, outcome: outcome.outcome, reason: outcome.reason }, 202);
   }
 
   // check_run.*: emits ci_started / ci_resolved fix_events and keeps the

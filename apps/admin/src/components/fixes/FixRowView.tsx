@@ -29,6 +29,7 @@ import { plainTitle } from '../../lib/plainTitle'
 import { canLinkShippedIn, shippedInPr } from '../../lib/shippedIn'
 import { ShippedInLink } from './ShippedInForm'
 import { fixAgentKind } from '../../lib/fixAgentName'
+import { AskForChanges, canAskForChanges } from './AskForChanges'
 
 
 interface ActionLabels {
@@ -45,6 +46,8 @@ interface Props {
   isInFlight: boolean
   onToggle: () => void
   onRetry: () => void
+  /** Refresh the list after an ask for changes was sent from the row. */
+  onRefreshed?: () => void
   /** Bulk selection (console QA 92): shown when the page passes a handler. */
   selected?: boolean
   onSelectChange?: (selected: boolean) => void
@@ -296,6 +299,7 @@ function FixRowActions({
   isInFlight,
   onToggle,
   onRetry,
+  onRefreshed,
   actionLabels,
 }: {
   fix: FixAttempt
@@ -304,6 +308,7 @@ function FixRowActions({
   isInFlight: boolean
   onToggle: () => void
   onRetry: () => void
+  onRefreshed?: () => void
   actionLabels?: ActionLabels
 }) {
   const labels = rowLabels(actionLabels)
@@ -328,6 +333,7 @@ function FixRowActions({
           </Btn>
         )
       )}
+      {canAskForChanges(fix) && !isInFlight ? <AskForChanges fix={fix} onDone={onRefreshed} /> : null}
       {/* One action per row (ADR 0069): Retry when it can help, else the PR.
           The PR link stays in the row's details. */}
       {fix.pr_url && isGithubUrl(fix.pr_url) && !(fix.retryable === true && !isInFlight) && (
@@ -360,6 +366,7 @@ function FixRowViewInner({
   isInFlight,
   onToggle,
   onRetry,
+  onRefreshed,
   selected = false,
   onSelectChange,
   selectionDisabled = false,
@@ -410,6 +417,7 @@ function FixRowViewInner({
           isInFlight={isInFlight}
           onToggle={onToggle}
           onRetry={onRetry}
+          onRefreshed={onRefreshed}
           actionLabels={actionLabels}
         />
       </td>
@@ -431,6 +439,7 @@ function FixRowCardInner({
   isInFlight,
   onToggle,
   onRetry,
+  onRefreshed,
   selected = false,
   onSelectChange,
   selectionDisabled = false,
@@ -474,6 +483,7 @@ function FixRowCardInner({
                 isInFlight={isInFlight}
                 onToggle={onToggle}
                 onRetry={onRetry}
+                onRefreshed={onRefreshed}
                 actionLabels={actionLabels}
               />
             </div>
