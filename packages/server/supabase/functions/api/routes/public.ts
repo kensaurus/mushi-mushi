@@ -5,6 +5,7 @@ import { streamSSE } from 'npm:hono@4/streaming';
 import { toSseEvent, sanitizeSseString, sseHeartbeat } from '../../_shared/sse.ts';
 import { AguiEmitter } from '../../_shared/agui.ts';
 import { getServiceClient } from '../../_shared/db.ts';
+import { requireCiIngestKey } from '../../_shared/ci-ingest-key.ts';
 import { log } from '../../_shared/logger.ts';
 import { parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts';
 import { applyHeadCheckRollup, type HeadCheckDb } from '../../_shared/check-run-head.ts';
@@ -1972,7 +1973,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   //
   // The endpoint is intentionally append-only: each CI push creates a new
   // gate_run row. The admin console's /code-health page shows the latest run.
-  app.post('/v1/ingest/metrics', apiKeyAuth, async (c) => {
+  app.post('/v1/ingest/metrics', apiKeyAuth, requireCiIngestKey(getServiceClient), async (c) => {
     const projectId = c.get('projectId') as string;
     const db = getServiceClient();
 
@@ -2108,7 +2109,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   //   Stores the map in the `sourcemaps` table for later stack-trace resolution.
   // ══════════════════════════════════════════════════════════════════════════
 
-  app.get('/v1/sourcemaps', apiKeyAuth, async (c) => {
+  app.get('/v1/sourcemaps', apiKeyAuth, requireCiIngestKey(getServiceClient), async (c) => {
     const projectId = c.get('projectId') as string;
     const sha256 = c.req.query('sha256') ?? '';
     const release = c.req.query('release') ?? '';
@@ -2127,7 +2128,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     return c.json({ ok: true, data: { exists: data !== null } });
   });
 
-  app.post('/v1/sourcemaps', apiKeyAuth, async (c) => {
+  app.post('/v1/sourcemaps', apiKeyAuth, requireCiIngestKey(getServiceClient), async (c) => {
     const projectId = c.get('projectId') as string;
     const db = getServiceClient();
 

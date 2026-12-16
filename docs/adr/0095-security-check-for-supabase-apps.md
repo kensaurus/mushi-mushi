@@ -285,3 +285,36 @@ lists it in the run's `moved`, not `closed`. A report whose objects are really g
   ai-sec's `drift-confirm.ts`), then a shared database, then removals of objects not in
   `facts.owned`, then the same draft after a closed PR. Each stops the attempt with its reason
   before any repo read or write.
+
+## Amendment 2026-12-16: the tenancy check
+
+- **Why.** The owner's multi-tenant isolation rules (shared tables with a tenant column, RLS on the
+  tenant, `app_metadata` never `user_metadata`, keys and indexes on the tenant, an FK to the tenant for
+  offboarding, no role that skips RLS). Sources: the AWS SaaS tenant isolation whitepaper, the
+  PostgreSQL RLS docs (owner bypass, FORCE, BYPASSRLS), Supabase's RLS guide and Azure's multitenancy
+  checklist. Layer 1 is catalog rules here; the code side (tenant from the token, scoped queries, cache
+  and file prefixes, jobs) is a read-only audit skill, layer 2.
+- **What.** `_shared/security-check/tenancy.ts`, one read-only catalog query (`SQL_TENANCY_CATALOG`, only
+  tables with a tenant-looking column and the tables they point at) and nine rules, `tenant_*`, rule pack
+  version 3, check id `tenancy`. Severity as for every catalog rule: at most High, no probe.
+- **The model is a person's choice.** The tenant column is detected (the tenant-looking column the most
+  tables point at one table with, at least 3; a tie is no model) and shown on the Security page with
+  Confirm and No tenants. It is stored in `security_check_settings.overrides.tenancy` (console session
+  only, audited; `parseOverrides` keeps it for every writer). **Tenancy findings are filed only on a
+  confirmed model**: on a detected one they are listed as `proposed`. That is how the check reaches the
+  apps one at a time: each app is checked by hand before a person confirms it.
+- **Fail toward no finding.** What the catalog cannot judge is shown as a fact, never filed: a policy
+  calling the app's own function, a service-role-only or `app_metadata`-role policy, a public slice, a
+  trigger that sets the tenant column, audit and archive tables, rows deleted with a parent row, rows
+  kept when the tenant is deleted (some apps must keep records). The pilot (2026-12-16, three apps' live
+  catalogs, read-only) found each of these as a false positive first.
+- **Shared database.** Only the tables the app's own migrations create are judged; without that list
+  (no readable repo) there is no model.
+- **Grouped.** A rule that names many tables is one finding (`tenancy:<rule>`) with its targets, accepted
+  like an advisor lint (`only`).
+- **Person only.** A tenancy fix changes who reaches which tenant's data, so the automatic gate and
+  spend-down never start one (`person_only`, `person_why: 'tenancy'`); the index finding is the exception.
+- **Closing.** A tenancy finding closes only when the same model, read again, no longer shows it. A
+  changed model or "no tenants" closes nothing.
+- **Left to Supabase's advisor:** a security definer function's `search_path` and who may execute it
+  (`function_search_path_mutable`, `*_security_definer_function_executable`), so one problem is one report.

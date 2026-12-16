@@ -666,7 +666,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/ingest/metrics': {
         post: {
           summary: 'Code-health and bundle-size metrics from CI (feeds the code_health gate)',
-          description: 'Strict body: unknown top-level keys are rejected. At least one metric or one finding. 60 a minute per project.',
+          description: 'Strict body: unknown top-level keys are rejected. At least one metric or one finding. 60 a minute per project. Needs a key only CI holds: 403 CI_KEY_REQUIRED for a key a web page or app has sent.',
           operationId: 'ingestMetrics',
           tags: ['ingest'],
           security: [{ mushiApiKey: ['report:write'] }],

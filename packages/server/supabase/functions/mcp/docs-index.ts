@@ -651,7 +651,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/security",
     markdown: "admin/security.md",
     keywords: ["admin", "security", "check"],
-    headings: ["Ready to ship?", "What it checks", "Live tests", "Two test logins", "Made outside your migrations", "What \"nothing found\" means", "Fixing a finding", "Proving it closed"],
+    headings: ["Ready to ship?", "What it checks", "Live tests", "Two test logins", "Made outside your migrations", "Tenancy", "What \"nothing found\" means", "Fixing a finding"],
     excerpt: "Find what your Supabase data leaves open, prove it with a live test on your own project, fix it with a migration pull request, and prove it closed.",
   },
   {

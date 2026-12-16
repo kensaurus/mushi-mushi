@@ -2878,7 +2878,7 @@
     {
       "method": "GET",
       "path": "/v1/admin/projects/{pid}/integrations",
-      "auth": "apiKeyAuth",
+      "auth": "adminOrApiKey",
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [

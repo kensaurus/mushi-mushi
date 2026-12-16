@@ -178,7 +178,8 @@ export function findingView(r: SecReportRow, now: Date = new Date(), latestFix?:
 
 /** An advisor lint's named objects from its stored facts (check.ts mergeAdvisors), or null. @internal Exported for tests. */
 export function advisorTargetsOf(ruleId: unknown, facts: Record<string, unknown>): SecFindingView['advisorTargets'] {
-  if (ruleId !== 'supabase_advisor') return null
+  // A grouped tenancy finding names its tables or keys the same way (tenancy.ts).
+  if (ruleId !== 'supabase_advisor' && !(typeof ruleId === 'string' && ruleId.startsWith('tenant_'))) return null
   const names = Array.isArray(facts.targets) ? (facts.targets as unknown[]).filter((t): t is string => typeof t === 'string' && t.length > 0) : []
   if (names.length === 0) return null
   const total = typeof facts.targetCount === 'number' && facts.targetCount >= names.length ? facts.targetCount : names.length

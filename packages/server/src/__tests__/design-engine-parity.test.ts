@@ -236,7 +236,9 @@ function ingestApp(db: ReturnType<typeof makeFakeDb>, act = vi.fn(async () => ({
       let result: unknown
       const go = async (i: number): Promise<void> => {
         if (i === r.handlers.length - 1) { result = await r.handlers[i](c); return }
-        await r.handlers[i](c, () => go(i + 1))
+        // A middleware that answers without calling next (a refusal) is the response.
+        const early = await r.handlers[i](c, () => go(i + 1))
+        if (result === undefined && early !== undefined) result = early
       }
       await go(0)
       return result as { status: number; body: { ok: boolean; data: Record<string, unknown> } }
@@ -380,19 +382,15 @@ describe('POST /v1/ingest/recipe scores the scan the CLI pushed', () => {
     }
   })
 
-  it('a push with a key a web page has sent never sets the score, the baseline or dispatches, and says why', async () => {
+  it('refuses a push with a key a web page has sent: no score, no baseline, no dispatch, nothing stored (2026-12-16)', async () => {
     const local = cli.checkRecipe(writeRepo(REPO))
     const db = freshDb({ project_settings: [{ project_id: P, design_deviance_threshold: 0, design_deviance_fail_ci: true, design_drift_autofix: true, autofix_enabled: true }] })
     const act = vi.fn(async () => ({ action: 'baseline' as const }))
     const res = await ingestApp(db, act, { browserSeenAt: '2026-10-01T00:00:00Z' }).push({ commitSha: 'abcdef1', branch: 'main', files: local.files, deviance: cli.pushPayload(local) }, P)
-    const dev = res.body.data.deviance as { action: { action: string; reason: string }; gate: { exceeded: boolean }; reason: string }
-    expect(dev.action).toEqual({ action: 'key_not_trusted', reason: 'key_seen_in_browser' })
-    expect(dev.gate.exceeded).toBe(true) // the CI gate still applies
-    expect(dev.reason).toMatch(/sent by a web page/)
+    expect(res.status).toBe(403)
+    expect((res.body as unknown as { error: { code: string } }).error.code).toBe('CI_KEY_REQUIRED')
     expect(act).not.toHaveBeenCalled()
-    const run = db.table('gate_runs').find((r) => r.gate === 'design_drift')!
-    expect(run.summary).toMatchObject({ phase: 'ci_untrusted_scan' })
-    expect(compose.isScanRun(run as never)).toBe(false)
+    expect(db.table('gate_runs')).toHaveLength(0)
     expect(db.table('metric_series')).toHaveLength(0)
     expect(db.table('reports')).toHaveLength(0)
   })

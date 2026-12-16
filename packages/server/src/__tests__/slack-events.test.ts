@@ -84,11 +84,14 @@ afterEach(() => {
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
+/** The Slack user commandForm sends is linked to the project's owner unless a test seeds otherwise. */
 function seededDb(extra: Record<string, Record<string, unknown>[]> = {}): FakeDb {
   const db = makeFakeDb({
     project_settings: [{ project_id: PROJECT, slack_team_id: TEAM, slack_channel_id: CHANNEL, slack_bot_token_ref: null }],
     voice_intake_sessions: [],
     reports: [],
+    projects: [{ id: PROJECT, owner_id: 'owner-1' }],
+    slack_user_links: [{ slack_team_id: TEAM, slack_user_id: 'U0USER', user_id: 'owner-1' }],
     ...extra,
   })
   state.db = db
@@ -720,6 +723,70 @@ describe('POST /v1/webhooks/slack/commands', () => {
     expect(reply.text).toContain('a &lt; b &amp;&amp; c')
     expect(reply.text).not.toContain('&amp;lt;')
     expect(db.tables.audit_logs[0]).toMatchObject({ actor_type: 'slack', metadata: { slack_user_id: 'U0USER', via: 'slash_command' } })
+  })
+
+  it('refuses resolve, reply and voice from a Slack user not linked to a member, changing nothing', async () => {
+    const db = seededDb({ reports: [WIDGET_REPORT], report_comments: [], slack_user_links: [] })
+    const { app, routes } = fakeApp()
+    const { deps, ingestVoice } = makeDeps()
+    core.registerSlackEventsRoutesWith(app, deps)
+    stubSlackFetch()
+
+    for (const text of ['resolve aaaa1111', 'reply aaaa1111 hello from a stranger', 'voice close every report', 'list', 'open aaaa1111']) {
+      const { ctx } = await signedCtx(commandForm(text), { path: '/v1/webhooks/slack/commands' })
+      const res = await routes['POST /v1/webhooks/slack/commands'](ctx)
+      expect(res.status).toBe(200)
+      const reply = (await res.json()) as { text: string }
+      expect(reply.text, text).toMatch(/link/i)
+      expect(reply.text, text).not.toContain('Checkout button dead')
+    }
+    await new Promise((r) => setTimeout(r, 0))
+    expect(transition.applyReportStatusTransition).not.toHaveBeenCalled()
+    expect(db.tables.report_comments).toHaveLength(0)
+    expect(ingestVoice).not.toHaveBeenCalled()
+  })
+
+  it('lets a viewer list and open, but not resolve or reply', async () => {
+    const db = seededDb({
+      reports: [WIDGET_REPORT],
+      report_comments: [],
+      projects: [{ id: PROJECT, owner_id: 'owner-1', organization_id: 'org-1' }],
+      organization_members: [{ organization_id: 'org-1', user_id: 'viewer-1', role: 'viewer' }],
+      slack_user_links: [{ slack_team_id: TEAM, slack_user_id: 'U0USER', user_id: 'viewer-1' }],
+    })
+    const { app, routes } = fakeApp()
+    core.registerSlackEventsRoutesWith(app, makeDeps().deps)
+    stubSlackFetch()
+
+    const ask = async (text: string) => {
+      const { ctx } = await signedCtx(commandForm(text), { path: '/v1/webhooks/slack/commands' })
+      return ((await (await routes['POST /v1/webhooks/slack/commands'](ctx)).json()) as { text: string }).text
+    }
+    expect(await ask('list')).toContain('Checkout button dead')
+    expect(await ask('resolve aaaa1111')).toContain('viewer')
+    expect(await ask('reply aaaa1111 hi')).toContain('viewer')
+    expect(transition.applyReportStatusTransition).not.toHaveBeenCalled()
+    expect(db.tables.report_comments).toHaveLength(0)
+  })
+
+  it('does not guess a project when the workspace has several and the channel is bound to none', async () => {
+    seededDb({
+      project_settings: [
+        { project_id: PROJECT, slack_team_id: TEAM, slack_channel_id: 'C0ONE', slack_bot_token_ref: null },
+        { project_id: 'other-project', slack_team_id: TEAM, slack_channel_id: 'C0TWO', slack_bot_token_ref: null },
+      ],
+      reports: [REPORT_A],
+    })
+    const { app, routes } = fakeApp()
+    core.registerSlackEventsRoutesWith(app, makeDeps().deps)
+    stubSlackFetch()
+
+    const { ctx } = await signedCtx(commandForm('list'), { path: '/v1/webhooks/slack/commands' })
+    const reply = (await (await routes['POST /v1/webhooks/slack/commands'](ctx)).json()) as { text: string }
+    expect(reply.text).toContain('more than one')
+    expect(reply.text).not.toContain('Checkout button dead')
+    expect(await core.resolveSlackProject(state.db as never, { teamId: TEAM, channelId: CHANNEL })).toBeNull()
+    expect(await core.resolveSlackProject(state.db as never, { teamId: TEAM, channelId: 'C0ONE' })).toEqual({ projectId: PROJECT })
   })
 
   it('rejects an unsigned slash command', async () => {
