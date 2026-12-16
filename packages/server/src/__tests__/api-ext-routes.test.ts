@@ -196,6 +196,8 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   // split out of settings-research.ts.
   { file: 'byok-keys', register: 'registerByokKeysRoutes', count: 15 },
   { file: 'research', register: 'registerResearchRoutes', count: 5 },
+  // 2026-12-16, from api-ext (its upload budget, when the read-only audit steps took it past): skill runs.
+  { file: 'skill-runs', register: 'registerSkillRunRoutes', count: 3 },
 ]
 
 describe('route groups that run in api-more', () => {
@@ -269,7 +271,7 @@ describe('route groups that run in api-repo', () => {
   // For one release, callers still on the previous `api` reach the moved groups through the function
   // that served them before (deploys and a rollback of api alone). A path missing here 404s then.
   it('api-more, api-ext and api-loop pass every moved path on to api-repo', () => {
-    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest']], [ext, ['sdk-upgrade']], [loop, ['ux-runs']]] as const) {
+    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest']], [ext, ['sdk-upgrade', 'skill-runs']], [loop, ['ux-runs']]] as const) {
       expect(from).toContain("proxyToFunction(c.req.raw, 'api-repo'")
       const passed = [...from.matchAll(/'(\/v1\/[^']+)'/g)].map((m) => m[1])
       for (const f of files) {

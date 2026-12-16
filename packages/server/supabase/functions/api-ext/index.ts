@@ -41,7 +41,7 @@
  *          api-ext over the deployment size limit), and so do known holes in
  *          dependencies (ADR 0038) and repo clean-up (ADR 0051) since 2026-11-30.
  *          SDK upgrade PRs run in `api-repo` since 2026-12-09 (api-ext over its
- *          upload budget).
+ *          upload budget), and skill runs since 2026-12-16 (the same budget).
  */
 
 import { Hono } from 'npm:hono@4'
@@ -67,7 +67,6 @@ import { registerQaCoverageRoutes } from '../api/routes/qa-coverage.ts'
 import { registerFullstackAuditRoutes } from '../api/routes/fullstack-audit.ts'
 import { registerSiteAuditRoutes } from '../api/routes/site-audit.ts'
 import { registerMergeQueueRoutes } from '../api/routes/merge-queue.ts'
-import { registerSkillRunRoutes } from '../api/routes/skill-runs.ts'
 import { registerSearchRankRoutes } from '../api/routes/search-rank.ts'
 import { registerLocalFollowupRoutes } from '../api/routes/local-followups.ts'
 import { registerSdkHealthRoutes } from '../api/routes/sdk-health.ts'
@@ -126,7 +125,6 @@ registerQaCoverageRoutes(app)
 registerFullstackAuditRoutes(app)
 registerSiteAuditRoutes(app)
 registerMergeQueueRoutes(app)
-registerSkillRunRoutes(app)
 registerSearchRankRoutes(app)
 registerLocalFollowupRoutes(app)
 registerSdkHealthRoutes(app)
@@ -171,6 +169,18 @@ registerPushRoutes(app)
 // still sends them here: while a deploy runs (api goes last) and after a rollback of api alone.
 // Remove after the release that follows ebt-r5.
 for (const path of ['/v1/admin/projects/:pid/sdk-upgrade', '/v1/admin/projects/:pid/sdk-upgrade/*']) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-ext(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
+
+// Skill runs (ADR 0042) moved to api-repo on 2026-12-16 for this function's upload budget (the read-only
+// audit steps took it past). The previous `api` still sends them here while a deploy runs and after a
+// rollback of api alone. Remove after the next release.
+for (const path of ['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '/v1/admin/projects/:id/skill-runs/:runId/stop']) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-ext(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',

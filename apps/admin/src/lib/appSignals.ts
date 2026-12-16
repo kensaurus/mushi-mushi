@@ -167,7 +167,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
   const freshness: SdkFreshness | 'unknown' = known ? sdkFreshness(seenAt, now) : 'unknown'
   if (freshness === 'cold' && seenAt) {
     const days = Math.floor((now - Date.parse(seenAt)) / DAY_MS)
-    reasons.push({ id: 'silent', title: 'SDK stopped calling in', short: `SDK silent ${days} d`, metric: { value: String(days), unit: 'days silent' }, to: '/connect', weight: 10 })
+    reasons.push({ id: 'silent', title: 'SDK stopped calling in', short: `SDK silent ${days} days`, metric: { value: String(days), unit: 'days silent' }, to: '/connect', weight: 10 })
   }
 
   if (tier !== 0) {

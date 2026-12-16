@@ -237,10 +237,11 @@ export function metricLabel(id: string): string {
 const METRIC_SHORT: Record<string, string> = {
   intent_share: 'Reports with an intent',
   rage_clicks_per_1000_sessions: 'Rage taps / 1,000 visits',
-  inp_p95: 'Slowest tap response (p95)',
+  inp_p95: 'Slowest tap responses',
   repair_paths: 'Bugs closed, fix or not',
   reporter_told: 'Reporters told the fix',
-  closed_untold: 'Closed, no fix, untold',
+  // Review 2026-12-16: "Closed, no fix, untold" was telegraphic.
+  closed_untold: 'Closed without a fix or a word',
   recovery_after_error: 'Recovered after an error',
   self_repair_rate: 'Got past it alone',
   told_fixed_before_live: 'Told "fixed" before live',
@@ -272,10 +273,11 @@ export function metricShortLabel(id: string): string {
  * state line; an unknown reason keeps its own words.
  */
 const REASON_SHORT: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^nothing to count in the last (\d+) days$/, 'none in $1 d'],
-  [/^no reports from your users in (\d+) days$/, 'no user reports, $1 d'],
-  [/^no graded reports from your users in (\d+) days$/, 'no graded user reports, $1 d'],
-  [/^no value in the last (\d+) days$/, 'no value in $1 d'],
+  // Review 2026-12-16: short, in words: "7 days", never "7 d".
+  [/^nothing to count in the last (\d+) days$/, 'none in $1 days'],
+  [/^no reports from your users in (\d+) days$/, 'no user reports in $1 days'],
+  [/^no graded reports from your users in (\d+) days$/, 'no graded user reports in $1 days'],
+  [/^no value in the last (\d+) days$/, 'no value in $1 days'],
   [/^no value from the nightly run lately$/, 'no nightly value lately'],
   [/^the nightly run has nothing stored yet$/, 'nightly run empty'],
   [/^it could not be read just now$/, 'read failed'],

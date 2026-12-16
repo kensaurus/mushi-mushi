@@ -166,7 +166,7 @@ describe('ReviewFollowupsSection', () => {
   it('shows "None sent" when follow-ups are on and nothing went out in the window', async () => {
     mocks.data = { ...BASE, scoreboard: { ...BASE.scoreboard!, dispatched: 0, pushed: 0, noChange: 0 }, recent: [] }
     await render()
-    expect(document.body.querySelector('[data-testid="review-followups-none"]')!.textContent).toBe('None sent in 7 d')
+    expect(document.body.querySelector('[data-testid="review-followups-none"]')!.textContent).toBe('None sent in 7 days')
     expect(document.body.textContent).not.toContain('Review changes, last 7 days')
   })
 

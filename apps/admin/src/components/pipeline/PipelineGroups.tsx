@@ -83,7 +83,7 @@ const TONE_BORDER: Record<SignalTone, string> = {
 
 const DAY = 86_400_000
 
-/** One of the age bar's buckets (lib/pipelineSignals.ts AGE_BUCKET_LABELS): 0–3 d, 3–7 d, 7–30 d, 30 d+. */
+/** One of the age bar's buckets (lib/pipelineSignals.ts AGE_BUCKET_LABELS): 0–3 days, 3–7 days, 7–30 days, 30+ days. */
 type AgeBucket = 0 | 1 | 2 | 3
 
 /**

@@ -198,7 +198,7 @@ export function FixesHeldPage() {
         {counts ? (
           // What this page counts, as a chip with the full scope in the (i) (text walls round 3).
           <p className="mb-1 flex items-center gap-1 text-2xs text-fg-muted" data-testid="fixes-held-scope">
-            <span className="rounded-sm border border-edge-subtle px-1">part of the fixes shipped · 30 d</span>
+            <span className="rounded-sm border border-edge-subtle px-1">part of the fixes shipped · 30 days</span>
             <InfoHint content={HELD_SCOPE} />
           </p>
         ) : null}

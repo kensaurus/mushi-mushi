@@ -43,27 +43,40 @@ export interface Phase2Result<R extends string = SupabaseRuleId> {
 /**
  * SECURITY DEFINER functions outside system schemas that look like they read
  * secrets, with whether `anon` or PUBLIC may execute them. A function counts
- * as secret-reading when its body touches Vault, decrypted secrets, or a
- * table whose name contains "secret" or "key".
+ * as secret-reading when its body, with SQL comments removed, touches Vault,
+ * pgsodium or decrypted secrets, or names something secret-like (secret,
+ * password, credential, api_key, private_key, signing/encryption key, access or
+ * refresh token, byok). A bare "key" does not count: config tables keyed by a
+ * `key` column, `*_key` lookup columns and the word in a comment made every
+ * public leaderboard look like a secret reader (2026-12-16, six false
+ * positives across glot.it and the shared kensaurus database). Trigger
+ * functions are skipped: Postgres refuses to call them directly, so no RPC
+ * can reach them.
  */
+const SECRET_BODY = `regexp_replace(regexp_replace(p.prosrc, '/\\*.*?\\*/', ' ', 'g'), '--[^\\n]*', ' ', 'g')`
+const SECRET_TERMS = `[a-z_]*(secret|password|credential|api_?key|private_key|signing_key|encryption_key|service_role_key|access_token|refresh_token|byok)[a-z_]*`
 export const SQL_SECRET_RPCS = `
-select n.nspname as schema,
-       p.proname as name,
-       pg_get_function_identity_arguments(p.oid) as args,
-       p.prosecdef as security_definer,
-       has_function_privilege('anon', p.oid, 'EXECUTE') as anon_execute,
-       exists (
-         select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-          where a.grantee = 0 and a.privilege_type = 'EXECUTE'
-       ) as public_execute,
-       (p.prosrc ilike '%vault.%'
-        or p.prosrc ilike '%decrypted_secret%'
-        or p.prosrc ~* '\\m[a-z_]*(secret|key)s?[a-z_]*\\M') as reads_secrets
-  from pg_proc p
-  join pg_namespace n on n.oid = p.pronamespace
- where n.nspname not in ('pg_catalog', 'information_schema', 'vault', 'pgsodium', 'extensions', 'graphql', 'graphql_public', 'realtime', 'supabase_functions', 'storage', 'auth', 'net', 'cron')
-   and p.prokind = 'f'
-   and p.prosecdef
+select schema, name, args, security_definer, anon_execute, public_execute,
+       (body ~* '\\mvault\\.|decrypted_secret|\\mpgsodium\\.' or body ~* '\\m${SECRET_TERMS}\\M') as reads_secrets,
+       (select string_agg(distinct lower(m[1]), ',') from regexp_matches(body, '(\\mvault\\.[a-z_]+|decrypted_secrets?|\\mpgsodium\\.[a-z_]+|\\m${SECRET_TERMS}\\M)', 'gi') m) as secret_terms
+  from (
+    select n.nspname as schema,
+           p.proname as name,
+           pg_get_function_identity_arguments(p.oid) as args,
+           p.prosecdef as security_definer,
+           has_function_privilege('anon', p.oid, 'EXECUTE') as anon_execute,
+           exists (
+             select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+              where a.grantee = 0 and a.privilege_type = 'EXECUTE'
+           ) as public_execute,
+           ${SECRET_BODY} as body
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname not in ('pg_catalog', 'information_schema', 'vault', 'pgsodium', 'extensions', 'graphql', 'graphql_public', 'realtime', 'supabase_functions', 'storage', 'auth', 'net', 'cron', 'pgbouncer')
+       and p.prokind = 'f'
+       and p.prosecdef
+       and p.prorettype <> 'trigger'::regtype
+  ) f
  order by 1, 2
 `.trim()
 
@@ -105,6 +118,8 @@ export interface SecretRpcRow {
   anon_execute: boolean
   public_execute: boolean
   reads_secrets: boolean
+  /** Comma-separated secret-like terms the body matched, for the evidence. */
+  secret_terms?: string | null
 }
 
 function quoteIdent(s: string): string {
@@ -126,7 +141,7 @@ export function evaluateSecretRpcs(rows: readonly SecretRpcRow[] | null): Phase2
       message: `${fn} reads secrets and anyone can call it without signing in.`,
       target: fn,
       fix: `Add a migration file (do not run it by hand on production) with:\n  revoke execute on function ${fn} from anon, public;\nThen apply it with your normal migration step. Copied functions keep their grants, so check the other projects too.`,
-      evidence: { anonExecute: r.anon_execute, publicExecute: r.public_execute },
+      evidence: { anonExecute: r.anon_execute, publicExecute: r.public_execute, secretTerms: r.secret_terms ?? null },
     }
   })
   return { ruleId, state: 'finding', reason: `${bad.length} function${bad.length === 1 ? '' : 's'} that read secrets can be called by anyone.`, findings }

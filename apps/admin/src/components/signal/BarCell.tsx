@@ -95,10 +95,11 @@ export function ThresholdBar({
   fill: number
   warn: number | null
   crit: number | null
-  level: 'ok' | 'warn' | 'crit'
+  /** `unsure`: its interval straddles the line (lib/uncertainty.ts): grey, never green or red. */
+  level: 'ok' | 'warn' | 'crit' | 'unsure'
   label: string
 }) {
-  const colour = level === 'crit' ? 'bg-st-failed' : level === 'warn' ? 'bg-st-slow' : 'bg-st-passed'
+  const colour = level === 'crit' ? 'bg-st-failed' : level === 'warn' ? 'bg-st-slow' : level === 'unsure' ? 'bg-st-idle' : 'bg-st-passed'
   const pct = (v: number) => `${Math.max(0, Math.min(100, v * 100))}%`
   return (
     <span className="flex min-w-0 items-center gap-1.5" data-level={level}>

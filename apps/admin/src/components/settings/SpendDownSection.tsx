@@ -173,7 +173,7 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
                 <ChipLine
                   text={score}
                   chips={[
-                    `${k.scoreboard.days} d`,
+                    `${k.scoreboard.days} days`,
                     `${k.scoreboard.totals.runs} runs`,
                     `→ ${k.scoreboard.totals.prsOpened} PRs`,
                     `→ ${k.scoreboard.totals.verdicts.merge} mergeable`,

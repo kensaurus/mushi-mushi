@@ -955,8 +955,8 @@ forwardToApiExt(['/v1/admin/pipeline', '/v1/admin/pipeline/actions', '/v1/admin/
 forwardToApiExt(['/v1/admin/reports/:id/sentry/close']);
 
 forwardToApiExt(['/v1/admin/projects/:id/local-followups', '/v1/admin/fixes/:id/local-followup', '/v1/admin/fixes/:id/local-followup/done']);
-// skill-runs.ts (ADR 0042); deploy size limit, 2026-10-23.
-forwardToApiExt(['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '/v1/admin/projects/:id/skill-runs/:runId/stop']);
+// skill-runs.ts (ADR 0042): api-ext from 2026-10-23 (deploy size limit), api-repo since 2026-12-16 (api-ext's upload budget).
+forwardToApiRepo(['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '/v1/admin/projects/:id/skill-runs/:runId/stop']);
 // search-rank.ts; deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/search-ranks', '/v1/admin/projects/:id/search-ranks/run']);
 // code-health.ts: served by api-repo (api upload budget, 2026-12-12: the MCP breakdown words took api past it).

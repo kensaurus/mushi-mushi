@@ -57,6 +57,7 @@ import { registerByokKeysRoutes } from '../api/routes/byok-keys.ts'
 import { registerResearchRoutes } from '../api/routes/research.ts'
 import { registerFixRolesRoutes } from '../api/routes/fix-roles.ts'
 import { registerAuditPipelineRoutes } from '../api/routes/audit-pipelines.ts'
+import { registerSkillRunRoutes } from '../api/routes/skill-runs.ts'
 
 ensureSentry('api-repo')
 
@@ -88,6 +89,8 @@ registerResearchRoutes(app)
 registerFixRolesRoutes(app)
 // Read-only audit pipelines (skill-audit-steps.ts): the payer and router modules are already here.
 registerAuditPipelineRoutes(app)
+// Skill runs (ADR 0042), from api-ext on 2026-12-16 (its upload budget).
+registerSkillRunRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

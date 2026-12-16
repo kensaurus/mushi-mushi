@@ -1,6 +1,29 @@
 {
   "entries": [
     {
+      "id": "2026-12-16-keys-and-slack-act-as-you",
+      "date": "2026-12-16",
+      "title": "Slack commands, CI pushes and rewards consent · each needs the right account or key",
+      "summary": "/mushi commands in Slack act as your linked Mushi Mushi account, as the buttons do: list and open need membership of the app, resolve, reply and voice need a role above viewer, and an unlinked Slack account gets a one-time link. In a workspace connected to several apps, run them in the channel bound to the app. Pushes from CI (code health, source maps, recipe and radar results) need a key only your CI holds: a key your app or website also sends is refused, so mint one under Projects › SDK ingest key and save it as MUSHI_INGEST_KEY. `mushi index` and the per-app Slack test need a key that can make changes (`mushi login --upgrade-scope`). Changing a person's rewards consent needs proof of who they are (your sign-in token, or a signed X-Mushi-User-Token), and an app set up to verify its users earns points only on activity that carries that proof."
+    },
+    {
+      "id": "2026-12-16-security-tenancy-check",
+      "date": "2026-12-16",
+      "title": "Security · each customer's data stays with that customer",
+      "summary": "For apps where many customers share one database, Security reads which column names the customer (company_id, workspace_id, …) and checks nine rules: policies and writes on that column, user_metadata, unique keys, foreign keys, indexes, offboarding keys and server roles that skip row level security. Each rule is one mark on the Findings view. Nothing is filed until you confirm the column there; what the check cannot judge is shown, never filed.",
+      "upgrade": {
+        "change": "Scans of apps with a tenant column show a Tenancy card on Security › Findings. Tenancy findings are filed only after you press Confirm there, and their fixes never start on their own (except adding an index).",
+        "default": "opt-in",
+        "turnOff": "Press No tenants on the Tenancy card, or turn a tenancy rule off for the app."
+      }
+    },
+    {
+      "id": "2026-12-16-honest-uncertainty-plain-words",
+      "date": "2026-12-16",
+      "title": "Promises and Triage grading say “Can't tell yet” when a number is within noise of its target",
+      "summary": "A share held to a target, such as the grader agreeing with 12 of 15 diagnoses against 80%, is now read with its 95% range. It meets the target only when the whole range does, needs you when the whole range is below, and otherwise says “Can't tell yet” with the range, for example “could be 55% to 93%”. Before, 12 of 15 showed green and 11 of 14 amber. Numbers say their units in words (“7 days”, “3 reports”, “no reports yet”, “3 days ago”), every (i) opens on a tap, and the Promises table fits a phone."
+    },
+    {
       "id": "2026-12-16-one-fact-one-place",
       "date": "2026-12-16",
       "title": "Home, Sign-offs, Promises and Fixes say each held-fix number the same way",
