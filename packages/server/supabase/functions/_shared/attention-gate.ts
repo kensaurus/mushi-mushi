@@ -69,11 +69,13 @@ export async function attentionWait(db: SupabaseClient, projectId: string, repor
 export async function attentionForLane(db: SupabaseClient, projectId: string, reportIds: string[]): Promise<{ reason: string | null; started: () => void }> {
   const step = reportIds.length === 0 ? 'off' : await gateStep(db, projectId)
   if (step === 'off') return { reason: null, started: () => {} }
-  const reason = step === 'unread' ? UNREACHABLE : await ask({ projectId, reportIds, reserve: false })
+  // Only the pick the lane would have claimed is recorded as waiting: Home counts fixes, not polls.
+  const reason = step === 'unread' ? UNREACHABLE : await ask({ projectId, reportIds: reportIds.slice(0, 1), reserve: false })
   return { reason, started: () => void ask({ projectId, reportIds: [], reserve: true }).catch(() => null) }
 }
 
 /** The report's fix started: it no longer waits (Home's "Waiting for your time"). Best effort. */
 export async function clearAttentionWait(db: SupabaseClient, projectId: string, reportId: string): Promise<void> {
+  if (!(await releaseFlagOn(db, projectId, 'attention_budget').catch(() => false))) return
   await db.from('attention_waits').delete().eq('project_id', projectId).eq('report_id', reportId).then(() => undefined, () => undefined)
 }

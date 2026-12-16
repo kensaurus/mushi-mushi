@@ -214,11 +214,34 @@ describe('dispatchFixForReport with attention_budget on (ring 0)', () => {
   })
 })
 
+describe('fixes already started count until their review lands (in flight)', () => {
+  it('a second automatic fix after the cache is gone still sees the first one started', async () => {
+    // One open held PR: 30 minutes. 30 + 10 fits in 45; with the first fix queued, 30 + 10 + 10 does not.
+    const d = db({ budget: 45, held: 1 })
+    expect(await run('automatic')).toMatchObject({ ok: true })
+    expect(d.table('fix_dispatch_jobs')).toHaveLength(1)
+    attn.resetAttentionCache()
+    d.table('reports').push({ id: '20000000-0000-4000-8000-000000000002', project_id: P, status: 'classified', category: 'bug', lane: 'bug', source: 'ux_scorecard' })
+    const r = await dispatch.dispatchFixForReport({ projectId: P, reportId: '20000000-0000-4000-8000-000000000002', skipMembershipCheck: true, trigger: 'automatic' })
+    expect(r).toMatchObject({ ok: false, code: 'WAITING_FOR_TIME' })
+    expect(r.message).toContain('1 more already started will need you too')
+  })
+
+  it('an open fix PR no review has finished counts as started', async () => {
+    const d = db({ budget: 45, held: 1 })
+    d.table('fix_attempts').push({ ...openHeld(9), id: 'fa-new', report_id: 'r-new', commit_sha: 'head-new' })
+    expect(await run('automatic')).toMatchObject({ ok: false, code: 'WAITING_FOR_TIME' })
+  })
+})
+
 describe("attentionForLane: a lane's own picks", () => {
   it('over the budget every own pick waits with the reason; within it none does', async () => {
     db({ budget: 30, held: 1 })
-    const held = await gate.attentionForLane(state.db as never, P, ['a', 'b'])
+    const d = state.db as FakeDb
+    const held = await gate.attentionForLane(state.db as never, P, ['30000000-0000-4000-8000-00000000000a', '30000000-0000-4000-8000-00000000000b'])
     expect(held.reason).toMatch(/^Waiting for your time/)
+    // Home counts the one pick the lane would have claimed, not every candidate of every poll.
+    expect(d.table('attention_waits').map((w) => w.report_id)).toEqual(['30000000-0000-4000-8000-00000000000a'])
     attn.resetAttentionCache()
     db({ budget: 600, held: 1 })
     expect((await gate.attentionForLane(state.db as never, P, ['a'])).reason).toBeNull()

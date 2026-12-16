@@ -19,7 +19,7 @@ import { releaseFlagOn } from './rollout.ts'
 import { isOpenFixPr } from './autofix-brakes.ts'
 import { holdState, isHeldVerdict } from './fold-holds.ts'
 import { heldReadBucket, heldReadLeastMinutes, heldRiskOf, loadHeldShips, readHoldDecisions } from './hold-decisions-db.ts'
-import { attentionVerdict, FIX_READ_FLOOR_MINUTES, LIKELY_HISTORY, likelyNeedsPerson, type AttentionVerdict, type FixRecordRow, type LikelyCall } from './attention-budget.ts'
+import { attentionVerdict, LIKELY_HISTORY, likelyNeedsPerson, type AttentionVerdict, type FixRecordRow, type LikelyCall } from './attention-budget.ts'
 
 type Db = Pick<SupabaseClient, 'from'>
 
@@ -28,6 +28,8 @@ const TTL_MS = 60_000
 const RECORD_TTL_MS = 10 * 60_000
 /** Open held pull requests older than this no longer count (a stale PR is closed, not read). */
 const OPEN_HELD_MAX_AGE_MS = 60 * 86_400_000
+/** A queued or running job older than this no longer counts as in flight (a stuck job never holds the gate). */
+const IN_FLIGHT_MAX_AGE_MS = 6 * 3600_000
 /** "Waiting for your time" counts waits seen in this window. */
 export const WAIT_WINDOW_MS = 24 * 3600_000
 
@@ -48,6 +50,12 @@ export interface OwnerDebt {
   openHeldMinutes: number
   openHeld: number
   apps: number
+  /**
+   * Fixes already started and not reviewed yet, per app (queued or running automatic jobs, active lane
+   * claims, open fix PRs with no completed review): the gate counts them at the 10-minute floor in apps
+   * likely to need a person. Not part of `minutes`, which is what waits to be read now.
+   */
+  inFlightByApp: Record<string, number>
 }
 
 /** Is the gate on for this app (release flag attention_budget)? A flag that cannot be read is off. */
@@ -97,13 +105,31 @@ async function ownedApps(db: Db, ownerId: string): Promise<string[] | null> {
   return ((data ?? []) as Array<{ id: string }>).map((p) => p.id)
 }
 
-/** Open fix PRs the AI review held and no person decided on their head, each at its reading-time lower bound. */
-async function openHeldMinutes(db: Db, projectIds: readonly string[]): Promise<{ minutes: number; count: number } | null> {
-  if (projectIds.length === 0) return { minutes: 0, count: 0 }
+/** In-flight automatic starts per app with no PR yet: queued or running cloud jobs, active lane claims. */
+async function inFlightStarts(db: Db, projectIds: readonly string[]): Promise<Map<string, number> | null> {
+  const out = new Map<string, number>()
+  if (projectIds.length === 0) return out
+  const since = new Date(Date.now() - IN_FLIGHT_MAX_AGE_MS).toISOString()
+  const [jobs, claims] = await Promise.all([
+    db.from('fix_dispatch_jobs').select('project_id').in('project_id', projectIds as string[]).in('status', ['queued', 'running']).eq('dispatch_metadata->>trigger', 'automatic').gte('created_at', since).limit(500),
+    db.from('work_claims').select('project_id').in('project_id', projectIds as string[]).eq('status', 'active').eq('from_queue', false).is('pr_url', null).gt('lease_until', new Date().toISOString()).limit(500),
+  ])
+  if (jobs.error || claims.error) return null
+  for (const r of [...(jobs.data ?? []), ...(claims.data ?? [])] as Array<{ project_id: string }>) out.set(r.project_id, (out.get(r.project_id) ?? 0) + 1)
+  return out
+}
+
+/**
+ * Open fix PRs the AI review held and no person decided on their head, each at its reading-time lower
+ * bound; and, per app, the open fix PRs no review has finished yet (in flight).
+ */
+async function openHeldMinutes(db: Db, projectIds: readonly string[]): Promise<{ minutes: number; count: number; unreviewed: Map<string, number> } | null> {
+  const unreviewed = new Map<string, number>()
+  if (projectIds.length === 0) return { minutes: 0, count: 0, unreviewed }
   const since = new Date(Date.now() - OPEN_HELD_MAX_AGE_MS).toISOString()
   const { data, error } = await db
     .from('fix_attempts')
-    .select('id, commit_sha, files_changed, expectation, lines_changed, pr_url, pr_state, merged_at, status')
+    .select('id, project_id, commit_sha, files_changed, expectation, lines_changed, pr_url, pr_state, merged_at, status')
     .in('project_id', projectIds as string[])
     .not('pr_url', 'is', null)
     .is('merged_at', null)
@@ -111,9 +137,9 @@ async function openHeldMinutes(db: Db, projectIds: readonly string[]): Promise<{
     .gte('created_at', since)
     .limit(1000)
   if (error) return null
-  type A = { id: string; commit_sha: string | null; files_changed: unknown; expectation: unknown; lines_changed: number | null; pr_url: string | null; pr_state: string | null; merged_at: string | null; status: string | null }
+  type A = { id: string; project_id: string; commit_sha: string | null; files_changed: unknown; expectation: unknown; lines_changed: number | null; pr_url: string | null; pr_state: string | null; merged_at: string | null; status: string | null }
   const open = ((data ?? []) as A[]).filter((a) => isOpenFixPr(a))
-  if (open.length === 0) return { minutes: 0, count: 0 }
+  if (open.length === 0) return { minutes: 0, count: 0, unreviewed }
   const verdicts = new Map<string, string>()
   const ids = open.map((a) => a.id)
   for (let i = 0; i < ids.length; i += 100) {
@@ -128,8 +154,9 @@ async function openHeldMinutes(db: Db, projectIds: readonly string[]): Promise<{
     if (rErr) return null
     for (const x of (r ?? []) as Array<{ fix_attempt_id: string; verdict: string }>) if (!verdicts.has(x.fix_attempt_id)) verdicts.set(x.fix_attempt_id, x.verdict)
   }
+  for (const a of open) if (!verdicts.has(a.id)) unreviewed.set(a.project_id, (unreviewed.get(a.project_id) ?? 0) + 1)
   const held = open.filter((a) => isHeldVerdict(verdicts.get(a.id)))
-  if (held.length === 0) return { minutes: 0, count: 0 }
+  if (held.length === 0) return { minutes: 0, count: 0, unreviewed }
   const decisions = await readHoldDecisions(db as SupabaseClient, held.map((a) => a.id))
   let minutes = 0
   let count = 0
@@ -139,7 +166,7 @@ async function openHeldMinutes(db: Db, projectIds: readonly string[]): Promise<{
     minutes += heldReadLeastMinutes(heldReadBucket(a.expectation, files, typeof a.lines_changed === 'number' ? a.lines_changed : null).bucket)
     count++
   }
-  return { minutes, count }
+  return { minutes, count, unreviewed }
 }
 
 /**
@@ -152,13 +179,16 @@ export async function ownerDebt(db: Db, ownerId: string, opts: { fresh?: boolean
   const apps = await ownedApps(db, ownerId)
   if (!apps) return null
   // In parallel: Promise health waits on this, and an owner can have many apps.
-  const [held, open] = await Promise.all([
+  const [held, open, starts] = await Promise.all([
     Promise.all(apps.map((id) => loadHeldShips(db as SupabaseClient, id, { countsOnly: true }).catch(() => null))),
     openHeldMinutes(db, apps),
+    inFlightStarts(db, apps),
   ])
-  if (!open || held.some((h) => h === null)) return null
+  if (!open || !starts || held.some((h) => h === null)) return null
   const heldShippedMinutes = held.reduce((n, h) => n + (h?.counts.highUnreadLeastMinutes ?? 0), 0)
-  const debt: OwnerDebt = { minutes: heldShippedMinutes + open.minutes, heldShippedMinutes, openHeldMinutes: open.minutes, openHeld: open.count, apps: apps.length }
+  const inFlightByApp: Record<string, number> = {}
+  for (const [id, n] of [...starts, ...open.unreviewed]) inFlightByApp[id] = (inFlightByApp[id] ?? 0) + n
+  const debt: OwnerDebt = { minutes: heldShippedMinutes + open.minutes, heldShippedMinutes, openHeldMinutes: open.minutes, openHeld: open.count, apps: apps.length, inFlightByApp }
   debtCache.set(ownerId, { at: Date.now(), debt })
   return debt
 }
@@ -213,14 +243,19 @@ async function verdictFor(db: Db, projectId: string): Promise<{ verdict: Attenti
   const likely = (await appRecord(db, projectId)) ?? { likely: true, basis: 'its record could not be read', needed: 0, of: 0 }
   if (!likely.likely) return { verdict: { allowed: true, why: 'unlikely' }, owner }
   const debt = await ownerDebt(db, owner)
-  return { verdict: attentionVerdict({ budget, debt: debt?.minutes ?? null, likely }), owner }
+  // Fixes already started in the owner's apps that are likely to need a person (unknown is likely).
+  let inFlight = 0
+  for (const [app, n] of Object.entries(debt?.inFlightByApp ?? {})) {
+    if (n > 0 && ((await appRecord(db, app))?.likely ?? true)) inFlight += n
+  }
+  return { verdict: attentionVerdict({ budget, debt: debt?.minutes ?? null, likely, inFlight }), owner }
 }
 
-/** Reserve a let-through fix's reading time in the owner's cached debt. */
-function reserve(owner: string | null): void {
+/** A let-through fix is in flight from now: the cached debt counts it until the next read sees it. */
+function reserve(owner: string | null, projectId: string): void {
   if (!owner) return
   const hit = debtCache.get(owner)
-  if (hit) debtCache.set(owner, { at: hit.at, debt: { ...hit.debt, minutes: hit.debt.minutes + FIX_READ_FLOOR_MINUTES } })
+  if (hit) debtCache.set(owner, { at: hit.at, debt: { ...hit.debt, inFlightByApp: { ...hit.debt.inFlightByApp, [projectId]: (hit.debt.inFlightByApp[projectId] ?? 0) + 1 } } })
 }
 
 /** A wait, recorded for Home ("Waiting for your time"). Best effort: a failed write never blocks. */
@@ -241,7 +276,7 @@ export async function gateAnswer(db: Db, input: { projectId: string; reportIds: 
     await recordWaits(db, input.projectId, input.reportIds)
     return verdict.reason
   }
-  if (input.reserve && verdict.why === 'within') reserve(owner)
+  if (input.reserve && verdict.why === 'within') reserve(owner, input.projectId)
   return null
 }
 

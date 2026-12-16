@@ -13,7 +13,9 @@
  *          Unset, nothing is throttled and the console asks for it. Set, a fix Mushi Mushi would
  *          start on its own that is likely to need a person starts only while the debt plus that
  *          fix's reading time stays within the budget; otherwise it waits ("Waiting for your time").
- *          A person's own "Fix it", and fixes unlikely to need a person, never wait.
+ *          A person's own "Fix it", and fixes unlikely to need a person, never wait. Projected debt also
+ *          counts the automatic fixes already started and not yet reviewed (in flight), each at the
+ *          10-minute floor: a fix started a minute ago needs a person too, before its review lands.
  *
  *          Likely to need a person: Mushi Mushi cannot see a fix's files before it is written, so the
  *          call is the app's own record. Of its last LIKELY_HISTORY reviewed fixes, the share the AI
@@ -84,17 +86,19 @@ export function minutesWords(minutes: number): string {
  * it could not be read, so a likely fix waits (fail closed, as the ask cap does); `budget` null:
  * the owner has not set one, so nothing waits.
  */
-export function attentionVerdict(input: { budget: number | null; debt: number | null; likely: LikelyCall; fixMinutes?: number }): AttentionVerdict {
+export function attentionVerdict(input: { budget: number | null; debt: number | null; likely: LikelyCall; fixMinutes?: number; inFlight?: number }): AttentionVerdict {
   if (input.budget == null) return { allowed: true, why: 'no_budget' }
   if (!input.likely.likely) return { allowed: true, why: 'unlikely' }
   if (input.debt == null) {
     return { allowed: false, brake: 'attention_budget', reason: 'Waiting for your time: Mushi Mushi could not add up what waits for you to read, so it starts no fix that is likely to need you now. It tries again on the next run.' }
   }
   const fix = input.fixMinutes ?? FIX_READ_FLOOR_MINUTES
-  if (input.debt + fix <= input.budget) return { allowed: true, why: 'within' }
+  const started = (input.inFlight ?? 0) * FIX_READ_FLOOR_MINUTES
+  if (input.debt + started + fix <= input.budget) return { allowed: true, why: 'within' }
+  const flight = input.inFlight ? `, ${input.inFlight} more already started will need you too` : ''
   return {
     allowed: false,
     brake: 'attention_budget',
-    reason: `Waiting for your time: at least ${minutesWords(input.debt)} of fixes already wait for you to read, against your ${minutesWords(input.budget)} a week, and this one is likely to need you too (${input.likely.basis}). It starts once you read some.`,
+    reason: `Waiting for your time: at least ${minutesWords(input.debt)} of fixes already wait for you to read${flight}, against your ${minutesWords(input.budget)} a week, and this one is likely to need you too (${input.likely.basis}). It starts once you read some.`,
   }
 }
