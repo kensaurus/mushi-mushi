@@ -1,4 +1,4 @@
-import type { MushiPerformanceMetrics } from '@mushi-mushi/core';
+import type { MushiPerformanceMetrics, MushiSessionEventPayload } from '@mushi-mushi/core';
 
 export interface PerformanceCapture {
   getMetrics(): MushiPerformanceMetrics;
@@ -28,6 +28,21 @@ function describeElement(target: EventTarget | null | undefined): string | undef
   const id = el.id ? `#${el.id}` : '';
   const cls = el.classList && el.classList.length > 0 ? `.${el.classList[0]}` : '';
   return `${tag}${id}${cls}`;
+}
+
+/**
+ * The page's load, jumps and slowest answer to a tap for its session (promise N2): three numbers,
+ * no element, address or text. A page that never shifted is a measured 0 where the browser can
+ * tell. A page first opened in a background tab has no load time: it painted when someone looked.
+ */
+export function visitVitals(m: MushiPerformanceMetrics): Partial<MushiSessionEventPayload> {
+  const { lcp, inp, cls = globalThis.PerformanceObserver?.supportedEntryTypes?.includes('layout-shift') ? 0 : undefined } = m;
+  const hidden = performance.getEntriesByType?.('visibility-state')?.some((e) => e.name === 'hidden' && e.startTime < lcp!);
+  return {
+    lcp_ms: lcp === undefined || hidden ? undefined : Math.round(lcp),
+    cls: cls === undefined ? cls : Math.round(cls * 1000) / 1000,
+    inp_ms: inp === undefined ? inp : Math.round(inp),
+  };
 }
 
 export function createPerformanceCapture(): PerformanceCapture {
@@ -63,13 +78,22 @@ export function createPerformanceCapture(): PerformanceCapture {
     }
 
     try {
-      let clsValue = 0;
+      // The worst burst of shifts, as Web Vitals counts CLS: shifts under 1 s apart, 5 s at most.
+      // A plain sum grew for as long as a tab stayed open.
+      let burst = 0;
+      let first = 0;
+      let last = -Infinity;
       const clsObserver = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          if (!(entry as PerformanceEntry & { hadRecentInput?: boolean }).hadRecentInput) {
-            clsValue += (entry as PerformanceEntry & { value?: number }).value ?? 0;
-            metrics.cls = clsValue;
+        for (const entry of list.getEntries() as Array<PerformanceEntry & { hadRecentInput?: boolean; value?: number }>) {
+          if (entry.hadRecentInput) continue;
+          const at = entry.startTime;
+          if (at - last > 1000 || at - first > 5000) {
+            burst = 0;
+            first = at;
           }
+          last = at;
+          burst += entry.value ?? 0;
+          metrics.cls = Math.max(metrics.cls ?? 0, burst);
         }
       });
       clsObserver.observe({ type: 'layout-shift', buffered: true });
@@ -160,6 +184,9 @@ export function createPerformanceCapture(): PerformanceCapture {
           if (metrics.fid === undefined) {
             metrics.fid = entry.processingStart - entry.startTime;
           }
+          // The event observer skips answers under its threshold: without this, only slow
+          // pages would have an INP (web-vitals feeds it the first input too).
+          metrics.inp ??= entry.duration;
         }
       });
       fidObserver.observe({ type: 'first-input', buffered: true });

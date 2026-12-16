@@ -203,9 +203,13 @@ const METRIC_LABEL: Record<string, string> = {
   intent_share: 'Reports that say what the person was trying to do',
   journey_completion: 'Journeys finished',
   rage_clicks_per_1000_sessions: 'Rage taps per 1,000 visits',
-  inp_p95: 'Slowest response to a tap, in reports (95th percentile)',
-  lcp_p75: 'Time until the page showed its main content, in reports (75th percentile)',
-  cls_p75: 'How much the page jumped while loading, in reports (75th percentile)',
+  // Owner's recheck, 2026-12-16: ordinary visits are N2's numbers; a report only samples people already in trouble.
+  visit_lcp_p75: 'Time until the page showed its main content, in every visit that measured it (3 of 4 visits were at least this fast). Good is 2.5 s or less',
+  visit_inp_p75: 'Slowest answer to a tap in a visit, in every visit that measured it (3 of 4 visits were at least this fast). Good is 0.2 s or less',
+  visit_cls_p75: 'How much the page jumped in a visit, in every visit that measured it (3 of 4 visits jumped this much or less). Good is 0.1 or less',
+  inp_p95: 'Slowest answer to a tap, only for people who sent a report (95th percentile)',
+  lcp_p75: 'Time until the page showed its main content, only for people who sent a report (75th percentile)',
+  cls_p75: 'How much the page jumped, only for people who sent a report (75th percentile)',
   lost_input_reports: codeReports('con'),
   // r8 #1: it counted closes without a fix too ("Bugs repaired 149" beside Timeline's 139).
   repair_paths: 'Bugs closed: with a fix, and without one',
@@ -253,9 +257,12 @@ export function metricLabel(id: string): string {
 const METRIC_SHORT: Record<string, string> = {
   intent_share: 'Reports with an intent',
   rage_clicks_per_1000_sessions: 'Rage taps / 1,000 visits',
-  inp_p95: 'Slowest tap responses',
-  lcp_p75: 'Page load, in reports',
-  cls_p75: 'Page jumps, in reports',
+  visit_lcp_p75: 'Page load',
+  visit_inp_p75: 'Answer to a tap',
+  visit_cls_p75: 'Page jumps',
+  inp_p95: 'Answer to a tap, reporters only',
+  lcp_p75: 'Page load, reporters only',
+  cls_p75: 'Page jumps, reporters only',
   repair_paths: 'Bugs closed, fix or not',
   reporter_told: 'Reporters told the fix',
   // Review 2026-12-16: "Closed, no fix, untold" was telegraphic.
@@ -333,6 +340,25 @@ const NOT_MEASURED_NO_USER_REPORTS = 'Not measured: no user reports'
  * The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". Below the
  * first-read gate a breakdown count's number is its checked reports only (review r7 S4).
  */
+/** "180 ms", "2.4 s": a wait as people say it. */
+export function msWords(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
+}
+
+/** The page vitals of ordinary visits (end_user_sessions), not of reports. */
+export function isVisitVital(id: string): boolean {
+  return id === 'visit_lcp_p75' || id === 'visit_inp_p75' || id === 'visit_cls_p75'
+}
+
+/** ", from 151 of 206 visits" or ", from 8 reports": what a wait or a jump was measured on. */
+function fromWords(m: PromiseHealthMetric): string {
+  if (m.of == null) return ''
+  if (!isVisitVital(m.id)) return `, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}`
+  const all = m.detail?.all_sessions
+  const of = typeof all === 'number' ? ` of ${all.toLocaleString('en-US')}` : ''
+  return `, from ${m.of.toLocaleString('en-US')}${of} ${m.of === 1 && !of ? 'visit' : 'visits'}`
+}
+
 export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRST_READ_SPECIES_SHOWN, opts: { noUserReportsSaid?: boolean } = {}): string {
   if (!m.computed) return ''
   const familyOnly = familyOnlySplit(m, speciesShown)
@@ -408,13 +434,16 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
     case 'kinds':
       return `${m.value}`
     case 'ms':
-      return m.of != null ? `${Math.round(m.value)} ms, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}` : `${Math.round(m.value)} ms`
+      return `${msWords(m.value)}${fromWords(m)}`
     case 'score':
-      return m.of != null ? `${m.value.toFixed(2)}, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}` : m.value.toFixed(2)
+      return `${m.value.toFixed(2)}${fromWords(m)}`
     default:
       return m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
   }
 }
+
+/** Why no visit carries a page vital: the app's SDK does not send them yet. */
+export const VISIT_VITALS_MISSING = 'Not measured: needs a newer @mushi-mushi/web in this app'
 
 /** "Produced lately" (server FRESH_DAYS), in words. */
 const FRESH_WORDS = '7 days'
@@ -425,6 +454,7 @@ const FRESH_WORDS = '7 days'
  */
 function notMeasuredWords(m: PromiseHealthMetric): string {
   const days = m.windowDays ?? 7
+  if (isVisitVital(m.id) && m.of === 0) return VISIT_VITALS_MISSING
   const reason = m.notMeasuredReason ?? (m.audience === 'users' && m.reports === 0 ? 'no_user_reports' : m.of === 0 ? 'empty_window' : 'not_lately')
   switch (reason) {
     case 'read_failed':

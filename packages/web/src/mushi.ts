@@ -65,6 +65,7 @@ import {
   createNetworkCapture,
   createScreenshotCapture,
   createPerformanceCapture,
+  visitVitals,
   createElementSelector,
   createTimelineCapture,
   createDiscoveryCapture,
@@ -238,6 +239,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   // setConsent('granted'), whichever tracker initialises first.
   let unsubPageViewHistory: (() => void) | null = null;
   let sessionTrackingStarted = false;
+  let sessions = 0;
   function startSessionTracking() {
     if (sessionTrackingStarted) return;
     sessionTrackingStarted = true;
@@ -247,7 +249,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       reporterToken: getReporterToken(bootstrapConfig.projectId) ?? null,
       projectId: bootstrapConfig.projectId,
       analytics: bootstrapConfig.analytics,
-      payloadExtra: rageCount?.extra,
+      // Page vitals ride on the same requests as the rage count, with this page's first session
+      // only: one started after an idle stop did not load the page.
+      payloadExtra(kind) {
+        if (kind === 'session_start') sessions++;
+        return {
+          ...rageCount?.extra(kind),
+          ...(sessions < 2 && (kind === 'session_heartbeat' || kind === 'session_end') && perfCap ? visitVitals(perfCap.getMetrics()) : {}),
+        };
+      },
       // This package owns the history patch (history-patch.ts):
       // installAutoBreadcrumbs() captures History.prototype.pushState (the
       // native) and assigns its own wrapper to history.pushState, which

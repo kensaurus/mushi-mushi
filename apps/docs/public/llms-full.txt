@@ -8914,6 +8914,26 @@ show **Rage taps per 1,000 visits** under promise N2.
 - **Mobile:** React Native has no rage-click detection, so its sessions are
   not counted.
 
+### Page speed per session
+
+The web SDK sends three numbers with each session, so promise N2 on the
+Promises page describes everyone's visits, not only people who filed a report.
+
+| Number | What it is | Good is |
+|---|---|---|
+| `lcp_ms` | When the page showed its main content (LCP) | 2.5 s or less |
+| `cls` | The worst burst of layout jumps (CLS) | 0.1 or less |
+| `inp_ms` | The slowest answer to a tap or key (INP) | 0.2 s or less |
+
+- **What is sent:** the numbers only. Never an element, text or address.
+- **When:** with the session's own heartbeat and `session_end`, never a request
+  of its own.
+- **Left out:** a load time from a page opened in a background tab, and any
+  number the browser cannot measure. Those visits are not counted as zero.
+- **Gate:** the same as sessions (see above).
+- **Off:** set `capture: { performance: false }`, which also keeps these
+  numbers out of reports.
+
 ## Batching and delivery
 
 Events are buffered and sent to `POST /v1/sdk/events` when any of these

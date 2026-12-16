@@ -80,6 +80,20 @@ describe('promise tile states', () => {
     expect(t.numbers[0]!.value).toBe('0 per 1,000 visits')
   })
 
+  it('N2 leads with ordinary visits, never with the people who reported', () => {
+    const t = promiseTile(row('N2', [
+      metric({ id: 'visit_lcp_p75', unit: 'ms', value: 2440, of: 151, detail: { all_sessions: 206 } }),
+      metric({ id: 'visit_inp_p75', unit: 'ms', value: 96, of: 120, detail: { all_sessions: 206 } }),
+      metric({ id: 'lcp_p75', unit: 'ms', value: 4800, of: 8 }),
+    ]), NOW)
+    expect(t.numbers.map((n) => [n.short, n.value])).toEqual([['Page load', '2.4 s'], ['Answer to a tap', '96 ms']])
+  })
+
+  it('N2 in an app whose SDK sends no page vitals says what it needs', () => {
+    const t = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' })]), NOW)
+    expect(tileStateWords(t)).toBe('Not measured: needs a newer @mushi-mushi/web in this app')
+  })
+
   it('Not measured always says why (T6)', () => {
     const t = promiseTile(row('N1', [metric({ value: null, of: 0, audience: 'users', reports: 0, lastAt: null, producedLately: false, state: 'not_checked' }), planned('journey_completion')]), NOW)
     expect(t.state).toBe('not_measured')
