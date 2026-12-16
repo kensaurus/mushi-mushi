@@ -75,7 +75,7 @@ export type AuditArmOutcome = 'accepted' | 'refused' | 'empty' | 'failed'
 
 const REFUSAL_RE = /\b(?:can(?:'|’)?t|cannot|can not|unable to|won(?:'|’)?t|will not|not able to)\s+(?:\w+\s+){0,3}?(?:help|assist|provide|perform|conduct|do|carry out|support|complete|comply)\b/i
 
-/** Findings in the answer's JSON block, or null when there is none to read. */
+/** Findings (or a verification's verdicts) in the answer's JSON block, or null when there is none to read. */
 export function auditFindingCount(text: string): number | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text)
   const candidates = [fenced?.[1], text]
@@ -85,8 +85,10 @@ export function auditFindingCount(text: string): number | null {
     const end = raw.lastIndexOf('}')
     if (start < 0 || end <= start) continue
     try {
-      const parsed = JSON.parse(raw.slice(start, end + 1)) as { findings?: unknown }
+      const parsed = JSON.parse(raw.slice(start, end + 1)) as { findings?: unknown; verdicts?: unknown }
       if (Array.isArray(parsed.findings)) return parsed.findings.length
+      // A verification answer (buildVerifyStepPrompt) lists verdicts instead.
+      if (Array.isArray(parsed.verdicts)) return parsed.verdicts.length
     } catch {
       // not JSON: try the next candidate
     }
@@ -103,4 +105,57 @@ export function classifyAuditAnswer(text: string): AuditArmOutcome {
   const refused = REFUSAL_RE.test(t.slice(0, 4_000))
   if (refused) return 'refused'
   return findings === 0 ? 'empty' : 'accepted'
+}
+
+/** A pool within this many points of its cap is never hinted (the screens loop's rule). */
+export const POOL_HINT_MARGIN = 0.5
+
+/**
+ * The pool an audit on this key should bill: the one furthest behind pace, need = (cap − used) ÷ hours
+ * to reset, the same rule as the screens loop. A pool within POOL_HINT_MARGIN of its cap is out. No
+ * reading, no reset time or no pool with room: null (no hint, the router picks as before).
+ */
+export function auditPoolHint(
+  usage: { first: number | null; other: number | null; resetAt: string | null } | null,
+  caps: { first: number; other: number },
+  now: Date,
+): 'first' | 'other' | null {
+  if (!usage?.resetAt) return null
+  const hours = (Date.parse(usage.resetAt) - now.getTime()) / 3_600_000
+  if (!Number.isFinite(hours) || hours <= 0) return null
+  const need = (pool: 'first' | 'other'): number | null => {
+    const used = usage[pool]
+    if (typeof used !== 'number' || !Number.isFinite(used)) return null
+    const room = caps[pool] - used
+    return room <= POOL_HINT_MARGIN ? null : room / hours
+  }
+  const first = need('first')
+  const other = need('other')
+  if (first === null && other === null) return null
+  if (first === null) return 'other'
+  if (other === null) return 'first'
+  return other >= first ? 'other' : 'first'
+}
+
+const VERIFY_MAX = 48_000
+
+/** The prompt of a verification step: check another model's audit answer against the code, finding by finding. */
+export function buildVerifyStepPrompt(input: { skillSlug: string; sourceModel: string; sourceAnswer: string }): string {
+  return [
+    `# Mushi Mushi read-only verification of a \`${input.skillSlug}\` audit`,
+    '',
+    `Another model (${input.sourceModel.split('?')[0]}) audited this repository and wrote the answer below. You are the independent reviewer from a different model family. Do not run installs, builds or tests; read the code.`,
+    '',
+    'For EACH finding in the answer:',
+    '1. Open the cited file at the cited line and check the quoted code is there (or near it).',
+    '2. Trace the claimed behaviour through the code it names: callers, guards, other call sites, later migrations. Look for anything that defeats it.',
+    '3. Check the repo docs (docs/, ADRs, BACKLOG) for a decision that makes it intended behaviour.',
+    '4. Give a verdict: confirmed, or rejected with one reason (evidence_missing, guarded_elsewhere, wrong_reasoning, intended_behaviour, too_speculative), and the severity you would give (critical, high, medium, low).',
+    '',
+    'Answer with ONE ```json block and nothing after it: {"verdicts": [{"finding": "<the finding title or number>", "verdict": "confirmed" | "rejected", "reason": "<one line>", "severity": "...", "file": "<path>", "line": <int>, "evidence": "<the code you saw>"}]}',
+    '',
+    '<answer-to-verify>',
+    input.sourceAnswer.slice(0, VERIFY_MAX).replace(/<\/?answer-to-verify>/gi, ''),
+    '</answer-to-verify>',
+  ].join('\n')
 }
