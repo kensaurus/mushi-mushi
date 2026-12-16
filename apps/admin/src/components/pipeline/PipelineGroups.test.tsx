@@ -98,7 +98,7 @@ describe('PipelineGroups header row', () => {
     // The one group to start with also carries a "Start here" label before its title.
     expect(toggle.textContent).toBe(`Start here: ${group.label}`)
     expect(toggle.className).not.toMatch(/(^|\s)flex-1(\s|$)/)
-    expect(side.textContent).toContain('oldest 17 d')
+    expect(side.textContent).toContain('oldest 17 days')
     expect(side.contains(q(host, 'pipeline-group-review_changes-settings'))).toBe(true)
     expect(side.contains(q(host, 'pipeline-group-review_changes-re_review'))).toBe(true)
     expect(side.contains(q(host, 'pipeline-group-review_changes-more-actions'))).toBe(true)
@@ -230,9 +230,9 @@ describe('PipelineGroups age grading and sections (2026-11-22)', () => {
     expect(card('week').className).toContain('border-l-warn')
     expect(card('month').className).toContain('border-l-danger/60')
     expect(card('ancient').className).toMatch(/(^|\s)border-l-danger(\s|$)/)
-    expect(card('fresh').getAttribute('data-age')).toBe('0–3 d')
-    expect(card('ancient').getAttribute('data-age')).toBe('30 d+')
-    expect(q(host, 'pipeline-group-ancient-age')!.textContent).toBe('oldest 45 d')
+    expect(card('fresh').getAttribute('data-age')).toBe('0–3 days')
+    expect(card('ancient').getAttribute('data-age')).toBe('30+ days')
+    expect(q(host, 'pipeline-group-ancient-age')!.textContent).toBe('oldest 45 days')
   })
 
   it('emphasises only the group to start with: a ring and a visible "Start here" label', () => {
