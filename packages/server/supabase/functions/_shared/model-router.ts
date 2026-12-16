@@ -443,8 +443,13 @@ export interface RouterInput {
    * It multiplies the sampled quality before λ·cost is taken off. Default 1.
    */
   value?: number | null
-  /** Only models that bill this pool (spend-down's hint). */
+  /** Only models that bill this pool (spend-down's hint; an audit's pool furthest behind pace). */
   poolHint?: CursorPool | null
+  /**
+   * Never a model of this family (any role): a verification of another model's answer must come from
+   * a different family, like a review from the writer's. No candidate outside it: no pick, with that reason.
+   */
+  avoidFamily?: string | null
   /** Models that already failed this report: only stronger models are tried (the cascade). */
   failedModels?: readonly string[]
   now: Date
@@ -560,6 +565,7 @@ export function chooseModel(input: RouterInput): RouterPick {
   if (list.length === 0) return { ok: false, role, why: 'no listed model has evidence for this role', candidates: [] }
   if (input.accounts.length === 0) return { ok: false, role, why: 'no Cursor account may pay', candidates: [] }
   const writerFamily = input.writerModel ? modelFamily(input.writerModel) : null
+  const avoid = input.avoidFamily ? input.avoidFamily.trim().toLowerCase() || null : null
   // A review's worth on this tier (tierValue); other roles score plain quality.
   const value = role === 'review' && typeof input.value === 'number' && Number.isFinite(input.value) && input.value >= 1 ? input.value : 1
   const freshOf = (a: RouterAccount) => (a.usage && now.getTime() - Date.parse(a.usage.at) <= 40 * 60_000 ? a.usage : null)
@@ -590,7 +596,8 @@ export function chooseModel(input: RouterInput): RouterPick {
       const pr = poolPressure(fresh, pool, pool === 'first' ? acct.caps.first : acct.caps.other, now)
       const family = modelFamily(p.spec)
       let excluded: string | undefined
-      if (role === 'review' && writerFamily && family === writerFamily) excluded = `same family as the writer (${family})`
+      if (avoid && family === avoid) excluded = `same family as the answer it checks (${family})`
+      else if (role === 'review' && writerFamily && family === writerFamily) excluded = `same family as the writer (${family})`
       else if (p.mean < floor) excluded = 'below the quality floor'
       else if (pr.state === 'at_cap') excluded = `its pool (${pool}) is at its cap`
       else if (input.poolHint && pool !== input.poolHint) excluded = `not on the ${input.poolHint} pool spend-down chose`
