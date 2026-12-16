@@ -61,7 +61,7 @@ describe('running it', () => {
     expect(capCall![1].join(' ')).not.toContain(PASSWORD)
     expect(JSON.parse(capCall![2].input!).account.password).toBe(PASSWORD)
     expect(Object.keys(capCall![2].env!).filter((k) => k.startsWith('MUSHI_'))).toEqual(['MUSHI_UX_BIN'])
-    expect(upCall![1]).toEqual(['/opt/ux/cli.js', 'upload', expect.stringContaining('pages-out'), '--platform', 'web', '--source', 'playwright', '--device', 'Desktop browser 1440x900'])
+    expect(upCall![1]).toEqual(['/opt/ux/cli.js', 'upload', expect.stringContaining('pages-out'), '--platform', 'web', '--source', 'playwright', '--device', 'Desktop browser 1440x900', '--file'])
     expect(upCall![2].env).toMatchObject({ MUSHI_API_KEY: 'mushi_worker', MUSHI_PROJECT_ID: 'p1', MUSHI_API_ENDPOINT: 'https://api.example' })
     expect(upCall![2].input).toBeUndefined()
     expect(lines.join('\n')).not.toMatch(new RegExp(`${PASSWORD}|visitor-1@`))
