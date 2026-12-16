@@ -289,7 +289,7 @@ describe('POST /v1/admin/projects/:id/audit-pipelines', () => {
     routes.registerAuditPipelineRoutes({ post: (_p: string, ...h: Handler[]) => { handlers.push(h[h.length - 1]!) } } as never, {
       getServiceClient: () => db as never,
       payer: stepsDb.resolveAuditPayer,
-      repoUrl: stepsDb.auditRepoUrl,
+      repo: stepsDb.auditRepo,
       rateLimit: (async () => ({ allowed: true, retryAfterSec: 0 })) as never,
       logAudit: (async () => {}) as never,
       kick,

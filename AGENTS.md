@@ -493,6 +493,11 @@ A step whose skill only reads is a **read-only step**. That covers `audit-*` and
   - With no candidate outside that family, the step fails with that reason; it never falls back to a same-family pick.
   - The decision's arm is `verify:<skill>`.
   - Migration `20261217170000_audit_verify_runs.sql`.
+- **One repo a run:** an audit reads one linked repo, at one commit for all its steps.
+  - `POST …/audit-pipelines { repoId }` names it (`project_repos.id` of that app; any other id is a 400 `REPO_NOT_LINKED`). Left out, it is the primary repo. A verification reads the repo and commit of the audit it checks.
+  - The run keeps `audit_repo_url`, `audit_repo_sha` and `audit_uncovered_repos` (the app's other linked repos). Each stored answer starts with a line that names them, so an audit of one repo never reads as an audit of the whole app.
+  - When GitHub does not give the commit, the run reads the default branch and the line says the commit was not recorded.
+  - Migration `20261218140000_audit_repo_choice.sql`.
 - **Write steps** keep today's behaviour. A write step after a read-only one goes through the plugin dispatch.
 - **Code:** `_shared/skill-audit-steps.ts` (pure) and `_shared/skill-audit-steps-db.ts`. Migration `20261217150000_skill_pipeline_readonly_steps.sql`.
 
