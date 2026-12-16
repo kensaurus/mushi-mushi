@@ -2,6 +2,9 @@
 
 Status: Accepted 2026-11-26 by the owner, delegated to the team lead
 (「decide and ship, stop asking」).
+Amended 2026-12-16 by ADR [0141](0141-the-report-screen-asks-intent-first.md) (Proposed): the screen
+asks what the reporter was trying to do first, the built-in type tiles are gone and there is no
+minimum length. The colours below still tint the header for a host tile or a preset type.
 Date: 2026-11-26
 
 Related: Plan 018 (`docs/execplans/reporter-loop-v2.md`), decision 1 and §1.1,

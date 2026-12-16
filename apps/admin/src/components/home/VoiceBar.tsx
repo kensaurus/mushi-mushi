@@ -1,11 +1,11 @@
 /**
  * FILE: apps/admin/src/components/home/VoiceBar.tsx
  * PURPOSE: Home's "whose voice" bar (owner's North Star UI spec, 2026-12-14, §3.6 item 2, §1.4):
- *          the last 30 days' reports split by who wrote them (your users, your team, agents,
- *          machines and checks), each part a link to the Bugs list it counts, and one line when
+ *          the last 30 days' reports split by who wrote them (your users, your team, paid testers,
+ *          agents, machines and checks), each part a link to the Bugs list it counts, and one line when
  *          your users wrote under 10% of them. Counts and words: lib/reporterVoice.ts.
  *
- *          Five reads of the Bugs list's own total (one row each): one per writer and the
+ *          Six reads of the Bugs list's own total (one row each): one per writer and the
  *          unfiltered one, so a part and its list never disagree.
  */
 
@@ -25,6 +25,8 @@ type ListTotal = { total?: number }
 const PART_STYLE: Record<VoiceKind, { fill: string; ink: string; glyph: string }> = {
   end_user: { fill: 'bg-brand', ink: 'text-brand', glyph: '●' },
   operator: { fill: 'bg-info', ink: 'text-info', glyph: '■' },
+  // Paid testers (owner's console audit, 2026-12-16): magenta, the one hue no other part or status uses.
+  tester: { fill: 'bg-act-run', ink: 'text-act-run', glyph: '★' },
   agent: { fill: 'bg-st-waiting', ink: 'text-st-waiting', glyph: '▲' },
   machine: { fill: 'bg-st-idle', ink: 'text-st-idle', glyph: '◆' },
 }
@@ -42,15 +44,16 @@ export function VoiceBar() {
   // One read per writer, in VOICE_KINDS order, then the unfiltered total.
   const users = useListTotal('end_user')
   const team = useListTotal('operator')
+  const testers = useListTotal('tester')
   const agents = useListTotal('agent')
   const machines = useListTotal('machine')
   const all = useListTotal(null)
-  const reads = [users, team, agents, machines, all]
+  const reads = [users, team, testers, agents, machines, all]
   if (reads.some((r) => r.failed)) return <VoiceBarView model={null} failed />
-  const model = voiceModel({ end_user: users.total, operator: team.total, agent: agents.total, machine: machines.total, all: all.total })
+  const model = voiceModel({ end_user: users.total, operator: team.total, tester: testers.total, agent: agents.total, machine: machines.total, all: all.total })
   // Not answered yet: nothing, rather than a bar that grows part by part.
   if (!model) return null
-  // When the counts were read (G3): the oldest of the five, so the line never claims a newer count.
+  // When the counts were read (G3): the oldest of the six, so the line never claims a newer count.
   const countedAt = reads.map((r) => r.at).filter((t): t is string => !!t).sort()[0] ?? null
   return <VoiceBarView model={model} countedAt={countedAt} />
 }

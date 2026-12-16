@@ -9,7 +9,8 @@
  *          Each count is the Bugs list's own total for that filter (GET /v1/admin/reports with
  *          `reporter_kind`, `days`, `status=active`, `limit=1`), so a part of the bar opens
  *          exactly the reports it counts. Reports with no kind stored are counted apart, never
- *          dropped (the unfiltered total minus the four).
+ *          dropped (the unfiltered total minus the five). Paid testers have their own part
+ *          (owner's console audit, 2026-12-16): they are not your users.
  *
  *          The group names are plural headings for a chart, from reporterLabel.ts (REPORTER_GROUP),
  *          the one place the console names who filed a report (T5).
@@ -17,7 +18,7 @@
 
 import { REPORTER_GROUP } from './reporterLabel'
 
-const VOICE_KINDS = ['end_user', 'operator', 'agent', 'machine'] as const
+const VOICE_KINDS = ['end_user', 'operator', 'tester', 'agent', 'machine'] as const
 export type VoiceKind = (typeof VOICE_KINDS)[number]
 
 /** The window the bar counts, in days. */
@@ -29,6 +30,7 @@ export const USERS_SHARE_NOTE_BELOW = 0.1
 const VOICE_HOW: Record<VoiceKind, 'Felt' | 'Observed'> = {
   end_user: 'Felt',
   operator: 'Felt',
+  tester: 'Felt',
   agent: 'Observed',
   machine: 'Observed',
 }
@@ -66,7 +68,7 @@ export interface VoiceModel {
 export const PROMISE_POPULATION_SENTENCE = 'Numbers counted from reports count your users only; the rest count all activity in this app.'
 
 /**
- * The bar from the five totals (`all` is the unfiltered list). Null while any is missing: a part
+ * The bar from the six totals (`all` is the unfiltered list). Null while any is missing: a part
  * that could not be read is never drawn as 0.
  */
 export function voiceModel(counts: Readonly<Record<VoiceKind, number | null>> & { all: number | null }): VoiceModel | null {
@@ -79,6 +81,8 @@ export function voiceModel(counts: Readonly<Record<VoiceKind, number | null>> & 
     const count = counts[kind] ?? 0
     return { kind, label: REPORTER_GROUP[kind], how: VOICE_HOW[kind], count, share: total > 0 ? count / total : 0, href: `/reports?${voiceListQuery(kind)}` }
   })
+    // Paid testers are a Labs feature most apps never use: their part shows only when they wrote some.
+    .filter((p) => p.kind !== 'tester' || p.count > 0)
   const users = parts[0]!
   const note =
     total > 0 && users.share < USERS_SHARE_NOTE_BELOW
