@@ -24,7 +24,8 @@ in a batch pull request does not decide. Sign-offs lists the held fixes that shi
 3. the rest.
 
 Above the list: how many of the high-risk ones a person read ("0 of 17 high risk read") and how
-long the rest take, at 10 minutes or more each.
+long the rest take: each fix's own reading time at its lower bound, added up ("at least 8½
+hours"), with 10 minutes for a fix that has no file list. Home shows the same time.
 
 The list is a queue: each row shows its state, whether it came back or is high risk, and how long
 its diff takes to read. Pick a row to open it beside the list (below it on a phone). The first one

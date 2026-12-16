@@ -27,7 +27,7 @@ describe('FixSupervisionStrip', () => {
 
   it('draws shipped-unread and regressed as bars over shipped, and deciders as one stacked bar', () => {
     act(() => root.render(createElement(FixSupervisionStrip, { data })))
-    expect(host.querySelector('[data-testid="fix-supervision-unread"]')!.textContent).toBe('5/12')
+    expect(host.querySelector('[data-testid="fix-supervision-unread"]')!.textContent).toBe('5 of 12')
     expect(host.querySelector('[data-testid="fix-supervision-regressed"]')!.textContent).toBe('1/12')
     expect(host.querySelectorAll('[data-testid="bar-cell-fill"]')).toHaveLength(2)
     const bar = host.querySelector('[data-testid="stacked-share-bar"]')!
@@ -52,8 +52,8 @@ describe('FixSupervisionStrip', () => {
 
   it('keeps the decisions and the undecided ships apart, each adding up to its own total (r9 NEW 4)', () => {
     act(() => root.render(createElement(FixSupervisionStrip, { data: walk })))
-    expect(host.querySelector('[data-testid="fix-supervision-unread"]')!.textContent).toBe('78/78')
-    expect(host.querySelector('[data-testid="fix-supervision-no-decision"]')!.textContent).toBe('71/78')
+    expect(host.querySelector('[data-testid="fix-supervision-unread"]')!.textContent).toBe('78 of 78')
+    expect(host.querySelector('[data-testid="fix-supervision-no-decision"]')!.textContent).toBe('71 of 78')
     const { segments, total } = deciderSegments(walk)
     expect(total).toBe(15)
     expect(segments.reduce((n, s) => n + s.value, 0)).toBe(total)
@@ -65,7 +65,9 @@ describe('FixSupervisionStrip', () => {
 
   it('says the read it counts is the one before the fix shipped (r9 #2: Holds counts reads after)', () => {
     act(() => root.render(createElement(FixSupervisionStrip, { data: walk })))
-    expect(host.textContent).toContain('Shipped before a person read it')
+    expect(host.textContent).toContain('Shipped before anyone read the diff (all fixes)')
+    // Review 2026-12-16: named apart from Sign-offs' held-only counts.
+    expect(host.textContent).toContain('Shipped with no decision (all fixes)')
     expect(host.textContent).not.toContain('Shipped unread')
   })
 

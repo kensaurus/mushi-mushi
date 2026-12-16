@@ -140,6 +140,21 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
     serverChecks: [{ file: '_shared/hold-decisions-db.ts', pattern: /const isHigh = unknownRisk \|\|/, why: 'an empty file list is not low risk (r8 #2a)' }],
   },
   {
+    id: 'held_read_least',
+    name: 'Time to read the unread high-risk held fixes (each fix\'s own lower bound, summed)',
+    server: '_shared/hold-decisions-db.ts loadHeldShips counts.highUnreadLeastMinutes (heldReadLeastMinutes per unread high-risk fix)',
+    shows: [
+      { file: 'pages/FixesHeldPage.tsx', uses: 'heldReadLeast', from: 'lib/facts' },
+      { file: 'components/home/SignOffHero.tsx', uses: 'heldReadLeast', from: 'lib/facts' },
+      { file: 'lib/signOffs.ts', uses: 'heldReadLeast', from: 'lib/facts' },
+    ],
+    forbidden: [
+      { file: 'lib/signOffs.ts', pattern: /HIGH_RISK_READ_MINUTES|\* 10\b/, why: 'Home said "≥2.5 h" (10 minutes × the count) beside Sign-offs\' "at least 8½ hours" (review 2026-12-16)' },
+      { file: 'pages/FixesHeldPage.tsx', pattern: /highRiskReadTimeFromRows/, why: 'Sign-offs summed its rows while Home used the count (review 2026-12-16)' },
+    ],
+    serverChecks: [{ file: '_shared/hold-decisions-db.ts', pattern: /highUnreadLeastMinutes \+= heldReadLeastMinutes\(read\.bucket\)/, why: 'the counts carry the one sum, in the same loop as the rows' }],
+  },
+  {
     id: 'shipped_unread',
     name: 'Shipped before a person read it (every fix shipped in 30 days, batch ships included)',
     server: '_shared/fix-supervision.ts summarizeSupervision with the shipped attempts (fix_attempts.shipped_at)',
@@ -450,7 +465,7 @@ describe('metric registry: the selectors agree on the walk fixture', () => {
     expect(segments.reduce((n, x) => n + x.value, 0)).toBe(total)
     expect(total).toBe(15)
     // #2: 62 held ships are read after shipping; the strip counts reads before.
-    expect(heldCountsLine({ shipped: 62, unreviewed: 62, high: 18, highUnreviewed: 18 })).toContain('not read since they shipped')
+    expect(heldCountsLine({ shipped: 62, unreviewed: 62, high: 18, highUnreviewed: 18 }).text).toContain('not read since shipping')
     // NEW 3: the banner's total is the doctor card's (every Needs you row).
     const job = (key: string, late: boolean): ScheduledJobRow => ({ key, jobname: key, schedule: '0 * * * *', word: 'Needs you', tone: late ? 'warn' : 'danger', reason: '', lastRunAt: null, failed: !late, late })
     const jobs = summarizeScheduledJobs([job('a', false), job('b', false), job('cron-history-prune', true), { ...job('ok', false), word: 'OK', tone: 'ok' }])
