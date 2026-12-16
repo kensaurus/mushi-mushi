@@ -76,17 +76,20 @@ describe('NorthStarLine', () => {
     self.id = ''
     await act(async () => root.render(createElement(MemoryRouter, null, createElement(NorthStarLine, { projectId: GLOT, baseline: answer, editable: true }))))
     expect(q('north-star-builders')).toBeNull()
-    const select = q('north-star-select') as HTMLSelectElement
+    // The pick sits in a drawer (IA rule 5): nothing to fill in on the page itself.
+    expect(q('north-star-select')).toBeNull()
+    await act(async () => q('north-star-change')!.click())
+    const select = document.body.querySelector('[data-testid="north-star-select"]') as HTMLSelectElement
     await act(async () => {
       select.value = SELF
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    await act(async () => q('north-star-save')!.click())
+    await act(async () => (document.body.querySelector('[data-testid="north-star-save"]') as HTMLElement).click())
     expect(api.calls).toEqual([{ path: `/v1/admin/projects/${GLOT}/north-star-baseline`, body: { baselineProjectId: SELF } }])
   })
 
   it('no picker for someone who is not the owner', async () => {
     await act(async () => root.render(createElement(MemoryRouter, null, createElement(NorthStarLine, { projectId: GLOT, baseline: { ...answer, canSet: false }, editable: true }))))
-    expect(q('north-star-picker')).toBeNull()
+    expect(q('north-star-change')).toBeNull()
   })
 })
