@@ -102,7 +102,6 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
       live = false
     }
     // `ids` stands for the project list (a new array each render).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids, readSummary])
 
   /** After a change to one app, read only its row. */
