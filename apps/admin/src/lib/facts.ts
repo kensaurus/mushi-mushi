@@ -53,8 +53,8 @@ interface FactDef {
 const outOf = (v: FactValue) => (v.of == null ? `${v.value}` : `${v.value} of ${v.of}`)
 
 /**
- * "at least 8½ hours" for a lower bound in minutes: a sum of lower bounds is said as one, to the half
- * hour below, never rounded up past what was summed (r4 P1-4).
+ * @internal Exported for tests. "at least 8½ hours" for a lower bound in minutes: a sum of lower
+ * bounds is said as one, to the half hour below, never rounded up past what was summed (r4 P1-4).
  */
 export function atLeastWords(minutes: number): string {
   if (minutes < 60) return `at least ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
