@@ -557,6 +557,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/preflight` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/privacy-status` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/evolution.ts` |
 | GET | `/v1/admin/projects/:id/promise-health` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
+| GET | `/v1/admin/projects/:id/promise-owner` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | PUT | `/v1/admin/projects/:id/promise-targets` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | GET | `/v1/admin/projects/:id/quality-policy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | PUT | `/v1/admin/projects/:id/quality-policy` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |

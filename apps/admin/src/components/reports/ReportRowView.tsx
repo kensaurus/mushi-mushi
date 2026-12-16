@@ -189,14 +189,17 @@ function ReportRowViewInner({
         />
       </td>
       <td className={`${REPORTS_TABLE_COL.checkbox} ${TABLE_CELL.pxLead} py-1.5 align-top pl-3`}>
-        <input
-          type="checkbox"
-          checked={isSelected}
-          onChange={onToggleSelect}
-          onClick={(e) => e.stopPropagation()}
-          aria-label={isSelected ? 'Deselect report' : 'Select report'}
-          className="h-3.5 w-3.5 accent-brand"
-        />
+        {/* A 26 px target around the 14 px box, the row's height unchanged (owner's console audit, 2.5.8). */}
+        <label className="-m-1.5 inline-flex cursor-pointer p-1.5" onClick={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            checked={isSelected}
+            onChange={onToggleSelect}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={isSelected ? 'Deselect report' : 'Select report'}
+            className="h-3.5 w-3.5 accent-brand"
+          />
+        </label>
       </td>
       <td className={`${REPORTS_TABLE_COL.summary} ${TABLE_CELL.pxLead} py-1.5 align-top min-w-0 overflow-hidden ${isVariant ? 'pl-7' : ''}`}>
         {/* One unit per row (Gestalt proximity, 2026-11-27): the title, then the

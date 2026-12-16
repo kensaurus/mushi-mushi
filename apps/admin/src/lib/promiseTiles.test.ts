@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { PredictedMetric, PromiseHealthMetric, PromiseHealthRow } from './promiseHealth'
 import {
   isStale,
+  numberScopeShort,
   numberScopeWords,
   predictedWords,
   promiseTile,
@@ -288,7 +289,11 @@ describe('supervision debt (N6 first number)', () => {
   it('unset: Needs you, "set your weekly reading time", and the tile leads with it', () => {
     const t = promiseTile(n6, NOW, null, attention(null, 510))
     expect(t.numbers.map((n) => n.id)).toEqual(['supervision_debt', 'decisions_by_person'])
-    expect(t.numbers[0]).toMatchObject({ value: 'at least 8½ hours', state: 'needs_you', reason: 'set your weekly reading time', target: 'your weekly reading time: not set yet' })
+    // Said apart from Home's this-app reading time (live walk 2026-12-16: "8½ hours" beside "29½ hours").
+    expect(t.numbers[0]).toMatchObject({ value: 'at least 8½ hours across your 2 apps', state: 'needs_you', reason: 'set your weekly reading time', target: 'your weekly reading time: not set yet' })
+    // Read now, over two windows: never a "newest data" date or one window it does not have.
+    expect(numberScopeShort(t.numbers[0]!)).toBe('across your 2 apps · read now')
+    expect(numberScopeWords(t.numbers[0]!)).toMatch(/30 days.*60 days.*read when this page loaded$/)
     expect(t.numbers[0]!.fact).toEqual({ id: 'supervision.debt_minutes', value: { value: 510 } })
     expect(t.state).toBe('needs_you')
   })

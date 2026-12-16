@@ -77,21 +77,57 @@ describe('confirmed after shipping (N4, ADR 0139)', () => {
     const row = (id: string, path = 'agent_fix') => ({ report_id: id, initiator: 'user', path, visibility: 'notified', repaired_at: shipped, shipped_at: shipped, live_at: shipped, told_fixed_at: null })
     const out = health.buildPromiseHealth(
       {
-        repair: [row('a'), row('b'), row('c'), row('d', 'none')],
+        repair: [row('a'), row('b'), row('c'), row('d', 'none'), row('e')],
         repairWindowDays: 30,
-        // a: verified after shipping (confirmed); b: verified before it shipped (not); c: never.
-        verifiedAt: new Map([['a', after], ['b', before], ['d', after]]),
+        // a: verified after shipping (confirmed); b: verified before it shipped (not); c: never;
+        // e: verified by the team or a re-check, which write no time (confirmed: live 2026-12-16).
+        verifiedAt: new Map([['a', after], ['b', before], ['d', after], ['e', '']]),
       } as never,
       now,
       'users',
     )
     const m = out.promises.find((p) => p.promise === 'N4')!.metrics.find((x) => x.id === 'confirmed_after_ship')!
-    expect(m).toMatchObject({ computed: true, value: 0.333, of: 3, detail: { confirmed: 1, shipped: 3 } })
+    expect(m).toMatchObject({ computed: true, value: 0.5, of: 4, detail: { confirmed: 2, shipped: 4 } })
   })
 
   it('says it was not read when the verified reads failed: never a 0', () => {
     const out = health.buildPromiseHealth({ repair: [], repairWindowDays: 30, verifiedAt: null } as never, new Date(NOW), 'users')
     const m = out.promises.find((p) => p.promise === 'N4')!.metrics.find((x) => x.id === 'confirmed_after_ship')!
     expect(m.value).toBeNull()
+  })
+})
+
+describe('the confirmed read (live 2026-12-16: verified_at was never written)', () => {
+  it('counts a report the team or a re-check set to verified, with no verified_at', async () => {
+    const db = await import('../../supabase/functions/_shared/promise-health-db.ts')
+    const P = '20000000-0000-4000-8000-000000000001'
+    const shipped = new Date(Date.now() - 3 * 86_400_000).toISOString()
+    const fake = makeFakeDb({
+      report_repair: [
+        { project_id: P, report_id: 'r1', initiator: 'user', path: 'agent_fix', visibility: 'notified', repaired_at: shipped, shipped_at: shipped, live_at: shipped, told_fixed_at: null },
+        { project_id: P, report_id: 'r2', initiator: 'user', path: 'agent_fix', visibility: 'notified', repaired_at: shipped, shipped_at: shipped, live_at: shipped, told_fixed_at: null },
+      ],
+      reports: [
+        { id: 'r1', project_id: P, status: 'verified', verified_at: null },
+        { id: 'r2', project_id: P, status: 'fixed', verified_at: null },
+      ],
+    })
+    const inputs = await db.loadPromiseHealthInputs(fake as never, P, new Date())
+    expect([...(inputs.verifiedAt ?? new Map()).entries()]).toEqual([['r1', '']])
+  })
+})
+
+describe('N2 reads the page load and layout shift the SDK sends with each report', () => {
+  it('LCP and CLS at the 75th percentile, beside INP, from the reports that carried them', () => {
+    const at = new Date(NOW - 86_400_000).toISOString()
+    const r = (lcp: number | string | null, cls: number | string | null) => ({ eb_primary: null, eb_source: null, intent: null, inp: null, lcp, cls, reporter_kind: 'end_user', created_at: at })
+    const out = health.buildPromiseHealth({ reports: [r(1000, 0.01), r(2000, '0.05'), r(3000, 0.2), r(4000, 0.3), r(null, null)], reportsWindowDays: 7 } as never, new Date(NOW), 'everyone')
+    const n2 = out.promises.find((p) => p.promise === 'N2')!.metrics
+    const lcp = n2.find((m) => m.id === 'lcp_p75')!
+    const cls = n2.find((m) => m.id === 'cls_p75')!
+    expect(lcp).toMatchObject({ computed: true, unit: 'ms', of: 4 })
+    expect(lcp.value).toBeGreaterThanOrEqual(3000)
+    expect(cls).toMatchObject({ computed: true, unit: 'score', of: 4 })
+    expect(cls.value).toBeGreaterThanOrEqual(0.2)
   })
 })
