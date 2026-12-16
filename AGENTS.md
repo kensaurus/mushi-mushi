@@ -475,7 +475,7 @@ A step whose skill only reads is a **read-only step**. That covers `audit-*` and
 - **Who pays:** the pool account chosen on the run (`skill_pipeline_runs.cursor_key_id`, through `resolveChosenCursorKey`), otherwise the app's next pool account (`cursorKeyForNewWork`). The Integrations key never pays.
 - **Model:** the role router's `plan` pick on that account (`pickRoleModel`), recorded in `model_router_decisions` (`fix_attempt_id` null; the step keeps `router_decision_id`).
 - **Output:** the agent's final answer is kept in `skill_pipeline_step_runs.output`, up to 60,000 characters.
-- **Payer guard:** a payer must be an active pool account with spend-down on. A named payer must be exactly that key, and a pick priced on another account starts nothing. Keys kept off spend-down never pay for audits.
+- **Payer guard:** left to Mushi Mushi, only an active pool account with spend-down on pays; `cursorKeyForNewWork` can fall back to any pool key, so its pick is checked and passed over for a router account otherwise. A named payer must be exactly that key and active. A key with spend-down off pays only when a person named it, never an agent account (`MUSHI_AGENT_USER_IDS`). A pick priced on another account starts nothing.
 - **The router learns refusals per skill:** each decision records `skill_slug`, and `audit_outcome` is written when the step ends (`classifyAuditAnswer`):
 
   | Outcome | Meaning | Counts as |

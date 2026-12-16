@@ -25,6 +25,7 @@ import { resolveChosenCursorKey } from './cursor-payer-db.ts'
 import { readReadOnlyRun, startReadOnlyAgent, type ReadOnlyRun } from './cursor-readonly-agent.ts'
 import { log } from './logger.ts'
 import { pickRoleModel, recordRouterDecision, routerAccounts, type RolePick } from './model-router-db.ts'
+import { isAgentAccount } from './fix-decisions.ts'
 import { dispatchPluginEvent } from './plugins.ts'
 import { projectOrgRow } from './project-org.ts'
 import { auditStepOutcome, buildAuditStepPrompt, classifyAuditAnswer, type AuditArmOutcome } from './skill-audit-steps.ts'
@@ -63,21 +64,21 @@ const RUN_COLUMNS = 'id, project_id, status, mode, context_packet, cursor_key_id
 
 export type AuditPayer = { ok: true; keyId: string; apiKey: string } | { ok: false; message: string }
 
-/**
- * Only an active pool account with spend-down on may pay for an audit (a key a person or the
- * owner turned off, such as one kept for its owner's own use, never does). Throws when unreadable.
- */
-export async function auditKeyAllowed(db: SupabaseClient, keyId: string): Promise<boolean> {
+/** An audit payer's state: a Cursor pool row that is active, and whether spend-down is on. Throws when unreadable. */
+export async function auditKeyState(db: SupabaseClient, keyId: string): Promise<{ active: boolean; spendDown: boolean }> {
   const { data, error } = await db.from('byok_keys').select('id, provider_slug, status, spend_down_enabled').eq('id', keyId).maybeSingle()
   if (error) throw new Error(`Cursor account read failed: ${error.message}`)
   const r = data as { provider_slug?: string; status?: string; spend_down_enabled?: boolean | null } | null
-  return !!r && r.provider_slug === 'cursor' && r.status === 'active' && r.spend_down_enabled === true
+  const active = !!r && r.provider_slug === 'cursor' && r.status === 'active'
+  return { active, spendDown: active && r!.spend_down_enabled === true }
 }
 
 /**
  * The pool account that pays for an audit: the chosen one (never another), else the app's next
  * account that may pay. The Integrations key is refused: audits are routed and metered on the pool.
- * Every payer must be active with spend-down on (auditKeyAllowed).
+ * Left to Mushi Mushi, only an active account with spend-down on pays. A named account must be active;
+ * one with spend-down off (a key kept for its owner's own use) pays only when a person named it, never
+ * when an agent account did (isAgentAccount).
  */
 export async function resolveAuditPayer(
   db: SupabaseClient,
@@ -90,14 +91,19 @@ export async function resolveAuditPayer(
     const r = await resolveChosenCursorKey(db, projectId, chosenKeyId, { repoUrl: q.repoUrl, model: null, viewerId: q.viewerId ?? null })
     if (!r.ok) return { ok: false, message: r.message }
     if (!r.key.keyId || r.key.keyId !== chosenKeyId) return { ok: false, message: 'The chosen account is not a saved Cursor account.' }
-    if (!(await auditKeyAllowed(db, r.key.keyId))) return { ok: false, message: 'The chosen account is not active or has spend-down turned off, so it does not pay for audits.' }
+    const st = await auditKeyState(db, r.key.keyId)
+    if (!st.active) return { ok: false, message: 'The chosen account is not active, so it does not pay for audits.' }
+    const person = !!q.viewerId && !isAgentAccount(q.viewerId)
+    if (!st.spendDown && !person) return { ok: false, message: 'The chosen account has spend-down turned off; only a person can name it to pay for an audit.' }
     return { ok: true, keyId: r.key.keyId, apiKey: r.key.key }
   }
   const pick = await cursorKeyForNewWork(db, projectId, { repoUrl: q.repoUrl, skipLegacy: true }).catch(() => null)
-  if (pick?.keyId && (await auditKeyAllowed(db, pick.keyId))) return { ok: true, keyId: pick.keyId, apiKey: pick.key }
-  // The app's next account may not pay for audits: the first router account (active, spend-down on).
-  const [acct] = await routerAccounts(db, projectId).catch(() => [])
-  if (acct && (await auditKeyAllowed(db, acct.keyId))) return { ok: true, keyId: acct.keyId, apiKey: acct.key }
+  if (pick?.keyId && (await auditKeyState(db, pick.keyId)).spendDown) return { ok: true, keyId: pick.keyId, apiKey: pick.key }
+  // The app's next account may not pay for audits (cursorKeyForNewWork can fall back to any pool key
+  // that reaches the repo): the first router account instead (active, spend-down on, not used up).
+  for (const acct of await routerAccounts(db, projectId).catch(() => [])) {
+    if ((await auditKeyState(db, acct.keyId)).spendDown) return { ok: true, keyId: acct.keyId, apiKey: acct.key }
+  }
   return { ok: false, message: 'No saved Cursor account of this app with spend-down on can pay for an audit now.' }
 }
 

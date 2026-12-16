@@ -52,6 +52,7 @@ const PROJECT = '1000000a-0000-4000-8000-0000000000a1'
 const RUN = '4000000a-0000-4000-8000-0000000000a1'
 const KENJI = 'd016a5f3-18fc-4074-8de8-127bb0adad08'
 const SUZU = '36226d4d-f4fa-46ba-9c30-85470cf5836e'
+const AGENT = '6c799457-32dc-4582-8a21-c877d252f1e6'
 const OWNER = 'user-owner'
 const REPO = 'https://github.com/o/r'
 const PICK = { ok: true, source: 'optimiser', role: 'plan', spec: 'gemini-4-neon?reasoning_effort=high', modelId: 'gemini-4-neon', keyId: KENJI, apiKey: 'crsr_kenji', pool: 'other', lambda: 1, mean: 0.5, sample: 0.5, alpha: 1, beta: 1, ci: [0.2, 0.8], cost: { value: 0.1, unit: 'pct', source: 'list_price' }, candidates: [], usdPrior: null }
@@ -163,8 +164,9 @@ describe('an audit step starts read-only', () => {
     expect(mocks.pick).not.toHaveBeenCalled()
   })
 
-  it('refuses a chosen account with spend-down off, and a pick priced on another account', async () => {
-    const db = seed([{ id: 'step-0', step_index: 0, skill_slug: 'audit-security', status: 'pending', read_only: true }], { cursor_key_id: SUZU })
+  it('refuses a spend-down-off account an agent account named, and a pick priced on another account', async () => {
+    process.env.MUSHI_AGENT_USER_IDS = AGENT
+    const db = seed([{ id: 'step-0', step_index: 0, skill_slug: 'audit-security', status: 'pending', read_only: true }], { cursor_key_id: SUZU, created_by: AGENT })
     mocks.chosen.mockResolvedValue({ ok: true, key: { key: 'crsr_suzu', keyId: SUZU, source: 'pool', label: 'suzu' } })
     await stepsDb.advanceAuditSteps(db as never, { deps: testDeps() })
     expect(agentCalls.filter((c) => c.url.endsWith('/v1/agents'))).toHaveLength(0)
@@ -176,6 +178,22 @@ describe('an audit step starts read-only', () => {
     await stepsDb.advanceAuditSteps(db2 as never, { deps: testDeps() })
     expect(agentCalls.filter((c) => c.url.endsWith('/v1/agents'))).toHaveLength(0)
     expect(String(db2.table('skill_pipeline_step_runs')[0]!.notes)).toContain('another account')
+    delete process.env.MUSHI_AGENT_USER_IDS
+  })
+
+  it('a spend-down-off account pays only when a person named it', async () => {
+    process.env.MUSHI_AGENT_USER_IDS = AGENT
+    mocks.chosen.mockResolvedValue({ ok: true, key: { key: 'crsr_suzu', keyId: SUZU, source: 'pool', label: 'suzu' } })
+    const db = seed([])
+    const q = { repoUrl: REPO }
+    expect(await stepsDb.resolveAuditPayer(db as never, PROJECT, SUZU, { ...q, viewerId: OWNER })).toMatchObject({ ok: true, keyId: SUZU })
+    expect(await stepsDb.resolveAuditPayer(db as never, PROJECT, SUZU, { ...q, viewerId: AGENT })).toMatchObject({ ok: false })
+    expect(await stepsDb.resolveAuditPayer(db as never, PROJECT, SUZU, { ...q, viewerId: null })).toMatchObject({ ok: false })
+    // Left to Mushi Mushi, never: the next account with spend-down off is passed over for a router account.
+    mocks.nextKey.mockResolvedValue({ key: 'crsr_suzu', keyId: SUZU, source: 'pool' })
+    mocks.routerAccounts.mockResolvedValue([{ keyId: SUZU, key: 'crsr_suzu' }, { keyId: KENJI, key: 'crsr_kenji' }])
+    expect(await stepsDb.resolveAuditPayer(db as never, PROJECT, null, { ...q, viewerId: OWNER })).toMatchObject({ ok: true, keyId: KENJI })
+    delete process.env.MUSHI_AGENT_USER_IDS
   })
 
   it('fails the step and the run when the router finds no model, and starts nothing', async () => {
