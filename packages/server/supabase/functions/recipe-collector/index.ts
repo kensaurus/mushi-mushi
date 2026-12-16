@@ -148,7 +148,7 @@ async function handler(req: Request): Promise<Response> {
 
   let only: string | null = null
   let mode: string | null = null
-  let trigger = 'http'
+  let trigger: 'cron' | 'http' = 'http'
   if (req.method === 'POST') {
     const body = await req.json().catch(() => ({})) as { projectId?: unknown; mode?: unknown; trigger?: unknown }
     if (typeof body.projectId === 'string') {
@@ -195,7 +195,7 @@ async function handler(req: Request): Promise<Response> {
         }
         const target = discovered.projectIds[0]
         const results = target ? [await collectOneProject(db, target)] : []
-        await cronRun.finish(results.length, { mode: 'fallback_single', total: discovered.projectIds.length })
+        await cronRun.finish({ rowsAffected: results.length, metadata: { mode: 'fallback_single', total: discovered.projectIds.length } })
         return json({ ok: true, data: { total: discovered.projectIds.length, collected: results.length, results } })
       }
       await cronRun.fail(claimed.error)
@@ -204,7 +204,7 @@ async function handler(req: Request): Promise<Response> {
 
     const job = claimed.job
     if (!job) {
-      await cronRun.finish(0, { idle: true })
+      await cronRun.finish({ rowsAffected: 0, metadata: { idle: true } })
       return json({ ok: true, data: { idle: true, collected: 0 } })
     }
 
@@ -213,7 +213,7 @@ async function handler(req: Request): Promise<Response> {
       const outcome = row.failed
         ? await completeJob(db as never, job, { ok: false, error: row.error ?? 'project collection failed', result: row }, new Date())
         : await completeJob(db as never, job, { ok: true, result: row }, new Date())
-      await cronRun.finish(1, { jobId: job.id, kind: 'project', projectId: job.project_id, status: outcome.status })
+      await cronRun.finish({ rowsAffected: 1, metadata: { jobId: job.id, kind: 'project', projectId: job.project_id, status: outcome.status } })
       clog.info('recipe collection chunk complete', { projectId: job.project_id, status: outcome.status })
       return json({ ok: true, data: { jobId: job.id, kind: 'project', status: outcome.status, collected: 1, results: [row] } })
     }
@@ -227,7 +227,7 @@ async function handler(req: Request): Promise<Response> {
     const projectIds = ((dayJobs ?? []) as Array<{ project_id: string | null }>).map((r) => r.project_id).filter((id): id is string => Boolean(id))
     const summary = await runFinalize(db, projectIds, now)
     await completeJob(db as never, job, { ok: true, result: summary }, new Date())
-    await cronRun.finish(summary.orgs, { jobId: job.id, kind: 'finalize', ...summary })
+    await cronRun.finish({ rowsAffected: summary.orgs, metadata: { jobId: job.id, kind: 'finalize', ...summary } })
     clog.info('recipe collection finalize complete', { runDate: job.run_date, orgs: summary.orgs, staleAlerts: summary.staleAlerts })
     return json({ ok: true, data: { jobId: job.id, kind: 'finalize', runDate: job.run_date, ...summary } })
   } catch (err) {

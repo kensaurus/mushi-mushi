@@ -7,7 +7,9 @@
 import type { OpsEventInput } from './ops-format.ts'
 
 // deno-lint-ignore no-explicit-any
-type Db = { from: (table: string) => any; rpc: (fn: string, args?: Record<string, unknown>) => any }
+type Db = { from: (table: string) => any; rpc: (fn: string, args: Record<string, unknown>) => any }
+// deno-lint-ignore no-explicit-any
+type DbFrom = { from: (table: string) => any }
 
 export const STALE_CONNECTOR_SNAPSHOT_HOURS = 30
 export const STALE_CONNECTOR_SNAPSHOT_MS = STALE_CONNECTOR_SNAPSHOT_HOURS * 3600_000
@@ -260,7 +262,7 @@ export async function completeJob(
 
 /** Alert once per (project, connector kind, UTC day) when a current snapshot is older than 30 h. */
 export async function alertStaleConnectorSnapshots(
-  db: Db,
+  db: DbFrom,
   now: Date,
   emit: (projectId: string, input: OpsEventInput) => Promise<unknown>,
 ): Promise<number> {
