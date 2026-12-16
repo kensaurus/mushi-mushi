@@ -40,6 +40,15 @@ Under N4, **Confirmed after shipping** counts the fixes shipped in the last 30 d
 or a re-check verified after they shipped. It is a lower bound: a bug confirmed by its acceptance
 check or by its error going quiet shows as Confirmed on its own page, and is not counted here yet.
 
+The rest are not failures. They are split in two:
+
+| Words | Rule |
+|---|---|
+| **Checked, not confirmed** | After the fix went live, the bug was reopened, its reporter said "not fixed", its acceptance check ran, or its error was seen again |
+| **No chance yet** | Nothing has looked since. The fix is not live, no check ran, or the reporter was asked and has not answered |
+
+To give a fix a chance, open the bug and run its acceptance check, or try it and mark it verified.
+
 N2 (keep the time span) shows, from the reports your users sent, how long the page took to show
 its main content and how much it jumped while loading (both at the 75th percentile), beside the
 slowest response to a tap. They are moments someone reported, not every visit, so they have no target.

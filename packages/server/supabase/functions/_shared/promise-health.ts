@@ -291,6 +291,9 @@ export interface HealthRepairRow {
   told_fixed_at: string | null
 }
 
+/** What looked at a live fix again and did not confirm it (promise-health-db.ts readLookedAgain). */
+export type LookedAgain = 'came_back' | 'check_ran' | 'still_seen'
+
 /** fix-supervision.ts's numbers, the subset read here. */
 export interface HealthSupervision {
   days: number
@@ -315,6 +318,11 @@ export interface PromiseHealthInputs {
    * verified_at when written ('' otherwise). Null when it could not be read; absent from an older caller.
    */
   verifiedAt?: Map<string, string> | null
+  /**
+   * Of the shipped reports nobody confirmed, those something looked at again after the fix went live
+   * (promise-health-db.ts readLookedAgain), and what it saw. Null when unread; absent from an older caller.
+   */
+  lookedAgain?: Map<string, LookedAgain> | null
   supervision: HealthSupervision | null
   /**
    * High-risk fixes shipped in the supervision window, and how many nobody read first; and how
@@ -627,6 +635,17 @@ function finish(m: DraftMetric, ctx: { now: number; generatedAt: string; gradedA
 }
 
 /**
+ * The shipped fixes nobody confirmed, in two: `looked` at again after going live and not confirmed,
+ * and `no_chance` yet (nothing has looked; `asked` of them wait for the reporter's answer). Empty
+ * when the second look was not read: never a guess at which is which.
+ */
+function unconfirmedSplit(rows: readonly HealthRepairRow[], again: ReadonlyMap<string, LookedAgain> | null | undefined): Record<string, number> {
+  if (!again) return {}
+  const untouched = rows.filter((r) => !again.has(r.report_id!))
+  return { looked: rows.length - untouched.length, no_chance: untouched.length, asked: untouched.filter((r) => r.told_fixed_at).length }
+}
+
+/**
  * Every promise's metrics, in promise-map.md's order. Report-based numbers count `audience`'s
  * reports only (review r7 S2; Your users by default).
  */
@@ -731,7 +750,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
       return at !== undefined && (at === '' || Date.parse(at) >= Date.parse(r.shipped_at!))
     })
     confirmedAfterShip = metric('confirmed_after_ship', 'share', share(confirmed.length, shipped.length), shipped.length, pd,
-      maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length } })
+      maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length, ...unconfirmedSplit(shipped.filter((r) => !confirmed.includes(r)), input.lookedAgain) } })
   }
 
   // N3: an end user's report closed without a fix, and nobody told the reporter. Bar: none.

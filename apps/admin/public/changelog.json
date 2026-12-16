@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-unconfirmed-split",
+      "date": "2026-12-17",
+      "title": "Confirmed after shipping says which fixes were checked and which never had a chance",
+      "summary": "\"5 of 74 confirmed\" looked like 69 failures. It now splits the rest: checked but not confirmed (the bug came back, its check ran, or its error was seen again after the fix went live), and no chance yet (nothing has looked since)."
+    },
+    {
       "id": "2026-12-16-reporter-intent-first",
       "date": "2026-12-16",
       "title": "The report button asks what people were trying to do first, and paid testers get their own colour",
