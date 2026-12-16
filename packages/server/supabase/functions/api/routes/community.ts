@@ -18,8 +18,42 @@ import { z } from 'npm:zod@3'
 import { getServiceClient, getUserClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { forwardedClientIp } from '../../_shared/edge-proxy.ts'
+import { rateLimitActorId } from '../../_shared/tenant-observability.ts'
 
 const rlog = log.child('community-routes')
+
+declare const Deno: { env: { get(name: string): string | undefined } }
+
+/**
+ * POST /v1/tester/magic-link budgets: [actor key, scope, max, window].
+ * Keys are hashed before they are stored (rateLimitActorId), so no IP or
+ * address reaches the rate-limit table. @internal Exported for tests.
+ */
+export const MAGIC_LINK_LIMITS = (ip: string, email: string): Array<[string, string, number, string]> => [
+  [`magic_link_ip:${ip}`, 'tester_magic_link_ip', 5, '15 minutes'],
+  [`magic_link_email:${email}`, 'tester_magic_link_email', 3, '1 hour'],
+  ['magic_link_all', 'tester_magic_link_all', 200, '1 hour'],
+]
+
+async function claimMagicLinkLimit(
+  db: ReturnType<typeof getServiceClient>,
+  actorKey: string,
+  scope: string,
+  max: number,
+  window: string,
+): Promise<'ok' | 'limited' | 'unavailable'> {
+  const { error } = await db.rpc('scoped_rate_limit_claim', {
+    p_user_id: await rateLimitActorId(actorKey),
+    p_scope: scope,
+    p_max_per_window: max,
+    p_window: window,
+  })
+  if (!error) return 'ok'
+  if ((error.message ?? '').includes('rate_limit_exceeded')) return 'limited'
+  rlog.error('magic-link rate limit claim failed — refusing', { scope, error: error.message })
+  return 'unavailable'
+}
 
 export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
 
@@ -27,7 +61,7 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
   // Sends a magic-link email for in-widget Mushi account sign-in.
   // No authentication required — the email itself is the credential.
   app.post('/v1/tester/magic-link', async (c) => {
-    const schema = z.object({ email: z.string().email() })
+    const schema = z.object({ email: z.string().email().max(320) })
     let body: z.infer<typeof schema>
     try {
       body = schema.parse(await c.req.json())
@@ -36,6 +70,20 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
     }
 
     const supabase = getServiceClient()
+
+    // Unauthenticated, and the admin API below skips Supabase Auth's own
+    // email limits, so this route carries its own: per caller IP, per
+    // address, and overall. Every claim fails closed.
+    const ip = (await forwardedClientIp((n) => c.req.header(n), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined)) ?? 'unknown'
+    const email = body.email.trim().toLowerCase()
+    for (const [actor, scope, max, window] of MAGIC_LINK_LIMITS(ip, email)) {
+      const outcome = await claimMagicLinkLimit(supabase, actor, scope, max, window)
+      if (outcome !== 'ok') {
+        c.header('Retry-After', outcome === 'limited' ? '900' : '60')
+        return c.json({ error: 'rate_limited' }, 429)
+      }
+    }
+
     // Use admin OTP to send a magic link that creates the user if needed.
     // redirectTo goes to the Mushi tester dashboard where they can optionally
     // view/copy their session. The in-widget experience shows "check your email."
@@ -45,7 +93,8 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
     })
 
     if (error) {
-      rlog.error('magic-link send failed', { error: error.message, email: body.email })
+      // Never the address itself: logs leave this system.
+      rlog.error('magic-link send failed', { error: error.message })
       // Don't leak whether the address exists — always return ok.
       // Log internally but tell the client "sent" regardless.
     }

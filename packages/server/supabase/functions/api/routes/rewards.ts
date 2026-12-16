@@ -57,6 +57,9 @@ import { evaluateQuestProgress } from '../../_shared/quest-tracker.ts'
 import { log } from '../../_shared/logger.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
 import { heldProjectsOfOrg, isLegalHoldError, LEGAL_HOLD_PERSON_MESSAGE, queueErasureForHold } from '../../_shared/legal-hold.ts'
+import { isServerAwardedAction } from '../../_shared/reward-actions.ts'
+import { rateLimitActorId } from '../../_shared/tenant-observability.ts'
+import { forwardedClientIp } from '../../_shared/edge-proxy.ts'
 
 declare const Deno: { env: { get(name: string): string | undefined } }
 
@@ -300,6 +303,117 @@ export async function authorizeEndUserPrivacyAccess(
 const SDK_ME_READ_MAX_PER_MINUTE = 300
 
 /**
+ * POST /v1/sdk/activity budgets. The SDK flushes a person's queue at most
+ * every 30 s (2 a minute), so the per-person cap leaves headroom for retries;
+ * the per-IP cap allows a shared (carrier NAT, office) address; the per-app
+ * cap bounds one key. All three fail closed.
+ */
+export const ACTIVITY_LIMITS = {
+  perUserPerMinute: 10,
+  perIpPerMinute: 120,
+  perProjectPerMinute: 1200,
+} as const
+
+type LimitOutcome = 'ok' | 'limited' | 'unavailable'
+
+async function claimStrictLimit(
+  db: ReturnType<typeof getServiceClient>,
+  actorKey: string,
+  scope: string,
+  max: number,
+): Promise<LimitOutcome> {
+  const { error } = await db.rpc('scoped_rate_limit_claim', {
+    p_user_id: await rateLimitActorId(actorKey),
+    p_scope: scope,
+    p_max_per_window: max,
+    p_window: '1 minute',
+  })
+  if (!error) return 'ok'
+  if ((error.message ?? '').includes('rate_limit_exceeded')) return 'limited'
+  rlog.error('activity_rate_limit_claim_failed', { scope, error: error.message })
+  return 'unavailable'
+}
+
+/** The 429/503 for an activity batch over its budget, or null. @internal Exported for tests. */
+export async function claimActivityLimits(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  externalUserId: string,
+): Promise<Response | null> {
+  const ip = (await forwardedClientIp((n) => c.req.header(n), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined)) ?? 'unknown'
+  const claims: Array<[string, string, number]> = [
+    [`${projectId}:${externalUserId}`, 'sdk_activity_user', ACTIVITY_LIMITS.perUserPerMinute],
+    [`sdk_activity_ip:${ip}`, 'sdk_activity_ip', ACTIVITY_LIMITS.perIpPerMinute],
+    [projectId, 'sdk_activity_project', ACTIVITY_LIMITS.perProjectPerMinute],
+  ]
+  for (const [actor, scope, max] of claims) {
+    const outcome = await claimStrictLimit(db, actor, scope, max)
+    if (outcome === 'limited') {
+      c.header('Retry-After', '60')
+      return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Too many activity batches. Retry in 60 seconds.' } }, 429)
+    }
+    if (outcome === 'unavailable') {
+      c.header('Retry-After', '30')
+      return c.json({ ok: false, error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'Activity is not accepted right now. Retry shortly.' } }, 503)
+    }
+  }
+  return null
+}
+
+type ActivityProof =
+  | { ok: true; verified: boolean }
+  | { ok: false; status: 403; code: string; message: string }
+
+/**
+ * Who sent an activity batch. A host JWT (body `host_jwt` or X-Mushi-Host-Jwt,
+ * when the project has a host auth provider) or X-Mushi-User-Token that names
+ * this user makes it verified; either one sent and failing is refused. A batch
+ * with neither is unverified, not refused: the SDK sends no proof when the
+ * host app has none to give. @internal Exported for tests.
+ */
+export async function activityIdentityProof(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  endUserId: string,
+  externalUserId: string,
+  bodyHostJwt: string | undefined,
+): Promise<ActivityProof> {
+  const hostJwt = bodyHostJwt || c.req.header('x-mushi-host-jwt')
+  if (hostJwt) {
+    const { count: providerCount } = await db
+      .from('host_auth_providers')
+      .select('project_id', { count: 'exact', head: true })
+      .eq('project_id', projectId)
+      .eq('enabled', true)
+    // Without a provider there is nothing to check the token against; it is
+    // ignored, as before, rather than refused.
+    if ((providerCount ?? 0) > 0) {
+      try {
+        const verified = await verifyHostJwt({ token: hostJwt, projectId, endUserId, expectedSub: externalUserId })
+        if (verified.sub !== externalUserId) {
+          return { ok: false, status: 403, code: 'HOST_JWT_SUBJECT_MISMATCH', message: 'Host JWT subject does not match user_id.' }
+        }
+        return { ok: true, verified: true }
+      } catch {
+        return { ok: false, status: 403, code: 'HOST_JWT_INVALID', message: 'Host JWT failed verification.' }
+      }
+    }
+  }
+
+  const userToken = c.req.header(MUSHI_USER_TOKEN_HEADER)
+  if (userToken) {
+    const verified = await verifyEndUserToken(db, projectId, userToken)
+    if (!verified || verified.externalUserId !== externalUserId) {
+      return { ok: false, status: 403, code: 'IDENTITY_SUBJECT_MISMATCH', message: 'X-Mushi-User-Token does not match user_id.' }
+    }
+    return { ok: true, verified: true }
+  }
+  return { ok: true, verified: false }
+}
+
+/**
  * Most bonus points one POST /v1/admin/rewards/bonus-points call may award
  * (owner or admin, console or an mcp:write key). The MCP tool schema
  * (packages/mcp server.ts and catalog.ts) and the console's input state the
@@ -471,7 +585,24 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     const { user_id, user_traits, opted_in, reporter_token_hash, host_jwt, events } = parsed.data
+
+    // The public key may send only the app's own activity. Report outcomes,
+    // quest completions and legacy reputation actions are awarded by the
+    // server; a batch carrying one is refused whole, before anything is written.
+    const serverOnly = events.find((e) => isServerAwardedAction(e.action))
+    if (serverOnly) {
+      return c.json({
+        ok: false,
+        error: {
+          code: 'SERVER_ONLY_ACTION',
+          message: `"${serverOnly.action.slice(0, 64)}" is awarded by Mushi Mushi itself, not sent by an app. Send only your app's own activity.`,
+        },
+      }, 403)
+    }
+
     const db = getServiceClient()
+    const limited = await claimActivityLimits(c, db, projectId, user_id)
+    if (limited) return limited
 
     // Check rewards_enabled for this project
     const { data: ps } = await db
@@ -496,37 +627,64 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     // once here: the anti-fraud join and the reputation row both need it, and
     // the raw value must never reach storage.
     const reporterKey = await reporterKeyOrNull(reporter_token_hash)
+
+    // Consent is written below, after the identity check: the public key
+    // alone must not change an existing person's consent (any app in the org
+    // could otherwise opt every known user in or out).
+    const { data: existingRow, error: existingErr } = await db
+      .from('end_users')
+      .select('id')
+      .eq('organization_id', organizationId)
+      .eq('external_user_id', user_id)
+      .maybeSingle()
+    if (existingErr) {
+      rlog.error('end_user_lookup_failed', { projectId, error: existingErr.message })
+      return c.json({ ok: false, error: { code: 'END_USER_RESOLVE_FAILED', message: 'Could not resolve end user' } }, 503)
+    }
+
     const endUser = await resolveEndUser(db, {
       organizationId,
       externalUserId: user_id,
       traits: user_traits,
       reporterTokenHash: reporterKey,
-      optedInToRewards: opted_in,
     })
 
     if (!endUser) {
       return c.json({ ok: false, error: { code: 'END_USER_RESOLVE_FAILED', message: 'Could not resolve end user' } }, 500)
     }
 
-    // Drop if user has not opted in (GDPR compliance)
-    if (!endUser.optedInToRewards) {
-      return c.json({ ok: true, data: { accepted: 0, total: events.length, reason: 'not_opted_in' } })
+    // Identity proof on THIS request. Proof that is sent and fails is refused;
+    // no proof means the batch counts as unverified (app actions only, each
+    // within its daily cap; rules that require verification award nothing).
+    const proof = await activityIdentityProof(c, db, projectId, endUser.id, user_id, host_jwt)
+    if (!proof.ok) {
+      return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
     }
 
-    // P2: attempt JWT verification if host_jwt is present
-    if (host_jwt) {
-      try {
-        await verifyHostJwt({
-          token: host_jwt,
-          projectId,
-          endUserId: endUser.id,
-          expectedSub: user_id,
-        })
-      } catch (jwtErr) {
-        // Non-fatal — activity is still accepted; jwt_verified_at remains null.
-        // Monetary payouts require verified JWT but activity tracking does not.
-        rlog.warn('host_jwt_verification_failed', { error: String(jwtErr), endUserId: endUser.id })
+    let optedIn = endUser.optedInToRewards
+    let consentUnverified = false
+    if (typeof opted_in === 'boolean' && opted_in !== optedIn) {
+      if (proof.verified || !existingRow) {
+        const { error: consentErr } = await db
+          .from('end_users')
+          .update({ opted_in_to_rewards: opted_in, updated_at: new Date().toISOString() })
+          .eq('id', endUser.id)
+        if (consentErr) {
+          rlog.error('consent_write_failed', { projectId, error: consentErr.message })
+          return c.json({ ok: false, error: { code: 'CONSENT_WRITE_FAILED', message: 'Could not save consent' } }, 503)
+        }
+        optedIn = opted_in
+      } else {
+        consentUnverified = true
       }
+    }
+
+    // Drop if user has not opted in (GDPR compliance)
+    if (!optedIn) {
+      return c.json({
+        ok: true,
+        data: { accepted: 0, total: events.length, reason: consentUnverified ? 'consent_needs_identity' : 'not_opted_in' },
+      })
     }
 
     // Award points for each event (in sequence to avoid race on velocity caps)
@@ -540,6 +698,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
           action: event.action,
           metadata: event.metadata as Record<string, unknown>,
           reporterTokenHash: reporterKey,
+          identityVerified: proof.verified,
         })
         accepted++
       } catch (err) {
@@ -572,20 +731,46 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     try { raw = await c.req.json() } catch {
       return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body was not valid JSON.' } }, 400)
     }
-    const s = z.object({ user_id: z.string(), opted_in: z.boolean() }).safeParse(raw)
+    const s = z.object({ user_id: z.string().min(1).max(512), opted_in: z.boolean() }).safeParse(raw)
     if (!s.success) return c.json({ ok: false, error: { code: 'INVALID_BODY' } }, 422)
 
     const db = getServiceClient()
+    // Same per-app budget as the other privacy routes; fails closed.
+    const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
+      p_user_id: projectId,
+      p_scope: 'sdk_me_privacy',
+      p_max_per_window: PRIVACY_ROUTE_MAX_PER_MINUTE,
+      p_window: '1 minute',
+    })
+    if (rateErr) {
+      return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Too many privacy requests. Retry in 60 seconds.' } }, 429)
+    }
+
     const organizationId = await getOrgIdForProject(db, projectId)
     if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
 
-    const endUser = await resolveEndUser(db, {
-      organizationId,
-      externalUserId: s.data.user_id,
-      optedInToRewards: s.data.opted_in,
-    })
+    const endUser = await resolveEndUser(db, { organizationId, externalUserId: s.data.user_id })
+    if (!endUser) {
+      return c.json({ ok: false, error: { code: 'END_USER_RESOLVE_FAILED', message: 'Could not resolve end user' } }, 500)
+    }
 
-    return c.json({ ok: !!endUser, data: { opted_in: s.data.opted_in } })
+    // Consent belongs to the person: the public SDK key is not proof of who
+    // that is (it ships in every visitor's browser).
+    const proof = await proveEndUser(c, db, projectId, endUser.id, s.data.user_id, 'Changing rewards consent needs')
+    if (!proof.ok) {
+      return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
+    }
+
+    const { error: consentErr } = await db
+      .from('end_users')
+      .update({ opted_in_to_rewards: s.data.opted_in, updated_at: new Date().toISOString() })
+      .eq('id', endUser.id)
+    if (consentErr) {
+      rlog.error('consent_write_failed', { projectId, error: consentErr.message })
+      return c.json({ ok: false, error: { code: 'CONSENT_WRITE_FAILED', message: 'Could not save consent' } }, 503)
+    }
+
+    return c.json({ ok: true, data: { opted_in: s.data.opted_in } })
   })
 
   // ===========================================================

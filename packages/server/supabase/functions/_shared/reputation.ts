@@ -22,7 +22,10 @@ const rlog = log.child('reputation')
 // ──────────────────────────────────────────────────────────────
 // Legacy hardcoded fallback (used when no reward_rules row found)
 // ──────────────────────────────────────────────────────────────
-const LEGACY_POINT_TABLE: Record<string, { base: number; useMultiplier: boolean }> = {
+// `maxPerDay` caps the actions an app's client sends (POST /v1/sdk/activity
+// runs on the public SDK key) when the project has no reward_rules row for
+// them; a row, even one with no cap, replaces the default.
+const LEGACY_POINT_TABLE: Record<string, { base: number; useMultiplier: boolean; maxPerDay?: number }> = {
   submit:              { base: 10,  useMultiplier: true },
   confirmed:           { base: 50,  useMultiplier: false },
   fixed:               { base: 25,  useMultiplier: false },
@@ -35,12 +38,13 @@ const LEGACY_POINT_TABLE: Record<string, { base: number; useMultiplier: boolean 
   report_confirmed:    { base: 50,  useMultiplier: false },
   report_fixed:        { base: 25,  useMultiplier: false },
   report_dismissed:    { base: -5,  useMultiplier: false },
-  comment_posted:      { base: 8,   useMultiplier: false },
-  screen_view_unique_per_day: { base: 2, useMultiplier: false },
-  session_minute:      { base: 1,   useMultiplier: false },
-  dom_screenshot_attached: { base: 5, useMultiplier: false },
-  element_selected:    { base: 5,   useMultiplier: false },
-  first_on_component_sdk: { base: 15, useMultiplier: true },
+  comment_posted:      { base: 8,   useMultiplier: false, maxPerDay: 30 },
+  screen_view_unique_per_day: { base: 2, useMultiplier: false, maxPerDay: 50 },
+  // The web SDK stops at 60 minutes a day on its own.
+  session_minute:      { base: 1,   useMultiplier: false, maxPerDay: 60 },
+  dom_screenshot_attached: { base: 5, useMultiplier: false, maxPerDay: 20 },
+  element_selected:    { base: 5,   useMultiplier: false, maxPerDay: 50 },
+  first_on_component_sdk: { base: 15, useMultiplier: true, maxPerDay: 10 },
   // Canonical dotted actions used by the report ingest + triage pipeline (D1).
   // Present as legacy fallbacks so incentives work with zero console config;
   // a project can override the base/cap via a reward_rules row of the same name.
@@ -217,6 +221,13 @@ export interface AwardActivityOptions {
   reporterTokenHash?: string | null
   /** Report ID used for points_awarded notification (optional) */
   reportId?: string | null
+  /**
+   * Whether this request proved who the end user is (host JWT or a signed
+   * X-Mushi-User-Token). A rule with requires_jwt_verification awards only
+   * when it is true. Left out, the end user's recorded verification
+   * (end_users.jwt_verified_at) decides.
+   */
+  identityVerified?: boolean
 }
 
 export interface AwardActivityResult {
@@ -246,9 +257,28 @@ export async function awardPointsForEndUser(
   const legacyConfig = LEGACY_POINT_TABLE[action]
 
   const basePoints = dbRule?.base_points ?? legacyConfig?.base ?? 0
-  const maxPerDay = dbRule?.max_per_day ?? null
+  const maxPerDay = dbRule ? dbRule.max_per_day ?? null : legacyConfig?.maxPerDay ?? null
   const maxLifetime = dbRule?.max_per_user_lifetime ?? null
   const multiplierEligible = dbRule?.multiplier_eligible ?? legacyConfig?.useMultiplier ?? false
+
+  // 1b. A rule that needs a verified end user awards nothing without one.
+  // Until 2026-12-16 the flag was stored and shown but never checked.
+  if (dbRule?.requires_jwt_verification) {
+    const verified = opts.identityVerified ?? (await endUserHasVerifiedIdentity(db, endUserId))
+    if (!verified) {
+      await db.from('end_user_activity').insert({
+        end_user_id: endUserId,
+        organization_id: organizationId,
+        project_id: projectId,
+        action,
+        points_awarded: 0,
+        rule_id: dbRule.id,
+        rejected_reason: 'identity_unverified',
+        metadata: metadata ?? {},
+      })
+      return { pointsAwarded: 0, totalPoints: 0, rejectedReason: 'identity_unverified', tierChanged: false }
+    }
+  }
 
   // 2. Anti-fraud: check velocity cap
   if (maxPerDay !== null) {
@@ -366,6 +396,16 @@ export async function awardPointsForEndUser(
   const { tierChanged } = await evaluateTier(db, endUserId, organizationId, pointsAwarded)
 
   return { pointsAwarded, totalPoints, rejectedReason: null, tierChanged }
+}
+
+/** True when the end user has a recorded host-JWT verification. A failed read counts as unverified. */
+async function endUserHasVerifiedIdentity(db: SupabaseClient, endUserId: string): Promise<boolean> {
+  const { data, error } = await db.from('end_users').select('jwt_verified_at').eq('id', endUserId).maybeSingle()
+  if (error) {
+    rlog.error('verified_identity_read_failed', { endUserId, error: error.message })
+    return false
+  }
+  return Boolean((data as { jwt_verified_at?: string | null } | null)?.jwt_verified_at)
 }
 
 /** Clears the per-project rule cache. Used by tests and admin-rule-save endpoint. */
