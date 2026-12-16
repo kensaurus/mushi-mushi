@@ -118,7 +118,7 @@ describe('PromiseHealthView', () => {
     expect(agreement.querySelector('.text-danger')).not.toBeNull()
     // The short name is on screen; the full name is its tooltip and screen-reader name (text walls round 3).
     const untold = container.querySelector('[data-metric="closed_untold"] [data-testid="promise-health-name"]')!
-    expect(untold.textContent).toContain('Closed, no fix, untold')
+    expect(untold.textContent).toContain('Closed without a fix or a word')
     expect(untold.getAttribute('title')).toBe('User reports closed without a fix and without telling the reporter')
     expect(container.querySelector('[data-metric="closed_untold"]')!.textContent).toContain('20 of 32')
     expect(container.querySelector('[data-metric="inp_p95"]')!.textContent).toContain('184 ms, from 8 reports')
