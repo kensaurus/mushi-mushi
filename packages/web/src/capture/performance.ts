@@ -49,163 +49,90 @@ export function createPerformanceCapture(): PerformanceCapture {
   const metrics: MushiPerformanceMetrics = {};
   const observers: PerformanceObserver[] = [];
 
-  if (typeof PerformanceObserver !== 'undefined') {
+  /** Call `each` with every entry of one kind. A browser without that kind measures nothing. */
+  function watch<T extends PerformanceEntry>(type: string, each: (entry: T) => void, options?: PerformanceObserverInit): void {
     try {
-      const paintObserver = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          if (entry.name === 'first-contentful-paint') {
-            metrics.fcp = entry.startTime;
-          }
-        }
-      });
-      paintObserver.observe({ type: 'paint', buffered: true });
-      observers.push(paintObserver);
+      const observer = new PerformanceObserver((list) => (list.getEntries() as T[]).forEach(each));
+      observer.observe({ type, buffered: true, ...options });
+      observers.push(observer);
     } catch {
-      // paint observer not supported
-    }
-
-    try {
-      const lcpObserver = new PerformanceObserver((list) => {
-        const entries = list.getEntries();
-        if (entries.length > 0) {
-          metrics.lcp = entries[entries.length - 1]!.startTime;
-        }
-      });
-      lcpObserver.observe({ type: 'largest-contentful-paint', buffered: true });
-      observers.push(lcpObserver);
-    } catch {
-      // LCP not supported
-    }
-
-    try {
-      // The worst burst of shifts, as Web Vitals counts CLS: shifts under 1 s apart, 5 s at most.
-      // A plain sum grew for as long as a tab stayed open.
-      let burst = 0;
-      let first = 0;
-      let last = -Infinity;
-      const clsObserver = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries() as Array<PerformanceEntry & { hadRecentInput?: boolean; value?: number }>) {
-          if (entry.hadRecentInput) continue;
-          const at = entry.startTime;
-          if (at - last > 1000 || at - first > 5000) {
-            burst = 0;
-            first = at;
-          }
-          last = at;
-          burst += entry.value ?? 0;
-          metrics.cls = Math.max(metrics.cls ?? 0, burst);
-        }
-      });
-      clsObserver.observe({ type: 'layout-shift', buffered: true });
-      observers.push(clsObserver);
-    } catch {
-      // CLS not supported
-    }
-
-    try {
-      let longTaskCount = 0;
-      const longTaskObserver = new PerformanceObserver((list) => {
-        longTaskCount += list.getEntries().length;
-        metrics.longTasks = longTaskCount;
-      });
-      longTaskObserver.observe({ type: 'longtask', buffered: true });
-      observers.push(longTaskObserver);
-    } catch {
-      // longtask not supported
-    }
-
-    // ---------------------------------------------------------------
-    // Interaction to Next Paint (INP) — a Google Core Web Vital since
-    // March 2024 (replaced First Input Delay). We track the worst
-    // observed interaction since SDK init and attach lightweight
-    // attribution (event type, target selector, sub-phase timings) so
-    // the report reads "1200ms click on <button.checkout>" rather than
-    // a bare number. Implementation follows the official `web-vitals`
-    // library's onINP algorithm:
-    //   1. Group `event` entries by `interactionId`.
-    //   2. Take the max-duration entry per interaction.
-    //   3. Track the longest interaction overall.
-    // For sites with very few interactions (typical bug-report
-    // sessions: 1–10 clicks) the longest interaction IS the INP per
-    // the spec's 75th-percentile rule. Extending to a full P75 buffer
-    // would add ~2KB for negligible accuracy on this workload.
-    // SOURCE: https://web.dev/articles/inp
-    // ---------------------------------------------------------------
-    try {
-      const seenInteractions = new Map<number, number>();
-      const inpObserver = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries() as PerformanceEventTiming[]) {
-          const interactionId = entry.interactionId;
-          if (!interactionId) continue;
-          const prev = seenInteractions.get(interactionId) ?? 0;
-          if (entry.duration > prev) {
-            seenInteractions.set(interactionId, entry.duration);
-          }
-          if (entry.duration > (metrics.inp ?? 0)) {
-            metrics.inp = entry.duration;
-            // Sub-phase timings let consumers pinpoint whether INP was
-            // dominated by input delay (e.g. a long task on the main
-            // thread blocking the input), processing (slow handler), or
-            // presentation (heavy paint). The web-vitals attribution
-            // build computes these the same way.
-            const inputDelay = entry.processingStart - entry.startTime;
-            const processingDuration = entry.processingEnd - entry.processingStart;
-            const presentationDelay =
-              entry.startTime + entry.duration - entry.processingEnd;
-            metrics.inpAttribution = {
-              eventType: entry.name,
-              targetSelector: describeElement(entry.target),
-              inputDelay: Math.max(0, inputDelay),
-              processingDuration: Math.max(0, processingDuration),
-              presentationDelay: Math.max(0, presentationDelay),
-            };
-          }
-        }
-      });
-      inpObserver.observe({
-        type: 'event',
-        // `durationThreshold` filters out fast (< 40 ms) interactions
-        // that sit below human perception. Spec-recommended floor.
-        durationThreshold: INP_DURATION_THRESHOLD_MS,
-        buffered: true,
-      } as PerformanceObserverInit);
-      observers.push(inpObserver);
-    } catch {
-      // event-timing not supported (Safari < 16.4 falls into this branch).
-      // Consumers fall back to FID via a separate first-input observer.
-    }
-
-    try {
-      const fidObserver = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries() as PerformanceEventTiming[]) {
-          // first-input fires once. Use it as a fallback on browsers
-          // that don't support event-timing INP observation (Safari
-          // < 16.4). Always recorded — INP supersedes when present.
-          if (metrics.fid === undefined) {
-            metrics.fid = entry.processingStart - entry.startTime;
-          }
-          // The event observer skips answers under its threshold: without this, only slow
-          // pages would have an INP (web-vitals feeds it the first input too).
-          metrics.inp ??= entry.duration;
-        }
-      });
-      fidObserver.observe({ type: 'first-input', buffered: true });
-      observers.push(fidObserver);
-    } catch {
-      // first-input not supported either — caller will see no FID/INP.
+      // PerformanceObserver or this entry type is not supported (Safari < 16.4 has no event timing).
     }
   }
 
-  // Navigation timing for TTFB
-  if (typeof performance !== 'undefined' && performance.getEntriesByType) {
-    try {
-      const navEntries = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
-      if (navEntries.length > 0 && navEntries[0]) {
-        metrics.ttfb = navEntries[0].responseStart - navEntries[0].requestStart;
-      }
-    } catch {
-      // navigation timing not available
+  watch('paint', (entry) => {
+    if (entry.name === 'first-contentful-paint') metrics.fcp = entry.startTime;
+  });
+
+  watch('largest-contentful-paint', (entry) => {
+    metrics.lcp = entry.startTime;
+  });
+
+  // The worst burst of shifts, as Web Vitals counts CLS: shifts under 1 s apart, 5 s at most.
+  // A plain sum grew for as long as a tab stayed open.
+  let burst = 0;
+  let first = 0;
+  let last = -Infinity;
+  watch<PerformanceEntry & { hadRecentInput?: boolean; value?: number }>('layout-shift', (entry) => {
+    if (entry.hadRecentInput) return;
+    const at = entry.startTime;
+    if (at - last > 1000 || at - first > 5000) {
+      burst = 0;
+      first = at;
     }
+    last = at;
+    burst += entry.value ?? 0;
+    metrics.cls = Math.max(metrics.cls ?? 0, burst);
+  });
+
+  watch('longtask', () => {
+    metrics.longTasks = (metrics.longTasks ?? 0) + 1;
+  });
+
+  // ---------------------------------------------------------------
+  // Interaction to Next Paint (INP) — a Google Core Web Vital since
+  // March 2024 (replaced First Input Delay). We track the worst
+  // observed interaction since SDK init and attach lightweight
+  // attribution (event type, target selector, sub-phase timings) so
+  // the report reads "1200ms click on <button.checkout>" rather than
+  // a bare number. For sites with very few interactions (typical
+  // bug-report sessions: 1–10 clicks) the longest interaction IS the
+  // INP per the spec's rule. Extending to a full buffer would add
+  // ~2KB for negligible accuracy on this workload.
+  // SOURCE: https://web.dev/articles/inp
+  // ---------------------------------------------------------------
+  watch<PerformanceEventTiming>('event', (entry) => {
+    if (!entry.interactionId || entry.duration <= (metrics.inp ?? 0)) return;
+    metrics.inp = entry.duration;
+    // Sub-phase timings let consumers pinpoint whether INP was
+    // dominated by input delay (e.g. a long task on the main
+    // thread blocking the input), processing (slow handler), or
+    // presentation (heavy paint). The web-vitals attribution
+    // build computes these the same way.
+    metrics.inpAttribution = {
+      eventType: entry.name,
+      targetSelector: describeElement(entry.target),
+      inputDelay: Math.max(0, entry.processingStart - entry.startTime),
+      processingDuration: Math.max(0, entry.processingEnd - entry.processingStart),
+      presentationDelay: Math.max(0, entry.startTime + entry.duration - entry.processingEnd),
+    };
+    // `durationThreshold` filters out fast (< 40 ms) interactions that sit below human perception.
+  }, { durationThreshold: INP_DURATION_THRESHOLD_MS } as PerformanceObserverInit);
+
+  // first-input fires once: FID for browsers without event timing. It is also an INP: the event
+  // observer skips answers under its threshold, so without this only slow pages would have one
+  // (web-vitals feeds it the first input too).
+  watch<PerformanceEventTiming>('first-input', (entry) => {
+    metrics.fid ??= entry.processingStart - entry.startTime;
+    metrics.inp ??= entry.duration;
+  });
+
+  // Navigation timing for TTFB
+  try {
+    const [nav] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+    if (nav) metrics.ttfb = nav.responseStart - nav.requestStart;
+  } catch {
+    // navigation timing not available
   }
 
   return {

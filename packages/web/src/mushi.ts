@@ -1391,14 +1391,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       },
     );
 
-    log.debug('Proactive triggers enabled', {
-      rageClick: proactiveCfg?.rageClick !== false,
-      longTask: proactiveCfg?.longTask !== false,
-      apiCascade: proactiveCfg?.apiCascade !== false,
-      errorBoundary: proactiveCfg?.errorBoundary === true,
-      pageDwell: Boolean(proactiveCfg?.pageDwell),
-      firstSession: Boolean(proactiveCfg?.firstSession),
-    });
+    log.debug('Proactive triggers enabled', { ...proactiveCfg });
   }
   // The rage-click prompt is off (or no prompt runs): count with a detector of its own.
   const promptCountsRage = Boolean(proactiveTriggers) && proactiveCfg?.rageClick !== false;
