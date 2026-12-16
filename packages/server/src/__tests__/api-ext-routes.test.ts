@@ -173,9 +173,6 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // and the bug page's acceptance check (D20: read and make on one path, approve, the triage setting).
   { file: 'breakdown-labels', register: 'registerBreakdownLabelRoutes', count: 2 },
   { file: 'acceptance-checks', register: 'registerAcceptanceCheckRoutes', count: 3 },
-  // Review r2: Promise health grew api-loop past its upload budget; the Judge page's one read moves here.
-  // r4 P1-6: the owner's targets (PUT promise-targets) joined the promise-health read.
-  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 2 },
 ]
 
 // 2026-12-09: api-ext and api-more over their upload budgets, api-loop about 35 KB from its own.
@@ -196,6 +193,11 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   // split out of settings-research.ts.
   { file: 'byok-keys', register: 'registerByokKeysRoutes', count: 15 },
   { file: 'research', register: 'registerResearchRoutes', count: 5 },
+  // 2026-12-16, from api-more (at its upload budget): Promise health, the owner's targets and the attention
+  // budget (owner's console audit), whose debt reads held fixes through the quality gate's path rules.
+  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 3 },
+  // 2026-12-16, from api-ext (at its upload budget once the attention gate joined dispatch.ts): the operator digest.
+  { file: 'digest', register: 'registerDigestRoutes', count: 3 },
 ]
 
 describe('route groups that run in api-more', () => {
@@ -269,7 +271,7 @@ describe('route groups that run in api-repo', () => {
   // For one release, callers still on the previous `api` reach the moved groups through the function
   // that served them before (deploys and a rollback of api alone). A path missing here 404s then.
   it('api-more, api-ext and api-loop pass every moved path on to api-repo', () => {
-    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest']], [ext, ['sdk-upgrade']], [loop, ['ux-runs']]] as const) {
+    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest', 'promise-health']], [ext, ['sdk-upgrade', 'digest']], [loop, ['ux-runs']]] as const) {
       expect(from).toContain("proxyToFunction(c.req.raw, 'api-repo'")
       const passed = [...from.matchAll(/'(\/v1\/[^']+)'/g)].map((m) => m[1])
       for (const f of files) {

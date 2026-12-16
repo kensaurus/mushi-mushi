@@ -21,6 +21,7 @@ import type { HeatScope } from './experienceView'
 import { populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { consoleDate } from './format'
+import type { AttentionSummary } from './attention'
 import { factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
 
 /** The registered fact a promise metric is (lib/facts.ts), with its value; null for any other metric or no value. */
@@ -134,6 +135,11 @@ export interface PromiseHealthData {
    * failed; older servers omit it.
    */
   predicted?: PredictedMetric[] | null
+  /**
+   * The app owner's supervision debt and weekly reading time (owner's console audit, 2026-12-16;
+   * lib/attention.ts). Null when it could not be read; older servers omit it.
+   */
+  attention?: AttentionSummary | null
 }
 
 /** A number estimated from code, as the server sends it (_shared/promise-predicted.ts). */

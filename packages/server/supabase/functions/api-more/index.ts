@@ -63,7 +63,6 @@ import { registerCursorTurnsRoutes } from '../api/routes/cursor-turns.ts'
 import { registerGrowthRoutes } from '../api/routes/growth.ts'
 import { registerAcceptanceCheckRoutes } from '../api/routes/acceptance-checks.ts'
 import { registerBreakdownLabelRoutes } from '../api/routes/breakdown-labels.ts'
-import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
 import { registerSignalHeatRoutes } from '../api/routes/signal-heat.ts'
 import { registerHeldFixesRoutes } from '../api/routes/held-fixes.ts'
 import { registerPersonProofRoutes } from '../api/routes/person-proof.ts'
@@ -154,8 +153,6 @@ registerGrowthRoutes(app)
 // 2026-12-09: api and api-loop at their upload budgets.
 registerBreakdownLabelRoutes(app)
 registerAcceptanceCheckRoutes(app)
-// Promise health on the Judge page (review 2026-12-09 P1-8), moved from api-loop at its upload budget (review r2).
-registerPromiseHealthRoutes(app)
 // The Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5): api's upload budget.
 registerSignalHeatRoutes(app)
 // Shipped past a hold (Fixes) and a person's decision on a held fix (review r3 P0-2, D22), 2026-12-10.
@@ -176,6 +173,17 @@ registerSchemaRoutes(app)
 for (const path of ['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-loop', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
+
+// Promise health (Judge, Home, Promises) moved to api-repo on 2026-12-16 with the attention budget, this
+// function at its upload budget. The previous `api` still sends its paths here for one release.
+for (const path of ['/v1/admin/projects/:id/promise-health', '/v1/admin/projects/:id/promise-targets', '/v1/admin/projects/:id/attention-budget']) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
       clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
     }),

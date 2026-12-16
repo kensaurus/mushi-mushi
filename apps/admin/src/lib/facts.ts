@@ -25,6 +25,7 @@
 
 import type { HeldCounts } from './heldCounts'
 import type { PromiseHealthMetric } from './promiseHealth'
+import type { AttentionSummary } from './attention'
 
 export type FactId =
   | 'held.read_least_minutes'
@@ -33,6 +34,7 @@ export type FactId =
   | 'held.shipped_unsigned_30d'
   | 'fixes.shipped_no_decision_30d'
   | 'fixes.shipped_before_read_30d'
+  | 'supervision.debt_minutes'
 
 export interface FactValue {
   value: number
@@ -53,7 +55,7 @@ interface FactDef {
 const outOf = (v: FactValue) => (v.of == null ? `${v.value}` : `${v.value} of ${v.of}`)
 
 /**
- * @internal Exported for tests. "at least 8½ hours" for a lower bound in minutes: a sum of lower
+ * "at least 8½ hours" for a lower bound in minutes: a sum of lower
  * bounds is said as one, to the half hour below, never rounded up past what was summed (r4 P1-4).
  */
 export function atLeastWords(minutes: number): string {
@@ -96,6 +98,12 @@ export const FACTS: Readonly<Record<FactId, FactDef>> = {
     name: 'Shipped with no decision (all fixes)',
     scope: 'Every fix shipped in 30 days, held or not, with no merge or fold decision recorded (a batch ship, or a PR merged outside).',
     words: outOf,
+  },
+  'supervision.debt_minutes': {
+    id: 'supervision.debt_minutes',
+    name: 'Waiting for you to read',
+    scope: "The least time it takes to read what waits on you, across your apps: held high-risk fixes nobody read since they shipped (Sign-offs), and open pull requests the AI review held. Each at its reading time's lower bound.",
+    words: (v) => atLeastWords(v.value),
   },
   'fixes.shipped_before_read_30d': {
     id: 'fixes.shipped_before_read_30d',
@@ -153,4 +161,9 @@ export function shippedNoDecision(s: { noDecision?: number; shipped: number }): 
 /** fixes.shipped_before_read_30d (Fixes › Supervision). */
 export function shippedBeforeRead(s: { shippedUnread: number | null; shipped: number }): FactValue | null {
   return s.shippedUnread === null ? null : { value: s.shippedUnread, of: s.shipped }
+}
+
+/** supervision.debt_minutes: the server's one sum (attention-budget-db.ts ownerDebt); null when not read. */
+export function supervisionDebt(a: Pick<AttentionSummary, 'debt'> | null | undefined): FactValue | null {
+  return a?.debt ? { value: a.debt.minutes } : null
 }

@@ -80,7 +80,6 @@ import { registerEventsAdminRoutes } from '../api/routes/events-admin.ts'
 import { registerPortfolioFunnelRoutes } from '../api/routes/portfolio-funnel.ts'
 import { registerPushRoutes } from '../api/routes/push.ts'
 import { registerPublishedAppsRoutes } from '../api/routes/published-apps.ts'
-import { registerDigestRoutes } from '../api/routes/digest.ts'
 import { registerTesterMarketplaceRoutes } from '../api/routes/tester-marketplace.ts'
 import { registerProjectHomeRoutes } from '../api/routes/project-home.ts'
 import { registerSetupGapsRoutes } from '../api/routes/setup-gaps.ts'
@@ -133,7 +132,6 @@ registerSdkHealthRoutes(app)
 registerPipelineRoutes(app)
 registerReportSentryRoutes(app)
 registerPublishedAppsRoutes(app)
-registerDigestRoutes(app)
 registerTesterMarketplaceRoutes(app)
 registerProjectHomeRoutes(app)
 registerSetupGapsRoutes(app)
@@ -171,6 +169,17 @@ registerPushRoutes(app)
 // still sends them here: while a deploy runs (api goes last) and after a rollback of api alone.
 // Remove after the release that follows ebt-r5.
 for (const path of ['/v1/admin/projects/:pid/sdk-upgrade', '/v1/admin/projects/:pid/sdk-upgrade/*']) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-ext(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
+
+// The operator digest moved to api-repo on 2026-12-16 (this function at its upload budget when the attention
+// budget's gate joined dispatch.ts). The previous `api` still sends its paths here for one release.
+for (const path of ['/v1/admin/orgs/:orgId/digest', '/v1/admin/orgs/:orgId/digest/settings', '/v1/admin/orgs/:orgId/digest/send']) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-ext(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
