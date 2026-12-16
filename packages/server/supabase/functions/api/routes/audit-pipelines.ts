@@ -10,6 +10,9 @@
  *     cursorKeyId: the saved Cursor account that pays; left out (or "auto"), the app's next account.
  *       An account the app cannot use, or one that cannot pay now, is a 409 ACCOUNT_CANNOT_PAY.
  *     focus: optional text every step reads (what to look at), at most 4,000 characters.
+ *     verifyRunId: verify that audit run's answer instead of auditing afresh. One step, the same skill;
+ *       the model is never of the family that wrote the answer (avoidFamily, derived here from the run's
+ *       model, never taken from the caller), and the router's pick is recorded under verify:<skill>.
  *   → 201 { run, steps }. The steps run as read-only Cursor agents started by agent-status-poll
  *     (no pull request; the router's plan model on the paying account); each step's answer is kept
  *     on the step (skill_pipeline_step_runs.output). Read the run with GET /v1/admin/skills/pipelines/:id.
@@ -25,6 +28,7 @@ import { runInBackground } from '../../_shared/background.ts'
 import { parseCursorKeyChoice } from '../../_shared/cursor-payer.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { modelFamily } from '../../_shared/model-router.ts'
 import { AUDIT_MAX_STEPS, isReadOnlySkill } from '../../_shared/skill-audit-steps.ts'
 import { auditRepoUrl, resolveAuditPayer } from '../../_shared/skill-audit-steps-db.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
@@ -75,7 +79,7 @@ export function registerAuditPipelineRoutes(app: Hono<{ Variables: Variables }>,
     const projectId = c.req.param('id') ?? ''
     const userId = c.get('userId') as string
     if (!UUID_RE.test(projectId)) return c.json({ ok: false, error: { code: 'INVALID_PROJECT_ID', message: 'Project id must be a UUID' } }, 400)
-    const body = (await c.req.json().catch(() => ({}))) as { skills?: unknown; cursorKeyId?: unknown; focus?: unknown }
+    const body = (await c.req.json().catch(() => ({}))) as { skills?: unknown; cursorKeyId?: unknown; focus?: unknown; verifyRunId?: unknown }
 
     const choice = parseCursorKeyChoice(body.cursorKeyId)
     if (!choice.ok) return c.json({ ok: false, error: { code: 'INVALID_CURSOR_KEY', message: choice.message } }, 400)
@@ -90,14 +94,29 @@ export function registerAuditPipelineRoutes(app: Hono<{ Variables: Variables }>,
       asked = [...new Set(body.skills as string[])]
     }
 
+    if (body.verifyRunId != null && (typeof body.verifyRunId !== 'string' || !UUID_RE.test(body.verifyRunId))) {
+      return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'verifyRunId must be an audit run id' } }, 400)
+    }
     const db = deps.getServiceClient()
     const access = await callerCanAccessProject(c, db, userId, projectId)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, 404)
     const viewerDenied = denyViewerWrite(c, access.role, 'start audits')
     if (viewerDenied) return viewerDenied
 
+    // A verification: the audit run must be this app's, finished, with a stored answer and its model.
+    let verify: { runId: string; skill: string; family: string } | null = null
+    if (typeof body.verifyRunId === 'string') {
+      const { data: src, error: srcErr } = await db.from('skill_pipeline_runs').select('id, project_id, root_skill_slug').eq('id', body.verifyRunId).eq('project_id', projectId).maybeSingle()
+      if (srcErr) return dbError(c, srcErr)
+      if (!src) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such audit run for this app.' } }, 404)
+      const { data: st } = await db.from('skill_pipeline_step_runs').select('model, output, read_only').eq('run_id', body.verifyRunId).order('step_index', { ascending: true }).limit(1).maybeSingle()
+      const step = st as { model?: string | null; output?: string | null; read_only?: boolean } | null
+      if (!step?.read_only || !step.output || !step.model) return c.json({ ok: false, error: { code: 'NOTHING_TO_VERIFY', message: 'That run has no stored read-only answer to verify.' } }, 409)
+      verify = { runId: body.verifyRunId, skill: (src as { root_skill_slug: string }).root_skill_slug, family: modelFamily(step.model) }
+    }
+
     // The skills: each must be in the catalog, active, and read-only.
-    const wanted = asked ?? [...AUDIT_DEFAULT_SKILLS]
+    const wanted = verify ? [verify.skill] : asked ?? [...AUDIT_DEFAULT_SKILLS]
     const { data: rows, error: skillErr } = await db.from('agent_skills').select('slug, category').in('slug', wanted).eq('is_active', true)
     if (skillErr) return dbError(c, skillErr)
     const found = new Map(((rows ?? []) as Array<{ slug: string; category: string | null }>).map((r) => [r.slug, r.category]))
@@ -135,9 +154,10 @@ export function registerAuditPipelineRoutes(app: Hono<{ Variables: Variables }>,
         created_by: userId,
         // A named account only: left out, each step takes the app's next account when it starts.
         cursor_key_id: choice.id ? payer.keyId : null,
+        ...(verify ? { verifies_run_id: verify.runId, avoid_family: verify.family } : {}),
         started_at: now,
       })
-      .select('id, project_id, root_skill_slug, chain_slugs, mode, status, cursor_key_id, created_at')
+      .select('id, project_id, root_skill_slug, chain_slugs, mode, status, cursor_key_id, avoid_family, verifies_run_id, created_at')
       .single()
     if (runErr) return dbError(c, runErr)
     const runId = (run as { id: string }).id
@@ -149,7 +169,7 @@ export function registerAuditPipelineRoutes(app: Hono<{ Variables: Variables }>,
       await db.from('skill_pipeline_runs').update({ status: 'failed', finished_at: now }).eq('id', runId)
       return dbError(c, stepErr)
     }
-    await deps.logAudit(db, projectId, userId, 'settings.updated', 'skill_pipeline_run', runId, { audit: true, skills, payer: choice.id ? 'chosen' : 'auto' }).catch(() => {})
+    await deps.logAudit(db, projectId, userId, 'settings.updated', 'skill_pipeline_run', runId, { audit: true, skills, payer: choice.id ? 'chosen' : 'auto', ...(verify ? { verifies: verify.runId, avoid_family: verify.family } : {}) }).catch(() => {})
     deps.kick()
     return c.json({ ok: true, data: { run, steps } }, 201)
   })
