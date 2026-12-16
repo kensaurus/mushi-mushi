@@ -8471,7 +8471,7 @@ When an app is set to draft fixes on its own, Mushi Mushi stops starting new one
 
 | Brake | When it applies |
 | --- | --- |
-| Too many open fixes | **5** of its fix pull requests are open and waiting for review. You can change the number in **Settings → General → Spend limits**. |
+| Too many open fixes | **5** of its fix pull requests are open and waiting for review. In early access, one that only waits for you to read it does not count. You can change the number in **Settings → General → Spend limits**. |
 | Your branch is red | **7** of the last **10** runs of a workflow on your default branch failed, within the last **7** days. |
 | The diagnosis is not confident | A guess never starts an agent; it waits for you. |
 
@@ -35098,7 +35098,7 @@ empty for no limit.
 | **Monthly AI budget** | Every AI call for the project (triage, fixes, chat) stops until the 1st of next month (UTC). New reports get a short explanation instead of a diagnosis. Calls on your own API keys count too. |
 | **Auto-fix spend limit, last 30 days** | Mushi Mushi stops starting fixes on its own. Fixes you start yourself still run, and show the 30-day spend. |
 | **Automatic fixes per day** | Same, counted per UTC day. A limit of 3 allows 3 automatic fixes. |
-| **Fixes waiting for review** | Automatic fixes stop while this many Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
+| **Fixes waiting for review** | Automatic fixes stop while this many Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. In early access, one that only waits for you to read it does not count: its CI is green, and the AI review holds it or the quality gate wants a person. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
 | **Ask me before fixes that may cost more than** | A high or critical fix estimated above this waits for your approval, including fixes you start. |
 
 New projects start with $2 per 30 days and 3 automatic fixes a day.

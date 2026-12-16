@@ -58,11 +58,14 @@ async function gateStep(db: SupabaseClient, projectId: string): Promise<'off' | 
   return typeof (b.data as { weekly_minutes?: unknown } | null)?.weekly_minutes === 'number' ? 'ask' : 'off'
 }
 
-/** Why this automatic fix waits for the owner's time, or null to start it. Off without the flag. */
-export async function attentionWait(db: SupabaseClient, projectId: string, reportId: string): Promise<string | null> {
+/**
+ * Why this automatic fix waits for the owner's time, or null to start it. Off without the flag. Several
+ * report ids are one fix (one pull request): its reading time is reserved once.
+ */
+export async function attentionWait(db: SupabaseClient, projectId: string, reportId: string | readonly string[]): Promise<string | null> {
   const step = await gateStep(db, projectId)
   if (step === 'off') return null
-  return step === 'unread' ? UNREACHABLE : ask({ projectId, reportIds: [reportId], reserve: true })
+  return step === 'unread' ? UNREACHABLE : ask({ projectId, reportIds: typeof reportId === 'string' ? [reportId] : [...reportId], reserve: true })
 }
 
 /** A lane's own picks: all wait (with why) or none; `started()` reserves a claimed pick's reading time. */

@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-16-held-prs-do-not-block",
+      "date": "2026-12-16",
+      "title": "A fix that only waits for you to read it no longer stops new fixes",
+      "summary": "In early access, a fix that only waits for you to read stays out of the limit on open fixes: its CI is green, and the AI review holds it or the quality gate wants a person. A few of those used to stop an app's automatic fixes. Fixes still being worked on count as before. A fix that an AI agent starts with its own console account now waits for your weekly reading time, like the ones Mushi Mushi starts on its own; yours never do. And a Cursor account you choose to pay is held to the usage cap you saved for it.",
+      "upgrade": {
+        "change": "An app in early access with fixes that only wait for you to read may start new automatic fixes where it was paused before.",
+        "default": "opt-in",
+        "turnOff": "Leave early access (Get Mushi Mushi changes first), or lower Fixes waiting for review in Settings, General, Spend limits."
+      }
+    },
+    {
       "id": "2026-12-16-reporter-intent-first",
       "date": "2026-12-16",
       "title": "The report button asks what people were trying to do first, and paid testers get their own colour",

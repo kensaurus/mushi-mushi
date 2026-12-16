@@ -43,6 +43,14 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-15',
   },
   {
+    name: 'held_prs_do_not_count',
+    description: "The limit on open fixes leaves out a fix that only waits for you to read it: its CI is green, and the AI review holds it or the quality gate wants a person. Fixes still being worked on count as before.",
+    // open-fix-prs-db.ts (owner, 2026-12-16). It lets more automatic fixes start, so it is never a silent default.
+    stage: 'ring0',
+    added: '2026-12-16',
+    removeBy: '2027-01-15',
+  },
+  {
     name: 'scan_closes_advisory',
     description: 'When the dependency scan reads every lockfile and finds each package of a known-hole report upgraded past the hole, Mushi Mushi closes the report and says which version it found. A report reopens when the hole comes back.',
     // vuln-watch-db.ts (R11, lead 2026-12-07). It closes report status by itself, hence owner only.
