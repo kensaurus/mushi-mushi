@@ -87,7 +87,9 @@ export const FACTS: Readonly<Record<FactId, FactDef>> = {
     id: 'held.shipped_unsigned_30d',
     name: 'Shipped past a hold, unsigned (held only)',
     scope: "Held fixes that shipped with no person's decision before they shipped, out of every fix shipped in the window.",
-    words: (v) => `${outOf(v)} shipped`,
+    // "61 held, out of 75 fixes shipped": the total names its own scope (every fix), so it never reads
+    // as 75 held fixes beside Sign-offs' 61.
+    words: (v) => (v.of == null ? `${v.value} held` : `${v.value} held, out of ${v.of} fixes shipped`),
   },
   'fixes.shipped_no_decision_30d': {
     id: 'fixes.shipped_no_decision_30d',
