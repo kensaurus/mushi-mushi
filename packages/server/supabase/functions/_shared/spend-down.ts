@@ -43,7 +43,7 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 import { payerWasChosen } from './cursor-payer.ts'
-import { creditsEndFor, storedUsage } from './cursor-usage.ts'
+import { capsOf, creditsEndFor, freshUsage, storedUsage, type CursorPool } from './cursor-usage.ts'
 
 export interface SpendDownKey {
   id: string
@@ -270,6 +270,26 @@ export interface CursorPoolKey {
   test_status: string | null
   /** Cursor refused this key for its plan's usage limit until then: new agents go to the next key. */
   exhausted_until?: string | null
+  /** Spend-down runs this key (only such a key can take over an app from a key at its cap). */
+  spend_down_enabled?: boolean | null
+  /** The key's last usage meter reading and its caps (ADR 0109), for the at-cap handover. */
+  usage_reading?: unknown
+  usage_cap_first?: unknown
+  usage_cap_other?: unknown
+}
+
+/**
+ * Whether this key's account has used its cap of `pool`, on a fresh reading. Strict to the pool
+ * (unlike keyRoom, a full Cursor pool does not count as room because Other has some): the handover
+ * is for a tick that spends this very pool. No fresh reading: not at the cap.
+ */
+export function poolAtCap(k: Pick<CursorPoolKey, 'usage_reading' | 'usage_cap_first' | 'usage_cap_other'>, pool: CursorPool, now: Date): boolean {
+  const u = freshUsage(storedUsage(k.usage_reading), now)
+  if (!u) return false
+  const caps = capsOf(k)
+  const margin = u.onDemand?.enabled ? 1 : 0
+  const used = pool === 'first' ? (u.first ?? u.total) : (u.other ?? u.total)
+  return used !== null && used >= (pool === 'first' ? caps.first : caps.other) - margin
 }
 
 /**
@@ -358,11 +378,39 @@ export function spendDownProjectIds(
   projects: SpendDownProject[],
   keys: CursorPoolKey[],
   reaches?: (keyId: string, projectId: string) => boolean,
+  /**
+   * The pool this key's tick spends (spendDownPlan). When an app's first key has used its cap of
+   * that pool, the app goes to the next spend-down key that has not: the resolver's order among the
+   * rest, and only keys with spend-down on (a key someone kept out of spend-down never pays).
+   * Pacing ("ahead") never hands over; only the cap does. Omitted: the resolver's first pick only.
+   */
+  handover?: { pool: CursorPool; now: Date },
 ): string[] {
   return projects
     .filter((p) => p.autofix_enabled && p.has_repo)
-    .filter((p) => firstCursorKeyFor(p, keys, Date.now(), reaches) === key.id)
+    .filter((p) => spendDownPayerFor(p, keys, handover?.now.getTime() ?? Date.now(), reaches, handover) === key.id)
     .map((p) => p.id)
+}
+
+/**
+ * The key spend-down bills for one app: the resolver's first pick, or, while that key has used its
+ * cap of the tick's pool, the next spend-down key under its cap. Null when none is left.
+ */
+export function spendDownPayerFor(
+  project: Pick<SpendDownProject, 'id' | 'organization_id' | 'has_legacy_key' | 'org_owner_ids'>,
+  keys: CursorPoolKey[],
+  nowMs: number,
+  reaches?: (keyId: string, projectId: string) => boolean,
+  handover?: { pool: CursorPool; now: Date },
+): string | 'legacy' | 'tie' | null {
+  const first = firstCursorKeyFor(project, keys, nowMs, reaches)
+  if (!handover || first === null || first === 'legacy' || first === 'tie') return first
+  const firstRow = keys.find((k) => k.id === first)
+  if (!firstRow || !poolAtCap(firstRow, handover.pool, handover.now)) return first
+  // The cap is reached: the remaining spend-down keys under their own cap, in the resolver's order.
+  const rest = keys.filter((k) => k.id !== first && k.spend_down_enabled === true && !poolAtCap(k, handover.pool, handover.now))
+  const next = firstCursorKeyFor(project, rest, nowMs, reaches)
+  return next === 'legacy' ? null : next
 }
 
 /**
