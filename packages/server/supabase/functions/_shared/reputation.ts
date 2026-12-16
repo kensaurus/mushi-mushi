@@ -261,23 +261,32 @@ export async function awardPointsForEndUser(
   const maxLifetime = dbRule?.max_per_user_lifetime ?? null
   const multiplierEligible = dbRule?.multiplier_eligible ?? legacyConfig?.useMultiplier ?? false
 
+  // A refused award is still recorded, with why (points_awarded 0).
+  const reject = async (stored: string, reason: string): Promise<AwardActivityResult> => {
+    await db.from('end_user_activity').insert({
+      end_user_id: endUserId,
+      organization_id: organizationId,
+      project_id: projectId,
+      action,
+      points_awarded: 0,
+      rule_id: dbRule?.id ?? null,
+      rejected_reason: stored,
+      metadata: metadata ?? {},
+    })
+    return { pointsAwarded: 0, totalPoints: 0, rejectedReason: reason, tierChanged: false }
+  }
+
   // 1b. A rule that needs a verified end user awards nothing without one.
-  // Until 2026-12-16 the flag was stored and shown but never checked.
+  // Until 2026-12-16 the flag was stored and shown but never checked. Left
+  // out, the end user's recorded verification decides; a failed read counts
+  // as unverified.
   if (dbRule?.requires_jwt_verification) {
-    const verified = opts.identityVerified ?? (await endUserHasVerifiedIdentity(db, endUserId))
-    if (!verified) {
-      await db.from('end_user_activity').insert({
-        end_user_id: endUserId,
-        organization_id: organizationId,
-        project_id: projectId,
-        action,
-        points_awarded: 0,
-        rule_id: dbRule.id,
-        rejected_reason: 'identity_unverified',
-        metadata: metadata ?? {},
-      })
-      return { pointsAwarded: 0, totalPoints: 0, rejectedReason: 'identity_unverified', tierChanged: false }
+    let verified = opts.identityVerified
+    if (verified === undefined) {
+      const { data, error } = await db.from('end_users').select('jwt_verified_at').eq('id', endUserId).maybeSingle()
+      verified = !error && Boolean((data as { jwt_verified_at?: string | null } | null)?.jwt_verified_at)
     }
+    if (!verified) return reject('identity_unverified', 'identity_unverified')
   }
 
   // 2. Anti-fraud: check velocity cap
@@ -290,19 +299,7 @@ export async function awardPointsForEndUser(
       .eq('action', action)
       .gte('created_at', since)
 
-    if ((count ?? 0) >= maxPerDay) {
-      await db.from('end_user_activity').insert({
-        end_user_id: endUserId,
-        organization_id: organizationId,
-        project_id: projectId,
-        action,
-        points_awarded: 0,
-        rule_id: dbRule?.id ?? null,
-        rejected_reason: `daily_cap_exceeded:${maxPerDay}`,
-        metadata: metadata ?? {},
-      })
-      return { pointsAwarded: 0, totalPoints: 0, rejectedReason: `daily_cap:${maxPerDay}`, tierChanged: false }
-    }
+    if ((count ?? 0) >= maxPerDay) return reject(`daily_cap_exceeded:${maxPerDay}`, `daily_cap:${maxPerDay}`)
   }
 
   // 3. Anti-fraud: check lifetime cap
@@ -314,19 +311,7 @@ export async function awardPointsForEndUser(
       .eq('action', action)
       .is('rejected_reason', null)
 
-    if ((count ?? 0) >= maxLifetime) {
-      await db.from('end_user_activity').insert({
-        end_user_id: endUserId,
-        organization_id: organizationId,
-        project_id: projectId,
-        action,
-        points_awarded: 0,
-        rule_id: dbRule?.id ?? null,
-        rejected_reason: `lifetime_cap_exceeded:${maxLifetime}`,
-        metadata: metadata ?? {},
-      })
-      return { pointsAwarded: 0, totalPoints: 0, rejectedReason: `lifetime_cap:${maxLifetime}`, tierChanged: false }
-    }
+    if ((count ?? 0) >= maxLifetime) return reject(`lifetime_cap_exceeded:${maxLifetime}`, `lifetime_cap:${maxLifetime}`)
   }
 
   // 4. Compute final points (reputation multiplier applied when eligible)
@@ -396,16 +381,6 @@ export async function awardPointsForEndUser(
   const { tierChanged } = await evaluateTier(db, endUserId, organizationId, pointsAwarded)
 
   return { pointsAwarded, totalPoints, rejectedReason: null, tierChanged }
-}
-
-/** True when the end user has a recorded host-JWT verification. A failed read counts as unverified. */
-async function endUserHasVerifiedIdentity(db: SupabaseClient, endUserId: string): Promise<boolean> {
-  const { data, error } = await db.from('end_users').select('jwt_verified_at').eq('id', endUserId).maybeSingle()
-  if (error) {
-    rlog.error('verified_identity_read_failed', { endUserId, error: error.message })
-    return false
-  }
-  return Boolean((data as { jwt_verified_at?: string | null } | null)?.jwt_verified_at)
 }
 
 /** Clears the per-project rule cache. Used by tests and admin-rule-save endpoint. */
