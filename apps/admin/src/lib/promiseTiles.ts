@@ -177,6 +177,11 @@ export interface TileNumber {
   targeted: boolean
   /** The registered fact it is (lib/facts.ts): every page words and tags it the same. */
   fact: { id: FactId; value: FactValue } | null
+  /**
+   * Its scope in words, when the usual "whose · window · newest data" would not be true (the supervision
+   * debt: read now, over two windows). Absent for every other number.
+   */
+  scope?: { short: string; words: string }
 }
 
 export interface PromiseTile {
@@ -393,6 +398,9 @@ export function tileStateWords(t: Pick<PromiseTile, 'state' | 'reason'>): string
 export function debtNumber(a: AttentionSummary, now: number): TileNumber {
   const v = supervisionDebt(a)
   const budget = a.budgetMinutes
+  const apps = a.debt?.apps ?? 1
+  // Said apart from Home's "at least 8½ hours to read these 16" (this app's held fixes): this one is every app.
+  const where = apps > 1 ? `across your ${apps} apps` : 'in this app'
   const state: TileState = !v ? 'not_measured' : budget == null ? 'needs_you' : v.value <= budget ? 'meets' : 'needs_you'
   const reason = !v
     ? 'Mushi Mushi could not add up what waits for you'
@@ -405,19 +413,24 @@ export function debtNumber(a: AttentionSummary, now: number): TileNumber {
     id: 'supervision_debt',
     label: `${FACTS['supervision.debt_minutes'].name}: ${FACTS['supervision.debt_minutes'].scope}`,
     short: FACTS['supervision.debt_minutes'].name,
-    value: v ? factWords('supervision.debt_minutes', v) : null,
+    value: v ? `${factWords('supervision.debt_minutes', v)} ${where}` : null,
     population: populationWords('all_activity', { allApps: (a.debt?.apps ?? 1) > 1 }),
     populationKind: 'all_activity',
     windowFrom: null,
     n: null,
     windowDays: 30,
-    newestAt: new Date(now).toISOString(),
+    // Read when the page loaded: the scope says so, never a "newest data" date it does not have.
+    newestAt: null,
     stale: false,
     state,
     reason,
     target: budget == null ? 'your weekly reading time: not set yet' : `within your ${budgetWords(budget)}`,
     targeted: true,
     fact: v ? { id: 'supervision.debt_minutes', value: v } : null,
+    scope: {
+      short: `${where} · read now`,
+      words: `${where}: held high-risk fixes shipped in the last 30 days and nobody read since, plus open pull requests the AI review held, from the last 60 days · read when this page loaded`,
+    },
   }
 }
 
@@ -480,7 +493,8 @@ export function restsOnWords(n: Pick<TileNumber, 'n' | 'populationKind'>): strin
 }
 
 /** "Your users · 36 reports · last 30 days · newest data 7 Dec" (G3: who, how many, window, when). */
-export function numberScopeWords(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'windowDays' | 'windowFrom' | 'newestAt'>): string {
+export function numberScopeWords(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'windowDays' | 'windowFrom' | 'newestAt' | 'scope'>): string {
+  if (n.scope) return n.scope.words
   const parts = [n.population]
   const rests = restsOnWords(n)
   if (rests) parts.push(rests)
@@ -493,7 +507,8 @@ export function numberScopeWords(n: Pick<TileNumber, 'population' | 'populationK
  * The scope kept short, in words, never codes (review 2026-12-16: "7d · n3" read as codes): "Your
  * users · 7 days · 3 reports · 12 Dec". numberScopeWords is the tooltip and screen-reader text.
  */
-export function numberScopeShort(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'windowDays' | 'newestAt'>): string {
+export function numberScopeShort(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'windowDays' | 'newestAt' | 'scope'>): string {
+  if (n.scope) return n.scope.short
   const parts = [n.population]
   if (typeof n.windowDays === 'number') parts.push(`${n.windowDays} ${n.windowDays === 1 ? 'day' : 'days'}`)
   const rests = restsOnWords(n)
