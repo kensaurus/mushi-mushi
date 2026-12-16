@@ -107,12 +107,14 @@ const metric = (over: Partial<PromiseHealthMetric>): PromiseHealthMetric => ({
 })
 const promiseRow = (promise: PromiseHealthRow['promise'], metrics: PromiseHealthMetric[]): PromiseHealthRow => ({ promise, state: 'ok', measured: metrics.length, total: metrics.length, metrics })
 
-/** GET …/promise-health: N6's held-fix number is 61 of the 75 fixes shipped. */
+/** GET …/promise-health: N6's held-fix number is 61 of the 75 fixes shipped; the owner's debt is 580 minutes. */
 const promises: PromiseHealthData = {
   projectId: P,
   generatedAt: daysAgo(0),
   freshDays: 7,
   audience: 'users',
+  // 520 from the held fixes that shipped (the Sign-offs sum) + 2 open held PRs (60): not the 520 alone.
+  attention: { gateOn: true, budgetMinutes: 120, debt: { minutes: 580, heldShippedMinutes: 520, openHeldMinutes: 60, openHeld: 2, apps: 1 }, waiting: 3, record: { likely: true, basis: '21 of the last 30 reviewed fixes needed a person', needed: 21, of: 30 }, canSet: true },
   promises: [
     promiseRow('N6', [
       metric({ id: 'decisions_by_person' }),
@@ -154,9 +156,11 @@ const SHOWN_ON: Readonly<Record<FactId, readonly string[]>> = {
   'held.read_least_minutes': ['home', 'signoffs'],
   'held.shipped_past_hold_30d': ['signoffs'],
   'held.not_read_since_ship_30d': ['home', 'signoffs'],
-  'held.shipped_unsigned_30d': ['home', 'promises', 'judge'],
+  // Home's N6 tile leads with the debt (which counts these held fixes) and keeps verified decisions.
+  'held.shipped_unsigned_30d': ['promises', 'judge'],
   'fixes.shipped_no_decision_30d': ['fixes'],
   'fixes.shipped_before_read_30d': ['fixes'],
+  'supervision.debt_minutes': ['home', 'promises', 'judge'],
 }
 
 let container: HTMLDivElement

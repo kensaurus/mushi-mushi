@@ -501,6 +501,11 @@ export async function runSpendDownForKey(
         break
       }
       // The ask cap is full (ask-cap-db.ts): every next report would wait too; say why once.
+      // The owner's weekly reading time is full (attention-budget-db.ts): the next likely fix waits too; say why once.
+      else if (res.code === 'WAITING_FOR_TIME') {
+        if (!probe) outcome.stopped = res.message ?? 'Waiting for your time: fixes likely to need you wait until you read some.'
+        break
+      }
       else if (res.code === 'READY_TO_DRAFT' && res.brake === 'ask_cap') {
         if (!probe) outcome.stopped = res.message ?? 'Ready to draft: fixes Mushi Mushi started on its own are waiting for you.'
         break

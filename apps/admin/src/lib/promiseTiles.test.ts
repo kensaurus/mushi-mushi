@@ -271,3 +271,39 @@ describe('predicted numbers', () => {
     expect(TILE_TONE.predicted.ink).toBe('text-accent-foreground')
   })
 })
+
+// Owner's console audit, 2026-12-16: N6 leads with the supervision debt, held against the owner's
+// weekly reading time. Unset, it needs them; within it, it meets; over it, it needs them.
+describe('supervision debt (N6 first number)', () => {
+  const attention = (budgetMinutes: number | null, minutes: number | null) => ({
+    gateOn: true,
+    budgetMinutes,
+    debt: minutes == null ? null : { minutes, heldShippedMinutes: minutes, openHeldMinutes: 0, openHeld: 0, apps: 2 },
+    waiting: 0,
+    record: null,
+    canSet: true,
+  })
+  const n6 = row('N6', [metric({ id: 'decisions_by_person', unit: 'share', value: 0.95, of: 200, windowDays: 30, ownerTarget: 0.8 }), metric({ id: 'held_shipped_without_person', unit: 'count', value: 0, of: 74, windowDays: 30, state: 'ok' })])
+
+  it('unset: Needs you, "set your weekly reading time", and the tile leads with it', () => {
+    const t = promiseTile(n6, NOW, null, attention(null, 510))
+    expect(t.numbers.map((n) => n.id)).toEqual(['supervision_debt', 'decisions_by_person'])
+    expect(t.numbers[0]).toMatchObject({ value: 'at least 8½ hours', state: 'needs_you', reason: 'set your weekly reading time', target: 'your weekly reading time: not set yet' })
+    expect(t.numbers[0]!.fact).toEqual({ id: 'supervision.debt_minutes', value: { value: 510 } })
+    expect(t.state).toBe('needs_you')
+  })
+
+  it('within the budget it meets; over it, it needs you and says by what', () => {
+    expect(promiseTile(n6, NOW, null, attention(600, 510)).numbers[0]).toMatchObject({ state: 'meets', target: 'within your 10 hours a week' })
+    const over = promiseTile(n6, NOW, null, attention(120, 510))
+    expect(over.numbers[0]).toMatchObject({ state: 'needs_you', reason: 'more than your 2 hours a week' })
+    expect(over.state).toBe('needs_you')
+  })
+
+  it('a debt that could not be read is Not measured, never 0; other promises never show it', () => {
+    expect(promiseTile(n6, NOW, null, attention(120, null)).numbers[0]).toMatchObject({ state: 'not_measured', value: null })
+    expect(promiseTile(row('N3', [metric({ id: 'closed_untold', unit: 'count', value: 0, of: 4, windowDays: 30 })]), NOW, null, attention(120, 510)).numbers.map((n) => n.id)).toEqual(['closed_untold'])
+    // No attention from an older server: N6 is as before.
+    expect(promiseTile(n6, NOW).numbers.map((n) => n.id)).toEqual(['decisions_by_person', 'held_shipped_without_person'])
+  })
+})

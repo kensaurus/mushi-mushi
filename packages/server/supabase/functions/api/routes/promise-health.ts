@@ -26,6 +26,14 @@
  *          sets one, its number reads Needs you, "no target set by the owner": nothing picks it for them.
  *          The GET says `canSetTargets` so the console offers the control only to the owner.
  *
+ *          `attention` (owner's console audit, 2026-12-16): the app owner's supervision debt, weekly
+ *          reading time and the automatic fixes that waited for it (attention-budget-db.ts), the one
+ *          number the gate uses. Null when it could not be read.
+ *
+ *          PUT /v1/admin/projects/:id/attention-budget  { weeklyMinutes }  (same audit): the app owner
+ *          sets their own minutes a week for reading fixes (15 to 10,080), or null to clear it. Owner
+ *          only, audited first. Unset, nothing waits.
+ *
  *          Served by api-more (api, api-ext and api-loop are at their upload budgets); `api` forwards the path.
  */
 
@@ -38,6 +46,8 @@ import { loadPromiseHealthInputs } from '../../_shared/promise-health-db.ts'
 import { readPredicted } from '../../_shared/promise-predicted.ts'
 import { jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
+import { attentionSummary, writeBudget } from '../../_shared/attention-budget-db.ts'
+import { parseBudgetMinutes } from '../../_shared/attention-budget.ts'
 
 /** A share 0..1, or null to clear it; undefined when the body did not say (left as it is). */
 function targetOf(v: unknown): number | null | undefined | 'bad' {
@@ -57,13 +67,14 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const access = await userCanAccessProject(db, c.get('userId') as string, projectId)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404)
     const now = new Date()
-    const [inputs, predicted] = await Promise.all([
+    const [inputs, predicted, attention] = await Promise.all([
       loadPromiseHealthInputs(db, projectId, now, { ownDisplays: c.req.query('own_displays') === '1' }),
       readPredicted(db, projectId, now.getTime()),
+      attentionSummary(db, c.get('userId') as string, projectId).catch(() => null),
     ])
     const everyone = buildPromiseHealth(inputs, now, 'everyone')
     // Predicted numbers ride beside the promises, never in their metrics: they never count toward a state.
-    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, canSetTargets: access.role === 'owner' } })
+    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, attention, canSetTargets: access.role === 'owner' } })
   })
 
   app.put('/v1/admin/projects/:id/promise-targets', jwtAuth, async (c: Ctx) => {
@@ -96,5 +107,31 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const { error } = await db.from('project_settings').update(patch).eq('project_id', projectId)
     if (error) return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save the targets. Try again.', 503)
     return c.json({ ok: true, data: { projectId, ...(high !== undefined ? { high } : {}), ...(other !== undefined ? { other } : {}) } })
+  })
+
+  app.put('/v1/admin/projects/:id/attention-budget', jwtAuth, async (c: Ctx) => {
+    const parsed = parseUuidParam(c)
+    if (!parsed.ok) return parsed.error
+    const projectId = parsed.value
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const access = await userCanAccessProject(db, userId, projectId)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found.', 404)
+    // The budget is the app owner's own time: nobody else sets it for them.
+    if (access.role !== 'owner') return jsonError(c, 'FORBIDDEN', "Only the app's owner sets their weekly reading time.", 403)
+    const body = (await c.req.json().catch(() => null)) as { weeklyMinutes?: unknown } | null
+    const minutes = parseBudgetMinutes(body?.weeklyMinutes === undefined ? 'missing' : body.weeklyMinutes)
+    if (!minutes.ok) return jsonError(c, 'VALIDATION_ERROR', minutes.message, 400)
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'settings.updated',
+      resourceType: 'owner_attention_budget',
+      resourceId: userId,
+      metadata: { attention_budget: { weekly_minutes: minutes.minutes } },
+    })
+    if (refused) return refused
+    if (!(await writeBudget(db, userId, minutes.minutes))) return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save your weekly reading time. Try again.', 503)
+    return c.json({ ok: true, data: { projectId, weeklyMinutes: minutes.minutes } })
   })
 }
