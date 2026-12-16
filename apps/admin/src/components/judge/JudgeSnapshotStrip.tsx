@@ -13,6 +13,7 @@
 import { Btn, PageStatus, type PageStatusMetric } from '../ui'
 import { ThresholdBar } from '../signal/BarCell'
 import { AGREEMENT_TARGET_PCT, JUDGE_POPULATION, judgeLead, judgeStaleness } from '../../lib/judgeReview'
+import { judgeShare, SHARE_VERDICT_WORDS } from '../../lib/uncertainty'
 import type { JudgeStats } from './JudgeStatsTypes'
 import { judgeLinks } from '../../lib/statCardLinks'
 
@@ -39,11 +40,13 @@ export function JudgeSnapshotStrip({ stats, statsValidating, statLabels, onSeeDi
   const stale = judgeStaleness(stats)
   const recent = stats.recentEvaluations != null && stats.recentDisagreements != null
   const days = stats.recentWindowDays ?? 14
+  // Review 2026-12-16: one rule for a share against its target, the promise tiles' (lib/uncertainty.ts).
+  const judged = lead.agreementPct != null ? judgeShare(lead.graded - lead.disagreed, lead.graded, AGREEMENT_TARGET_PCT / 100) : null
   const agreement: PageStatusMetric = {
-    label: recent ? `Agreed · ${JUDGE_POPULATION} · ${days}d` : `Agreed · ${JUDGE_POPULATION}, all time`,
-    value: lead.agreementPct != null ? `${lead.agreementPct}%` : '—',
-    tone: lead.agreementPct == null ? 'neutral' : lead.agreementPct >= AGREEMENT_TARGET_PCT ? 'ok' : lead.agreementPct >= 60 ? 'warn' : 'danger',
-    hint: `How often the grader agreed with the diagnosis, over every graded report (your users', your team's and checks'). The tick is the ${AGREEMENT_TARGET_PCT}% target.`,
+    label: recent ? `Agreed · ${JUDGE_POPULATION} · ${days} days` : `Agreed · ${JUDGE_POPULATION}, all time`,
+    value: lead.agreementPct != null ? `${lead.agreementPct}%${judged?.verdict === 'cant_tell' ? ` · ${SHARE_VERDICT_WORDS.cant_tell.toLowerCase()}` : ''}` : '—',
+    tone: !judged ? 'neutral' : judged.verdict === 'meets' ? 'ok' : judged.verdict === 'needs_you' ? 'danger' : 'neutral',
+    hint: `How often the grader agreed with the diagnosis, over every graded report (your users', your team's and checks'). The tick is the ${AGREEMENT_TARGET_PCT}% target.${judged ? ` On ${lead.graded} grades it ${judged.reason}.` : ''}`,
     to: judgeLinks.disagree,
     visual:
       lead.agreementPct != null ? (
@@ -51,13 +54,13 @@ export function JudgeSnapshotStrip({ stats, statsValidating, statLabels, onSeeDi
           fill={lead.agreementPct / 100}
           warn={AGREEMENT_TARGET_PCT / 100}
           crit={null}
-          level={lead.agreementPct >= AGREEMENT_TARGET_PCT ? 'ok' : lead.agreementPct >= 60 ? 'warn' : 'crit'}
+          level={!judged || judged.verdict === 'cant_tell' ? 'unsure' : judged.verdict === 'meets' ? 'ok' : 'crit'}
           label={`${lead.graded - lead.disagreed}/${lead.graded}`}
         />
       ) : undefined,
   }
   const disagreements: PageStatusMetric = {
-    label: lead.toReview > 0 && lead.toReview < lead.disagreed ? `To review · ${days}d` : recent ? `Disagreed · ${days}d` : (statLabels?.disagree ?? 'Disagreements, all time'),
+    label: lead.toReview > 0 && lead.toReview < lead.disagreed ? `To review · ${days} days` : recent ? `Disagreed · ${days} days` : (statLabels?.disagree ?? 'Disagreements, all time'),
     value: lead.toReview > 0 && lead.toReview < lead.disagreed ? lead.toReview : lead.disagreed,
     tone: lead.toReview > 0 ? 'warn' : 'neutral',
     hint: 'Grades where the second model disagreed with the diagnosis. Review these before merging their fixes.',

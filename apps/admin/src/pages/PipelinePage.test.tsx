@@ -241,7 +241,7 @@ describe('PipelinePage', () => {
     expect(state.paths[0]).toEqual({ path: '/v1/admin/pipeline?projectId=p1', scope: 'project' })
     expect(q('pipeline-stage-ci-count')!.textContent).toBe('2')
     expect(q('pipeline-stage-ci-stuck')!.textContent).toContain('2 stuck')
-    expect(q('pipeline-stage-ci')!.textContent).toContain('oldest 3 d')
+    expect(q('pipeline-stage-ci')!.textContent).toContain('oldest 3 days')
     // The stage number is a step marker, not a count beside the label (2026-12-04).
     expect(q('pipeline-stage-ci-step')!.getAttribute('aria-label')).toMatch(/^Step \d$/)
     expect(q('pipeline-stage-train-stuck')).toBeNull()
@@ -267,7 +267,7 @@ describe('PipelinePage', () => {
     expect(f1.textContent).toContain('Report f1')
     expect(f1.textContent).toContain('Build & Test')
     expect(f1.querySelector('a[href="https://github.com/kensaurus/glot.it/pull/1"]')).not.toBeNull()
-    expect(q('pipeline-item-f1-last-event')!.textContent).toBe('· last: CI finished: failed (3 h ago)')
+    expect(q('pipeline-item-f1-last-event')!.textContent).toBe('· last: CI finished: failed (3 hours ago)')
     await click(q('pipeline-group-hold-toggle'))
     expect(q('pipeline-item-f5')!.textContent).toContain('AI review: hold')
     expect(q('pipeline-item-f5')!.textContent).toContain('The Shop card is not fixed.')
@@ -362,17 +362,17 @@ describe('PipelinePage', () => {
 
   it('shows who opens fixes per app, red where auto-fix is on but nothing can dispatch', async () => {
     await render()
-    expect(q('pipeline-stage-pr-openers')!.textContent).toBe('Apps that started a fix in 24 h: 1 of 2 (cloud 0, your worker 1)')
+    expect(q('pipeline-stage-pr-openers')!.textContent).toBe('Apps that started a fix in 24 hours: 1 of 2 (cloud 0, your worker 1)')
     // Each stage says what it means, and the pace line says how fast fixes land (2026-11-16).
     expect(q('pipeline-stage-ci-plain')!.textContent).toBe('Your tests run on the fix')
     // The pace is a row of labelled figures, not a paragraph (2026-11-18).
     expect(q('pipeline-pace')!.textContent).toMatch(/^Pace/)
-    expect(q('pipeline-pace-merged')!.textContent).toBe('Merged, 7 d 0')
-    expect(q('pipeline-pace-started')!.textContent).toBe('Fixes started, 24 h 6 (all by your own worker)')
+    expect(q('pipeline-pace-merged')!.textContent).toBe('Merged, 7 days 0')
+    expect(q('pipeline-pace-started')!.textContent).toBe('Fixes started, 24 hours 6 (all by your own worker)')
     const glot = q('pipeline-opener-p1')!
     expect(glot.textContent).toContain('Server + local')
-    expect(glot.textContent).toContain('On · 0 agent keys (1 off) · 0 in 24h · last 2 d ago')
-    expect(glot.textContent).toContain('6 in 24h · 2 running · last 1 h ago')
+    expect(glot.textContent).toContain('On · 0 agent keys (1 off) · 0 in 24 hours · last 2 days ago')
+    expect(glot.textContent).toContain('6 in 24 hours · 2 running · last 1 hour ago')
     expect(q('pipeline-opener-p1-problem')!.querySelector('a')!.getAttribute('href')).toBe('/credits#cursor-fix-bugs')
     expect(q('pipeline-opener-p2')!.textContent).toContain('Nobody')
     expect(q('pipeline-opener-p2-problem')).toBeNull()
@@ -413,7 +413,7 @@ describe('PipelinePage', () => {
     const flag = (id: string, severity: 'danger' | 'warn', title: string) => ({ id, kind: id.split(':')[0], severity, hostId: 'h1', hostname: 'alienware', laneId: null, laneName: null, projectId: 'p1', title, cause: '', sinceSec: 60, actions: [] })
     ;(state.data as PipelineData & { flags?: unknown[] }).flags = [
       flag('run_stuck:c1', 'danger', 'glot: a run has held an agent space for 4 h'),
-      flag('run_stuck:c2', 'danger', 'yen-yen: a run has held an agent space for 5 h 36 min'),
+      flag('run_stuck:c2', 'danger', 'yen-yen: a run has held an agent space for 5 hours 36 min'),
       flag('lanes_waiting:h1', 'danger', '6 lanes on alienware have waited 3 h for an agent space'),
       flag('account_check:h1', 'warn', 'The Cursor account check timed out on alienware'),
     ]
@@ -665,7 +665,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
     expect(q('pipeline-stage-triaged-stuck')!.textContent).toBe('900 stuck · all waiting over 3 days for a fix')
     expect(q('pipeline-stage-triaged-stuck')!.querySelector('.font-bold')!.className).toContain('text-fg-secondary')
     // It needs you, as Home counts it: one "Need you" age row adding up to the status number,
-    // never a second row with an impossible "0–3 d" bucket (round-2 review, 2026-11-18).
+    // never a second row with an impossible "0–3 days" bucket (round-2 review, 2026-11-18).
     expect(q('pipeline-age-need-you-total')!.textContent).toBe('905')
     expect(q('pipeline-age-waiting')).toBeNull()
     expect(statusMetric('Stuck')).toBe('905')
@@ -677,7 +677,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
     await render()
     expect(statusMetric('Stuck')).toBe('5')
     expect(q('pipeline-age-need-you-total')!.textContent).toBe('5')
-    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Stuck, 5 by time in stage: 0–3 d 5, 3–7 d 0, 7–30 d 0, 30 d+ 0')
+    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Stuck, 5 by time in stage: 0–3 days 5, 3–7 days 0, 7–30 days 0, 30+ days 0')
     expect(q('pipeline-age-waiting')).toBeNull()
 
     act(() => root.unmount())
@@ -685,7 +685,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
     const ci = (state.data as PipelineData).stages.find((s) => s.id === 'ci')!.groups[0]
     ci.ages = [0, 0, 1, 1]
     await render()
-    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Stuck, 5 by time in stage: 0–3 d 3, 3–7 d 0, 7–30 d 1, 30 d+ 1')
+    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Stuck, 5 by time in stage: 0–3 days 3, 3–7 days 0, 7–30 days 1, 30+ days 1')
   })
 
   it('counts intake rejections beside the age bar, so it still adds up to "Need you"', async () => {
@@ -700,7 +700,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
     expect(statusMetric('Stuck')).toBe('42')
     expect(q('pipeline-age-need-you-total')!.textContent).toBe('42')
     expect(q('pipeline-age-need-you-unaged')!.textContent).toContain('37')
-    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('0–3 d 5')
+    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('0–3 days 5')
   })
 
   it('a cut backlog from a server without ages fills the bar from the listed oldest and counts the rest as newer, not "no time in a stage"', async () => {
@@ -715,8 +715,8 @@ describe('PipelinePage signals (2026-11-18)', () => {
     expect(q('pipeline-age-need-you-total')!.textContent).toBe('770')
     expect(q('pipeline-age-need-you-unlisted')!.textContent).toContain('665')
     expect(q('pipeline-age-need-you-unaged')).toBeNull()
-    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('30 d+ 100')
-    // The listed 100 fill 100 / (5 + 765) of the bar; the newer rest is empty track, not painted 30 d+.
+    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('30+ days 100')
+    // The listed 100 fill 100 / (5 + 765) of the bar; the newer rest is empty track, not painted 30+ days.
     const old = q('pipeline-age-need-you')!.querySelector('[data-bucket="3"]') as HTMLElement
     expect(parseFloat(old.style.width)).toBeCloseTo((100 / 770) * 100, 1)
   })
@@ -799,13 +799,13 @@ describe('PipelinePage round-3 review (2026-11-19)', () => {
     triaged.count = 3
     triaged.stuck = 3
     await render()
-    expect(statusMetric('Apps no one fixes, 24 h')).toBe('1')
+    expect(statusMetric('Apps no one fixes, 24 hours')).toBe('1')
     expect(q('pipeline-status')!.querySelector('a[href$="#pipeline-openers"]')).not.toBeNull()
     expect(q('pipeline-stage-pr-openers')).toBeNull()
     expect(q('pipeline-pace-quiet')).toBeNull()
     expect(q('pipeline-openers')!.querySelector('summary')!.textContent).not.toContain(' · none')
     // r8 #5: the unit (apps) and the window (24 h) are in the line, never bare "server 0 · local 0".
-    expect(q('pipeline-openers')!.querySelector('summary')!.textContent).toContain('Apps that opened a fix, last 24 h: server ')
+    expect(q('pipeline-openers')!.querySelector('summary')!.textContent).toContain('Apps that opened a fix, last 24 hours: server ')
   })
 
   it('on This app, the Workers tab count reads the same app-scoped response as the tab body', async () => {

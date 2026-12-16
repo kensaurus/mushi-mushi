@@ -123,7 +123,7 @@ export function FixSupervisionStrip({ data }: { data: FixSupervision | null | un
     <section aria-label={`Supervision, last ${data.days} days`} className="layout-section" data-testid="fix-supervision">
       <h2 className="mb-1 flex items-baseline gap-2 text-sm font-semibold text-fg">
         Supervision
-        <span className="text-xs font-normal text-fg-muted">{data.days} d</span>
+        <span className="text-xs font-normal text-fg-muted">last {data.days} days</span>
       </h2>
       <dl className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-2xs">
         {/* One fact, one place (lib/facts.ts, review 2026-12-16): each name says whether it counts all fixes or held ones only. */}

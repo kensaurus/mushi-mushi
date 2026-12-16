@@ -79,7 +79,7 @@ describe("Home's Sign-offs line", () => {
     expect(signOffHeadline(counts())).toBe('17 high-risk fixes shipped past a hold, and nobody read the diff since')
     expect(signOffHeadline(counts({ highUnreviewed: 1 }))).toBe('1 high-risk fix shipped past a hold, and nobody read the diff since')
     // Plain words, the same time as Sign-offs (review 2026-12-16: "≥2.5 h · +44" was count × 10, in marks).
-    expect(signOffDetail(counts())).toBe('at least 8½ hours to read all 17 high-risk · 44 more held fixes to read later')
+    expect(signOffDetail(counts())).toBe('at least 8½ hours to read these 17 · 44 more held fixes to read later')
   })
 })
 
@@ -174,6 +174,7 @@ describe('reading time from the rows, and the lead count', () => {
     expect(leadCount({ highUnreviewed: 17, leadUnreviewed: 16 })).toBe(16)
     expect(leadCount({ highUnreviewed: 17 })).toBe(17)
     expect(signOffHeadline({ highUnreviewed: 17, riskUnknownUnreviewed: 0, leadUnreviewed: 16 })).toBe('16 high-risk fixes shipped past a hold, and nobody read the diff since')
-    expect(signOffDetail(counts({ leadUnreviewed: 16 }))).toContain("1 of them only changes a check's own baseline")
+    // The headline's 16 and the time's 17 add up on screen (live walk 2026-12-16).
+    expect(signOffDetail(counts({ leadUnreviewed: 16 }))).toBe("at least 8½ hours to read these 16 and 1 more that only changes a check's own baseline · 44 more held fixes to read later")
   })
 })

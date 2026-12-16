@@ -303,8 +303,17 @@ goes ("Set it up", "Open Fixes").
 
 Amended 2026-12-15 (owner's review r4, P0-2; Proposed in ADR 0069's amendment of that day): the seven
 promises have their own state language (`apps/admin/src/lib/promiseTiles.ts`: Meets target, Partly
-checked, Needs you, Measured no target, Too few to judge, Not measured, Planned, Predicted), each with
+checked, Needs you, Measured no target, Can't tell yet, Not measured, Planned, Predicted), each with
 its own mark. "Partly checked" is a promise state there, never one of the four status words.
+
+Amended 2026-12-16 (owner's console audit): a share held to "at least X" is a sample, so it is
+judged by its 95% Wilson interval (`apps/admin/src/lib/uncertainty.ts`, one rule for the tiles,
+Promises, Judge's header and its weekly bars). Meets target means the whole interval is at or above
+the target, Needs you means it is all below, and **Can't tell yet** means it straddles the target
+(grey, never a colour flip at the line). A count held to "none" is a fact, not a sample, and keeps
+its exact rule. Chips say units in words ("7 days", "3 reports"); only ms, KB, MB, GB, px and % may
+follow a number as a code (`check:prose-budget` over source, the comprehension guard over rendered
+pages). An (i) opens on tap as well as on hover.
 
 Enforced in code (2026-12-06): `apps/admin/src/design-system/status-words.test.ts` fails on a
 string literal that is exactly a retired word ("Healthy", "Failing", "Passing", "Degraded",

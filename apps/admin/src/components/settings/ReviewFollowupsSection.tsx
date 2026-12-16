@@ -144,7 +144,7 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
       {!score && settings.enabled ? (
         <p className="flex items-center gap-1.5 text-xs text-fg-secondary" data-testid="review-followups-none">
           <StatusMark status="idle" size={10} />
-          <span>None sent in {board?.days ?? 7} d</span>
+          <span>None sent in {board?.days ?? 7} days</span>
         </p>
       ) : null}
       {score && board && (() => {
@@ -154,7 +154,7 @@ export function ReviewFollowupsSection({ keysToken }: Props) {
           <ChipLine
             text={score}
             chips={[
-              `${b.days} d`,
+              `${b.days} days`,
               `${b.dispatched} sent → ${b.pushed} pushed`,
               `${b.noChange} no change`,
               b.inFlight > 0 ? `${b.inFlight} running` : null,
