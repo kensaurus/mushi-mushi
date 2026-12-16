@@ -955,8 +955,8 @@ forwardToApiExt(['/v1/admin/pipeline', '/v1/admin/pipeline/actions', '/v1/admin/
 forwardToApiExt(['/v1/admin/reports/:id/sentry/close']);
 
 forwardToApiExt(['/v1/admin/projects/:id/local-followups', '/v1/admin/fixes/:id/local-followup', '/v1/admin/fixes/:id/local-followup/done']);
-// skill-runs.ts (ADR 0042); deploy size limit, 2026-10-23.
-forwardToApiExt(['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '/v1/admin/projects/:id/skill-runs/:runId/stop']);
+// skill-runs.ts (ADR 0042): api-ext from 2026-10-23 (deploy size limit), api-repo since 2026-12-16 (api-ext's upload budget).
+forwardToApiRepo(['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '/v1/admin/projects/:id/skill-runs/:runId/stop']);
 // search-rank.ts; deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/search-ranks', '/v1/admin/projects/:id/search-ranks/run']);
 // code-health.ts: served by api-repo (api upload budget, 2026-12-12: the MCP breakdown words took api past it).
@@ -1157,6 +1157,8 @@ forwardToApiMore(['/v1/admin/needs-you/counts']);
 forwardToApiLoop(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']);
 // fix-roles.ts (ADR 0140: the models that plan, write and review each fix): api-repo, the overflow with room.
 forwardToApiRepo(['/v1/admin/projects/:id/fix-roles']);
+// audit-pipelines.ts (read-only audit steps on the pool, routed like a plan step): api-repo, beside fix-roles.
+forwardToApiRepo(['/v1/admin/projects/:id/audit-pipelines'], ['POST']);
 // cursor-turns.ts (which accounts take turns) stays on api-more; its key guards are in byok-key-guards.ts.
 forwardToApiMore(['/v1/admin/projects/:id/cursor-turns']);
 // telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
