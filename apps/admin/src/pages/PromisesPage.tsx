@@ -29,7 +29,7 @@ import { usePageCopy } from '../lib/copy'
 import { REPORTER_GROUP } from '../lib/reporterLabel'
 import { consoleDate } from '../lib/format'
 import { countsReports, populationWords, windowWords } from '../lib/population'
-import { metricFinding, type PromiseHealthData, type PromiseHealthMetric } from '../lib/promiseHealth'
+import { metricFinding, promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseHealthMetric, type PromiseOwnerData } from '../lib/promiseHealth'
 import { PromiseTargetsDrawer } from '../components/promises/PromiseTargetsDrawer'
 import { AttentionBudgetDrawer } from '../components/promises/AttentionBudgetDrawer'
 import { NorthStarLine } from '../components/promises/NorthStarLine'
@@ -53,6 +53,12 @@ export function PromisesPage() {
   const projectId = useActiveProjectId()
   const copy = usePageCopy('/promises')
   const q = usePageData<PromiseHealthData>(promiseHealthPath(projectId))
+  const owner = usePageData<PromiseOwnerData>(promiseOwnerPath(projectId))
+  const data = withOwner(q.data, owner.data)
+  const reload = () => {
+    q.reload()
+    owner.reload()
+  }
   const header = (
     <PageHeaderBar
       title={copy?.title ?? 'Promises'}
@@ -77,10 +83,10 @@ export function PromisesPage() {
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-promises">
       {header}
-      {q.data ? <NorthStarLine projectId={projectId} baseline={q.data.baseline} editable onSaved={q.reload} /> : null}
-      {q.data ? <PromisesTable data={q.data} now={Date.now()} /> : null}
-      {q.data?.attention?.canSet ? <AttentionBudgetDrawer projectId={projectId} attention={q.data.attention} onSaved={q.reload} /> : null}
-      {q.data?.canSetTargets ? <PromiseTargetsDrawer projectId={projectId} data={q.data} onSaved={q.reload} /> : null}
+      {data ? <NorthStarLine projectId={projectId} baseline={data.baseline} editable onSaved={reload} /> : null}
+      {data ? <PromisesTable data={data} now={Date.now()} /> : null}
+      {data?.attention?.canSet ? <AttentionBudgetDrawer projectId={projectId} attention={data.attention} onSaved={reload} /> : null}
+      {data?.canSetTargets ? <PromiseTargetsDrawer projectId={projectId} data={data} onSaved={reload} /> : null}
     </div>
   )
 }

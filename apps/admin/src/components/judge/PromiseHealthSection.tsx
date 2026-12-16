@@ -45,7 +45,10 @@ import {
   metricSplit,
   metricValue,
   noUserReportsLine,
+  promiseOwnerPath,
+  withOwner,
   type PromiseHealthData,
+  type PromiseOwnerData,
   type PromiseHealthMetric,
   type PromiseHealthRow,
 } from '../../lib/promiseHealth'
@@ -53,8 +56,9 @@ import {
 export function PromiseHealthSection({ projectId }: { projectId: string | null }) {
   const path = projectId ? `/v1/admin/projects/${projectId}/promise-health${isMushiSelfProject(projectId) ? '?own_displays=1' : ''}` : null
   const q = usePageData<PromiseHealthData>(path)
+  const owner = usePageData<PromiseOwnerData>(promiseOwnerPath(projectId))
   if (!projectId || (!q.data && !q.error)) return null
-  return <PromiseHealthView data={q.data ?? null} failed={Boolean(q.error) && !q.data} />
+  return <PromiseHealthView data={withOwner(q.data, owner.data)} failed={Boolean(q.error) && !q.data} />
 }
 
 const POPULATION_SHORT = { your_users: 'Users', everyone: 'Everyone', all_activity: 'All activity' } as const
