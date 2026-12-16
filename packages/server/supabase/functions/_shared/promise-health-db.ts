@@ -91,11 +91,23 @@ async function readReports(db: SupabaseClient, projectId: string, since: string)
 async function readRepair(db: SupabaseClient, projectId: string, since: string): Promise<HealthRepairRow[] | null> {
   const { data, error } = await db
     .from('report_repair')
-    .select('initiator, path, visibility, repaired_at, shipped_at, live_at, told_fixed_at')
+    .select('report_id, initiator, path, visibility, repaired_at, shipped_at, live_at, told_fixed_at')
     .eq('project_id', projectId)
     .or(`repaired_at.gte.${since},told_fixed_at.gte.${since}`)
     .limit(5000)
   return error ? null : ((data ?? []) as HealthRepairRow[])
+}
+
+/** ADR 0139: when each shipped report was verified by a person or a re-check (reports.verified_at). */
+async function readVerifiedAt(db: SupabaseClient, repair: readonly HealthRepairRow[]): Promise<Map<string, string> | null> {
+  const ids = [...new Set(repair.filter((r) => r.report_id && r.shipped_at).map((r) => r.report_id as string))]
+  const out = new Map<string, string>()
+  for (const part of chunk(ids, ID_CHUNK)) {
+    const { data, error } = await db.from('reports').select('id, verified_at').in('id', part).not('verified_at', 'is', null)
+    if (error) return null
+    for (const r of (data ?? []) as Array<{ id: string; verified_at: string }>) out.set(r.id, r.verified_at)
+  }
+  return out
 }
 
 /**
@@ -458,6 +470,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     reportsWindowDays: REPORT_DAYS,
     repair,
     repairWindowDays: REPAIR_DAYS,
+    verifiedAt: repair ? await safe(readVerifiedAt(db, repair), null) : null,
     supervision,
     highRisk: high.high,
     decisionsLastAt: high.lastAt,

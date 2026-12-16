@@ -32,6 +32,7 @@ import { countsReports, populationWords, windowWords } from '../lib/population'
 import { metricFinding, type PromiseHealthData, type PromiseHealthMetric } from '../lib/promiseHealth'
 import { PromiseTargetsDrawer } from '../components/promises/PromiseTargetsDrawer'
 import { AttentionBudgetDrawer } from '../components/promises/AttentionBudgetDrawer'
+import { NorthStarLine } from '../components/promises/NorthStarLine'
 import {
   predictedNumbers,
   predictedWords,
@@ -76,6 +77,7 @@ export function PromisesPage() {
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-promises">
       {header}
+      {q.data ? <NorthStarLine projectId={projectId} baseline={q.data.baseline} editable onSaved={q.reload} /> : null}
       {q.data ? <PromisesTable data={q.data} now={Date.now()} /> : null}
       {q.data?.attention?.canSet ? <AttentionBudgetDrawer projectId={projectId} attention={q.data.attention} onSaved={q.reload} /> : null}
       {q.data?.canSetTargets ? <PromiseTargetsDrawer projectId={projectId} data={q.data} onSaved={q.reload} /> : null}
