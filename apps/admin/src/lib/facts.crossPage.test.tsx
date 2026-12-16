@@ -140,7 +140,7 @@ const PAGES: Record<string, () => ReactElement> = {
       'div',
       null,
       createElement(SignOffHero, { counts, projectId: P }),
-      createElement(NeedsYouCard, { section: { status: 'ok', data: [] }, gates: [heldShipsGate({ counts }, P)!] }),
+      createElement(NeedsYouCard, { section: { status: 'ok', data: [], connect: null, error: null }, gates: [heldShipsGate({ counts }, P)!] }),
       createElement(PromiseTilesView, { data: promises, now: NOW }),
     ),
   signoffs: () => createElement(FixesHeldPage),
