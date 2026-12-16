@@ -63,6 +63,7 @@ import { SECURITY_SETTINGS_HREF, effectiveSecurityView, resolveSecurityView, sec
 import { EncryptionSection } from '../components/security/EncryptionSection'
 import type { PqReadinessResponse } from '../lib/pqReadinessView'
 import { ReadyToShipCard } from '../components/security/ReadyToShipCard'
+import { TenancySection } from '../components/security/TenancySection'
 import { activeAiFindings, aiStatusLine, scanPlan, type AiScanResponse } from '../lib/aiScanView'
 import type { AiProbesResponse } from '../lib/aiProbesView'
 import { readyToShip, type QualityFixRow } from '../lib/readyToShip'
@@ -465,6 +466,17 @@ export function SecurityPage() {
           sentence={empty.sentence}
           action={data?.lastRun ? <Link to={securityViewHref('history', location.search)} className={`text-sm font-medium ${LINK_ACCENT}`}>Open History</Link> : undefined}
           data-testid={empty.ran ? 'security-no-open' : 'security-not-checked-yet'}
+        />
+      )}
+
+      {/* Tenancy (ADR 0095 amendment 2026-12-16): the model, one mark per rule, and the confirm step. */}
+      {pageView === 'findings' && projectId && data?.supabaseConnected && data.lastRun?.summary?.tenancy && (
+        <TenancySection
+          projectId={projectId}
+          run={data.lastRun.summary.tenancy}
+          choice={data.settings?.tenancy ?? null}
+          proposed={(data.lastRun.summary.findings ?? []).filter((f) => f.state === 'proposed').length}
+          onSaved={reload}
         />
       )}
 

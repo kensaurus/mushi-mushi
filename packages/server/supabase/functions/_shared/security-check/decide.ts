@@ -170,8 +170,8 @@ export async function decideFindings(db: Db, projectId: string, userId: string, 
       if (why) { skip(why); continue }
       if (!target) { skip('Mushi Mushi cannot tell what to accept for this finding. Dismiss it on its report instead.'); continue }
       let only: string[] | undefined
-      if (target.kind === 'advisor' || target.kind === 'drift') {
-        // An advisor lint (or a list of live-only objects) is accepted for the objects it names now;
+      if (target.kind === 'advisor' || target.kind === 'drift' || target.kind === 'tenancy') {
+        // An advisor lint (or a list of live-only objects, or a tenancy rule's tables) is accepted for the objects it names now;
         // one that shows up later opens it again.
         // The latest run that finished: a running or failed run has no full list.
         runFindings ??= await latestFinishedFindings(db, projectId)

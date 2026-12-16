@@ -66,6 +66,7 @@ import {
 } from './check.ts'
 import { anonListProbe, anonReadProbe, assertPublicKey, crossUserProbe, MAX_PROBES, readAuthSettings, scanServedKeys, type ProbeFetch, type ProbeTarget, type TestLogin } from './probe.ts'
 import { mergedFixOf } from '../bug-guards-ship.ts'
+import { detectTenancyModel, evaluateTenancy, parseTenancyChoice, SQL_TENANCY_CATALOG, type TenancyCatalog, type TenancyChoice, type TenancySummary } from './tenancy.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -124,7 +125,7 @@ export interface SummaryFinding {
   /** For an advisor lint: the targets it names (at most 50), so an acceptance can name them. */
   targets?: string[]
   reportId: string | null
-  /** filed | open | reopened | merged_still_open | dismissed | accepted | capped */
+  /** filed | open | reopened | merged_still_open | dismissed | accepted | capped | proposed (a tenancy finding on an unconfirmed model) */
   state: string
 }
 
@@ -157,6 +158,21 @@ export interface SecurityRunSummary {
    * to name the tables a permission change reaches (ADR 0122, rls_blast_radius).
    */
   policyRefs?: PolicyRef[]
+  /**
+   * The tenancy check (tenancy.ts): the model it judged against and per-rule marks for the page.
+   * `files` is true only when a person confirmed the model: until then findings are listed as
+   * proposed and never filed or closed.
+   */
+  tenancy?: TenancyRunSummary
+}
+
+export interface TenancyRunSummary {
+  /** model: judged; none: no tenant column (one user per row), or marked so; not_checked: could not read. */
+  status: 'model' | 'none' | 'not_checked'
+  files: boolean
+  reason: string | null
+  candidates: Array<{ column: string; root: string; tables: number }>
+  summary: TenancySummary | null
 }
 
 /**
@@ -277,7 +293,24 @@ const RULE_CHECK: Readonly<Record<SecRuleId, SecCheckId>> = {
   supabase_advisor: 'advisors',
   secret_key_in_client: 'served_keys',
   live_only: 'drift',
+  tenant_rls_off: 'tenancy',
+  tenant_policy_unscoped: 'tenancy',
+  tenant_write_unbound: 'tenancy',
+  tenant_user_metadata: 'tenancy',
+  tenant_unique_global: 'tenancy',
+  tenant_fk_cross: 'tenancy',
+  tenant_no_index: 'tenancy',
+  tenant_no_root_fk: 'tenancy',
+  tenant_rls_bypass_role: 'tenancy',
 }
+
+/** A tenancy rule (tenancy.ts). */
+export function isTenancyRule(ruleId: string): boolean {
+  return ruleId.startsWith('tenant_')
+}
+
+/** Tenancy findings whose fix is a plain index: anything else changes who reaches which tenant's data. */
+const TENANCY_AUTO_FIX: ReadonlySet<string> = new Set(['tenant_no_index'])
 
 /** The drift check for one run: findings, or why it was not checked (never a pass). */
 /**
@@ -303,7 +336,7 @@ async function siblingsOf(db: Db, projectId: string, ref: string, deps: Security
   }))
 }
 
-async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityMcp, deps: SecurityCheckDeps): Promise<{ ok: true; findings: SecFinding[]; moves: DriftMoves | null } | { ok: false; reason: string }> {
+async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityMcp, deps: SecurityCheckDeps): Promise<{ ok: true; findings: SecFinding[]; moves: DriftMoves | null; ownTables: Set<string> } | { ok: false; reason: string }> {
   if (!deps.repoMigrations) return { ok: false, reason: 'This server cannot read GitHub repos yet.' }
   const repo = await deps.repoMigrations(db, projectId).catch((e) => ({ ok: false as const, reason: `Mushi Mushi could not read your repo: ${String((e as Error)?.message ?? e).slice(0, 160)}.` }))
   if (!repo.ok) return repo
@@ -398,7 +431,37 @@ async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityM
   const moves: DriftMoves | null = owner2
     ? { liveOnly: new Set([...all.policies.map(policyKey), ...all.definers.map(definerKey)]), holder: holder?.name ?? null, isHolder, otherApps: owner2.otherApps }
     : null
-  return { ok: true, findings, moves }
+  return { ok: true, findings, moves, ownTables: declared.tables ?? new Set<string>() }
+}
+
+/** Other apps connected to the same Supabase project (an unreadable answer counts as shared). */
+async function databaseShared(db: Db, projectId: string, ref: string): Promise<boolean> {
+  const { data, error } = await db.from('project_settings').select('project_id').eq('supabase_project_ref', ref).neq('project_id', projectId).limit(1)
+  return Boolean(error) || ((data ?? []) as unknown[]).length > 0
+}
+
+/**
+ * The tenancy check for one run. On a database other apps share, only the tables this app's own
+ * migrations create are judged; without that list there is no model (fail closed).
+ */
+async function checkTenancy(
+  db: Db, projectId: string, ref: string, mcp: SecurityMcp, rawChoice: unknown,
+  ownTables: Set<string> | null, existingKeys: ReadonlySet<string>, advisorLints: ReadonlySet<string> | null,
+): Promise<{ findings: SecFinding[]; run: TenancyRunSummary }> {
+  const rows = await mcp.sql<{ tenancy: TenancyCatalog }>(SQL_TENANCY_CATALOG)
+  const cat = rows?.[0]?.tenancy ?? null
+  if (!cat || !Array.isArray(cat.tables)) {
+    return { findings: [], run: { status: 'not_checked', files: false, reason: 'Mushi Mushi could not read your tables and policies for the tenancy check. Check that your access token has Database (Read).', candidates: [], summary: null } }
+  }
+  const choice: TenancyChoice | null = parseTenancyChoice(rawChoice)
+  const shared = await databaseShared(db, projectId, ref)
+  if (shared && (!ownTables || ownTables.size === 0)) {
+    return { findings: [], run: { status: 'none', files: false, reason: 'This database is shared with other apps, and Mushi Mushi could not read which tables your migrations create (connect your repo), so it cannot tell your tenants\' tables from theirs.', candidates: [], summary: null } }
+  }
+  const det = detectTenancyModel(cat, choice, shared ? ownTables : null)
+  if (!det.model) return { findings: [], run: { status: 'none', files: false, reason: det.reason, candidates: det.candidates.slice(0, 10), summary: null } }
+  const { findings, summary } = evaluateTenancy(cat, det.model, { existingKeys, advisorLints })
+  return { findings, run: { status: 'model', files: det.model.source === 'confirmed', reason: null, candidates: det.candidates.slice(0, 10), summary } }
 }
 
 /** v2: what a vanished drift report's objects became (run.ts close step). */
@@ -488,8 +551,8 @@ interface ExistingRow {
  * reopen be fixed on its own with the keep-all draft.
  */
 function keptChoices(meta: Record<string, unknown> | null): Record<string, unknown> {
-  const sc = ((meta ?? {}) as { security_check?: { person_only?: unknown; remove?: unknown } }).security_check ?? {}
-  return { ...(sc.person_only === true ? { person_only: true } : {}), ...(driftRemoveOf(meta).length ? { remove: sc.remove } : {}) }
+  const sc = ((meta ?? {}) as { security_check?: { person_only?: unknown; person_why?: unknown; remove?: unknown } }).security_check ?? {}
+  return { ...(sc.person_only === true ? { person_only: true } : {}), ...(sc.person_why === 'tenancy' ? { person_why: 'tenancy' } : {}), ...(driftRemoveOf(meta).length ? { remove: sc.remove } : {}) }
 }
 
 function withoutLater(meta: Record<string, unknown> | null): Record<string, unknown> {
@@ -603,6 +666,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     advisors: snapshot.advisors !== null,
     served_keys: false,
     drift: false,
+    tenancy: false,
     anon_read: false,
     cross_user_read: false,
     anon_list: false,
@@ -625,6 +689,17 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     readOk.drift = true
     findings.push(...drift.findings)
   } else notChecked.push({ check: 'drift', reason: drift.reason })
+
+  // ── 3c. Tenancy: does each tenant's data stay with that tenant (tenancy.ts) ──
+  const advisorLints = snapshot.advisors ? new Set(snapshot.advisors.map((a) => a.name)) : null
+  const tenancy = await checkTenancy(db, projectId, ref, mcp, (settings.overrides as { tenancy?: unknown } | null)?.tenancy, drift.ok ? drift.ownTables : null, new Set(findings.map((f) => f.key)), advisorLints)
+    .catch((e) => ({ findings: [] as SecFinding[], run: { status: 'not_checked' as const, files: false, reason: `The tenancy check stopped: ${String((e as Error)?.message ?? e).slice(0, 160)}`, candidates: [], summary: null } }))
+  if (tenancy.run.status === 'not_checked') notChecked.push({ check: 'tenancy', reason: tenancy.run.reason ?? 'Not checked.' })
+  else checked.push('tenancy')
+  // Filed and closed only on a model a person confirmed: a detected one is shown as proposed.
+  readOk.tenancy = tenancy.run.files
+  const tenancyModel = tenancy.run.summary ? { column: tenancy.run.summary.model.column, root: tenancy.run.summary.model.root } : null
+  findings.push(...tenancy.findings)
 
   // ── 4. Live tests ─────────────────────────────────────────────────────────
   let target: ProbeTarget | null = null
@@ -771,7 +846,12 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     // the draft keeps those objects until they are ticked and confirmed there.
     const removed = found.ruleId === 'live_only' && found.migration && !driftRemovalAwaitingConfirm(prev ? { environment: { securityCheck: { ruleId: 'live_only' } }, custom_metadata: prev.custom_metadata } : null) ? driftRemoveOf(prev?.custom_metadata) : []
     const f: SecFinding = removed.length ? { ...found, migration: setDriftChoices(found.migration!, new Set(removed)) } : found
-    const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...((f.target.kind === 'advisor' || f.target.kind === 'drift') && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
+    const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...((f.target.kind === 'advisor' || f.target.kind === 'drift' || f.target.kind === 'tenancy') && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
+    // A tenancy finding on a model nobody confirmed yet: shown, never filed.
+    if (isTenancyRule(f.ruleId) && !tenancy.run.files) {
+      summaryFindings.push({ ...base, reportId: prev?.id ?? null, state: 'proposed' })
+      continue
+    }
     if (f.accepted) {
       // An acceptance saved through the API or MCP (not the console's button) left its report open,
       // and the page counted it as an open finding. Close it the way the console's accept does.
@@ -866,6 +946,8 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       environment: r.environment,
       // Which live-only objects to keep or remove is the person's call: nothing fixes these on its own.
       ...(f.ruleId === 'live_only' ? { custom_metadata: { security_check: { person_only: true } } } : {}),
+      // Who can reach each tenant's data is a person's change; a plain index is not.
+      ...(isTenancyRule(f.ruleId) && !TENANCY_AUTO_FIX.has(f.ruleId) ? { custom_metadata: { security_check: { person_only: true, person_why: 'tenancy' } } } : {}),
     }).select('id').maybeSingle()
     if (error?.code === '23505') {
       summaryFindings.push({ ...base, state: 'open' })
@@ -892,6 +974,12 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     const sc = ((r.environment ?? {}) as { securityCheck?: { ruleId?: SecRuleId; target?: { kind?: string; name?: string }; probe?: string | null } }).securityCheck
     const ruleId = sc?.ruleId
     if (!ruleId || !(ruleId in RULE_CHECK) || !readOk[RULE_CHECK[ruleId]]) continue
+    // A tenancy finding judged against another model (a person changed the tenant column) is not fixed:
+    // it stays as it is until a person closes it.
+    if (isTenancyRule(ruleId)) {
+      const was = ((r.environment ?? {}) as { securityCheck?: { facts?: { model?: { column?: unknown; root?: unknown } } } }).securityCheck?.facts?.model
+      if (!tenancyModel || !was || was.column !== tenancyModel.column || was.root !== tenancyModel.root) continue
+    }
     // v2 (drift_attribution_v2): a drift report gone only because its objects now show where they
     // belong was not fixed. Objects it listed still exist, so it closes as moved, never as verified.
     if (ruleId === 'live_only' && driftMoves) {
@@ -944,18 +1032,19 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   // A finding a person set for later is real but not counted as open; the sentence names it apart.
   const laterIds = new Set(existing.filter((r) => putOffUntil(r.custom_metadata, new Date(nowIso))).map((r) => r.id))
   const isLater = (f: SummaryFinding) => f.state === 'open' && f.reportId !== null && laterIds.has(f.reportId)
-  const open = summaryFindings.filter((f) => f.state !== 'accepted' && f.state !== 'dismissed' && !isLater(f))
+  const open = summaryFindings.filter((f) => f.state !== 'accepted' && f.state !== 'dismissed' && f.state !== 'proposed' && !isLater(f))
   const laterCount = summaryFindings.filter(isLater).length
-  const laterPart = laterCount ? ` ${laterCount} set for later.` : ''
+  const proposedCount = summaryFindings.filter((f) => f.state === 'proposed').length
+  const laterPart = (laterCount ? ` ${laterCount} set for later.` : '') + (proposedCount ? ` ${proposedCount} tenancy finding${proposedCount === 1 ? '' : 's'} wait${proposedCount === 1 ? 's' : ''} for you to confirm the tenant column.` : '')
   const noLiveTest = !live.on ? 'Live tests are turned off for this app.' : !target ? live.problem : null
   const sentence = open.length
     ? `${open.length} finding${open.length === 1 ? '' : 's'}${open.some((f) => f.severity === 'critical') ? `, ${open.filter((f) => f.severity === 'critical').length} proven by a live test` : ''}.${laterPart}${noLiveTest ? ` None was tested live: ${noLiveTest}` : ''}`
-    : laterCount
+    : laterCount || proposedCount
       ? `Nothing open now.${laterPart}`
       : emptyResultSentence(notChecked)
   if (capped) warnings.push(`${capped} more finding${capped === 1 ? ' is' : 's are'} listed here and filed on the next run (limit ${MAX_NEW_REPORTS} a run).`)
   slog.info('security check', { projectId, findings: findings.length, filed, reopened, closed: closed.length, notChecked: notChecked.length })
-  return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, ...(movedReports.length ? { moved: movedReports } : {}), mergedStillOpen, capped, sentence, warnings, liveTests: live, ...(policyRefs ? { policyRefs } : {}) }
+  return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, ...(movedReports.length ? { moved: movedReports } : {}), mergedStillOpen, capped, sentence, warnings, liveTests: live, tenancy: tenancy.run, ...(policyRefs ? { policyRefs } : {}) }
 }
 
 /**

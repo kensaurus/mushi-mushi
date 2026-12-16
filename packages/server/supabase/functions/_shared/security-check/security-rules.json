@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "about": "Mushi's own security check rules (ADR 0095). Each rule: what the check reads, its severity before any live test, the severity a live test can prove, why it matters in plain words, how to fix it, and how the re-test decides it is closed. No third-party rule packs. An app can turn a rule off or accept a table in the console; that is audited and shown, and never closes a finding.",
   "rules": {
     "rls_off_exposed": {
@@ -91,6 +91,96 @@
       "why": "It was made in the dashboard or by hand. A fresh database, a branch or a restore from your migrations will not have it, and nobody reviewed it in a pull request.",
       "fix": "Add a migration that writes it down exactly as it is live (the draft does this), or drop it live if it should not exist.",
       "retest": "Closed, when every object it names is created by a SQL file in your repo, or is gone from the live database."
+    },
+    "tenant_rls_off": {
+      "title": "Tenant data without row level security",
+      "check": "A table that holds the tenant column has row level security off (and no client role can reach it, or the rls_off_exposed rule would have it).",
+      "severity": "medium",
+      "provenSeverity": "medium",
+      "probe": null,
+      "why": "Nothing in the database keeps one tenant's rows apart from another's. A new grant, a new role or a view on the table opens every tenant at once.",
+      "fix": "Turn on row level security, and add policies on the tenant column in the same migration if anything other than service_role reads the table.",
+      "retest": "Closed when row level security is on for every table that holds the tenant column."
+    },
+    "tenant_policy_unscoped": {
+      "title": "Policy does not check the tenant",
+      "check": "A permissive policy for anon, authenticated or public on a tenant table checks neither the tenant column nor the row's owner, and the role may run that command.",
+      "severity": "high",
+      "provenSeverity": "high",
+      "probe": null,
+      "why": "A signed-in user of one tenant reaches the rows of every other tenant. Signing up is open, so anyone is a signed-in user.",
+      "fix": "Scope the policy to the caller's tenant: the tenant column in a membership the caller has, or the row's owner column against auth.uid().",
+      "retest": "Closed when every client policy on the table checks the tenant column or the owner."
+    },
+    "tenant_write_unbound": {
+      "title": "Writes can name another tenant",
+      "check": "A client INSERT or UPDATE policy on a tenant table checks the row's owner against auth.uid() but not the tenant column.",
+      "severity": "medium",
+      "provenSeverity": "medium",
+      "probe": null,
+      "why": "A user can write a row that names any tenant. Your server, a report or an export that reads by the tenant column then shows that row inside another tenant.",
+      "fix": "Add a check that the tenant column names a tenant the caller belongs to (the draft adds a restrictive policy for the owner of the tenant row).",
+      "retest": "Closed when every client write policy on the table also checks the tenant column."
+    },
+    "tenant_user_metadata": {
+      "title": "Access decided by user_metadata",
+      "check": "A policy, or a function a policy calls or that sets the tenant column, reads user_metadata (raw_user_meta_data).",
+      "severity": "high",
+      "provenSeverity": "high",
+      "probe": null,
+      "why": "Every user can change their own user_metadata from the browser, so they can name themselves into another tenant.",
+      "fix": "Read roles and tenants from app_metadata (only your server can set it) or from a membership table.",
+      "retest": "Closed when no policy or function the check reads uses user_metadata for access or the tenant column."
+    },
+    "tenant_unique_global": {
+      "title": "Unique across all tenants",
+      "check": "A unique key on a tenant table that leaves out the tenant column, on columns a person types (a slug, an email, a number).",
+      "severity": "low",
+      "provenSeverity": "low",
+      "probe": null,
+      "why": "Two tenants cannot use the same value, and the error the second one gets tells them the first one has it.",
+      "fix": "Make the key unique per tenant: unique (tenant column, ...).",
+      "retest": "Closed when each listed key includes the tenant column, or is gone."
+    },
+    "tenant_fk_cross": {
+      "title": "Foreign key can cross tenants",
+      "check": "A foreign key between two tenant tables that leaves out the tenant column.",
+      "severity": "low",
+      "provenSeverity": "low",
+      "probe": null,
+      "why": "A row of one tenant can point at a row of another, and joins along the key then mix their data.",
+      "fix": "Include the tenant column in the key: foreign key (tenant, parent_id) references parent (tenant, id).",
+      "retest": "Closed when each listed key includes the tenant column, or is gone."
+    },
+    "tenant_no_index": {
+      "title": "No index on the tenant",
+      "check": "A tenant table has no index that starts with the tenant column, or with the owner column its policies filter on.",
+      "severity": "low",
+      "provenSeverity": "low",
+      "probe": null,
+      "why": "Every policy check and every query for one tenant reads the whole table, so one large tenant slows every other.",
+      "fix": "Add an index that starts with the tenant column.",
+      "retest": "Closed when each listed table has an index that starts with the tenant column or the owner column."
+    },
+    "tenant_no_root_fk": {
+      "title": "Tenant column without a foreign key",
+      "check": "A table holds the tenant column with no foreign key to the tenant table.",
+      "severity": "low",
+      "provenSeverity": "low",
+      "probe": null,
+      "why": "When a tenant leaves, nothing finds or deletes these rows, and a row can name a tenant that does not exist.",
+      "fix": "Add the foreign key, ON DELETE CASCADE where the rows should go with the tenant.",
+      "retest": "Closed when each listed table has a foreign key from the tenant column to the tenant table."
+    },
+    "tenant_rls_bypass_role": {
+      "title": "Server role skips row level security",
+      "check": "A login role that is not Supabase's own is a superuser, has BYPASSRLS, or owns tenant tables without FORCE ROW LEVEL SECURITY.",
+      "severity": "medium",
+      "provenSeverity": "medium",
+      "probe": null,
+      "why": "Row level security never applies to that role. Every query it runs sees every tenant's rows, so keeping tenants apart rests on your code alone.",
+      "fix": "Give the server a role without BYPASSRLS that sets the tenant per request, or accept this finding and keep the tenant check in your code.",
+      "retest": "Closed when the role no longer bypasses row level security."
     }
   }
 }
