@@ -116,3 +116,18 @@ describe('the confirmed read (live 2026-12-16: verified_at was never written)', 
     expect([...(inputs.verifiedAt ?? new Map()).entries()]).toEqual([['r1', '']])
   })
 })
+
+describe('N2 reads the page load and layout shift the SDK sends with each report', () => {
+  it('LCP and CLS at the 75th percentile, beside INP, from the reports that carried them', () => {
+    const at = new Date(NOW - 86_400_000).toISOString()
+    const r = (lcp: number | string | null, cls: number | string | null) => ({ eb_primary: null, eb_source: null, intent: null, inp: null, lcp, cls, reporter_kind: 'end_user', created_at: at })
+    const out = health.buildPromiseHealth({ reports: [r(1000, 0.01), r(2000, '0.05'), r(3000, 0.2), r(4000, 0.3), r(null, null)], reportsWindowDays: 7 } as never, new Date(NOW), 'everyone')
+    const n2 = out.promises.find((p) => p.promise === 'N2')!.metrics
+    const lcp = n2.find((m) => m.id === 'lcp_p75')!
+    const cls = n2.find((m) => m.id === 'cls_p75')!
+    expect(lcp).toMatchObject({ computed: true, unit: 'ms', of: 4 })
+    expect(lcp.value).toBeGreaterThanOrEqual(3000)
+    expect(cls).toMatchObject({ computed: true, unit: 'score', of: 4 })
+    expect(cls.value).toBeGreaterThanOrEqual(0.2)
+  })
+})

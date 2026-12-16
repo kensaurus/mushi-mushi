@@ -195,7 +195,7 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'research', register: 'registerResearchRoutes', count: 5 },
   // 2026-12-16, from api-more (at its upload budget): Promise health, the owner's targets and the attention
   // budget (owner's console audit), whose debt reads held fixes through the quality gate's path rules.
-  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 4 },
+  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 5 },
   // 2026-12-16, from api-ext (at its upload budget once the attention gate joined dispatch.ts): the operator digest.
   { file: 'digest', register: 'registerDigestRoutes', count: 3 },
 ]

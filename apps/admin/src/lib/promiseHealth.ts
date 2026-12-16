@@ -45,7 +45,7 @@ export interface PromiseHealthMetric {
   computed: boolean
   /** Nothing computes it yet: listed, never counted. Older servers omit it (then `!computed`). */
   planned?: boolean
-  unit: 'share' | 'count' | 'rate' | 'kinds' | 'ms'
+  unit: 'share' | 'count' | 'rate' | 'kinds' | 'ms' | 'score'
   value: number | null
   of: number | null
   windowDays: number | null
@@ -204,6 +204,8 @@ const METRIC_LABEL: Record<string, string> = {
   journey_completion: 'Journeys finished',
   rage_clicks_per_1000_sessions: 'Rage taps per 1,000 visits',
   inp_p95: 'Slowest response to a tap, in reports (95th percentile)',
+  lcp_p75: 'Time until the page showed its main content, in reports (75th percentile)',
+  cls_p75: 'How much the page jumped while loading, in reports (75th percentile)',
   lost_input_reports: codeReports('con'),
   // r8 #1: it counted closes without a fix too ("Bugs repaired 149" beside Timeline's 139).
   repair_paths: 'Bugs closed: with a fix, and without one',
@@ -252,6 +254,8 @@ const METRIC_SHORT: Record<string, string> = {
   intent_share: 'Reports with an intent',
   rage_clicks_per_1000_sessions: 'Rage taps / 1,000 visits',
   inp_p95: 'Slowest tap responses',
+  lcp_p75: 'Page load, in reports',
+  cls_p75: 'Page jumps, in reports',
   repair_paths: 'Bugs closed, fix or not',
   reporter_told: 'Reporters told the fix',
   // Review 2026-12-16: "Closed, no fix, untold" was telegraphic.
@@ -405,6 +409,8 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
       return `${m.value}`
     case 'ms':
       return m.of != null ? `${Math.round(m.value)} ms, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}` : `${Math.round(m.value)} ms`
+    case 'score':
+      return m.of != null ? `${m.value.toFixed(2)}, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}` : m.value.toFixed(2)
     default:
       return m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
   }
@@ -547,4 +553,24 @@ export function metricScope(m: PromiseHealthMetric): string {
   const computed = metricComputed(m)
   if (computed) parts.push(computed)
   return parts.join(', ')
+}
+
+/** GET …/promise-owner: the owner's side of the promise numbers, read apart from promise-health (PR 5). */
+export interface PromiseOwnerData {
+  attention: AttentionSummary | null
+  baseline: BaselineAnswer | null
+}
+
+/** The promise-owner path for an app, or null with no app. */
+export function promiseOwnerPath(projectId: string | null): string | null {
+  return projectId ? `/v1/admin/projects/${projectId}/promise-owner` : null
+}
+
+/**
+ * The promise numbers with the owner's side joined in once it arrives (PR 5: the tiles draw from
+ * promise-health alone and never wait on the debt). Null while promise-health has not answered.
+ */
+export function withOwner(data: PromiseHealthData | null | undefined, owner: PromiseOwnerData | null | undefined): PromiseHealthData | null {
+  if (!data) return null
+  return owner ? { ...data, attention: owner.attention, baseline: owner.baseline } : data
 }

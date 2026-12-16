@@ -26,6 +26,9 @@
  *          sets one, its number reads Needs you, "no target set by the owner": nothing picks it for them.
  *          The GET says `canSetTargets` so the console offers the control only to the owner.
  *
+ *          GET /v1/admin/projects/:id/promise-owner (PR 5 of the same audit): `attention` and `baseline`
+ *          below, read apart from promise-health so the tiles never wait on them.
+ *
  *          `attention` (owner's console audit, 2026-12-16): the app owner's supervision debt, weekly
  *          reading time and the automatic fixes that waited for it (attention-budget-db.ts), the one
  *          number the gate uses. Null when it could not be read.
@@ -83,15 +86,31 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const access = await userCanAccessProject(db, c.get('userId') as string, projectId)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404)
     const now = new Date()
-    const [inputs, predicted, attention, baseline] = await Promise.all([
+    const [inputs, predicted] = await Promise.all([
       loadPromiseHealthInputs(db, projectId, now, { ownDisplays: c.req.query('own_displays') === '1' }),
       readPredicted(db, projectId, now.getTime()),
-      attentionSummary(db, c.get('userId') as string, projectId).catch(() => null),
-      northStarBaseline(db, c.get('userId') as string, projectId).catch(() => null),
     ])
     const everyone = buildPromiseHealth(inputs, now, 'everyone')
     // Predicted numbers ride beside the promises, never in their metrics: they never count toward a state.
-    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, attention, baseline, canSetTargets: access.role === 'owner' } })
+    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, canSetTargets: access.role === 'owner' } })
+  })
+
+  // The owner's side of the promise numbers, read apart so Home's tiles never wait on it (owner's console
+  // audit, 2026-12-16, PR 5: summing the debt across 11 apps put promise-health at 2.4 s cold and Home's
+  // LCP at 4.8 s). `attention` and `baseline`, each null when it could not be read.
+  app.get('/v1/admin/projects/:id/promise-owner', jwtAuth, async (c: Ctx) => {
+    const parsed = parseUuidParam(c)
+    if (!parsed.ok) return parsed.error
+    const projectId = parsed.value
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const access = await userCanAccessProject(db, userId, projectId)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404)
+    const [attention, baseline] = await Promise.all([
+      attentionSummary(db, userId, projectId).catch(() => null),
+      northStarBaseline(db, userId, projectId).catch(() => null),
+    ])
+    return c.json({ ok: true, data: { projectId, attention, baseline } })
   })
 
   app.put('/v1/admin/projects/:id/promise-targets', jwtAuth, async (c: Ctx) => {
