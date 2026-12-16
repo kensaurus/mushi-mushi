@@ -27,6 +27,7 @@ import {
   chooseModel,
   decidePlan,
   isFixRole,
+  modelFamily,
   modelIdOf,
   seededRandom,
   seedOf,
@@ -320,6 +321,8 @@ export interface PickInput {
   priceModel?: string | null
   /** A read-only skill step: that skill's own arm outcomes join the role's (model-router-skill-arm.ts). */
   skillSlug?: string | null
+  /** Never a model of this family (a verification of another model's answer). Overrides a setting or override of that family. */
+  avoidFamily?: string | null
   now?: Date
 }
 
@@ -332,10 +335,13 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
   const now = input.now ?? new Date()
   const accounts = await routerAccounts(db, input.projectId, { named: input.namedKeyId ?? null, prefer: input.preferKeyId ?? null, anyActive: input.anyActive === true, now })
   const catalog = await loadRouterCatalog(db, accounts[0]?.key ?? null, now)
-  if (input.override && !input.priceModel) {
+  const avoid = input.avoidFamily ? input.avoidFamily.trim().toLowerCase() || null : null
+  if (input.override && !input.priceModel && !(avoid && modelFamily(input.override) === avoid)) {
     return { ok: true, source: 'override', role: input.role, spec: input.override, modelId: modelIdOf(input.override), keyId: accounts[0]?.keyId ?? null, apiKey: accounts[0]?.key ?? null, why: 'the dispatch named its model' }
   }
-  const setting = input.priceModel ? null : (await readRoleSettings(db, input.projectId))[input.role]
+  const saved = input.priceModel ? null : (await readRoleSettings(db, input.projectId))[input.role]
+  // A saved model of the avoided family is passed over for the optimiser, never used.
+  const setting = saved && avoid && modelFamily(saved) === avoid ? null : saved
   if (setting) {
     const checked = catalog.length ? validateModelSpec(setting, catalog) : null
     if (!checked || checked.ok) {
@@ -379,6 +385,7 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
     tier: input.tier ?? null,
     value: input.tierValue?.v ?? null,
     poolHint: input.poolHint ?? null,
+    avoidFamily: avoid,
     failedModels,
     now,
     seed: seedOf(`${input.attemptId}:${input.role}`),
