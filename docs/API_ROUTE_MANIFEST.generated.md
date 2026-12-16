@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-15 · **1105** routes.
+> Generated: 2026-12-16 · **1106** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 587 |
+| `jwtAuth` | 588 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -202,6 +202,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/fine-tuning/:id/reject` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fine-tuning.ts` |
 | POST | `/v1/admin/fine-tuning/:id/submit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fine-tuning.ts` |
 | POST | `/v1/admin/fine-tuning/:id/validate` | `jwtAuth` | `packages/server/supabase/functions/api/routes/fine-tuning.ts` |
+| GET | `/v1/admin/firecrawl-levers` | `jwtAuth` | `packages/server/supabase/functions/api/routes/firecrawl-levers.ts` |
 | GET | `/v1/admin/fixes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | POST | `/v1/admin/fixes` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/fixes/:id` | `jwtAuth` | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |

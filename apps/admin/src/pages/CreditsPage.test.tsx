@@ -67,6 +67,30 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
     const method = opts.method ?? 'GET'
     const body = opts.body ? JSON.parse(opts.body) : null
     state.calls.push({ path, method, body })
+    if (method === 'GET' && path.startsWith('/v1/admin/firecrawl-levers')) {
+      const asked = new URLSearchParams(path.split('?')[1] ?? '').get('projectIds')
+      const ids = asked ? asked.split(',') : ['p1', 'p2', 'p3']
+      return {
+        ok: true,
+        data: {
+          apps: ids.map((pid) => {
+            const w = state.watches[pid] as { watch: unknown; suggestedUrl: string | null; firecrawlReady: boolean } | undefined
+            const a = (state.audits[pid] as { audit: unknown; findings: unknown[] } | undefined) ?? { audit: null, findings: [] }
+            const r = (state.ranks[pid] as { keywords: unknown[]; target: string | null } | undefined) ?? { keywords: [], target: null }
+            return {
+              projectId: pid,
+              watch: w?.watch ?? null,
+              suggestedUrl: w?.suggestedUrl ?? null,
+              firecrawlReady: w?.firecrawlReady ?? false,
+              audit: a.audit,
+              auditFindings: a.findings.length,
+              ranks: r.keywords,
+              rankTarget: r.target,
+            }
+          }),
+        },
+      }
+    }
     if (method === 'GET' && path.endsWith('/site-watch')) {
       const pid = path.split('/')[4]
       return { ok: true, data: state.watches[pid] }
@@ -382,6 +406,23 @@ describe('site audit on /credits', () => {
       await Promise.resolve()
     })
     expect(row('tsumagoi').textContent).toContain('Up to 200 credits a run, one per page.')
+  })
+})
+
+describe('Firecrawl requests on /credits', () => {
+  // mushi-report: a642bf72-8620-4e2a-bf68-e717d3863db9
+  it('opens with one summary request, and a save re-reads only that app', async () => {
+    await render()
+    const firecrawlGets = () =>
+      state.calls.filter((c) => c.method === 'GET' && /firecrawl-levers|\/site-watch|\/site-audit|\/search-ranks/.test(c.path))
+    expect(firecrawlGets().map((c) => c.path)).toEqual(['/v1/admin/firecrawl-levers'])
+    state.calls.length = 0
+    const widen = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('Watch up to 100 pages'))!
+    await act(async () => widen.click())
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(firecrawlGets().map((c) => c.path)).toEqual(['/v1/admin/firecrawl-levers?projectIds=p2'])
   })
 })
 
