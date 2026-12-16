@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-16-reporter-intent-first",
+      "date": "2026-12-16",
+      "title": "The report button asks what people were trying to do first, and paid testers get their own colour",
+      "summary": "The report screen in the web SDK now asks, in order: what were you trying to do, what happened, and anything else, all optional. There are no type tiles to pick first and no minimum length: one line or one answer is enough, and Mushi Mushi works out the kind of report. Reports from paid testers (Mushi Bounties) no longer count as your users; they show as Paid testers, in magenta, on Home and in Bugs. The new screen reaches your app when you update @mushi-mushi/web."
+    },
+    {
       "id": "2026-12-16-body-targets-speed",
       "date": "2026-12-16",
       "title": "Home loads its promises without waiting, every control is easier to press, and N2 shows page load and jumps",
