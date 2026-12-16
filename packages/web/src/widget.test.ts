@@ -950,6 +950,15 @@ describe('MushiWidget — element selector error feedback', () => {
     w.showPanel();
     expect(getShadow(w).activeElement).toBe(elementBtn(w));
 
+    // Fallback path: if the picker button disappears on re-render, focus moves to the first focusable control in the panel.
+    w.setElementCapturing(true);
+    w.hidePanel();
+    w.setElementCapturing(false);
+    w.setCaptureAvailability({ element: false });
+    w.showPanel();
+    expect(elementBtn(w)).toBeNull();
+    expect(getShadow(w).activeElement).not.toBeNull();
+
     w.destroy();
   });
 });

@@ -7,24 +7,11 @@ export interface ElementSelector {
   isActive(): boolean;
 }
 
-const PICKABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([type="hidden"]):not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-  '[role="button"]',
-  '[role="link"]',
-  '[role="tab"]',
-  '[role="menuitem"]',
-  '[role="checkbox"]',
-  '[role="radio"]',
-  '[role="switch"]',
-  '[contenteditable="true"]',
-  '[data-testid]',
-  'h1,h2,h3,h4,h5,h6,p,img,label,th,td,iframe',
-].join(',');
+const PICKABLE =
+  'a[href],button:not([disabled]),input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"]),[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="radio"],[role="switch"],[contenteditable="true"],[data-testid],h1,h2,h3,h4,h5,h6,p,img,label,th,td,iframe';
+
+const OPEN_HINT = 'Picker active. Tab or arrows to move, Enter to select, Escape to cancel.';
+const EMPTY_HINT = 'Nothing selected. Press Tab or arrows to highlight an element.';
 
 /**
  * @param privateSelector CSS selector for areas whose text never leaves the
@@ -41,6 +28,8 @@ export function createElementSelector(
   let captureLayer: HTMLDivElement | null = null;
   let liveRegion: HTMLDivElement | null = null;
   let hoveredElement: Element | null = null;
+  let cachedCandidates: Element[] | null = null;
+  let domObserver: MutationObserver | null = null;
   let resolvePromise: ((el: MushiSelectedElement | null) => void) | null = null;
 
   /**
@@ -162,8 +151,7 @@ export function createElementSelector(
     el.setAttribute('aria-live', 'polite');
     el.setAttribute('aria-atomic', 'true');
     el.dataset.mushiPickerLive = 'true';
-    el.style.cssText =
-      'position:fixed;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;';
+    el.style.cssText = 'position:fixed;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap';
     document.body.appendChild(el);
     return el;
   }
@@ -173,14 +161,7 @@ export function createElementSelector(
     el.tabIndex = -1;
     el.setAttribute('role', 'application');
     el.setAttribute('aria-label', 'Element picker');
-    el.style.cssText = `
-      position: fixed;
-      inset: 0;
-      z-index: 2147483647;
-      cursor: crosshair;
-      background: transparent;
-      outline: none;
-    `;
+    el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;cursor:crosshair;background:transparent;outline:none';
     document.body.appendChild(el);
     return el;
   }
@@ -190,22 +171,18 @@ export function createElementSelector(
       el === captureLayer ||
       el === overlay ||
       el === liveRegion ||
-      el.id === 'mushi-selector-hint' ||
-      el.id === 'mushi-mushi-widget' ||
-      Boolean(el.closest('#mushi-mushi-widget, #mushi-selector-hint'))
+      Boolean(el.closest('#mushi-mushi-widget,#mushi-selector-hint'))
     );
   }
 
   function resolveTargetAt(x: number, y: number): Element | null {
-    const stack = document.elementsFromPoint(x, y);
     let target: Element | null = null;
-    for (const el of stack) {
+    for (const el of document.elementsFromPoint(x, y)) {
       if (el === captureLayer || el === overlay || el === liveRegion || el.id === 'mushi-selector-hint') continue;
-      if (el.id === 'mushi-mushi-widget' || el.closest('#mushi-mushi-widget')) return null;
+      if (el.closest('#mushi-mushi-widget')) return null;
       target = el;
       break;
     }
-    // Descend through open shadow roots to the rendered element.
     let hops = 0;
     while (target?.shadowRoot && hops < 20) {
       const inner = target.shadowRoot.elementFromPoint(x, y);
@@ -217,37 +194,33 @@ export function createElementSelector(
   }
 
   function isElementVisible(el: Element): boolean {
-    if (isOwnUi(el)) return false;
-    if (el.hasAttribute('hidden') || el.getAttribute('aria-hidden') === 'true') return false;
-    if (el.closest('[hidden], [aria-hidden="true"]')) return false;
-    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-      const style = window.getComputedStyle(el);
-      if (style.display === 'none' || style.visibility === 'hidden') return false;
-    }
-    return true;
+    if (isOwnUi(el) || el.closest('[hidden],[aria-hidden="true"]')) return false;
+    const s = window.getComputedStyle?.(el);
+    return !s || (s.display !== 'none' && s.visibility !== 'hidden');
   }
 
-  function collectCandidates(): Element[] {
-    let nodes = Array.from(document.body.querySelectorAll(PICKABLE_SELECTOR)).filter(isElementVisible);
-    if (nodes.length === 0) {
+  function getCandidates(): Element[] {
+    if (cachedCandidates) return cachedCandidates;
+    let nodes = Array.from(document.body.querySelectorAll(PICKABLE)).filter(isElementVisible);
+    if (!nodes.length) {
       nodes = Array.from(document.body.querySelectorAll('*')).filter(
-        (el) => el.children.length === 0 && isElementVisible(el) && Boolean(el.textContent?.trim()),
+        (el) => !el.children.length && isElementVisible(el) && Boolean(el.textContent?.trim()),
       );
     }
-    const withBox = nodes.filter((el) => {
+    const sized = nodes.filter((el) => {
       const r = el.getBoundingClientRect();
       return r.width > 0 || r.height > 0;
     });
-    return withBox.length > 0 ? withBox : nodes;
+    return (cachedCandidates = sized.length ? sized : nodes);
   }
 
-  function announceTarget(target: Element, index?: number, total?: number) {
+  function announceTarget(target: Element, index: number, total: number) {
     if (!liveRegion) return;
     const role = target.getAttribute('role') || target.tagName.toLowerCase();
     const rawAria = !isPrivate(target) ? target.getAttribute('aria-label')?.trim() : undefined;
     const label = (rawAria ? scrubText(rawAria) : elementText(target))?.slice(0, 80);
     const name = label ? `${role}: ${label}` : target.id ? `${role} #${target.id}` : role;
-    liveRegion.textContent = index !== undefined && total ? `${name} (${index + 1} of ${total})` : name;
+    liveRegion.textContent = `${name} (${index + 1} of ${total})`;
   }
 
   function positionOverlay(target: Element) {
@@ -301,7 +274,7 @@ export function createElementSelector(
     ) {
       e.preventDefault();
       e.stopPropagation();
-      const candidates = collectCandidates();
+      const candidates = getCandidates();
       if (candidates.length === 0) return;
       const backward = e.key === 'ArrowUp' || e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey);
       const current = hoveredElement ? candidates.indexOf(hoveredElement) : -1;
@@ -319,11 +292,9 @@ export function createElementSelector(
       return;
     }
     if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      e.stopPropagation();
-      if (hoveredElement?.isConnected) {
-        finish(captureElement(hoveredElement));
-      }
+      swallow(e);
+      if (hoveredElement?.isConnected) finish(captureElement(hoveredElement));
+      else if (liveRegion) liveRegion.textContent = EMPTY_HINT;
     }
   }
 
@@ -344,10 +315,26 @@ export function createElementSelector(
     return new Promise((resolve) => {
       resolvePromise = resolve;
       active = true;
+      cachedCandidates = null;
       liveRegion = createLiveRegion();
+      liveRegion.textContent = OPEN_HINT;
       overlay = createOverlay();
       captureLayer = createCaptureLayer();
       captureLayer.focus({ preventScroll: true });
+
+      if (typeof MutationObserver !== 'undefined') {
+        domObserver = new MutationObserver((records) => {
+          if (records.some((r) => !(r.target instanceof Element) || !isOwnUi(r.target))) {
+            cachedCandidates = null;
+          }
+        });
+        domObserver.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['hidden', 'aria-hidden', 'disabled', 'style', 'class'],
+        });
+      }
 
       captureLayer.addEventListener('mousemove', handleMouseMove);
       captureLayer.addEventListener('click', handleClick);
@@ -363,6 +350,11 @@ export function createElementSelector(
     if (!active) return;
     active = false;
     hoveredElement = null;
+    cachedCandidates = null;
+    if (domObserver) {
+      domObserver.disconnect();
+      domObserver = null;
+    }
     document.removeEventListener('keydown', handleKeyDown, true);
     window.removeEventListener('scroll', handleScroll, { capture: true });
 

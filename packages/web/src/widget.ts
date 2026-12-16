@@ -719,7 +719,10 @@ export class MushiWidget {
     const key = this.focusBeforeHide;
     this.focusBeforeHide = null;
     if (this.isOpen && key) {
-      this.panel.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
+      const target =
+        this.panel.querySelector<HTMLElement>(key) ??
+        Array.from(this.panel.querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => !el.closest('[hidden]'));
+      target?.focus({ preventScroll: true });
     }
   }
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createElementSelector } from './element-selector';
 
 describe('createElementSelector', () => {
@@ -136,5 +136,44 @@ describe('createElementSelector', () => {
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(await promise).toBeNull();
+  });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('announces instructions on open, guides on Enter with no selection, and caches candidates across keystrokes', async () => {
+    document.body.innerHTML = '<main><button id="a">First</button><button id="b">Second</button></main>';
+    const styleSpy = vi.spyOn(window, 'getComputedStyle');
+    const selector = createElementSelector();
+    const promise = selector.activate();
+
+    const live = document.querySelector('[data-mushi-picker-live="true"]')!;
+    expect(live.textContent).toContain('Tab');
+
+    // Enter with nothing highlighted announces guidance instead of silently doing nothing.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(live.textContent).toContain('Nothing selected');
+    expect(selector.isActive()).toBe(true);
+
+    // First Tab collects candidates; subsequent key presses reuse the cache without recomputing styles.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    const callsAfterFirst = styleSpy.mock.calls.length;
+    expect(callsAfterFirst).toBeGreaterThan(0);
+
+    // Flush microtasks so MutationObserver processes overlay/liveRegion updates.
+    await Promise.resolve();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(styleSpy.mock.calls.length).toBe(callsAfterFirst);
+
+    // A real DOM change invalidates the cache so newly added elements become reachable.
+    const added = document.createElement('button');
+    added.id = 'c';
+    added.textContent = 'Third';
+    document.querySelector('main')!.appendChild(added);
+    await Promise.resolve();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(live.textContent).toContain('Third');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(await promise).toBeNull();
+    styleSpy.mockRestore();
   });
 });
