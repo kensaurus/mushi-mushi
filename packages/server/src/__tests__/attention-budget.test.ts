@@ -34,11 +34,13 @@ vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: () =
 
 type Dispatch = typeof import('../../supabase/functions/_shared/dispatch.ts')
 type AttnDb = typeof import('../../supabase/functions/_shared/attention-budget-db.ts')
+type Gate = typeof import('../../supabase/functions/_shared/attention-gate.ts')
 type AskDb = typeof import('../../supabase/functions/_shared/ask-cap-db.ts')
 type Rollout = typeof import('../../supabase/functions/_shared/rollout.ts')
 type Safety = typeof import('../../supabase/functions/_shared/safety-stops.ts')
 let dispatch: Dispatch
 let attn: AttnDb
+let gate: Gate
 let askDb: AskDb
 let rollout: Rollout
 let safety: Safety
@@ -47,6 +49,9 @@ beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
   dispatch = await import('../../supabase/functions/_shared/dispatch.ts')
   attn = await import('../../supabase/functions/_shared/attention-budget-db.ts')
+  gate = await import('../../supabase/functions/_shared/attention-gate.ts')
+  // api-repo answers the gate in production; here the same computation runs in-process.
+  gate.setAttentionAsk((b) => attn.gateAnswer(state.db as never, b))
   askDb = await import('../../supabase/functions/_shared/ask-cap-db.ts')
   rollout = await import('../../supabase/functions/_shared/rollout.ts')
   safety = await import('../../supabase/functions/_shared/safety-stops.ts')
@@ -204,20 +209,19 @@ describe('dispatchFixForReport with attention_budget on (ring 0)', () => {
   it('a fix let through reserves its reading time: a burst inside the minute does not overshoot', async () => {
     // 30 + 10 fits in 45; the next one (30 + 10 reserved + 10 = 50) does not.
     db({ budget: 45, held: 1 })
-    expect(await attn.attentionBrake(state.db as never, P, 'r-a')).toMatchObject({ allowed: true, why: 'within' })
-    expect(await attn.attentionBrake(state.db as never, P, 'r-b')).toMatchObject({ allowed: false })
+    expect(await gate.attentionWait(state.db as never, P, 'r-a')).toBeNull()
+    expect(await gate.attentionWait(state.db as never, P, 'r-b')).toMatch(/^Waiting for your time/)
   })
 })
 
 describe("attentionForLane: a lane's own picks", () => {
   it('over the budget every own pick waits with the reason; within it none does', async () => {
     db({ budget: 30, held: 1 })
-    const held = await attn.attentionForLane(state.db as never, P, ['a', 'b'])
-    expect([...held.held]).toEqual(['a', 'b'])
+    const held = await gate.attentionForLane(state.db as never, P, ['a', 'b'])
     expect(held.reason).toMatch(/^Waiting for your time/)
     attn.resetAttentionCache()
     db({ budget: 600, held: 1 })
-    expect((await attn.attentionForLane(state.db as never, P, ['a'])).held.size).toBe(0)
+    expect((await gate.attentionForLane(state.db as never, P, ['a'])).reason).toBeNull()
   })
 })
 
@@ -230,5 +234,30 @@ describe('attentionSummary: what Home and Promises show', () => {
     expect(s?.debt).toMatchObject({ minutes: 60, openHeld: 2, openHeldMinutes: 60, heldShippedMinutes: 0, apps: 1 })
     expect(s?.record).toMatchObject({ likely: true })
     expect((await attn.attentionSummary(state.db as never, '00000000-0000-4000-8000-0000000000bb', P))?.canSet).toBe(false)
+  })
+})
+
+describe('the light gate (dispatch.ts in api, api-ext and api-loop)', () => {
+  it('with the flag off it asks api-repo nothing', async () => {
+    db({ budget: 30, held: 5, flag: 'off' })
+    let asked = 0
+    gate.setAttentionAsk(async () => (asked++, 'no'))
+    try {
+      expect(await gate.attentionWait(state.db as never, P, NEW)).toBeNull()
+      expect(asked).toBe(0)
+    } finally {
+      gate.setAttentionAsk((b) => attn.gateAnswer(state.db as never, b))
+    }
+  })
+
+  it('a call api-repo could not answer makes the fix wait, with the reason', async () => {
+    db({ budget: 600, held: 1 })
+    gate.setAttentionAsk(null)
+    try {
+      // No SUPABASE_URL in tests: the call cannot be made, so it fails closed.
+      expect(await gate.attentionWait(state.db as never, P, NEW)).toMatch(/could not add up what waits for you/)
+    } finally {
+      gate.setAttentionAsk((b) => attn.gateAnswer(state.db as never, b))
+    }
   })
 })

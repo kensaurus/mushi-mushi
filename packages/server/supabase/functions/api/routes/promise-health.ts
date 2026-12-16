@@ -34,19 +34,26 @@
  *          sets their own minutes a week for reading fixes (15 to 10,080), or null to clear it. Owner
  *          only, audited first. Unset, nothing waits.
  *
- *          Served by api-more (api, api-ext and api-loop are at their upload budgets); `api` forwards the path.
+ *          POST /v1/internal/attention-verdict  { projectId, reportIds, reserve }  (service role only):
+ *          { wait }, why an app's next automatic fix waits for the owner's time, or null to start it,
+ *          for the gate where fixes start (attention-gate.ts in api, api-ext and api-loop, which cannot
+ *          carry the debt computation). The waits are recorded for Home.
+ *
+ *          Served by api-repo since 2026-12-16 (api, api-ext, api-loop and api-more are at their upload
+ *          budgets); `api` forwards the paths.
  */
 
 import type { Context, Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import { jwtAuth } from '../../_shared/auth.ts'
+import { jwtAuth, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { buildPromiseHealth } from '../../_shared/promise-health.ts'
 import { loadPromiseHealthInputs } from '../../_shared/promise-health-db.ts'
 import { readPredicted } from '../../_shared/promise-predicted.ts'
 import { jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
-import { attentionSummary, writeBudget } from '../../_shared/attention-budget-db.ts'
+import { attentionSummary, gateAnswer, writeBudget } from '../../_shared/attention-budget-db.ts'
+import { ATTENTION_VERDICT_PATH } from '../../_shared/attention-gate.ts'
 import { parseBudgetMinutes } from '../../_shared/attention-budget.ts'
 
 /** A share 0..1, or null to clear it; undefined when the body did not say (left as it is). */
@@ -107,6 +114,18 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const { error } = await db.from('project_settings').update(patch).eq('project_id', projectId)
     if (error) return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save the targets. Try again.', 503)
     return c.json({ ok: true, data: { projectId, ...(high !== undefined ? { high } : {}), ...(other !== undefined ? { other } : {}) } })
+  })
+
+  app.post(ATTENTION_VERDICT_PATH, async (c: Ctx) => {
+    const denied = requireServiceRoleAuth(c.req.raw)
+    if (denied) return denied
+    const body = (await c.req.json().catch(() => null)) as { projectId?: unknown; reportIds?: unknown; reserve?: unknown } | null
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    const projectId = typeof body?.projectId === 'string' && uuid.test(body.projectId) ? body.projectId : null
+    if (!projectId) return jsonError(c, 'VALIDATION_ERROR', 'Send a projectId.', 400)
+    const reportIds = Array.isArray(body?.reportIds) ? body.reportIds.filter((r): r is string => typeof r === 'string' && uuid.test(r)).slice(0, 20) : []
+    const wait = await gateAnswer(getServiceClient(), { projectId, reportIds, reserve: body?.reserve === true })
+    return c.json({ ok: true, data: { wait } })
   })
 
   app.put('/v1/admin/projects/:id/attention-budget', jwtAuth, async (c: Ctx) => {

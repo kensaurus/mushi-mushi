@@ -129,7 +129,7 @@ import { selfPickBlock } from '../../_shared/autofix-brakes.ts'
 import { repeatedAgentVerdict } from '../../_shared/repeated-verdict.ts'
 import { waitingOnOwner } from '../../_shared/waiting-on-owner.ts'
 import { askCapForLane } from '../../_shared/ask-cap-db.ts'
-import { attentionForLane } from '../../_shared/attention-budget-db.ts'
+import { attentionForLane } from '../../_shared/attention-gate.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts'
 import type { FixOutcomeStrata } from '../../_shared/fix-outcome-strata.ts'
@@ -910,8 +910,9 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (asks.held.size) candidates = candidates.filter((r) => r.fromQueue || !asks.held.has(r.id))
   // The owner's attention budget (release flag attention_budget): the lane's own picks wait too while
   // what already waits for the owner is over their weekly time. Its queue (a person's choice) never does.
-  const attention = await attentionForLane(db as never, lane.project_id, candidates.filter((r) => !r.fromQueue).map((r) => r.id))
-  if (attention.held.size) candidates = candidates.filter((r) => r.fromQueue || !attention.held.has(r.id))
+  const ownPicks = candidates.filter((r) => !r.fromQueue).map((r) => r.id)
+  const attention = await attentionForLane(db as never, lane.project_id, ownPicks)
+  if (attention.reason) candidates = candidates.filter((r) => r.fromQueue)
   const won = await claimFirstFree(candidates, async (r) => {
     // Ask for changes: the claim keeps the person's text, so a machine failure puts it back in the queue with it.
     const base = { kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: r.id, status: 'active', from_queue: r.fromQueue, lease_until: leaseUntil, claimed_at: now.toISOString(), ...(r.personAnswer ? { person_answer: r.personAnswer } : {}) }
@@ -929,7 +930,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (!won) {
     // Nothing else free, and the lane's own picks wait: say why (never a silent "nothing to work on").
     if (asks.reason) return c.json({ ok: true, data: { claim: null, reason: asks.reason, readyToDraft: asks.held.size } })
-    if (attention.reason) return c.json({ ok: true, data: { claim: null, reason: attention.reason, readyToDraft: attention.held.size } })
+    if (attention.reason) return c.json({ ok: true, data: { claim: null, reason: attention.reason, readyToDraft: ownPicks.length } })
     const reason = cfg.mode === 'skill'
       ? "Nothing to work on: no skill-run round waits in this lane's queue."
       : takesQueueOnly(lane.min_severity)

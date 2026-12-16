@@ -1,18 +1,17 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/attention-budget-db.ts
- * PURPOSE: Supervision debt and the attention budget (attention-budget.ts) against the database,
- *          behind the release flag `attention_budget` (ring 0).
+ * PURPOSE: Supervision debt and the attention budget (attention-budget.ts) against the database.
+ *          api-repo only: it reads the held fixes' file lists through the quality gate's path rules,
+ *          too heavy for api, api-ext and api-loop. The gate where fixes start (attention-gate.ts)
+ *          asks api-repo (POST /v1/internal/attention-verdict, gateAnswer).
  *
  *          One place reads the debt (ownerDebt) and one rule decides (attentionVerdict): the gate
  *          that holds an automatic fix and the number Home and Promises show are the same number.
  *
- *          Like the ask cap (ask-cap-db.ts), reads are cached a minute per owner per isolate and
- *          only when an automatic fix would start; a fix the budget lets through reserves its
- *          reading time in the cached debt, so a burst inside the minute never overshoots. Reads
- *          fail closed for a fix likely to need a person: an unreadable debt is never "0 to read".
- *
- *   attention_waits   one row per report an automatic fix waited on (upserted on each wait,
- *                     deleted when its fix starts): what Home shows as "Waiting for your time".
+ *          Like the ask cap (ask-cap-db.ts), the debt is cached a minute per owner per isolate; a fix
+ *          the budget lets through reserves its reading time in the cached debt, so a burst inside
+ *          the minute never overshoots. Reads fail closed for a fix likely to need a person: an
+ *          unreadable debt is never "0 to read".
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -24,8 +23,6 @@ import { attentionVerdict, FIX_READ_FLOOR_MINUTES, LIKELY_HISTORY, likelyNeedsPe
 
 type Db = Pick<SupabaseClient, 'from'>
 
-/** The release flag that turns the budget's gate on for an app. */
-export const ATTENTION_FLAG = 'attention_budget'
 const TTL_MS = 60_000
 /** An app's record changes slowly: read it at most every 10 minutes. */
 const RECORD_TTL_MS = 10 * 60_000
@@ -53,11 +50,11 @@ export interface OwnerDebt {
   apps: number
 }
 
-/** Is the budget's gate on for this app (release flag)? A flag that cannot be read is off. */
+/** Is the gate on for this app (release flag attention_budget)? A flag that cannot be read is off. */
 export async function attentionOn(db: Db, projectId: string): Promise<boolean> {
   const hit = flagCache.get(projectId)
   if (hit && fresh(hit.at)) return hit.on
-  const on = await releaseFlagOn(db as SupabaseClient, projectId, ATTENTION_FLAG).catch(() => false)
+  const on = await releaseFlagOn(db as SupabaseClient, projectId, 'attention_budget').catch(() => false)
   flagCache.set(projectId, { at: Date.now(), on })
   return on
 }
@@ -202,17 +199,6 @@ export async function appRecord(db: Db, projectId: string): Promise<LikelyCall |
   return call
 }
 
-/** A wait, recorded for Home ("Waiting for your time"). Best effort: a failed write never blocks. */
-async function recordWait(db: Db, projectId: string, reportId: string): Promise<void> {
-  const now = new Date().toISOString()
-  await db.from('attention_waits').upsert({ project_id: projectId, report_id: reportId, last_at: now }, { onConflict: 'project_id,report_id' }).then(() => undefined, () => undefined)
-}
-
-/** The report's fix started: it no longer waits. Best effort. */
-export async function clearAttentionWait(db: Db, projectId: string, reportId: string): Promise<void> {
-  await db.from('attention_waits').delete().eq('project_id', projectId).eq('report_id', reportId).then(() => undefined, () => undefined)
-}
-
 const UNREADABLE = 'Waiting for your time: Mushi Mushi could not read your weekly reading time or what waits for you, so it starts no fix that is likely to need you now. It tries again on the next run.'
 
 /** The verdict for one app's next automatic fix, without recording anything. */
@@ -237,29 +223,26 @@ function reserve(owner: string | null): void {
   if (hit) debtCache.set(owner, { at: hit.at, debt: { ...hit.debt, minutes: hit.debt.minutes + FIX_READ_FLOOR_MINUTES } })
 }
 
-/**
- * The budget's gate for one report Mushi Mushi would fix on its own (never a person's "Fix it").
- * Off unless the app has the release flag. A wait is recorded for Home.
- */
-export async function attentionBrake(db: Db, projectId: string, reportId: string): Promise<AttentionVerdict> {
-  if (!(await attentionOn(db, projectId))) return { allowed: true, why: 'no_budget' }
-  const { verdict, owner } = await verdictFor(db, projectId)
-  if (!verdict.allowed) await recordWait(db, projectId, reportId)
-  else if (verdict.why === 'within') reserve(owner)
-  return verdict
+/** A wait, recorded for Home ("Waiting for your time"). Best effort: a failed write never blocks. */
+async function recordWaits(db: Db, projectId: string, reportIds: readonly string[]): Promise<void> {
+  const now = new Date().toISOString()
+  const rows = reportIds.slice(0, 20).map((report_id) => ({ project_id: projectId, report_id, last_at: now }))
+  if (rows.length) await db.from('attention_waits').upsert(rows, { onConflict: 'project_id,report_id' }).then(() => undefined, () => undefined)
 }
 
 /**
- * A lane's own picks (never its queue): all wait or none, since the call is the app's record. Writes
- * the waits; `started()` reserves the reading time once a pick is claimed.
+ * The gate's answer (attention-gate.ts, via api-repo's internal route): null lets the fix start;
+ * a string is why it waits, and the waits are recorded for Home. `reserve`: a fix let through
+ * reserves its reading time in the cached debt, so a burst inside the minute never overshoots.
  */
-export async function attentionForLane(db: Db, projectId: string, reportIds: readonly string[]): Promise<{ held: Set<string>; reason: string | null; started: () => void }> {
-  const none = { held: new Set<string>(), reason: null, started: () => {} }
-  if (reportIds.length === 0 || !(await attentionOn(db, projectId))) return none
-  const { verdict, owner } = await verdictFor(db, projectId)
-  if (verdict.allowed) return { ...none, started: verdict.why === 'within' ? () => reserve(owner) : () => {} }
-  await Promise.all(reportIds.slice(0, 20).map((id) => recordWait(db, projectId, id)))
-  return { held: new Set(reportIds), reason: verdict.reason, started: () => {} }
+export async function gateAnswer(db: Db, input: { projectId: string; reportIds: readonly string[]; reserve: boolean }): Promise<string | null> {
+  const { verdict, owner } = await verdictFor(db, input.projectId)
+  if (!verdict.allowed) {
+    await recordWaits(db, input.projectId, input.reportIds)
+    return verdict.reason
+  }
+  if (input.reserve && verdict.why === 'within') reserve(owner)
+  return null
 }
 
 /** What the console shows: the person's budget, their debt and the fixes waiting, for one app's page. */
