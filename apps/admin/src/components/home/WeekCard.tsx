@@ -66,7 +66,7 @@ export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
           const { active: rows, quiet } = splitWeekRows(all)
           const quietLine =
             quiet.length > 0 ? (
-              <p className="pt-1.5 text-xs text-fg-muted" data-testid="home-week-quiet">
+              <p className="pt-1.5 text-xs text-fg-muted" data-meta data-testid="home-week-quiet">
                 None either week:{' '}
                 {quiet.map((r, i) => (
                   <span key={r.id}>

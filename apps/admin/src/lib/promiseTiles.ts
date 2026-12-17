@@ -425,9 +425,10 @@ export function debtNumber(a: AttentionSummary): TileNumber {
     target: budget == null ? 'your weekly reading time: not set yet' : `within your ${budgetWords(budget)}`,
     targeted: true,
     fact: v ? { id: 'supervision.debt_minutes', value: v } : null,
+    // The value already says where ("… across your 11 apps"); the scope never repeats it.
     scope: {
-      short: `${where} · read now`,
-      words: `${where}: held high-risk fixes shipped in the last 30 days and nobody read since, plus open pull requests the AI review held, from the last 60 days · read when this page loaded`,
+      short: 'read now',
+      words: `held high-risk fixes shipped in the last 30 days and nobody read since, plus open pull requests the AI review held, from the last 60 days · read when this page loaded`,
     },
   }
 }
