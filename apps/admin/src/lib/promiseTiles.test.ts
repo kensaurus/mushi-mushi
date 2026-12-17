@@ -94,6 +94,15 @@ describe('promise tile states', () => {
     expect(tileStateWords(t)).toBe('Not measured: needs a newer @mushi-mushi/web in this app')
   })
 
+  it('Confirmed after shipping says which of the rest came back, were looked at, or had no chance', () => {
+    const shipped = (detail: Record<string, number>) => promiseTile(row('N4', [metric({ id: 'confirmed_after_ship', value: 0.068, of: 74, windowDays: 30, detail })]), NOW).numbers[0]!
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 6, not_seen: 37, no_chance: 26, asked: 10 })).toMatchObject({ value: '5 of 74', rest: '6 came back · 37 checked, not seen · 26 no chance yet' })
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 0, not_seen: 0, no_chance: 69, asked: 0 }).rest).toBe('69 no chance yet')
+    expect(shipped({ confirmed: 74, shipped: 74, came_back: 0, not_seen: 0, no_chance: 0, asked: 0 }).rest).toBeNull()
+    // An older server sends no split: nothing is guessed.
+    expect(shipped({ confirmed: 5, shipped: 74 }).rest).toBeNull()
+  })
+
   it('Not measured always says why (T6)', () => {
     const t = promiseTile(row('N1', [metric({ value: null, of: 0, audience: 'users', reports: 0, lastAt: null, producedLately: false, state: 'not_checked' }), planned('journey_completion')]), NOW)
     expect(t.state).toBe('not_measured')

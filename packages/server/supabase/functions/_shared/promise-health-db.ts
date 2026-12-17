@@ -41,6 +41,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
 import { reportWindowStartIso } from './report-list-filters.ts'
 import { readRageCounts, readSessionVitals, SESSION_WEEK_DAYS } from './app-sessions.ts'
+import { readLookedAgain, type LookedAgain } from './looked-again.ts'
 import { laneForKind } from './report-signal.ts'
 import { loadFixSupervision, loadVerifiedIds, summarizeSupervision } from './fix-supervision.ts'
 import { storedBreakdownAgreed } from './judge-breakdown.ts'
@@ -113,6 +114,13 @@ async function readVerifiedAt(db: SupabaseClient, repair: readonly HealthRepairR
     for (const r of (data ?? []) as Array<{ id: string; verified_at: string | null }>) out.set(r.id, r.verified_at ?? '')
   }
   return out
+}
+
+/** The shipped, live fixes nobody confirmed, and what looked at each again since (looked-again.ts). */
+async function readUnconfirmed(db: SupabaseClient, projectId: string, repair: readonly HealthRepairRow[], verified: ReadonlyMap<string, string>): Promise<Map<string, LookedAgain>> {
+  const live = new Map<string, string>()
+  for (const r of repair) if (r.report_id && r.shipped_at && r.live_at && !verified.has(r.report_id)) live.set(r.report_id, r.live_at)
+  return live.size > 0 ? await readLookedAgain(db, projectId, live) : new Map()
 }
 
 /**
@@ -477,12 +485,14 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     safe(readHighRiskFines(db, projectId, iso(SUPERVISION_DAYS)), null),
     safe(readOwnerTargets(db, projectId), null),
   ])
+  const verifiedAt = repair ? await safe(readVerifiedAt(db, repair), null) : null
   return {
     reports,
     reportsWindowDays: REPORT_DAYS,
     repair,
     repairWindowDays: REPAIR_DAYS,
-    verifiedAt: repair ? await safe(readVerifiedAt(db, repair), null) : null,
+    verifiedAt,
+    lookedAgain: repair && verifiedAt ? await safe(readUnconfirmed(db, projectId, repair, verifiedAt), null) : null,
     supervision,
     highRisk: high.high,
     decisionsLastAt: high.lastAt,

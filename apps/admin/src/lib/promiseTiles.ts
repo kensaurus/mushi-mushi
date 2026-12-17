@@ -38,7 +38,7 @@
 
 import { FACTS, factWords, supervisionDebt, type FactId, type FactValue } from './facts'
 import { budgetWords, type AttentionSummary } from './attention'
-import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, VISIT_VITALS_MISSING, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
+import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, unconfirmedWords, VISIT_VITALS_MISSING, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
 import { countsReports, populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { consoleDate } from './format'
 import { isMushiSelfProject } from './projectMushiEnv'
@@ -159,6 +159,8 @@ export interface TileNumber {
   short: string
   /** The value in a few words ("79%", "3 of 4"), or null when there is none. */
   value: string | null
+  /** What the value leaves out, in a few words (unconfirmedWords); absent for most numbers. */
+  rest?: string | null
   /** Whose, in population.ts's words (populationWords). */
   population: string
   /** The same, as a value (r4 P0-3): the Promises table merges its two columns for all_activity. */
@@ -329,6 +331,7 @@ export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
     label: metricLabel(m.id),
     short: metricShortLabel(m.id),
     value: isPlanned(m) ? null : shortValue(m),
+    rest: unconfirmedWords(m),
     population: populationWords(metricPopulation(m), { allApps: m.allApps }),
     populationKind: metricPopulation(m),
     windowFrom: m.windowFrom ?? null,

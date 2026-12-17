@@ -220,7 +220,7 @@ const METRIC_LABEL: Record<string, string> = {
   self_repair_rate: 'Problems people got past on their own',
   told_fixed_before_live: 'Reporters told "fixed" before the fix was live',
   // ADR 0139: Confirmed ÷ shipped (owner's console audit, 2026-12-16).
-  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page)',
+  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Came back": the problem was seen again after the fix went live. "Checked, not seen": something looked again and did not see it, which is not proof. "No chance yet": nothing has looked at all of it since',
   mismatch_reports: codeReports('mis'),
   not_fixed_replies: 'Reporters who said "not fixed" after a fixed notice',
   comprehension_pages: 'Pages the reading check covers',
@@ -336,10 +336,6 @@ const NO_TOTAL = 'Not checked: the total was not read'
 /** A row under the section's one sentence on why (noUserReportsLine): short, and still says why. */
 const NOT_MEASURED_NO_USER_REPORTS = 'Not measured: no user reports'
 
-/**
- * The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". Below the
- * first-read gate a breakdown count's number is its checked reports only (review r7 S4).
- */
 /** "180 ms", "2.4 s": a wait as people say it. */
 export function msWords(ms: number): string {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
@@ -359,6 +355,22 @@ function fromWords(m: PromiseHealthMetric): string {
   return `, from ${m.of.toLocaleString('en-US')}${of} ${m.of === 1 && !of ? 'visit' : 'visits'}`
 }
 
+/**
+ * The fixes nobody confirmed, in words (owner's recheck, 2026-12-16: "5 of 74" read as 69 failures):
+ * "6 came back · 43 checked, not seen · 20 no chance yet". Null for any other number and from an
+ * older server.
+ */
+export function unconfirmedWords(m: Pick<PromiseHealthMetric, 'id' | 'detail'>): string | null {
+  if (m.id !== 'confirmed_after_ship') return null
+  const words = ([['came_back', 'came back'], ['not_seen', 'checked, not seen'], ['no_chance', 'no chance yet']] as const)
+    .flatMap(([key, label]) => (m.detail?.[key] ? [`${m.detail[key]} ${label}`] : []))
+  return words.join(' · ') || null
+}
+
+/**
+ * The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". Below the
+ * first-read gate a breakdown count's number is its checked reports only (review r7 S4).
+ */
 export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRST_READ_SPECIES_SHOWN, opts: { noUserReportsSaid?: boolean } = {}): string {
   if (!m.computed) return ''
   const familyOnly = familyOnlySplit(m, speciesShown)
@@ -392,7 +404,8 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
   if (m.id === 'confirmed_after_ship' && m.unit === 'share') {
     // A count, never "at least 0%" (live walk 2026-12-16): the lower bound is in the name's tooltip.
     const confirmed = m.detail?.confirmed ?? 0
-    return m.of != null ? `${confirmed} of ${m.of} shipped fixes confirmed so far` : `${confirmed} confirmed so far`
+    const split = unconfirmedWords(m)
+    return m.of != null ? `${confirmed} of ${m.of} shipped fixes confirmed so far${split ? ` · ${split}` : ''}` : `${confirmed} confirmed so far`
   }
   if (m.id === 'high_risk_fine_read' && m.unit === 'share') {
     const ack = m.detail?.acknowledged ?? 0

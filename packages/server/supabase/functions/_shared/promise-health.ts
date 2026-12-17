@@ -83,6 +83,7 @@ import { aggregateBreakdownCoverage } from './experience-read.ts'
 import { heldShipsWithoutPerson, type HeldShipRow } from './fold-holds.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_BAR, type JudgeGradeRow } from './judge-agreement.ts'
 import { withFixInWindow } from './report-repair.ts'
+import type { LookedAgain } from './looked-again.ts'
 
 export const PROMISE_IDS = ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'] as const
 export type PromiseId = (typeof PROMISE_IDS)[number]
@@ -315,6 +316,11 @@ export interface PromiseHealthInputs {
    * verified_at when written ('' otherwise). Null when it could not be read; absent from an older caller.
    */
   verifiedAt?: Map<string, string> | null
+  /**
+   * Of the shipped reports nobody confirmed, those something looked at again after the fix went live
+   * (looked-again.ts), and what it saw. Null when unread; absent from an older caller.
+   */
+  lookedAgain?: Map<string, LookedAgain> | null
   supervision: HealthSupervision | null
   /**
    * High-risk fixes shipped in the supervision window, and how many nobody read first; and how
@@ -646,6 +652,17 @@ function finish(m: DraftMetric, ctx: { now: number; generatedAt: string; gradedA
 }
 
 /**
+ * The shipped fixes nobody confirmed (looked-again.ts): the problem `came_back`, something looked and
+ * did `not_seen` it, or it had `no_chance` yet (`asked` of those wait for the reporter's answer).
+ * Empty when the second look was not read: never a guess at which is which.
+ */
+function unconfirmedSplit(rows: readonly HealthRepairRow[], again: ReadonlyMap<string, LookedAgain> | null | undefined): Record<string, number> {
+  if (!again) return {}
+  const count = (seen: LookedAgain | undefined) => rows.filter((r) => again.get(r.report_id!) === seen).length
+  return { came_back: count('came_back'), not_seen: count('not_seen'), no_chance: count(undefined), asked: rows.filter((r) => !again.has(r.report_id!) && r.told_fixed_at).length }
+}
+
+/**
  * Every promise's metrics, in promise-map.md's order. Report-based numbers count `audience`'s
  * reports only (review r7 S2; Your users by default).
  */
@@ -762,7 +779,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
       return at !== undefined && (at === '' || Date.parse(at) >= Date.parse(r.shipped_at!))
     })
     confirmedAfterShip = metric('confirmed_after_ship', 'share', share(confirmed.length, shipped.length), shipped.length, pd,
-      maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length } })
+      maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length, ...unconfirmedSplit(shipped.filter((r) => !confirmed.includes(r)), input.lookedAgain) } })
   }
 
   // N3: an end user's report closed without a fix, and nobody told the reporter. Bar: none.

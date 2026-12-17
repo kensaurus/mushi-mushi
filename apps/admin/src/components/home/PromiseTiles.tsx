@@ -108,6 +108,7 @@ function PromiseTileView({ tile, attention }: { tile: PromiseTile; attention: At
               <dt className="text-2xs text-fg-secondary" title={n.short === n.label ? undefined : n.label}>{n.short}</dt>
               <dd>
                 <span className="text-sm font-semibold tabular-nums text-fg" {...(n.fact ? factAttrs(n.fact.id, n.fact.value) : {})}>{n.state === 'planned' ? 'Planned' : (n.value ?? '—')}</span>
+                {n.rest ? <span className="block text-2xs tabular-nums text-fg-secondary" data-testid="promise-tile-rest">{n.rest}</span> : null}
                 {n.state !== 'planned' ? (
                   <>
                     <span aria-hidden className="block text-2xs tabular-nums text-fg-secondary" title={numberScopeWords(n)} data-testid="promise-tile-scope" data-meta>
