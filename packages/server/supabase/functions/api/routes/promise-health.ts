@@ -163,6 +163,8 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const detectors = await detectorsFor(db, parsed.value)
     if (!detectors) return jsonError(c, 'READ_FAILED', 'Mushi Mushi could not read the detectors. Try again.', 503)
     return c.json({ ok: true, data: { projectId: parsed.value, detectors } })
+  })
+
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   const changeOf = async (c: Ctx) => {
     const b = (await c.req.json().catch(() => null)) as { projectId?: unknown; userId?: unknown; changes?: unknown; proofId?: unknown } | null
