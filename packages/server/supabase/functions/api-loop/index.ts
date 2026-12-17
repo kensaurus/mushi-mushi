@@ -43,6 +43,8 @@ import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { routeGuard } from '../_shared/route-guard.ts'
+import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { proxyToFunction } from '../_shared/edge-proxy.ts'
 import { registerUxCloudRoutes } from '../api/routes/ux-cloud.ts'
@@ -94,6 +96,8 @@ const app = new Hono<{ Variables: Variables }>().basePath('/api-loop')
 
 app.onError(sentryHonoErrorHandler)
 app.use('*', requestLoggingMiddleware())
+// Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
+app.use('*', routeGuard('/api-loop', ROUTE_KEYS))
 app.use('/v1/*', stdioMcpUsage())
 
 // First-time user tests (ADR 0053), the UX scorecard (ADR 0067). UX runs (ADR 0020) moved to api-repo on

@@ -6,6 +6,8 @@ import type { Variables } from './types.ts';
 
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts';
+import { routeGuard } from '../_shared/route-guard.ts';
+import { ROUTE_KEYS } from './route-keys.generated.ts';
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts';
 import { proxyToFunction } from '../_shared/edge-proxy.ts';
 import { registerConsoleKnowledgeRoutes } from './routes/console-knowledge.ts';
@@ -108,6 +110,8 @@ function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more' | 'api-repo', paths: 
 }
 
 app.use('*', requestLoggingMiddleware());
+// Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
+app.use('*', routeGuard('/api', ROUTE_KEYS));
 // Records tool calls from the stdio MCP server (npx @mushi-mushi/mcp) after the
 // route's own auth has run; a no-op for every other caller.
 app.use('/v1/*', stdioMcpUsage());
