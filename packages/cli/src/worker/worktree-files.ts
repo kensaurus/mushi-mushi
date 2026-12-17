@@ -20,12 +20,16 @@ import { join, relative, sep } from 'node:path'
 
 const MAX_FILE_BYTES = 1_000_000
 
-/** `use` on a regular file opened without following a link at its last part; null when it is not one or is too big. */
+/**
+ * `use` on a regular file; null when it is not one or is too big. Opened once,
+ * without following a link at its last part and without waiting on a pipe,
+ * and checked on that same handle: nothing can be swapped in between. Windows
+ * has neither flag, but it has no sandbox either: code that ran there already
+ * had the person's own access.
+ */
 function withPlainFile<T>(path: string, maxBytes: number, use: (fd: number, size: number) => T): T | null {
   let fd: number
   try {
-    // Windows has no O_NOFOLLOW or O_NONBLOCK: the lstat is the check there.
-    if (!lstatSync(path).isFile()) return null
     fd = openSync(path, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0))
   } catch {
     return null

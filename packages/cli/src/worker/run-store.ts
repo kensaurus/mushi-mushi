@@ -41,6 +41,14 @@ const CHECKOUT_TIMEOUT_MS = 10 * 60_000
 /** The most new commits may weigh, packed. */
 const MAX_BUNDLE_BYTES = 1024 ** 3
 const SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+/** A branch or tag name Mushi writes into a run's ref files: what git allows, less anything that could start another line or an option. */
+const REF_PART = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*\.lock$)(?!.*\/$)[A-Za-z0-9._/@+-]{1,200}$/
+
+/** One `packed-refs` line for a ref the worker clone lists, or null for a name it will not write. @internal Exported for tests. */
+export function refLine(sha: string, name: string): string | null {
+  const m = /^refs\/(remotes\/origin|tags)\/(.+)$/.exec(name)
+  return SHA_RE.test(sha) && m && REF_PART.test(m[2]!) ? `${sha} ${name}` : null
+}
 
 /** Git wants forward slashes in the files that name other folders, on Windows too. */
 const slashes = (p: string) => p.replace(/\\/g, '/')
@@ -206,6 +214,7 @@ interface RunOptions {
 /** Check `sha` out at `wt` with a git folder of its own, from nothing: what an earlier run left there is deleted first. */
 export async function openRun(o: RunOptions): Promise<BoxTarget> {
   if (!SHA_RE.test(o.sha)) throw new MushiCliError('E_INTERNAL', `not a commit id: ${o.sha.slice(0, 80)}`)
+  for (const name of [o.branch, o.base]) if (name !== undefined && name !== null && !REF_PART.test(name)) throw new MushiCliError('E_INTERNAL', `not a branch name: ${name.slice(0, 80)}`)
   const store = storeOf(o.wt)
   dropRun(o.wt)
   await makeStore(o.wt, o)
@@ -216,8 +225,9 @@ export async function openRun(o: RunOptions): Promise<BoxTarget> {
   if (existsSync(join(commonDir, 'info', 'exclude'))) cpSync(join(commonDir, 'info', 'exclude'), join(store, 'info', 'exclude'))
 
   // The remote's branches and tags; not the person's own branches, stash or other runs' refs.
+  // Names come from origin: only plain ones are written (refLine); the run's own were checked before anything was made.
   const refs = await local(['for-each-ref', '--format=%(objectname) %(refname) %(symref)', 'refs/remotes/origin/', 'refs/tags/'], "listing the worker clone's refs", { cwd: o.source, run: o.run })
-  const packed = refs.split('\n').map((l) => l.split(' ')).filter(([sha, name, symref]) => sha && name && !symref).map(([sha, name]) => `${sha} ${name}`)
+  const packed = refs.split('\n').map((l) => l.split(' ')).filter(([sha, name, symref]) => sha && name && !symref).map(([sha, name]) => refLine(sha!, name!)).filter((l): l is string => l !== null)
   const baseTip = o.base ? packed.find((l) => l.endsWith(` refs/remotes/origin/${o.base}`))?.split(' ')[0] : undefined
   if (baseTip && o.base !== o.branch) packed.push(`${baseTip} refs/heads/${o.base}`)
   if (baseTip) writeFileSync(join(store, 'refs', 'remotes', 'origin', 'HEAD'), `ref: refs/remotes/origin/${o.base}\n`)
