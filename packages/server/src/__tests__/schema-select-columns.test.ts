@@ -54,7 +54,7 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
   },
   projects: { migration: '20261207200000_projects_no_live_site', columns: ['no_live_site'] },
   project_settings: {
-    migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting, 20261217130000_fix_role_router, 20261218240000_owner_merges_only',
+    migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting, 20261217130000_fix_role_router, 20261218260000_owner_merges_only',
     columns: ['ai_task_policies', 'cursor_turn_key_ids', 'reporter_fix_link', 'fix_plan_model', 'fix_write_model', 'fix_review_model', 'fix_plan_mode', 'owner_merges_only'],
   },
   project_retention_policies: { migration: '20261212600000_legal_hold_before_erasure', columns: ['legal_hold_ended_at'] },
