@@ -22,7 +22,7 @@ import { isOpenFixPr } from './autofix-brakes.ts'
 import { holdState } from './fold-holds.ts'
 import { heldReadBucket, heldReadLeastMinutes, loadHeldShips, readHoldDecisions } from './hold-decisions-db.ts'
 import { attentionVerdict, BACKLOG_PERCENT_DEFAULT, FIX_READ_FLOOR_MINUTES, HIGH_TIER_CALL, LIKELY_HISTORY, likelyNeedsPerson, newWorkMinutes, SECURITY_EXTRA_MAX, UNKNOWN_TIER_CALL, type AttentionVerdict, type LikelyCall, type WeekRoom } from './attention-budget.ts'
-import { isCheckedSecurity, isSecurityFinding, RANK, RANK_COLUMNS, rankName, rankOf, tierOf, type Rank, type RankName, type RankRow } from './attention-rank.ts'
+import { isCheckedSecurity, isSecurityFinding, RANK, RANK_COLUMNS, rankName, rankOf, severityOrder, tierOf, type Rank, type RankName, type RankRow } from './attention-rank.ts'
 import { fixRiskOf, personReads, storedPathRisk, type PathRisk } from './fix-risk.ts'
 import { changeRisk } from './quality-gate.ts'
 import { REPORT_TIER_COLUMNS, reportTier, worstTier, type ReportText, type ReportTier } from './report-risk.ts'
@@ -78,9 +78,10 @@ const tierCache = new Map<string, { at: number; tier: ReportTier }>()
 interface ReportCall {
   tier: ReportTier
   rank: Rank
+  severity: number
   checkedSecurity: boolean
 }
-const UNKNOWN_CALL: ReportCall = { tier: 'unknown', rank: RANK.unknown, checkedSecurity: false }
+const UNKNOWN_CALL: ReportCall = { tier: 'unknown', rank: RANK.unknown, severity: severityOrder(null), checkedSecurity: false }
 
 /**
  * How risky and how urgent each report's next fix is. A report that cannot be read is unknown (never
@@ -97,7 +98,7 @@ async function reportCalls(db: Db, ids: readonly string[]): Promise<Map<string, 
     const { data, error } = await db.from('reports').select('id, evidence_level').in('id', part)
     if (!error) for (const r of (data ?? []) as unknown as Array<{ id: string; evidence_level?: string | null }>) levels.set(r.id, r.evidence_level ?? null)
   }
-  return new Map(rows.map((r) => [r.id, { tier: tierOf(r), rank: rankOf(r, levels.get(r.id)), checkedSecurity: isCheckedSecurity(r, levels.get(r.id)) }]))
+  return new Map(rows.map((r) => [r.id, { tier: tierOf(r), rank: rankOf(r, levels.get(r.id)), severity: severityOrder(r.severity), checkedSecurity: isCheckedSecurity(r, levels.get(r.id)) }]))
 }
 
 /** Several reports in one fix: the strictest tier, the most urgent rank. */
@@ -106,6 +107,7 @@ function oneFix(calls: readonly ReportCall[]): ReportCall {
   return {
     tier: worstTier(calls.map((c) => c.tier)),
     rank: Math.min(...calls.map((c) => c.rank)) as Rank,
+    severity: Math.min(...calls.map((c) => c.severity)),
     checkedSecurity: calls.some((c) => c.checkedSecurity),
   }
 }
@@ -437,7 +439,7 @@ export async function gateAnswers(db: Db, input: { projectId: string; reportIds:
   const view = await gateView(db, input.projectId)
   if ('allowed' in view && view.allowed) return {}
   const calls = await reportCalls(db, input.reportIds)
-  const order = input.reportIds.map((id) => ({ id, ...(calls.get(id) ?? UNKNOWN_CALL) })).sort((a, b) => a.rank - b.rank)
+  const order = input.reportIds.map((id) => ({ id, ...(calls.get(id) ?? UNKNOWN_CALL) })).sort((a, b) => a.rank - b.rank || a.severity - b.severity)
   const aheadOf = new Map<Rank, number>()
   const likelyOf = new Map<ReportTier, LikelyCall>()
   const out: Record<string, string> = {}

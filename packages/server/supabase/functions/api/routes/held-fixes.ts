@@ -54,7 +54,7 @@ import { jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
 import { PROOF_ITEMS_MAX, wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
-import { isHeldVerdict } from '../../_shared/fold-holds.ts'
+import { isHeldVerdict, type HoldOutcome } from '../../_shared/fold-holds.ts'
 import { acceptRest, findRun, sampleView, startSample } from '../../_shared/held-fix-samples-db.ts'
 import { SAMPLE_LIMITS } from '../../_shared/acceptance-sampling.ts'
 import { batchChecksCarrying, HELD_SHIPS_DAYS, heldRiskOf, loadHeldShips, recordHoldDecision, type HoldReadVia } from '../../_shared/hold-decisions-db.ts'
@@ -367,7 +367,8 @@ async function decideOne(
   // r4 P0-1: how the person read it, decided BEFORE the write and stored with it (one statement):
   // a high-risk "fine" is a read only when its diff was opened on this head first; otherwise it is
   // acknowledged (read_via 'none'), never a read. Evidence that cannot be read counts as not read.
-  const accept = decision.outcome === 'accept_unread'
+  const stored: HoldOutcome = decision.outcome === 'accept_unread' ? 'accepted_unread' : decision.outcome
+  const accept = stored === 'accepted_unread'
   let read = !accept && (decision.outcome !== 'fine' || !held.high)
   let readVia: HoldReadVia | null = null
   if (proofId && !agent && decision.outcome === 'fine') {
@@ -378,7 +379,7 @@ async function decideOne(
       read = readVia !== 'none'
     }
   }
-  const rec = await recordHoldDecision(db, { attemptId: at.id, outcome: accept ? 'accepted_unread' : decision.outcome, userId, note: decision.note, proofId: agent ? null : proofId, agent, readVia })
+  const rec = await recordHoldDecision(db, { attemptId: at.id, outcome: stored, userId, note: decision.note, proofId: agent ? null : proofId, agent, readVia })
   if (!rec.ok) {
     await logAudit(db, at.project_id, userId, 'fix.reviewed', 'fix_attempt', at.id, { hold_decision: decision.outcome, outcome: 'failed' }).catch(() => {})
     return jsonError(c, 'NOT_RECORDED', 'Mushi Mushi could not record the decision. Try again.', 503)

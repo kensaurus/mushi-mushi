@@ -50,6 +50,13 @@ export function isCheckedSecurity(r: RankRow, evidenceLevel: string | null | und
   return isSecurityFinding(r) && (r.severity === 'high' || r.severity === 'critical') && (evidenceLevel === 'verified' || evidenceLevel === 'reproduced')
 }
 
+const SEVERITY = ['critical', 'high', 'medium', 'low']
+/** Among equally urgent ones, the more severe first; a severity nobody set comes last. */
+export function severityOrder(severity: string | null | undefined): number {
+  const i = SEVERITY.indexOf(severity ?? '')
+  return i === -1 ? SEVERITY.length : i
+}
+
 export function rankOf(r: RankRow, evidenceLevel: string | null | undefined): Rank {
   if (isCheckedSecurity(r, evidenceLevel)) return RANK.security
   if (r.regressed_at || (r.regression_count ?? 0) > 0) return RANK.cameBack

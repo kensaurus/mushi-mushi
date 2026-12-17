@@ -87,7 +87,7 @@ async function readRun(db: SupabaseClient, projectId: string, row: RunRow): Prom
     limit: Number(row.max_faulty),
     atMost: mostFaulty(row.population.length, row.sample.length),
     readCount,
-    state: sampleState({ accepted: row.accepted_at !== null, sampleSize: row.sample.length, read: readCount, faults }),
+    state: sampleState({ accepted: !!row.accepted_at, sampleSize: row.sample.length, read: readCount, faults }),
     attemptIds: row.sample,
   }
   // A fix that is gone from the app's list (its attempt deleted) has nothing left to accept.

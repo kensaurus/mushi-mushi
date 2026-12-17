@@ -242,7 +242,8 @@ describe('dispatchFixForReport with attention_budget on (ring 0)', () => {
   })
 
   it('a checked high-risk security fix starts in a full week, two open at most; a suspected or ungraded one waits', async () => {
-    const finding = { source: 'api', severity: 'high', custom_metadata: { security_check: {} } }
+    // `security_check` is the column alias PostgREST answers; the fake database does not rename.
+    const finding = { source: 'api', severity: 'high', security_check: {} }
     for (const [level, open, ok] of [['verified', 0, true], ['reproduced', 1, true], ['verified', 2, false], ['suspected', 0, false], [undefined, 0, false]] as const) {
       attn.resetAttentionCache()
       const d = db({ budget: 60, held: 1, report: { ...finding, evidence_level: level } })
@@ -258,7 +259,7 @@ describe('dispatchFixForReport with attention_budget on (ring 0)', () => {
   })
 
   it('a security finding an agent filed is high risk whatever files it names', async () => {
-    const d = db({ budget: 60, held: 1, record: 'clean', report: { source: 'api', custom_metadata: { security_check: {} } } })
+    const d = db({ budget: 60, held: 1, record: 'clean', report: { source: 'api', security_check: {} } })
     d.table('attention_starts').push(...started(3))
     expect((await run('automatic')).message).toMatch(/touches high-risk code/)
   })
@@ -369,9 +370,12 @@ describe('dispatchFixForReport with attention_budget on (ring 0)', () => {
       { id: id(1), project_id: P, source: 'ux_scorecard', description: 'It looks odd.' },
       { id: id(2), project_id: P, source: 'ux_scorecard', component: 'package.json' },
       { id: id(3), project_id: P, source: 'ux_scorecard', component: 'src/a.tsx', regressed_at: NOW_ISO },
+      // As urgent as the second one, but less severe: it waits.
+      { id: id(4), project_id: P, source: 'ux_scorecard', component: 'package.json', severity: 'low' },
     )
-    expect(Object.keys(await gate.attentionWaits(state.db as never, P, [id(1), id(2), id(3)]))).toEqual([id(1)])
-    expect(d.table('attention_waits')).toMatchObject([{ report_id: id(1), rank: 3 }])
+    d.table('reports').find((r) => r.id === id(2))!.severity = 'critical'
+    expect(Object.keys(await gate.attentionWaits(state.db as never, P, [id(1), id(4), id(2), id(3)])).sort()).toEqual([id(1), id(4)])
+    expect(d.table('attention_waits')).toMatchObject([{ report_id: id(4), rank: 2 }])
   })
 })
 
@@ -431,7 +435,7 @@ describe('the light gate (dispatch.ts in api, api-ext and api-loop)', () => {
     gate.setAttentionAsk(null)
     try {
       // No SUPABASE_URL in tests: the call cannot be made, so it fails closed.
-      expect(await gate.attentionWait(state.db as never, P, NEW)).toMatch(/could not add up what waits for you/)
+      expect(await gate.attentionWait(state.db as never, P, NEW)).toMatch(/could not add up what it started for you/)
     } finally {
       gate.setAttentionAsk((b) => attn.gateAnswer(state.db as never, b), (b) => attn.gateAnswers(state.db as never, b))
     }
