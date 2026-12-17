@@ -53,6 +53,7 @@ import {
 } from './project-resolution.js';
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.js';
 import { wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
+import { fenceUntrustedText } from './untrusted-fence.js';
 import { installStdoutGuard } from './stdout-guard.js';
 import { readCaptureBuild, readCapturePages, scoreSummary } from './ux-captures.js';
 import { sdkKeyNextAction, type SdkKeyFixContext } from './key-scopes.js';
@@ -83,6 +84,7 @@ import {
   connectorDocDocumentOf,
   connectorReportDocumentOf,
   connectorSearchResultsOf,
+  CONNECTOR_FETCH_MAX_CHARS,
   parseConnectorId,
   screenshotBlocks,
   CHAT_PROMPTS,
@@ -501,6 +503,9 @@ export interface MushiServerConfig {
  * the registerTool wrapper in createMushiServer) and read by apiCall.
  */
 const toolCallContext = new AsyncLocalStorage<{ tool: string; invocationId: string }>();
+
+/** ChatGPT search/fetch text from reports: fenced in place (no delimiters, the client parses JSON). */
+const connectorFence = (text: string): string => fenceUntrustedText(text, { max: CONNECTOR_FETCH_MAX_CHARS });
 
 export function createMushiServer(config: MushiServerConfig): McpServer {
   const { version, apiEndpoint, apiKey, projectId } = config;
@@ -3330,7 +3335,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : [];
       // Plain JSON text: ChatGPT parses the text item as JSON, so no data
       // delimiters here; fetch marks report text as user-submitted itself.
-      return jsonResult(connectorSearchResultsOf({ reports, docs, consoleUrl: MUSHI_CONSOLE_URL }));
+      return jsonResult(connectorSearchResultsOf({ reports, docs, consoleUrl: MUSHI_CONSOLE_URL, fence: connectorFence }));
     },
   );
 
@@ -3352,7 +3357,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       }
       if (target.kind === 'report') {
         const report = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${encodeURIComponent(target.reportId)}`);
-        return jsonResult(connectorReportDocumentOf(report, target.reportId, MUSHI_CONSOLE_URL));
+        return jsonResult(connectorReportDocumentOf(report, target.reportId, MUSHI_CONSOLE_URL, connectorFence));
       }
       const entry = findMushiDoc(target.page);
       if (!entry) throw new MushiApiError(404, 'DOC_NOT_FOUND', 'No docs page matches that id. Call search again.');

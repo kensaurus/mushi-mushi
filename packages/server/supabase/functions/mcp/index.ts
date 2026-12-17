@@ -141,6 +141,7 @@ import {
   connectorDocDocumentOf,
   connectorReportDocumentOf,
   connectorSearchResultsOf,
+  CONNECTOR_FETCH_MAX_CHARS,
   parseConnectorId,
   oversizedResultMessage,
   screenshotBlocks,
@@ -164,6 +165,7 @@ import {
 } from './feature-groups.ts'
 import { chatDescription, chatStep } from './chat-descriptions.ts'
 import { wrapUntrustedJson } from './wrap-untrusted.ts'
+import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
 import { consolePageUrl } from '../_shared/console-page-url.ts'
 import { MCP_DISCOVERY } from '../_shared/mcp-server-card.ts'
@@ -520,6 +522,9 @@ async function accountProjectLine(ctx: Parameters<ToolHandler>[1]): Promise<stri
     return 'No project chosen: call list_projects to see the projects this key reaches, then pass projectId. '
   }
 }
+
+/** ChatGPT search/fetch text from reports: fenced in place (no delimiters, the client parses JSON). */
+const connectorFence = (text: string): string => fenceUntrustedText(text, { max: CONNECTOR_FETCH_MAX_CHARS })
 
 const BASE_TOOLS: Record<string, HostedTool> = {
   get_recent_reports: {
@@ -1579,7 +1584,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       ])
       const docs = searchMushiDocs(query, 3).map(({ title, url }) => ({ title, url }))
       const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : []
-      return connectorSearchResultsOf({ reports, docs, consoleUrl: consolePageUrl('') })
+      return connectorSearchResultsOf({ reports, docs, consoleUrl: consolePageUrl(''), fence: connectorFence })
     },
   },
   fetch: {
@@ -1594,7 +1599,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         const report = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${encodeURIComponent(target.reportId)}`, {
           headers: ctx.authHeaders,
         })
-        return connectorReportDocumentOf(report, target.reportId, consolePageUrl(''))
+        return connectorReportDocumentOf(report, target.reportId, consolePageUrl(''), connectorFence)
       }
       const entry = findMushiDoc(target.page)
       if (!entry) throw new McpError(ERR_INVALID_PARAMS, 'No docs page matches that id. Call search again.')
