@@ -41,4 +41,43 @@ describe('scrubReport metadata that is not a plain object', () => {
     expect(text).not.toContain('jake@example.com');
     expect(sent.account).toMatchObject({ plan: 'pro' });
   });
+
+  it('loses only the value that throws, never the report', () => {
+    const broken = {
+      toJSON() {
+        throw new Error('not loaded');
+      },
+    };
+    const getter = Object.defineProperty({}, 'total', {
+      enumerable: true,
+      get() {
+        throw new Error('not loaded');
+      },
+    });
+    expect(sentMetadata({ broken, getter, list: [broken, 1], plan: 'pro' })).toEqual({ list: [null, 1], plan: 'pro' });
+  });
+
+  it('keeps an object whose toJSON returns itself or a copy with toJSON', () => {
+    const self = {
+      plan: 'pro',
+      owner: 'jake@example.com',
+      toJSON() {
+        return this;
+      },
+    };
+    const copy = {
+      plan: 'pro',
+      toJSON() {
+        return { ...this };
+      },
+    };
+    const sent = sentMetadata({ self, copy });
+    expect(sent).toMatchObject({ self: { plan: 'pro' }, copy: { plan: 'pro' } });
+    expect(JSON.stringify(sent)).not.toContain('jake@example.com');
+  });
+
+  it('drops a function, even one with a toJSON', () => {
+    const fn = Object.assign(() => 0, { toJSON: () => 'jake@example.com' });
+    expect(sentMetadata({ fn, nested: { fn }, plan: 'pro' })).toEqual({ nested: {}, plan: 'pro' });
+  });
 });

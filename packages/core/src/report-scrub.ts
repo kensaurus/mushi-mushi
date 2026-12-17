@@ -19,18 +19,27 @@ const URL_IN_TEXT = /\bhttps?:\/\/[^\s"'<>]+/gi;
 /** Text scrubbed, addresses in it too. One scrubber for the whole report: building one compiles every pattern. */
 const scrubPii = (text: string): string => (scrubber ??= createPiiScrubber()).scrub(text).replace(URL_IN_TEXT, (u) => scrubUrl(u));
 
-/** Strings anywhere inside `v`, scrubbed. Past 8 levels (no real payload) a value is dropped, never sent unscrubbed. */
+/**
+ * What JSON would send for `v`, its text scrubbed. Past 8 levels (no real payload) a value is dropped, never sent
+ * unscrubbed. `toJSON` (a Date, a URL, a host's own) is called here, once, as JSON does: left for later it would add
+ * text after this scrub, so a function is dropped too. A value that throws is lost alone, not the report.
+ */
 function deep(v: unknown, depth = 0): unknown {
   if (typeof v === 'string') return scrubPii(v);
+  if (typeof v === 'function') return undefined;
   if (!v || typeof v !== 'object') return v;
   if (depth > 7) return undefined;
-  // A Date or a URL has no keys to copy, and JSON would call a host's own toJSON after this scrub.
-  const { toJSON } = v as { toJSON?: unknown };
-  if (typeof toJSON === 'function') return deep(toJSON.call(v), depth + 1);
-  if (Array.isArray(v)) return v.map((x) => deep(x, depth + 1));
-  const out: Record<string, unknown> = {};
-  for (const [k, x] of Object.entries(v)) out[k] = deep(x, depth + 1);
-  return out;
+  try {
+    const { toJSON } = v as { toJSON?: unknown };
+    const o: unknown = typeof toJSON === 'function' ? toJSON.call(v) : v;
+    if (!o || typeof o !== 'object') return deep(o, depth + 1);
+    if (Array.isArray(o)) return o.map((x) => deep(x, depth + 1));
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(o)) out[k] = deep(x, depth + 1);
+    return out;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A copy of `report` with every text field scrubbed, identity kept. */

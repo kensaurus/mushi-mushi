@@ -33,6 +33,9 @@ const HOSTILE: Array<[string, string, string]> = [
   ['a card after a date', '2026-12-17 4111111111111111', '4111111111111111'],
   ['a US social security number after a date', '2026-12-17 123-45-6789', '123-45-6789'],
   ['a phone right after an ISO time', '2026-12-17T12:30:45Z 090-1234-5678', '1234-5678'],
+  ['a phone glued to the fraction of an ISO time', '2026-12-17T12:30:45.090-1234-5678', '090-1234'],
+  ['a phone after the fraction, with a space', '2026-12-17T12:30:45.090-1234 5678', '090-1234'],
+  ['a shorter phone after the fraction, with a space', '2026-12-17T12:30:45.012-0500 123', '012-0500'],
   ['a phone glued to an ISO hour', '2026-12-17T12:30:03.1234-5678', '1234-5678'],
   ['an email that starts like an ISO time', '2026-12-17T12:30:45Z@example.com', 'Z@example.com'],
   ['a compact stamp: a 14-digit number', 'id 20261217123045 ok', '20261217123045'],
@@ -69,6 +72,7 @@ const clock = (next: Next) => `${two(next(24))}${two(next(60))}`
 const RANDOM: Record<string, (next: Next) => string> = {
   '13-digit national IDs that start with 1': (next) => `1${digits(next, 12)}`,
   '12-digit national IDs shaped like a date, in groups of four': (next) => `20${two(next(100))}-${monthDay(next)}-${clock(next)}`,
+  'phones glued to an ISO time': (next) => `2026-12-17T${two(next(24))}:${two(next(60))}:${two(next(60))}.0${two(next(100))}-${digits(next, 4)}-${digits(next, 4)}`,
   'birthday emails': (next) => `${1950 + next(60)}${monthDay(next)}@example.com`,
 }
 

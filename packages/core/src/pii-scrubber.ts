@@ -67,6 +67,8 @@ const DEFAULT_CONFIG: PiiScrubberConfig = RAW_PATTERNS.reduce<PiiScrubberConfig>
  */
 const ISO_HEAD = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:$/;
 const ISO_TAIL = /^\d\d\.\d{3,4}-(?:0\d|1[0-2])[0-5]\d$/;
+/** What follows makes it part of a longer number or word: `…45.090-1234-5678`, `…45.090-1234 5678`. */
+const ISO_JOINED = /^(?:[\w@:/+-]|\.\w|\s\d{3})/;
 
 export function createPiiScrubber(config: PiiScrubberConfig = {}) {
   const merged = { ...DEFAULT_CONFIG, ...config };
@@ -79,7 +81,7 @@ export function createPiiScrubber(config: PiiScrubberConfig = {}) {
     for (const { regex, replacement } of activePatterns) {
       // No pattern has a capture group, so the arguments are the match, its offset and the whole text.
       result = result.replace(new RegExp(regex.source, regex.flags), (m: string, at: number, all: string) =>
-        ISO_TAIL.test(m) && ISO_HEAD.test(all.slice(0, at)) ? m : replacement,
+        ISO_TAIL.test(m) && ISO_HEAD.test(all.slice(0, at)) && !ISO_JOINED.test(all.slice(at + m.length)) ? m : replacement,
       );
     }
     return result;
