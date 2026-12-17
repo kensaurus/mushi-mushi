@@ -42,10 +42,12 @@ describe('portfolioAccess apart from the portfolio route', () => {
 })
 
 describe('storing a radar run apart from the runner', () => {
-  it('record.ts imports only types and the database type, never the runner', () => {
+  it('record.ts imports only types, the database type and the evidence tiers (which import nothing), never the runner', () => {
     const specs = imports(read('_shared/radar/record.ts'))
-    expect(specs.sort()).toEqual(['../db.ts', './types.ts'])
-    expect(read('_shared/radar/record.ts')).not.toMatch(/^import \{(?! type)/m)
+    expect(specs.sort()).toEqual(['../db.ts', '../finding-evidence.ts', './types.ts'])
+    const values = read('_shared/radar/record.ts').match(/^import \{(?! type).*$/gm)
+    expect(values).toEqual(["import { capSuspected } from '../finding-evidence.ts'"])
+    expect(imports(read('_shared/finding-evidence.ts'))).toEqual([])
   })
 
   it('run.ts re-exports recordRun, runStatus and RadarRunSummary, so its readers are unchanged', () => {

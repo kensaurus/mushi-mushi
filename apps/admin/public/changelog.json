@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-suspected-findings",
+      "date": "2026-12-17",
+      "title": "A guess is no longer drawn as an alarm: findings nobody checked say Suspected",
+      "summary": "Some checks read the real thing (a grant, a key's answer, a certificate), and some work it out from words in code or from a setting nobody declared. The second kind now shows a quiet grey mark and the word Suspected on Apps, App blueprint and Full-stack audit, sits below the checked problems, and never counts as serious. Secret function open to anyone turns red only when anyone can call the function, it can really read the vault, and it never looks at who is calling."
+    },
+    {
       "id": "2026-12-16-reporter-intent-first",
       "date": "2026-12-16",
       "title": "The report button asks what people were trying to do first, and paid testers get their own colour",
