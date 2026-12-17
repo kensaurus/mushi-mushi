@@ -11,7 +11,7 @@
  * Pure: no Deno globals, no I/O.
  */
 
-import { namedFiles } from './report-risk.ts'
+import { namedFiles } from './named-files.ts'
 
 export interface LinkedRepo {
   id: string
@@ -28,6 +28,9 @@ export interface RepoEvidence {
   root_cause?: string | null
   suggested_fix?: string | null
 }
+
+/** Report columns pickRepo reads (PostgREST select). */
+export const REPO_EVIDENCE_COLUMNS = 'component, title, summary, description, root_cause:stage2_analysis->>rootCause, suggested_fix:stage2_analysis->>suggestedFix'
 
 /** "kensaurus/app_backend" → { slug, name }, lower case; null when it is not a GitHub URL. */
 export function repoNames(url: string): { slug: string; name: string } | null {

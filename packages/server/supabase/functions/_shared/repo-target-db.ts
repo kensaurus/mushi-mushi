@@ -6,12 +6,9 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
-import { dispatchRepoId, pickRepo, repoNames, type LinkedRepo, type RepoEvidence } from './repo-target.ts'
+import { dispatchRepoId, pickRepo, REPO_EVIDENCE_COLUMNS, repoNames, type LinkedRepo, type RepoEvidence } from './repo-target.ts'
 
 const log = rootLog.child('repo-target')
-
-/** Report columns pickRepo reads (PostgREST select). */
-export const REPO_EVIDENCE_COLUMNS = 'component, title, summary, description, root_cause:stage2_analysis->>rootCause, suggested_fix:stage2_analysis->>suggestedFix'
 
 /**
  * Choose the repository for a dispatch that names none, and keep it on the job as `routed_repo_id`

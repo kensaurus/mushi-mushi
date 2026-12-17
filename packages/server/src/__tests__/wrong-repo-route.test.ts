@@ -15,7 +15,7 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 const { afterWrongRepo, dispatchRepoId, namesRepo, pickRepo } = await import('../../supabase/functions/_shared/repo-target.ts')
 const { routeDispatchToRepo } = await import('../../supabase/functions/_shared/repo-target-db.ts')
 const { isSiblingDispatch } = await import('../../supabase/functions/_shared/autofix-budget.ts')
-const { applyNoPrVerdict } = await import('../../supabase/functions/_shared/agent-verdict.ts')
+const { applyNoPrVerdict } = await import('../../supabase/functions/_shared/no-pr-verdict.ts')
 const { resetRolloutCache } = await import('../../supabase/functions/_shared/rollout.ts')
 
 const P = 'p-1'

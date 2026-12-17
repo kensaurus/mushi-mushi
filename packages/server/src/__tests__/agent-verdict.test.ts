@@ -25,6 +25,7 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 }
 
 const v = await import('../../supabase/functions/_shared/agent-verdict.ts')
+const { applyNoPrVerdict } = await import('../../supabase/functions/_shared/no-pr-verdict.ts')
 
 const GLOT = '11111111-1111-4111-8111-111111111111'
 const TWM = '22222222-2222-4222-8222-222222222222'
@@ -388,7 +389,7 @@ describe('already_fixed needs proof before it closes anything (ADR 0082)', () =>
   it('a parked verdict comments on the Sentry issue once and never resolves it', async () => {
     const { db, queries } = proofWorld({ links: [LINK] })
     const s = sentry()
-    await v.applyNoPrVerdict(db, TARGET, { category: 'already_fixed', reason: 'works now' }, { credentials: creds, fetchImpl: s.fetchImpl, reportUrl })
+    await applyNoPrVerdict(db, TARGET, { category: 'already_fixed', reason: 'works now' }, { credentials: creds, fetchImpl: s.fetchImpl, reportUrl })
     const writes = s.calls.filter((c) => c.method !== 'GET')
     expect(writes).toHaveLength(1)
     expect(writes[0].url).toMatch(/\/comments\/$/)
@@ -439,7 +440,7 @@ describe('a machine-closeable verdict closes the bug, ring 0 first (verdict_auto
 
   it('not_actionable closes with the notes kept, stamped as the agent, and tells no reporter', async () => {
     const { db, queries } = closeWorld({ ring: 0 })
-    await v.applyNoPrVerdict(db, TARGET, { category: 'not_actionable', reason: 'The page renders the value the API returns; nothing in the code to change.' }, { credentials: async () => null })
+    await applyNoPrVerdict(db, TARGET, { category: 'not_actionable', reason: 'The page renders the value the API returns; nothing in the code to change.' }, { credentials: async () => null })
     expect(closes(queries)).toHaveLength(1)
     expect(closes(queries)[0].payload).toMatchObject({ status: 'dismissed', closed_reason: 'not_reproducible', closed_via: 'agent' })
     const ev = findQueries(queries, 'fix_events', 'insert').map((q) => q.payload as { dedupe_key: string; detail: string })
@@ -450,7 +451,7 @@ describe('a machine-closeable verdict closes the bug, ring 0 first (verdict_auto
   // 2026-12-16: it closed five verified bugs whose fixes had gone to the app's other repository.
   it('wrong_repo never closes: it says nothing about the finding (wrong-repo-route.test.ts)', async () => {
     const { db, queries } = closeWorld({ ring: 0 })
-    await v.applyNoPrVerdict(db, TARGET, { category: 'wrong_repo', reason: 'The code is in the other repository.' }, { credentials: async () => null })
+    await applyNoPrVerdict(db, TARGET, { category: 'wrong_repo', reason: 'The code is in the other repository.' }, { credentials: async () => null })
     expect(closes(queries)).toHaveLength(0)
   })
 
@@ -462,7 +463,7 @@ describe('a machine-closeable verdict closes the bug, ring 0 first (verdict_auto
       [{ ring: 0, openAttempts: 1 }, 'not_actionable'],
     ] as const) {
       const { db, queries } = closeWorld(opts)
-      await v.applyNoPrVerdict(db, TARGET, { category, reason: 'x' }, { credentials: async () => null })
+      await applyNoPrVerdict(db, TARGET, { category, reason: 'x' }, { credentials: async () => null })
       expect(closes(queries)).toHaveLength(0)
     }
   })

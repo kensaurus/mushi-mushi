@@ -212,7 +212,7 @@ import { nativePlaybookForReport } from '../_shared/native-config-db.ts';
 import { withPlainWriting } from '../_shared/plain-writing.ts';
 import { guardProse } from '../_shared/prose-guard.ts';
 import { noPrErrorText } from '../_shared/cloud-agent-no-pr.ts';
-import { applyNoPrVerdict } from '../_shared/agent-verdict.ts';
+import { applyNoPrVerdict } from '../_shared/no-pr-verdict.ts';
 import { sentryFixesTrailers, sentryShortIdsForReport } from '../_shared/sentry-resolve-back.ts';
 import { validateEdgeSpec } from '../_shared/spec-validation.ts';
 import { buildUserPrompt } from '../_shared/fix-worker-prompt.ts';
