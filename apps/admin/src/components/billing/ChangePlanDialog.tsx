@@ -155,7 +155,7 @@ export function ChangePlanDialog({ target, onClose, onChanged }: ChangePlanDialo
             <p className="text-2xs text-fg-muted">
               {preview.overage_billed
                 ? 'Diagnoses above the included amount are billed monthly at the plan’s overage rate, up to your spend cap.'
-                : 'Annual plans include a fixed number of diagnoses each month. When they run out, new diagnoses pause until the next month. Switch to monthly or Pro for more.'}
+                : 'Annual plans include a fixed number of diagnoses each month. When they run out, new diagnoses pause until the next month. Switch to monthly billing, or to a plan with more diagnoses.'}
             </p>
           </>
         )}

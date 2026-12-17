@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-billing-says-what-you-pay",
+      "date": "2026-12-17",
+      "title": "Billing shows what you pay, and every plan claim matches the plan",
+      "summary": "An annual plan now leads with the amount billed each year; the monthly figure is under it, smaller. The billing terms (renewal, how to cancel, currency) are in normal reading size next to the plans. Plans are called Free, Builder, Studio and Enterprise everywhere; the old \"Pro\" and all-caps tags are gone. SOC 2 is described as evidence collection, not a certification, as on the public pricing page. The audit log is shown as included on every plan, which it is. Support says the reply time your plan has, and Free points to community support. After paying, the message says the payment was received and the plan updates within a minute. The Stripe payment page now shows Mushi Mushi and its icon."
+    },
+    {
       "id": "2026-12-17-agent-account-never-a-person",
       "date": "2026-12-17",
       "title": "An AI agent's own account merges only what the quality gate says to ship",

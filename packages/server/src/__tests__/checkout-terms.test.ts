@@ -59,3 +59,41 @@ describe('checkout terms', () => {
     expect(new URLSearchParams(calls[0]).get('custom_text[submit][message]')).toMatch(/自動更新[\s\S]*renews automatically[\s\S]*@/)
   })
 })
+
+// Paid-trust 2026-12-17: the shared Stripe account shows the company, not the product, unless the
+// session carries its own branding. branding_settings needs 2025-09-30.clover on that request only.
+describe('checkout identity', () => {
+  async function createAndCapture() {
+    const calls: Array<{ url: string; body: URLSearchParams; version: string | null }> = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({
+        url: String(url),
+        body: new URLSearchParams(String(init.body ?? '')),
+        version: new Headers(init.headers).get('Stripe-Version'),
+      })
+      return Response.json(String(url).includes('status=open') ? { data: [] } : { id: 'cs_test', url: 'https://example.com', created: 1 })
+    })
+    await stripe.createCheckoutSession(
+      { secretKey: 'sk_test_x', successUrl: 'https://example.com/ok', cancelUrl: 'https://example.com/no' } as never,
+      { customer: 'cus_x', projectId: 'p', organizationId: 'o', planId: 'indie', lineItems: [{ price: 'price_x', quantity: 1 }] },
+    )
+    return calls
+  }
+
+  it('names Mushi Mushi with its icon on the hosted page', async () => {
+    const [create] = await createAndCapture()
+    expect(create.url).toMatch(/\/checkout\/sessions$/)
+    expect(create.body.get('branding_settings[display_name]')).toBe('Mushi Mushi')
+    expect(create.body.get('branding_settings[icon][type]')).toBe('url')
+    expect(create.body.get('branding_settings[icon][url]')).toBe('https://kensaur.us/mushi-mushi/docs/icon-512.png')
+  })
+
+  it('sends the create on clover, keeps classic billing mode, and leaves other calls on the pinned version', async () => {
+    const calls = await createAndCapture()
+    expect(calls[0].version).toBe('2025-09-30.clover')
+    // Clover would default new subscriptions to flexible; this change is branding only.
+    expect(calls[0].body.get('subscription_data[billing_mode][type]')).toBe('classic')
+    expect(calls.slice(1).length).toBeGreaterThan(0)
+    for (const other of calls.slice(1)) expect(other.version).toBe('2025-08-27.basil')
+  })
+})

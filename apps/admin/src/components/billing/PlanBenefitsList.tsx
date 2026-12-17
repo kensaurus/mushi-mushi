@@ -79,7 +79,9 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
       included: Boolean(flags.sso),
     },
     {
-      label: 'SOC 2 evidence pack',
+      // The public pricing page's words: evidence collection, not a certification.
+      label: 'SOC 2 evidence collection',
+      meta: 'not a certification',
       included: Boolean(flags.soc2),
     },
     {

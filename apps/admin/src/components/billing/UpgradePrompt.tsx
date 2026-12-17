@@ -91,16 +91,28 @@ const FEATURE_COPY: Record<FeatureFlag, { title: string; tagline: string; bullet
     ],
   },
   audit_log: {
+    // ADR 0090: on every plan, with no plan gate. Each bullet is what the code does
+    // (audit_trail migration 20261202220000, api/routes/audit-trail.ts).
     title: 'Audit log',
-    tagline: 'Tamper-evident record of every admin action with downloadable export.',
-    bullets: ['90-day retention.', 'CSV / JSON export.', 'Webhook on each event.'],
+    tagline: 'A record of every admin action and MCP call, on every plan.',
+    bullets: [
+      'Append-only and hash-chained, so a change to a row shows.',
+      'Download the full log as NDJSON.',
+      'Owners and admins read it; a member sees their own actions.',
+    ],
   },
   soc2: {
-    title: 'SOC 2 controls',
-    tagline: 'Trust-center pack: control mappings, evidence vault, vendor assessments.',
+    // Same words as the public pricing page (apps/docs/lib/public-copy.ts): evidence
+    // collection, not a certification. Bullets match soc2-evidence/index.ts.
+    title: 'SOC 2 evidence collection',
+    tagline: 'Evidence collected toward a SOC 2 audit. Not a certification.',
     // Same catalog row as SSO: only Enterprise sets feature_flags.soc2.
     includedOn: 'Enterprise',
-    bullets: ['Pre-mapped to AICPA TSC.', 'Auditor-ready evidence export.', 'Vendor sub-processor list.'],
+    bullets: [
+      'Nightly snapshots of five controls: access, disposal, monitoring, data requests and your integrations.',
+      'Each snapshot is kept, so you can show an auditor its history.',
+      'Mushi Mushi is not SOC 2 certified; this helps you prepare your own audit.',
+    ],
   },
   self_hosted: {
     title: 'Managed in your cloud account',
@@ -172,8 +184,7 @@ export function UpgradePrompt({ flag, currentPlan, upgradeTo }: InlineProps) {
   return (
     <div className="rounded-xl border border-brand/30 bg-brand/5 p-6 shadow-sm">
       <div className="flex flex-col gap-1">
-        {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-        <p className="text-2xs uppercase tracking-[0.18em] text-brand font-semibold" data-testid="upgrade-prompt-needs">
+        <p className="text-xs text-brand font-semibold" data-testid="upgrade-prompt-needs">
           {/* The plan that unlocks it, from the plan catalog, when the caller passed it. */}
           {upgradeTo ? needsPlanLine(upgradeTo) : 'Locked on your current plan'}
         </p>
