@@ -158,14 +158,13 @@ export function FixesTable({
     />
   )
   return (
-    <div className="border border-edge-subtle rounded-md overflow-hidden bg-surface-raised/30">
-      <div className="px-3 py-1.5 border-b border-edge-subtle bg-surface-raised/50">
-        <span className="text-2xs text-fg-muted">
-          {pluralizeWithCount(fixes.length, 'fix', 'fixes')} — tap a row for details
-        </span>
-      </div>
+    <div className="panel-bleed border-t border-rule-subtle">
+      {/* Read to screen readers: on screen the filter carries the count and the chevron says "opens". */}
+      <p className="sr-only">
+        {pluralizeWithCount(fixes.length, 'fix', 'fixes')} — tap a row for details
+      </p>
       {phone ? (
-        <ul className="divide-y divide-edge-subtle" aria-label="Fix attempts" data-testid="fixes-card-list">
+        <ul className="divide-y divide-rule-subtle" aria-label="Fix attempts" data-testid="fixes-card-list">
           {fixes.slice(0, drawn).map((fix, idx) => (
             <FixRowCard key={fix.id} {...rowProps(fix, idx)}>
               {expandedId === fix.id ? detail(fix) : null}
@@ -179,7 +178,7 @@ export function FixesTable({
           stickyOffsets={FIXES_STICKY_LEAD}
         >
           <table
-            className={`w-full table-fixed border-collapse text-sm ${'min-w-[44rem]'}`}
+            className="w-full min-w-[44rem] table-fixed border-collapse text-sm"
             aria-label="Fix attempts"
           >
             <colgroup>
@@ -197,7 +196,7 @@ export function FixesTable({
                 <th scope="col" className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 text-left font-medium`}>Report</th>
 
                 <th scope="col" className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>Started</th>
-                <th scope="col" className={`${FIXES_TABLE_COL.action} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>
+                <th scope="col" className={`${FIXES_TABLE_COL.action} py-2 pr-4 pl-1 text-right font-medium`}>
                   {actionLabels?.nextStepHeader ?? 'Actions'}
                 </th>
               </tr>
@@ -221,7 +220,7 @@ export function FixesTable({
       )}
       {notShown > 0 ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-2 border-t border-edge-subtle px-3 py-1.5 text-2xs text-fg-muted"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-rule-subtle px-4 pt-2 text-2xs text-fg-muted"
           data-testid="fixes-table-more"
         >
           <span>

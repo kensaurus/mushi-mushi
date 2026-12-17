@@ -607,8 +607,8 @@ describe('PipelinePage', () => {
     expect(q('whats-stuck-lead')).toBeNull()
     expect(statusMetric('Stuck')).toBe('2')
     // A backlog is a warning, not a failure: amber, never red.
-    expect(status.querySelector('.bg-danger')).toBeNull()
-    expect(status.querySelector('.bg-warn')).not.toBeNull()
+    expect(status.getAttribute('data-tone')).toBe('warn')
+    expect(status.querySelector('svg[data-tone="danger"], .text-danger')).toBeNull()
     // One stuck group: its row has the count and oldest age, so no age bar and no stage key say
     // "2" again, and the heading does not count it a third time (round-3 review, 2026-11-19).
     expect(q('pipeline-age-bar')).toBeNull()

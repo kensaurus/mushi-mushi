@@ -80,7 +80,7 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h3 className="truncate text-sm font-semibold text-fg">{h.surface.label}</h3>
-          {h.surface.path && <p className="truncate font-mono text-2xs text-fg-muted">{h.surface.path}</p>}
+          {h.surface.path && <p className="truncate text-xs text-fg-muted"><code>{h.surface.path}</code></p>}
         </div>
         {hasMobile && (
           <SegmentedControl
@@ -160,13 +160,13 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
               )
             })}
           </ol>
-          {pinError && <p className="text-2xs text-danger">{pinError}</p>}
+          {pinError && <p className="text-xs text-danger">{pinError}</p>}
         </div>
       )}
 
       <div className="@container/history">
       <div className="grid gap-4 @xl/history:grid-cols-2">
-        <section aria-labelledby={`score-${surfaceKey}`} className="flex flex-col gap-1.5 rounded-md border border-edge-subtle p-3">
+        <section aria-labelledby={`score-${surfaceKey}`} className="flex flex-col gap-1.5 border-t border-rule-subtle pt-3">
           <h4 id={`score-${surfaceKey}`} className="text-xs font-semibold text-fg">
             Score across checks
           </h4>
@@ -178,16 +178,16 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
                   {scores[0]} → <span className="font-semibold text-fg">{scores[scores.length - 1]}</span>/10
                 </span>
               </div>
-              <p className="text-2xs text-fg-muted">
+              <p className="text-xs text-fg-muted">
                 {reused ? `${reused} of ${scores.length} scores reused an earlier verdict (the page had not changed), at no model cost.` : 'Every score was a model call.'}
                 {h.scores.some((s) => s.cost_usd != null) && ` Scoring this page cost ${formatCost(h.scores.reduce((n, s) => n + (s.cost_usd ?? 0), 0))} in all.`}
               </p>
             </>
           ) : (
-            <p className="text-2xs text-fg-muted">Not checked yet. Add its screens on Screens to check it.</p>
+            <p className="text-xs text-fg-muted">Not checked yet. Add its screens on Screens to check it.</p>
           )}
         </section>
-        <section aria-labelledby={`changes-${surfaceKey}`} className="flex flex-col gap-1.5 rounded-md border border-edge-subtle p-3">
+        <section aria-labelledby={`changes-${surfaceKey}`} className="flex flex-col gap-1.5 border-t border-rule-subtle pt-3">
           <h4 id={`changes-${surfaceKey}`} className="text-xs font-semibold text-fg">
             Changes the UX loop kept here
           </h4>
@@ -211,7 +211,7 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
               ))}
             </ul>
           ) : (
-            <p className="text-2xs text-fg-muted">No kept change on this screen yet.</p>
+            <p className="text-xs text-fg-muted">No kept change on this screen yet.</p>
           )}
         </section>
       </div>

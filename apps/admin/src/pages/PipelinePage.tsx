@@ -38,7 +38,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Btn, Callout, PageColumns, PageStatus, Section, SegmentedControl, type PageStatusMetrics } from '../components/ui'
 import { StackedShareBar } from '../components/charts/StackedShareBar'
-import { IconAlertTriangle, IconBolt, IconNetwork, IconReleases, IconShieldCheck } from '../components/icons'
+import { IconAlertTriangle, IconBolt, IconChevronRight, IconNetwork, IconReleases, IconShieldCheck } from '../components/icons'
 import { deployAge } from '../lib/deployAge'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useProjectScope, useSetProjectScopeMode } from '../lib/projectScope'
@@ -499,18 +499,19 @@ export function PipelinePage() {
               },
             ]}
           />
-          {/* Who opens fixes is said once: while the "Apps no one fixes" tile shows, the pace row,
-              the Fix PR box and the card below don't repeat it (round-3 review, 2026-11-19). */}
-          {pace && <PaceRow pace={pace} openersInTile={nobodyApps > 0} />}
-
           {/* Every stuck group as one cause with one button (Home's and All apps' "Stuck N" open here). */}
           <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} leadInStatus={Boolean(top && !heroRun) || (!top && needYou > 0 && stuckReasons > 0)} startGroupId={top && !heroRun ? top.group.id : null} />
 
-          <section className="space-y-2" aria-label="Stages">
+          {/* Where the work stands: the stages, how long it has waited and the pace, in one panel (ADR 0147). */}
+          <section className="layout-section space-y-3" aria-label="Stages">
+            <h2 className="text-sm font-semibold text-fg">Where the bugs are now</h2>
             <PipelineFunnel stages={stages} openers={nobodyApps > 0 ? null : openers} selected={stage} onSelect={setStage} now={now} />
             <FunnelLegend stages={stages} selected={stage} />
             {/* One stuck group already shows its count and oldest age: the bar would say the same number again. */}
             {stuckGroupCount > 1 && <StuckAgeBar ages={ages} />}
+            {/* Who opens fixes is said once: while the "Apps no one fixes" tile shows, the pace row,
+                the Fix PR box and the card below don't repeat it (round-3 review, 2026-11-19). */}
+            {pace && <PaceRow pace={pace} openersInTile={nobodyApps > 0} />}
           </section>
 
           {!data.ciReadable && (
@@ -527,18 +528,19 @@ export function PipelinePage() {
             aside={
               <>
                 {data.dispatchers && data.dispatchers.length > 0 && (
-                  <details className="group rounded-md border border-edge-subtle bg-surface-raised" id="pipeline-openers" data-testid="pipeline-openers">
-                    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2 max-sm:min-h-10 text-xs font-medium text-fg">
-                      <IconBolt size={14} />
+                  <details className="group layout-section" id="pipeline-openers" data-testid="pipeline-openers">
+                    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 text-sm font-semibold text-fg max-sm:min-h-10 [&::-webkit-details-marker]:hidden">
+                      <span className="text-fg-muted"><IconBolt size={16} /></span>
                       Who opens fixes
+                      <span className="ml-auto text-fg-muted motion-safe:transition-transform group-open:rotate-90 max-sm:hidden"><IconChevronRight size={16} /></span>
                       {openers && (
-                        <span className="font-normal text-fg-muted">
+                        <span className="basis-full text-xs font-normal text-fg-secondary">
                           {openerSummaryLine(openers, nobodyApps === 0)}
                           {data.dispatchers.some((d) => d.problem) ? ' · auto-fix cannot start on some apps' : ''}
                         </span>
                       )}
                     </summary>
-                    <div className="border-t border-edge-subtle px-3 py-2">
+                    <div className="mt-3 border-t border-rule-subtle pt-3">
                       {openerParts && (
                         <StackedShareBar
                           className="mb-2 max-w-md"
@@ -717,8 +719,8 @@ export function PaceRow({ pace, openersInTile = false }: { pace: PaceFigures; op
   const quiet = openersInTile ? [] : pace.quietApps
   const started = pace.started24h != null && !(openersInTile && pace.started24h === 0)
   return (
-    <p className="-mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 px-1 text-xs" data-testid="pipeline-pace">
-      <span className="text-3xs font-bold tracking-wider text-fg-secondary uppercase">Pace</span>
+    <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-rule-subtle pt-2 text-sm" data-testid="pipeline-pace">
+      <span className="font-medium text-fg-secondary">Pace</span>
       <PaceFigure label="Merged, 7 days" value={pace.merged7} note={pace.rate} testId="pipeline-pace-merged" />
       {pace.clears && <PaceFigure label="Backlog clears in" value={`~${pace.clears}`} testId="pipeline-pace-clears" />}
       {started && <PaceFigure label="Fixes started, 24 hours" value={pace.started24h!} note={pace.startedBy} testId="pipeline-pace-started" />}

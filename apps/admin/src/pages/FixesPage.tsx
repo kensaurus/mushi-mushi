@@ -22,7 +22,7 @@ import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { usePlatformIntegrations } from '../lib/usePlatformIntegrations'
 import { pluralize, pluralizeWithCount } from '../lib/format'
-import { Btn, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge, SelectField } from '../components/ui'
+import { Btn, Card, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge, SelectField } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
@@ -979,7 +979,11 @@ export function FixesPage() {
         <FreshnessPill at={lastFetchedAt ?? statsFetchedAt} isValidating={isValidating || statsValidating} channel={channelState} />
         {/* "0 attempts" beside "No fixes in the last 30 days" was noise (round-2 review). */}
         {fixes.length > 0 && (
-          <Badge tone="neutral" className="whitespace-nowrap tabular-nums">
+          <Badge
+            tone="neutral"
+            className="whitespace-nowrap tabular-nums"
+            title={fixesTotal != null && fixesTotal > fixes.length ? `The counts on this page cover the ${fixes.length} newest attempts, not all ${fixesTotal}.` : undefined}
+          >
             {fixesTotal != null && fixesTotal > fixes.length
               ? `${fixes.length} of ${pluralizeWithCount(fixesTotal, 'attempt')}`
               : pluralizeWithCount(fixes.length, 'attempt')}
@@ -1054,7 +1058,7 @@ export function FixesPage() {
       )}
 
       {mergeFailures.length > 0 && (
-        <section aria-label="Pull requests that did not merge" className="rounded-md border border-warn/30 bg-warn-muted/40 p-3 space-y-2">
+        <section aria-label="Pull requests that did not merge" data-tone="warn" className="notice space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-semibold text-warn-foreground">
               {mergeFailures.length} {pluralize(mergeFailures.length, 'pull request', 'pull requests')} did not merge
@@ -1091,7 +1095,7 @@ export function FixesPage() {
       {(fixes.length > 0 || stoppedWithoutPr > 0) && (
         <section id="fixes-automation" aria-label="Automation" className="scroll-mt-6" data-testid="fixes-automation">
           <DisclosurePanel
-            title={<span className="text-xs font-semibold text-fg">Automation</span>}
+            title={<span className="font-semibold">Automation</span>}
             open={automationOpen}
             onOpenChange={setAutomationOpen}
             trailing={
@@ -1115,7 +1119,7 @@ export function FixesPage() {
           >
             <div className="space-y-3">
               {indexOff && (
-                <p className="text-2xs text-fg-secondary" role="status" data-testid="fixes-codebase-unindexed-banner">
+                <p className="text-xs text-fg-secondary" role="status" data-testid="fixes-codebase-unindexed-banner">
                   <span aria-hidden="true" className="mr-1 text-warn">⚠</span>
                   <strong className="font-semibold text-fg">Autofix writes stub PRs until your code is indexed</strong>:{' '}
                   {codebaseStats?.codebase_index_enabled
@@ -1153,7 +1157,8 @@ export function FixesPage() {
       )}
 
       {fixes.length === 0 ? null : (
-        <>
+        // The list, its filter and its bulk line are one panel (ADR 0147).
+        <Card className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <SegmentedControl<StatusBucket>
               scrollable
@@ -1164,20 +1169,12 @@ export function FixesPage() {
             />
             <Link
               to="/fixes?view=prs"
-              className="text-2xs text-fg-muted underline-offset-2 hover:text-fg hover:underline"
+              className="text-xs font-medium text-link underline-offset-2 hover:underline"
               title="Counts here are fix attempts. PR open counts every attempt with an open PR, as Pull requests does."
             >
               See pull requests →
             </Link>
           </div>
-          {/* Said once, beside Load older below: the two lines repeated each other (text walls round 3). */}
-          {fixesTotal != null && fixesTotal > fixes.length && (
-            <p className="text-2xs text-fg-muted" data-testid="fixes-tab-scope">
-              <span className="rounded-sm border border-edge-subtle px-1 tabular-nums" title={`The tab counts cover the ${fixes.length} newest attempts shown here, not all ${fixesTotal}.`}>
-                counts: newest {fixes.length} of {fixesTotal}
-              </span>
-            </p>
-          )}
           {statusBucket === 'failed' && (
             <FixesFailedSummary fixes={scopedFixes} onReviewCategory={reviewFailedCause} />
           )}
@@ -1264,7 +1261,7 @@ export function FixesPage() {
                 selectionDisabled={bulkBusy}
               />
               {fixesTotal != null && fixesTotal > fixes.length ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-2xs text-fg-muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-fg-muted">
                   <span>
                     <span className="rounded-sm border border-edge-subtle px-1 tabular-nums" title="Filter counts cover the loaded attempts.">
                       latest {fixes.length} of {pluralizeWithCount(fixesTotal, 'attempt')}
@@ -1277,7 +1274,7 @@ export function FixesPage() {
               ) : null}
             </>
           )}
-        </>
+        </Card>
       )}
 
       {retryRequest ? (() => {
@@ -1361,7 +1358,7 @@ export function FixesPage() {
             if (!bulkBusy) setBulkMergeConfirm(false)
           }}
         >
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             Or{' '}
             <button
               type="button"
