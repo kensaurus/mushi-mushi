@@ -258,6 +258,20 @@ describe('untrusted-output wrapping follows the catalog', () => {
     expect((JSON.parse(text) as { context_packet: string }).context_packet).toBe(packet)
   })
 
+  it("keeps a screenshot link signed on this deployment's own storage whole, and cuts one on another host", async () => {
+    // A made-up storage-sign token ({ url, iat }), signed by nothing.
+    // check-no-secrets: ignore-next-line
+    const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1cmwiOiJ1eC9ydW4vYS5wbmciLCJpYXQiOjE3MDB9.abcdefghijklmnopqrstuvwxyz012345'
+    for (const [origin, kept] of [[API_ENDPOINT, true], ['https://elsewhere.example', false]] as const) {
+      const link = `${origin}/storage/v1/object/sign/screenshots/r1.png?token=${token}`
+      const { stub } = routedFetch({ [`GET /v1/admin/reports/${REPORT_ID}`]: () => ok(reportRow({ screenshot_url: link })) })
+      const c = await connect(stub)
+      const [text] = textBlocks(await c.callTool({ name: 'get_report_detail', arguments: { reportId: REPORT_ID } }))
+      expect(text.includes(link), origin).toBe(kept)
+      await c.close()
+    }
+  })
+
   it('leaves a handler-specific wrap alone instead of wrapping twice', async () => {
     const { stub } = routedFetch({ [`GET /v1/admin/reports/${REPORT_ID}`]: () => ok(reportRow()) })
     const c = await connect(stub)

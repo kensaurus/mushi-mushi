@@ -291,8 +291,8 @@ console.log(`\n── Check 3b: Untrusted resource wrapping ──────�
   const hostedSource = hostedContent.match(/const UNWRAPPED_RESOURCES[^=]*=\s*new Set(?:<string>)?\(\[?([\s\S]*?)\]?\)/)?.[1]
   if (listSource === undefined) fail('Could not find UNWRAPPED_RESOURCES in packages/mcp/src/catalog.ts')
   if (hostedSource === undefined) fail('Could not find the UNWRAPPED_RESOURCES set in packages/server/supabase/functions/mcp/index.ts')
-  if (!/UNWRAPPED_RESOURCES\.has\(uri\)\s*\?[\s\S]{0,200}?:\s*\{ uri, mimeType: 'text\/plain', text: wrapUntrustedJson\(data, uri\) \}/.test(hostedContent)) {
-    fail('The hosted resources/read does not wrap by default (expected UNWRAPPED_RESOURCES.has(uri) ? … : { uri, mimeType: \'text/plain\', text: wrapUntrustedJson(data, uri) })')
+  if (!/UNWRAPPED_RESOURCES\.has\(uri\)\s*\?[\s\S]{0,200}?:\s*\{ uri, mimeType: 'text\/plain', text: wrapUntrustedJson\(data, uri[,)]/.test(hostedContent)) {
+    fail('The hosted resources/read does not wrap by default (expected UNWRAPPED_RESOURCES.has(uri) ? … : { uri, mimeType: \'text/plain\', text: wrapUntrustedJson(data, uri…) })')
   }
   if (listSource !== undefined && hostedSource !== undefined) {
     const listed = new Set([...listSource.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]))

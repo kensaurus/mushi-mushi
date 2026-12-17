@@ -61,8 +61,10 @@ export type UntrustedContentRole =
  * an SDK sent (REPORTER_DATA), is cut like any token: a pasted link may carry
  * someone else's credentials.
  *   - Only https, or http to this machine (a local self-host).
- *   - A Storage link only when its token is a storage-sign token: a `url`
- *     claim and no `role` or `sub` (a service or user token is never kept).
+ *   - A Storage link only on this deployment's own storage origin
+ *     (`storageOrigin`; none given, none kept) and only when its token is a
+ *     storage-sign token: a `url` claim and no `role` or `sub` (a service or
+ *     user token is never kept).
  *   - An S3 link only with an AWS4 signature (it names an access key id, not
  *     a secret).
  * A kept URL holds no quote, space, backslash or angle bracket, so it cannot
@@ -83,7 +85,7 @@ function jwtClaims(token: string): Record<string, unknown> | null {
   }
 }
 
-function isSignedLink(raw: string): boolean {
+function isSignedLink(raw: string, storageOrigin: string | undefined): boolean {
   if (!/^https?:\/\/[^\s"'<>`\\]+$/.test(raw)) return false
   let u: URL
   try {
@@ -95,19 +97,29 @@ function isSignedLink(raw: string): boolean {
   const local = host === 'localhost' || host === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
   if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return false
   if (/^\/storage\/v1\/object\/(?:upload\/)?sign\//.test(u.pathname)) {
+    if (!storageOrigin || u.origin !== storageOrigin) return false
     const claims = jwtClaims(u.searchParams.get('token') ?? '')
     return !!claims && typeof claims.url === 'string' && !('role' in claims) && !('sub' in claims)
   }
   return u.searchParams.get('X-Amz-Algorithm') === 'AWS4-HMAC-SHA256' && /^[0-9a-f]{64}$/.test(u.searchParams.get('X-Amz-Signature') ?? '')
 }
 
+/** The origin of `url`, or undefined when it is not a URL. */
+function originOf(url: string | undefined): string | undefined {
+  try {
+    return url ? new URL(url).origin : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** `value` with each signed link in an API-filled URL field replaced by a placeholder (kept in `kept`). */
-function maskSignedFields(value: unknown, kept: string[], tag: string, key = ''): unknown {
-  if (typeof value === 'string') return URL_FIELD.test(key) && isSignedLink(value) ? `${tag}${kept.push(value) - 1}Z` : value
-  if (Array.isArray(value)) return value.map((v) => maskSignedFields(v, kept, tag, key))
+function maskSignedFields(value: unknown, kept: string[], tag: string, storageOrigin: string | undefined, key = ''): unknown {
+  if (typeof value === 'string') return URL_FIELD.test(key) && isSignedLink(value, storageOrigin) ? `${tag}${kept.push(value) - 1}Z` : value
+  if (Array.isArray(value)) return value.map((v) => maskSignedFields(v, kept, tag, storageOrigin, key))
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(value)) out[k] = REPORTER_DATA.has(k) ? v : maskSignedFields(v, kept, tag, k)
+    for (const [k, v] of Object.entries(value)) out[k] = REPORTER_DATA.has(k) ? v : maskSignedFields(v, kept, tag, storageOrigin, k)
     return out
   }
   return value
@@ -144,7 +156,7 @@ export function wrapUntrusted(content: string, role: UntrustedContentRole, resto
  * Wrap a structured object (e.g. a parsed JSON report) by JSON-serialising
  * it first, then delegating to `wrapUntrusted`.
  */
-export function wrapUntrustedJson(value: unknown, role: UntrustedContentRole): string {
+export function wrapUntrustedJson(value: unknown, role: UntrustedContentRole, opts: { storageOrigin?: string } = {}): string {
   let data = value
   if (typeof value === 'string') {
     try {
@@ -157,7 +169,7 @@ export function wrapUntrustedJson(value: unknown, role: UntrustedContentRole): s
   // Signed links in API-filled URL fields stay whole; everything else is fenced as usual.
   const kept: string[] = []
   const tag = `MUSHISIGNEDURL${Math.random().toString(36).slice(2, 10)}N`
-  const text = JSON.stringify(maskSignedFields(data, kept, tag), null, 2)
+  const text = JSON.stringify(maskSignedFields(data, kept, tag, originOf(opts.storageOrigin)), null, 2)
   return wrapUntrusted(text, role, (fenced) =>
     kept.length === 0 ? fenced : fenced.replace(new RegExp(`${tag}(\\d+)Z`, 'g'), (_m, i: string) => kept[Number(i)] ?? ''),
   )

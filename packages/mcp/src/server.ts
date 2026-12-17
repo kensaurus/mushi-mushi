@@ -925,14 +925,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
    */
   function wrappedJsonText(value: unknown, role: UntrustedContentRole) {
     return {
-      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role) }],
+      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role, { storageOrigin: apiEndpoint }) }],
     };
   }
 
   /** Like wrappedJsonText but also carries structuredContent (for outputSchema tools). */
   function wrappedJsonResult(value: unknown, role: UntrustedContentRole) {
     return {
-      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role) }],
+      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role, { storageOrigin: apiEndpoint }) }],
       structuredContent: value as Record<string, unknown>,
     };
   }
@@ -6707,7 +6707,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
             if (b?.type !== 'text' || typeof b.text !== 'string' || isWrappedUntrusted(b.text)) {
               return block;
             }
-            return { ...b, text: wrapUntrustedJson(b.text, name) };
+            return { ...b, text: wrapUntrustedJson(b.text, name, { storageOrigin: apiEndpoint }) };
           }),
         };
       });
@@ -6733,7 +6733,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           contents: r.contents.map((block: unknown) => {
             const b = block as { uri?: unknown; text?: unknown; mimeType?: unknown };
             if (typeof b?.text !== 'string' || isWrappedUntrusted(b.text) || (typeof b.uri === 'string' && unwrappedUris.has(b.uri))) return block;
-            return { ...b, mimeType: 'text/plain', text: wrapUntrustedJson(b.text, typeof b.uri === 'string' ? b.uri : 'resource') };
+            return { ...b, mimeType: 'text/plain', text: wrapUntrustedJson(b.text, typeof b.uri === 'string' ? b.uri : 'resource', { storageOrigin: apiEndpoint }) };
           }),
         };
       });

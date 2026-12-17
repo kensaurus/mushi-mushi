@@ -2668,7 +2668,7 @@ async function invokeToolAsResult(
     // A deprecated alias inherits its successor's treatment.
     const text = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
       ? JSON.stringify(data, null, 2)
-      : wrapUntrustedJson(data, name as string)
+      : wrapUntrustedJson(data, name as string, { storageOrigin: Deno.env.get('SUPABASE_URL') })
     // On a chat connection a result past ~150k characters overflows the
     // assistant's context: fail with how to narrow it instead (ADR 0097).
     // Editor connections keep their larger results (codebase digests).
@@ -2758,7 +2758,7 @@ async function handleResourcesRead(params: Record<string, unknown>, ctx: CallCon
     contents: [
       UNWRAPPED_RESOURCES.has(uri)
         ? { uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }
-        : { uri, mimeType: 'text/plain', text: wrapUntrustedJson(data, uri) },
+        : { uri, mimeType: 'text/plain', text: wrapUntrustedJson(data, uri, { storageOrigin: Deno.env.get('SUPABASE_URL') }) },
     ],
   }
 }

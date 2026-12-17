@@ -69,6 +69,11 @@ describe('chat directory requirements on the hosted server', () => {
     expect(unwrapped).toContain("'fetch'")
   })
 
+  it("wraps results and resources knowing this deployment's own storage, so only its signed links stay whole", () => {
+    expect(MCP).toContain("wrapUntrustedJson(data, name as string, { storageOrigin: Deno.env.get('SUPABASE_URL') })")
+    expect(MCP).toContain("wrapUntrustedJson(data, uri, { storageOrigin: Deno.env.get('SUPABASE_URL') })")
+  })
+
   it('caps a chat result at 150,000 characters with how to narrow it, editors unchanged', () => {
     const invoke = MCP.split('async function invokeToolAsResult(')[1]!.split('\n}\n')[0]!
     expect(invoke).toContain('const oversized = isChatConnection(ctx) ? oversizedResultMessage(name, text.length) : null')
