@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { isKeySafeEndpoint, missingApiKeyReport, resolveStdioCredentials, type CliConfigSnapshot } from '../stdio-config.js'
+import { endpointKeySafety, isKeySafeEndpoint, missingApiKeyReport, resolveStdioCredentials, type CliConfigSnapshot } from '../stdio-config.js'
 
 const DEFAULT_ENDPOINT = 'https://default.example/functions/v1/api'
 const NO_CLI: CliConfigSnapshot = { path: '/home/u/.config/mushi/config.json', found: false }
@@ -174,5 +174,30 @@ describe('missingApiKeyReport', () => {
     expect(report).toContain(NO_CLI.path)
     expect(report).not.toContain('did not expand')
     expect(report).toContain(`MUSHI_API_ENDPOINT  unset → ${DEFAULT_ENDPOINT}`)
+  })
+})
+
+describe('plain http:// to the private network needs MUSHI_ALLOW_INSECURE_HTTP=1', () => {
+  const LAN = 'http://host.docker.internal:54321/functions/v1/api'
+
+  it('refuses a private-network address by default and names the switch', () => {
+    const r = resolveStdioCredentials({ MUSHI_API_KEY: 'mushi_k', MUSHI_API_ENDPOINT: LAN }, NO_CLI, DEFAULT_ENDPOINT)
+    expect(r.endpoint).toBe('')
+    expect(r.endpointError).toContain('MUSHI_ALLOW_INSECURE_HTTP=1')
+  })
+
+  it('allows it with the switch, with a warning', () => {
+    const r = resolveStdioCredentials({ MUSHI_API_KEY: 'mushi_k', MUSHI_API_ENDPOINT: LAN, MUSHI_ALLOW_INSECURE_HTTP: '1' }, NO_CLI, DEFAULT_ENDPOINT)
+    expect(r).toMatchObject({ endpoint: LAN, endpointError: null, apiKey: 'mushi_k' })
+    expect(r.endpointWarning).toMatch(/over plain http:\/\//)
+  })
+
+  it('never allows a public host, and does not offer the switch', () => {
+    const r = resolveStdioCredentials({ MUSHI_API_KEY: 'mushi_k', MUSHI_API_ENDPOINT: 'http://api.example.com/api', MUSHI_ALLOW_INSECURE_HTTP: '1' }, NO_CLI, DEFAULT_ENDPOINT)
+    expect(r.endpoint).toBe('')
+    expect(r.endpointError).not.toContain('MUSHI_ALLOW_INSECURE_HTTP')
+    for (const [url, want] of [['http://10.1.2.3/api', 'lan'], ['http://172.16.0.1/api', 'lan'], ['http://172.32.0.1/api', 'no'], ['http://mushi.local/api', 'lan'], ['https://x.example/api', 'safe']] as const) {
+      expect(endpointKeySafety(url), url).toBe(want)
+    }
   })
 })

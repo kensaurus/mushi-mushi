@@ -104,12 +104,35 @@ function isLoopbackHost(hostname: string): boolean {
   return !!v4 && v4[1] === '127' && v4.slice(1).every((o) => Number(o) <= 255)
 }
 
+/** The switch that allows plain http:// to a machine on the private network (privateNetworkHost). */
+export const ALLOW_INSECURE_HTTP_ENV = 'MUSHI_ALLOW_INSECURE_HTTP'
+
+/**
+ * A machine on the private network, by address or name: RFC 1918 IPv4
+ * (10/8, 172.16/12, 192.168/16), a `*.local` mDNS name, or
+ * `host.docker.internal` (a container reaching its host). Plain http:// to one
+ * of these is allowed only with MUSHI_ALLOW_INSECURE_HTTP=1; to any other
+ * host, never.
+ */
+export function privateNetworkHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  if (host === 'host.docker.internal' || host.endsWith('.local')) return true
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (!v4 || !v4.slice(1).every((o) => Number(o) <= 255)) return false
+  const [a, b] = [Number(v4[1]), Number(v4[2])]
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)
+}
+
+const warnedHosts = new Set<string>()
+
 /**
  * Why a key or token may not be sent to `url`, or null when it may: an
- * https:// URL, or http:// to this machine only. Plain http:// to any other
- * host would carry the credential unencrypted.
+ * https:// URL, or http:// to this machine. Plain http:// to a machine on the
+ * private network is allowed only with MUSHI_ALLOW_INSECURE_HTTP=1, with a
+ * warning each time a process first uses it; plain http:// to any other host
+ * would carry the credential unencrypted and is always refused.
  */
-export function insecureEndpointReason(url: string): string | null {
+export function insecureEndpointReason(url: string, env: Readonly<Record<string, string | undefined>> = process.env): string | null {
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -118,9 +141,20 @@ export function insecureEndpointReason(url: string): string | null {
   }
   if (parsed.protocol === 'https:') return null
   if (parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname)) return null
+  const lan = parsed.protocol === 'http:' && privateNetworkHost(parsed.hostname)
+  if (lan && env[ALLOW_INSECURE_HTTP_ENV] === '1') {
+    if (!warnedHosts.has(parsed.host)) {
+      warnedHosts.add(parsed.host)
+      process.stderr.write(`Warning: sending the key to ${parsed.host} over plain http:// (${ALLOW_INSECURE_HTTP_ENV}=1); anyone on that network can read it.\n`)
+    }
+    return null
+  }
   return (
     `Endpoint must use https:// (got ${parsed.protocol}//${parsed.host}): a key sent over plain http:// ` +
-    'to another machine travels unencrypted. Plain http:// works only for this machine (localhost, 127.0.0.1, [::1]).'
+    'to another machine travels unencrypted. Plain http:// works for this machine (localhost, 127.0.0.1, [::1])' +
+    (lan
+      ? `, or for this private-network address if you set ${ALLOW_INSECURE_HTTP_ENV}=1 (a devcontainer or a LAN self-host). Better: put the server behind https://.`
+      : '. Put the server behind https://.')
   )
 }
 

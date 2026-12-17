@@ -91,3 +91,34 @@ describe('resolveCloudEndpoint', () => {
     expect(resolveCloudEndpoint('http://localhost:54321/functions/v1/api')).toBe('http://localhost:54321/functions/v1/api')
   })
 })
+
+describe('plain http:// to the private network (MUSHI_ALLOW_INSECURE_HTTP=1)', () => {
+  const LAN = ['http://192.168.1.20:54321/functions/v1/api', 'http://10.0.0.5/api', 'http://172.20.0.3:8000/api', 'http://mushi.local/api', 'http://host.docker.internal:54321/functions/v1/api']
+
+  it.each(LAN)('refuses %s by default and names the switch', (url) => {
+    expect(insecureEndpointReason(url, {})).toMatch(/MUSHI_ALLOW_INSECURE_HTTP=1/)
+  })
+
+  it.each(LAN)('allows %s with the switch, with a warning', (url) => {
+    const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+    try {
+      expect(insecureEndpointReason(url, { MUSHI_ALLOW_INSECURE_HTTP: '1' })).toBeNull()
+      expect(String(said.mock.calls[0]?.[0] ?? '')).toMatch(/^Warning: sending the key to .* over plain http:\/\//)
+    } finally {
+      said.mockRestore()
+    }
+  })
+
+  it.each(['http://api.example.com', 'http://8.8.8.8/api', 'http://172.32.0.1/api', 'http://192.169.0.1/api', 'http://localhost.evil.test'])(
+    'never allows %s, switch or not, and does not offer the switch',
+    (url) => {
+      const why = insecureEndpointReason(url, { MUSHI_ALLOW_INSECURE_HTTP: '1' })
+      expect(why).toMatch(/must use https/)
+      expect(why).not.toMatch(/MUSHI_ALLOW_INSECURE_HTTP/)
+    },
+  )
+
+  it('takes only "1" as the switch', () => {
+    expect(insecureEndpointReason('http://10.0.0.5/api', { MUSHI_ALLOW_INSECURE_HTTP: 'true' })).toMatch(/must use https/)
+  })
+})

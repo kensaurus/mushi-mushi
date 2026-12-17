@@ -126,14 +126,38 @@ function isLoopbackHost(hostname: string): boolean {
 }
 
 /**
+ * A machine on the private network: RFC 1918 IPv4, `*.local` or
+ * `host.docker.internal`. A copy of the CLI's privateNetworkHost.
+ */
+function privateNetworkHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  if (host === 'host.docker.internal' || host.endsWith('.local')) return true
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (!v4 || !v4.slice(1).every((o) => Number(o) <= 255)) return false
+  const [a, b] = [Number(v4[1]), Number(v4[2])]
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)
+}
+
+const warnedServers = new Set<string>()
+
+/**
  * The server (scheme, host and port) the key goes to with this config; ''
  * when the address is not a URL, or is plain http:// to another machine
- * (the key would travel unencrypted). Then no key is sent.
+ * (the key would travel unencrypted). Then no key is sent. Plain http:// to
+ * a private-network address is allowed when VS Code was started with
+ * MUSHI_ALLOW_INSECURE_HTTP=1, with a warning.
  */
 function serverOf(address: string): string {
   try {
     const u = new URL(address)
     if (u.protocol === 'https:' || (u.protocol === 'http:' && isLoopbackHost(u.hostname))) return u.origin
+    if (u.protocol === 'http:' && privateNetworkHost(u.hostname) && process.env.MUSHI_ALLOW_INSECURE_HTTP === '1') {
+      if (!warnedServers.has(u.origin)) {
+        warnedServers.add(u.origin)
+        void vscode.window.showWarningMessage(`Mushi Mushi: sending your key to ${u.origin} over plain http:// (MUSHI_ALLOW_INSECURE_HTTP=1); anyone on that network can read it.`)
+      }
+      return u.origin
+    }
     return ''
   } catch {
     return ''
@@ -141,7 +165,7 @@ function serverOf(address: string): string {
 }
 
 const NOT_KEY_SAFE =
-  'the server address in your settings is not an https:// URL (plain http:// works only for this machine: localhost, 127.0.0.1, [::1])'
+  'the server address in your settings is not an https:// URL (plain http:// works only for this machine: localhost, 127.0.0.1, [::1]; for a private-network address, start VS Code with MUSHI_ALLOW_INSECURE_HTTP=1)'
 
 function keyDestination(config: MushiConfig): string {
   return serverOf(config.transport === 'http' ? config.mcpHttpUrl : config.endpoint)

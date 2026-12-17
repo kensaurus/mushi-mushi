@@ -213,7 +213,7 @@ async function main() {
     const report = [
       '',
       `[mushi-mcp] ${CREDENTIALS.endpointError}`,
-      '            Serving setup mode until it is an http(s) URL, for example',
+      '            Serving setup mode until it is an https:// URL, for example',
       '            https://xyz.supabase.co/functions/v1/api',
       '',
     ].join('\n')
@@ -224,6 +224,7 @@ async function main() {
     }))
     return
   }
+  if (CREDENTIALS.endpointWarning) log.warn(`[mushi-mcp] ${CREDENTIALS.endpointWarning}`)
   if (CREDENTIALS.apiKeySource === 'cli-config') {
     log.info('[mushi-mcp] Using API key from the CLI config (~/.config/mushi/config.json)')
   }

@@ -58,6 +58,8 @@ export interface ResolvedStdioCredentials {
    * instead of the one the operator meant.
    */
   endpointError: string | null
+  /** Set when MUSHI_ALLOW_INSECURE_HTTP=1 lets the key go over plain http:// to a private-network address. */
+  endpointWarning: string | null
   /**
    * Set when the CLI config has a key for another server than `endpoint`. The
    * key is then left out: it goes only to the server it was saved for.
@@ -88,17 +90,42 @@ function isLoopbackHost(hostname: string): boolean {
 }
 
 /**
- * The only endpoints the key may be sent to: an https: URL, or http: to this
- * machine. Plain http: to another host would carry the key unencrypted.
+ * A machine on the private network: RFC 1918 IPv4, `*.local` or
+ * `host.docker.internal`. A copy of the CLI's privateNetworkHost.
+ */
+function privateNetworkHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  if (host === 'host.docker.internal' || host.endsWith('.local')) return true
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (!v4 || !v4.slice(1).every((o) => Number(o) <= 255)) return false
+  const [a, b] = [Number(v4[1]), Number(v4[2])]
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)
+}
+
+/**
+ * Whether the key may be sent to `value`: `safe` for an https: URL or http:
+ * to this machine; `lan` for http: to the private network, allowed only with
+ * MUSHI_ALLOW_INSECURE_HTTP=1; `no` otherwise (plain http: to a public host
+ * would carry the key unencrypted).
+ * @internal Exported for tests only.
+ */
+export function endpointKeySafety(value: string): 'safe' | 'lan' | 'no' {
+  try {
+    const u = new URL(value)
+    if (u.protocol === 'https:' || (u.protocol === 'http:' && isLoopbackHost(u.hostname))) return 'safe'
+    return u.protocol === 'http:' && privateNetworkHost(u.hostname) ? 'lan' : 'no'
+  } catch {
+    return 'no'
+  }
+}
+
+/**
+ * The only endpoints the key may be sent to without the switch: an https:
+ * URL, or http: to this machine.
  * @internal Exported for tests only.
  */
 export function isKeySafeEndpoint(value: string): boolean {
-  try {
-    const u = new URL(value)
-    return u.protocol === 'https:' || (u.protocol === 'http:' && isLoopbackHost(u.hostname))
-  } catch {
-    return false
-  }
+  return endpointKeySafety(value) === 'safe'
 }
 
 /**
@@ -129,10 +156,16 @@ export function resolveStdioCredentials(
   const cliKey = cli.apiKey?.trim() ?? ''
   const cliEndpoint = cli.endpoint?.trim() ?? ''
   const configured = envEndpoint || cliEndpoint
+  const safety = configured ? endpointKeySafety(configured) : 'safe'
+  const allowLan = safety === 'lan' && env.MUSHI_ALLOW_INSECURE_HTTP === '1'
   const endpointError =
-    configured && !isKeySafeEndpoint(configured)
-      ? `${envEndpoint ? 'MUSHI_API_ENDPOINT' : `"endpoint" in ${cli.path}`} is not an https:// URL (plain http:// works only for this machine: localhost, 127.0.0.1, [::1]): ${JSON.stringify(configured.slice(0, 200))}`
+    safety !== 'safe' && !allowLan
+      ? `${envEndpoint ? 'MUSHI_API_ENDPOINT' : `"endpoint" in ${cli.path}`} is not an https:// URL (plain http:// works only for this machine: localhost, 127.0.0.1, [::1]` +
+        `${safety === 'lan' ? '; for this private-network address set MUSHI_ALLOW_INSECURE_HTTP=1 in the server\'s env block' : ''}): ${JSON.stringify(configured.slice(0, 200))}`
       : null
+  const endpointWarning = allowLan
+    ? `Sending the key to ${configured.slice(0, 200)} over plain http:// (MUSHI_ALLOW_INSECURE_HTTP=1); anyone on that network can read it.`
+    : null
   const endpoint = endpointError ? '' : configured || defaultEndpoint
   const keyServer = cli.apiKeyEndpoint?.trim() || cliEndpoint || defaultEndpoint
   const savedKeyFor = !envKey && cliKey && endpoint && !sameOrigin(endpoint, keyServer) ? keyServer : null
@@ -144,6 +177,7 @@ export function resolveStdioCredentials(
     apiKeySource: envKey ? 'env' : usableCliKey ? 'cli-config' : '',
     placeholders,
     endpointError,
+    endpointWarning,
     savedKeyFor,
   }
 }
