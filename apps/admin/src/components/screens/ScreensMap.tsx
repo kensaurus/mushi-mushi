@@ -306,7 +306,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="truncate text-lg font-semibold text-fg">{screen.label}</h2>
-          <p className="truncate font-mono text-xs text-fg-muted">{screen.key}</p>
+          <p className="truncate text-xs text-fg-muted">{screen.key}</p>
         </div>
         <Btn kind="quiet" variant="ghost" size="sm" onClick={onClose} aria-label="Close this screen" className="shrink-0">
           Close

@@ -216,7 +216,7 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
   return (
     <li className="flex flex-col gap-2 rounded-md border border-edge-subtle p-3" data-testid={`ci-placement-repo-${repo.repo}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-xs font-semibold text-fg">{repo.repo}</span>
+        <span className="text-xs font-semibold text-fg">{repo.repo}</span>
         <RepoVisibilityBadge visibility={repo.visibility} />
       </div>
       {repo.controller ? (
@@ -252,7 +252,7 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
           )}
           {v && (
             <p className="text-xs text-fg-secondary">
-              <span className="font-mono">vars.{v.name}</span> picks the runner for {v.jobs} job{v.jobs === 1 ? '' : 's'}. Now: <span className="font-medium text-fg">{currentPlacement(v).text}</span>
+              <code>vars.{v.name}</code> picks the runner for {v.jobs} job{v.jobs === 1 ? '' : 's'}. Now: <span className="font-medium text-fg">{currentPlacement(v).text}</span>
             </p>
           )}
           {data.canRequest && v && (
@@ -287,7 +287,7 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
                     }}
                   />
                   <span>
-                    Self-hosted: <span className="font-mono">{l.label}</span>{' '}
+                    Self-hosted: <span>{l.label}</span>{' '}
                     {(() => {
                       const served = labelServedBy(l.label, l.online, l.runners, machines)
                       return (
@@ -547,8 +547,8 @@ function RequestRow({ r, data, onChanged }: { r: PlacementRequestRow; data: CiPl
     <li className="flex flex-col gap-1 py-2 text-xs" data-testid={`ci-placement-request-${r.id}`}>
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={status.tone === 'ok' ? 'ok' : status.tone === 'danger' ? 'danger' : status.tone === 'warn' ? 'warn' : status.tone === 'info' ? 'info' : 'neutral'}>{status.label}</Badge>
-        <span className="font-mono text-fg">{r.payload.repo}</span>
-        <span className="font-mono text-fg-secondary">{requestSummary(r)}</span>
+        <span className="text-fg">{r.payload.repo}</span>
+        <span className="text-fg-secondary">{requestSummary(r)}</span>
         <span className="text-2xs text-fg-muted">
           <RelativeTime value={r.requested_at} />
         </span>
@@ -558,7 +558,7 @@ function RequestRow({ r, data, onChanged }: { r: PlacementRequestRow; data: CiPl
       {r.status === 'pending_approval' && data.canDecide && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-2xs text-fg-muted">
-            You approve exactly this payload (hash <span className="font-mono">{r.payload_sha256.slice(0, 12)}</span>): expected now{' '}
+            You approve exactly this payload (hash <code>{r.payload_sha256.slice(0, 12)}</code>): expected now{' '}
             {r.payload.expected.exists ? `“${r.payload.expected.value}”` : 'not set'}.
           </span>
           <Btn kind="save" variant="ghost" size="sm" onClick={() => void act('approve')} disabled={busy}>
@@ -638,7 +638,7 @@ export function CiPlacementSection({
                     title={on ? on.words : 'No job seen this week'}
                     data-runs-on={a.runsOn ?? 'none'}
                   >
-                    <span className="font-mono text-fg-secondary" aria-hidden="true">
+                    <span className="text-fg-secondary" aria-hidden="true">
                       {on ? on.marks : '–'}
                     </span>
                     <span data-app-name>{a.name}</span>
@@ -717,7 +717,7 @@ export function CiPlacementSection({
           {watches.map((w) => (
             <li key={w.id} className="flex flex-wrap items-center gap-2">
               <Badge tone={w.status === 'alert' ? 'danger' : 'info'}>{WATCH_STATUS[w.status].label}</Badge>
-              <span className="font-mono text-fg">{w.repo}</span>
+              <span className="text-fg">{w.repo}</span>
               <span className="text-fg-secondary">
                 {w.variable} {w.new_value === null ? 'removed' : `→ ${w.new_value}`} · {w.jobs_seen}/10 jobs
                 {w.unexpected ? ` · ${w.unexpected} on another runner` : ''}

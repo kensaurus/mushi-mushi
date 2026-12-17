@@ -96,7 +96,7 @@ function RunsOn({ row }: { row: CiCompareRow }) {
       <ClassIcon row={row} />
       <span className="min-w-0">
         <span className="block font-medium text-fg">{t.title}</span>
-        {t.detail && <span className="block wrap-break-word font-mono text-2xs text-fg-muted">{t.detail}</span>}
+        {t.detail && <span className="block wrap-break-word text-2xs text-fg-muted">{t.detail}</span>}
         {row.expired > 0 && <span className="block text-2xs text-warn-foreground">{row.expired} expired after 24 h unpicked</span>}
       </span>
     </span>
@@ -116,7 +116,7 @@ function Cost({ row }: { row: CiCompareRow }) {
 function RepoHeading({ group }: { group: RepoCostGroup }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="font-mono text-xs font-semibold text-fg">{group.repo}</span>
+      <span className="text-xs font-semibold text-fg">{group.repo}</span>
       <RepoVisibilityBadge visibility={group.visibility} />
       {group.projectName && <span className="text-2xs text-fg-muted">{group.projectName}</span>}
     </span>

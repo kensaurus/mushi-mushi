@@ -239,7 +239,7 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
       {watch && !editing && (
         <div className="text-2xs text-fg-muted space-y-1">
           <p>
-            Watching <span className="font-mono text-fg-secondary">{watch.base_url}</span> · up to {watch.page_limit} pages
+            Watching <span className="text-fg-secondary">{watch.base_url}</span> · up to {watch.page_limit} pages
             a day ·{' '}
             {watch.estimated_credits_per_month
               ? `up to ${watch.estimated_credits_per_month.toLocaleString()}`
@@ -317,7 +317,7 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
             {data!.openPages.map((p) => (
               <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-2 text-2xs min-w-0">
                 <span className="min-w-0">
-                  <a href={p.url} target="_blank" rel="noopener noreferrer" className="font-mono text-fg hover:underline wrap-break-word">
+                  <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-fg hover:underline wrap-break-word">
                     {pathOf(p.url)}
                   </a>
                   <span className="text-fg-muted"> · {p.detail ?? p.problem}</span>

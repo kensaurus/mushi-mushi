@@ -60,7 +60,7 @@ export function CliSetupGuide({ projectId, sdkInstalled = false, className = '' 
     >
       <h3 className="text-sm font-semibold text-fg">Set up the SDK</h3>
       <p className="mt-1 text-xs text-fg-muted">
-        Run <span className="font-mono">npx mushi-mushi</span> in your app repo — the wizard handles everything.
+        Run <code>npx mushi-mushi</code> in your app repo — the wizard handles everything.
       </p>
       <ol className="mt-4 space-y-3">
         {STEPS.map((step) => {

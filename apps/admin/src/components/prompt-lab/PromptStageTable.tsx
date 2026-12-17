@@ -214,7 +214,7 @@ export function PromptStageTable({
               <li key={p.id} className="space-y-1 py-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   {renderState(p)}
-                  <span className="min-w-0 break-all font-mono text-2xs text-fg-muted" data-testid="prompt-version-id">{p.version}</span>
+                  <span className="min-w-0 break-all text-2xs text-fg-muted" data-testid="prompt-version-id">{p.version}</span>
                 </div>
                 <p className="flex flex-wrap items-center gap-x-3 text-fg-muted tabular-nums">
                   <GradeBar score={score} />
@@ -277,7 +277,7 @@ export function PromptStageTable({
                       {/* The same mark as Triage grading, with the share in words. */}
                       {renderState(p)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-1.5 font-mono text-2xs text-fg-muted" data-testid="prompt-version-id">
+                    <td className="whitespace-nowrap px-2 py-1.5 text-2xs text-fg-muted" data-testid="prompt-version-id">
                       {p.version}
                     </td>
                     <td className="px-2 py-1.5" title="Average grade from Triage grading; higher is better.">

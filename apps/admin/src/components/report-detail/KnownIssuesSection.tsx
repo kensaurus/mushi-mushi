@@ -147,7 +147,7 @@ export function KnownIssuesSection({
               <IconExternalLink className="shrink-0 mt-0.5" aria-hidden />
             </a>
             <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-              <span className="text-2xs text-fg-muted font-mono">{sourceLabel(issue.url)}</span>
+              <span className="text-2xs text-fg-muted">{sourceLabel(issue.url)}</span>
               {issue.attached_by ? <Badge>Attached by hand</Badge> : null}
             </div>
             {issue.snippet ? (

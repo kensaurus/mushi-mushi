@@ -293,7 +293,7 @@ function PageRow({ row, open, onToggle }: { row: UxScorecardRow; open: boolean; 
         <td className="px-3 py-2">
           <button type="button" onClick={onToggle} aria-expanded={open} className="text-left">
             <span className="block font-medium text-fg">{row.label}</span>
-            <span className="block font-mono text-2xs text-fg-muted">{row.key}</span>
+            <span className="block text-2xs text-fg-muted">{row.key}</span>
           </button>
         </td>
         <td className="px-3 py-2">

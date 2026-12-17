@@ -33,8 +33,7 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
     return (
       <div
         data-testid="anti-gaming-not-checked"
-        // mushi-mushi-allowlist: one status row (role/aria on the element), not a card in a card; Card takes no role
-        className="flex flex-col gap-2 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+        className="layout-section flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="flex min-w-0 items-start gap-2">
           <StatusGlyph tone="off" className="mt-0.5 shrink-0" />
@@ -79,8 +78,8 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
     return (
       <StatusBannerShell
         tone="warn"
-        title={`${stats.flaggedDevices} flagged device${stats.flaggedDevices === 1 ? '' : 's'}`}
-        subtitle={stats.topPriorityLabel}
+        // The count is the Flagged tile's; the line says what to do.
+        title={stats.flaggedDevices === 1 ? 'Check the flagged device before you unflag it' : 'Check each flagged device before you unflag it'}
         action={
           onTab ? (
             <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('devices')}>

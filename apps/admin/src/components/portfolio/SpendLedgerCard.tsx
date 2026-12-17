@@ -35,7 +35,7 @@ import type { IconFor } from './AppIconChips'
 const VENDORS: BillVendor[] = ['vercel', 'aws', 'supabase', 'other']
 const SELECT = 'rounded-sm border border-edge bg-surface-root px-2 py-1 text-xs'
 
-const TD = 'px-2 py-1 text-right font-mono tabular-nums'
+const TD = 'px-2 py-1 text-right tabular-nums'
 
 function Cell({ source, title }: { source: LedgerSource; title?: string }) {
   const c = ledgerCell(source)
@@ -249,7 +249,7 @@ export function SpendLedgerCard({
                     })}
                   </tbody>
                   <tfoot>
-                    <tr className="font-mono text-fg-secondary">
+                    <tr className="text-fg-secondary">
                       <td className="px-2 py-1 font-sans font-semibold">All apps</td>
                       <td className={TD}>{formatUsd(data.totals.mushiLlmUsd)}</td>
                       <td className={TD}>{formatUsd(data.totals.providerLlmUsd)}</td>

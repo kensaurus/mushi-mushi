@@ -561,7 +561,7 @@ function TicketRow({
               </Badge>
             )}
             {shipped && release && (
-              <Badge className="shrink-0 font-mono text-3xs">v{release.version}</Badge>
+              <Badge className="shrink-0 text-3xs">v{release.version}</Badge>
             )}
           </div>
           <InlineProof className="truncate border-0 bg-transparent px-0 py-0">

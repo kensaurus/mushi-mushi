@@ -455,11 +455,11 @@ function InvoicesSection({ projectId, hasCustomer, isComplimentary }: InvoicesSe
         <tbody>
           {invoices.map((inv) => (
             <tr key={inv.id} className="border-t border-edge-subtle">
-              <td className="py-1 font-mono text-fg-secondary">{inv.number ?? inv.id.slice(0, 12)}</td>
+              <td className="py-1 text-fg-secondary">{inv.number ?? inv.id.slice(0, 12)}</td>
               <td className="py-1 text-fg-muted">
                 {consoleDate(inv.period_start * 1000)} → {consoleDate(inv.period_end * 1000)}
               </td>
-              <td className="py-1 text-right font-mono text-fg">
+              <td className="py-1 text-right text-fg">
                 {formatMoney(inv.amount_paid > 0 ? inv.amount_paid : inv.amount_due, inv.currency)}
               </td>
               <td className="py-1 pl-2">

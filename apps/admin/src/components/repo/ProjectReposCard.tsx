@@ -246,7 +246,7 @@ export function ProjectReposCard({ projectId }: Props) {
               </ActionPillRow>
             </div>
             {repo.path_globs && repo.path_globs.length > 0 && (
-              <p className="text-xs text-fg-faint font-mono">globs: {repo.path_globs.join(', ')}</p>
+              <p className="text-xs text-fg-faint">globs: {repo.path_globs.join(', ')}</p>
             )}
 
             {editingId === repo.id && (

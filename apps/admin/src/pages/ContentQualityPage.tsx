@@ -513,7 +513,7 @@ export function ContentQualityPage() {
                         <span className="inline-flex items-center gap-1.5 text-2xs font-semibold text-fg-secondary">
                           <GroupIcon size={14} className="text-fg-muted" />
                           <span className="capitalize">{group.type.replace(/_/g, ' ')}</span>
-                          {group.lang && <span className="font-mono uppercase text-fg-muted">{group.lang}</span>}
+                          {group.lang && <span className="uppercase text-fg-muted">{group.lang}</span>}
                           <span className="font-normal text-fg-muted">· {group.rows.length}</span>
                         </span>
                       </td>

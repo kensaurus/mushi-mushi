@@ -181,7 +181,7 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
               return (
                 <li key={s.id} className="space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
-                    <span className="font-mono text-fg-secondary">
+                    <span className="text-fg-secondary">
                       {s.label ? `${s.label} · ` : ''}
                       {s.root_path}
                     </span>

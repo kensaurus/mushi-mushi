@@ -110,7 +110,7 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun, r
                 {SEVERITY_LABEL[f.severity]}
               </span>
               {f.file !== '(general)' && (
-                <span className="font-mono text-fg-faint"> {f.file}{f.line ? `:${f.line}` : ''}</span>
+                <span className="text-fg-faint"> {f.file}{f.line ? `:${f.line}` : ''}</span>
               )}
               <span className="text-fg-secondary">
                 : <VitalText text={f.issue} />

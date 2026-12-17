@@ -970,7 +970,7 @@ export function JudgePage() {
                         >
                           {display}
                         </Link>
-                        <InlineProof className="mt-0.5 border-0 bg-transparent px-0 py-0 font-mono text-3xs">
+                        <InlineProof className="mt-0.5 border-0 bg-transparent px-0 py-0 text-3xs">
                           {e.report_id.slice(0, 8)}
                           {e.report_severity && (
                             <>
@@ -1005,12 +1005,12 @@ export function JudgePage() {
                       <td className="py-1.5 px-3 text-right"><ScorePill value={e.component_score} /></td>
                       <td className="py-1.5 px-3 text-right"><ScorePill value={e.repro_score} /></td>
                       <td className="py-1.5 px-3">
-                        <SignalChip tone="neutral" className="font-mono">
+                        <SignalChip tone="neutral">
                           {e.prompt_version ?? '—'}
                         </SignalChip>
                       </td>
                       <td className="py-1.5 px-3 truncate max-w-48">
-                        <SignalChip tone="neutral" className="font-mono">
+                        <SignalChip tone="neutral">
                           {e.judge_model ?? '—'}
                         </SignalChip>
                         {e.judge_fallback_used && (
@@ -1103,7 +1103,7 @@ function JudgeGradeRows({ evals }: { evals: readonly EvalRow[] }) {
             {note ? <p className="line-clamp-1 text-xs text-fg-muted" title={note}>{firstSentence(note) ?? note}</p> : null}
             <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-faint">
               {e.report_severity ? <SignalChip tone={severityChipTone(e.report_severity)}>{e.report_severity}</SignalChip> : null}
-              {e.prompt_version ? <span className="font-mono">{e.prompt_version}</span> : null}
+              {e.prompt_version ? <span>{e.prompt_version}</span> : null}
               <RelativeTime value={e.created_at} />
             </p>
           </li>
@@ -1156,7 +1156,7 @@ function JudgePromptTable({
           isSelected ? 'bg-brand/10 text-fg' : ''
         }`}
       >
-        <td className="whitespace-nowrap py-1.5 px-3 font-mono text-fg">{p.version}</td>
+        <td className="whitespace-nowrap py-1.5 px-3 text-fg">{p.version}</td>
         {linked && (
           <>
             <td className="py-1.5 px-3 text-right"><ScorePill value={p.avg_judge_score} /></td>

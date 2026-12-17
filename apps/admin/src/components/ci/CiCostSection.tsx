@@ -223,7 +223,7 @@ function WhatIfs({ data }: { data: CiCompare }) {
           return (
             <li key={w.id} className="flex flex-col gap-1 rounded-md border border-edge-subtle p-2.5 text-xs">
               <p className="font-medium text-fg">
-                Move {w.workflow} in <span className="font-mono">{w.repo}</span> to {w.to.runnerClass === 'github_hosted' ? 'GitHub-hosted' : to}
+                Move {w.workflow} in <span>{w.repo}</span> to {w.to.runnerClass === 'github_hosted' ? 'GitHub-hosted' : to}
               </p>
               <p className="tabular-nums">
                 <span className={saves ? 'font-semibold text-ok' : 'font-semibold text-fg'}>{formatDelta(w.monthCostDelta, w.currency)}</span>

@@ -92,7 +92,7 @@ function Stamp({ stamp }: { stamp: StageStamp }) {
       className={`ml-auto flex items-center gap-1 text-3xs font-semibold ${v.copy}`}
       aria-label={`Status: ${v.label}`}
     >
-      <span aria-hidden="true" className="font-mono text-3xs leading-none">{v.glyph}</span>
+      <span aria-hidden="true" className="text-3xs leading-none">{v.glyph}</span>
       {v.label}
     </span>
   )

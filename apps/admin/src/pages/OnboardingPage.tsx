@@ -639,7 +639,7 @@ export function OnboardingPage() {
           {createdProject ? (
             <Card className="p-4 border-ok/30 bg-ok/5">
               <p className="text-sm font-medium text-fg">
-                <span className="font-mono">{createdProject.name}</span> is ready
+                <span>{createdProject.name}</span> is ready
               </p>
               <p className="mt-0.5 text-xs text-fg-muted">Preparing your first diagnosis…</p>
             </Card>
@@ -802,7 +802,7 @@ export function OnboardingPage() {
             {setup.hasAnyProject
               ? 'Create a new project below, then copy the Project ID and CLI commands from the success panel.'
               : 'Name your app below, then copy the Project ID and CLI commands from the success panel.'}{' '}
-            Return to your terminal to paste credentials into <span className="font-mono">npx mushi-mushi</span>.
+            Return to your terminal to paste credentials into <code>npx mushi-mushi</code>.
           </p>
         </HelpBanner>
       )}

@@ -142,7 +142,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <ScoreBar score={iter.score} />
-                      <span className="font-mono text-3xs text-fg-faint">
+                      <span className="text-3xs text-fg-faint">
                         {(iter.ms_elapsed / 1000).toFixed(1)}s · {iter.model_cost_usd == null ? 'unpriced' : `$${Number(iter.model_cost_usd).toFixed(4)}`}
                       </span>
                     </div>
@@ -198,11 +198,11 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
           </div>
           <div className="flex gap-2">
             <span className="w-28 shrink-0">Producer</span>
-            <span className="font-mono">{run.primary_model}</span>
+            <span>{run.primary_model}</span>
           </div>
           <div className="flex gap-2">
             <span className="w-28 shrink-0">Judge</span>
-            <span className="font-mono">{run.judge_model}</span>
+            <span>{run.judge_model}</span>
           </div>
           <div className="flex gap-2">
             <span className="w-28 shrink-0">Persona</span>

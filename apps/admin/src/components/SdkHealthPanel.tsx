@@ -233,7 +233,7 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
             <ul className="list-disc space-y-0.5 pl-4">
               {confirm.includes('sync_ci_secrets') && (
                 <li>
-                  Repo: <span className="font-mono">{repoLabel(health.data?.repoUrl ?? null)}</span>
+                  Repo: <code>{repoLabel(health.data?.repoUrl ?? null)}</code>
                 </li>
               )}
               {confirm.map((k) => (

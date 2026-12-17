@@ -45,7 +45,7 @@ function ChainSteps({ chain, health }: { chain: RouteChain; health: ReadonlyMap<
             )}
             <StatusMark status={off ? 'cancelled' : healthStatus(h)} label={off ? state.word : (h?.word ?? '')} />
             <span className={`whitespace-nowrap ${off ? 'text-fg-muted line-through' : 'text-fg'}`}>
-              <span className="font-semibold">{providerName(s.provider)}</span> <span className="font-mono">{modelShort(s.model)}</span>
+              <span className="font-semibold">{providerName(s.provider)}</span> <span>{modelShort(s.model)}</span>
             </span>
             {off && <span className="text-3xs text-fg-muted">{state.word}</span>}
             {chips.length > 0 && <span className="text-3xs whitespace-nowrap text-fg-muted">{chips.join(' · ')}</span>}
@@ -86,7 +86,7 @@ function ChainRow({ chain, health, cheaper, onOpen }: { chain: RouteChain; healt
         <details className="text-2xs text-fg-secondary">
           {/* 24px tall. A 12px line 4px under the row button fails axe target-size. */}
           <summary className="min-h-6 cursor-pointer select-none">Show features</summary>
-          <p className="pt-0.5 font-mono break-words" data-testid="chain-features">
+          <p className="pt-0.5 break-words" data-testid="chain-features">
             {features.join(', ')}
           </p>
         </details>
@@ -114,8 +114,8 @@ function CheaperModels({ apps, found, failed, appName, onOpen }: { apps: readonl
             {found.items.map((s) => (
               <li key={`${s.provider}|${s.model}|${s.candidate}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs" data-testid="routes-cheaper-item">
                 <span>
-                  <span className="font-semibold">{providerName(s.provider)}</span> <span className="font-mono">{modelShort(s.model)}</span> ({s.currentPerM}/M) →{' '}
-                  <span className="font-mono font-bold">{s.candidate}</span> ({s.candidatePerM}/M, {s.savingPct}% less)
+                  <span className="font-semibold">{providerName(s.provider)}</span> <span>{modelShort(s.model)}</span> ({s.currentPerM}/M) →{' '}
+                  <span className="font-bold">{s.candidate}</span> ({s.candidatePerM}/M, {s.savingPct}% less)
                 </span>
                 {s.chains.slice(0, 4).map((id) => {
                   const c = byId.get(id)
@@ -141,8 +141,8 @@ function CheaperModels({ apps, found, failed, appName, onOpen }: { apps: readonl
             <ul className="mt-1 flex list-none flex-col gap-0.5 p-0">
               {found.smaller.map((s) => (
                 <li key={`${s.provider}|${s.model}|${s.candidate}`} data-testid="routes-smaller-item">
-                  {providerName(s.provider)} <span className="font-mono">{modelShort(s.model)}</span> ({s.currentPerM}/M) could drop to the smaller{' '}
-                  <span className="font-mono">{s.candidate}</span> ({s.candidatePerM}/M, {s.savingPct}% less). It does less; try it on one feature first.
+                  {providerName(s.provider)} <span>{modelShort(s.model)}</span> ({s.currentPerM}/M) could drop to the smaller{' '}
+                  <code>{s.candidate}</code> ({s.candidatePerM}/M, {s.savingPct}% less). It does less; try it on one feature first.
                 </li>
               ))}
             </ul>

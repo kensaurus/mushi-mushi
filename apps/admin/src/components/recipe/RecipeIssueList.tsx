@@ -48,7 +48,7 @@ export function RecipeIssueList({ issues, empty }: { issues: RecipeIssue[]; empt
                     <FindingSeverityBadge severity={issue.severity} />
                     <span className="min-w-0 flex-1 wrap-break-word text-fg-secondary">{issue.message}</span>
                     {where && (
-                      <span className="min-w-0 basis-full wrap-break-word font-mono text-2xs text-fg-faint">{where}</span>
+                      <span className="min-w-0 basis-full wrap-break-word text-2xs text-fg-faint">{where}</span>
                     )}
                   </li>
                 )

@@ -217,7 +217,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
               onClick={() => setShowPlaybook((v) => !v)}
               aria-expanded={showPlaybook}
             >
-              <span className="font-mono text-fg-faint" aria-hidden>{showPlaybook ? '▴' : '▾'}</span>
+              <span className="text-fg-faint" aria-hidden>{showPlaybook ? '▴' : '▾'}</span>
               How to fix
             </button>
             {showPlaybook && (
@@ -340,7 +340,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
               onClick={() => setShowFallback((v) => !v)}
               aria-expanded={showFallback}
             >
-              <span className="font-mono text-fg-faint" aria-hidden>{showFallback ? '▴' : '▾'}</span>
+              <span className="text-fg-faint" aria-hidden>{showFallback ? '▴' : '▾'}</span>
               {showFallback ? 'Hide' : 'Show'} manual setup commands
             </button>
 
@@ -465,10 +465,10 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
             details={
               <ul className="list-disc space-y-0.5 pl-4">
                 <li>
-                  Repo: <span className="font-mono">{repoLabel(diag.repoUrl)}</span>
+                  Repo: <code>{repoLabel(diag.repoUrl)}</code>
                 </li>
                 <li>
-                  Writes: <span className="font-mono">{diag.requiredVars.join(', ')}</span>
+                  Writes: <code>{diag.requiredVars.join(', ')}</code>
                 </li>
                 <li>Revokes: older keys labelled ci-auto, once the new key is in GitHub</li>
               </ul>
@@ -555,7 +555,7 @@ function FallbackCommandsFromDiag({
       {!repoUrl && (
         // Text walls round 3 regression: a step the commands need, so it stays on screen.
         <p className="text-xs text-fg-secondary">
-          Replace <span className="font-mono">your-org/your-repo</span> with your repo, or link it under GitHub above.
+          Replace <code>your-org/your-repo</code> with your repo, or link it under GitHub above.
         </p>
       )}
       <div className="space-y-1.5">

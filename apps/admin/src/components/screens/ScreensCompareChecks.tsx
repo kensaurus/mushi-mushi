@@ -82,7 +82,7 @@ export function ScreensCompareChecks({ projectId, runs, onClose }: { projectId: 
                   <tr key={r.key} className="border-t border-edge-subtle">
                     <td className="max-w-72 py-1 pr-2" data-testid="screens-compare-page">
                       <span className="block truncate text-fg">{r.label}</span>
-                      <span className="block truncate font-mono text-2xs text-fg-muted" title={r.key}>{r.key}</span>
+                      <span className="block truncate text-2xs text-fg-muted" title={r.key}>{r.key}</span>
                     </td>
                     <td className="py-1 pr-2">{r.first != null ? <ScoreBadge score={r.first} /> : <span className="text-fg-muted">—</span>}</td>
                     <td className="py-1 pr-2">{r.second != null ? <ScoreBadge score={r.second} /> : <span className="text-fg-muted">—</span>}</td>

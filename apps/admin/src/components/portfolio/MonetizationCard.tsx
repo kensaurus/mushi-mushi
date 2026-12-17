@@ -492,7 +492,7 @@ function FindingGroupRow({
           {!single && group.targets.length > 0 && ':'}
         </button>
         {!single && group.targets.length > 0 && (
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1 font-mono text-2xs text-fg-secondary" data-testid="payments-finding-targets">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-2xs text-fg-secondary" data-testid="payments-finding-targets">
             {group.targets.map((t, i) => (
               <span key={t}>
                 {i > 0 && <span aria-hidden="true">· </span>}

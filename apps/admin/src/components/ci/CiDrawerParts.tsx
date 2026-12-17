@@ -250,7 +250,7 @@ export function RecentJobs({
               </div>
               <div className="flex min-w-0 items-center gap-2 text-2xs">
                 <span className="min-w-0 flex-1 truncate text-fg-faint">
-                  {showRunner && j.runnerName ? <span className="font-mono text-fg-muted">{j.runnerName} · </span> : null}
+                  {showRunner && j.runnerName ? <span className="text-fg-muted">{j.runnerName} · </span> : null}
                   {j.repo}
                   {j.workflowName ? ` · ${j.workflowName}` : ''}
                 </span>

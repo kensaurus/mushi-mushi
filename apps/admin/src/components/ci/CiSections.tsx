@@ -252,7 +252,7 @@ function SlowStepsTable({ steps, repoNames }: { steps: ReturnType<typeof groupSl
               <span className="block wrap-anywhere font-medium text-fg">{s.step}</span>
               <span className="block wrap-anywhere text-2xs text-fg-faint" title={`${s.repo} · ${s.job}`}>
                 {s.job}
-                {s.shards > 1 && <span className="font-mono font-bold text-fg-secondary"> ×{s.shards} shards</span>} · {appOf(s.repo, repoNames)}
+                {s.shards > 1 && <span className="font-bold text-fg-secondary"> ×{s.shards} shards</span>} · {appOf(s.repo, repoNames)}
               </span>
             </DataTableCell>
             <DataTableCell align="right">
@@ -351,7 +351,7 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
               <span className="font-semibold text-fg" title={g.repo}>
                 {repoShortName(g.repo)}
               </span>
-              <span className="font-mono text-2xs text-fg-secondary">{g.prNumber ? `PR #${g.prNumber}` : 'no PR'}</span>
+              <span className="text-2xs text-fg-secondary">{g.prNumber ? `PR #${g.prNumber}` : 'no PR'}</span>
               {g.jobs.length > 1 && <span className="text-2xs font-bold whitespace-nowrap text-warn-foreground tabular-nums">{g.jobs.length} jobs</span>}
               {/* One run behind the group: one re-run for all its jobs, here. */}
               {oneJobPerRun(g.jobs).length === 1 && (

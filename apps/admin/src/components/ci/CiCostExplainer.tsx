@@ -29,7 +29,7 @@ function Fact({ fact }: { fact: CostFact }) {
         <ul className="flex list-disc flex-col gap-0.5 pl-5 text-2xs text-fg-secondary">
           {fact.items.map((i) => (
             <li key={i.key} className="wrap-break-word">
-              <span className="font-mono">{i.label}</span>
+              <span>{i.label}</span>
               {i.note && <span className="text-fg-muted"> — {i.note}</span>}
             </li>
           ))}

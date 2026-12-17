@@ -682,7 +682,7 @@ export function PipelinePage() {
         <ConfirmDialog confirmKind="send"
           title={trainAsk.projectIds.length > 1 ? 'Run every merge queue now' : 'Run the merge queue now'}
           body={`Mushi Mushi checks ${trainAsk.projectIds.length > 1 ? 'each app’s queue' : 'this app’s queue'} now: a merge batch leaves if its interval is up and approved, green PRs are ready. Otherwise it says when the next one may leave.`}
-          details={<span className="font-mono">{trainAsk.repo}</span>}
+          details={<span>{trainAsk.repo}</span>}
           confirmLabel="Run now"
           loading={trainBusy != null}
           onConfirm={() => void confirmTrain()}

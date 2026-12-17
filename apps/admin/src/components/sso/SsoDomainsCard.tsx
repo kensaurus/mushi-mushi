@@ -97,7 +97,7 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
           {domains.map((d) => (
             <li key={d.domain} className="rounded border border-edge-subtle p-2 space-y-1.5" data-testid={`sso-domain-${d.domain}`}>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs text-fg">{d.domain}</span>
+                <span className="text-xs text-fg">{d.domain}</span>
                 <Badge className={STATUS_TONE[d.status]}>{STATUS_LABEL[d.status]}</Badge>
                 {canManage && (
                   <span className="ml-auto flex gap-1">

@@ -140,7 +140,7 @@ function ModelSelect({
   const priced = book.some((p) => p.model === value)
   if (book.length === 0 && !value) return <span className="text-2xs text-warn-foreground">No priced model for {providerName(provider)}: add a price on kenji first</span>
   return (
-    <select aria-label={label} className={`${SELECT} w-full font-mono`} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} data-testid="step-model">
+    <select aria-label={label} className={`${SELECT} w-full`} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} data-testid="step-model">
       {!priced && value && (
         <option value={value} disabled>
           {modelShort(value)} (no price)
@@ -206,7 +206,7 @@ function StepLine({ s, n, changed }: { s: ChainStep; n: number; changed?: boolea
     <li className={`flex min-w-0 items-baseline gap-1.5 text-xs ${s.enabled ? '' : 'text-fg-muted line-through'} ${changed ? 'font-bold' : ''}`}>
       <span className="text-2xs text-fg-secondary tabular-nums">{n}.</span>
       <span className="shrink-0">{providerName(s.provider)}</span>
-      <span className="min-w-0 truncate font-mono">{modelShort(s.model)}</span>
+      <span className="min-w-0 truncate">{modelShort(s.model)}</span>
       {!s.enabled && <span className="text-2xs no-underline">(off)</span>}
     </li>
   )
@@ -311,7 +311,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
         </HelpNote>
         <details className="text-2xs text-fg-secondary">
           <summary className="cursor-pointer">Features ({features.length})</summary>
-          <p className="pt-1 font-mono break-words">{features.join(', ')}</p>
+          <p className="pt-1 break-words">{features.join(', ')}</p>
         </details>
         <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-edge-subtle bg-surface-root px-4 py-2.5">
           {saving && (
@@ -339,7 +339,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
         <summary className="cursor-pointer">
           Used by {features.length === 1 ? '1 feature' : `${features.length} features`}
         </summary>
-        <p className="pt-1 font-mono break-words">{features.join(', ')}</p>
+        <p className="pt-1 break-words">{features.join(', ')}</p>
       </details>
 
       <ol className="flex list-none flex-col gap-2 p-0" aria-label="Fallback order, first tried first" data-testid="chain-steps">

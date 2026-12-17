@@ -31,7 +31,7 @@ function RepoBars({ bill, repoNames }: { bill: CiBill; repoNames?: ReadonlyMap<s
           <div className="flex items-baseline justify-between gap-3">
             {/* The app's name where Mushi Mushi knows it; the repo slug on hover (round 3). */}
             <span className="min-w-0 truncate text-fg" title={r.repo || 'No repository'}>
-              {(r.repo && repoNames?.get(r.repo.toLowerCase())) || <span className="font-mono">{r.repo || 'No repository'}</span>}
+              {(r.repo && repoNames?.get(r.repo.toLowerCase())) || <span>{r.repo || 'No repository'}</span>}
             </span>
             {/* "charged": beside the month's $0.00 a bare "$102.29" read as a contradiction (2026-11-18). */}
             <span className="shrink-0 tabular-nums font-semibold text-fg">

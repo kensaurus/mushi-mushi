@@ -387,7 +387,7 @@ export function GrowthPage() {
                 <tbody>
                   {tableWeeks.map((w) => (
                     <tr key={w.week_start} className="border-t border-edge-subtle align-top">
-                      <td className="py-2 pr-3 font-mono text-fg-muted whitespace-nowrap">{shortWeek(w.week_start)}</td>
+                      <td className="py-2 pr-3 text-fg-muted whitespace-nowrap">{shortWeek(w.week_start)}</td>
                       {shownStages.map((stage) => {
                         const value = w[stage] ?? 0
                         // Drop-off from the funnel's previous stage, hidden or not.

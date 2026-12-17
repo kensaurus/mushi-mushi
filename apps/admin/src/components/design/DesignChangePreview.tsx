@@ -42,7 +42,7 @@ export function DeniedList({ denied }: { denied: DesignChangeResult['denied'] })
       <ul className="flex flex-col gap-1 text-xs">
         {denied.map((d) => (
           <li key={d.path}>
-            <span className="font-mono">{d.path}</span>
+            <code>{d.path}</code>
             <span className="text-fg-secondary"> — {d.reason}</span>
           </li>
         ))}
@@ -60,7 +60,7 @@ export function FileDiffs({ files }: { files: DesignFileChange[] }) {
       {files.map((f) => (
         <div key={f.path} className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-mono text-fg">{f.path}</span>
+            <span className="text-fg">{f.path}</span>
             <Badge tone="ok">+{f.additions}</Badge>
             <Badge tone="danger">−{f.deletions}</Badge>
           </div>
@@ -105,9 +105,9 @@ export function DesignChangePreview({ state, onConfirm, onDiscard }: DesignChang
                   Draft PR #{pr.number}
                 </a>
               ) : (
-                <span className="font-mono">Draft PR #{pr.number}</span>
+                <span>Draft PR #{pr.number}</span>
               )}{' '}
-              on <span className="font-mono">{pr.branch}</span> — stays in draft so your CI does not run until you mark it
+              on <code>{pr.branch}</code> — stays in draft so your CI does not run until you mark it
               ready.
             </p>
           </Callout>

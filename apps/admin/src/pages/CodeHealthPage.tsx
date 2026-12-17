@@ -326,7 +326,7 @@ function GodFileList({ findings }: { findings: GodFileFinding[] }) {
           <div className="flex flex-wrap items-start gap-2">
             <FindingSeverityBadge severity={f.severity} />
             <div className="min-w-0 flex-1">
-              <p className="break-all font-mono text-xs text-fg">
+              <p className="break-all text-xs text-fg">
                 {f.file_path ?? f.rule_id}
               </p>
               <p className="mt-0.5 text-xs text-fg-secondary">{f.message}</p>

@@ -79,13 +79,13 @@ export function DesignStateBanner({ design, tokenIssueCount = 0 }: { design: Des
             Tokens read from {sourceLabel}
             {snapAt ? ` ${snapAt}` : ''}
             {snap.commitSha && (
-              <span className="ml-1 font-mono" title={snap.commitSha}>
+              <span className="ml-1" title={snap.commitSha}>
                 @ {snap.commitSha.slice(0, 7)}
               </span>
             )}
             {design.manifest.present && design.manifest.path && (
               <span className="ml-1">
-                via <span className="font-mono">{design.manifest.path}</span>
+                via <code>{design.manifest.path}</code>
               </span>
             )}
           </>

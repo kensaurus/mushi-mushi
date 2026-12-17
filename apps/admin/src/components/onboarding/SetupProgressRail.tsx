@@ -323,7 +323,7 @@ function SnippetStep({
       )}
       {showCode && packageJson && stack.data?.repo && (
         <p className="text-2xs text-fg-muted" data-testid="setup-snippet-stack">
-          Matched to <span className="font-mono text-fg-secondary">{stack.data.repo}</span>
+          Matched to <span className="text-fg-secondary">{stack.data.repo}</span>
           {bundler ? ': the key is read from .env.local.' : '.'}
         </p>
       )}

@@ -190,7 +190,7 @@ export function DocsBridgePage() {
               Sign in to the docs as {session?.user?.email ?? 'your Mushi Mushi account'}?
             </p>
             <HelpNote>
-              <span className="font-mono text-fg">{returnOrigin}</span> is asking to use your Mushi Mushi
+              <span className="text-fg">{returnOrigin}</span> is asking to use your Mushi Mushi
               sign-in so it can sync your migration checklist. Only allow this if you opened it from
               the Mushi Mushi docs.
             </HelpNote>

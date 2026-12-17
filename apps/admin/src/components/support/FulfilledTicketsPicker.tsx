@@ -75,7 +75,7 @@ export function FulfilledTicketsPicker({
           <h3 className="text-xs font-semibold text-fg">Credit admin feedback</h3>
           <ContainedBlock tone="muted" className="mt-0.5">
             <p className="text-xs text-fg-muted">
-              On publish, selected submitters see <span className="font-mono text-fg-secondary">Shipped in v…</span> on My feedback.
+              On publish, selected submitters see <span className="text-fg-secondary">Shipped in v…</span> on My feedback.
             </p>
           </ContainedBlock>
         </div>

@@ -64,7 +64,7 @@ export function ResearchSnippetCard({ snippet, onAttach }: Props) {
           <span>Saved on bug</span>
           <Link
             to={`/reports/${snippet.attached_to_report_id}`}
-            className="font-mono text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
+            className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
           >
             {snippet.attached_to_report_id.slice(0, 8)}…
           </Link>

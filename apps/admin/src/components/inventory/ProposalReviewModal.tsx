@@ -279,7 +279,7 @@ export function ProposalReviewModal({
               .slice(0, 12)
               .map((i, idx) => (
                 <li key={idx}>
-                  <span className="font-mono">{i.path ?? ''}</span> · {i.message}
+                  <code>{i.path ?? ''}</code> · {i.message}
                 </li>
               ))}
           </ul>
@@ -567,7 +567,7 @@ function PageBlock({ page }: { page: ProposedPage }) {
         <ul className="divide-y divide-edge-subtle">
           {elements.map((el) => (
             <li key={el.id} className="px-2.5 py-1.5 flex items-center gap-2 text-2xs">
-              <Badge tone="neutral" className="font-mono">
+              <Badge tone="neutral">
                 {(el.type ?? 'el').slice(0, 3)}
               </Badge>
               <span className="text-fg truncate min-w-0 flex-1">{el.action ?? el.id}</span>

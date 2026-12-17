@@ -164,7 +164,7 @@ export function SdkVersionBadge({
     if (resolution.kind === 'upgrade-available' && resolution.upgradeTarget) {
       return (
         <>
-          <span className="font-mono text-2xs">{base}</span>
+          <span className="text-2xs">{base}</span>
           <span className="ml-1 text-2xs opacity-80">→ v{resolution.upgradeTarget}</span>
         </>
       )
@@ -172,18 +172,18 @@ export function SdkVersionBadge({
     if (resolution.kind === 'catalog-ahead') {
       return (
         <>
-          <span className="font-mono text-2xs">{base}</span>
+          <span className="text-2xs">{base}</span>
           <span className="ml-1 text-2xs opacity-80">catalog stale</span>
         </>
       )
     }
     if (resolution.kind === 'up-to-date') {
-      return <span className="font-mono text-2xs">{base} ✓</span>
+      return <span className="text-2xs">{base} ✓</span>
     }
     if (resolution.kind === 'deprecated') {
-      return <span className="font-mono text-2xs">{base} ⚠</span>
+      return <span className="text-2xs">{base} ⚠</span>
     }
-    return <span className="font-mono text-2xs">{base}</span>
+    return <span className="text-2xs">{base}</span>
   })()
 
   const aria =

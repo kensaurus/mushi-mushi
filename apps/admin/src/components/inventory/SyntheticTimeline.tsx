@@ -36,7 +36,7 @@ export function SyntheticTimeline({ runs, actionLabel }: Props) {
       <div className="flex items-end justify-between gap-2">
         <div>
           <p className="text-xs text-fg-muted uppercase">Last run</p>
-          <p className="text-xs font-mono">{consoleDate(last.ran_at, { time: true })}</p>
+          <p className="text-xs">{consoleDate(last.ran_at, { time: true })}</p>
           <p className={`text-xs ${last.status === 'passed' ? 'text-ok' : 'text-danger'}`}>{last.status}</p>
         </div>
         {latencies.length > 1 && (

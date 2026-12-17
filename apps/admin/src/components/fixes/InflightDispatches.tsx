@@ -33,7 +33,7 @@ function DispatchCard({ d, showReason }: { d: DispatchJob; showReason?: boolean 
         <StatusPill status={fixRunStatus(d.status)} label={DISPATCH_STATUS_LABEL[d.status]} />
         <Link
           to={`/reports/${d.report_id}`}
-          className="text-2xs font-mono text-fg-muted hover:text-fg-secondary"
+          className="text-2xs text-fg-muted hover:text-fg-secondary"
         >
           Report {d.report_id.slice(0, 8)}…
         </Link>

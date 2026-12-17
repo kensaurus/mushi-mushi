@@ -112,7 +112,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-fg">{surface.label}</h2>
-          <p className="font-mono text-xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {surface.path} · {surface.kind}
           </p>
         </div>
@@ -241,7 +241,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
                         <Badge tone={o.tone}>{o.label}</Badge>
                       </span>
                       {it.reason && <span className="line-clamp-2 text-fg-secondary">{it.reason}</span>}
-                      <span className="font-mono text-2xs text-fg-muted">
+                      <span className="text-2xs text-fg-muted">
                         {it.duration_ms != null ? `${Math.round(it.duration_ms / 1000)}s` : ''}
                         {px != null ? ` · ${(px * 100).toFixed(1)}% px` : ''}
                         {it.commit_sha ? ` · ${it.commit_sha.slice(0, 8)}` : ''}
@@ -261,7 +261,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
             ) : null}
           </ol>
           {iterations[0] && (
-            <p className="mt-1 font-mono text-xs text-fg-muted">
+            <p className="mt-1 text-xs text-fg-muted">
               {iterations[0].agent}
               {iterations[0].model ? ` · ${iterations[0].model}` : ''}
             </p>

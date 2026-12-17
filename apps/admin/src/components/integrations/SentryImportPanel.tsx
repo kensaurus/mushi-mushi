@@ -141,7 +141,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
           {sentryProjects.map((slug, i) => (
             <span key={slug}>
               {i > 0 ? ', ' : ''}
-              <span className="font-mono">{slug}</span>
+              <span>{slug}</span>
             </span>
           ))}
         </p>
@@ -215,7 +215,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
           <ul className="space-y-0.5">
             {result.items.map((item) => (
               <li key={`${item.input}-${item.issueId ?? 'none'}`} className="text-2xs flex items-center gap-2 min-w-0">
-                <span className="font-mono text-fg-secondary shrink-0">{item.shortId ?? item.input}</span>
+                <span className="text-fg-secondary shrink-0">{item.shortId ?? item.input}</span>
                 <span className={item.outcome === 'error' ? 'text-danger' : 'text-fg-faint'}>
                   {OUTCOME_LABEL[item.outcome] ?? item.outcome}
                 </span>

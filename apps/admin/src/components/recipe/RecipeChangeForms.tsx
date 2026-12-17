@@ -110,7 +110,7 @@ export function GatesForm({ files, locked, previewing, onPreview, onEdit }: Chan
   return (
     <div className="flex flex-col gap-3">
       <HelpNote>
-        Budgets fail the <span className="font-mono">code_health</span> gate when a metric goes over its number. Cadence says how often a
+        Budgets fail the <code>code_health</code> gate when a metric goes over its number. Cadence says how often a
         gate must run before Mushi Mushi calls it stale.
       </HelpNote>
       <fieldset className="flex flex-col gap-1.5" disabled={off}>
@@ -264,10 +264,10 @@ export function RoutesForm({ files, locked, previewing, onPreview, onEdit }: Cha
   return (
     <div className="flex flex-col gap-3">
       <HelpNote>
-        This edits <span className="font-mono">{path}</span>, which lists your pages, user stories and actions; the inventory gates
+        This edits <code>{path}</code>, which lists your pages, user stories and actions; the inventory gates
         check the app against it. It must be the file your CI ingests: if that is not{' '}
-        <span className="font-mono">{path}</span>, set <span className="font-mono">routes.inventory</span> in{' '}
-        <span className="font-mono">{MANIFEST_PATH}</span> to its path and refresh the recipe.{' '}
+        <code>{path}</code>, set <code>routes.inventory</code> in{' '}
+        <code>{MANIFEST_PATH}</code> to its path and refresh the recipe.{' '}
         {inv && !inv.exists ? 'The repo has no such file yet: this creates it.' : ''}
       </HelpNote>
       <textarea

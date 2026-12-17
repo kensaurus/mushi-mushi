@@ -178,7 +178,7 @@ function ChipCountSummary({
     <span className="inline-flex items-center gap-1.5">
       {first && (
         <span
-          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-2xs font-mono ${previewClass}`}
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-2xs ${previewClass}`}
         >
           {first.length > 22 ? `${first.slice(0, 22)}…` : first}
         </span>

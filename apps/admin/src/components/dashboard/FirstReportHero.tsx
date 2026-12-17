@@ -78,7 +78,7 @@ export function FirstReportHero({ projectId, projectName, onReportSent }: Props)
           </SignalChip>
           <h2 id="first-report-hero-title" className="text-sm font-semibold text-fg mt-1.5">
             Send a test report from{' '}
-            <span className="font-mono text-fg">{projectName}</span>
+            <span className="text-fg">{projectName}</span>
           </h2>
           <ContainedBlock tone="muted" className="mt-2">
             <HelpNote>

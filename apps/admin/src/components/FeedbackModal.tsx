@@ -223,7 +223,7 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
               .
             </p>
             {submittedTicketId && (
-              <p className="text-3xs text-fg-faint font-mono">#{submittedTicketId.slice(0, 8)}</p>
+              <p className="text-3xs text-fg-faint">#{submittedTicketId.slice(0, 8)}</p>
             )}
             <p className="text-xs text-fg-muted">Closing in a moment…</p>
             <div className="pt-2 flex justify-center gap-2">

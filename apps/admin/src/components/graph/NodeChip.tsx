@@ -49,7 +49,7 @@ function NodeChip({ node, selected }: Props) {
           <span className="shrink-0 rounded-sm border border-edge-subtle px-0.5 text-3xs tabular-nums text-fg-muted">{label.count}</span>
         )}
         {occ != null && (
-          <span className="text-3xs text-fg-faint font-mono shrink-0">×{occ}</span>
+          <span className="text-3xs text-fg-faint shrink-0">×{occ}</span>
         )}
       </div>
     </div>

@@ -128,14 +128,14 @@ export function AutoReleaseCard({ projectId }: { projectId: string }) {
           }
         >
           <p className="text-xs text-fg-secondary leading-snug">
-            The automatic release <span className="font-mono">{blocking.version}</span> has been a draft since{' '}
+            The automatic release <span>{blocking.version}</span> has been a draft since{' '}
             {consoleDate(blocking.createdAt, { time: true })} because its publish did not finish. Mushi Mushi releases nothing
             else automatically until you publish or delete it under Drafts.
           </p>
         </Callout>
       ) : blocking ? (
         <p className="text-xs text-fg-faint">
-          Publishing the automatic release <span className="font-mono">{blocking.version}</span> now.
+          Publishing the automatic release <span>{blocking.version}</span> now.
         </p>
       ) : null}
       {loadError ? <ErrorAlert title="Auto-release" message={loadError} /> : null}

@@ -194,7 +194,7 @@ function RepoCard({ b, showApp }: { b: RepoBatch; showApp: boolean }) {
   return (
     <Card className="p-3 sm:p-4" data-testid={`batch-repo-${b.repo}`}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="min-w-0 break-all font-mono text-sm font-semibold text-fg">{b.repo}</h3>
+        <h3 className="min-w-0 break-all text-sm font-semibold text-fg">{b.repo}</h3>
         {showApp ? <span className="text-2xs text-fg-muted">{b.projectName}</span> : null}
       </div>
       {b.deploy.setupGapHref ? <DeployGap href={b.deploy.setupGapHref} /> : null}

@@ -1241,7 +1241,7 @@ export function OrganizationSettingsPage() {
                       )}
                     </div>
                     {!member.email && (
-                      <div className="max-w-full font-mono text-3xs wrap-break-word text-fg-faint" title="Internal user id">
+                      <div className="max-w-full text-3xs wrap-break-word text-fg-faint" title="Internal user id">
                         {member.user_id}
                       </div>
                     )}

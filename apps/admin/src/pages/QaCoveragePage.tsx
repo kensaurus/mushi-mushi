@@ -400,7 +400,7 @@ export function RunDetail({
               <tbody>
                 {run.assertion_failures.map((f, i) => (
                   <tr key={i} className="border-t border-edge-subtle/50 align-top">
-                    <td className="px-2.5 py-1.5 font-mono text-fg truncate max-w-0 w-1/3">
+                    <td className="px-2.5 py-1.5 text-fg truncate max-w-0 w-1/3">
                       <span title={f.step}>{f.step}</span>
                     </td>
                     <td className="px-2.5 py-1.5 text-fg-secondary italic max-w-0 w-1/3">
@@ -433,7 +433,7 @@ export function RunDetail({
                 <div className="flex items-center gap-2 px-2.5 py-1.5 bg-surface-raised border-b border-edge-subtle">
                   <Badge>{ev.kind}</Badge>
                   {ev.step_label && (
-                    <span className="text-3xs font-mono text-fg-secondary truncate">{ev.step_label}</span>
+                    <span className="text-3xs text-fg-secondary truncate">{ev.step_label}</span>
                   )}
                   <span className="text-3xs text-fg-faint ml-auto tabular-nums">
                     <RelativeTime value={ev.captured_at} />
@@ -580,7 +580,7 @@ function StoryDrawer({
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-2xs text-fg-secondary">{providerWords(story.browser_provider)}</span>
           {story.schedule_cron && (
-            <span className="inline-flex items-center gap-1 text-3xs font-mono text-fg-faint">
+            <span className="inline-flex items-center gap-1 text-3xs text-fg-faint">
               <IconClock className="h-2.5 w-2.5" />
               {story.schedule_cron}
             </span>
@@ -1116,7 +1116,7 @@ export function QaCoveragePage() {
                                 <StatusMark status="cancelled" label={`${t.name}: never ran`} />
                               </span>
                             ))}
-                            {lead.neverRanTests.length > 12 && <span className="font-mono text-2xs font-bold text-fg-secondary">+{lead.neverRanTests.length - 12}</span>}
+                            {lead.neverRanTests.length > 12 && <span className="text-2xs font-bold text-fg-secondary">+{lead.neverRanTests.length - 12}</span>}
                           </span>
                         ) : undefined,
                     },

@@ -225,7 +225,7 @@ export function AlertCards({
     <section aria-label={label} className="flex flex-col gap-2" data-testid={`${testIdPrefix}-alerts`}>
       {alerts.length === 0 ? (
         emptyText != null && (
-          <p className="ci-rise flex items-center gap-2 py-1 text-sm font-semibold text-fg" role="status">
+          <p className="ci-rise page-block flex items-center gap-2 text-sm font-semibold text-fg" role="status">
             <IconCheck size={15} className="text-ok" />
             {emptyText}
           </p>

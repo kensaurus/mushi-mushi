@@ -34,7 +34,7 @@ export function DriftDiffPanel({ hasInventory = true, missingInInventory, missin
         <ul className="space-y-1 text-2xs">
           {items.map((it, i) => (
             <li key={`${title}-${i}`}>
-              <span className="font-mono text-fg-secondary">{it.label}</span>
+              <span className="text-fg-secondary">{it.label}</span>
               {it.detail && <span className="text-fg-faint"> — {it.detail}</span>}
             </li>
           ))}

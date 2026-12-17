@@ -208,7 +208,7 @@ function StoryRow({ node, isLast }: { node: StoryNode; isLast: boolean }) {
           {detailsClean.map((d, i) => (
             <span
               key={i}
-              className={`inline-flex items-center rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px text-3xs font-mono`}
+              className={`inline-flex items-center rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px text-3xs`}
             >
               {d}
             </span>

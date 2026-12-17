@@ -115,7 +115,7 @@ export function ReportDetailHeader({
             {report.project_name ? (
               <span>{report.project_name}</span>
             ) : (
-              <span className="font-mono">{report.project_id.slice(0, 8)}</span>
+              <code>{report.project_id.slice(0, 8)}</code>
             )}
           </MetaChip>
           <MetaChip
@@ -139,7 +139,7 @@ export function ReportDetailHeader({
                 readers read "Signed-in user b850e61a · view all", not
                 "userb850e61a·" (report 1a629775). Whitespace between flex
                 items takes no room, so the layout is unchanged. */}
-            {reporter.shortId && !filedBy ? <>{' '}<span className="font-mono text-3xs text-fg-faint">{reporter.shortId}</span></> : null}
+            {reporter.shortId && !filedBy ? <>{' '}<span className="text-3xs text-fg-faint">{reporter.shortId}</span></> : null}
             {(report.reporter_identity?.jwt_verified_at || report.reporter_jwt_verified) && (
               <span
                 className="text-3xs text-ok font-semibold"
@@ -167,7 +167,7 @@ export function ReportDetailHeader({
               title={`Activity for page: ${pageRoute}`}
               to={`/activity?route=${encodeURIComponent(pageRoute)}`}
             >
-              <span className="font-mono max-w-56 truncate">{pageRoute}</span>
+              <span className="max-w-56 truncate">{pageRoute}</span>
             </MetaChip>
           )}
           {report.area_tag && (

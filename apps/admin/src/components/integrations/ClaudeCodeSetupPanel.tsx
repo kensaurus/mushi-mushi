@@ -93,7 +93,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
 
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-2xs font-mono text-fg-secondary">{data.workflowPath}</span>
+              <span className="text-2xs text-fg-secondary">{data.workflowPath}</span>
               <Btn kind="bring" glyph="copy"
                 size="sm"
                 variant="ghost"

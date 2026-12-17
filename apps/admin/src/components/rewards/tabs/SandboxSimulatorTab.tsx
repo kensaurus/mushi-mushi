@@ -125,7 +125,7 @@ export function SandboxSimulatorTab() {
               <tbody>
                 {result.breakdown.map((row, i) => (
                   <tr key={i} className="border-b border-edge-subtle">
-                    <td className="py-1.5 font-mono text-fg">{row.action}</td>
+                    <td className="py-1.5 text-fg">{row.action}</td>
                     <td className="text-right py-1.5 text-fg-muted tabular-nums">{row.count}</td>
                     <td className="text-right py-1.5 text-fg-muted tabular-nums">{row.unknown ? '–' : row.per_event}</td>
                     <td className="text-right py-1.5 font-semibold text-fg tabular-nums">

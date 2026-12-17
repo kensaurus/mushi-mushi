@@ -365,7 +365,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           </button>
         )}
         {/* Leads with what it runs and who pays; the name is the second label (2026-12-04). */}
-        <span className="font-mono text-xs font-semibold text-fg" data-testid={`${testId}-headline`}>{headline.text}</span>
+        <span className="text-xs font-semibold text-fg" data-testid={`${testId}-headline`}>{headline.text}</span>
         <span className="text-2xs text-fg-secondary" data-testid={`${testId}-name`}>
           {lane.name}
           {showApp && lane.projectName !== lane.name ? ` · ${lane.projectName}` : ''}

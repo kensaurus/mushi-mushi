@@ -92,7 +92,7 @@ export function CiWeekHeat({ hourly, hourlyFrom, now }: { hourly: CiHourly[] | u
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-3xs font-bold tracking-wider text-fg uppercase">Pass rate per day</h3>
           <span className="text-2xs text-fg-secondary">
-            target <span className="font-mono font-bold text-fg">{target}%</span> · <span className="font-bold text-danger-foreground">▼ below</span> ·{' '}
+            target <span className="font-bold text-fg">{target}%</span> · <span className="font-bold text-danger-foreground">▼ below</span> ·{' '}
             <span className="font-bold text-info-foreground">▲ above</span>
           </span>
         </div>

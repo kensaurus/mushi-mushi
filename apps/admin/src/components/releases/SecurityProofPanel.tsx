@@ -196,8 +196,8 @@ function LaneDetail({ lane, findings }: { lane: LaneProof | null; findings: Retu
                   <span className="min-w-0 text-xs text-fg">{f.title}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-3xs text-fg-faint">
-                  <span className="font-mono">{f.rule_id}</span>
-                  {where && <span className="font-mono">{where}</span>}
+                  <code>{f.rule_id}</code>
+                  {where && <code>{where}</code>}
                   {why && <span>{why}</span>}
                   {f.report_id && (
                     <Link to={`/reports/${f.report_id}`} className={LINK_ACCENT}>

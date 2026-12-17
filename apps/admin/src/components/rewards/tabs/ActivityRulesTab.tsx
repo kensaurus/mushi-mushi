@@ -107,7 +107,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
               <tbody className="divide-y divide-edge-subtle">
                 {BUILTIN_POINTS.map((r) => (
                   <tr key={r.action}>
-                    <td className="py-1 pr-6 font-mono text-fg-secondary">{r.action}</td>
+                    <td className="py-1 pr-6 text-fg-secondary">{r.action}</td>
                     <td className="py-1 text-right tabular-nums text-fg">{r.points}</td>
                   </tr>
                 ))}
@@ -138,7 +138,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                   const cur = { ...rule, ...e }
                   return (
                     <tr key={rule.id}>
-                      <td className="py-2 pr-4 font-mono text-fg-secondary">{rule.action}</td>
+                      <td className="py-2 pr-4 text-fg-secondary">{rule.action}</td>
                       <td className="py-2 pr-4">
                         <Input
                           type="number"

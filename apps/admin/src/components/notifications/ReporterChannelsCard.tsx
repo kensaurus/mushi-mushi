@@ -140,7 +140,7 @@ export function ReporterChannelsCard({ projectId }: { projectId: string }) {
             {data.deliveries_7d.map((row) => (
               <li key={`${row.channel}-${row.status}-${row.reason ?? ''}`} className="flex items-center justify-between gap-2 text-xs">
                 <span className={deliveryNeedsAttention(row) ? 'text-warn' : 'text-fg-secondary'}>{deliveryLabel(row)}</span>
-                <span className="font-mono text-fg-muted">{row.count}</span>
+                <span className="text-fg-muted">{row.count}</span>
               </li>
             ))}
           </ul>

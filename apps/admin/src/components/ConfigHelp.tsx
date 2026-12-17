@@ -165,7 +165,7 @@ export function ConfigHelp({ helpId, ariaLabel }: ConfigHelpProps) {
             {doc.recommended && (
               <Section heading="Recommended" tone="action">
                 <p>
-                  <span className="font-mono font-semibold text-fg">{doc.recommended.value}</span>. {doc.recommended.why}
+                  <span className="font-semibold text-fg">{doc.recommended.value}</span>. {doc.recommended.why}
                 </p>
                 <p className="mt-1 text-fg-muted">
                   Sources:{' '}

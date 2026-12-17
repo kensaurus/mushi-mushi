@@ -462,7 +462,7 @@ function SkillDetailPanel({
           <p className="text-xs font-semibold text-fg mb-1">Chain ({selected.chain_slugs.length} steps)</p>
           <div className="flex flex-col gap-1">
             {selected.chain_slugs.map((s, i) => (
-              <span key={s} className="text-2xs text-fg-muted font-mono">
+              <span key={s} className="text-2xs text-fg-muted">
                 {i + 1}. {s}
               </span>
             ))}
@@ -1337,7 +1337,7 @@ function RunDetail({
         {steps.map((step) => (
           <div key={step.step_index} className="flex items-center gap-2 text-xs">
             <StatusDot status={step.status} size="sm" />
-            <span className="font-mono text-fg-muted w-4 text-right">{step.step_index + 1}</span>
+            <span className="text-fg-muted w-4 text-right">{step.step_index + 1}</span>
             <span className="font-semibold text-fg flex-1 truncate" title={step.skill_slug}>
               {skillName(step.skill_slug, skillTitleMap)}
             </span>

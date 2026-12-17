@@ -693,7 +693,7 @@ function BranchRow({ branch }: { branch: RepoBranch }) {
                 href={branch.pr_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-accent-foreground hover:text-accent underline-offset-2 hover:underline font-mono"
+                className="text-xs text-accent-foreground hover:text-accent underline-offset-2 hover:underline"
               >
                 PR #{branch.pr_number ?? '—'} ↗
               </a>
@@ -706,7 +706,7 @@ function BranchRow({ branch }: { branch: RepoBranch }) {
               </p>
             </ContainedBlock>
           )}
-          <InlineProof className="font-mono">
+          <InlineProof>
             <Link to={`/reports/${branch.report_id}`} className="hover:text-fg-secondary underline-offset-2 hover:underline">
               Report {branch.report_id.slice(0, 8)}
             </Link>
@@ -759,12 +759,12 @@ function ActivityRow({ event: e }: { event: RepoActivityEvent }) {
           href={e.pr_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-mono text-accent-foreground underline-offset-2 hover:text-accent hover:underline"
+          className="text-accent-foreground underline-offset-2 hover:text-accent hover:underline"
         >
           PR #{e.pr_number ?? '—'} ↗
         </a>
       ) : e.branch ? (
-        <span className="font-mono text-fg-muted">{e.branch}</span>
+        <span className="text-fg-muted">{e.branch}</span>
       ) : null}
       {e.detail ? <ActivityDetail detail={e.detail} /> : null}
     </li>

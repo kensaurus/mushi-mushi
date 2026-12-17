@@ -891,12 +891,12 @@ function LiveCrawlCard({
         <div className="text-2xs text-fg-muted space-y-1">
           <div className="flex items-center gap-2">
             <span>Pages today:</span>
-            <span className={quota.pagesToday >= quota.maxPages ? 'text-danger font-semibold' : 'font-mono text-fg-secondary'}>
+            <span className={quota.pagesToday >= quota.maxPages ? 'text-danger font-semibold' : 'text-fg-secondary'}>
               {quota.pagesToday} / {quota.maxPages}
             </span>
             <span className="text-fg-faint">·</span>
             <span>Runs:</span>
-            <span className={quota.runsToday >= quota.maxRuns ? 'text-danger font-semibold' : 'font-mono text-fg-secondary'}>
+            <span className={quota.runsToday >= quota.maxRuns ? 'text-danger font-semibold' : 'text-fg-secondary'}>
               {quota.runsToday} / {quota.maxRuns}
             </span>
             <span className="text-fg-faint text-3xs">(resets 00:00 UTC)</span>
@@ -1013,7 +1013,7 @@ function LiveCrawlCard({
             <div key={run.id} className="flex items-center gap-3 text-2xs">
               <Badge
                 tone={run.status === 'completed' ? 'ok' : run.status === 'failed' ? 'danger' : 'info'}
-                className="shrink-0 font-mono"
+                className="shrink-0"
               >{run.status}</Badge>
               <span className="text-fg-muted truncate flex-1">{run.base_url}</span>
               {run.status === 'completed' && run.proposal_id && (

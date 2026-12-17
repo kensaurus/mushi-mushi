@@ -27,7 +27,7 @@ export function ActiveJobCard({ job, onCancel }: ActiveJobProps) {
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-fg">Generation in progress</span>
             <Badge className={JOB_STATUS_TONE[job.status]}>{job.status}</Badge>
-            <span className="font-mono text-3xs text-fg-faint" title={job.id}>
+            <span className="text-3xs text-fg-faint" title={job.id}>
               {job.id.slice(0, 8)}…
             </span>
           </div>

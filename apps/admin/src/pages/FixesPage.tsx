@@ -1074,7 +1074,7 @@ export function FixesPage() {
             {mergeFailures.map(({ fix, reason }) => (
               <li key={fix.id} className="flex items-baseline gap-1.5 text-2xs text-fg-secondary" data-testid="fixes-merge-failure">
                 <StatusMark status="failed" label="Did not merge" className="self-center" />
-                <a href={fix.pr_url} target="_blank" rel="noreferrer" className="font-mono hover:underline">
+                <a href={fix.pr_url} target="_blank" rel="noreferrer" className="hover:underline">
                   #{fix.pr_number ?? '?'}
                 </a>
                 <span className="min-w-0">
@@ -1342,7 +1342,7 @@ export function FixesPage() {
             <ul className="max-h-40 overflow-y-auto space-y-0.5">
               {selectedMergeable.map((f) => (
                 <li key={f.id} className="truncate">
-                  <span className="font-mono">#{f.pr_number ?? '?'}</span> <VitalText text={fixReportLabel(f)} />
+                  <span>#{f.pr_number ?? '?'}</span> <VitalText text={fixReportLabel(f)} />
                 </li>
               ))}
             </ul>

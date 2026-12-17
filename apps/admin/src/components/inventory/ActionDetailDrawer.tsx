@@ -87,7 +87,7 @@ export function ActionDetailDrawer({
         </div>
 
         {nodeId && (
-          <p className="text-xs font-mono text-fg-faint break-all">node_id: {nodeId}</p>
+          <p className="text-xs text-fg-faint break-all">node_id: {nodeId}</p>
         )}
 
         {intent && (
@@ -106,7 +106,7 @@ export function ActionDetailDrawer({
                   key={`${a.method}-${a.path}-${i}`}
                   className="flex items-center gap-2 rounded-sm border border-edge-subtle bg-surface-overlay/40 px-2 py-1"
                 >
-                  <Badge className="font-mono">
+                  <Badge>
                     {a.method}
                   </Badge>
                   <code className="text-2xs font-mono text-fg-secondary truncate">{a.path}</code>
@@ -125,7 +125,7 @@ export function ActionDetailDrawer({
                   key={`w-${i}`}
                   className="flex items-center gap-2 rounded-sm border border-edge-subtle bg-surface-overlay/40 px-2 py-1"
                 >
-                  <Badge tone="danger" className="font-mono">
+                  <Badge tone="danger">
                     {(d.operation ?? 'write').toUpperCase()}
                   </Badge>
                   <code className="text-2xs font-mono text-fg-secondary">
@@ -138,7 +138,7 @@ export function ActionDetailDrawer({
                   key={`r-${i}`}
                   className="flex items-center gap-2 rounded-sm border border-edge-subtle bg-surface-overlay/40 px-2 py-1"
                 >
-                  <Badge tone="info" className="font-mono">
+                  <Badge tone="info">
                     READ
                   </Badge>
                   <code className="text-2xs font-mono text-fg-secondary">
@@ -169,7 +169,7 @@ export function ActionDetailDrawer({
                   className="rounded-sm border border-edge-subtle bg-surface-overlay/40 px-2 py-1.5"
                 >
                   <div className="flex items-center gap-2 mb-0.5">
-                    <Badge tone="ok" className="font-mono">
+                    <Badge tone="ok">
                       {frameworkLabel(t)}
                     </Badge>
                     <span className="text-fg-secondary truncate">{t.name}</span>

@@ -69,7 +69,7 @@ export function SyntheticReportsCard() {
         </div>
         <div className="flex items-center gap-2">
           {scored > 0 && (
-            <span className="text-2xs font-mono text-fg-muted">
+            <span className="text-2xs text-fg-muted">
               {passed}/{scored} matched
             </span>
           )}
@@ -119,10 +119,10 @@ export function SyntheticReportsCard() {
                         {r.generated_report?.description ?? '(no description)'}
                       </div>
                     </td>
-                    <td className="px-2 py-1.5 font-mono text-fg-muted">
+                    <td className="px-2 py-1.5 text-fg-muted">
                       {exp?.category ?? '—'} / {exp?.severity ?? '—'}
                     </td>
-                    <td className="px-2 py-1.5 font-mono text-fg-muted">
+                    <td className="px-2 py-1.5 text-fg-muted">
                       {act ? `${act.category ?? '—'} / ${act.severity ?? '—'}` : 'pending'}
                     </td>
                     <td className="px-2 py-1.5 text-right">

@@ -359,7 +359,7 @@ function ItemRow({ item, group, props }: { item: PipelineItem; group: PipelineGr
           </span>
         )}
         {item.prUrl && (
-          <a href={item.prUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-mono text-2xs text-fg-secondary hover:text-fg hover:underline">
+          <a href={item.prUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-2xs text-fg-secondary hover:text-fg hover:underline">
             {item.repo ?? 'PR'}#{item.prNumber}
             <IconExternalLink size={10} />
           </a>

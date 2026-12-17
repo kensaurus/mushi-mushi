@@ -240,7 +240,7 @@ export function RecommendedAction({
                 className={`inline-flex items-center gap-1 px-1.5 py-px rounded-sm text-2xs ${CHIP_TONE[m.tone ?? 'neutral']}`}
               >
                 <span className="font-semibold text-2xs opacity-70">{m.label}</span>
-                <span className="font-mono">{m.value}</span>
+                <span>{m.value}</span>
               </li>
             ))}
           </ul>
@@ -690,7 +690,7 @@ function StatCardBody({ label, value, accent, delta, trend, detail, hint, toolti
           {value}
         </div>{' '}
         {delta && (
-          <span className={`text-3xs font-medium font-mono ${delta.positive ? 'text-ok' : 'text-danger'}`}>
+          <span className={`text-3xs font-medium ${delta.positive ? 'text-ok' : 'text-danger'}`}>
             {delta.positive ? '↑' : '↓'} {delta.value}
           </span>
         )}

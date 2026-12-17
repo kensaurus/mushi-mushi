@@ -191,7 +191,7 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
           </span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-2xs">
-          {latest?.llm_model && <span className="min-w-0 font-mono text-fg-faint wrap-anywhere" data-testid="fix-progress-model">{latest.llm_model}</span>}
+          {latest?.llm_model && <span className="min-w-0 text-fg-faint wrap-anywhere" data-testid="fix-progress-model">{latest.llm_model}</span>}
           {tokenStr && <span className="whitespace-nowrap text-fg-faint">{tokenStr}</span>}
         </div>
       </div>

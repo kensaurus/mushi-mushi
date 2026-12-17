@@ -91,12 +91,12 @@ export function McpOverviewPanel({
         </Btn>
       </Card>
 
-      <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted" data-testid="mcp-key-health">
+      <div className="layout-section flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg-secondary" data-testid="mcp-key-health">
         {keyMixShown ? null : <span>{keyHealthLine(stats)}</span>}
         <Btn kind="open" type="button" size="sm" variant="ghost" onClick={onOpenSetup}>
           Manage keys →
         </Btn>
-      </p>
+      </div>
 
       <McpEndpointReadout stats={stats} />
     </div>

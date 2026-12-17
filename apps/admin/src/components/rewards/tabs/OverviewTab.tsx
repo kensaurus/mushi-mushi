@@ -172,7 +172,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
                           {pairs.map((pair, i) => (
                             <span key={pair.key}>
                               {i > 0 ? ' · ' : ''}
-                              {pair.label}: <span className="font-mono">{pair.value}</span>
+                              {pair.label}: <span>{pair.value}</span>
                             </span>
                           ))}
                         </div>

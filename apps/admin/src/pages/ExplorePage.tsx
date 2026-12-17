@@ -801,7 +801,7 @@ export function ExplorePage() {
               }}
               aria-pressed={active}
             >
-              <span className="font-mono">{count}</span>
+              <span>{count}</span>
               <span>{LAYER_LABELS[layer]}</span>
             </Btn>
           )

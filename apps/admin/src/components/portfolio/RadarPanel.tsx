@@ -182,7 +182,7 @@ function ProblemRow({ d, holes, onRerun, running }: { d: Detector; holes: HoleRo
       {d.state === 'error' && (
         <details className="pl-5 text-2xs text-fg-muted">
           <summary className="cursor-pointer hover:text-fg-secondary">Details</summary>
-          <p className="mt-1 font-mono wrap-break-word">{d.reason}</p>
+          <p className="mt-1 wrap-break-word">{d.reason}</p>
         </details>
       )}
       {dependency ? (

@@ -127,7 +127,7 @@ export function PageActionMap({
               className={`min-w-0 rounded-md border bg-surface-raised p-3 ${page.broken > 0 ? 'border-danger/40' : 'border-edge-subtle'}`}
             >
               <div className="mb-2 flex min-w-0 items-center gap-2">
-                <span className="min-w-0 truncate font-mono text-xs text-fg" title={page.path}>
+                <span className="min-w-0 truncate text-xs text-fg" title={page.path}>
                   {page.path}
                 </span>
                 {page.broken > 0 ? (

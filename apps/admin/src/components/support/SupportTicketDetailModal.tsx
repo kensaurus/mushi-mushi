@@ -167,7 +167,7 @@ export function SupportTicketDetailModal({
           <EmptySectionMessage text="No reply yet. You will see updates here when we respond or ship your request." />
         ) : null}
 
-        <InlineProof className="font-mono border-0 bg-transparent px-0 py-0">
+        <InlineProof className="border-0 bg-transparent px-0 py-0">
           Ticket {ticket.id.slice(0, 8)}…
         </InlineProof>
       </div>

@@ -55,7 +55,7 @@ export function WebhookSecretReveal({
       <Callout tone="warn" label="Copy this signing secret now — you won't see it again">
         <p className="text-xs text-fg-secondary leading-snug">
           Set it as <code className="font-mono">MUSHI_REWARD_WEBHOOK_SECRET</code> on the server behind{' '}
-          <span className="font-mono wrap-anywhere">{revealed.url}</span>, then verify the{' '}
+          <span className="wrap-anywhere">{revealed.url}</span>, then verify the{' '}
           <code className="font-mono">X-Mushi-Signature</code> header with{' '}
           <code className="font-mono">createMushiRewardsHandler</code> from{' '}
           <code className="font-mono">mushi-mushi/node</code>. If you lose it, delete this webhook and add it again.

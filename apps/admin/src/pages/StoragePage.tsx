@@ -659,7 +659,7 @@ export function StoragePage() {
                 </Btn>
                 {isDebugOpen && (
                   <div className="mt-1 overflow-x-auto rounded border border-edge-subtle bg-surface-overlay">
-                    <table className="w-full text-2xs font-mono">
+                    <table className="w-full text-2xs">
                       <thead className="text-fg-secondary text-3xs border-b border-edge-subtle font-semibold">
                         <tr>
                           <th className="py-1 px-2 text-left">Step</th>
@@ -749,7 +749,7 @@ export function StoragePage() {
                   )}
                 </span>
                 <span className="min-w-0 truncate text-fg-secondary">{PROVIDER_LABEL[m.provider]}</span>
-                <span className="min-w-0 truncate font-mono text-2xs text-fg-muted">
+                <span className="min-w-0 truncate text-2xs text-fg-muted">
                   {m.bucket}
                   {card.existing && st.last_health_check_at ? (
                     <span className={`ml-2 font-sans whitespace-nowrap ${stale ? 'text-warn-foreground' : ''}`}>

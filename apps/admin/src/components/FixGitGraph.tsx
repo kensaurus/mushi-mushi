@@ -386,20 +386,20 @@ export function FixGitGraph({
 
       <ul className="min-w-0 space-y-0 text-xs">
         <li className="mb-1 flex h-auto min-h-5 flex-wrap items-center gap-1.5 rounded-sm border border-edge-subtle/50 bg-surface-overlay/35 px-2 py-1 text-3xs text-fg-secondary font-semibold">
-          <span className="font-mono normal-case text-fg-secondary">{baseBranch || 'default branch'}</span>
+          <span className="normal-case text-fg-secondary">{baseBranch || 'default branch'}</span>
           <span className="text-fg-faint">→</span>
           {branchUrl && branchName ? (
             <a
               href={branchUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-w-0 max-w-full wrap-anywhere font-mono normal-case text-accent-foreground hover:text-accent underline-offset-2 hover:underline sm:truncate"
+              className="min-w-0 max-w-full wrap-anywhere normal-case text-accent-foreground hover:text-accent underline-offset-2 hover:underline sm:truncate"
               title={`View branch ${branchName} on GitHub`}
             >
               {branchName}
             </a>
           ) : (
-            <span className="min-w-0 max-w-full wrap-anywhere font-mono normal-case text-fg-secondary sm:truncate">
+            <span className="min-w-0 max-w-full wrap-anywhere normal-case text-fg-secondary sm:truncate">
               {branchName ?? 'feature/—'}
             </span>
           )}
@@ -432,7 +432,7 @@ export function FixGitGraph({
               }}
               title={tooltipFor(e, agentModel)}
             >
-              <SignalChip tone={statusTone} className="mt-1 shrink-0 font-mono text-3xs uppercase">
+              <SignalChip tone={statusTone} className="mt-1 shrink-0 text-3xs uppercase">
                 {kindLabel(e.kind)}
               </SignalChip>
               <div className="min-w-0 flex-1">
@@ -457,7 +457,7 @@ export function FixGitGraph({
                         href={prUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-accent-foreground hover:text-accent underline-offset-2 hover:underline font-mono"
+                        className="text-accent-foreground hover:text-accent underline-offset-2 hover:underline"
                         onClick={(ev) => ev.stopPropagation()}
                       >
                         {prNumber ? `#${prNumber}` : e.detail} ↗
@@ -467,7 +467,7 @@ export function FixGitGraph({
                         href={commitUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-accent-foreground hover:text-accent underline-offset-2 hover:underline font-mono"
+                        className="text-accent-foreground hover:text-accent underline-offset-2 hover:underline"
                         onClick={(ev) => ev.stopPropagation()}
                       >
                         {commitSha ? commitSha.slice(0, 7) : e.detail} ↗
@@ -477,7 +477,7 @@ export function FixGitGraph({
                         href={branchUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-accent-foreground hover:text-accent underline-offset-2 hover:underline font-mono"
+                        className="text-accent-foreground hover:text-accent underline-offset-2 hover:underline"
                         onClick={(ev) => ev.stopPropagation()}
                       >
                         {e.detail} ↗
@@ -487,13 +487,13 @@ export function FixGitGraph({
                         href={checksUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-accent-foreground hover:text-accent underline-offset-2 hover:underline font-mono"
+                        className="text-accent-foreground hover:text-accent underline-offset-2 hover:underline"
                         onClick={(ev) => ev.stopPropagation()}
                       >
                         {e.detail} ↗
                       </a>
                     ) : (
-                      <span className="font-mono">{e.detail}</span>
+                      <span>{e.detail}</span>
                     )}
                   </div>
                 )}
@@ -554,7 +554,7 @@ function CommitDiffModal({
             href={commitUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs text-accent-foreground hover:text-accent underline-offset-2 hover:underline font-mono"
+            className="text-xs text-accent-foreground hover:text-accent underline-offset-2 hover:underline"
           >
             View on GitHub ↗
           </a>
@@ -589,7 +589,7 @@ function CommitDiffModal({
                 key={`${path}-${i}`}
                 className="flex items-center gap-2 px-2.5 py-1.5 text-2xs"
               >
-                <span className="text-fg-faint font-mono shrink-0" aria-hidden="true">
+                <span className="text-fg-faint shrink-0" aria-hidden="true">
                   +
                 </span>
                 <CodeValue value={path} tone="neutral" className="wrap-anywhere" />

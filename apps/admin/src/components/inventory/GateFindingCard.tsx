@@ -40,7 +40,7 @@ export function GateFindingCard({
   const body = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className={`font-mono uppercase ${inkFor(f)}`}>
+        <span className={`uppercase ${inkFor(f)}`}>
           {inGroup ? null : <>{f.gate ? gateLabel(f.gate) : 'gate'} · </>}
           {isSuspected(f) ? 'suspected' : f.severity ?? 'info'}
           {f.rule_id ? (
@@ -61,7 +61,7 @@ export function GateFindingCard({
       </div>
       <p className="text-fg-secondary leading-snug">{f.message}</p>
       {f.file_path && (
-        <p className="text-fg-faint font-mono truncate">
+        <p className="text-fg-faint truncate">
           {f.file_path}
           {f.line != null ? `:${f.line}` : ''}
         </p>

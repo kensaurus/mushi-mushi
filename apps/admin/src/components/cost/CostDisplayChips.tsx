@@ -24,7 +24,7 @@ export function ModelChip({
     >
       <Link
         to="/health"
-        className={`inline-block truncate rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px font-mono text-2xs leading-snug hover:text-brand transition-opacity ${maxWidthClass}`}
+        className={`inline-block truncate rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px text-2xs leading-snug hover:text-brand transition-opacity ${maxWidthClass}`}
       >
         {model}
       </Link>

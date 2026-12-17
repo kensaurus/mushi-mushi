@@ -73,9 +73,9 @@ function VersionTable({ view }: { view: UpdateCenterView }) {
       <tbody>
         {view.packages.map((p) => (
           <tr key={p.package} className="border-t border-edge-subtle">
-            <td className="py-1.5 pr-3 font-mono whitespace-nowrap">{p.package}</td>
-            <td className="py-1.5 pr-3 font-mono">{p.installed ?? 'not checked yet'}</td>
-            <td className="py-1.5 pr-3 font-mono">{p.latest ?? 'not checked yet'}</td>
+            <td className="py-1.5 pr-3 whitespace-nowrap">{p.package}</td>
+            <td className="py-1.5 pr-3">{p.installed ?? 'not checked yet'}</td>
+            <td className="py-1.5 pr-3">{p.latest ?? 'not checked yet'}</td>
             <td className="py-1.5">
               {p.ahead ? (
                 <StatusPill status="passed" label={AHEAD_OF_STABLE_TEXT} />

@@ -84,7 +84,7 @@ export function FixGateChecklist({ fixId }: Props) {
               {shortSha ? (
                 <>
                   {' '}
-                  on commit <span className="font-mono">{shortSha}</span>
+                  on commit <code>{shortSha}</code>
                 </>
               ) : null}
             </p>

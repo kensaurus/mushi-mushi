@@ -343,12 +343,12 @@ export function SentryContextPanel({
                   href={link.external_url}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="font-mono text-fg-secondary hover:text-fg hover:underline"
+                  className="text-fg-secondary hover:text-fg hover:underline"
                 >
                   {link.external_id}
                 </a>
               ) : (
-                <span className="font-mono text-fg-secondary">{link.external_id}</span>
+                <span className="text-fg-secondary">{link.external_id}</span>
               )}
               {link.resolved_at ? (
                 <Badge tone="ok" title={consoleDate(link.resolved_at, { time: true })}>
@@ -426,7 +426,7 @@ export function SentryContextPanel({
           <div className="flex flex-wrap gap-1">
             {tagEntries.map(([k, v]) => (
               <Badge
-                key={k} className="font-mono"
+                key={k}
                 title={`Filter all reports where ${k} = ${String(v)}`}
               >
                 <span className="text-fg-muted">{k}</span>
@@ -469,20 +469,20 @@ export function SentryContextPanel({
                 />
                 <div className="flex flex-wrap items-baseline gap-1.5">
                   {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-                  <span className="text-2xs font-mono text-fg-faint min-w-[3rem]">
+                  <span className="text-2xs text-fg-faint min-w-[3rem]">
                     {formatRelative(c.ts, lastTs)}
                   </span>
-                  <span className="text-2xs font-mono text-fg-muted">
+                  <span className="text-2xs text-fg-muted">
                     {SOURCE_LABEL[c.source]}
                   </span>
                   {c.category && (
-                    <Badge className="font-mono">
+                    <Badge>
                       {c.category}
                     </Badge>
                   )}
                   {c.level && c.level !== 'info' && (
                     <span
-                      className={`inline-flex items-center gap-1 text-2xs font-mono ${LEVEL_TONE[c.level] ?? 'text-fg-muted'}`}
+                      className={`inline-flex items-center gap-1 text-2xs ${LEVEL_TONE[c.level] ?? 'text-fg-muted'}`}
                     >
                       {c.level === 'error' || c.level === 'warning' ? (
                         <IconAlertTriangle className="size-3" />

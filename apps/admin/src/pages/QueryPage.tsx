@@ -628,7 +628,7 @@ export function QueryPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 mb-0.5">
                           {run.mode === 'raw' && (
-                            <Badge tone="warn" className="font-mono">SQL</Badge>
+                            <Badge tone="warn">SQL</Badge>
                           )}
                           <p className="text-sm text-fg font-medium break-words line-clamp-3">
                             {run.question}
@@ -715,7 +715,7 @@ export function QueryPage() {
                         <div className="rounded-sm border border-edge-subtle/60 overflow-hidden">
                           <details open={run.mode === 'raw'}>
                             <summary className="flex items-center justify-between gap-2 px-3 py-1.5 bg-surface-raised/50 cursor-pointer select-none hover:bg-surface-overlay/20 motion-safe:transition-opacity group">
-                              <span className="text-2xs font-mono text-fg-faint group-hover:text-fg-muted transition-opacity">
+                              <span className="text-2xs text-fg-faint group-hover:text-fg-muted transition-opacity">
                                 ▸ SQL
                               </span>
                               <QueryCopyButton value={run.result.sql} label="Copy SQL" />
@@ -889,7 +889,7 @@ function SchemaTableList({ className = '' }: { className?: string }) {
         // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
         <li key={t.table} className="grid grid-cols-1 gap-x-4 gap-y-0.5 px-3 py-2 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] items-start bg-surface-raised">
           <code className="min-w-0 break-all text-2xs font-mono font-medium text-brand">{t.table}</code>
-          <span className="min-w-0 break-words text-2xs text-fg-faint font-mono leading-relaxed">
+          <span className="min-w-0 break-words text-2xs text-fg-faint leading-relaxed">
             {t.columns}
             {t.note ? <span className="block font-sans text-info-foreground mt-0.5">{t.note}</span> : null}
           </span>

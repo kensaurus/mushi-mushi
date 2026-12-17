@@ -415,7 +415,7 @@ function SdkKeyHumanRow({
           <p className="mt-1 text-xs leading-relaxed text-fg-secondary">{summary}</p>
           {showMismatch ? (
             <p className="mt-1 text-xs text-danger">
-              Expected backend: <span className="font-mono">{adminHost}</span>
+              Expected backend: <code>{adminHost}</code>
             </p>
           ) : null}
         </div>

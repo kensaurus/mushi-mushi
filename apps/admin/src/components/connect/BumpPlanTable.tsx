@@ -20,9 +20,9 @@ export function BumpPlanTable({ bumps }: { bumps: BumpEntry[] }) {
         <tbody>
           {bumps.map((b, i) => (
             <tr key={b.package} className={i % 2 === 0 ? 'bg-surface' : 'bg-surface-hover/30'}>
-              <td className="px-3 py-1.5 font-mono">{b.package}</td>
-              <td className="px-3 py-1.5 font-mono text-fg-muted">{b.from}</td>
-              <td className="px-3 py-1.5 font-mono text-ok">{b.to}</td>
+              <td className="px-3 py-1.5">{b.package}</td>
+              <td className="px-3 py-1.5 text-fg-muted">{b.from}</td>
+              <td className="px-3 py-1.5 text-ok">{b.to}</td>
             </tr>
           ))}
         </tbody>

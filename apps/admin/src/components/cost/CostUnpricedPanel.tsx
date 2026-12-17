@@ -101,7 +101,7 @@ function UnpricedRow({
     <>
       <tr className="border-b border-edge-subtle align-top last:border-0">
         <td className="py-1 pr-2">
-          <span className="font-mono text-fg">{row.model}</span>
+          <span className="text-fg">{row.model}</span>
           <span className="ml-1 text-fg-muted">{row.provider}</span>
         </td>
         <td className="py-1 pr-2 text-right tabular-nums text-fg">{row.calls.toLocaleString()}</td>

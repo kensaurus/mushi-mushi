@@ -60,7 +60,7 @@ export function PayoutLiabilitySection() {
           {(payouts ?? []).map((p) => (
             <div key={p.id} className="flex items-center justify-between py-2.5">
               <div>
-                <span className="font-medium font-mono text-fg">${Number(p.amount_usd).toFixed(2)} {p.currency.toUpperCase()}</span>
+                <span className="font-medium text-fg">${Number(p.amount_usd).toFixed(2)} {p.currency.toUpperCase()}</span>
                 {p.tier_slug && <span className="text-fg-muted ml-2 capitalize">{p.tier_slug}</span>}
                 <div className="text-2xs text-fg-faint mt-0.5">
                   <RelativeTime value={p.requested_at} />

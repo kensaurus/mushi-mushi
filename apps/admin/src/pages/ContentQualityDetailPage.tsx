@@ -462,7 +462,7 @@ export function ContentQualityDetailPage() {
             <ActionPillRow>
               <ActionPill href={traceUrl}>Open in Langfuse →</ActionPill>
             </ActionPillRow>
-            <p className="mt-1.5 text-xs text-fg-muted font-mono">{issue.langfuse_trace_id}</p>
+            <p className="mt-1.5 text-xs text-fg-muted">{issue.langfuse_trace_id}</p>
           </ContainedBlock>
         )}
 
@@ -483,15 +483,15 @@ export function ContentQualityDetailPage() {
           <Card  className="mt-2 px-3 py-2 space-y-1.5">
             <div className="flex gap-2 items-center">
               <InlineProof>type</InlineProof>
-              <span className="text-xs font-mono">{issue.content_type}</span>
+              <span className="text-xs">{issue.content_type}</span>
             </div>
             <div className="flex gap-2 items-start">
               <InlineProof>key</InlineProof>
-              <span className="text-xs font-mono break-all text-fg-muted">{issue.content_key || '(none)'}</span>
+              <span className="text-xs break-all text-fg-muted">{issue.content_key || '(none)'}</span>
             </div>
             <div className="flex gap-2 items-center">
               <InlineProof>ref</InlineProof>
-              <span className="text-xs font-mono text-fg-muted">{issue.content_ref}</span>
+              <span className="text-xs text-fg-muted">{issue.content_ref}</span>
             </div>
             {(issue.regen_requested_at || issue.regen_completed_at) && (
               <div className="flex gap-4 pt-1 border-t border-edge mt-1">

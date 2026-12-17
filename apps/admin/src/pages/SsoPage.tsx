@@ -404,10 +404,10 @@ export function SsoPage() {
                           </div>
                         )}
                       </td>
-                      <td className="py-1.5 px-3 text-fg-muted uppercase font-mono">
+                      <td className="py-1.5 px-3 text-fg-muted uppercase">
                         {c.provider_type}
                       </td>
-                      <td className="py-1.5 px-3 text-fg-muted font-mono text-2xs">
+                      <td className="py-1.5 px-3 text-fg-muted text-2xs">
                         {c.domains && c.domains.length > 0 ? c.domains.join(', ') : '—'}
                       </td>
                       <td className="py-1.5 px-3">
@@ -415,7 +415,7 @@ export function SsoPage() {
                           {c.registration_status}
                         </Badge>
                       </td>
-                      <td className="py-1.5 px-3 text-fg-muted font-mono text-2xs wrap-anywhere">
+                      <td className="py-1.5 px-3 text-fg-muted text-2xs wrap-anywhere">
                         {c.sso_provider_id ?? '—'}
                       </td>
                       <td className="py-1.5 px-3 text-right">

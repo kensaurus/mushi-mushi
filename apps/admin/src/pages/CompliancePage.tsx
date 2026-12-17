@@ -935,7 +935,7 @@ export function CompliancePage() {
                     <tbody>
                       {visibleEvidence.map((ev) => (
                         <tr key={ev.id} className="border-b border-edge-subtle/40">
-                          <td className="py-1.5 font-mono">{ev.control}</td>
+                          <td className="py-1.5">{ev.control}</td>
                           <td>{ev.control_label}</td>
                           <td className="opacity-80">
                             {projectNameById.get(ev.project_id) ?? (
@@ -1021,7 +1021,7 @@ export function CompliancePage() {
                           <div className="text-xs font-medium truncate">
                             {projectNameById.get(p.project_id) ?? 'Project'}
                           </div>
-                          <SignalChip tone="neutral" className="font-mono text-2xs mt-0.5">
+                          <SignalChip tone="neutral" className="text-2xs mt-0.5">
                             {p.project_id}
                           </SignalChip>
                         </div>

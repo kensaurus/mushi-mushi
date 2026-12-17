@@ -153,7 +153,7 @@ export function McpSetupPanel({
             title="Paste the snippet"
             body={
               <>
-                Put the <span className="font-mono text-fg-secondary">.cursor/mcp.json</span> block in your editor, then restart it.
+                Put the <span className="text-fg-secondary">.cursor/mcp.json</span> block in your editor, then restart it.
               </>
             }
           />
@@ -163,7 +163,7 @@ export function McpSetupPanel({
             title="Ask the agent"
             body={
               <>
-                Type <span className="font-mono text-fg-secondary">"list mushi tools"</span> and check the list comes back.
+                Type <span className="text-fg-secondary">"list mushi tools"</span> and check the list comes back.
               </>
             }
           />
@@ -238,7 +238,7 @@ export function McpSetupPanel({
         <div>
           <h3 className="text-sm font-semibold text-fg">Configuration values</h3>
           <p className="mt-1 text-xs text-fg-muted">
-            For <span className="font-mono text-fg-secondary">{displayName}</span>
+            For <span className="text-fg-secondary">{displayName}</span>
           </p>
         </div>
 
@@ -263,7 +263,7 @@ export function McpSetupPanel({
             <div className="px-3 pb-3 pt-1 space-y-2">
               <ContainedBlock tone="muted">
                 <InlineProof className="border-0 bg-transparent px-0 py-0 text-2xs leading-snug">
-                  Paste your <SignalChip tone="neutral" className="font-mono">package.json</SignalChip> for monorepo install guidance.
+                  Paste your <SignalChip tone="neutral">package.json</SignalChip> for monorepo install guidance.
                 </InlineProof>
               </ContainedBlock>
               <textarea
@@ -514,7 +514,7 @@ export function McpSetupPanel({
             <ContainedBlock tone="muted" className="mt-2">
               <HelpNote>
                 Each Mushi Mushi project uses its own API key and gets a uniquely-named MCP server entry
-                (<span className="font-mono text-fg-secondary">mushi-{'{'}name{'}'}-{'{'}id{'}'}</span>).
+                (<span className="text-fg-secondary">mushi-{'{'}name{'}'}-{'{'}id{'}'}</span>).
                 Click <strong>Add to Cursor</strong> for each project below — all of them will appear
                 simultaneously in your IDE so you can triage bugs across all your apps in one session.
               </HelpNote>
@@ -539,7 +539,7 @@ export function McpSetupPanel({
                         <Badge>active</Badge>
                       )}
                     </div>
-                    <p className="text-xs text-fg-faint font-mono break-words mt-0.5">{serverSlug}</p>
+                    <p className="text-xs text-fg-faint break-words mt-0.5">{serverSlug}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <ClientConnectButton
@@ -568,7 +568,7 @@ export function McpSetupPanel({
             })}
           </div>
           <HelpNote label="Ask across all projects">
-            Once connected, call <span className="font-mono text-fg-secondary">get_account_overview</span> on
+            Once connected, call <span className="text-fg-secondary">get_account_overview</span> on
             any server to see all your projects and their health. Ask the agent:
             <em className="not-italic text-fg-secondary"> "What are my most urgent bugs across all projects?"</em>
           </HelpNote>

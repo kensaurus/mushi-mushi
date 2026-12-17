@@ -260,7 +260,7 @@ export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = 
           label: 'Diff size',
           value: (
             <span className="inline-flex items-center gap-1">
-              <SignalChip tone="neutral" className="font-mono">
+              <SignalChip tone="neutral">
                 {fix.files_changed.length} file{fix.files_changed.length === 1 ? '' : 's'}
               </SignalChip>
               {fix.lines_changed != null && (
@@ -300,7 +300,7 @@ export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = 
           {shippedVia && <SignalChip tone="brand">Shipped in PR #{shippedVia.number}</SignalChip>}
           {folded && <SignalChip tone="neutral">Folded into PR #{folded.number}</SignalChip>}
           {fix.pr_number && (
-            <SignalChip tone={ownPrClosed ? 'neutral' : 'brand'} className="font-mono">
+            <SignalChip tone={ownPrClosed ? 'neutral' : 'brand'}>
               PR #{fix.pr_number}{ownPrClosed ? ' (closed)' : ''}
             </SignalChip>
           )}
@@ -316,7 +316,7 @@ export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = 
             </SignalChip>
           )}
         </span>
-        <Badge tone="neutral" className="shrink-0 font-mono" aria-hidden>
+        <Badge tone="neutral" className="shrink-0" aria-hidden>
           {open ? '▾' : '▸'}
         </Badge>
       </button>

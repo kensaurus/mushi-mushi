@@ -460,7 +460,7 @@ function ActionRow({ action, children }: { action: CleanupAction; children?: Rea
           {results.map((r) => (
             <li key={r.key} className="flex flex-wrap items-baseline gap-2 text-2xs">
               <Badge tone={OUTCOME[r.outcome]?.tone ?? 'neutral'}>{OUTCOME[r.outcome]?.label ?? r.outcome}</Badge>
-              <span className="font-mono text-fg-secondary">{r.branch ?? (r.prNumber ? `#${r.prNumber}` : r.key)}</span>
+              <span className="text-fg-secondary">{r.branch ?? (r.prNumber ? `#${r.prNumber}` : r.key)}</span>
               <span className="text-fg-muted">{r.detail}</span>
             </li>
           ))}
@@ -702,7 +702,7 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
           <ul className="flex flex-col gap-0.5 px-3 py-2">
             {repo.kept.map((k) => (
               <li key={k.key} className="text-2xs">
-                <span className="font-mono text-fg-secondary">{k.key.replace(/^branch:/, '').replace(/^pr:/, '#')}</span> <span className="text-fg-muted">{k.reason}</span>
+                <span className="text-fg-secondary">{k.key.replace(/^branch:/, '').replace(/^pr:/, '#')}</span> <span className="text-fg-muted">{k.reason}</span>
               </li>
             ))}
           </ul>

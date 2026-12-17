@@ -236,7 +236,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
         <div className="min-w-0">
           <h3 className="text-xs font-semibold text-fg-secondary">Fine-tuning jobs</h3>
           <p className="text-xs text-fg-faint">
-            Vendor-side fine-tunes for the rare case where prompts alone aren't enough. Workflow: <span className="font-mono">Create → Export → Submit → Check status → Validate → Promote</span>.
+            Vendor-side fine-tunes for the rare case where prompts alone aren't enough. Workflow: <span>Create → Export → Submit → Check status → Validate → Promote</span>.
           </p>
           {webhookConfigured !== undefined && (
             <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted" data-testid="fine-tuning-webhook-state">
@@ -280,7 +280,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                 const acc = job.validation_report?.accuracy
                 return (
                   <tr key={job.id} className="border-t border-edge-subtle align-top">
-                    <td className="px-2 py-1.5 font-mono text-fg-muted">
+                    <td className="px-2 py-1.5 text-fg-muted">
                       {job.id.slice(0, 8)}…
                       {job.rejected_reason && (
                         <div className="text-2xs text-warn mt-0.5 whitespace-normal max-w-56">
@@ -291,10 +291,10 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                     <td className="px-2 py-1.5">
                       <Badge className={tone}>{job.status}</Badge>
                     </td>
-                    <td className="px-2 py-1.5 font-mono text-fg-muted">
+                    <td className="px-2 py-1.5 text-fg-muted">
                       {job.fine_tuned_model_id ?? job.base_model ?? '—'}
                     </td>
-                    <td className="px-2 py-1.5 font-mono text-fg-muted">
+                    <td className="px-2 py-1.5 text-fg-muted">
                       {job.promote_to_stage ?? '—'}
                     </td>
                     <td className="px-2 py-1.5 text-right tabular-nums">
@@ -460,7 +460,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
             </p>
           </div>
           <p className="text-xs text-fg-secondary leading-snug">
-            Pick which stage to promote once it passes validation. Most operators use <span className="font-mono">stage2</span> (the deeper classifier).
+            Pick which stage to promote once it passes validation. Most operators use <code>stage2</code> (the deeper classifier).
           </p>
           <div className="space-y-1">
             <label className="text-2xs font-semibold text-fg-secondary block">Promote to stage</label>

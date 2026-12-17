@@ -161,7 +161,7 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
                 {fix.pr_number ? `PR #${fix.pr_number}` : 'Review PR'} ↗
               </ActionPill>
             )}
-            {fix.branch && <Badge className="font-mono">{fix.branch}</Badge>}
+            {fix.branch && <Badge>{fix.branch}</Badge>}
           </div>
         </div>
       </div>

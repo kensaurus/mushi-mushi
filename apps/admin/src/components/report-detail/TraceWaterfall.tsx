@@ -200,7 +200,7 @@ export function TraceWaterfall({
 
               {/* Label */}
               <span
-                className="min-w-0 truncate font-mono text-2xs text-fg-secondary"
+                className="min-w-0 truncate text-2xs text-fg-secondary"
                 style={{ paddingLeft: `${row.depth * 8}px` }}
               >
                 {row.label}
@@ -227,8 +227,8 @@ export function TraceWaterfall({
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
                   {Object.entries(attrs).slice(0, 12).map(([k, v]) => (
                     <Fragment key={k}>
-                      <dt className="font-mono text-3xs text-fg-faint truncate">{k}</dt>
-                      <dd className="font-mono text-3xs text-fg-secondary truncate">
+                      <dt className="text-3xs text-fg-faint truncate">{k}</dt>
+                      <dd className="text-3xs text-fg-secondary truncate">
                         {typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)}
                       </dd>
                     </Fragment>

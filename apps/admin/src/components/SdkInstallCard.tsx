@@ -316,7 +316,7 @@ export function SdkInstallCard({
                 : framework === 'react' && detectedBundler === 'next'
                   ? 'React on Next.js (key from .env.local)'
                   : `${framework}, from its package.json`}{' '}
-              in <span className="break-words font-mono text-fg-secondary">{stackRepo}</span>
+              in <span className="break-words text-fg-secondary">{stackRepo}</span>
             </dd>
           </>
         )}

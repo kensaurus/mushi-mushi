@@ -80,7 +80,7 @@ export function BillingSupportPanel({ projects }: { projects: BillingProject[] }
         <div className="flex items-center gap-1.5">
           <a
             href={`mailto:${info.email}?subject=${encodeURIComponent('[Mushi Mushi support]')}`}
-            className="text-2xs text-accent-foreground hover:text-accent font-mono"
+            className="text-2xs text-accent-foreground hover:text-accent"
           >
             {info.email}
           </a>
@@ -217,7 +217,7 @@ function SupportComposer({ projects, supportEmail, onSubmitted }: ComposerProps)
       />
       <div className="flex items-center justify-between">
         <InlineProof className="border-0 bg-transparent px-0 py-0">
-          Sent to <span className="font-mono">{supportEmail}</span>. Don't include passwords or API keys.
+          Sent to <span>{supportEmail}</span>. Don't include passwords or API keys.
         </InlineProof>
         <Btn kind="send"
           type="submit"

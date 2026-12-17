@@ -252,7 +252,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                               )}
                               <span className="truncate">{s.label}</span>
                             </span>
-                            <span className="block truncate font-mono text-2xs text-fg-muted">{s.path}</span>
+                            <span className="block truncate text-2xs text-fg-muted">{s.path}</span>
                           </span>
                           <Badge tone={meta.tone} title={meta.hint} className="shrink-0">{meta.label}</Badge>
                         </button>

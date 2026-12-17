@@ -538,7 +538,7 @@ export function PlatformIntegrationCard({
               <span>Last probe <RelativeTime value={latestProbe.checked_at} /></span>
             )}
             {latestProbe?.latency_ms != null && (
-              <span className="font-mono">{latestProbe.latency_ms}ms</span>
+              <span>{latestProbe.latency_ms}ms</span>
             )}
             {sparkline.length > 1 && <HealthSparkline rows={sparkline.slice(0, 14)} />}
           </div>
