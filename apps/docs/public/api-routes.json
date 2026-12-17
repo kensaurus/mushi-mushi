@@ -2601,6 +2601,17 @@
       "source": "packages/server/supabase/functions/api/routes/report-file.ts"
     },
     {
+      "method": "PUT",
+      "path": "/v1/admin/projects/{id}/reports/{reportId}/evidence",
+      "auth": "adminOrApiKey",
+      "status": "unlisted",
+      "operationId": null,
+      "servedBy": [
+        "api"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/report-file.ts"
+    },
+    {
       "method": "POST",
       "path": "/v1/admin/projects/{id}/runner-key",
       "auth": "adminOrApiKey",

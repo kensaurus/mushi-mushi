@@ -2,17 +2,17 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-17 · **1112** routes.
+> Generated: 2026-12-17 · **1114** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 344 |
+| `adminOrApiKey` | 345 |
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 594 |
+| `jwtAuth` | 595 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -599,6 +599,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/reports/:reportId/acceptance-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/acceptance-checks.ts` |
 | POST | `/v1/admin/projects/:id/reports/:reportId/acceptance-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/acceptance-checks.ts` |
 | POST | `/v1/admin/projects/:id/reports/:reportId/acceptance-check/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/acceptance-checks.ts` |
+| PUT | `/v1/admin/projects/:id/reports/:reportId/evidence` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/report-file.ts` |
 | GET | `/v1/admin/projects/:id/reports/:reportId/guards` | `jwtAuth` | `packages/server/supabase/functions/api/routes/bug-guards.ts` |
 | POST | `/v1/admin/projects/:id/runner-key` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ci.ts` |
 | PUT | `/v1/admin/projects/:id/screens-scoring` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
@@ -616,6 +617,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:id/security-check/scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | PUT | `/v1/admin/projects/:id/security-check/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | POST | `/v1/admin/projects/:id/security-check/verify` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
+| GET | `/v1/admin/projects/:id/security-line` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | GET | `/v1/admin/projects/:id/security-proof` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | GET | `/v1/admin/projects/:id/security-workflow` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | POST | `/v1/admin/projects/:id/security-workflow/pr` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
