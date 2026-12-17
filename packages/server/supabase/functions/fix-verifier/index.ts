@@ -1255,7 +1255,7 @@ function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
     readDeployJobs: async (since) => {
       const { data, error } = await db
         .from('ci_jobs')
-        .select('project_id, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at')
+        .select('project_id, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at, run_updated_at')
         .ilike('workflow_name', '%deploy%')
         .gte('completed_at', since)
         .limit(2000)
