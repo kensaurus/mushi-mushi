@@ -1,5 +1,42 @@
 # @mushi-mushi/web
 
+## 1.48.0
+
+### Minor Changes
+
+- 689485f: Reports follow the person who sent them.
+
+  - `reset()` is new on the web and React Native SDKs. Call it on sign-out when you identify people with `identify()` or `setUser()`. `identifyWithToken(null)` does the same, and so does identifying a different person. The next person starts as a new reporter. A visitor who signs in for the first time keeps their earlier reports.
+  - A report saved offline is sent with its author's identity, or with none when that person is no longer signed in. Two apps on one origin keep their saved reports apart.
+  - React Native: a saved report that cannot be sent no longer drops the ones after it.
+  - Page addresses are sent without the values of sensitive parameters, also in a `#name=value` ending.
+  - The text of a clicked element follows your privacy selectors, as the element picker already did.
+  - The rewards badge shows the tier's name.
+
+  Upgrade notes:
+
+  - With `identify()` alone, reports sent before a sign-out no longer show in the widget after signing back in. Use `identifyWithToken()` if people should find them again.
+  - The rewards badge and the rewards question load on demand.
+
+- b3ee456: Sessions carry the page's load time, layout jumps and slowest answer to a tap (`lcp_ms`, `cls`, `inp_ms`), so the console can describe every visit and not only people who sent a report. Three numbers, no element, text or address; they follow the same consent and privacy gate as sessions, and `capture: { performance: false }` turns them off. Layout jumps are now counted as Web Vitals does (the worst burst), so a tab left open no longer adds up a large number.
+- 0611a07: The report screen now asks in the reporter's order: ① what were you trying to do (one line, optional), ② what happened (the existing choices), ③ anything else, in their own words (optional). The built-in type tiles no longer come first. Mushi Mushi works out the kind of report from the answers, and the classifier still writes the final category. A host's own `categories` show as tiles after the words, and "It's an idea, not a problem" is a link.
+
+  There is no minimum length any more. Send needs any one thing: a line in either box, a "What happened?" answer, a quick pick, a pointed-at element or a screenshot the reporter took. With no free text, the report's description is built from ① and ②, so it is never empty. The free-text box no longer asks "What happened?" a second time.
+
+  Upgrade notes:
+
+  - `widget.minDescriptionLength` is deprecated and ignored. Existing configs still type-check.
+  - The core pre-filter's default `minDescriptionLength` is now 1 (it was 10). A host that sets `preFilter.minDescriptionLength` keeps its own value.
+  - Tests or scripts that clicked `[data-category="bug"]` to start a report should fill `[data-role="trying"]` or pick `[data-action="feeling"]` instead. Host categories keep their `data-category` tiles.
+
+### Patch Changes
+
+- b3ee456: The launcher's attention dot no longer keeps the host page busy. Its pulse animated `box-shadow`, which the browser restyles and repaints on every frame for as long as the launcher is on screen (measured on a host page: about 235 style recalculations and 320 ms of main-thread time per second, against 3 and 7 with the launcher hidden). The ring is now its own pseudo-element that animates only `transform` and `opacity`, so it runs on the compositor, and it beats five times after the launcher mounts instead of forever. The dot stays visible afterwards; `pulseTrigger()` still calls attention on demand. If you overrode `.mushi-trigger::after` to quiet the old pulse, you can remove that override.
+- Updated dependencies [689485f]
+- Updated dependencies [b3ee456]
+- Updated dependencies [0611a07]
+  - @mushi-mushi/core@1.48.0
+
 ## 1.47.0
 
 ### Minor Changes
