@@ -99,6 +99,19 @@ describe('sweepFixLive: bug 5b386672', () => {
     expect(updates[0].patch.live_at).toBe('2026-11-21T15:37:00Z')
   })
 
+  it('tells onLive once, after live_at is stored, and never for a fix still waiting; its failure stops nothing', async () => {
+    const order: string[] = []
+    const live = fakeDeps({ onLive: async (a) => void order.push(`live:${a.id}`), updateAttempt: async (id) => void order.push(`update:${id}`) })
+    await sweepFixLive(live.deps)
+    expect(order).toEqual([`update:${attempt5b386672.id}`, `live:${attempt5b386672.id}`])
+    let told = 0
+    const waiting = fakeDeps({ readDeploys: async () => MUSHI_DEPLOYS.slice(0, 1), githubContains: async () => false, onLive: async () => void told++ })
+    expect((await sweepFixLive(waiting.deps)).waiting).toBe(1)
+    expect(told).toBe(0)
+    const failing = fakeDeps({ onLive: async () => { throw new Error('security-check down') } })
+    expect((await sweepFixLive(failing.deps)).live).toBe(1)
+  })
+
   it('with no known merge commit, waits and checks again later', async () => {
     const { deps, updates } = fakeDeps({ githubMergeSha: async () => null })
     const summary = await sweepFixLive(deps)

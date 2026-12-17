@@ -640,6 +640,8 @@ async function policyScanFor(db: SupabaseClient, projectId: string, files: reado
     .select('finished_at, summary')
     .eq('project_id', projectId)
     .eq('status', 'done')
+    // A fix_live re-test reads one report's finding only: not a scan of the app's policies.
+    .neq('trigger', 'fix_live')
     .order('finished_at', { ascending: false })
     .limit(1)
     .maybeSingle()

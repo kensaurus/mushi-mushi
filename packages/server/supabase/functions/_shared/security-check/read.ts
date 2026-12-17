@@ -278,8 +278,9 @@ export function settleStaleRun<T extends Record<string, unknown> | null>(row: T,
   }
 }
 
+/** The app's latest scan. A fix_live re-test judges one report only, so it is never "the latest scan". */
 export async function latestSecurityRun(db: Db, projectId: string, now: Date = new Date()): Promise<Record<string, unknown> | null> {
-  const { data } = await db.from('security_check_runs').select('id, status, trigger, started_at, finished_at, summary').eq('project_id', projectId).order('started_at', { ascending: false }).limit(1).maybeSingle()
+  const { data } = await db.from('security_check_runs').select('id, status, trigger, started_at, finished_at, summary').eq('project_id', projectId).neq('trigger', 'fix_live').order('started_at', { ascending: false }).limit(1).maybeSingle()
   return settleStaleRun((data as Record<string, unknown> | null) ?? null, now)
 }
 

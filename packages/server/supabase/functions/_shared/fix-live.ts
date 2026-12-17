@@ -267,6 +267,8 @@ export interface MergedAttemptRow {
   merged_at: string
   merged_via_pr_number: number | null
   merge_commit_sha: string | null
+  /** The report the fix is for (absent in older callers). */
+  report_id?: string | null
 }
 
 export interface FixLiveDeps {
@@ -286,6 +288,8 @@ export interface FixLiveDeps {
   /** GitHub compare: is `base` an ancestor of (or equal to) `head`? null when GitHub could not say. */
   githubContains: (attempt: MergedAttemptRow, base: string, head: string) => Promise<boolean | null>
   updateAttempt: (id: string, patch: Record<string, unknown>) => Promise<void>
+  /** Once, when a fix is first proven live (after live_at is stored): e.g. re-test a security finding. Its failure never stops the sweep. */
+  onLive?: (attempt: MergedAttemptRow) => Promise<void>
 }
 
 export interface FixLiveSummary {
@@ -371,6 +375,8 @@ export async function sweepFixLive(deps: FixLiveDeps): Promise<FixLiveSummary> {
       if (live) {
         summary.live++
         await deps.updateAttempt(a.id, { merge_commit_sha: mergeSha, live_at: live.at, live_commit: live.commit, live_source: live.source, live_checked_at: nowIso })
+        // Only this branch sets live_at, and only attempts without one are read: this runs once per fix.
+        if (deps.onLive) await deps.onLive(a).catch(() => {})
       } else {
         summary.waiting++
         await deps.updateAttempt(a.id, { merge_commit_sha: mergeSha, live_checked_at: nowIso })

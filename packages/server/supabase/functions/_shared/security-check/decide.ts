@@ -330,6 +330,8 @@ async function latestFinishedFindings(db: Db, projectId: string): Promise<Array<
     .select('summary, status, finished_at')
     .eq('project_id', projectId)
     .eq('status', 'done')
+    // A fix_live re-test lists one finding only.
+    .neq('trigger', 'fix_live')
     .order('started_at', { ascending: false })
     .limit(1)
     .maybeSingle()
