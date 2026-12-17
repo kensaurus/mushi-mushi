@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-cli-origin-mask",
+      "date": "2026-12-17",
+      "title": "The CLI sign-in page masks every IPv6 address correctly, and keeps an approved sign-in's origin to its approver",
+      "summary": "A shortened IPv6 address now masks to its real first three groups, and an IPv4 address written as IPv6 masks like IPv4. Once a CLI sign-in is approved, only the person who approved it sees when and from where it started."
+    },
+    {
       "id": "2026-12-17-new-outside-addresses-wait",
       "date": "2026-12-17",
       "title": "A fix that adds an outside address or script waits for you",
