@@ -467,6 +467,44 @@ git repo skills/SKILL.md
 | `handoff` | Composes a "run packet" (skill instructions + report context) for the dev's local Cursor agent via CLI/MCP |
 | `cloud` | Each step dispatches a Cursor Cloud agent run via the existing plugin; step status streams to the console |
 
+### Read-only audit steps (Dec 2026)
+
+A step whose skill only reads is a **read-only step**. That covers `audit-*` and `plan-*` slugs, catalog category `audit` or `plan`, and runs started through the audit route. It never takes the draft-PR dispatch above.
+
+- `agent-status-poll` starts it with `startReadOnlyAgent`: `autoCreatePR` false plus the read-only rules. A run that lists a pull request fails the step.
+- **Who pays:** the pool account chosen on the run (`skill_pipeline_runs.cursor_key_id`, through `resolveChosenCursorKey`), otherwise the app's next pool account (`cursorKeyForNewWork`). The Integrations key never pays.
+- **Model:** the role router's `plan` pick on that account (`pickRoleModel`), recorded in `model_router_decisions` (`fix_attempt_id` null; the step keeps `router_decision_id`).
+- **Output:** the agent's final answer is kept in `skill_pipeline_step_runs.output`, up to 60,000 characters.
+- **Payer guard:** left to Mushi Mushi, only an active pool account with spend-down on pays; `cursorKeyForNewWork` can fall back to any pool key, so its pick is checked and passed over for a router account otherwise. A named payer must be exactly that key and active. A key with spend-down off pays only when a person named it, never an agent account (`MUSHI_AGENT_USER_IDS`). A pick priced on another account starts nothing.
+- **The router learns refusals per skill:** each decision records `skill_slug`, and `audit_outcome` is written when the step ends (`classifyAuditAnswer`):
+
+  | Outcome | Meaning | Counts as |
+  |---------|---------|-----------|
+  | `accepted` | findings, or an answer that is not a refusal | success |
+  | `refused` | no findings plus refusal text | failure; the step fails and keeps its answer |
+  | `empty` | a clean audit with no findings | no evidence |
+  | `failed` | the run failed or timed out | failure |
+
+  `pickRoleModel({ skillSlug })` adds that skill's arm to the plan role's outcomes (`_shared/model-router-skill-arm.ts`). Thompson sampling then stops drawing a model that refuses the skill and lets it recover as it answers. No model is listed anywhere. Migration `20261217151000_router_skill_arm.sql`.
+- **Pool hint:** each audit pick passes `poolHint`, the pool on the paying key furthest behind pace. This is the screens loop's rule: need = (cap − used) ÷ hours to reset, and a pool within 0.5 of its cap is out. With no reading there is no hint. If no model qualifies on the hinted pool, the pick runs again without the hint.
+- **Verification:** `POST …/audit-pipelines { verifyRunId }` checks that run's stored answer instead of auditing afresh.
+  - The route derives `avoidFamily` from the audited run's model, never from the caller.
+  - The router never picks that family, for any role. A saved setting or override from that family is skipped.
+  - With no candidate outside that family, the step fails with that reason; it never falls back to a same-family pick.
+  - The decision's arm is `verify:<skill>`.
+  - Migration `20261217170000_audit_verify_runs.sql`.
+- **One repo a run:** an audit reads one linked repo, at one commit for all its steps.
+  - `POST …/audit-pipelines { repoId }` names it (`project_repos.id` of that app; any other id is a 400 `REPO_NOT_LINKED`). Left out, it is the primary repo. A verification reads the repo and commit of the audit it checks.
+  - The run keeps `audit_repo_url`, `audit_repo_sha` and `audit_uncovered_repos` (the app's other linked repos). Each stored answer starts with a line that names them, so an audit of one repo never reads as an audit of the whole app.
+  - When GitHub does not give the commit, the run reads the default branch and the line says the commit was not recorded.
+  - Migration `20261218140000_audit_repo_choice.sql`.
+- **Write steps** keep today's behaviour. A write step after a read-only one goes through the plugin dispatch.
+- **Code:** `_shared/skill-audit-steps.ts` (pure) and `_shared/skill-audit-steps-db.ts`. Migration `20261217150000_skill_pipeline_readonly_steps.sql`.
+
+| Route | Auth | Purpose |
+|-------|------|---------|
+| `POST /v1/admin/projects/:id/audit-pipelines` | `jwtAuth` (console or agent account), non-viewers, 4 per app an hour | `{ skills?, cursorKeyId?, focus? }` starts a cloud run of read-only steps. The default is the catalog's `audit-security`, `audit-ux-journeys`, `audit-performance` and `audit-accessibility`. A payer the app cannot use, or the Integrations key, returns **409 `ACCOUNT_CANNOT_PAY`** and nothing is written. Served by `api-repo`. |
+
 ### CLI Quick Reference
 
 ```bash

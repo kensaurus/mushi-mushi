@@ -100,34 +100,41 @@ describe('MushiWidget.open — one-screen report', () => {
   function readStep(w: MushiWidget): string {
     return (w as unknown as { step: string }).step;
   }
-  const chipChecked = (w: MushiWidget, id: string) =>
-    (w as unknown as { shadow: ShadowRoot }).shadow.querySelector(`[data-category="${id}"]`)?.getAttribute('aria-checked');
+  const readChip = (w: MushiWidget) => (w as unknown as { chip: string | null }).chip;
+  const sq = (w: MushiWidget, sel: string) => (w as unknown as { shadow: ShadowRoot }).shadow.querySelector<HTMLElement>(sel);
 
   it('opens on the report screen with no type picked', () => {
     const w = new MushiWidget({}, noopCallbacks);
     w.mount();
     w.open();
     expect(readStep(w)).toBe('report');
-    expect(chipChecked(w, 'bug')).toBe('false');
-    expect(chipChecked(w, 'idea')).toBe('false');
+    expect(readChip(w)).toBeNull();
+    // Mushi Mushi works the type out: no built-in type tiles, an idea is one link away.
+    expect(sq(w, '.mushi-tile')).toBeNull();
+    expect(sq(w, '[data-category="idea"]')!.getAttribute('aria-pressed')).toBe('false');
+    expect(sq(w, '[data-role="trying"]')).not.toBeNull();
     w.destroy();
   });
 
-  it('preselects the type chip when a category is provided', () => {
+  it('preselects the type when a category is provided', () => {
     const w = new MushiWidget({}, noopCallbacks);
     w.mount();
     w.open({ category: 'bug' });
     expect(readStep(w)).toBe('report');
-    expect(chipChecked(w, 'bug')).toBe('true');
+    expect(readChip(w)).toBe('bug');
+    expect(sq(w, '.mushi-panel')!.dataset.cat).toBe('bug');
     w.destroy();
   });
 
-  it('preselects the Idea chip when featureRequest=true', () => {
+  it('preselects Idea when featureRequest=true', () => {
     const w = new MushiWidget({}, noopCallbacks);
     w.mount();
     w.open({ featureRequest: true });
     expect(readStep(w)).toBe('report');
-    expect(chipChecked(w, 'idea')).toBe('true');
+    expect(readChip(w)).toBe('idea');
+    expect(sq(w, '[data-category="idea"]')!.getAttribute('aria-pressed')).toBe('true');
+    // An idea is not a problem: no "What were you trying to do?" line.
+    expect(sq(w, '[data-role="trying"]')).toBeNull();
     w.destroy();
   });
 
@@ -624,20 +631,21 @@ describe('MushiWidget progressive disclosure — host categories', () => {
   const getShadow = (w: MushiWidget): ShadowRoot =>
     (w as unknown as { shadow: ShadowRoot }).shadow;
 
-  it('keeps host categories behind More… and collapses them again on the next open', () => {
-    // Regression (Sentry 14751132/1): an expanded list used to stay expanded
-    // across navigation.
+  it('shows host categories as tiles after the words, with no More… button, on every open', () => {
+    // Regression (Sentry 14751132/1): a picked type used to stay picked across navigation.
     const w = new MushiWidget({ categories: [{ id: 'billing', label: 'Billing' }] }, noopCallbacks);
     w.mount();
     w.open();
-    expect(getShadow(w).querySelector('[data-category="billing"]')).toBeNull();
-    (getShadow(w).querySelector('[data-action="show-all-categories"]') as HTMLElement).click();
-    expect(getShadow(w).querySelector('[data-category="billing"]')).not.toBeNull();
+    const tile = () => getShadow(w).querySelector('[data-region="body"] .mushi-tiles-host [data-category="billing"]');
+    expect(tile()).not.toBeNull();
+    expect(getShadow(w).querySelector('[data-region="lead"] .mushi-tile')).toBeNull();
     expect(getShadow(w).querySelector('[data-action="show-all-categories"]')).toBeNull();
+    (tile() as HTMLElement).click();
+    expect(tile()!.getAttribute('aria-checked')).toBe('true');
 
     w.close();
     w.open();
-    expect(getShadow(w).querySelector('[data-category="billing"]')).toBeNull();
+    expect(tile()!.getAttribute('aria-checked')).toBe('false');
     w.destroy();
   });
 
@@ -654,14 +662,13 @@ describe('MushiWidget progressive disclosure — host categories', () => {
   const chipLabels = (w: MushiWidget) =>
     [...getShadow(w).querySelectorAll('.mushi-tile[data-action="chip"]')].map((b) => b.textContent);
 
-  it('a host category with a built-in id relabels that chip in place, never twice', () => {
+  it('a host category with a built-in id shows once, with the host label', () => {
     const w = new MushiWidget({ categories: TWM_LIKE }, noopCallbacks);
     w.mount();
     w.open();
-    // Before More…: the built-in slots already carry the host labels.
     expect(getShadow(w).querySelectorAll('[data-category="slow"]')).toHaveLength(1);
     expect(getShadow(w).querySelector('[data-category="slow"]')?.textContent).toBe('App feels slow');
-    (getShadow(w).querySelector('[data-action="show-all-categories"]') as HTMLElement).click();
+    expect(chipLabels(w)).toEqual(TWM_LIKE.map((c) => c.label));
     const labels = chipLabels(w);
     expect(labels.length).toBe(new Set(labels).size);
     for (const id of ['slow', 'visual', 'confusing', 'broken', 'general']) {
@@ -689,7 +696,6 @@ describe('MushiWidget progressive disclosure — host categories', () => {
     );
     w.mount();
     w.open();
-    (getShadow(w).querySelector('[data-action="show-all-categories"]') as HTMLElement).click();
     const billing = getShadow(w).querySelectorAll('[data-category="billing"]');
     expect(billing).toHaveLength(1);
     expect(billing[0].textContent).toBe('Billing');
@@ -971,7 +977,8 @@ describe('MushiWidget — live-QA polish', () => {
     w.mount();
     q<HTMLButtonElement>(w, '.mushi-trigger')!.click();
     expect(readStep(w)).toBe('report');
-    expect(q(w, '[data-category="bug"]')?.getAttribute('aria-checked')).toBe('false');
+    expect((w as unknown as { chip: string | null }).chip).toBeNull();
+    expect(q(w, '.mushi-panel')!.dataset.cat).toBeUndefined();
     w.destroy();
   });
 
@@ -980,13 +987,15 @@ describe('MushiWidget — live-QA polish', () => {
     w.mount();
     q<HTMLButtonElement>(w, '.mushi-banner-btn')!.click();
     expect(readStep(w)).toBe('report');
-    expect(q(w, '[data-category="bug"]')!.getAttribute('aria-checked')).toBe('true');
+    // No Bug tile any more: the header carries the type.
+    expect(q(w, '.mushi-panel')!.dataset.cat).toBe('bug');
+    expect(q(w, '.mushi-header .mushi-header-type svg')).not.toBeNull();
     w.destroy();
 
     const rich = new MushiWidget({ trigger: 'banner', bannerConfig: { message: 'Beta' } }, noopCallbacks);
     rich.mount();
     q<HTMLButtonElement>(rich, '.mushi-banner-link')!.click();
-    expect(q(rich, '[data-category="bug"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(q(rich, '.mushi-panel')!.dataset.cat).toBe('bug');
     rich.destroy();
   });
 
@@ -1024,12 +1033,14 @@ describe('MushiWidget — live-QA polish', () => {
   });
 
   // Items 2 + 9
-  it('the Idea chip swaps the placeholder and submits user_category=feature', () => {
+  it('the idea link swaps the placeholder and submits user_category=feature', () => {
     const onSubmit = vi.fn();
     const w = new MushiWidget({}, { ...noopCallbacks, onSubmit });
     w.mount();
     w.open();
+    expect(q(w, '[data-category="idea"]')!.textContent).toBe("It's an idea, not a problem");
     q<HTMLButtonElement>(w, '[data-category="idea"]')!.click();
+    expect(q(w, '[data-category="idea"]')!.textContent).toBe("It's a problem, not an idea");
     expect(q<HTMLTextAreaElement>(w, 'textarea.mushi-textarea')!.placeholder).toBe('What would you like it to do?');
     typeDescription(w, 'Please add a CSV export for my invoices');
     submit(w);
@@ -1041,13 +1052,14 @@ describe('MushiWidget — live-QA polish', () => {
     w.destroy();
   });
 
-  it('the Idea chip is feature mode in Japanese too', () => {
+  it('the idea link is feature mode in Japanese too', () => {
     const onSubmit = vi.fn();
     const w = new MushiWidget({ locale: 'ja' }, { ...noopCallbacks, onSubmit });
     w.mount();
     w.open();
+    expect(q(w, '[data-category="idea"]')!.textContent).toBe('問題ではなくアイデアです');
     q<HTMLButtonElement>(w, '[data-category="idea"]')!.click();
-    expect(q(w, '[data-category="idea"]')!.textContent).toBe('アイデア');
+    expect(q(w, '[data-category="idea"]')!.textContent).toBe('アイデアではなく問題です');
     expect(q<HTMLTextAreaElement>(w, 'textarea.mushi-textarea')!.placeholder).toBe('どんな機能があると嬉しいですか？');
     typeDescription(w, 'ダークモードを追加してほしいです');
     submit(w);
@@ -1069,16 +1081,16 @@ describe('MushiWidget — live-QA polish', () => {
     w.destroy();
   });
 
-  it('a built-in chip sends its category and no userCategory; no chip sends "other"', () => {
+  it('a preset built-in type sends its category and no userCategory; nothing picked sends "other"', () => {
     const onSubmit = vi.fn();
     const w = new MushiWidget({}, { ...noopCallbacks, onSubmit });
     w.mount();
-    w.open();
-    q<HTMLButtonElement>(w, '[data-category="bug"]')!.click();
+    w.open({ category: 'bug' });
     // A Bug asks "What happened?" instead of its own quick picks; the pick follows from the answer.
     expect(q(w, '[data-intent]')).toBeNull();
     q<HTMLButtonElement>(w, '[data-action="feeling"][data-value="stuck_after_error"]')!.click();
-    expect(q<HTMLTextAreaElement>(w, 'textarea.mushi-textarea')!.placeholder).toBe('What did you do, and what happened?');
+    // The free text never asks a question ① or ② already asked.
+    expect(q<HTMLTextAreaElement>(w, 'textarea.mushi-textarea')!.placeholder).toBe('Anything else? What you saw, and what you expected (optional)');
     typeDescription(w, LONG);
     submit(w);
     expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'bug', description: LONG, intent: 'Crash', feeling: 'stuck_after_error' });
@@ -1105,16 +1117,18 @@ describe('MushiWidget — live-QA polish', () => {
     expect(submitShortcutKey('Linux x86_64')).toBe('Ctrl');
   });
 
-  it('the meter under the textarea counts down, then shows "Ctrl + Enter to send" on Windows', () => {
+  it('the meter under the textarea says what is enough, then shows "Ctrl + Enter to send" on Windows', () => {
     const spy = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
     const w = new MushiWidget({}, noopCallbacks);
     w.mount();
     w.open();
     // ADR 0070: validation sits next to the field, never as a footer sentence.
     expect(q(w, '.mushi-footer-hint')).toBeNull();
-    expect(q(w, '[data-region="meter"] #mushi-hint')!.textContent).toBe('8 more characters');
-    typeDescription(w, 'broken');
-    expect(q(w, '#mushi-hint')!.textContent).toBe('2 more characters');
+    // No minimum length, so no character count and no ring.
+    expect(q(w, '[data-region="meter"] #mushi-hint')!.textContent).toBe('Say what you were doing, or pick what happened');
+    expect(q(w, '.mushi-ring')).toBeNull();
+    typeDescription(w, 'ok');
+    expect(q(w, '#mushi-hint')!.textContent).toBe('Ctrl + Enter to send');
     typeDescription(w, LONG);
     expect(q(w, '#mushi-hint')!.textContent).toBe('Ctrl + Enter to send');
     expect(q(w, '#mushi-hint')!.classList.contains('ok')).toBe(true);
@@ -1122,14 +1136,13 @@ describe('MushiWidget — live-QA polish', () => {
     w.destroy();
   });
 
-  // Item 4 (Plan 018 §1.1: 8 characters, or an attachment the reporter chose)
-  it('Send needs 8 characters or a deliberate attachment — an auto-capture is not enough', () => {
+  // Item 4 (owner's console audit, 2026-12-16: no minimum length; any one thing the reporter chose)
+  it('Send needs any one thing the reporter said or chose — an auto-capture is not enough', () => {
     const onSubmit = vi.fn();
     const w = new MushiWidget({}, { ...noopCallbacks, onSubmit });
     w.mount();
     w.open();
     const send = () => q<HTMLButtonElement>(w, '[data-action="submit"]')!;
-    typeDescription(w, 'broken');
     expect(send().dataset.ready).toBe('false');
     submit(w);
     expect(onSubmit).not.toHaveBeenCalled();
@@ -1144,8 +1157,11 @@ describe('MushiWidget — live-QA polish', () => {
     w.setElementSelected(false);
     expect(send().dataset.ready).toBe('false');
 
-    typeDescription(w, 'broken!!');
+    // One character is enough: there is no minimum length.
+    typeDescription(w, 'x');
     expect(send().dataset.ready).toBe('true');
+    typeDescription(w, '   ');
+    expect(send().dataset.ready).toBe('false');
     w.destroy();
   });
 
@@ -1160,19 +1176,19 @@ describe('MushiWidget — live-QA polish', () => {
     w.destroy();
   });
 
-  it('CJK locales halve the minimum, and the host can override it', () => {
+  it('has no minimum in any locale, and ignores the deprecated minDescriptionLength', () => {
     const ja = new MushiWidget({ locale: 'ja' }, noopCallbacks);
     ja.mount();
     ja.open();
-    typeDescription(ja, '保存できない');
+    typeDescription(ja, '壊れた');
     expect(q<HTMLElement>(ja, '[data-action="submit"]')!.dataset.ready).toBe('true');
     ja.destroy();
 
     const strict = new MushiWidget({ minDescriptionLength: 20 }, noopCallbacks);
     strict.mount();
     strict.open();
-    typeDescription(strict, 'Save does nothing');
-    expect(q<HTMLElement>(strict, '[data-action="submit"]')!.dataset.ready).toBe('false');
+    typeDescription(strict, 'Save');
+    expect(q<HTMLElement>(strict, '[data-action="submit"]')!.dataset.ready).toBe('true');
     strict.destroy();
   });
 
@@ -1704,8 +1720,8 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
     const trigger = q<HTMLButtonElement>(w, '.mushi-trigger')!;
     trigger.focus();
     trigger.click();
-    // ADR 0070: step 1 is the type tiles, so focus lands on the first one.
-    expect(getShadow(w).activeElement).toBe(q(w, '.mushi-tile[data-category="bug"]'));
+    // Intent first (owner's console audit, 2026-12-16): focus lands on ① "What were you trying to do?".
+    expect(getShadow(w).activeElement).toBe(q(w, '[data-role="trying"]'));
     const ta = q<HTMLTextAreaElement>(w, 'textarea.mushi-textarea')!;
     ta.value = 'Checkout button is greyed out';
     ta.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1743,7 +1759,8 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
       w.open();
       const ta = q<HTMLTextAreaElement>(w, 'textarea.mushi-textarea')!;
       for (const k of ['5', '0', '0', '?', 'j', ' ']) type(ta, k);
-      type(q(w, '.mushi-tile[data-category="bug"]')!, '1');
+      for (const k of ['5', 'j']) type(q(w, '[data-role="trying"]')!, k);
+      type(q(w, '[data-action="feeling"]')!, '1');
       expect(seen).toEqual([]);
       // The widget's own keys still work, and stay inside too.
       ta.value = 'Checkout button is greyed out';
@@ -1767,19 +1784,20 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
     }
   });
 
-  it('type chips are a roving radiogroup: one Tab stop, arrows move the selection', () => {
-    const w = new MushiWidget({}, noopCallbacks);
+  it('host type tiles are a roving radiogroup: one Tab stop, arrows move the selection', () => {
+    const w = new MushiWidget({ categories: [{ id: 'billing', label: 'Billing' }, { id: 'login', label: 'Login' }] }, noopCallbacks);
     w.mount();
     w.open();
     const chips = qa(w, '[role="radio"][data-category]');
+    expect(chips.map((c) => c.dataset.category)).toEqual(['billing', 'login']);
     expect(chips.filter((c) => c.tabIndex === 0).length).toBe(1);
     chips[0]!.focus();
     key(chips[0]!, 'ArrowRight');
-    expect(q(w, '[data-category="slow"]')!.getAttribute('aria-checked')).toBe('true');
-    expect(getShadow(w).activeElement).toBe(q(w, '[data-category="slow"]'));
+    expect(q(w, '[data-category="login"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(getShadow(w).activeElement).toBe(q(w, '[data-category="login"]'));
     // A second tap on the picked chip clears it: the type is optional.
-    q<HTMLButtonElement>(w, '[data-category="slow"]')!.click();
-    expect(q(w, '[data-category="slow"]')!.getAttribute('aria-checked')).toBe('false');
+    q<HTMLButtonElement>(w, '[data-category="login"]')!.click();
+    expect(q(w, '[data-category="login"]')!.getAttribute('aria-checked')).toBe('false');
     w.destroy();
   });
 
@@ -2000,7 +2018,7 @@ describe('MushiWidget avoidSelectors', () => {
 
 // ── ADR 0070: colour-coded type tiles first, inline validation ──────────────
 
-describe('MushiWidget — type tiles and inline validation (ADR 0070)', () => {
+describe('MushiWidget — intent-first report screen and inline validation (ADR 0070, amended)', () => {
   beforeEach(() => {
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
@@ -2023,50 +2041,150 @@ describe('MushiWidget — type tiles and inline validation (ADR 0070)', () => {
     ta.value = text;
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  const typeTrying = (w: MushiWidget, text: string) => {
+    const input = q<HTMLInputElement>(w, '[data-role="trying"]')!;
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
   const open = (config = {}, callbacks: Partial<WidgetCallbacks> = {}) => {
     const w = new MushiWidget(config, { ...noopCallbacks, ...callbacks });
     w.mount();
     w.open();
     return w;
   };
+  const send = (w: MushiWidget) => q<HTMLButtonElement>(w, '[data-action="submit"]')!.click();
 
-  it('shows six colour-coded tiles with an icon each, in a radiogroup above the textarea', () => {
+  it('asks ① what you were trying to do, ② what happened, ③ anything else, in that order', () => {
     const w = open();
-    const tiles = qa(w, '.mushi-tiles[role="radiogroup"] > .mushi-tile[role="radio"]');
-    expect(tiles.map((t) => t.dataset.category)).toEqual(['bug', 'slow', 'visual', 'confusing', 'idea', 'other']);
-    expect(tiles.map((t) => t.textContent)).toEqual(['Bug', 'Slow', 'Looks wrong', 'Confusing', 'Idea', 'Other']);
-    for (const t of tiles) expect(t.querySelector('svg.mushi-ico')).not.toBeNull();
-    // The tiles come before the textarea, in the same (stable) region.
     const lead = q(w, '[data-region="lead"]')!;
-    expect(lead.firstElementChild?.classList.contains('mushi-tiles')).toBe(true);
+    const kids = Array.from(lead.children);
+    expect(kids[0]!.matches('input[data-role="trying"]')).toBe(true);
+    expect((kids[0] as HTMLInputElement).placeholder).toBe('What were you trying to do? (optional)');
+    expect(kids[1]!.matches('[data-role="feeling-step"]')).toBe(true);
     expect(lead.lastElementChild?.tagName).toBe('TEXTAREA');
+    expect(q<HTMLTextAreaElement>(w, 'textarea')!.placeholder).toBe('Anything else? What you saw, and what you expected (optional)');
+    // Mushi Mushi works the type out: the built-in type tiles are gone.
+    expect(qa(w, '.mushi-tile')).toHaveLength(0);
     w.destroy();
   });
 
-  it('a tap picks the type: header tint, a per-type prompt, and focus moves to the words', () => {
-    const w = open();
+  it('asks "What happened?" exactly once on the report screen', () => {
+    for (const config of [{}, { categories: [{ id: 'billing', label: 'Billing' }] }]) {
+      const w = open(config);
+      const html = panel(w).outerHTML;
+      expect(html.match(/What happened\?/g) ?? [], JSON.stringify(config)).toHaveLength(1);
+      w.destroy();
+    }
+    const preset = new MushiWidget({}, noopCallbacks);
+    preset.mount();
+    preset.open({ category: 'bug' });
+    expect(panel(preset).outerHTML.match(/What happened\?/g) ?? []).toHaveLength(1);
+    preset.destroy();
+  });
+
+  it('sends with only ① filled in: the words become the description and the intent', () => {
+    const onSubmit = vi.fn();
+    const w = open({}, { onSubmit });
+    typeTrying(w, 'Pay for my order');
+    expect(q<HTMLElement>(w, '[data-action="submit"]')!.dataset.ready).toBe('true');
+    send(w);
+    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'other', description: 'Pay for my order', intent: 'Pay for my order' });
+    w.destroy();
+  });
+
+  it('sends with only a pointed-at element: the description names it, never empty', () => {
+    const onSubmit = vi.fn();
+    const w = open({}, { onSubmit });
+    w.setElementSelected(true);
+    expect(q<HTMLElement>(w, '[data-action="submit"]')!.dataset.ready).toBe('true');
+    send(w);
+    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'other', description: 'Element selected' });
+    w.destroy();
+  });
+
+  it('sends with only a "What happened?" answer, and Mushi Mushi derives the type from it', () => {
+    const onSubmit = vi.fn();
+    const w = open({}, { onSubmit });
+    q<HTMLButtonElement>(w, '[data-action="feeling"][data-value="stuck_after_error"]')!.click();
+    expect(q<HTMLElement>(w, '[data-action="submit"]')!.dataset.ready).toBe('true');
+    send(w);
+    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'bug', description: 'Stuck after an error', feeling: 'stuck_after_error' });
+    w.destroy();
+
+    const lost = vi.fn();
+    const w2 = open({}, { onSubmit: lost });
+    q<HTMLButtonElement>(w2, '[data-action="feeling"][data-value="dont_know_what_to_do"]')!.click();
+    send(w2);
+    expect(lost.mock.calls[0][0]).toEqual(expect.objectContaining({ category: 'confusing', feeling: 'dont_know_what_to_do' }));
+    w2.destroy();
+  });
+
+  it('with no free text, ① and ② together make the description', () => {
+    const onSubmit = vi.fn();
+    const w = open({}, { onSubmit });
+    typeTrying(w, 'Pay for my order');
+    q<HTMLButtonElement>(w, '[data-action="feeling"][data-value="nothing_happened"]')!.click();
+    send(w);
+    expect(onSubmit.mock.calls[0][0]).toEqual({
+      category: 'bug',
+      description: 'Pay for my order · Nothing happens or it takes forever',
+      intent: 'Pay for my order',
+      feeling: 'nothing_happened',
+    });
+    w.destroy();
+  });
+
+  it('an idea hides ①, and what was typed there does not ride along; a second tap goes back', () => {
+    const onSubmit = vi.fn();
+    const w = open({}, { onSubmit });
+    typeTrying(w, 'Pay for my order');
+    q<HTMLButtonElement>(w, '[data-category="idea"]')!.click();
+    expect(q(w, '[data-role="trying"]')).toBeNull();
+    // ① alone is not enough for an idea: the idea needs its words.
+    expect(q<HTMLElement>(w, '[data-action="submit"]')!.dataset.ready).toBe('false');
+    type(w, 'Please add a CSV export');
+    send(w);
+    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'other', userCategory: 'feature', description: 'Please add a CSV export', intent: 'Feature request' });
+    w.destroy();
+
+    const back = open();
+    q<HTMLButtonElement>(back, '[data-category="idea"]')!.click();
+    q<HTMLButtonElement>(back, '[data-category="idea"]')!.click();
+    expect(q(back, '[data-category="idea"]')!.getAttribute('aria-pressed')).toBe('false');
+    expect(q(back, '[data-role="trying"]')).not.toBeNull();
+    back.destroy();
+  });
+
+  it('featureRequestCard: false removes the idea link', () => {
+    const w = open({ featureRequestCard: false });
+    expect(q(w, '[data-category="idea"]')).toBeNull();
+    w.destroy();
+  });
+
+  it('a tap on a host type picks it: its quick picks show, and focus moves to the words', () => {
+    const w = open({ categories: [{ id: 'billing', label: 'Billing', baseCategory: 'bug', intents: ['Card declined', 'Wrong invoice'] }] });
     expect(panel(w).dataset.cat).toBeUndefined();
-    expect(q<HTMLTextAreaElement>(w, 'textarea')!.placeholder).toBe('What happened?');
-    q<HTMLButtonElement>(w, '[data-category="bug"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-    expect(q(w, '[data-category="bug"]')!.getAttribute('aria-checked')).toBe('true');
-    expect(panel(w).dataset.cat).toBe('bug');
-    expect(q(w, '.mushi-header .mushi-header-type svg')).not.toBeNull();
-    expect(q<HTMLTextAreaElement>(w, 'textarea')!.placeholder).toBe('What did you do, and what happened?');
+    q<HTMLButtonElement>(w, '[data-category="billing"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(q(w, '[data-category="billing"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(q(w, '[data-intent="Card declined"]')).not.toBeNull();
+    // The host type has its own picks, so "What happened?" steps aside.
+    expect(q(w, '[data-role="feeling-step"]')).toBeNull();
+    expect(q<HTMLTextAreaElement>(w, 'textarea')!.placeholder).toBe('Anything else? What you saw, and what you expected (optional)');
     expect(getShadow(w).activeElement).toBe(q(w, 'textarea'));
     w.destroy();
   });
 
-  it('the idea tile prompts with the host featureRequestDescription when set', () => {
+  it('the idea link prompts with the host featureRequestDescription when set', () => {
     const w = open({ featureRequestDescription: 'Share an idea for the app' });
     q<HTMLButtonElement>(w, '[data-category="idea"]')!.click();
     expect(q<HTMLTextAreaElement>(w, 'textarea')!.placeholder).toBe('Share an idea for the app');
     w.destroy();
   });
 
-  it('the Other tile sends category other and offers no intent chips', async () => {
+  it('words alone send category other and offer no intent chips', async () => {
     const onSubmit = vi.fn();
     const w = open({}, { onSubmit });
-    q<HTMLButtonElement>(w, '[data-category="other"]')!.click();
+    expect(q(w, '[data-category="other"]')).toBeNull();
     expect(q(w, '.mushi-intents')).toBeNull();
     type(w, 'Something else entirely');
     q<HTMLButtonElement>(w, '[data-action="submit"]')!.click();
@@ -2075,23 +2193,22 @@ describe('MushiWidget — type tiles and inline validation (ADR 0070)', () => {
     w.destroy();
   });
 
-  it('Send below the minimum is refused inline: the meter turns red and focus goes to the words', () => {
+  it('Send with nothing said is refused inline: the meter turns red and focus goes to ①', () => {
     vi.useFakeTimers();
     const onSubmit = vi.fn();
     const w = open({}, { onSubmit });
-    type(w, 'bad');
-    const send = q<HTMLButtonElement>(w, '[data-action="submit"]')!;
-    expect(send.getAttribute('aria-disabled')).toBe('false');
-    send.click();
+    const sendBtn = q<HTMLButtonElement>(w, '[data-action="submit"]')!;
+    expect(sendBtn.getAttribute('aria-disabled')).toBe('false');
+    sendBtn.click();
     expect(onSubmit).not.toHaveBeenCalled();
     expect(q(w, '#mushi-hint')!.classList.contains('nudge')).toBe(true);
-    expect(q(w, '#mushi-hint')!.textContent).toBe('5 more characters');
+    expect(q(w, '#mushi-hint')!.textContent).toBe('Say what you were doing, or pick what happened');
     expect(panel(w).classList.contains('mushi-nudge')).toBe(true);
-    expect(getShadow(w).activeElement).toBe(q(w, 'textarea'));
+    expect(getShadow(w).activeElement).toBe(q(w, '[data-role="trying"]'));
     vi.advanceTimersByTime(50);
-    expect(q(w, '[role="status"][aria-live="polite"]')!.textContent).toBe('Add a few words');
-    // Reaching the minimum clears the error and says so once.
-    type(w, 'bad button');
+    expect(q(w, '[role="status"][aria-live="polite"]')!.textContent).toBe('Say what you were doing, or pick what happened');
+    // Saying anything clears the error and says so once.
+    typeTrying(w, 'Pay');
     expect(q(w, '#mushi-hint')!.classList.contains('nudge')).toBe(false);
     expect(panel(w).classList.contains('mushi-nudge')).toBe(false);
     vi.advanceTimersByTime(50);
@@ -2224,10 +2341,14 @@ describe('What happened? step', () => {
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   };
   const submit = (w: MushiWidget) => q<HTMLButtonElement>(w, '[data-action="submit"]')!.click();
-  const open = (config: ConstructorParameters<typeof MushiWidget>[0] = {}, onSubmit = vi.fn()) => {
+  const open = (
+    config: ConstructorParameters<typeof MushiWidget>[0] = {},
+    onSubmit = vi.fn(),
+    opts: Parameters<MushiWidget['open']>[0] = undefined,
+  ) => {
     const w = new MushiWidget(config, { ...noopCallbacks, onSubmit });
     w.mount();
-    w.open();
+    w.open(opts);
     return { w, onSubmit };
   };
 
@@ -2253,11 +2374,16 @@ describe('What happened? step', () => {
 
   it('is skippable: Send works with no choice and sends no feeling', () => {
     const { w, onSubmit } = open();
-    q<HTMLButtonElement>(w, '[data-category="bug"]')!.click();
     typeDescription(w, LONG);
     submit(w);
-    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'bug', description: LONG });
+    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'other', description: LONG });
     w.destroy();
+
+    const preset = open({}, vi.fn(), { category: 'bug' });
+    typeDescription(preset.w, LONG);
+    submit(preset.w);
+    expect(preset.onSubmit.mock.calls[0][0]).toEqual({ category: 'bug', description: LONG });
+    preset.w.destroy();
   });
 
   it('sends the chosen value, and a second tap clears it', () => {
@@ -2268,7 +2394,8 @@ describe('What happened? step', () => {
     expect(pick().tabIndex).toBe(0);
     typeDescription(w, LONG);
     submit(w);
-    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'other', description: LONG, feeling: 'stuck_after_error' });
+    // No type picked: Mushi Mushi's first guess comes from the answer (the classifier decides).
+    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'bug', description: LONG, feeling: 'stuck_after_error' });
     w.destroy();
 
     const again = open();
@@ -2308,25 +2435,31 @@ describe('What happened? step', () => {
   });
 
   it('asks one follow-up question per type: Bug gets "What happened?", Slow keeps its own picks', () => {
-    const { w, onSubmit } = open();
-    q<HTMLButtonElement>(w, '[data-category="bug"]')!.click();
-    expect(q(w, '.mushi-intents')).toBeNull();
-    expect(q(w, '[data-role="feeling-step"]')).not.toBeNull();
+    const bug = open({}, vi.fn(), { category: 'bug' });
+    expect(q(bug.w, '.mushi-intents')).toBeNull();
+    expect(q(bug.w, '[data-role="feeling-step"]')).not.toBeNull();
+    bug.w.destroy();
+
+    const slow = open({}, vi.fn(), { category: 'slow' });
+    expect(q(slow.w, '[data-intent="Page load"]')).not.toBeNull();
+    expect(q(slow.w, '[data-role="feeling-step"]')).toBeNull();
+    slow.w.destroy();
+
+    // A host type with its own picks: an answer given before is off screen now, so it does not ride along.
+    const { w, onSubmit } = open({ categories: [{ id: 'billing', label: 'Billing', intents: ['Card declined', 'Wrong invoice'] }] });
     q<HTMLButtonElement>(w, '[data-value="nothing_happened"]')!.click();
-    q<HTMLButtonElement>(w, '[data-category="slow"]')!.click();
-    expect(q(w, '[data-intent="Page load"]')).not.toBeNull();
+    q<HTMLButtonElement>(w, '[data-category="billing"]')!.click();
+    expect(q(w, '[data-intent="Card declined"]')).not.toBeNull();
     expect(q(w, '[data-role="feeling-step"]')).toBeNull();
     typeDescription(w, LONG);
     submit(w);
-    // The answer given under Bug is off screen now, so it does not ride along with a Slow report.
-    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'slow', description: LONG });
+    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'other', userCategory: 'billing', description: LONG });
     w.destroy();
   });
 
   it('derives the Bug pick only from answers that imply one, in the reporter language', () => {
     const sendBug = (value: string, config: ConstructorParameters<typeof MushiWidget>[0] = {}) => {
-      const { w, onSubmit } = open(config);
-      q<HTMLButtonElement>(w, '[data-category="bug"]')!.click();
+      const { w, onSubmit } = open(config, vi.fn(), { category: 'bug' });
       q<HTMLButtonElement>(w, `[data-value="${value}"]`)!.click();
       typeDescription(w, LONG);
       submit(w);
@@ -2341,8 +2474,7 @@ describe('What happened? step', () => {
   });
 
   it('keeps the Bug quick picks when the host turns the step off or defines its own Bug type', () => {
-    const off = open({ feelingStep: false });
-    q<HTMLButtonElement>(off.w, '[data-category="bug"]')!.click();
+    const off = open({ feelingStep: false }, vi.fn(), { category: 'bug' });
     expect(q(off.w, '[data-intent="Crash"]')).not.toBeNull();
     off.w.destroy();
 

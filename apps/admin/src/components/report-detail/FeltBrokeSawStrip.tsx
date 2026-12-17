@@ -70,7 +70,7 @@ export interface FeltBrokeSawReport extends ClaimsReport {
   network_logs?: unknown[] | null
   backend_spans?: unknown[] | null
   custom_metadata?: Record<string, unknown> | null
-  /** Who wrote it, as stored (end_user, operator, agent, machine): the Felt column's subject. */
+  /** Who wrote it, as stored (end_user, operator, tester, agent, machine): the Felt column's subject. */
   reporter_kind?: string | null
   sdk_package?: string | null
 }

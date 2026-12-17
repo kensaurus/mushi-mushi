@@ -16,6 +16,7 @@
  *          has no evidence and says so, and fix-worker falls back to the app's saved model.
  */
 
+import { addSkillOutcomes, type SkillArmRow } from './model-router-skill-arm.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resolveLlmKeys } from './byok.ts'
 import { listCursorModelsV1, type CursorModelInfo } from './cursor-cloud.ts'
@@ -26,6 +27,7 @@ import {
   chooseModel,
   decidePlan,
   isFixRole,
+  modelFamily,
   modelIdOf,
   seededRandom,
   seedOf,
@@ -237,6 +239,20 @@ export type RolePick =
   | { ok: true; source: 'setting' | 'override'; role: FixRole; spec: string; modelId: string; keyId: string | null; apiKey: string | null; why: string; lambda?: number; cost?: CostEstimate }
   | { ok: false; role: FixRole; why: string; candidates?: Extract<RouterPick, { ok: false }>['candidates'] }
 
+/** One skill's arm outcomes for a role (read-only skill steps), in the outcome window; none before the migration. */
+export async function loadSkillArm(db: SupabaseClient, role: FixRole, skillSlug: string, now = new Date()): Promise<SkillArmRow[]> {
+  const { data, error } = await db
+    .from('model_router_decisions')
+    .select('model_id, audit_outcome')
+    .eq('role', role)
+    .eq('skill_slug', skillSlug)
+    .not('audit_outcome', 'is', null)
+    .gte('created_at', new Date(now.getTime() - OUTCOME_WINDOW_MS).toISOString())
+    .limit(500)
+  if (error) return []
+  return (data ?? []) as SkillArmRow[]
+}
+
 /** The pacing multiplier μ per (key, pool); none read (or before the migration): 0. */
 export async function loadPacing(db: SupabaseClient, keyIds: readonly string[]): Promise<Map<string, { first?: number; other?: number }>> {
   const out = new Map<string, { first?: number; other?: number }>()
@@ -303,6 +319,10 @@ export interface PickInput {
   reportId?: string | null
   /** Price this model (one an app's setting fixed) instead of picking: its λ and cost. */
   priceModel?: string | null
+  /** A read-only skill step: that skill's own arm outcomes join the role's (model-router-skill-arm.ts). */
+  skillSlug?: string | null
+  /** Never a model of this family (a verification of another model's answer). Overrides a setting or override of that family. */
+  avoidFamily?: string | null
   now?: Date
 }
 
@@ -315,10 +335,13 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
   const now = input.now ?? new Date()
   const accounts = await routerAccounts(db, input.projectId, { named: input.namedKeyId ?? null, prefer: input.preferKeyId ?? null, anyActive: input.anyActive === true, now })
   const catalog = await loadRouterCatalog(db, accounts[0]?.key ?? null, now)
-  if (input.override && !input.priceModel) {
+  const avoid = input.avoidFamily ? input.avoidFamily.trim().toLowerCase() || null : null
+  if (input.override && !input.priceModel && !(avoid && modelFamily(input.override) === avoid)) {
     return { ok: true, source: 'override', role: input.role, spec: input.override, modelId: modelIdOf(input.override), keyId: accounts[0]?.keyId ?? null, apiKey: accounts[0]?.key ?? null, why: 'the dispatch named its model' }
   }
-  const setting = input.priceModel ? null : (await readRoleSettings(db, input.projectId))[input.role]
+  const saved = input.priceModel ? null : (await readRoleSettings(db, input.projectId))[input.role]
+  // A saved model of the avoided family is passed over for the optimiser, never used.
+  const setting = saved && avoid && modelFamily(saved) === avoid ? null : saved
   if (setting) {
     const checked = catalog.length ? validateModelSpec(setting, catalog) : null
     if (!checked || checked.ok) {
@@ -328,7 +351,8 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
   }
   if (!accounts.length) return { ok: false, role: input.role, why: 'no Cursor account may pay for this run' }
   if (!catalog.length) return { ok: false, role: input.role, why: "Cursor's model list could not be read" }
-  const [priors, outcomes, measured, pacing] = await Promise.all([loadRouterPriors(db), loadRouterOutcomes(db, now), loadMeasuredCosts(db, now), loadPacing(db, accounts.map((a) => a.keyId))])
+  const [priors, roleOutcomes, measured, pacing, skillRows] = await Promise.all([loadRouterPriors(db), loadRouterOutcomes(db, now), loadMeasuredCosts(db, now), loadPacing(db, accounts.map((a) => a.keyId)), input.skillSlug ? loadSkillArm(db, input.role, input.skillSlug, now) : Promise.resolve([])])
+  const outcomes = skillRows.length ? addSkillOutcomes(roleOutcomes, input.role, skillRows) : roleOutcomes
   if (!priors.length) return { ok: false, role: input.role, why: 'no stored evidence (migration not applied)' }
   const costs = await roleCosts(input.role, priors, measured.measured)
   const writeCosts = input.role === 'write' ? costs : await roleCosts('write', priors, measured.measured)
@@ -361,6 +385,7 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
     tier: input.tier ?? null,
     value: input.tierValue?.v ?? null,
     poolHint: input.poolHint ?? null,
+    avoidFamily: avoid,
     failedModels,
     now,
     seed: seedOf(`${input.attemptId}:${input.role}`),

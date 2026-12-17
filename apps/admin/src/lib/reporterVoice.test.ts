@@ -6,7 +6,9 @@
 import { describe, expect, it } from 'vitest'
 import { USERS_SHARE_NOTE_BELOW, voiceListQuery, voiceModel } from './reporterVoice'
 
-const counts = (end_user: number | null, operator: number | null, agent: number | null, machine: number | null, all: number | null) => ({ end_user, operator, agent, machine, all })
+// Paid testers' count defaults to 0: most apps have none (owner's console audit, 2026-12-16).
+const counts = (end_user: number | null, operator: number | null, agent: number | null, machine: number | null, all: number | null, tester: number | null = 0) =>
+  ({ end_user, operator, tester, agent, machine, all })
 
 describe('voiceModel', () => {
   it('splits the reports by writer, and each part links to the list it counts', () => {
@@ -29,6 +31,18 @@ describe('voiceModel', () => {
     expect(voiceModel(counts(100, 0, 0, 900, 1000))!.note).toBeNull()
     // Nothing reported: no note, nothing to compare.
     expect(voiceModel(counts(0, 0, 0, 0, 0))!.note).toBeNull()
+  })
+
+  it("gives paid testers their own part, never counted as your users", () => {
+    const m = voiceModel(counts(36, 13, 5, 600, 675, 21))!
+    const tester = m.parts.find((p) => p.kind === 'tester')!
+    expect([tester.label, tester.count, tester.how]).toEqual(['Paid testers', 21, 'Felt'])
+    expect(tester.href).toBe('/reports?status=active&days=30&reporter_kind=tester')
+    expect(m.parts.map((p) => p.kind)).toEqual(['end_user', 'operator', 'tester', 'agent', 'machine'])
+    expect(m.parts[0]).toMatchObject({ kind: 'end_user', count: 36 })
+    expect(m.unknown).toBe(0)
+    // A paid tester's count missing draws nothing, as any other part's.
+    expect(voiceModel(counts(36, 13, 5, 600, 675, null))).toBeNull()
   })
 
   it('counts reports with no writer stored apart, never as anyone', () => {

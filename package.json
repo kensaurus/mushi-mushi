@@ -250,7 +250,7 @@
       "compression@1": ">=1.8.2 <2",
       "vue@3": ">=3.5.42 <4",
       "@modelcontextprotocol/sdk@1": ">=1.32.1 <2",
-      "vite@8": ">=8.1.6 <9",
+      "vite@8": ">=8.3.7 <9",
       "smol-toml@1": ">=1.9.0 <2",
     "cross-spawn@7": ">=7.1.0 <8",
     "react-router@7": ">=7.18.5 <8",

@@ -1,4 +1,4 @@
--- 20261218120000_region_routing_reads
+-- 20261218150000_region_routing_reads
 --
 -- Drops policy region_routing_public_read and revokes SELECT from anon and public.
 -- Idempotent.

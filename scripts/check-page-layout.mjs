@@ -23,6 +23,10 @@
  *        0.48 → 0.88, Personas 0.39 → 0.88, User stories 0.36 → 0.58, Full-stack audit 0.20 → 0.93.
  *        A stray right-aligned pill lifts only its own lines; an aside, rows whose actions sit at the
  *        right edge, or a card grid that fills the width lift the whole view.
+ *   C8   every link, button and form field outside a sentence has a hit box of at least 24 × 24 px at
+ *        1440 (WCAG 2.2 2.5.8; owner's console audit 2026-12-16: Home had 39 of 51 controls under 24 px).
+ *        The rule lives in page-layout/targets.mjs, shared with live measurement. TARGETS_KNOWN holds a
+ *        page's count when the guard landed; it may only go down.
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
  *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
@@ -49,8 +53,12 @@ import { fileURLToPath } from 'node:url'
 import { navEntries } from './check-status-forms.mjs'
 import { batchedReads, dbReadsFor } from './console-read-budget.mjs'
 import { allowedTokens, unknownTokens } from './page-layout/fixture-tokens.mjs'
+import { smallTargets } from './page-layout/targets.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+/** C8: pages with undersized targets when the guard landed (2026-12-16), each count only going down. */
+export const TARGETS_KNOWN = new Map([])
 const DIST = join(ROOT, 'apps/admin/dist')
 const FIXTURES = join(ROOT, 'scripts/page-layout/fixtures')
 
@@ -331,6 +339,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   const at1440 = await view()
   const use1440 = await page.evaluate(desktopUse, LIMITS.rightLine)
   const cls1440 = Math.round((await page.evaluate(() => window.__mushiCls ?? 0)) * 1000) / 1000
+  const targets1440 = await page.evaluate(smallTargets)
   await shot(1440)
   await page.setViewportSize({ width: 390, height: 900 })
   await clock.run(page, 600)
@@ -365,7 +374,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   await ctx.close()
   const repeats = loadKeys.filter((c, i) => c.startsWith('GET ') && loadKeys.indexOf(c) !== i)
   // A `route@view` fixture names itself, so two scenarios of one route read apart.
-  return { route: `${route}${search}${fixture.label?.includes('@') ? ` [${fixture.label}]` : ''}`, use1440, cls1440, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
+  return { route: `${route}${search}${fixture.label?.includes('@') ? ` [${fixture.label}]` : ''}`, use1440, cls1440, targets1440, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
@@ -431,6 +440,8 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     if (m.longCode.length) violations.push(`${m.route}: C3b ${m.longCode.length} visible code block(s) of ${m.longCode.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
     if (m.use1440.parts >= 2 && m.use1440.reach != null && m.use1440.reach < LIMITS.reach) violations.push(`${m.route}: C7 ${Math.round(m.use1440.reach * 100)} % of the inked lines reach past the 60 % line at 1440 over ${m.use1440.parts} parts (at least ${LIMITS.reach * 100} %): one left column, use the width (an aside, row columns, a card grid)`)
     if (m.cls1440 > LIMITS.cls) violations.push(`${m.route}: C6 layout shift ${m.cls1440} on first load at 1440 (limit ${LIMITS.cls})`)
+    const knownTargets = TARGETS_KNOWN.get(m.route) ?? 0
+    if (m.targets1440 && m.targets1440.fails.length > knownTargets) violations.push(`${m.route}: C8 ${m.targets1440.fails.length} controls under 24 × 24 px at 1440 (allowed ${knownTargets}): ${m.targets1440.fails.slice(0, 6).map((f) => `${f.what} ${f.w}×${f.h}`).join(', ')}`)
     if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
     if (!m.settled) violations.push(`${m.route}: C5 still asking for data after ${MAX_LOAD_MS / 1000} s`)
     if (m.repeats.length) violations.push(`${m.route}: C5 the same GET twice: ${m.repeats.join(', ')}`)
@@ -447,7 +458,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const m of r.measured) {
     // C5 counts API calls; MB-089's table turns them into database reads (paths without a count are named, not 0).
     const db = dbReadsFor(m.callKeys)
-    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, lines past 60% ${m.use1440.reach} over ${m.use1440.parts} parts, layout shift ${m.cls1440}, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
+    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, lines past 60% ${m.use1440.reach} over ${m.use1440.parts} parts, layout shift ${m.cls1440}, ${m.targets1440?.fails.length ?? '?'} small targets, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
     for (const l of m.late ?? []) console.log(`    late answers ${l.shuffle}: ${l.calls} calls, ${l.shellBatches} shell batch call(s)${l.extra.length ? `; not in the plain order: ${l.extra.join(', ')}` : ''}`)
   }
   console.log(`  not measured yet (${r.notMeasured.length}): ${NO_FIXTURE_REASON}`)

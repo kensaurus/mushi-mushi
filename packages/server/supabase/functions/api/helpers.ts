@@ -673,6 +673,8 @@ export async function ingestReport(
             platform: typeof report.environment?.platform === 'string' ? report.environment.platform : null,
             proactive_trigger: sanitizeText(report.proactiveTrigger),
             reporter_is_agent: true,
+            // Rule 7 comes first: a report linked to a paid tester is the tester's.
+            tester_linked: Boolean(options?.testerId),
           }),
         }
       : {}),

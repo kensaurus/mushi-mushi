@@ -120,7 +120,7 @@ export function ReportsPage() {
   const breakdown = sanitizeBreakdown(searchParams.get('breakdown'))
   // Who wrote it (Home's "Your users" cells set end_user); unknown values are dropped.
   const reporterKindParam = searchParams.get('reporter_kind') ?? ''
-  const reporterKind = ['end_user', 'operator', 'agent', 'machine'].includes(reporterKindParam) ? reporterKindParam : ''
+  const reporterKind = ['end_user', 'operator', 'tester', 'agent', 'machine'].includes(reporterKindParam) ? reporterKindParam : ''
   // Checked breakdowns only (Home's grid in Checked mode, review r3); any other value is dropped.
   const breakdownBy = searchParams.get('breakdown_by') === 'checked' ? 'checked' : ''
   // `already_fixed`: the coding agent says the bug is already fixed (ADR 0104).
