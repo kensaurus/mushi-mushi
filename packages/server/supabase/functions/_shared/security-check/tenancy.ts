@@ -636,6 +636,12 @@ export function evaluateTenancy(cat: TenancyCatalog, model: TenancyModel, ctx: T
     if (!tenantSet.has(k.table) || k.refSchema !== 'public' || k.refTable === model.root) continue
     if (!tenantSet.has(k.refTable) || guarded(byName.get(k.table))) continue
     if (k.columns.some((c) => tenantCols.includes(c))) continue
+    // A second key on the same table that adds the tenant (company_id, parent_id → parent (company_id, id))
+    // already keeps this one in: an old single-column key kept beside it is not judged on its own.
+    const coveredByTenantKey = cat.fks.some((o) => o !== k && o.table === k.table && o.refSchema === k.refSchema && o.refTable === k.refTable
+      && o.columns.some((c) => tenantCols.includes(c))
+      && k.columns.every((c, i) => { const j = o.columns.indexOf(c); return j >= 0 && o.refColumns[j] === k.refColumns[i] }))
+    if (coveredByTenantKey) continue
     // A client write policy that checks the key's own column (account_id in (select … where workspace_id …))
     // keeps the client from pointing it elsewhere: not judged.
     const checkedByPolicy = (policiesOf.get(k.table) ?? []).some((p) => (p.cmd === 'INSERT' || p.cmd === 'UPDATE' || p.cmd === 'ALL') && k.columns.every((c) => mentions(writeExpr(p), c)))

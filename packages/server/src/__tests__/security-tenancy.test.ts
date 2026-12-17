@@ -248,6 +248,18 @@ describe('evaluateTenancy', () => {
     expect(rules(checked)).not.toContain('tenant_fk_cross')
   })
 
+  it('an old single-column key kept beside a composite key with the tenant is not filed; one to another column still is', () => {
+    const both = base()
+    both.fks.push(fk('invoices', 'customer_id', 'customers'))
+    both.fks.push({ table: 'invoices', columns: ['company_id', 'customer_id'], refSchema: 'public', refTable: 'customers', refColumns: ['company_id', 'id'], onDelete: 'a' })
+    expect(rules(both)).not.toContain('tenant_fk_cross')
+    // The composite key points customer_id at another column: it does not cover the old key.
+    const other = base()
+    other.fks.push(fk('invoices', 'customer_id', 'customers'))
+    other.fks.push({ table: 'invoices', columns: ['company_id', 'customer_id'], refSchema: 'public', refTable: 'customers', refColumns: ['company_id', 'legacy_id'], onDelete: 'a' })
+    expect(judge(other).findings.find((f) => f.ruleId === 'tenant_fk_cross')!.facts.targets).toEqual(['invoices.customer_id → customers'])
+  })
+
   it('a key only the server writes (no client grant or write policy) is counted, not filed', () => {
     const cat = base()
     cat.fks.push(fk('invoices', 'customer_id', 'customers'))
