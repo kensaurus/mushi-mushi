@@ -4,11 +4,9 @@
  * a time is never taken for a card, a phone or an IPv6 address.
  */
 import { describe, expect, it } from 'vitest'
-import { createPiiScrubber, isTimeText, scrubReport } from '../../../core/src/index'
+import { createPiiScrubber, scrubReport } from '../../../core/src/index'
 import type { MushiReport } from '../../../core/src/index'
-import { scrubPii } from '../../supabase/functions/_shared/pii-scrubber'
-import { scrubHostFields } from '../../supabase/functions/_shared/scrub-url'
-import { isTimeText as serverIsTimeText } from '../../supabase/functions/_shared/time-text'
+import { scrubHostFields, scrubText, scrubTrail } from '../../supabase/functions/_shared/scrub-url'
 
 const EMAIL = 'jake@example.com'
 const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl'
@@ -52,9 +50,9 @@ describe.each(Object.entries(LAYERS))('host-set fields, %s', (_name, scrub) => {
   })
 })
 
-/** Every number pattern on, as the server runs. */
+/** Every number pattern on, as the server runs them at ingest. */
 const sdk = createPiiScrubber({ ipAddresses: true, ipv6: true })
-const TEXT = { SDK: (s: string) => sdk.scrub(s), server: scrubPii }
+const TEXT = { SDK: (s: string) => sdk.scrub(s), server: scrubText }
 
 const TIMES = [
   '12:30:45',
@@ -93,8 +91,15 @@ describe.each(Object.entries(TEXT))('dates and times, %s', (_name, scrub) => {
   })
 })
 
-it('both layers agree on what a time is', () => {
-  for (const s of [...TIMES, ...NOT_TIMES.map(([, v]) => v), '45.123-0500', '19991231235959', '20271301']) {
-    for (const before of ['', ':', ' ']) expect(serverIsTimeText(s, before), s).toBe(isTimeText(s, before))
+it('several times in one text go back in order, and a timeline entry keeps its time', () => {
+  const text = 'from 2026-12-17 12:30:45 to 2026-12-18T09:00:00Z, jake@example.com at 23:59:59'
+  expect(scrubText(text)).toBe('from 2026-12-17 12:30:45 to 2026-12-18T09:00:00Z, [REDACTED_EMAIL] at 23:59:59')
+  expect(scrubTrail({ at: '12:30:45', who: 'jake@example.com' })).toEqual({ at: '12:30:45', who: '[REDACTED_EMAIL]' })
+})
+
+it('a time does not shield what is beside it', () => {
+  for (const [, value] of NOT_TIMES) {
+    expect(scrubText(`2026-12-17 ${value}`)).not.toContain(value)
+    expect(scrubText(`12:30:45 ${value} 1797512148573`)).not.toContain(value)
   }
 })

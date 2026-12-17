@@ -9,6 +9,7 @@
  * routes (`#/orders/7`) stay as they were. Never throws.
  */
 import { scrubCode, scrubPii } from './pii-scrubber.ts'
+import { keepTimes } from './time-text.ts'
 
 const SENSITIVE_KEY = /token|jwt|passw|pwd|secret|api[-_]?key|auth|session|signature|email|phone|ssn/i
 const SENSITIVE_KEY_EXACT = /^(?:key|code|sig)$/i
@@ -65,6 +66,9 @@ export function scrubUrl(url: string): string {
     .join('#')
 }
 
+/** Free text: the full scrub, dates and times kept. */
+const scrubFree = (text: string): string => keepTimes(text, scrubPii)
+
 /** The page addresses in `environment`; the rest is left as sent. */
 export function scrubEnvironment<T extends Record<string, unknown>>(env: T): T {
   const out: Record<string, unknown> = { ...env }
@@ -81,7 +85,7 @@ export function scrubTrail(payload: Record<string, unknown>): Record<string, unk
   return Object.fromEntries(
     Object.entries(payload).map(([key, v]) => [
       key,
-      typeof v !== 'string' ? v : /^(?:\/|#|[a-z][a-z0-9+.-]*:\/\/)/i.test(v) ? scrubUrl(v) : scrubPii(v),
+      typeof v !== 'string' ? v : /^(?:\/|#|[a-z][a-z0-9+.-]*:\/\/)/i.test(v) ? scrubUrl(v) : scrubFree(v),
     ]),
   )
 }
@@ -113,5 +117,5 @@ const URL_IN_TEXT = /\bhttps?:\/\/[^\s"'<>]+/gi
 
 /** Text scrubbed like a report's, addresses quoted in it too. A bare number ("your code is 482913") stays. */
 export function scrubText(text: string): string {
-  return scrubPii(text).replace(URL_IN_TEXT, (u) => scrubUrl(u))
+  return scrubFree(text).replace(URL_IN_TEXT, (u) => scrubUrl(u))
 }
