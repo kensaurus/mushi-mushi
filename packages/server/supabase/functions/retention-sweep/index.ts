@@ -477,7 +477,7 @@ export async function deleteOldReportsBatch(
     /** Rows to leave alone this run (their screenshot delete failed earlier). */
     skipIds?: readonly string[]
     /** Injected in tests; the shared helper otherwise. */
-    deleteObject?: (db: ReturnType<typeof getServiceClient>, projectId: string, path: string) => Promise<void>
+    deleteObject?: (db: ReturnType<typeof getServiceClient>, projectId: string, path: string) => Promise<boolean | void>
   } = {},
 ): Promise<{ deleted: number; error: string | null; selected?: number; screenshotsDeleted?: number; keptIds?: string[] }> {
   const skip = opts.skipIds ?? []
@@ -521,8 +521,7 @@ export async function deleteOldReportsBatch(
   nextRow: for (const row of rows) {
     for (const path of reportObjectPaths(row)) {
       try {
-        await deleteObject(db, projectId, path)
-        screenshotsDeleted++
+        if ((await deleteObject(db, projectId, path)) !== false) screenshotsDeleted++
       } catch (err) {
         keptIds.push(row.id)
         rlog.warn('screenshot_delete_failed', { project_id: projectId, err: String(err).slice(0, 200) })

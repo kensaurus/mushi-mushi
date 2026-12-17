@@ -34,7 +34,8 @@ export interface RankRow extends ReportText {
 
 /**
  * Is this report a security finding? By its stored risk or source, or because the Security page keeps its
- * state on it (reports from before risk_kind).
+ * state on it. That state is also how any report is put on hold: one held with no risk named counts as
+ * security until someone names it, which keeps it high risk rather than hidden.
  */
 export function isSecurityFinding(r: RankRow): boolean {
   return r.risk_kind === 'security' || (r.security_check !== null && r.security_check !== undefined) || reportTier({ source: r.source }) === 'high'

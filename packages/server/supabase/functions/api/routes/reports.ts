@@ -32,7 +32,6 @@ import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts';
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts';
 import { buildReportFixPacket } from './report-agent-context.ts';
 import { inventoryAnchorOf } from './report-agent-context-helpers.ts';
-import { getStorageAdapter } from '../../_shared/storage.ts';
 import { signStoredObject } from '../../_shared/report-objects.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-deploy-live.ts';
@@ -1624,22 +1623,15 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No stored replay for this report' } }, 404);
     }
 
-    // replayPath is the canonical storage URL (storage://<provider>/<bucket>/<key>);
-    // signedUrl() takes the bare key. Accept a bare key too, just in case.
-    const keyMatch = replayPath.match(/^storage:\/\/[^/]+\/[^/]+\/(.+)$/);
-    const objectKey = keyMatch ? keyMatch[1] : replayPath;
-
-    try {
-      const adapter = await getStorageAdapter(report.project_id as string);
-      const url = await adapter.signedUrl(objectKey, 600);
-      return c.json({ ok: true, data: { url, expires_in: 600 } });
-    } catch (err) {
-      log.error('Replay signed URL failed', { reportId, err: String(err) });
+    const url = await signStoredObject(db, report.project_id as string, replayPath, 600);
+    if (!url) {
+      log.error('Replay signed URL failed', { reportId });
       return c.json(
         { ok: false, error: { code: 'STORAGE_ERROR', message: 'Could not sign replay URL' } },
         502,
       );
     }
+    return c.json({ ok: true, data: { url, expires_in: 600 } });
   });
 
   // Admin/MCP twin of POST /v1/sync/reports/:id/reply. Behind adminOrApiKey so

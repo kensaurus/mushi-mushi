@@ -41,7 +41,7 @@ levels grade a fix and a breakdown; these grade a finding), and rule 2 of `_shar
    database cannot read which accounts are agents'.
 4. **Inferred findings are in no promise's count**, for either audience, and not in "Where flow breaks":
    nobody's flow broke. They have their own count (`readInCode`).
-5. **A risk gets no experience breakdown.** It is stored as `none` by rule, and the diagnosis leaves it.
+5. **A risk gets no experience breakdown.** The diagnosis stores `none` by rule, whatever the model said.
 6. **A person's report stays as they lived it.** Nobody can relabel a user's or a tester's report as
    inferred or as a risk, and an agent cannot relabel a team member's. Otherwise a real user's report
    could be taken out of the promises. Anyone who may file can add the steps that reproduce it.

@@ -29,10 +29,6 @@ export type FiledReportSeverity = (typeof FILED_REPORT_SEVERITIES)[number]
 export const FILED_REPORT_CATEGORIES = ['bug', 'slow', 'visual', 'confusing', 'other'] as const
 export type FiledReportCategory = (typeof FILED_REPORT_CATEGORIES)[number]
 
-/** Reports one app may file through this route per hour (console, CLI and MCP together). */
-export const FILED_REPORTS_PER_HOUR = 30
-export const FILE_REPORT_RATE_SCOPE = 'admin_report_file'
-
 /** Control characters except tab and newline. */
 // deno-lint-ignore no-control-regex
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g
@@ -60,8 +56,18 @@ export const fileReportSchema = z
     queue: z.object({ laneId: z.string().uuid('queue.laneId must be a lane id') }).strict().optional(),
     // How the filer knows it (ADR 0143, report-provenance.ts).
     ...provenanceFields,
+    // Put the report off until a day, in the same insert: set afterwards, triage could announce it first
+    // (team-card-gate.ts reportHeld). No automatic fix and no notice until then.
+    hold: z
+      .object({
+        until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day, YYYY-MM-DD').refine((d) => Date.parse(`${d}T00:00:00Z`) > Date.now(), 'must be a later day'),
+        reason: z.string().transform(clean).pipe(z.string().min(1, 'a reason is required').max(500)),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
+  .refine((b) => !(b.hold && b.queue), 'A report on hold cannot go into a lane.')
 
 export type FileReportInput = z.infer<typeof fileReportSchema>
 
@@ -114,6 +120,7 @@ export function filedReportRow(
       ...(input.severity ? { filed_severity: input.severity } : {}),
       ...(component ? { filed_component: component } : {}),
       ...(evidence ? { evidence } : {}),
+      ...(input.hold ? { security_check: { later: { until: input.hold.until, reason: input.hold.reason, at } } } : {}),
     },
     ...(ctx.agent ? { reporter_kind: 'agent' } : {}),
     ...provenanceColumns(input, { agent: byAgent, audit: ctx.audit }),

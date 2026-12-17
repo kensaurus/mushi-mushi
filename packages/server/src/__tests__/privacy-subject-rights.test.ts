@@ -112,8 +112,8 @@ describe('G-07 signed subject export', () => {
         data: {
           reports: [{ id: 'r1' }],
           screenshot_paths: [
-            { report_id: 'r1', path: 'storage://supabase/screenshots/p/r1.png' },
-            { report_id: 'r2', path: 'storage://s3/their-bucket/r2.png' },
+            { report_id: 'r1', path: `storage://supabase/screenshots/${PROJECT}/r1.png` },
+            { report_id: 'r2', path: `storage://s3/their-bucket/${PROJECT}/r2.png` },
           ],
         },
         error: null,
@@ -125,7 +125,7 @@ describe('G-07 signed subject export', () => {
     const out = await exportSubjectData(db as never, PROJECT, 'user-42')
     expect(out).not.toHaveProperty('screenshot_paths')
     expect(out.screenshots).toEqual([
-      { report_id: 'r1', url: 'https://x/p/r1.png?ttl=3600', expires_in: 3600 },
+      { report_id: 'r1', url: `https://x/${PROJECT}/r1.png?ttl=3600`, expires_in: 3600 },
       { report_id: 'r2', url: null, expires_in: null, note: expect.stringContaining('own bucket') },
     ])
   })

@@ -17,10 +17,13 @@
  *          How it is known (ADR 0143, _shared/report-provenance.ts), all optional: `knownBy`, `riskKind`,
  *          `auditRun: { id, finding }` and `reproduced` (the steps). "Verified" is never taken from the
  *          caller: it comes from the verdict a model of another family stored on that finding
- *          (audit-verdicts.ts). A risk gets the breakdown `none`: nobody has run into it.
+ *          (audit-verdicts.ts).
  *
  *          PUT /v1/admin/projects/:id/reports/:reportId/evidence  (same fields, same callers): the
  *          same for a report that is already filed. It never lowers a level.
+ *
+ *          `hold: { until, reason }` files it on hold: no automatic fix and no
+ *          notice outside the console until that day.
  */
 
 import type { Hono } from 'npm:hono@4'
@@ -37,12 +40,10 @@ import { runInBackground } from '../../_shared/background.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { auditVerdict } from '../../_shared/audit-verdicts.ts'
 import { EVIDENCE_LEVELS, evidenceMetadata, provenanceColumns, provenanceConflict, provenanceFields, type AuditVerdict, type ProvenanceInput } from '../../_shared/report-provenance.ts'
-import { riskBreakdownColumns } from '../../_shared/experience-writeback.ts'
 import { z } from 'npm:zod@3'
 import { enqueueReports, isWorkerOnlyKey, laneForQueue, type QueueLane } from '../../_shared/work-claims.ts'
+import { FILE_REPORT_RATE_SCOPE, FILED_REPORTS_PER_HOUR } from '../../_shared/report-file-rate.ts'
 import {
-  FILE_REPORT_RATE_SCOPE,
-  FILED_REPORTS_PER_HOUR,
   filedReportRow,
   parseFileReportBody,
   type FiledVia,
@@ -152,10 +153,7 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
 
     const via: FiledVia = c.get('authMethod') === 'apiKey' ? 'api_key' : 'console'
     const reportId = crypto.randomUUID()
-    const row = {
-      ...filedReportRow(parsed.value, { reportId, projectId, actorId: userId, via, agent: isAgentAccount(userId), audit: found.audit, now: new Date() }),
-      ...(parsed.value.riskKind ? riskBreakdownColumns() : {}),
-    }
+    const row = filedReportRow(parsed.value, { reportId, projectId, actorId: userId, via, agent: isAgentAccount(userId), audit: found.audit, now: new Date() })
     const { error: insertError } = await db.from('reports').insert(row)
     if (insertError) return dbError(c, insertError)
 
@@ -202,7 +200,7 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
       'report.created',
       'report',
       reportId,
-      { source: 'admin_file', via, severity: parsed.value.severity ?? null, component: parsed.value.component ?? null },
+      { source: 'admin_file', via, severity: parsed.value.severity ?? null, component: parsed.value.component ?? null, ...(parsed.value.hold ? { hold: parsed.value.hold } : {}) },
       { actorType: via === 'api_key' ? 'api_key' : 'user' },
     )
     log.info('report filed', { projectId, reportId, via })
@@ -261,7 +259,6 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
     if (rank(patch.evidence_level) <= rank(report.evidence_level)) delete patch.evidence_level
     const evidence = evidenceMetadata(parsed.data, found.audit)
     if (evidence) patch.custom_metadata = { ...(report.custom_metadata ?? {}), evidence: { ...((report.custom_metadata?.evidence as Record<string, unknown> | undefined) ?? {}), ...evidence } }
-    if (parsed.data.riskKind) Object.assign(patch, riskBreakdownColumns())
     const { data: saved, error: upErr } = await db.from('reports').update(patch).eq('id', reportId).eq('project_id', projectId).select('id, known_by, evidence_level, risk_kind, detector').single()
     if (upErr) return dbError(c, upErr)
     await logAudit(db, projectId, userId, 'report.evidence_set', 'report', reportId, { evidence: { known_by: patch.known_by ?? null, level: patch.evidence_level ?? null, risk_kind: patch.risk_kind ?? null, run_id: parsed.data.auditRun?.id ?? null, reproduced: !!parsed.data.reproduced }, via }, { actorType: via === 'api_key' ? 'api_key' : 'user' })
