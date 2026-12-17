@@ -12,7 +12,7 @@ import type { gatedMergePullRequest } from '../_shared/gated-merge.ts'
 import type { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
-import { deciderFromConsoleSignals, type ConsoleSignals } from '../_shared/fix-decisions.ts'
+import { deciderFromConsoleSignals, isAgentAccount, type ConsoleSignals } from '../_shared/fix-decisions.ts'
 
 /** The queue merges with no browser in the loop; the queueing request already checked its signals. */
 const NO_SIGNALS: ConsoleSignals = { declared: false, reported: null, userAgent: null }
@@ -193,7 +193,7 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
   const step = nextQueueStep(
     { state: pull.state, merged: pull.merged, draft: pull.draft, mergeable: pull.mergeable, mergeableState: pull.mergeableState, headSha: head },
     checks,
-    { mergeWithoutCi, queuedByPerson: !!row.queued_by },
+    { mergeWithoutCi, queuedByPerson: !!row.queued_by && !isAgentAccount(row.queued_by) },
   )
   // A train app's PR comes here only to have its conflict with main resolved
   // (ADR 0044): anything else sends it back to the next train, so it never
@@ -263,6 +263,7 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
         fixAttemptId: row.fix_attempt_id,
         pull: { headSha: head, baseRepoId: pull.baseRepoId ?? null, baseRepoFullName: pull.baseRepoFullName ?? null },
         caller: 'service',
+        userId: row.queued_by,
         reason: 'merge_queue',
         expectedHeadSha: head,
         override: false,

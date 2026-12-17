@@ -108,9 +108,10 @@ A pull request a person opened can become a bug's fix (`outside_fix_pr_adopt`, a
 
 ## Amendment (2026-12-17): a fix that waits for a person's read is never closed
 
-The owner decided on 2026-12-17 that high-risk fixes always wait for him. Decide for me closed held
+The owner chose the option "Back to the agent" on 2026-12-17; under it, high-risk fixes always wait
+for the owner. Decide for me closed held
 pull requests six hours after their review whatever their risk, so one that removed a committed
-secret left his reading list before he saw it.
+secret left the owner's reading list before anyone read it.
 
 - **High or unknown risk** (`_shared/fix-risk.ts`, from the pull request's files on GitHub and the
   review's own risk): never closed for what the review or CI says, also when the report's fix budget
@@ -120,6 +121,6 @@ secret left his reading list before he saw it.
   holds it after two tries, it is closed and its report goes back in line. After two fix attempts on
   one report (`report-auto-budget.ts`) Mushi Mushi starts nothing more on it, so it never loops.
 - **Medium risk:** unchanged. It counts as a person's read while it is open, and is still closed six
-  hours after the review. The owner ruled on low and high only.
+  hours after the review. The option covers low and high risk only.
 - **Still closed whatever the risk:** a pull request whose report is already closed, or that a
   better one for the same report replaced.

@@ -215,7 +215,7 @@ accounts are only as complete as the `MUSHI_AGENT_USER_IDS` list; the sign-in st
 not enforced by the API (a client that skips it still cannot prove a person); a GitHub login is
 still weak evidence.
 
-**Amendment 2026-12-17 (owner's decision; D31 in `docs/experience/delegated-decisions.md`).** The
+**Amendment 2026-12-17 (the owner chose the option "Back to the agent"; D31 in `docs/experience/delegated-decisions.md`).** The
 attention budget judges a fix by its risk, not by its app's whole record. High and unknown risk
 always count as needing a person. A low-risk fix the AI review holds goes back to the agent, so it
 counts neither as needing a person nor as supervision debt.
