@@ -10,7 +10,8 @@
  *          calls for the project until the 1st (UTC).
  */
 
-import { saveSetting } from '../../lib/settingMarks'
+import { saveSetting, type SettingMarks } from '../../lib/settingMarks'
+import { SettingMarkChip } from './SettingMarkChip'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
@@ -26,7 +27,8 @@ import {
   type SpendLimitValues,
 } from './spendLimits'
 
-export function SpendLimitsPanel() {
+/** `marks`: who set each limit and whether that was verified (ADR 0144); none while not read. */
+export function SpendLimitsPanel({ marks = null }: { marks?: SettingMarks | null } = {}) {
   const toast = useToast()
   const [saved, setSaved] = useState<SpendLimitValues | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -94,6 +96,7 @@ export function SpendLimitsPanel() {
             // No icon (seven limit rows drew the same one) and a narrow field: a
             // one-digit number stretched about 1090 px (round-3 review 2026-11-19).
             <SettingsRow key={m.field} title={m.label} purpose={m.help}>
+              <SettingMarkChip marks={marks} keys={[`ai_budget.${m.field}`]} className="mb-1" />
               <div className="max-w-40">
               <Input
                 id={`spend-limit-${m.field}`}
