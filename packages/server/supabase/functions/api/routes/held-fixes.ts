@@ -323,11 +323,12 @@ async function readHeldAttempt(db: Db, projectId: string, attemptId: string): Pr
     .eq('project_id', projectId)
     .maybeSingle()
   if (error) return 'read_failed'
-  const at = attempt as (HeldAttempt['attempt'] & { files_changed?: unknown }) | null
-  if (!at) return null
-  const files = Array.isArray(at.files_changed) ? at.files_changed.filter((f): f is string => typeof f === 'string') : []
+  const row = attempt as (HeldAttempt['attempt'] & { files_changed?: unknown }) | null
+  if (!row) return null
+  // A copy: the row read is never changed.
+  const { files_changed, ...at } = row
+  const files = Array.isArray(files_changed) ? files_changed.filter((f): f is string => typeof f === 'string') : []
   const high = heldRiskOf(files).isHigh
-  delete at.files_changed
   const { data: review } = await db
     .from('fix_reviews')
     .select('verdict')
