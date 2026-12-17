@@ -23,7 +23,7 @@ levels grade a fix and a breakdown; these grade a finding), and rule 2 of `_shar
    | Field | Values |
    |---|---|
    | `known_by` | `lived`: someone ran into it. `observed`: it was measured, or seen in the running app. `inferred`: it was worked out from code or settings |
-   | `evidence_level` | `suspected`: one model says so. `verified`: checked against the code by a model of another family, or read from the thing itself by a fixed check. `reproduced`: it was seen happening |
+   | `evidence_level` | `suspected`: one model says so. `verified`: checked against the code by a model of another family, or read from the thing itself by a fixed check (the database's own advisor and policies, the lockfile against the advisory feed, a live probe). `reproduced`: it was seen happening |
    | `risk_kind` | `security` or `data_loss`: a harm that may not have reached anyone yet |
 
    A person's own report has no evidence level. A finding with none reads as suspected. Only a verified
@@ -40,7 +40,8 @@ levels grade a fix and a breakdown; these grade a finding), and rule 2 of `_shar
 3. **An agent's account files as an agent**, whatever door it used. The route stores it, because the
    database cannot read which accounts are agents'.
 4. **Inferred findings are in no promise's count**, for either audience, and not in "Where flow breaks":
-   nobody's flow broke. They have their own count (`readInCode`).
+   nobody's flow broke. That includes the repair counts of N3 and N4: fixing one repairs nobody's
+   experience. They have their own count (`readInCode`).
 5. **A risk gets no experience breakdown.** The diagnosis stores `none` by rule, whatever the model said.
 6. **A person's report stays as they lived it.** Nobody can relabel a user's or a tester's report as
    inferred or as a risk, and an agent cannot relabel a team member's. Otherwise a real user's report
