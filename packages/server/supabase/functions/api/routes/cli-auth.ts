@@ -158,6 +158,30 @@ export async function claimIpRateLimit(
   return { retryAfterSeconds: 30 }
 }
 
+/**
+ * Per signed-in user, on the routes that act on a device sign-in by its user code (approve,
+ * reject, status). Codes are too many to guess in their 10 minutes, but nothing else slowed a
+ * guesser, and a wrong approve attaches someone else's CLI to the approver. Approve and reject
+ * share one bucket; status has its own, roomy enough for the approval page's poll (one call every
+ * 10 s, so 60 in 10 minutes) in two tabs. Fails closed, as claimIpRateLimit.
+ */
+export function deviceCodeLimit(scope: 'cli_device_auth_decide' | 'cli_device_auth_status', maxPer10Min: number) {
+  return async (c: Context<{ Variables: Variables }>, next: Next): Promise<Response | void> => {
+    const { error } = await getServiceClient().rpc('scoped_rate_limit_claim', {
+      p_user_id: c.get('userId') as string,
+      p_scope: scope,
+      p_max_per_window: maxPer10Min,
+      p_window: '10 minutes',
+    })
+    if (!error) return next()
+    if (!(error.message ?? '').includes('rate_limit_exceeded')) log.warn('device code rate limit check failed, failing closed', { scope, err: error.message })
+    c.header('Retry-After', '60')
+    return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Too many sign-in codes tried. Wait a minute and try again.' } }, 429)
+  }
+}
+const decideLimit = deviceCodeLimit('cli_device_auth_decide', 30)
+const statusLimit = deviceCodeLimit('cli_device_auth_status', 150)
+
 // ─── CLI token auth middleware ─────────────────────────────────────────────────
 
 /**
@@ -298,7 +322,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
   // Body: { user_code: string }
   // Mints a CLI session token, stores hash + raw (raw nulled after first poll).
   // Returns nothing actionable to the console UI; CLI polls /token for the raw.
-  app.post('/v1/cli/auth/device/approve', jwtAuth, async (c) => {
+  app.post('/v1/cli/auth/device/approve', jwtAuth, decideLimit, async (c) => {
     const userId = c.get('userId') as string
     const body = (await c.req.json().catch(() => ({}))) as { user_code?: string }
     const userCode = typeof body.user_code === 'string' ? body.user_code.trim().toUpperCase() : ''
@@ -384,7 +408,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
   // Body: { user_code: string }
   // Marks the request rejected so the CLI's next poll returns access_denied
   // immediately instead of hanging until the 10-minute expiry.
-  app.post('/v1/cli/auth/device/reject', jwtAuth, async (c) => {
+  app.post('/v1/cli/auth/device/reject', jwtAuth, decideLimit, async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { user_code?: string }
     const userCode = typeof body.user_code === 'string' ? body.user_code.trim().toUpperCase() : ''
 
@@ -545,7 +569,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
   // Lets the approval page verify the terminal actually picked the token up
   // before declaring "CLI connected!". Looks up the newest request for the
   // code so superseded/expired duplicates never mask the live one.
-  app.get('/v1/cli/auth/device/status', jwtAuth, async (c) => {
+  app.get('/v1/cli/auth/device/status', jwtAuth, statusLimit, async (c) => {
     const userCode = (c.req.query('user_code') ?? '').trim().toUpperCase()
     if (!userCode) {
       return c.json(
