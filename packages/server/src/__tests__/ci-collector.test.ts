@@ -167,6 +167,67 @@ describe('runCiCollector', () => {
     expect(gh.calls.some((u) => u.includes('/acme/app0/'))).toBe(false)
   })
 
+  it('reads a finished run again when its jobs were only read while it ran (a deploy kept 2 of 4 jobs)', async () => {
+    // Solo Boss, 2026-12-17: listed at 11:03 with 2 jobs started; the gate job then finished through a
+    // one-job re-read; the run ended at 11:15:38 with 4 jobs. The old rule saw 2 of 2 jobs done and
+    // never read the run again, so its build and Lambda update were never stored.
+    const REPO = 'kensaurus/solo-boss-cloud_backend'
+    const T = (hhmmss: string) => `2026-12-17T${hhmmss}Z`
+    const deployRun = (status: string, updated: string) => ({ id: 7, name: 'Deploy backend to AWS Lambda', event: 'workflow_run', status, conclusion: status === 'completed' ? 'success' : null, head_branch: 'main', head_sha: 'ce9cac44f8543c51d67647db09ac52123c745e1a', created_at: T('11:00:37'), updated_at: updated })
+    const ghJob = (id: number, name: string, completed: string | null) => ({ id, run_id: 7, run_attempt: 1, name, workflow_name: 'Deploy backend to AWS Lambda', head_branch: 'main', head_sha: 'ce9cac44f8543c51d67647db09ac52123c745e1a', status: completed ? 'completed' : 'in_progress', conclusion: completed ? 'success' : null, created_at: T('11:00:40'), started_at: T('11:00:45'), completed_at: completed, runner_name: 'aw-1', labels: ['self-hosted'] })
+    let runNow = deployRun('in_progress', T('11:03:00'))
+    let jobsNow = [ghJob(1, 'Apply Prisma migrations', T('11:02:39')), ghJob(2, 'Phase S invariance gate', null)]
+    const calls: string[] = []
+    const fetchImpl = async (url: string) => {
+      calls.push(url)
+      if (/\/actions\/runs\/7\/jobs/.test(url)) return new Response(JSON.stringify({ jobs: jobsNow }), { status: 200 })
+      const one = /\/actions\/jobs\/(\d+)$/.exec(url)
+      if (one) return new Response(JSON.stringify({ ...jobsNow.find((j) => j.id === Number(one[1])), status: 'completed', conclusion: 'success', completed_at: T('11:05:00') }), { status: 200 })
+      if (url.includes('/actions/runs?')) return new Response(JSON.stringify({ workflow_runs: [runNow] }), { status: 200 })
+      return new Response('{}', { status: 403 })
+    }
+    const db = makeFakeDb({ project_repos: [{ project_id: P1, repo_url: `https://github.com/${REPO}`, github_app_installation_id: null }] })
+    const at = (hhmmss: string): CollectorDeps => ({ resolveToken: async () => 'ghp_test', fetchImpl, now: () => new Date(T(hhmmss)) })
+
+    await runCiCollector(db as never, at('11:03:42'))
+    expect(db.table('ci_jobs').map((j) => [j.job_id, j.status, j.run_updated_at])).toEqual([[1, 'completed', null], [2, 'in_progress', null]])
+    // The gate job finishes; a one-job re-read stores it and leaves the run's end unknown.
+    await settleStaleLiveJobs(db as never, at('11:22:05'), { calls: 5, now: new Date(T('11:22:05')) })
+    expect(db.table('ci_jobs').find((j) => j.job_id === 2)).toMatchObject({ status: 'completed', run_updated_at: null })
+
+    runNow = deployRun('completed', T('11:15:38'))
+    jobsNow = [ghJob(1, 'Apply Prisma migrations', T('11:02:39')), { ...ghJob(2, 'Phase S invariance gate', T('11:05:00')) }, ghJob(3, 'Build & push Lambda image', T('11:13:12')), ghJob(4, 'Update Lambda & smoke test', T('11:15:38'))]
+    calls.length = 0
+    await runCiCollector(db as never, at('11:32:01'))
+    expect(calls.filter((u) => u.includes('/actions/runs/7/jobs'))).toHaveLength(1)
+    const rows = db.table('ci_jobs')
+    expect(rows.map((j) => j.job_id).sort()).toEqual([1, 2, 3, 4])
+    expect(new Set(rows.map((j) => j.run_updated_at))).toEqual(new Set([T('11:15:38')]))
+
+    // Read after it ended: not read again.
+    calls.length = 0
+    await runCiCollector(db as never, at('11:42:11'))
+    expect(calls.filter((u) => u.includes('/actions/runs/7/jobs'))).toHaveLength(0)
+  })
+
+  it("reads a project's least recently listed repo first, so a second repo is not starved", async () => {
+    const db = makeFakeDb({
+      project_repos: [
+        { project_id: P1, repo_url: 'https://github.com/kensaurus/docs', github_app_installation_id: null },
+        { project_id: P1, repo_url: 'https://github.com/kensaurus/backend', github_app_installation_id: null },
+      ],
+      ci_collector_state: [{ project_id: P1, last_collected_at: null, permissions: {
+        'kensaurus/docs': { jobs: 'ok', runners: 'missing', checkedAt: NOW.toISOString(), runnersCheckedAt: NOW.toISOString(), visibility: 'private', visibilityCheckedAt: NOW.toISOString() },
+        'kensaurus/backend': { jobs: 'ok', runners: 'missing', checkedAt: new Date(NOW.getTime() - 20 * 60_000).toISOString(), runnersCheckedAt: NOW.toISOString(), visibility: 'private', visibilityCheckedAt: NOW.toISOString() },
+      } }],
+    })
+    const gh = github({ runs: [] })
+    // One call for the project: only the first repo is listed.
+    await runCiCollector(db as never, deps(gh.fetchImpl), { calls: 1 })
+    expect(gh.calls).toHaveLength(1)
+    expect(gh.calls[0]).toContain('/repos/kensaurus/backend/actions/runs')
+  })
+
   it('deletes jobs older than 30 days', async () => {
     const db = makeFakeDb({
       project_repos: [],

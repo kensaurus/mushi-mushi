@@ -86,3 +86,34 @@ describe('device sign-in codes are limited per signed-in user', () => {
     expect((await status()).status).toBe(429)
   })
 })
+
+describe('where and when a sign-in started (RFC 8628 §5.4)', () => {
+  const ME = 'c0000000-0000-4000-8000-000000000001'
+  const seed = (userId: string | null) => {
+    state.db = limitedDb()
+    state.db.tables.cli_auth_requests!.push({
+      id: 'r1',
+      user_code: 'ABCD-EFGH',
+      status: userId ? 'approved' : 'pending',
+      user_id: userId,
+      created_at: '2026-12-17T10:00:00.000Z',
+      expires_at: '2099-01-01T00:00:00.000Z',
+      ip_hint: '2001:db8::abcd',
+      cli_token_claimed_at: null,
+    })
+  }
+  const origin = async () => ((await (await status()).json()) as { data: { startedAt?: string; from?: string } }).data
+
+  it('before approval: anyone with the code sees it, masked', async () => {
+    seed(null)
+    expect(await origin()).toMatchObject({ startedAt: '2026-12-17T10:00:00.000Z', from: '2001:db8:0:…' })
+  })
+  it('after approval: only the person who approved it', async () => {
+    seed(ME)
+    expect(await origin()).toMatchObject({ from: '2001:db8:0:…' })
+    seed('c0000000-0000-4000-8000-000000000002')
+    const other = await origin()
+    expect(other.startedAt).toBeUndefined()
+    expect(other.from).toBeUndefined()
+  })
+})

@@ -946,7 +946,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/growth.ts"
     },
@@ -4636,7 +4636,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/schemas.ts"
     },
@@ -4647,7 +4647,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/schemas.ts"
     },

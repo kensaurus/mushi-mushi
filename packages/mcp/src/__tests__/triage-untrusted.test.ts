@@ -260,8 +260,7 @@ describe('untrusted-output wrapping follows the catalog', () => {
 
   it("keeps a screenshot link signed on this deployment's own storage whole, and cuts one on another host", async () => {
     // A made-up storage-sign token ({ url, iat }), signed by nothing.
-    // check-no-secrets: ignore-next-line
-    const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1cmwiOiJ1eC9ydW4vYS5wbmciLCJpYXQiOjE3MDB9.abcdefghijklmnopqrstuvwxyz012345'
+    const token = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${Buffer.from(JSON.stringify({ url: 'ux/run/a.png', iat: 1700 })).toString('base64url')}.abcdefghijklmnopqrstuvwxyz012345`
     for (const [origin, kept] of [[API_ENDPOINT, true], ['https://elsewhere.example', false]] as const) {
       const link = `${origin}/storage/v1/object/sign/screenshots/r1.png?token=${token}`
       const { stub } = routedFetch({ [`GET /v1/admin/reports/${REPORT_ID}`]: () => ok(reportRow({ screenshot_url: link })) })
@@ -273,8 +272,7 @@ describe('untrusted-output wrapping follows the catalog', () => {
   })
 
   it('keeps a screenshot link on the MUSHI_STORAGE_ORIGIN domain whole when the server was given it', async () => {
-    // check-no-secrets: ignore-next-line
-    const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1cmwiOiJ1eC9ydW4vYS5wbmciLCJpYXQiOjE3MDB9.abcdefghijklmnopqrstuvwxyz012345'
+    const token = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${Buffer.from(JSON.stringify({ url: 'ux/run/a.png', iat: 1700 })).toString('base64url')}.abcdefghijklmnopqrstuvwxyz012345`
     const link = `https://files.selfhost.example/storage/v1/object/sign/screenshots/r1.png?token=${token}`
     for (const [storageOrigin, kept] of [['https://files.selfhost.example', true], [undefined, false]] as const) {
       const { stub } = routedFetch({ [`GET /v1/admin/reports/${REPORT_ID}`]: () => ok(reportRow({ screenshot_url: link })) })

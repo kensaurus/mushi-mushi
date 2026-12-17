@@ -27,12 +27,12 @@ const ROUTES_DIR = path.join(FUNCTIONS, 'api/routes')
 const API_FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo']
 
 /**
- * The functions that carry the per-request route guard (_shared/route-guard.ts). A function joins
- * when it keeps at least 8 KB of its upload budget free with the guard in: api-more had about 7 KB
- * after the batch it would ship in, so it joins in the next one. Every function is still held to
- * the manifest by the build check and route-manifest-runtime.test.ts.
+ * The functions that carry the per-request route guard (_shared/route-guard.ts): all five. A
+ * function carries it only while it keeps at least 8 KB of its upload budget free with the guard
+ * in; api-more joined once three GET-only route groups moved to api-repo. Every function is also
+ * held to the manifest by the build check and route-manifest-runtime.test.ts.
  */
-export const GUARDED_FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-repo']
+export const GUARDED_FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo']
 
 /** Auth labels (gen-route-manifest.mjs) → the manifest's auth kinds. */
 const AUTH_KIND = {

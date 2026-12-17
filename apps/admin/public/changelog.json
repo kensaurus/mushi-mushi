@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-security-fix-checked-once-live",
+      "date": "2026-12-17",
+      "title": "A security fix is checked again once it is live",
+      "summary": "When the fix for a security finding reaches your live app, Mushi Mushi checks that one finding again. It closes as proven when the problem is gone, or says the fix is live but the problem is still there. The check at merge time often ran before the deploy. \"Live\" now means the deploy finished, not when its first steps did, and a fix that adds a tenant key beside the old one counts as fixed.",
+      "upgrade": {
+        "change": "A security finding whose fix reached your live app is checked once more and closes as proven if it is gone. Fixes read as live a few minutes later than before, when the deploy really finished.",
+        "default": "safer",
+        "turnOff": "There is no separate switch. It only re-checks findings whose fix already merged, and it never files a new finding."
+      }
+    },
+    {
+      "id": "2026-12-17-cli-origin-mask",
+      "date": "2026-12-17",
+      "title": "The CLI sign-in page masks every IPv6 address correctly, and keeps an approved sign-in's origin to its approver",
+      "summary": "A shortened IPv6 address now masks to its real first three groups, and an IPv4 address written as IPv6 masks like IPv4. Once a CLI sign-in is approved, only the person who approved it sees when and from where it started."
+    },
+    {
       "id": "2026-12-17-new-outside-addresses-wait",
       "date": "2026-12-17",
       "title": "A fix that adds an outside address or script waits for you",

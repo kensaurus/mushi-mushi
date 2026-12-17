@@ -72,9 +72,14 @@ select jsonb_build_object(
       'columns', (select jsonb_agg(a.attname order by u.i) from unnest(k.conkey) with ordinality u(n, i) join pg_attribute a on a.attrelid = k.conrelid and a.attnum = u.n),
       'refSchema', rn.nspname, 'refTable', rc.relname,
       'refColumns', (select jsonb_agg(a.attname order by u.i) from unnest(k.confkey) with ordinality u(n, i) join pg_attribute a on a.attrelid = k.confrelid and a.attnum = u.n),
-      'onDelete', k.confdeltype::text
+      'onDelete', k.confdeltype::text,
+      'matchType', k.confmatchtype::text, 'validated', k.convalidated,
+      'notNull', coalesce((select jsonb_agg(a.attname order by u.i) from unnest(k.conkey) with ordinality u(n, i) join pg_attribute a on a.attrelid = k.conrelid and a.attnum = u.n where a.attnotnull), '[]'::jsonb)
     ) order by t.name, k.conname) from pg_constraint k join t on t.oid = k.conrelid join pg_class rc on rc.oid = k.confrelid join pg_namespace rn on rn.oid = rc.relnamespace
      where k.contype = 'f'), '[]'::jsonb),
+  'checks', coalesce((select jsonb_agg(jsonb_build_object('table', t.name, 'def', pg_get_constraintdef(k.oid), 'validated', k.convalidated) order by t.name, k.conname)
+      from pg_constraint k join t on t.oid = k.conrelid
+     where k.contype = 'c' and pg_get_constraintdef(k.oid) ~ 'IS NOT NULL'), '[]'::jsonb),
   'leading', coalesce((select jsonb_agg(jsonb_build_object('table', x.name, 'columns', x.cols) order by x.name) from (
       select t.name, jsonb_agg(distinct left(pg_get_indexdef(i.indexrelid, 1, true), 200)) as cols
         from pg_index i join t on t.oid = i.indrelid
@@ -134,6 +139,19 @@ export interface TenancyFk {
   refColumns: string[]
   /** pg_constraint.confdeltype: a no action, r restrict, c cascade, n set null, d set default. */
   onDelete: string
+  /** pg_constraint.confmatchtype: f MATCH FULL, s MATCH SIMPLE (the default), p MATCH PARTIAL. Absent on older catalogs. */
+  matchType?: string
+  /** pg_constraint.convalidated: false for a key added NOT VALID and not validated since (old rows unchecked). */
+  validated?: boolean
+  /** The key's own columns that are NOT NULL. */
+  notNull?: string[]
+}
+
+/** A table's CHECK constraint, as pg_get_constraintdef prints it (only those that say IS NOT NULL). */
+export interface TenancyCheck {
+  table: string
+  def: string
+  validated: boolean
 }
 
 export interface TenancyUnique {
@@ -159,6 +177,8 @@ export interface TenancyPolicy {
 export interface TenancyCatalog {
   tables: TenancyTable[]
   fks: TenancyFk[]
+  /** Absent on catalogs read before it existed. */
+  checks?: TenancyCheck[]
   /** Per table, the first key of each of its indexes: a column name, or an expression's text. */
   leading: Array<{ table: string; columns: string[] }>
   uniques: TenancyUnique[]
@@ -271,6 +291,46 @@ export function ownCalls(expr: string | null | undefined): string[] {
     out.add(schema ? `${schema}.${name}` : name)
   }
   return [...out]
+}
+
+/**
+ * Does composite key `o` hold every row that key `k` lets point at the same parent, so no row can point into
+ * another tenant? Only when all of this is true (2026-12-17: a fix kept MATCH SIMPLE keys on a nullable
+ * company_id, and 34 rows with company_id NULL went past them):
+ * - same table and parent, and o maps each of k's columns to the same parent column;
+ * - one of o's tenant columns points at the parent's own tenant column (not at an id or an owner);
+ * - o is validated: a key added NOT VALID never checked the rows already there;
+ * - o is MATCH FULL, or none of its other columns can be NULL while k's are set: MATCH SIMPLE skips
+ *   the check for a row with any NULL in the key. Each is NOT NULL, or a validated CHECK on the table
+ *   says so (checkKeepsNotNull).
+ * A catalog without these fields (older reads) never counts as covered. @internal Exported for unit tests.
+ */
+export function tenantKeyCovers(o: TenancyFk, k: TenancyFk, tenantCols: readonly string[], parentColumns: readonly string[], checks: readonly TenancyCheck[] = []): boolean {
+  if (o.table !== k.table || o.refSchema !== k.refSchema || o.refTable !== k.refTable) return false
+  if (o.validated !== true) return false
+  if (!k.columns.every((c, i) => { const j = o.columns.indexOf(c); return j >= 0 && o.refColumns[j] === k.refColumns[i] })) return false
+  // Tenant to the same tenant: company_id to company_id, never company_id to another tenant level.
+  if (!o.columns.some((c, j) => tenantCols.includes(c) && o.refColumns[j] === c && parentColumns.includes(c))) return false
+  if (o.matchType === 'f') return true
+  return o.columns.every((c) => k.columns.includes(c) || (o.notNull ?? []).includes(c) || checks.some((x) => x.table === k.table && checkKeepsNotNull(x, k.columns, c)))
+}
+
+const IDENT = '(?:"(?:[^"]|"")+"|[a-z_][a-z0-9_$]*)'
+const NOT_NULL_WITH_REF = new RegExp(`^CHECK \\(\\(((?:\\(${IDENT} IS NULL\\) OR )+)\\((${IDENT}) IS NOT NULL\\)\\)\\)$`)
+const unquoted = (name: string) => (name.startsWith('"') ? name.slice(1, -1).replace(/""/g, '"') : name)
+
+/**
+ * Does this CHECK keep `column` set on every row whose `refColumns` are all set? Only a validated one of
+ * exactly this shape, as Postgres prints it: CHECK (((ref IS NULL) OR (column IS NOT NULL))), with one
+ * IS NULL per reference column. Any other expression is not judged, so it never counts.
+ * @internal Exported for unit tests.
+ */
+export function checkKeepsNotNull(check: TenancyCheck, refColumns: readonly string[], column: string): boolean {
+  if (check.validated !== true) return false
+  const m = NOT_NULL_WITH_REF.exec(check.def)
+  if (!m || unquoted(m[2]!) !== column) return false
+  const refs = [...m[1]!.matchAll(new RegExp(`\\((${IDENT}) IS NULL\\) OR `, 'g'))].map((x) => unquoted(x[1]!))
+  return refs.length === refColumns.length && refColumns.every((c) => refs.includes(c))
 }
 
 /** Owner columns of a table: foreign keys to auth.users, then conventional names. */
@@ -636,6 +696,9 @@ export function evaluateTenancy(cat: TenancyCatalog, model: TenancyModel, ctx: T
     if (!tenantSet.has(k.table) || k.refSchema !== 'public' || k.refTable === model.root) continue
     if (!tenantSet.has(k.refTable) || guarded(byName.get(k.table))) continue
     if (k.columns.some((c) => tenantCols.includes(c))) continue
+    // A second key on the same table that adds the tenant (company_id, parent_id → parent (company_id, id))
+    // already keeps this one in: an old single-column key kept beside it is not judged on its own.
+    if (cat.fks.some((o) => o !== k && tenantKeyCovers(o, k, tenantCols, byName.get(o.refTable)?.columns ?? [], cat.checks ?? []))) continue
     // A client write policy that checks the key's own column (account_id in (select … where workspace_id …))
     // keeps the client from pointing it elsewhere: not judged.
     const checkedByPolicy = (policiesOf.get(k.table) ?? []).some((p) => (p.cmd === 'INSERT' || p.cmd === 'UPDATE' || p.cmd === 'ALL') && k.columns.every((c) => mentions(writeExpr(p), c)))
