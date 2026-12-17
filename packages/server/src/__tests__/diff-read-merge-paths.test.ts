@@ -118,6 +118,7 @@ const base = {
   token: 'gh-token',
   ref: { owner: 'acme', repo: 'app' },
   number: 7,
+  userId: 'u1',
   merge: { mergeMethod: 'squash' as const },
 }
 // R4-2: the console person proved it is them (a fresh passkey); a test without it says so.

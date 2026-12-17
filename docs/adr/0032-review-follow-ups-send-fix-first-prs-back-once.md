@@ -475,8 +475,9 @@ because a person asked for it.
 
 ## Amendment (2026-12-17): a low-risk hold goes back to the agent too
 
-The owner decided on 2026-12-17: "a low-risk fix the reviewer holds goes back to the agent." It gets
-two tries and never lands on his reading list. High-risk fixes always wait for him.
+The owner chose the option "Back to the agent" on 2026-12-17. It means that a low-risk fix the
+reviewer holds goes back to the agent for two tries and never lands on the owner's reading list.
+High-risk fixes always wait for the owner.
 
 - A "hold" earns a findings follow-up when the fix is low risk, under the same two-round limit per
   pull request as "fix first". Every other hold still waits for a person.

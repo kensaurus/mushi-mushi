@@ -40,7 +40,7 @@ export function startSampleRequest(projectId: string, limit: number): Promise<Ap
 }
 
 export function acceptSampleRequest(projectId: string, runId: string, personProof: boolean): Promise<ApiResult<{ accepted?: number }>> {
-  return apiFetch<{ accepted?: number }>(`${samplePath(projectId)}/${runId}/accept`, {
+  return apiFetch<{ accepted?: number }>(`/v1/admin/projects/${projectId}/held-fixes/sample/${runId}/accept`, {
     method: 'POST',
     body: JSON.stringify({ ...(personProof ? { personProof: true } : {}), ...automationField() }),
   })
