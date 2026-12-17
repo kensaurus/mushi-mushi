@@ -157,7 +157,7 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
           {shortAge(row.created_at)}
         </time>
       </td>
-      <td className={`${REPORTS_CELL} pl-0 text-right`}>
+      <td className={`${REPORTS_CELL} pl-0! pr-1 text-right`}>
         {/* Shown on hover, keyboard focus and the row in the panel; always on touch. */}
         <span className={`${isCurrent ? '' : 'row-kebab-reveal'} -my-1 inline-flex align-middle`}>
           <ReportRowMoreMenu newTabHref={reportPermalink(row.id, activeProjectId)} onCopyLink={onCopyLink} onDismiss={onDismiss} onPreview={onPreview} similar={similar} />
