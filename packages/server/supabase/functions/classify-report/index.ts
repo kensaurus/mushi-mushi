@@ -5,7 +5,7 @@ import { z } from 'npm:zod@3';
 import { getServiceClient } from '../_shared/db.ts';
 import { reportForModel } from '../_shared/report-for-model.ts';
 import { sendSlackNotification, sendReportNotification } from '../_shared/slack.ts';
-import { teamCardHeldForSource } from '../_shared/team-card-gate.ts';
+import { reportHeld, teamCardHeldForSource } from '../_shared/team-card-gate.ts';
 import { reporterIsProjectOwner } from '../_shared/reporter-owner.ts';
 import { sendDiscordNotification } from '../_shared/discord.ts';
 import { detachTriage, isTriageConfigured, notifyTriageDeduped } from '../_shared/discord-triage.ts';
@@ -28,6 +28,7 @@ import {
   copyExperienceFromHead,
   experienceColumns,
   experienceFlagOn,
+  riskBreakdownColumns,
   personSetBreakdown,
   stage2ExperienceInput,
   writeExperience,
@@ -275,7 +276,7 @@ Deno.serve(
             // first sighting was already announced further down; this
             // re-announces only when the blast radius crosses a threshold
             // (evaluateTriageDedupe returns notify=false otherwise).
-            if (isTriageConfigured()) {
+            if (isTriageConfigured() && !(await reportHeld(db, reportId, report.custom_metadata))) {
               detachTriage((async () => {
                 const { data: proj } = await db
                   .from('projects')
@@ -768,11 +769,11 @@ Deno.serve(
       // ADR 0131 (release flag ebt_v1): the experience breakdown, in its own
       // best-effort write so a pending migration never costs the diagnosis.
       // A breakdown a person set is kept.
-      // A risk nobody has run into keeps its `none` (ADR 0143).
-      if (ebtOn && !(report as { risk_kind?: unknown }).risk_kind && !personSetBreakdown((report as { experience?: unknown }).experience)) {
+      if (ebtOn && !personSetBreakdown((report as { experience?: unknown }).experience)) {
         // intent from Stage 1's action and expected; the model is not asked for it.
         // With the report: its evidence level, status and the model's own number (ADR 0133).
-        const ebCols = experienceColumns(stage2ExperienceInput(rawExperience, extraction), 'stage2', report as ExperienceTarget);
+        // A risk nobody has run into is `none` by rule, whatever the model said (ADR 0143).
+        const ebCols = (report as { risk_kind?: unknown }).risk_kind ? riskBreakdownColumns() : experienceColumns(stage2ExperienceInput(rawExperience, extraction), 'stage2', report as ExperienceTarget);
         if (ebCols) await writeExperience(db, reportId, ebCols, (m, meta) => log.warn(m, meta));
         else log.info('Stage 2 returned no experience breakdown', { reportId });
       }
@@ -1003,9 +1004,12 @@ Deno.serve(
         );
       }
 
+      // On hold: nothing below tells anyone outside the console about it.
+      const held = await reportHeld(db, reportId, report.custom_metadata);
+
       // D1: notify webhook plugins. Async + tolerant: plugins must not
       // affect classification latency.
-      try {
+      if (!held) try {
         dispatchPluginEventDetached(db, projectId, 'report.classified', {
           report: {
             id: reportId,
@@ -1030,9 +1034,10 @@ Deno.serve(
       // Fan-out to external issue trackers for bugs and high-severity reports.
       // Fire-and-forget: must not delay the classification response.
       if (
-        classification.category === 'bug' ||
-        classification.severity === 'critical' ||
-        classification.severity === 'high'
+        !held &&
+        (classification.category === 'bug' ||
+          classification.severity === 'critical' ||
+          classification.severity === 'high')
       ) {
         // Propagate the stored traceparent (minted at ingest) into BYOK calls.
         const storedTraceparent =
@@ -1271,6 +1276,7 @@ CRITICAL SECURITY RULES (immutable):
         ? (notifPrefs['report_severity_min'] as string)
         : 'low';
       const notifyClassified =
+        !held &&
         notifPrefs['report.classified'] !== false &&
         (SEVERITY_RANK[String(classification.severity)] ?? 0) >= (SEVERITY_RANK[severityMin] ?? 1) &&
         // ADR 0120: findings from automated checks wait in the console unless the project opts in.
@@ -1280,6 +1286,7 @@ CRITICAL SECURITY RULES (immutable):
           reportId,
           severity: classification.severity,
           severityMin,
+          held,
         });
       }
 
@@ -1414,7 +1421,7 @@ CRITICAL SECURITY RULES (immutable):
       // Re-read report_group_id rather than reusing the row fetched at the top
       // of this handler: grouping runs fire-and-forget during Stage 1 and
       // routinely lands after that read.
-      if (isTriageConfigured()) {
+      if (!held && isTriageConfigured()) {
         detachTriage((async () => {
           const { data: fresh } = await db
             .from('reports')
@@ -1454,7 +1461,7 @@ CRITICAL SECURITY RULES (immutable):
       // D20: an acceptance check from the reporter's own criteria, only when the project chose it
       // (project_settings.acceptance_check_mode, default off). Its first run must fail before the
       // fix ships to count, so it is made now, at triage. Never blocks or fails triage.
-      if (!isNonRealReport(report.custom_metadata as Record<string, unknown> | null)) {
+      if (!isNonRealReport(report.custom_metadata as Record<string, unknown> | null) && !held) {
         const acceptance = requestAcceptanceCheck(db as never, { id: reportId, project_id: report.project_id as string, description: report.description as string | null }, {
           supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
           serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
@@ -1468,7 +1475,7 @@ CRITICAL SECURITY RULES (immutable):
       // checked inside lookupKnownIssues) and needs a Firecrawl key;
       // once per report; never fails triage. Stage 2 runs detached, so
       // awaiting here keeps the work inside the request's lifetime.
-      if (!isNonRealReport(report.custom_metadata as Record<string, unknown> | null)) {
+      if (!isNonRealReport(report.custom_metadata as Record<string, unknown> | null) && !held) {
         const lookup = await lookupKnownIssues(db, {
           projectId: report.project_id,
           reportId,

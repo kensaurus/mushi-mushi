@@ -1,0 +1,72 @@
+/**
+ * FILE: packages/server/supabase/functions/_shared/scrub-url.ts
+ * PURPOSE: Take sign-in codes, tokens and email addresses out of a page
+ *          address before a report is stored. The server twin of scrubUrl in
+ *          packages/core/src/pii-scrubber.ts (scrub-url-parity.test.ts runs
+ *          both on the same cases), so reports from older SDKs are covered too.
+ *
+ * Only values change: the path, parameter names, anchors (`#pricing`) and hash
+ * routes (`#/orders/7`) stay as they were. Never throws.
+ */
+import { scrubCode, scrubPii } from './pii-scrubber.ts'
+
+const SENSITIVE_KEY = /token|jwt|passw|pwd|secret|api[-_]?key|auth|session|signature|email|phone|ssn/i
+const SENSITIVE_KEY_EXACT = /^(?:key|code|sig)$/i
+
+function decode(s: string): string {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
+
+function scrubPairs(query: string): string {
+  return query
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=')
+      if (eq === -1 || eq === pair.length - 1) return pair
+      const key = decode(pair.slice(0, eq))
+      if (SENSITIVE_KEY.test(key) || SENSITIVE_KEY_EXACT.test(key)) return `${pair.slice(0, eq)}=[Scrubbed]`
+      const value = decode(pair.slice(eq + 1))
+      const clean = scrubCode(value)
+      return clean === value ? pair : `${pair.slice(0, eq)}=${encodeURIComponent(clean)}`
+    })
+    .join('&')
+}
+
+/** A fragment that is `name=value` pairs (`#access_token=…`), not an anchor or a hash route. */
+const PAIRS = /^[^=&/?]+=/
+
+export function scrubUrl(url: string): string {
+  return url
+    .split('#')
+    .map((part, i) => {
+      if (i > 0 && PAIRS.test(part)) return scrubPairs(part)
+      const q = part.indexOf('?')
+      return q === -1 ? part : part.slice(0, q + 1) + scrubPairs(part.slice(q + 1))
+    })
+    .join('#')
+}
+
+/** The page addresses in `environment`; the rest is left as sent. */
+export function scrubEnvironment<T extends Record<string, unknown>>(env: T): T {
+  const out: Record<string, unknown> = { ...env }
+  for (const key of ['url', 'referrer']) if (typeof out[key] === 'string') out[key] = scrubUrl(out[key] as string)
+  return out as T
+}
+
+/**
+ * A click or navigation entry (`payload` in the timeline, `data` in a
+ * breadcrumb): addresses lose their secrets, other text gets the same scrub as
+ * a console line.
+ */
+export function scrubTrail(payload: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(payload).map(([key, v]) => [
+      key,
+      typeof v !== 'string' ? v : /^(?:\/|#|[a-z][a-z0-9+.-]*:\/\/)/i.test(v) ? scrubUrl(v) : scrubPii(v),
+    ]),
+  )
+}

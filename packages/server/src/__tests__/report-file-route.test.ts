@@ -334,7 +334,7 @@ describe('how a filed report is known (ADR 0143)', () => {
     expect((await app.call(P1, { ...body, evidenceLevel: 'verified' })).status).toBe(422)
     const ok = await app.call(P1, { ...body, riskKind: 'security', auditRun: { id: RUN, finding: 'Open table' } })
     expect(ok.body.data).toMatchObject({ known_by: 'inferred', evidence_level: 'verified' })
-    expect(rows(db, 'reports')[0]).toMatchObject({ risk_kind: 'security', detector: 'audit:plan-rls-audit', eb_primary: 'none', custom_metadata: { evidence: { run_id: RUN, finding: 'Open table', verdict: 'confirmed', verify_run_id: 'check' } } })
+    expect(rows(db, 'reports')[0]).toMatchObject({ risk_kind: 'security', detector: 'audit:plan-rls-audit', custom_metadata: { evidence: { run_id: RUN, finding: 'Open table', verdict: 'confirmed', verify_run_id: 'check' } } })
     const unchecked = await app.call(P1, { ...body, auditRun: { id: RUN, finding: 'Another one' } })
     expect(unchecked.body.data).toMatchObject({ evidence_level: 'suspected' })
     const missing = await app.call(P1, { ...body, auditRun: { id: '8000000b-0000-4000-8000-000000000000', finding: 'x' } })
