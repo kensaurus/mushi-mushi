@@ -2022,6 +2022,14 @@ export interface MushiSessionEventPayload {
    * is above 0. Absent when the page does not count them (`analytics.rageCounts: false`).
    */
   rage_clicks?: number;
+  /**
+   * This page's load (LCP, ms), worst burst of layout shifts (CLS) and slowest answer to a tap
+   * (INP, ms), on heartbeat and session_end. Absent when the browser did not measure it or
+   * `capture.performance` is false.
+   */
+  lcp_ms?: number;
+  cls?: number;
+  inp_ms?: number;
 }
 
 export type MushiPropertyValue = string | number | boolean | null;

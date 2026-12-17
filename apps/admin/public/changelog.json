@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-visits-page-speed",
+      "date": "2026-12-17",
+      "title": "Page speed now describes every visit, not only people who sent a report",
+      "summary": "Promise N2 shows how long pages took to load, how fast they answered a tap and how much they jumped, for ordinary visits. The old numbers came only from reports, so they described people already in trouble; they stay, marked reporters only. Your app sends the new numbers after you update @mushi-mushi/web; until then N2 says what it needs.",
+      "upgrade": {
+        "change": "After you update @mushi-mushi/web, each session sends three numbers: page load time, layout jumps and slowest answer to a tap. No element, text or address.",
+        "default": "opt-in",
+        "turnOff": "Set capture: { performance: false } in Mushi.init."
+      }
+    },
+    {
       "id": "2026-12-17-suspected-findings",
       "date": "2026-12-17",
       "title": "A guess is no longer drawn as an alarm: findings nobody checked say Suspected",

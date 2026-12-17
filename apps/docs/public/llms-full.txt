@@ -8914,6 +8914,26 @@ show **Rage taps per 1,000 visits** under promise N2.
 - **Mobile:** React Native has no rage-click detection, so its sessions are
   not counted.
 
+### Page speed per session
+
+The web SDK sends three numbers with each session, so promise N2 on the
+Promises page describes everyone's visits, not only people who filed a report.
+
+| Number | What it is | Good is |
+|---|---|---|
+| `lcp_ms` | When the page showed its main content (LCP) | 2.5 s or less |
+| `cls` | The worst burst of layout jumps (CLS) | 0.1 or less |
+| `inp_ms` | The slowest answer to a tap or key (INP) | 0.2 s or less |
+
+- **What is sent:** the numbers only. Never an element, text or address.
+- **When:** with the session's own heartbeat and `session_end`, never a request
+  of its own.
+- **Left out:** a load time from a page opened in a background tab, and any
+  number the browser cannot measure. Those visits are not counted as zero.
+- **Gate:** the same as sessions (see above).
+- **Off:** set `capture: { performance: false }`, which also keeps these
+  numbers out of reports.
+
 ## Batching and delivery
 
 Events are buffered and sent to `POST /v1/sdk/events` when any of these
@@ -31687,9 +31707,12 @@ Under N4, **Confirmed after shipping** counts the fixes shipped in the last 30 d
 or a re-check verified after they shipped. It is a lower bound: a bug confirmed by its acceptance
 check or by its error going quiet shows as Confirmed on its own page, and is not counted here yet.
 
-N2 (keep the time span) shows, from the reports your users sent, how long the page took to show
-its main content and how much it jumped while loading (both at the 75th percentile), beside the
-slowest response to a tap. They are moments someone reported, not every visit, so they have no target.
+N2 (keep the time span) shows how long pages took to show their main content, how fast they
+answered a tap and how much they jumped, each at the 75th percentile: 3 of 4 visits did at least
+that well. They count every visit that measured them, whether or not anyone reported. Numbers
+marked **reporters only** come from reports, so they describe people already in trouble. An app
+sends visit numbers after you update `@mushi-mushi/web`; see
+[Page speed per session](/sdks/analytics#page-speed-per-session).
 
 ### What waits for you to read
 

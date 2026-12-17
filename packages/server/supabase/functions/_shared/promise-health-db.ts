@@ -40,14 +40,14 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
 import { reportWindowStartIso } from './report-list-filters.ts'
-import { readRageCounts, SESSION_WEEK_DAYS } from './app-sessions.ts'
+import { readRageCounts, readSessionVitals, SESSION_WEEK_DAYS } from './app-sessions.ts'
 import { laneForKind } from './report-signal.ts'
 import { loadFixSupervision, loadVerifiedIds, summarizeSupervision } from './fix-supervision.ts'
 import { storedBreakdownAgreed } from './judge-breakdown.ts'
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from './judge-agreement.ts'
 import { fixRisk } from './expectation-contract.ts'
-import { OWN_DISPLAYS_DAYS, sourceSplit, type HealthCloseRow, type HealthRageSessions, type HealthRepairRow, type HealthReportRow, type HealthShipRow, type OwnDisplaysInput, type PromiseHealthInputs } from './promise-health.ts'
+import { OWN_DISPLAYS_DAYS, sourceSplit, type HealthCloseRow, type HealthRageSessions, type HealthRepairRow, type HealthReportRow, type HealthShipRow, type HealthVisitVitals, type OwnDisplaysInput, type PromiseHealthInputs } from './promise-health.ts'
 import { HOLD_DECISION_COLUMNS, HOLD_DECISION_TABLE, holdDecisionFromRow, type HoldDecision } from './fold-holds.ts'
 
 const DAY_MS = 86_400_000
@@ -344,6 +344,12 @@ async function readRageSessions(db: SupabaseClient, projectId: string, since: st
   return c ? { windowDays: SESSION_DAYS, sessions: c.counted, allSessions: c.sessions, rageClicks: c.rageClicks, lastAt: c.lastAt } : null
 }
 
+/** N2's page vitals of ordinary visits, over the same window as the rage taps. */
+async function readVisitVitals(db: SupabaseClient, projectId: string, since: string): Promise<HealthVisitVitals | null> {
+  const v = await readSessionVitals(db, [projectId], since)
+  return v ? { windowDays: SESSION_DAYS, ...v } : null
+}
+
 /** A report closed for good: its finding no longer shows on the screen it was about. */
 const CLOSED_REPORT_STATUSES = ['dismissed', 'fixed', 'resolved', 'verified'] as const
 /** Signed-in checks looked at to find the newest one whose causes were grouped. */
@@ -453,7 +459,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
   const t = now.getTime()
   const iso = (days: number) => new Date(t - days * DAY_MS).toISOString()
   const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
-  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, ownDisplays, highRiskFines, ownerTargets] = await Promise.all([
+  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, visitVitals, ownDisplays, highRiskFines, ownerTargets] = await Promise.all([
     safe(readReports(db, projectId, reportWindowStartIso(REPORT_DAYS, now)), null),
     safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
     safe(loadFixSupervision(db, projectId, now), null),
@@ -466,6 +472,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     safe(readStrata(db), null),
     safe(readAmbiguousRefusal(db), null),
     safe(readRageSessions(db, projectId, reportWindowStartIso(SESSION_DAYS, now)), null),
+    safe(readVisitVitals(db, projectId, reportWindowStartIso(SESSION_DAYS, now)), null),
     opts.ownDisplays ? safe(readOwnDisplays(db, projectId, iso(OWN_DISPLAYS_DAYS)), null) : Promise.resolve(undefined),
     safe(readHighRiskFines(db, projectId, iso(SUPERVISION_DAYS)), null),
     safe(readOwnerTargets(db, projectId), null),
@@ -488,6 +495,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     strata,
     ambiguousRefusal,
     rageSessions,
+    visitVitals,
     highRiskFines,
     ownerTargets,
     ...(ownDisplays === undefined ? {} : { ownDisplays }),
