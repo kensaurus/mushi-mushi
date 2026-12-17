@@ -22,7 +22,7 @@ import { waitingWords, type AttentionSummary } from '../../lib/attention'
 import { NorthStarLine } from '../promises/NorthStarLine'
 import { consoleDate } from '../../lib/format'
 import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
-import { promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseOwnerData } from '../../lib/promiseHealth'
+import { promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseOwnerData, relabelWords } from '../../lib/promiseHealth'
 import { numberScopeShort, numberScopeWords, predictedWords, promiseHealthPath, promiseTiles, TILE_TONE, tileStateWords, type PromiseTile } from '../../lib/promiseTiles'
 
 export interface PromiseTileReads {
@@ -88,6 +88,12 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
             </p>
             {/* Whose voice these numbers test, above them (owner's console audit, 2026-12-16). */}
             {projectId ? <NorthStarLine projectId={projectId} baseline={data.baseline} /> : null}
+            {relabelWords(data.relabel, Date.now()) ? (
+              <p className="text-sm text-fg-secondary" data-testid="promises-relabel-note">
+                <span aria-hidden>ⓘ </span>
+                {relabelWords(data.relabel, Date.now())}
+              </p>
+            ) : null}
             <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
               {tiles.map((t) => (
                 <PromiseTileView key={t.promise} tile={t} attention={t.promise === 'N6' ? (data.attention ?? null) : null} />

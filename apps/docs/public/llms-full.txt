@@ -31763,6 +31763,12 @@ marked **reporters only** come from reports, so they describe people already in 
 sends visit numbers after you update `@mushi-mushi/web`; see
 [Page speed per session](/sdks/analytics#page-speed-per-session).
 
+### When counts fall after a correction
+
+Reports an AI agent filed from audits used to count as your team's. When Mushi Mushi moves them to
+Agents, the counts for your team and for everyone fall. For 30 days after that, Promises and Home
+say when it happened and how many moved, so the drop never reads as an improvement.
+
 ### What waits for you to read
 
 N6 (people keep their judgement) starts with **Waiting for you to read**: the least time it takes

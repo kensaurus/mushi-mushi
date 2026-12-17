@@ -30,7 +30,7 @@ import { usePageCopy } from '../lib/copy'
 import { REPORTER_GROUP } from '../lib/reporterLabel'
 import { consoleDate } from '../lib/format'
 import { countsReports, populationWords, windowWords } from '../lib/population'
-import { metricFinding, promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseHealthMetric, type PromiseOwnerData } from '../lib/promiseHealth'
+import { metricFinding, promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseHealthMetric, type PromiseOwnerData, relabelWords } from '../lib/promiseHealth'
 import { PromiseTargetsDrawer } from '../components/promises/PromiseTargetsDrawer'
 import { AttentionBudgetDrawer } from '../components/promises/AttentionBudgetDrawer'
 import { NorthStarLine } from '../components/promises/NorthStarLine'
@@ -89,6 +89,12 @@ export function PromisesPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-promises">
       {header}
       {data ? <NorthStarLine projectId={projectId} baseline={data.baseline} editable onSaved={reload} marks={marks.marks} /> : null}
+      {relabelWords(data.relabel, Date.now()) ? (
+        <p className="text-sm text-fg-secondary" data-testid="promises-relabel-note">
+          <span aria-hidden>ⓘ </span>
+          {relabelWords(data.relabel, Date.now())}
+        </p>
+      ) : null}
       {data ? <PromisesTable data={data} now={Date.now()} /> : null}
       {data?.attention?.canSet ? <AttentionBudgetDrawer projectId={projectId} attention={data.attention} onSaved={reload} marks={marks.marks} /> : null}
       {data?.canSetTargets ? <PromiseTargetsDrawer projectId={projectId} data={data} onSaved={reload} marks={marks.marks} /> : null}
