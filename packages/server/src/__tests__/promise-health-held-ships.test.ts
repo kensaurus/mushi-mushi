@@ -87,8 +87,8 @@ describe('promise health: held fixes shipped without a person (N6)', () => {
   it("each breakdown grade carries its report's source and writer now (review r7: whose reports)", async () => {
     const inputs = await healthDb.loadPromiseHealthInputs(db() as never, P)
     expect(inputs.breakdownGrades).toEqual(expect.arrayContaining([
-      { created_at: expect.any(String), agreed: true, source: 'stage1', reporter_kind: 'end_user' },
-      { created_at: expect.any(String), agreed: false, source: 'stage2', reporter_kind: 'operator' },
+      { created_at: expect.any(String), agreed: true, source: 'stage1', reporter_kind: 'end_user', known_by: null },
+      { created_at: expect.any(String), agreed: false, source: 'stage2', reporter_kind: 'operator', known_by: null },
     ]))
   })
 })
