@@ -49,7 +49,6 @@ import { forwardPageView } from './page-view-forward.ts';
 import { registerLifecycleEmailRoutes } from './routes/lifecycle-emails.ts';
 import { registerSlackEventsRoutes } from './routes/slack-events.ts';
 import { registerIntakeVoiceRoutes } from './routes/intake-voice.ts';
-import { registerReportFileRoutes } from './routes/report-file.ts';
 import { registerReportDeleteRoute } from './routes/report-delete.ts';
 import { registerAccountCloseRoutes } from './routes/account-close.ts';
 import { registerRunnerIngestRoute } from './routes/ci-runner-ingest.ts';
@@ -1171,7 +1170,10 @@ forwardToApiExt(['/v1/push/vapid-public-key', '/v1/push/subscriptions', '/v1/pus
 forwardToApiExt(['/v1/admin/projects/:id/sentry/import']);
 // Sentry noise and verdict settings (sentry-policy.ts, ADR 0076): served by api-ext too.
 forwardToApiExt(['/v1/admin/projects/:id/sentry/policy', '/v1/admin/sentry/verdict-backfill']);
-registerReportFileRoutes(app);
+// Filing a report from the console, MCP or an agent (report-file.ts, ADR 0143/0145): api-repo since
+// 2026-12-17 (api's upload budget after batch 2).
+forwardToApiRepo(['/v1/admin/projects/:id/reports'], ['POST']);
+forwardToApiRepo(['/v1/admin/projects/:id/reports/:reportId/evidence'], ['PUT']);
 registerReportDeleteRoute(app);
 registerAccountCloseRoutes(app);
 // CI runners you can see (Plan 022): CI overview, re-run tests, runner keys.
