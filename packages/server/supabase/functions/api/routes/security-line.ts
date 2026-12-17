@@ -12,7 +12,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts'
 import { combineOrGroups } from '../../_shared/report-list-filters.ts'
-import { RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER, securityLine } from '../../_shared/security-findings.ts'
+import { onlyUnsortedFilings, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER, securityLine } from '../../_shared/security-findings.ts'
 import { dbError, jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 
 /** Past it the counts would be a floor: refused instead. */
@@ -46,6 +46,14 @@ export function registerSecurityLineRoute(app: Hono<{ Variables: Variables }>): 
     const reads = await Promise.all(parts.map((part) => db.from('fix_attempts').select('report_id, status, pr_state, merged_at, live_at').in('report_id', part).limit(1000)))
     const failed = reads.find((r) => r.error)?.error
     if (failed) return dbError(c, failed)
-    return c.json({ ok: true, data: securityLine(rows, reads.flatMap((r) => r.data ?? []) as Array<{ report_id: string; status: string | null; pr_state: string | null; merged_at: string | null; live_at: string | null }>, new Date()) })
+    // Audit filings nobody sorted yet: the line cannot say which are security findings. Null when the
+    // read failed (for example before the risk_kind column is live): the line then says nothing about them.
+    const counted = new Set(ids)
+    const loose = await onlyUnsortedFilings(
+      db.from('reports').select('id').eq('project_id', projectId).eq('lane', 'bug').not('status', 'in', RESOLVED_STATUSES),
+    ).limit(MAX_FINDINGS)
+    const unsorted = loose.error ? null : ((loose.data ?? []) as Array<{ id: string }>).filter((r) => !counted.has(r.id)).length
+    const line = securityLine(rows, reads.flatMap((r) => r.data ?? []) as Array<{ report_id: string; status: string | null; pr_state: string | null; merged_at: string | null; live_at: string | null }>, new Date())
+    return c.json({ ok: true, data: { ...line, unsorted } })
   })
 }

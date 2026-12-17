@@ -80,7 +80,7 @@ import { notParked } from '../../_shared/restricted-reports.ts';
 import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, CHECKED_BREAKDOWN_SOURCES, parseBreakdownByFilter, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
 import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
 import { breakdownWordsOf } from '../../_shared/breakdown-words.ts';
-import { parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER } from '../../_shared/security-findings.ts';
+import { onlyUnsortedFilings, parseAuditFiledFilter, parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER } from '../../_shared/security-findings.ts';
 import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } from '../../_shared/live-proof.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
@@ -688,6 +688,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // `risk_kind=security`: the findings Home's security line counts (_shared/security-findings.ts).
     const riskKind = parseRiskKindFilter(c.req.query('risk_kind'));
     if (!riskKind.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: riskKind.message } }, 400);
+    // `audit_filed=unsorted`: the audit filings Home's security line cannot sort yet (security-findings.ts).
+    const auditFiled = parseAuditFiledFilter(c.req.query('audit_filed'));
+    if (!auditFiled.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: auditFiled.message } }, 400);
     // `breakdown=<code>|<family letter>` (ADR 0131) and `reporter_kind`: how the experience
     // broke and who wrote the report. Home's "Where flow breaks" cells open the list with both.
     const breakdown = parseBreakdownFilter(c.req.query('breakdown'));
@@ -735,6 +738,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (area) query = query.eq('area_tag', area);
       if (breakdownCodes) query = breakdownCodes.length === 1 ? query.eq('eb_primary', breakdownCodes[0]) : query.in('eb_primary', breakdownCodes);
       if (reporterKind) query = query.eq('reporter_kind', reporterKind);
+      if (auditFiled.unsorted) query = onlyUnsortedFilings(query);
       if (breakdownBy.checkedOnly) query = query.in('experience->>source', [...CHECKED_BREAKDOWN_SOURCES]);
       if (windowDays != null) query = query.gte('created_at', reportWindowStartIso(windowDays));
       if (sdkPackageParam) query = query.eq('sdk_package', sdkPackageParam);
@@ -847,7 +851,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // ADR 0075 §10: an app with no real report yet shows its test, sample and
     // seed reports (tagged Test), so the sample diagnosis is one click away.
     // They still enter no count: the chip counts (`facets`) stay real-only.
-    const otherFilters = Boolean(category || userCategory || component || reporter || area || riskKind.security || breakdownCodes || breakdownBy.checkedOnly || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
+    const otherFilters = Boolean(category || userCategory || component || reporter || area || riskKind.security || auditFiled.unsorted || breakdownCodes || breakdownBy.checkedOnly || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
     const testFallback = showTestFallback(facets, { otherFilters, rows: (reports ?? []).length });
     if (testFallback) {
       const fb = (await applyFilters(listQuery(), { nonReal: true })) as ListResult;

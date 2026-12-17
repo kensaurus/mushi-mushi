@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-unsorted-audit-filings",
+      "date": "2026-12-17",
+      "title": "Home says when it cannot count every security finding yet",
+      "summary": "Some findings were filed by audits before Mushi Mushi could tell which were security findings. While any are open, Home's security line adds \"+ N filed by audits, not sorted yet\", linked to them, instead of a count that looks complete. Merge without CI, worker drafts, release flags and each spend limit now also say who set them and whether that was verified."
+    },
+    {
       "id": "2026-12-17-setting-marks",
       "date": "2026-12-17",
       "title": "Settings that let Mushi Mushi do more say who set them, and ask you to verify",

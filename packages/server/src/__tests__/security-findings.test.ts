@@ -70,7 +70,7 @@ const get = () => app.request(`/v1/admin/projects/${P}/security-line`)
 describe('GET /v1/admin/projects/:id/security-line', () => {
   it('counts the open security findings and what is being done, each one once', async () => {
     const body = (await (await get()).json()) as { data: Record<string, number> }
-    expect(body.data).toEqual({ open: 8, reproduced: 0, verified: 0, suspected: 0, notRated: 8, held: 1, beingFixed: 1, fixWaiting: 2, waitingForRelease: 1, notStarted: 3 })
+    expect(body.data).toEqual({ open: 8, reproduced: 0, verified: 0, suspected: 0, notRated: 8, held: 1, beingFixed: 1, fixWaiting: 2, waitingForRelease: 1, notStarted: 3, unsorted: 0 })
     const { held, beingFixed, fixWaiting, waitingForRelease, notStarted } = body.data as Record<string, number>
     expect(held! + beingFixed! + fixWaiting! + waitingForRelease! + notStarted!).toBe(body.data.open)
   })
@@ -117,5 +117,18 @@ describe('the rule', () => {
     const list = readFileSync(join(__dirname, '../../supabase/functions/api/routes/reports.ts'), 'utf8')
     expect(list).toContain('if (riskKind.security) orGroups.push(SECURITY_FINDING_OR_FILTER)')
     expect(list).toContain("query.not('status', 'in', RESOLVED_STATUSES)")
+  })
+})
+
+describe('audit filings nobody sorted yet', () => {
+  it('one rule for the count and the list: an agent console filing, still the team\'s, with no risk kind', async () => {
+    const { onlyUnsortedFilings, parseAuditFiledFilter } = await import('../../supabase/functions/_shared/security-findings')
+    const calls: string[] = []
+    const q = { eq: (c: string, v: string) => (calls.push(`eq ${c}=${v}`), q), is: (c: string, v: null) => (calls.push(`is ${c}=${v}`), q) }
+    onlyUnsortedFilings(q)
+    expect(calls).toEqual(['eq custom_metadata->>source=admin_file', 'eq reporter_kind=operator', 'is risk_kind=null'])
+    expect(parseAuditFiledFilter('unsorted')).toEqual({ ok: true, unsorted: true })
+    expect(parseAuditFiledFilter(undefined)).toEqual({ ok: true, unsorted: false })
+    expect(parseAuditFiledFilter('all').ok).toBe(false)
   })
 })

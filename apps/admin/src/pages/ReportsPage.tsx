@@ -123,6 +123,7 @@ export function ReportsPage() {
   const reporterKind = ['end_user', 'operator', 'tester', 'agent', 'machine'].includes(reporterKindParam) ? reporterKindParam : ''
   // Home's security line opens the findings it counts; any other value is dropped.
   const riskKind = searchParams.get('risk_kind') === 'security' ? 'security' : ''
+  const auditFiled = searchParams.get('audit_filed') === 'unsorted' ? 'unsorted' : ''
   // Checked breakdowns only (Home's grid in Checked mode, review r3); any other value is dropped.
   const breakdownBy = searchParams.get('breakdown_by') === 'checked' ? 'checked' : ''
   // `already_fixed`: the coding agent says the bug is already fixed (ADR 0104).
@@ -175,6 +176,7 @@ export function ReportsPage() {
     if (reporterKind) p.set('reporter_kind', reporterKind)
     if (breakdownBy) p.set('breakdown_by', breakdownBy)
     if (riskKind) p.set('risk_kind', riskKind)
+    if (auditFiled) p.set('audit_filed', auditFiled)
     if (days) p.set('days', days)
     if (verdict) p.set('verdict', verdict)
     if (q) p.set('q', q)
@@ -185,7 +187,7 @@ export function ReportsPage() {
     // The chips' counts from these same filters (lib/reportsListFilters chipStats).
     p.set('facets', '1')
     return p.toString()
-  }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, breakdown, reporterKind, breakdownBy, riskKind, days, verdict, q, sort, dir, page])
+  }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, breakdown, reporterKind, breakdownBy, riskKind, auditFiled, days, verdict, q, sort, dir, page])
 
   const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null; testFallback?: boolean }>(
     // One app: wait for the pin so the first fetch doesn't briefly show
@@ -488,11 +490,11 @@ export function ReportsPage() {
   // because `criticalQueuedCount` further down is filtered by status.
   const criticalOnPage = reports.filter((r) => r.severity === 'critical').length
   // The default Open list is not a filter the user applied ('' = every status).
-  const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || breakdownBy || riskKind || days || verdict || q)
+  const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || breakdownBy || riskKind || auditFiled || days || verdict || q)
   // Beside the chips: how many rows a filter the chips do not set leaves, and
   // the test reports the list leaves out, with the way to see them (the
   // new-project sample is one of them).
-  const shown = shownNote(total, Boolean(category || userCategory || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || breakdownBy || riskKind || days || verdict || q))
+  const shown = shownNote(total, Boolean(category || userCategory || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || breakdownBy || riskKind || auditFiled || days || verdict || q))
   // An app with no real report lists its test rows instead (ADR 0075 §10): nothing is hidden then.
   const sampleNote = sampleListNote(data?.testFallback)
   const hiddenTest = sampleNote ? null : hiddenTestNote(data?.facets, source)
@@ -747,6 +749,7 @@ export function ReportsPage() {
   if (reporterKind) contextChips.push({ key: 'reporter_kind', label: 'Written by', value: reporterKind === 'end_user' ? 'your users' : reporterKind })
   if (breakdownBy) contextChips.push({ key: 'breakdown_by', label: 'Breakdown', value: 'checked only' })
   if (riskKind) contextChips.push({ key: 'risk_kind', label: 'Only', value: 'security findings' })
+  if (auditFiled) contextChips.push({ key: 'audit_filed', label: 'Only', value: 'audit filings not sorted yet' })
 
   const queuedCount = reports.filter((r) => r.status === 'queued' || r.status === 'new').length
   const criticalQueuedCount = reports.filter(
