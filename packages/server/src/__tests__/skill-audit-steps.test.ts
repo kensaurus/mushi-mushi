@@ -286,7 +286,7 @@ describe('POST /v1/admin/projects/:id/audit-pipelines', () => {
   function app(db: FakeDb) {
     const handlers: Handler[] = []
     const kick = vi.fn()
-    routes.registerAuditPipelineRoutes({ post: (_p: string, ...h: Handler[]) => { handlers.push(h[h.length - 1]!) } } as never, {
+    routes.registerAuditPipelineRoutes({ post: (_p: string, ...h: Handler[]) => { handlers.push(h[h.length - 1]!) }, get: () => {} } as never, {
       getServiceClient: () => db as never,
       payer: stepsDb.resolveAuditPayer,
       repo: stepsDb.auditRepo,

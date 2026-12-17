@@ -44,12 +44,8 @@ import { runInBackground } from '../../_shared/background.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { auditVerdict } from '../../_shared/audit-verdicts.ts'
 import { EVIDENCE_LEVELS, evidenceMetadata, provenanceColumns, provenanceConflict, provenanceFields, type AuditVerdict, type ProvenanceInput } from '../../_shared/report-provenance.ts'
-<<<<<<< HEAD
 import { countsToLimit, filedLevel } from '../../_shared/filing-limit.ts'
 import { claimFiling, detectorsFor } from '../../_shared/filing-limit-db.ts'
-import { riskBreakdownColumns } from '../../_shared/experience-writeback.ts'
-=======
->>>>>>> feat/r5-setting-proof
 import { z } from 'npm:zod@3'
 import { enqueueReports, isWorkerOnlyKey, laneForQueue, type QueueLane } from '../../_shared/work-claims.ts'
 import { FILE_REPORT_RATE_SCOPE, FILED_REPORTS_PER_HOUR } from '../../_shared/report-file-rate.ts'
@@ -185,15 +181,10 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
     }
 
     const reportId = crypto.randomUUID()
-<<<<<<< HEAD
     const row = {
       ...filedReportRow(parsed.value, { reportId, projectId, actorId: userId, via, agent, audit: found.audit, now: new Date() }),
       ...(level ? { evidence_level: level } : {}),
-      ...(parsed.value.riskKind ? riskBreakdownColumns() : {}),
     }
-=======
-    const row = filedReportRow(parsed.value, { reportId, projectId, actorId: userId, via, agent: isAgentAccount(userId), audit: found.audit, now: new Date() })
->>>>>>> feat/r5-setting-proof
     const { error: insertError } = await db.from('reports').insert(row)
     if (insertError) return dbError(c, insertError)
 
