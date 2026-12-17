@@ -46,12 +46,12 @@ export function PageColumns({ children, aside, asideLabel = 'More on this page',
   const panel = asideWidth === 'panel'
   // Both placed on row 1 once there are two columns, so the DOM order (aside first or last) never moves them on a desktop.
   const main = (
-    <div className={`flex min-w-0 flex-col gap-6 ${panel ? '@5xl:col-start-1 @5xl:row-start-1' : '@4xl:col-start-1 @4xl:row-start-1'}`} data-page-main="">
+    <div className={`flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)] ${panel ? '@5xl:col-start-1 @5xl:row-start-1' : '@4xl:col-start-1 @4xl:row-start-1'}`} data-page-main="">
       {children}
     </div>
   )
   const side = hasAside ? (
-    <aside aria-label={asideLabel} className={`flex min-w-0 flex-col gap-6 ${panel ? '@5xl:col-start-2 @5xl:row-start-1' : '@4xl:col-start-2 @4xl:row-start-1'}`} data-page-aside="">
+    <aside aria-label={asideLabel} className={`flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)] ${panel ? '@5xl:col-start-2 @5xl:row-start-1' : '@4xl:col-start-2 @4xl:row-start-1'}`} data-page-aside="">
       {aside}
     </aside>
   ) : null

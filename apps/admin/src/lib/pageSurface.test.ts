@@ -1,0 +1,24 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { pageSurfaceForPath } from './pageLayout'
+
+const css = readFileSync(join(__dirname, '..', 'styles', 'components.css'), 'utf8')
+
+describe('one level of panel (ADR 0147)', () => {
+  it('puts panels on the pages that have moved, and only on those', () => {
+    expect(pageSurfaceForPath('/dashboard')).toBe('panels')
+    expect(pageSurfaceForPath('/reports/')).toBe('panels')
+    expect(pageSurfaceForPath('/reports/abc')).toBe('flat')
+    expect(pageSurfaceForPath('/')).toBe('flat')
+  })
+
+  it('draws a panel only outside every other section: never a box in a box', () => {
+    const rule = /\[data-page-surface='panels'\] :is\(\.layout-section, \.card-flat, \.panel\):not\(:is\(([^)]*)\) \*\) \{([^}]*)\}/.exec(css)
+    expect(rule, 'the panel rule and its :not()').not.toBeNull()
+    for (const cls of ['.layout-section', '.layout-nested', '.card-flat', '.panel']) expect(rule?.[1]).toContain(cls)
+    // Dense and flat: an edge instead of a shadow, and no corner over 6 px (--radius-md).
+    expect(rule?.[2]).not.toContain('shadow')
+    expect(rule?.[2]).toContain('var(--radius-md)')
+  })
+})

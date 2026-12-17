@@ -28,6 +28,14 @@
      section, `rule-subtle` between rows and grid cells. */
   --color-rule: oklch(0.48 0.005 285);
   --color-rule-subtle: oklch(0.38 0.005 285);
+  /* One level of panel on overview pages (ADR 0147): the page behind it and its 1 px edge. */
+  --color-page: oklch(0.155 0.005 285);
+  --color-panel-edge: oklch(0.34 0.006 285);
+  /* Parts of one whole, light to dark on the dark panel (ADR 0147; light values in base-and-density.css). */
+  --color-part-red-1: #F3A6A1;   --color-part-red-2: #E0605A;   --color-part-red-3: #A8332F;
+  --color-part-amber-1: #EBC274; --color-part-amber-2: #A87420;
+  --color-part-grey-1: #C3CBD6;  --color-part-grey-2: #8A96A6;  --color-part-grey-3: #5A6675;
+  --color-part-teal-1: #9FD8D1;  --color-part-teal-2: #3FA99F;  --color-part-teal-3: #1F6B64;
 
   /* ── Foreground (text) ───────────────────────────────────────────────
      2026-05-07 contrast pass: bumped fg-faint from L=0.42 (~2.4:1, fails

@@ -41,3 +41,4 @@ export * from './ui/stat-line';
 
 /** @public */
 export * from './ui/page-layout';
+export * from './ui/kpi-tile';

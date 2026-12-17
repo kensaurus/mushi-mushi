@@ -7,6 +7,8 @@
  *          "show it as a picture".
  */
 
+import { Link } from 'react-router-dom'
+
 export interface ShareSegment {
   key: string
   label: string
@@ -17,6 +19,8 @@ export interface ShareSegment {
   textClass: string
   /** A glyph for the legend (● ■ ▲ …), so the split never depends on colour. */
   glyph: string
+  /** The list this part counts: its key becomes a link. */
+  to?: string
 }
 
 export function StackedShareBar({ segments, ariaLabel, className = '' }: { segments: readonly ShareSegment[]; ariaLabel: string; className?: string }) {
@@ -27,7 +31,7 @@ export function StackedShareBar({ segments, ariaLabel, className = '' }: { segme
       <div
         role="img"
         aria-label={`${ariaLabel}: ${summary}`}
-        className="flex h-2 w-full min-w-0 overflow-hidden rounded-full bg-surface-overlay"
+        className={`flex h-2 w-full min-w-0 gap-0.5 ${total > 0 ? '' : 'rounded-xs bg-surface-overlay'}`}
         data-testid="stacked-share-bar"
       >
         {total > 0 &&
@@ -36,18 +40,26 @@ export function StackedShareBar({ segments, ariaLabel, className = '' }: { segme
             .map((s) => (
               <span
                 key={s.key}
-                className={`h-full ${s.barClass}`}
+                className={`h-full min-w-1 rounded-xs ${s.barClass}`}
+                title={`${s.label} ${s.value.toLocaleString('en-US')}`}
                 style={{ width: `${(s.value / total) * 100}%` }}
                 data-segment={s.key}
               />
             ))}
       </div>
-      <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-secondary" aria-hidden="true">
+      {/* Hidden from screen readers while it only repeats the bar's name; a key with links is read. */}
+      <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-2xs text-fg-secondary" aria-hidden={segments.some((s) => s.to) ? undefined : true}>
         {segments.map((s) => (
           <li key={s.key} className="inline-flex items-center gap-1">
-            <span className={`leading-none ${s.textClass}`}>{s.glyph}</span>
-            <span>{s.label}</span>
-            <span className="font-semibold tabular-nums text-fg">{s.value}</span>
+            <span aria-hidden="true" className={`leading-none ${s.textClass}`}>{s.glyph}</span>
+            <span className="font-semibold tabular-nums text-fg">{s.value.toLocaleString('en-US')}</span>
+            {s.to ? (
+              <Link to={s.to} className="inline-flex min-h-6 items-center hover:underline max-sm:min-h-10">
+                {s.label}
+              </Link>
+            ) : (
+              <span>{s.label}</span>
+            )}
           </li>
         ))}
       </ul>
