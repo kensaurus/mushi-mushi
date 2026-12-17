@@ -53,6 +53,10 @@ descriptors skip parsing and dispatch directly.
 
 ### What a step may open
 
+A run replays at most 30 steps, and a step longer than 300 characters is not
+parsed (it only waits a second): report text is not trusted to be short.
+
+
 A step opens pages on the deployment only: a path (`go to /cart`), or a full
 address on the deployment or on the app the report came from, which opens the
 same page on the deployment. Any other address is marked `skipped` with the

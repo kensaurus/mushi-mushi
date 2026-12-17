@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defaultBranch, fetchBranch, git, hostGitRun, runProc } from '../commands/work.js'
 import { ensureMirror, verifyCommit } from '../commands/work-push.js'
 import { localRedGreen } from '../commands/red-green.js'
-import { bundleProblem, dropRun, openRun, runSource, sealRun, takeCommit } from './run-store.js'
+import { bundleProblem, dropRun, openRun, refLine, runSource, sealRun, takeCommit } from './run-store.js'
 import { emptyDir, openSandbox, type BoxTarget, type RunFn, type Sandbox } from './sandbox.js'
 
 const posix = process.platform !== 'win32'
@@ -219,6 +219,26 @@ describe('openRun', () => {
     const mirror = await mirrorOf(src)
     const got = await takeCommit({ box: plain, target, mirror, bases: [sha] })
     await verifyCommit(mirror, got, [sha], runProc)
+  })
+})
+
+// CodeQL 519-521: what openRun writes into a run's ref files comes from origin and from the caller.
+describe("what goes into a run's ref files", () => {
+  const sha = 'a'.repeat(40)
+  it('writes only plain ref names and commit ids', () => {
+    expect(refLine(sha, 'refs/remotes/origin/feature/x-1')).toBe(`${sha} refs/remotes/origin/feature/x-1`)
+    expect(refLine(sha, 'refs/tags/v1.2.0')).toBe(`${sha} refs/tags/v1.2.0`)
+    for (const name of ['refs/remotes/origin/a\nrefs/heads/main', 'refs/remotes/origin/-x', 'refs/remotes/origin/a..b', 'refs/heads/main', 'refs/remotes/other/x', 'refs/tags/a b', 'refs/tags/x.lock']) expect(refLine(sha, name), name).toBeNull()
+    expect(refLine('not-a-sha', 'refs/tags/v1')).toBeNull()
+  })
+
+  it('refuses a branch or base name that is not plain before it makes anything', async () => {
+    const src = await source()
+    const wt = join(home, '.cache', 'mushi', 'work', 'shop', 'bad')
+    for (const o of [{ branch: 'fix\nrefs/heads/main' }, { branch: '-x' }, { base: 'a..b' }]) {
+      await expect(openRun({ source: src, repoDir: clone, wt, sha: tip(src), ...o })).rejects.toThrow(/not a branch name/)
+      expect(existsSync(wt)).toBe(false)
+    }
   })
 })
 

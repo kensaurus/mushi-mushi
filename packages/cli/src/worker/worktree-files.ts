@@ -10,6 +10,11 @@
  *          without waiting on a pipe, checks the open handle (a regular file,
  *          at most `maxBytes`), and reads from that same handle.
  *
+ *          The folder check comes before the open, which is safe because no
+ *          code from the sandbox runs while the host reads: every read follows
+ *          the end of its sandboxed command, and bubblewrap's process
+ *          namespace ends every process the command started with it.
+ *
  *          There is no writer here on purpose: host code never writes into
  *          such a folder. What has to change in it changes through git in the
  *          sandbox.
@@ -20,12 +25,16 @@ import { join, relative, sep } from 'node:path'
 
 const MAX_FILE_BYTES = 1_000_000
 
-/** `use` on a regular file opened without following a link at its last part; null when it is not one or is too big. */
+/**
+ * `use` on a regular file; null when it is not one or is too big. Opened once,
+ * without following a link at its last part and without waiting on a pipe,
+ * and checked on that same handle: nothing can be swapped in between. Windows
+ * has neither flag, but it has no sandbox either: code that ran there already
+ * had the person's own access.
+ */
 function withPlainFile<T>(path: string, maxBytes: number, use: (fd: number, size: number) => T): T | null {
   let fd: number
   try {
-    // Windows has no O_NOFOLLOW or O_NONBLOCK: the lstat is the check there.
-    if (!lstatSync(path).isFile()) return null
     fd = openSync(path, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0))
   } catch {
     return null

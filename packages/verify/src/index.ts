@@ -4,7 +4,7 @@ import { chromium, type Page } from '@playwright/test'
 import pixelmatch from 'pixelmatch'
 import { PNG } from 'pngjs'
 import { createClient } from '@supabase/supabase-js'
-import { isOwnStorage, reportPageOnDeployment, stepDestination } from './addresses.js'
+import { isOwnStorage, MAX_STEP_CHARS, MAX_STEPS, reportPageOnDeployment, stepDestination } from './addresses.js'
 
 export interface VerifyOptions {
   reportId: string
@@ -95,11 +95,14 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
 
     const interactionResults: Record<string, unknown>[] = []
 
-    for (const step of attachedSteps) {
+    for (const step of (attachedSteps as Array<string | VerifyStep>).slice(0, MAX_STEPS)) {
       const result = typeof step === 'string'
         ? await executeStep(page, step, where)
         : await executeParsedStep(page, step, where)
       interactionResults.push(result)
+    }
+    for (const step of (attachedSteps as Array<string | VerifyStep>).slice(MAX_STEPS)) {
+      interactionResults.push({ step: typeof step === 'string' ? step.slice(0, MAX_STEP_CHARS) : step, skipped: true, reason: `Only the first ${MAX_STEPS} steps are replayed.` })
     }
 
     const afterScreenshot = await page.screenshot({ type: 'png', fullPage: true })
@@ -208,6 +211,8 @@ interface ParsedStep {
 }
 
 export function parseStep(step: string): ParsedStep {
+  // Report text: a step longer than any sentence is not parsed, so no pattern below ever sees one.
+  if (step.length > MAX_STEP_CHARS) return { action: 'observe' }
   const s = step.trim()
   const lc = s.toLowerCase()
 
@@ -251,9 +256,12 @@ export function parseStep(step: string): ParsedStep {
     return { action: 'click', target: s.replace(/^click\s*(on\s*)?/i, '').trim() }
   }
 
-  if (lc.startsWith('navigate') || lc.startsWith('go to') || lc.startsWith('open ')) {
-    const urlMatch = s.match(/^(?:navigate(?:\s+to)?|go\s*to|open)\s+(.+?)$/i)
-    if (urlMatch) return { action: 'navigate', target: urlMatch[1].trim() }
+  // The verb, then the rest of the step as it is: one pass, nothing to backtrack over.
+  const verb = /^(?:navigate|go to|open)\b/i.exec(s)?.[0]
+  if (verb) {
+    let rest = s.slice(verb.length).trimStart()
+    if (verb.toLowerCase() === 'navigate' && /^to\s/i.test(rest)) rest = rest.slice(2).trimStart()
+    if (rest) return { action: 'navigate', target: rest.trimEnd() }
   }
 
   return { action: 'observe' }

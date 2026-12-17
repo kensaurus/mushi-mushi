@@ -23,10 +23,30 @@ export function reportPageOnDeployment(pageUrl: string, deploymentUrl: string): 
   return path.href
 }
 
+/**
+ * The longest step text looked at: a step is a sentence, and report text is
+ * not trusted to be one. The longest stored step was 190 characters
+ * (2026-12-17); at this length every pattern in parseStep ends in a few
+ * milliseconds, whatever the text.
+ */
+export const MAX_STEP_CHARS = 300
+/** The most steps one run replays: each opens pages and waits on them. */
+export const MAX_STEPS = 30
+
+/** `word` without the quotes and brackets around it, by index: no pattern for hostile text to backtrack on. */
+function unwrap(word: string): string {
+  let from = 0
+  let to = word.length
+  while (from < to && `"'\`(<`.includes(word[from]!)) from++
+  while (to > from && `"'\`)>.,;`.includes(word[to - 1]!)) to--
+  return word.slice(from, to)
+}
+
 /** The address in a step: "/cart", "the /cart page", "https://app.example/cart". Null when it names a page in words only. */
 function addressIn(target: string): string | null {
+  if (target.length > MAX_STEP_CHARS) return null
   for (const word of target.trim().split(/\s+/)) {
-    const w = word.replace(/^["'`(<]+|["'`)>.,;]+$/g, '')
+    const w = unwrap(word)
     if (/^(?:[/?#]|\.\.?\/)/.test(w) || /^[a-z][a-z0-9+.-]*:./i.test(w)) return w
   }
   return null

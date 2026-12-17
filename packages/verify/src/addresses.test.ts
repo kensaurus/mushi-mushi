@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Page } from '@playwright/test'
-import { isOwnStorage, reportPageOnDeployment } from './addresses.js'
+import { isOwnStorage, MAX_STEP_CHARS, reportPageOnDeployment, stepDestination } from './addresses.js'
 import { parseStep, runAction, verdict } from './index.js'
 
 const where = { deploymentUrl: 'https://pr-12.preview.example/', pageUrl: 'https://app.example/shop?u=1' }
@@ -61,6 +61,42 @@ test('a run whose every step was skipped did not pass', () => {
   assert.equal(verdict([{ success: true }], 0.2), 'failed')
   // No steps at all: the page opened and its picture was compared, as before.
   assert.equal(verdict([], 0), 'passed')
+})
+
+// CodeQL 516/517: report text is hostile, so no step may make parsing slow. The first three took
+// 0.3-10 s with the old patterns; the rest (audits2, 2026-12-17) took 0.8 s each at 2000 characters.
+const AT_LIMIT = (head: string, fill: string, tail = '') => head + fill.repeat(Math.ceil(MAX_STEP_CHARS / fill.length)).slice(0, MAX_STEP_CHARS - head.length - tail.length) + tail
+const HOSTILE = [
+  `open x${'".'.repeat(30_000)}y`,
+  `open\t${'\t\t'.repeat(30_000)}!\n!`,
+  `open ${' '.repeat(60_000)}x\ny`,
+  AT_LIMIT('open x', '".', 'y'),
+  AT_LIMIT('open\t', '\t\t', '!\n!'),
+  AT_LIMIT('check ', ' ', '!'),
+  AT_LIMIT('verify that', ' \t', '!'),
+  AT_LIMIT('type ', ' ', 'x'),
+  AT_LIMIT('fill ', ' ', 'x'),
+]
+
+test('a hostile step, long or at the limit, is parsed in no time and opens nothing', async () => {
+  for (const step of HOSTILE) {
+    const started = performance.now()
+    const { opened } = await play(step)
+    const to = stepDestination(step.slice(5), where)
+    // The old patterns took 0.3-10 s on these; the budget leaves room for a busy machine.
+    assert.ok(performance.now() - started < 100, `${JSON.stringify(step.slice(0, 12))} (${step.length}) took ${Math.round(performance.now() - started)} ms`)
+    assert.deepEqual(opened, [])
+    assert.ok('skipped' in to || step.length <= MAX_STEP_CHARS)
+  }
+})
+
+test('navigate, go to and open take the rest of the step as the address', () => {
+  assert.deepEqual(parseStep('navigate to   /cart '), { action: 'navigate', target: '/cart' })
+  assert.deepEqual(parseStep('Navigate /cart'), { action: 'navigate', target: '/cart' })
+  assert.deepEqual(parseStep('go to /cart'), { action: 'navigate', target: '/cart' })
+  assert.deepEqual(parseStep('open\t/cart'), { action: 'navigate', target: '/cart' })
+  assert.deepEqual(parseStep('opener'), { action: 'observe' })
+  assert.deepEqual(parseStep('open'), { action: 'observe' })
 })
 
 test('the first page is always on the deployment', () => {
