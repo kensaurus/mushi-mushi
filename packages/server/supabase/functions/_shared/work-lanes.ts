@@ -239,12 +239,13 @@ export function hostRunsUnsandboxed(status: unknown): boolean {
 const SECURITY_SOURCES = new Set(['security_check', 'security_advisory', 'security_scan', 'ai_scan', 'vuln-watch', 'vuln_watch'])
 
 /**
- * Pure: a report that is security work: a security finding's source, the
- * "security" category, or a security reason recorded on it (C2).
+ * Pure: a report that is security work: `risk_kind = 'security'` (ADR 0143),
+ * a security finding's source, the "security" category, or any security
+ * check record on it (a hold is only ever put on a security finding) (C2).
  */
-export function isSecurityWork(r: { source?: string | null; category?: string | null; custom_metadata?: unknown }): boolean {
-  const later = (r.custom_metadata as { security_check?: { later?: { reason?: unknown } } } | null)?.security_check?.later?.reason
-  return SECURITY_SOURCES.has(r.source ?? '') || r.category?.toLowerCase() === 'security' || (typeof later === 'string' && /security/i.test(later))
+export function isSecurityWork(r: { source?: string | null; category?: string | null; risk_kind?: string | null; custom_metadata?: unknown }): boolean {
+  const check = (r.custom_metadata as { security_check?: unknown } | null)?.security_check
+  return r.risk_kind === 'security' || SECURITY_SOURCES.has(r.source ?? '') || r.category?.toLowerCase() === 'security' || (!!check && typeof check === 'object')
 }
 
 /** Why a machine without the sandbox skipped security work (a security report, or an audit). */

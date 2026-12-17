@@ -363,6 +363,9 @@ describe('POST /v1/worker/claim on a machine without the sandbox', () => {
     ['an AI and agents scan finding', { source: 'ai_scan' }],
     ['the "security" category', { category: 'security' }],
     ['a security reason on the report', { custom_metadata: { security_check: { later: { reason: 'Security: open bucket' } } } }],
+    // Filed as an ordinary bug through the console or the API: the provenance column says what it is.
+    ['risk_kind security on an ordinary bug', { source: 'api', category: 'bug', risk_kind: 'security' }],
+    ['a security check record of any kind (a hold is only put on a security finding)', { custom_metadata: { security_check: { later: { reason: 'Waits for the vendor' } } } }],
   ])('skips %s, takes the next report, and says why when nothing else is free', async (_what, over) => {
     const s = await allowedOff({ reports: [report(1, { severity: 'critical', summary: 'The Save label clips in src/components/SaveButton.tsx', ...over }), report(2, { severity: 'low', summary: 'The Save label clips in src/components/SaveButton.tsx' })] })
     const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })

@@ -125,7 +125,7 @@ async function securityHeld(c: Ctx, db: ReturnType<typeof getServiceClient>, cal
   if (hosts.error) return hosts.error.message;
   const off = ((hosts.data ?? []) as Array<{ hostname: string | null; status: unknown }>).find((h) => hostRunsUnsandboxed(h.status));
   if (!off) return none;
-  const r = await db.from('reports').select('id, source, category, custom_metadata').in('id', reportIds);
+  const r = await db.from('reports').select('id, source, category, risk_kind, custom_metadata').in('id', reportIds);
   if (r.error) return r.error.message;
   return { held: new Set(((r.data ?? []) as Array<{ id: string }>).filter(isSecurityWork).map((x) => x.id)), host: off.hostname };
 }

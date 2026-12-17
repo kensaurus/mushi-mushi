@@ -404,6 +404,8 @@ interface CandidateReport {
   status: string
   source: string | null
   category?: string | null
+  /** 'security' or 'data_loss' (ADR 0143, migration 20261218210000). */
+  risk_kind?: string | null
   created_at: string
   report_group_id: string | null
   /** 'signal': a machine guess no person promoted (ADR 0075 §7). */
@@ -430,7 +432,7 @@ interface CandidateReport {
 }
 
 const CANDIDATE_COLUMNS =
-  'id, project_id, severity, status, source, category, created_at, report_group_id, lane, description, signal_promoted_at, summary, title, confidence, proactive_trigger, custom_metadata, reopened_at, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
+  'id, project_id, severity, status, source, category, risk_kind, created_at, report_group_id, lane, description, signal_promoted_at, summary, title, confidence, proactive_trigger, custom_metadata, reopened_at, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
 
 /**
  * A lane picks an open report on its own only when fixes for its kind of report
@@ -454,9 +456,9 @@ export function laneMayPick(r: CandidateReport, opts: { publicReportsWait?: bool
 async function unsandboxedHeldIds(db: Db, ids: readonly string[]): Promise<Set<string>> {
   const unique = [...new Set(ids)]
   if (unique.length === 0) return new Set()
-  const { data, error } = await db.from('reports').select(`${REPORT_TIER_COLUMNS}, category, custom_metadata`).in('id', unique)
+  const { data, error } = await db.from('reports').select(`${REPORT_TIER_COLUMNS}, category, risk_kind, custom_metadata`).in('id', unique)
   if (error) throw new Error(`reports read failed: ${error.message}`)
-  const rows = (data ?? []) as unknown as Array<ReportText & { id: string; category: string | null; custom_metadata: unknown }>
+  const rows = (data ?? []) as unknown as Array<ReportText & { id: string; category: string | null; risk_kind: string | null; custom_metadata: unknown }>
   return new Set(rows.filter((r) => isSecurityWork(r) || reportTier(r) !== 'low').map((r) => r.id))
 }
 

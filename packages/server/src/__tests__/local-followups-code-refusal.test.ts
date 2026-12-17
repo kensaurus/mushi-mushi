@@ -341,6 +341,7 @@ describe('a machine without the sandbox and security reports', () => {
   it.each([
     ['a security check finding', { source: 'security_check' }],
     ['the "security" category', { category: 'security' }],
+    ['risk_kind security on an ordinary bug', { source: 'api', category: 'bug', risk_kind: 'security' }],
   ])('is offered nothing and refused the claim on %s', async (_what, over) => {
     seed([offAllowed()], [lane('l1', HOST, null)])
     Object.assign(db.table('reports')[0]!, over)
