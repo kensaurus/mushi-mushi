@@ -8,6 +8,7 @@ import {
   TOKEN_REDELIVERY_GRACE_MS,
   evaluateTokenDelivery,
   parseClientId,
+  maskIpHint,
 } from './cli-auth-helpers.ts'
 
 Deno.test('parseClientId — accepts persisted CLI machine ids', () => {
@@ -52,4 +53,13 @@ Deno.test('evaluateTokenDelivery — invalid_grant when raw token scrubbed', () 
     Date.now(),
   )
   assertEquals(decision, { action: 'invalid_grant', reason: 'no_token' })
+})
+
+Deno.test('maskIpHint: the approval page never gets the full address (RFC 8628 §5.4)', () => {
+  assertEquals(maskIpHint('203.0.113.42'), '203.0.113.x')
+  assertEquals(maskIpHint('2001:db8:85a3:0:0:8a2e:370:7334'), '2001:db8:85a3:…')
+  assertEquals(maskIpHint('999.1.1.1'), null)
+  assertEquals(maskIpHint('unknown'), null)
+  assertEquals(maskIpHint(''), null)
+  assertEquals(maskIpHint(null), null)
 })

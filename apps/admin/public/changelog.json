@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-cli-sign-in-origin",
+      "date": "2026-12-17",
+      "title": "The CLI sign-in page says when and from where the sign-in started",
+      "summary": "Before you approve a CLI sign-in, the page says when it started and from roughly which address, for example \"Started 2 minutes ago from 203.0.113.x\". Approve only if you started it yourself: a code someone else sent you is a way into your account. The full address is never shown."
+    },
+    {
       "id": "2026-12-17-retired-plans-not-sold",
       "date": "2026-12-17",
       "title": "Retired plans can no longer be bought, and upgrade prompts say tax is extra",
