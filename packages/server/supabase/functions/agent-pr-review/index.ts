@@ -119,6 +119,7 @@ import {
   buildIncrementalReviewPrompt,
   carriedFindings,
   overRoundCap,
+  roundCapFor,
   planReview,
   reviewReusable,
   type ReviewCompare,
@@ -126,11 +127,12 @@ import {
   type ReviewPlan,
 } from '../_shared/fix-review-incremental.ts'
 import { enqueueReviewFollowup } from '../_shared/review-followup-db.ts'
-import { cursorReviewTurn, type CursorReviewTurn, type CursorReviewTurnInput } from '../_shared/cursor-review-db.ts'
+import { cursorReviewTurn, endCursorReview, type CursorReviewTurn, type CursorReviewTurnInput } from '../_shared/cursor-review-db.ts'
 import { CURSOR_REVIEW_POLL_MS, type CursorReviewState } from '../_shared/cursor-review.ts'
 import { modelFamily } from '../_shared/model-router.ts'
 import { changeRisk, riskSeverity } from '../_shared/quality-gate.ts'
 import { fixAboutAreas } from '../_shared/fix-about-db.ts'
+import { fixRiskOf } from '../_shared/fix-risk.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import {
   AGENT_PR_REVIEW_SYSTEM_PROMPT,
@@ -280,6 +282,8 @@ export interface ReviewDeps {
     n: number,
   ) => Promise<{ ok: boolean; alreadyReady: boolean; message?: string }>
   consoleBaseUrl?: () => string
+  /** A skipped review stops the Cursor run it still has (default: endCursorReview). */
+  endCursorReview?: typeof endCursorReview
   /** ADR 0140: the review's Cursor turn on the router's apps; tests pin it (default: cursorReviewTurn). */
   cursorReview?: (db: SupabaseClient, input: CursorReviewTurnInput) => Promise<CursorReviewTurn>
   /** Where a "may already be fixed" review sends the report's approved acceptance check (review r3 P1-3). */
@@ -392,7 +396,7 @@ export function parseCompare(body: unknown): ReviewCompare | null {
   }
 }
 
-const MEMORY_BASE = 'verdict, head_sha, fixes_report, findings, removes_behavior, needs_human_decision, summary, ci_state, diff_truncated, diff_stats'
+const MEMORY_BASE = 'verdict, risk, head_sha, fixes_report, findings, removes_behavior, needs_human_decision, summary, ci_state, diff_truncated, diff_stats'
 
 /**
  * The row's last review and its rounds, read apart from QUEUE_COLUMNS: a
@@ -422,6 +426,7 @@ export async function readReviewMemory(db: SupabaseClient, reviewId: string): Pr
       removes_behavior: Array.isArray(r.removes_behavior) ? (r.removes_behavior as string[]) : null,
       needs_human_decision: typeof r.needs_human_decision === 'string' ? r.needs_human_decision : null,
       summary: typeof r.summary === 'string' ? r.summary : null,
+      risk: typeof r.risk === 'string' ? r.risk : null,
       ci_state: typeof r.ci_state === 'string' ? r.ci_state : null,
       diff_truncated: typeof r.diff_truncated === 'boolean' ? r.diff_truncated : null,
       members: Array.isArray(r.members) ? r.members : null,
@@ -1023,6 +1028,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     // The last completed verdict (if any) is kept: a skip never clears a hold.
     const { data } = await ownWrite({ status: 'skipped', skip_reason: reason, error: null, completed_at: nowIso })
     if (!data || data.length === 0) return { outcome: 'superseded' }
+    if (attempt) await (deps.endCursorReview ?? endCursorReview)(db, { reviewId: row.id, attemptId: attempt.id, projectId: attempt.project_id, now })
     if (attempt && reason !== 'review_off') {
       await insertReviewEvent(db, row, {
         status: 'pending',
@@ -1147,8 +1153,9 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     return { outcome: 'carried', verdict: memory.verdict }
   }
 
-  // After REVIEW_AUTO_ROUND_CAP automatic reviews a person asks for the next one; the last verdict stays.
-  if (overRoundCap(memory)) return finishSkipped(attempt, 'round_cap')
+  // After two automatic reviews (three on a low-risk fix) a person asks for the next one; the last verdict stays.
+  const path = changeRisk(listed.files.map((f) => ({ filename: f.filename, patch: null })), listed.complete).tier
+  if (overRoundCap(memory, roundCapFor(fixRiskOf({ path, review: memory?.risk })))) return finishSkipped(attempt, 'round_cap')
   // Review r3 P1-2: AUTO_REVIEWS_PER_REPORT model reviews per REPORT, over all its pull requests. A
   // person's "Re-run review" still runs (and counts); an automatic run stops and the bug is handed over.
   if (attempt.report_id && memory?.person_requested !== true) {

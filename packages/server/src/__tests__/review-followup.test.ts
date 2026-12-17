@@ -210,6 +210,8 @@ describe('followupDispatchGate', () => {
     expect(followupDispatchGate({ ...base, livePr: { ...base.livePr!, headSha: NEW_HEAD } })).toMatchObject({ action: 'skip', reason: 'head_moved' })
     expect(followupDispatchGate({ ...base, orgEnabled: false })).toMatchObject({ action: 'skip', reason: 'followups_off' })
     expect(followupDispatchGate({ ...base, autofixEnabled: false })).toMatchObject({ action: 'skip', reason: 'autofix_off' })
+    // Nothing would review the change, so none is paid for (2026-12-17).
+    expect(followupDispatchGate({ ...base, noReviewLeft: true })).toEqual({ action: 'skip', reason: 'no_review_left' })
   })
   it('a re-review of the same head waits for its verdict; one of a pushed head skips', () => {
     expect(followupDispatchGate({ ...base, review: { ...base.review!, status: 'queued' } })).toMatchObject({ action: 'wait', reason: 'review_pending' })
