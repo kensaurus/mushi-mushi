@@ -155,6 +155,37 @@ class strings in `lib/pageLayout.ts`:
   (`LIMITS.reach`) of its inked lines reach: most of the page is one left column over less than
   60 % of the width. On 2026-12-10 the ten measured views read 0.20–0.48 on master and 0.52–0.93 after.
 
+### One level of panel, and place follows priority (ADR 0147)
+
+The owner, 2026-12-18, on the drawn pages: "looks so much better - please proceed with the
+enhancement thoroughly, keeping in mind for visualization, data display, layout, condensed and
+smart placement of items based on user priority and context." Pages move to it one kind at a
+time (`PANEL_PAGES` in `lib/pageLayout.ts`); on those pages this overrides the section below where
+they disagree.
+
+- **Surface.** A top-level `Card` or `Section` is a white panel on the grey page: 1 px edge, 6 px
+  corners, no shadow. One CSS rule draws it and skips anything inside another section, so never
+  write a panel by hand. A table that runs to the panel's edges sits in `panel-bleed`.
+- **Order.** Is it all right? (`KpiRow` of `KpiTile`s, fixed places) → what next? ("Needs you", one
+  black button) → what changed? (one trend). All three inside the first 900 px at 1440 wide.
+- **The page follows the situation.** A new app shows its setup steps, not zeros. Nothing to do is
+  one line, and the trend takes its room. A failed read is an em dash and why, never 0.
+- **Picture by question.**
+
+| Question | Use | Not |
+| --- | --- | --- |
+| How much of a whole | `StackedShareBar` with `--color-part-*` fills and a shape per part | a pie, a donut, a gauge |
+| Against a target | `TargetMeter`; no target, no bar | a bar that invents a target |
+| Over time | `DayColumns`: from zero, the busiest day named | a bare sparkline as the page's trend |
+| Compare many things | a table, with a bar in the number's column | a grid of cards |
+
+- **Parts of a whole** use one ramp, dark to light in importance. Red and green segments never
+  touch. New fills go through the colour-vision check before they ship.
+- **Text.** `text-fg` is the fact, `text-fg-secondary` the sentence, `text-fg-faint` the unit and
+  the caveat. A lead number is `text-3xl`; its caveat is one 12 px line or the (i).
+- **Rows.** 39–40 px for one line, 55 for two. Every title starts at the same x, with nothing but
+  the state's mark before it.
+
 ### Flat, ruled and dense (ADR 0099)
 
 The owner, 2026-12-02: "stop using rounded container and nested container everywhere …
