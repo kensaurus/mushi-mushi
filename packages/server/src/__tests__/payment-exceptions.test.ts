@@ -4,7 +4,8 @@
  *   - each branch that used to end in a silent 200 writes a payment_exceptions row and alerts once;
  *   - a row that cannot be written answers 500, so Stripe retries;
  *   - an event whose first run died is run again, not answered as a duplicate;
- *   - other apps' subscriptions and unpaid ones are not exceptions;
+ *   - other apps' events on the shared Stripe account change, announce and report nothing;
+ *   - unpaid subscriptions are not exceptions;
  *   - no personal data in the row, the alert or Sentry.
  * `applied = 'real'` runs the real syncOrganizationPlan. The migration runs on real Postgres
  * (PGlite). Every id and secret here is made up.
@@ -223,6 +224,76 @@ describe('not exceptions', () => {
       expect(db.table('payment_exceptions')).toHaveLength(0)
     })
   }
+})
+
+describe("other apps' events on the shared Stripe account", () => {
+  // The shape of tsumagoi's one-time passes, the only checkouts this endpoint ever received.
+  const yenPass = {
+    id: 'cs_1', object: 'checkout.session', mode: 'payment', payment_status: 'paid', livemode: true, currency: 'jpy', amount_total: 7200,
+    customer: 'cus_9', customer_details: { email: BUYER }, metadata: { app: 'other-app', kind: 'pass', pass_type: 'day', valid_from: '2026-10-11' },
+  }
+  const failedInvoice = {
+    id: 'in_9', livemode: true, amount_due: 600, currency: 'jpy', attempt_count: 3, customer: 'cus_9', customer_email: BUYER,
+    parent: { type: 'subscription_details', subscription_details: { subscription: 'sub_9', metadata: { workspace_id: 'w' } } },
+  }
+  const theirs = subscription({ id: 'sub_9', metadata: { workspace_id: 'w' }, cancel_at_period_end: true }, { app: 'other' })
+  const events: Array<[string, Record<string, unknown>]> = [
+    ['checkout.session.completed', yenPass],
+    ['checkout.session.async_payment_failed', yenPass],
+    ['customer.subscription.created', theirs],
+    ['customer.subscription.updated', theirs],
+    ['customer.subscription.deleted', { ...theirs, status: 'canceled' }],
+    // Names we use too, with ids that are not a team or app of ours.
+    ['customer.subscription.updated', { ...theirs, metadata: { organization_id: 'org_42', project_id: 'p-7' } }],
+    ['customer.subscription.updated', { ...theirs, metadata: { organization_id: '00000000-0000-4000-8000-0000000000ff' } }],
+    ['invoice.payment_failed', failedInvoice],
+    ['invoice.payment_succeeded', { ...failedInvoice, billing_reason: 'subscription_cycle', amount_paid: 600 }],
+  ]
+  for (const [i, [type, object]] of events.entries()) {
+    it(`${type} (${i + 1}): no notice, no exception row, nothing in Sentry`, async () => {
+      const db = newDb()
+      expect((await post(object, `evt_${i}`, type)).status).toBe(200)
+      expect(notify.notifyOperator).not.toHaveBeenCalled()
+      expect(sentry.reportMessage).not.toHaveBeenCalled()
+      for (const table of ['payment_exceptions', 'billing_subscriptions', 'billing_customers']) expect(db.table(table), table).toHaveLength(0)
+    })
+  }
+
+  it('answers 500 when it cannot tell whose event it is', async () => {
+    newDb({ failRead: (table: string) => (table === 'organizations' ? 'connection lost' : null) } as Options)
+    const unsure = { ...yenPass, metadata: { organization_id: ORG } }
+    expect((await post(unsure, 'evt_1', 'checkout.session.completed')).status).toBe(500)
+    expect(notify.notifyOperator).not.toHaveBeenCalled()
+  })
+})
+
+describe('our own events are still announced, with the right dashboard', () => {
+  const seed = { organizations: [{ id: ORG, billing_mode: 'stripe', plan_id: 'free_cloud' }] }
+  const sale = { id: 'cs_2', mode: 'subscription', payment_status: 'paid', currency: 'usd', amount_total: 2900, customer: 'cus_1', metadata: { organization_id: ORG, project_id: PROJECT, plan_id: 'indie' } }
+  const failed = (metadata: Record<string, string>) => ({
+    id: 'in_3', livemode: true, amount_due: 2900, currency: 'usd', attempt_count: 1, customer: 'cus_1',
+    parent: { type: 'subscription_details', subscription_details: { subscription: 'sub_1', metadata } },
+  })
+
+  it.each([[true, 'https://dashboard.stripe.com/customers/cus_1'], [false, 'https://dashboard.stripe.com/test/customers/cus_1']])(
+    'a sale (livemode %s)', async (livemode, url) => {
+      newDb({}, seed)
+      expect((await post({ ...sale, livemode }, 'evt_1', 'checkout.session.completed')).status).toBe(200)
+      expect(notify.notifyOperator).toHaveBeenCalledWith(expect.objectContaining({ title: 'New paid customer', testMode: !livemode, url }))
+    })
+  it('a failed renewal, known by our marker or by the row we hold', async () => {
+    newDb({}, seed)
+    await post(failed({ source: 'mushi-mushi' }), 'evt_1', 'invoice.payment_failed')
+    expect(notify.notifyOperator).toHaveBeenCalledWith(expect.objectContaining({ kind: 'payment.failed', url: 'https://dashboard.stripe.com/invoices/in_3' }))
+    newDb({}, { billing_subscriptions: [{ stripe_subscription_id: 'sub_1', status: 'active' }] })
+    await post(failed({}), 'evt_2', 'invoice.payment_failed')
+    expect(notify.notifyOperator).toHaveBeenCalledTimes(2)
+  })
+  it('a subscription we sold by hand: a custom price, but a team of ours', async () => {
+    const db = newDb({}, seed)
+    await post(subscription({ metadata: { organization_id: ORG, plan_id: 'enterprise' } }, {}))
+    expect(db.table('billing_subscriptions')).toEqual([expect.objectContaining({ organization_id: ORG, plan_id: 'enterprise' })])
+  })
 })
 
 describe('an event is a duplicate only once it finished', () => {

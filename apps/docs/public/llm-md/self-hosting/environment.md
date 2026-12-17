@@ -315,7 +315,6 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | --- | --- | --- | --- |
 | `STRIPE_SECRET_KEY` | Optional | — | — |
 | `STRIPE_WEBHOOK_SECRET` | Optional | — | — |
-| `STRIPE_LIVEMODE` | Optional | — | — |
 | `STRIPE_SUCCESS_URL` | Optional | — | — |
 | `STRIPE_CANCEL_URL` | Optional | — | — |
 | `STRIPE_PORTAL_RETURN_URL` | Optional | — | — |
