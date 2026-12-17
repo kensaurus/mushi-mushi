@@ -137,18 +137,20 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
         title="Endpoint probes"
         description={<>Mushi sends your model endpoint {PROBE_COUNT} fixed messages and checks each reply.</>}
       >
-        <div className="py-3">
-          <p className="flex items-start gap-1.5 text-sm text-fg">
-            <StatusGlyph tone={status.tone === 'neutral' ? 'off' : status.tone} className="mt-1.5" />
-            <span className="max-w-reading" data-testid="ai-probes-status">{status.text}</span>
-          </p>
+        <p className="flex items-start gap-1.5 py-3 text-sm text-fg">
+          <StatusGlyph tone={status.tone === 'neutral' ? 'off' : status.tone} className="mt-1.5" />
+          <span className="max-w-reading" data-testid="ai-probes-status">{status.text}</span>
+        </p>
 
         {(step === 'set_up' || editing) && (
-          <TargetForm data={data} busy={busy === 'save'} onSave={save} onCancel={t ? () => setEditing(false) : undefined} />
+          <SettingsRow title="Your endpoint" purpose="Where your app sends chat messages.">
+            <TargetForm data={data} busy={busy === 'save'} onSave={save} onCancel={t ? () => setEditing(false) : undefined} />
+          </SettingsRow>
         )}
 
         {t && !editing && (
-          <div className="mt-3 text-sm" data-testid="ai-probes-target">
+        <div className="py-3">
+          <div className="text-sm" data-testid="ai-probes-target">
             <p className="text-fg-secondary">
               Endpoint: <code className="wrap-anywhere text-fg">{t.endpointUrl}</code>
               {SENT_AS[t.authMode] ? ` (${SENT_AS[t.authMode].trim()})` : ''}.{' '}
@@ -183,12 +185,11 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
               </p>
             )}
           </div>
-        )}
 
-        {step === 'prove' && t && !editing && <ProveStep t={t} supabaseRef={data.supabaseRef ?? null} busy={busy === 'verify'} onVerify={verify} />}
-        {step === 'agree' && t && !editing && <AgreeStep data={data} busy={busy === 'run'} onAgree={run} />}
+        {step === 'prove' && <ProveStep t={t} supabaseRef={data.supabaseRef ?? null} busy={busy === 'verify'} onVerify={verify} />}
+        {step === 'agree' && <AgreeStep data={data} busy={busy === 'run'} onAgree={run} />}
 
-        {(step === 'ready' || step === 'running') && t && !editing && (
+        {(step === 'ready' || step === 'running') && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Btn kind="run" size="sm" onClick={() => run()} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
               {waiting ? `Run the ${waiting.count} waiting` : 'Run probes'}
@@ -203,6 +204,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
           </div>
         )}
         </div>
+        )}
         {/* Last and apart: it takes the endpoint and the agreement away. */}
         {t && !editing ? (
           <SettingsRow
@@ -248,7 +250,7 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
   const headersBad = rows.some((h) => (h.name.trim() || h.value) && (!h.name.trim() || !h.value || (isCredentialName(h.name) && !h.credential)))
   return (
     <form
-      className="mt-3 flex max-w-3xl flex-col gap-3"
+      className="flex flex-col gap-3"
       data-testid="ai-probes-form"
       onSubmit={(e) => {
         e.preventDefault()

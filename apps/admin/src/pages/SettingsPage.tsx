@@ -11,11 +11,10 @@
  *          lib/settingsTabs.ts: the URL is rewritten to the new tab, with the
  *          section it pointed at as the #hash, and the page scrolls there.
  *
- *          The banner and the AI keys tab badge are worked out from the same
- *          saved-keys list the key rows use (ByokPoolProvider + keyStatus.ts),
- *          so the banner can never say "all good" while a row says otherwise.
- *          Sentry on that banner is the same verdict as Integrations
- *          (useSentryConnectionQuery), not only the saved DSN.
+ *          The count beside a tab and the AI keys alert are worked out from the
+ *          same saved-keys list the key rows use (ByokPoolProvider +
+ *          keyStatus.ts), so the two can never disagree. Each tab's alert is
+ *          about that tab only.
  */
 
 import { NoAppState } from '../components/NoAppState'
@@ -48,12 +47,12 @@ import { LabsPanel } from '../components/settings/LabsPanel';
 import { DisplayPreferences } from '../components/DisplayPreferences';
 import { useFocusMode } from '../lib/focusMode';
 import { SettingsIntegrationsReadout } from '../components/settings/SettingsIntegrationsReadout';
-import { SettingsStatusBanner } from '../components/settings/SettingsStatusBanner';
+import { SettingsStatusBanner, settingsTabCounts } from '../components/settings/SettingsStatusBanner';
 import { SettingsSectionJump } from '../components/settings/SettingsSectionJump';
 import { savedFixBranchInvalid } from '../components/settings/fixBranchField';
 import { DeveloperDetails, SettingsFold, SettingsList } from '../components/settings/SettingsRow';
 import { ByokPoolProvider, useByokPool } from '../components/settings/ByokPoolContext';
-import { hasWorkingPoolKey, keysNeedingAction, summarizeKeys, type KeySummary } from '../components/settings/keyStatus';
+import { hasWorkingPoolKey, summarizeKeys, type KeySummary } from '../components/settings/keyStatus';
 import {
   EMPTY_SETTINGS_STATS,
   SETTINGS_TAB_IDS,
@@ -86,7 +85,6 @@ import {
   sdkTooltip,
 } from '../lib/statTooltips/settings';
 import { slackStatLabel } from '../components/settings/slackAlertStatus';
-import { useSentryConnectionQuery } from '../lib/useSentryConnection';
 import { settingsLinks } from '../lib/statCardLinks';
 import { useRealtimeReload } from '../lib/realtime';
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton';
@@ -183,10 +181,6 @@ function SettingsPageBody({
   );
 
   const pool = useByokPool(byokEnabled);
-  // Same Sentry verdict as the Integrations card and the Error tracking row.
-  // Quick mode waits until it has settled so it does not lock the
-  // "connect Sentry" tab before a Working verdict arrives.
-  const sentryConn = useSentryConnectionQuery(Boolean(activeProjectId));
   const keySummary: KeySummary | null = useMemo(() => {
     if (!byokEnabled || !pool.data) return null;
     return summarizeKeys(pool.data.keys ?? [], pool.data.legacyKeys ?? []);
@@ -223,8 +217,6 @@ function SettingsPageBody({
   // of them waits for that or it scrolls before the card exists.
   useScrollToHash(Boolean(statsData) && !entitlementsLoading && !poolPending && (active !== 'general' || generalLoaded));
 
-  // Same count as the banner title (keysNeedingAction): every key row that asks for something.
-  const keyProblems = keySummary ? keysNeedingAction(keySummary) : 0;
   const criticalCount =
     (keySummary ? keySummary.attention + keySummary.expiring : stats.byokKeysFailing) +
     (!hasAnthropicKey ? 1 : 0) +
@@ -239,15 +231,9 @@ function SettingsPageBody({
     criticalCount,
   });
 
-  const tabOptions = useMemo(
-    () =>
-      SETTINGS_TAB_IDS.map((id) => ({
-        id,
-        label: SETTINGS_TAB_LABELS[id],
-        count: id === 'byok' && keyProblems > 0 ? keyProblems : undefined,
-      })),
-    [keyProblems],
-  );
+  // What each tab needs from the person, beside its name: a tab never carries another tab's notice.
+  const tabCounts = settingsTabCounts(stats, keySummary, branchPatternInvalid);
+  const tabOptions = SETTINGS_TAB_IDS.map((id) => ({ id, label: SETTINGS_TAB_LABELS[id], count: tabCounts[id] }));
 
   if (!activeProjectId) {
     return (
@@ -333,10 +319,6 @@ function SettingsPageBody({
                 <SettingsStatusBanner
                   tab={active}
                   stats={stats}
-                  keySummary={keySummary}
-                  hasAnthropicKey={hasAnthropicKey}
-                  sentry={sentryConn.view}
-                  onTab={setActive}
                   branchPatternInvalid={branchPatternInvalid}
                   onFixBranch={() => document.getElementById('fix-branch')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
                 />

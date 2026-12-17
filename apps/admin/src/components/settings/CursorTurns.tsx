@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/settings/CursorTurns.tsx
- * PURPOSE: "Take turns between accounts" under "Who writes the fixes" when that
+ * PURPOSE: "Share fixes between accounts" after "Who writes the fixes" when that
  *          is Cursor (ADR 0109, amendment 2026-12-07): which Cursor accounts
  *          share this app's fixes. Reads when its dialog opens.
  *
@@ -66,7 +66,7 @@ export function CursorTurns({ projectId }: { projectId: string }) {
   return (
     <>
       <Btn kind="open" size="sm" variant="ghost" onClick={() => void show()} data-testid="cursor-turns-open">
-        Take turns between accounts
+        Choose accounts
       </Btn>
       {open ? (
         <ConfirmDialog
@@ -84,11 +84,11 @@ export function CursorTurns({ projectId }: { projectId: string }) {
           <div className="mt-3 flex flex-col gap-2" data-testid="cursor-turns">
             {error ? (
               <div className="flex flex-wrap items-center gap-2" role="alert">
-                <p className="text-2xs text-danger">{error}</p>
+                <p className="text-xs text-danger">{error}</p>
                 <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void load()}>Try again</Btn>
               </div>
             ) : null}
-            {!turns && !error ? <p className="text-2xs text-fg-faint" role="status">Loading accounts…</p> : null}
+            {!turns && !error ? <p className="text-xs text-fg-faint" role="status">Loading accounts…</p> : null}
             {turns?.accounts.map((a) => {
               const on = ticked.includes(a.id)
               const disabled = !turns.can_change || (!a.can_tick && !a.on)
@@ -105,13 +105,13 @@ export function CursorTurns({ projectId }: { projectId: string }) {
                     }}
                     className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                   />
-                  <span className="text-2xs text-fg-secondary">{a.can_tick || a.on ? a.label : `${a.label} (only someone who manages this key can tick it)`}</span>
+                  <span className="text-xs text-fg-secondary">{a.can_tick || a.on ? a.label : `${a.label} (only someone who manages this key can tick it)`}</span>
                 </label>
               )
             })}
-            {turns && turns.accounts.length < 2 ? <p className="text-2xs text-fg-faint">This takes two or more Cursor accounts. Add them in Settings, AI keys.</p> : null}
-            {turns && ticked.length === 1 ? <p className="text-2xs text-fg-faint">Tick two or more, or none to turn this off.</p> : null}
-            {turns && !turns.can_change ? <p className="text-2xs text-fg-faint">Only a project owner or admin can change this.</p> : null}
+            {turns && turns.accounts.length < 2 ? <p className="text-xs text-fg-faint">This takes two or more Cursor accounts. Add them in Settings, AI keys.</p> : null}
+            {turns && ticked.length === 1 ? <p className="text-xs text-fg-faint">Tick two or more, or none to turn this off.</p> : null}
+            {turns && !turns.can_change ? <p className="text-xs text-fg-faint">Only a project owner or admin can change this.</p> : null}
           </div>
         </ConfirmDialog>
       ) : null}

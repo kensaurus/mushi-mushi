@@ -143,17 +143,17 @@ export function keyAlert(rows: ReadonlyArray<{ key: ManagedKey; view: KeyStatusV
   const meanwhile = backup ? 'Another key takes over meanwhile.' : 'No other key can take over.'
   const base = { keyId: key.id, provider: key.provider_slug }
   if (view.state === 'expiring') {
-    return { ...base, tone: 'warn', title: `${name}: ${keyState(view, now).word.toLowerCase()}.`, body: 'Add its new key before then.', action: 'replace' }
+    return { ...base, tone: 'warn', title: `${name}: ${keyState(view, now).word.toLowerCase()}`, body: 'Add its new key before then.', action: 'replace' }
   }
   const pool = isLegacyKey(key) ? null : (key as PoolKey)
   if (view.label === 'Used up') {
     const until = consoleDate(pool?.exhausted_until)
-    return { ...base, tone: 'danger', title: `${name} is used up${until ? ` until ${until}` : ''}.`, body: `${meanwhile}${rest}`, action: 'add_backup' }
+    return { ...base, tone: 'danger', title: `${name} is used up${until ? ` until ${until}` : ''}`, body: `${meanwhile}${rest}`, action: 'add_backup' }
   }
-  if (view.label === 'Out of quota') return { ...base, tone: 'danger', title: `${name} is out of quota.`, body: `${meanwhile}${rest}`, action: 'add_backup' }
-  if (view.label === 'Expired') return { ...base, tone: 'danger', title: `${name} has expired.`, body: `${meanwhile}${rest}`, action: 'replace' }
-  if (view.action === 'test') return { ...base, tone: 'danger', title: `${name} could not be checked.`, body: `The provider did not answer.${rest}`, action: 'test' }
-  return { ...base, tone: 'danger', title: `${name} was rejected by the provider.`, body: `${meanwhile}${rest}`, action: 'replace' }
+  if (view.label === 'Out of quota') return { ...base, tone: 'danger', title: `${name} is out of quota`, body: `${meanwhile}${rest}`, action: 'add_backup' }
+  if (view.label === 'Expired') return { ...base, tone: 'danger', title: `${name} has expired`, body: `${meanwhile}${rest}`, action: 'replace' }
+  if (view.action === 'test') return { ...base, tone: 'danger', title: `${name} could not be checked`, body: `The provider did not answer.${rest}`, action: 'test' }
+  return { ...base, tone: 'danger', title: `${name} was rejected by the provider`, body: `${meanwhile}${rest}`, action: 'replace' }
 }
 
 /** Rows that share a service stay together; a service with a problem comes first, one with no key last. */

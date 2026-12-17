@@ -22,7 +22,7 @@ import { docsUrl } from '../../lib/docsUrl'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import type { OpsCategory, OpsSlackSettings } from '../../lib/opsTypes'
 import { OpsAlertRules } from './OpsAlertRules'
-import { HelpNote } from '../ui/HelpNote'
+import { SettingsList, SettingsRow, SettingValue } from '../settings/SettingsRow'
 
 const CATEGORIES: ReadonlyArray<{ id: OpsCategory; label: string; example: string }> = [
   { id: 'payments', label: '#payments', example: 'money in and out' },
@@ -125,117 +125,143 @@ export function SlackBotCard({ id }: { id?: string }) {
   }
 
   return (
-    <Card id={id} className="scroll-mt-6 space-y-3 p-4" data-testid="ops-slack-bot">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <HelpNote lead={<h2 className="text-sm font-semibold text-fg">Team Slack bot</h2>}>
-            Your team's own Slack app posts every app's payments, releases and alerts, replies in threads, and answers a slash command. One bot for every app.{' '}
+    <div className="space-y-4" data-testid="ops-slack-bot">
+      <SettingsList
+        id={id}
+        title="Team Slack bot"
+        description={data.canEdit ? <>One bot for every app</> : <>Only team owners and admins can change the Slack bot.</>}
+        action={
+          <Badge tone={status.tone} data-testid="ops-slack-status" icon={status.glyph}>
+            {status.label}
+          </Badge>
+        }
+      >
+        <SettingsRow
+          title="Your Slack app"
+          tag="Posts, replies in threads, answers a command"
+          purpose="Your team's own Slack app posts every app's payments, releases and alerts, replies in threads, and answers a slash command. One bot for every app."
+          note={
             <a href={docsUrl('/integrations/ops-hub#slack-bot')} target="_blank" rel="noopener noreferrer" className={`font-medium ${LINK_ACCENT}`}>
               How to set it up ↗
             </a>
-          </HelpNote>
-        </div>
-        <Badge tone={status.tone} data-testid="ops-slack-status" icon={status.glyph}>
-          {status.label}
-        </Badge>
-      </div>
-
-      {!data.canEdit && <p className="text-2xs text-fg-faint">Only team owners and admins can change the Slack bot.</p>}
-
-      {/* The raw function addresses are setup detail, behind "Developer details" (live walk 2026-12-01). */}
-      {data.requestUrls && (
-        <details className="space-y-1 rounded-md border border-edge-subtle px-3 py-2" data-testid="ops-slack-developer-details">
-          <summary className="cursor-pointer text-xs text-fg-secondary select-none">
-            Developer details: the two addresses to paste into your Slack app
-          </summary>
-          {(
-            [
-              ['Slash command Request URL', data.requestUrls.commands],
-              ['Interactivity Request URL', data.requestUrls.interactions],
-            ] as const
-          ).map(([label, url]) => (
-            <div key={label} className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="w-full shrink-0 text-fg-secondary sm:w-48">{label}</span>
-              {/* One line that scrolls in its own box: break-all wrapped it about 10 characters a line
-                  at 390 (round 3). The copy button beside it copies the whole URL. */}
-              <code className="min-w-0 flex-1 overflow-x-auto font-mono text-2xs whitespace-nowrap text-fg" title={url}>
-                {url}
-              </code>
-              <CopyButton value={url} size="sm" label={`Copy ${label}`} />
-            </div>
-          ))}
-        </details>
-      )}
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <SecretInput
-            label={`Bot token${data.botToken ? ' (saved)' : ''}`}
-            placeholder={data.botToken ? 'Saved. Type to replace it' : 'xoxb-…'}
-            value={botToken}
-            onChange={(e) => setBotToken(e.target.value)}
-            disabled={disabled}
-          />
-          {/* The workspace id is setup detail: behind a copy button, not row text (scorecard 2026-12-02). */}
-          {data.teamId && (
-            <p className="mt-0.5 flex items-center gap-1 text-2xs text-fg-secondary" data-testid="ops-slack-workspace">
-              Installed in your Slack workspace
-              <CopyButton value={data.teamId} size="sm" label="Copy Slack workspace id" />
+          }
+          below={
+            // The raw function addresses are setup detail, behind "Developer details" (live walk 2026-12-01).
+            data.requestUrls ? (
+              <details className="space-y-1" data-testid="ops-slack-developer-details">
+                <summary className="cursor-pointer text-sm text-fg-secondary select-none">
+                  Developer details: the two addresses to paste into your Slack app
+                </summary>
+                {(
+                  [
+                    ['Slash command Request URL', data.requestUrls.commands],
+                    ['Interactivity Request URL', data.requestUrls.interactions],
+                  ] as const
+                ).map(([label, url]) => (
+                  <div key={label} className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="w-full shrink-0 text-fg-secondary sm:w-48">{label}</span>
+                    {/* One line that scrolls in its own box: break-all wrapped it about 10 characters a line
+                        at 390 (round 3). The copy button beside it copies the whole URL. */}
+                    <code className="min-w-0 flex-1 overflow-x-auto text-2xs whitespace-nowrap text-fg" title={url}>
+                      {url}
+                    </code>
+                    <CopyButton value={url} size="sm" label={`Copy ${label}`} />
+                  </div>
+                ))}
+              </details>
+            ) : undefined
+          }
+        >
+          {data.canEdit ? (
+            <>
+              <SecretInput
+                label={`Bot token${data.botToken ? ' (saved)' : ''}`}
+                placeholder={data.botToken ? 'Saved. Type to replace it' : 'xoxb-…'}
+                value={botToken}
+                onChange={(e) => setBotToken(e.target.value)}
+                disabled={disabled}
+              />
+              {/* The workspace id is setup detail: behind a copy button, not row text (scorecard 2026-12-02). */}
+              {data.teamId && (
+                <p className="flex items-center gap-1 text-2xs text-fg-secondary" data-testid="ops-slack-workspace">
+                  Installed in your Slack workspace
+                  <CopyButton value={data.teamId} size="sm" label="Copy Slack workspace id" />
+                </p>
+              )}
+              <SecretInput
+                label={`Signing secret${data.signingSecret ? ' (saved)' : ''}`}
+                placeholder={data.signingSecret ? 'Saved. Type to replace it' : 'Basic Information → Signing Secret'}
+                value={signingSecret}
+                onChange={(e) => setSigningSecret(e.target.value)}
+                disabled={disabled}
+              />
+            </>
+          ) : (
+            // Who may not change it reads what is there (ADR 0147: no dead buttons).
+            <p className="text-sm text-fg lg:text-right">
+              Bot token {data.botToken ? 'saved' : 'not saved'}, signing secret {data.signingSecret ? 'saved' : 'not saved'}
             </p>
           )}
-        </div>
-        <SecretInput
-          label={`Signing secret${data.signingSecret ? ' (saved)' : ''}`}
-          placeholder={data.signingSecret ? 'Saved. Type to replace it' : 'Basic Information → Signing Secret'}
-          value={signingSecret}
-          onChange={(e) => setSigningSecret(e.target.value)}
-          disabled={disabled}
-        />
-      </div>
-
-      <div className="space-y-2">
+        </SettingsRow>
         {CATEGORIES.map((c) => {
           const r = results[c.id]
           return (
-            <div key={c.id} className="flex flex-wrap items-end gap-2">
-              <div className="w-56 min-w-0">
-                <Input
-                  label={`${c.label} channel id`}
-                  placeholder={data.channels[c.id] ?? 'C0123ABCD'}
-                  value={channels[c.id] ?? data.channels[c.id] ?? ''}
-                  onChange={(e) => setChannels((cur) => ({ ...cur, [c.id]: e.target.value }))}
-                  className="font-mono"
-                  disabled={disabled}
-                />
-              </div>
-              <span className="pb-1.5 text-2xs text-fg-secondary">{c.example}</span>
-              <Btn kind="send" size="sm" variant="ghost" onClick={() => void test(c.id)} loading={testing === c.id} disabled={!data.canEdit || (!data.channels[c.id] && !data.webhooks[c.id])} title={`Post a test message to ${c.label}`}>
-                Post a test
-              </Btn>
-              {r && (
-                <span className={`pb-1.5 text-2xs font-semibold ${r.ok ? 'text-ok-foreground' : 'text-danger-foreground'}`} title={r.error}>
-                  {r.ok ? '✓ Posted' : `✕ ${r.error ?? 'failed'}`}
-                </span>
-              )}
-            </div>
+            <SettingsRow
+              key={c.id}
+              title={c.label}
+              purpose={c.example.replace(/^./, (x) => x.toUpperCase())}
+              action={
+                <>
+                  {r && (
+                    <span className={`text-sm font-medium ${r.ok ? 'text-ok-foreground' : 'text-danger-foreground'}`} title={r.error}>
+                      {r.ok ? '✓ Posted' : `✕ ${r.error ?? 'failed'}`}
+                    </span>
+                  )}
+                  {data.canEdit ? (
+                    <>
+                      <Btn kind="send" size="sm" variant="ghost" onClick={() => void test(c.id)} loading={testing === c.id} disabled={!data.channels[c.id] && !data.webhooks[c.id]} title={`Post a test message to ${c.label}`}>
+                        Post a test
+                      </Btn>
+                      <Input
+                        aria-label={`${c.label} channel id`}
+                        containerClassName="w-48"
+                        placeholder={data.channels[c.id] ?? 'C0123ABCD'}
+                        value={channels[c.id] ?? data.channels[c.id] ?? ''}
+                        onChange={(e) => setChannels((cur) => ({ ...cur, [c.id]: e.target.value }))}
+                        disabled={disabled}
+                      />
+                    </>
+                  ) : (
+                    <SettingValue>{data.channels[c.id] ? <code>{data.channels[c.id]}</code> : 'Not set'}</SettingValue>
+                  )}
+                </>
+              }
+            />
           )
         })}
-      </div>
-
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-48">
-          <Input label="Slash command" value={command ?? data.command} onChange={(e) => setCommand(e.target.value)} className="font-mono" disabled={disabled} />
-        </div>
-        <Toggle label="Post to Slack" checked={data.enabled} onChange={(on) => void save({ enabled: on })} disabled={disabled} />
-        <Btn kind="save" size="sm" onClick={saveForm} loading={saving} disabled={disabled}>
-          Save
-        </Btn>
-      </div>
+        <SettingsRow
+          title="Slash command"
+          purpose="What people type in Slack to ask it."
+          action={!data.canEdit ? <SettingValue><code>{data.command}</code></SettingValue> : <Input aria-label="Slash command" containerClassName="w-48" value={command ?? data.command} onChange={(e) => setCommand(e.target.value)} disabled={disabled} />}
+        />
+        <SettingsRow
+          title="Post to Slack"
+          purpose="Off keeps the setup and posts nothing."
+          action={!data.canEdit ? <SettingValue>{data.enabled ? 'On' : 'Off'}</SettingValue> : <Toggle ariaLabel="Post to Slack" label={data.enabled ? 'On' : 'Off'} checked={data.enabled} onChange={(on) => void save({ enabled: on })} disabled={disabled} />}
+        />
+        {data.canEdit ? (
+          <div className="flex justify-end py-3">
+            <Btn kind="save" size="sm" onClick={saveForm} loading={saving} disabled={disabled}>
+              Save
+            </Btn>
+          </div>
+        ) : null}
+      </SettingsList>
 
       {/* ADR 0120: what reaches Slack and when; keyed so a reload resets the draft. */}
       {data.rules && path && (
         <OpsAlertRules key={JSON.stringify(data.rules)} rules={data.rules} orgId={orgId} canEdit={data.canEdit} onSaved={reload} />
       )}
-    </Card>
+    </div>
   )
 }

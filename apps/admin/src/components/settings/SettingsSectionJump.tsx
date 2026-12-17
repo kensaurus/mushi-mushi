@@ -21,7 +21,7 @@ const GENERAL_SECTIONS: ReadonlyArray<{ id: string; label: string }> = [
 export function SettingsSectionJump({ sections = GENERAL_SECTIONS }: { sections?: ReadonlyArray<{ id: string; label: string }> }) {
   return (
     <div className="sticky top-0 z-10 -mx-1 bg-page px-1 py-1.5 sm:hidden" data-testid="settings-section-jump">
-      <label className="flex items-center gap-2 text-2xs text-fg-secondary">
+      <label className="flex items-center gap-2 text-xs text-fg-secondary">
         <span className="shrink-0">Jump to</span>
         <select
           className="min-w-0 flex-1 rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg"

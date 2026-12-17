@@ -305,6 +305,9 @@ describe('review follow-up display names and marks', () => {
   it('reads a Cursor model spec as a name, not a query string', () => {
     expect(cursorModelName('grok-4.7?context=500k&reasoning_effort=xhigh')).toBe('Grok 4.7 (500k context, xhigh effort)')
     expect(cursorModelName('gpt-5.6-sol')).toBe('GPT 5.6 Sol')
+    expect(cursorModelName('claude-opus-5-5?effort=medium')).toBe('Claude Opus 5.5 (medium effort)')
+    expect(cursorModelName('grok-4.7?reasoning_effort=high&fast=true')).toBe('Grok 4.7 (high effort, fast)')
+    expect(cursorModelName('gpt-6.3-astra?fast=false')).toBe('GPT 6.3 Astra')
     expect(cursorModelName('')).toBe('')
   })
 

@@ -106,12 +106,12 @@ export function CiCostSettingsCard({ projectId }: { projectId: string | null }) 
         description="The figures behind “Cost and speed” on CI runners. They only change the estimates; nothing here changes where your CI runs."
       >
         {!data.writable && (
-          <div className="py-3 text-2xs text-fg-faint" data-testid="ci-cost-not-writable">
+          <div className="py-3 text-xs text-fg-faint" data-testid="ci-cost-not-writable">
             These are example figures. Saving your own becomes possible after the next database update.
           </div>
         )}
         {data.writable && readOnly && (
-          <div className="py-3 text-2xs text-fg-faint" data-testid="ci-cost-readonly">
+          <div className="py-3 text-xs text-fg-faint" data-testid="ci-cost-readonly">
             You can read these figures; an owner, admin or member changes them in the console.
           </div>
         )}

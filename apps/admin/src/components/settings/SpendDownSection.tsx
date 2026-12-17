@@ -137,7 +137,7 @@ export function SpendDownSection({ canManageShared, status, keyId }: Props) {
     <section aria-label="Spend down expiring credits" className="space-y-2">
       <h4 className="text-sm font-medium text-fg">Spend down expiring credits</h4>
       {/* One line + (i); the paragraph ran three lines with a link dangling at its end (round-3 review 2026-11-19). */}
-      <p className="flex flex-wrap items-center gap-x-1.5 text-2xs text-fg-faint">
+      <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-faint">
         <span>Sends open bugs to Cursor, best first.</span>
         <InfoHint content="Mushi Mushi only uses the apps this key already pays for, never goes past their auto-fix limits, and every fix opens a draft pull request for you to review." />
         <Link className="text-brand underline-offset-2 hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center" to="/credits">
@@ -187,11 +187,11 @@ export function SpendDownSection({ canManageShared, status, keyId }: Props) {
                   ]}
                 />
               )}
-              {k.projectsNote && <p className="text-2xs text-fg-faint">{k.projectsNote}</p>}
-              {k.scoreboardNote && <p className="text-2xs text-fg-faint">{k.scoreboardNote}</p>}
-              {k.stopLossNote && <p className="text-2xs text-fg-faint">{k.stopLossNote}</p>}
+              {k.projectsNote && <p className="text-xs text-fg-faint">{k.projectsNote}</p>}
+              {k.scoreboardNote && <p className="text-xs text-fg-faint">{k.scoreboardNote}</p>}
+              {k.stopLossNote && <p className="text-xs text-fg-faint">{k.stopLossNote}</p>}
               {pauses.map((p) => (
-                <p key={p.projectId} className="flex flex-wrap items-center gap-x-2 text-2xs text-warn">
+                <p key={p.projectId} className="flex flex-wrap items-center gap-x-2 text-xs text-warn">
                   <span>{p.text}</span>
                   <span className="text-fg-muted">· probing 1/day{p.canResume ? ' ·' : ''}</span>
                   {p.canResume && (
@@ -210,7 +210,7 @@ export function SpendDownSection({ canManageShared, status, keyId }: Props) {
               {/* One row per reason, with a count and the apps as chips: four "Already fixed by PR #N" rows
                   differed only in the number (text walls round 3). Each chip's title keeps its own reason. */}
               {stops.map((g) => (
-                <p key={g.reason} className="flex flex-wrap items-center gap-1 text-2xs text-fg-faint" data-testid="spend-down-stop">
+                <p key={g.reason} className="flex flex-wrap items-center gap-1 text-xs text-fg-faint" data-testid="spend-down-stop">
                   <span className="sr-only">{g.apps.map((a) => `${a.name}: ${a.reason}`).join(' ')}</span>
                   <span aria-hidden="true" className="inline-flex items-center gap-1" title={g.reason}>
                     <StatusMark status="idle" size={10} />
@@ -225,7 +225,7 @@ export function SpendDownSection({ canManageShared, status, keyId }: Props) {
                 </p>
               ))}
               {spendDownOutOfWork(k) && (
-                <div className="space-y-1 text-2xs">
+                <div className="space-y-1 text-xs">
                   <HelpNote lead={<>Nothing left to send: these credits wait for new bugs.</>}>
                       Every open report was tried in the last 7 days or the agent said it needs a person. These credits
                       wait until new bugs come in.
@@ -244,7 +244,7 @@ export function SpendDownSection({ canManageShared, status, keyId }: Props) {
                 </div>
               )}
               {readOnly && !open && (
-                <p className="text-2xs text-fg-faint">
+                <p className="text-xs text-fg-faint">
                   {k.scope === 'universal'
                     ? "Another owner's key for all of their apps. Only they can change it."
                     : 'Shared by your organization. An owner or admin can change it.'}

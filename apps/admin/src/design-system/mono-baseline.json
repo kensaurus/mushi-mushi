@@ -130,7 +130,6 @@
   "components/mcp/McpSetupPanel.tsx": 9,
   "components/notifications/ReporterChannelsCard.tsx": 1,
   "components/onboarding/SetupProgressRail.tsx": 1,
-  "components/ops/SlackBotCard.tsx": 2,
   "components/personas/PersonaAvatar.tsx": 1,
   "components/pipeline/PipelineGroups.tsx": 1,
   "components/pipeline/TrainHistory.tsx": 2,

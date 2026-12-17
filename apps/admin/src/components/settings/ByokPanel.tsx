@@ -46,7 +46,7 @@ import { duplicateKeyCopies, isLegacyKey, isReplacedKeyView, keyStatusView, type
 import { keyAlert, keyName, keyNote, orderProviders, providerShortName } from './keyRowFacts';
 import { KeyFacts, StateCell, UsedCell } from './KeyCells';
 import { SettingsList } from './SettingsRow';
-import { SettingsAlert } from './SettingsAlert';
+import { StatusBannerShell } from '../StatusBannerShell';
 import { SpendDownSection, useSpendDown } from './SpendDownSection';
 import { ReviewFollowupsSection } from './ReviewFollowupsSection';
 import { AiProviderSection, type AiProvider } from './AiProviderSection';
@@ -204,7 +204,7 @@ interface Notice {
 /** What normalization stripped, e.g. "We removed OPENAI_API_KEY= from what you pasted." */
 function RemovedHint({ removed }: { removed: string[] }) {
   return (
-    <p className="text-2xs text-fg-faint">
+    <p className="text-xs text-fg-faint">
       We removed{' '}
       {removed.map((part, i) => (
         <span key={part}>
@@ -748,7 +748,7 @@ export function ByokPanel() {
               if (next !== keyScope && scopePending !== poolKey.id) setMoveTarget({ key: poolKey, scope: next });
             }}
           />
-          <div className="max-w-md text-2xs text-fg-faint">{RESOLUTION_ORDER_HINT}</div>
+          <div className="max-w-md text-xs text-fg-faint">{RESOLUTION_ORDER_HINT}</div>
         </div>
       );
     }
@@ -994,7 +994,7 @@ export function ByokPanel() {
           e.preventDefault();
           void addKey(provider);
         }}
-        className="max-w-3xl space-y-3"
+        className="space-y-3"
         aria-label={`Add a key for ${meta.name}`}
         data-testid="byok-add-form"
       >
@@ -1024,7 +1024,7 @@ export function ByokPanel() {
             Get a key from {providerShortName(provider)} ↗
           </a>
         </div>
-        {meta.guidance && <div className="max-w-md text-2xs text-fg-faint">{meta.guidance}</div>}
+        {meta.guidance && <div className="max-w-md text-xs text-fg-faint">{meta.guidance}</div>}
         {provider === 'supabase' && (
           <SupabaseTokenReuse
             onSaved={(message) => {
@@ -1082,7 +1082,7 @@ export function ByokPanel() {
                 error={baseUrlError ?? undefined}
                 tooltip="For other OpenAI-compatible services, such as Azure or Together. Known hosted providers are allowed."
               />
-              <p className="text-2xs text-fg-faint">https only. For Azure, Together and the like.</p>
+              <p className="text-xs text-fg-faint">https only. For Azure, Together and the like.</p>
             </div>
           )}
           {provider === 'firecrawl' && (
@@ -1099,7 +1099,7 @@ export function ByokPanel() {
                 autoComplete="url"
                 error={baseUrlError ?? undefined}
               />
-              <p className="text-2xs text-fg-faint">{FIRECRAWL_SERVER_HELP}</p>
+              <p className="text-xs text-fg-faint">{FIRECRAWL_SERVER_HELP}</p>
             </div>
           )}
         </div>
@@ -1117,7 +1117,7 @@ export function ByokPanel() {
               />
               <ConfigHelp helpId="byok.key_scope" ariaLabel="Help: where a key is used" />
             </div>
-            <div className="max-w-md text-2xs text-fg-faint">
+            <div className="max-w-md text-xs text-fg-faint">
               {scopeReach(formScope(provider), sharing, universal)} {RESOLUTION_ORDER_HINT}
             </div>
           </div>
@@ -1131,7 +1131,7 @@ export function ByokPanel() {
           </Btn>
           {formError && <ResultChip tone="error">{formError}</ResultChip>}
         </div>
-        <div className="max-w-md text-2xs text-fg-faint">
+        <div className="max-w-md text-xs text-fg-faint">
           Mushi Mushi checks the key with {meta.name} before using it.
           {keysOf(provider).length > 0 && ' A new key is tried after your existing ones.'}
         </div>
@@ -1155,26 +1155,26 @@ export function ByokPanel() {
   return (
     <>
       {alert && (
-        <SettingsAlert
-          tone={alert.tone}
-          title={alert.title}
-          data-testid="byok-alert"
-          action={
-            alert.action !== 'test' ? (
-              <Btn kind="save" glyph="key" size="sm" variant="ghost" type="button" onClick={() => showAddForm(alert.provider)}>
-                {alert.action === 'replace' ? 'Replace key' : 'Add a backup key'}
-              </Btn>
-            ) : alertKey && !readOnlyKey(alertKey) ? (
-              <Btn kind="run" size="sm" variant="ghost" type="button" loading={testPending === alert.keyId} onClick={() => void testKey(alertKey)}>
-                Test it again
-              </Btn>
-            ) : (
-              <span className="text-2xs text-fg-secondary">An owner or admin can test it</span>
-            )
-          }
-        >
-          {alert.body}
-        </SettingsAlert>
+        <div role="status" data-testid="byok-alert">
+          <StatusBannerShell
+            tone={alert.tone}
+            title={alert.title}
+            subtitle={alert.body}
+            action={
+              alert.action !== 'test' ? (
+                <Btn kind="save" glyph="key" size="sm" variant="ghost" type="button" onClick={() => showAddForm(alert.provider)}>
+                  {alert.action === 'replace' ? 'Replace key' : 'Add a backup key'}
+                </Btn>
+              ) : alertKey && !readOnlyKey(alertKey) ? (
+                <Btn kind="run" size="sm" variant="ghost" type="button" loading={testPending === alert.keyId} onClick={() => void testKey(alertKey)}>
+                  Test it again
+                </Btn>
+              ) : (
+                <span className="text-xs text-fg-secondary">An owner or admin can test it</span>
+              )
+            }
+          />
+        </div>
       )}
 
       <Card className="scroll-mt-6" id="ai-keys" data-testid="byok-keys">
@@ -1201,7 +1201,7 @@ export function ByokPanel() {
           <div className="-mx-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule-subtle px-4 py-3" data-testid="byok-first-key">
             <div className="min-w-0 flex-1 basis-64">
               <p className="text-sm font-medium text-fg">Add your first key</p>
-              <div className="max-w-md text-2xs text-fg-faint">One Claude or OpenAI key is enough. Until then Mushi Mushi uses its shared key.</div>
+              <div className="max-w-md text-xs text-fg-faint">One Claude or OpenAI key is enough. Until then Mushi Mushi uses its shared key.</div>
             </div>
             {addButton}
           </div>

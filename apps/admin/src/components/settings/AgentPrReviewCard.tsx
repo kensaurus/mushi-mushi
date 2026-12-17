@@ -93,7 +93,7 @@ export function AgentPrReviewCard({ projectId }: { projectId: string | null }) {
         }
         purpose="Answers merge, fix first or hold on each one."
         note={
-          <Details className="text-2xs" summary="What it reads, and what it costs">
+          <Details className="text-xs" summary="What it reads, and what it costs">
             The review model below reads every pull request that Cursor or a GitHub cloud agent opens as a fix, with the bug
             report and CI, and answers merge, fix first or hold. A hold stops merging from Mushi Mushi until a member chooses
             to merge anyway, with a reason. It runs on your Anthropic key (usually $0.05 to $0.20 a review) and is
@@ -113,7 +113,7 @@ export function AgentPrReviewCard({ projectId }: { projectId: string | null }) {
           <ClaudeModelSelect role="pr_review" label="Review model" value={model} onChange={(id) => void changeModel(id)} />
         ) : null}
         {!available && enabled !== null ? (
-          <p className="text-2xs text-fg-faint">This setting becomes available after the next server update.</p>
+          <p className="text-xs text-fg-faint">This setting becomes available after the next server update.</p>
         ) : null}
         {loadError ? <ErrorAlert title="Agent PR review" message={loadError} onRetry={() => void load()} /> : null}
       </SettingsRow>

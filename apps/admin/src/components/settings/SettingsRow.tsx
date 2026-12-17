@@ -54,7 +54,7 @@ export function SettingsList({
           {title}
           {hint ? <InfoHint content={hint} /> : null}
         </h2>
-        {description && !hint ? <span className="text-2xs text-fg-faint">{description}</span> : null}
+        {description && !hint ? <span className="text-xs text-fg-faint">{description}</span> : null}
         {action ? <div className="ml-auto flex max-w-full shrink-0 items-center gap-2">{action}</div> : null}
       </div>
       {/* Rows run to the panel's edges and keep its 16 px inset, so the hairlines meet the frame. */}
@@ -105,7 +105,7 @@ export function RowStatus({ status }: { status: RowStatusValue }) {
         )
       })()}
       {status.detail ? (
-        <span className="text-2xs text-fg-faint" title={typeof status.detail === 'string' ? status.detail : undefined}>
+        <span className="text-xs text-fg-faint" title={typeof status.detail === 'string' ? status.detail : undefined}>
           {/* "Verified 19h ago · last used 4m ago" is two facts, drawn as two (text walls round 4). */}
           {typeof status.detail === 'string' && status.detail.includes(' · ')
             ? status.detail.split(' · ').map((part, i) => (
@@ -176,11 +176,11 @@ export function SettingsRow({
           {/* The (i)'s accessible name carries the long purpose to screen readers; no second copy.
               Its short tag stays on screen, so the row still says what it is for. */}
           {longPurpose ? (
-            tag ? <div className="max-w-md text-2xs text-fg-faint" data-testid="settings-row-tag">{tag}</div> : null
+            tag ? <div className="max-w-md text-xs text-fg-faint" data-testid="settings-row-tag">{tag}</div> : null
           ) : purpose ? (
             <RowPurpose purpose={purpose} />
           ) : null}
-          {note ? <div className="max-w-md text-2xs text-fg-faint">{note}</div> : null}
+          {note ? <div className="max-w-md text-xs text-fg-faint">{note}</div> : null}
           {statusNode ? <div className="mt-1 max-w-md">{statusNode}</div> : null}
         </div>
         {children ? (
@@ -212,10 +212,10 @@ export function splitPurpose(purpose: string): { lead: string; more: string | nu
 }
 
 function RowPurpose({ purpose }: { purpose: ReactNode }) {
-  if (typeof purpose !== 'string') return <div className="max-w-md text-2xs text-fg-faint">{purpose}</div>
+  if (typeof purpose !== 'string') return <div className="max-w-md text-xs text-fg-faint">{purpose}</div>
   const { lead, more } = splitPurpose(purpose)
   return (
-    <div className="flex max-w-md items-start gap-1 text-2xs text-fg-faint" data-testid="settings-row-purpose">
+    <div className="flex max-w-md items-start gap-1 text-xs text-fg-faint" data-testid="settings-row-purpose">
       <span className="min-w-0">{lead}</span>
       {more ? <span className="shrink-0"><InfoHint content={more} /></span> : null}
     </div>
@@ -248,7 +248,7 @@ export function SettingsFold({
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold text-fg">{title}</h2>
-          {holds.length > 0 ? <div className="max-w-sm text-2xs text-fg-faint">{holds.join(', ')}</div> : null}
+          {holds.length > 0 ? <div className="max-w-sm text-xs text-fg-faint">{holds.join(', ')}</div> : null}
         </div>
         <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={open} aria-controls={bodyId} aria-label={`${open ? 'Hide' : 'Show'} ${title}`} onClick={onToggle} data-testid={toggleTestId}>
           {open ? 'Hide' : 'Show'}

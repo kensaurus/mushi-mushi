@@ -190,7 +190,7 @@ export function VoiceIntakePanel() {
 
         <SettingsRow
           title="Keep recordings for"
-          tag="0 deletes on transcribe"
+          tag="0 deletes each one once it is transcribed"
           purpose="0 deletes each recording as soon as it is transcribed. The transcript stays on the report either way."
           action={
             <>
@@ -289,7 +289,7 @@ export function VoiceIntakePanel() {
             }
           />
           {/* Required setup steps: one visible line (text walls round 3, regression fix). */}
-          <p className="text-2xs text-fg-secondary">
+          <p className="text-xs text-fg-secondary">
             Save the token, connect the webhook, then send a link code to the bot from your chat.
           </p>
           {bindCode && (

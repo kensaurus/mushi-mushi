@@ -65,7 +65,7 @@ export function DisplayPreferences({
         <span className={name}>
           Focus mode
           {layout === 'page' ? (
-            <span className="block text-2xs font-normal text-fg-faint">Hides the sidebar and header. Ctrl/Cmd + . toggles it, Esc exits.</span>
+            <span className="block text-xs font-normal text-fg-faint">Hides the sidebar and header. Ctrl/Cmd + . toggles it, Esc exits.</span>
           ) : null}
         </span>
         <Toggle ariaLabel="Focus mode" label={focusMode ? 'On' : 'Off'} checked={focusMode} onChange={onFocusChange} />

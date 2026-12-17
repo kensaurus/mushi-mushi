@@ -114,6 +114,9 @@ const DEFAULT_BRANCH_TEMPLATE = SHORT_FIX_BRANCH_TEMPLATE
 /** The model each job really runs: column defaults and retired ids resolve like the server does. */
 const eff = effectiveModelId
 
+/** 0.85 as the slider shows it: "85%". */
+const asPercent = (v: number) => `${Math.round(v * 100)}%`
+
 /** Ids inside the Advanced group: a link to any of them opens it. */
 const GENERAL_ADVANCED_ANCHORS: readonly string[] = [
   'settings-advanced',
@@ -328,7 +331,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
             // An empty field showing a real-looking ID read as already filled in (2026-10-28).
             placeholder="e.g. C0123ABCDEF"
           />
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             {/* One instruction line each (text walls round 3); "not the team bot" is the row's purpose already. */}
             {slackInput.botSet || slackCanPost
               ? "Copy the ID from the channel's details in Slack, then invite the Mushi Mushi bot."
@@ -424,7 +427,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
           />
           {/* An empty DSN beside "Working" read as broken: say why it can stay empty. */}
           {sentryDsnNote && (
-            <p className="-mt-1 text-2xs text-fg-muted" data-testid="sentry-dsn-note">
+            <p className="-mt-1 text-xs text-fg-muted" data-testid="sentry-dsn-note">
               {sentryDsnNote}
             </p>
           )}
@@ -439,7 +442,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
           />
           {/* Where it comes from, as helper text: as a placeholder it was cut to "From Sentry → Settings → Integra" on a phone. */}
           {!saved.sentry_webhook_secret_set && (
-            <p className="-mt-1 text-2xs text-fg-muted">In Sentry: Settings → Integrations → your integration → Client Secret.</p>
+            <p className="-mt-1 text-xs text-fg-muted">In Sentry: Settings → Integrations → your integration → Client Secret.</p>
           )}
           <SettingsChangeHint current={settings.sentry_webhook_secret ?? ''} saved={saved.sentry_webhook_secret ?? ''} kind="secret" />
           <StoredSecretStatus
@@ -485,7 +488,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
             validate={supabaseProjectRef()}
           />
           {/* The setup step and its link stay on screen; the token's scope sits in the (i) (text walls round 3, regression fix). */}
-          <div className="flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
+          <div className="flex flex-wrap items-center gap-1 text-xs text-fg-secondary">
             <span>
               The 20 characters in https://&lt;ref&gt;.supabase.co, then a scoped token at{' '}
               <a href={SUPABASE_TOKENS_URL} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>
@@ -582,6 +585,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
             id="stage1-confidence"
             current={settings.stage1_confidence_threshold ?? 0.85}
             defaultValue={0.85}
+            format={asPercent}
             onApply={(v) => update({ stage1_confidence_threshold: v })}
           />
           <SettingsChangeHint
@@ -605,6 +609,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
             id="dedup"
             current={settings.dedup_threshold ?? 0.82}
             defaultValue={0.82}
+            format={asPercent}
             onApply={(v) => update({ dedup_threshold: v })}
           />
           <SettingsChangeHint current={settings.dedup_threshold ?? 0.82} saved={saved.dedup_threshold ?? 0.82} kind="number" />
@@ -629,7 +634,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
             validate={fixBranchTemplate()}
             error={branch.error ?? undefined}
           />
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             Example: <code>{branchExample}</code>
           </p>
           <SettingDefaultActions

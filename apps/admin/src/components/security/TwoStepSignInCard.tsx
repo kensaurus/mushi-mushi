@@ -88,7 +88,7 @@ export function TwoStepSignInCard({ id }: { id?: string }) {
     ) : mode === 'confirm-off' && status?.factorId ? (
       status.sessionIsTwoStep ? (
         <div className="flex flex-wrap items-center gap-2">
-          <div className="max-w-md text-2xs text-fg-secondary">Turn off two-step sign-in? A team that requires it will ask you to set it up again.</div>
+          <div className="max-w-md text-xs text-fg-secondary">Turn off two-step sign-in? A team that requires it will ask you to set it up again.</div>
           <Btn kind="destructive" glyph="stop" size="sm" variant="danger" loading={busy} onClick={() => void turnOff()}>
             Turn off
           </Btn>

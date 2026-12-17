@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { SegmentedControl } from '../ui'
+import { SettingsRow, SettingValue } from './SettingsRow'
 import { fixAgentKind } from '../../lib/fixAgentName'
 
 type FixAgent = 'claude_code' | 'cursor_cloud' | 'github_cloud_agent'
@@ -35,8 +36,11 @@ const OPTIONS: ReadonlyArray<{ id: FixAgent; label: string }> = (['claude_code',
 
 const isFixAgent = (v: unknown): v is FixAgent => OPTIONS.some((o) => o.id === v)
 
-/** `cursorSettings`: shown under the choice while it is Cursor. `sayWho`: name who may change it, unless the panel already does. */
-export function FixAgentChoice({ projectId, cursorSettings, sayWho = true }: { projectId: string; cursorSettings?: ReactNode; sayWho?: boolean }) {
+/**
+ * `asRow`: a settings row, its label left and the choice at the right edge, in a panel that already says
+ * who may change it. `cursorRows`: the rows that follow it while the choice is Cursor and has a key.
+ */
+export function FixAgentChoice({ projectId, asRow = false, cursorRows }: { projectId: string; asRow?: boolean; cursorRows?: ReactNode }) {
   const toast = useToast()
   const [state, setState] = useState<FixAgentState | null>(null)
   const [saving, setSaving] = useState(false)
@@ -67,32 +71,49 @@ export function FixAgentChoice({ projectId, cursorSettings, sayWho = true }: { p
 
   if (!state) return null
   const value = isFixAgent(state.agent) ? state.agent : ('' as FixAgent)
-  return (
-    <div className="space-y-2" data-testid="fix-agent-choice">
-      {state.can_change === true ? (
-        <div>
-          <SegmentedControl<FixAgent>
-            ariaLabel="Who writes this app's fixes"
-            value={value}
-            options={OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
-            onChange={(next) => void choose(next)}
-            disabled={saving}
-            wrap
-            className="inline-flex"
+  const control =
+    state.can_change === true ? (
+      <SegmentedControl<FixAgent>
+        ariaLabel="Who writes this app's fixes"
+        value={value}
+        options={OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
+        onChange={(next) => void choose(next)}
+        disabled={saving}
+        wrap
+        className="inline-flex"
+      />
+    ) : (
+      // Who may not change it reads the choice (ADR 0147: no dead buttons).
+      <SettingValue data-testid="fix-agent-value">{OPTIONS.find((o) => o.id === value)?.label ?? 'Not set'}</SettingValue>
+    )
+  const noKey =
+    value === 'cursor_cloud' && state.cursor_key !== true ? (
+      // An error and its setup step: one visible line (text walls round 3, regression fix).
+      <p className="text-sm text-warn" data-testid="fix-agent-no-cursor-key">
+        No Cursor key for this app, so a Cursor fix cannot start. Add one in Settings, AI keys.
+      </p>
+    ) : null
+  if (asRow) {
+    return (
+      <>
+        <div data-testid="fix-agent-choice">
+          <SettingsRow
+            title="Who writes the fixes"
+            tag="Default for Start a fix"
+            purpose="The coding agent Start a fix and Answer and try again use. A Retry can pick another."
+            action={control}
+            below={noKey}
           />
         </div>
-      ) : (
-        // Who may not change it reads the choice (ADR 0147: no dead buttons).
-        <p className="text-sm font-medium text-fg" data-testid="fix-agent-value">{OPTIONS.find((o) => o.id === value)?.label ?? 'Not set'}</p>
-      )}
-      {value === 'cursor_cloud' && state.cursor_key !== true && (
-        // An error and its setup step: one visible line (text walls round 3, regression fix).
-        <p className="text-2xs text-warn" data-testid="fix-agent-no-cursor-key">
-          No Cursor key for this app, so a Cursor fix cannot start. Add one in Settings, AI keys.
-        </p>
-      )}
-      {value === 'cursor_cloud' && state.cursor_key === true ? cursorSettings : null}
-      {sayWho && state.can_change !== true && <p className="text-2xs text-fg-faint">Only a project owner or admin can change this.</p>}
+        {value === 'cursor_cloud' && state.cursor_key === true ? cursorRows : null}
+      </>
+    )
+  }
+  return (
+    <div className="space-y-2" data-testid="fix-agent-choice">
+      <div>{control}</div>
+      {noKey}
+      {state.can_change !== true && <p className="text-sm text-fg-secondary">Only a project owner or admin can change this.</p>}
     </div>
   )
 }

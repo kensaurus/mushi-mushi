@@ -218,7 +218,7 @@ export function FirecrawlPanel() {
         <SettingsRow
           title="Allowed websites"
           // Text walls round 3: a short instruction on screen, the rest in the (i).
-          tag="One per line; empty = any"
+          tag="One per line. Empty allows any site."
           purpose="Only these websites are read, one per line. Leave empty to allow any public website."
         >
           <label className="block">
@@ -260,7 +260,7 @@ export function FirecrawlPanel() {
 
         <SettingsRow
           title="Zero data retention"
-          tag="Needs a ZDR plan, or fails"
+          tag="Needs a Firecrawl plan that offers it"
           purpose="Ask Firecrawl to keep nothing from each request. Needs a Firecrawl plan with zero data retention; without it, Firecrawl refuses the request."
           action={
             <Toggle

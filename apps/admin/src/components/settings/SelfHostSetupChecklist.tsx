@@ -93,7 +93,7 @@ export function SelfHostSetupChecklist() {
           <ChecklistRow key={item.id} item={item} />
         ))}
       </ul>
-      <div className="py-1.5 text-2xs text-fg-muted">
+      <div className="py-1.5 text-xs text-fg-muted">
         Same checks from a terminal: <code className="font-mono">npx mushi-mushi selfhost doctor</code> ·{' '}
         <a href={SELF_HOST_DOCS} target="_blank" rel="noopener noreferrer" className="underline hover:text-fg">
           Self-hosting guide
@@ -108,9 +108,9 @@ function ChecklistRow({ item }: { item: ChecklistItem }) {
     <li className="flex min-w-0 items-start gap-2 py-1.5" data-testid={`self-host-item-${item.id}`} data-status={item.status}>
       <StatusMark status={MARK[item.status]} label={item.status} className="mt-0.5" />
       <div className="min-w-0 flex-1">
-        <p className="text-2xs font-semibold text-fg">{item.title}</p>
-        <p className="text-2xs text-fg-secondary break-words">{item.detail}</p>
-        {item.hint ? <p className="mt-0.5 text-2xs text-fg-muted break-words">→ {item.hint}</p> : null}
+        <p className="text-xs font-semibold text-fg">{item.title}</p>
+        <p className="text-xs text-fg-secondary break-words">{item.detail}</p>
+        {item.hint ? <p className="mt-0.5 text-xs text-fg-muted break-words">→ {item.hint}</p> : null}
       </div>
       {item.action?.kind === 'link' ? (
         <Btn kind="open" to={item.action.to} size="sm" variant="ghost" className="shrink-0">

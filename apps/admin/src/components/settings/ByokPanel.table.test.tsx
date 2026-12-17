@@ -115,7 +115,7 @@ describe('AI keys table', () => {
     ]
     await render()
     expect(all('byok-alert')).toHaveLength(1)
-    expect(q('byok-alert')!.textContent).toMatch(/Cursor, kensaurus is used up until .+\. ?Another key takes over meanwhile\./)
+    expect(q('byok-alert')!.textContent).toMatch(/Cursor, kensaurus is used up until \d+ \w+ ?Another key takes over meanwhile\./)
     expect(q('byok-alert')!.querySelector('button')!.textContent).toContain('Add a backup key')
     expect(host.querySelector('tbody')!.id).toBe('key-cursor')
     expect(row('kensaurus').textContent).toContain('Used up')
@@ -194,7 +194,7 @@ describe('AI keys table', () => {
       cursor('kenji', 10, 10, { repoReach: { checkedAt: ago(HOUR), reachable: [], unreachable: ['a/b'], error: null } }),
     ]
     await render()
-    expect(q('byok-alert')!.textContent).toContain('Anthropic, old was rejected by the provider.')
+    expect(q('byok-alert')!.textContent).toContain('Anthropic, old was rejected by the provider')
     expect(row('copy2').textContent).toContain('Same key twice')
     expect(row('kenji').textContent).toContain("Can't reach 1 repo")
     expect(actionBudgetProblems(host)).toEqual([])

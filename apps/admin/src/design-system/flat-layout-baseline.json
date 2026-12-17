@@ -64,7 +64,6 @@
   "components/mcp/McpSetupPanel.tsx": 1,
   "components/NextStep.tsx": 2,
   "components/ops/OpsFeed.tsx": 1,
-  "components/ops/SlackBotCard.tsx": 1,
   "components/pipeline/PipelineFunnel.tsx": 1,
   "components/pipeline/PipelineGroups.tsx": 1,
   "components/pipeline/PipelineSkeleton.tsx": 2,

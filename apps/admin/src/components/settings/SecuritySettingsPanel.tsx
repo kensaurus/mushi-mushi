@@ -41,7 +41,7 @@ function AppSecuritySetup() {
   const data = sec.data
   return (
     <div className="flex flex-col gap-4" data-testid="settings-security">
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         Setup for the Security check. Its results are on{' '}
         <Link to="/security" className={LINK_ACCENT}>Security</Link>.
       </p>

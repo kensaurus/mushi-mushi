@@ -31,7 +31,7 @@ export function LabsPanel() {
         <div className="py-3">
           {/* "Under Labs" named a group the sidebar only shows once a page is on,
               so it read as missing (round-3 review 2026-11-19). */}
-          <HelpNote className="mb-3 text-2xs text-fg-faint" lead="Switch a page on to pin it in your sidebar.">
+          <HelpNote className="mb-3 text-xs text-fg-faint" lead="Switch a page on to pin it in your sidebar.">
             Every page is also in the sidebar under Bugs, Fixes, Health or Settings, and in ⌘K.
           </HelpNote>
           {/* The query sits on this wrapper; the grid inside reads it (a container never matches its own @min-*). */}
@@ -42,7 +42,7 @@ export function LabsPanel() {
                 if (features.length === 0) return null
                 return (
                   <section key={group} aria-labelledby={`lab-group-${group}`} className="min-w-0">
-                    <h3 id={`lab-group-${group}`} className="mb-1 border-b border-rule-subtle pb-1 text-2xs font-semibold text-fg-secondary">
+                    <h3 id={`lab-group-${group}`} className="mb-1 border-b border-rule-subtle pb-1 text-xs font-semibold text-fg-secondary">
                       {LAB_GROUP_LABEL[group]}
                     </h3>
                     <ul className="divide-y divide-rule-subtle">

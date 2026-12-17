@@ -33,7 +33,7 @@ export function SettingDefaultActions<T extends string | number>({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {current === defaultValue ? (
-        <span className="text-2xs text-fg-muted" data-testid={`reset-${id}`}>
+        <span className="text-xs text-fg-muted" data-testid={`reset-${id}`}>
           Default ({format(defaultValue)})
         </span>
       ) : (
@@ -43,7 +43,7 @@ export function SettingDefaultActions<T extends string | number>({
       )}
       {showRecommended &&
         (current === recommended ? (
-          <span className="text-2xs text-fg-muted" data-testid={`recommend-${id}`}>
+          <span className="text-xs text-fg-muted" data-testid={`recommend-${id}`}>
             Using recommended ({format(recommended)})
           </span>
         ) : (

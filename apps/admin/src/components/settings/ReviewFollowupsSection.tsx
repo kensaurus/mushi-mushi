@@ -92,7 +92,7 @@ export function ReviewFollowupsSection({ keysToken, sayWho = true }: Props) {
         tag={TAG}
         purpose={PURPOSE}
         action={
-          <span className="flex flex-wrap items-center gap-2 text-2xs" data-testid="review-followups-unread">
+          <span className="flex flex-wrap items-center gap-2 text-xs" data-testid="review-followups-unread">
             <span className="sr-only">Review changes</span>
             <StatusWord state="not_checked" />
             <span className="text-fg-secondary">could not be read</span>
@@ -170,7 +170,7 @@ export function ReviewFollowupsSection({ keysToken, sayWho = true }: Props) {
           <>
             {/* No follow-up in the window is a state, not silence (text walls round 5). */}
             {!score && settings.enabled ? (
-              <p className="flex items-center gap-1.5 text-2xs text-fg-secondary" data-testid="review-followups-none">
+              <p className="flex items-center gap-1.5 text-xs text-fg-secondary" data-testid="review-followups-none">
                 <StatusMark status="idle" size={10} />
                 <span>None sent in {board?.days ?? 7} days</span>
               </p>
@@ -181,7 +181,7 @@ export function ReviewFollowupsSection({ keysToken, sayWho = true }: Props) {
                 summary={score && board ? `Last ${board.days} days: ${board.dispatched} sent, ${board.pushed} pushed, ${board.verdictsAfter.merge} ready to merge` : 'How it is set'}
               >
                 {settings.enabled ? (
-                  <div className="mb-1.5 max-w-md text-2xs text-fg-secondary" data-testid="review-followups-settings">
+                  <div className="mb-1.5 max-w-md text-xs text-fg-secondary" data-testid="review-followups-settings">
                     On: up to {settings.dailyLimit} a day, on {chosen ? followupKeyLabel(chosen) : "the key each app's fixes use"}
                     {settings.model ? `, model ${cursorModelName(settings.model)}` : ''}
                     {settings.escalationModel ? `, last round on ${cursorModelName(settings.escalationModel)}` : ''}.
@@ -204,7 +204,7 @@ export function ReviewFollowupsSection({ keysToken, sayWho = true }: Props) {
                 {recent.length > 0 && (
                   <ul className="mt-1.5 space-y-0.5" aria-label="Latest review changes">
                     {recent.map((r) => (
-                      <li key={r.id} className="flex items-start gap-1.5 text-2xs text-fg-faint">
+                      <li key={r.id} className="flex items-start gap-1.5 text-xs text-fg-faint">
                         <StatusMark status={followupRecentMark(r)} size={12} className="mt-0.5 shrink-0" />
                         {/* One line each; a skipped row's server error is the title (text walls round 3). */}
                         <span className="line-clamp-1 min-w-0" title={`${r.appName ?? 'An app'}: ${followupRecentResult(r)}`}>
@@ -218,7 +218,7 @@ export function ReviewFollowupsSection({ keysToken, sayWho = true }: Props) {
             ) : null}
             {draft && (
               <form
-                className="max-w-3xl space-y-3"
+                className="space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void save();

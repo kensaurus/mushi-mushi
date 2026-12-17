@@ -163,7 +163,7 @@ export function YourPasskeys() {
         ) : status.factors.length === 0 ? (
           <div className="py-3" data-testid="your-passkeys-empty">
             <p className="text-sm font-medium text-fg">No {words} yet.</p>
-            <div className="max-w-md text-2xs text-fg-faint">Without one you cannot clear a held fix or use Merge anyway.</div>
+            <div className="max-w-md text-xs text-fg-faint">Without one you cannot clear a held fix or use Merge anyway.</div>
           </div>
         ) : (
           <ul className="divide-y divide-rule-subtle" data-testid="your-passkeys-list">
@@ -171,9 +171,9 @@ export function YourPasskeys() {
               <li key={f.id} className="flex flex-wrap items-center gap-x-6 gap-y-1 py-3 text-sm" data-testid="your-passkeys-row" data-counts={f.counts ? 'yes' : 'no'}>
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium text-fg">{factorLabel(f)}</span>
-                  <span className="block text-2xs text-fg-faint">Added {factorAddedWords(f.createdAt)}</span>
+                  <span className="block text-xs text-fg-faint">Added {factorAddedWords(f.createdAt)}</span>
                 </span>
-                <span className={`max-w-xs text-2xs ${f.counts ? 'font-medium text-ok' : 'font-medium text-warn'}`}>{factorStateWords(f)}</span>
+                <span className={`max-w-xs text-xs ${f.counts ? 'font-medium text-ok' : 'font-medium text-warn'}`}>{factorStateWords(f)}</span>
                 <Btn kind="destructive" glyph="bin" size="sm" variant="ghost" loading={busy === f.id} disabled={busy !== null} onClick={() => void remove(f.id)}>
                   Remove
                 </Btn>

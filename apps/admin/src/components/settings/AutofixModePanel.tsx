@@ -124,16 +124,16 @@ export function AutofixModePanel() {
           !chosen || (mode === 'confident' && certifiedKinds) ? (
             <>
               {!chosen && (
-                <p className="text-2xs text-fg-faint" data-testid="autofix-not-chosen">
+                <p className="text-xs text-fg-faint" data-testid="autofix-not-chosen">
                   Until you pick, Mushi Mushi works as &ldquo;{AUTOFIX_MODE_OPTIONS.find((o) => o.id === mode)!.label}&rdquo;:{' '}
                   {autofixModeHelp(mode)}
                 </p>
               )}
               {mode === 'confident' && certifiedKinds && (
                 // The kinds sit in a fold under one line: a 25-word list ran on as a sentence (text walls round 3).
-                <div className="text-2xs text-fg-faint" data-testid="autofix-certified-kinds">
+                <div className="text-xs text-fg-faint" data-testid="autofix-certified-kinds">
                   {certifiedKinds.length > 0 ? (
-                    <Details className="text-2xs" summary="Starts fixes on its own for these kinds of report">
+                    <Details className="text-xs" summary="Starts fixes on its own for these kinds of report">
                       <ul className="list-disc space-y-0.5 pl-5">
                         {certifiedKinds.map((k) => (
                           <li key={k}>{k}</li>
@@ -151,23 +151,19 @@ export function AutofixModePanel() {
       />
       {/* Diagnose only never writes a fix, so who writes them is asked only once fixes are on. */}
       {mode !== 'diagnose_only' && (
-        <SettingsRow
-          title="Who writes the fixes"
-          tag="Default for Start a fix"
-          purpose="The coding agent Start a fix and Answer and try again use. A Retry can pick another."
-          below={
-            <FixAgentChoice
-              projectId={projectId}
-              // The row above says who may change this panel.
-              sayWho={false}
-              cursorSettings={
-                <>
-                  <CursorTurns projectId={projectId} />
-                  {/* ADR 0140: Plan / Write / Review models, on the router's apps only. */}
-                  <FixRoleModels projectId={projectId} />
-                </>
-              }
-            />
+        <FixAgentChoice
+          projectId={projectId}
+          asRow
+          cursorRows={
+            <>
+              <SettingsRow
+                title="Share fixes between accounts"
+                purpose="Two or more Cursor accounts take turns paying."
+                action={<CursorTurns projectId={projectId} />}
+              />
+              {/* ADR 0140: Plan / Write / Review models, on the router's apps only. */}
+              <FixRoleModels projectId={projectId} />
+            </>
           }
         />
       )}

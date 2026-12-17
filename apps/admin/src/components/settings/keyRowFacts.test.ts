@@ -50,7 +50,7 @@ describe('keyAlert: at most one, the worst first (ADR 0147)', () => {
 
   it('an expiring key warns only when nothing is broken', () => {
     const soon = key('soon', { provider_slug: 'supabase', label: null, expires_at: ahead(3) })
-    expect(keyAlert(rowsOf([soon]))).toMatchObject({ tone: 'warn', title: 'Supabase: expires in 3 days.', action: 'replace' })
+    expect(keyAlert(rowsOf([soon]))).toMatchObject({ tone: 'warn', title: 'Supabase: expires in 3 days', action: 'replace' })
   })
 })
 

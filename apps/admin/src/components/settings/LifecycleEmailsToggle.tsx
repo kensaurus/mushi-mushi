@@ -57,7 +57,7 @@ export function LifecycleEmailsToggle() {
       purpose="A short series while you set up: a welcome with your snippet, a nudge if no report has arrived after two days, and a one-question check-in after a week. Account email only; no marketing list, no tracking pixels."
       status={
         error ? (
-          <p className="text-2xs text-danger">
+          <p className="text-xs text-danger">
             Couldn&apos;t load this setting.{' '}
             <button type="button" onClick={reload} className="underline underline-offset-2 hover:text-fg">
               Retry

@@ -169,7 +169,7 @@ export function MeterReasonForm({ saving, onSave, onCancel }: { saving: boolean;
         data-testid="byok-cursor-usage-reason"
       />
       {/* Consent copy before the action: on screen (text walls round 3, regression fix). */}
-      <p className="text-2xs text-fg-faint">Reads usage every 10 minutes with a call Cursor does not document. The audit log keeps your reason.</p>
+      <p className="text-xs text-fg-faint">Reads usage every 10 minutes with a call Cursor does not document. The audit log keeps your reason.</p>
       <div className="flex gap-2">
         <Btn kind="save" size="sm" type="submit" loading={saving} disabled={reason.trim().length < 5} data-testid="byok-cursor-usage-on-save">
           Turn on

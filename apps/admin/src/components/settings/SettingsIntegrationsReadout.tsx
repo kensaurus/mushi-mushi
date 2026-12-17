@@ -55,7 +55,7 @@ export function SettingsIntegrationsReadout({
         <h3 className="text-sm font-medium text-fg">Stored values</h3>
         <DetailRows items={rows} dense />
         {fetchedAt ? (
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             {validating ? 'Refreshing…' : `Read ${consoleDate(fetchedAt, { time: true })}`}
           </p>
         ) : null}
