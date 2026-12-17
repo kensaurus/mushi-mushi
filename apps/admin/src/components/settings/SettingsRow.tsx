@@ -14,9 +14,6 @@
  *   DeveloperDetails a collapsed disclosure at the bottom of a page for
  *                    endpoints and raw values; remembers if it was opened
  *
- * A caption with its own width is a <div>: the page's 110-character rule for <p> (components.css) is
- * outside every layer, so it beats a max-w-* on a paragraph.
- *
  * No panel inside a panel: rows are separated by a divider, never boxed, and
  * nothing stands before a row's name, so every name starts at the same place.
  */
