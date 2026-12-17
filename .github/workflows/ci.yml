@@ -482,8 +482,10 @@ jobs:
       - name: Check env template vs onboarding docs
         run: pnpm check:env-docs
 
-      - name: Check API route manifest
-        run: pnpm check:route-manifest
+      - name: Check API route manifest and the repo guards
+        # Every api route declared (deny by default); a saved key only to its own server; every SDK
+        # payload scrubbed; every fact read through lib/facts.ts. Each names what to change.
+        run: pnpm check:route-manifest && pnpm check:key-origin && pnpm check:payload-scrub && pnpm check:facts-registry
 
       - name: Check the REST API reference and OpenAPI coverage
         # Every external route is in the OpenAPI contract (api/routes/openapi.ts) or has a
