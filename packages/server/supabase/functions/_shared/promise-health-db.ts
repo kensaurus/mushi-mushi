@@ -96,7 +96,18 @@ async function readRepair(db: SupabaseClient, projectId: string, since: string):
     .eq('project_id', projectId)
     .or(`repaired_at.gte.${since},told_fixed_at.gte.${since}`)
     .limit(5000)
-  return error ? null : ((data ?? []) as HealthRepairRow[])
+  if (error) return null
+  const rows = (data ?? []) as HealthRepairRow[]
+  // A finding worked out from code is in no promise's count (ADR 0143): nobody ran into it, so fixing it
+  // repairs nobody's experience. Unreadable: nothing is counted rather than counting it.
+  const inferred = new Set<string>()
+  const ids = [...new Set(rows.map((r) => r.report_id).filter((v): v is string => !!v))]
+  for (const part of chunk(ids, ID_CHUNK)) {
+    const { data: found, error: readError } = await db.from('reports').select('id').in('id', part).eq('known_by', 'inferred')
+    if (readError) return null
+    for (const r of (found ?? []) as Array<{ id: string }>) inferred.add(r.id)
+  }
+  return rows.filter((r) => !r.report_id || !inferred.has(r.report_id))
 }
 
 /**

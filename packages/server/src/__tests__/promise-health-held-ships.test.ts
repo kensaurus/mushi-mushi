@@ -92,3 +92,14 @@ describe('promise health: held fixes shipped without a person (N6)', () => {
     ]))
   })
 })
+
+describe('promise health: repairs of findings worked out from code (ADR 0143)', () => {
+  it('leave every repair count, so a fixed audit finding is in no denominator', async () => {
+    const d = db()
+    const repair = (report_id: string) => ({ project_id: P, report_id, initiator: 'agent', path: 'agent_fix', visibility: null, repaired_at: at(1), shipped_at: at(1), live_at: at(1), told_fixed_at: null })
+    d.table('report_repair').push(repair('r1'), repair('r-read-in-code'))
+    d.table('reports').push({ id: 'r-read-in-code', project_id: P, known_by: 'inferred', reporter_kind: 'agent' })
+    const inputs = await healthDb.loadPromiseHealthInputs(d as never, P)
+    expect(inputs.repair?.map((r) => r.report_id)).toEqual(['r1'])
+  })
+})
