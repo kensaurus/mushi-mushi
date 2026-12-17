@@ -18,6 +18,9 @@
 --                             owner, so two callers never both take the last place.
 --   attention_waits.rank      how urgent the waiting fix is (attention-rank.ts): the
 --                             more urgent one starts first.
+--   reports.evidence_level    how sure a machine finding is: 'suspected', 'verified' or
+--                             'reproduced'. Empty for now: nothing writes it yet, and an
+--                             empty one reads as suspected.
 --   fix_hold_decisions        two more outcomes, both a verified person's and neither
 --                             a read: 'accepted_unread' (accepted without reading) and
 --                             'accepted_sample' (the rest of a list whose sample had no
@@ -38,6 +41,7 @@
 --   drop table if exists public.held_fix_samples;
 --   drop function if exists public.held_ship_marks(uuid, timestamptz);
 --   alter table public.attention_waits drop column if exists rank;
+--   alter table public.reports drop column if exists evidence_level;
 --   alter table public.owner_attention_budgets drop column if exists backlog_percent;
 --   (delete the accepted_* rows of fix_hold_decisions, restore its outcome check and
 --    record_hold_decision from 20261217120000)
@@ -51,6 +55,12 @@ alter table public.owner_attention_budgets
   add constraint owner_attention_budgets_backlog_range check (backlog_percent between 0 and 100);
 
 alter table public.attention_waits add column if not exists rank smallint;
+
+alter table public.reports add column if not exists evidence_level text;
+alter table public.reports drop constraint if exists reports_evidence_level_check;
+alter table public.reports add constraint reports_evidence_level_check
+  check (evidence_level is null or evidence_level in ('suspected', 'verified', 'reproduced')) not valid;
+alter table public.reports validate constraint reports_evidence_level_check;
 
 create table if not exists public.attention_starts (
   id uuid primary key default gen_random_uuid(),
