@@ -1,22 +1,25 @@
 /**
  * FILE: apps/admin/src/components/settings/SettingsRow.tsx
  * PURPOSE: The building blocks every Settings tab is made of, so each tab is
- *          one card holding a clean list of rows (docs/DESIGN-SYSTEM.md,
- *          "Console pages"):
+ *          one panel per topic holding a clean list of rows (ADR 0147):
  *
- *   SettingsList     one card per topic, rows divided by a hairline
- *   SettingsRow      icon · name · one-line purpose · status · the one action,
- *                    with an optional body (form fields) underneath
+ *   SettingsList     one panel per topic, rows divided by a hairline that runs
+ *                    to the panel's edges
+ *   SettingsRow      what it is and one 12 px line on the left, its control on
+ *                    the right; a form that needs the room goes underneath
+ *   SettingsFold     a closed group: its name, what it holds, Show
+ *   SettingValue     the saved choice in words, for someone who may not change it
  *   RowStatus        the shared ConnectionStatus chip plus the reason in
  *                    readable text
  *   DeveloperDetails a collapsed disclosure at the bottom of a page for
  *                    endpoints and raw values; remembers if it was opened
  *
- * No card inside a card: rows are separated by a divider, never boxed.
+ * No panel inside a panel: rows are separated by a divider, never boxed, and
+ * nothing stands before a row's name, so every name starts at the same place.
  */
 
 import type { ReactNode } from 'react'
-import { DisclosurePanel, InfoHint, Section } from '../ui'
+import { Btn, Card, InfoHint } from '../ui'
 import { ConnectionStatus, type ConnectionState } from '../ui/ConnectionStatus'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
 import { usePersistentState } from '../../lib/usePersistentState'
@@ -33,7 +36,7 @@ export function SettingsList({
    * What this group is for. A plain string sits behind an (i) in the header:
    * every section opened with an intro sentence, eight on General and five
    * lines for Voice at 390 px, before the rows said it again (round-3 review
-   * 2026-11-19). A node (already one line + its own (i)) still renders inline.
+   * 2026-11-19). A node (already one line + its own (i)) sits beside the title.
    */
   description?: ReactNode
   action?: ReactNode
@@ -42,22 +45,27 @@ export function SettingsList({
 }) {
   const hint = typeof description === 'string' ? description : null
   return (
-    <div id={id} className={id ? 'scroll-mt-6' : undefined}>
-      <Section
-        title={title}
-        action={
-          hint || action ? (
-            <>
-              {hint ? <InfoHint content={hint} /> : null}
-              {action}
-            </>
-          ) : undefined
-        }
-      >
-        {description && !hint ? <p className="-mt-1 mb-1 text-sm text-fg-muted">{description}</p> : null}
-        <div className="divide-y divide-edge-subtle">{children}</div>
-      </Section>
-    </div>
+    <Card id={id} className="scroll-mt-6">
+      <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 className="flex items-center gap-1 text-sm font-semibold text-fg">
+          {title}
+          {hint ? <InfoHint content={hint} /> : null}
+        </h2>
+        {description && !hint ? <span className="text-2xs text-fg-faint">{description}</span> : null}
+        {action ? <div className="ml-auto flex max-w-full shrink-0 items-center gap-2">{action}</div> : null}
+      </div>
+      {/* Rows run to the panel's edges and keep its 16 px inset, so the hairlines meet the frame. */}
+      <div className="-mx-4 -mb-3 divide-y divide-rule-subtle border-t border-rule-subtle [&>*]:px-4">{children}</div>
+    </Card>
+  )
+}
+
+/** A saved choice in words: what a viewer sees in place of a control that would not move for them. */
+export function SettingValue({ children, 'data-testid': testId = 'setting-value' }: { children: ReactNode; 'data-testid'?: string }) {
+  return (
+    <span className="text-sm font-medium text-fg" data-testid={testId}>
+      {children}
+    </span>
   )
 }
 
@@ -94,7 +102,7 @@ export function RowStatus({ status }: { status: RowStatusValue }) {
         )
       })()}
       {status.detail ? (
-        <span className="line-clamp-1 text-sm text-fg-secondary" title={typeof status.detail === 'string' ? status.detail : undefined}>
+        <span className="text-2xs text-fg-faint" title={typeof status.detail === 'string' ? status.detail : undefined}>
           {/* "Verified 19h ago · last used 4m ago" is two facts, drawn as two (text walls round 4). */}
           {typeof status.detail === 'string' && status.detail.includes(' · ')
             ? status.detail.split(' · ').map((part, i) => (
@@ -112,17 +120,16 @@ export function RowStatus({ status }: { status: RowStatusValue }) {
 
 export function SettingsRow({
   id,
-  icon,
   title,
   purpose,
   tag,
+  note,
   status,
   action,
   children,
+  below,
 }: {
   id?: string
-  /** A BrandIcon for a service, or a console icon for a Mushi setting. */
-  icon?: ReactNode
   title: ReactNode
   /** One plain-English line: what this does for you. */
   purpose?: ReactNode
@@ -131,11 +138,15 @@ export function SettingsRow({
    * and 5, owner 2026-12-15): without it a row whose purpose moved there showed nothing under its title.
    */
   tag?: string
+  /** A second 12 px line: who may change it, or what the choice leaves out. */
+  note?: ReactNode
   status?: RowStatusValue | ReactNode
-  /** The one obvious action. */
+  /** The control, at the row's right edge: a switch, a choice, a button. */
   action?: ReactNode
-  /** Fields or details that belong to this row. */
+  /** Fields that belong to this row, in the column on the right. */
   children?: ReactNode
+  /** A form or a list that needs the whole width, under the row. */
+  below?: ReactNode
 }) {
   // The purposes that already had an (i) (a lead sentence plus more): now wholly in it, no line on screen.
   // A row with a `tag` always shows the tag and keeps its purpose in the (i), short or long (text
@@ -148,23 +159,12 @@ export function SettingsRow({
       (status as ReactNode)
     )
   return (
-    // ADR 0099: a settings row is two columns from lg up (what it is on the
-    // left, its controls on the right), so a page of settings reads as one
-    // ruled form instead of a tall stack.
-    <div id={id} className="scroll-mt-6 py-2.5 lg:flex lg:items-start lg:gap-8">
-      <div className="flex min-w-0 items-start gap-2.5 lg:w-80 lg:shrink-0">
-        {icon ? (
-          <span
-            // The row's title already names the service.
-            aria-hidden="true"
-            className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center text-fg-muted [&>svg]:h-4 [&>svg]:w-4"
-          >
-            {icon}
-          </span>
-        ) : null}
-        <div className="min-w-0 flex-1">
-          {/* A plain purpose sits in the (i) beside the title (text walls round 2, owner 2026-12-15); a node (a link, a value) stays a line. */}
-          {/* A long purpose sits in the (i) beside the title (text walls round 2); a short one stays a line.
+    // ADR 0147: the name and its one line on the left, the control at the right edge. Fields take a
+    // column of one width, so they start and end at the same place down the panel.
+    <div id={id} className="scroll-mt-6 py-3" data-settings-row="">
+      <div className={children ? 'lg:flex lg:items-start lg:gap-6' : 'flex flex-wrap items-center gap-x-6 gap-y-2'}>
+        <div className="min-w-0 flex-1 max-sm:basis-full">
+          {/* A plain purpose sits in the (i) beside the title (text walls round 2, owner 2026-12-15); a node (a link, a value) stays a line.
               The row keeps one control either way, as before (ADR 0069 control budget). */}
           <h3 className="flex items-center gap-1 text-sm font-medium text-fg">
             {title}
@@ -173,19 +173,23 @@ export function SettingsRow({
           {/* The (i)'s accessible name carries the long purpose to screen readers; no second copy.
               Its short tag stays on screen, so the row still says what it is for. */}
           {longPurpose ? (
-            tag ? <p className="mt-0.5 text-sm text-fg-muted" data-testid="settings-row-tag">{tag}</p> : null
+            tag ? <p className="max-w-md text-2xs text-fg-faint" data-testid="settings-row-tag">{tag}</p> : null
           ) : purpose ? (
             <RowPurpose purpose={purpose} />
           ) : null}
-          {statusNode ? <div className="mt-1">{statusNode}</div> : null}
+          {note ? <div className="max-w-md text-2xs text-fg-faint">{note}</div> : null}
+          {statusNode ? <div className="mt-1 max-w-md">{statusNode}</div> : null}
         </div>
+        {children ? (
+          <div className="mt-2 min-w-0 space-y-2 lg:mt-0 lg:w-md lg:shrink-0">
+            {action ? <div className="flex flex-wrap items-center gap-2 lg:justify-end">{action}</div> : null}
+            {children}
+          </div>
+        ) : action ? (
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 sm:justify-end">{action}</div>
+        ) : null}
       </div>
-      {action || children ? (
-        <div className={`mt-2 min-w-0 flex-1 space-y-2.5 lg:mt-0 ${icon ? 'max-lg:pl-7.5' : ''}`}>
-          {action ? <div className="flex flex-wrap items-center gap-2 lg:justify-end">{action}</div> : null}
-          {children}
-        </div>
-      ) : null}
+      {below ? <div className="mt-3 space-y-2.5 empty:hidden">{below}</div> : null}
     </div>
   )
 }
@@ -205,13 +209,50 @@ export function splitPurpose(purpose: string): { lead: string; more: string | nu
 }
 
 function RowPurpose({ purpose }: { purpose: ReactNode }) {
-  if (typeof purpose !== 'string') return <p className="mt-0.5 text-sm text-fg-muted">{purpose}</p>
+  if (typeof purpose !== 'string') return <p className="max-w-md text-2xs text-fg-faint">{purpose}</p>
   const { lead, more } = splitPurpose(purpose)
   return (
-    <p className="mt-0.5 flex items-start gap-1 text-sm text-fg-muted" data-testid="settings-row-purpose">
+    <p className="flex max-w-md items-start gap-1 text-2xs text-fg-faint" data-testid="settings-row-purpose">
       <span className="min-w-0">{lead}</span>
-      {more ? <span className="mt-0.5 shrink-0"><InfoHint content={more} /></span> : null}
+      {more ? <span className="shrink-0"><InfoHint content={more} /></span> : null}
     </p>
+  )
+}
+
+/** A closed group of settings most people never open: its name, what it holds, and Show. */
+export function SettingsFold({
+  id,
+  title,
+  holds,
+  open,
+  onToggle,
+  bodyId,
+  toggleTestId,
+  children,
+}: {
+  id?: string
+  title: string
+  holds: readonly string[]
+  open: boolean
+  onToggle: () => void
+  bodyId?: string
+  toggleTestId?: string
+  /** What it holds, when that belongs in this panel; leave it out when the group opens as panels of its own. */
+  children?: ReactNode
+}) {
+  return (
+    <Card id={id} className="scroll-mt-6">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-fg">{title}</h2>
+          {holds.length > 0 ? <p className="max-w-sm text-2xs text-fg-faint">{holds.join(', ')}</p> : null}
+        </div>
+        <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={open} aria-controls={bodyId} aria-label={`${open ? 'Hide' : 'Show'} ${title}`} onClick={onToggle} data-testid={toggleTestId}>
+          {open ? 'Hide' : 'Show'}
+        </Btn>
+      </div>
+      {open && children ? <div className="-mx-4 mt-3 border-t border-rule-subtle px-4 pt-3">{children}</div> : null}
+    </Card>
   )
 }
 
@@ -233,14 +274,8 @@ export function DeveloperDetails({
     validate: (v): v is boolean => typeof v === 'boolean',
   })
   return (
-    <DisclosurePanel
-      title={<span>Developer details</span>}
-      // The hint hides on a phone: next to the title it centred and wrapped onto 3 lines (2026-11-18).
-      trailing={<span className="hidden text-xs font-normal text-fg-muted sm:inline">Endpoints and raw values</span>}
-      open={open}
-      onOpenChange={setOpen}
-    >
+    <SettingsFold title="Developer details" holds={[]} open={open} onToggle={() => setOpen(!open)}>
       {children}
-    </DisclosurePanel>
+    </SettingsFold>
   )
 }

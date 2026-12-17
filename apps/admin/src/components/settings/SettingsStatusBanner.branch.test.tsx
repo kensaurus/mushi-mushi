@@ -69,17 +69,24 @@ describe('SettingsStatusBanner branch pattern', () => {
     expect(host.textContent).toContain('1 not working, 2 to tidy up.')
   })
 
-  it('only tidy-up left: an info line, not a red banner', () => {
-    render({
-      keySummary: { attention: 0, expiring: 0, checking: 0, working: 3, replaced: 1, off: 0, duplicate: 1, total: 5 },
-      onTab: () => {},
-    })
-    expect(host.textContent).toContain('2 keys to tidy up')
-    // Scorecard 2026-12-02: "Nothing is broken" under a primary yellow button contradicted itself.
-    expect(host.textContent).not.toContain('Nothing is broken')
-    const tidy = host.querySelector('[data-testid="settings-banner-tidy"]')
-    expect(tidy?.textContent).toBe('Review keys')
-    expect(tidy?.className).not.toContain('bg-brand')
+  // ADR 0147: an alert only when something needs the person. A copy to tidy up is said by its row and
+  // counted on the AI keys tab (scorecard 2026-12-02: housekeeping is not a fault).
+  it('only tidy-up left, or nothing at all: no alert', () => {
+    render({ keySummary: { attention: 0, expiring: 0, checking: 0, working: 3, replaced: 1, off: 0, duplicate: 1, total: 5 }, onTab: () => {} })
+    expect(host.textContent).toBe('')
+    render({ keySummary: { attention: 0, expiring: 0, checking: 0, working: 1, replaced: 0, off: 0, duplicate: 0, total: 1 }, onTab: () => {} })
+    expect(host.textContent).toBe('')
+  })
+
+  it('each tab shows only what it can fix: the widget on SDK & connection, nothing on the others', () => {
+    const stats = { ...EMPTY_SETTINGS_STATS, sdkConfigEnabled: false }
+    render({ stats, tab: 'sdk' })
+    expect(host.textContent).toContain('The bug widget is off')
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/connect#connect-sdk')
+    for (const tab of ['byok', 'tools', 'voice', 'security', 'display'] as const) {
+      render({ stats, tab })
+      expect(host.textContent, tab).toBe('')
+    }
   })
 
   it('rides under "The bug widget is off", which still leads', () => {

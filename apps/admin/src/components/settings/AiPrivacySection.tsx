@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/settings/AiPrivacySection.tsx
- * PURPOSE: Settings → AI keys → AI privacy (ADR 0096). Which model providers
+ * PURPOSE: Settings → AI keys → How AI runs: AI privacy (ADR 0096). Which model providers
  *          this app's own OpenRouter keys may reach:
  *            off             — OpenRouter picks any provider.
  *            no_training     — only providers that don't train on your data.
@@ -17,9 +17,9 @@ import { useState } from 'react';
 import { apiFetch } from '../../lib/supabase';
 import { usePageData } from '../../lib/usePageData';
 import { describeByokError } from '../../lib/byokErrors';
-import { ResultChip, SegmentedControl, type SegmentedControlOption } from '../ui';
-import { IconShield } from '../icons';
-import { SettingsList, SettingsRow } from './SettingsRow';
+import { Btn, InfoHint, ResultChip, SegmentedControl, Skeleton, type SegmentedControlOption } from '../ui';
+import { StatusPill } from '../signal/StatusMark';
+import { SettingsRow } from './SettingsRow';
 
 export type OpenRouterPrivacy = 'off' | 'no_training' | 'zero_retention';
 
@@ -82,27 +82,52 @@ export function AiPrivacySection() {
     reload();
   }
 
-  if (loading || error) return null;
+  // The row keeps its place while it is read, and says so when it could not be (ADR 0147).
+  if (!data && (loading || error)) {
+    return (
+      <SettingsRow
+        id="ai-privacy"
+        title="AI privacy"
+        purpose={loading ? 'Reading the setting…' : undefined}
+        action={
+          loading ? (
+            <Skeleton className="h-8 w-64" />
+          ) : (
+            <>
+              <StatusPill status="failed" label="Could not load" />
+              <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => reload()}>
+                Retry
+              </Btn>
+            </>
+          )
+        }
+      />
+    );
+  }
 
   return (
-    <SettingsList id="ai-privacy" title="AI privacy" description={HINT}>
-      <SettingsRow
-        icon={<IconShield size={16} />}
-        title="OpenRouter providers"
-        purpose={privacyLine(level)}
-      >
+    <SettingsRow
+      id="ai-privacy"
+      title={
+        <>
+          AI privacy
+          <InfoHint content={HINT} />
+        </>
+      }
+      purpose={privacyLine(level)}
+      note={level === 'zero_retention' ? ZERO_RETENTION_NOTE : undefined}
+      action={
         <SegmentedControl
           ariaLabel="Which OpenRouter providers your keys may reach"
-          size="sm"
           wrap
+          className="inline-flex"
           value={level}
           options={PRIVACY_OPTIONS}
           disabled={saving}
           onChange={(next) => void choose(next)}
         />
-        {level === 'zero_retention' ? <p className="text-2xs text-fg-muted">{ZERO_RETENTION_NOTE}</p> : null}
-        {feedback ? <ResultChip tone={feedback.ok ? 'success' : 'error'}>{feedback.message}</ResultChip> : null}
-      </SettingsRow>
-    </SettingsList>
+      }
+      below={feedback ? <ResultChip tone={feedback.ok ? 'success' : 'error'}>{feedback.message}</ResultChip> : undefined}
+    />
   );
 }

@@ -1,18 +1,24 @@
 /**
  * FILE: apps/admin/src/components/settings/SettingsStatusBanner.tsx
- * PURPOSE: The one line at the top of Settings: the most important thing to
- *          do, with its button. Key problems are counted from the same
- *          saved-keys list the AI keys rows use (`keySummary`), so the banner
- *          and the rows always agree; the server's counts are only used when
- *          that list could not be read. Sentry counts as set up when a DSN
- *          is saved, or when the shared Integrations verdict is Working
- *          (auth token + org slug, issues coming in) — a DSN-only flag left
- *          the banner on "connect Sentry" while that row said Working.
+ * PURPOSE: The one alert at the top of a Settings tab (ADR 0147): the most
+ *          important thing to do, with its button, and nothing when nothing
+ *          needs the person. General, where Settings opens, shows the most
+ *          urgent of keys, the widget, the fix-branch pattern and Slack; SDK &
+ *          connection shows the widget being off. The AI keys tab has its own,
+ *          which names the key (ByokPanel), and the other tabs have none.
+ *          An optional step, a key to test or a copy to tidy up is said by its
+ *          row and the tab's count, never up here.
+ *          Key problems are counted from the same saved-keys list the AI keys
+ *          rows use (`keySummary`), so the alert and the rows always agree; the
+ *          server's counts are only used when that list could not be read.
+ *          Sentry counts as set up when a DSN is saved, or when the shared
+ *          Integrations verdict is Working (auth token + org slug, issues
+ *          coming in).
  */
 
 import { Btn } from '../ui'
 import { usePageCopy } from '../../lib/copy'
-import { StatusBannerShell } from '../StatusBannerShell'
+import { SettingsAlert } from './SettingsAlert'
 import { keysNeedingAction, keysToTidy, type KeySummary } from './keyStatus'
 import type { SettingsStats, SettingsTabId } from './types'
 import { slackAlertsReady } from './slackAlertStatus'
@@ -20,6 +26,8 @@ import type { ConnectionView } from '../../lib/integrationConnection'
 
 interface Props {
   stats: SettingsStats
+  /** The tab it stands on; each tab shows only what it can fix, General what matters most. */
+  tab?: SettingsTabId
   /** Counts from keyStatus.summarizeKeys; null when the key list is unavailable. */
   keySummary?: KeySummary | null
   /** A usable Anthropic key exists (pooled or legacy). */
@@ -86,6 +94,7 @@ export function settingsBannerPriority(
 
 export function SettingsStatusBanner({
   stats,
+  tab = 'general',
   keySummary = null,
   hasAnthropicKey = stats.byokAnthropicConfigured,
   sentry = null,
@@ -96,10 +105,9 @@ export function SettingsStatusBanner({
   const copy = usePageCopy('/settings')
   const actions = copy?.actionLabels ?? {}
   const projectLabel = stats.projectName ?? 'this project'
-  const priority = settingsBannerPriority(stats, keySummary, hasAnthropicKey, sentry)
-  const go = (tab: SettingsTabId, label: string) =>
+  const go = (to: SettingsTabId, label: string) =>
     onTab ? (
-      <Btn kind="open" size="sm" variant="primary" onClick={() => onTab(tab)}>
+      <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab(to)}>
         {label}
       </Btn>
     ) : null
@@ -109,32 +117,34 @@ export function SettingsStatusBanner({
     </Btn>
   ) : null
 
-  // Problems first. A broken pattern only falls back to the default, so a
-  // bigger problem (keys, the widget off) keeps the banner and the pattern
-  // rides along as a second line; below those, the pattern leads.
-  const withBranch = (main: string) =>
-    branchPatternInvalid ? (
-      <>
-        <span className="block">{main}</span>
-        <span className="mt-1 flex flex-wrap items-center gap-x-2" data-testid="settings-banner-branch">
-          <span>{BRANCH_LINE}</span>
-          {fixBranch}
-        </span>
-      </>
-    ) : (
-      main
-    )
-  const carriesBranch = priority === 'keys_attention' || priority === 'keys_expiring' || priority === 'sdk_off'
-  if (branchPatternInvalid && !carriesBranch) {
+  if (tab === 'sdk') {
+    if (stats.sdkConfigEnabled) return null
     return (
-      <StatusBannerShell
+      <SettingsAlert
         tone="warn"
-        title="Fix branch pattern no longer allowed"
-        subtitle="Fixes use the default pattern until you reset or edit it. Other settings still save."
-        action={fixBranch}
-      />
+        title="The bug widget is off."
+        action={
+          <Btn kind="open" size="sm" variant="ghost" to="/connect#connect-sdk">
+            Turn it on in Connect
+          </Btn>
+        }
+      >
+        {`People using ${projectLabel} can't send bug reports.`}
+      </SettingsAlert>
     )
   }
+  if (tab !== 'general') return null
+
+  const priority = settingsBannerPriority(stats, keySummary, hasAnthropicKey, sentry)
+  // Problems first. A broken pattern only falls back to the default, so a
+  // bigger problem (keys, the widget off) keeps the alert and the pattern
+  // rides along; below those, the pattern leads.
+  const carried = branchPatternInvalid ? (
+    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="settings-banner-branch">
+      <span>{BRANCH_LINE}</span>
+      {fixBranch}
+    </span>
+  ) : null
 
   switch (priority) {
     case 'keys_attention': {
@@ -150,108 +160,61 @@ export function SettingsStatusBanner({
         rest > 0 ? `${rest} to check or replace` : null,
       ].filter(Boolean)
       return (
-        <StatusBannerShell
+        <SettingsAlert
           tone="danger"
-          // The title counts every problem the banner lists: the keys, plus the
+          // The title counts every problem the alert lists: the keys, plus the
           // branch pattern when it rides along (round-2 review 2026-11-18).
           title={
             branchPatternInvalid
-              ? `${plural(n, 'key')} and the fix branch pattern need your attention`
-              : `${plural(n, 'key')} ${n === 1 ? 'needs' : 'need'} your attention`
+              ? `${plural(n, 'key')} and the fix branch pattern need your attention.`
+              : `${plural(n, 'key')} ${n === 1 ? 'needs' : 'need'} your attention.`
           }
-          subtitle={withBranch(
-            parts.length > 1 ? `${parts.join(', ')}. Each row in AI keys says what to do.` : 'Each row in AI keys says what to do.',
-          )}
           action={go('byok', actions.byok ?? 'Fix keys')}
-        />
+        >
+          {parts.length > 1 ? `${parts.join(', ')}.` : null}
+          {carried}
+        </SettingsAlert>
       )
     }
     case 'keys_expiring': {
       const n = keySummary ? keySummary.expiring : (stats.byokKeysExpiring ?? 0)
       return (
-        <StatusBannerShell
-          tone="warn"
-          title={`${plural(n, 'key')} ${n === 1 ? 'expires' : 'expire'} within a week`}
-          subtitle={withBranch('Create a new key at the provider and add it before the old one stops working.')}
-          action={go('byok', 'Replace keys')}
-        />
+        <SettingsAlert tone="warn" title={`${plural(n, 'key')} ${n === 1 ? 'expires' : 'expire'} within a week.`} action={go('byok', 'Replace keys')}>
+          Add a new key before the old one stops.
+          {carried}
+        </SettingsAlert>
       )
     }
-    case 'no_anthropic':
-      return (
-        <StatusBannerShell
-          tone="info"
-          title="Optional: add your own Claude key"
-          subtitle="Until then, diagnoses and fixes bill the shared server key."
-          action={go('byok', actions.byok ?? 'Add Claude key')}
-        />
-      )
     case 'sdk_off':
       return (
-        <StatusBannerShell
-          tone="warn"
-          title="The bug widget is off"
-          subtitle={withBranch(`People using ${projectLabel} can't send bug reports until it is turned on.`)}
-          action={go('sdk', actions.sdk ?? 'Open SDK & connection')}
-        />
-      )
-    case 'keys_unchecked': {
-      const n = keySummary ? keySummary.checking : stats.byokKeysUntested
-      return (
-        <StatusBannerShell
-          tone="info"
-          title={`${plural(n, 'key')} not checked yet`}
-          subtitle="Mushi Mushi won't use a key until the provider accepts it. Press Test on each one."
-          action={go('byok', actions.test ?? 'Test keys')}
-        />
-      )
-    }
-    case 'keys_tidy': {
-      const n = keySummary ? keysToTidy(keySummary) : 0
-      return (
-        <StatusBannerShell
-          tone="info"
-          title={`${plural(n, 'key')} to tidy up`}
-          subtitle="Replaced or saved twice. Each row on AI keys says which one to remove."
-          // Housekeeping, not a fault: a link, never the page's primary button (scorecard 2026-12-02).
-          action={onTab ? (
-            <Btn kind="open" size="sm" variant="link" onClick={() => onTab('byok')} data-testid="settings-banner-tidy">
-              Review keys
-            </Btn>
-          ) : null}
-        />
-      )
-    }
-    case 'slack_incomplete':
-      return (
-        <StatusBannerShell
-          tone="warn"
-          title="Slack alerts cannot be sent yet"
-          subtitle="A Slack setting is saved, but nothing can post. Add Mushi Mushi to Slack and pick a channel, or paste a webhook."
-          action={go('general', 'Finish Slack setup')}
-        />
-      )
-    case 'routing_optional':
-      return (
-        <StatusBannerShell
-          tone="ok"
-          title="Settings are ready"
-          subtitle="Optional next step: send bug alerts to Slack, or turn Sentry errors into reports."
-          action={
-            <Btn kind="open" to="/integrations/config" size="sm" variant="ghost">
-              {actions.integrations ?? 'Integrations'}
-            </Btn>
-          }
-        />
+        <SettingsAlert tone="warn" title="The bug widget is off." action={go('sdk', actions.sdk ?? 'Open SDK & connection')}>
+          {`People using ${projectLabel} can't send bug reports.`}
+          {carried}
+        </SettingsAlert>
       )
     default:
-      return (
-        <StatusBannerShell
-          tone="ok"
-          title={`Settings are ready for ${projectLabel}`}
-          subtitle="Everything that is set up is working. Send a test bug any time to check the whole path."
-          action={go('sdk', actions.pipeline ?? 'Send a test bug')}
-        />
-      )
   }
+  if (branchPatternInvalid) {
+    return (
+      <SettingsAlert tone="warn" title="Fix branch pattern no longer allowed." action={fixBranch}>
+        Fixes use the default pattern until you reset or edit it.
+      </SettingsAlert>
+    )
+  }
+  if (priority === 'slack_incomplete') {
+    return (
+      <SettingsAlert
+        tone="warn"
+        title="Slack alerts cannot be sent yet."
+        action={
+          <Btn kind="open" size="sm" variant="ghost" to="/integrations/config#slack">
+            Finish Slack setup
+          </Btn>
+        }
+      >
+        Add Mushi Mushi to Slack and pick a channel, or paste a webhook.
+      </SettingsAlert>
+    )
+  }
+  return null
 }

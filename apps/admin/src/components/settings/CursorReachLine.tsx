@@ -46,7 +46,7 @@ export function CursorReachLine({ reach, onCheckAgain, checking }: { reach: Curs
   if (!line) return null
   const tone = line.tone === 'warn' ? 'text-warn' : line.tone === 'ok' ? 'text-fg-secondary' : 'text-fg-muted'
   return (
-    <div className="space-y-0.5 text-xs" data-testid="byok-cursor-reach">
+    <div className="space-y-0.5 text-2xs" data-testid="byok-cursor-reach">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className={tone}>{line.text}</span>
         {line.connect ? (
