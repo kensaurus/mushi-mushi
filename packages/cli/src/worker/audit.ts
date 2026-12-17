@@ -47,12 +47,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { clearWorktree, defaultBranch, failureTail, git, hostGitRun, installCommand, installDeps, type Api } from '../commands/work.js'
+import { defaultBranch, failureTail, git, installCommand, installDeps, type Api } from '../commands/work.js'
 import { agentRun, agentSpec, type LocalAgent } from '../commands/work-agents.js'
 import { parseAuditCheck, recheckReport } from '../commands/work-recheck.js'
 import { absentHeldByWrapper, patternRoot } from './audit-patterns.js'
 import { withPlainWriting } from '../lib/plain-writing.js'
-import { prepareTarget, type BoxTarget, type Sandbox } from './sandbox.js'
+import { dropRun, openRun, runSource } from './run-store.js'
+import type { BoxTarget, Sandbox } from './sandbox.js'
 import { readWorktreeFile } from './worktree-files.js'
 
 /** One model call; the 2026-10-26 loop needed a hard stop at 15 min. */
@@ -437,11 +438,10 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
     const refusal = auditRefusal(o.sandbox, agent)
     if (refusal) return { result: 'failed', failureKind: 'infra', detail: refusal }
     const base = await defaultBranch(o.repoDir)
-    await git(o.repoDir, ['fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`])
-    mkdirSync(root, { recursive: true })
-    await clearWorktree(o.repoDir, wt)
-    await git(o.repoDir, ['worktree', 'add', '--detach', wt, `refs/remotes/origin/${base}`])
-    const target = await prepareTarget(hostGitRun, o.repoDir, wt)
+    const source = await runSource(o.repoDir, o.log)
+    await git(source, ['fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`])
+    const sha = await git(source, ['rev-parse', `refs/remotes/origin/${base}`])
+    const target = await openRun({ source, repoDir: o.repoDir, wt, sha, base, fullConfig: o.sandbox.state === 'off' })
     readOnly = { ...target, readOnly: true }
     // The package script of a check is repo code: it runs in the sandbox, with no credentials.
     const box = o.sandbox.repo(target)
@@ -451,7 +451,6 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
     if (o.recheck) {
       const list = await api<RecheckList>(`/v1/worker/claims/${claimId}/recheck`)
       const sweep = recheckSweep(list, wt)
-      const sha = (await git(wt, ['rev-parse', 'HEAD'])).trim()
       const out = await api<{ closed: number; requeued: number; deferredDropped: number }>(`/v1/worker/claims/${claimId}/recheck`, {
         method: 'POST',
         body: JSON.stringify({ sha, base, results: sweep.results, deferredGone: sweep.deferredGone }),
@@ -463,7 +462,7 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
       o.log(`  audit: ${swept}`)
     }
     if (o.propose === false) return { result: filed ? 'filed' : 'no_change', detail: swept || 'the app is at its open cap; nothing proposed' }
-    const files = (await git(wt, ['ls-tree', '-r', '--name-only', 'HEAD'])).split('\n').filter(Boolean)
+    const files = (await git(source, ['ls-tree', '-r', '--name-only', sha])).split('\n').filter(Boolean)
     const pick = nextScreen(state, listScreens(files))
     state = pick.state
     if (!pick.screen) return { result: 'no_change', detail: 'no screen or UI file found in the default branch' }
@@ -563,6 +562,6 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
     saveAuditState(o.laneName, state)
     return { result: 'failed', failureKind: 'infra', detail: message.slice(0, 600) }
   } finally {
-    await clearWorktree(o.repoDir, wt).catch(() => undefined)
+    dropRun(wt)
   }
 }

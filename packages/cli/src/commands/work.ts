@@ -19,7 +19,7 @@
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, win32 } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
@@ -38,7 +38,8 @@ import { localRedGreen, redGreenConcern, redGreenLine } from './red-green.js'
 import { withPlainWriting } from '../lib/plain-writing.js'
 import { capUntrusted, fenceUntrustedText, neutralizeFenceTags, revealInvisible, untrustedBlock, untrustedNote } from './untrusted-fence.js'
 import { AI_GENERATED_LABEL, aiGeneratedTrailer, withAiGeneratedLine } from './ai-disclosure.js'
-import { emptyDir, openSandbox, parseSandboxSetting, prepareTarget, sharedGitLinksProblem, stripUserinfo, type BoxTarget, type RunFn, type Sandbox, type SandboxSetting } from '../worker/sandbox.js'
+import { dropRun, openRun, runSource, sealRun, takeCommit } from '../worker/run-store.js'
+import { emptyDir, openSandbox, parseSandboxSetting, stripUserinfo, type BoxTarget, type RunFn, type Sandbox, type SandboxSetting } from '../worker/sandbox.js'
 import { ensureMirror, githubRepo, hostGitEnvNoCreds, mirrorNumstat, prePushLines, pushFromMirror, runPrePushHook, verifyCommit } from './work-push.js'
 import { agentCommitArgs, type AgentRunIdentity } from './agent-identity.js'
 
@@ -668,45 +669,28 @@ export function runProc(cmd: string, args: readonly string[], opts: { cwd?: stri
   })
 }
 
-/**
- * Remove the worktree folder an earlier run left, also when git no longer
- * knows it as a worktree (a killed run): otherwise `worktree add` fails on the
- * existing folder on every run. The folder is Mushi's own cache.
- */
-/** Used by the local worker (worker/conflicts.ts, worker/audit.ts). */
-export async function clearWorktree(repoDir: string, wt: string, run: RunFn = runProc): Promise<void> {
-  // Deleted as a folder, never through `git worktree remove`: an agent may
-  // have run in it, and host git must not read what it left (ADR 0087).
-  // `prune` below drops git's record of it.
-  if (existsSync(wt)) rmSync(wt, { recursive: true, force: true })
-  // A run killed inside `worktree add` leaves git's record locked as
-  // "initializing" with no folder; prune skips locked records, so every later
-  // run failed with "already used by worktree" in a loop (yen-yen, 2026-10-30).
-  // The path is Mushi's own cache, so unlocking it is safe.
-  await hostGitRun('git', ['worktree', 'unlock', wt], { cwd: repoDir }, run)
-  await hostGitRun('git', ['worktree', 'prune'], { cwd: repoDir }, run)
-}
-
 /** git commands that talk to the remote: the only ones host git runs with the machine's credentials. */
 const NETWORK_GIT = new Set(['fetch', 'ls-remote', 'push'])
-/** git commands host git runs in the clone that write its refs, logs or objects. */
-const WRITES_CLONE = new Set(['fetch', 'worktree'])
+/** How long a host git command may run when its caller names no limit: nothing it meets in a clone may hold a lane. */
+const HOST_GIT_TIMEOUT_MS = 10 * 60_000
 
 /**
- * Host git, in the person's own clone (ADR 0087): never a worktree after an
- * agent ran in it (that goes through the sandbox), with the repo's hooks off
- * (checking out an agent's branch must not run that branch's hooks here) and
- * no fsmonitor, and with the machine's credentials only for fetch,
- * ls-remote and push. Everything else runs with no token and no credential
- * helper. What writes refs, logs or packs in the clone first checks that no
- * link stands in their place (sharedGitLinksProblem).
+ * Host git, in the person's clone, the worker's own (run-store.ts) or the push
+ * mirror (ADR 0087): never in a run's checkout or git folder, which only the
+ * sandbox opens. The repo's hooks, fsmonitor and replaced objects are off, and
+ * so is git's tidying in the background, which would go on after the command
+ * ends (the worker clone is tidied by a `gc` of its own, in the foreground).
+ * The machine's credentials are there only for fetch, ls-remote and push;
+ * everything else runs with no token and no credential helper.
  */
 export function hostGitRun(cmd: string, args: readonly string[], opts: Parameters<typeof runProc>[2] = {}, run: RunFn = runProc): Promise<Proc> {
   const net = NETWORK_GIT.has(args[0] ?? '')
-  const gitDir = opts.cwd && WRITES_CLONE.has(args[0] ?? '') ? join(opts.cwd, '.git') : null
-  const unusable = gitDir && lstatSync(gitDir, { throwIfNoEntry: false })?.isDirectory() ? sharedGitLinksProblem(gitDir) : null
-  if (unusable) return Promise.resolve({ code: 1, stdout: '', stderr: unusable, timedOut: false })
-  return run(cmd, ['-c', `core.hooksPath=${emptyDir()}`, '-c', 'core.fsmonitor=false', ...args], { ...opts, env: opts.env ?? (net ? process.env : hostGitEnvNoCreds()) })
+  const tidying = args[0] === 'gc' ? ['-c', 'gc.autoDetach=false', '-c', 'maintenance.autoDetach=false'] : ['-c', 'gc.auto=0', '-c', 'maintenance.auto=false']
+  return run(cmd, ['-c', `core.hooksPath=${emptyDir()}`, '-c', 'core.fsmonitor=false', ...tidying, ...args], {
+    timeoutMs: HOST_GIT_TIMEOUT_MS,
+    ...opts,
+    env: opts.env ?? (net ? { ...process.env, GIT_NO_REPLACE_OBJECTS: '1' } : hostGitEnvNoCreds()),
+  })
 }
 
 /** The clone's origin address, read on the host from the clone's own config (the sandbox cannot write it). */
@@ -748,10 +732,10 @@ export async function pushChecked(o: {
   log: (line: string) => void
   run?: RunFn
 }): Promise<void> {
-  if (!o.target.git) throw new MushiCliError('E_INTERNAL', 'the worktree has no git folders to push from')
+  if (!o.target.git) throw new MushiCliError('E_INTERNAL', 'the run has no git folder to push from')
   await runPrePushHook(o.box, {
     wt: o.target.wt,
-    adminDir: o.target.git.adminDir,
+    store: o.target.git.store,
     url: stripUserinfo(o.url),
     lines: prePushLines({ localRef: o.localRef, sha: o.sha, remoteRef: `refs/heads/${o.branch}`, remoteSha: o.remoteSha }),
     log: o.log,
@@ -1055,6 +1039,16 @@ interface RecheckSweep {
   plan?: Pick<BacklogPlan, 'patterns' | 'collapsed' | 'remaining'>
 }
 
+/** The base branch checked out to be read, with no agent and no repo code run in it. */
+async function openBase(repoDir: string, base: string, name: string, log: (line: string) => void): Promise<{ wt: string; sha: string }> {
+  const source = await runSource(repoDir, log)
+  await git(source, ['fetch', '--quiet', 'origin', base])
+  const sha = await git(source, ['rev-parse', `refs/remotes/origin/${base}`])
+  const wt = join(homedir(), '.cache', 'mushi', 'work', basename(repoDir), name)
+  await openRun({ source, repoDir, wt, sha })
+  return { wt, sha }
+}
+
 /**
  * `mushi work --recheck`: every open code-audit report's own check, run again
  * on one worktree at the base branch. No install, no agent, no tokens. A
@@ -1063,13 +1057,7 @@ interface RecheckSweep {
  */
 async function recheckBacklog(api: Api, repoDir: string, o: { dryRun: boolean; log: (line: string) => void; readFile?: (path: string) => string | null }): Promise<RecheckSweep> {
   const base = await defaultBranch(repoDir)
-  await git(repoDir, ['fetch', '--quiet', 'origin', base])
-  const root = join(homedir(), '.cache', 'mushi', 'work', basename(repoDir))
-  mkdirSync(root, { recursive: true })
-  const wt = join(root, 'recheck')
-  await clearWorktree(repoDir, wt)
-  await git(repoDir, ['worktree', 'add', '--detach', wt, `origin/${base}`])
-  const sha = (await hostGitRun('git', ['rev-parse', 'HEAD'], { cwd: wt })).stdout.trim() || null
+  const { wt, sha } = await openBase(repoDir, base, 'recheck', o.log)
   const out: RecheckSweep = { dryRun: o.dryRun, base, sha, checked: 0, gone: [], stillThere: 0, unclear: 0, closeFailed: 0 }
   try {
     // Read every page first: closing a report moves it out of its status, which would shift the pages.
@@ -1105,7 +1093,7 @@ async function recheckBacklog(api: Api, repoDir: string, o: { dryRun: boolean; l
       }
     }
   } finally {
-    await clearWorktree(repoDir, wt)
+    dropRun(wt)
   }
   const verb = o.dryRun ? 'would close' : 'closed'
   o.log(`Rechecked ${out.checked} open code-audit report(s) on origin/${base}${sha ? ` (${sha.slice(0, 9)})` : ''}: ${verb} ${out.gone.length} that no longer reproduce, ${out.stillThere} still reproduce, ${out.unclear} left to the agent (check unreadable or file moved).`)
@@ -1136,12 +1124,7 @@ interface CollapseOutcome {
  */
 async function collapseBacklog(api: Api, repoDir: string, o: { projectId: string; apply: boolean; applyCap: boolean; tag: string; log: (line: string) => void }): Promise<CollapseOutcome & { plan: ReturnType<typeof collapseGroups>; revertSql: string }> {
   const base = await defaultBranch(repoDir)
-  await git(repoDir, ['fetch', '--quiet', 'origin', base])
-  const root = join(homedir(), '.cache', 'mushi', 'work', basename(repoDir))
-  mkdirSync(root, { recursive: true })
-  const wt = join(root, 'collapse')
-  await clearWorktree(repoDir, wt)
-  await git(repoDir, ['worktree', 'add', '--detach', wt, `origin/${base}`])
+  const { wt } = await openBase(repoDir, base, 'collapse', o.log)
   try {
     const { reports } = await api<{ reports: BacklogRow[] }>(`/v1/admin/work/code-audit/backlog?projectId=${encodeURIComponent(o.projectId)}`)
     const plan = planBacklog(reports, wt)
@@ -1161,16 +1144,17 @@ async function collapseBacklog(api: Api, repoDir: string, o: { projectId: string
     o.log(`Tag ${o.tag}. To undo it, run this once in the SQL editor:\n${revertSql}`)
     return { ...res, plan: groups, revertSql }
   } finally {
-    await clearWorktree(repoDir, wt)
+    dropRun(wt)
   }
 }
 
 /** One report, start to end: the run `mushi work` and the local worker (worker/daemon.ts) both make. */
 export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): Promise<WorkOutcome> {
   const base = await defaultBranch(o.repoDir)
-  await git(o.repoDir, ['fetch', '--quiet', 'origin', base])
+  const source = await runSource(o.repoDir, o.log)
+  await git(source, ['fetch', '--quiet', 'origin', base])
   const firstBranch = branchNameFor(detail.id, detail.category, o.agent)
-  const listed = await runProc('git', ['ls-remote', '--heads', 'origin', firstBranch, `${firstBranch}-*`], { cwd: o.repoDir })
+  const listed = await hostGitRun('git', ['ls-remote', '--heads', 'origin', firstBranch, `${firstBranch}-*`], { cwd: source })
   const onOrigin = new Set(listed.stdout.split('\n').map((l) => l.split('refs/heads/')[1]?.trim()).filter((b): b is string => !!b))
   let branch = firstBranch
   if (onOrigin.size > 0) {
@@ -1186,23 +1170,16 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     o.log(`  branch: ${firstBranch} belongs to a closed pull request; this attempt uses ${branch}`)
   }
 
-  const root = join(homedir(), '.cache', 'mushi', 'work', basename(o.repoDir))
-  mkdirSync(root, { recursive: true })
-  const wt = join(root, detail.id.slice(0, 8))
-  await clearWorktree(o.repoDir, wt)
-  await git(o.repoDir, ['worktree', 'add', '-B', branch, wt, `origin/${base}`])
-  const baseSha = await git(o.repoDir, ['rev-parse', `origin/${base}`])
-  // The worktree's git folders, read before anything else runs in it; from
-  // here on its code (install, agent, hooks, tests) runs in the sandbox.
-  const target = await prepareTarget(hostGitRun, o.repoDir, wt)
+  const wt = join(homedir(), '.cache', 'mushi', 'work', basename(o.repoDir), detail.id.slice(0, 8))
+  const baseSha = await git(source, ['rev-parse', `refs/remotes/origin/${base}`])
+  // A checkout with its own git folder; from here on its code (install, agent, hooks, tests) runs in the sandbox.
+  const target = await openRun({ source, repoDir: o.repoDir, wt, sha: baseSha, branch, base, identity: await commitIdentity(o.repoDir), fullConfig: o.sandbox.state === 'off' })
   const box = o.sandbox.repo(target)
   // Free, before any install or agent: is the report still there at all?
   const recheck = recheckReport(detail, wt)
   if (recheck.gone) {
-    const sha = baseSha || null
-    // The local branch is left: the next run on this report resets it (worktree add -B).
-    await clearWorktree(o.repoDir, wt)
-    return { reportId: detail.id, result: 'gone', outcome: `closed without an agent run: ${recheck.reason}`, note: goneNote(recheck.reason, `origin/${base}`, sha) }
+    dropRun(wt)
+    return { reportId: detail.id, result: 'gone', outcome: `closed without an agent run: ${recheck.reason}`, note: goneNote(recheck.reason, `origin/${base}`, baseSha) }
   }
   if (recheck.reason) o.log(`  recheck: ${recheck.reason}`)
   await installDeps(wt, o.log, box)
@@ -1328,11 +1305,10 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
       ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), redGreenSaid, [detail.id, ...(detail.combined ?? []).map((r) => r.id)].map((id) => `Mushi report: ${id}`).join('\n'), `Made by a local ${spec.label} agent through \`mushi work\`.`), ...agentCommitArgs({ reportId: detail.id, agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })],
       o.log,
       box,
-      o.repoDir,
     )
-    // From here the host takes only the commit's id: checked, then pushed from Mushi's own mirror (work-push.ts).
-    const sha = await git(wt, ['rev-parse', 'HEAD'], box)
-    const mirror = await ensureMirror({ repoDir: o.repoDir, commonDir: target.git!.commonDir, noHooksDir: emptyDir(), run: runProc })
+    // From here the host has only the commit: taken into Mushi's own mirror, checked and pushed from there (run-store.ts, work-push.ts).
+    const mirror = await ensureMirror({ source, noHooksDir: emptyDir(), run: runProc })
+    const sha = await takeCommit({ box, target, mirror, bases: [baseSha] })
     await verifyCommit(mirror, sha, [baseSha], runProc)
     const numstat = await mirrorNumstat(mirror, baseSha, sha, runProc)
     const files: string[] = []
@@ -1390,7 +1366,8 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     return { reportId: detail.id, result: 'failed', failureKind, outcome: `failed (${failureKind}): ${reason} (the change is kept in ${wt})`, ...(fixId ? { fixId } : {}) }
   } finally {
     unregister()
-    if (!keep) await clearWorktree(o.repoDir, wt)
+    if (keep) sealRun(target)
+    else dropRun(wt)
   }
 }
 
@@ -1441,15 +1418,12 @@ export async function followUpOne(
       o.log(`  follow-up: outcome not recorded (${err instanceof Error ? err.message : String(err)})`),
     )
   }
-  await git(o.repoDir, ['fetch', '--quiet', 'origin', claim.branch])
-  const root = join(homedir(), '.cache', 'mushi', 'work', basename(o.repoDir))
-  mkdirSync(root, { recursive: true })
-  const wt = join(root, `followup-${f.fixId.slice(0, 8)}`)
+  const source = await runSource(o.repoDir, o.log)
+  await git(source, ['fetch', '--quiet', 'origin', `+refs/heads/${claim.branch}:refs/remotes/origin/${claim.branch}`])
+  const head = await git(source, ['rev-parse', `refs/remotes/origin/${claim.branch}`])
+  const wt = join(homedir(), '.cache', 'mushi', 'work', basename(o.repoDir), `followup-${f.fixId.slice(0, 8)}`)
   const localBranch = `mushi-followup-${f.fixId.slice(0, 8)}`
-  await clearWorktree(o.repoDir, wt)
-  // The head is read in the clone before anything runs in the worktree.
-  const head = await git(o.repoDir, ['rev-parse', 'FETCH_HEAD'])
-  await git(o.repoDir, ['worktree', 'add', '-B', localBranch, wt, head])
+  let target: BoxTarget | null = null
   let keep = o.keep ?? false
   const unregister = onInterrupt(async (signal) => {
     stopChildren()
@@ -1460,8 +1434,8 @@ export async function followUpOne(
       await done(null, `the branch moved to ${head.slice(0, 7)} before the agent started`)
       return { fixId: f.fixId, outcome: `skipped: ${claim.branch} is at ${head.slice(0, 7)}, not the reviewed ${claim.headSha.slice(0, 7)}` }
     }
-    // From here the worktree's code (install, agent, hooks) runs in the sandbox (ADR 0087).
-    const target = await prepareTarget(hostGitRun, o.repoDir, wt)
+    // A checkout with its own git folder; from here its code (install, agent, hooks) runs in the sandbox (ADR 0087).
+    target = await openRun({ source, repoDir: o.repoDir, wt, sha: head, branch: localBranch, base: await defaultBranch(o.repoDir).catch(() => null), identity: await commitIdentity(o.repoDir), fullConfig: o.sandbox.state === 'off' })
     const box = o.sandbox.repo(target)
     await installDeps(wt, o.log, box)
     o.onStage?.('agent')
@@ -1494,10 +1468,10 @@ export async function followUpOne(
     }
     o.onStage?.('commit')
     await git(wt, ['add', '-A'], box)
-    await commitWithHooks(wt, ['--quiet', '-m', ask ? 'fix: make the changes a person asked for' : `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`), ...agentCommitArgs({ agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })], o.log, box, o.repoDir)
-    // The host takes only the commit's id: one commit on the reviewed head, pushed from Mushi's mirror.
-    const sha = await git(wt, ['rev-parse', 'HEAD'], box)
-    const mirror = await ensureMirror({ repoDir: o.repoDir, commonDir: target.git!.commonDir, noHooksDir: emptyDir(), run: runProc })
+    await commitWithHooks(wt, ['--quiet', '-m', ask ? 'fix: make the changes a person asked for' : `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`), ...agentCommitArgs({ agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })], o.log, box)
+    // The host has only the commit: one commit on the reviewed head, pushed from Mushi's mirror.
+    const mirror = await ensureMirror({ source, noHooksDir: emptyDir(), run: runProc })
+    const sha = await takeCommit({ box, target, mirror, bases: [claim.headSha] })
     await verifyCommit(mirror, sha, [claim.headSha], runProc)
     // Fast-forward only: a push rejected because the branch moved fails loudly.
     o.onStage?.('push')
@@ -1511,7 +1485,8 @@ export async function followUpOne(
     return { fixId: f.fixId, outcome: `failed: ${reason} (the change is kept in ${wt})` }
   } finally {
     unregister()
-    if (!keep) await clearWorktree(o.repoDir, wt)
+    if (keep && target) sealRun(target)
+    else if (!keep) dropRun(wt)
   }
 }
 
@@ -1594,24 +1569,19 @@ export function isMissingModuleFailure(message: string): boolean {
 const FALLBACK_COMMITTER = { name: 'Mushi worker', email: 'mushi-worker@users.noreply.github.com' }
 
 /**
- * @internal Exported for tests only. Give the clone's worktrees a committer
- * the sandbox can see. Sandboxed git has no home folder, so the machine's
+ * The committer of a run's commit, for the run's own git settings (openRun).
+ * Sandboxed git has no home folder, so the machine's
  * ~/.gitconfig is out of its reach and a commit stopped with "Committer
  * identity unknown" after the fix had passed its red-green check (P4 host,
- * 2026-12-04). Read on the host: git's own user.name/email, else the gh
- * account's GitHub no-reply address, else a fixed Mushi worker one; then write
- * them into the clone's own config (--local), which its worktrees share. A
- * clone that already has its own identity is left alone. Asked in the clone,
- * never in the worktree: host git does not run where an agent ran (ADR 0087).
+ * 2026-12-04). Read on the host, in the person's clone: git's own
+ * user.name/email, else the gh account's GitHub no-reply address, else a fixed
+ * Mushi worker one. The person's clone is not changed.
  */
-export async function ensureCommitIdentity(repoDir: string, run: RunFn = hostGitRun, gh: RunFn = runProc): Promise<{ name: string; email: string }> {
+export async function commitIdentity(repoDir: string, run: RunFn = hostGitRun, gh: RunFn = runProc): Promise<{ name: string; email: string }> {
   const read = async (args: string[]) => {
     const r = await run('git', ['config', ...args], { cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS })
     return r.code === 0 ? r.stdout.trim() : ''
   }
-  const localName = await read(['--local', 'user.name'])
-  const localEmail = await read(['--local', 'user.email'])
-  if (localName && localEmail) return { name: localName, email: localEmail }
   let name = await read(['user.name'])
   let email = await read(['user.email'])
   if (!name || !email) {
@@ -1624,19 +1594,15 @@ export async function ensureCommitIdentity(repoDir: string, run: RunFn = hostGit
   }
   name ||= FALLBACK_COMMITTER.name
   email ||= FALLBACK_COMMITTER.email
-  await run('git', ['config', '--local', 'user.name', name], { cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS })
-  await run('git', ['config', '--local', 'user.email', email], { cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS })
   return { name, email }
 }
 
 /**
  * Commit in the sandbox (`box`: the repo's commit hooks are repo code); when a
  * hook failed only because dependencies are missing, install them and commit
- * once more. Used by worker/conflicts.ts too. The committer is set first, on
- * the host, in the clone the worktree belongs to (`repoDir`, ensureCommitIdentity).
+ * once more. Used by worker/conflicts.ts too.
  */
-export async function commitWithHooks(wt: string, args: string[], log: (line: string) => void, box: RunFn, repoDir: string, identity: (repoDir: string) => Promise<unknown> = ensureCommitIdentity): Promise<void> {
-  await identity(repoDir)
+export async function commitWithHooks(wt: string, args: string[], log: (line: string) => void, box: RunFn): Promise<void> {
   try {
     await git(wt, ['commit', ...args], box)
   } catch (err) {
@@ -1822,7 +1788,7 @@ async function readWhoami(cfg: CliConfig): Promise<WhoamiData | undefined> {
 /** The clone's origin remote, or null when it has none (or the folder is not a clone). */
 async function originOf(repoDir: string): Promise<string | null> {
   if (!existsSync(repoDir)) return null
-  const r = await runProc('git', ['remote', 'get-url', 'origin'], { cwd: repoDir, timeoutMs: 30_000 })
+  const r = await hostGitRun('git', ['remote', 'get-url', 'origin'], { cwd: repoDir, timeoutMs: 30_000 })
   const url = r.code === 0 ? r.stdout.trim() : ''
   return url || null
 }
@@ -1860,7 +1826,7 @@ export function registerWorkCommands(program: Command): void {
   program
     .command('work')
     .description('Fix reports with a coding agent on this machine (the Cursor CLI or Claude Code); pushes and opens the draft PR with your git and gh')
-    .option('--repo-dir <path>', 'A clone of the app repo (only worktrees are created in it); not with --daemon')
+    .option('--repo-dir <path>', 'A clone of the app repo (read for its address and settings, not changed); not with --daemon')
     .option('--project <id>', 'Project id (overrides MUSHI_PROJECT_ID)')
     .option('--agent <name>', 'Local agent: cursor (cursor-agent, default) or claude (Claude Code, claude -p); with --daemon, overrides the worker config\'s agent')
     .option('--model <id>', 'Model for the agent (cursor: cursor-agent --list-models; claude: opus, sonnet, haiku or a claude-… id)')

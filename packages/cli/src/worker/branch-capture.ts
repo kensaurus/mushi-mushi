@@ -28,9 +28,10 @@ import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync }
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { uxCommandLine } from '../commands/ux.js'
-import { clearWorktree, failureTail, hostGitRun, runProc, type Proc } from '../commands/work.js'
+import { failureTail, hostGitRun, runProc, type Proc } from '../commands/work.js'
 import { freshEyesEnv } from './fresh-eyes.js'
-import { prepareTarget, type RunFn, type Sandbox } from './sandbox.js'
+import { dropRun, openRun, runSource } from './run-store.js'
+import type { Sandbox } from './sandbox.js'
 import type { BranchCaptureTarget } from './capture-protocol.js'
 import { browsersDirFor } from './capture-browser.js'
 import { isPlainDirInside, readBytesInside } from './worktree-files.js'
@@ -185,36 +186,34 @@ interface Opts {
 export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts): Promise<BranchCaptureOutcome> {
   const run = opts.run ?? runProc
   const base = opts.env ?? process.env
-  const hostGit: RunFn = (cmd, args, o) => hostGitRun(cmd, args, o, run)
-  const git = (args: string[]) => hostGit('git', args, { cwd: opts.repoDir, timeoutMs: GIT_TIMEOUT_MS, signal: opts.signal })
+  let source = ''
+  const git = (args: string[]) => hostGitRun('git', args, { cwd: source, timeoutMs: GIT_TIMEOUT_MS, signal: opts.signal }, run)
   const browsers = opts.browsersDir === undefined ? browsersDirFor(base) : opts.browsersDir
   const workRoot = join(homedir(), '.cache', 'mushi', 'work', `branch-${t.runId}`)
   const combined = mkdtempSync(join(tmpdir(), 'mushi-branch-capture-'))
   const trees: string[] = []
   try {
     opts.log(`fix screens ${t.runId}: ${t.repo} at ${t.headSha.slice(0, 7)}, ${t.pages.length} page(s)${t.account ? ', with a test account' : ', signed out'}`)
+    source = await runSource(opts.repoDir, opts.log, run)
     // 1. The base branch's tip and the fix's head, then their merge-base.
-    const fb = await git(['fetch', '--no-tags', '--quiet', 'origin', t.baseRef ?? 'HEAD'])
+    const tracked = t.baseRef ? `refs/remotes/origin/${t.baseRef}` : null
+    const fb = await git(['fetch', '--no-tags', '--quiet', 'origin', tracked ? `+refs/heads/${t.baseRef}:${tracked}` : 'HEAD'])
     if (opts.signal.aborted) return branchOutcome('git', null, { aborted: true })
     if (fb.timedOut || fb.code !== 0) return branchOutcome('git', fb)
-    const tip = await git(['rev-parse', 'FETCH_HEAD'])
+    const tip = await git(['rev-parse', tracked ?? 'FETCH_HEAD'])
     const fh = await git(['fetch', '--no-tags', '--quiet', 'origin', t.headSha])
     if (fh.timedOut || fh.code !== 0) return branchOutcome('git', fh)
     const mb = await git(['merge-base', t.headSha, tip.stdout.trim()])
     if (mb.code !== 0 || !/^[0-9a-f]{40}$/.test(mb.stdout.trim())) return branchOutcome('git', mb)
     const baseSha = mb.stdout.trim()
-    mkdirSync(workRoot, { recursive: true })
 
     for (const [side, sha] of [['base', baseSha], ['head', t.headSha]] as const) {
       const wt = join(workRoot, side)
-      await clearWorktree(opts.repoDir, wt, run)
-      const add = await git(['worktree', 'add', '--detach', '--force', wt, sha])
-      if (add.code !== 0) return branchOutcome('git', add)
       trees.push(wt)
+      const target = await openRun({ source, repoDir: opts.repoDir, wt, sha, run })
       // Made fresh: the branch may hold something of its own at this name.
       rmSync(join(wt, OUT), { recursive: true, force: true })
       mkdirSync(join(wt, OUT))
-      const target = await prepareTarget(hostGit, opts.repoDir, wt)
       const box = opts.sandbox.screens ? opts.sandbox.screens(target, browsers) : opts.sandbox.repo(target)
       // 2. Install, in the sandbox, from the checkout's lockfile.
       const inst = await box('sh', ['-c', installCommand(readdirSync(wt))], { cwd: wt, timeoutMs: INSTALL_TIMEOUT_MS, signal: opts.signal })
@@ -243,9 +242,11 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
     if (u.timedOut || u.code !== 0) return branchOutcome('upload', u)
     const summary = u.stdout.split('\n').map((l) => l.trim()).find((l) => /^Run \d{8}-\d{6}-[a-z0-9]{4}:/.test(l)) ?? null
     return branchOutcome('upload', null, { summary })
+  } catch (err) {
+    // The worker's copy of the repo or a checkout could not be made: this computer's problem.
+    return { result: 'failed', failureKind: 'infra', detail: `The fix's commits could not be checked out on this computer: ${err instanceof Error ? err.message : String(err)}` }
   } finally {
-    // As folders, not through `git worktree remove`: the app's code ran in them.
-    for (const wt of trees) await clearWorktree(opts.repoDir, wt, run).catch(() => null)
+    for (const wt of trees) dropRun(wt)
     rmSync(workRoot, { recursive: true, force: true })
     rmSync(combined, { recursive: true, force: true })
   }

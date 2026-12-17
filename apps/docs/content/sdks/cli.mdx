@@ -347,7 +347,7 @@ mushi work --repo-dir ~/code/my-app --followups --model grok-4.7-xhigh
 
 | Flag | Description |
 | --- | --- |
-| `--repo-dir <path>` | A clone of the app repo; only worktrees are created in it |
+| `--repo-dir <path>` | A clone of the app repo, read for its address, settings and hooks and not changed. `mushi work` makes its own copy of the repo once (`~/.cache/mushi/clones`) and works from that |
 | `--max <n>` | Reports per run (default 3, at most 10) |
 | `--report <id>` | Work on this report only |
 | `--agent <name>` | `cursor` (default) or `claude`. `claude` needs CLI 0.36.0 or later |

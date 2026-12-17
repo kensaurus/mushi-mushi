@@ -5,7 +5,7 @@
  * names the step and the side.
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,7 +16,6 @@ import type { Sandbox } from './sandbox.js'
 import { runProc } from '../commands/work.js'
 
 const HEAD = 'a'.repeat(40)
-const BASE = 'b'.repeat(40)
 const target: BranchCaptureTarget = {
   runId: '20261204-120000-abcd',
   platform: 'branch',
@@ -79,39 +78,51 @@ describe('the claim target', () => {
 })
 
 describe('runBranchCaptureClaim', () => {
+  /** A repo whose `fix` branch is one commit ahead of main, and a HOME of its own for the worker's copy of it. */
+  let root = ''
+  const home = { HOME: process.env['HOME'], USERPROFILE: process.env['USERPROFILE'] }
+  const sh = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim()
+  function repo(): { clone: string; base: string; head: string } {
+    root = mkdtempSync(join(tmpdir(), 'mushi-branch-claim-'))
+    process.env['HOME'] = process.env['USERPROFILE'] = root
+    const clone = join(root, 'clone')
+    sh(root, 'init', '-q', '--bare', '-b', 'main', join(root, 'origin.git'))
+    sh(root, 'clone', '-q', join(root, 'origin.git'), clone)
+    const commit = (text: string, branch: string) => {
+      writeFileSync(join(clone, 'package-lock.json'), text)
+      sh(clone, 'add', '-A')
+      sh(clone, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', branch)
+      sh(clone, 'push', '-q', 'origin', `HEAD:refs/heads/${branch}`)
+      return sh(clone, 'rev-parse', 'HEAD')
+    }
+    return { clone, base: commit('{}', 'main'), head: commit('{ }', 'fix') }
+  }
+  afterEach(() => {
+    for (const [k, v] of Object.entries(home)) if (v === undefined) delete process.env[k]; else process.env[k] = v
+    rmSync(root, { recursive: true, force: true })
+  })
+
   it('captures the merge-base and the head in the sandbox, then uploads here with the key and a second look', async () => {
-    const calls: Array<{ where: 'host' | 'box'; cmd: string; args: readonly string[]; env?: NodeJS.ProcessEnv; input?: string }> = []
-    const hooksOff: boolean[] = []
-    const run = vi.fn(async (cmd: string, given: readonly string[], o: { env?: NodeJS.ProcessEnv; input?: string; cwd?: string } = {}) => {
-      const args = plain(given)
-      if (cmd === 'git') hooksOff.push(given[0] === '-c' && given[1]!.startsWith('core.hooksPath='))
-      calls.push({ where: 'host', cmd, args, env: o.env, input: o.input })
-      if (cmd === 'git' && args[0] === 'rev-parse' && args[1] === 'FETCH_HEAD') return proc(0, 'c'.repeat(40) + '\n')
-      if (cmd === 'git' && args[0] === 'merge-base') return proc(0, BASE + '\n')
-      if (cmd === 'git' && args[0] === 'worktree' && args[1] === 'add') {
-        mkdirSync(args[4] as string, { recursive: true })
-        writeFileSync(join(args[4] as string, 'package-lock.json'), '{}')
-        return proc(0)
-      }
-      if (cmd === 'git' && args[0] === 'rev-parse') return proc(0, '.git\n')
-      if (cmd === 'git' && args[0] === 'symbolic-ref') return proc(1)
-      if (args.includes('upload')) return proc(0, 'Run 20261204-120000-abcd: 4 screenshot(s)\n')
-      return proc(0)
-    })
-    const box = vi.fn(() => async (cmd: string, args: readonly string[], o: { input?: string; env?: NodeJS.ProcessEnv } = {}) => {
-      calls.push({ where: 'box', cmd, args, input: o.input, env: o.env })
+    const r = repo()
+    const calls: Array<{ where: 'host' | 'box'; cmd: string; args: readonly string[]; given: readonly string[]; cwd?: string; env?: NodeJS.ProcessEnv; input?: string }> = []
+    const run = async (cmd: string, given: readonly string[], o: Parameters<typeof runProc>[2] = {}) => {
+      calls.push({ where: 'host', cmd, args: plain(given), given, cwd: o.cwd, env: o.env, input: o.input })
+      return cmd === 'git' ? runProc(cmd, given, o) : proc(0, 'Run 20261204-120000-abcd: 4 screenshot(s)\n')
+    }
+    const lockfiles: string[] = []
+    const box = vi.fn(() => async (cmd: string, args: readonly string[], o: { input?: string; env?: NodeJS.ProcessEnv; cwd?: string } = {}) => {
+      calls.push({ where: 'box', cmd, args, given: args, input: o.input, env: o.env })
+      if (args[1]!.startsWith('npm')) lockfiles.push(readFileSync(join(o.cwd!, 'package-lock.json'), 'utf8'))
       return proc(0)
     })
     const sandbox = { state: 'bwrap', repo: box, screens: box } as unknown as Sandbox
-    const out = await runBranchCaptureClaim(target, {
-      projectId: 'p1', repoDir: '/tmp', apiKey: 'mk_worker', endpoint: 'https://api.test', signal: new AbortController().signal, log: () => {}, sandbox, run: run as never,
+    const out = await runBranchCaptureClaim({ ...target, headSha: r.head }, {
+      projectId: 'p1', repoDir: r.clone, apiKey: 'mk_worker', endpoint: 'https://api.test', signal: new AbortController().signal, log: () => {}, sandbox, run: run as never,
       env: { PATH: '/usr/bin', MUSHI_UX_BIN: '/opt/ux/cli.js' }, browsersDir: null,
     })
     expect(out).toMatchObject({ result: 'ran', detail: 'Run 20261204-120000-abcd: 4 screenshot(s)' })
-    const git = calls.filter((c) => c.where === 'host' && c.cmd === 'git').map((c) => c.args.slice(0, 2).join(' '))
-    expect(git.slice(0, 4)).toEqual(['fetch --no-tags', 'rev-parse FETCH_HEAD', 'fetch --no-tags', 'merge-base ' + HEAD])
-    const adds = calls.filter((c) => c.cmd === 'git' && c.args[0] === 'worktree' && c.args[1] === 'add').map((c) => c.args[5])
-    expect(adds).toEqual([BASE, HEAD])
+    // The base first, then the fix.
+    expect(lockfiles).toEqual(['{}', '{ }'])
     const boxed = calls.filter((c) => c.where === 'box')
     expect(boxed.map((c) => c.args[1]!.split('\n')[0])).toEqual(['npm ci --no-audit --no-fund', 'set -u', 'npm ci --no-audit --no-fund', 'set -u'])
     // The sandbox never gets a Mushi key; the capture's request (base, then head) goes on stdin.
@@ -119,38 +130,31 @@ describe('runBranchCaptureClaim', () => {
     expect(boxed.filter((c) => c.input).map((c) => JSON.parse(c.input!).pages[0].key)).toEqual(['/__base__', '/__head__'])
     const upload = calls.find((c) => c.args.includes('upload'))!
     expect(upload.where).toBe('host')
-    expect(upload.args).toEqual(expect.arrayContaining(['--confirm-changed', '--commit', HEAD, '--platform', 'web']))
+    expect(upload.args).toEqual(expect.arrayContaining(['--confirm-changed', '--commit', r.head, '--platform', 'web']))
     expect(upload.env?.MUSHI_API_KEY).toBe('mk_worker')
-    // Every git call on the host runs with the repo's hooks off, and only a fetch may ask for a credential.
-    expect(hooksOff).not.toContain(false)
-    expect(calls.filter((c) => c.where === 'host' && c.cmd === 'git' && c.args[0] !== 'fetch' && c.env?.GIT_CONFIG_KEY_0 !== 'credential.helper')).toEqual([])
-    // Both worktrees are removed afterwards, as folders: host git never reads one the app's code ran in.
-    const trees = calls.filter((c) => c.cmd === 'git' && c.args[0] === 'worktree' && c.args[1] === 'add').map((c) => c.args[4] as string)
-    expect(trees.filter((t) => existsSync(t))).toEqual([])
-    expect(calls.filter((c) => c.args[0] === 'worktree' && c.args[1] === 'remove')).toEqual([])
-  })
+    // Host git: the repo's hooks off, only a fetch may ask for a credential, and never started in a checkout an app ran in
+    // (the checkout itself is made before anything runs there). Reading the machine's settings is the one plain call.
+    const git = calls.filter((c) => c.where === 'host' && c.cmd === 'git' && c.args.join(' ') !== 'config --null --list')
+    expect(git.filter((c) => !c.given[1]!.startsWith('core.hooksPath='))).toEqual([])
+    expect(git.filter((c) => c.args[0] !== 'fetch' && c.env?.GIT_CONFIG_KEY_0 !== 'credential.helper')).toEqual([])
+    expect(git.filter((c) => c.cwd?.includes(`branch-${target.runId}`)).map((c) => c.args[4])).toEqual(['read-tree', 'read-tree'])
+    // Both checkouts and their git folders are gone afterwards.
+    expect(existsSync(join(root, '.cache', 'mushi', 'work', `branch-${target.runId}`))).toBe(false)
+  }, 30_000)
 
   it('stops at an app that never answers, names the side, and uploads nothing', async () => {
-    const run = vi.fn(async (_cmd: string, given: readonly string[]) => {
-      const args = plain(given)
-      if (args[0] === 'rev-parse' && args[1] === 'FETCH_HEAD') return proc(0, 'c'.repeat(40))
-      if (args[0] === 'merge-base') return proc(0, BASE)
-      if (args[0] === 'worktree' && args[1] === 'add') {
-        mkdirSync(args[4] as string, { recursive: true })
-        return proc(0)
-      }
-      if (args[0] === 'rev-parse') return proc(0, '.git')
-      return proc(0)
-    })
+    const r = repo()
+    const other: string[] = []
+    const run = async (cmd: string, args: readonly string[], o: Parameters<typeof runProc>[2] = {}) => (cmd === 'git' ? runProc(cmd, args, o) : (other.push(cmd), proc(0)))
     const box = () => async (_c: string, args: readonly string[]) => (args[1]!.startsWith('set -u') ? proc(3, 'The app did not answer on port 43117 within 3 minutes.') : proc(0))
-    const out = await runBranchCaptureClaim(target, {
-      projectId: 'p1', repoDir: '/tmp', apiKey: 'k', endpoint: 'e', signal: new AbortController().signal, log: () => {},
+    const out = await runBranchCaptureClaim({ ...target, headSha: r.head }, {
+      projectId: 'p1', repoDir: r.clone, apiKey: 'k', endpoint: 'e', signal: new AbortController().signal, log: () => {},
       sandbox: { state: 'bwrap', repo: box, screens: box } as unknown as Sandbox, run: run as never, env: { MUSHI_UX_BIN: '/opt/ux/cli.js' }, browsersDir: null,
     })
     expect(out.result).toBe('failed')
     expect(out.detail).toContain('(the base)')
-    expect(run.mock.calls.some((c) => (c[1] as string[]).includes('upload'))).toBe(false)
-  })
+    expect(other).toEqual([])
+  }, 30_000)
 })
 
 // The branch is code an agent wrote. Marker files in a temp folder show what ran and what was read.
@@ -230,7 +234,6 @@ describe.skipIf(process.platform === 'win32')('what a fix branch can do to this 
       expect(out).toMatchObject({ result: 'ran' })
       expect(existsSync(marker)).toBe(false)
       expect(uploads).toEqual(['base-home/facts.json: {}', 'base-home/settled.png: png', 'head-home/facts.json: {}', 'head-home/settled.png: png'])
-      expect(s.sh(s.clone, 'worktree', 'list').split('\n')).toHaveLength(1)
     } finally {
       rmSync(s.root, { recursive: true, force: true })
     }

@@ -10,12 +10,10 @@
  *            - `bwrap` (Linux, bubblewrap): a read-only view of the machine
  *              with the home folder, the clone's checkout, /tmp, /run (the
  *              ssh agent, the keyring, WSL's Windows bridge) and /mnt hidden;
- *              the worktree writable; the repo's git objects and refs
- *              writable but its config and worktree links read-only (the
- *              config is replaced by a short copy with no remote
- *              credential); its hooks folder a writable copy of the run's
- *              own, so an install can write hooks and no run's hooks reach
- *              another run; its own process list (no reading another
+ *              the worktree writable; a git folder of the run's own
+ *              (run-store.ts: objects, refs, logs, hooks), with a short
+ *              config that holds no credential, and the clone's objects
+ *              read-only; its own process list (no reading another
  *              process's environment); no network but an HTTPS proxy that
  *              allows only a list of hosts (egress-proxy.ts). The agent's
  *              sign-in lives in a home folder of its own, never the
@@ -34,7 +32,7 @@
  */
 
 import { randomBytes } from 'node:crypto'
-import { closeSync, constants as fsConstants, cpSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync, type Dirent } from 'node:fs'
+import { closeSync, constants as fsConstants, cpSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync, type Dirent } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { homedir, hostname } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -348,12 +346,12 @@ export function pinAgentBins(which: (name: string) => string | null, realpath: (
   return pinned
 }
 
-/** The git folders of one worktree, read on the host right after `git worktree add` (before any agent ran). */
+/** The git folders one run sees (run-store.ts). */
 interface GitDirs {
-  /** The repo's shared .git folder (objects, refs, config). */
-  commonDir: string
-  /** This worktree's own folder in it (`<common>/worktrees/<id>`): index, HEAD. */
-  adminDir: string
+  /** The run's own git folder, writable and thrown away with it. Host git never opens it. */
+  store: string
+  /** The worker clone's objects, which the run's git reads through to: never writable in a sandbox. */
+  objects: string
 }
 
 export interface BoxTarget {
@@ -361,12 +359,10 @@ export interface BoxTarget {
   /** The person's clone: its checkout is hidden in the sandbox. */
   repoDir: string | null
   git: GitDirs | null
-  /** The worktree's `.git` file as `worktree add` wrote it, put back before every run (code may repoint it). */
+  /** The checkout's `.git` file, which names the run's git folder; put back before every command (code may repoint it). */
   gitFile: string | null
   /** The code-read audit: the worktree is read-only to the agent. */
   readOnly?: boolean
-  /** The branch the worktree was made on (`refs/heads/…`), the one ref its runs may move; null when detached. */
-  branchRef?: string | null
 }
 
 /** @internal Exported for tests. */
@@ -374,8 +370,7 @@ export type Mount = { op: 'ro' | 'rw'; src: string; dest: string } | { op: 'tmpf
 
 /**
  * @internal Exported for tests. The sandbox's mounts, in order (a later mount
- * covers an earlier one). `sanitizedConfig` is the short git config file that
- * covers the repo's own.
+ * covers an earlier one).
  */
 export function boxMounts(o: {
   home: string
@@ -383,15 +378,7 @@ export function boxMounts(o: {
   runDir: string
   tools: readonly string[]
   target: BoxTarget
-  sanitizedConfig: string | null
   exists: (p: string) => boolean
-  /**
-   * This run's own copy of the repo's hooks folder, shown in its place and
-   * writable: an install that writes hooks (a `prepare` script) works, and
-   * the clone's own hooks folder stays read-only, so nothing one run writes
-   * there runs in another. Null keeps the clone's folder read-only.
-   */
-  hooksCopy?: string | null
   /** ADR 0112: folders shown read-only on top (a Screens capture's browsers); each must pass safeHomeBind. */
   extraRo?: readonly string[]
 }): Mount[] {
@@ -407,22 +394,10 @@ export function boxMounts(o: {
   for (const d of o.extraRo ?? []) if (isAbsolute(d) && safeHomeBind(o.home, d) && o.exists(d)) m.push({ op: 'ro', src: d, dest: d })
   const g = o.target.git
   if (g) {
-    m.push({ op: 'ro', src: g.commonDir, dest: g.commonDir })
-    // Hooks: the run's own copy, never the clone's folder (a read-only target gets none).
-    if (o.hooksCopy && !o.target.readOnly && o.exists(join(g.commonDir, 'hooks'))) m.push({ op: 'rw', src: o.hooksCopy, dest: join(g.commonDir, 'hooks') })
-    // Objects and refs: a commit and the repo's hooks (lint-staged's stash) write them. The host
-    // only ever reads object ids from them.
-    // A read-only target (the code-read audit) writes none of them.
-    const rw = o.target.readOnly ? 'ro' : 'rw'
-    for (const sub of ['objects', 'refs', 'logs']) if (o.exists(join(g.commonDir, sub))) m.push({ op: rw, src: join(g.commonDir, sub), dest: join(g.commonDir, sub) })
-    // objects/info names other object stores (alternates) the host's push mirror reads through: never the sandbox's to write.
-    if (o.exists(join(g.commonDir, 'objects', 'info'))) m.push({ op: 'ro', src: join(g.commonDir, 'objects', 'info'), dest: join(g.commonDir, 'objects', 'info') })
-    // Other runs' worktrees on the same clone are not this run's business.
-    if (o.exists(join(g.commonDir, 'worktrees'))) m.push({ op: 'tmpfs', dest: join(g.commonDir, 'worktrees') })
-    m.push({ op: rw, src: g.adminDir, dest: g.adminDir })
-    // The links git follows from a worktree to the repo, and a worktree's own config: read-only.
-    for (const f of ['commondir', 'gitdir', 'config.worktree']) if (o.exists(join(g.adminDir, f))) m.push({ op: 'ro', src: join(g.adminDir, f), dest: join(g.adminDir, f) })
-    if (o.sanitizedConfig) m.push({ op: 'ro', src: o.sanitizedConfig, dest: join(g.commonDir, 'config') })
+    m.push({ op: 'ro', src: g.objects, dest: g.objects })
+    m.push({ op: o.target.readOnly ? 'ro' : 'rw', src: g.store, dest: g.store })
+    // The settings git reads, and the line that names the worker clone's objects: Mushi's, not the run's.
+    for (const f of ['config', 'objects/info']) m.push({ op: 'ro', src: join(g.store, f), dest: join(g.store, f) })
   }
   m.push({ op: o.target.readOnly ? 'ro' : 'rw', src: o.target.wt, dest: o.target.wt })
   return m
@@ -568,88 +543,6 @@ out.directNetwork = await tryConnect('1.1.1.1', 443)
 out.proxyDenied = await tryConnect('127.0.0.1', ${BOX_PROXY_PORT}, 'CONNECT mushi-canary.invalid:443 HTTP/1.1\\r\\nHost: mushi-canary.invalid:443\\r\\n\\r\\n')
 process.stdout.write(JSON.stringify(out) + '\\n')
 `
-
-// ── The clone's refs ────────────────────────────────────────────────────────
-
-/** One ref as `git for-each-ref` lists it. */
-interface RefState {
-  sha: string
-  symref: string
-}
-
-/** @internal Exported for tests. `for-each-ref --format=%(refname)%00%(objectname)%00%(symref)` output, as a map. */
-export function parseRefs(out: string): Map<string, RefState> {
-  const m = new Map<string, RefState>()
-  for (const line of out.split('\n')) {
-    const [name, sha, symref] = line.split('\0')
-    if (name && sha !== undefined) m.set(name, { sha, symref: symref ?? '' })
-  }
-  return m
-}
-
-/**
- * @internal Exported for tests. What a sandboxed run did to the clone's refs
- * (its objects and refs are writable, for the commit): `put back` lists every
- * ref to restore; `moved` the ones that count as tampering. Branches Mushi's
- * runs were made on may move (`own`: this run's, and other runs' on the same
- * clone at the same time), and so may the stash (lint-staged's, which may be
- * another run's in flight). Remote-tracking refs (a hook's `git fetch`) and
- * refs the run made new are put back without failing the run. Any other ref
- * that existed before and moved or vanished fails it.
- */
-export function refChanges(before: Map<string, RefState>, after: Map<string, RefState>, own: ReadonlySet<string>): { putBack: string[]; moved: string[] } {
-  const putBack: string[] = []
-  const moved: string[] = []
-  for (const name of new Set([...before.keys(), ...after.keys()])) {
-    if (own.has(name) || name === 'refs/stash') continue
-    const b = before.get(name)
-    const a = after.get(name)
-    if (b && a && b.sha === a.sha && b.symref === a.symref) continue
-    putBack.push(name)
-    if (b && !name.startsWith('refs/remotes/')) moved.push(name)
-  }
-  return { putBack: putBack.sort(), moved: moved.sort() }
-}
-
-/** The clone's git folders the sandbox writes and host git writes too. `objects` holds files by hash: only its folders matter. */
-const SHARED_GIT_FOLDERS = [
-  { dir: 'refs', deep: true },
-  { dir: 'logs', deep: true },
-  { dir: 'objects', deep: false },
-] as const
-
-/**
- * The links in the clone's shared git folders. Git makes none there, and host
- * git follows one when it writes a ref, its log or a pack. So there may be
- * none before a run, after it, or before host git writes (hostGitRun): a
- * worker that died mid-run leaves nothing to trust.
- */
-function sharedGitLinks(commonDir: string): Set<string> {
-  const links = new Set<string>()
-  const walk = (dir: string, deep: boolean): void => {
-    let entries: Dirent[]
-    try {
-      entries = readdirSync(dir, { withFileTypes: true })
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return
-      throw err
-    }
-    for (const e of entries) {
-      const p = join(dir, e.name)
-      if (e.isSymbolicLink()) links.add(p)
-      else if (deep && e.isDirectory()) walk(p, true)
-    }
-  }
-  for (const f of SHARED_GIT_FOLDERS) walk(join(commonDir, f.dir), f.deep)
-  return links
-}
-
-/** Why the clone's git folder is not used, or null when it holds no link. */
-export function sharedGitLinksProblem(commonDir: string): string | null {
-  const links = [...sharedGitLinks(commonDir)]
-  if (!links.length) return null
-  return `the clone's git folder has links where git keeps plain files (${links.slice(0, 5).map((p) => relative(commonDir, p)).join(', ')}); nothing runs on it until they are removed from ${commonDir}`
-}
 
 // ── WSL ─────────────────────────────────────────────────────────────────────
 
@@ -924,25 +817,6 @@ function restoreGitFile(t: BoxTarget): void {
   }
 }
 
-/** The worktree's git folders, read on the host right after `git worktree add`, with its `.git` file. */
-export async function prepareTarget(run: RunFn, repoDir: string, wt: string, o: { readOnly?: boolean } = {}): Promise<BoxTarget> {
-  const ask = async (cwd: string, args: string[]) => {
-    const r = await run('git', ['rev-parse', ...args], { cwd, timeoutMs: 30_000 })
-    if (r.code !== 0) throw new MushiCliError('E_INTERNAL', `git rev-parse ${args.join(' ')} failed in ${cwd}: ${r.stderr.trim().slice(0, 200)}`)
-    return resolve(cwd, r.stdout.trim())
-  }
-  const commonDir = await ask(repoDir, ['--git-common-dir'])
-  const adminDir = await ask(wt, ['--absolute-git-dir'])
-  // Made here, on the host, so the sandbox gets it read-only (boxMounts) and cannot create it.
-  mkdirSync(join(commonDir, 'objects', 'info'), { recursive: true })
-  // The hooks folder too: a run's copy is mounted over it, and a read-only parent cannot take a new mount point.
-  mkdirSync(join(commonDir, 'hooks'), { recursive: true })
-  const gitFile = existsSync(join(wt, '.git')) && statSync(join(wt, '.git')).isFile() ? readFileSync(join(wt, '.git'), 'utf8') : null
-  const head = await run('git', ['symbolic-ref', '-q', 'HEAD'], { cwd: wt, timeoutMs: 30_000 })
-  const branchRef = head.code === 0 && head.stdout.trim().startsWith('refs/heads/') ? head.stdout.trim() : null
-  return { wt, repoDir, git: { commonDir, adminDir }, gitFile, branchRef, ...(o.readOnly ? { readOnly: true } : {}) }
-}
-
 function which(name: string, pathDirs: readonly string[]): string | null {
   for (const d of pathDirs) {
     const p = join(d, name)
@@ -1177,83 +1051,11 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
       h.at = now()
     }
   }
-  /** Branches Mushi's runs were made on (`worktree add -B`): the refs runs may move. */
-  const runBranches = new Set<string>()
-  const hostEnv = repoEnvOff(base, emptyDir(home))
-  const hostGit = (commonDir: string, args: string[]) =>
-    o.run('git', ['--git-dir', commonDir, '-c', `core.hooksPath=${emptyDir(home)}`, ...args], { timeoutMs: 30_000, env: hostEnv })
-  const refsOf = async (commonDir: string): Promise<Map<string, RefState>> => {
-    const r = await hostGit(commonDir, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)'])
-    if (r.code !== 0) throw new MushiCliError('E_INTERNAL', `could not list the clone's git refs: ${`${r.stderr}`.trim().slice(0, 200)}`)
-    return parseRefs(r.stdout)
-  }
-  const configs = new Map<string, string>()
-  /** The short git config for a repo, written once per run of the worker and refreshed per call. */
-  const sanitizedFor = async (t: BoxTarget): Promise<string | null> => {
-    if (!t.git || !t.repoDir) return null
-    const r = await o.run('git', ['config', '--null', '--list'], { cwd: t.repoDir, timeoutMs: 30_000, env: { ...base, GIT_CONFIG_PARAMETERS: undefined } })
-    const file = configs.get(t.git.commonDir) ?? join(runsDir, `gitconfig-${configs.size}`)
-    configs.set(t.git.commonDir, file)
-    writeFileSync(file, sanitizedGitConfig(r.code === 0 ? r.stdout : ''))
-    return file
-  }
   const exists = (p: string) => existsSync(p)
-  /**
-   * One copy of the clone's hooks folder per run (per target: install, agent,
-   * commit and tests of one worktree see the same copy). Outside runDir (which
-   * every sandbox sees read-only), like the run homes. Copies older than any run can last are
-   * removed as new ones are made, and all of them on close.
-   */
-  const hooksRoot = join(root, `hooks-${process.pid}`)
-  const hookCopies = new WeakMap<BoxTarget, string>()
-  const hookAges = new Map<string, number>()
-  let hookSeq = 0
-  const hooksFor = (t: BoxTarget): string | null => {
-    if (!t.git || t.readOnly) return null
-    const src = join(t.git.commonDir, 'hooks')
-    if (!existsSync(src)) return null
-    const had = hookCopies.get(t)
-    if (had && existsSync(had)) return had
-    const now = Date.now()
-    for (const [d, at] of hookAges) {
-      if (now - at > RUN_HOME_TTL_MS) {
-        rmSync(d, { recursive: true, force: true })
-        hookAges.delete(d)
-      }
-    }
-    const d = join(hooksRoot, String(++hookSeq))
-    rmSync(d, { recursive: true, force: true })
-    cpSync(src, d, { recursive: true })
-    hookCopies.set(t, d)
-    hookAges.set(d, now)
-    return d
-  }
   const boxed = (sandboxHome: string, env: NodeJS.ProcessEnv, t: BoxTarget, extraRo: readonly string[] = []): RunFn => async (cmd, args, opts = {}) => {
     restoreGitFile(t)
-    const mounts = boxMounts({ home, sandboxHome, runDir, tools, target: t, sanitizedConfig: await sanitizedFor(t), exists, hooksCopy: hooksFor(t), extraRo })
-    // The clone's refs are writable (a commit moves the run's branch): checked on the host after every run.
-    const guard = t.git && t.repoDir && !t.readOnly ? t.git.commonDir : null
-    if (t.branchRef) runBranches.add(t.branchRef)
-    const unusable = guard ? sharedGitLinksProblem(guard) : null
-    if (unusable) throw new MushiCliError('E_INTERNAL', unusable)
-    const before = guard ? await refsOf(guard) : null
-    const r = await o.run(bwrap, bwrapArgs(mounts, opts.cwd ?? t.wt, nodeExec, [binFor(cmd), ...args]), { ...opts, cwd: opts.cwd ?? t.wt, env: { ...env, ...callerEnv(opts.env) } })
-    if (guard && before) {
-      // First, before host git touches the clone again: it would write through a link.
-      const planted = [...sharedGitLinks(guard)]
-      for (const p of planted) unlinkSync(p)
-      const { putBack, moved } = refChanges(before, await refsOf(guard), runBranches)
-      for (const name of putBack) {
-        const b = before.get(name)
-        await hostGit(guard, !b ? ['update-ref', '--no-deref', '-d', name] : b.symref ? ['symbolic-ref', name, b.symref] : ['update-ref', '--no-deref', name, b.sha])
-      }
-      if (planted.length) {
-        throw new MushiCliError('E_INTERNAL', `code in the sandbox left links in the clone's git folder (${planted.slice(0, 5).map((p) => relative(guard, p)).join(', ')}); they were removed and the run stopped`)
-      }
-      if (moved.length) throw new MushiCliError('E_INTERNAL', `code in the sandbox moved git refs it does not own (${moved.slice(0, 5).join(', ')}); they were put back and the run stopped`)
-      if (putBack.length) o.log?.(`  sandbox: put back ${putBack.length} git ref(s) a run made or moved (${putBack.slice(0, 3).join(', ')})`)
-    }
-    return r
+    const mounts = boxMounts({ home, sandboxHome, runDir, tools, target: t, exists, extraRo })
+    return o.run(bwrap, bwrapArgs(mounts, opts.cwd ?? t.wt, nodeExec, [binFor(cmd), ...args]), { ...opts, cwd: opts.cwd ?? t.wt, env: { ...env, ...callerEnv(opts.env) } })
   }
   /**
    * Copies only the agent's sign-in out of a run's home (a token refresh), when it is a small JSON file
@@ -1313,7 +1115,7 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     },
     agentTool: (agent) => boxed(homes[agent], agentEnvFor(agent, cursorKey), toolTarget(agent)),
     agentSpawn: (agent, cmd, args) => {
-      const mounts = boxMounts({ home, sandboxHome: homes[agent], runDir, tools, target: toolTarget(agent), sanitizedConfig: null, exists })
+      const mounts = boxMounts({ home, sandboxHome: homes[agent], runDir, tools, target: toolTarget(agent), exists })
       return { file: bwrap, args: bwrapArgs(mounts, BOX_HOME, nodeExec, [binFor(cmd), ...args]), env: agentEnvFor(agent, cursorKey) }
     },
   })
@@ -1343,7 +1145,6 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
       await proxy.close()
       rmSync(runDir, { recursive: true, force: true })
       rmSync(runsDir, { recursive: true, force: true })
-      rmSync(hooksRoot, { recursive: true, force: true })
     },
   }
 

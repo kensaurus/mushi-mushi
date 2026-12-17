@@ -102,13 +102,6 @@ function isMultiProfileFile(value: unknown): value is MultiProfileConfigFile {
 }
 
 /**
- * Resolve which profile name to use. Precedence (highest first):
- *   1. explicit argument (from the `--profile` flag)
- *   2. `MUSHI_PROFILE` env var
- *   3. the file's persisted `activeProfile`
- *   4. `DEFAULT_PROFILE`
- */
-/**
  * The saved SDK key for `projectId`, or undefined when none was saved or it
  * belongs to a different project.
  */
@@ -118,6 +111,14 @@ export function savedSdkKeyFor(config: CliConfig, projectId: string | undefined)
   return saved.projectId === projectId && typeof saved.key === 'string' && saved.key ? saved.key : undefined
 }
 
+/**
+ * Resolve which profile name to use. Precedence (highest first):
+ *   1. explicit argument (from the `--profile` flag)
+ *   2. `MUSHI_PROFILE` env var
+ *   3. the file's persisted `activeProfile`
+ *   4. `DEFAULT_PROFILE`
+ * @internal Exported for tests only.
+ */
 export function resolveProfileName(explicit?: string, fileActive?: string): string {
   const fromEnv = process.env['MUSHI_PROFILE']?.trim()
   return explicit?.trim() || fromEnv || fileActive || DEFAULT_PROFILE

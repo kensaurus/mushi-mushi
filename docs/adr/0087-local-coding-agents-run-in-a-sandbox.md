@@ -52,11 +52,9 @@ judgement.
    - a read-only view of the machine; the home folder, `/tmp`, `/run` (the
      ssh agent, keyrings, WSL's Windows bridge), `/mnt`, `/media` and the
      person's clone checkout are hidden;
-   - the worktree is writable; the repo's git objects, refs and logs are
-     writable (a commit needs them) but its config, hooks folder,
-     `objects/info` (alternates) and worktree links are read-only; the git
-     config inside is a short copy with no remote credential, helper or
-     program;
+   - the worktree is writable, and so is the run's own git folder (see 7);
+     the clone's objects are read-only; the git config inside is a short copy
+     with no remote credential, helper or program;
    - its own PID, IPC and UTS namespaces (no reading another process's
      environment);
    - no network except an HTTPS proxy on a unix socket
@@ -110,16 +108,33 @@ judgement.
    made on and the stash may move; remote-tracking refs and new refs are put
    back quietly; any other ref that moved or vanished is put back and the run
    stops.
-   *Amended 2026-12-17:* the host does not write into a worktree after code ran
-   in it, and it starts neither git nor `gh` there. The red-green check (ADR
-   0083) swaps the base in and the fix back with git in the sandbox, from
-   trees taken before the tests run; the conflict lane looks for markers in
-   the index. What the host must still read (a `package.json`, a branch
-   capture's pictures, ADR 0112) goes through `worker/worktree-files.ts`:
-   plain files of a bounded size, under plain folders, opened without
-   following a link. Git makes no links in the clone's refs, logs and objects
-   folders: a run that leaves one is stopped and the link removed, and a clone
-   that has one is not used, by the sandbox or by host git, until it is gone.
+   *Amended 2026-12-17: this check is gone, because the clone is no longer
+   shared.* Each run has git storage of its own, and nothing a run leaves is
+   read by host git or by another run (`worker/run-store.ts`):
+   - **The worker clone.** Mushi keeps its own bare clone per configured clone
+     (`~/.cache/mushi/clones`), made fresh from origin the first time. Only
+     host git writes it. The configured clone gives the address, the settings,
+     the hooks and the ignore list; its objects and refs are not read, so one
+     that ran agents before this is not trusted for anything they could write.
+   - **The run's git folder.** Objects, refs, logs, index and hooks, next to the
+     checkout, made by Mushi before any repo code runs and deleted with it. It
+     reads the worker clone's objects through `alternates`; the sandbox shows
+     those, the run's config and the alternates line read-only. A run that was
+     killed is deleted unread by the next run on that path.
+   - **What comes back** is one commit. Git in the sandbox packs what is new
+     into a bundle; the host copies it as a plain file of bounded size and
+     fetches it into the push mirror, where git names each object by the hash of
+     its content and refuses a commit with anything missing or malformed. The
+     parents are then checked as in 5.
+   - **Host git** has a time limit on every call, ignores `refs/replace`, and
+     does not tidy in the background; the worker clone is tidied by a foreground
+     `git gc --auto` before a run.
+   - **The red-green check** (ADR 0083) swaps the base in and the fix back with
+     git in the sandbox, from trees taken before the tests run; the conflict lane
+     looks for markers in the index. What the host must still read in a checkout
+     (a `package.json`, a branch capture's pictures, ADR 0112) goes through
+     `worker/worktree-files.ts`: plain files of a bounded size, under plain
+     folders, opened without following a link.
 8. **Audit lanes are read-only for both agents.** The code-read audit shows
    the worktree and the repo's git folders read-only. Claude Code gets only
    Read, Grep and Glob with `dontAsk`; Cursor runs in `--mode ask`; and a
@@ -166,6 +181,8 @@ judgement.
   git 2.41+ for `git hook run --to-stdin`. The error says which is missing.
 - A machine with an old CLI reports no sandbox state; the console shows "not
   reported", never "on".
+- The worker keeps a second copy of each repo's git history (the size of a
+  fresh clone), made once.
 - Installs download packages on every run (fresh home, no shared cache).
 - Repos that fetch from hosts beyond the default list need `sandboxAllowHosts`;
   the run's failure line names the hosts the proxy refused.
@@ -178,11 +195,7 @@ Residual risks, stated plainly:
   registry, a model API) can carry data the sandbox can see, which includes
   the repo's source, if code inside brings a credential of its own. A list of
   host names cannot close this; `sandboxAllowHosts` should stay short.
-- The clone's git objects are writable so commits work. Refs are checked
-  after each run; objects are not. Use a clone dedicated to the worker
-  (`mushi worker install --clone-root`), not your working copy.
-- Runs on the same clone at the same time can move each other's run
-  branches. The host still pushes only the commit id it checked; one clone
-  per lane avoids it.
+- (Closed 2026-12-17 by each run's own git storage: changed objects in the
+  clone, and runs that share a clone at the same time.)
 - `"sandbox": "off"` keeps only the environment scrub. It is visible in the
   heartbeat and the console, and should be temporary.
