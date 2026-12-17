@@ -22,7 +22,7 @@ import {
 } from './signOffs'
 import { atLeastWords } from './facts'
 
-const r = (attemptId: string, over: { cameBack?: boolean; high?: boolean } = {}) => ({ attemptId, cameBack: false, high: false, ...over })
+const r = (attemptId: string, over: { cameBack?: boolean; bugBack?: boolean; high?: boolean } = {}) => ({ attemptId, cameBack: false, high: false, ...over })
 // 17 unread high risk at 30 minutes or more each: the server's sum is 510 (8½ hours), never 17 × 10.
 const counts = (over: Partial<HeldCounts> = {}): HeldCounts => ({ shipped: 61, unreviewed: 61, high: 17, highUnreviewed: 17, riskUnknown: 0, riskUnknownUnreviewed: 0, highUnreadLeastMinutes: 510, ...over })
 
