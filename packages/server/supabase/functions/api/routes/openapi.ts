@@ -947,7 +947,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               description: 'How the experience broke (ADR 0131): a code (ack, wait, con, reg, dup, exp, mis, dead, void, lang, hab, body, other, none) or a family letter (T, R, F, W, B, O, N).',
               schema: { type: 'string' },
             },
-            { name: 'reporter_kind', in: 'query', schema: { type: 'string', enum: ['end_user', 'operator', 'agent', 'machine'] } },
+            { name: 'reporter_kind', in: 'query', schema: { type: 'string', enum: ['end_user', 'operator', 'tester', 'agent', 'machine'] } },
             { name: 'limit', in: 'query', schema: { type: 'integer', maximum: 100 } },
           ],
           responses: { '200': { description: 'Report list' }, '409': { description: 'Breakdown filter before its database update (MIGRATION_PENDING)' } },

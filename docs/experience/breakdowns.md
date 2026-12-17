@@ -129,7 +129,7 @@ one from the fuller evidence it reads; that refinement is intended, and is kept 
 - **Reversibility:** `0` undo in place · `1` recoverable with effort (support, manual repair) · `2` irreversible (money, lost data, sent externally, trust).
 - **Harmed:** any of `money`, `data`, `time`, `trust`, `privacy`, `access`.
 - **Relation to the tool:** `embodiment` (typing, camera: should be transparent) · `hermeneutic` (dashboards, totals: must read true) · `alterity` (an AI or agent: must explain and be undoable) · `background` (sync, backups: quiet until something is wrong).
-- **Reporter kind** (`reports.reporter_kind`, set on insert): `end_user` · `operator` (the app's own team) · `agent` · `machine`. Counts are always split by it: an operator's or agent's audit is not a user's pain.
+- **Reporter kind** (`reports.reporter_kind`, set on insert): `end_user` · `operator` (the app's own team) · `tester` (a paid tester, Mushi Bounties: `reports.tester_id`; owner's console audit, 2026-12-16) · `agent` · `machine`. Counts are always split by it: an operator's or agent's audit, or a paid tester's report, is not a user's pain.
 
 ## Layer trace
 

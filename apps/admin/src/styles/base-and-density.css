@@ -449,3 +449,26 @@ html[data-theme="light"][data-portal="tester"] {
   --card-elevated-bg-to: oklch(0.985 0.003 280);
 }
 
+
+/* ── Target size (owner's console audit, 2026-12-16; WCAG 2.2 2.5.8) ──────────
+   Every link and button in a page is at least 24 × 24 px to press, without
+   growing what you see (dense, not bloated): an invisible ::after hit area,
+   centred on the control and at least 24 px each way. In @layer base with
+   zero specificity, so any component's own position or after: utilities win.
+   A "stretched link" (after:absolute after:inset-0, covering its card) is
+   left alone: it must stay static for its ::after to cover the card.
+   scripts/page-layout/targets.mjs measures the same hit box (check C8). */
+@layer base {
+  main :where(a[href], button, summary, [role="button"], [role="tab"]):where(:not([class*="after:absolute"])) {
+    position: relative;
+  }
+  main :where(a[href], button, summary, [role="button"], [role="tab"]):where(:not([class*="after:absolute"]))::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 24px);
+    height: max(100%, 24px);
+    transform: translate(-50%, -50%);
+  }
+}

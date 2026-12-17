@@ -30,6 +30,7 @@ import { assertCallerProjectScope, assertTargetProjectAccess } from '../shared.t
 import { claimTenantRateLimit, logTenantContext, tenantContextFromHono } from '../../_shared/tenant-observability.ts'
 import { getRelevantCode } from '../../_shared/rag.ts'
 import { composeRunPacket, resolveChain } from '../../_shared/skill-packet.ts'
+import { isReadOnlySkill } from '../../_shared/skill-read-only.ts'
 import { dispatchPluginEvent } from '../../_shared/plugins.ts'
 import {
   DEFAULT_SKILL_SOURCE,
@@ -779,6 +780,8 @@ function skillsRoutes() {
       step_index: i,
       skill_slug: slug,
       status: 'pending',
+      // A read-only skill in a cloud run is started by agent-status-poll as a read-only agent (no PR).
+      ...(runMode === 'cloud' && isReadOnlySkill(slug) ? { read_only: true } : {}),
     }))
 
     if (steps.length > 0) {
@@ -1047,6 +1050,9 @@ async function dispatchCloudStep(
   contextPacket: string,
   projectId: string,
 ): Promise<void> {
+  // Read-only steps (audit-*, plan-*) never take the draft-PR dispatch: agent-status-poll starts
+  // them with startReadOnlyAgent on the pool and the router's plan model (skill-audit-steps-db.ts).
+  if (isReadOnlySkill(skillSlug)) return
   const client = getServiceClient()
   const now = new Date().toISOString()
 

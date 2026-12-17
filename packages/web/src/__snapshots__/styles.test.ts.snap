@@ -362,6 +362,8 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
     .mushi-intents .mushi-chip[aria-checked="true"] { background: var(--_cat, var(--_fg)); border-color: var(--_cat, var(--_fg)); color: var(--_bg); }
     /* The optional "What happened?" question over its choices (ADR 0131). */
     .mushi-feeling { display: flex; flex-direction: column; gap: 6px; }
+    /* ① What were you trying to do: one line, never stretched by the column. */
+    .mushi-trying { flex: none; font-size: 15px; }
 
     /* ── Report-type tiles (ADR 0070): one tap, colour + icon first ── */
     .mushi-tile { --_cat: #667085; --_cat-ink: #475467; }
@@ -391,17 +393,12 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
        re-renders the textarea, so IME composition survives) ── */
     .mushi-meter { display: flex; justify-content: flex-end; margin-top: -6px; }
     .mushi-count { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; font-size: 12px; color: var(--_muted); }
-    .mushi-ring { width: 18px; height: 18px; transform: rotate(-90deg); }
-    .mushi-ring circle { fill: none; stroke-width: 2.5; }
-    .mushi-ring-track { stroke: var(--_border); }
-    .mushi-ring-fill { stroke: var(--_cat, var(--_fg)); stroke-linecap: round; transition: stroke-dashoffset 120ms ease-out; }
     .mushi-count.ok { color: var(--_ok); }
     .mushi-count.ok .mushi-ico { width: 16px; height: 16px; stroke-width: 2.6; }
     .mushi-count.nudge { color: var(--_err); font-weight: 600; }
     .mushi-count.shake { animation: mushi-nudge 320ms ease-out; }
-    .mushi-count.nudge .mushi-ring-fill { stroke: var(--_err); }
     .mushi-count-max { margin-left: 6px; font-variant-numeric: tabular-nums; }
-    .mushi-panel.mushi-nudge .mushi-textarea { border-color: var(--_err); outline-color: var(--_err); }
+    .mushi-panel.mushi-nudge .mushi-textarea, .mushi-panel.mushi-nudge .mushi-trying { border-color: var(--_err); outline-color: var(--_err); }
     @keyframes mushi-nudge { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 
     /* ── Attachments: icon tools, the screenshot as a thumbnail ── */

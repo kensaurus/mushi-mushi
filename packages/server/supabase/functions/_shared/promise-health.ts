@@ -177,7 +177,8 @@ export interface PromiseMetric {
    * counts for or against its promise (D15 rev 2).
    */
   planned: boolean
-  unit: 'share' | 'count' | 'rate' | 'kinds' | 'ms'
+  /** `score`: a unitless measure such as layout shift (owner's console audit, 2026-12-16). */
+  unit: 'share' | 'count' | 'rate' | 'kinds' | 'ms' | 'score'
   value: number | null
   /** What a share or count is out of (reports diagnosed, fixes shipped…); null when not one. */
   of: number | null
@@ -250,6 +251,9 @@ export interface HealthReportRow {
    * sent, in ms (the SDK's web-vitals snapshot). Only reports carry it; no session does.
    */
   inp?: number | string | null
+  /** The SDK's snapshot of the page's load (`performance_metrics->>lcp`, ms) and layout shift (`->>cls`). */
+  lcp?: number | string | null
+  cls?: number | string | null
   /** reports.reporter_kind as stored (reporter-kind.ts); the audience filter reads it. */
   reporter_kind?: string | null
   created_at: string
@@ -307,8 +311,8 @@ export interface PromiseHealthInputs {
   repair: HealthRepairRow[] | null
   repairWindowDays: number
   /**
-   * ADR 0139: the reports a person or a re-check verified (reports.verified_at), by id. Null when it
-   * could not be read; absent from an older caller.
+   * ADR 0139: the reports a person or a re-check confirmed (status `verified` now), by id, with
+   * verified_at when written ('' otherwise). Null when it could not be read; absent from an older caller.
    */
   verifiedAt?: Map<string, string> | null
   supervision: HealthSupervision | null
@@ -649,6 +653,21 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   const inp = tag(inpRows
     ? metric('inp_p95', 'ms', inpRows.length > 0 ? percentile(inpRows.map((r) => r.v), 0.95) : null, inpRows.length, rd, maxIso(inpRows.map((r) => r.at)), now)
     : unreadable('inp_p95', 'ms', rd))
+  // N2 (owner's console audit, 2026-12-16): the page's load (LCP) and its layout shift (CLS) the SDK
+  // already sends with each report, at the 75th percentile (the Web Vitals convention). Like INP, a
+  // sample of moments someone reported, so no bar.
+  const vital = (key: 'lcp' | 'cls') => reports
+    ? reports.map((r) => ({ v: typeof r[key] === 'string' ? Number(r[key]) : r[key], at: r.created_at })).filter((r): r is { v: number; at: string } => typeof r.v === 'number' && Number.isFinite(r.v) && r.v >= 0)
+    : null
+  const lcpRows = vital('lcp')
+  const clsRows = vital('cls')
+  const lcp = tag(lcpRows
+    ? metric('lcp_p75', 'ms', lcpRows.length > 0 ? percentile(lcpRows.map((r) => r.v), 0.75) : null, lcpRows.length, rd, maxIso(lcpRows.map((r) => r.at)), now)
+    : unreadable('lcp_p75', 'ms', rd))
+  const cls = tag(clsRows
+    // percentile() rounds to whole numbers (ms): a layout shift is a fraction, so it is taken in thousandths.
+    ? metric('cls_p75', 'score', clsRows.length > 0 ? (percentile(clsRows.map((r) => r.v * 1000), 0.75) ?? 0) / 1000 : null, clsRows.length, rd, maxIso(clsRows.map((r) => r.at)), now)
+    : unreadable('cls_p75', 'score', rd))
 
   // N2: rage clicks per 1,000 sessions, over only the sessions that counted them (decision D26,
   // lead on the owner's delegation). No bar yet: the row shows how many sessions it rests on.
@@ -698,16 +717,18 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   }
 
   // N4 (ADR 0139, owner's console audit 2026-12-16): of the fixes shipped in the window, how many a
-  // person or a re-check verified after shipping. A lower bound: the acceptance-check and quiet-signal
-  // routes are worked out on the bug page's read and are not counted here. No target yet.
+  // person or a re-check confirmed (the report's status is verified now). A lower bound: the
+  // acceptance-check and quiet-signal routes are worked out on the bug page's read and are not counted
+  // here. No target yet.
   let confirmedAfterShip: DraftMetric
   const verified = input.verifiedAt
   if (!repair || verified === null || verified === undefined) confirmedAfterShip = unreadable('confirmed_after_ship', 'share', pd)
   else {
     const shipped = repair.filter((r) => r.report_id && r.shipped_at && (r.path === 'agent_fix' || r.path === 'owner_fix') && inWindow(r.shipped_at, pd, now))
+    // Confirmed now, and not before this fix shipped when the reporter's route wrote the time.
     const confirmed = shipped.filter((r) => {
       const at = verified.get(r.report_id!)
-      return !!at && Date.parse(at) >= Date.parse(r.shipped_at!)
+      return at !== undefined && (at === '' || Date.parse(at) >= Date.parse(r.shipped_at!))
     })
     confirmedAfterShip = metric('confirmed_after_ship', 'share', share(confirmed.length, shipped.length), shipped.length, pd,
       maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length } })
@@ -838,7 +859,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
 
   const drafts: Record<PromiseId, DraftMetric[]> = {
     N1: [intentShare, notComputed('journey_completion', 'share')],
-    N2: [rage, inp, code('lost_input_reports', 'con')],
+    N2: [rage, lcp, inp, cls, code('lost_input_reports', 'con')],
     N3: [repairPaths, reporterTold, closedUntold, code('dead_control_reports', 'dead'), notComputed('recovery_after_error', 'share'), notComputed('self_repair_rate', 'share')],
     N4: [toldEarly, confirmedAfterShip, code('mismatch_reports', 'mis'), ...ownDisplays, notComputed('not_fixed_replies'), notComputed('comprehension_pages')],
     N5: [code('body_reports', 'body'), code('habit_reports', 'hab'), notComputed('task_time', 'rate')],
