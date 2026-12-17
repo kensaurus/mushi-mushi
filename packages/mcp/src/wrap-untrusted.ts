@@ -106,3 +106,17 @@ export function wrapUntrustedJson(value: unknown, role: UntrustedContentRole): s
     typeof value === 'string' ? value : JSON.stringify(value, null, 2)
   return wrapUntrusted(serialised, role)
 }
+
+/**
+ * @internal Exported for tests only. The JSON a tool returned in its text
+ * block, taken out of the data delimiters when it has them; a text without
+ * them is parsed as it is. Fenced content is not restored (a removed secret
+ * stays removed), so this is for test fixtures, not for clients.
+ */
+export function unwrapUntrustedJson<T = unknown>(text: string): T {
+  const open = text.match(/^<mushi-data role="[^"]*">\n[\s\S]*?\n<content>\n/)
+  if (!open) return JSON.parse(text) as T
+  const end = text.lastIndexOf('\n</content>\n</mushi-data>')
+  if (end < 0) throw new Error('wrapped tool text has no closing </content></mushi-data>')
+  return JSON.parse(text.slice(open[0].length, end)) as T
+}

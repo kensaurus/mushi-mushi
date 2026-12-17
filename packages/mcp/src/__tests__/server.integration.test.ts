@@ -17,7 +17,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createMushiServer } from '../server.js'
 import { TOOL_CATALOG, TDD_TOOL_CATALOG, CODEBASE_TOOL_CATALOG, RESOURCE_CATALOG } from '../catalog.js'
 import { DEPRECATED_TOOL_ALIASES, DEFAULT_FEATURE_GROUPS, ENABLEABLE_TOOLSETS, TOOL_FEATURE_MAP, parseFeaturesParam } from '../feature-groups.js'
-import { toolJson } from './tool-json.js'
+import { unwrapUntrustedJson } from '../wrap-untrusted.js'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads whatever JSON the tool returned
+const toolJson = (text: string): any => unwrapUntrustedJson(text)
 
 const API_ENDPOINT = 'https://api.test.mushimushi.dev'
 const API_KEY = 'mushi_test_key_0123456789' // gitleaks:allow

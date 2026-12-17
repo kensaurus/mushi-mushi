@@ -14,7 +14,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { createMushiServer, createSetupModeServer, SETUP_MODE_TOOLS } from '../server.js'
 import { MUSHI_DOCS_INDEX, findMushiDoc, searchMushiDocs } from '../docs-index.js'
-import { toolJson } from './tool-json.js'
+import { unwrapUntrustedJson } from '../wrap-untrusted.js'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads whatever JSON the tool returned
+const toolJson = (text: string): any => unwrapUntrustedJson(text)
 
 /** The public docs site every indexed url and Markdown twin lives under. */
 const MUSHI_DOCS_BASE = 'https://kensaur.us/mushi-mushi/docs'

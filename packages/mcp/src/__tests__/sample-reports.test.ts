@@ -12,7 +12,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createMushiServer } from '../server.js'
-import { reportListResult } from '../report-shapes.js'
+import { projectReportListRow, reportListResult } from '../report-shapes.js'
 
 const API_ENDPOINT = 'https://api.test.mushimushi.dev'
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111'
@@ -69,6 +69,11 @@ describe('get_recent_reports and sample reports', () => {
     expect(out.hidden).toEqual({ sample: 0 })
     expect(out.reports).toHaveLength(1)
     expect(out.reports[0]).toMatchObject({ id: SAMPLE_ID, sample: true })
+  })
+
+  it('projects each row as the list does, and marks only the samples', () => {
+    const shown = reportListResult({ reports: [sampleRow], total: 1, testFallback: true }, false)
+    expect(shown.reports[0]).toEqual({ ...projectReportListRow(sampleRow, false), sample: true })
   })
 
   it('says it does not know the count when the server sends no facets', () => {

@@ -9,7 +9,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { ALL_SCOPES } from '../catalog.js'
 import { decideScopes, fetchKeyScopes, sdkKeyReport } from '../key-scopes.js'
 import { createSetupModeServer, MUSHI_CONSOLE_URL } from '../server.js'
-import { toolJson } from './tool-json.js'
+import { unwrapUntrustedJson } from '../wrap-untrusted.js'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads whatever JSON the tool returned
+const toolJson = (text: string): any => unwrapUntrustedJson(text)
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })

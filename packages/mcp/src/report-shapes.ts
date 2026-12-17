@@ -142,6 +142,7 @@ function spansWithoutSession(spans: unknown): unknown {
   })
 }
 
+/** @internal Exported for tests. A list row as an agent sees it: documented fields, or every non-identity column with includeRaw. */
 export function projectReportListRow(row: Row, includeRaw: boolean): Row {
   if (includeRaw) return Object.fromEntries(Object.entries(row).filter(([k]) => !IDENTITY.has(k)))
   const out: Row = {}
