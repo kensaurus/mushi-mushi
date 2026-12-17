@@ -334,5 +334,6 @@ lists it in the run's `moved`, not `closed`. A report whose objects are really g
   tenant column, validated (not NOT VALID), and MATCH FULL or no other column of the key that can be
   NULL while the reference is set. NOT NULL says that, and so does a validated
   `CHECK (ref IS NULL OR company_id IS NOT NULL)` of exactly that shape; no other expression counts.
+  With two tenant levels (projects under organizations) the key must carry the narrower one.
   MATCH SIMPLE on a nullable tenant column alone is no cover: a row with the tenant NULL skips the check
   (a fix on 2026-12-17 left 34 such rows). A catalog read without these facts never counts as covered.

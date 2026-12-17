@@ -298,19 +298,21 @@ export function ownCalls(expr: string | null | undefined): string[] {
  * another tenant? Only when all of this is true (2026-12-17: a fix kept MATCH SIMPLE keys on a nullable
  * company_id, and 34 rows with company_id NULL went past them):
  * - same table and parent, and o maps each of k's columns to the same parent column;
- * - one of o's tenant columns points at the parent's own tenant column (not at an id or an owner);
+ * - o maps the app's tenant column to the parent's same column (not to an id or an owner). In an app with
+ *   two levels (projects under organizations) the wider one is not enough: (organization_id, parent_id)
+ *   still lets a row point at another project of the same organization;
  * - o is validated: a key added NOT VALID never checked the rows already there;
  * - o is MATCH FULL, or none of its other columns can be NULL while k's are set: MATCH SIMPLE skips
  *   the check for a row with any NULL in the key. Each is NOT NULL, or a validated CHECK on the table
  *   says so (checkKeepsNotNull).
  * A catalog without these fields (older reads) never counts as covered. @internal Exported for unit tests.
  */
-export function tenantKeyCovers(o: TenancyFk, k: TenancyFk, tenantCols: readonly string[], parentColumns: readonly string[], checks: readonly TenancyCheck[] = []): boolean {
+export function tenantKeyCovers(o: TenancyFk, k: TenancyFk, tenantColumn: string, parentColumns: readonly string[], checks: readonly TenancyCheck[] = []): boolean {
   if (o.table !== k.table || o.refSchema !== k.refSchema || o.refTable !== k.refTable) return false
   if (o.validated !== true) return false
   if (!k.columns.every((c, i) => { const j = o.columns.indexOf(c); return j >= 0 && o.refColumns[j] === k.refColumns[i] })) return false
-  // Tenant to the same tenant: company_id to company_id, never company_id to another tenant level.
-  if (!o.columns.some((c, j) => tenantCols.includes(c) && o.refColumns[j] === c && parentColumns.includes(c))) return false
+  const at = o.columns.indexOf(tenantColumn)
+  if (at < 0 || o.refColumns[at] !== tenantColumn || !parentColumns.includes(tenantColumn)) return false
   if (o.matchType === 'f') return true
   return o.columns.every((c) => k.columns.includes(c) || (o.notNull ?? []).includes(c) || checks.some((x) => x.table === k.table && checkKeepsNotNull(x, k.columns, c)))
 }
@@ -698,7 +700,7 @@ export function evaluateTenancy(cat: TenancyCatalog, model: TenancyModel, ctx: T
     if (k.columns.some((c) => tenantCols.includes(c))) continue
     // A second key on the same table that adds the tenant (company_id, parent_id → parent (company_id, id))
     // already keeps this one in: an old single-column key kept beside it is not judged on its own.
-    if (cat.fks.some((o) => o !== k && tenantKeyCovers(o, k, tenantCols, byName.get(o.refTable)?.columns ?? [], cat.checks ?? []))) continue
+    if (cat.fks.some((o) => o !== k && tenantKeyCovers(o, k, model.column, byName.get(o.refTable)?.columns ?? [], cat.checks ?? []))) continue
     // A client write policy that checks the key's own column (account_id in (select … where workspace_id …))
     // keeps the client from pointing it elsewhere: not judged.
     const checkedByPolicy = (policiesOf.get(k.table) ?? []).some((p) => (p.cmd === 'INSERT' || p.cmd === 'UPDATE' || p.cmd === 'ALL') && k.columns.every((c) => mentions(writeExpr(p), c)))

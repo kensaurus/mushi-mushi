@@ -311,7 +311,24 @@ describe('evaluateTenancy', () => {
       expect(crossing(withKeys(composite({ ...extra, notNull: ['company_id', 'number'] })))).toEqual([])
       const old = fk('invoices', 'customer_id', 'customers')
       const levels = composite({ refColumns: ['organization_id', 'id'] })
-      expect(tenantKeyCovers(levels, old, ['company_id', 'organization_id'], ['id', 'company_id', 'organization_id'])).toBe(false)
+      expect(tenantKeyCovers(levels, old, 'company_id', ['id', 'company_id', 'organization_id'])).toBe(false)
+    })
+
+    it('is filed when an app with two tenant levels has a composite on the wider one only', () => {
+      // Companies under organizations: a key on organization_id lets a row point at another company of it.
+      const twoLevels = (key: TenancyFk) => {
+        const c = withKeys(key)
+        c.tables[0] = table('companies', ['id', 'owner_id', 'organization_id'])
+        c.tables[1] = table('invoices', ['id', 'company_id', 'organization_id', 'number', 'customer_id'])
+        c.tables[2] = table('customers', ['id', 'company_id', 'organization_id', 'email', 'account_id'])
+        c.tables.push(table('organizations', ['id']))
+        c.fks.push(fk('companies', 'organization_id', 'organizations'))
+        expect(detectTenancyModel(c, null).model!.parent).toEqual({ column: 'organization_id', root: 'organizations' })
+        return crossing(c)
+      }
+      const wider = composite({ columns: ['organization_id', 'customer_id'], refColumns: ['organization_id', 'id'], notNull: ['organization_id', 'customer_id'] })
+      expect(twoLevels(wider)).toEqual(OLD)
+      expect(twoLevels(composite())).toEqual([])
     })
 
     it('is filed when the catalog does not say (read before these fields existed)', () => {
