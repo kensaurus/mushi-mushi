@@ -176,16 +176,24 @@ function resolveSupabaseBucket(configured?: string | null): string {
   return configured
 }
 
-export async function getStorageSettings(projectId: string): Promise<StorageSettings | null> {
+/**
+ * The app's storage settings, null when it has none. A failed read is null too
+ * (ingest must go on) unless `strict`: a delete must not mistake it for "none".
+ */
+export async function getStorageSettings(projectId: string, opts: { strict?: boolean } = {}): Promise<StorageSettings | null> {
   const cached = settingsCache.get(projectId)
   if (cached && cached.expiresAt > Date.now()) return cached.settings
 
   const db = getServiceClient()
-  const { data } = await db
+  const { data, error } = await db
     .from('project_storage_settings')
     .select('*')
     .eq('project_id', projectId)
     .maybeSingle()
+  if (error) {
+    if (opts.strict) throw new Error(`storage settings read failed: ${error.message}`)
+    return null
+  }
 
   const settings = (data as StorageSettings | null) ?? null
   settingsCache.set(projectId, { settings, expiresAt: Date.now() + SETTINGS_TTL_MS })
