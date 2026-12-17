@@ -89,7 +89,7 @@ console's Workers tab says so for that machine, with the reason.
 | Console shows | Meaning |
 | --- | --- |
 | Sandbox: **on** | Agents run in the sandbox |
-| Sandbox: **off** | You turned it off. Its lanes still take code work, and the console warns: agents can read this machine's files |
+| Sandbox: **off** | You turned it off. Once you allow it, its lanes take code work but no security work, and the console warns: agents can read this machine's files |
 | Sandbox: **missing** | No working sandbox, so no lane takes work. The line says why |
 | Sandbox: **not reported** | The machine runs an older CLI. Update it |
 
@@ -195,6 +195,12 @@ every app it serves; the decision and the reason go to the audit log. The card
 asks once; after that it shows your decision with **Change**. Once allowed, the
 console still warns on its card and on its lanes: "Runs its coding agents
 without the sandbox. Turn it on with the worker setting "sandbox": "auto"."
+
+Even when allowed, a machine without the sandbox takes no security work: no
+security report (a security check, AI and agents scan or advisory finding, or
+the "security" category), whether queued or picked by the lane, and no
+code-read audit, with any agent. The claim says why; send that work to a
+sandboxed machine's lane.
 
 A machine with no working sandbox (**missing**) or an older CLI that does not
 say (**not reported**) takes captures and first-time user tests only, never

@@ -357,6 +357,18 @@ describe('audit mode (ADR 0050)', () => {
     expect(s.db.table('code_audit_keys')[0]!.report_id).toBe(first.body.data.reportId)
   })
 
+  // C2: audits are security work; a machine running its agents without the sandbox runs none.
+  it('a machine without the sandbox runs no audit pass, with any agent, and says why', async () => {
+    const s = await lanes({}, [{ name: 'glot-audit', mode: 'audit' }])
+    const host = s.db.table('work_hosts')[0]!
+    host.status = { ...(host.status as Record<string, unknown>), sandbox: { state: 'off', detail: '' } }
+    host.unsandboxed_decision = 'allowed'
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.ids['glot-audit'] } })
+    expect(res.body.data.claim).toBeNull()
+    expect(res.body.data.reason).toMatch(/without the sandbox .* runs no code-read audit/)
+    expect(s.db.table('work_claims') ?? []).toHaveLength(0)
+  })
+
   it('runs one pass per lane at a time, whatever its concurrency', async () => {
     const s = await auditLane()
     s.db.table('work_lanes').find((l) => l.name === 'glot-audit')!.concurrency = 3

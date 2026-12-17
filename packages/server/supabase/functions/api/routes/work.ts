@@ -113,6 +113,9 @@ import {
   CAPTURES_ONLY_QUEUE_REFUSAL,
   codeWorkRefusal,
   hostMayRunCode,
+  hostRunsUnsandboxed,
+  isSecurityWork,
+  unsandboxedRefusal,
   laneTakesCodeWork,
   mayQueueOnAppLanes,
   sandboxRequiredRefusal,
@@ -399,6 +402,7 @@ interface CandidateReport {
   severity: string | null
   status: string
   source: string | null
+  category?: string | null
   created_at: string
   report_group_id: string | null
   /** 'signal': a machine guess no person promoted (ADR 0075 §7). */
@@ -425,7 +429,7 @@ interface CandidateReport {
 }
 
 const CANDIDATE_COLUMNS =
-  'id, project_id, severity, status, source, created_at, report_group_id, lane, description, signal_promoted_at, summary, title, confidence, proactive_trigger, custom_metadata, reopened_at, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
+  'id, project_id, severity, status, source, category, created_at, report_group_id, lane, description, signal_promoted_at, summary, title, confidence, proactive_trigger, custom_metadata, reopened_at, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
 
 /**
  * A lane picks an open report on its own only when fixes for its kind of report
@@ -437,6 +441,19 @@ const CANDIDATE_COLUMNS =
 export function laneMayPick(r: CandidateReport, opts: { publicReportsWait?: boolean; strata?: FixOutcomeStrata | null } = {}): boolean {
   if (r.signal_promoted_at) return true
   return selfPickBlock(candidateDiagnosis(r), opts) == null
+}
+
+/**
+ * The ids among `ids` that are security reports (isSecurityWork), read in one
+ * query: a queued combined fix and a pull request to continue name reports
+ * the candidate rows do not carry.
+ */
+async function securityReportIds(db: Db, ids: readonly string[]): Promise<Set<string>> {
+  const unique = [...new Set(ids)]
+  if (unique.length === 0) return new Set()
+  const { data, error } = await db.from('reports').select('id, source, category, custom_metadata').in('id', unique)
+  if (error) throw new Error(`reports read failed: ${error.message}`)
+  return new Set(((data ?? []) as Array<{ id: string; source: string | null; category: string | null; custom_metadata: unknown }>).filter(isSecurityWork).map((r) => r.id))
 }
 
 /** A candidate as the floor and the ask cap read it (ask-cap-db.ts). */
@@ -880,6 +897,10 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // The model and coding agent this claim runs with (ADR 0102): lanes change model, the claim keeps the one that did the work.
   const madeBy = laneMadeBy(lane, cfg)
   if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg, madeBy)
+  // C2: a machine running its agents without the sandbox runs no code-read audit (security work).
+  if (cfg.mode === 'audit' && hostRunsUnsandboxed(host.status)) {
+    return c.json({ ok: true, data: { claim: null, reason: unsandboxedRefusal(host.hostname, 'audit'), sandbox: 'required' } })
+  }
   if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg, madeBy)
 
   const queuedAsks: Array<{ askId: string; reportId: string }> = []
@@ -889,6 +910,22 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   } catch (e) {
     wlog.warn('claim candidates unreadable', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
     return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
+  }
+  // C2: a machine running its agents without the sandbox takes no security report: not from
+  // the queue, not on its own, not as part of a combined fix, not as a pull request to continue.
+  let securityHeld = 0
+  if (hostRunsUnsandboxed(host.status)) {
+    let security: Set<string>
+    try {
+      security = await securityReportIds(db, [...candidates.flatMap((r) => [r.id, ...(r.combined ?? [])]), ...queuedAsks.map((q) => q.reportId)])
+    } catch (e) {
+      wlog.warn('security check of claim candidates failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
+      return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
+    }
+    const before = candidates.length + queuedAsks.length
+    candidates = candidates.filter((r) => !security.has(r.id) && !(r.combined ?? []).some((id) => security.has(id)))
+    queuedAsks.splice(0, queuedAsks.length, ...queuedAsks.filter((q) => !security.has(q.reportId)))
+    securityHeld = before - candidates.length - queuedAsks.length
   }
   // What a person asked to change in an open pull request goes first (MB-007).
   for (const q of (host.takes ?? []).includes(CONTINUE_PR_TAKE) ? queuedAsks : []) {
@@ -931,6 +968,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     // Nothing else free, and the lane's own picks wait: say why (never a silent "nothing to work on").
     if (asks.reason) return c.json({ ok: true, data: { claim: null, reason: asks.reason, readyToDraft: asks.held.size } })
     if (attention.reason) return c.json({ ok: true, data: { claim: null, reason: attention.reason, readyToDraft: attention.held.size } })
+    if (securityHeld > 0) return c.json({ ok: true, data: { claim: null, reason: unsandboxedRefusal(host.hostname, 'security') } })
     const reason = cfg.mode === 'skill'
       ? "Nothing to work on: no skill-run round waits in this lane's queue."
       : takesQueueOnly(lane.min_severity)

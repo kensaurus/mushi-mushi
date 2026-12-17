@@ -348,6 +348,43 @@ describe('POST /v1/worker/claim on a machine without the sandbox', () => {
   })
 })
 
+// C2: a machine running its agents without the sandbox may run code, but never security work.
+describe('POST /v1/worker/claim on a machine without the sandbox', () => {
+  const OFF = { sandbox: { state: 'off', detail: 'off on purpose' } }
+  async function allowedOff(seed: Record<string, Array<Record<string, unknown>>>) {
+    const s = await registered(seed, OFF)
+    s.db.table('work_hosts')[0]!.unsandboxed_decision = 'allowed'
+    return s
+  }
+
+  it.each([
+    ['a security check finding', { source: 'security_check' }],
+    ['an AI and agents scan finding', { source: 'ai_scan' }],
+    ['the "security" category', { category: 'security' }],
+    ['a security reason on the report', { custom_metadata: { security_check: { later: { reason: 'Security: open bucket' } } } }],
+  ])('skips %s, takes the next report, and says why when nothing else is free', async (_what, over) => {
+    const s = await allowedOff({ reports: [report(1, { severity: 'critical', ...over }), report(2, { severity: 'low' })] })
+    const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(first.body.data.claim.report.id).toBe(R(2))
+    const next = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })
+    expect(next.body.data.claim).toBeNull()
+    expect(next.body.data.reason).toMatch(/without the sandbox .* takes no security report/)
+  })
+
+  it('leaves a queued security report in the queue', async () => {
+    const s = await allowedOff({ reports: [report(1, { source: 'security_scan' })] })
+    s.db.table('work_queue').push({ lane_id: s.laneA, report_id: R(1), position: 0, created_at: '2026-10-21T00:00:00Z', source: 'console' })
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(res.body.data.claim).toBeNull()
+    expect(s.db.table('work_queue').map((q) => q.report_id)).toEqual([R(1)])
+  })
+
+  it('a sandboxed machine still takes the security report', async () => {
+    const s = await registered({ reports: [report(1, { source: 'security_check' })] })
+    expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim.report.id).toBe(R(1))
+  })
+})
+
 // ADR 0092: an open safety stop or a kill switch holds a lane's code work.
 describe('POST /v1/worker/claim under safety stops', () => {
   it('an app-wide stop gives no claim and says why; nothing is leased', async () => {
