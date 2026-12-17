@@ -223,6 +223,12 @@ async function approveAs(
   reason: string | null,
   wantProof = false,
 ): Promise<Response> {
+  // A key's merge request waits for a person (ADR 0088); an AI agent's own account is never that person,
+  // whatever the risk. Checked before the claim, so the request keeps waiting.
+  if (row.kind === 'fix_merge' && isAgentAccount(userId)) {
+    const body = proofRefusalBody('agent_account', 'to approve a merge')
+    return c.json({ ok: false, error: { ...body, message: `${body.message} This request still waits for a person's OK.` } }, 403)
+  }
   const readNeed = { required: false }
   const unread = await diffReadBeforeApprove(c, db, row, readNeed)
   if (unread) return unread
@@ -232,10 +238,8 @@ async function approveAs(
   const proof = decidedVia === 'console' && row.kind === 'fix_merge' && wantProof
     ? await claimPersonProof(c, db, { purpose: 'approve_merge', items: [row.id, (row.target as unknown as FixMergeTarget)?.fixAttemptId] })
     : null
-  // An AI agent's own account never approves a high-risk merge (owner's decision, 2026-12-10).
-  const agentApprover = readNeed.required && isAgentAccount(userId)
-  if (readNeed.required && (!proof?.ok || agentApprover)) {
-    const body = proofRefusalBody(agentApprover ? 'agent_account' : proof && !proof.ok ? proof.code : null, 'to approve a high-risk merge')
+  if (readNeed.required && !proof?.ok) {
+    const body = proofRefusalBody(proof && !proof.ok ? proof.code : null, 'to approve a high-risk merge')
     return c.json({ ok: false, error: { ...body, message: `${body.message} This request still waits for your OK.` } }, 403)
   }
   let claimed: ApprovalRow | null

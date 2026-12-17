@@ -12,6 +12,34 @@
       }
     },
     {
+      "id": "2026-12-17-agent-account-never-a-person",
+      "date": "2026-12-17",
+      "title": "An AI agent's own account merges only what the quality gate says to ship",
+      "summary": "An AI agent can sign in to the console with its own account. Until now its merge counted as a person's, so it could merge a fix that was waiting for you to look at it. Now it merges a fix only when the quality gate says to ship that exact commit, on every way to merge. It can no longer approve a fix the gate stopped, approve another agent's merge request, or merge anyway. Your own merges work as before.",
+      "upgrade": {
+        "change": "Merges by an AI agent's own account are refused unless the quality gate says ship on that commit. Only accounts your server lists as AI agents are affected.",
+        "default": "safer",
+        "turnOff": "There is no switch. Merge the fix yourself, or approve it so the merge queue can."
+      }
+    },
+    {
+      "id": "2026-12-17-fixes-pick-the-repo",
+      "date": "2026-12-17",
+      "title": "With several linked repositories, a fix goes to the one the report names, and a wrong guess no longer closes the bug",
+      "summary": "When an app has more than one linked repository, Mushi Mushi now reads the report to choose where the fix goes: the repository it names, or the one whose folders hold its files. When that is not clear, the primary one is used, as before. If the coding agent says the code is in another repository, the same fix goes once to the next linked one. If none has the code, the bug goes back in line with the reason; it used to be closed. Screen fixes judged by the quality gate also name the model that wrote them again.",
+      "upgrade": {
+        "change": "In an app with several linked repositories, a fix may start in a repository other than the primary one, and one that went to the wrong repository starts once more in the next. Bugs no longer close because the code is in another repository.",
+        "default": "safer",
+        "turnOff": "Choose the repository when you start a fix, or unlink the ones Mushi Mushi should not touch in Integrations."
+      }
+    },
+    {
+      "id": "2026-12-17-visits-of-all",
+      "date": "2026-12-17",
+      "title": "Page speed says how many of your visits it rests on",
+      "summary": "N2 now says \"from 18 of 339 visits\" on Home and Promises, so a thin sample looks thin. When nobody tapped in the visits measured, it says that; it wrongly asked you to update the SDK."
+    },
+    {
       "id": "2026-12-17-high-risk-fixes-wait-for-you",
       "date": "2026-12-17",
       "title": "High-risk fixes always wait for you; a held low-risk fix goes back to the agent",
