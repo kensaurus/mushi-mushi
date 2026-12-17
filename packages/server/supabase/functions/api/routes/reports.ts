@@ -81,7 +81,7 @@ import { parseProvenanceFilter, PROVENANCE_COLUMNS } from '../../_shared/report-
 import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, CHECKED_BREAKDOWN_SOURCES, parseBreakdownByFilter, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
 import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
 import { breakdownWordsOf } from '../../_shared/breakdown-words.ts';
-import { onlyUnsortedFilings, parseAuditFiledFilter, parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER } from '../../_shared/security-findings.ts';
+import { parseAuditFiledFilter, UNSORTED_FILING_FILTER, parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER } from '../../_shared/security-findings.ts';
 import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } from '../../_shared/live-proof.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
@@ -743,7 +743,10 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (breakdownCodes) query = breakdownCodes.length === 1 ? query.eq('eb_primary', breakdownCodes[0]) : query.in('eb_primary', breakdownCodes);
       if (reporterKind) query = query.eq('reporter_kind', reporterKind);
       for (const [column, value] of Object.entries(provenance.filter)) query = query.eq(column, value);
-      if (auditFiled.unsorted) query = onlyUnsortedFilings(query);
+      if (auditFiled.unsorted) {
+        for (const [column, value] of UNSORTED_FILING_FILTER.eq) query = query.eq(column, value);
+        for (const column of UNSORTED_FILING_FILTER.isNull) query = query.is(column, null);
+      }
       if (breakdownBy.checkedOnly) query = query.in('experience->>source', [...CHECKED_BREAKDOWN_SOURCES]);
       if (windowDays != null) query = query.gte('created_at', reportWindowStartIso(windowDays));
       if (sdkPackageParam) query = query.eq('sdk_package', sdkPackageParam);
