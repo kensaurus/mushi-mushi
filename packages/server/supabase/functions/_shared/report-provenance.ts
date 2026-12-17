@@ -5,7 +5,7 @@
  *          agent can file what a person lived, and a person can file what they read in code.
  *
  *          What a writer leaves empty, the insert trigger fills from the source (migration
- *          20261218210000): that rule lives in SQL only. Here: the words, the list's filters, and
+ *          20261218240000): that rule lives in SQL only. Here: the words, the list's filters, and
  *          what a filing caller may say about its own finding.
  *
  *          A caller never says "verified". It names the audit run and the finding, and Mushi Mushi
