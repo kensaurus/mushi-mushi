@@ -14,6 +14,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { join, relative, basename } from 'node:path'
 import * as p from '@clack/prompts'
+import { insecureEndpointReason } from './endpoint.js'
 
 export interface SourcemapsUploadOptions {
   release: string
@@ -177,6 +178,13 @@ export async function runSourcemapsUpload(
 
   if (!opts.dryRun && !apiKey) {
     p.log.error('No API key — set MUSHI_API_KEY or pass --api-key <key>')
+    process.exit(1)
+  }
+
+  // The key goes to this endpoint: never over plain http:// to another machine.
+  const insecure = !opts.dryRun ? insecureEndpointReason(endpoint) : null
+  if (insecure) {
+    p.log.error(insecure)
     process.exit(1)
   }
 

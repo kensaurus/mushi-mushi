@@ -53,7 +53,7 @@ export interface ResolvedStdioCredentials {
   /** Env vars whose value was an unexpanded placeholder, with that literal value. */
   placeholders: Array<{ name: CredentialEnvVar; value: string }>
   /**
-   * Set when the configured endpoint is not an http(s) URL. `endpoint` is then
+   * Set when the configured endpoint is not https:// (or http:// to this machine). `endpoint` is then
    * '' — the key is never sent anywhere, and never to the default endpoint
    * instead of the one the operator meant.
    */
@@ -74,11 +74,28 @@ function sameOrigin(a: string, b: string): boolean {
   }
 }
 
-/** An absolute http: or https: URL: the only kind of endpoint the key may be sent to. */
-function isHttpUrl(value: string): boolean {
+/**
+ * This machine, by name or address: localhost (and *.localhost), 127.0.0.0/8
+ * and ::1. A copy of the CLI's rule (packages/cli/src/endpoint.ts); both are
+ * held to the same cases by their tests.
+ */
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  if (host === '[::1]') return true
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  return !!v4 && v4[1] === '127' && v4.slice(1).every((o) => Number(o) <= 255)
+}
+
+/**
+ * The only endpoints the key may be sent to: an https: URL, or http: to this
+ * machine. Plain http: to another host would carry the key unencrypted.
+ * @internal Exported for tests only.
+ */
+export function isKeySafeEndpoint(value: string): boolean {
   try {
     const u = new URL(value)
-    return u.protocol === 'https:' || u.protocol === 'http:'
+    return u.protocol === 'https:' || (u.protocol === 'http:' && isLoopbackHost(u.hostname))
   } catch {
     return false
   }
@@ -88,8 +105,8 @@ function isHttpUrl(value: string): boolean {
  * Precedence: env var → CLI config → default. An empty env value falls
  * through (manifest configs use `${MUSHI_API_KEY:-}`, which expands to '' when
  * unset), and so does an unexpanded placeholder — it is never a usable value.
- * A configured endpoint that is not an http(s) URL is an error, not a reason
- * to fall back. The CLI config's key is used only for the server it was saved
+ * A configured endpoint that is not https:// (or http:// to this machine) is
+ * an error, not a reason to fall back. The CLI config's key is used only for the server it was saved
  * for; a key in the env goes with whatever address is configured.
  */
 export function resolveStdioCredentials(
@@ -113,8 +130,8 @@ export function resolveStdioCredentials(
   const cliEndpoint = cli.endpoint?.trim() ?? ''
   const configured = envEndpoint || cliEndpoint
   const endpointError =
-    configured && !isHttpUrl(configured)
-      ? `${envEndpoint ? 'MUSHI_API_ENDPOINT' : `"endpoint" in ${cli.path}`} is not an http(s) URL: ${JSON.stringify(configured.slice(0, 200))}`
+    configured && !isKeySafeEndpoint(configured)
+      ? `${envEndpoint ? 'MUSHI_API_ENDPOINT' : `"endpoint" in ${cli.path}`} is not an https:// URL (plain http:// works only for this machine: localhost, 127.0.0.1, [::1]): ${JSON.stringify(configured.slice(0, 200))}`
       : null
   const endpoint = endpointError ? '' : configured || defaultEndpoint
   const keyServer = cli.apiKeyEndpoint?.trim() || cliEndpoint || defaultEndpoint

@@ -4,6 +4,7 @@
 
 - The server address and transport are read only from your own user settings.
 - The API key is stored with the server it was saved for; a changed server asks for a key.
+- A key is sent only to an `https://` server, or to plain `http://` on this machine (`localhost`, `127.0.0.1`, `[::1]`).
 
 ## 0.17.0
 

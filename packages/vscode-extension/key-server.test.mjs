@@ -23,7 +23,7 @@ const root = dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const CLOUD = 'https://dxptnwrhwsqckaftyymj.supabase.co'
-const SELF = 'http://192.168.1.20:54321'
+const SELF = 'http://localhost:54321'
 const OTHER = 'https://other.example'
 
 let outDir
@@ -147,4 +147,28 @@ test('an address that is not a URL gets no key', async () => {
   start({ user: { endpoint: 'not a url' }, saved: 'mushi_cloud' })
   assert.equal(await connect(), null)
   assert.equal(env.errors.length, 1)
+})
+
+for (const user of [
+  { endpoint: 'http://192.168.1.20:54321/functions/v1/api' },
+  { endpoint: 'http://mushi.local/functions/v1/api' },
+  { endpoint: 'http://localhost.evil.test/functions/v1/api' },
+  { transport: 'http', mcpHttpUrl: 'http://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/mcp' },
+  { endpoint: 'http://192.168.1.20:54321/functions/v1/api', useDemo: true, demoApiKey: 'mushi_demo' },
+]) {
+  test(`plain http:// to another machine gets no key: ${JSON.stringify(user)}`, async () => {
+    start({ user, saved: 'mushi_cloud', typed: ['mushi_typed'] })
+    const [listed] = await env.provider.provideMcpServerDefinitions()
+    assert.equal(listed.env?.MUSHI_API_KEY ?? listed.headers?.['X-Mushi-Api-Key'], '')
+    assert.equal(await connect(), null)
+    assert.equal(env.prompts.length, 0)
+    assert.match(env.errors[0], /not an https:\/\/ URL/)
+  })
+}
+
+test('http:// to this machine, by any of its names, gets the key saved for it', async () => {
+  for (const host of ['http://127.0.0.1:54321', 'http://[::1]:54321', 'http://mushi.localhost:54321']) {
+    start({ user: { endpoint: `${host}/functions/v1/api` }, typed: ['mushi_local'] })
+    assert.deepEqual(await connect(), { to: host, key: 'mushi_local' })
+  }
 })

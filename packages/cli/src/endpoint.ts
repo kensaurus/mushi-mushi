@@ -78,35 +78,61 @@ export function sameOrigin(a: string, b: string): boolean {
   }
 }
 
-/** Resolve the API endpoint: explicit flag → env → cloud default. */
+/**
+ * Resolve the API endpoint: explicit flag → env → cloud default. Throws when
+ * the endpoint is plain http:// to another machine (insecureEndpointReason):
+ * every caller sends a key or a token there.
+ */
 export function resolveCloudEndpoint(explicit?: string): string {
-  if (explicit?.trim()) return explicit.trim()
-  const fromEnv = process.env.MUSHI_API_ENDPOINT?.trim()
-  if (fromEnv) return fromEnv
-  return CLOUD_API_ENDPOINT
+  const chosen = explicit?.trim() || process.env.MUSHI_API_ENDPOINT?.trim() || CLOUD_API_ENDPOINT
+  const why = insecureEndpointReason(chosen)
+  if (why) throw new Error(why)
+  return chosen
 }
 
 /**
- * Require https:// endpoints except for local development (localhost /
- * 127.0.0.1 / ::1 / *.local). Returns a normalized origin + pathname.
- * Throws on invalid URL or insecure scheme.
+ * This machine, by name or address: localhost (and *.localhost, RFC 6761),
+ * 127.0.0.0/8 and ::1. `hostname` is a WHATWG URL hostname, so IPv4 is
+ * already in dotted-decimal form and IPv6 keeps its brackets. A LAN name
+ * such as *.local is another machine.
  */
-export function assertEndpoint(url: string): string {
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  if (host === '[::1]') return true
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  return !!v4 && v4[1] === '127' && v4.slice(1).every((o) => Number(o) <= 255)
+}
+
+/**
+ * Why a key or token may not be sent to `url`, or null when it may: an
+ * https:// URL, or http:// to this machine only. Plain http:// to any other
+ * host would carry the credential unencrypted.
+ */
+export function insecureEndpointReason(url: string): string | null {
   let parsed: URL
   try {
     parsed = new URL(url)
   } catch {
-    throw new Error(`Invalid endpoint URL: ${url}`)
+    return `Invalid endpoint URL: ${url.slice(0, 200)}`
   }
-  const host = parsed.hostname
-  const isLocal =
-    host === 'localhost' ||
-    host === '127.0.0.1' ||
-    host === '::1' ||
-    host.endsWith('.local')
-  if (parsed.protocol !== 'https:' && !isLocal) {
-    throw new Error(`Endpoint must use https:// (got ${parsed.protocol}//${host}).`)
-  }
+  if (parsed.protocol === 'https:') return null
+  if (parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname)) return null
+  return (
+    `Endpoint must use https:// (got ${parsed.protocol}//${parsed.host}): a key sent over plain http:// ` +
+    'to another machine travels unencrypted. Plain http:// works only for this machine (localhost, 127.0.0.1, [::1]).'
+  )
+}
+
+/**
+ * Require https:// endpoints except for this machine (localhost, *.localhost,
+ * 127.0.0.0/8, [::1]). Returns a normalized origin + pathname.
+ * Throws on invalid URL or insecure scheme.
+ */
+export function assertEndpoint(url: string): string {
+  const why = insecureEndpointReason(url)
+  if (why) throw new Error(why)
+  const parsed = new URL(url)
   // Strip any trailing slash (including on a sub-path like `/functions/v1/api/`)
   // so persisted endpoints never produce `${endpoint}/v1/...` double-slashes.
   return normalizeEndpoint(parsed.origin + parsed.pathname)

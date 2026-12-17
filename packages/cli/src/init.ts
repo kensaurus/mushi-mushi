@@ -74,6 +74,7 @@ import {
 } from './device-auth.js';
 import {
   firstEndpoint,
+  insecureEndpointReason,
   normalizeEndpoint,
   resolveCloudEndpoint,
   TEST_REPORT_FETCH_TIMEOUT_MS,
@@ -1167,7 +1168,8 @@ function emitWizardFunnelEvent(
   event: 'wizard_env_written',
   metadata: Record<string, unknown> = {},
 ): void {
-  if (process.env.MUSHI_NO_TELEMETRY) return;
+  // The key goes in the headers: never over plain http:// to another machine.
+  if (process.env.MUSHI_NO_TELEMETRY || insecureEndpointReason(endpoint)) return;
   void fetch(`${endpoint.replace(/\/$/, '')}/v1/cli/funnel`, {
     method: 'POST',
     headers: {

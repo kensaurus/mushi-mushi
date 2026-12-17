@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { assertEndpoint, firstEndpoint, normalizeEndpoint } from './endpoint.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { assertEndpoint, firstEndpoint, insecureEndpointReason, normalizeEndpoint, resolveCloudEndpoint } from './endpoint.js'
 
 describe('firstEndpoint', () => {
   it('skips a blank env value so a saved self-hosted endpoint still wins over Cloud', () => {
@@ -38,9 +38,20 @@ describe('assertEndpoint', () => {
     expect(assertEndpoint('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080')
   })
 
-  it('accepts http://*.local', () => {
-    expect(assertEndpoint('http://mushi.local')).toBe('http://mushi.local')
+  it('accepts http:// to this machine only: localhost, *.localhost, 127.0.0.0/8, [::1]', () => {
+    expect(assertEndpoint('http://[::1]:54321/functions/v1/api')).toBe('http://[::1]:54321/functions/v1/api')
+    expect(assertEndpoint('http://127.0.0.2:8080')).toBe('http://127.0.0.2:8080')
+    expect(assertEndpoint('http://mushi.localhost:3000')).toBe('http://mushi.localhost:3000')
+    expect(assertEndpoint('http://LOCALHOST.:3000')).toBe('http://localhost.:3000')
   })
+
+  it.each(['http://mushi.local', 'http://localhost.evil.test', 'http://127.0.0.1.nip.io', 'http://192.168.1.10:54321', 'http://[::2]', 'ftp://localhost'])(
+    'rejects %s: plain http:// to another machine, or another scheme',
+    (url) => {
+      expect(() => assertEndpoint(url)).toThrow(/must use https/)
+      expect(insecureEndpointReason(url)).toMatch(/must use https/)
+    },
+  )
 
   it('rejects http:// for non-local hosts', () => {
     expect(() => assertEndpoint('http://evil.com')).toThrow(/must use https/)
@@ -63,5 +74,20 @@ describe('normalizeEndpoint', () => {
   it('strips trailing slashes', () => {
     expect(normalizeEndpoint('https://example.com/')).toBe('https://example.com')
     expect(normalizeEndpoint('https://example.com////')).toBe('https://example.com')
+  })
+})
+
+describe('resolveCloudEndpoint', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('refuses a plain http:// endpoint to another machine, from a flag or the environment', () => {
+    expect(() => resolveCloudEndpoint('http://api.example.com')).toThrow(/must use https/)
+    vi.stubEnv('MUSHI_API_ENDPOINT', 'http://api.example.com')
+    expect(() => resolveCloudEndpoint()).toThrow(/must use https/)
+  })
+
+  it('keeps https:// and this machine', () => {
+    expect(resolveCloudEndpoint('https://self.example/functions/v1/api')).toBe('https://self.example/functions/v1/api')
+    expect(resolveCloudEndpoint('http://localhost:54321/functions/v1/api')).toBe('http://localhost:54321/functions/v1/api')
   })
 })
