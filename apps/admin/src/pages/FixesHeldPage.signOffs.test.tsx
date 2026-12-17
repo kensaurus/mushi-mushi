@@ -83,7 +83,7 @@ const data: HeldFixesData = {
     }),
     row(2, 'High risk two', { high: true, areas: ['payments'] }),
     row(3, 'Low risk one'),
-    row(4, 'Came back, low risk', { cameBack: true, reviewSummary: 'No test covers the last row.', findings: [], readBucket: 'le10', readBasis: 'file_list' }),
+    row(4, 'Came back, low risk', { cameBack: true, bugBack: true, reviewSummary: 'No test covers the last row.', findings: [], readBucket: 'le10', readBasis: 'file_list' }),
     row(5, 'Low risk two'),
   ],
   counts: { shipped: 5, unreviewed: 5, high: 2, highUnreviewed: 2, riskUnknown: 0, riskUnknownUnreviewed: 0, highUnreadLeastMinutes: 40 },

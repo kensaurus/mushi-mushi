@@ -13,14 +13,15 @@ import { StackedShareBar, type ShareSegment } from '../charts/StackedShareBar'
 import { POOL_NAME, ROLE_NAME, measuredWords, points, resetWords, type AccountBought, type CreditBoughtData, type PoolSpend } from '../../lib/creditBought'
 
 const MEASURE_HINT =
-  "Cursor reports no cost per run. A run gets its share of the meter's rise while it ran, so other use of the account then lands on it too: each share is at most."
+  "Cursor reports no cost per run. A run gets its share of the meter's rise while it ran, so other use of the account then lands on it too: each share is at most. Runs whose end was not stored are not measured."
+const UNLINKED_HINT = 'Not linked to a run: audits, which are not recorded per run, and other use of the account, such as an editor.'
 
 function poolSegments(p: PoolSpend): ShareSegment[] {
   return [
     { key: 'write', label: ROLE_NAME.write, value: p.byRole.write, barClass: 'bg-brand', textClass: 'text-brand', glyph: '●' },
     { key: 'review', label: ROLE_NAME.review, value: p.byRole.review, barClass: 'bg-info', textClass: 'text-info', glyph: '■' },
     { key: 'plan', label: ROLE_NAME.plan, value: p.byRole.plan, barClass: 'bg-warn', textClass: 'text-warn', glyph: '▲' },
-    ...(p.unclaimed === null ? [] : [{ key: 'unclaimed', label: 'No run claims it', value: p.unclaimed, barClass: 'bg-fg-faint', textClass: 'text-fg-muted', glyph: '○' }]),
+    ...(p.unclaimed === null ? [] : [{ key: 'unclaimed', label: 'Not linked to a run', value: p.unclaimed, barClass: 'bg-fg-faint', textClass: 'text-fg-muted', glyph: '○' }]),
   ]
 }
 
@@ -105,9 +106,18 @@ function Account({ a }: { a: AccountBought }) {
               <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
                 <span className="font-medium text-fg">{POOL_NAME[k]}</span>
                 <span className="tabular-nums text-fg-secondary">{p.meter === null ? 'meter not read' : `${Math.round(p.meter)}% of the plan used`}</span>
-                {p.perShipped !== null ? <span className="text-xs tabular-nums text-fg-secondary">{`· at most ${points(p.perShipped)} of the plan per shipped fix`}</span> : null}
+                {p.perShipped !== null && !p.notMeasured ? <span className="text-xs tabular-nums text-fg-secondary">{`· at most ${points(p.perShipped)} of the plan per shipped fix`}</span> : null}
               </p>
-              <StackedShareBar segments={poolSegments(p)} ariaLabel={`${POOL_NAME[k]}: what the credit went to, in points of the plan`} />
+              {p.notMeasured ? (
+                <p className="text-sm text-fg-secondary" data-testid="credit-bought-pool-not-measured">
+                  {`Not measured: ${p.runs.notMeasured} of ${p.runs.measured + p.runs.notMeasured} runs have no trusted share`}
+                </p>
+              ) : (
+                <div className="flex items-center gap-1">
+                  <StackedShareBar className="min-w-0 flex-1" segments={poolSegments(p)} ariaLabel={`${POOL_NAME[k]}: what the credit went to, in points of the plan`} />
+                  <InfoHint content={UNLINKED_HINT} />
+                </div>
+              )}
             </div>
           )
         })}

@@ -40,7 +40,7 @@ export async function loadCreditBought(db: Db, keys: readonly KeyRow[], projectI
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db
       .from('model_router_decisions')
-      .select('key_id, role, pool, fix_attempt_id, measured_pct, created_at')
+      .select('key_id, role, pool, fix_attempt_id, measured_pct, created_at, run_finished_at, measure_note')
       .in('key_id', keys.map((k) => k.id))
       .in('project_id', projectIds)
       .gte('created_at', since)

@@ -8,7 +8,7 @@ import { creditBought, periodOf, type AttemptRow, type DecisionRow } from '../..
 const K = 'k1'
 const key = { id: K, label: 'main', usage: { first: 60, other: 80, resetAt: '2026-12-21T00:00:00Z' } }
 const at = '2026-12-16T00:00:00Z'
-const dec = (over: Partial<DecisionRow>): DecisionRow => ({ key_id: K, role: 'write', pool: 'first', fix_attempt_id: null, measured_pct: null, created_at: at, ...over })
+const dec = (over: Partial<DecisionRow>): DecisionRow => ({ key_id: K, role: 'write', pool: 'first', fix_attempt_id: null, measured_pct: null, created_at: at, run_finished_at: at, measure_note: null, ...over })
 const att = (id: string, over: Partial<AttemptRow> = {}): AttemptRow => ({ id, report_id: `r-${id}`, pr_url: `https://github.com/a/b/pull/${id}`, pr_state: 'open', merged_at: null, shipped_at: null, merged_via_pr_number: null, created_at: at, ...over })
 const run = (over: Partial<Parameters<typeof creditBought>[0]>) =>
   creditBought({ keys: [key], decisions: [], attempts: [], reviews: [], verifiedAt: new Map(), personDecided: new Set(), ...over }).accounts[0]!
@@ -30,7 +30,22 @@ describe('credit bought', () => {
     })
     expect(a.pools!.first).toMatchObject({ meter: 60, measured: 30, unclaimed: 30, byRole: { write: 30, review: 0, plan: 0 } })
     expect(a.pools!.other).toMatchObject({ meter: 80, measured: 50, unclaimed: 30, byRole: { review: 50 } })
-    expect(a.runs).toEqual({ write: { routed: 1, measured: 1 }, review: { routed: 1, measured: 1 }, plan: { routed: 1, measured: 0 } })
+    expect(a.runs).toEqual({ write: { routed: 1, measured: 1, endUnknown: 0, tooLow: 0 }, review: { routed: 1, measured: 1, endUnknown: 0, tooLow: 0 }, plan: { routed: 1, measured: 0, endUnknown: 0, tooLow: 0 } })
+  })
+
+  it('a run the meter repair marked, or with no end, is not measured; a pool mostly so has no split', () => {
+    const a = run({
+      decisions: [
+        dec({ pool: 'first', measured_pct: 5 }),
+        dec({ pool: 'other', role: 'review', measured_pct: 40, measure_note: 'end_unknown' }),
+        dec({ pool: 'other', role: 'review', measured_pct: 2, measure_note: 'shared_window' }),
+        dec({ pool: 'other', role: 'review', measured_pct: 9, run_finished_at: null }),
+        dec({ pool: 'other', role: 'review', measured_pct: 3 }),
+      ],
+    })
+    expect(a.runs.review).toEqual({ routed: 4, measured: 1, endUnknown: 1, tooLow: 1 })
+    expect(a.pools!.other).toMatchObject({ measured: 3, runs: { measured: 1, notMeasured: 3 }, notMeasured: true })
+    expect(a.pools!.first).toMatchObject({ measured: 5, notMeasured: false })
   })
 
   it('counts pull requests, not attempts; shipped by any route; confirmed only after it shipped', () => {
