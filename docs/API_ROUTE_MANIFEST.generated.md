@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-17 · **1119** routes.
+> Generated: 2026-12-17 · **1120** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 600 |
+| `jwtAuth` | 601 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -89,6 +89,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/byok/browserbase` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | PUT | `/v1/admin/byok/browserbase` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | POST | `/v1/admin/byok/browserbase/test` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| GET | `/v1/admin/byok/credit-bought` | `jwtAuth` | `packages/server/supabase/functions/api/routes/credit-bought.ts` |
 | GET | `/v1/admin/byok/credits` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | GET | `/v1/admin/byok/cursor/models` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
 | DELETE | `/v1/admin/byok/firecrawl` | `jwtAuth` | `packages/server/supabase/functions/api/routes/byok-keys.ts` |

@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-credit-bought",
+      "date": "2026-12-17",
+      "title": "Spend credits shows what each Cursor account's credit bought",
+      "summary": "For each account this period: pull requests written, approved, shipped and confirmed; what each pool's credit went to (writing, reviewing, planning, and what no run claims); the credit per shipped fix, at most; and what is stuck, with links."
+    },
+    {
       "id": "2026-12-17-retired-plans-not-sold",
       "date": "2026-12-17",
       "title": "Retired plans can no longer be bought, and upgrade prompts say tax is extra",
