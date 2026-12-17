@@ -32,9 +32,6 @@ export function isInferred(row: { known_by?: string | null }): boolean {
   return row.known_by === 'inferred'
 }
 
-/** PostgREST `or` group: every report but the inferred ones (an unknown one stays in). */
-export const NOT_INFERRED_OR_FILTER = 'known_by.is.null,known_by.neq.inferred'
-
 /** Was it checked? A level that is missing or unknown is not. */
 export function isChecked(level: string | null | undefined): boolean {
   return level === 'verified' || level === 'reproduced'
