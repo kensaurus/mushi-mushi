@@ -153,7 +153,7 @@ export function McpSetupPanel({
             title="Paste the snippet"
             body={
               <>
-                Put the <span className="text-fg-secondary">.cursor/mcp.json</span> block in your editor, then restart it.
+                Put the <code className="text-fg-secondary">.cursor/mcp.json</code> block in your editor, then restart it.
               </>
             }
           />
