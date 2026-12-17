@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-new-outside-addresses-wait",
+      "date": "2026-12-17",
+      "title": "A fix that adds an outside address or script waits for you",
+      "summary": "A fix that adds a new outside web address, a script or frame, a live connection, or a package loaded from the internet now waits for you to read it, even when everything else about it is low risk. File names can't show this, so Mushi Mushi reads the changed lines. Links in docs, tests and comments, and addresses the file already used, don't count.",
+      "upgrade": {
+        "change": "Fixes that add a new way out of your app wait for you instead of merging on their own.",
+        "default": "safer",
+        "turnOff": "There is no switch. Read the fix and merge it yourself."
+      }
+    },
+    {
       "id": "2026-12-17-tester-payouts-need-a-person",
       "date": "2026-12-17",
       "title": "Paying a tester needs a person, and a gift card needs a budget",
