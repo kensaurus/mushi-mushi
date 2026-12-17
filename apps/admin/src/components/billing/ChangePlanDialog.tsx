@@ -147,8 +147,8 @@ export function ChangePlanDialog({ target, onClose, onChanged }: ChangePlanDialo
                   <>Nothing is charged now.</>
                 )}
               </InlineProof>
+              <p className="text-2xs text-fg-muted">Any tax that applies is shown on the Stripe invoice.</p>
               <p className="text-2xs text-fg-muted">
-                Any tax that applies is shown on the Stripe invoice.{' '}
                 Unused time on the current plan is credited and the new plan is prorated.
                 {preview.resets_billing_date ? ' Your billing date moves to today.' : ''}
               </p>
