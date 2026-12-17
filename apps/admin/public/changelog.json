@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-security-on-home",
+      "date": "2026-12-17",
+      "title": "Home says first when security findings are open",
+      "summary": "The first line on Home now counts the open security findings of the app and says what is being done: a fix waits for a merge, not started, held on purpose, being fixed, or waiting for a release. One button opens them in Bugs, worst first. They are not rated yet, so the line says some may be false alarms. It counts what a security scan or an advisory found and what was held for a security reason."
+    },
+    {
       "id": "2026-12-17-visits-of-all",
       "date": "2026-12-17",
       "title": "Page speed says how many of your visits it rests on",
