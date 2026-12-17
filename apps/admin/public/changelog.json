@@ -4,7 +4,7 @@
       "id": "2026-12-17-settings-need-you",
       "date": "2026-12-17",
       "title": "Letting Mushi Mushi do more on its own now needs your authenticator",
-      "summary": "If you have an authenticator app set up, raising your weekly reading time or an AI spend limit, lowering a target, turning on Decide for me, picking the baseline app and joining or leaving early access each ask for a fresh code, used once for that change. Turning any of them down never asks. An agent using your browser can no longer loosen them for you.",
+      "summary": "If you have an authenticator app set up, raising your weekly reading time or an AI spend limit, lowering a target, turning on Decide for me or merging without CI, picking the baseline app and joining or leaving early access each ask for a fresh code, used once for that change. Turning any of them down never asks. An agent using your browser can no longer loosen them for you.",
       "upgrade": {
         "change": "Saves that let agents do more are refused without a fresh code when your account has an authenticator app. An API key can no longer make them.",
         "default": "safer",

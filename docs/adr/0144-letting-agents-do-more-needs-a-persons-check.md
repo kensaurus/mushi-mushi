@@ -27,7 +27,7 @@ the owner's own.
    | Weekly reading time | raised or cleared (with none set, nothing waits) |
    | Share kept for waiting fixes | lowered |
    | N6 targets | lowered, or set for the first time (with none set, the number never reads OK) |
-   | Decide for me | turned on |
+   | Decide for me, merging without CI, marking local drafts ready | turned on |
    | Baseline app | chosen (going back to what the data says is free) |
    | AI spend limits | raised or cleared |
    | A release flag | moved to more apps, or for a flag that holds fixes back, to fewer |
@@ -47,8 +47,7 @@ the owner's own.
 - An agent in the owner's browser can still tighten a setting, and can still see every screen.
 - A check is good for two minutes. An agent that acts in that browser inside those two minutes could
   spend it on another change. The stored change shows which one it was spent on.
-- Turning fixes on for an app, its autofix mode, merging without CI and the quality gate's own settings
-  are not covered yet.
+- Turning fixes on for an app, its autofix mode and the quality gate's own settings are not covered yet.
 
 ## Rejected
 
