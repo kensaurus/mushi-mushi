@@ -210,6 +210,24 @@ interface ParsedStep {
   value?: string
 }
 
+/**
+ * `<verb> [that] <target> is|to be|be visible`, in linear time: step text comes from reports and is
+ * hostile. One regex with a lazy target between whitespace runs backtracked on a step of spaces
+ * (176 ms at 300 characters in CI). Each pattern here does fixed work per position.
+ */
+function visibleAssertTarget(s: string): string | null {
+  const head = /^(?:assert|verify|expect|check)\s+(?:that\s+)?/i.exec(s)
+  if (!head) return null
+  const rest = s.slice(head[0].length)
+  const end = /\svisible$/i.exec(rest)
+  if (!end) return null
+  const body = rest.slice(0, end.index).trimEnd()
+  const verb = /\s(?:to be|is|be)$/i.exec(body)
+  if (!verb) return null
+  const target = body.slice(0, verb.index).trim()
+  return target || null
+}
+
 export function parseStep(step: string): ParsedStep {
   // Report text: a step longer than any sentence is not parsed, so no pattern below ever sees one.
   if (step.length > MAX_STEP_CHARS) return { action: 'observe' }
@@ -237,9 +255,9 @@ export function parseStep(step: string): ParsedStep {
   if (selectMatch) return { action: 'select', value: selectMatch[1], target: selectMatch[2].trim() }
 
   // assert / verify / expect "something" (is visible | to be visible | visible)
-  const assertMatch = s.match(/^(?:assert|verify|expect|check)\s+(?:that\s+)?["'](.+?)["']/i)
-    ?? s.match(/^(?:assert|verify|expect|check)\s+(?:that\s+)?(.+?)\s+(?:is|to be|be)\s+visible$/i)
-  if (assertMatch) return { action: 'assertText', value: assertMatch[1].trim() }
+  const assertValue = s.match(/^(?:assert|verify|expect|check)\s+(?:that\s+)?["'](.+?)["']/i)?.[1]
+    ?? visibleAssertTarget(s)
+  if (assertValue != null) return { action: 'assertText', value: assertValue.trim() }
 
   // wait for <target> / wait 3s
   const waitForMatch = s.match(/^wait\s+for\s+(.+?)$/i)
