@@ -72,7 +72,7 @@ const get = () => app.request(`/v1/admin/projects/${P}/security-line`)
 describe('GET /v1/admin/projects/:id/security-line', () => {
   it('counts the open security findings and what is being done, each one once', async () => {
     const body = (await (await get()).json()) as { data: Record<string, number> }
-    expect(body.data).toEqual({ open: 8, reproduced: 0, verified: 0, suspected: 0, notRated: 8, held: 1, beingFixed: 1, fixWaiting: 2, waitingForRelease: 1, notStarted: 3, unsorted: 0 })
+    expect(body.data).toEqual({ open: 8, reproduced: 0, verified: 0, suspected: 0, notRated: 8, held: 1, beingFixed: 1, fixWaiting: 2, waitingForRelease: 1, notStarted: 3, unsorted: null })
     const { held, beingFixed, fixWaiting, waitingForRelease, notStarted } = body.data as Record<string, number>
     expect(held! + beingFixed! + fixWaiting! + waitingForRelease! + notStarted!).toBe(body.data.open)
   })
@@ -163,6 +163,13 @@ describe('audit filings nobody sorted yet', () => {
       expect(readFileSync(new URL(`../../supabase/functions/${file}`, import.meta.url), 'utf8')).toContain('UNSORTED_FILING_FILTER.eq')
     }
     expect(parseAuditFiledFilter('unsorted')).toEqual({ ok: true, unsorted: true })
+    const { unsortedFilers } = await import('../../supabase/functions/_shared/security-findings')
+    const before = process.env.MUSHI_AGENT_USER_IDS
+    process.env.MUSHI_AGENT_USER_IDS = ''
+    expect(unsortedFilers()).toBeNull()
+    process.env.MUSHI_AGENT_USER_IDS = '6c799457-32dc-4582-8a21-c877d252f1e6'
+    expect(unsortedFilers()).toEqual(['6c799457-32dc-4582-8a21-c877d252f1e6'])
+    process.env.MUSHI_AGENT_USER_IDS = before ?? ''
     expect(parseAuditFiledFilter(undefined)).toEqual({ ok: true, unsorted: false })
     expect(parseAuditFiledFilter('all').ok).toBe(false)
   })
