@@ -40,7 +40,7 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
       to={`${SIGN_OFFS_PATH}?project=${encodeURIComponent(projectId)}`}
       linkLabel="Read"
       data-testid="home-sign-off-hero"
-      fact={factAttrs('held.read_least_minutes', heldReadLeast(counts))}
+      unitFact={time ? factAttrs('held.read_least_minutes', heldReadLeast(counts)) : undefined}
     >
       {counts.unreviewed > 0 ? (
         <StackedShareBar

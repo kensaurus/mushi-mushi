@@ -144,7 +144,7 @@ function PromiseRow({ tile, attention }: { tile: PromiseTile; attention: Attenti
             {tile.name}
             {n ? <span className="block text-2xs font-normal text-fg-faint md:hidden" data-meta>{n.short}</span> : null}
             {tile.predictsTrouble ? (
-              <span className={`block text-2xs ${TILE_TONE.predicted.ink}`} data-testid="promise-tile-trouble">
+              <span className={`block text-sm font-normal ${TILE_TONE.predicted.ink}`} data-testid="promise-tile-trouble">
                 <span aria-hidden>{TILE_TONE.predicted.mark} </span>
                 {tile.predictsTrouble}
               </span>
@@ -168,7 +168,7 @@ function PromiseRow({ tile, attention }: { tile: PromiseTile; attention: Attenti
           </span>
         ) : null}
       </td>
-      <td className="py-2.5 pr-4 text-right font-semibold tabular-nums text-fg" {...(n?.fact ? factAttrs(n.fact.id, n.fact.value) : {})}>
+      <td className="max-w-40 py-2.5 pr-4 text-right font-semibold text-balance tabular-nums text-fg" {...(n?.fact ? factAttrs(n.fact.id, n.fact.value) : {})}>
         {n?.value ?? '—'}
       </td>
       <td className="py-2.5 pr-3 max-lg:hidden">
@@ -180,7 +180,7 @@ function PromiseRow({ tile, attention }: { tile: PromiseTile; attention: Attenti
             <span className="text-2xs text-fg-faint">{n.target}</span>
           </span>
         ) : (
-          <span className="text-2xs leading-5 text-fg-faint" data-testid="promise-tile-reason">
+          <span className="text-sm text-fg-faint" data-testid="promise-tile-reason">
             {why ?? (n?.targeted ? n.target : 'no target set')}
           </span>
         )}
@@ -206,7 +206,7 @@ function AttentionLines({ a }: { a: AttentionSummary }) {
   const week = weekReading(a)
   if (!waiting && !ask && !week) return null
   return (
-    <span className="block space-y-0.5 text-2xs font-normal" data-testid="promise-tile-attention">
+    <span className="block text-sm font-normal" data-testid="promise-tile-attention">
       {week ? (
         <span className="block text-fg-secondary" data-testid="promise-tile-week">
           {FACTS['supervision.week_minutes'].name}: <span {...factAttrs('supervision.week_minutes', week)}>{factWords('supervision.week_minutes', week)}</span>

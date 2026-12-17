@@ -196,7 +196,7 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
           <StatusGlyph tone={needTone(item)} />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-fg">{item.text}</p>
-            {item.detail ? <p className="text-2xs text-fg-faint">{item.detail}</p> : null}
+            {item.detail ? <p className="text-sm text-fg-faint">{item.detail}</p> : null}
             {item.steps && item.steps.length > 0 ? (
               <ol className="mt-1 list-decimal pl-4 text-sm text-fg-secondary" data-testid={`home-needs-you-${item.id}-repairs`}>
                 {item.steps.map((step) => (

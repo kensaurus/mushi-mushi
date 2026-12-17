@@ -240,8 +240,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     expect(gateIds()).toEqual(['home-needs-you-gate_authenticator', 'home-needs-you-gate_held_ships', 'home-needs-you-delegated_decisions'])
     const held = container.querySelector('[data-testid="home-needs-you-gate_held_ships"]')!
     expect(held.textContent).toContain('Read the fixes that shipped past a hold')
-    expect(held.textContent).toContain('3 fixes')
-    expect(held.textContent).toContain('0 of them high risk')
+    expect(held.textContent).toContain('3 not read since shipping, 0 of them high risk.')
     expect(held.querySelector('a')!.getAttribute('href')).toBe(`/sign-offs?project=${PROJECT}`)
     expect(container.querySelector('[data-testid="home-needs-you-gate_authenticator"] a')!.getAttribute('href')).toBe('/settings?tab=security')
   })
