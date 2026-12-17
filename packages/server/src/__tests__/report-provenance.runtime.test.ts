@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // @ts-expect-error a plain script without types
-import { applySql, FIXED_RULE_SOURCES, fixedRuleSql, fixedRuleTargetSql, parseRatings, ratingsSql, rollbackSql, SITE_WATCH_MEASURED, targetSql } from '../../../../scripts/backfill-agent-report-provenance.mjs'
+import { applySql, FIXED_RULE_SOURCES, fixedRuleSql, fixedRuleTargetSql, parseRatings, parseSecurityIds, ratingsSql, rollbackSql, securityIdsSql, securityIdsTargetSql, SITE_WATCH_MEASURED, targetSql } from '../../../../scripts/backfill-agent-report-provenance.mjs'
 
 const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8')
 const migration = (name: string) => read(`../../supabase/migrations/${name}`)
@@ -137,6 +137,26 @@ describe('scripts/backfill-agent-report-provenance.mjs', () => {
     await db.exec(rollbackSql())
     expect(await row(advisory)).toEqual({ evidence_level: null, evidence_checks: null, checked_by: null })
     expect((await db.query('select * from report_provenance_backup')).rows).toEqual([])
+  })
+
+  it('marks the listed audit findings as security, open or not, keeps the old value, and undoes it', async () => {
+    const open = await insert({ source: 'api', reporter_kind: 'agent', custom_metadata: { source: 'admin_file' } })
+    const closed = await insert({ source: 'api', reporter_kind: 'agent', status: 'fixed', custom_metadata: { source: 'admin_file' } })
+    const marked = await insert({ source: 'security_check' })
+    const other = await insert({ source: 'api', reporter_kind: 'agent', custom_metadata: { source: 'admin_file' } })
+    const ids = parseSecurityIds(`# tenancy run\n${open.id} ${closed.id.toUpperCase()}\n# a note ${other.id}\n${marked.id}, ${open.id}`)
+    expect(ids.sort()).toEqual([open.id, closed.id, marked.id].sort())
+    expect((await db.query<{ id: string }>(securityIdsTargetSql(ids))).rows.map((r) => r.id).sort()).toEqual([open.id, closed.id].sort())
+
+    await db.exec(securityIdsSql(ids))
+    const risk = async (id: string) => (await db.query<{ risk_kind: string | null }>('select risk_kind from reports where id = $1', [id])).rows[0]!.risk_kind
+    expect([await risk(open.id), await risk(closed.id), await risk(marked.id), await risk(other.id)]).toEqual(['security', 'security', 'security', null])
+    expect((await db.query(securityIdsTargetSql(ids))).rows).toEqual([])
+
+    await db.exec(rollbackSql())
+    expect([await risk(open.id), await risk(closed.id), await risk(marked.id)]).toEqual([null, null, 'security'])
+    expect((await db.query('select * from report_provenance_backup')).rows).toEqual([])
+    expect(() => parseSecurityIds('# nothing here')).toThrow(/names no report id/)
   })
 
   it("the script's fixed rules are the trigger's", () => {

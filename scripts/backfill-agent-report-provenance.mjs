@@ -26,12 +26,17 @@
  * them cannot go first. The trigger gives new ones `fixed_rule`, verified, checked by their source; this
  * gives the open old ones the same, and nothing else. A level already set is kept.
  *
+ * `--security-ids <file>`: a reviewed list of report ids that security or tenancy audit runs found (any
+ * text; every uuid in it counts, lines starting with # are notes). Each gets risk_kind 'security', open or
+ * not, and nothing else; one already marked is left alone. An id that names no report stops the dry run.
+ *
  * The old values go to public.report_provenance_backup in the same transaction, so a row is never changed
  * without its copy. Run again, it finds nothing left to do.
  *
  * Usage (token from the environment, never printed). The default only reads:
  *   SUPABASE_ACCESS_TOKEN=... node scripts/backfill-agent-report-provenance.mjs --project <ref> --agent <user id>
  *   ... --ratings r5-evidence-levels.json   also print, and with --apply write, the reviewed ratings
+ *   ... --security-ids ids.txt   also mark those reports as security findings
  *   ... --apply      write it
  *   ... --rollback   put the old values back
  */
@@ -95,6 +100,38 @@ export function fixedRuleSql() {
   ].join('\n')
 }
 
+const UUID_ANYWHERE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+
+/** Every report id in a reviewed list, once; notes after # are skipped. @param {string} text */
+export function parseSecurityIds(text) {
+  const ids = [...new Set(text.split('\n').filter((l) => !l.trim().startsWith('#')).join(' ').toLowerCase().match(UUID_ANYWHERE) ?? [])]
+  if (ids.length === 0) throw new Error('--security-ids: the file names no report id')
+  return ids
+}
+
+/** The listed reports not marked as security yet. @param {string[]} ids */
+export function securityIdsTargetSql(ids) {
+  for (const id of ids) if (!UUID.test(id)) throw new Error(`not a report id: ${id}`)
+  return `select r.id, r.risk_kind from public.reports r where r.id in (${ids.map((id) => `'${id}'`).join(', ')}) and r.risk_kind is distinct from 'security'`
+}
+
+/** @param {string[]} ids */
+export function securityIdsSql(ids) {
+  return [
+    ...IN_TRANSACTION,
+    `with todo as (${securityIdsTargetSql(ids)}),`,
+    'saved as (',
+    '  insert into public.report_provenance_backup (batch, report_id, old)',
+    `  select '${BATCH}-security-ids', id, jsonb_build_object('risk_kind', risk_kind) from todo`,
+    '  on conflict (batch, report_id) do nothing returning report_id',
+    ')',
+    "update public.reports r set risk_kind = 'security'",
+    '  from todo join saved on saved.report_id = todo.id',
+    ' where r.id = todo.id;',
+    'commit;',
+  ].join('\n')
+}
+
 /** @param {string} agent */
 export function applySql(agent) {
   return [
@@ -126,6 +163,10 @@ export function rollbackSql() {
     "       evidence_checks = case when jsonb_typeof(b.old -> 'evidence_checks') = 'array' then array(select jsonb_array_elements_text(b.old -> 'evidence_checks')) end",
     `  from public.report_provenance_backup b where b.batch = '${BATCH}-fixed-rule' and b.report_id = r.id;`,
     `delete from public.report_provenance_backup where batch = '${BATCH}-fixed-rule';`,
+    // The security marks: written after the main correction, so they go back to its values.
+    "update public.reports r set risk_kind = b.old ->> 'risk_kind'",
+    `  from public.report_provenance_backup b where b.batch = '${BATCH}-security-ids' and b.report_id = r.id;`,
+    `delete from public.report_provenance_backup where batch = '${BATCH}-security-ids';`,
     // The ratings first: they were written after the main correction, so they go back to its values.
     'update public.reports r',
     "   set evidence_level = b.old ->> 'evidence_level', author_model = b.old ->> 'author_model', checked_by = b.old ->> 'checked_by',",
@@ -224,11 +265,21 @@ async function main() {
     }
     const by = (f) => Object.entries(todo.reduce((m, r) => ({ ...m, [f(r)]: (m[f(r)] ?? 0) + 1 }), {})).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'
     console.log(`to correct: ${todo.length} reports; security: ${todo.filter((r) => r.security).length}; by status: ${by((r) => r.status)}`)
+    const idsFile = value('--security-ids')
+    const securityIds = idsFile ? parseSecurityIds((await import('node:fs')).readFileSync(idsFile, 'utf8')) : []
+    if (securityIds.length) {
+      const known = await query(`select id from public.reports where id in (${securityIds.map((id) => `'${id}'`).join(', ')})`, true)
+      const missing = securityIds.filter((id) => !known.some((k) => k.id === id))
+      if (missing.length) throw new Error(`--security-ids: ${missing.length} id(s) name no report (${missing.map((id) => id.slice(0, 8)).join(', ')}): nothing is written`)
+      const marks = await query(securityIdsTargetSql(securityIds), true)
+      console.log(`security ids: ${securityIds.length} listed, ${marks.length} to mark as security (the rest are marked already)`)
+    }
     const fixed = await query(fixedRuleTargetSql(), true)
     console.log(`open fixed-rule findings to mark verified (checked by a fixed rule): ${fixed.length}; by source: ${Object.entries(fixed.reduce((m, r) => ({ ...m, [r.source]: (m[r.source] ?? 0) + 1 }), {})).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}`)
     if (!argv.includes('--apply')) return console.log('dry run: nothing was written. Add --apply to write it.')
     await query(applySql(agent), false)
     await query(fixedRuleSql(), false)
+    if (securityIds.length) await query(securityIdsSql(securityIds), false)
     if (ratings.length) await query(ratingsSql(agent, ratings), false)
   }
   console.log('after')
