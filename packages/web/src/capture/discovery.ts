@@ -303,6 +303,7 @@ export function createDiscoveryCapture(opts: DiscoveryCaptureOptions): Discovery
       userIdInput = getSessionId();
     }
 
+    // network_paths are paths, not URLs: scrubUrl leaves a path as it is, so the PII scrubber runs over them.
     const event: DiscoveryEvent = {
       route,
       page_title: typeof document !== 'undefined'
@@ -310,7 +311,6 @@ export function createDiscoveryCapture(opts: DiscoveryCaptureOptions): Discovery
         : null,
       dom_summary: captureSummary ? readDomSummary(privateSelector(), scrub) : null,
       testids: readTestids(privateSelector()),
-      // Paths, not URLs: scrubUrl leaves a path as it is, so the PII scrubber runs over them.
       network_paths: getRecentNetworkPaths().slice(-50).map((p) => scrub(p)),
       query_param_keys: readQueryParamKeys(),
       user_id_hash: await hashUserId(userIdInput),

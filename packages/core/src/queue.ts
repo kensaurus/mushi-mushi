@@ -43,7 +43,8 @@ const MAX_DELIVERY_ATTEMPTS = 8;
 const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000;
 
 export interface OfflineQueue {
-  enqueue(report: MushiReport): Promise<void>;
+  /** False when the report was not stored: the queue is off or full, there is no storage, or it could not be encrypted. */
+  enqueue(report: MushiReport): Promise<boolean>;
   flush(client: MushiApiClient): Promise<{ sent: number; failed: number }>;
   size(): Promise<number>;
   clear(): Promise<void>;
@@ -69,7 +70,13 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   let inFlight: Promise<{ sent: number; failed: number }> | null = null;
   let followUp: Promise<{ sent: number; failed: number }> | null = null;
 
-  async function wrapForStorage(report: MushiReport): Promise<StoredRow> {
+  /**
+   * The row to store, or null when it must not be stored. A report that cannot
+   * be encrypted is not kept in plain text: the caller says it was not sent, and
+   * the person still has their text. Plain storage happens only when the host
+   * turned encryption off itself (`offline.encryptAtRest: false`).
+   */
+  async function wrapForStorage(report: MushiReport): Promise<StoredRow | null> {
     const queuedAt = new Date().toISOString();
     if (!encryptAtRest) {
       return { ...report, queuedAt } as MushiReport;
@@ -78,10 +85,8 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       const payload = await encryptJson(report);
       return { id: report.id, projectId: report.projectId, queuedAt, payload } satisfies EncryptedRecord;
     } catch (err) {
-      // Encryption failure is non-fatal — queue integrity matters more than
-      // at-rest confidentiality. We fall back to plaintext and warn.
-      queueLog.warn('Offline queue: encryption failed, storing plaintext', { err: String(err) });
-      return { ...report, queuedAt } as MushiReport;
+      queueLog.warn('Offline queue: the report could not be encrypted, so it was not stored', { err: String(err) });
+      return null;
     }
   }
 
@@ -226,13 +231,15 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   // a `keyPath: 'id'` store replaces an existing row. A bare push let one
   // report id occupy two localStorage rows; lsUpdateRow only advances the
   // first, so the duplicate stayed at attempts 0 and re-flushed forever.
-  async function lsEnqueue(report: MushiReport): Promise<void> {
+  async function lsEnqueue(report: MushiReport): Promise<boolean> {
     const rows = lsRead();
     const row = await wrapForStorage(report);
+    if (!row) return false;
     const idx = rows.findIndex((r) => (r as { id: string }).id === report.id);
     if (idx >= 0) rows[idx] = row;
     else rows.push(row);
     lsWrite(rows);
+    return true;
   }
 
   function lsDelete(id: string): void {
@@ -319,8 +326,8 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
     return { backend: 'localstorage', rows: lsRead() };
   }
 
-  /** Persist a new row, reporting which store accepted it. */
-  async function writeRow(report: MushiReport): Promise<StorageBackend> {
+  /** Persist a new row. False when nothing was stored. */
+  async function writeRow(report: MushiReport): Promise<boolean> {
     const backend = detectBackend();
     // No storage at all (SSR, a locked-down webview): there is nowhere to put
     // the row. Bail before the localStorage path, whose every step throws and
@@ -328,33 +335,34 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
     // its key and so warns on each enqueue about falling back to plaintext.
     if (backend === 'none') {
       queueLog.debug('Offline queue: no storage backend, dropping report', { id: report.id });
-      return backend;
+      return false;
     }
     if (backend === 'indexeddb') {
+      const row = await wrapForStorage(report);
+      // Not encryptable here means not encryptable in localStorage either.
+      if (!row) return false;
       try {
-        const row = await wrapForStorage(report);
         await idbWrite((store) => store.put(row));
-        return backend;
+        return true;
       } catch {
         backendType = 'localstorage';
       }
     }
-    await lsEnqueue(report);
-    return 'localstorage';
+    return lsEnqueue(report);
   }
 
   // --- Unified interface ---
 
-  async function enqueue(report: MushiReport): Promise<void> {
-    if (!enabled) return;
+  async function enqueue(report: MushiReport): Promise<boolean> {
+    if (!enabled) return false;
 
     const currentSize = await size();
     if (currentSize >= maxQueueSize) {
       queueLog.warn('Offline queue full — dropping report', { maxQueueSize });
-      return;
+      return false;
     }
 
-    await writeRow(report);
+    return writeRow(report);
   }
 
   function getBackoffDelay(attempt: number): number {

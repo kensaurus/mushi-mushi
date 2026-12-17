@@ -20,6 +20,7 @@ import { readPageFaviconHref, isMushiReportFeeling, MUSHI_COPY, MUSHI_GEOMETRY }
 import { FEATURE_REQUEST_INTENT, REPORTER_READ_DEADLINE_MS, bindFaviconFallbacks, isNotSentOutcome, isSubmitShortcut, loadAssistantSession, saveAssistantSession, clearAssistantSession, readLauncherDismissed, routeMatches, withDeadline, writeLauncherDismissed } from './widget-helpers';
 import type {
   AssistantTurn,
+  NotSentKind,
   PendingReply,
   ScreenshotErrorReason,
   WidgetCallbacks,
@@ -213,7 +214,7 @@ export class MushiWidget {
   private lastSubmitFailureKind: WidgetSubmitOutcome['failureKind'];
   private lastSubmitScreenshotDropped = false;
   /** The last submit never left the device; the report step says why. */
-  private submitNotSent: 'blocked' | 'throttled' | null = null;
+  private submitNotSent: NotSentKind | null = null;
   /** Whether the user has clicked ✕ on the header banner this session. */
   private bannerDismissed = false;
   private bannerResizeObserver: ResizeObserver | null = null;
@@ -2344,14 +2345,14 @@ export class MushiWidget {
   }
 
   /** Back to the report step with the reporter's text, saying the report was not sent. */
-  private showNotSent(kind: 'blocked' | 'throttled', keptDrafts: Record<string, string>): void {
+  private showNotSent(kind: NotSentKind, keptDrafts: Record<string, string>): void {
     this.submitting = false;
     this.step = 'report';
     this.drafts = keptDrafts;
     this.submitNotSent = kind;
     this.render();
     const s3 = this.locale.step3;
-    this.announce(kind === 'throttled' ? s3.notSentThrottled : s3.notSentBlocked);
+    this.announce(kind === 'throttled' ? s3.notSentThrottled : kind === 'not_saved' ? s3.notSentNotSaved : s3.notSentBlocked);
   }
 
   // ─── Your reports ──────────────────────────────────────────────────

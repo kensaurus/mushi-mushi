@@ -1,5 +1,5 @@
 import { compressScreenshotDataUrl } from './capture/compress-screenshot';
-import type { WidgetSubmitOutcome } from './widget-helpers';
+import type { NotSentKind, WidgetSubmitOutcome } from './widget-helpers';
 import { isNotSentOutcome, shouldShowSdkFreshness } from './widget-helpers';
 import {
   type MushiConfig,
@@ -106,6 +106,9 @@ import {
   flushEvents,
   sha256Hex,
 } from '@mushi-mushi/core';
+
+/** A report the offline queue could not keep (it could not be encrypted, or there is no room). */
+const NOT_SAVED = { code: 'NOT_SAVED', message: 'The report could not be kept to send later.' };
 
 /**
  * Resolve `reports.app_version` from SDK config and captured environment.
@@ -249,14 +252,20 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   function startSessionTracking() {
     if (sessionTrackingStarted) return;
     sessionTrackingStarted = true;
+    // Page vitals ride on the same requests as the rage count, with this page's first session
+    // only: one started after an idle stop did not load the page.
+    // patchHistory: false — this package owns the history patch (history-patch.ts):
+    // installAutoBreadcrumbs() captures History.prototype.pushState (the
+    // native) and assigns its own wrapper to history.pushState, which
+    // silently discarded core's page-view wrapper — so no SPA page view
+    // was ever recorded from this SDK. Report views through the shared
+    // patch instead of stacking a second wrapper.
     initSessionTracker({
       client: apiClient,
       sdkVersion: MUSHI_SDK_VERSION,
       reporterToken: getReporterToken(bootstrapConfig.projectId) ?? null,
       projectId: bootstrapConfig.projectId,
       analytics: bootstrapConfig.analytics,
-      // Page vitals ride on the same requests as the rage count, with this page's first session
-      // only: one started after an idle stop did not load the page.
       payloadExtra(kind) {
         if (kind === 'session_start') sessions++;
         return {
@@ -264,12 +273,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
           ...(sessions < 2 && (kind === 'session_heartbeat' || kind === 'session_end') && perfCap ? visitVitals(perfCap.getMetrics()) : {}),
         };
       },
-      // This package owns the history patch (history-patch.ts):
-      // installAutoBreadcrumbs() captures History.prototype.pushState (the
-      // native) and assigns its own wrapper to history.pushState, which
-      // silently discarded core's page-view wrapper — so no SPA page view
-      // was ever recorded from this SDK. Report views through the shared
-      // patch instead of stacking a second wrapper.
       patchHistory: false,
     });
     try {
@@ -473,10 +476,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     }
 
     if (activeConfig.capture?.screenshot !== 'off') {
+      // onFailed surfaces capture failures (canvas taint, CSP) in the widget UI —
+      // an invisible failure looks identical to a broken button.
       const screenshotOptions = {
         privacy: activeConfig.privacy,
-        // Surface capture failures (canvas taint, CSP) in the widget UI —
-        // an invisible failure looks identical to a broken button.
         onFailed: (reason: ScreenshotFailureReason) => widget.setScreenshotError(true, reason),
       };
       if (activeConfig.capture?.screenshotProvider) {
@@ -933,6 +936,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     .then((hex) => hex.slice(0, 12))
     .catch(() => null);
 
+  // The widget's callbacks include, in order: the growth loop (plan-gtm C §5; the tracker
+  // already honours DNT/consent/enabled), community sign-in, and the Assistant tab (P5).
   widget = new MushiWidget(bootstrapConfig.widget, {
     onWarning: (message) => log.warn(message),
     onSubmit: async ({ category, userCategory, description, intent, feeling }) => {
@@ -966,7 +971,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       replayCap?.start();
       emit('widget:opened');
     },
-    // Growth loop (plan-gtm C §5); the tracker already honours DNT/consent/enabled.
     onBrandFooterImpression: () => {
       void brandRefReady.then((ref) => {
         trackEvent('loop_impression', { placement: 'widget' }, ref ? { reserved: { $ref: ref } } : undefined);
@@ -1232,7 +1236,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       });
     },
 
-    // ── Community callbacks ──────────────────────────────────────────────
     async onMushiSignIn(email: string): Promise<{ ok: boolean; error?: string }> {
       const res = await apiClient.sendMagicLink(email);
       if (!res.ok) throw new Error((res.error as { message?: string })?.message ?? 'Could not send sign-in link');
@@ -1287,7 +1290,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       clearTesterJwt();
     },
 
-    // ── Assistant tab (P5) ───────────────────────────────────────────────
     assistantEnabled: bootstrapConfig.assistant?.enabled === true,
     ...(bootstrapConfig.assistant?.label ? { assistantLabel: bootstrapConfig.assistant.label } : {}),
     ...(bootstrapConfig.assistant?.greeting ? { assistantGreeting: bootstrapConfig.assistant.greeting } : {}),
@@ -1511,7 +1513,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     userCategory?: string,
     feeling?: MushiReportFeeling,
   ): Promise<WidgetSubmitOutcome> {
-    const notSent = (failureKind: 'blocked' | 'throttled'): WidgetSubmitOutcome =>
+    const notSent = (failureKind: NotSentKind): WidgetSubmitOutcome =>
       ({ reportId: null, queuedOffline: false, failureKind });
     const filterResult = preFilter.check(description);
     if (!filterResult.passed) {
@@ -1600,6 +1602,11 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     // Read now, when the reporter presses Send (setDiagnosticsProvider).
     const hostDiagnostics = await collectDiagnostics(diagnosticsProvider);
 
+    // feeling: only the chosen value; nothing about how the reporter got there.
+    // Breadcrumbs are top-level Sentry-grade observability fields, apart from
+    // `consoleLogs` because they're the higher-signal "what just happened"
+    // trail (vs. the high-volume raw console mirror), and the admin /reports
+    // drawer shows them in different panes.
     const report: MushiReport = {
       id: newUuid(),
       projectId: config.projectId,
@@ -1607,7 +1614,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       ...(userCategory ? { userCategory } : {}),
       description: scrubbedDescription,
       userIntent: intent,
-      // Only the chosen value; nothing about how the reporter got there.
       ...(feeling ? { feeling } : {}),
       environment: capturedEnvironment,
       consoleLogs,
@@ -1632,11 +1638,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       sdkPackage: MUSHI_SDK_PACKAGE,
       sdkVersion: MUSHI_SDK_VERSION,
       proactiveTrigger: pendingProactiveTrigger ?? undefined,
-      // Top-level Sentry-grade observability fields. Breadcrumbs are
-      // surfaced separately from `consoleLogs` because they're the
-      // higher-signal "what just happened" trail (vs. the high-volume
-      // raw console mirror), and the admin /reports drawer shows them
-      // in different panes.
       ...(reportBreadcrumbs.length > 0 ? { breadcrumbs: reportBreadcrumbs } : {}),
       ...(stickyTagSnapshot ? { tags: stickyTagSnapshot } : {}),
       ...(sentryCtxScrubbed ? { sentryContext: sentryCtxScrubbed } : {}),
@@ -1677,10 +1678,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     const sendHook = config.beforeSend ?? config.beforeSendFeedback;
     if (sendHook) {
       try {
+        // 2s timeout — async hooks must not block the user's "submit"
+        // for longer than the network would. Falls back to original.
         const hookResult = await Promise.race([
           Promise.resolve(sendHook(report)),
-          // 2s timeout — async hooks must not block the user's "submit"
-          // for longer than the network would. Falls back to original.
           new Promise<MushiReport>((resolve) =>
             setTimeout(() => resolve(report), 2000),
           ),
@@ -1699,8 +1700,13 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
     emit('report:submitted', { reportId: finalReport.id });
 
+    // Not stored (it could not be encrypted, or there is no room): say so, keep the text.
+    const notSaved = (): WidgetSubmitOutcome => {
+      emit('report:failed', { reportId: finalReport.id, error: NOT_SAVED });
+      return notSent('not_saved');
+    };
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      await offlineQueue.enqueue(finalReport);
+      if (!(await offlineQueue.enqueue(finalReport))) return notSaved();
       log.info('Offline — report queued', { reportId: finalReport.id });
       emit('report:queued', { reportId: finalReport.id });
       // Propagates back to the widget so the success step renders
@@ -1709,6 +1715,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     }
 
     let result = await apiClient.submitReport(finalReport);
+    let queued = true;
     // Progressive degradation for an oversized payload. The size guard rejects
     // before any network call, so a `PAYLOAD_TOO_LARGE` result never shrinks on
     // a plain retry — shed the heaviest optional evidence (replay buffer first,
@@ -1811,11 +1818,12 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         code === 'feature_not_in_plan';
       if (isKeyRejected || (isRateLimited && !isQuota)) {
         log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
-        await offlineQueue.enqueue(finalReport);
+        queued = await offlineQueue.enqueue(finalReport);
         emit('report:failed', { reportId: finalReport.id, error: result.error });
         pendingScreenshot = null;
         pendingElement = null;
         pendingProactiveTrigger = null;
+        if (!queued) return notSent('not_saved');
         return { reportId: null, queuedOffline: true, failureKind: isKeyRejected ? 'key_rejected' : 'rate_limited' };
       }
       if (isQuota) {
@@ -1827,9 +1835,9 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         return { reportId: null, queuedOffline: false, failureKind: 'quota' };
       }
       log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
-      await offlineQueue.enqueue(finalReport);
+      queued = await offlineQueue.enqueue(finalReport);
       emit('report:failed', { reportId: finalReport.id, error: result.error });
-      breadcrumbs.add({
+      if (queued) breadcrumbs.add({
         category: 'lifecycle',
         level: 'warning',
         message: `Mushi report queued for retry (${finalReport.id})`,
@@ -1847,7 +1855,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       const serverId = (result.data?.reportId as string | undefined) ?? report.id;
       return { reportId: serverId, queuedOffline: false, screenshotDropped };
     }
-    return { reportId: null, queuedOffline: true, failureKind: 'retrying' };
+    return queued ? { reportId: null, queuedOffline: true, failureKind: 'retrying' } : notSent('not_saved');
   }
 
   /** Nothing of the last person stays on this browser. `token`: the reporter token that replaced theirs. */
@@ -1873,6 +1881,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     if (token) forgetPerson(token);
   }
 
+  // The SDK's methods include: captureEvent (Wave G4), the unified API for programmatic and
+  // adapter-driven reports, which skips the widget, runs the same PII scrub + rate limit +
+  // offline-queue path as `submit()`, and returns the server report id; the rewards program (P1);
+  // product analytics (Users & Funnels); and the Reporter API (cross-platform).
   const sdk: MushiSDKInstance = {
     report(options) {
       widget.open(options);
@@ -1990,9 +2002,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       log.debug('Destroyed');
     },
 
-    // Wave G4 — unified `captureEvent` API for programmatic/adapter-driven
-    // reports. Skips the widget, runs the same PII scrub + rate limit +
-    // offline-queue path as `submit()`, and returns the server report id.
     async captureEvent(input) {
       if (!rateLimiter.tryConsume()) {
         log.warn('captureEvent throttled — rate limit exceeded');
@@ -2063,8 +2072,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       }
       emit('report:submitted', { reportId: finalReport.id });
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        await offlineQueue.enqueue(finalReport);
-        emit('report:queued', { reportId: finalReport.id });
+        if (await offlineQueue.enqueue(finalReport)) emit('report:queued', { reportId: finalReport.id });
+        else emit('report:failed', { reportId: finalReport.id, error: NOT_SAVED });
         return null;
       }
       const res = await apiClient.submitReport(finalReport);
@@ -2266,7 +2275,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       for (const k of Object.keys(stickyTags)) delete stickyTags[k];
     },
 
-    // ─── Rewards program (P1) ──────────────────────────────────
 
     async getReputation() {
       if (!userInfo?.id) return null;
@@ -2291,7 +2299,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       enqueueActivity({ action, metadata });
     },
 
-    // ─── Product analytics (Users & Funnels) ──────────────────────────
 
     track(event, properties) {
       return trackEvent(event, properties);
@@ -2309,7 +2316,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       widget.pulseTrigger?.();
     },
 
-    // ─── Reporter API (cross-platform) ────────────────────────────────
 
     async listMyReports(): Promise<MushiReporterReport[]> {
       const result = await apiClient.listReporterReports(getReporterToken(projectId));

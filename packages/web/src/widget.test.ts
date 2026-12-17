@@ -1272,6 +1272,25 @@ describe('MushiWidget — live-QA polish', () => {
     w.destroy();
   });
 
+  it('a report that could not be kept says it was not sent, and keeps the text', async () => {
+    vi.useFakeTimers();
+    const w = new MushiWidget({}, {
+      ...noopCallbacks,
+      onReporterReportsRequest: () => Promise.resolve([]),
+      onSubmit: () => Promise.resolve({ reportId: null, queuedOffline: false, failureKind: 'not_saved' as const }),
+    });
+    w.mount();
+    w.open({ featureRequest: true });
+    typeDescription(w, LONG);
+    submit(w);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(q(w, '[data-role="not-sent"]')?.textContent).toContain("This browser can't keep it safely to send later.");
+    expect(q<HTMLTextAreaElement>(w, 'textarea')?.value).toBe(LONG);
+    expect(q(w, '#mushi-title')?.textContent).not.toBe('Queued — retrying');
+    w.destroy();
+  });
+
   it('formats the receipt time with date and zone, tolerating a bad locale tag', () => {
     const text = formatReceiptTime(new Date(Date.UTC(2026, 9, 2, 1, 37, 50)), 'en-US');
     expect(text).toContain('Oct');
