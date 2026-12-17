@@ -47,6 +47,7 @@ import {
   debtNumber,
 } from '../lib/promiseTiles'
 import { HelpNote } from '../components/ui/HelpNote'
+import { InfoHint } from '../components/ui/fields'
 import { factAttrs } from '../lib/facts'
 
 export function PromisesPage() {
@@ -185,7 +186,11 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                       {i === 0 && !debt ? head : null}
                       <td className={`${CELL} text-fg`}>
                         {/* The number's name is the row's label (13 px); a finding about it is a sentence to read (14 px). */}
-                        <span className="text-xs" data-meta>{users.label}</span>
+                        <span className="inline-flex items-center gap-1 text-xs" data-meta>
+                          {users.short}
+                          {/* The definition behind the (i), not in the column (owner's review r5, 2026-12-17). */}
+                          {users.label !== users.short ? <InfoHint content={users.label} /> : null}
+                        </span>
                         {finding ? <span className="block text-fg-secondary" data-testid="promises-finding">{finding}</span> : null}
                       </td>
                       {fromReports ? (

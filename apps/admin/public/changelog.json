@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-one-came-back",
+      "date": "2026-12-17",
+      "title": "\"Came back\" means one thing, and Promises is easier to scan",
+      "summary": "\"Came back\" now always means the same problem was seen again after its fix went live. Fixes' \"Regressed\" counted something wider, so it is now called \"Broke something after merging\". On Promises each number has a short name, with its definition behind the (i). What to do next on Fixes is in normal reading size, and small links on Home are easier to hit. N2 names the SDK version it needs."
+    },
+    {
       "id": "2026-12-17-security-on-home",
       "date": "2026-12-17",
       "title": "Home says first when security findings are open",

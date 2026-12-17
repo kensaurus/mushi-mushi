@@ -92,7 +92,7 @@ describe('promise tile states', () => {
 
   it('N2 in an app whose SDK sends no page vitals says what it needs', () => {
     const t = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' })]), NOW)
-    expect(tileStateWords(t)).toBe('Not measured: needs a newer @mushi-mushi/web in this app')
+    expect(tileStateWords(t)).toBe('Not measured: needs @mushi-mushi/web 1.48 or later in this app')
   })
 
   // Live walk 2026-12-17: an app on the newest SDK was told to update it, because nobody had tapped.
@@ -100,7 +100,7 @@ describe('promise tile states', () => {
     const missing = (id: string, detail: Record<string, number>) => promiseTile(row('N2', [metric({ id, unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window', windowFrom: 'visited', detail })]), NOW).numbers[0]!.reason
     expect(missing('visit_inp_p75', { all_sessions: 339, measured: 18 })).toBe('nobody tapped in the visits measured')
     expect(missing('visit_lcp_p75', { all_sessions: 339, measured: 18 })).toBe('the browsers of these visits do not measure it')
-    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 0 })).toBe('needs a newer @mushi-mushi/web in this app')
+    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 0 })).toBe('needs @mushi-mushi/web 1.48 or later in this app')
     expect(missing('visit_inp_p75', { all_sessions: 0, measured: 0 })).toBe('no visits in 7 days')
   })
 

@@ -23,7 +23,7 @@ import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { consoleDate } from './format'
 import type { AttentionSummary } from './attention'
 import type { BaselineAnswer } from './northStar'
-import { factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
+import { CAME_BACK, factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
 
 /** The registered fact a promise metric is (lib/facts.ts), with its value; null for any other metric or no value. */
 export function metricFact(m: Pick<PromiseHealthMetric, 'id' | 'value' | 'of'>): { id: FactId; value: FactValue } | null {
@@ -220,7 +220,7 @@ const METRIC_LABEL: Record<string, string> = {
   self_repair_rate: 'Problems people got past on their own',
   told_fixed_before_live: 'Reporters told "fixed" before the fix was live',
   // ADR 0139: Confirmed ÷ shipped (owner's console audit, 2026-12-16).
-  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Came back": the problem was seen again after the fix went live. "Checked, not seen": something looked again and did not see it, which is not proof. "No chance yet": nothing has looked at all of it since',
+  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Came back": the same problem was seen again after the fix went live. "Checked, not seen": something looked again and did not see it, which is not proof. "No chance yet": nothing has looked at all of it since',
   mismatch_reports: codeReports('mis'),
   not_fixed_replies: 'Reporters who said "not fixed" after a fixed notice',
   comprehension_pages: 'Pages the reading check covers',
@@ -234,7 +234,7 @@ const METRIC_LABEL: Record<string, string> = {
   decisions_by_person: 'Fix decisions made by a verified person',
   // r4 P0-1: a "fine" on a high-risk fix is a read only after its diff was opened.
   high_risk_fine_read: 'High-risk fixes said fine after opening the diff',
-  ai_vs_hand_regression: 'AI fixes that came back, against hand fixes',
+  ai_vs_hand_regression: 'AI fixes that broke something after merging, against hand fixes',
   shipped_clean_by_kind: 'Kinds of report with a shipped-clean rate',
   ambiguous_veto: 'Fixes for unclear diagnoses that shipped (upper bound)',
   breakdown_coverage: 'Reports with a breakdown',
@@ -278,7 +278,7 @@ const METRIC_SHORT: Record<string, string> = {
   held_shipped_without_person: FACTS['held.shipped_unsigned_30d'].name,
   decisions_by_person: 'Decisions by a verified person',
   high_risk_fine_read: 'High-risk "fine" after reading',
-  ai_vs_hand_regression: 'AI vs hand fixes reopened',
+  ai_vs_hand_regression: 'AI vs hand: broke something',
   shipped_clean_by_kind: 'Clean-ship rate by kind',
   ambiguous_veto: 'Unclear diagnoses shipped',
   diagnosis_agreement: 'Grader agreed: diagnoses',
@@ -362,7 +362,7 @@ function fromWords(m: PromiseHealthMetric): string {
  */
 export function unconfirmedWords(m: Pick<PromiseHealthMetric, 'id' | 'detail'>): string | null {
   if (m.id !== 'confirmed_after_ship') return null
-  const words = ([['came_back', 'came back'], ['not_seen', 'checked, not seen'], ['no_chance', 'no chance yet']] as const)
+  const words = ([['came_back', CAME_BACK.words], ['not_seen', 'checked, not seen'], ['no_chance', 'no chance yet']] as const)
     .flatMap(([key, label]) => (m.detail?.[key] ? [`${m.detail[key]} ${label}`] : []))
   return words.join(' · ') || null
 }
@@ -461,7 +461,7 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
  */
 export function visitVitalMissing(m: Pick<PromiseHealthMetric, 'id' | 'detail' | 'windowDays'>): string {
   if (m.detail?.all_sessions === 0) return `no visits in ${m.windowDays ?? 7} days`
-  if ((m.detail?.measured ?? 0) === 0) return 'needs a newer @mushi-mushi/web in this app'
+  if ((m.detail?.measured ?? 0) === 0) return 'needs @mushi-mushi/web 1.48 or later in this app'
   return m.id === 'visit_inp_p75' ? 'nobody tapped in the visits measured' : 'the browsers of these visits do not measure it'
 }
 
