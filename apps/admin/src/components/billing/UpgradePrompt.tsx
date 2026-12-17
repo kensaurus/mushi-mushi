@@ -220,6 +220,12 @@ export function UpgradePrompt({ flag, currentPlan, upgradeTo }: InlineProps) {
           </span>
         )}
       </div>
+      {upgradeTo && !isSalesLedPlan(upgradeTo) && (
+        // The Stripe prices are tax-exclusive with automatic tax (paid-screen rule, 2026-12-17).
+        <p className="mt-2 text-sm text-fg-secondary" data-testid="upgrade-prompt-tax">
+          Prices in USD, plus tax where it applies.
+        </p>
+      )}
     </div>
   )
 }
@@ -261,7 +267,7 @@ export function UpgradePromptHost() {
         description: detail.upgradeTo
           ? salesLed
             ? `${detail.upgradeTo.display_name} unlocks this. It is arranged with our team: email ${SALES_EMAIL}.`
-            : `${detail.upgradeTo.display_name} ($${detail.upgradeTo.monthly_price_usd}/mo) unlocks this.`
+            : `${detail.upgradeTo.display_name} ($${detail.upgradeTo.monthly_price_usd}/mo, plus tax where it applies) unlocks this.`
           : 'Pick a plan that includes this feature.',
         duration: 12_000,
         action: {

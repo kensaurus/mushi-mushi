@@ -42,6 +42,23 @@ export function isSalesLedPlan(plan: { id: string; is_self_serve: boolean }): bo
   return plan.id === 'enterprise' || !plan.is_self_serve
 }
 
+/**
+ * The checkout refusal for a retired plan (pricing_plans.active = false: Starter, Hobby), or null
+ * when the plan is still sold. getPlan() keeps resolving retired plans on purpose, so existing
+ * subscriptions keep their limits; selling one is a separate question (paid-trust 2026-12-17:
+ * a direct POST with plan_id=starter opened a $19 Starter checkout the console never offers).
+ */
+export function retiredPlanCheckoutError(plan: { active: boolean; display_name: string }): {
+  code: 'PLAN_RETIRED'
+  message: string
+} | null {
+  if (plan.active) return null
+  return {
+    code: 'PLAN_RETIRED',
+    message: `The ${plan.display_name} plan is no longer sold. Pick Builder or Studio on the Billing page.`,
+  }
+}
+
 /** The checkout refusal for a sales-led plan, with the address to write to. */
 export function salesLedCheckoutError(displayName: string): {
   code: 'PLAN_SALES_LED'

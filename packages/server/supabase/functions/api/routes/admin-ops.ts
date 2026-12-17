@@ -25,7 +25,7 @@ import { orgCustomer, organizationIdForProject, resolveProjectBilling } from '..
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { notifyOperator } from '../../_shared/operator-notify.ts';
 import { SUPPORT_EMAIL, SUPPORT_URL } from '../../_shared/support.ts';
-import { blocksNewCheckout, isSalesLedPlan, salesLedCheckoutError } from '../../_shared/billing-rules.ts';
+import { blocksNewCheckout, isSalesLedPlan, retiredPlanCheckoutError, salesLedCheckoutError } from '../../_shared/billing-rules.ts';
 import {
   assertTargetProjectAccess,
   callerCanAccessProject,
@@ -1684,6 +1684,9 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
         400,
       );
     }
+    // A retired plan (Starter) still resolves for old subscriptions but is never sold again.
+    const retired = retiredPlanCheckoutError(plan);
+    if (retired) return c.json({ ok: false, error: retired }, 400);
     // Checked before Stripe config so the answer is the same on every server.
     if (isSalesLedPlan(plan)) {
       return c.json({ ok: false, error: salesLedCheckoutError(plan.display_name) }, 400);
