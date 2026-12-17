@@ -331,6 +331,8 @@ lists it in the run's `moved`, not `closed`. A report whose objects are really g
   decide step skip `fix_live` runs. It runs under the app's run lease.
 - **Composite tenant keys.** `tenant_fk_cross` no longer counts an old single-column key when another
   key on the same table covers it: same parent columns, its tenant column pointing at the parent's own
-  tenant column, validated (not NOT VALID), and MATCH FULL or a NOT NULL tenant column. MATCH SIMPLE on
-  a nullable tenant column is no cover: a row with the tenant NULL skips the check (a fix on 2026-12-17
-  left 34 such rows). A catalog read without these facts never counts as covered.
+  tenant column, validated (not NOT VALID), and MATCH FULL or no other column of the key that can be
+  NULL while the reference is set. NOT NULL says that, and so does a validated
+  `CHECK (ref IS NULL OR company_id IS NOT NULL)` of exactly that shape; no other expression counts.
+  MATCH SIMPLE on a nullable tenant column alone is no cover: a row with the tenant NULL skips the check
+  (a fix on 2026-12-17 left 34 such rows). A catalog read without these facts never counts as covered.
