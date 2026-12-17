@@ -10,7 +10,27 @@
  */
 
 import type { Context } from 'npm:hono@4'
-import type { SettingChange } from './setting-marks.ts'
+// The types live here, not in setting-marks.ts: an import of a type still ships its whole file.
+export type SettingKey =
+  | 'attention_budget'
+  | 'backlog_share'
+  | 'promise_target_high'
+  | 'promise_target_other'
+  | 'decide_for_me'
+  | 'north_star_baseline'
+  | 'release_ring'
+  | 'release_flag'
+  | 'ai_budget'
+
+export type SettingValue = string | number | boolean | null
+
+export interface SettingChange {
+  key: SettingKey
+  /** Which one, where a key has several: a spend limit's column, a release flag's name. */
+  part?: string
+  from: SettingValue
+  to: SettingValue
+}
 
 export const SETTING_GUARD_PATH = '/v1/internal/setting-guard'
 export const SETTING_MARKS_PATH = '/v1/internal/setting-marks'

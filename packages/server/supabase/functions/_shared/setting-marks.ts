@@ -7,6 +7,8 @@
  * Pure. The check and the stored marks are setting-marks-db.ts.
  */
 
+import type { SettingChange, SettingKey, SettingValue } from './setting-guard.ts'
+
 export const SETTING_KEYS = [
   'attention_budget',
   'backlog_share',
@@ -17,24 +19,13 @@ export const SETTING_KEYS = [
   'release_ring',
   'release_flag',
   'ai_budget',
-] as const
-export type SettingKey = (typeof SETTING_KEYS)[number]
+] as const satisfies readonly SettingKey[]
 
 /** Settings of the person, not of one app: the same on every app they own. */
 const PERSON_SETTINGS: ReadonlySet<SettingKey> = new Set(['attention_budget', 'backlog_share', 'north_star_baseline'])
 
 export function scopeOf(key: SettingKey): 'user' | 'project' {
   return PERSON_SETTINGS.has(key) ? 'user' : 'project'
-}
-
-export type SettingValue = string | number | boolean | null
-
-export interface SettingChange {
-  key: SettingKey
-  /** Which one, where a key has several: a spend limit's column, a release flag's name. */
-  part?: string
-  from: SettingValue
-  to: SettingValue
 }
 
 /** A limit where null means "no limit": raising or clearing it loosens. */

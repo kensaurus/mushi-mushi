@@ -17,7 +17,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { isAgentAccount } from './fix-decisions.ts'
 import { log as rootLog } from './logger.ts'
 import { claimPersonProof, personFactors, proofRefusalBody } from './person-proof-db.ts'
-import { changeItem, loosens, scopeOf, type SettingChange } from './setting-marks.ts'
+import type { SettingChange } from './setting-guard.ts'
+import { changeItem, loosens, scopeOf } from './setting-marks.ts'
 
 const log = rootLog.child('setting-marks')
 type Db = Pick<SupabaseClient, 'from' | 'rpc'>

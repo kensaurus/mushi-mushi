@@ -87,8 +87,8 @@ import { attentionSummary, gateAnswer, gateAnswers, readBudget, writeBudget } fr
 import { ATTENTION_VERDICT_PATH } from '../../_shared/attention-gate.ts'
 import { parseBacklogShare, parseBudgetMinutes } from '../../_shared/attention-budget.ts'
 import { guardSettings, markSettings, readMarks } from '../../_shared/setting-marks-db.ts'
-import { SETTING_GUARD_PATH, SETTING_MARKS_PATH } from '../../_shared/setting-guard.ts'
-import { parseChanges, type SettingChange } from '../../_shared/setting-marks.ts'
+import { SETTING_GUARD_PATH, SETTING_MARKS_PATH, type SettingChange } from '../../_shared/setting-guard.ts'
+import { parseChanges } from '../../_shared/setting-marks.ts'
 import { readInCode, securityLine } from '../../_shared/security-line.ts'
 import { northStarBaseline, readChoice, writeBaseline } from '../../_shared/north-star-baseline.ts'
 

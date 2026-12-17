@@ -5,7 +5,8 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
-import { changeItem, HOLDING_FLAGS, loosens, parseChanges, type SettingChange, type SettingKey, type SettingValue } from '../../supabase/functions/_shared/setting-marks.ts'
+import type { SettingChange, SettingKey, SettingValue } from '../../supabase/functions/_shared/setting-guard.ts'
+import { changeItem, HOLDING_FLAGS, loosens, parseChanges } from '../../supabase/functions/_shared/setting-marks.ts'
 import { RELEASE_FLAGS } from '../../supabase/functions/_shared/rollout-flags.ts'
 
 const state = vi.hoisted(() => ({ agents: new Set<string>() }))

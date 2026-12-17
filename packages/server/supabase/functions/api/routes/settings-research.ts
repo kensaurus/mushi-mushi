@@ -8,8 +8,7 @@
 
 import { isNotificationWebhookField, validateNotificationWebhookUrl } from '../../_shared/notification-webhook-url.ts';
 import type { Context, Hono } from 'npm:hono@4';
-import { askSettingGuard, sendSettingMarks } from '../../_shared/setting-guard.ts';
-import type { SettingChange } from '../../_shared/setting-marks.ts';
+import { askSettingGuard, sendSettingMarks, type SettingChange } from '../../_shared/setting-guard.ts';
 import { isSpendLimitField, SPEND_LIMIT_FIELDS, validateSpendLimit } from '../../_shared/autofix-budget.ts';
 import type { Variables } from '../types.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';

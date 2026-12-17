@@ -28,8 +28,7 @@ import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '..
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { proofStateOf } from '../../_shared/fix-verify.ts';
 import { settleClosedQueueRows } from '../../_shared/merge-queue-settle.ts';
-import { askSettingGuard, sendSettingMarks } from '../../_shared/setting-guard.ts';
-import type { SettingChange } from '../../_shared/setting-marks.ts';
+import { askSettingGuard, sendSettingMarks, type SettingChange } from '../../_shared/setting-guard.ts';
 import { autoDecideReason, latestAutoDecideChanges } from '../../_shared/auto-decide-change.ts';
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
 import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from '../../_shared/fix-decisions.ts';
