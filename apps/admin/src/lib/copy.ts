@@ -987,7 +987,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
   '/reports': {
     title: 'Bugs',
     description:
-      'Every bug in your app. Pick one to see what broke and what to do next.',
+      'Every bug in your app, worst first. Pick one to see what broke and what to do next.',
     sections: { snapshot: 'Summary' },
     statLabels: {
       total14d: 'Last 14 days',
@@ -1015,6 +1015,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
         "A list of bugs from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad they are and how many people they reach.",
       useCases: [
         'Pick a tab for where the bugs stand, or a severity number to see only those',
+        'Press Age for the newest first',
         'Click a bug to see it beside the list, then fix or dismiss it there',
         'Tick several bugs to change them together',
         'More holds the other filters, the last 14 days by severity, and your saved views',

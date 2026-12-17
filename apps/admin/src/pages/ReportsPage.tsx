@@ -130,9 +130,9 @@ export function ReportsPage() {
   const verdict = searchParams.get('verdict') === 'already_fixed' ? 'already_fixed' : ''
   // `days` (created in the last N days) is set by the severity KPI tiles and
   // the critical banners so the list counts what the tile counted.
-  // Newest first. Worst first waits for a second sort key in the API: severity has four values, so
-  // paging by it alone can show a bug twice and leave another out.
-  const sort = (searchParams.get('sort') as SortField | null) ?? 'created_at'
+  // Worst first (ADR 0147 §3); one press on Age is newest first. The API needs a second sort key under
+  // severity: it has four values, so paging by it alone can show a bug twice and leave another out.
+  const sort = (searchParams.get('sort') as SortField | null) ?? 'severity'
   const dir = (searchParams.get('dir') as SortDir | null) ?? 'desc'
   const page = Math.max(0, Number(searchParams.get('page') ?? '0') || 0)
   const q = searchParams.get('q') ?? ''

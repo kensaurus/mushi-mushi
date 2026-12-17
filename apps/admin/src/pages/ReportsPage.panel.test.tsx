@@ -170,6 +170,21 @@ describe('a page too narrow for it', () => {
   })
 })
 
+describe('the order', () => {
+  const lastList = () => server.calls.filter((p) => p.startsWith('/v1/admin/reports?') && p.includes('facets=1')).at(-1)
+
+  it('is worst first and says so twice; one press on Age is newest first', async () => {
+    await open(WIDE)
+    expect(lastList()).toContain('sort=severity&dir=desc')
+    expect(host.querySelector('th[aria-sort="descending"]')!.textContent).toBe('Severity↓')
+    expect(host.querySelector('[data-testid="reports-foot"]')!.textContent).toContain('worst first')
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('th button')].find((b) => b.textContent === 'Age')!.click())
+    await settle()
+    expect(lastList()).toContain('sort=created_at&dir=desc')
+    expect(host.querySelector('[data-testid="reports-foot"]')!.textContent).toContain('newest first')
+  })
+})
+
 describe('situations', () => {
   it('a viewer sees who can act, and no Dismiss, in the panel, the menu or the bulk bar', async () => {
     server.role = 'viewer'
