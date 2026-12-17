@@ -259,7 +259,8 @@ function formatPlanUsd(usd: number): string {
   return Number.isInteger(usd) ? String(usd) : usd.toFixed(2)
 }
 
-function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick }: PlanPickerProps) {
+/** @internal Exported for tests: the plan cards with the monthly / annual switch. */
+export function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick }: PlanPickerProps) {
   const [billingInterval, setBillingInterval] = React.useState<'monthly' | 'annual'>(currentInterval ?? 'monthly')
   // Annual prices come from the Stripe Price objects checkout charges
   // (GET /v1/admin/billing → plans[].annual_price_usd); the saving is derived
@@ -271,7 +272,7 @@ function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick }: Pla
   return (
     <ContainedBlock tone="muted" className="p-3 space-y-2">
       <div className="flex items-baseline justify-between mb-2 gap-2 flex-wrap">
-        <SignalChip tone="neutral" className="uppercase tracking-wider">
+        <SignalChip tone="neutral">
           {currentPlanId === 'hobby' || currentPlanId === 'free_cloud' ? 'Pick a plan' : 'Switch to'}
         </SignalChip>
         <SegmentedControl
@@ -299,18 +300,20 @@ function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick }: Pla
 
           return (
             <article key={p.id} className="rounded-md border border-edge-subtle p-3 bg-surface">
+              {/* Paid-screen rule (docs/DESIGN-SYSTEM.md): the amount billed, with its period, is the
+                  most prominent price; the per-month figure and the saving sit under it, smaller. */}
               <header className="flex items-baseline justify-between gap-2">
                 <h5 className="text-sm font-semibold text-fg">{p.display_name}</h5>
-                <span className="text-sm tabular-nums text-fg-secondary">
+                <span className="text-sm font-semibold tabular-nums text-fg" data-testid="plan-billed-price">
                   {billingInterval === 'annual' && annualPrice != null
-                    ? <>${formatPlanUsd(annualPrice / 12)}/mo</>
-                    : <>${monthlyPrice}/mo</>}
+                    ? <>${formatPlanUsd(annualPrice)} a year</>
+                    : <>${monthlyPrice} a month</>}
                 </span>
               </header>
               {billingInterval === 'annual' && (
-                <p className="text-2xs text-fg-muted mt-0.5">
+                <p className="text-2xs text-fg-muted mt-0.5" data-testid="plan-price-breakdown">
                   {annualPrice != null
-                    ? <>Billed ${formatPlanUsd(annualPrice)}/yr{p.annual_discount_pct != null ? <> · {p.annual_discount_pct}% off</> : null}</>
+                    ? <>Billed yearly · works out to ${formatPlanUsd(annualPrice / 12)}/mo{p.annual_discount_pct != null ? <> · {p.annual_discount_pct}% off monthly</> : null}</>
                     : 'Annual price unavailable right now; monthly only.'}
                 </p>
               )}
@@ -326,8 +329,10 @@ function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick }: Pla
                   </InlineProof>
                 )}
                 <InlineProof className="border-0 bg-transparent px-0 py-0">
-                  {p.included_reports_per_month?.toLocaleString() ?? '∞'} reports/mo included
-                  {billingInterval === 'monthly' && p.overage_unit_amount_decimal != null && (
+                  {p.included_reports_per_month == null
+                    ? 'Bug reports are not billed'
+                    : <>{p.included_reports_per_month.toLocaleString()} reports/mo included</>}
+                  {billingInterval === 'monthly' && p.included_reports_per_month != null && p.overage_unit_amount_decimal != null && (
                     <> · ${Number(p.overage_unit_amount_decimal).toFixed(4)}/report after</>
                   )}
                 </InlineProof>
@@ -430,7 +435,7 @@ function InvoicesSection({ projectId, hasCustomer, isComplimentary }: InvoicesSe
 
   return (
     <section className="border-t border-edge-subtle pt-2">
-      <SignalChip tone="neutral" className="mb-1.5 uppercase tracking-wider">
+      <SignalChip tone="neutral" className="mb-1.5">
         Recent invoices
       </SignalChip>
       <ResponsiveTable ariaLabel="Recent invoices">

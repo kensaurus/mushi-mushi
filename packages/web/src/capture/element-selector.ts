@@ -8,6 +8,21 @@ export interface ElementSelector {
 }
 
 /**
+ * An element's text, for anything that leaves the page: none from inside a
+ * private area, or from around one; the rest scrubbed.
+ */
+export function publicText(el: Element, max: number, selector: string, scrub: (text: string) => string): string | undefined {
+  try {
+    if (selector && (el.closest(selector) || el.querySelector(selector))) return undefined;
+  } catch {
+    // A host selector the browser rejects: keep nothing rather than guess.
+    return undefined;
+  }
+  const text = el.textContent?.slice(0, 2000).replace(/\s+/g, ' ').trim();
+  return text ? scrub(text).slice(0, max) : undefined;
+}
+
+/**
  * @param privateSelector CSS selector for areas whose text never leaves the
  *   page (the screenshot redaction list). An element inside one, or holding
  *   one, is reported without its text.
@@ -63,20 +78,6 @@ export function createElementSelector(
     return '//' + parts.join('/');
   }
 
-  function elementText(el: Element): string | undefined {
-    const selector = privateSelector();
-    if (selector) {
-      try {
-        if (el.closest(selector) || el.querySelector(selector)) return undefined;
-      } catch {
-        // A host selector the browser rejects: keep nothing rather than guess.
-        return undefined;
-      }
-    }
-    const text = el.textContent?.trim().slice(0, 200);
-    return text ? scrubText(text) : undefined;
-  }
-
   function captureElement(el: Element): MushiSelectedElement {
     const rect = el.getBoundingClientRect();
     // SVG elements expose className as SVGAnimatedString, not string —
@@ -87,7 +88,7 @@ export function createElementSelector(
       tagName: el.tagName.toLowerCase(),
       id: el.id || undefined,
       className: className || undefined,
-      textContent: elementText(el),
+      textContent: publicText(el, 200, privateSelector(), scrubText),
       xpath: getXPath(el),
       rect: {
         x: Math.round(rect.x),

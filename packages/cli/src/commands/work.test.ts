@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.js'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -22,7 +22,7 @@ import {
   pushChecked,
   checkAgentSignIn,
   commitWithHooks,
-  ensureCommitIdentity,
+  commitIdentity,
   hostGitRun,
   agentEnv,
   branchNameFor,
@@ -50,7 +50,7 @@ import {
   git,
 } from './work.js'
 import { ensureMirror } from './work-push.js'
-import { emptyDir, openSandbox, prepareTarget, type RunFn, type Sandbox } from '../worker/sandbox.js'
+import { emptyDir, openSandbox, type RunFn, type Sandbox } from '../worker/sandbox.js'
 import { cursorStateFor } from '../worker/daemon.js'
 
 /** Repo code with no sandbox: what `sandbox: "off"` runs it with (no tokens, no credential helper). */
@@ -784,58 +784,67 @@ describe('commitWithHooks', () => {
 })
 
 // P4 host (2026-12-04): sandboxed git has no home folder, so a fix that passed red-green stopped at
-// "Committer identity unknown". The identity is read on the host and written into the worktree.
-describe('ensureCommitIdentity', () => {
-  const fakeGit = (config: Record<string, string>) => {
-    const writes: string[][] = []
-    const run = vi.fn(async (_cmd: string, args: readonly string[]) => {
-      const a = [...args]
-      if (a[0] === 'config' && a.length === 4 && a[1] === '--local') {
-        writes.push(a.slice(2))
-        return { code: 0, stdout: '', stderr: '' }
-      }
-      const key = a.slice(1).join(' ')
-      return key in config ? { code: 0, stdout: `${config[key]}
-`, stderr: '' } : { code: 1, stdout: '', stderr: '' }
-    })
-    return { run, writes }
-  }
-  const gh = (out: string | null) => vi.fn(async () => (out === null ? { code: 1, stdout: '', stderr: 'not logged in' } : { code: 0, stdout: `${out}
-`, stderr: '' }))
+// "Committer identity unknown". The identity is read on the host and put in the run's own settings (openRun).
+describe('commitIdentity', () => {
+  const fakeGit = (config: Record<string, string>) =>
+    vi.fn(async (_cmd: string, args: readonly string[]) => (args[1]! in config ? { code: 0, stdout: `${config[args[1]!]}\n`, stderr: '' } : { code: 1, stdout: '', stderr: '' }))
+  const gh = (out: string | null) => vi.fn(async () => (out === null ? { code: 1, stdout: '', stderr: 'not logged in' } : { code: 0, stdout: `${out}\n`, stderr: '' }))
 
-  it("keeps the worktree's own identity and writes nothing", async () => {
-    const { run, writes } = fakeGit({ '--local user.name': 'w', '--local user.email': 'w@example.com' })
+  it("is the clone's or the machine's git identity, asked without gh and written nowhere", async () => {
+    const run = fakeGit({ 'user.name': 'w', 'user.email': 'w@example.com' })
     const g = gh('octo 42')
-    await expect(ensureCommitIdentity('/wt', run as never, g as never)).resolves.toEqual({ name: 'w', email: 'w@example.com' })
-    expect(writes).toEqual([])
+    await expect(commitIdentity('/clone', run as never, g as never)).resolves.toEqual({ name: 'w', email: 'w@example.com' })
     expect(g).not.toHaveBeenCalled()
+    expect(run.mock.calls.map((c) => c[1])).toEqual([['config', 'user.name'], ['config', 'user.email']])
   })
 
-  it("copies the machine's git identity into the worktree, where the sandbox can read it", async () => {
-    const { run, writes } = fakeGit({ 'user.name': 'Kenji', 'user.email': 'k@example.com' })
-    await ensureCommitIdentity('/wt', run as never, gh(null) as never)
-    expect(writes).toEqual([['user.name', 'Kenji'], ['user.email', 'k@example.com']])
-  })
-
-  it("with no git identity, uses the gh account's GitHub no-reply address", async () => {
-    const { run, writes } = fakeGit({})
-    await expect(ensureCommitIdentity('/wt', run as never, gh('octo 42') as never)).resolves.toEqual({ name: 'octo', email: '42+octo@users.noreply.github.com' })
-    expect(writes).toEqual([['user.name', 'octo'], ['user.email', '42+octo@users.noreply.github.com']])
+  it("with no git identity, the gh account's GitHub no-reply address", async () => {
+    await expect(commitIdentity('/clone', fakeGit({}) as never, gh('octo 42') as never)).resolves.toEqual({ name: 'octo', email: '42+octo@users.noreply.github.com' })
   })
 
   it('with neither, a fixed Mushi worker identity, so the commit never fails for it', async () => {
-    const { run } = fakeGit({})
-    await expect(ensureCommitIdentity('/wt', run as never, gh(null) as never)).resolves.toEqual({ name: 'Mushi worker', email: 'mushi-worker@users.noreply.github.com' })
+    await expect(commitIdentity('/clone', fakeGit({}) as never, gh(null) as never)).resolves.toEqual({ name: 'Mushi worker', email: 'mushi-worker@users.noreply.github.com' })
+  })
+})
+
+describe('hostGitRun', () => {
+  it('gives every command a time limit, no hooks, no background tidying and no replaced objects', async () => {
+    const run = vi.fn(async (_cmd: string, _args: readonly string[], _opts?: { timeoutMs?: number; env?: NodeJS.ProcessEnv }) => ({ code: 0, stdout: '', stderr: '', timedOut: false }))
+    for (const args of [['rev-parse', 'HEAD'], ['fetch', 'origin'], ['ls-remote', 'origin']]) await hostGitRun('git', args, { cwd: '/clone' }, run)
+    for (const [, args, opts] of run.mock.calls) {
+      expect(opts?.timeoutMs).toBeGreaterThan(0)
+      expect(opts?.env?.GIT_NO_REPLACE_OBJECTS).toBe('1')
+      expect(args.join(' ')).toMatch(/^-c core\.hooksPath=\S+ -c core\.fsmonitor=false -c gc\.auto=0 -c maintenance\.auto=false /)
+    }
+    await hostGitRun('git', ['fetch'], { timeoutMs: 5 }, run)
+    expect(run.mock.lastCall?.[2]?.timeoutMs).toBe(5)
   })
 
-  it('commitWithHooks sets the identity before it commits', async () => {
-    const order: string[] = []
-    const box = vi.fn(async () => {
-      order.push('commit')
-      return { code: 0, stdout: '', stderr: '' }
-    })
-    await commitWithHooks('/wt', ['-q', '-m', 'x'], () => {}, box as never, async () => void order.push('identity'))
-    expect(order).toEqual(['identity', 'commit'])
+  // audits2, 2026-12-17: with enough files in objects/17 a fetch started git's tidying, which went on after the fetch ended.
+  it.skipIf(process.platform === 'win32')('a fetch starts no tidying, where plain git does', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mushi-work-gc-'))
+    const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim()
+    try {
+      const origin = join(root, 'origin')
+      sh(root, 'init', '-q', '-b', 'main', origin)
+      sh(origin, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'first')
+      const clone = join(root, 'clone')
+      sh(root, 'clone', '-q', origin, clone)
+      const fill = () => {
+        mkdirSync(join(clone, '.git/objects/17'), { recursive: true })
+        for (let i = 0; i < 40; i++) writeFileSync(join(clone, '.git/objects/17', String(i).padStart(38, '0')), '')
+      }
+      fill()
+      const traced = async (fetch: (env: NodeJS.ProcessEnv) => unknown, name: string) => {
+        const trace = join(root, name)
+        await fetch({ ...process.env, GIT_TRACE: trace })
+        return /\b(?:maintenance run|gc) .*--auto/.test(readFileSync(trace, 'utf8'))
+      }
+      expect(await traced((env) => hostGitRun('git', ['fetch', '-q', 'origin'], { cwd: clone, env }), 'ours')).toBe(false)
+      expect(await traced((env) => execFileSync('git', ['-c', 'gc.autoDetach=false', '-c', 'maintenance.autoDetach=false', 'fetch', '-q', 'origin'], { cwd: clone, env, stdio: 'pipe' }), 'plain')).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 
@@ -857,8 +866,9 @@ describe('pushChecked', () => {
     return { root, clone, origin, sh }
   }
   const push = async (root: string, clone: string, origin: string, log: (l: string) => void) => {
-    const target = await prepareTarget(hostGitRun, clone, clone)
-    const mirror = await ensureMirror({ repoDir: clone, commonDir: target.git!.commonDir, noHooksDir: emptyDir(root), run: runProc, root: join(root, 'push') })
+    const store = join(clone, '.git')
+    const target = { wt: clone, repoDir: clone, git: { store, objects: join(store, 'objects'), control: store }, gitFile: null }
+    const mirror = await ensureMirror({ source: store, noHooksDir: emptyDir(root), run: runProc, root: join(root, 'push') })
     const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: clone }).toString().trim()
     await pushChecked({ box: plainBox, target, mirror, url: origin, sha, branch: 'fix', localRef: 'refs/heads/main', remoteSha: null, log })
   }

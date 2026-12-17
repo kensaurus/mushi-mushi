@@ -24,6 +24,7 @@ import { requireAudit } from '../../_shared/audit-required.ts';
 import { deleteStoredObject, exportSubjectData } from '../../_shared/report-objects.ts';
 import { canManageProjectSdkConfig } from '../helpers.ts';
 import { IDENTITY_KEPT } from '../../_shared/legal-hold.ts';
+import { log } from '../../_shared/logger.ts';
 import { runSubjectErasure } from '../../_shared/run-subject-erasure.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
@@ -150,10 +151,14 @@ export async function handleDsarErase(c: Context, deps: DsarActionDeps): Promise
   if (result.body.ok && result.body.data.erased.identity === IDENTITY_KEPT && row.status === 'waiting_legal_hold') {
     return c.json(result.body, 200);
   }
-  await deps.db
+  // Traces still waiting: the request stays open and completes by itself when they are gone.
+  const now = new Date().toISOString();
+  const waiting = result.body.ok && result.body.data.traces.pending > 0;
+  const { error: statusErr } = await deps.db
     .from('data_subject_requests')
-    .update({ status: 'completed', fulfilled_at: new Date().toISOString(), fulfilled_by: userId })
+    .update(waiting ? { status: 'in_progress', erased_at: now, fulfilled_by: userId } : { status: 'completed', fulfilled_at: now, fulfilled_by: userId })
     .eq('id', row.id);
+  if (statusErr) log.error('dsar_status_not_saved', { requestId: row.id, err: statusErr.message });
   return c.json(result.body, 200);
 }
 

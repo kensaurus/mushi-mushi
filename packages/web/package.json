@@ -164,6 +164,12 @@
       "gzip": true
     },
     {
+      "name": "On-demand chunk: rewards badge and consent question (gzipped)",
+      "path": "dist/chunks/rewards-ui-*.js",
+      "limit": "1.5 KB",
+      "gzip": true
+    },
+    {
       "name": "On-demand chunk: trackSessions 'on-demand' recording (gzipped)",
       "path": "dist/chunks/journey-recording-*.js",
       "limit": "1 KB",

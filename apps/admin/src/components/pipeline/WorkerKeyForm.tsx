@@ -9,6 +9,7 @@
  */
 
 import { useMemo, useState } from 'react'
+import { SecretArea } from '../ui/SecretArea'
 import { Btn, Callout, Checkbox, CodeValue, Input, SelectField } from '../ui'
 import { createWorkerKey, WORKER_KEY_LIFETIMES } from '../../lib/workers'
 import { usePageData } from '../../lib/usePageData'
@@ -64,7 +65,7 @@ export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
         <Callout tone="warn" label="Shown once">
           Copy this key now. Mushi Mushi keeps only its hash, so it cannot show it again.
         </Callout>
-        <CodeValue value={created.key} />
+        <SecretArea><CodeValue value={created.key} /></SecretArea>
         <p className="text-xs text-fg-muted" data-testid="worker-key-expiry">
           {created.expiresAt ? `Stops working ${new Date(created.expiresAt).toLocaleString()}.` : 'Works until you revoke it.'}
         </p>

@@ -63,14 +63,15 @@ const stripeFetch = async <T>(
   cfg: StripeConfig,
   path: string,
   // `idempotencyKey`: Stripe replays the first response for a retried POST with the same key.
-  init: { method: string; body?: URLSearchParams; idempotencyKey?: string } = { method: 'GET' },
+  // `stripeVersion`: a per-request API version, for a parameter the pinned version lacks.
+  init: { method: string; body?: URLSearchParams; idempotencyKey?: string; stripeVersion?: string } = { method: 'GET' },
 ): Promise<T> => {
   const res = await fetchWithTimeout(`${STRIPE_API}${path}`, {
     method: init.method,
     headers: {
       Authorization: `Bearer ${cfg.secretKey}`,
       'Content-Type': 'application/x-www-form-urlencoded',
-      'Stripe-Version': '2025-08-27.basil',
+      'Stripe-Version': init.stripeVersion ?? '2025-08-27.basil',
       ...(init.idempotencyKey ? { 'Idempotency-Key': init.idempotencyKey } : {}),
     },
     body: init.body?.toString(),
@@ -183,6 +184,19 @@ export const checkoutTerms = (supportEmail: string): string => {
   ].join('\n\n')
 }
 
+/**
+ * Who the hosted Checkout page says the buyer is paying (paid-trust 2026-12-17). Every kensaurus app
+ * shares one Stripe account, so without this the page shows the company name and logo, not the
+ * product the buyer chose. The legal name still appears in Stripe's terms and on the receipt.
+ * `branding_settings` needs API version 2025-09-30.clover or later; only this request uses it.
+ */
+export const CHECKOUT_BRANDING = {
+  displayName: 'Mushi Mushi',
+  /** Square 512 px PNG served by the public docs site. */
+  iconUrl: 'https://kensaur.us/mushi-mushi/docs/icon-512.png',
+} as const
+export const CHECKOUT_STRIPE_VERSION = '2025-09-30.clover'
+
 export const createCheckoutSession = async (
   cfg: StripeConfig,
   args: CreateCheckoutSessionArgs,
@@ -223,6 +237,13 @@ export const createCheckoutSession = async (
     'custom_text[submit][message]': checkoutTerms(supportEmail),
     'custom_text[after_submit][message]':
       `Receipt + login link will arrive at the email you entered. Questions? ${supportEmail}`,
+    'branding_settings[display_name]': CHECKOUT_BRANDING.displayName,
+    'branding_settings[icon][type]': 'url',
+    'branding_settings[icon][url]': CHECKOUT_BRANDING.iconUrl,
+    // Clover makes `flexible` the default billing mode for new subscriptions. Keep the mode new
+    // subscriptions had on the pinned version; a plan change migrates to flexible when it needs to
+    // (billing-change-plan.ts), so this request changes only the branding.
+    'subscription_data[billing_mode][type]': 'classic',
   })
   args.lineItems.forEach((item, i) => {
     body.set(`line_items[${i}][price]`, item.price)
@@ -231,7 +252,7 @@ export const createCheckoutSession = async (
     }
   })
   if (args.promotionCode) body.set('discounts[0][promotion_code]', args.promotionCode)
-  const session = await stripeFetch<CheckoutSession>(cfg, '/checkout/sessions', { method: 'POST', body })
+  const session = await stripeFetch<CheckoutSession>(cfg, '/checkout/sessions', { method: 'POST', body, stripeVersion: CHECKOUT_STRIPE_VERSION })
   // One payable checkout per team (the customer is the team's, ADR 0057). Two
   // tabs, or two apps of one team, could each open a session and pay both:
   // the ALREADY_SUBSCRIBED check only sees subscriptions, not open sessions.

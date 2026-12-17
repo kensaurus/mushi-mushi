@@ -6,6 +6,8 @@
 import { useState, useCallback } from 'react'
 import { apiFetch } from '../../../lib/supabase'
 import { usePageData } from '../../../lib/usePageData'
+import { useForApp } from '../../../lib/useForApp'
+import { useActiveProjectId } from '../../ProjectSwitcher'
 import { useToast } from '../../../lib/toast'
 import { Card, Section, Btn, Input, SecretInput, EmptyState, ErrorAlert, Tooltip } from '../../ui'
 import { IconIntegrations, IconTrash } from '../../icons'
@@ -43,7 +45,8 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
   const [testing, setTesting] = useState(false)
   // One-time signing secret from the create response (meta.secret). State
   // only: never logged or stored, gone on dismiss or unmount.
-  const [revealedSecret, setRevealedSecret] = useState<RevealedWebhookSecret | null>(null)
+  const activeProjectId = useActiveProjectId() ?? 'none'
+  const [revealedSecret, setRevealedSecret] = useForApp<RevealedWebhookSecret>(activeProjectId)
   const confirmWebhook = useConfirmAction()
 
   const createWebhook = useCallback(async () => {
@@ -67,12 +70,12 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
     if (res.ok) {
       // A blank secret is minted server-side and returned only here.
       const minted = webhookSecret.trim() ? null : revealedSecretFromMeta(webhookUrl.trim(), res.meta)
-      setRevealedSecret(minted)
+      setRevealedSecret(minted, activeProjectId)
       toast.success(minted ? 'Webhook created — copy its signing secret below' : 'Webhook created')
       setShowNewWebhook(false); setWebhookUrl(''); setWebhookSecret(''); reload()
     }
     else toast.error(plainApiError(res.error, 'Could not create the webhook. Try again.'))
-  }, [webhookUrl, webhookSecret, reload, toast])
+  }, [webhookUrl, webhookSecret, reload, toast, activeProjectId, setRevealedSecret])
 
   const deleteWebhook = useCallback(async (id: string) => {
     const res = await apiFetch(`/v1/admin/rewards/webhooks/${id}`, { method: 'DELETE' })

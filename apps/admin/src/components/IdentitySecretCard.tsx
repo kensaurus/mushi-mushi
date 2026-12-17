@@ -34,6 +34,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../lib/supabase'
 import { useToast } from '../lib/toast'
 import { describeActionError } from '../lib/actionError'
+import { SecretArea } from './ui/SecretArea'
 import { Btn, Callout, CodeValue } from './ui'
 import { ConfirmDialog } from './ConfirmDialog'
 import { consoleDate } from '../lib/format'
@@ -223,7 +224,7 @@ export function IdentitySecretCard({
             <div className="text-2xs text-fg-muted font-medium">
               Secret (set as an edge-function secret):
             </div>
-            <CodeValue value={revealedSecret} copyable multiline />
+            <SecretArea><CodeValue value={revealedSecret} copyable multiline /></SecretArea>
           </div>
 
           {envBlock && (
@@ -231,7 +232,7 @@ export function IdentitySecretCard({
               <div className="text-2xs text-fg-muted font-medium">
                 Env block for your edge function:
               </div>
-              <CodeValue value={envBlock} copyable multiline />
+              <SecretArea><CodeValue value={envBlock} copyable multiline /></SecretArea>
             </div>
           )}
         </div>

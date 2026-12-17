@@ -787,8 +787,8 @@ forwardToApiLoop([
 // policy above matches this path, but X-Mushi-Erase-Token is not in its
 // allowHeaders, so a browser preflight fails: only host servers can call it.
 registerEraseSubjectRoutes(app);
-// Owner/admin export and erase for a DSAR (G-14) run in api-loop: api is near its upload budget.
-forwardToApiLoop(['/v1/admin/compliance/dsars/:id/export', '/v1/admin/compliance/dsars/:id/erase']);
+// Owner/admin export and erase for a DSAR (G-14) run in api-repo (api-loop's upload budget, 2026-12-17).
+forwardToApiRepo(['/v1/admin/compliance/dsars/:id/export', '/v1/admin/compliance/dsars/:id/erase']);
 
 // RFC 8628 device-auth (CLI login) + CLI-authenticated project endpoints.
 registerCliAuthRoutes(app);

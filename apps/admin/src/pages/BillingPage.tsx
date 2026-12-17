@@ -137,7 +137,9 @@ export function BillingPage() {
     if (!outcome) return
     if (outcome === 'success') {
       trackAdHoc('checkout_completed', { surface: 'console' })
-      toast.success('Thanks, your plan is updated', 'It shows here as soon as Stripe confirms the payment.')
+      // Stripe redirects before its webhook lands, so the plan may not have flipped yet: say what is
+      // true now. The realtime reload on billing_subscriptions refreshes the page when it does.
+      toast.success('Payment received', 'Your plan updates here within a minute, once Stripe confirms it.')
       reloadAll()
     }
     setSearchParams(withoutCheckoutMarker(searchParams), { replace: true })

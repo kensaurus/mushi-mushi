@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { conflictedPaths, conflictPromptLocal, markerLines, nulPaths, outsideChanges, parseLsFiles, repoOfRemote } from './conflicts.js'
+import { conflictedPaths, conflictPromptLocal, markerLines, nulPaths, outsideChanges, parseLsFiles, repoOfRemote, stagedWithMarkers } from './conflicts.js'
+import { runProc } from '../commands/work.js'
 
 describe('which repository a clone is', () => {
   it('reads owner/name from https and ssh remotes, lower case', () => {
@@ -114,5 +115,29 @@ describe('the checks on a real merge', () => {
     g('add', '-A', '--', 'a.txt')
     const after = state()
     expect(outsideChanges({ before, after: after.entries, conflicted: ['a.txt'], loosePaths: after.loose })).toEqual(['b.txt', 'c.txt', 'm.txt'])
+  })
+
+  // ADR 0087: the agent may leave a link where a conflicted file was; only what git staged is read.
+  it.skipIf(process.platform === 'win32')('looks for markers in what the commit will hold, never through a link', async () => {
+    conflicted()
+    const box = (cmd: string, args: readonly string[], o: Parameters<typeof runProc>[2] = {}) => runProc(cmd, args, { ...o, env })
+    g('add', '-A', '--', 'a.txt')
+    expect(await stagedWithMarkers(dir, ['a.txt'], box)).toEqual(['a.txt'])
+    writeFileSync(join(dir, 'a.txt'), 'one\nresolved\nthree\n')
+    g('add', '-A', '--', 'a.txt')
+    expect(await stagedWithMarkers(dir, ['a.txt'], box)).toEqual([])
+    const outside = mkdtempSync(join(tmpdir(), 'mushi-conflict-outside-'))
+    try {
+      writeFileSync(join(outside, 'marker.txt'), '<<<<<<< HEAD\n')
+      rmSync(join(dir, 'a.txt'))
+      symlinkSync(join(outside, 'marker.txt'), join(dir, 'a.txt'))
+      g('add', '-A', '--', 'a.txt')
+      expect(await stagedWithMarkers(dir, ['a.txt'], box)).toEqual([])
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+    rmSync(join(dir, 'a.txt'))
+    g('add', '-A', '--', 'a.txt')
+    expect(await stagedWithMarkers(dir, ['a.txt'], box)).toEqual([])
   })
 })

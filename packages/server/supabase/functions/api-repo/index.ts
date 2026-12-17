@@ -63,6 +63,7 @@ import { registerSecurityLineRoute } from '../api/routes/security-line.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
 import { registerMergeQueueRoutes } from '../api/routes/merge-queue.ts'
 import { registerFineTuningRoutes } from '../api/routes/fine-tuning.ts'
+import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 
 ensureSentry('api-repo')
 
@@ -109,6 +110,8 @@ registerMergeQueueRoutes(app)
 // 2026-12-17, from api-loop (2.5 kB under its upload budget in batch 3): fine-tuning jobs and the OpenAI
 // fine-tuning webhook.
 registerFineTuningRoutes(app)
+// Export and erase for a data request (Compliance, G-14), from api-loop on 2026-12-17 (its upload budget).
+registerDsarActionRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

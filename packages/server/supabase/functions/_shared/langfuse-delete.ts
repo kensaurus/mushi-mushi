@@ -10,12 +10,14 @@
  * Batches of at most 1,000 ids, as Langfuse's own example does.
  *
  * Without platform Langfuse keys nothing was traced, so there is nothing to
- * delete: the result says `not_configured`. Any non-2xx throws, so the caller
- * stops the erasure and the host can retry.
+ * delete: the result says `not_configured`. Any non-2xx throws, and so does no
+ * answer within the timeout; the ids are queued, so the caller keeps them for
+ * the next attempt (trace-deletions.ts).
  */
 import { platformLangfuseHost } from './langfuse-host.ts'
 
 export const LANGFUSE_DELETE_BATCH = 1000
+const LANGFUSE_DELETE_TIMEOUT_MS = 10_000
 
 export type LangfuseDeleteResult = { submitted: number; status: 'deleted' | 'not_configured' | 'nothing_to_delete' }
 
@@ -24,6 +26,7 @@ export async function deleteLangfuseTraces(
   opts: {
     get?: (name: string) => string | undefined
     fetchImpl?: typeof fetch
+    timeoutMs?: number
   } = {},
 ): Promise<LangfuseDeleteResult> {
   const get = opts.get ?? ((n: string) => Deno.env.get(n))
@@ -43,6 +46,7 @@ export async function deleteLangfuseTraces(
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json', Authorization: `Basic ${auth}` },
       body: JSON.stringify({ traceIds: batch }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? LANGFUSE_DELETE_TIMEOUT_MS),
     })
     if (!res.ok) {
       const detail = await res.text().then((t) => t.slice(0, 200)).catch(() => '')

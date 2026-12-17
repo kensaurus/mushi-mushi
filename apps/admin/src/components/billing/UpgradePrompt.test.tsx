@@ -48,11 +48,20 @@ describe('UpgradePrompt names the plan that includes the feature', () => {
     expect(host.textContent).toContain('Enterprise includes Single Sign-On')
   })
 
-  it('says Enterprise includes SOC 2 controls on the compliance lock', () => {
+  it('says Enterprise includes SOC 2 evidence collection on the compliance lock', () => {
     render('soc2')
     expect(host.textContent).toContain("You're on")
     expect(host.textContent).toContain('Studio')
-    expect(host.textContent).toContain('Enterprise includes SOC 2 controls')
+    expect(host.textContent).toContain('Enterprise includes SOC 2 evidence collection')
+  })
+
+  // Paid-trust 2026-12-17: the public pricing page says "SOC 2 evidence collection (not a
+  // certification)"; the console lock must not promise more than that.
+  it('uses the public SOC 2 wording and claims no certification or auditor-ready export', () => {
+    render('soc2')
+    const text = host.textContent ?? ''
+    expect(text).toContain('Not a certification')
+    expect(text).not.toMatch(/AICPA|auditor-ready|pre-mapped/i)
   })
 })
 

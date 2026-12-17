@@ -218,8 +218,7 @@ Examples:
     projectId?: string
   }) => {
     requireUuid(reportId, 'reportId')
-    const cfg = loadConfig()
-    if (opts.endpoint) cfg.endpoint = opts.endpoint
+    const cfg = loadConfig(undefined, { endpoint: opts.endpoint })
     if (opts.apiKey) cfg.apiKey = opts.apiKey
     if (opts.projectId) cfg.projectId = opts.projectId
     const targetRepoId = opts.repo ? await resolveTargetRepoId(opts.repo, cfg) : undefined

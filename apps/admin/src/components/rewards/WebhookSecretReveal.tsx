@@ -13,6 +13,7 @@
  *   SDK blocks from screenshots.
  */
 
+import { SecretArea } from '../ui/SecretArea'
 import { Btn, Callout, CodeValue } from '../ui'
 
 export interface RevealedWebhookSecret {
@@ -60,11 +61,9 @@ export function WebhookSecretReveal({
           <code className="font-mono">mushi-mushi/node</code>. If you lose it, delete this webhook and add it again.
         </p>
       </Callout>
-      {/* data-auth-token: the console's own Mushi SDK blocks this element from
-          bug-report screenshots (lib/mushi-self.ts privacy.blockSelectors). */}
-      <div data-auth-token="">
+      <SecretArea>
         <CodeValue value={revealed.secret} copyable multiline />
-      </div>
+      </SecretArea>
       {!revealed.vaulted && revealed.message && (
         <Callout tone="danger" label="Extra step needed">
           <p className="text-2xs text-fg-secondary leading-snug wrap-anywhere">{revealed.message}</p>

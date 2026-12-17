@@ -2,7 +2,8 @@ import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { auditRefusal, checkSummary, evidenceLine, listScreens, nextScreen, parseProposals, patternReproduces, proposePrompt, readWorktreeFile, recheckSweep, safePath, safeRegex, scriptReproduces, vetoed } from './audit.js'
+import { auditRefusal, checkSummary, evidenceLine, listScreens, nextScreen, parseProposals, patternReproduces, proposePrompt, recheckSweep, safePath, safeRegex, scriptReproduces, vetoed } from './audit.js'
+import { readWorktreeFile } from './worktree-files.js'
 import { PLAIN_WRITING_RULES } from '../lib/plain-writing.js'
 
 describe('which screens an audit reads', () => {

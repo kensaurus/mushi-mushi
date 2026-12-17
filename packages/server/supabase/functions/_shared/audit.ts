@@ -46,6 +46,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'compliance.dsar.exported' | 'compliance.dsar.erased'
   // "Erase anyway" under a legal hold, with the typed reason.
   | 'compliance.dsar.erased_despite_hold'
+  // An erased request completed by itself: its last waiting trace was deleted (erasure-audit.ts).
+  | 'compliance.dsar.completed'
   // The owner was told that a hold ended; waiting erasures run 7 days later (legal-hold-finish.ts).
   | 'compliance.dsar.hold_ended_notice'
   | 'compliance.soc2.evidence_refreshed'
