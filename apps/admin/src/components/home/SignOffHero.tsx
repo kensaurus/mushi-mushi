@@ -51,7 +51,7 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
           ]}
         />
       ) : (
-        <p className="text-2xs text-fg-secondary">Nothing shipped past a hold waits for you.</p>
+        <p className="text-sm text-fg-secondary">Nothing shipped past a hold waits for you.</p>
       )}
     </KpiTile>
   )
