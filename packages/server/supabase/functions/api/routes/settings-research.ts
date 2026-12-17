@@ -8,6 +8,8 @@
 
 import { isNotificationWebhookField, validateNotificationWebhookUrl } from '../../_shared/notification-webhook-url.ts';
 import type { Context, Hono } from 'npm:hono@4';
+import { guardSettings, markSettings } from '../../_shared/setting-marks-db.ts';
+import type { SettingChange } from '../../_shared/setting-marks.ts';
 import { isSpendLimitField, SPEND_LIMIT_FIELDS, validateSpendLimit } from '../../_shared/autofix-budget.ts';
 import type { Variables } from '../types.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
@@ -837,6 +839,18 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       updates[key] = value;
     }
 
+    // Raising or clearing a spend limit lets agents spend more: a person's check for exactly that (ADR 0144).
+    const limits = SPEND_LIMIT_FIELDS.filter((f) => f in updates);
+    let spend: SettingChange[] = [];
+    if (limits.length > 0) {
+      const { data: now, error: nowError } = await db.from('project_settings').select(limits.join(', ')).eq('project_id', project.id).maybeSingle();
+      if (nowError) return dbError(c, nowError);
+      const stored = (now ?? {}) as unknown as Record<string, number | string | null | undefined>;
+      spend = limits.map((f) => ({ key: 'ai_budget' as const, part: f, from: stored[f] == null ? null : Number(stored[f]), to: updates[f] as number | null }));
+    }
+    const guard = await guardSettings(c, db, { projectId: project.id as string, userId }, spend);
+    if (guard instanceof Response) return guard;
+
     // Audit first (ADR 0090): which settings change, and to what, except
     // values that are secrets or secret-bearing URLs (only "set"/"cleared").
     if (Object.keys(updates).length > 0) {
@@ -856,6 +870,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       .upsert({ project_id: project.id, ...updates }, { onConflict: 'project_id' });
 
     if (error) return dbError(c, error);
+    await markSettings(db, { projectId: project.id as string, userId }, spend, guard.proofId);
     return c.json({ ok: true });
   });
 

@@ -32,6 +32,14 @@
  *          GET /v1/admin/projects/:id/security-line (ADR 0143): the app's open security findings by how
  *          sure each is, and how many are held, being fixed or waiting for a release. Counts only.
  *
+ *          The three PUTs below bind agents (ADR 0144, setting-marks.ts): a change that loosens (more
+ *          minutes, a lower share for waiting fixes, a lower target, another baseline app) needs a fresh
+ *          authenticator check for that exact change, else 403 PERSON_PROOF_REQUIRED with `changes`. A
+ *          change that tightens saves at once.
+ *
+ *          GET /v1/admin/projects/:id/setting-marks (ADR 0144): who last set each of those settings,
+ *          when, and whether it was verified. A setting with no mark is not verified.
+ *
  *          GET /v1/admin/projects/:id/promise-owner (PR 5 of the same audit): `attention` and `baseline`
  *          below, read apart from promise-health so the tiles never wait on them.
  *
@@ -70,11 +78,13 @@ import { loadPromiseHealthInputs } from '../../_shared/promise-health-db.ts'
 import { readPredicted } from '../../_shared/promise-predicted.ts'
 import { jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
-import { attentionSummary, gateAnswer, gateAnswers, writeBudget } from '../../_shared/attention-budget-db.ts'
+import { attentionSummary, gateAnswer, gateAnswers, readBudget, writeBudget } from '../../_shared/attention-budget-db.ts'
 import { ATTENTION_VERDICT_PATH } from '../../_shared/attention-gate.ts'
 import { parseBacklogShare, parseBudgetMinutes } from '../../_shared/attention-budget.ts'
+import { guardSettings, markSettings, readMarks } from '../../_shared/setting-marks-db.ts'
+import type { SettingChange } from '../../_shared/setting-marks.ts'
 import { readInCode, securityLine } from '../../_shared/security-line.ts'
-import { northStarBaseline, writeBaseline } from '../../_shared/north-star-baseline.ts'
+import { northStarBaseline, readChoice, writeBaseline } from '../../_shared/north-star-baseline.ts'
 
 /** A share 0..1, or null to clear it; undefined when the body did not say (left as it is). */
 function targetOf(v: unknown): number | null | undefined | 'bad' {
@@ -84,6 +94,8 @@ function targetOf(v: unknown): number | null | undefined | 'bad' {
 }
 
 type Ctx = Context<{ Variables: Variables }>
+
+const NOT_READ = 'Mushi Mushi could not read what is set now, so it changed nothing. Try again.'
 
 export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/projects/:id/promise-health', jwtAuth, async (c: Ctx) => {
@@ -131,6 +143,18 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     return c.json({ ok: true, data: { projectId: parsed.value, securityLine: await securityLine(db, parsed.value).catch(() => null) } })
   })
 
+  app.get('/v1/admin/projects/:id/setting-marks', jwtAuth, async (c: Ctx) => {
+    const parsed = parseUuidParam(c)
+    if (!parsed.ok) return parsed.error
+    const db = getServiceClient()
+    const access = await userCanAccessProject(db, c.get('userId') as string, parsed.value)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found.', 404)
+    const { data: app, error } = await db.from('projects').select('owner_id').eq('id', parsed.value).maybeSingle()
+    const marks = error ? null : await readMarks(db, parsed.value, (app as { owner_id?: string | null } | null)?.owner_id ?? null)
+    if (!marks) return jsonError(c, 'READ_FAILED', NOT_READ, 503)
+    return c.json({ ok: true, data: { projectId: parsed.value, marks } })
+  })
+
   app.put('/v1/admin/projects/:id/promise-targets', jwtAuth, async (c: Ctx) => {
     const parsed = parseUuidParam(c)
     if (!parsed.ok) return parsed.error
@@ -146,6 +170,16 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     if (high === 'bad' || other === 'bad' || (high === undefined && other === undefined)) {
       return jsonError(c, 'VALIDATION_ERROR', 'Send high and other as shares from 0 to 1 (null clears one).', 400)
     }
+    const { data: now, error: nowError } = await db.from('project_settings').select('verified_decision_target_high, verified_decision_target_other').eq('project_id', projectId).maybeSingle()
+    if (nowError) return jsonError(c, 'READ_FAILED', NOT_READ, 503)
+    const stored = (now ?? {}) as { verified_decision_target_high?: number | string | null; verified_decision_target_other?: number | string | null }
+    const share = (v: number | string | null | undefined) => (v == null ? null : Number(v))
+    const changes: SettingChange[] = [
+      ...(high !== undefined ? [{ key: 'promise_target_high' as const, from: share(stored.verified_decision_target_high), to: high }] : []),
+      ...(other !== undefined ? [{ key: 'promise_target_other' as const, from: share(stored.verified_decision_target_other), to: other }] : []),
+    ]
+    const guard = await guardSettings(c, db, { projectId, userId }, changes)
+    if (guard instanceof Response) return guard
     const patch: Record<string, unknown> = { verified_decision_targets_set_by: userId, verified_decision_targets_set_at: new Date().toISOString() }
     if (high !== undefined) patch.verified_decision_target_high = high
     if (other !== undefined) patch.verified_decision_target_other = other
@@ -160,6 +194,7 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     if (refused) return refused
     const { error } = await db.from('project_settings').update(patch).eq('project_id', projectId)
     if (error) return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save the targets. Try again.', 503)
+    await markSettings(db, { projectId, userId }, changes, guard.proofId)
     return c.json({ ok: true, data: { projectId, ...(high !== undefined ? { high } : {}), ...(other !== undefined ? { other } : {}) } })
   })
 
@@ -190,6 +225,11 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const raw = body?.baselineProjectId
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
     if (raw !== null && !(typeof raw === 'string' && uuid.test(raw))) return jsonError(c, 'VALIDATION_ERROR', 'Send one of your app ids, or null to let the data pick.', 400)
+    const before = await readChoice(db, userId)
+    if (before === undefined) return jsonError(c, 'READ_FAILED', NOT_READ, 503)
+    const changes: SettingChange[] = [{ key: 'north_star_baseline', from: before, to: raw as string | null }]
+    const guard = await guardSettings(c, db, { projectId, userId }, changes)
+    if (guard instanceof Response) return guard
     const refused = await requireAudit(c, db, {
       projectId,
       actorId: userId,
@@ -202,6 +242,7 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const out = await writeBaseline(db, userId, raw as string | null)
     if (out === 'not_theirs') return jsonError(c, 'NOT_FOUND', 'That app is not one of yours.', 404)
     if (out === 'failed') return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save the baseline app. Try again.', 503)
+    await markSettings(db, { projectId, userId }, changes, guard.proofId)
     return c.json({ ok: true, data: { projectId, baselineProjectId: raw } })
   })
 
@@ -221,6 +262,14 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     if (minutes && !minutes.ok) return jsonError(c, 'VALIDATION_ERROR', minutes.message, 400)
     const share = body.backlogShare === undefined ? null : parseBacklogShare(body.backlogShare)
     if (share && !share.ok) return jsonError(c, 'VALIDATION_ERROR', share.message, 400)
+    const before = await readBudget(db, userId, { fresh: true })
+    if (!before) return jsonError(c, 'READ_FAILED', NOT_READ, 503)
+    const changes: SettingChange[] = [
+      ...(minutes ? [{ key: 'attention_budget' as const, from: before.minutes, to: minutes.minutes }] : []),
+      ...(share ? [{ key: 'backlog_share' as const, from: before.backlogPercent / 100, to: share.percent / 100 }] : []),
+    ]
+    const guard = await guardSettings(c, db, { projectId, userId }, changes)
+    if (guard instanceof Response) return guard
     const refused = await requireAudit(c, db, {
       projectId,
       actorId: userId,
@@ -231,6 +280,7 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     })
     if (refused) return refused
     if (!(await writeBudget(db, userId, { minutes: minutes?.minutes, backlogPercent: share?.percent }))) return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save your weekly reading time. Try again.', 503)
+    await markSettings(db, { projectId, userId }, changes, guard.proofId)
     return c.json({ ok: true, data: { projectId, ...(minutes ? { weeklyMinutes: minutes.minutes } : {}), ...(share ? { backlogShare: share.percent / 100 } : {}) } })
   })
 }

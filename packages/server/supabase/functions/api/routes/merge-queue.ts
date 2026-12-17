@@ -28,6 +28,8 @@ import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '..
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { proofStateOf } from '../../_shared/fix-verify.ts';
 import { settleClosedQueueRows } from '../../_shared/merge-queue-settle.ts';
+import { guardSettings, markSettings } from '../../_shared/setting-marks-db.ts';
+import type { SettingChange } from '../../_shared/setting-marks.ts';
 import { autoDecideReason, latestAutoDecideChanges } from '../../_shared/auto-decide-change.ts';
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
 import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from '../../_shared/fix-decisions.ts';
@@ -338,8 +340,18 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       patch.ready_local_worker_drafts = body.readyLocalDrafts;
     }
     if (!Object.keys(patch).length) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Nothing to change.' } }, 400);
+    // Turning Decide for me on needs a person's check for exactly that (ADR 0144); turning it off never does.
+    const changes: SettingChange[] = [];
+    if (typeof patch.auto_decide_enabled === 'boolean') {
+      const { data: now, error: nowError } = await db.from('project_settings').select('auto_decide_enabled').eq('project_id', projectId).maybeSingle();
+      if (nowError) return dbError(c, nowError);
+      changes.push({ key: 'decide_for_me', from: (now as { auto_decide_enabled?: boolean | null } | null)?.auto_decide_enabled === true, to: patch.auto_decide_enabled });
+    }
+    const guard = await guardSettings(c, db, { projectId, userId }, changes);
+    if (guard instanceof Response) return guard;
     const { error } = await db.from('project_settings').update(patch).eq('project_id', projectId);
     if (error) return dbError(c, error);
+    await markSettings(db, { projectId, userId }, changes, guard.proofId);
     await logAudit(db, projectId, userId, 'settings.updated', 'release_settings', undefined, reason ? { ...patch, reason } : patch).catch(() => {});
     return c.json({ ok: true, data: { projectId, ...patch } });
   });
