@@ -194,7 +194,9 @@ without a sandbox on its card on the Workers page, with a reason (since release
 every app it serves; the decision and the reason go to the audit log. The card
 asks once; after that it shows your decision with **Change**. Once allowed, the
 console still warns on its card and on its lanes: "Runs its coding agents
-without the sandbox. Turn it on with the worker setting "sandbox": "auto"."
+without the sandbox, so it takes only low-risk reports (no security report, no
+report that names no file, no audit). Turn it on with the worker setting
+"sandbox": "auto"." The worker says the same once when it starts.
 
 Even when allowed, a machine without the sandbox takes no security or
 high-risk work: no security report (a security check, AI and agents scan or
