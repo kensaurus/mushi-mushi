@@ -130,7 +130,6 @@ import {
   journeyRecordingNextOf,
   journeysForAgent,
   projectReportDetail,
-  projectReportListRow,
   recipeError,
   recipeFromExcerpt,
   reportEvidenceOf,
@@ -147,6 +146,8 @@ import {
   screenshotBlocks,
   CHAT_PROMPTS,
   chatPromptText,
+  reportListResult,
+  reportListSamples,
 } from './report-shapes.ts'
 import { SERVER_INFO_EXTENDED, MUSHI_ICON_SVG_INLINE } from '../_shared/mcp-branding.ts'
 import {
@@ -529,16 +530,16 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       // How the experience broke (ADR 0131): a code or a family letter; the list route refuses others.
       if (typeof args.breakdown === 'string' && args.breakdown) params.set('breakdown', args.breakdown)
       params.set('limit', String(Math.min((args.limit as number) ?? 20, 100)))
-      const data = await apiCall<{ reports?: Array<Record<string, unknown>>; total?: number }>(
+      // facets=1: the counts of the sample reports the list hides, and the
+      // samples themselves when the app has no real report (as the console).
+      params.set('facets', '1')
+      const data = await apiCall<{ reports?: Array<Record<string, unknown>>; total?: number; facets?: unknown; testFallback?: unknown }>(
         `/v1/admin/reports?${params}`,
         { headers: projectHeaders(ctx, args.projectId) },
       )
-      return {
-        // Each row's `breakdown` object comes from the api (_shared/breakdown-words.ts), the same
-        // for stdio; report-shapes.ts keeps it in the documented projection.
-        reports: (data.reports ?? []).map((row) => projectReportListRow(row, args.includeRaw === true)),
-        total: data.total ?? 0,
-      }
+      // Each row's `breakdown` object comes from the api (_shared/breakdown-words.ts), the same
+      // for stdio; report-shapes.ts keeps it in the documented projection.
+      return reportListResult(data, args.includeRaw === true)
     },
   },
   get_report_detail: {
@@ -1787,11 +1788,14 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       // existed only as an MCP prompt on the hosted surface until 2026-08-16,
       // and most clients never surface prompts (audit P0-3).
       const pid = (args.projectId as string | undefined) ?? ctx.projectIdHint
-      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number }>(
-        '/v1/admin/reports?limit=100',
+      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number; facets?: unknown; testFallback?: unknown }>(
+        '/v1/admin/reports?limit=100&facets=1',
         { headers: pid ? { ...ctx.authHeaders, 'X-Mushi-Project-Id': pid } : ctx.authHeaders },
       )
-      const reports = data.reports ?? []
+      // Sample reports are never work: with no real report the list returns
+      // them (samplesShown), and they are counted, not triaged.
+      const samples = reportListSamples(data)
+      const reports = samples.samplesShown ? [] : (data.reports ?? [])
       const isCron = (r: Record<string, unknown>) =>
         typeof r.reporter_token_hash === 'string' && r.reporter_token_hash.startsWith('cron:')
       const isBlocked = (r: Record<string, unknown>) =>
@@ -1875,11 +1879,14 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       }
 
       const summary =
-        steps.length === 0
-          ? 'Inbox is clear — no blocked fixes, no reporters waiting, no open user reports, no chores. Nothing needs your attention.'
+        (steps.length === 0
+          ? samples.samplesShown
+            ? 'No real report yet: only sample reports, which are not work. Open one with get_recent_reports to see what a diagnosis looks like.'
+            : 'Inbox is clear — no blocked fixes, no reporters waiting, no open user reports, no chores. Nothing needs your attention.'
           : `${steps.length} prioritised step${steps.length === 1 ? '' : 's'}: ` +
-            steps.map((s) => s.action).join(' → ')
-      return { steps: ctx.chatConnection ? steps.map(chatStep) : steps, summary }
+            steps.map((s) => s.action).join(' → ')) +
+        (samples.hidden.sample ? ` (${samples.hidden.sample} sample report${samples.hidden.sample === 1 ? '' : 's'} left out.)` : '')
+      return { steps: ctx.chatConnection ? steps.map(chatStep) : steps, summary, hidden: samples.hidden }
     },
   },
 

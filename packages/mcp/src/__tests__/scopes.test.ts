@@ -203,6 +203,9 @@ describe('structured tool output (MCP 2025-06-18)', () => {
     expect(res.structuredContent).toEqual({
       reports: [{ id: 'r1', status: 'classified' }],
       total: 42,
+      // An api without facets: the sample count is unknown, not 0.
+      hidden: { sample: null },
+      samplesShown: false,
     })
     // Text content is still present for older clients — wrapped as untrusted
     // data, because report rows carry reporter-authored text. Strip the
@@ -218,6 +221,8 @@ describe('structured tool output (MCP 2025-06-18)', () => {
     expect(JSON.parse(envelope?.[1] ?? '')).toEqual({
       reports: [{ id: 'r1', status: 'classified' }],
       total: 42,
+      hidden: { sample: null },
+      samplesShown: false,
     })
   })
 

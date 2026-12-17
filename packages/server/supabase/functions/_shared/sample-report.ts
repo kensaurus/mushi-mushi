@@ -50,6 +50,24 @@ export function isSampleReport(report: { custom_metadata?: unknown } | null | un
   )
 }
 
+/**
+ * Recent reports per project, with the labelled sample counted apart: the
+ * MCP account overview's `recentReportCount` leaves the sample out and says
+ * how many it left out (`hidden.sample`), as the report list does.
+ */
+export function recentReportCounts(
+  rows: ReadonlyArray<{ project_id: unknown; metadata_source?: unknown }>,
+): { recent: Record<string, number>; sample: Record<string, number> } {
+  const recent: Record<string, number> = {}
+  const sample: Record<string, number> = {}
+  for (const r of rows) {
+    if (typeof r.project_id !== 'string') continue
+    const into = r.metadata_source === SAMPLE_REPORT_METADATA_SOURCE ? sample : recent
+    into[r.project_id] = (into[r.project_id] ?? 0) + 1
+  }
+  return { recent, sample }
+}
+
 const SAMPLE_LABEL = 'Sample'
 
 /** The sample's report and its written diagnosis (not the console test report's iPad bug). */

@@ -261,13 +261,13 @@ describe('tool → REST contract', () => {
     expect(fetchStub.calls).toHaveLength(1)
     const call = fetchStub.calls[0]
     expect(call.method).toBe('GET')
-    expect(call.url).toBe(`${API_ENDPOINT}/v1/admin/reports?status=classified&severity=critical&limit=5`)
+    expect(call.url).toBe(`${API_ENDPOINT}/v1/admin/reports?status=classified&severity=critical&limit=5&facets=1`)
     expect(call.headers['authorization']).toBe(`Bearer ${API_KEY}`)
     expect(call.headers['x-mushi-api-key']).toBe(API_KEY)
     expect(call.headers['x-mushi-project-id']).toBe(PROJECT_ID)
 
     expect(res.isError).toBeFalsy()
-    expect(res.structuredContent).toEqual({ reports: [{ id: 'r1' }], total: 1 })
+    expect(res.structuredContent).toEqual({ reports: [{ id: 'r1' }], total: 1, hidden: { sample: null }, samplesShown: false })
     // Report rows carry reporter-authored text, so the text block is wrapped.
     const content = res.content as Array<{ type: string; text: string }>
     expect(content[0].text).toMatch(/^<mushi-data role="get_recent_reports">/)

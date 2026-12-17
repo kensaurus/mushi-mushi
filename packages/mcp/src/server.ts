@@ -71,7 +71,6 @@ import {
   journeyRecordingNextOf,
   journeysForAgent,
   projectReportDetail,
-  projectReportListRow,
   recipeError,
   recipeFromExcerpt,
   reportEvidenceOf,
@@ -92,6 +91,8 @@ import {
   REPO_DIGEST_TOOL_META,
   repoDigestPageChars,
   reportReadRetryProject,
+  reportListResult,
+  reportListSamples,
 } from './report-shapes.js';
 
 // stdout belongs to the JSON-RPC framing. `src/index.ts` installs this too,
@@ -1103,6 +1104,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           }),
         ),
         total: z.number(),
+        hidden: z
+          .object({ sample: z.number().nullable() })
+          .describe('Sample, test and seed reports the list left out (null: the server did not say).'),
+        samplesShown: z
+          .boolean()
+          .describe('True when the app has no real report yet and the rows are its sample reports, each marked sample: true.'),
       }),
     },
     async (args) => {
@@ -1112,19 +1119,19 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       if (args.severity) params.set('severity', args.severity);
       if (args.breakdown) params.set('breakdown', args.breakdown);
       params.set('limit', String(Math.min(args.limit ?? 20, 100)));
+      // facets=1: the counts of the sample reports the list hides, and the
+      // samples themselves when the app has no real report (as the console).
+      params.set('facets', '1');
       const pid = await resolveProjectId(args.projectId);
       const extraHeaders: Record<string, string> =
         pid !== projectId ? { 'X-Mushi-Project-Id': pid } : {};
-      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number }>(
+      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number; facets?: unknown; testFallback?: unknown }>(
         `/v1/admin/reports?${params}`,
         {
           headers: extraHeaders,
         },
       );
-      return jsonResult({
-        reports: (data.reports ?? []).map((row) => projectReportListRow(row, args.includeRaw === true)),
-        total: data.total ?? 0,
-      });
+      return jsonResult(reportListResult(data, args.includeRaw === true));
     },
   );
 
@@ -3901,6 +3908,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           }),
         ),
         summary: z.string(),
+        hidden: z
+          .object({ sample: z.number().nullable() })
+          .optional()
+          .describe('Sample, test and seed reports left out of the steps (null: the server did not say).'),
       }),
     },
     async (args) => {
@@ -3914,11 +3925,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const pid = await resolveProjectId(args.projectId);
       const extraHeaders: Record<string, string> =
         pid !== projectId ? { 'X-Mushi-Project-Id': pid } : {};
-      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number }>(
-        '/v1/admin/reports?limit=100',
+      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number; facets?: unknown; testFallback?: unknown }>(
+        '/v1/admin/reports?limit=100&facets=1',
         { headers: extraHeaders },
       );
-      const reports = data.reports ?? [];
+      // Sample reports are never work: with no real report the list returns
+      // them (samplesShown), and they are counted, not triaged.
+      const samples = reportListSamples(data);
+      const reports = samples.samplesShown ? [] : (data.reports ?? []);
       const isCron = (r: Record<string, unknown>) =>
         typeof r.reporter_token_hash === 'string' && r.reporter_token_hash.startsWith('cron:');
       const isBlocked = (r: Record<string, unknown>) =>
@@ -4009,11 +4023,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       }
 
       const summary =
-        steps.length === 0
-          ? 'Inbox is clear — no blocked fixes, no reporters waiting, no open user reports, no chores. Nothing needs your attention.'
+        (steps.length === 0
+          ? samples.samplesShown
+            ? 'No real report yet: only sample reports, which are not work. Open one with get_recent_reports to see what a diagnosis looks like.'
+            : 'Inbox is clear — no blocked fixes, no reporters waiting, no open user reports, no chores. Nothing needs your attention.'
           : `${steps.length} prioritised step${steps.length === 1 ? '' : 's'}: ` +
-            steps.map((s) => s.action).join(' → ');
-      return jsonResult({ steps, summary });
+            steps.map((s) => s.action).join(' → ')) +
+        (samples.hidden.sample ? ` (${samples.hidden.sample} sample report${samples.hidden.sample === 1 ? '' : 's'} left out.)` : '');
+      return jsonResult({ steps, summary, hidden: samples.hidden });
     },
   );
 

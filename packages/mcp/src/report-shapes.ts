@@ -151,6 +151,41 @@ export function projectReportListRow(row: Row, includeRaw: boolean): Row {
   return out
 }
 
+/**
+ * What the report list (GET /v1/admin/reports?facets=1) says about the
+ * sample, test and seed reports it leaves out: how many it hid, and whether
+ * the rows it returned are those reports because the app has no real one yet
+ * (ADR 0075 §10, as the console's Bugs list shows them). `hidden.sample` is
+ * null when the server sent no facets (an older api).
+ */
+export function reportListSamples(data: { facets?: unknown; testFallback?: unknown }): {
+  hidden: { sample: number | null }
+  samplesShown: boolean
+} {
+  const samplesShown = data.testFallback === true
+  const facets = data.facets && typeof data.facets === 'object' ? (data.facets as Row) : null
+  const hiddenTest = typeof facets?.hiddenTest === 'number' && Number.isFinite(facets.hiddenTest) ? facets.hiddenTest : null
+  // When the samples are the rows, none is hidden.
+  return { hidden: { sample: samplesShown ? 0 : hiddenTest }, samplesShown }
+}
+
+/**
+ * get_recent_reports' answer: the projected rows plus the sample count. When
+ * the rows are the samples (no real report yet) each one says `sample: true`,
+ * so an agent never triages, fixes or replies to one as a user's bug.
+ */
+export function reportListResult(
+  data: { reports?: Row[]; total?: number; facets?: unknown; testFallback?: unknown },
+  includeRaw: boolean,
+): { reports: Row[]; total: number; hidden: { sample: number | null }; samplesShown: boolean } {
+  const { hidden, samplesShown } = reportListSamples(data)
+  const reports = (data.reports ?? []).map((row) => {
+    const out = projectReportListRow(row, includeRaw)
+    return samplesShown ? { ...out, sample: true } : out
+  })
+  return { reports, total: data.total ?? 0, hidden, samplesShown }
+}
+
 /** A report detail row as an agent sees it: documented fields, or every non-identity column with includeRaw. */
 export function projectReportDetail(row: Row, includeRaw: boolean): Row {
   const out: Row = {}
