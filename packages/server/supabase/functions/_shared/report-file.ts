@@ -90,6 +90,8 @@ export function parseFileReportBody(body: unknown): FileReportParse {
 
 /** How the report was filed, for the report's metadata and the audit log. */
 export type FiledVia = 'console' | 'api_key'
+/** reporter-kind.ts rule 2: an agent's own account, whatever door it used. */
+const BY_AN_AGENT = 'agent'
 
 /**
  * The `reports` row a filed report becomes (source 'api', status 'new'). `agent`: an AI agent's own
@@ -122,7 +124,7 @@ export function filedReportRow(
       ...(evidence ? { evidence } : {}),
       ...(input.hold ? { security_check: { later: { until: input.hold.until, reason: input.hold.reason, at } } } : {}),
     },
-    ...(ctx.agent ? { reporter_kind: 'agent' } : {}),
+    ...(ctx.agent ? { reporter_kind: BY_AN_AGENT } : {}),
     ...provenanceColumns(input, { agent: byAgent, audit: ctx.audit }),
     status: 'new',
     source: 'api',
