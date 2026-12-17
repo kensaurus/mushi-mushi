@@ -128,7 +128,7 @@ export function PageStatus({
       aria-label={ariaLabel}
       data-testid={testId}
       data-tone={tone}
-      className="layout-section relative w-full min-w-0"
+      className="@container/status layout-section relative w-full min-w-0"
     >
       <div className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 ${restates ? 'empty:hidden' : ''}`}>
         {sentence == null ? null : restates ? (
@@ -140,8 +140,8 @@ export function PageStatus({
           </p>
         )}
         {freshness || action || handedAction ? (
-          // Over bare numbers the time sits in the panel's corner, not on a line of its own.
-          <div className={`flex shrink-0 flex-wrap items-center gap-2 ${restates ? 'bg-surface-raised sm:absolute sm:top-3 sm:right-4 max-sm:mb-2' : ''}`}>
+          // Over bare numbers the time sits in the corner of a wide panel; in a narrow one it would cover the last label.
+          <div className={`flex shrink-0 flex-wrap items-center gap-2 ${restates ? 'mb-2 bg-surface-raised @4xl/status:absolute @4xl/status:top-3 @4xl/status:right-4 @4xl/status:mb-0' : ''}`}>
             {freshness ? <FreshnessPill {...freshness} /> : null}
             {action}
             {handedAction}

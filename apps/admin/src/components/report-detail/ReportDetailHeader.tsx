@@ -7,7 +7,7 @@ import { DeleteReportMenu } from './DeleteReportMenu'
 import { reportHasReporter } from './reporterPresence'
 import { StatusPill } from '../signal/StatusMark'
 import { reportRunStatus } from '../reports/reportRunStatus'
-import { statusLabel, severityGlowClass } from '../../lib/tokens'
+import { statusLabel } from '../../lib/tokens'
 import { useReportPresence } from '../../lib/reportPresence'
 import { reportHeading } from '../../lib/clipText'
 import { reporterLabel } from '../../lib/reporterLabel'
@@ -45,7 +45,6 @@ export function ReportDetailHeader({
     (report.environment as { route?: string } | null)?.route
       ?? (report.environment as { url?: string } | null)?.url,
   )
-  const glow = severityGlowClass(report.severity)
   // Walk r8 #39: the owner (an operator) read "Signed-in user b850e61a" and "Session: ms_mxcwc".
   // Ids are not words: the chips say who and what in plain words for everyone, and an operator
   // finds the ids on hover.
@@ -59,8 +58,8 @@ export function ReportDetailHeader({
   const filedBy = sourceKind === 'user' ? null : REPORT_SOURCE_META[sourceKind]
   return (
     <div
-      // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-      className={`mb-3 rounded-md border border-edge-subtle bg-surface-raised p-3 ${glow} ${glow ? 'motion-safe:transition-[transform,opacity]' : ''}`}
+      // No severity ring: colour alone said it, and the labels line below says it in a word (ADR 0147).
+      className="layout-section"
     >
       {/* No crumb in the card: the console's own crumb already reads
           "Bugs › …", and a second "Reports › …" named the page twice, with

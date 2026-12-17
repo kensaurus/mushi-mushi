@@ -56,14 +56,13 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
   return (
     <section
       aria-label="Before and after this fix"
-      // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-      className={`mb-3 rounded-lg border border-edge-subtle bg-surface-raised/30 p-3 motion-safe:animate-mushi-fade-in ${className}`}
+      className={`layout-section motion-safe:animate-mushi-fade-in ${className}`}
     >
       <header className="mb-2 flex items-baseline justify-between">
         <h3 className="text-sm font-semibold text-fg">
           Before → After
         </h3>
-        <span className="text-3xs text-fg-faint">as reported vs. after the fix</span>
+        <span className="text-2xs text-fg-muted">as reported, then after the fix</span>
       </header>
 
       {/* Two columns split by a hairline, not two boxes in the card (ADR 0081: no card-in-card).
@@ -72,8 +71,8 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
         {/* BEFORE — capture-time evidence */}
         <div className="min-w-0 max-sm:pb-3 sm:pr-4" data-testid="before-after-before">
           <div className="mb-1.5 flex items-baseline justify-between gap-2">
-            <span className="text-2xs font-semibold text-danger">Before</span>
-            <span className="text-3xs text-fg-faint">
+            <span className="text-xs font-semibold text-fg">Before</span>
+            <span className="text-2xs text-fg-muted">
               reported <RelativeTime value={report.created_at} />
             </span>
           </div>
@@ -111,9 +110,9 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
         {/* AFTER — the fix outcome */}
         <div className="min-w-0 max-sm:pt-3 sm:pl-4" data-testid="before-after-after">
           <div className="mb-1.5 flex items-baseline justify-between gap-2">
-            <span className="text-2xs font-semibold text-ok">After</span>
+            <span className="text-xs font-semibold text-fg">After</span>
             {closedAt && (
-              <span className="text-3xs text-fg-faint">
+              <span className="text-2xs text-fg-muted">
                 <RelativeTime value={closedAt} />
               </span>
             )}
@@ -149,7 +148,7 @@ export function BeforeAfterCard({ report, className = '' }: Props) {
             </InlineProof>
           </div>
           {judge?.judge_reasoning?.trim() && (
-            <p className="mt-1 text-3xs text-fg-muted line-clamp-3">{judge.judge_reasoning.trim()}</p>
+            <p className="mt-1 text-xs text-fg-secondary line-clamp-3">{judge.judge_reasoning.trim()}</p>
           )}
           <div className="mt-1.5 flex items-center gap-2 flex-wrap">
             {via?.url && (

@@ -90,29 +90,6 @@ export function pctToneClass(
   return 'text-danger-foreground'
 }
 
-/**
- * A softer glow ring for cards/tickets that carry a severity or status
- * signal. Pairs with the left-edge stripe so a scan picks up red/amber
- * rows even from the far side of a 4K monitor. Keep the shadow subtle
- * (shadow-[color]/20) so adjacent non-critical rows don't feel noisy.
- *
- * Falls back to the neutral card edge when the input doesn't map.
- */
-export function severityGlowClass(sev: string | null | undefined): string {
-  switch (sev) {
-    case 'critical':
-      return 'ring-1 ring-danger/40 shadow-[0_0_0_1px_rgba(0,0,0,0)] shadow-danger/10'
-    case 'high':
-      return 'ring-1 ring-warn/35 shadow-warn/10'
-    case 'medium':
-      return 'ring-1 ring-warn/20'
-    case 'low':
-      return 'ring-1 ring-info/25'
-    default:
-      return ''
-  }
-}
-
 /** Parallel helper for in-flight status glow (fixes, dispatches, jobs). */
 export function statusGlowClass(status: string | null | undefined): string {
   switch (status) {

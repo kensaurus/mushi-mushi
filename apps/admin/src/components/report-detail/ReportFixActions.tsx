@@ -107,7 +107,7 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
   )
 
   const item = view?.item
-  if (!view || !item || !view.groupLabel) return children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null
+  if (!view || !item || !view.groupLabel) return children ? <div className="layout-section flex flex-wrap items-center gap-2">{children}</div> : null
   const holds = reviewHolds(item.review)
   const findings = holds ? (item.review?.findings ?? []).filter((f) => f.trim()) : []
   const stuck = view.tone === 'stuck' && !statusInHeader
@@ -120,12 +120,13 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
   return (
     <section
       aria-label="Where this fix is"
-      className={`rounded-md border px-3 py-2 ${stuck ? 'border-danger/30 bg-danger-muted/30' : 'border-edge-subtle bg-surface-raised'}`}
+      className="layout-section"
+      data-tone={stuck ? 'danger' : undefined}
       data-testid="report-fix-actions"
     >
       {statusInHeader ? null : (
         <p className="text-xs text-fg" data-testid="report-fix-status-line">
-          <span className="font-medium">{stuck ? 'Stuck: ' : 'Now: '}</span>
+          <span className={`font-semibold ${stuck ? 'text-danger-foreground' : ''}`}>{stuck ? 'Stuck: ' : 'Now: '}</span>
           {reasonOf(view.groupLabel)}
           <Link to="/pipeline" className="ml-2 text-2xs font-medium text-brand hover:underline">
             Pipeline →

@@ -363,6 +363,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
               { id: 'active', label: 'Active' },
               { id: 'retired', label: 'Retired' },
             ]}
+            size="sm"
           />
         </div>
       </div>

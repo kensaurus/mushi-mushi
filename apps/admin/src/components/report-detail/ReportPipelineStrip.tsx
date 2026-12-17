@@ -101,7 +101,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
   if (!data) {
     if (!error && !children) return null
     return (
-      <Card className="mb-3 p-2.5" id="report-pipeline" data-testid="report-pipeline-strip">
+      <Card id="report-pipeline" data-testid="report-pipeline-strip">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold text-fg">Progress</h3>
           {error ? (
@@ -179,7 +179,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
           </div>
           {(callout.detail || data.jobs.length > 0) && (
             <details className="group mt-1" data-testid="report-pipeline-details">
-              <summary className="cursor-pointer list-none text-2xs text-fg-secondary hover:text-fg">
+              <summary className="cursor-pointer list-none text-xs text-fg-secondary hover:text-fg">
                 <span className="inline-block transition-transform group-open:rotate-90" aria-hidden="true">▸</span> Details
               </summary>
               {callout.detail && (
@@ -203,7 +203,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
     ) : null
 
   return (
-    <Card className="mb-3 p-2.5" id="report-pipeline" data-testid="report-pipeline-strip">
+    <Card id="report-pipeline" data-testid="report-pipeline-strip">
       <div className="flex flex-wrap items-center gap-2" data-failing={data.failing ?? undefined}>
         <h3 className="text-sm font-semibold text-fg">Progress</h3>
         {stateInHeader ? null : <StatusPill status={verdict.status} label={verdict.label} />}
@@ -260,7 +260,7 @@ function StepsFold({ children }: { children: ReactNode }) {
   return (
     // Named group: the story inside has its own "Technical details" chevron.
     <details className="group/steps mt-1.5" data-testid="report-pipeline-steps">
-      <summary className="cursor-pointer list-none text-2xs text-fg-secondary hover:text-fg">
+      <summary className="cursor-pointer list-none text-xs text-fg-secondary hover:text-fg">
         <span className="inline-block transition-transform group-open/steps:rotate-90" aria-hidden="true">▸</span> Show each step
       </summary>
       <div className="mt-1.5">{children}</div>
