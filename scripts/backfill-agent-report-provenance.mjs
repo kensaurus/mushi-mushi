@@ -34,12 +34,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export const BATCH = 'agent-filed-2026-12'
 
+/** The words of _shared/security-words.ts: a hold reason with one is a security finding (a test compares). */
+export const SECURITY_REASON_WORDS = ['security', 'privacy', 'セキュリティ', 'プライバシー']
+
 /** The rows to correct. @param {string} agent */
 export function targetSql(agent) {
   if (!UUID.test(agent)) throw new Error('--agent must be a user id')
   return [
     'select r.id, r.project_id, r.reporter_kind, r.known_by, r.evidence_level, r.evidence_checks, r.author_model, r.checked_by, r.risk_kind, r.status,',
-    "       coalesce(r.custom_metadata #>> '{security_check,later,reason}', '') ilike '%security%' as security",
+    `       coalesce(r.custom_metadata #>> '{security_check,later,reason}', '') ~* '(${SECURITY_REASON_WORDS.join('|')})' as security`,
     '  from public.reports r',
     " where r.reporter_kind = 'operator'",
     "   and r.custom_metadata ->> 'source' = 'admin_file'",

@@ -85,23 +85,25 @@ describe('scripts/backfill-agent-report-provenance.mjs', () => {
   it("corrects only the agent's own console reports, keeps a copy, changes nothing twice, and can be undone", async () => {
     const mine = await filed(AGENT)
     const security = await filed(AGENT, 'console', { security_check: { later: { reason: 'Security hole: fixed in private first' } } })
+    const privacy = await filed(AGENT, 'console', { security_check: { later: { reason: 'プライバシー: verified privacy problem (account switch)' } } })
     // Held for another reason: no security mark.
     const wrongRepo = await filed(AGENT, 'console', { security_check: { later: { reason: 'The fix goes to the wrong repository' } } })
     const owners = await filed(OWNER)
     const key = await filed(AGENT, 'api_key')
-    expect((await db.query<{ id: string }>(targetSql(AGENT))).rows.map((r) => r.id).sort()).toHaveLength(3)
+    expect((await db.query<{ id: string }>(targetSql(AGENT))).rows.map((r) => r.id).sort()).toHaveLength(4)
 
     await db.exec(applySql(AGENT))
     expect(await kind(mine)).toEqual({ reporter_kind: 'agent', known_by: 'inferred', evidence_level: 'suspected', risk_kind: null })
     expect(await kind(security)).toMatchObject({ reporter_kind: 'agent', risk_kind: 'security' })
+    expect(await kind(privacy)).toMatchObject({ reporter_kind: 'agent', risk_kind: 'security' })
     expect(await kind(owners)).toEqual({ reporter_kind: 'operator', known_by: null, evidence_level: null, risk_kind: null })
     expect(await kind(key)).toMatchObject({ reporter_kind: 'agent', known_by: null })
-    expect((await db.query('select * from report_provenance_backup')).rows).toHaveLength(3)
+    expect((await db.query('select * from report_provenance_backup')).rows).toHaveLength(4)
     expect(await kind(wrongRepo)).toMatchObject({ reporter_kind: 'agent', risk_kind: null })
 
     expect((await db.query(targetSql(AGENT))).rows).toEqual([])
     await db.exec(applySql(AGENT))
-    expect((await db.query('select * from report_provenance_backup')).rows).toHaveLength(3)
+    expect((await db.query('select * from report_provenance_backup')).rows).toHaveLength(4)
 
     await db.exec(rollbackSql())
     expect(await kind(security)).toEqual({ reporter_kind: 'operator', known_by: null, evidence_level: null, risk_kind: null })
