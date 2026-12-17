@@ -91,6 +91,11 @@ describe('plan card price', () => {
     expect(host.querySelector('[data-testid="plan-billed-price"]')!.textContent).toBe('$29 a month')
   })
 
+  it('says tax is added where it applies (the Stripe prices are tax-exclusive)', () => {
+    renderPicker('monthly')
+    expect(host.querySelector('[data-testid="plan-tax-note"]')!.textContent).toContain('plus tax where it applies')
+  })
+
   it('says reports are not billed instead of an infinity sign', () => {
     renderPicker('monthly')
     expect(host.textContent).toContain('Bug reports are not billed')

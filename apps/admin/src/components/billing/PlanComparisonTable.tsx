@@ -3,8 +3,8 @@
  * PURPOSE: Always-visible, feature-grouped matrix of every active plan —
  *          renders Free / Builder / Studio / Enterprise side-by-side so a user
  *          can see at a glance what each tier actually unlocks. Highlights
- *          the caller's current plan with a ring + "Your plan" badge and
- *          marks Builder with a "Most popular" cue.
+ *          the caller's current plan with a ring + "Your plan" badge. No
+ *          "Most popular" cue: nothing sources it (paid-screen rule, 2026-12-17).
  *
  *          Since 2026-10-28 (docs/plan-pricing.md) a plan sells apps watched,
  *          with diagnoses as the one meter under it; reports are not billed,
@@ -172,14 +172,7 @@ const GROUPS: FeatureGroup[] = [
   },
 ]
 
-const HIGHLIGHT: Record<string, string> = {
-  free_cloud: '',
-  indie: 'ring-2 ring-brand/40',
-  pro: 'ring-2 ring-ok/40',
-  enterprise: 'ring-2 ring-warn/40',
-}
-
-/** The tier the table and the public pricing page recommend (Builder). */
+/** The plan whose button is filled for a first plan or an upgrade (Builder). Not labelled popular. */
 const POPULAR_PLAN_ID = 'indie'
 
 /**
@@ -318,7 +311,7 @@ export function PlanComparisonTable({
               <span aria-hidden>·</span>
               <span>cancel any time in Billing</span>
               <span aria-hidden>·</span>
-              <span>prices in USD</span>
+              <span>prices in USD, plus tax where it applies</span>
             </p>
             {currentUsage && (
               <p className="mt-1 text-2xs text-fg-secondary">
@@ -351,20 +344,15 @@ export function PlanComparisonTable({
         </div>
         {sorted.map(p => {
           const isCurrent = p.id === currentPlanId
-          const isPopular = p.id === POPULAR_PLAN_ID
           return (
             <div
               key={`hdr-${p.id}`}
               role="columnheader"
-              className={`rounded-md bg-surface p-2 text-center ${HIGHLIGHT[p.id] ?? ''} ${isCurrent ? 'shadow-sm' : ''}`}
+              // Only the caller's plan is ringed, as the "Your plan is highlighted" line says.
+              className={`rounded-md bg-surface p-2 text-center ${isCurrent ? 'ring-2 ring-brand/40 shadow-sm' : ''}`}
             >
               <div className="flex flex-wrap items-center justify-center gap-1">
                 <span className="text-sm font-semibold text-fg">{p.display_name}</span>
-                {isPopular && (
-                  <Badge tone="brand" className="text-3xs">
-                    Most popular
-                  </Badge>
-                )}
                 {isCurrent && (
                   <Badge tone="ok" className="text-3xs">
                     Your plan
