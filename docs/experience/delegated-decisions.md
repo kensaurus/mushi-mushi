@@ -16,6 +16,10 @@ platform operator only: one row with how many wait, how many are over 14 days, a
 oldest entry (D30, amended 2026-12-11). Nothing is reverted. The console reads a copy of this file;
 after editing it, run `pnpm gen:delegated-decisions`.
 
+What the owner said in chat is recorded here by the lead. It reads "recorded by the lead, not
+verified" in the console until the owner confirms the entry there with their authenticator (ADR
+[0144](../adr/0144-letting-agents-do-more-needs-a-persons-check.md)).
+
 Each entry records who decided it, after MADR 4.0 (`status`, `decision-makers`, `consulted`;
 https://adr.github.io/madr/): **Status** is *proposed* until the owner accepts it; **Decision-makers**
 says who actually decided (the owner, or the lead acting on the owner's delegation); **Consulted**
@@ -563,8 +567,8 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
 - **Amended by ADR [0142](../adr/0142-reading-time-is-compared-with-new-reading.md) (Proposed,
   2026-12-17):** the weekly time is compared with the week's new reading, not with supervision debt,
   which is shown and never compared. A security finding is high risk whoever filed it.
-- **The owner's decision (2026-12-17, recorded by the lead):** "a low-risk fix the reviewer holds
-  goes back to the agent." It gets two tries. If it still fails, the pull request is closed and the
+- **Recorded by the lead from chat (2026-12-17), not verified:** a low-risk fix the reviewer holds
+  goes back to the agent. It gets two tries. If it still fails, the pull request is closed and the
   report goes back in the queue. It never lands on his reading list. High-risk fixes always wait
   for him.
 - **Limits:** two rounds of review changes per pull request (ADR 0032), and two fix attempts per

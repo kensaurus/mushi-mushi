@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-17 · **1114** routes.
+> Generated: 2026-12-17 · **1117** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 595 |
+| `jwtAuth` | 598 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -333,6 +333,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/mcp/test-connection` | `jwtAuth` | `packages/server/supabase/functions/api/routes/mcp-admin.ts` |
 | GET | `/v1/admin/me/close` | `jwtAuth` | `packages/server/supabase/functions/api/routes/account-close.ts` |
 | POST | `/v1/admin/me/close` | `jwtAuth` | `packages/server/supabase/functions/api/routes/account-close.ts` |
+| GET | `/v1/admin/me/decisions` | `jwtAuth` | `packages/server/supabase/functions/api/routes/person-proof.ts` |
+| POST | `/v1/admin/me/decisions/:id/confirm` | `jwtAuth` | `packages/server/supabase/functions/api/routes/person-proof.ts` |
 | GET | `/v1/admin/me/export` | `jwtAuth` | `packages/server/supabase/functions/api/routes/account-close.ts` |
 | GET | `/v1/admin/me/lifecycle-emails` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lifecycle-emails.ts` |
 | PUT | `/v1/admin/me/lifecycle-emails` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lifecycle-emails.ts` |
@@ -624,6 +626,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:id/sentry/import` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-import.ts` |
 | GET | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | PUT | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
+| GET | `/v1/admin/projects/:id/setting-marks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | POST | `/v1/admin/projects/:id/setup-funnel/diagnosis-viewed` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/site-audit.ts` |
 | PUT | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/site-audit.ts` |
