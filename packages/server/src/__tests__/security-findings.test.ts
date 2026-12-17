@@ -98,10 +98,21 @@ describe('the rule', () => {
     expect(securityLine(row, [attempt('a', { merged_at: 'x', live_at: 'y', pr_state: 'merged' })], new Date())).toMatchObject({ waitingForRelease: 0, notStarted: 1 })
   })
 
+  it('splits by the stored evidence level; no level is not rated, never confirmed', () => {
+    const rows = ['reproduced', 'verified', 'verified', 'suspected', null, 'made-up'].map((evidence_level, i) => ({ id: `r${i}`, status: 'classified', custom_metadata: null, evidence_level }))
+    expect(securityLine(rows, [], new Date())).toMatchObject({ open: 6, reproduced: 1, verified: 2, suspected: 1, notRated: 2 })
+  })
+
+  it('a report marked as a security risk counts, whatever filed it', async () => {
+    fake = makeFakeDb({ reports: [report('marked', { risk_kind: 'security', evidence_level: 'verified', custom_metadata: { source: 'admin_file' } })], fix_attempts: [] })
+    expect(((await (await get()).json()) as { data: Record<string, number> }).data).toMatchObject({ open: 1, verified: 1, notRated: 0 })
+  })
+
   it('refuses an unknown risk_kind instead of listing everything', () => {
-    expect(parseRiskKindFilter(undefined)).toEqual({ ok: true, security: false })
-    expect(parseRiskKindFilter('security')).toEqual({ ok: true, security: true })
-    expect(parseRiskKindFilter('data_loss').ok).toBe(false)
+    expect(parseRiskKindFilter(undefined)).toEqual({ ok: true, security: false, dataLoss: false })
+    expect(parseRiskKindFilter('security')).toEqual({ ok: true, security: true, dataLoss: false })
+    expect(parseRiskKindFilter('data_loss')).toEqual({ ok: true, security: false, dataLoss: true })
+    expect(parseRiskKindFilter('money').ok).toBe(false)
   })
 
   // autofix-brakes.ts leaves ai_scan out on purpose: its list is who skips the spending cap.

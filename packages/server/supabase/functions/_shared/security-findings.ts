@@ -26,10 +26,13 @@ export const SECURITY_FINDING_OR_FILTER = `risk_kind.eq.security,source.in.(${SE
 export const RESOLVED_STATUSES = '(fixed,resolved,verified,dismissed)'
 
 /** `risk_kind` on GET /v1/admin/reports. Absent lists everything; an unknown value is refused, never ignored. */
-export function parseRiskKindFilter(raw: string | null | undefined): { ok: true; security: boolean } | { ok: false; message: string } {
+export function parseRiskKindFilter(raw: string | null | undefined): { ok: true; security: boolean; dataLoss: boolean } | { ok: false; message: string } {
   const v = raw?.trim()
-  if (!v) return { ok: true, security: false }
-  return v === 'security' ? { ok: true, security: true } : { ok: false, message: 'risk_kind must be "security".' }
+  if (!v) return { ok: true, security: false, dataLoss: false }
+  if (v === 'security') return { ok: true, security: true, dataLoss: false }
+  // Data loss has no older rule to keep: only the stored mark (reports.risk_kind, ADR 0143).
+  if (v === 'data_loss') return { ok: true, security: false, dataLoss: true }
+  return { ok: false, message: 'risk_kind must be "security" or "data_loss".' }
 }
 
 interface SecurityRow {

@@ -745,6 +745,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (sdkPackageParam) query = query.eq('sdk_package', sdkPackageParam);
       const orGroups: string[] = [];
       if (riskKind.security) orGroups.push(SECURITY_FINDING_OR_FILTER);
+      if (riskKind.dataLoss) query = query.eq('risk_kind', 'data_loss');
       if (search) {
         // Bilateral OR — summary or description matches the search prefix.
         const escaped = search.replace(/[%,()"]/g, '');
@@ -852,7 +853,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // ADR 0075 §10: an app with no real report yet shows its test, sample and
     // seed reports (tagged Test), so the sample diagnosis is one click away.
     // They still enter no count: the chip counts (`facets`) stay real-only.
-    const otherFilters = Boolean(category || userCategory || component || reporter || area || riskKind.security || breakdownCodes || breakdownBy.checkedOnly || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
+    const otherFilters = Boolean(category || userCategory || component || reporter || area || riskKind.security || riskKind.dataLoss || breakdownCodes || breakdownBy.checkedOnly || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
     const testFallback = showTestFallback(facets, { otherFilters, rows: (reports ?? []).length });
     if (testFallback) {
       const fb = (await applyFilters(listQuery(), { nonReal: true })) as ListResult;
