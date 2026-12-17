@@ -518,8 +518,8 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           setPhase('error')
           return
         }
-        // queued / retrying — still acknowledge without claiming success
-        setSubmitError('Queued for retry — we will send it when the connection is back.')
+        // Queued: acknowledge without claiming success. Not kept: say so.
+        setSubmitError(outcome.queued ? 'Queued for retry — we will send it when the connection is back.' : 'Could not send. Please try again.')
         setPhase('error')
         return
       }

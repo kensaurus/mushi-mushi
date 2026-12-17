@@ -62,9 +62,10 @@ export class AsyncStorageQueue {
     this.onSynced = config.onSynced
   }
 
-  async enqueue(report: object): Promise<void> {
+  /** False when nothing was stored: no AsyncStorage, or encryption is installed and failed. */
+  async enqueue(report: object): Promise<boolean> {
     const AsyncStorage = await this.getAsyncStorage()
-    if (!AsyncStorage) return
+    if (!AsyncStorage) return false
 
     const queue = await this.getQueue(AsyncStorage)
     if (queue.length >= this.maxSize) queue.shift()
@@ -72,7 +73,7 @@ export class AsyncStorageQueue {
     // Core's last scrub, as for a report sent at once (report-scrub.ts).
     const scrubbedReport = scrubReport(report as MushiReport) as unknown as Record<string, unknown>
     queue.push({ report: scrubbedReport, enqueuedAt: Date.now() })
-    await this.persistQueue(AsyncStorage, queue)
+    return this.persistQueue(AsyncStorage, queue).then(() => true, () => false)
   }
 
   async flush(): Promise<number> {

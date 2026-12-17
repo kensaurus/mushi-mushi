@@ -14,6 +14,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 import { AsyncStorageQueue } from '../storage/async-storage-queue'
+import { setStorageLoadersForTests, type WebCryptoLike } from '../storage/secure-storage'
 
 const EMAIL = 'jake@example.com'
 const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl'
@@ -53,5 +54,27 @@ describe('the offline queue scrubs before it stores', () => {
     expect(sent.description).not.toContain(EMAIL)
     expect(JSON.stringify(sent.metadata.note)).not.toContain(EMAIL)
     expect(sent.metadata.user).toEqual({ id: 'u1', email: EMAIL })
+  })
+})
+
+describe('the offline queue when encryption is installed and fails', () => {
+  afterEach(() => setStorageLoadersForTests(null))
+  const secure = { getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }
+  const failing: WebCryptoLike = {
+    getRandomValues: (b) => globalThis.crypto.getRandomValues(b),
+    subtle: { importKey: globalThis.crypto.subtle.importKey.bind(globalThis.crypto.subtle), encrypt: async () => { throw new Error('OperationError') } } as unknown as SubtleCrypto,
+  }
+
+  it('stores nothing, and enqueue says so', async () => {
+    setStorageLoadersForTests({ secure: async () => secure, async: async () => null, crypto: async () => failing })
+    const queue = new AsyncStorageQueue({ apiEndpoint: 'https://api.test', apiKey: 'k', projectId: 'p', secureStorage: true })
+    expect(await queue.enqueue({ id: 'r9', projectId: 'p', description: TEXT })).toBe(false)
+    expect([...store.values()].join('')).not.toContain('r9')
+  })
+
+  it('without crypto installed it stores the report, as documented', async () => {
+    setStorageLoadersForTests({ secure: async () => secure, async: async () => null, crypto: async () => null })
+    const queue = new AsyncStorageQueue({ apiEndpoint: 'https://api.test', apiKey: 'k', projectId: 'p', secureStorage: true })
+    expect(await queue.enqueue({ id: 'r10', projectId: 'p', description: 'plain' })).toBe(true)
   })
 })

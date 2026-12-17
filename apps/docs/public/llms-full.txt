@@ -12704,7 +12704,8 @@ Optional peer dependencies. Install the ones whose features you want:
 | `@react-navigation/native` | Auto-captured navigation timeline via `useNavigationCapture()` |
 | `react-native-view-shot` | Screenshot on widget open (optional; see [Screenshots](#screenshots-react-native-view-shot)) |
 | `expo-sensors` | Shake-to-report trigger |
-| `expo-secure-store` | Encrypts the offline queue and keeps the reporter token in the keychain/keystore (`storage.secureStorage`, on by default when installed) |
+| `expo-secure-store` | Keeps the reporter token in the keychain/keystore, and the offline queue's key when `react-native-quick-crypto` is installed too (`storage.secureStorage`, on by default when installed) |
+| `react-native-quick-crypto` | With `expo-secure-store`, encrypts the offline queue (AES-GCM). Hermes has no WebCrypto, so without it the queue is kept unencrypted on the device |
 | `@react-native-community/netinfo` | Sends queued reports as soon as the device is back online |
 
 For shake-to-report on a bare RN CLI project, install Expo modules first:
@@ -12765,8 +12766,13 @@ function ChatScreen() {
 ## Offline queue
 
 Reports submitted while offline are buffered in `AsyncStorage` (key
-`@mushi:offline_queue_enc`, encrypted when `expo-secure-store` is available;
-default cap 50 items, oldest dropped first). They are replayed on the next
+`@mushi:offline_queue_enc`; default cap 50 items, oldest dropped first). The
+queue is encrypted (AES-GCM, key in the keychain/keystore) only when both
+`expo-secure-store` and `react-native-quick-crypto` are installed. Without
+them it is kept unencrypted on the device. When they are installed and
+encryption still fails, the report is not kept and the reporter is told it
+was not sent. `storage.secureStorage: false` keeps the queue unencrypted on
+purpose. They are replayed on the next
 provider mount and, with `@react-native-community/netinfo` installed, as soon
 as the connection returns. There is no manual flush method.
 
