@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The server address and transport are read only from your own user settings.
+- The API key is stored with the server it was saved for; a changed server asks for a key.
+
 ## 0.17.0
 
 - Initial release.

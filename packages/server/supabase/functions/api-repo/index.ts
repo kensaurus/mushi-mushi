@@ -61,6 +61,7 @@ import { registerSkillRunRoutes } from '../api/routes/skill-runs.ts'
 import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
 import { registerSecurityLineRoute } from '../api/routes/security-line.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
+import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 
 ensureSentry('api-repo')
 
@@ -102,6 +103,8 @@ registerSecurityLineRoute(app)
 registerPromiseHealthRoutes(app)
 // The operator digest (ADR 0065), from api-ext on 2026-12-16 (api-ext at its upload budget).
 registerDigestRoutes(app)
+// Export and erase for a data request (Compliance, G-14), from api-loop on 2026-12-17 (its upload budget).
+registerDsarActionRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

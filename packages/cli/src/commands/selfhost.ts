@@ -53,7 +53,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { probeEndpointHealth } from '../cli-shared.js'
-import { CONFIG_PATH, loadConfig, saveConfig } from '../config.js'
+import { CONFIG_PATH, loadConfig, updateSavedConfig } from '../config.js'
 import { HOSTED_CONSOLE_BASE, normalizeConsoleBase } from '../console-url.js'
 import { assertEndpoint } from '../endpoint.js'
 
@@ -642,7 +642,7 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
     const config = loadConfig()
     const patch = selfhostConfigPatch(config, endpoint, consoleUrl)
     if (patch) {
-      saveConfig({ ...config, ...patch })
+      updateSavedConfig(patch)
       console.log(`  › saved endpoint${patch.consoleUrl ? ' + consoleUrl' : ''} to ${CONFIG_PATH} ✓`)
     } else {
       console.log(`  › ${CONFIG_PATH} holds a key for ${config.endpoint}; left unchanged. Switch with:`)
@@ -902,8 +902,8 @@ export function formatSelfhostCheck(check: SelfhostCheck): string[] {
 }
 
 async function runSelfhostDoctor(opts: DoctorOptions): Promise<void> {
-  const config = loadConfig()
-  const endpoint = (opts.endpoint || config.endpoint)?.replace(/\/+$/, '')
+  const config = loadConfig(undefined, { endpoint: opts.endpoint })
+  const endpoint = config.endpoint?.replace(/\/+$/, '')
   if (!endpoint) {
     process.stderr.write('error: endpoint required — pass --endpoint or run `mushi login` first.\n')
     process.exit(1)

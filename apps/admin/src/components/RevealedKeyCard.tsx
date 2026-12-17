@@ -16,6 +16,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn, Badge } from './ui'
+import { SecretArea } from './ui/SecretArea'
 import { useToast } from '../lib/toast'
 import { RESOLVED_EXTERNAL_API_URL } from '../lib/env'
 import { isExpoEnv, isMushiSelfProject, mushiEnvVarsForProject, type ProjectMushiEnvVars } from '../lib/projectMushiEnv'
@@ -327,12 +328,14 @@ export function RevealedKeyCard({
         ))}
       </div>
 
-      <pre
-        className="mushi-code-block mushi-code-body font-mono text-xs text-fg px-2 py-1 rounded-sm block whitespace-pre-wrap wrap-anywhere select-all max-h-48 overflow-auto"
-        data-testid={`revealed-key-payload-${mode}`}
-      >
-        {payload}
-      </pre>
+      <SecretArea>
+        <pre
+          className="mushi-code-block mushi-code-body font-mono text-xs text-fg px-2 py-1 rounded-sm block whitespace-pre-wrap wrap-anywhere select-all max-h-48 overflow-auto"
+          data-testid={`revealed-key-payload-${mode}`}
+        >
+          {payload}
+        </pre>
+      </SecretArea>
 
       <div className="mt-2 flex items-center gap-2 flex-wrap">
         <Btn kind="bring" glyph="copy" size="sm" onClick={copy} data-testid="revealed-key-copy">

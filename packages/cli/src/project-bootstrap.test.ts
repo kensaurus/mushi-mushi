@@ -1,6 +1,7 @@
 import * as fsp from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +12,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, readFile: vi.fn(actual.readFile) }
 })
 
-const opts = { endpoint: 'https://api.example.test', projectId: 'proj_1', apiKey: 'mushi_key_1' }
+const opts = { endpoint: 'https://api.example.test', projectId: 'proj_1', sdkKey: 'mushi_key_1' }
 
 describe('writeProjectBootstrapFiles', () => {
   const dirs: string[] = []
@@ -54,7 +55,27 @@ describe('writeProjectBootstrapFiles', () => {
     expect(env).not.toContain('MUSHI_API_KEY=old')
     expect(env).not.toContain('NEXT_PUBLIC_MUSHI_PROJECT_ID=old_proj')
     expect(env).not.toContain('old comment')
-    expect(env.match(/^# Mushi MCP/gm)).toHaveLength(1)
+    expect(env.match(/^# Mushi /gm)).toHaveLength(1)
+  })
+
+  it.skipIf(process.platform === 'win32')('leaves .env.local readable by its owner only, also one that was not', async () => {
+    const cwd = await tempDir()
+    await writeFile(join(cwd, '.env.local'), 'DATABASE_URL=postgres://x\n', { mode: 0o644 })
+    await writeProjectBootstrapFiles({ cwd, ...opts })
+    expect((await stat(join(cwd, '.env.local'))).mode & 0o777).toBe(0o600)
+  })
+
+  it('says whether git ignores the file, with a parent folder\'s .gitignore counted', async () => {
+    const root = await tempDir()
+    execFileSync('git', ['init', '-q'], { cwd: root })
+    const cwd = join(root, 'app')
+    await mkdir(cwd)
+    expect((await writeProjectBootstrapFiles({ cwd, ...opts })).envIgnored).toBe(false)
+    // `.env` does not cover `.env.local`.
+    await writeFile(join(root, '.gitignore'), '.env\n')
+    expect((await writeProjectBootstrapFiles({ cwd, ...opts })).envIgnored).toBe(false)
+    await writeFile(join(root, '.gitignore'), '.env*\n')
+    expect((await writeProjectBootstrapFiles({ cwd, ...opts })).envIgnored).toBe(true)
   })
 
   it('is idempotent across re-runs', async () => {

@@ -5,6 +5,8 @@ import type { Session, User } from '@supabase/supabase-js'
 import { authRedirectUrl, detectRecoveryFromUrl } from './authRedirect'
 import { notifySignOut, subscribeAuthBroadcast } from './authBroadcast'
 import { signInWithPasskey as signInWithPasskeyApi } from './passkeys'
+import { getMushiSelf } from './mushi-self'
+import { clearRecentEntities } from './recentEntities'
 import { upsertAccount } from './accountSessions'
 import { syncSignedInHint } from './signedInHint'
 import { syncLabsFromAccount } from './labs'
@@ -257,6 +259,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     await supabase.auth.signOut()
+    clearRecentEntities()
+    // The console's own report widget too: its "Your reports" are this person's.
+    getMushiSelf()?.reset()
     setSession(null)
     syncSentryUser(null)
     setIsPasswordRecovery(false)

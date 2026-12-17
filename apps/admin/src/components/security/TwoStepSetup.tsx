@@ -7,6 +7,7 @@
  *          Both end with the session at aal2 and call onDone.
  */
 import { useEffect, useState } from 'react'
+import { SecretArea } from '../ui/SecretArea'
 import { Btn, Input } from '../ui'
 import { startEnrolment, verifyCode, type Enrolment } from '../../lib/mfa'
 
@@ -81,10 +82,10 @@ export function TwoStepEnrol({ onDone }: { onDone: () => void }) {
         <li>Scan this code, or type the key by hand.</li>
         <li>Enter the 6-digit code the app shows.</li>
       </ol>
-      <div className="flex flex-wrap items-center gap-3">
+      <SecretArea className="flex flex-wrap items-center gap-3">
         <img src={enrolment.qrCode} alt="QR code for your authenticator app" className="h-40 w-40 rounded bg-white p-2" />
         <code className="break-all font-mono text-2xs text-fg-secondary">{enrolment.secret}</code>
-      </div>
+      </SecretArea>
       <CodeForm factorId={enrolment.factorId} submitLabel="Turn on" onDone={onDone} />
     </div>
   )

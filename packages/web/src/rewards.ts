@@ -14,7 +14,7 @@
 // ============================================================
 
 import type { MushiApiClient, MushiRewardsConfig, MushiTierResult, MushiActivityEvent } from '@mushi-mushi/core';
-import { sha256Hex, MUSHI_COLORS_LIGHT } from '@mushi-mushi/core';
+import { sha256Hex } from '@mushi-mushi/core';
 import { subscribeHistory } from './history-patch';
 
 const MIN_FLUSH_INTERVAL = 30_000;
@@ -172,15 +172,11 @@ export function initRewards(ctx: RewardsContext): void {
   }, DWELL_SAMPLE_INTERVAL);
 
   // Eager tier fetch for the widget badge
-  if (ctx.config.showInWidget) {
-    fetchAndCacheTier(currentUserId).then((tier) => {
-      if (tier) renderTierBadge(tier, ctx.config);
-    });
-  }
+  showTierBadge(ctx.config);
 
   // Show consent surface if explicit mode and not yet granted
   if (ctx.config.consentMode !== 'auto' && !optedIn) {
-    renderConsentBanner(projectId, ctx.config);
+    showConsentBanner(projectId, ctx.config);
   }
 }
 
@@ -211,9 +207,10 @@ export async function flush(ctx: RewardsContext): Promise<void> {
   if (isRewardsApiBackedOff()) return;
 
   const batch = pendingEvents.splice(0, 100);
+  const userId = currentUserId;
   try {
     const reporterTokenHash = reporterTokenRaw ? await sha256Hex(reporterTokenRaw) : undefined;
-    const result = await ctx.client.submitActivity(currentUserId, batch, {
+    const result = await ctx.client.submitActivity(userId, batch, {
       userTraits: currentUserTraits ?? undefined,
       reporterTokenHash,
       optedIn: true,
@@ -223,14 +220,14 @@ export async function flush(ctx: RewardsContext): Promise<void> {
       noteRewardsApiFailure(result.error?.code);
       // Transient 5xx / network — re-queue; permanent 4xx drops the batch.
       const permanent = result.error?.code?.startsWith('HTTP_4');
-      if (!permanent) {
+      if (!permanent && currentUserId === userId) {
         pendingEvents.unshift(...batch.slice(0, 50));
       }
     }
   } catch {
     // On failure, re-queue for next flush (simplified offline; full
     // IndexedDB queue is left for a follow-up to keep this file focussed)
-    pendingEvents.unshift(...batch.slice(0, 50)); // cap re-queue at 50
+    if (currentUserId === userId) pendingEvents.unshift(...batch.slice(0, 50)); // cap re-queue at 50
   }
 }
 
@@ -277,11 +274,18 @@ export async function fetchLeaderboard(limit = 10): Promise<Array<{
   }
 }
 
+/** The person signed out: their yes to rewards does not count for the next one. */
+export function forgetRewards(projectId: string): void {
+  teardown();
+  setConsentGranted(projectId, false);
+}
+
 export function teardown(): void {
   if (flushTimer) { clearInterval(flushTimer); flushTimer = null; }
   if (dwellTimer) { clearInterval(dwellTimer); dwellTimer = null; }
   removeActivityListeners();
-  removeTierBadge();
+  badgeHost?.remove();
+  badgeHost = null;
   if (consentHost) { consentHost.remove(); consentHost = null; }
   pendingEvents = [];
   currentUserId = null;
@@ -380,140 +384,34 @@ function removeActivityListeners(): void {
 }
 
 // ──────────────────────────────────────────────────────────────
-// Shadow-DOM tier badge
+// Badge and consent question (rewards-ui.ts, loaded when shown)
 // ──────────────────────────────────────────────────────────────
 
 let badgeHost: HTMLElement | null = null;
-
-function renderTierBadge(tier: MushiTierResult, config: MushiRewardsConfig): void {
-  if (!config.showInWidget) return;
-  if (badgeHost) badgeHost.remove();
-
-  badgeHost = document.createElement('div');
-  badgeHost.id = 'mushi-tier-badge';
-  Object.assign(badgeHost.style, {
-    position: 'fixed',
-    bottom: '56px', // above the widget button
-    right: '16px',
-    zIndex: '2147483645',
-    fontFamily: 'system-ui, sans-serif',
-  });
-
-  const shadow = badgeHost.attachShadow({ mode: 'closed' });
-  shadow.innerHTML = `
-    <style>
-      :host { display: block; }
-      .badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 4px 10px;
-        border-radius: 999px;
-        background: rgba(0,0,0,0.75);
-        color: #fff;
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 0.02em;
-        backdrop-filter: blur(6px);
-        cursor: default;
-        user-select: none;
-      }
-      .dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: ${MUSHI_COLORS_LIGHT.accent};
-        flex-shrink: 0;
-      }
-    </style>
-    <div class="badge">
-      <span class="dot"></span>
-      <span>${tier.displayName}</span>
-    </div>
-  `;
-
-  document.body.appendChild(badgeHost);
-}
-
-function removeTierBadge(): void {
-  badgeHost?.remove();
-  badgeHost = null;
-}
-
-// ──────────────────────────────────────────────────────────────
-// Consent banner (explicit mode)
-// ──────────────────────────────────────────────────────────────
-
 let consentHost: HTMLElement | null = null;
 
-function renderConsentBanner(projectId: string, config: MushiRewardsConfig): void {
-  if (consentHost) return; // already shown
+function showTierBadge(config: MushiRewardsConfig): void {
+  const userId = currentUserId;
+  if (!config.showInWidget || !userId) return;
+  void fetchAndCacheTier(userId).then(async (tier) => {
+    if (!tier?.displayName) return;
+    const { tierBadge } = await import('./rewards-ui');
+    // Signed out, or somebody else signed in, while it loaded.
+    if (currentUserId !== userId) return;
+    badgeHost?.remove();
+    badgeHost = document.body.appendChild(tierBadge(tier.displayName));
+  }).catch(() => { /* not shown */ });
+}
 
-  consentHost = document.createElement('div');
-  consentHost.id = 'mushi-consent-banner';
-  Object.assign(consentHost.style, {
-    position: 'fixed',
-    bottom: '80px',
-    right: '16px',
-    zIndex: '2147483646',
-    maxWidth: '280px',
-    fontFamily: 'system-ui, sans-serif',
-  });
-
-  const shadow = consentHost.attachShadow({ mode: 'closed' });
-  shadow.innerHTML = `
-    <style>
-      :host { display: block; }
-      .banner {
-        background: ${MUSHI_COLORS_LIGHT.paperRaised};
-        border: 1px solid ${MUSHI_COLORS_LIGHT.ruleStrong};
-        border-radius: 12px;
-        box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-        padding: 14px 16px;
-        font-size: 13px;
-        line-height: 1.5;
-        color: ${MUSHI_COLORS_LIGHT.inkMuted};
-      }
-      .title { font-weight: 700; margin-bottom: 6px; color: ${MUSHI_COLORS_LIGHT.ink}; }
-      .actions { display: flex; gap: 8px; margin-top: 10px; }
-      button {
-        flex: 1;
-        padding: 6px 10px;
-        border-radius: 6px;
-        border: none;
-        cursor: pointer;
-        font-size: 12px;
-        font-weight: 600;
-      }
-      .accept { background: ${MUSHI_COLORS_LIGHT.accent}; color: ${MUSHI_COLORS_LIGHT.paperRaised}; }
-      .decline { background: ${MUSHI_COLORS_LIGHT.paper}; color: ${MUSHI_COLORS_LIGHT.inkMuted}; }
-    </style>
-    <div class="banner">
-      <div class="title">🎯 Earn rewards</div>
-      <div>Help improve this app and earn points, badges, and perks for your contributions.</div>
-      <div class="actions">
-        <button class="accept" id="accept">Enable</button>
-        <button class="decline" id="decline">No thanks</button>
-      </div>
-    </div>
-  `;
-
-  shadow.getElementById('accept')?.addEventListener('click', () => {
-    setConsentGranted(projectId, true);
-    consentHost?.remove();
-    consentHost = null;
-    if (config.showInWidget && currentUserId) {
-      fetchAndCacheTier(currentUserId).then((tier) => {
-        if (tier) renderTierBadge(tier, config);
-      });
-    }
-  });
-
-  shadow.getElementById('decline')?.addEventListener('click', () => {
-    setConsentGranted(projectId, false);
-    consentHost?.remove();
-    consentHost = null;
-  });
-
-  document.body.appendChild(consentHost);
+function showConsentBanner(projectId: string, config: MushiRewardsConfig): void {
+  const userId = currentUserId;
+  void import('./rewards-ui').then(({ consentBanner }) => {
+    if (consentHost || currentUserId !== userId) return;
+    consentHost = document.body.appendChild(consentBanner((granted) => {
+      setConsentGranted(projectId, granted);
+      consentHost?.remove();
+      consentHost = null;
+      if (granted) showTierBadge(config);
+    }));
+  }).catch(() => { /* asked again on the next visit */ });
 }

@@ -7,6 +7,34 @@
       "summary": "An annual plan now leads with the amount billed each year; the monthly figure is under it, smaller. The billing terms (renewal, how to cancel, currency) are in normal reading size next to the plans. Plans are called Free, Builder, Studio and Enterprise everywhere; the old \"Pro\" and all-caps tags are gone. SOC 2 is described as evidence collection, not a certification, as on the public pricing page. The audit log is shown as included on every plan, which it is. Support says the reply time your plan has, and Free points to community support. After paying, the message says the payment was received and the plan updates within a minute. The Stripe payment page now shows Mushi Mushi and its icon."
     },
     {
+      "id": "2026-12-17-reports-follow-the-person",
+      "date": "2026-12-17",
+      "title": "Reports follow the person who sent them",
+      "summary": "When someone signs out of your app, or another person signs in on the same browser, the widget starts a new reporter. People you sign in with a signed token find their own reports again on any device.",
+      "upgrade": {
+        "change": "After you update the SDK, identifyWithToken(null) and the new reset() start a new reporter, and so does identifying a different person. With identify() alone, reports sent before a sign-out no longer show in the widget.",
+        "default": "safer",
+        "turnOff": "There is no switch. Use identifyWithToken() so people find their earlier reports after they sign in again."
+      }
+    },
+    {
+      "id": "2026-12-17-deletion-says-what-waits",
+      "date": "2026-12-17",
+      "title": "Deleting a report or a person finishes, and says what still waits",
+      "summary": "If the AI trace store does not delete a trace, the report or the person's data is deleted anyway. You see how many traces still wait, Mushi Mushi tries again every day, and a data request is marked completed only when none is left.",
+      "upgrade": {
+        "change": "The answer of POST /v1/sdk/erase-subject has a new field, complete. It is false while a trace waits. The error TRACE_DELETE_FAILED is no longer sent.",
+        "default": "safer",
+        "turnOff": "There is no switch. Call it again, or wait: the daily retry finishes it."
+      }
+    },
+    {
+      "id": "2026-12-17-shared-voice-waits",
+      "date": "2026-12-17",
+      "title": "A recording you share to the console waits for Send",
+      "summary": "The Voice page used to upload a shared recording as soon as it opened. It now shows the file's name and size, and uploads it when you press Send."
+    },
+    {
       "id": "2026-12-17-agent-account-never-a-person",
       "date": "2026-12-17",
       "title": "An AI agent's own account merges only what the quality gate says to ship",
