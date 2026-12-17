@@ -13,6 +13,7 @@ import type { FindingGroup, PortfolioCard, PortfolioCardProblem, PortfolioFindin
 import type { RecipeElementKey } from '../../lib/recipeTypes'
 import type { DetectorState } from '../../lib/radarTypes'
 import { isPublicDemo } from '../../lib/publicDemo'
+import { isSeriousFinding, isSuspected, SUSPECTED_WORD } from '../../lib/findingEvidence'
 import { fixOnceRows, groupAcrossApps, groupHoles, groupSdkSkew, sortProblemRows, type FixOnceRow } from '../../lib/groupAppFindings'
 
 const COULD_NOT_READ = 'Could not read'
@@ -33,8 +34,9 @@ export function radarLabel(r: PortfolioRadarColumn, unreadable: readonly Portfol
     return { text: 'Risk checks failed', tone: 'danger', hint: `The last risk check could not finish.${n} This is not a pass. Run it again from the App blueprint page.` }
   }
   const total = r.open.error + r.open.warn
-  if (r.open.error > 0) return { text: `${total} risk${total === 1 ? '' : 's'} to fix`, tone: 'danger', hint: `${r.open.error} serious, ${r.open.warn} to look at. Open the App blueprint page for each fix.` }
-  if (r.open.warn > 0) return { text: `${total} risk${total === 1 ? '' : 's'} to look at`, tone: 'warn', hint: `${r.open.warn} to look at. Open the App blueprint page for each fix.` }
+  const maybe = r.suspected ? ` ${r.suspected} of them ${r.suspected === 1 ? 'is' : 'are'} only suspected.` : ''
+  if (r.open.error > 0) return { text: `${total} risk${total === 1 ? '' : 's'} to fix`, tone: 'danger', hint: `${r.open.error} serious, ${r.open.warn} to look at.${maybe} Open the App blueprint page for each fix.` }
+  if (r.open.warn > 0) return { text: `${total} risk${total === 1 ? '' : 's'} to look at`, tone: 'warn', hint: `${r.open.warn} to look at.${maybe} Open the App blueprint page for each fix.` }
   const extra = r.unchecked > 0 ? ` ${r.unchecked} check${r.unchecked === 1 ? '' : 's'} could not decide and ${r.unchecked === 1 ? 'is' : 'are'} not counted as passing.` : ''
   return { text: 'No risks found', tone: 'ok', hint: `The last risk check found nothing to fix.${extra}` }
 }
@@ -112,18 +114,19 @@ export function radarStateMeta(state: string): { label: string; tone: BadgeTone 
   return STATE_META[state as DetectorState] ?? STATE_META.unknown
 }
 
-const SERIOUS_SEVERITY = new Set(['critical', 'error', 'high'])
-
 /**
  * The badge on a risk check, from its worst finding's severity: the rejected key read amber
  * "Found" here and red ERROR on Full-stack audit (2026-11-18). A serious finding is red "Error",
- * the rest amber "Warning"; other states keep their state badge.
+ * the rest amber "Warning"; other states keep their state badge. Only suspected findings: the
+ * quiet "Suspected", never red or amber (2026-12-17).
  */
-export function radarBadge(d: { state: string; findings: ReadonlyArray<{ severity: string }> }): { label: string; tone: BadgeTone } {
+type BadgeFinding = { severity: string; evidence?: 'checked' | 'suspected' }
+
+export function radarBadge(d: { state: string; findings: ReadonlyArray<BadgeFinding> }): { label: string; tone: BadgeTone } {
   if (d.state !== 'finding') return radarStateMeta(d.state)
-  return d.findings.some((f) => SERIOUS_SEVERITY.has(f.severity.toLowerCase()))
-    ? { label: 'Error', tone: 'danger' }
-    : { label: 'Warning', tone: 'warn' }
+  if (d.findings.some(isSeriousFinding)) return { label: 'Error', tone: 'danger' }
+  if (d.findings.length > 0 && d.findings.every(isSuspected)) return { label: SUSPECTED_WORD, tone: 'neutral' }
+  return { label: 'Warning', tone: 'warn' }
 }
 
 /**
@@ -131,7 +134,7 @@ export function radarBadge(d: { state: string; findings: ReadonlyArray<{ severit
  * "Needs attention" while a risk check right below it said red "Error"). Same words and tone as
  * each check's own badge; null when no check found anything.
  */
-export function radarOverall(detectors: ReadonlyArray<{ state: string; findings: ReadonlyArray<{ severity: string }> }>): { tone: 'danger' | 'warn'; label: string } | null {
+export function radarOverall(detectors: ReadonlyArray<{ state: string; findings: ReadonlyArray<BadgeFinding> }>): { tone: 'danger' | 'warn'; label: string } | null {
   const found = detectors.filter((d) => d.state === 'finding')
   if (found.length === 0) return null
   return found.some((d) => radarBadge(d).tone === 'danger') ? { tone: 'danger', label: 'Error' } : { tone: 'warn', label: 'Warning' }
@@ -379,7 +382,7 @@ export function mergeSameAppRows(rows: readonly FixOnceRow[]): FixOnceRow[] {
   const out: FixOnceRow[] = []
   const at = new Map<string, number>()
   for (const r of rows) {
-    const key = `${r.severity}|${r.action}|${[...r.projectIds].sort().join(',')}`
+    const key = `${r.severity}|${r.evidence === 'suspected' ? 's' : ''}|${r.action}|${[...r.projectIds].sort().join(',')}`
     const i = at.get(key)
     if (i === undefined) {
       at.set(key, out.length)
@@ -416,6 +419,7 @@ export function appProblemList(data: PortfolioFindingsResponse, nameOf: (project
     (g): FixOnceRow => ({
       ruleId: `across:${g.key}`,
       severity: g.severity,
+      evidence: g.evidence,
       title: g.title,
       fullTitle: g.detail,
       action: g.fix ? g.action : '',

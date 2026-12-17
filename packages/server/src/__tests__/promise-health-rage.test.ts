@@ -45,7 +45,7 @@ describe('promise health: rage clicks per 1,000 sessions from end_user_sessions'
     const inputs = await loadPromiseHealthInputs(db as never, P, NOW)
     // allSessions: every app session this week, the older-SDK one too (Signals' "of N sessions").
     expect(inputs.rageSessions).toEqual({ windowDays: 7, sessions: 4, allSessions: 5, rageClicks: 4, lastAt: at(0.5) })
-    const m = buildPromiseHealth(inputs, NOW).promises.find((p) => p.promise === 'N2')!.metrics[0]!
+    const m = buildPromiseHealth(inputs, NOW).promises.find((p) => p.promise === 'N2')!.metrics.find((x) => x.id === 'rage_clicks_per_1000_sessions')!
     expect(m).toMatchObject({ id: 'rage_clicks_per_1000_sessions', value: 1000, of: 4, state: 'ok' })
   })
 
@@ -55,12 +55,44 @@ describe('promise health: rage clicks per 1,000 sessions from end_user_sessions'
     const db = makeFakeDb({ end_user_sessions: edge })
     const inputs = await loadPromiseHealthInputs(db as never, P, NOW)
     expect(inputs.rageSessions).toMatchObject({ sessions: 1, allSessions: 1, rageClicks: 1 })
-    const m = buildPromiseHealth(inputs, NOW).promises.find((p) => p.promise === 'N2')!.metrics[0]!
+    const m = buildPromiseHealth(inputs, NOW).promises.find((p) => p.promise === 'N2')!.metrics.find((x) => x.id === 'rage_clicks_per_1000_sessions')!
     expect(m.detail).toMatchObject({ all_sessions: 1 })
   })
 
   it('a failed read is null (Not checked), never a zero', async () => {
     const db = makeFakeDb({ end_user_sessions: SEED }, { failRead: (t) => (t === 'end_user_sessions' ? 'boom' : null) })
     expect((await loadPromiseHealthInputs(db as never, P, NOW)).rageSessions).toBeNull()
+  })
+})
+
+describe('promise health: page vitals of ordinary visits (owner recheck, 2026-12-16)', () => {
+  const n2 = (inputs: Parameters<typeof buildPromiseHealth>[0]) => buildPromiseHealth(inputs, NOW).promises.find((p) => p.promise === 'N2')!.metrics
+  const find = (ms: ReturnType<typeof n2>, id: string) => ms.find((m) => m.id === id)!
+
+  it('takes the 75th percentile of the human visits that measured them, with no report needed', async () => {
+    const db = makeFakeDb({
+      end_user_sessions: [
+        ...[1000, 2000, 3000, 4000, 5000].map((lcp_ms) => session({ lcp_ms, cls: '0.040', inp_ms: null })),
+        session({ lcp_ms: null, cls: 0, inp_ms: 120 }),
+        // Left out: an older SDK, a bot, an old visit, another app.
+        session({ lcp_ms: null, cls: null, inp_ms: null }),
+        session({ lcp_ms: 99_000, cls: 9, inp_ms: 9000, is_bot: true }),
+        session({ lcp_ms: 99_000, started_at: at(8) }),
+        session({ lcp_ms: 99_000, project_id: OTHER }),
+      ],
+    })
+    const ms = n2(await loadPromiseHealthInputs(db as never, P, NOW))
+    expect(find(ms, 'visit_lcp_p75')).toMatchObject({ value: 4000, of: 5, unit: 'ms', windowFrom: 'visited', population: 'all_activity', detail: { all_sessions: 7 } })
+    expect(find(ms, 'visit_cls_p75')).toMatchObject({ value: 0.04, of: 6, unit: 'score' })
+    expect(find(ms, 'visit_inp_p75')).toMatchObject({ value: 120, of: 1 })
+    // Nobody reported: the reporters' own numbers stay empty, apart.
+    expect(find(ms, 'lcp_p75')).toMatchObject({ value: null, of: 0 })
+  })
+
+  it('an app whose SDK sends none is not measured, and a failed read is not a zero', async () => {
+    const none = n2(await loadPromiseHealthInputs(makeFakeDb({ end_user_sessions: [session({})] }) as never, P, NOW))
+    expect(find(none, 'visit_lcp_p75')).toMatchObject({ value: null, of: 0, state: 'not_checked', notMeasuredReason: 'empty_window' })
+    const failed = n2(await loadPromiseHealthInputs(makeFakeDb({ end_user_sessions: [] }, { failRead: (t) => (t === 'end_user_sessions' ? 'boom' : null) }) as never, P, NOW))
+    expect(find(failed, 'visit_lcp_p75')).toMatchObject({ value: null, of: null, notMeasuredReason: 'read_failed' })
   })
 })

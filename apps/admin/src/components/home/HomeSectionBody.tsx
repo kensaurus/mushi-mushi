@@ -23,9 +23,9 @@ interface Props<T> {
 export function HomeSectionBody<T>({ section, what, notConnectedText, children }: Props<T>) {
   if (section.status === 'error') {
     return (
-      <p role="alert" className={`rounded-md border px-3 py-2 text-xs ${semanticBannerTone('danger')}`}>
+      <p role="alert" className={`rounded-md border px-3 py-2 text-sm ${semanticBannerTone('danger')}`}>
         Could not read {what} just now. Refresh to try again.
-        {section.error ? <span className="mt-0.5 block font-mono text-2xs opacity-80 break-all">{section.error}</span> : null}
+        {section.error ? <span className="mt-0.5 block font-mono text-2xs opacity-80 break-all" data-meta>{section.error}</span> : null}
       </p>
     )
   }
@@ -33,7 +33,7 @@ export function HomeSectionBody<T>({ section, what, notConnectedText, children }
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
         {/* One plain line: a dashed box inside the card was a card in a card (sweep 2026-11-18). */}
-        <p className="min-w-0 flex-1 text-xs text-fg-muted">{notConnectedText}</p>
+        <p className="min-w-0 flex-1 text-sm text-fg-muted">{notConnectedText}</p>
         {section.connect && (
           <Btn kind="open" size="sm" variant="ghost" to={homeConnectHref(section.connect)}>
             {section.connect.label}
@@ -42,6 +42,6 @@ export function HomeSectionBody<T>({ section, what, notConnectedText, children }
       </div>
     )
   }
-  if (section.data == null) return <p className="text-xs text-fg-muted">Nothing to show for {what} yet.</p>
+  if (section.data == null) return <p className="text-sm text-fg-muted">Nothing to show for {what} yet.</p>
   return <>{children(section.data)}</>
 }

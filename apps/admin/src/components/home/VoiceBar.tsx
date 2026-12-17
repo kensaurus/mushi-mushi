@@ -64,9 +64,9 @@ export function VoiceBarView({ model, failed = false, countedAt = null }: { mode
     <Section title={`Whose voice, last ${VOICE_WINDOW_DAYS} days`} id="home-voice">
       <div data-testid="home-voice">
         {failed || !model ? (
-          <p className="text-xs text-fg-secondary">Could not count who wrote the reports just now. Home tries again on its next refresh.</p>
+          <p className="text-sm text-fg-secondary">Could not count who wrote the reports just now. Home tries again on its next refresh.</p>
         ) : model.total === 0 ? (
-          <p className="text-xs text-fg-secondary" data-testid="home-voice-empty">
+          <p className="text-sm text-fg-secondary" data-testid="home-voice-empty">
             No reports from anyone in the last {VOICE_WINDOW_DAYS} days.
           </p>
         ) : (
@@ -102,7 +102,7 @@ export function VoiceBarView({ model, failed = false, countedAt = null }: { mode
               ))}
             </ul>
             {model.unknown > 0 ? (
-              <p className="mt-1 text-2xs text-fg-secondary" data-testid="home-voice-unknown">
+              <p className="mt-1 text-sm text-fg-secondary" data-testid="home-voice-unknown">
                 {model.unknown} more with no writer recorded.
               </p>
             ) : null}

@@ -83,6 +83,7 @@ import { aggregateBreakdownCoverage } from './experience-read.ts'
 import { heldShipsWithoutPerson, type HeldShipRow } from './fold-holds.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_BAR, type JudgeGradeRow } from './judge-agreement.ts'
 import { withFixInWindow } from './report-repair.ts'
+import type { LookedAgain } from './looked-again.ts'
 
 export const PROMISE_IDS = ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'] as const
 export type PromiseId = (typeof PROMISE_IDS)[number]
@@ -315,6 +316,11 @@ export interface PromiseHealthInputs {
    * verified_at when written ('' otherwise). Null when it could not be read; absent from an older caller.
    */
   verifiedAt?: Map<string, string> | null
+  /**
+   * Of the shipped reports nobody confirmed, those something looked at again after the fix went live
+   * (looked-again.ts), and what it saw. Null when unread; absent from an older caller.
+   */
+  lookedAgain?: Map<string, LookedAgain> | null
   supervision: HealthSupervision | null
   /**
    * High-risk fixes shipped in the supervision window, and how many nobody read first; and how
@@ -353,6 +359,8 @@ export interface PromiseHealthInputs {
   ownerTargets?: { high: number | null; other: number | null } | null
   /** N2's rage-click input (promise-health-db.ts readRageSessions); absent or null when unread. */
   rageSessions?: HealthRageSessions | null
+  /** N2's page vitals of ordinary visits (promise-health-db.ts readVisitVitals); absent or null when unread. */
+  visitVitals?: HealthVisitVitals | null
   /**
    * N4 "Mushi Mushi's own displays" (review r7 S1), read only for the Mushi Mushi app itself:
    * absent (undefined) for every other app, null when the read failed.
@@ -388,6 +396,20 @@ export interface HealthRageSessions {
   /** Every app session in the window (Signals' "of N sessions"); absent from an older reader. */
   allSessions?: number
   rageClicks: number
+  lastAt: string | null
+}
+
+/**
+ * Page load (LCP, ms), layout shift (CLS) and slowest answer to a tap (INP, ms) of the human
+ * sessions of the last `windowDays` days whose SDK measured them (end_user_sessions), one value per
+ * session. `sessions` is every app session in the window.
+ */
+export interface HealthVisitVitals {
+  windowDays: number
+  sessions: number
+  lcp: readonly number[]
+  cls: readonly number[]
+  inp: readonly number[]
   lastAt: string | null
 }
 
@@ -566,6 +588,9 @@ const REPORTS_OF_EVERYONE: ReadonlySet<string> = new Set(['diagnosis_agreement',
 /** What each number's window counts back from (r4 P0-3); a number not listed counts from its reports. */
 const WINDOW_FROM: Readonly<Record<string, WindowFrom>> = {
   rage_clicks_per_1000_sessions: 'visited',
+  visit_lcp_p75: 'visited',
+  visit_inp_p75: 'visited',
+  visit_cls_p75: 'visited',
   journey_completion: 'visited',
   repair_paths: 'repaired',
   reporter_told: 'repaired',
@@ -627,6 +652,17 @@ function finish(m: DraftMetric, ctx: { now: number; generatedAt: string; gradedA
 }
 
 /**
+ * The shipped fixes nobody confirmed (looked-again.ts): the problem `came_back`, something looked and
+ * did `not_seen` it, or it had `no_chance` yet (`asked` of those wait for the reporter's answer).
+ * Empty when the second look was not read: never a guess at which is which.
+ */
+function unconfirmedSplit(rows: readonly HealthRepairRow[], again: ReadonlyMap<string, LookedAgain> | null | undefined): Record<string, number> {
+  if (!again) return {}
+  const count = (seen: LookedAgain | undefined) => rows.filter((r) => again.get(r.report_id!) === seen).length
+  return { came_back: count('came_back'), not_seen: count('not_seen'), no_chance: count(undefined), asked: rows.filter((r) => !again.has(r.report_id!) && r.told_fixed_at).length }
+}
+
+/**
  * Every promise's metrics, in promise-map.md's order. Report-based numbers count `audience`'s
  * reports only (review r7 S2; Your users by default).
  */
@@ -643,6 +679,18 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
     ? metric('intent_share', 'share', share(reports.filter((r) => r.intent && r.intent.trim()).length, reports.length), reports.length, rd,
       reports.length > 0 ? reportsLast : null, now, (v) => v >= COVERAGE_BAR)
     : unreadable('intent_share', 'share', rd))
+
+  // N2 (owner's recheck, 2026-12-16): ordinary visits, whether or not anyone reported. The report
+  // numbers below only sample people already in trouble, so they stay, named for that.
+  const vv = input.visitVitals
+  const visit = (id: string, unit: 'ms' | 'score', values: readonly number[] | undefined): DraftMetric => {
+    if (!vv || !values) return unreadable(id, unit, 7)
+    // percentile() rounds to whole numbers: a layout shift is taken in thousandths.
+    const k = unit === 'score' ? 1000 : 1
+    const p = percentile(values.map((v) => v * k), 0.75)
+    return metric(id, unit, p == null ? null : p / k, values.length, vv.windowDays, values.length > 0 ? vv.lastAt : null, now, null, { detail: { all_sessions: vv.sessions } })
+  }
+  const visits = [visit('visit_lcp_p75', 'ms', vv?.lcp), visit('visit_inp_p75', 'ms', vv?.inp), visit('visit_cls_p75', 'score', vv?.cls)]
 
   // N2: the slowest response to a tap, 95th percentile, over the window's reports that carried
   // one. Only a report carries it (the SDK's snapshot when it was sent), so it is named "in
@@ -731,7 +779,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
       return at !== undefined && (at === '' || Date.parse(at) >= Date.parse(r.shipped_at!))
     })
     confirmedAfterShip = metric('confirmed_after_ship', 'share', share(confirmed.length, shipped.length), shipped.length, pd,
-      maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length } })
+      maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length, ...unconfirmedSplit(shipped.filter((r) => !confirmed.includes(r)), input.lookedAgain) } })
   }
 
   // N3: an end user's report closed without a fix, and nobody told the reporter. Bar: none.
@@ -859,7 +907,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
 
   const drafts: Record<PromiseId, DraftMetric[]> = {
     N1: [intentShare, notComputed('journey_completion', 'share')],
-    N2: [rage, lcp, inp, cls, code('lost_input_reports', 'con')],
+    N2: [...visits, rage, lcp, inp, cls, code('lost_input_reports', 'con')],
     N3: [repairPaths, reporterTold, closedUntold, code('dead_control_reports', 'dead'), notComputed('recovery_after_error', 'share'), notComputed('self_repair_rate', 'share')],
     N4: [toldEarly, confirmedAfterShip, code('mismatch_reports', 'mis'), ...ownDisplays, notComputed('not_fixed_replies'), notComputed('comprehension_pages')],
     N5: [code('body_reports', 'body'), code('habit_reports', 'hab'), notComputed('task_time', 'rate')],
