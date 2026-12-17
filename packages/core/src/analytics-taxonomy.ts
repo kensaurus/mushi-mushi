@@ -18,17 +18,21 @@ import type { MushiPropertyValue } from './types';
 /** Event names: lowercase, start with a letter, 2–64 chars. */
 export const EVENT_NAME_RE = /^[a-z][a-z0-9_]{1,63}$/;
 
-/** Hard caps applied client- and server-side. */
+/**
+ * Hard caps applied client- and server-side.
+ *   - maxClientBatch: client batch size before an immediate flush.
+ *   - maxServerBatch: server-side per-request ceiling.
+ *   - maxEventNamesPerProject: distinct event names per project before the server returns 422.
+ * Notes live up here, not beside the keys: esbuild keeps a comment inside an object literal in the
+ * unminified bundle, so every host page would download it (core's size limit).
+ */
 export const EVENT_PROPERTY_LIMITS = {
   maxKeys: 40,
   maxKeyLength: 64,
   maxValueLength: 256,
   maxBytes: 8192,
-  /** Client batch size before an immediate flush. */
   maxClientBatch: 20,
-  /** Server-side per-request ceiling. */
   maxServerBatch: 50,
-  /** Distinct event names per project before the server returns 422. */
   maxEventNamesPerProject: 200,
 } as const;
 
@@ -45,15 +49,32 @@ export type MushiSurface = (typeof MUSHI_SURFACES)[number];
  * Mushi's own funnel vocabulary. One entry per line — the generator parses
  * this block line by line, so keep the `name: { surface: '…', required: […] }`
  * shape. An event with more than one emitter lists every surface:
- * `surface: ['console', 'mcp']`.
+ * `surface: ['console', 'mcp']`. Keep notes in this comment, not between the
+ * entries: a comment inside the object ships in the unminified bundle.
+ *
+ * Groups, in order:
+ *   - Any surface (SDK `analytics.autoPageviews`): page_view.
+ *   - Landing + docs (apps/docs), docs_page_view … signup_click. docs_page_view
+ *     fires on every docs route; `route` repeats the reserved `$route` as a host
+ *     prop so the requirement is checkable. company_funnel_weekly counts visits
+ *     from it and landing_view.
+ *   - Console (apps/admin), signup_completed … diagnosis_viewed.
+ *   - Server-emitted (edge functions), project_created … production_check_finished.
+ *     activated: once per organization, its first real end-user report from a
+ *     deployed app (not a dev server) that got a diagnosis (_shared/activation.ts).
+ *     The new-user path, once per project each (dedup key '<event>:<project id>',
+ *     _shared/funnel-steps.ts; docs/plan-simplicity-2026-10.md Phase 0):
+ *     sdk_seen_*: the first SDK check-in from a dev machine / from a live site or
+ *     store app. first_real_report: the first end-user report from a deployed app
+ *     (activation.ts isActivationCandidate), stricter than first_report_received,
+ *     which also counts a test bug from localhost. first_diagnosis_viewed: the
+ *     first diagnosis a person saw in the console (today the first-run sample
+ *     diagnosis, the setup step diagnosis_viewed). production_check_*: the free
+ *     Production Check on the docs site (/check); project_id is Mushi's own.
+ *   - Growth loop (widget "Bug reports by Mushi" mark): loop_impression, loop_click, loop_signup.
  */
 export const MUSHI_EVENTS = {
-  // ── Any surface (SDK `analytics.autoPageviews`) ──────────────────────────
   page_view: { surface: ['web', 'docs', 'console'], required: [] },
-  // ── Landing + docs (apps/docs) ───────────────────────────────────────────
-  // Every docs route; `route` repeats the reserved `$route` as a host prop so
-  // the requirement is checkable. company_funnel_weekly counts visits from
-  // this and landing_view.
   docs_page_view: { surface: 'docs', required: ['route'] },
   landing_view: { surface: 'docs', required: [] },
   cta_click: { surface: 'docs', required: ['cta_id', 'location'] },
@@ -61,7 +82,6 @@ export const MUSHI_EVENTS = {
   pricing_view: { surface: 'docs', required: [] },
   connect_demo_click: { surface: 'docs', required: ['href'] },
   signup_click: { surface: 'docs', required: ['href'] },
-  // ── Console (apps/admin) ─────────────────────────────────────────────────
   signup_completed: { surface: 'console', required: ['signup_source'] },
   report_opened: { surface: ['console', 'mcp'], required: ['report_id'] },
   fix_context_pulled: { surface: ['console', 'mcp'], required: ['report_id'] },
@@ -70,23 +90,12 @@ export const MUSHI_EVENTS = {
   upgrade_clicked: { surface: 'console', required: ['plan'] },
   test_report_sent: { surface: 'console', required: ['project_id'] },
   diagnosis_viewed: { surface: 'console', required: ['report_id', 'project_id', 'surface'] },
-  // ── Server-emitted (edge functions) ──────────────────────────────────────
   project_created: { surface: 'server', required: ['project_id'] },
   key_minted: { surface: 'server', required: ['project_id'] },
   first_report_received: { surface: 'server', required: ['project_id'] },
   first_diagnosis_ready: { surface: 'server', required: ['project_id'] },
-  // Once per organization: its first real end-user report from a deployed
-  // app (not a dev server) that got a diagnosis (_shared/activation.ts).
   activated: { surface: 'server', required: ['project_id'] },
   fix_merged: { surface: 'server', required: ['project_id'] },
-  // New-user path, once per project each (dedup key '<event>:<project id>',
-  // _shared/funnel-steps.ts; docs/plan-simplicity-2026-10.md Phase 0).
-  // sdk_seen_*: the first SDK check-in from a dev machine / from a live site
-  // or store app. first_real_report: the first end-user report from a
-  // deployed app (activation.ts isActivationCandidate), stricter than
-  // first_report_received, which also counts a test bug from localhost.
-  // first_diagnosis_viewed: the first diagnosis a person saw in the console
-  // (today the first-run sample diagnosis, the setup step diagnosis_viewed).
   sdk_seen_localhost: { surface: 'server', required: ['project_id', 'origin_kind'] },
   sdk_seen_live: { surface: 'server', required: ['project_id', 'origin_kind'] },
   first_real_report: { surface: 'server', required: ['project_id', 'report_id'] },
@@ -98,10 +107,8 @@ export const MUSHI_EVENTS = {
   repo_diagram_generated: { surface: 'server', required: ['project_id'] },
   repo_diagram_published: { surface: 'server', required: ['project_id'] },
   public_diagram_viewed: { surface: 'server', required: ['project_id'] },
-  // Free Production Check on the docs site (/check); project_id is Mushi's own.
   production_check_started: { surface: 'server', required: ['project_id'] },
   production_check_finished: { surface: 'server', required: ['project_id', 'outcome'] },
-  // ── Growth loop (widget "Bug reports by Mushi" mark) ─────────────────────
   loop_impression: { surface: 'web', required: [] },
   loop_click: { surface: 'web', required: [] },
   loop_signup: { surface: 'console', required: ['ref'] },
