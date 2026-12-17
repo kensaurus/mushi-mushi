@@ -30,6 +30,7 @@ import { fixAllHolesPrompt, type HoleRow } from '../recipe/dependencyHoles'
 import { DEPENDENCY_RULE, rankProblems } from '../recipe/recipeVerdict'
 import { HelpNote } from '../ui/HelpNote'
 import { groupRadarDetectors, radarBadge, radarErrorSentence } from './portfolioView'
+import { SUSPECTED_HINT } from '../../lib/findingEvidence'
 
 type Detector = RadarView['detectors'][number]
 
@@ -68,7 +69,9 @@ export function checkFixPrompt(d: Pick<Detector, 'title' | 'reason' | 'findings'
 
 function glyphFor(d: Detector): { tone: SignalTone; word: string } {
   if (d.state === 'error') return { tone: 'off', word: 'Could not finish' }
-  return radarBadge(d).tone === 'danger' ? { tone: 'danger', word: 'Error' } : { tone: 'warn', word: 'Warning' }
+  const badge = radarBadge(d)
+  if (badge.tone === 'neutral') return { tone: 'off', word: badge.label }
+  return badge.tone === 'danger' ? { tone: 'danger', word: 'Error' } : { tone: 'warn', word: 'Warning' }
 }
 
 export function RadarPanel({
@@ -161,7 +164,7 @@ function ProblemRow({ d, holes, onRerun, running }: { d: Detector; holes: HoleRo
         <StatusGlyph tone={g.tone} label={g.word} />
         <span className="min-w-0 flex-1 basis-56">
           <span className="text-sm font-semibold text-fg" title={d.prevents}>{d.title}</span>
-          <span className={`ml-2 text-2xs font-bold uppercase ${TONE_INK[g.tone]}`}>{d.state === 'error' ? 'could not finish' : 'not met'}</span>
+          <span className={`ml-2 text-2xs font-bold uppercase ${TONE_INK[g.tone]}`} title={d.state !== 'error' && g.tone === 'off' ? SUSPECTED_HINT : undefined}>{d.state === 'error' ? 'could not finish' : g.tone === 'off' ? 'suspected' : 'not met'}</span>
           <span className="block truncate text-xs text-fg-secondary" title={cause}>{cause}</span>
         </span>
         <span className="flex shrink-0 flex-wrap items-center gap-1.5">

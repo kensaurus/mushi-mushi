@@ -34,7 +34,7 @@ describe('rpc_secret_reachable_by_anon', () => {
   const row = (over: Partial<SecretRpcRow>): SecretRpcRow => ({ schema: 'public', name: 'get_byok_key', args: 'p_project uuid', security_definer: true, anon_execute: false, public_execute: false, reads_secrets: true, ...over })
 
   it('flags a secret-reading definer function anyone can call, with a migration-file fix', () => {
-    const r = evaluateSecretRpcs([row({ public_execute: true }), row({ name: 'safe_one' })])
+    const r = evaluateSecretRpcs([row({ public_execute: true, reads_vault: true, checks_caller: false }), row({ name: 'safe_one' })])
     expect(r.state).toBe('finding')
     expect(r.findings).toHaveLength(1)
     expect(r.findings[0].severity).toBe('error')
@@ -98,7 +98,7 @@ describe('edge_fn_unauthenticated_paid', () => {
   it('flags an open function that spends on a paid key with no auth check', () => {
     const r = evaluateUnauthenticatedPaidFunctions([{ slug: 'old-tts', verifyJwt: false, source: paid }])
     expect(r.state).toBe('finding')
-    expect(r.findings[0]).toMatchObject({ severity: 'error', target: 'old-tts' })
+    expect(r.findings[0]).toMatchObject({ severity: 'warn', target: 'old-tts' })
   })
 
   it('accepts an auth check, a JWT-verified function, and reads unknown when the source is missing', () => {

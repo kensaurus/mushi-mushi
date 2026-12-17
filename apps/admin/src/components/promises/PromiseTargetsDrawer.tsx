@@ -65,7 +65,7 @@ export function PromiseTargetsDrawer({ projectId, data, onSaved }: { projectId: 
   }
   return (
     <section aria-label="Your targets for verified decisions" className="layout-section" data-testid="promise-targets">
-      <p className="flex flex-wrap items-center gap-2 text-xs text-fg">
+      <p className="flex flex-wrap items-center gap-2 text-sm text-fg">
         <span className={unset ? 'font-medium text-warn-foreground' : 'text-fg-secondary'}>
           <span aria-hidden>{unset ? '◷ ' : '✓ '}</span>
           {unset ? 'N6 targets: not set by you yet, so those numbers read Needs you' : `N6 targets: ${savedHigh}% for high-risk fixes, ${savedOther}% for the rest`}

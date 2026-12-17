@@ -46,7 +46,7 @@ import { useSignOffCounts } from '../lib/useSignOffCounts'
 import { signOffHeroShown } from '../lib/signOffs'
 import { SignOffHero } from '../components/home/SignOffHero'
 import { VoiceBar } from '../components/home/VoiceBar'
-import { PromiseTiles } from '../components/home/PromiseTiles'
+import { PromiseTiles, usePromiseTileReads } from '../components/home/PromiseTiles'
 import { isMushiSelfProject } from '../lib/projectMushiEnv'
 import { ReleaseCard } from '../components/home/ReleaseCard'
 import { SitemapCard } from '../components/home/SitemapCard'
@@ -86,6 +86,9 @@ function HomeToday() {
   const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<ProjectHome>(
     activeProjectId ? `/v1/admin/projects/${activeProjectId}/home${goal ? `?goal=${goal}` : ''}` : null,
   )
+  // Asked beside Home's own read, not after it: the tiles waited for both in a row (2026-12-17). An
+  // app with no reports yet shows no tiles; its answer is dropped.
+  const promiseReads = usePromiseTileReads(activeProjectId)
   // Whether the starting point applies to this app, as the server says (release flag
   // `starting_point`); pages that do not read Home follow what Home last read.
   const startingPointOn = data?.startingPoint === true
@@ -338,7 +341,7 @@ function HomeToday() {
           {/* Whose voice, then the seven promises (spec §3.6 items 2 and 3), once the app has
               reports: on a new app they would only say "not measured" beside the setup steps. */}
           {!sparse && <VoiceBar />}
-          {!sparse && <PromiseTiles projectId={activeProjectId} />}
+          {!sparse && <PromiseTiles projectId={activeProjectId} reads={promiseReads} />}
           {/* Where flow breaks (ADR 0131): area x how it broke, once the app has reports (spec §3.6 item 4). */}
           {!sparse && <FlowBreaksCard projectId={activeProjectId} />}
           {/* Is it working (spec §3.6 item 5): the health lights, beside the app's name and address. */}

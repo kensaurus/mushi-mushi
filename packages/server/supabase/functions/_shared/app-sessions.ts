@@ -53,6 +53,45 @@ export interface RageCounts {
   lastAt: string | null
 }
 
+export interface SessionVitals {
+  /** App sessions in the window. */
+  sessions: number
+  lcp: number[]
+  cls: number[]
+  inp: number[]
+  /** The newest measured session's start. */
+  lastAt: string | null
+}
+
+/** The newest measured sessions read for a percentile: past it the sample is the newest ones, which a percentile allows. */
+const MAX_VITAL_ROWS = 5_000
+
+/**
+ * Page vitals of ordinary visits in the window (N2): every human session whose SDK measured them,
+ * whoever reported or not. Null when a read failed.
+ */
+export async function readSessionVitals(db: SupabaseClient, projectIds: readonly string[], since: string): Promise<SessionVitals | null> {
+  const all = await db.from('end_user_sessions').select('id', { count: 'exact', head: true }).in('project_id', [...projectIds]).gte('started_at', since).eq('is_bot', false)
+  if (all.error) return null
+  const out: SessionVitals = { sessions: all.count ?? 0, lcp: [], cls: [], inp: [], lastAt: null }
+  for (let from = 0; from < MAX_VITAL_ROWS; from += PAGE) {
+    const { data, error } = await db.from('end_user_sessions').select('lcp_ms, cls, inp_ms, started_at')
+      .in('project_id', [...projectIds]).gte('started_at', since).eq('is_bot', false).or('lcp_ms.not.is.null,cls.not.is.null,inp_ms.not.is.null')
+      .order('started_at', { ascending: false })
+      .range(from, from + PAGE - 1)
+    if (error) return null
+    const page = (data ?? []) as Array<{ lcp_ms: number | null; cls: number | string | null; inp_ms: number | null; started_at: string }>
+    out.lastAt ??= page[0]?.started_at ?? null
+    for (const r of page) {
+      if (r.lcp_ms != null) out.lcp.push(r.lcp_ms)
+      if (r.cls != null) out.cls.push(Number(r.cls))
+      if (r.inp_ms != null) out.inp.push(r.inp_ms)
+    }
+    if (page.length < PAGE) break
+  }
+  return out
+}
+
 /** Sessions with a rage tap read to sum them; past it the sum is unknown, so null. */
 const MAX_RAGE_ROWS = 20_000
 const PAGE = 1000
