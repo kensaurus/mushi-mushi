@@ -48,3 +48,18 @@ test('fails on a new place that sends a key, and on one more in a listed file', 
   problems = keyOriginProblems(swap({ 'packages/mcp-ci/src/cli.ts': more }), ['packages/mcp-ci/src/cli.ts'])
   assert.ok(problems.some((p) => p.startsWith('packages/mcp-ci/src/cli.ts: 2 places put a key in a header, 1 listed')), problems.join('\n'))
 })
+
+test('fails on the CI Action before its https check, and when the check is dropped', () => {
+  const rel = 'packages/mcp-ci/src/cli.ts'
+  let problems = keyOriginProblems(swap({ [rel]: before('mcp-ci-cli.ts.txt') }), [rel])
+  assert.ok(problems.some((p) => p === `${rel}: no longer calls insecureEndpointReason() before sending its key`), problems.join('\n'))
+  assert.ok(problems.some((p) => p.startsWith(`${rel} main: no longer has insecureEndpointReason(endpoint)`)), problems.join('\n'))
+  const dropped = real(rel).replace('core.setFailed(safety.reason)', 'core.warning(safety.reason)')
+  problems = keyOriginProblems(swap({ [rel]: dropped }), [rel])
+  assert.ok(problems.some((p) => p.startsWith(`${rel} main: no longer has core.setFailed(safety.reason)`)), problems.join('\n'))
+})
+
+test('no sender is a known gap any more', async () => {
+  const { SITES } = await import('./check-key-origin.mjs')
+  assert.deepEqual(Object.entries(SITES).filter(([, v]) => v.knownGap).map(([k]) => k), [])
+})

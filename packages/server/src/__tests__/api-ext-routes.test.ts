@@ -206,6 +206,8 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'growth', register: 'registerGrowthRoutes', count: 1 },
   { file: 'schemas', register: 'registerSchemaRoutes', count: 2 },
   { file: 'backend', register: 'registerBackendRoutes', count: 4 },
+  // 2026-12-18, from api (batch 7 upload budget): the portfolio page's reads, GET only.
+  { file: 'portfolio', register: 'registerPortfolioRoutes', count: 2 },
   // 2026-12-17, from api-loop (1.4 KB under its upload budget): export and erase for a data request (G-14).
   { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
 ]

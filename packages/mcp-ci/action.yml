@@ -13,7 +13,7 @@ inputs:
     description: 'Mushi project UUID.'
     required: true
   api-endpoint:
-    description: 'Override API endpoint for self-hosted instances.'
+    description: 'Override API endpoint for self-hosted instances. Must be https://, or http:// to the runner itself; a private-network http:// address needs MUSHI_ALLOW_INSECURE_HTTP=1 in the job env.'
     required: false
     default: 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api'
   command:
