@@ -81,7 +81,8 @@ export function ReleaseStations({ stations, href, stuckHref, testId = 'home-rele
           >
             {shown}
           </Link>
-          <span className="leading-tight">
+          {/* The station's name and its state chip: labels, not sentences (ADR 0078 metadata). */}
+          <span className="leading-tight" data-meta>
             <span className="block whitespace-nowrap text-2xs font-medium text-fg-secondary">{s.label}</span>
             {attention && <span className="block whitespace-nowrap text-2xs font-semibold text-danger-foreground">{attention}</span>}
           </span>

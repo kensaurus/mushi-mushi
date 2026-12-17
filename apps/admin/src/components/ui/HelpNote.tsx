@@ -68,7 +68,8 @@ export function HelpNote({
     )
   }
   return (
-    <details className={`group text-2xs text-fg-secondary ${className}`} id={id} data-testid={testId} data-help-note="">
+    // On a phone the 40 px switch above a note reaches into it: 4 px keeps the two apart.
+    <details className={`group text-2xs text-fg-secondary max-sm:mt-1 ${className}`} id={id} data-testid={testId} data-help-note="">
       <summary className={TRIGGER} aria-label={label} title={label}>
         <IconInfo size={13} aria-hidden className="shrink-0" />
       </summary>

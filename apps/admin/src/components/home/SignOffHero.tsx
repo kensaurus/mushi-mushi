@@ -23,7 +23,7 @@ export function SignOffHero({ counts, projectId }: { counts: HeldCounts; project
             {signOffHeadline(counts)}
           </h2>
           {detail ? (
-            <p className="mt-0.5 text-xs tabular-nums text-fg-secondary" data-testid="home-sign-off-detail" {...factAttrs('held.read_least_minutes', heldReadLeast(counts))}>
+            <p className="mt-0.5 text-sm tabular-nums text-fg-secondary" data-testid="home-sign-off-detail" {...factAttrs('held.read_least_minutes', heldReadLeast(counts))}>
               {detail}
             </p>
           ) : null}

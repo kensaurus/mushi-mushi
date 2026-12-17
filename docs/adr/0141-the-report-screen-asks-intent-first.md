@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 0141. The report screen asks what you were trying to do first
 
-Status: Proposed (2026-12-16). From the owner's audit of the console and the reporter, 2026-12-16:
-widget order "① what were you trying to do (one line, optional) → ② what happened (the existing
-breakdown chips) → ③ free text"; "Mushi Mushi derives the category; it is no longer the first tile";
-"remove the minimum character count"; "don't ask 'What happened?' twice". Waiting for the owner to
-accept it.
-Amends ADR [0070](0070-report-screen-leads-with-colour-coded-type-tiles.md) (the report screen led
-with six colour-coded type tiles) and Plan 018 §1.1 (the minimum length).
+Status: Accepted 2026-12-16 by the owner ("Yes, supersede 0070"), from the owner's audit of the
+console and the reporter, 2026-12-16: widget order "① what were you trying to do (one line,
+optional) → ② what happened (the existing breakdown chips) → ③ free text"; "Mushi Mushi derives the
+category; it is no longer the first tile"; "remove the minimum character count"; "don't ask 'What
+happened?' twice".
+Supersedes ADR [0070](0070-report-screen-leads-with-colour-coded-type-tiles.md) (the report screen led
+with six colour-coded type tiles); its type colours live on as described in Decision 4. Amends Plan
+018 §1.1 (the minimum length).
 Date: 2026-12-16
 Serves promise: N1 (intent first: start from what the person was trying to do),
 ADR [0131](0131-the-experience-promise-and-seven-promises.md)

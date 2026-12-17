@@ -192,9 +192,9 @@ kind of ai slop". This overrides the card rules below where they disagree.
 | Page title | `PageHeaderBar title`: 20–24 px. Give it a `purpose` (one plain line, always shown) and put the page's actions in its children, with one primary |
 | Section title | `text-sm font-semibold text-fg` on the section's rule (`Section`, `PanelHeader level="section"`; ADR 0099) |
 | Tile title | `text-xs font-medium text-fg-secondary` (`PanelHeader` inside a section; ADR 0099) |
-| Body | `text-sm text-fg` (rows, problems, fixes); the line under it `text-fg-secondary` |
+| Body | `text-sm text-fg` (rows, problems, fixes); the line under it `text-fg-secondary`. Every sentence a person must read to answer "is it OK / what next / why" is body: a hero line, a promise's value and state, the next step, an empty state, an error or blocked message (lead's ruling, 2026-12-16; `check:page-layout` C9) |
 | Caption, hint | `text-xs` (13 px) |
-| Metadata | `text-2xs` (12 px): times, ids, counts |
+| Metadata | `text-2xs` (12 px): times, ids, counts. A small line that is a full sentence of scope (window, newest data, a timestamp, a unit, a row's name) carries `data-meta`, the declaration C9 reads |
 | Prose | `max-w-reading` (70ch) |
 
 - Sections sit 24 px apart (`PAGE_CONTENT_STACK` is `gap-6`). Group with space, not borders.

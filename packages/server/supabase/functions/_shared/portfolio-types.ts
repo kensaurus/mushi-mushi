@@ -118,6 +118,8 @@ export interface PortfolioRadarColumn {
   /** `nothing_to_check`: the radar ran but nothing was declared for it to look at. */
   status: 'never_run' | 'nothing_to_check' | 'pass' | 'warn' | 'fail' | 'error'
   open: { error: number; warn: number; info: number }
+  /** How many of `open.warn` are suspected, not checked (finding-evidence.ts). */
+  suspected: number
   /** Detectors with no result for this project (no data to check, or never run). */
   unchecked: number
   /** Checks that failed to run in the latest runs (never counted as passing). */
@@ -159,6 +161,8 @@ export interface FindingGroup {
   gateLabel: string
   /** The highest severity among the grouped findings. */
   severity: 'info' | 'warn' | 'error'
+  /** `suspected` when no finding in the group was checked (finding-evidence.ts); never `error` then. */
+  evidence: 'checked' | 'suspected'
   projectIds: string[]
   findingCount: number
   /** One sample message (from the highest-severity finding). Untrusted repo text. */
@@ -210,6 +214,7 @@ export interface CrossProjectFinding {
   id: string
   ruleId: string
   severity: 'info' | 'warn' | 'error'
+  evidence: 'checked' | 'suspected'
   projectIds: string[]
   resourceKey: string | null
   message: string

@@ -432,7 +432,7 @@ function renderFeeling(ctx: WidgetRenderCtx): string {
 }
 
 /**
- * The report screen in the reporter's order (owner's console audit, 2026-12-16; amends ADR 0070, Proposed):
+ * The report screen in the reporter's order (owner's console audit, 2026-12-16; ADR 0141, superseding ADR 0070):
  *   ① what were you trying to do (one line, optional),
  *   ② what happened (the breakdown choices),
  *   ③ anything else, in their words (optional).

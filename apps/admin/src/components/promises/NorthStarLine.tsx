@@ -15,7 +15,7 @@ export function NorthStarLine({ projectId, baseline, editable = false, onSaved }
   const builders = showBuildersLine(projectId)
   if (!line && !builders) return null
   return (
-    <div className="mb-2 space-y-0.5 text-xs" data-testid="north-star-line">
+    <div className="mb-2 space-y-0.5 text-sm" data-testid="north-star-line">
       {builders ? (
         <p className="font-medium text-fg" data-testid="north-star-builders">
           {BUILDERS_LINE}
