@@ -80,6 +80,18 @@ describe('which accounts can pay', () => {
     expect((await problems([capped], { model: 'claude-opus-5-5' }))[K(1)]).toMatch(/usage cap/)
   })
 
+  // 2026-12-16: six asks were billed to a key at 98.2 of its saved 97. The other pool had room, but
+  // Cursor bills the Cursor pool until it is used up, so they took it to 99.9.
+  it("holds a chosen account to its saved Cursor-pool cap until that pool is used up, though the other pool has room", async () => {
+    const past = (first: number, cap: number | null) => key(1, { usage_reading: { ...reading(51), first }, usage_cap_first: cap, usage_cap_other: 98 })
+    expect((await problems([past(98.2, 97)], { model: 'grok-4.7' }))[K(1)]).toMatch(/usage cap/)
+    expect((await problems([past(96.9, 97)], { model: 'grok-4.7' }))[K(1)]).toBeNull()
+    // Used up, Cursor bills the other pool; a model of the other pool never was the question; no saved cap, as before.
+    expect((await problems([past(100, 97)], { model: 'grok-4.7' }))[K(1)]).toBeNull()
+    expect((await problems([past(98.2, 97)], { model: 'claude-opus-5-5' }))[K(1)]).toBeNull()
+    expect((await problems([past(98.2, null)], { model: 'grok-4.7' }))[K(1)]).toBeNull()
+  })
+
   it('a failed read is an error, never an empty list', async () => {
     const db = world([key(1)])
     const broken = { ...(db as object), from: (t: string) => (t === 'byok_keys' ? { select: () => ({ eq: () => ({ or: async () => ({ data: null, error: { message: 'down' } }) }), limit: async () => ({ data: [], error: null }) }) } : (db as { from: (t: string) => unknown }).from(t)) }
