@@ -40,8 +40,8 @@ const FUNCTIONS_DIR = join(SERVER_ROOT, 'supabase/functions')
 const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> = {
   automation_switches: { migration: '20261207130000_load_freeze_switch', columns: ['load_frozen'] },
   reports: {
-    migration: '20261207140000_reports_reporter_kind, 20261212600000_legal_hold_before_erasure, 20261213300000_reports_experience_breakdown, 20261216180000_person_proofs',
-    columns: ['reporter_kind', 'restricted_at', 'eb_primary', 'eb_secondary', 'experience', 'reporter_feeling', 'category_confirmed_evidence'],
+    migration: '20261207140000_reports_reporter_kind, 20261212600000_legal_hold_before_erasure, 20261213300000_reports_experience_breakdown, 20261216180000_person_proofs, 20261218210000_report_provenance',
+    columns: ['reporter_kind', 'restricted_at', 'eb_primary', 'eb_secondary', 'experience', 'reporter_feeling', 'category_confirmed_evidence', 'known_by', 'risk_kind', 'detector', 'evidence_checks', 'author_model', 'checked_by'],
   },
   work_hosts: {
     migration: '20261207150000_work_host_unsandboxed_optin',
