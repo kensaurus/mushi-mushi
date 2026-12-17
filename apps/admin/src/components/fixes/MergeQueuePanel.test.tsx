@@ -221,6 +221,25 @@ describe('MergeQueuePanel', () => {
     expect(mocks.saved).toEqual([{ mergeWithoutCi: true }])
   })
 
+  it('"Only the owner merges" shows only when the server sends it', async () => {
+    mocks.saved = []
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: false }])
+    const label = "Merge a fix only when the app's owner merges it; turning this off asks the owner to verify"
+    expect(host.querySelector(`button[role="switch"][aria-label="${label}"]`)).toBeNull()
+  })
+
+  it('"Only the owner merges" saves as one switch', async () => {
+    mocks.saved = []
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: false, ownerMergesOnly: false }])
+    const label = "Merge a fix only when the app's owner merges it; turning this off asks the owner to verify"
+    const sw = host.querySelector(`button[role="switch"][aria-label="${label}"]`) as HTMLButtonElement
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    await act(async () => sw.click())
+    expect(mocks.saved).toEqual([{ ownerMergesOnly: true }])
+  })
+
   // 2026-12-03: a merge review readied local worker drafts, and Decide for me merged them.
   it('"Ready worker drafts" is off by default and saves as one switch', async () => {
     mocks.saved = []
