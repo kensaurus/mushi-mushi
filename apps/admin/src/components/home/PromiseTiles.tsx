@@ -9,12 +9,14 @@
  *          Numbers estimated from code (§1.5, N4) sit apart in purple and never count toward a
  *          state (Predicted).
  *
- *          Its own read of GET /v1/admin/projects/:id/promise-health (Your users).
+ *          Home asks for GET /v1/admin/projects/:id/promise-health (Your users) beside its own read,
+ *          through usePromiseTileReads: asked only once Home had answered, the tiles stayed grey for
+ *          both waits in a row (5.0 s on a cold start, 2026-12-17).
  */
 
 import { Link } from 'react-router-dom'
 import { Section } from '../ui'
-import { usePageData } from '../../lib/usePageData'
+import { usePageData, type PageDataState } from '../../lib/usePageData'
 import { factAttrs } from '../../lib/facts'
 import { waitingWords, type AttentionSummary } from '../../lib/attention'
 import { NorthStarLine } from '../promises/NorthStarLine'
@@ -23,10 +25,20 @@ import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
 import { promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseOwnerData } from '../../lib/promiseHealth'
 import { numberScopeShort, numberScopeWords, predictedWords, promiseHealthPath, promiseTiles, TILE_TONE, tileStateWords, type PromiseTile } from '../../lib/promiseTiles'
 
-export function PromiseTiles({ projectId }: { projectId: string }) {
-  const q = usePageData<PromiseHealthData>(promiseHealthPath(projectId))
-  // The owner's side (debt, baseline) arrives on its own read: the tiles never wait on it (PR 5).
-  const owner = usePageData<PromiseOwnerData>(promiseOwnerPath(projectId))
+export interface PromiseTileReads {
+  health: PageDataState<PromiseHealthData>
+  /** The owner's side (debt, baseline) arrives on its own read: the tiles never wait on it (PR 5). */
+  owner: PageDataState<PromiseOwnerData>
+}
+
+/** The tiles' two reads, started by the page so they run beside its own; null asks nothing. */
+export function usePromiseTileReads(projectId: string | null): PromiseTileReads {
+  const health = usePageData<PromiseHealthData>(projectId ? promiseHealthPath(projectId) : null)
+  const owner = usePageData<PromiseOwnerData>(projectId ? promiseOwnerPath(projectId) : null)
+  return { health, owner }
+}
+
+export function PromiseTiles({ projectId, reads: { health: q, owner } }: { projectId: string; reads: PromiseTileReads }) {
   // No answer yet is not "nothing measured": a placeholder of the tiles' own height, so nothing below moves.
   if (!q.data && !q.error) return <PromiseTilesPlaceholder />
   return <PromiseTilesView data={withOwner(q.data, owner.data)} failed={Boolean(q.error) && !q.data} now={Date.now()} projectId={projectId} />
@@ -67,7 +79,7 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
     >
       <div data-testid="home-promises">
         {failed || !data ? (
-          <p className="text-xs text-fg-secondary">Could not read the promise numbers just now. Home tries again on its next refresh.</p>
+          <p className="text-sm text-fg-secondary">Could not read the promise numbers just now. Home tries again on its next refresh.</p>
         ) : (
           <>
             {/* Whose rows each number counts sits on the number; Whose voice says it once (text walls round 2). */}
@@ -96,7 +108,7 @@ function PromiseTileView({ tile, attention }: { tile: PromiseTile; attention: At
         <span className="text-2xs font-semibold tabular-nums text-fg-secondary">{tile.promise}</span>
         <h3 className="min-w-0 text-sm font-medium text-fg">{tile.name}</h3>
       </div>
-      <p className={`mt-0.5 flex items-baseline gap-1 text-xs font-medium ${tone.ink}`} data-testid="promise-tile-state">
+      <p className={`mt-0.5 flex items-baseline gap-1 text-sm font-medium ${tone.ink}`} data-testid="promise-tile-state">
         <span aria-hidden>{tone.mark}</span>
         <span>{tileStateWords(tile)}</span>
       </p>
@@ -108,9 +120,10 @@ function PromiseTileView({ tile, attention }: { tile: PromiseTile; attention: At
               <dt className="text-2xs text-fg-secondary" title={n.short === n.label ? undefined : n.label}>{n.short}</dt>
               <dd>
                 <span className="text-sm font-semibold tabular-nums text-fg" {...(n.fact ? factAttrs(n.fact.id, n.fact.value) : {})}>{n.state === 'planned' ? 'Planned' : (n.value ?? '—')}</span>
+                {n.rest ? <span className="block text-sm tabular-nums text-fg-secondary" data-testid="promise-tile-rest">{n.rest}</span> : null}
                 {n.state !== 'planned' ? (
                   <>
-                    <span aria-hidden className="block text-2xs tabular-nums text-fg-secondary" title={numberScopeWords(n)} data-testid="promise-tile-scope">
+                    <span aria-hidden className="block text-2xs tabular-nums text-fg-secondary" title={numberScopeWords(n)} data-testid="promise-tile-scope" data-meta>
                       {numberScopeShort(n)}
                     </span>
                     <span className="sr-only">{numberScopeWords(n)}</span>
@@ -122,7 +135,7 @@ function PromiseTileView({ tile, attention }: { tile: PromiseTile; attention: At
         </dl>
       ) : null}
       {tile.predictsTrouble ? (
-        <p className={`mt-1 text-2xs font-medium ${TILE_TONE.predicted.ink}`} data-testid="promise-tile-trouble">
+        <p className={`mt-1 text-sm font-medium ${TILE_TONE.predicted.ink}`} data-testid="promise-tile-trouble">
           <span aria-hidden>{TILE_TONE.predicted.mark} </span>
           {tile.predictsTrouble}
         </p>
@@ -130,7 +143,7 @@ function PromiseTileView({ tile, attention }: { tile: PromiseTile; attention: At
       {tile.predicted.length > 0 ? <PredictedBlock tile={tile} /> : null}
       {attention ? <AttentionLines a={attention} /> : null}
       {tile.reason && tile.state !== 'not_measured' && tile.state !== 'partly_checked' && tile.state !== 'cant_tell' ? (
-        <p className="mt-1 text-2xs text-fg-secondary" data-testid="promise-tile-reason">
+        <p className="mt-1 text-sm text-fg-secondary" data-testid="promise-tile-reason">
           {tile.reason}
         </p>
       ) : null}
@@ -149,7 +162,7 @@ function AttentionLines({ a }: { a: AttentionSummary }) {
   return (
     <div className="mt-1 space-y-0.5 text-2xs" data-testid="promise-tile-attention">
       {waiting ? (
-        <p className="font-medium text-warn-foreground" data-testid="promise-tile-waiting">
+        <p className="text-sm font-medium text-warn-foreground" data-testid="promise-tile-waiting">
           <span aria-hidden>◷ </span>
           {waiting}
         </p>
@@ -168,7 +181,8 @@ function PredictedBlock({ tile }: { tile: PromiseTile }) {
   const tone = TILE_TONE.predicted
   return (
     <div className={`mt-2 border-l-2 pl-2 ${tone.rule}`} data-testid="promise-tile-predicted">
-      <p className={`flex items-baseline gap-1 text-2xs font-medium ${tone.ink}`}>
+      {/* Where the prediction comes from and when: a scope line, not an answer (ADR 0078 metadata). */}
+      <p className={`flex items-baseline gap-1 text-2xs font-medium ${tone.ink}`} data-meta>
         <span aria-hidden>{tone.mark}</span>
         <span>{predictedWords(tile.predicted)}</span>
       </p>

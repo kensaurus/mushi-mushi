@@ -12,6 +12,41 @@
       }
     },
     {
+      "id": "2026-12-17-home-tiles-sooner",
+      "date": "2026-12-17",
+      "title": "Home's seven promises fill in sooner",
+      "summary": "The promise tiles waited for the rest of Home before they asked for their own numbers, so on a slow start they stayed grey for about five seconds. Home now asks for both at once."
+    },
+    {
+      "id": "2026-12-17-target-spacing",
+      "date": "2026-12-17",
+      "title": "A tap lands on the control you aimed at",
+      "summary": "In a few spots a tap could land on the control next door: merge batches on Fixes, the fix links in Releases, numbers with a small (i) under them, and notes under a button or a switch. They now keep clear of each other, and no text or mark got bigger. Every page is checked for this on a desktop and on a phone."
+    },
+    {
+      "id": "2026-12-17-unconfirmed-split",
+      "date": "2026-12-17",
+      "title": "Confirmed after shipping says which fixes came back and which nothing has looked at",
+      "summary": "\"5 of 74 confirmed\" looked like 69 failures. It now splits the rest in three: came back (the problem was seen again after the fix went live), checked, not seen (a check looked again and did not find it, a good sign but not proof), and no chance yet (nothing has looked at all of it since)."
+    },
+    {
+      "id": "2026-12-17-visits-page-speed",
+      "date": "2026-12-17",
+      "title": "Page speed now describes every visit, not only people who sent a report",
+      "summary": "Promise N2 shows how long pages took to load, how fast they answered a tap and how much they jumped, for ordinary visits. The old numbers came only from reports, so they described people already in trouble; they stay, marked reporters only. Your app sends the new numbers after you update @mushi-mushi/web; until then N2 says what it needs.",
+      "upgrade": {
+        "change": "After you update @mushi-mushi/web, each session sends three numbers: page load time, layout jumps and slowest answer to a tap. No element, text or address.",
+        "default": "opt-in",
+        "turnOff": "Set capture: { performance: false } in Mushi.init."
+      }
+    },
+    {
+      "id": "2026-12-17-suspected-findings",
+      "date": "2026-12-17",
+      "title": "A guess is no longer drawn as an alarm: findings nobody checked say Suspected",
+      "summary": "Some checks read the real thing (a grant, a key's answer, a certificate), and some work it out from words in code or from a setting nobody declared. The second kind now shows a quiet grey mark and the word Suspected on Apps, App blueprint and Full-stack audit, sits below the checked problems, and never counts as serious. Secret function open to anyone turns red only when anyone can call the function, it can really read the vault, and it never looks at who is calling."
+    },
+    {
       "id": "2026-12-16-held-prs-do-not-block",
       "date": "2026-12-16",
       "title": "A fix that only waits for you to read it no longer stops new fixes",

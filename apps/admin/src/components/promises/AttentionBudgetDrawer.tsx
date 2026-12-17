@@ -52,7 +52,7 @@ export function AttentionBudgetDrawer({ projectId, attention, onSaved }: { proje
   const over = saved != null && debt != null && debt.value > saved
   return (
     <section id="attention" aria-label="Your weekly reading time" className="layout-section" data-testid="attention-budget">
-      <p className="flex flex-wrap items-center gap-2 text-xs text-fg">
+      <p className="flex flex-wrap items-center gap-2 text-sm text-fg">
         <span className={saved == null || over ? 'font-medium text-warn-foreground' : 'text-fg-secondary'} data-testid="attention-budget-line">
           <span aria-hidden>{saved == null || over ? '◷ ' : '✓ '}</span>
           <span {...factAttrs('supervision.debt_minutes', debt)}>

@@ -40,7 +40,7 @@ export function SitemapCard({ section }: { section: HomeSection<HomeSitemap> }) 
                   <PageRow key={p.path} page={p} />
                 ))}
               </ul>
-              <p className="mt-2 text-2xs text-fg-faint">
+              <p className="mt-2 text-2xs text-fg-faint" data-meta>
                 {rows.length} of {Math.max(map.totalPages, rows.length)} pages, by {VISIT_NAMES.pageViews7d}{map.sampled ? ' (from the latest 5,000 page views)' : ''}, open bugs and broken pages.
               </p>
             </>

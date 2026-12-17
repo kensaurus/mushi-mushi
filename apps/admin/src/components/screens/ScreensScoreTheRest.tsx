@@ -115,7 +115,7 @@ export function ScreensScoreTheRest({
   const { run, busy, error, working } = useScoreScreens(props)
   return (
     <div
-      className={inGroup ? 'flex flex-col items-start gap-1' : 'flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3'}
+      className={inGroup ? 'flex flex-col items-start gap-1.5' : 'flex flex-col gap-1.5 border-l-2 border-warn py-0.5 pl-3'}
       role="status"
       data-testid={inGroup ? 'screens-group-score-the-rest' : 'screens-budget-left'}
     >
