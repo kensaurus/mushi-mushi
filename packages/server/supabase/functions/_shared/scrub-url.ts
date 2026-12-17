@@ -86,6 +86,28 @@ export function scrubTrail(payload: Record<string, unknown>): Record<string, unk
   )
 }
 
+/**
+ * What a host names itself: the category, tags, and the picked element's id, classes and path. An
+ * email, a JWT or a key goes (scrubCode); numbers stay, since these are mostly IDs. The element's
+ * own text is page text and gets the full scrub. Same rules as scrubReport in packages/core.
+ */
+export function scrubHostFields<
+  T extends { userCategory?: string; tags?: unknown; selectedElement?: unknown },
+>(report: T): T {
+  const out = { ...report }
+  if (typeof out.userCategory === 'string') out.userCategory = scrubCode(out.userCategory)
+  if (out.tags && typeof out.tags === 'object' && !Array.isArray(out.tags)) {
+    out.tags = Object.fromEntries(Object.entries(out.tags).map(([k, v]) => [k, typeof v === 'string' ? scrubCode(v) : v]))
+  }
+  if (out.selectedElement && typeof out.selectedElement === 'object') {
+    const el: Record<string, unknown> = { ...out.selectedElement }
+    for (const k of ['id', 'className', 'xpath']) if (typeof el[k] === 'string') el[k] = scrubCode(el[k] as string)
+    if (typeof el.textContent === 'string') el.textContent = scrubText(el.textContent)
+    out.selectedElement = el
+  }
+  return out
+}
+
 /** An address quoted in text: a description, a title or a console line can carry `?code=` or `?token=`. */
 const URL_IN_TEXT = /\bhttps?:\/\/[^\s"'<>]+/gi
 

@@ -496,7 +496,6 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       );
     },
 
-    // ─── Rewards program (P1) ──────────────────────────────────
 
     /** POST /v1/sdk/session — lightweight session lifecycle events.
      *  Best-effort (1 retry, no offline queue) — mirrors postDiscoveryEvent. */
@@ -532,7 +531,6 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
           user_traits: opts?.userTraits,
           opted_in: opts?.optedIn,
           reporter_token_hash: opts?.reporterTokenHash,
-          // P2: JWT for monetary verification; omitted when null
           ...(opts?.hostJwt ? { host_jwt: opts.hostJwt } : {}),
           events,
         },
@@ -597,7 +595,6 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       );
     },
 
-    // ─── Cross-app community (in-widget tester identity) ──────────
 
     async sendMagicLink(email: string) {
       return request<{ ok: boolean }>(

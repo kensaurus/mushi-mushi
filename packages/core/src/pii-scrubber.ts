@@ -59,6 +59,19 @@ const DEFAULT_CONFIG: PiiScrubberConfig = RAW_PATTERNS.reduce<PiiScrubberConfig>
   return acc;
 }, {});
 
+/**
+ * A date or a time the number patterns would take for a card, a phone or an IPv6 address: a compact
+ * stamp (`20261217123045`, `2026-12-17 1230`), a date range, epoch milliseconds, a clock
+ * (`12:30:45`), the seconds and offset of `12:30:45.123-0500`. No card starts 19, 20 or 1 at these
+ * lengths. `before` and `after` are the characters around the match. Server twin: _shared/time-text.ts.
+ */
+const DAY = '(?:19|20)\\d\\d-?(?:0[1-9]|1[0-2])-?(?:0[1-9]|[12]\\d|3[01])';
+const STAMP = new RegExp(`^(?:${DAY}(?:[ -]+${DAY}|[ -]?(?:[01]\\d|2[0-3])[0-5]\\d(?:[0-5]\\d(?:\\d{3})?)?)|1\\d{12})$`);
+const CLOCK = /^(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d$/;
+export function isTimeText(match: string, before = '', after = ''): boolean {
+  return STAMP.test(match) || (CLOCK.test(match) && before !== ':' && after !== ':') || (before === ':' && /^\d\d\.\d{3,4}-\d{4}$/.test(match));
+}
+
 export function createPiiScrubber(config: PiiScrubberConfig = {}) {
   const merged = { ...DEFAULT_CONFIG, ...config };
 
@@ -68,7 +81,10 @@ export function createPiiScrubber(config: PiiScrubberConfig = {}) {
     if (!text) return text;
     let result = text;
     for (const { regex, replacement } of activePatterns) {
-      result = result.replace(new RegExp(regex.source, regex.flags), replacement);
+      // No pattern has a capture group, so the arguments are the match, its offset and the whole text.
+      result = result.replace(new RegExp(regex.source, regex.flags), (m: string, at: number, all: string) =>
+        isTimeText(m, all[at - 1], all[at + m.length]) ? m : replacement,
+      );
     }
     return result;
   }
@@ -151,12 +167,16 @@ function scrubQueryPairs(query: string, scrub: (s: string) => string): string {
 }
 
 /**
- * A path segment holds an email, a JWT or a key (`/users/jake@example.com`, `/reset/eyJ…`): those
- * only, never the phone, card or number patterns, which would eat IDs and break route grouping.
+ * Text made of IDs (a path segment, a tag, a CSS class): an email, a JWT or a key is taken out,
+ * never a phone, card or number, which would eat IDs and break grouping.
  */
-let pathScrubber: ReturnType<typeof createPiiScrubber> | undefined;
+let idScrubber: ReturnType<typeof createPiiScrubber> | undefined;
+export function scrubIds(text: string): string {
+  idScrubber ??= createPiiScrubber({ phones: false, creditCards: false, ssns: false, ipAddresses: false, ipv6: false });
+  return idScrubber.scrub(text);
+}
+
 function scrubPath(path: string): string {
-  pathScrubber ??= createPiiScrubber({ phones: false, creditCards: false, ssns: false, ipAddresses: false, ipv6: false });
   return path
     .split('/')
     .map((seg) => {
@@ -166,7 +186,7 @@ function scrubPath(path: string): string {
       } catch {
         /* malformed escape — scrub the raw segment */
       }
-      const clean = pathScrubber!.scrub(decoded);
+      const clean = scrubIds(decoded);
       return clean === decoded ? seg : clean;
     })
     .join('/');

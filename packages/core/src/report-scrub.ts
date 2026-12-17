@@ -9,7 +9,7 @@
  * `userName`), which the console shows on purpose, and the screenshot and replay, which are pictures
  * and DOM, filtered by the private markers before they are made.
  */
-import { createPiiScrubber, scrubUrl } from './pii-scrubber';
+import { createPiiScrubber, scrubIds, scrubUrl } from './pii-scrubber';
 import type { MushiDiscoveryEventPayload, MushiReport } from './types';
 
 const IDENTITY = new Set(['user', 'userId', 'userEmail', 'userName']);
@@ -40,7 +40,15 @@ export function scrubReport(report: MushiReport): MushiReport {
   if (r.networkLogs) r.networkLogs = r.networkLogs.map((n) => ({ ...n, url: scrubUrl(n.url), ...(n.error ? { error: scrubPii(n.error) } : {}) }));
   if (r.timeline) r.timeline = r.timeline.map((t) => ({ ...t, payload: deep(t.payload) as Record<string, unknown> }));
   if (r.breadcrumbs) r.breadcrumbs = deep(r.breadcrumbs) as typeof r.breadcrumbs;
-  if (r.selectedElement?.textContent) r.selectedElement = { ...r.selectedElement, textContent: scrubPii(r.selectedElement.textContent) };
+  // Host-set names (a tag, a class, an id): an email or a key goes, IDs stay.
+  if (r.userCategory) r.userCategory = scrubIds(r.userCategory);
+  if (r.tags) r.tags = Object.fromEntries(Object.entries(r.tags).map(([k, v]) => [k, typeof v === 'string' ? scrubIds(v) : v]));
+  if (r.selectedElement) {
+    const el = { ...r.selectedElement };
+    if (el.textContent) el.textContent = scrubPii(el.textContent);
+    for (const k of ['id', 'className', 'xpath'] as const) if (typeof el[k] === 'string') el[k] = scrubIds(el[k]);
+    r.selectedElement = el;
+  }
   if (r.metadata) {
     const m: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(r.metadata)) m[k] = IDENTITY.has(k) ? v : deep(v, 1);

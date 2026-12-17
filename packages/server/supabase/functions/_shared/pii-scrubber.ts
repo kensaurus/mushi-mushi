@@ -1,3 +1,5 @@
+import { isTimeText } from './time-text.ts'
+
 /**
  * Server-side PII scrubber applied before every LLM invocation.
  *
@@ -79,8 +81,10 @@ export function scrubPii(text: string): string {
   for (const { regex, replacement } of PATTERNS) {
     // Clone the regex per call — shared `lastIndex` state on /g regexes would
     // corrupt subsequent runs if this function ever ran concurrently within
-    // the same isolate.
-    result = result.replace(new RegExp(regex.source, regex.flags), replacement)
+    // the same isolate. No pattern has a capture group, so the arguments are
+    // the match, its offset and the whole text.
+    result = result.replace(new RegExp(regex.source, regex.flags), (m: string, at: number, all: string) =>
+      isTimeText(m, all[at - 1], all[at + m.length]) ? m : replacement)
   }
   return result
 }

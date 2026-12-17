@@ -56,6 +56,21 @@ describe('node SDK wire-time PII scrubbing', () => {
     expect(error['stack']).toContain('[REDACTED_JWT]')
   })
 
+  it('scrubs metadata strings, nested too, and keeps who the report is about', async () => {
+    const client = new MushiNodeClient(BASE_OPTIONS)
+    await client.captureReport({
+      description: 'Checkout failed',
+      userId: 'jake@example.com',
+      metadata: { note: 'mail jake@example.com', job: { token: JWT, at: '2026-12-17 12:30:45' }, attempts: 3 },
+    })
+
+    const { userId, ...metadata } = postedBody()['metadata'] as Record<string, unknown>
+    expect(userId).toBe('jake@example.com')
+    expect(JSON.stringify(metadata)).not.toContain('jake@example.com')
+    expect(JSON.stringify(metadata)).not.toContain(JWT)
+    expect(metadata).toMatchObject({ attempts: 3, job: { at: '2026-12-17 12:30:45' } })
+  })
+
   it('express error handler reports a scrubbed request URL (Conduit Token auth)', async () => {
     const client = new MushiNodeClient(BASE_OPTIONS)
     const handler = mushiExpressErrorHandler({ client })
