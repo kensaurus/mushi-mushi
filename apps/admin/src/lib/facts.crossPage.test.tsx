@@ -28,7 +28,7 @@ const P = '22222222-2222-4222-8222-222222222222'
 const page = vi.hoisted(() => ({ data: null as unknown }))
 
 vi.mock('./usePageData', () => ({
-  usePageData: () => ({ data: page.data, loading: false, error: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() }),
+  usePageData: (path: string | null) => ({ data: path?.endsWith('/sample') ? null : page.data, loading: false, error: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() }),
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => P }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
@@ -41,6 +41,7 @@ import { PromiseTilesView } from '../components/home/PromiseTiles'
 import { NeedsYouCard } from '../components/home/NeedsYouCard'
 import { FixesHeldPage } from '../pages/FixesHeldPage'
 import { PromisesTable } from '../pages/PromisesPage'
+import { AttentionBudgetDrawer } from '../components/promises/AttentionBudgetDrawer'
 import { PromiseHealthView } from '../components/judge/PromiseHealthSection'
 import { FixSupervisionStrip } from '../components/fixes/FixSupervisionStrip'
 
@@ -114,7 +115,7 @@ const promises: PromiseHealthData = {
   freshDays: 7,
   audience: 'users',
   // 520 from the held fixes that shipped (the Sign-offs sum) + 2 open held PRs (60): not the 520 alone.
-  attention: { gateOn: true, budgetMinutes: 120, debt: { minutes: 580, heldShippedMinutes: 520, openHeldMinutes: 60, openHeld: 2, apps: 1 }, waiting: 3, record: { likely: true, basis: '21 of the last 30 reviewed fixes needed a person', needed: 21, of: 30 }, canSet: true },
+  attention: { gateOn: true, budgetMinutes: 120, week: { budgetMinutes: 120, backlogShare: 0.5, forNewMinutes: 60, usedMinutes: 20, leftMinutes: 40, started: 2 }, debt: { minutes: 580, heldShippedMinutes: 520, openHeldMinutes: 60, openHeld: 2, apps: 1 }, waiting: 3, record: { likely: true, basis: '21 of the last 30 reviewed fixes needed a person', needed: 21, of: 30 }, canSet: true },
   promises: [
     promiseRow('N6', [
       metric({ id: 'decisions_by_person' }),
@@ -146,7 +147,13 @@ const PAGES: Record<string, () => ReactElement> = {
       createElement(PromiseTilesView, { data: promises, now: NOW }),
     ),
   signoffs: () => createElement(FixesHeldPage),
-  promises: () => createElement(PromisesTable, { data: promises, now: NOW }),
+  promises: () =>
+    createElement(
+      'div',
+      null,
+      createElement(PromisesTable, { data: promises, now: NOW }),
+      createElement(AttentionBudgetDrawer, { projectId: P, attention: promises.attention!, onSaved: () => {} }),
+    ),
   judge: () => createElement(PromiseHealthView, { data: promises, now: NOW }),
   fixes: () => createElement(FixSupervisionStrip, { data: supervision }),
 }
@@ -161,6 +168,7 @@ const SHOWN_ON: Readonly<Record<FactId, readonly string[]>> = {
   'fixes.shipped_no_decision_30d': ['fixes'],
   'fixes.shipped_before_read_30d': ['fixes'],
   'supervision.debt_minutes': ['home', 'promises', 'judge'],
+  'supervision.week_minutes': ['home', 'promises'],
 }
 
 let container: HTMLDivElement

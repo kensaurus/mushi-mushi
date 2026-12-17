@@ -25,6 +25,11 @@ export interface HeldCounts {
    * time, summed by the server). Home and Sign-offs show this one number (lib/facts.ts). Older servers omit it.
    */
   highUnreadLeastMinutes?: number
+  /** ADR 0142: shipped over 30 days ago and never read; inside the counts above. Older servers omit these. */
+  agedOutUnread?: number
+  /** Accepted by a verified person without reading, alone or after a clean sample: never a read. */
+  acceptedUnread?: number
+  acceptedSample?: number
 }
 
 /**
@@ -51,14 +56,17 @@ export function heldCountsLine(c: HeldCounts): { text: string; parts: Array<{ te
   const past = heldShippedPastHold(c)
   const notRead = heldNotReadSinceShip(c)
   // Each registered fact in its own part, so the page tags it (lib/facts.ts, review 2026-12-16).
-  const parts = [
+  const parts: Array<{ text: string; fact?: ReturnType<typeof factAttrs> }> = [
     { text: factWords('held.shipped_past_hold_30d', past), fact: factAttrs('held.shipped_past_hold_30d', past) },
     { text: ', ' },
     { text: factWords('held.not_read_since_ship_30d', notRead), fact: factAttrs('held.not_read_since_ship_30d', notRead) },
     { text: `, ${heldRiskWords(c)}` },
   ]
+  if (c.agedOutUnread) parts.push({ text: `, ${c.agedOutUnread} shipped over 30 days ago` })
+  const accepted = (c.acceptedUnread ?? 0) + (c.acceptedSample ?? 0)
+  if (accepted > 0) parts.push({ text: ` · ${accepted} accepted without reading` })
   return { text: parts.map((p) => p.text).join(''), parts }
 }
 
 /** The line under it: where the held fixes sit among all shipped fixes. */
-export const HELD_SCOPE = "A part of the fixes shipped in the last 30 days. Fixes › Supervision counts the fixes shipped before a person read them; this page counts a read after shipping."
+export const HELD_SCOPE = "A part of the fixes shipped in the last 30 days, and older ones nobody read: none leaves the list by getting old. Fixes › Supervision counts the fixes shipped before a person read them; this page counts a read after shipping."

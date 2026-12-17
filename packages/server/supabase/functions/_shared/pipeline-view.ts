@@ -911,10 +911,10 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       groups.add('review_no_key', { stage: 'review', tone: 'stuck', noun: PR, text: 'not reviewed: no working Claude key in Settings, AI keys', actions: ['re_review'], settings: CLAUDE_KEY_SETTING }, itemOf(a, rv.completed_at ?? rv.created_at))
       continue
     }
-    // Three automatic reviews is the limit (ADR 0030 amendment 2026-12-09): a newer commit
+    // Two automatic reviews is the limit, three on a low-risk fix (ADR 0030 amendment 2026-12-17): a newer commit
     // waits for a person to press Re-run, so it is stuck here, never shown as reviewed.
     if (rv.status === 'skipped' && rv.skip_reason === 'round_cap') {
-      groups.add('review_capped', { stage: 'review', tone: 'stuck', noun: PR, text: 'reviewed 3 times on its own; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] }, itemOf(a, rv.completed_at ?? rv.created_at))
+      groups.add('review_capped', { stage: 'review', tone: 'stuck', noun: PR, text: 'automatic reviews used up; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] }, itemOf(a, rv.completed_at ?? rv.created_at))
       continue
     }
     // The bug's review budget (review r3 P1-2): 6 AI reviews over all of its pull requests.

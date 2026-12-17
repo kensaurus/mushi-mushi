@@ -20,7 +20,7 @@ import {
 } from 'react'
 import type { useWhatsNew } from './WhatsNew'
 import { usePublishedVersion } from '../lib/publishedVersion'
-import { chipVersionPending, versionChipModel, type VersionChipModel } from '../lib/sdkVersionCompare'
+import { AHEAD_OF_STABLE_TEXT, chipVersionPending, versionChipModel, type VersionChipModel } from '../lib/sdkVersionCompare'
 import type { SdkStatus } from './SdkVersionBadge'
 import { headerDropdownPanelClass } from '../lib/appChrome'
 import { formatStamp } from '../lib/buildInfo'
@@ -76,7 +76,7 @@ const SDK_STATE_WORD: Record<string, string> = {
   'latest stable': 'Latest stable',
   update: 'Update available',
   deprecated: 'Deprecated',
-  'ahead of stable (prerelease)': 'Ahead of stable (prerelease)',
+  'ahead of stable (prerelease)': AHEAD_OF_STABLE_TEXT,
 }
 
 // Small grace period so the popover stays open while the cursor is in

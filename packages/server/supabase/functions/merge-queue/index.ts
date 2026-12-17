@@ -153,7 +153,7 @@ async function followupCursorKey(db: SupabaseClient, projectId: string) {
   let cacheKey: string
   let keyId: string | null = null
   if (settings.keyId) {
-    const k = await cursorKeyById(db, settings.keyId, org, { projectId })
+    const k = await cursorKeyById(db, settings.keyId, org, { projectId, newWork: { model: settings.model } })
     if (!k.ok) return { ok: false as const, reason: `The follow-up Cursor key cannot be used here (${k.reason}).` }
     apiKey = k.apiKey
     cacheKey = k.cacheKey

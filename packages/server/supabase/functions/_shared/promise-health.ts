@@ -78,6 +78,7 @@
  * Pure: no Deno, database or zod imports. The reads are in promise-health-db.ts.
  */
 
+import { isInferred } from './report-provenance.ts'
 import type { AmbiguousRefusalEvidence } from './fix-outcome-strata.ts'
 import { aggregateBreakdownCoverage } from './experience-read.ts'
 import { heldShipsWithoutPerson, type HeldShipRow } from './fold-holds.ts'
@@ -110,6 +111,8 @@ export type ReportAudience = 'users' | 'everyone'
  * Home's audience rule, server side (apps/admin experienceView.ts inHeatScope is the console's
  * copy): Everyone keeps every report; Your users keeps the stored reporter_kind end_user only,
  * never a kind derived again here, so a number matches the Bugs list's `reporter_kind=end_user`.
+ * Neither counts a finding worked out from code or settings (known_by inferred, ADR 0143): nobody ran
+ * into it, so it says nothing about a promise. It has its own count, `readInCode`.
  */
 export function inAudience(kind: string | null | undefined, audience: ReportAudience): boolean {
   return audience === 'everyone' || kind === 'end_user'
@@ -257,6 +260,8 @@ export interface HealthReportRow {
   cls?: number | string | null
   /** reports.reporter_kind as stored (reporter-kind.ts); the audience filter reads it. */
   reporter_kind?: string | null
+  /** reports.known_by as stored. */
+  known_by?: string | null
   created_at: string
 }
 
@@ -333,7 +338,7 @@ export interface PromiseHealthInputs {
    * The judge's breakdown grades from the last 7 days, each with the graded report's breakdown
    * source as it is now (the grade stores the code, not who gave it).
    */
-  breakdownGrades: Array<{ created_at: string; agreed: boolean; source?: string | null; reporter_kind?: string | null }> | null
+  breakdownGrades: Array<{ created_at: string; agreed: boolean; source?: string | null; reporter_kind?: string | null; known_by?: string | null }> | null
   /** Every grade of the last `judgeWindowDays` days, as the Judge page's header counts them. */
   judgeGrades: JudgeGradeRow[] | null
   judgeWindowDays: number
@@ -346,6 +351,11 @@ export interface PromiseHealthInputs {
    * person's decision is on record (N6, review r3).
    */
   heldShips: HealthShipRow[] | null
+  /**
+   * Fixes that shipped past a hold before the window and that nobody read, accepted or reverted since
+   * (ADR 0142). They keep counting: a fix never leaves N6 by getting old. Null: not read; absent: none asked.
+   */
+  heldAgedOut?: number | null
   /** The nightly fit's table: how many kinds, and when it last ran. */
   strata: { kinds: number; fittedAt: string | null } | null
   /** The nightly fit's stored evidence for Stage 2's ambiguous veto (its cron run). */
@@ -671,7 +681,7 @@ function unconfirmedSplit(rows: readonly HealthRepairRow[], again: ReadonlyMap<s
 export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Date(), audience: ReportAudience = 'users'): PromiseHealth {
   const now = nowDate.getTime()
   const rd = input.reportsWindowDays
-  const reports = input.reports ? input.reports.filter((r) => inAudience(r.reporter_kind, audience)) : null
+  const reports = input.reports ? input.reports.filter((r) => !isInferred(r) && inAudience(r.reporter_kind, audience)) : null
   const tag = (m: DraftMetric) => forAudience(m, audience, reports)
   const reportsLast = reports ? maxIso(reports.map((r) => r.created_at)) : null
 
@@ -820,12 +830,13 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // N6: a held fix shipped inside a batch with no person deciding (review r3). Bar: none. Out of
   // every fix shipped in the window, so an app that shipped fixes on their own PRs has a measured 0.
   let heldShipped: DraftMetric
-  if (!input.heldShips) heldShipped = unreadable('held_shipped_without_person', 'count', sd)
+  const agedOut = input.heldAgedOut === undefined ? 0 : input.heldAgedOut
+  if (!input.heldShips || agedOut === null) heldShipped = unreadable('held_shipped_without_person', 'count', sd)
   else {
     const ships = input.heldShips.filter((r) => inWindow(r.shippedAt, sd, now))
     const inBatch = ships.filter((r) => r.mergedViaPrNumber != null && r.mergedViaPrNumber !== r.prNumber).length
-    heldShipped = metric('held_shipped_without_person', 'count', ships.length > 0 ? heldShipsWithoutPerson(ships).length : null, ships.length, sd,
-      maxIso(ships.map((r) => r.shippedAt)), now, (v) => v === 0, { detail: { in_batch: inBatch } })
+    heldShipped = metric('held_shipped_without_person', 'count', ships.length + agedOut > 0 ? heldShipsWithoutPerson(ships).length + agedOut : null, ships.length + agedOut, sd,
+      maxIso(ships.map((r) => r.shippedAt)), now, (v) => v === 0, { detail: { in_batch: inBatch + agedOut, aged_out_unread: agedOut } })
   }
   const totalDecisions = sup ? Object.values(sup.byKind).reduce((a, b) => a + b, 0) : 0
   const targets = input.ownerTargets ?? null
@@ -894,7 +905,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // a breakdown. No bar yet: it is its own number, beside the diagnosis agreement.
   // Its split says how many graded breakdowns were first reads (review r3 P0-1.3): by the report's
   // source now, so the first-read count is a floor (a first read checked since counts as checked).
-  const grades = input.breakdownGrades ? input.breakdownGrades.filter((g) => inAudience(g.reporter_kind, audience)) : null
+  const grades = input.breakdownGrades ? input.breakdownGrades.filter((g) => !isInferred(g) && inAudience(g.reporter_kind, audience)) : null
   // Its `reports` is the audience's graded reports, not the window's reports. Its window is the
   // grader's (JUDGE_AGREEMENT_DAYS, as the diagnosis agreement beside it and the Judge header's "How
   // the experience broke" line): it read 7 days beside their 14 (review r8 follow-up).

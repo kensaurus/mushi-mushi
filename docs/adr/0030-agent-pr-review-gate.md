@@ -322,3 +322,19 @@ app's own AI key.
   (an app whose only AI key is OpenAI cannot avoid it when GPT wrote the fix: it is recorded, not
   hidden).
 - A Cursor review spends no AI budget and records no AI usage; its cost is the router's decision row.
+
+## Amended 2026-12-17: two automatic reviews, three on a low-risk fix
+
+An automatic review is skipped (`round_cap`) after two reviews of a pull request, not three. A
+low-risk fix gets a third, because its changes are the agent's work (D31).
+
+- **Why:** of 95 first reviews, 14 said merge; of 45 second, 11; of 40 third and later, 2
+  (pull requests of nine apps, to 2026-12-17).
+- **What happens then:** a low-risk fix never lands on the owner's list. "Decide for me", where it is
+  on, closes it six hours later and puts the bug back in line, at most two fixes per bug. Medium, high
+  and unknown risk wait for a person: Re-run review, merge or close. Before this, a pull request
+  whose reviews were used up waited with no end.
+- **No change nobody checks:** review changes (ADR 0032) are skipped with `no_review_left` once no
+  automatic review is left to read them. A check that also fails on the base branch, or that the test
+  machine stopped, is not such a change: the queue updates the branch and CI runs again, as before.
+- A person's Re-run review and Ask for changes stay uncapped.

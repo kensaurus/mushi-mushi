@@ -113,9 +113,13 @@ export interface VersionChipModel {
   stableVersion?: string
 }
 
+/** What an app ahead of the latest stable release reads (owner's review r5, 2026-12-17: "Ahead of stable (prerelease)" was jargon). */
+export const AHEAD_OF_STABLE_TEXT = "Up to date (the next version isn't out yet)"
+
 /**
  * The app runs a version newer than the latest stable release: a prerelease (the -next channel
- * during the npm soak) or a build not published yet. Never "Up to date": it is ahead of stable.
+ * during the npm soak) or a build not published yet. Every page says it with AHEAD_OF_STABLE_TEXT
+ * beside the latest stable version, never a bare "Up to date".
  */
 export function aheadOfStable(installed: string | null | undefined, stable: string | null | undefined): boolean {
   if (!installed || !stable) return false

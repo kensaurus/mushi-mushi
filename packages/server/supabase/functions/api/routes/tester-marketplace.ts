@@ -272,21 +272,17 @@ function withheldWriteFailed(c: Context, action: 'approve' | 'deny', id: string,
 type RoadmapDb = ReturnType<typeof getServiceClient>
 
 /**
- * The project whose public roadmap `slug` names: a project's own slug, else a
- * public marketplace app's slug. The testers site links every app it lists to
- * /roadmap/?app=<app slug> (F2, 2026-12-04), and an app's slug need not match
- * its project's. A paused or private app names no roadmap.
+ * The project whose public roadmap `slug` names: only a marketplace app its
+ * owner published (visibility 'public'). The testers site links every app it
+ * lists to /roadmap/?app=<app slug> (F2, 2026-12-04), and an app's slug need
+ * not match its project's. A project's own slug, and a paused or private app,
+ * name no roadmap: they get the same 404 as an unknown slug. Showing an app's
+ * roadmap is the owner's choice, made by publishing the app.
  */
 export async function resolveRoadmapProject(
   supabase: RoadmapDb,
   slug: string,
 ): Promise<{ id: string; name: string; slug: string } | null> {
-  const { data: project } = await supabase
-    .from('projects')
-    .select('id, name, slug')
-    .eq('slug', slug)
-    .maybeSingle()
-  if (project) return project as { id: string; name: string; slug: string }
   const { data: app } = await supabase
     .from('published_apps')
     .select('project_id, name, slug')

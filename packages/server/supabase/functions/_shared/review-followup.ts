@@ -98,6 +98,7 @@ export const FOLLOWUP_REASONS = {
   attempt_missing: 'The fix attempt no longer exists.',
   already_followed_up: 'This commit already had review changes.',
   max_followups: `The pull request already had ${FOLLOWUP_MAX_PER_PR} rounds of review changes.`,
+  no_review_left: 'The automatic reviews of this pull request are used up, so nothing would check the change. A person decides.',
   followups_off: 'Review changes are turned off for this organization.',
   autofix_off: 'Auto-fix is off for this app.',
   expired: 'Waited a day without a chance to run.',
@@ -109,7 +110,7 @@ export const FOLLOWUP_REASONS = {
   autofix_cap: "The app's auto-fix limit is reached.",
   budget_unavailable: "The app's auto-fix limits could not be read.",
   no_cursor_key: 'No Cursor key is available for this app.',
-  key_used_up: "The chosen Cursor key's account reached its plan's usage limit; review changes wait until it is back or another key is chosen.",
+  key_used_up: "The chosen Cursor key's account reached its plan's usage limit or the cap saved for it; review changes wait until it is back or another key is chosen.",
   key_not_allowed: 'The chosen Cursor key is not one this organization can use.',
   models_unavailable: "Cursor's model list could not be read for this key.",
   model_not_listed: 'The model for review changes is not in this key\'s Cursor model list.',
@@ -136,6 +137,7 @@ const TERMINAL: ReadonlySet<FollowupReason> = new Set([
   'attempt_missing',
   'already_followed_up',
   'max_followups',
+  'no_review_left',
   'followups_off',
   'autofix_off',
   'expired',
@@ -435,6 +437,8 @@ export interface DispatchGateInput {
   ci?: CiHeadState | null
   /** followupTrigger's: read from GitHub's file list only for a "hold". */
   lowRiskHold?: boolean
+  /** Mushi would not review the change on its own: the pull request's automatic reviews are used up. */
+  noReviewLeft?: boolean
   now: Date
 }
 
@@ -481,6 +485,7 @@ export function followupDispatchGate(input: DispatchGateInput): DispatchGate {
   // CI still running on the reviewed head: wait for its result (a merge review's CI repair).
   if (!trigger.queue && trigger.reason === 'ci_pending') return expireIfStale(input.row, { action: 'wait', reason: 'ci_pending' }, input.now)
   if (!trigger.queue) return { action: 'skip', reason: trigger.reason }
+  if (input.noReviewLeft) return { action: 'skip', reason: 'no_review_left' }
   if (!input.orgEnabled) return { action: 'skip', reason: 'followups_off' }
   if (!input.autofixEnabled) return { action: 'skip', reason: 'autofix_off' }
 

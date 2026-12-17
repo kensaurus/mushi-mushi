@@ -30,14 +30,14 @@ export function registerSecurityLineRoute(app: Hono<{ Variables: Variables }>): 
 
     const { data, error } = await db
       .from('reports')
-      .select('id, status, custom_metadata')
+      .select('id, status, custom_metadata, evidence_level')
       .eq('project_id', projectId)
       .eq('lane', 'bug')
       .not('status', 'in', RESOLVED_STATUSES)
       .or(combineOrGroups([SECURITY_FINDING_OR_FILTER, REAL_REPORT_OR_FILTER])!)
       .limit(MAX_FINDINGS)
     if (error) return dbError(c, error)
-    const rows = (data ?? []) as Array<{ id: string; status: string | null; custom_metadata: Record<string, unknown> | null }>
+    const rows = (data ?? []) as Array<{ id: string; status: string | null; custom_metadata: Record<string, unknown> | null; evidence_level?: string | null }>
     if (rows.length >= MAX_FINDINGS) return jsonError(c, 'TOO_MANY', 'This app has too many open security findings to count here. Open the Bugs list.', 500)
 
     const ids = rows.map((r) => r.id)

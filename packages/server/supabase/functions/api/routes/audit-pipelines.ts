@@ -21,6 +21,10 @@
  *     (no pull request; the router's plan model on the paying account); each step's answer is kept
  *     on the step (skill_pipeline_step_runs.output). Read the run with GET /v1/admin/skills/pipelines/:id.
  *
+ *   GET /v1/admin/projects/:id/audit-pipelines/:runId/not-filed   jwtAuth, any member
+ *     { foundNotFiled }: how many of the run's findings have no report (ADR 0145). Null for a
+ *     verification, a run with no list of findings, or when it could not be read.
+ *
  * Console only, like the fix payer choice: which account pays is a person's (or the agent
  * account's) console decision. At most 4 audit pipelines per app an hour.
  */
@@ -28,6 +32,7 @@
 import type { Hono } from 'npm:hono@4'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
+import { foundNotFiled } from '../../_shared/found-not-filed.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { parseCursorKeyChoice } from '../../_shared/cursor-payer.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -188,5 +193,21 @@ export function registerAuditPipelineRoutes(app: Hono<{ Variables: Variables }>,
     await deps.logAudit(db, projectId, userId, 'settings.updated', 'skill_pipeline_run', runId, { audit: true, skills, repo: repo.url, payer: choice.id ? 'chosen' : 'auto', ...(verify ? { verifies: verify.runId, avoid_family: verify.family } : {}) }).catch(() => {})
     deps.kick()
     return c.json({ ok: true, data: { run, steps } }, 201)
+  })
+
+  app.get('/v1/admin/projects/:id/audit-pipelines/:runId/not-filed', jwtAuth, async (c) => {
+    const projectId = c.req.param('id') ?? ''
+    const runId = c.req.param('runId') ?? ''
+    if (!UUID_RE.test(projectId) || !UUID_RE.test(runId)) return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'project id and run id must be UUIDs' } }, 400)
+    const db = deps.getServiceClient()
+    const access = await callerCanAccessProject(c, db, c.get('userId') as string, projectId)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Audit run not found.' } }, 404)
+    const { data: run, error } = await db.from('skill_pipeline_runs').select('id, project_id, verifies_run_id').eq('id', runId).eq('project_id', projectId).maybeSingle()
+    if (error) return dbError(c, error)
+    if (!run) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Audit run not found.' } }, 404)
+    const { data: steps, error: stepErr } = await db.from('skill_pipeline_step_runs').select('output').eq('run_id', runId).eq('read_only', true)
+    const r = run as { id: string; project_id: string; verifies_run_id: string | null }
+    const count = r.verifies_run_id || stepErr ? null : await foundNotFiled(db, r, ((steps ?? []) as Array<{ output: string | null }>).map((s) => s.output))
+    return c.json({ ok: true, data: { runId, foundNotFiled: count } })
   })
 }

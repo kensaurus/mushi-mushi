@@ -10,6 +10,8 @@
  *          calls for the project until the 1st (UTC).
  */
 
+import { saveSetting } from '../../lib/settingMarks'
+import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
@@ -54,6 +56,8 @@ export function SpendLimitsPanel() {
     setErrors({})
   }
 
+  const proof = useVerifyItsYou()
+
   async function save() {
     const { patch, errors: found } = buildLimitsPatch(drafts, saved ?? {})
     setErrors(found)
@@ -63,8 +67,9 @@ export function SpendLimitsPanel() {
       return
     }
     setSaving(true)
-    const res = await apiFetch('/v1/admin/settings', { method: 'PATCH', body: JSON.stringify(patch) })
+    const res = await saveSetting(proof.ask, 'Spend limits: higher, or removed', () => apiFetch('/v1/admin/settings', { method: 'PATCH', body: JSON.stringify(patch) }))
     setSaving(false)
+    if (!res) return
     if (res.ok) {
       toast.success('Spend limits saved')
       setSaved({ ...(saved ?? {}), ...patch })
@@ -79,6 +84,7 @@ export function SpendLimitsPanel() {
 
   return (
     <div className="space-y-3">
+      {proof.dialog}
       <SettingsList
         id="spend-limits"
         title="Spend limits"

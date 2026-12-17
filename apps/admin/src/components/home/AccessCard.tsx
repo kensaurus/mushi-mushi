@@ -11,7 +11,7 @@ import { Badge, RelativeTime, Section, type BadgeTone } from '../ui'
 import { initialsOf, type HomeAccess, type HomeSection, type SdkFreshness } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
 import { groupHomeKeys } from '../../lib/homeView'
-import { aheadOfStable } from '../../lib/sdkVersionCompare'
+import { AHEAD_OF_STABLE_TEXT, aheadOfStable } from '../../lib/sdkVersionCompare'
 import { appKeysHref, appMintKeyHref } from '../../lib/projectKeys'
 
 const SDK_TONE: Record<SdkFreshness, { tone: BadgeTone; text: string }> = {
@@ -21,8 +21,8 @@ const SDK_TONE: Record<SdkFreshness, { tone: BadgeTone; text: string }> = {
   unknown: { tone: 'neutral', text: 'Version not seen yet' },
 }
 
-/** A version newer than the latest stable (a -next prerelease): never "Up to date" (lead's walk, 2026-12-10). */
-const AHEAD = { tone: 'ok' as BadgeTone, text: 'Ahead of stable (prerelease)' }
+/** A version newer than the latest stable (a -next prerelease): never a bare "Up to date" (lead's walk, 2026-12-10). */
+const AHEAD = { tone: 'ok' as BadgeTone, text: AHEAD_OF_STABLE_TEXT }
 
 /** @internal Exported for tests. The SDK chip: ahead of stable wins over the server's verdict. */
 export function sdkChip(sdk: Pick<HomeAccess['sdk'], 'version' | 'latest' | 'status'>): { tone: BadgeTone; text: string } {

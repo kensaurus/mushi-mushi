@@ -13,6 +13,80 @@
       "summary": "Plan prices on the Billing page and the public pricing pages now say they are in US dollars, plus tax where it applies; Stripe adds the tax at checkout. The plan-change dialog says any tax appears on the Stripe invoice. The \"Most popular\" badge on Builder is gone from the console and the pricing estimator, because no figure backs it; Builder keeps its filled button as the recommended upgrade. In the plan table only your own plan is outlined now."
     },
     {
+      "id": "2026-12-17-settings-need-you",
+      "date": "2026-12-17",
+      "title": "Letting Mushi Mushi do more on its own now needs your authenticator",
+      "summary": "If you have an authenticator app set up, raising your weekly reading time or an AI spend limit, lowering a target, turning on Decide for me or merging without CI, picking the baseline app and joining or leaving early access each ask for a fresh code, used once for that change. Turning any of them down never asks. An agent using your browser can no longer loosen them for you.",
+      "upgrade": {
+        "change": "Saves that let agents do more are refused without a fresh code when your account has an authenticator app. An API key can no longer make them.",
+        "default": "safer",
+        "turnOff": "There is no switch. An account with no authenticator app saves as before, and the setting reads not verified."
+      }
+    },
+    {
+      "id": "2026-12-17-audit-filing-limit",
+      "date": "2026-12-17",
+      "title": "Audits no longer file more than your app can fix",
+      "summary": "An audit may file as many findings a day as your app closed a day over the last week, and at least one. The rest stay with the audit run, counted as found, not filed. A checked security hole or data loss is always filed."
+    },
+    {
+      "id": "2026-12-17-how-it-is-known",
+      "date": "2026-12-17",
+      "title": "Findings read in code no longer count as bugs your team felt",
+      "summary": "Every new report now stores how it is known (someone ran into it, it was measured, or it was worked out from code) apart from who filed it, and every machine finding how sure it is: suspected, verified by a different AI model family, or reproduced. Findings worked out from code leave the promise numbers and Where flow breaks, so those counts drop. An agent's own account now files as an agent."
+    },
+    {
+      "id": "2026-12-17-week-against-week",
+      "date": "2026-12-17",
+      "title": "Your weekly reading time no longer stops everything while a pile waits",
+      "summary": "Mushi Mushi compared your weekly reading time with everything already waiting for you, so with a big pile no fix likely to need you could start. In early access it now compares the week with the fixes it started in the last 7 days, and keeps half of the week for what already waits. The most urgent fix starts first. Fixes nobody read no longer drop off the list after 30 days: they stay until someone settles them.",
+      "upgrade": {
+        "change": "In early access with a weekly reading time set, a few automatic fixes that were waiting start again: at most what half of your week can read while anything waits. Fixes shipped more than 30 days ago that nobody read are back in Sign-offs and in the totals.",
+        "default": "opt-in",
+        "turnOff": "Set a lower weekly reading time on Promises, or leave early access (Get Mushi Mushi changes first)."
+      }
+    },
+    {
+      "id": "2026-12-17-tax-and-whose-data-are-high-risk",
+      "date": "2026-12-17",
+      "title": "Fixes about tax, money or whose data people see always wait for you",
+      "summary": "Mushi Mushi used to judge a fix's risk mostly by file names, so a change to a yearly tax limit could read as ordinary code. It now also reads what the bug is about and the lines the fix changes. A fix about tax, payroll, refunds, or who may see or change whose data is high risk and waits for you to read it. There is also a new setting per app, Only the owner merges. With it on, nothing merges there except an owner, after a check that it is you.",
+      "upgrade": {
+        "change": "More fixes ask for your read: those about tax and accounting, refunds, or who can see whose data. Most apps will see few or none.",
+        "default": "safer",
+        "turnOff": "There is no switch for the risk rule. Only the owner merges is off until you turn it on, in the merge queue on the Fixes page."
+      }
+    },
+    {
+      "id": "2026-12-17-two-reviews-and-fair-costs",
+      "date": "2026-12-17",
+      "title": "Two automatic reviews per fix, and each run is charged only for its own time",
+      "summary": "The AI review now looks at a pull request twice on its own, not three times. A low-risk fix gets a third look. Most third reviews changed nothing, so the credit goes to other fixes. When no look is left, Decide for me closes a low-risk fix and puts the bug back in line; any other fix waits for you. Mushi Mushi also measures Cursor credit better: a run that ended without telling anyone no longer keeps taking a share of the bill, and changes you ask for are measured on their own. The usage cap you save for a Cursor account now also holds for review changes and merge conflicts.",
+      "upgrade": {
+        "change": "Automatic reviews per pull request drop from three to two, and stay at three for a low-risk fix. A Cursor account with a saved cap stops at it for review changes too.",
+        "default": "safer",
+        "turnOff": "Press Re-run review on a fix for another look at any time. Change or clear an account's cap in Settings, AI keys."
+      }
+    },
+    {
+      "id": "2026-12-17-setting-marks",
+      "date": "2026-12-17",
+      "title": "Settings that let Mushi Mushi do more say who set them, and ask you to verify",
+      "summary": "Your weekly reading time, N6 targets, the baseline app, Decide for me and early access now show \"Set by the owner, verified\" or \"Not verified\". A change that lets Mushi Mushi do more on its own asks you to verify it's you first. A change that makes it do less saves at once."
+    },
+    {
+      "id": "2026-12-17-read-in-code",
+      "date": "2026-12-17",
+      "title": "A finding read in code says so, and is red only once checked",
+      "summary": "Bugs rows and the bug page now say \"Read in code · Suspected\" (or Verified, Reproduced, Not yet rated) for a finding an audit worked out from code. Its heading no longer says \"Felt\", which is kept for what someone lived. Its severity is shown in colour only once it was verified or reproduced."
+    },
+    {
+      "id": "2026-12-17-budget-in-words",
+      "date": "2026-12-17",
+      "title": "Your reading time, in words you can't misread",
+      "summary": "Promises now shows this week's new reading against your weekly time, with a bar, and what already waits as its own number: how many weeks it lasts, and how much of it nobody ever read. The two are never compared. Sign-offs can pick a random sample of the low and medium risk fixes and says what reading it proves. An app on a version that isn't released yet now reads \"Up to date (the next version isn't out yet)\"."
+    },
+    {
       "id": "2026-12-17-billing-says-what-you-pay",
       "date": "2026-12-17",
       "title": "Billing shows what you pay, and every plan claim matches the plan",

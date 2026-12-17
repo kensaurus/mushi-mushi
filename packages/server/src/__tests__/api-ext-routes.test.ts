@@ -61,7 +61,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'ux-captures', register: 'registerUxCaptureRoutes', count: 1 },
   { file: 'personas', register: 'registerPersonaRoutes', count: 3 },
   { file: 'security-proof', register: 'registerSecurityProofRoutes', count: 5 },
-  { file: 'fine-tuning', register: 'registerFineTuningRoutes', count: 9 },
   // 2026-11-30: api and api-ext over their upload budgets again, so rarely
   // called groups from both moved here (scripts/deploy-edge-function.test.mjs).
   { file: 'site-watch', register: 'registerSiteWatchRoutes', count: 2 },
@@ -193,11 +192,15 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'research', register: 'registerResearchRoutes', count: 5 },
   // 2026-12-16, from api-more (at its upload budget): Promise health, the owner's targets and the attention
   // budget (owner's console audit), whose debt reads held fixes through the quality gate's path rules.
-  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 5 },
+  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 7 },
   // 2026-12-16, from api-ext (at its upload budget once the attention gate joined dispatch.ts): the operator digest.
   { file: 'digest', register: 'registerDigestRoutes', count: 3 },
   // 2026-12-16, from api-ext (its upload budget, when the read-only audit steps took it past): skill runs.
   { file: 'skill-runs', register: 'registerSkillRunRoutes', count: 3 },
+  // 2026-12-17, from api-loop (2.5 kB under its upload budget in batch 3): fine-tuning and its webhook.
+  { file: 'fine-tuning', register: 'registerFineTuningRoutes', count: 9 },
+  // 2026-12-17, from api (over its upload budget after batch 2): filing a report and adding evidence.
+  { file: 'report-file', register: 'registerReportFileRoutes', count: 2 },
   // 2026-12-17, from api-loop (1.4 KB under its upload budget): export and erase for a data request (G-14).
   { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
 ]

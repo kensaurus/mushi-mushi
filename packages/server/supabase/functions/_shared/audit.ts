@@ -100,6 +100,7 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'report.deleted'
   | 'report.reporter_replied'
   // A person corrected how the experience broke (ADR 0133): a calibration label.
+  | 'report.evidence_set'
   | 'report.breakdown_relabelled'
   // Prompt governance (ADR 0089). Approvals and promotions are written by
   // approve_prompt_rollout in SQL as 'prompt.traffic_approved' / 'prompt.promoted'.

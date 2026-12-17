@@ -29,6 +29,8 @@ import { DispatchFixPreflight } from './DispatchFixPreflight'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 import { ReportRowMoreMenu } from './ReportRowMoreMenu'
 import { ReportSourceTag } from './ReportSourceTag'
+import { ProvenanceTag } from './ProvenanceTag'
+import { mayBeRed } from '../../lib/reportProvenance'
 import { reportSourceKind, showsSeverity } from '../../lib/reportSourceKind'
 import { isLocalDevUrl, LOCAL_DEV_TOOLTIP } from '../../lib/reportOrigin'
 import {
@@ -184,7 +186,7 @@ function ReportRowViewInner({
         {/* Severity stripe — uses a ::before-style absolute fill so it spans
             the full row height regardless of summary line-clamp wrap. */}
         <div
-          className={`absolute inset-y-0 left-0 w-1 ${severityStripeClass(row.severity)}`}
+          className={`absolute inset-y-0 left-0 w-1 ${severityStripeClass(mayBeRed(row) ? row.severity : null)}`}
           aria-hidden="true"
         />
       </td>
@@ -244,6 +246,7 @@ function ReportRowViewInner({
                 >
                   {/* Where it came from: a user, Sentry, an alarm, a setup task, a test or a check. */}
                   <ReportSourceTag report={row} className="mr-1.5 align-middle" />
+                  <ProvenanceTag report={row} className="mr-1.5 align-middle" />
                   {isLocalDevUrl(row.environment?.url) && (
                     <Tooltip content={LOCAL_DEV_TOOLTIP}>
                       <Badge tone="neutral" className="mr-1.5 align-middle">Local dev</Badge>
@@ -314,7 +317,7 @@ function ReportRowViewInner({
       <td className={`reports-metric-cell ${REPORTS_TABLE_COL.severity} ${TABLE_CELL.pxMeta}`}>
         <div className="reports-metric-cell-slot">
           {/* A setup task or a test is not a bug: no bug severity. */}
-          <TableSeverityCell severity={showsSeverity(reportSourceKind(row)) ? row.severity : null} />
+          <TableSeverityCell severity={showsSeverity(reportSourceKind(row)) ? row.severity : null} muted={!mayBeRed(row)} />
         </div>
       </td>
       <td className={`reports-action-cell ${REPORTS_TABLE_COL.action} ${TABLE_CELL.pxMeta}`}>

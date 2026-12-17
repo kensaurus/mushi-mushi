@@ -4960,9 +4960,10 @@ The review runs on your own AI key, so Mushi Mushi reads only what it has to:
 - **Some changes get a full review again:** a fix of several reports, a force-push or rebase,
   new commits that change more than half the pull request, an earlier review that was cut
   short or said **hold**, or a person asking for one.
-- **At most 3 automatic reviews per pull request.** After that, Mushi Mushi waits: "Mushi
-  Mushi reviewed this pull request 3 times on its own, which is the limit. Press Re-run
-  review to have the newest commits reviewed." A person's **Re-run review** or **Ask for
+- **At most 2 automatic reviews per pull request,** three when the fix is low risk. After
+  that, Mushi Mushi starts no review changes that nothing would check. With "Decide for me" on, it
+  closes a low-risk fix and puts the bug back in line; any other fix waits for you to press
+  **Re-run review**, merge it or close it. A person's **Re-run review** or **Ask for
   changes** is never capped. Until then the last verdict stays: a hold still blocks, and a
   merge verdict about an older commit does not merge the newer one.
 
@@ -24141,14 +24142,14 @@ description: Every REST route an API key can call, generated from the server cod
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
 - **The contract** (OpenAPI 2.1.0): 68 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
-- **The reference**: every other route an API key or nobody can call (420 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
+- **The reference**: every other route an API key or nobody can call (421 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
 | Status | Routes | Meaning |
 | --- | ---: | --- |
 | `contract` | 59 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
-| `contract-debt` | 357 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
+| `contract-debt` | 358 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
 | `worker` | 11 | Called by a Mushi Mushi worker daemon with its worker:run key. |
@@ -24584,7 +24585,8 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/projects/{id}/repo-cleanup` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/repo-cleanup/requests` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/repo-cleanup/restore` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/projects/{id}/reports` | API key or console session | `contract-debt` | api |
+| POST | `/v1/admin/projects/{id}/reports` | API key or console session | `contract-debt` | api-repo |
+| PUT | `/v1/admin/projects/{id}/reports/{reportId}/evidence` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api |
 | PUT | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/security-proof` | API key or console session | `contract-debt` | api-loop |
@@ -24951,7 +24953,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| POST | `/v1/webhooks/fine-tuning/openai` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-loop |
+| POST | `/v1/webhooks/fine-tuning/openai` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-repo |
 | POST | `/v1/webhooks/github` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | GET | `/v1/webhooks/github/app-authorize` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-ext |
 | GET | `/v1/webhooks/github/app-installation` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
@@ -28450,6 +28452,17 @@ GitHub. "Decide for me" and release trains never mark a draft ready themselves.
 review held it: it stays open until you read it. In early access, a low-risk fix the review holds
 goes back to a coding agent for up to two tries before it is closed.
 
+**What counts as high risk:** Mushi Mushi reads three things, and any one is enough. The files a fix
+changes (the database, sign-in, permissions, payments, tax and accounting, dependencies, CI, server
+functions). The lines it changes. And what the bug's report and diagnosis are about: money, tax and
+payroll, or who may see or change whose data. The AI review can raise the risk, never lower it.
+
+**Only the owner merges:** turn this on per app, in the merge queue on the Fixes page. Mushi Mushi
+then merges nothing there: not the queue, a release train, "Decide for me" or an AI agent's account.
+An owner merges from the fix, after a fresh check that it is them. It does not change who can merge
+on GitHub itself; use a branch protection rule for that. An owner or admin can turn it on. Only an
+owner can turn it off.
+
 **Review gate:** while the PR's latest Opus review says **hold**, the merge is
 refused unless an owner or admin overrides it in the console with a reason.
 API keys (CLI, MCP) and a browser driven by automation cannot override.
@@ -28563,7 +28576,7 @@ its latest commit and gives one verdict:
 | ------- | ---- | ------------ |
 | **Ship** | Nothing it checked got worse, and the model may ship this kind of change. | Queued as before. |
 | **Held** | A screen's score dropped, a design rule broke (a hex colour instead of a token, a removed focus outline or screen-reader name, a word your app bans), a first-time user test stalled, the AI review said do not merge, or the PR title says nothing ("fix: fix the reported bug"). | Not merged and not closed. Push a better commit (or rename the PR), or approve it. |
-| **Needs you** | It changes the database, CI, dependencies, sign-in, payments or agent instructions; or it changes screens or copy and your app does not let its model ship those on its own; or nothing checked its screens; or its model lost trust on its record. | Not merged on its own until you press **Approve this commit**, or merge it yourself. |
+| **Needs you** | It is high risk: it changes the database, CI, dependencies, sign-in, payments, tax rules or agent instructions, or its bug is about one of those or about whose data people can see; or it changes screens or copy and your app does not let its model ship those on its own; or nothing checked its screens; or its model lost trust on its record. | Not merged on its own until you press **Approve this commit**, or merge it yourself. |
 
 Checks Mushi Mushi could not run (no screen score yet, no user test) are
 listed as **Not checked** with every verdict; they never count as a pass. A
@@ -31768,10 +31781,24 @@ each at the lower bound of its reading time. Home's N6 tile shows the same numbe
 
 Under the table, **Set your weekly reading time** asks how many minutes a week you can read fixes
 that need you. Nothing is filled in for you. Until you set it, no fix waits for it, and N6 reads
-Needs you. Once it is set, a fix Mushi Mushi would start on its own that is likely to need you starts
-only while what already waits for you, plus that fix, fits in that time. Otherwise it waits, and
-Home's N6 tile says **Waiting for your time**. Your own **Fix it**, and fixes unlikely to need you,
-never wait. "Likely" comes from the files the report names. A high-risk one (the database, sign-in,
+Needs you.
+
+Once it is set, the page shows two numbers that are never compared with each other:
+
+- **This week's new reading**: the fixes Mushi Mushi started on its own in the last 7 days that are
+  likely to need you, at the least time they take to read, out of the part of your week for new
+  fixes. A bar shows what they take, what is left, and what is kept for the fixes that already wait
+  (half, unless you change it under **Change your weekly reading time**).
+- **Waiting for you to read**: everything that already waits, how many weeks it lasts at the time you
+  keep for it, and how much of it shipped over 30 days ago with nobody ever reading it.
+
+Beside each setting, a mark says who set it and whether that was verified. A change that lets Mushi
+Mushi do more (more minutes, a smaller share for what waits, a lower target) asks you to verify it's
+you first. A change the other way saves at once.
+
+When the week's new reading fills its part, the next fix likely to need you waits, the most urgent
+goes first, and Home's N6 tile says **Waiting for your time**. Your own **Fix it**, and fixes
+unlikely to need you, never wait. "Likely" comes from the files the report names. A high-risk one (the database, sign-in,
 payments, dependencies, CI and similar), or a report that names no file, always counts. A low-risk
 one counts when half or more of the app's last 30 low-risk fixes needed a person, or when fewer than
 10 were reviewed. This rolls out to apps in the early-access ring first.
@@ -35352,9 +35379,11 @@ description: "Sign-offs in the Mushi Mushi console lists the fixes the AI review
 
 When the AI review says **hold** or **fix first**, a person decides whether the fix ships. A note
 in a batch pull request does not decide. Sign-offs lists the held fixes that shipped in the last
-30 days with no person deciding, in this order:
+30 days with no person deciding, and the older ones nobody read: a fix never leaves by getting old.
+The order:
 
-1. fixes whose bug **came back** after shipping;
+1. fixes whose bug **came back** after shipping, or that **broke something after merging** (CI failed
+   on the merge);
 2. **high-risk** fixes: server functions, payments, dependencies, deploy settings, or a fix with
    no stored file list (its risk is unknown, so it is read like a high-risk one);
 3. the rest.
@@ -35379,6 +35408,19 @@ in reading order is open when the page loads. The open fix shows:
     check, it does not count as a person's decision.
 
 Tick several rows and choose **I read them: fine** to decide them with one check.
+
+### Read a sample
+
+When many low and medium risk fixes wait, you can read a few that Mushi Mushi picks at random. Each
+choice says what it proves before you start: with 44 waiting, reading 19 with no fault means you can
+be 95% sure at most 4 of the 44 are faulty. A fix counts as read only once you opened its diff here
+and said it is fine.
+
+- If one needs a fix, the sample proves nothing about the rest. Read the rest.
+- If none does, **Accept the other 25 without reading** asks you to verify it's you. Those fixes are
+  marked as accepted, never as read.
+
+High and unknown risk fixes are never in a sample.
 
 Agent accounts can open this page. Their choices never count as a person's: "fine" is refused,
 and "needs a fix" is shown as the agent's.

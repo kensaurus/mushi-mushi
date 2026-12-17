@@ -58,7 +58,6 @@ import { registerUxCaptureBuildRoutes } from '../api/routes/ux-capture-build.ts'
 import { registerPersonaRoutes } from '../api/routes/personas.ts'
 import { registerSecurityProofRoutes } from '../api/routes/security-proof.ts'
 import { registerReleaseKitRoutes } from '../api/routes/release-kits.ts'
-import { registerFineTuningRoutes } from '../api/routes/fine-tuning.ts'
 import { registerSiteWatchRoutes } from '../api/routes/site-watch.ts'
 import { registerFixAskRoutes } from '../api/routes/fix-ask.ts'
 import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
@@ -120,8 +119,6 @@ registerPersonaRoutes(app)
 // its kit for a product video, and store media uploads as approval requests.
 registerSecurityProofRoutes(app)
 registerReleaseKitRoutes(app)
-// Fine-tuning jobs and the OpenAI fine-tuning webhook.
-registerFineTuningRoutes(app)
 // Rarely called groups moved for the api and api-ext upload budgets (2026-11-30); api forwards them.
 registerSiteWatchRoutes(app)
 registerStoreOpsRoutes(app)

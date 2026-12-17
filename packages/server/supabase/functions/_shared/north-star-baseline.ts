@@ -45,7 +45,7 @@ export function pickBaseline(apps: ReadonlyArray<{ projectId: string; name: stri
 }
 
 /** The owner's choice, or null when none was made (or the table is not there yet). Undefined: not read. */
-async function readChoice(db: Db, ownerId: string): Promise<string | null | undefined> {
+export async function readChoice(db: Db, ownerId: string): Promise<string | null | undefined> {
   const { data, error } = await db.from('owner_console_settings').select('baseline_project_id').eq('user_id', ownerId).maybeSingle()
   if (error) return (error as { code?: string }).code === '42P01' ? null : undefined
   return (data as { baseline_project_id?: string | null } | null)?.baseline_project_id ?? null

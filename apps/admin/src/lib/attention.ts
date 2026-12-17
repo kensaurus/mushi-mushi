@@ -8,7 +8,8 @@
  *          Debt: the least time the app owner needs to read what waits on a person, across their
  *          apps: held high-risk fixes nobody read since they shipped (Sign-offs) and open pull
  *          requests the AI review held. Budget: the owner's own "minutes a week I can read fixes".
- *          Unset, nothing waits and the console asks for it.
+ *          Unset, nothing waits and the console asks for it. Set, it is compared with the week's NEW
+ *          reading only (ADR 0142): the debt is a pile with its own number, never set against the week.
  */
 
 import { atLeastWords } from './facts'
@@ -17,7 +18,9 @@ export interface AttentionSummary {
   /** The release flag is on for this app: automatic fixes likely to need a person can wait. */
   gateOn: boolean
   budgetMinutes: number | null
-  debt: { minutes: number; heldShippedMinutes: number; openHeldMinutes: number; openHeld: number; apps: number } | null
+  debt: { minutes: number; heldShippedMinutes: number; openHeldMinutes: number; openHeld: number; agedOutMinutes?: number; agedOutCount?: number; apps: number } | null
+  /** The last 7 days as the gate reads them; null: no budget, or not read; absent: an older server. */
+  week?: { budgetMinutes: number; backlogShare: number; forNewMinutes: number; usedMinutes: number; leftMinutes: number; started: number } | null
   /** Automatic fixes that waited for the owner's time in the last day, on this app; null: not read. */
   waiting: number | null
   record: { likely: boolean; basis: string; needed: number; of: number } | null
@@ -30,6 +33,27 @@ export function budgetWords(minutes: number): string {
   if (minutes < 60 || minutes % 30 !== 0) return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} a week`
   const h = minutes / 60
   return `${Number.isInteger(h) ? h : `${Math.floor(h)}½`} ${h === 1 ? 'hour' : 'hours'} a week`
+}
+
+/** "2 hours", "45 minutes": exact, for a time the owner set. */
+export function minutesWords(minutes: number): string {
+  return budgetWords(minutes).replace(/ a week$/, '')
+}
+
+/** What of the pile shipped over 30 days ago and was never read; null when nothing did, or an older server. */
+export function agedOutWords(a: AttentionSummary): string | null {
+  const n = a.debt?.agedOutCount ?? 0
+  if (!a.debt || n === 0) return null
+  return `${n} shipped over 30 days ago and nobody ever read ${n === 1 ? 'it' : 'them'} (${atLeastWords(a.debt.agedOutMinutes ?? 0)})`
+}
+
+/** How long the pile lasts at the time the owner keeps for it: "at 30 minutes a week, at least 17 weeks". */
+export function backlogPaceWords(a: AttentionSummary): string | null {
+  if (!a.debt || !a.week || a.debt.minutes === 0) return null
+  const kept = a.week.budgetMinutes - a.week.forNewMinutes
+  if (kept <= 0) return null
+  const weeks = Math.ceil(a.debt.minutes / kept)
+  return `at ${minutesWords(kept)} a week, at least ${weeks} ${weeks === 1 ? 'week' : 'weeks'}`
 }
 
 /** Where the debt comes from, in words: "held fixes that shipped: at least 8½ hours · 2 open held pull requests: at least 20 minutes". */
