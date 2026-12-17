@@ -2596,7 +2596,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/report-file.ts"
     },
@@ -2604,10 +2604,10 @@
       "method": "PUT",
       "path": "/v1/admin/projects/{id}/reports/{reportId}/evidence",
       "auth": "adminOrApiKey",
-      "status": "unlisted",
+      "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/report-file.ts"
     },

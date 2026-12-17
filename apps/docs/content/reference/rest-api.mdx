@@ -21,7 +21,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | Status | Routes | Meaning |
 | --- | ---: | --- |
 | `contract` | 59 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
-| `contract-debt` | 357 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
+| `contract-debt` | 358 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
 | `worker` | 11 | Called by a Mushi Mushi worker daemon with its worker:run key. |
@@ -457,8 +457,8 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/projects/{id}/repo-cleanup` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/repo-cleanup/requests` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/repo-cleanup/restore` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/projects/{id}/reports` | API key or console session | `contract-debt` | api |
-| PUT | `/v1/admin/projects/{id}/reports/{reportId}/evidence` | API key or console session | `unlisted` | api |
+| POST | `/v1/admin/projects/{id}/reports` | API key or console session | `contract-debt` | api-repo |
+| PUT | `/v1/admin/projects/{id}/reports/{reportId}/evidence` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api |
 | PUT | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/security-proof` | API key or console session | `contract-debt` | api-loop |
