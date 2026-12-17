@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-billing-tax-and-no-popular-badge",
+      "date": "2026-12-17",
+      "title": "Prices say when tax is added, and no plan is labelled popular",
+      "summary": "Plan prices on the Billing page and the public pricing pages now say they are in US dollars, plus tax where it applies; Stripe adds the tax at checkout. The plan-change dialog says any tax appears on the Stripe invoice. The \"Most popular\" badge on Builder is gone from the console and the pricing estimator, because no figure backs it; Builder keeps its filled button as the recommended upgrade. In the plan table only your own plan is outlined now."
+    },
+    {
       "id": "2026-12-17-billing-says-what-you-pay",
       "date": "2026-12-17",
       "title": "Billing shows what you pay, and every plan claim matches the plan",

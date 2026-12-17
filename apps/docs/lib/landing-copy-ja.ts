@@ -275,12 +275,13 @@ export function jaTierPrice(monthly: string): string {
 
 const LANDING_PRICING_STRIP_JA: Localized<typeof LANDING_PRICING_STRIP> = {
   heading: '料金',
-  lead: 'プランは、Mushi Mushi に見てもらうアプリの数で決まります。どのプランにも診断（Mushi Mushi が説明するバグ 1 件）が含まれ、エラーのたびに課金されることはありません。重複やノイズは無料で取り除かれ、有料プランには自分で決める利用上限があります。料金は米ドル建てです。',
+  lead: 'プランは、Mushi Mushi に見てもらうアプリの数で決まります。どのプランにも診断（Mushi Mushi が説明するバグ 1 件）が含まれ、エラーのたびに課金されることはありません。重複やノイズは無料で取り除かれ、有料プランには自分で決める利用上限があります。',
   tierIds: LANDING_PRICING_STRIP.tierIds,
   startHere: 'まずはここから',
   diagnosesLabel: '月の診断件数',
   appsLabel: 'アプリ数',
   perMonth: '／月',
+  priceNote: '料金は米ドル建てで、該当する地域では税金が別途かかります。',
   cta: '料金の詳細と見積もり（英語）→',
   href: LANDING_PRICING_STRIP.href,
   ctaId: LANDING_PRICING_STRIP.ctaId,

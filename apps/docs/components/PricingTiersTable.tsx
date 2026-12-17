@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { PRICING_TIERS, PRICING_TIER_CTAS } from '@/lib/public-copy'
+import { PRICING_TAX_NOTE, PRICING_TIERS, PRICING_TIER_CTAS } from '@/lib/public-copy'
 
 /** "Get started" cell — tracked CTA per tier (`cta_click.cta_id = pricing-tier-<id>`). */
 function TierCta({ tierId, location = 'pricing-table' }: { tierId: string; location?: string }) {
@@ -34,6 +34,7 @@ export function PricingPlanCards() {
     (t): t is (typeof PRICING_TIERS)[number] => t !== undefined,
   )
   return (
+    <>
     <ul className="not-prose m-0 grid list-none gap-3 p-0 sm:grid-cols-3">
       {tiers.map((tier) => (
         <li key={tier.id} className="landing-diagnosis-card">
@@ -44,6 +45,8 @@ export function PricingPlanCards() {
         </li>
       ))}
     </ul>
+    <p data-testid="pricing-tax-note">{PRICING_TAX_NOTE}</p>
+    </>
   )
 }
 
@@ -57,6 +60,7 @@ const rank = (id: string) => {
 /** Full plan table for /pricing — sourced from PRICING_TIERS SSOT. */
 export function PricingTiersTable() {
   return (
+    <>
     <table>
       <thead>
         <tr>
@@ -91,12 +95,15 @@ export function PricingTiersTable() {
         ))}
       </tbody>
     </table>
+    <p>{PRICING_TAX_NOTE}</p>
+    </>
   )
 }
 
 /** Compact plan table for /cloud — same tier facts, fewer columns. */
 export function CloudPlansTable() {
   return (
+    <>
     <table>
       <thead>
         <tr>
@@ -121,5 +128,7 @@ export function CloudPlansTable() {
         ))}
       </tbody>
     </table>
+    <p>{PRICING_TAX_NOTE}</p>
+    </>
   )
 }

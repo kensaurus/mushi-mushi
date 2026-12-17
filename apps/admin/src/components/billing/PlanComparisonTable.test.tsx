@@ -72,10 +72,12 @@ describe('PlanComparisonTable', () => {
     expect(isPlanToFill('indie', 'starter', PLANS)).toBe(false)
   })
 
-  it('marks Builder as most popular and shows where Enterprise starts', () => {
+  // Paid-trust 2026-12-17: no plan is labelled popular (nothing sources it), and the terms say
+  // tax is added where it applies (the Stripe prices are tax-exclusive).
+  it('labels no plan popular, says tax is extra, and shows where Enterprise starts', () => {
     const text = render()
-    expect(text.indexOf('Most popular')).toBeGreaterThan(text.indexOf('Builder'))
-    expect(text.indexOf('Most popular')).toBeLessThan(text.indexOf('Studio'))
+    expect(text).not.toMatch(/popular/i)
+    expect(text).toContain('plus tax where it applies')
     expect(text).toContain('From $499/mo')
     expect(planPriceLabel(PLANS[1])).toBe('$29/mo')
     expect(planPriceLabel(PLANS[0])).toBe('Free')
