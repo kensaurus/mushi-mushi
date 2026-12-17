@@ -3,9 +3,10 @@
  * PURPOSE: The one question asked before a rule that binds agents is made looser: may this caller do it?
  *          Tightening one never asks, so the brake is always a click away.
  *
- *          Today: only an owner, and never an AI agent's own account. A check that it is really the
- *          owner (their passkey or authenticator, bound to this change) belongs here, in this function,
- *          so every rule gets it at once.
+ *          Today: only an owner, and never an AI agent's own account. Whether it is really that person
+ *          (their authenticator, bound to this exact change) is the second question, asked once per save
+ *          for every loosening setting by guardSettings (setting-marks-db.ts, ADR 0144): the route asks
+ *          this first, then that.
  */
 
 import { isAgentAccount } from './fix-decisions.ts'
