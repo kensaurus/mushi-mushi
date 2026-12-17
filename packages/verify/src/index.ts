@@ -4,6 +4,7 @@ import { chromium, type Page } from '@playwright/test'
 import pixelmatch from 'pixelmatch'
 import { PNG } from 'pngjs'
 import { createClient } from '@supabase/supabase-js'
+import { isOwnStorage, reportPageOnDeployment, stepDestination } from './addresses.js'
 
 export interface VerifyOptions {
   reportId: string
@@ -70,7 +71,8 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
   const pageUrl = report.environment?.url
   if (!pageUrl) throw new Error('Report has no page URL')
 
-  const targetUrl = new URL(new URL(pageUrl).pathname, options.deploymentUrl).href
+  const targetUrl = reportPageOnDeployment(pageUrl, options.deploymentUrl)
+  const where = { deploymentUrl: options.deploymentUrl, pageUrl }
   // Caller-supplied steps win over the reproduction steps stored on the
   // report — the plan's "attach-time steps" pattern. If neither side
   // provides anything, we settle for a smoke-check on the page (one
@@ -87,17 +89,18 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
 
     for (const step of attachedSteps) {
       const result = typeof step === 'string'
-        ? await executeStep(page, step)
-        : await executeParsedStep(page, step)
+        ? await executeStep(page, step, where)
+        : await executeParsedStep(page, step, where)
       interactionResults.push(result)
     }
 
     const afterScreenshot = await page.screenshot({ type: 'png', fullPage: true })
     let visualDiffScore = 0
 
-    if (report.screenshot_url) {
+    if (report.screenshot_url && isOwnStorage(report.screenshot_url, options.supabaseUrl)) {
       try {
-        const beforeRes = await fetch(report.screenshot_url)
+        // No redirect: it could lead off the storage server that was just checked.
+        const beforeRes = await fetch(report.screenshot_url, { redirect: 'error' })
         const beforeBuffer = Buffer.from(await beforeRes.arrayBuffer())
         visualDiffScore = compareScreenshots(beforeBuffer, afterScreenshot)
       } catch {
@@ -239,7 +242,7 @@ export function parseStep(step: string): ParsedStep {
   }
 
   if (lc.startsWith('navigate') || lc.startsWith('go to') || lc.startsWith('open ')) {
-    const urlMatch = s.match(/^(?:navigate\s*to|go\s*to|open)\s+(.+?)$/i)
+    const urlMatch = s.match(/^(?:navigate(?:\s+to)?|go\s*to|open)\s+(.+?)$/i)
     if (urlMatch) return { action: 'navigate', target: urlMatch[1].trim() }
   }
 
@@ -252,19 +255,23 @@ export function parseStep(step: string): ParsedStep {
  * want to skip the natural-language parser. Kept internal to the package
  * until a downstream consumer asks for it.
  */
-async function executeParsedStep(page: Page, parsed: VerifyStep): Promise<Record<string, unknown>> {
+async function executeParsedStep(page: Page, parsed: VerifyStep, where: Where): Promise<Record<string, unknown>> {
   // Reuse executeStep's dispatcher by rehydrating a synthetic raw string
   // for logging, then forwarding directly — this keeps a single source of
   // truth for the Playwright interactions.
   const raw = JSON.stringify(parsed)
-  return runAction(page, raw, parsed)
+  return runAction(page, raw, parsed, where)
 }
 
-async function executeStep(page: Page, step: string): Promise<Record<string, unknown>> {
-  return runAction(page, step, parseStep(step))
+async function executeStep(page: Page, step: string, where: Where): Promise<Record<string, unknown>> {
+  return runAction(page, step, parseStep(step), where)
 }
 
-async function runAction(page: Page, step: string, parsed: VerifyStep): Promise<Record<string, unknown>> {
+/** The app under test, and the page the report came from: the only places a step may open (addresses.ts). */
+type Where = { deploymentUrl: string; pageUrl?: string }
+
+/** Run one step. @internal Exported for tests only. */
+export async function runAction(page: Page, step: string, parsed: VerifyStep, where: Where): Promise<Record<string, unknown>> {
   try {
     switch (parsed.action) {
       case 'click': {
@@ -277,8 +284,11 @@ async function runAction(page: Page, step: string, parsed: VerifyStep): Promise<
         return { step, success: true, action: 'click', parsed }
       }
       case 'navigate': {
-        await page.goto(parsed.target ?? '', { waitUntil: 'networkidle', timeout: 15000 })
-        return { step, success: true, action: 'navigate', parsed }
+        const to = stepDestination(parsed.target ?? '', where)
+        // Neither passed nor failed: the step says nothing about the fix.
+        if ('skipped' in to) return { step, action: 'navigate', parsed, skipped: true, reason: to.skipped }
+        await page.goto(to.url, { waitUntil: 'networkidle', timeout: 15000 })
+        return { step, success: true, action: 'navigate', parsed, url: to.url }
       }
       case 'type': {
         const input = page.locator(parsed.target ?? '').first()
