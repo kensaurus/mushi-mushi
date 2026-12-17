@@ -229,7 +229,7 @@ export function sandboxLine(status: unknown, unsandboxed?: WorkerHost['unsandbox
 }
 
 /** The one warning for a machine whose worker config says "sandbox": "off": it still takes code work. */
-const SANDBOX_OFF_WARNING = 'Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto".'
+const SANDBOX_OFF_WARNING = 'Runs its coding agents without the sandbox, so it takes only low-risk reports (no security report, no report that names no file, no audit). Turn it on with the worker setting "sandbox": "auto".'
 
 /** What a machine with no working sandbox, or none reported, may do (server: hostMayRunCode, ADR 0087). */
 const SANDBOX_CAPTURES_ONLY = 'This machine can only take captures and first-time user tests, never code fixes or review changes'
