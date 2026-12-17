@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('./supabase', () => ({ apiFetch: vi.fn(), supabase: {}, syncAccessToken: vi.fn(async () => undefined) }))
 
 import { saveSetting, settingMarkWords } from './settingMarks'
+import type { AskForProof } from './personProof'
 
 const at = '2026-12-17T03:00:00Z'
 
@@ -41,7 +42,7 @@ describe('saveSetting', () => {
   })
 
   it('a loosening change asks only after the refusal, names the change, and sends it again', async () => {
-    const ask = vi.fn(async (_req: { items: string[]; gate?: boolean }) => 'verified' as const)
+    const ask = vi.fn<AskForProof>(async () => 'verified')
     const run = vi
       .fn()
       .mockResolvedValueOnce({ ok: false, error: { code: 'PERSON_PROOF_REQUIRED', message: 'Verify it is you', reason: 'not_fresh' } })
