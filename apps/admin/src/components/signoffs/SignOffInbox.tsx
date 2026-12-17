@@ -24,7 +24,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn, Checkbox, InfoHint, Textarea } from '../ui'
+import { Btn, InfoHint, Textarea } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { relativeTime } from '../../lib/setupGuideSteps'
@@ -56,6 +56,7 @@ export function SignOffQueueRow({
   onOpen,
   ticked = false,
   onTick,
+  showState = true,
 }: {
   row: HeldFixRow
   /** This fix is the one the pane shows. */
@@ -64,17 +65,31 @@ export function SignOffQueueRow({
   /** Ticked for "I read them: fine" (the page's one check for many). */
   ticked?: boolean
   onTick?: (on: boolean) => void
+  /** False under a filter whose rows all share one state. */
+  showState?: boolean
 }) {
   const title = row.reportTitle ?? 'Untitled bug'
+  const undone = heldUndoneWords(row)
   return (
     <li
-      className={`flex items-start gap-2 py-2 pl-1 pr-2 ${open ? 'bg-surface-raised' : ''}`}
+      className={`flex items-center gap-2 px-4 py-2 ${open ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`}
       data-testid="fixes-held-row"
       data-high={row.high ? 'yes' : 'no'}
       data-person={row.person ?? 'none'}
       data-open={open ? 'yes' : 'no'}
     >
-      {onTick ? <Checkbox label="Pick" checked={ticked} onChange={onTick} /> : null}
+      {/* The box has its own column on every row, so every title starts at the same x (ADR 0147). */}
+      <span className="flex w-5 shrink-0 items-center max-sm:min-h-10">
+        {onTick ? (
+          <input
+            type="checkbox"
+            checked={ticked}
+            onChange={(e) => onTick(e.target.checked)}
+            aria-label={`Pick: ${title}`}
+            className="size-4 rounded-sm border-edge accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          />
+        ) : null}
+      </span>
       <button
         type="button"
         onClick={onOpen}
@@ -82,15 +97,14 @@ export function SignOffQueueRow({
         className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand max-sm:min-h-10"
         data-testid="fixes-held-select"
       >
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <StatusWord state={heldRowState(row)} className="shrink-0" />
-          <span className="min-w-0 flex-1 basis-40 line-clamp-2 text-sm font-medium text-fg" data-testid="fixes-held-title">{title}</span>
-        </span>
-        <span className="mt-0.5 block text-xs text-fg-secondary">
+        <span className="block truncate text-sm font-medium text-fg max-sm:line-clamp-2 max-sm:whitespace-normal" title={title} data-testid="fixes-held-title">{title}</span>
+        {/* Why it comes first leads the line: what came back, then its risk, then the fix it is. */}
+        <span className="block truncate text-xs text-fg-secondary max-sm:whitespace-normal">
+          {showState ? <StatusWord state={heldRowState(row)} className="mr-2" /> : null}
+          {undone ? <span className="font-medium text-danger">{`${undone} · `}</span> : null}
+          {row.high ? <span className={`font-medium ${row.riskTier === 3 ? 'text-warn-foreground' : 'text-danger'}`}>{`${riskTag(row)} · `}</span> : null}
+          {row.agedOut ? <span className="font-medium text-warn-foreground">Over 30 days, never read · </span> : null}
           {heldShipLine(row)}
-          {heldUndoneWords(row) ? <span className="font-medium text-danger"> · {heldUndoneWords(row)}</span> : null}
-          {row.agedOut ? <span className="font-medium text-warn-foreground"> · Over 30 days, never read</span> : null}
-          {row.high ? <span className={`font-medium ${row.riskTier === 3 ? 'text-warn-foreground' : 'text-danger'}`}>{` · ${riskTag(row)}`}</span> : null}
           {/* The time only when known: the pane says why it is not, once, instead of on every row. */}
           {row.readBucket ? ` · ${signOffReadTime(row)}` : null}
         </span>
@@ -165,20 +179,20 @@ export function SignOffDetail({
       return next
     })
   return (
-    <section aria-label="Selected fix" className="min-w-0 space-y-3 rounded-sm border border-edge-subtle p-3" data-testid="sign-off-detail">
+    <section aria-label="Selected fix" className="layout-section min-w-0 space-y-3" data-testid="sign-off-detail">
       {proof.dialog}
       <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex items-center justify-between gap-3">
           <StatusWord state={heldRowState(row)} className="shrink-0" />
-          <Link to={reportDetailPath(row.reportId, projectId, { from: 'fixes' })} className="min-w-0 flex-1 basis-48 text-base font-semibold text-fg hover:underline">
-            {row.reportTitle ?? 'Untitled bug'}
-          </Link>
           {row.diffUrl ? (
             <Btn kind="open" size="sm" variant="link" href={row.diffUrl}>
               Open the diff
             </Btn>
           ) : null}
         </div>
+        <Link to={reportDetailPath(row.reportId, projectId, { from: 'fixes' })} className="block text-base font-semibold text-fg text-pretty hover:underline">
+          {row.reportTitle ?? 'Untitled bug'}
+        </Link>
         <p className="text-xs text-fg-secondary">
           {heldShipLine(row)}
           {when ? `, ${when}` : ''}. {verdictWords(row.verdict)}. {heldPersonWords(row)}.
@@ -197,7 +211,7 @@ export function SignOffDetail({
             {showDiff ? (
               <>
                 <FixDiffReader fixId={row.attemptId} prUrl={row.prUrl} onRead={() => setDiffRead(true)} />
-                <p className="mt-1 text-2xs text-fg-secondary" role="status">
+                <p className="mt-1 text-xs text-fg-secondary" role="status">
                   {diffRead ? 'Recorded as read. "I read it: fine" now counts as read.' : 'Keep it open for a minute: then it is recorded as read, and your "fine" counts.'}
                 </p>
               </>
@@ -255,7 +269,7 @@ export function SignOffDetail({
               </label>
             ))}
             {/* A chip + (i), not a sentence (text walls round 3). */}
-            <p className="flex items-center gap-1 text-2xs text-fg-muted">
+            <p className="flex items-center gap-1 text-xs text-fg-muted">
               <span className="rounded-sm border border-edge-subtle px-1">ticks decide nothing</span>
               <InfoHint content="The ticks are for your reading only. They stay on this page and decide nothing." />
             </p>
@@ -264,8 +278,10 @@ export function SignOffDetail({
       </div>
 
       {row.note ? <p className="text-xs text-fg-secondary">Note: {row.note}</p> : null}
+      {/* The decisions stay in view while the pane is read; Revert it sits apart, at the far end (ADR 0147). */}
+      <div className="panel-bleed -mb-3 flex flex-wrap items-center gap-2 rounded-b-md border-t border-rule-subtle bg-surface-raised px-4 py-2 lg:sticky lg:bottom-0" data-testid="sign-off-decide">
       {heldUnread(row) ? (
-        <div className="flex flex-wrap items-start gap-2 border-t border-rule-subtle pt-2">
+        <>
           {step === 'note' || (step === 'saving' && note) ? (
             <div className="flex w-full max-w-xl flex-col gap-1.5">
               <Textarea
@@ -295,7 +311,7 @@ export function SignOffDetail({
               </Btn>
             </>
           )}
-        </div>
+        </>
       ) : null}
       {message ? (
         <p className="text-xs text-fg-secondary" role="status">
@@ -303,6 +319,7 @@ export function SignOffDetail({
         </p>
       ) : null}
       {!row.pending ? <RevertIt row={row} /> : null}
+      </div>
     </section>
   )
 }
@@ -331,7 +348,7 @@ function RevertIt({ row }: { row: HeldFixRow }) {
   }
   const reasonOk = reason.trim().length >= 3 && reason.trim().length <= 300
   return (
-    <div className="border-t border-rule-subtle pt-2" data-testid="sign-off-revert">
+    <div className={open || result ? 'w-full border-t border-rule-subtle pt-2' : 'ml-auto'} data-testid="sign-off-revert">
       {proof.dialog}
       {result?.revertPrUrl ? (
         <p className="text-xs text-fg" role="status">
