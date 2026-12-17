@@ -104,8 +104,8 @@ function Row({
   return (
     <tr {...link} className={`${link.className} ci-rise ${keys.length > 0 ? 'cursor-pointer' : ''}`} style={{ animationDelay: `${index * 30}ms` }} data-testid={`heat-row-${row.id}`}>
       <th scope="row" className="max-w-56 py-0.5 pr-2 text-left align-middle font-normal">
-        <span className="block truncate text-xs font-bold text-fg">{renderLabel ? renderLabel(row) : row.label}</span>
-        {row.sub && <span className="block truncate text-3xs text-fg-secondary">{row.sub}</span>}
+        <span className="block truncate text-sm font-medium text-fg">{renderLabel ? renderLabel(row) : row.label}</span>
+        {row.sub && <span className="block truncate text-2xs text-fg-secondary">{row.sub}</span>}
       </th>
       {columns.map((col, ci) => {
         const cell = row.cells[col.id]
@@ -115,7 +115,7 @@ function Row({
           <td key={col.id} className="p-0.5 align-middle">
             {/* mushi-mushi-allowlist: a graded heat cell (the fill is the data), not a label */}
             <span
-              className={`sig-cell ci-pop flex h-6 min-w-12 items-center justify-center gap-1 rounded-xs px-1 font-mono text-2xs font-bold tabular-nums ${cls}`}
+              className={`sig-cell ci-pop flex h-6 min-w-12 items-center justify-center gap-1 rounded-xs px-1 text-xs font-semibold tabular-nums ${cls}`}
               style={{ animationDelay: `${index * 30 + ci * 15}ms` }}
               title={cell?.title ?? `${col.label}: ${typeof shown === 'string' ? shown : (cell?.value ?? 'no data')}`}
               data-col={col.id}
@@ -157,7 +157,7 @@ export function HeatGrid({
     <div className={`flex min-w-0 flex-col gap-1.5 ${className}`} data-testid={testId}>
       <div className="min-w-0 overflow-x-auto">
         <table className="w-full border-separate border-spacing-0">
-          <caption className="pb-1 text-left text-3xs font-bold tracking-wider text-fg uppercase">{caption}</caption>
+          <caption className="pb-2 text-left text-sm font-semibold text-fg">{caption}</caption>
           <thead>
             <tr>
               <th scope="col" className="pr-2 pb-1 text-left text-2xs font-semibold text-fg-secondary">
@@ -178,7 +178,7 @@ export function HeatGrid({
         </table>
       </div>
       {legend && (
-        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-3xs text-fg-secondary" data-testid={`${testId}-legend`}>
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-fg-secondary" data-testid={`${testId}-legend`}>
           {scales.has('bad') && (
             <span className="inline-flex items-center gap-0.5">
               <span className="mr-1">fewer</span>

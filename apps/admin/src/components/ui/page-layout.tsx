@@ -14,6 +14,7 @@
  */
 
 import { useId, useState, type MouseEvent, type ReactNode } from 'react'
+import { IconChevronRight } from '../icons'
 import { CARD_GRID, LIST_ROWS_GRID, PAGE_COLUMNS_GRID, PAGE_COLUMNS_PANEL_GRID } from '../../lib/pageLayout'
 
 /* ── PageColumns ────────────────────────────────────────────────────────── */
@@ -72,7 +73,7 @@ export function PageColumns({ children, aside, asideLabel = 'More on this page',
 export function ListRows({ children, className = '', ordered = false, 'aria-label': ariaLabel, 'data-testid': testId }: { children: ReactNode; className?: string; /** A ranked list (worst first): an `<ol>`. */ ordered?: boolean; 'aria-label'?: string; 'data-testid'?: string }) {
   const List = ordered ? 'ol' : 'ul'
   return (
-    <List className={`${LIST_ROWS_GRID} ${className}`} aria-label={ariaLabel} data-testid={testId}>
+    <List className={`group/rows ${LIST_ROWS_GRID} ${className}`} aria-label={ariaLabel} data-testid={testId}>
       {children}
     </List>
   )
@@ -114,7 +115,7 @@ const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="
 
 /**
  * One row of a ListRows: one line from sm. A click anywhere on the row that is not a link or a
- * control opens its detail; the ▸ toggle does the same for keyboards and screen readers.
+ * control opens its detail; the chevron does the same for keyboards and screen readers.
  */
 export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen = false, toggleLabel, className = '', id: anchor, 'data-testid': testId, dataState, data }: ListRowProps) {
   // null: the person has not toggled the row, so the page's wish (defaultOpen) decides.
@@ -159,12 +160,17 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
             aria-controls={id}
             aria-label={toggleLabel ?? 'More'}
             onClick={toggle}
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-10"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-10"
             data-testid="list-row-toggle"
           >
-            <span aria-hidden="true" className={`inline-block motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
+            <span aria-hidden="true" className={`inline-flex motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>
+              <IconChevronRight size={16} />
+            </span>
           </button>
-        ) : null}
+        ) : (
+          // A row with nothing to open keeps the toggle's place, so every row's button ends at the same x.
+          <span aria-hidden="true" className="hidden size-8 shrink-0 sm:group-has-[[data-testid=list-row-toggle]]/rows:block" />
+        )}
       </div>
       {hasDetail && open ? (
         <div id={id} className="min-w-0 basis-full cursor-auto pb-1 text-sm sm:col-span-3 sm:col-start-2" data-list-row-detail="">
@@ -214,7 +220,7 @@ export interface PageEmptyProps {
  */
 export function PageEmpty({ title, sentence, action, secondary, 'data-testid': testId = 'page-empty' }: PageEmptyProps) {
   return (
-    <div className="flex min-h-72 w-full min-w-0 flex-col items-center justify-center gap-2 py-8 text-center" data-testid={testId} data-page-empty="">
+    <div className="page-block flex min-h-72 w-full min-w-0 flex-col items-center justify-center gap-2 py-8 text-center" data-testid={testId} data-page-empty="">
       <p className="text-base font-semibold text-fg text-balance">{title}</p>
       {sentence ? <p className="max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty wrap-break-word">{sentence}</p> : null}
       {action || secondary ? (

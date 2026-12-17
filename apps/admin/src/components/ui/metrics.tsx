@@ -599,8 +599,8 @@ export function StatCard(props: StatCardProps) {
   // of linked and plain stats lines up (consistency pass 2026-12-06: Tester home's "Accepted" sat
   // flush beside three inset tiles).
   return (
-    <Card elevated className="py-4">
-      <div className="px-4" data-testid="stat-card-inset">
+    <Card elevated>
+      <div className="stat-inset px-4" data-testid="stat-card-inset">
         <StatCardBody {...props} linkTo={null} />
       </div>
     </Card>
@@ -625,7 +625,7 @@ function LinkedStatCard(props: StatCardProps & { to: string }) {
       <Link
         to={props.to}
         aria-label={spoken}
-        className="group/stat relative z-1 block rounded-[inherit] px-4 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60"
+        className="stat-inset group/stat relative z-1 block rounded-[inherit] px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60"
       >
         <StatCardBody {...props} linkTo={linkText} />
       </Link>

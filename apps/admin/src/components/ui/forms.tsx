@@ -973,18 +973,18 @@ interface EmptyStateProps {
  */
 function EditorialEmptyState({ title, description, action, hints, icon }: EmptyStateProps) {
   return (
-    <div className="py-3 text-left" data-testid="empty-state">
+    <div className="page-block py-3 text-left" data-testid="empty-state">
       {icon && (
         <div
           aria-hidden="true"
-          className="mb-3 grid h-11 w-11 place-items-center rounded-sm font-mono bg-brand/12 text-brand border border-brand/28 shadow-[inset_0_-3px_0_var(--color-brand)]"
+          className="mb-3 grid h-11 w-11 place-items-center rounded-sm bg-surface-overlay text-fg-secondary"
         >
           {icon}
         </div>
       )}
       <p className="text-sm font-semibold leading-snug text-fg">{title}</p>
       {description && (
-        <p className="text-fg-muted text-xs mt-2 max-w-prose leading-relaxed text-pretty wrap-break-word">
+        <p className="mt-1 max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty wrap-break-word">
           {description}
         </p>
       )}
@@ -1009,10 +1009,10 @@ function EditorialEmptyState({ title, description, action, hints, icon }: EmptyS
  */
 function CompactEmptyState({ title, description, action, hints }: EmptyStateProps) {
   return (
-    <div className="py-3 text-left" data-testid="empty-state">
-      <p className="text-fg-muted text-sm">{title}</p>
+    <div className="page-block py-3 text-left" data-testid="empty-state">
+      <p className="text-sm font-medium text-fg">{title}</p>
       {description && (
-        <p className="text-fg-muted text-xs mt-2 max-w-prose leading-relaxed text-pretty wrap-break-word">
+        <p className="mt-1 max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty wrap-break-word">
           {description}
         </p>
       )}
