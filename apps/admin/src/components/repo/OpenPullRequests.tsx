@@ -407,7 +407,7 @@ function OpenPullRequestRow({
           )}
         </span>
       </div>
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         {showRepo ? `${pr.repo} · ` : ''}
         {pr.headRef} → {pr.baseRef}
         {pr.author ? ` · ${pr.author}` : ''} · updated {formatRelative(pr.updatedAt)}

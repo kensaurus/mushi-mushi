@@ -543,7 +543,7 @@ function ThisWeekNarrative({ latest, projectName, stats }: ThisWeekNarrativeProp
         />
         {stats.lastJobStatus === 'failed' && stats.lastJobError && (
           <ContainedBlock tone="warn">
-            <p className="text-2xs text-danger">Last job failed: {stats.lastJobError}</p>
+            <p className="text-xs text-danger">Last job failed: {stats.lastJobError}</p>
           </ContainedBlock>
         )}
       </Card>

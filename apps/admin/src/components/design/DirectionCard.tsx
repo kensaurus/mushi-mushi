@@ -144,7 +144,7 @@ export function DirectionCard({
             </Badge>
           )}
         </div>
-        <p className="font-mono text-2xs text-fg-muted">
+        <p className="font-mono text-xs text-fg-muted">
           directions/{direction.name} · {direction.tokenCount.toLocaleString()} tokens
           {direction.issues.length > 0 ? ` · ${direction.issues.length} token issues` : ''}
         </p>
@@ -158,7 +158,7 @@ export function DirectionCard({
 
       <DirectionPhoneMock label={direction.displayName} roles={roles} word={specimen.word} sample={specimen.sample} />
       {roles.defaulted.length > 0 && (
-        <p className="text-center text-2xs text-fg-muted">
+        <p className="text-center text-xs text-fg-muted">
           No token for: {roles.defaulted.join(', ')} — shown with neutral defaults.
         </p>
       )}
@@ -187,7 +187,7 @@ export function DirectionCard({
         </ul>
       )}
       {palette.length > MAX_SWATCHES && (
-        <p className="mt-1 text-2xs text-fg-faint">+{palette.length - MAX_SWATCHES} more colour tokens</p>
+        <p className="mt-1 text-xs text-fg-faint">+{palette.length - MAX_SWATCHES} more colour tokens</p>
       )}
 
       <Heading>Contrast (computed)</Heading>
@@ -252,7 +252,7 @@ export function DirectionCard({
             const family = f.families.length > 0 ? f.families.map((n) => (n.includes(' ') ? `"${n}"` : n)).join(', ') : 'inherit'
             return (
               <li key={f.path} className="overflow-hidden border border-edge-subtle p-2.5">
-                <p className="font-mono text-2xs text-fg-muted">
+                <p className="font-mono text-xs text-fg-muted">
                   {f.role} · {f.families.join(', ') || 'no families'}
                 </p>
                 <p className="text-2xl leading-snug wrap-anywhere text-fg" style={{ fontFamily: family }}>
@@ -303,7 +303,7 @@ export function DirectionCard({
         </ul>
       )}
       {direction.assets.length > MAX_ASSETS && (
-        <p className="mt-1 text-2xs text-fg-faint">+{direction.assets.length - MAX_ASSETS} more assets</p>
+        <p className="mt-1 text-xs text-fg-faint">+{direction.assets.length - MAX_ASSETS} more assets</p>
       )}
 
       <Heading>Drift</Heading>
@@ -315,7 +315,7 @@ export function DirectionCard({
       ) : (
         <div className="flex flex-col gap-3">
           {direction.readOnly && !mine && (
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Both actions open a draft PR; neither edits this direction&apos;s own files.
             </p>
           )}

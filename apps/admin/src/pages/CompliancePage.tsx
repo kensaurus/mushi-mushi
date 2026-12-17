@@ -1109,7 +1109,7 @@ export function CompliancePage() {
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-medium truncate">{project.name}</div>
-                          <p className="text-2xs text-fg-muted">
+                          <p className="text-xs text-fg-muted">
                             {planWindow != null
                               ? `No policy yet. Reports are kept ${planWindow} days (the plan window).`
                               : 'No policy yet. Reports follow the plan window.'}

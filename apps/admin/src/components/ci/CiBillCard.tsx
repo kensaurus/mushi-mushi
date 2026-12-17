@@ -164,18 +164,18 @@ export function CiBillCard({
               {billHeadline(bill).text}
             </p>
             {bill.change && (
-              <p className="mt-0.5 text-2xs text-fg-muted" data-testid="ci-bill-change">
+              <p className="mt-0.5 text-xs text-fg-muted" data-testid="ci-bill-change">
                 Last {bill.window.days} days {formatMoney(bill.totals.netUsd)}, {formatDelta(bill.change.netUsd)} against the {bill.window.days} days before
                 {bill.change.netPct != null ? ` (${bill.change.netPct > 0 ? '+' : ''}${formatPercent(bill.change.netPct)})` : ''}.
               </p>
             )}
             {bill.repoScoped && (
-              <p className="mt-0.5 text-2xs text-fg-muted" data-testid="ci-bill-repo-scoped">
+              <p className="mt-0.5 text-xs text-fg-muted" data-testid="ci-bill-repo-scoped">
                 The whole account&apos;s bill is visible to members of the organization.
               </p>
             )}
             {!bill.windowComplete && (
-              <p className="mt-0.5 text-2xs text-fg-muted">Mushi Mushi holds part of this window so far; the totals grow as earlier days are read.</p>
+              <p className="mt-0.5 text-xs text-fg-muted">Mushi Mushi holds part of this window so far; the totals grow as earlier days are read.</p>
             )}
           </div>
 
@@ -202,7 +202,7 @@ export function CiBillCard({
                 </p>
               )}
               {bill.dataThrough && !(bill.dataThrough < bill.month.from) && (
-                <p className="mt-1 text-2xs text-fg-muted">GitHub&apos;s bill read through {bill.dataThrough}.</p>
+                <p className="mt-1 text-xs text-fg-muted">GitHub&apos;s bill read through {bill.dataThrough}.</p>
               )}
             </div>
           </div>

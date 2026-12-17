@@ -325,7 +325,7 @@ function ProjectDesign({ projectId }: { projectId: string }) {
               />
             )}
             {activeSet && (
-              <p className="text-2xs text-fg-muted">
+              <p className="text-xs text-fg-muted">
                 Active (from mushi.recipe.json): <span className="font-mono">{activeSet}</span>
               </p>
             )}

@@ -122,7 +122,7 @@ export function MonetizationCard({ orgId, iconFor }: { orgId: string; iconFor?: 
             </div>
           )}
           {data.planned.length > 0 && (
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Planned, not checked yet: {data.planned.map((id) => RULE_TITLE[id] ?? id).join(', ')} (needs the purchases SDK version from the recipe or ingest).
             </p>
           )}
@@ -175,7 +175,7 @@ function HubBlock({ hub, busy, onAsk, iconFor, planned }: { hub: MonetizationHub
           </dl>
         )
       })()}
-      {hub.metrics?.state === 'unknown' && <p className="text-2xs text-fg-muted">Numbers not read: {hub.metrics.reason}</p>}
+      {hub.metrics?.state === 'unknown' && <p className="text-xs text-fg-muted">Numbers not read: {hub.metrics.reason}</p>}
       <CatalogLine catalog={hub.catalog} />
       <ul className="divide-y divide-edge-subtle border-y border-edge-subtle" data-testid="payments-apps">
         {sortAppsWorstFirst(hub.apps).map((app) => (
@@ -206,7 +206,7 @@ function CatalogLine({ catalog }: { catalog: MonetizationHubView['catalog'] }) {
   if (catalog.state === 'read') {
     return (
       // Label above the value: at 390 "Billing / catalog" wrapped beside a path cut as "kensaurus- / spine" (round 3).
-      <p className="flex min-w-0 items-start gap-1.5 text-2xs text-fg-secondary">
+      <p className="flex min-w-0 items-start gap-1.5 text-xs text-fg-secondary">
         <StatusMark status="passed" />
         <span className="flex min-w-0 flex-col">
           <span>Billing catalog</span>
@@ -217,14 +217,14 @@ function CatalogLine({ catalog }: { catalog: MonetizationHubView['catalog'] }) {
   }
   if (catalog.state === 'error') {
     return (
-      <p className="flex items-center gap-1.5 text-2xs font-semibold text-st-failed-ink">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-st-failed-ink">
         <StatusMark status="failed" />
         Billing catalog {catalog.source} could not be read: {catalog.reason}
       </p>
     )
   }
   return (
-    <p className="flex items-center gap-1.5 text-2xs text-fg-secondary">
+    <p className="flex items-center gap-1.5 text-xs text-fg-secondary">
       <StatusMark status="idle" />
       Set <code className="font-mono">links.billing.catalog</code> in the recipe to compare against a billing catalog.
     </p>
@@ -268,7 +268,7 @@ function AppBlock({ hub, app, busy, onAsk, iconFor, planned }: { hub: Monetizati
           )}
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             <div className="min-w-0">
-              <p className="text-2xs font-semibold text-fg-secondary">Entitlements</p>
+              <p className="text-xs font-semibold text-fg-secondary">Entitlements</p>
               {app.entitlements.length === 0 ? (
                 <p className="text-xs text-fg-muted">None tied to this app.</p>
               ) : (
@@ -318,7 +318,7 @@ function OfferingsGrid({ app }: { app: MonetizationAppView }) {
   const platforms = offeringPlatforms(app)
   return (
     <div className="min-w-0">
-      <p className="text-2xs font-semibold text-fg-secondary">Offerings</p>
+      <p className="text-xs font-semibold text-fg-secondary">Offerings</p>
       {app.offerings.length === 0 ? (
         <p className="text-xs text-fg-muted">None tied to this app.</p>
       ) : (

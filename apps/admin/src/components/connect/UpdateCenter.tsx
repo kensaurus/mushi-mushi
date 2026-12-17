@@ -322,7 +322,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
 
       {state.plan && state.plan.length > 0 && view.mode !== 'up_to_date' && view.mode !== 'pr_merged' && (
         <div>
-          <p className="text-2xs text-fg-muted mb-1">What the upgrade PR changes in your repo</p>
+          <p className="text-xs text-fg-muted mb-1">What the upgrade PR changes in your repo</p>
           <BumpPlanTable bumps={state.plan} />
         </div>
       )}

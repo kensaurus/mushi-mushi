@@ -234,19 +234,19 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                   }
                   detail={
                   <div className="space-y-0.5">
-                    <p className="text-2xs text-fg-muted">
+                    <p className="text-xs text-fg-muted">
                       {showApps && apps && <>{apps} · </>}
                       <Link to={groupHref(c.groupId)} className="font-medium text-brand hover:underline max-sm:py-3" data-testid={`whats-stuck-${c.groupId}-see`}>
                         See them
                       </Link>
                     </p>
                     {c.hint && (
-                      <p className="text-2xs text-fg-secondary text-pretty" data-testid={`whats-stuck-${c.groupId}-hint`}>
+                      <p className="text-xs text-fg-secondary text-pretty" data-testid={`whats-stuck-${c.groupId}-hint`}>
                         {c.hint}
                       </p>
                     )}
                     {d && (
-                      <p className={`text-2xs ${d.ok > 0 ? 'text-ok-foreground' : 'text-danger-foreground'}`} role="status" data-testid={`whats-stuck-${c.groupId}-done`}>
+                      <p className={`text-xs ${d.ok > 0 ? 'text-ok-foreground' : 'text-danger-foreground'}`} role="status" data-testid={`whats-stuck-${c.groupId}-done`}>
                         {d.undone ?? (
                           <>
                             {d.ok > 0 ? `Done · ${d.ok} ${d.verb}` : 'Nothing changed'}

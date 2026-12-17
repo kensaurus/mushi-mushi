@@ -100,7 +100,7 @@ export function GateFindingCard({
           </>
         }
         detail={
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {f.gate ? gateLabel(f.gate) : 'Check'}
             {f.rule_id ? ` · rule ${f.rule_id}` : ''}
           </p>

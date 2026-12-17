@@ -405,12 +405,12 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
                 }}
               />
               {effortNotes[s.uid] && !problem && (
-                <p className="text-2xs text-fg-secondary" role="status" data-testid="step-effort-note">
+                <p className="text-xs text-fg-secondary" role="status" data-testid="step-effort-note">
                   {effortNotes[s.uid]}
                 </p>
               )}
               {problem && (
-                <p className="text-2xs font-semibold text-st-failed-ink" role="alert" data-testid="step-problem">
+                <p className="text-xs font-semibold text-st-failed-ink" role="alert" data-testid="step-problem">
                   {problem}.
                 </p>
               )}
@@ -477,7 +477,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
         </div>
       )}
       {draft.some((s) => s.origin != null && stepPrice(prices, s, now) === null) && (
-        <p className="text-2xs text-fg-muted">A model marked “no price” stays as it is; switch it to a priced one to change it.</p>
+        <p className="text-xs text-fg-muted">A model marked “no price” stays as it is; switch it to a priced one to change it.</p>
       )}
 
       <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-edge-subtle bg-surface-root px-4 py-2.5">

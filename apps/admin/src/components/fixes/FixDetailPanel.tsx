@@ -206,7 +206,7 @@ export function FixDetailPanel({
           />
         </div>
       ) : (
-        <p className="text-2xs text-fg-faint">Loading timeline…</p>
+        <p className="text-xs text-fg-faint">Loading timeline…</p>
       )}
 
       {fix.rationale && (

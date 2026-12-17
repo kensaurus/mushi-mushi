@@ -37,7 +37,7 @@ export function PromptDriftCard() {
           </ul>
         )}
         {loading ? (
-          <p className="text-2xs text-fg-muted">Loading grades…</p>
+          <p className="text-xs text-fg-muted">Loading grades…</p>
         ) : rows.length === 0 ? (
           <EmptyState
             title="No grades yet"

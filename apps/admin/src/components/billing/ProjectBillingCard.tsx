@@ -143,7 +143,7 @@ export function ProjectBillingCard({
               </SignalChip>
             )}
           </div>
-          <p className="mt-1 text-2xs text-fg-muted">
+          <p className="mt-1 text-xs text-fg-muted">
             Team plan: it covers every app in this team, and the diagnoses and spend cap are shared.
           </p>
         </div>
@@ -314,7 +314,7 @@ export function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick
                 </span>
               </header>
               {billingInterval === 'annual' && (
-                <p className="text-2xs text-fg-muted mt-0.5" data-testid="plan-price-breakdown">
+                <p className="text-xs text-fg-muted mt-0.5" data-testid="plan-price-breakdown">
                   {annualPrice != null
                     ? <>Billed yearly · works out to ${formatPlanUsd(annualPrice / 12)}/mo{p.annual_discount_pct != null ? <> · {p.annual_discount_pct}% off monthly</> : null}</>
                     : 'Annual price unavailable right now; monthly only.'}
@@ -410,7 +410,7 @@ function InvoicesSection({ projectId, hasCustomer, isComplimentary }: InvoicesSe
   if (invoicesQuery.error) {
     return (
       <div className="border-t border-edge-subtle pt-2 flex items-center justify-between gap-2">
-        <p className="text-2xs text-danger">
+        <p className="text-xs text-danger">
           Could not load invoices: {invoicesQuery.error}
         </p>
         <button

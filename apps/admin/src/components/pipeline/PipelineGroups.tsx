@@ -497,7 +497,7 @@ function GroupCard({ group, props, marked, inSection = false }: { group: Pipelin
         </span>
       </div>
       {group.settings?.hint && (
-        <p className="-mt-1 px-2.5 pb-2 text-2xs text-fg-muted" data-testid={`pipeline-group-${group.id}-settings-hint`}>
+        <p className="-mt-1 px-2.5 pb-2 text-xs text-fg-muted" data-testid={`pipeline-group-${group.id}-settings-hint`}>
           {group.settings.hint}
         </p>
       )}
@@ -665,7 +665,7 @@ function ActionSection({ action, groups, props, markId }: { action: PipelineActi
   return (
     <li className="space-y-1" data-testid={`pipeline-action-section-${action}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
-        <p className="text-2xs font-semibold text-fg-secondary" data-testid={`pipeline-action-section-${action}-head`}>
+        <p className="text-xs font-semibold text-fg-secondary" data-testid={`pipeline-action-section-${action}-head`}>
           {label}:{' '}
           <span className="font-normal text-fg-muted">
             {countWords(groups.length, 'group')}, {countWords(ids.length, 'item')}
@@ -712,7 +712,7 @@ export function PipelineGroups(props: Props) {
           <ActionSection key={`section:${b.action}`} action={b.action} groups={b.groups} props={props} markId={markId} />
         ) : b.kind === 'reason' ? (
           <li key={`reason:${b.label}`} className="space-y-1" data-testid="pipeline-agent-outcome-section">
-            <p className="px-1 pt-1 text-2xs font-semibold text-fg-secondary">
+            <p className="px-1 pt-1 text-xs font-semibold text-fg-secondary">
               {b.label}:{' '}
               <span className="font-normal text-fg-muted">
                 {countWords(b.groups.length, 'group')}, {countWords(b.groups.reduce((n, g) => n + g.count, 0), 'report')}, no PR opened
@@ -722,7 +722,7 @@ export function PipelineGroups(props: Props) {
           </li>
         ) : b.headed ? (
           <li key={`other:${i}`} className="space-y-1" data-testid="pipeline-other-section">
-            <p className="px-1 pt-1 text-2xs font-semibold text-fg-secondary">
+            <p className="px-1 pt-1 text-xs font-semibold text-fg-secondary">
               Other: <span className="font-normal text-fg-muted">{countWords(b.groups.length, 'group')}, {countWords(b.groups.reduce((n, g) => n + g.count, 0), 'item')}</span>
             </p>
             <ul className="space-y-1">{b.groups.map(card)}</ul>

@@ -106,7 +106,7 @@ export function PageActionMap({
             {pageMapSummary(pages)}
           </span>
         </h2>
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-muted">
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
           {(['broken', 'warn', 'ok', 'unknown'] as const).map((h) => (
             <span key={h} className="inline-flex items-center gap-1">
               <span aria-hidden="true" className={`h-2 w-2 rounded-full ${DOT[h]}`} />
@@ -153,7 +153,7 @@ export function PageActionMap({
                   </li>
                 ))}
               </ul>
-              {more > 0 && !onShowAll ? <p className="mt-1 px-1 text-2xs text-fg-muted">+{more} more</p> : null}
+              {more > 0 && !onShowAll ? <p className="mt-1 px-1 text-xs text-fg-muted">+{more} more</p> : null}
               {more > 0 && onShowAll ? (
                 <button
                   type="button"

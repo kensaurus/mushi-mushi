@@ -237,7 +237,7 @@ export function ConnectionGrid({
               data-testid="integrations-group"
             >
               {g.heading}
-              {g.lede ? <p className="-mt-1 mb-2 w-0 min-w-full text-2xs leading-snug text-fg-secondary">{g.lede}</p> : null}
+              {g.lede ? <p className="-mt-1 mb-2 w-0 min-w-full text-xs leading-snug text-fg-secondary">{g.lede}</p> : null}
               {live.length > 0 && (
                 <ul className="flex flex-wrap gap-2">
                   {live.map((tile, i) => (

@@ -136,7 +136,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
       {sentryProjects.length > 0 ? (
         // Shown up front: an app often reports to several Sentry projects
         // (web + server), and the search covers one at a time.
-        <p className="text-2xs text-fg-secondary">
+        <p className="text-xs text-fg-secondary">
           Linked Sentry {sentryProjects.length === 1 ? 'project' : 'projects'}:{' '}
           {sentryProjects.map((slug, i) => (
             <span key={slug}>
@@ -207,7 +207,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
       {error && <ErrorAlert title="Import failed" message={error} />}
       {result && (
         <div className="space-y-1">
-          <p className="text-2xs text-fg-secondary">
+          <p className="text-xs text-fg-secondary">
             {lastSearch ? `Page ${page}${result.sentryProject ? ` of ${result.sentryProject}` : ''}: ` : ''}
             {result.created.length} new · {result.linked.length} already in Mushi Mushi · {result.failed} not imported
             {result.indexing.queued ? ` · indexing ${result.indexing.paths} stack file(s)` : ''}
@@ -233,7 +233,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
               Load next page
             </Btn>
           ) : lastSearch ? (
-            <p className="text-2xs text-fg-faint">That was the last page of this search.</p>
+            <p className="text-xs text-fg-faint">That was the last page of this search.</p>
           ) : null}
         </div>
       )}

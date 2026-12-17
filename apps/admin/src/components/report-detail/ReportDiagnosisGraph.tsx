@@ -353,7 +353,7 @@ export function ReportDiagnosisGraph({
                     <span className="text-3xs text-fg-faint">{lane.hint}</span>
                   </header>
                   {laneNodes.length === 0 ? (
-                    <p className="relative z-10 text-2xs text-fg-faint">Nothing yet.</p>
+                    <p className="relative z-10 text-xs text-fg-faint">Nothing yet.</p>
                   ) : (
                     laneNodes.map((n) => (
                       <NodeButton key={n.id} node={n} selected={selected === n.id} step={stepOf.get(n.id) ?? null} onSelect={select} />

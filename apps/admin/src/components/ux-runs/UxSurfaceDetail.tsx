@@ -112,7 +112,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-fg">{surface.label}</h2>
-          <p className="font-mono text-2xs text-fg-muted">
+          <p className="font-mono text-xs text-fg-muted">
             {surface.path} · {surface.kind}
           </p>
         </div>
@@ -172,7 +172,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
                 <span>◀ Before · problem score {surface.penalty_before ?? '—'}</span>
                 <span>{afterLabel} · problem score {afterScore ?? '—'} ▶</span>
               </div>
-              <p className={`text-2xs text-fg-muted ${vp === 'mobile' ? 'max-w-sm' : ''}`}>
+              <p className={`text-xs text-fg-muted ${vp === 'mobile' ? 'max-w-sm' : ''}`}>
                 Drag the handle: left of it is before, right of it is after. One screenshot split in two, not cut off.
               </p>
             </>
@@ -261,7 +261,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
             ) : null}
           </ol>
           {iterations[0] && (
-            <p className="mt-1 font-mono text-2xs text-fg-muted">
+            <p className="mt-1 font-mono text-xs text-fg-muted">
               {iterations[0].agent}
               {iterations[0].model ? ` · ${iterations[0].model}` : ''}
             </p>

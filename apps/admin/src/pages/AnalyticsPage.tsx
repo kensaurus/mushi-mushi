@@ -271,7 +271,7 @@ function NoEventsYet() {
         Call <span className="font-mono">track()</span> once from your app to fill in volume, funnels, paths, people and retention.
       </p>
       <CodeValue value={TRACK_SNIPPET} copyable />
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         Do Not Track and Global Privacy Control browsers send nothing.{' '}
         <a href={DOCS_URL} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-link underline underline-offset-2">
           Analytics SDK docs →
@@ -453,7 +453,7 @@ function PathsTab({ availableEvents }: { availableEvents: string[] }) {
                   </li>
                 ))}
               </ol>
-              <p className="mt-2 text-2xs text-fg-faint">
+              <p className="mt-2 text-xs text-fg-faint">
                 {fmt(paths.data.total)} sessions had {eventLabel(paths.data.from_event)}.
               </p>
             </>

@@ -438,7 +438,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
       </div>
       {!isLive && publishBlocked && (
         // Why Publish is grey, said once beside it (2026-11-18: disabled with no reason).
-        <p id="rewards-publish-blocked" className="-mt-4 text-2xs text-fg-muted sm:text-right" data-testid="rewards-publish-blocked">
+        <p id="rewards-publish-blocked" className="-mt-4 text-xs text-fg-muted sm:text-right" data-testid="rewards-publish-blocked">
           {publishBlocked}
         </p>
       )}
@@ -563,7 +563,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                   onChange={e => { setMonthlyBudget(e.target.value) }}
                   placeholder="0 = no cap"
                 />
-                <p className="mt-1 text-2xs text-fg-faint">
+                <p className="mt-1 text-xs text-fg-faint">
                   Mushi Mushi funds redemptions; this caps per-project Tremendous spend.
                 </p>
               </div>

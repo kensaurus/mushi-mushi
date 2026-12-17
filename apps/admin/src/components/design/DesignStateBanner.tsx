@@ -73,7 +73,7 @@ export function DesignStateBanner({ design, tokenIssueCount = 0 }: { design: Des
         <RecipeStateChip state={shown.state} />
         <span className="text-xs text-fg-secondary">{shown.reason}</span>
       </div>
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         {snap ? (
           <>
             Tokens read from {sourceLabel}

@@ -426,7 +426,7 @@ export function QueryPage() {
         <Card className="p-3">
           <div className="mb-2 text-xs font-semibold">Approved tables</div>
           <ContainedBlock tone="muted" className="mb-3">
-            <p className="text-2xs leading-relaxed text-fg-muted">
+            <p className="text-xs leading-relaxed text-fg-muted">
               Raw SQL mode accepts SELECT-only statements. Bind your project with <code className="text-brand">$1</code> — max 100 rows returned.
             </p>
           </ContainedBlock>
@@ -739,7 +739,7 @@ export function QueryPage() {
               />
             ) : (
               <ContainedBlock tone="muted" className="py-4 text-center">
-                <p className="text-2xs italic text-fg-muted">
+                <p className="text-xs italic text-fg-muted">
                   Write a SQL query above and press <Kbd>⌘↵</Kbd> or click Run.
                 </p>
               </ContainedBlock>

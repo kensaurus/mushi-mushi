@@ -313,7 +313,7 @@ export function SsoPage() {
             <Btn kind="save" glyph="plus" onClick={addProvider} disabled={submitting} loading={submitting}>
               Add Provider
             </Btn>
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               {form.providerType === 'saml'
                 ? 'On submit, Mushi Mushi calls the Supabase Auth Admin API to register the SAML provider. We surface the resulting ACS URL + Entity ID below for you to paste into your IdP.'
                 : 'OIDC providers are stored for audit but Mushi Mushi cannot auto-register them — Supabase\u2019s GoTrue Admin API does not yet expose an OIDC endpoint. Submitting saves the issuer and client ID so you can quote them in a Supabase support ticket. For a fully self-service flow today, use SAML 2.0.'}
@@ -327,7 +327,7 @@ export function SsoPage() {
               <h3 className="text-xs font-semibold text-ok">
                 Provider registered — finish IdP setup
               </h3>
-              <p className="text-2xs text-fg-secondary">
+              <p className="text-xs text-fg-secondary">
                 Paste these values into your identity provider so it can post SAML responses back to
                 Supabase Auth.
               </p>

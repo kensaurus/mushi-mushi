@@ -169,7 +169,7 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
         </p>
       ) : null}
       {cards.some((c) => c.provider === 'cursor') && (
-        <p className="text-2xs text-fg-muted">Cursor doesn&apos;t report a balance, so its cards count fixes instead of credits.</p>
+        <p className="text-xs text-fg-muted">Cursor doesn&apos;t report a balance, so its cards count fixes instead of credits.</p>
       )}
     </div>
   )
@@ -229,7 +229,7 @@ function CountdownCard({ card }: { card: CreditCountdown }) {
           )}
         </p>
       </div>
-      <p className="mt-0.5 text-2xs text-fg-muted">
+      <p className="mt-0.5 text-xs text-fg-muted">
         {card.daysLeft === 0 ? (card.verb === 'expires' ? 'Credits ended' : 'Resets today') : `${card.verb === 'expires' ? 'Expires' : 'Resets'} ${card.date}`}
       </p>
       <div

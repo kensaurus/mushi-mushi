@@ -525,7 +525,7 @@ function FreshEyesRunView({
           <Btn kind="destructive" glyph="stop" variant="ghost" size="sm" className="mt-2" onClick={cancel} loading={cancelling}>
             Cancel
           </Btn>
-          {cancelError && <p className="mt-1 text-2xs text-danger">{cancelError}</p>}
+          {cancelError && <p className="mt-1 text-xs text-danger">{cancelError}</p>}
         </Callout>
       )}
       {run.status === 'running' && sessions.length === 0 && (
@@ -543,7 +543,7 @@ function FreshEyesRunView({
           </p>
         </Callout>
       )}
-      {run.status === 'done' && run.detail && <p className="text-2xs text-fg-muted">{run.detail}</p>}
+      {run.status === 'done' && run.detail && <p className="text-xs text-fg-muted">{run.detail}</p>}
       {sessions.length > 1 && (
         <SegmentedControl
           size="sm"
@@ -557,7 +557,7 @@ function FreshEyesRunView({
       {(run.status === 'done' || findings.length > 0) && (
         <section aria-label="Findings" className="flex flex-col gap-1">
           <h3 className="text-xs font-semibold text-fg">What it found</h3>
-          {findings.length === 0 && <p className="text-2xs text-fg-muted">Nothing confirmed.</p>}
+          {findings.length === 0 && <p className="text-xs text-fg-muted">Nothing confirmed.</p>}
           <ul className="flex flex-col gap-1">
             {findings.map((f) => (
               <li key={f.fingerprint} className="flex items-start gap-2 text-xs">
@@ -569,7 +569,7 @@ function FreshEyesRunView({
             ))}
           </ul>
           {detail.reports.length > 0 && (
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Filed as{' '}
               {detail.reports.map((r, i) => (
                 <span key={r.id}>
@@ -619,7 +619,7 @@ function SessionTimeSplit({ session }: { session: FreshEyesSession }) {
         <span className="ci-grow-x h-full ci-heat-5" style={{ width: `${appPct}%` }} />
         <span className="ci-grow-x h-full ci-heat-2" style={{ width: `${total > 0 ? 100 - appPct : 0}%` }} />
       </span>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-2xs text-fg-secondary">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-fg-secondary">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-3 rounded-xs ci-heat-5" aria-hidden="true" />
           App wait <span className="font-bold text-fg tabular-nums">{formatSeconds(session.app_seconds)}</span>

@@ -127,7 +127,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
                   <span className="font-medium text-fg">{r.name}</span>
                   <StatusPill status={r.canFix ? 'passed' : 'failed'} label={r.canFix ? 'Can be fixed now' : 'Cannot be fixed now'} />
                 </p>
-                {r.why && <p className="text-2xs text-fg-secondary" data-testid={`who-fixes-app-${r.projectId}-why`}>{r.why}</p>}
+                {r.why && <p className="text-xs text-fg-secondary" data-testid={`who-fixes-app-${r.projectId}-why`}>{r.why}</p>}
                 <ol className="space-y-1" aria-label="Who fixes it, in order, and who pays">
                   {r.fixers.map((f, i) => (
                     <li key={f.id} className="flex items-baseline gap-1.5">

@@ -301,7 +301,7 @@ function Actions({ state, dispatch, onChanged }: { state: CiPanelState; dispatch
           Open on GitHub <IconExternalLink size={10} />
         </a>
       </div>
-      {a.repair.state === 'confirm' && <p className="text-2xs text-fg-secondary">An agent fixes the code on the pull request without weakening tests.</p>}
+      {a.repair.state === 'confirm' && <p className="text-xs text-fg-secondary">An agent fixes the code on the pull request without weakening tests.</p>}
       {outcomes.map((k) =>
         a[k].state === 'error' ? (
           <ErrorLine key={k} text={a[k].message ?? 'That did not work.'} fix={a[k].fix} />

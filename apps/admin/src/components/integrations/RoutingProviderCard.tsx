@@ -116,7 +116,7 @@ export function RoutingProviderCard({
               />
             </div>
 
-            <p className="text-2xs text-fg-secondary mt-1.5 pl-2 border-l border-brand/20 leading-snug">{provider.whyItMatters}</p>
+            <p className="text-xs text-fg-secondary mt-1.5 pl-2 border-l border-brand/20 leading-snug">{provider.whyItMatters}</p>
             {!existing && provider.capabilitiesOnceConnected.length > 0 && (
               <ul className="mt-1.5 space-y-1 text-2xs">
                 {provider.capabilitiesOnceConnected.map((capability) => (
@@ -128,7 +128,7 @@ export function RoutingProviderCard({
               </ul>
             )}
             {existing?.last_synced_at && (
-              <p className="text-2xs text-fg-faint mt-0.5">
+              <p className="text-xs text-fg-faint mt-0.5">
                 Last sync <RelativeTime value={existing.last_synced_at} />
               </p>
             )}

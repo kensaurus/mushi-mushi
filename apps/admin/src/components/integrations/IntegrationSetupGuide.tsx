@@ -32,7 +32,7 @@ export function IntegrationSetupGuide({
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-        <p className="text-2xs font-medium text-fg-secondary">
+        <p className="text-xs font-medium text-fg-secondary">
           How to connect {label}
         </p>
         {consoleUrl && (

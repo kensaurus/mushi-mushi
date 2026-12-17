@@ -120,7 +120,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
             Iterations
           </p>
           {iterations.length === 0 ? (
-            <p className="text-2xs italic text-fg-muted">
+            <p className="text-xs italic text-fg-muted">
               {run.status === 'queued'
                 ? 'Waiting to start — click Trigger now to invoke the runner.'
                 : 'No iterations recorded yet.'}
@@ -147,7 +147,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
                       </span>
                     </div>
                     {iter.critique_text && (
-                      <p className="mt-1 line-clamp-2 text-2xs text-fg-muted">{iter.critique_text}</p>
+                      <p className="mt-1 line-clamp-2 text-xs text-fg-muted">{iter.critique_text}</p>
                     )}
                   </div>
                 </button>
@@ -229,7 +229,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
         {run.status === 'succeeded' && iterations.length > 0 && (
           <div className="rounded-md border border-ok/30 bg-ok/5 px-4 py-3">
             <p className="text-sm font-medium text-ok">Run succeeded — export critique</p>
-            <p className="mt-1 text-2xs text-fg-muted">
+            <p className="mt-1 text-xs text-fg-muted">
               Copy the full critique chain to paste into a GitHub PR description or Linear issue.
             </p>
             <Btn kind="bring" glyph="copy"

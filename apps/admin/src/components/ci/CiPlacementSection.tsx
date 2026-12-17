@@ -339,7 +339,7 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
                   </div>
                 </div>
               )}
-              <p id={`${groupId}-hint`} className="text-2xs text-fg-muted">
+              <p id={`${groupId}-hint`} className="text-xs text-fg-muted">
                 {data.canDecide
                   ? 'Preview changes nothing. Apply now makes exactly the change you previewed, and it can be reverted below.'
                   : 'Preview changes nothing. A request changes nothing until an owner or admin approves it and runs it within the hour.'}
@@ -553,8 +553,8 @@ function RequestRow({ r, data, onChanged }: { r: PlacementRequestRow; data: CiPl
           <RelativeTime value={r.requested_at} />
         </span>
       </div>
-      {r.reason && <p className="text-2xs text-fg-muted">“{r.reason}”</p>}
-      {r.error && <p className="text-2xs text-danger">{r.error}</p>}
+      {r.reason && <p className="text-xs text-fg-muted">“{r.reason}”</p>}
+      {r.error && <p className="text-xs text-danger">{r.error}</p>}
       {r.status === 'pending_approval' && data.canDecide && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-2xs text-fg-muted">
@@ -585,7 +585,7 @@ function RequestRow({ r, data, onChanged }: { r: PlacementRequestRow; data: CiPl
         </div>
       )}
       {error && (
-        <p className="text-2xs text-danger" role="alert">
+        <p className="text-xs text-danger" role="alert">
           {error}
         </p>
       )}
@@ -647,7 +647,7 @@ export function CiPlacementSection({
                 )
               })}
             </div>
-            <p className="text-2xs text-fg-muted" aria-hidden="true">
+            <p className="text-xs text-fg-muted" aria-hidden="true">
               ● your machines · ○ GitHub-hosted · – no job seen this week
             </p>
           </>

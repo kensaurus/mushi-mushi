@@ -102,7 +102,7 @@ export function UxRunProgress({ run, surfaces }: { run: UxRunListItem; surfaces:
           </span>
         </Callout>
       )}
-      <p className="font-mono text-2xs text-fg-muted">{who}</p>
+      <p className="font-mono text-xs text-fg-muted">{who}</p>
       {run.error && (
         <Callout tone="danger">
           <span className="text-xs">{run.error.split('\n')[0]}</span>

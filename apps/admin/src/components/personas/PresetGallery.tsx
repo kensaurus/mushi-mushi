@@ -33,7 +33,7 @@ export function PresetGallery({
                 <PersonaAvatar persona={p} size="md" decorative />
                 <div className="min-w-0 flex-1">
                   <h3 className="text-sm font-semibold text-fg">{p.name}</h3>
-                  <p className="text-2xs text-fg-secondary">{p.blurb}</p>
+                  <p className="text-xs text-fg-secondary">{p.blurb}</p>
                 </div>
               </div>
               <PersonaChips persona={p} />

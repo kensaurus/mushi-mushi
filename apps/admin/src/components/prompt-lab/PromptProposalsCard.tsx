@@ -24,7 +24,7 @@ export function PromptProposalsCard({ proposals, prompts, onReview, onDismiss }:
     <section data-testid="prompt-proposals-card">
       <Card elevated className="p-3">
         <h3 className="text-xs font-semibold text-fg-secondary mb-1">Ready to switch: needs your approval</h3>
-        <p className="text-2xs text-fg-muted mb-2 leading-snug">
+        <p className="text-xs text-fg-muted mb-2 leading-snug">
           These versions grade higher than the one in use. Mushi Mushi does not switch on its own.
         </p>
         <ul className="divide-y divide-edge-subtle">

@@ -133,7 +133,7 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
         </p>
       )}
       {item.failingChecks.length > 0 && (
-        <p className={`${statusInHeader ? '' : 'mt-1 '}flex flex-wrap items-center gap-1 text-2xs text-fg-muted`} data-testid="report-fix-failing-checks">
+        <p className={`${statusInHeader ? '' : 'mt-1 '}flex flex-wrap items-center gap-1 text-xs text-fg-muted`} data-testid="report-fix-failing-checks">
           <span>{statusInHeader ? 'Failing checks:' : 'Failing:'}</span>
           {item.failingChecks.slice(0, 8).map((c) => (
             <Badge key={c} tone="danger">{c}</Badge>
@@ -155,13 +155,13 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
             <p className="mt-0.5 text-fg-secondary wrap-break-word">{item.review.summary}</p>
           ) : null}
           {findings.length > FINDINGS_SHOWN ? (
-            <p className="mt-0.5 text-2xs text-fg-muted">{findings.length - FINDINGS_SHOWN} more on the pull request.</p>
+            <p className="mt-0.5 text-xs text-fg-muted">{findings.length - FINDINGS_SHOWN} more on the pull request.</p>
           ) : null}
           {askNode ? (
             <div className="mt-1" data-testid="report-fix-review-ask">
               {askNode}
               {autoStopped ? (
-                <p className="mt-0.5 text-2xs text-fg-secondary" data-testid="report-fix-auto-stopped">
+                <p className="mt-0.5 text-xs text-fg-secondary" data-testid="report-fix-auto-stopped">
                   Automatic review changes stopped: {autoStopped.replace(/\.$/, '')}. Ask for changes, and say what to change yourself.
                 </p>
               ) : null}

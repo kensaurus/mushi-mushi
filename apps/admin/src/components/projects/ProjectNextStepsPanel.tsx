@@ -202,7 +202,7 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
         </div>
       </div>
       {noRepo > 0 && bulkRows.size > 0 && (
-        <p className="border-t border-edge-subtle px-3 py-1.5 text-2xs text-fg-muted" data-testid="project-needs-no-repo">
+        <p className="border-t border-edge-subtle px-3 py-1.5 text-xs text-fg-muted" data-testid="project-needs-no-repo">
           {noRepo} {noRepo === 1 ? 'app has' : 'apps have'} no connected repo, so no upgrade PR can be opened for {noRepo === 1 ? 'it' : 'them'}.
         </p>
       )}

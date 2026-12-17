@@ -619,7 +619,7 @@ export function IntegrationsPage() {
       case 'claude_code_agent':
         return (
           <div id={`platform-card-${id}`} className="scroll-mt-chrome space-y-2">
-            <p className="text-2xs leading-snug text-fg-secondary">
+            <p className="text-xs leading-snug text-fg-secondary">
               Or fix bugs with the agent in your own editor from{' '}
               <Link to="/mcp" className="text-accent-foreground underline underline-offset-2 hover:text-accent max-sm:py-3">
                 Editor agents
@@ -630,7 +630,7 @@ export function IntegrationsPage() {
               <div key={def.kind}>{platformCard(def, { dependency: true })}</div>
             ))}
             {id === 'cursor_cloud' && cursorCreditsNote ? (
-              <p className="text-2xs leading-snug text-fg-secondary" data-testid="cursor-credits-ended-note">
+              <p className="text-xs leading-snug text-fg-secondary" data-testid="cursor-credits-ended-note">
                 {cursorCreditsNote}{' '}
                 <Link to="/credits" className="text-accent-foreground underline underline-offset-2 hover:text-accent">
                   Spend credits
@@ -696,7 +696,7 @@ export function IntegrationsPage() {
       case 'langfuse':
         return (
           <div className="space-y-2">
-            <p className="text-2xs leading-snug text-fg-secondary">Advanced: trace Mushi Mushi&apos;s AI calls in your own Langfuse.</p>
+            <p className="text-xs leading-snug text-fg-secondary">Advanced: trace Mushi Mushi&apos;s AI calls in your own Langfuse.</p>
             {PLATFORM_DEFS.filter((d) => d.group === 'advanced').map((def) => (
               <div key={def.kind} id={`platform-card-${def.kind}`} className="scroll-mt-chrome">
                 {platformCard(def)}
@@ -819,7 +819,7 @@ export function IntegrationsPage() {
         <Panel>
           <div id="alerts" className="scroll-mt-chrome px-4 py-3">
             <h4 className="mb-1 text-xs font-semibold text-fg-secondary">Alert events</h4>
-            <p className="mb-3 text-2xs leading-snug text-fg-secondary">
+            <p className="mb-3 text-xs leading-snug text-fg-secondary">
               Choose which events send an alert to every connected channel for this project.
             </p>
             <NotificationPrefsMatrix

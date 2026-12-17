@@ -215,7 +215,7 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
           /* Success state */
           <div className="px-4 py-6 text-center space-y-2">
             <p className="text-xs text-fg-secondary leading-relaxed max-w-xs mx-auto">{config.successBody}</p>
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Track status anytime on{' '}
               <Link to="/feedback" className="text-accent-foreground hover:text-accent font-medium" onClick={onClose}>
                 My feedback
@@ -225,7 +225,7 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
             {submittedTicketId && (
               <p className="text-3xs text-fg-faint font-mono">#{submittedTicketId.slice(0, 8)}</p>
             )}
-            <p className="text-2xs text-fg-muted">Closing in a moment…</p>
+            <p className="text-xs text-fg-muted">Closing in a moment…</p>
             <div className="pt-2 flex justify-center gap-2">
               <Btn kind="open"
                 to={submittedTicketId ? `/feedback?ticket=${submittedTicketId}` : '/feedback'}
@@ -260,7 +260,7 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
 
             <div className="px-4 py-4 space-y-3">
               {/* Incentive line */}
-              <p className="text-2xs text-fg-muted leading-snug">{config.incentive}</p>
+              <p className="text-xs text-fg-muted leading-snug">{config.incentive}</p>
 
               {/* Subject */}
               <div className="space-y-1">
@@ -309,7 +309,7 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
 
               {/* Error */}
               {error && (
-                <p role="alert" className={`text-2xs rounded-sm px-2 py-1.5 leading-snug ${CHIP_TONE.danger}`}>
+                <p role="alert" className={`text-xs rounded-sm px-2 py-1.5 leading-snug ${CHIP_TONE.danger}`}>
                   {error}
                 </p>
               )}

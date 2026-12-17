@@ -390,7 +390,7 @@ export function McpAuthPage() {
               </span>
             </label>
           ) : null}
-          <p className="mt-3 text-2xs text-fg-muted">
+          <p className="mt-3 text-xs text-fg-muted">
             {keyNote} After approval you'll be sent back to{' '}
             <code className="font-mono">{txnInfo?.redirect_host}</code>.
           </p>

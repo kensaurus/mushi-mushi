@@ -110,7 +110,7 @@ function AdviceCard({ group, jobs }: { group: CiAdviceGroup; jobs: Map<string, C
       ))}
       {group.fixable.length > 0 && group.fixable.length <= FIX_BUTTONS_INLINE && (
         <div className="flex flex-col gap-2" aria-label="Fix with a pull request">
-          <p className="text-2xs text-fg-muted">Or let Mushi Mushi open it as a draft pull request for you to review:</p>
+          <p className="text-xs text-fg-muted">Or let Mushi Mushi open it as a draft pull request for you to review:</p>
           {group.fixable.map((f) => (
             <CiCostFixButton key={f.key} fixable={f} initialJob={jobs.get(costFixKey(f.autofix)) ?? null} />
           ))}

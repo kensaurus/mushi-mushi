@@ -635,7 +635,7 @@ function AppGroups({
       </h3>
       {groups.shared.causes.length > 0 && (
         <div className="mb-2">
-          <p className="mb-1 text-2xs font-semibold text-fg-secondary">Across apps</p>
+          <p className="mb-1 text-xs font-semibold text-fg-secondary">Across apps</p>
           <ul className="flex flex-col gap-2" data-testid="ci-causes-shared">
             {groups.shared.causes.map((c) => (
               <CauseCard key={c.key} c={c} />
@@ -788,7 +788,7 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
             </div>
           )}
           {drafts.length > 0 && (
-            <p className="mt-1.5 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="ci-broke-drafts">
+            <p className="mt-1.5 flex flex-wrap items-center gap-1 text-xs text-fg-secondary" data-testid="ci-broke-drafts">
               <StatusMark status="cancelled" />
               <span>{drafts.length} draft {drafts.length === 1 ? 'PR' : 'PRs'} skip CI:</span>
               {drafts.map((g) => (

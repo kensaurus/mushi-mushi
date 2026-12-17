@@ -79,7 +79,7 @@ export function McpOverviewPanel({
           {MCP_USE_CASES.slice(0, PROMPTS_SHOWN).map((uc) => (
             <li key={uc.title} className="flex min-w-0 items-start gap-2">
               <div className="min-w-0 flex-1">
-                <p className="text-2xs font-semibold text-fg-muted">{uc.title}</p>
+                <p className="text-xs font-semibold text-fg-muted">{uc.title}</p>
                 <p className="text-sm leading-snug text-fg">&ldquo;{uc.ask}&rdquo;</p>
               </div>
               <CopyButton value={uc.ask} label={`Copy "${uc.ask}"`} className="mt-1 shrink-0" />

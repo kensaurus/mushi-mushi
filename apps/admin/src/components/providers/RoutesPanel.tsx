@@ -102,7 +102,7 @@ function CheaperModels({ apps, found, failed, appName, onOpen }: { apps: readonl
     <Callout tone="neutral" label="Cheaper model available">
       <div data-testid="routes-cheaper">
         {!found || found.items.length === 0 ? (
-          <p className="text-2xs text-fg-secondary" data-testid="routes-cheaper-empty">
+          <p className="text-xs text-fg-secondary" data-testid="routes-cheaper-empty">
             {failed && !found
               ? "Couldn't read the model check's suggestions from the Ops hub. Refresh to try again."
               : found
@@ -215,7 +215,7 @@ export function RoutesPanel({ apps, health, appName, overview, report, onDismiss
               </ul>
             </section>
           ))}
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             Every change is recorded on <Link to="/providers?tab=history" className="font-semibold text-accent">History</Link>.
           </p>
         </section>

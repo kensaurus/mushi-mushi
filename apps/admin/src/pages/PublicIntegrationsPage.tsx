@@ -225,7 +225,7 @@ function IntegrationTile({ integration }: { integration: Integration }) {
             <p className="font-medium leading-none text-editorial-ink">
               {integration.name}
             </p>
-            <p className="mt-1 font-mono text-2xs text-editorial-ink-faint">
+            <p className="mt-1 font-mono text-xs text-editorial-ink-faint">
               {integration.pkg}
             </p>
           </div>
@@ -377,7 +377,7 @@ export function PublicIntegrationsPage() {
             aria-labelledby="integrations-heading"
             className="rounded-[1.5rem] border border-editorial-rule bg-editorial-paper px-5 py-8 sm:px-8 sm:py-10"
           >
-            <p className="font-mono text-2xs uppercase tracking-[0.32em] text-editorial-ink-muted">
+            <p className="font-mono text-xs uppercase tracking-[0.32em] text-editorial-ink-muted">
               <span className="text-editorial-ink">Ecosystem</span>
               <span className="mx-2 opacity-40">/</span>
               plug in, don&rsquo;t rip out
@@ -409,7 +409,7 @@ export function PublicIntegrationsPage() {
                   <p className="font-serif text-2xl font-semibold leading-none text-editorial-ink">
                     {n}
                   </p>
-                  <p className="mt-1 font-mono text-2xs uppercase tracking-[0.16em] text-editorial-ink-muted">
+                  <p className="mt-1 font-mono text-xs uppercase tracking-[0.16em] text-editorial-ink-muted">
                     {hint ? <span className="opacity-60">{hint} </span> : null}
                     {label}
                   </p>
@@ -429,7 +429,7 @@ export function PublicIntegrationsPage() {
                 orphan onto a second row. */}
             <p
               aria-hidden
-              className="flex items-center gap-1.5 font-mono text-2xs uppercase tracking-[0.16em] text-editorial-ink-faint"
+              className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.16em] text-editorial-ink-faint"
             >
               <IconSliders size={12} />
               Filter by category
@@ -539,7 +539,7 @@ export function PublicIntegrationsPage() {
                 'linear-gradient(135deg, var(--color-editorial-paper) 0%, color-mix(in oklch, var(--color-editorial-vermillion) 8%, var(--color-editorial-paper)) 100%)',
             }}
           >
-            <p className="font-mono text-2xs uppercase tracking-[0.32em] text-editorial-ink-muted">
+            <p className="font-mono text-xs uppercase tracking-[0.32em] text-editorial-ink-muted">
               <span className="text-editorial-vermillion">Plugin SDK</span>
               <span className="mx-2 opacity-40">/</span>
               yours in minutes
@@ -598,7 +598,7 @@ function GroupLabel({
 }) {
   return (
     <div className="mb-3 mt-2 flex items-center gap-3">
-      <p className="font-mono text-2xs font-semibold uppercase tracking-[0.24em] text-editorial-ink">
+      <p className="font-mono text-xs font-semibold uppercase tracking-[0.24em] text-editorial-ink">
         <span
           className={`mr-1.5 ${direction === 'inbound' ? 'text-editorial-vermillion' : 'text-editorial-ink-muted'}`}
           aria-hidden

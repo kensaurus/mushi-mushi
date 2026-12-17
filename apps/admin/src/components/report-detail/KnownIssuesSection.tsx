@@ -117,7 +117,7 @@ export function KnownIssuesSection({
     return (
       <Section title="Others who hit this" icon={<IconLink />}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-2xs text-fg-faint leading-snug min-w-0">
+          <p className="text-xs text-fg-faint leading-snug min-w-0">
             Look for GitHub issues, merged fixes and answers about this error.
           </p>
           {action}
@@ -151,7 +151,7 @@ export function KnownIssuesSection({
               {issue.attached_by ? <Badge>Attached by hand</Badge> : null}
             </div>
             {issue.snippet ? (
-              <p className="text-2xs text-fg-secondary leading-snug mt-0.5 line-clamp-3 wrap-break-word">
+              <p className="text-xs text-fg-secondary leading-snug mt-0.5 line-clamp-3 wrap-break-word">
                 {issue.snippet}
               </p>
             ) : null}

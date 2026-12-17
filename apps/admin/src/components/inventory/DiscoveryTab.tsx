@@ -314,7 +314,7 @@ export function DiscoveryTab({ projectId, onAccepted }: Props) {
       <Card className="p-4 space-y-3">
         <header className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-2xs text-fg-secondary font-semibold">SDK Passive Discovery</p>
+            <p className="text-xs text-fg-secondary font-semibold">SDK Passive Discovery</p>
             <h2 className="text-base font-semibold text-fg">From SDK ping to active inventory</h2>
           </div>
           <Btn kind="bring" glyph="refresh" type="button" size="sm" variant="ghost" onClick={() => discovery.reload()}>
@@ -542,7 +542,7 @@ function ProposalsList({
     <Card className="p-4 space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-2xs text-fg-secondary font-semibold">All proposals</p>
+          <p className="text-xs text-fg-secondary font-semibold">All proposals</p>
           <h2 className="text-base font-semibold text-fg">Drafts &amp; accepted versions</h2>
         </div>
         <Btn kind="bring" glyph="refresh" type="button" size="sm" variant="ghost" onClick={onRefresh}>
@@ -564,7 +564,7 @@ function ProposalsList({
                   {p.observation_count} routes
                 </span>
               </p>
-              <p className="text-2xs text-fg-faint">
+              <p className="text-xs text-fg-faint">
                 {consoleDate(p.created_at, { time: true })}
                 {p.decided_at && p.status !== 'draft' && (
                   <> · decided {formatRelative(p.decided_at)}</>
@@ -615,7 +615,7 @@ function ObservedRoutesSection({
     <Card className="p-4 space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-2xs text-fg-secondary font-semibold">SDK observations</p>
+          <p className="text-xs text-fg-secondary font-semibold">SDK observations</p>
           <h2 className="text-base font-semibold text-fg">Routes the SDK has seen</h2>
         </div>
         <span className="text-2xs text-fg-faint tabular-nums">
@@ -875,7 +875,7 @@ function LiveCrawlCard({
             <span className="text-sm font-semibold text-fg">Map from live app</span>
             <SignalChip tone="info" className="text-3xs font-semibold">no SDK needed</SignalChip>
           </div>
-          <p className="text-2xs text-fg-muted mt-0.5">
+          <p className="text-xs text-fg-muted mt-0.5">
             Crawl any live URL with Firecrawl. Claude maps the pages into user stories — no hand-written YAML required.
           </p>
         </div>
@@ -950,7 +950,7 @@ function LiveCrawlCard({
               />
               {/* No dollar estimate: the price catalog has no Firecrawl rate, so
                   any figure here would be invented (cost catalog, 2026-11-25). */}
-              <p className="text-2xs text-fg-faint">
+              <p className="text-xs text-fg-faint">
                 Each page uses Firecrawl credits and one model call drafts the stories. What a run cost shows on{' '}
                 <Link to="/cost" className="underline">AI spend</Link>.
               </p>
@@ -967,7 +967,7 @@ function LiveCrawlCard({
                   Browserbase (not available for crawls yet)
                 </option>
               </select>
-              <p className="text-2xs text-fg-faint">
+              <p className="text-xs text-fg-faint">
                 Live crawls run on Firecrawl. Browserbase is used for QA story runs, not for mapping.
               </p>
             </div>
@@ -995,8 +995,8 @@ function LiveCrawlCard({
         <div className="border-t border-edge/50 pt-3 flex items-center gap-3">
           <div className="w-4 h-4 border-2 border-brand border-t-transparent rounded-full animate-spin shrink-0" aria-hidden />
           <div className="min-w-0 flex-1">
-            <p className="text-2xs font-medium text-fg">Crawling {latestRun.base_url}…</p>
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs font-medium text-fg">Crawling {latestRun.base_url}…</p>
+            <p className="text-xs text-fg-muted">
               {latestRun.status === 'running' && latestRun.pages_crawled != null
                 ? `${latestRun.pages_crawled} pages scraped`
                 : 'Starting crawl…'}
@@ -1008,7 +1008,7 @@ function LiveCrawlCard({
       {/* Recent runs list */}
       {runs.length > 0 && !isActive && (
         <div className="border-t border-edge/50 pt-3 space-y-2">
-          <p className="text-2xs text-fg-secondary font-semibold">Recent crawls</p>
+          <p className="text-xs text-fg-secondary font-semibold">Recent crawls</p>
           {runs.slice(0, 5).map(run => (
             <div key={run.id} className="flex items-center gap-3 text-2xs">
               <Badge

@@ -452,7 +452,7 @@ export function ContentQualityPage() {
         {!loading && items.length > 0 && (
           <>
             {/* Column guide — only visible when table is populated */}
-            <p className="mb-2 text-2xs text-fg-muted">
+            <p className="mb-2 text-xs text-fg-muted">
               Click any row to view the full asset context and trigger regeneration.
             </p>
 

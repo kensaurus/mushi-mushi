@@ -63,7 +63,7 @@ export function SyntheticReportsCard() {
       <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
         <div className="min-w-0">
           <h3 className="text-xs font-semibold text-fg-secondary">Synthetic reports</h3>
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             LLM-generated bug reports with expected classifications. Use them to validate prompt changes without waiting for real users.
           </p>
         </div>

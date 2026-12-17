@@ -198,7 +198,7 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
 
       {dispatchState.error && (
         <ContainedBlock tone="warn" label="Could not start the fix">
-          <p className="text-2xs text-danger wrap-break-word text-pretty">{dispatchState.error}</p>
+          <p className="text-xs text-danger wrap-break-word text-pretty">{dispatchState.error}</p>
         </ContainedBlock>
       )}
 
@@ -261,7 +261,7 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
           <summary className="cursor-pointer list-none text-fg-secondary hover:text-fg">
             <span className="inline-block transition-transform group-open:rotate-90" aria-hidden="true">▸</span> The last attempt stopped with an error. Details
           </summary>
-          <p className="mt-1 font-mono text-2xs text-danger wrap-anywhere">{latest.error}</p>
+          <p className="mt-1 font-mono text-xs text-danger wrap-anywhere">{latest.error}</p>
         </details>
       )}
     </Card>

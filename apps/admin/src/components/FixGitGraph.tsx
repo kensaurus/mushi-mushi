@@ -217,7 +217,7 @@ export function FixGitGraph({
 
   if (!events || events.length === 0) {
     return (
-      <p className={`text-2xs text-fg-faint ${className}`}>No timeline events yet.</p>
+      <p className={`text-xs text-fg-faint ${className}`}>No timeline events yet.</p>
     )
   }
 

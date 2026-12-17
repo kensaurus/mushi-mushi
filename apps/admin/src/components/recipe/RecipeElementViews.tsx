@@ -138,7 +138,7 @@ function SchemaPanel({ view }: { view: SchemaView }) {
         </tbody>
       </TableShell>
       {view.totalTables > view.tables.length && (
-        <p className="text-2xs text-fg-muted">Showing {view.tables.length.toLocaleString()} of {view.totalTables.toLocaleString()} tables.</p>
+        <p className="text-xs text-fg-muted">Showing {view.tables.length.toLocaleString()} of {view.totalTables.toLocaleString()} tables.</p>
       )}
     </div>
   )
@@ -206,7 +206,7 @@ function CiPanel({ view }: { view: CiView }) {
           })}
         </tbody>
       </TableShell>
-      <p className="text-2xs text-fg-muted">{view.note}</p>
+      <p className="text-xs text-fg-muted">{view.note}</p>
     </div>
   )
 }
@@ -270,7 +270,7 @@ function DeployPanel({ view }: { view: DeployView }) {
         })}
       </ul>
       {view.undeclared.length > 0 && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           Observed but no longer declared: <span className="font-mono">{view.undeclared.join(', ')}</span>
         </p>
       )}
@@ -335,7 +335,7 @@ function EnvPanel({ view }: { view: EnvView }) {
           </HelpNote>
         </div>
       )}
-      {view.truncated && <p className="text-2xs text-fg-muted">More undeclared names exist than are shown.</p>}
+      {view.truncated && <p className="text-xs text-fg-muted">More undeclared names exist than are shown.</p>}
     </div>
   )
 }

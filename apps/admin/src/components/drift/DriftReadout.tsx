@@ -60,8 +60,8 @@ export function DriftReadout({ stats, fetchedAt, validating }: DriftReadoutProps
           <EndpointCodeRow label="Admin API base" url={RESOLVED_EXTERNAL_API_URL} />
           <div className="mt-2 rounded-md border border-edge-subtle bg-surface-root/40 px-3 py-2">
             <p className="mb-1 text-3xs font-semibold text-fg-secondary">Drift API</p>
-            <p className="font-mono text-2xs text-fg-secondary break-all">GET /v1/admin/drift/findings</p>
-            <p className="mt-1 font-mono text-2xs text-fg-secondary break-all">POST /v1/admin/drift/scan</p>
+            <p className="font-mono text-xs text-fg-secondary break-all">GET /v1/admin/drift/findings</p>
+            <p className="mt-1 font-mono text-xs text-fg-secondary break-all">POST /v1/admin/drift/scan</p>
           </div>
         </ReadoutSection>
         <ReadoutSection title="Live signals" icon={<IconHealth size={14} aria-hidden />}>

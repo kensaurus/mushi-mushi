@@ -115,7 +115,7 @@ export function StorePanel({ projectId }: { projectId: string }) {
                   </li>
                 ))}
               </ul>
-              <p className="mt-1 text-2xs text-fg-faint">{data.checklist.note}</p>
+              <p className="mt-1 text-xs text-fg-faint">{data.checklist.note}</p>
             </div>
           )}
         </div>

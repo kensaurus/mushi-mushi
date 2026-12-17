@@ -123,7 +123,7 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
               ))}
             </div>
             {chosen && (
-              <p className="flex flex-wrap items-baseline gap-x-2 text-2xs text-fg-muted" data-testid="pipeline-train-detail">
+              <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-fg-muted" data-testid="pipeline-train-detail">
                 <StatusPill status={trainStatus(chosen.state)} label={chosen.state} />
                 {chosen.prNumber ? (
                   <a href={`https://github.com/${repo.repo}/pull/${chosen.prNumber}`} target="_blank" rel="noreferrer" className="font-mono hover:text-fg hover:underline">
@@ -138,7 +138,7 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
               </p>
             )}
             {repo.topFailures.length > 0 && (
-              <p className="flex flex-wrap items-center gap-1 text-2xs text-fg-muted">
+              <p className="flex flex-wrap items-center gap-1 text-xs text-fg-muted">
                 <span>Fails most on:</span>
                 {repo.topFailures.map((f) => (
                   <StatusPill key={f.check} status="failed" label={`${f.check} ×${f.count}`} />
@@ -146,7 +146,7 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
               </p>
             )}
             {result && (
-              <p className={`text-2xs ${result.ok ? 'text-ok-foreground' : 'text-warn-foreground'}`} role="status" data-testid={`pipeline-train-${repo.repo}-result`}>
+              <p className={`text-xs ${result.ok ? 'text-ok-foreground' : 'text-warn-foreground'}`} role="status" data-testid={`pipeline-train-${repo.repo}-result`}>
                 {result.message}
               </p>
             )}

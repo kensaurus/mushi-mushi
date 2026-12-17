@@ -1092,7 +1092,7 @@ function JudgeGradeRows({ evals }: { evals: readonly EvalRow[] }) {
                 {e.classification_agreed === false && <span className="text-warn-foreground" aria-label="Disagreed">✗</span>}
               </span>
             </div>
-            <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-2xs text-fg-muted">
+            <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-muted">
               {dims.map(([label, v]) => (
                 <span key={label} className="whitespace-nowrap">
                   {label} <ScorePill value={v} />
@@ -1100,8 +1100,8 @@ function JudgeGradeRows({ evals }: { evals: readonly EvalRow[] }) {
               ))}
             </p>
             {/* The grader's first sentence; the whole note is the tooltip (text walls round 3: 100–165-word notes at 390). */}
-            {note ? <p className="line-clamp-1 text-2xs text-fg-muted" title={note}>{firstSentence(note) ?? note}</p> : null}
-            <p className="flex flex-wrap items-center gap-x-2 text-2xs text-fg-faint">
+            {note ? <p className="line-clamp-1 text-xs text-fg-muted" title={note}>{firstSentence(note) ?? note}</p> : null}
+            <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-faint">
               {e.report_severity ? <SignalChip tone={severityChipTone(e.report_severity)}>{e.report_severity}</SignalChip> : null}
               {e.prompt_version ? <span className="font-mono">{e.prompt_version}</span> : null}
               <RelativeTime value={e.created_at} />
@@ -1219,7 +1219,7 @@ function JudgePromptTable({
                     <summary className="cursor-pointer text-xs">
                       <span className="font-medium text-fg">{baselineOnly.length} steps</span> run one version each, nothing being tested
                     </summary>
-                    <p className="mt-1 text-2xs leading-relaxed text-fg-secondary">
+                    <p className="mt-1 text-xs leading-relaxed text-fg-secondary">
                       {baselineOnly.map((st) => `${st.label} (${st.rows.map((r) => r.version).join(', ')})`).join(' · ')}
                     </p>
                   </details>

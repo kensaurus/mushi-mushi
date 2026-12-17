@@ -188,7 +188,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
 
       {q.error && <PageLoadError error={q.error} code={q.errorCode} resource="personas" endpoint={path} requestId={q.requestId} onRetry={q.reload} />}
 
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         Pick one when you start a{' '}
         <Link className="text-brand underline underline-offset-2" to="/first-user-test">
           first-time user test
@@ -201,7 +201,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
           <p className="text-xs text-fg-secondary">You can see this app’s personas. Viewers cannot add, change or delete them.</p>
         </Callout>
       )}
-      {atLimit && data.canEdit && <p className="text-2xs text-fg-secondary">This app keeps at most {data.limit} personas. Delete one to add another.</p>}
+      {atLimit && data.canEdit && <p className="text-xs text-fg-secondary">This app keeps at most {data.limit} personas. Delete one to add another.</p>}
       {notice && !actionError && (
         <p role="status" className="text-xs text-fg-secondary">
           {notice}

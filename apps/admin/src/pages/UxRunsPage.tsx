@@ -149,7 +149,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
         helpFlowPath="/ux-runs"
       />
       <UxViewSwitch view="runs" />
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         Want to know if a new user gets through your app? That is the <Link className="text-brand underline underline-offset-2" to="/first-user-test">first-time user test</Link>.
       </p>
 
@@ -179,7 +179,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
 
         {list.data && <UxStartRunCard hasRuns={runs.length > 0} projectId={projectId} />}
         {list.data && runs.length === 0 && (
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             Exploring your app never sends a write request. Sign-in screens: run <code>mushi ux login --url http://localhost:5173</code> first.
           </p>
         )}

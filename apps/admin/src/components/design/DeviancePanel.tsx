@@ -58,7 +58,7 @@ function Breakdown({ rows }: { rows: DevianceBreakdownEntry[] }) {
           ))}
         </tbody>
       </table>
-      <p className="mt-1 text-2xs text-fg-faint">
+      <p className="mt-1 text-xs text-fg-faint">
         Density is findings per 1,000 scanned lines (for contrast: the failing share of pairs).
       </p>
     </div>
@@ -91,7 +91,7 @@ function Trend({ trend }: { trend: Array<{ at: string; score: number | null; sta
         yAxisCaption="score"
         ariaLabel="Drift score per check, lower is better"
       />
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         Lower is better.{omitted > 0 ? ` ${omitted} unscored run${omitted === 1 ? ' is' : 's are'} left out.` : ''}
       </p>
     </div>
@@ -100,7 +100,7 @@ function Trend({ trend }: { trend: Array<{ at: string; score: number | null; sta
 
 function Suggestion({ suggestion }: { suggestion: DevianceSuggestion }) {
   return (
-    <p className="text-2xs text-fg-muted">
+    <p className="text-xs text-fg-muted">
       Use <span className="font-mono text-fg">{suggestion.token}</span>
       {suggestion.cssVar && (
         <>

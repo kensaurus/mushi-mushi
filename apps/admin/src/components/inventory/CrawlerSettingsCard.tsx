@@ -136,7 +136,7 @@ export function CrawlerSettingsCard({ projectId }: Props) {
   if (q.loading && !data) {
     return (
       <Card className="p-4">
-        <p className="text-2xs text-fg-muted">Loading crawler settings…</p>
+        <p className="text-xs text-fg-muted">Loading crawler settings…</p>
       </Card>
     )
   }
@@ -383,7 +383,7 @@ function Field({
     <div className="space-y-1">
       <label className="text-2xs font-semibold text-fg-secondary block">{label}</label>
       {children}
-      {hint && <p className="text-2xs text-fg-faint leading-relaxed">{hint}</p>}
+      {hint && <p className="text-xs text-fg-faint leading-relaxed">{hint}</p>}
     </div>
   )
 }

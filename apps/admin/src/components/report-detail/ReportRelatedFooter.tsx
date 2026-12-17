@@ -81,7 +81,7 @@ function RelatedLinkCard({ to, label, description, external }: RelatedLink) {
         {label}
         {external ? <IconExternalLink /> : <IconArrowRight />}
       </p>
-      <p className="text-2xs text-fg-muted mt-0.5">{description}</p>
+      <p className="text-xs text-fg-muted mt-0.5">{description}</p>
     </>
   )
   if (external) {

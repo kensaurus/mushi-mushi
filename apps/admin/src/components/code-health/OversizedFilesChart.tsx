@@ -74,7 +74,7 @@ export function OversizedFilesChart({
         })}
       </ul>
       {sorted.length > shown.length ? (
-        <p className="text-2xs text-fg-faint">{sorted.length - shown.length} more files are listed below.</p>
+        <p className="text-xs text-fg-faint">{sorted.length - shown.length} more files are listed below.</p>
       ) : null}
     </figure>
   )

@@ -242,7 +242,7 @@ export function PromptStageTable({
         </span>
       </div>
       {prompts.length === 0 ? (
-        <p className="text-2xs text-fg-faint">No prompts registered for this stage.</p>
+        <p className="text-xs text-fg-faint">No prompts registered for this stage.</p>
       ) : (
         // A 390px card is narrower than version ids such as
         // v1-baseline-auto-20261028 plus the action buttons. `truncate`

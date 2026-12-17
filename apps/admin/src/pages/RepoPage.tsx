@@ -413,7 +413,7 @@ export function RepoPage() {
       {activity ? (
         activity.length === 0 && activityError ? (
           <div className="space-y-2">
-            <p className="text-2xs text-danger">{activityError}</p>
+            <p className="text-xs text-danger">{activityError}</p>
             <Btn
               type="button"
               variant="ghost"
@@ -425,7 +425,7 @@ export function RepoPage() {
             </Btn>
           </div>
         ) : activity.length === 0 ? (
-          <p className="text-2xs text-fg-faint">No repo activity yet.</p>
+          <p className="text-xs text-fg-faint">No repo activity yet.</p>
         ) : (
           <div className="space-y-2">
             <SegmentedControl<ActivityKind | 'all'>
@@ -457,7 +457,7 @@ export function RepoPage() {
           </div>
         )
       ) : (
-        <p className="text-2xs text-fg-faint">Loading activity…</p>
+        <p className="text-xs text-fg-faint">Loading activity…</p>
       )}
     </Card>
   )

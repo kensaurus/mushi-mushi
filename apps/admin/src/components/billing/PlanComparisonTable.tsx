@@ -314,7 +314,7 @@ export function PlanComparisonTable({
               <span>prices in USD, plus tax where it applies</span>
             </p>
             {currentUsage && (
-              <p className="mt-1 text-2xs text-fg-secondary">
+              <p className="mt-1 text-xs text-fg-secondary">
                 Each column shows whether your{' '}
                 <span className="font-mono text-fg">{currentUsage.apps.toLocaleString()}</span>{' '}
                 app{currentUsage.apps === 1 ? '' : 's'} and{' '}

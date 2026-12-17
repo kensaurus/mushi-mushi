@@ -286,7 +286,7 @@ export function GrowthPage() {
           </SelectField>
         </div>
         {data?.generated_at && (
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             Generated {shortDateTime(data.generated_at)}
           </p>
         )}
@@ -410,7 +410,7 @@ export function GrowthPage() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-faint">
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-faint">
               <span>Under each number: share lost from the stage before, same week. Page views count views, not people, so Signups has none. Newest week first.</span>
               {emptyWeeks.length > 0 && (
                 <button type="button" className="text-link hover:underline" onClick={() => setShowEmptyWeeks((v) => !v)} data-testid="growth-empty-weeks-toggle">

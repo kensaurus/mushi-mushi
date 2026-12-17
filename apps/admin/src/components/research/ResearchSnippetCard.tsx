@@ -56,7 +56,7 @@ export function ResearchSnippetCard({ snippet, onAttach }: Props) {
       </div>
 
       {snippet.snippet && (
-        <p className="mb-3 line-clamp-4 text-2xs leading-relaxed text-fg-secondary">{snippet.snippet}</p>
+        <p className="mb-3 line-clamp-4 text-xs leading-relaxed text-fg-secondary">{snippet.snippet}</p>
       )}
 
       {snippet.attached_to_report_id ? (

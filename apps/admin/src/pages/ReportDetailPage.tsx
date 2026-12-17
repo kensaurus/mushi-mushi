@@ -509,9 +509,9 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
             >
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold text-fg">{skill.title || skill.slug}</p>
-                <p className="text-2xs font-mono text-fg-muted">{skill.slug}</p>
-                <p className="text-2xs text-fg-muted mt-0.5">{skill.rationale}</p>
-                <p className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-2xs text-fg-muted">
+                <p className="text-xs font-mono text-fg-muted">{skill.slug}</p>
+                <p className="text-xs text-fg-muted mt-0.5">{skill.rationale}</p>
+                <p className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-xs text-fg-muted">
                   <span className="shrink-0">Share triage link</span>
                   <code
                     className="min-w-0 break-all font-mono text-brand"
@@ -1126,7 +1126,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
           {/* Phase 4a: trace waterfall — client requests + backend spans in causal order */}
           {((report.network_logs?.some((r) => r.traceId)) || (report.backend_spans?.length ?? 0) > 0) && (
             <div className="mt-2">
-              <p className="text-2xs font-medium text-fg-faint mb-1">Trace waterfall (client → backend)</p>
+              <p className="text-xs font-medium text-fg-faint mb-1">Trace waterfall (client → backend)</p>
               <TraceWaterfall
                 networkRequests={report.network_logs}
                 backendSpans={report.backend_spans}

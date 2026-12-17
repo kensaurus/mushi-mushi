@@ -214,7 +214,7 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
               </Btn>
             </div>
             {sentTo && (
-              <p className="mt-1.5 flex items-center gap-1 text-2xs font-medium text-ok-foreground" role="status" data-testid="fix-sent-to">
+              <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-ok-foreground" role="status" data-testid="fix-sent-to">
                 <span aria-hidden="true">✓</span> Sent to {sentTo}.
               </p>
             )}

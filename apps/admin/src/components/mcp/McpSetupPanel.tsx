@@ -177,7 +177,7 @@ export function McpSetupPanel({
               </Btn>
             </div>
           )}
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {/* Text walls round 3: the how is in the Connect page itself. */}
             Faster:{' '}
             <Link to="/connect" className="text-accent-foreground hover:text-accent underline underline-offset-2">
@@ -312,7 +312,7 @@ export function McpSetupPanel({
             <div className="px-3 pb-3 space-y-1.5">
               {monorepoNote && (
                 <div className="rounded-sm border border-info/30 bg-info-muted/10 px-2 py-1.5">
-                  <p className="text-2xs text-info font-semibold mb-0.5">Monorepo install guidance</p>
+                  <p className="text-xs text-info font-semibold mb-0.5">Monorepo install guidance</p>
                   <pre className="text-2xs text-fg-secondary whitespace-pre-wrap font-mono leading-snug">{monorepoNote}</pre>
                 </div>
               )}
@@ -539,7 +539,7 @@ export function McpSetupPanel({
                         <Badge>active</Badge>
                       )}
                     </div>
-                    <p className="text-2xs text-fg-faint font-mono break-words mt-0.5">{serverSlug}</p>
+                    <p className="text-xs text-fg-faint font-mono break-words mt-0.5">{serverSlug}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <ClientConnectButton

@@ -70,8 +70,8 @@ export function AccessChangeList({
     `/v1/org/${orgId}/members/${userId}/access-plan?change=${change}`,
     { scope: 'none' },
   )
-  if (loading && !data) return <p className="text-2xs text-fg-muted">Checking what this changes…</p>
-  if (error) return <p className="text-2xs text-fg-muted">Mushi Mushi could not list what this changes. Keys this person made still stop working.</p>
+  if (loading && !data) return <p className="text-xs text-fg-muted">Checking what this changes…</p>
+  if (error) return <p className="text-xs text-fg-muted">Mushi Mushi could not list what this changes. Keys this person made still stop working.</p>
   if (!data?.available) return null
 
   const names = data.appNames ?? {}
@@ -85,7 +85,7 @@ export function AccessChangeList({
     onTickedChange?.(on ? [...new Set([...ticked, id])] : ticked.filter((x) => x !== id))
 
   const nothing = apps.length === 0 && revoked.length === 0 && narrowed.length === 0 && unknown.length === 0 && rows.length === 0 && moving === 0
-  if (nothing) return <p className="text-2xs text-fg-muted">No apps or keys change hands.</p>
+  if (nothing) return <p className="text-xs text-fg-muted">No apps or keys change hands.</p>
 
   return (
     <div className="space-y-2 text-2xs text-fg-secondary">

@@ -80,7 +80,7 @@ function PreviewBar({ built, blocked, locked, previewing, onPreview }: { built: 
           </span>
         )}
       </div>
-      {blocked && <p className="text-2xs text-fg-muted">Read-only: {blocked}</p>}
+      {blocked && <p className="text-xs text-fg-muted">Read-only: {blocked}</p>}
     </div>
   )
 }
@@ -115,7 +115,7 @@ export function GatesForm({ files, locked, previewing, onPreview, onEdit }: Chan
       </HelpNote>
       <fieldset className="flex flex-col gap-1.5" disabled={off}>
         <legend className="text-xs font-medium text-fg-secondary">Budgets</legend>
-        {draft.budgets.length === 0 && <p className="text-2xs text-fg-muted">No budgets yet.</p>}
+        {draft.budgets.length === 0 && <p className="text-xs text-fg-muted">No budgets yet.</p>}
         {draft.budgets.map((row, i) => (
           <div key={i} className="flex items-center gap-1.5">
             <input
@@ -144,7 +144,7 @@ export function GatesForm({ files, locked, previewing, onPreview, onEdit }: Chan
       </fieldset>
       <fieldset className="flex flex-col gap-1.5" disabled={off}>
         <legend className="text-xs font-medium text-fg-secondary">Cadence</legend>
-        {draft.cadence.length === 0 && <p className="text-2xs text-fg-muted">No cadence set; gates count as stale after 7 days.</p>}
+        {draft.cadence.length === 0 && <p className="text-xs text-fg-muted">No cadence set; gates count as stale after 7 days.</p>}
         {draft.cadence.map((row, i) => (
           <div key={i} className="flex items-center gap-1.5">
             <input
@@ -201,7 +201,7 @@ export function EnvForm({ files, locked, previewing, onPreview, onEdit }: Change
       </HelpNote>
       <fieldset className="flex flex-col gap-2" disabled={off}>
         <legend className="sr-only">Declared env names</legend>
-        {rows.length === 0 && <p className="text-2xs text-fg-muted">No env names declared yet.</p>}
+        {rows.length === 0 && <p className="text-xs text-fg-muted">No env names declared yet.</p>}
         {rows.map((row, i) => (
           <div key={i} className="flex flex-col gap-1.5 rounded-sm border border-edge-subtle/60 p-2">
             <div className="flex items-center gap-1.5">
@@ -245,7 +245,7 @@ export function EnvForm({ files, locked, previewing, onPreview, onEdit }: Change
             onEdit()
           }}
         />
-        {exampleBlocked && <p className="text-2xs text-fg-muted">{exampleBlocked}</p>}
+        {exampleBlocked && <p className="text-xs text-fg-muted">{exampleBlocked}</p>}
       </div>
       <PreviewBar built={built} blocked={blocked} locked={locked} previewing={previewing} onPreview={onPreview} />
     </div>

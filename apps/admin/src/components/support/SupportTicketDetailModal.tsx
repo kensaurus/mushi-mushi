@@ -106,7 +106,7 @@ export function SupportTicketDetailModal({
       <div className="space-y-3 text-xs">
         {release && release.status === 'published' && (
           <ContainedBlock tone="ok" className="space-y-1">
-            <p className="text-2xs font-semibold">
+            <p className="text-xs font-semibold">
               Shipped in release
             </p>
             <p className="text-sm font-bold tabular-nums">

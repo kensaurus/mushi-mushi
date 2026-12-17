@@ -31,14 +31,14 @@ export function ActiveJobCard({ job, onCancel }: ActiveJobProps) {
               {job.id.slice(0, 8)}…
             </span>
           </div>
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {job.trigger === 'manual' ? 'Manual run' : 'Scheduled cron'}
             {' · '}Started <RelativeTime value={job.started_at ?? job.created_at} />
             {elapsed != null && (
               <span className="tabular-nums text-fg-faint"> · {elapsed}s elapsed</span>
             )}
           </p>
-          <p className="mt-1 text-2xs text-fg-faint">
+          <p className="mt-1 text-xs text-fg-faint">
             Typical runtime 20–60s. The page refreshes automatically while this job is queued or running.
           </p>
           <div className="mt-3 h-1 overflow-hidden rounded-full bg-edge-subtle">
@@ -73,7 +73,7 @@ export function LastFailureNote({ jobs, sentence, onRetry, retrying }: FailureNo
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="mb-1 text-xs font-semibold text-danger">Last weekly summary failed</div>
-          <p className="text-2xs text-fg-muted leading-relaxed">{sentence}</p>
+          <p className="text-xs text-fg-muted leading-relaxed">{sentence}</p>
           <p className="mt-1 text-3xs text-fg-faint">
             <RelativeTime value={latest.finished_at ?? latest.created_at} />
           </p>

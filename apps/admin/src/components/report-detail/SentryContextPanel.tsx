@@ -314,7 +314,7 @@ export function SentryContextPanel({
     >
       {seenInSentryAt ? (
         <p
-          className="mb-2 flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted"
+          className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted"
           data-testid="sentry-last-event"
           title={`${consoleDate(seenInSentryAt, { time: true })}. Sentry's own last event for this issue, as of the last time Mushi Mushi heard from Sentry about it.`}
         >
@@ -324,7 +324,7 @@ export function SentryContextPanel({
         </p>
       ) : lastEventAt && (
         <p
-          className="mb-2 flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted"
+          className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted"
           data-testid="sentry-last-event"
           title={`${consoleDate(lastEventAt, { time: true })}. Mushi Mushi records the event it filed this from, and a later one only when it reopens a fixed report; Sentry may have seen newer events.`}
         >
@@ -512,7 +512,7 @@ export function SentryContextPanel({
       )}
 
       {!unified.length && !hasTags && hasSentry && !hideNoBreadcrumbsNote && (
-        <p className="text-2xs text-fg-faint italic mt-1">
+        <p className="text-xs text-fg-faint italic mt-1">
           No breadcrumbs were captured for this report — Sentry IDs only.
         </p>
       )}
@@ -520,7 +520,7 @@ export function SentryContextPanel({
       {issueUrl && (
         // One text run beside the icon: as an inline-flex row each text node
         // became its own squeezed column at 390px (sweep 2026-11-18).
-        <p className="mt-3 flex items-start gap-1 text-2xs text-fg-muted" data-testid="sentry-backlink-note">
+        <p className="mt-3 flex items-start gap-1 text-xs text-fg-muted" data-testid="sentry-backlink-note">
           <IconLink className="size-3 mt-0.5 shrink-0" />
           <span className="min-w-0">
             Bidirectional link: this report's id is also tagged on the Sentry scope as{' '}

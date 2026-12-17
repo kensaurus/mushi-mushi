@@ -147,13 +147,13 @@ export function ChangePlanDialog({ target, onClose, onChanged }: ChangePlanDialo
                   <>Nothing is charged now.</>
                 )}
               </InlineProof>
-              <p className="text-2xs text-fg-muted">Any tax that applies is shown on the Stripe invoice.</p>
-              <p className="text-2xs text-fg-muted">
+              <p className="text-xs text-fg-muted">Any tax that applies is shown on the Stripe invoice.</p>
+              <p className="text-xs text-fg-muted">
                 Unused time on the current plan is credited and the new plan is prorated.
                 {preview.resets_billing_date ? ' Your billing date moves to today.' : ''}
               </p>
             </ContainedBlock>
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               {preview.overage_billed
                 ? 'Diagnoses above the included amount are billed monthly at the plan’s overage rate, up to your spend cap.'
                 : 'Annual plans include a fixed number of diagnoses each month. When they run out, new diagnoses pause until the next month. Switch to monthly billing, or to a plan with more diagnoses.'}

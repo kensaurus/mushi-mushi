@@ -209,11 +209,11 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
             </table>
           </div>
           {!cols.native && appRows.some((r) => STAGE[r.stage] && r.stage !== 'unknown') && (
-            <p className="text-2xs text-fg-secondary" data-testid="releases-no-native">
+            <p className="text-xs text-fg-secondary" data-testid="releases-no-native">
               No native changes waiting: nothing needs a store build.
             </p>
           )}
-          {data.note && <p className="text-2xs text-fg-faint">{data.note}</p>}
+          {data.note && <p className="text-xs text-fg-faint">{data.note}</p>}
         </div>
         )
       })()}

@@ -210,7 +210,7 @@ function DetailColumn({
         {heading} <span className="text-fg-muted tabular-nums">{items.length}</span>
       </h4>
       {items.length === 0 ? (
-        <p className="text-2xs text-fg-faint italic">{empty}</p>
+        <p className="text-xs text-fg-faint italic">{empty}</p>
       ) : (
         <div className="flex flex-wrap gap-1">
           {items.map((item) => (

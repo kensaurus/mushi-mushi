@@ -50,7 +50,7 @@ export function RecipeChangeTab({ projectId, element }: { projectId: string; ele
   }
   return (
     <div className="space-y-3">
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         Read from <span className="font-mono">{data.branch}</span> at <span className="font-mono">{data.headSha.slice(0, 7)}</span>. Changes
         open as one draft pull request.
       </p>

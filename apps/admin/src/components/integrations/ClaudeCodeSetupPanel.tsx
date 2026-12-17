@@ -60,7 +60,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
 
   if (!configured) {
     return (
-      <p className="text-2xs text-fg-faint border-t border-edge-subtle px-3 py-2">
+      <p className="text-xs text-fg-faint border-t border-edge-subtle px-3 py-2">
         Save your Anthropic API key above, then add the workflow and GitHub secrets below.
       </p>
     )
@@ -68,7 +68,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
 
   if (loading && !data) {
     return (
-      <p className="text-2xs text-fg-faint border-t border-edge-subtle px-3 py-2 animate-pulse">
+      <p className="text-xs text-fg-faint border-t border-edge-subtle px-3 py-2 animate-pulse">
         Loading setup instructions…
       </p>
     )
@@ -110,7 +110,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
           </div>
 
           <div>
-            <p className="text-2xs font-medium text-fg mb-1">GitHub Actions secrets (your repo)</p>
+            <p className="text-xs font-medium text-fg mb-1">GitHub Actions secrets (your repo)</p>
             <ul className="space-y-2">
               {data.githubSecrets.map((s) => (
                 <li key={s.name} className="text-2xs">
@@ -131,7 +131,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
             </div>
           )}
 
-          <p className="text-2xs text-fg-faint leading-snug">{data.serviceRoleHint}</p>
+          <p className="text-xs text-fg-faint leading-snug">{data.serviceRoleHint}</p>
 
           <a
             href="https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions"

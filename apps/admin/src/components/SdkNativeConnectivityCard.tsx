@@ -324,7 +324,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
                 </Btn>
               </div>
             )}
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               This is the only time the full key is shown. It has already been written to
               GitHub Actions if the sync succeeded. Store it securely.
             </p>
@@ -370,7 +370,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
                 </div>
                 {fallback.envBlock && (
                   <div className="space-y-1">
-                    <p className="text-2xs text-fg-muted">
+                    <p className="text-xs text-fg-muted">
                       Add to your CI workflow <code className="font-mono">env:</code> block:
                     </p>
                     <div className="flex items-start gap-2">
@@ -386,7 +386,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
                     </div>
                   </div>
                 )}
-                <p className="text-2xs text-fg-faint">
+                <p className="text-xs text-fg-faint">
                   After setting secrets, trigger a new native build (CI push) to bake them in.
                   OTA updates cannot retrofit secrets into an already-installed store binary.
                 </p>
@@ -488,7 +488,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
 
         {/* Required env vars hint */}
         {diag && (
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             Required vars for{' '}
             <span className="font-medium">{envVars.stackLabel}</span>:{' '}
             {diag.requiredVars.map((v, i) => (
@@ -554,7 +554,7 @@ function FallbackCommandsFromDiag({
       <p className="text-xs font-medium text-fg-secondary">Manual setup commands (no API key pre-filled):</p>
       {!repoUrl && (
         // Text walls round 3 regression: a step the commands need, so it stays on screen.
-        <p className="text-2xs text-fg-secondary">
+        <p className="text-xs text-fg-secondary">
           Replace <span className="font-mono">your-org/your-repo</span> with your repo, or link it under GitHub above.
         </p>
       )}

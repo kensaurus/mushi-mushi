@@ -40,8 +40,8 @@ export function QaProviderGuideCard() {
               <span className="font-semibold">{provider.label}</span>
               <span className="text-fg-muted"> · {provider.tagline}</span>
             </p>
-            <p className="mt-0.5 text-2xs text-fg-secondary">{provider.bestFor}</p>
-            <p className="mt-0.5 text-2xs text-fg-muted">
+            <p className="mt-0.5 text-xs text-fg-secondary">{provider.bestFor}</p>
+            <p className="mt-0.5 text-xs text-fg-muted">
               <span className="font-medium text-fg-secondary">Needs:</span> {renderInlineCode(provider.requires)}
             </p>
           </li>

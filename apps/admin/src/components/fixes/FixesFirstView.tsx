@@ -250,7 +250,7 @@ export function FixesStoppedReasons({ fixes, projectId, stoppedTotal, busy, onSh
   return (
     <Section title={`Stopped: ${stopped} ${pluralize(stopped, 'report')}`} id="fixes-stopped" icon={<IconAlertTriangle />}>
       {/* The definition is the ⓘ on the Stopped number; only the coverage caveat stays. */}
-      {stopped > listed && <p className="mb-2 text-2xs text-fg-muted">Reasons for the newest {listed}.</p>}
+      {stopped > listed && <p className="mb-2 text-xs text-fg-muted">Reasons for the newest {listed}.</p>}
       <ul className="divide-y divide-edge-subtle" data-testid="fixes-stopped-reasons">
         {reasons.map((r) => (
           <li key={r.cause} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2" data-testid={`fixes-stopped-${r.cause}`}>

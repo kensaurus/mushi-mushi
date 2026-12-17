@@ -478,7 +478,7 @@ function FixResult({ kind, fixes, readiness, autofix, ciCheck }: { kind: SdkHeal
           <CopyButton value={cmd} label="Copy command" copiedLabel="Copied" size="sm" />
         </div>
       ))}
-      {s.rawKey && <p className="text-2xs text-fg-faint">The command holds the new key. This is the only time it is shown.</p>}
+      {s.rawKey && <p className="text-xs text-fg-faint">The command holds the new key. This is the only time it is shown.</p>}
     </>
   )
   // Mushi Mushi cannot read the repo's secrets, so it cannot confirm them. After

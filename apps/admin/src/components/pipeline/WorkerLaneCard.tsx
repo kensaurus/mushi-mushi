@@ -196,7 +196,7 @@ function RunDetail({ run, testId, stale = false }: { run: RunTelemetry | undefin
   const stuck = !stale && run.ageSec >= STUCK_SEC
   return (
     <div className="ml-2 space-y-0.5" data-testid={`${testId}-detail`}>
-      <p className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted">
+      <p className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
         <StatusPill status={stale ? 'idle' : stuck ? 'failed' : 'running'} label={STAGE_LABEL[run.stage] ?? run.stage} title={stuck ? 'Stuck: this run has held its agent space too long' : undefined} />
         <span>
           {stale ? 'last reported' : `for ${durationLabel(run.stageSec)} · run ${durationLabel(run.ageSec)}`}
@@ -380,7 +380,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
       <>
 
       {stopShown && (
-        <p className="text-2xs font-medium text-warn-foreground" data-testid={`${testId}-stopped`}>
+        <p className="text-xs font-medium text-warn-foreground" data-testid={`${testId}-stopped`}>
           Its stop date passed on {shortDate(c.stop_at!)}: it takes nothing. Move or clear the date in its settings to start it again.
         </p>
       )}
@@ -391,7 +391,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         if (!v.chosen || v.steps.length === 0 || offline) return null
         const name = (a: string) => (a === 'cursor' ? 'Cursor' : 'Claude Code')
         return (
-          <p className="text-2xs font-medium text-warn-foreground" data-testid={`${testId}-agent-fallback`}>
+          <p className="text-xs font-medium text-warn-foreground" data-testid={`${testId}-agent-fallback`}>
             Set to {name(v.chosen)}, running on {name(v.runsOn)} for now. Open Settings below to see what is left to do.
           </p>
         )
@@ -405,7 +405,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           <span className="text-fg-muted" data-testid={`${testId}-settings-summary`}>{differs.join(' · ')}</span>
         </summary>
       {locked && (
-        <p className="mt-2 text-2xs text-fg-muted" data-testid={`${testId}-locked`}>
+        <p className="mt-2 text-xs text-fg-muted" data-testid={`${testId}-locked`}>
           Only the owner of {host?.hostname ?? 'this machine'}, or an owner or admin of {lane.projectName}, can change these. You can still queue reports below.
         </p>
       )}
@@ -455,7 +455,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         </div>
       </div>
 
-      {modeHint && <p className="text-2xs text-fg-muted" data-testid={`${testId}-mode-hint`}>{modeHint}</p>}
+      {modeHint && <p className="text-xs text-fg-muted" data-testid={`${testId}-mode-hint`}>{modeHint}</p>}
       {c.mode === 'fix' && (
         <div className="max-w-md space-y-1">
           <SelectField
@@ -472,7 +472,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
               </option>
             ))}
           </SelectField>
-          <p className="text-2xs text-fg-muted" data-testid={`${testId}-takes-hint`}>
+          <p className="text-xs text-fg-muted" data-testid={`${testId}-takes-hint`}>
             {capturesOnly
               ? 'Screens captures and first-time user tests only. It never fixes code, and no report can be sent here.'
               : queueOnly
@@ -482,7 +482,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         </div>
       )}
       {c.mode === 'conflicts' && !lane.repo && (
-        <p className="text-2xs text-warn-foreground">This machine has not said which repository its clone is. Update the Mushi Mushi CLI there; until then the lane takes no conflicts.</p>
+        <p className="text-xs text-warn-foreground">This machine has not said which repository its clone is. Update the Mushi Mushi CLI there; until then the lane takes no conflicts.</p>
       )}
       {c.mode === 'audit' && (
         <div className="flex max-w-md items-end gap-1.5">
@@ -531,7 +531,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
 
       {(lane.active.length > 0 || followups.length > 0) && (
         <div className="space-y-1">
-          <p className="text-2xs font-medium text-fg-secondary" data-testid={`${testId}-now-heading`}>
+          <p className="text-xs font-medium text-fg-secondary" data-testid={`${testId}-now-heading`}>
             {offline ? `At its last heartbeat, ${sinceLabel(host?.lastHeartbeatAt ?? null, now)}` : 'Working on now'}
           </p>
           <ul className="space-y-1.5 text-xs">
@@ -557,22 +557,22 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
 
       {takesQueue && (
       <div className="space-y-1">
-        <p className="text-2xs font-medium text-fg-secondary">
+        <p className="text-xs font-medium text-fg-secondary">
           Queue ({lane.queue.length}{dupeCount > 0 ? `, ${dupeCount} with the same title as one above` : ''}): taken first, top to bottom
         </p>
         {queueStart && (
-          <p className="text-2xs text-fg-muted" data-testid={`${testId}-queue-start`}>{queueStart}</p>
+          <p className="text-xs text-fg-muted" data-testid={`${testId}-queue-start`}>{queueStart}</p>
         )}
         {capturesOnly ? (
-          <p className="text-2xs text-warn-foreground" data-testid={`${testId}-queue-captures-only`}>
+          <p className="text-xs text-warn-foreground" data-testid={`${testId}-queue-captures-only`}>
             This lane takes captures only, so these reports wait here. Remove them, or send them to another lane.
           </p>
         ) : host?.revoked && lane.queue.length > 0 ? (
-          <p className="text-2xs text-warn-foreground" data-testid={`${testId}-queue-revoked`}>
+          <p className="text-xs text-warn-foreground" data-testid={`${testId}-queue-revoked`}>
             This machine was revoked, so these reports never run here. Move them to another lane.
           </p>
         ) : c.mode === 'fix' && lane.queue.length > 0 && !queueOnly && (
-          <p className="text-2xs text-fg-muted">Queued reports go whatever the lane&apos;s &ldquo;Takes&rdquo; setting; fixed or dismissed ones leave on their own.</p>
+          <p className="text-xs text-fg-muted">Queued reports go whatever the lane&apos;s &ldquo;Takes&rdquo; setting; fixed or dismissed ones leave on their own.</p>
         )}
         {(capturesOnly || host?.revoked) && lane.queue.length > 0 && (
           moveTargets.length === 0 ? (
@@ -618,7 +618,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           />
         )}
         {lane.queue.length === 0 ? (
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {c.mode === 'skill'
               ? 'Empty: start a skill run on Spend credits with Run on set to this lane.'
               : queueOnly
@@ -719,7 +719,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
 
       {lane.recent.length > 0 && (
         <div className="space-y-1">
-          <p className="text-2xs font-medium text-fg-secondary">Last runs</p>
+          <p className="text-xs font-medium text-fg-secondary">Last runs</p>
           <div className="overflow-x-auto">
             <table className="w-full min-w-120 text-left text-2xs" data-testid={`${testId}-recent`}>
               <tbody className="divide-y divide-edge-subtle">

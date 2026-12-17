@@ -161,7 +161,7 @@ function BannerChecklist({
               {setupCountLabel(project)}
             </span>
           </div>
-          <p className="mt-0.5 text-2xs text-fg-muted truncate">
+          <p className="mt-0.5 text-xs text-fg-muted truncate">
             {requiredDone
               ? 'Optional extras below: Mushi Mushi can open fixes for you, or use your own AI key.'
               : `App: ${project.project_name}`}
@@ -310,7 +310,7 @@ function WizardChecklist({ project, requiredDone, pct, nextRequiredId, adminEndp
       </ol>
       {optionalSteps(project).length > 0 && (
         <div className="space-y-2" data-testid="setup-optional-steps">
-          <p className="text-2xs text-fg-muted">{optionalLabel(project)}</p>
+          <p className="text-xs text-fg-muted">{optionalLabel(project)}</p>
           <ol className="space-y-2">
             {optionalSteps(project).map(step => (
               <li key={step.id}>
@@ -489,7 +489,7 @@ function ChecklistRow({
             </span>
           )}
         </div>
-        <p className="text-2xs text-fg-muted truncate">{step.description}</p>
+        <p className="text-xs text-fg-muted truncate">{step.description}</p>
         {diag && <SdkDiagnostic tone={diag.tone} lines={diag.lines} />}
         {fix.panel}
       </div>

@@ -20,7 +20,7 @@ function Fact({ fact }: { fact: CostFact }) {
       <p className="text-sm font-medium text-fg">{fact.title}</p>
       <p className="text-xs text-fg-secondary">{fact.detail}</p>
       {fact.evidence && (
-        <p className="flex items-start gap-1 text-2xs text-fg-muted">
+        <p className="flex items-start gap-1 text-xs text-fg-muted">
           <IconInfo size={12} className="mt-px shrink-0" />
           <span className="wrap-break-word">{fact.evidence}</span>
         </p>

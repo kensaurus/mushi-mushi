@@ -448,7 +448,7 @@ export function ContentQualityDetailPage() {
                   </span>
                   <div className="min-w-0">
                     <p className="text-xs">{c.body}</p>
-                    <p className="text-2xs text-fg-muted mt-0.5">{consoleDate(c.created_at)}</p>
+                    <p className="text-xs text-fg-muted mt-0.5">{consoleDate(c.created_at)}</p>
                   </div>
                 </div>
               ))}
@@ -462,7 +462,7 @@ export function ContentQualityDetailPage() {
             <ActionPillRow>
               <ActionPill href={traceUrl}>Open in Langfuse →</ActionPill>
             </ActionPillRow>
-            <p className="mt-1.5 text-2xs text-fg-muted font-mono">{issue.langfuse_trace_id}</p>
+            <p className="mt-1.5 text-xs text-fg-muted font-mono">{issue.langfuse_trace_id}</p>
           </ContainedBlock>
         )}
 

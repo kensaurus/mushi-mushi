@@ -662,7 +662,7 @@ export function OnboardingPage() {
         />
       )}
       {project ? <IsItLiveCard projectId={project.project_id} quietUntilSeen /> : null}
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         Prefer the full checklist (keys, integrations, every optional step)?{' '}
         <Btn
           variant="ghost"
@@ -704,7 +704,7 @@ export function OnboardingPage() {
       {firstRun ? firstRunWizard : (
       <>
       {firstRunEligible && (
-        <p className="text-2xs text-fg-faint">
+        <p className="text-xs text-fg-faint">
           <Btn
             variant="ghost"
             size="sm"
@@ -1084,7 +1084,7 @@ function KeyReveal({ apiKey, copied, onCopy }: { apiKey: ApiKey; copied: boolean
         <code className="text-sm font-mono text-ok wrap-anywhere select-all">{apiKey.key}</code>
       </Card>
       <HelpBanner tone="warn" className="rounded-sm">
-        <p className="text-2xs text-warn-foreground">
+        <p className="text-xs text-warn-foreground">
           Save this key securely. It will not be shown again after you leave this page.
         </p>
       </HelpBanner>

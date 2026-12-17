@@ -46,7 +46,7 @@ export function DesignFindingsByFile({
       ) : (
         <div className="flex min-w-0 flex-col gap-1.5" data-testid="design-findings-by-file">
           {capped && (
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Showing the {findings.length.toLocaleString()} stored of {total!.toLocaleString()} found; fix these and run the check again for the rest.
             </p>
           )}

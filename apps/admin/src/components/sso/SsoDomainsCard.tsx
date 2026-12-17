@@ -91,7 +91,7 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
       </div>
 
       {domains.length === 0 ? (
-        <p className="text-2xs text-fg-faint">No domains yet.</p>
+        <p className="text-xs text-fg-faint">No domains yet.</p>
       ) : (
         <ul className="space-y-2">
           {domains.map((d) => (
@@ -124,7 +124,7 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
                 </div>
               )}
               {d.lastCheckError && d.status !== 'verified' && (
-                <p className="text-2xs text-fg-muted">{d.lastCheckError}</p>
+                <p className="text-xs text-fg-muted">{d.lastCheckError}</p>
               )}
             </li>
           ))}

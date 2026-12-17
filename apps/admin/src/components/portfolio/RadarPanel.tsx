@@ -145,7 +145,7 @@ export function RadarPanel({
           )}
         </div>
       )}
-      <p className="mt-2 border-t border-edge-subtle pt-2 text-2xs text-fg-muted">
+      <p className="mt-2 border-t border-edge-subtle pt-2 text-xs text-fg-muted">
         Mushi Mushi's own setup checks (provider keys, spend caps, webhooks, index freshness) are on the{' '}
         <Link to="/fullstack-audit" className={LINK_ACCENT}>Full-stack audit</Link> page.
       </p>

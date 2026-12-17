@@ -665,7 +665,7 @@ export function CommandPalette() {
         <Command.List className="overflow-y-auto flex-1 min-h-0 py-1 cmdk-list">
           <Command.Empty className="px-4 py-4 text-center text-xs text-fg-muted space-y-2">
             <p>Nothing matches. Try a page name or words from a bug report.</p>
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               Try asking: {PALETTE_SAMPLE_QUERIES.map((s) => `"${s}"`).join(' · ')}
             </p>
           </Command.Empty>

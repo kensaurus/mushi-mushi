@@ -113,7 +113,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                 ))}
               </tbody>
             </table>
-            <p className="text-2xs text-fg-muted">Copy them into rules you can edit; any recommended tier you don&apos;t have yet is added too.</p>
+            <p className="text-xs text-fg-muted">Copy them into rules you can edit; any recommended tier you don&apos;t have yet is added too.</p>
             {canEdit && (
               <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={applyPresets}>
                 Use recommended defaults

@@ -235,11 +235,11 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0">
           <h3 className="text-xs font-semibold text-fg-secondary">Fine-tuning jobs</h3>
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             Vendor-side fine-tunes for the rare case where prompts alone aren't enough. Workflow: <span className="font-mono">Create → Export → Submit → Check status → Validate → Promote</span>.
           </p>
           {webhookConfigured !== undefined && (
-            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid="fine-tuning-webhook-state">
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted" data-testid="fine-tuning-webhook-state">
               <Badge tone={webhookConfigured ? 'ok' : 'neutral'}>{webhookConfigured ? 'OpenAI webhook on' : 'OpenAI webhook not configured'}</Badge>
               <span>
                 {webhookConfigured
@@ -452,14 +452,14 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
             </select>
-            <p className="text-2xs text-fg-faint leading-relaxed">
+            <p className="text-xs text-fg-faint leading-relaxed">
               {VENDOR_OPTIONS.find((o) => o.value === selectedVendor)?.description ?? ''}
             </p>
-            <p className="text-2xs text-fg-faint leading-relaxed">
+            <p className="text-xs text-fg-faint leading-relaxed">
               Anthropic has no public fine-tuning API, so Claude is fine-tuned through Bedrock.
             </p>
           </div>
-          <p className="text-2xs text-fg-secondary leading-snug">
+          <p className="text-xs text-fg-secondary leading-snug">
             Pick which stage to promote once it passes validation. Most operators use <span className="font-mono">stage2</span> (the deeper classifier).
           </p>
           <div className="space-y-1">
@@ -473,8 +473,8 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
               onChange={() => setStageError(null)}
             />
             {stageError
-              ? <p className="text-2xs text-danger">{stageError}</p>
-              : <p className="text-2xs text-fg-faint">Type stage1 or stage2 exactly.</p>
+              ? <p className="text-xs text-danger">{stageError}</p>
+              : <p className="text-xs text-fg-faint">Type stage1 or stage2 exactly.</p>
             }
           </div>
         </div>

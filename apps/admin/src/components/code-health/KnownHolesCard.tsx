@@ -310,7 +310,7 @@ function HoleRow({ g, busy, onDismiss, onReopen }: { g: KnownHoleGroup; busy: bo
         {g.dismissedReason && <span className="text-2xs text-fg-faint">Dismissed: {g.dismissedReason}</span>}
       </div>
       {g.status === 'open' && !g.reportId && g.target && !g.dev && (
-        <p className="text-2xs text-fg-faint">Not filed yet: the daily report limit was reached, or the next check files it. <Link to="/reports" className={LINK_ACCENT}>Reports</Link></p>
+        <p className="text-xs text-fg-faint">Not filed yet: the daily report limit was reached, or the next check files it. <Link to="/reports" className={LINK_ACCENT}>Reports</Link></p>
       )}
     </li>
   )

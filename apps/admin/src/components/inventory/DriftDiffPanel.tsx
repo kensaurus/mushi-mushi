@@ -29,7 +29,7 @@ export function DriftDiffPanel({ hasInventory = true, missingInInventory, missin
     <div className={`rounded-md border p-3 ${tone}`}>
       <h4 className="text-2xs font-semibold mb-2">{title}</h4>
       {items.length === 0 ? (
-        <p className="text-2xs text-fg-faint">None</p>
+        <p className="text-xs text-fg-faint">None</p>
       ) : (
         <ul className="space-y-1 text-2xs">
           {items.map((it, i) => (

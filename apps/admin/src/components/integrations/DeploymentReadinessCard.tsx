@@ -299,7 +299,7 @@ function ReadinessItem({ item, onAnchorJump }: { item: ChecklistItem; onAnchorJu
               {tone.label}
             </Badge>
           </div>
-          <p className="text-2xs text-fg-muted mt-1 leading-relaxed">{item.description}</p>
+          <p className="text-xs text-fg-muted mt-1 leading-relaxed">{item.description}</p>
         </div>
         {!item.ctaHref && item.ctaAnchorId && (
           <Btn kind="open"

@@ -33,7 +33,7 @@ export function RecipeIssueList({ issues, empty }: { issues: RecipeIssue[]; empt
         return (
           <div key={code} className="flex flex-col gap-1.5">
             {groups.size > 1 || list.length > PER_CODE ? (
-              <p className="flex items-center gap-2 text-2xs text-fg-muted">
+              <p className="flex items-center gap-2 text-xs text-fg-muted">
                 <FindingSeverityBadge severity={list[0]!.severity} />
                 {/* Plain words lead; the code is the tooltip (2026-11-19: "legacy_color_string ×43"). */}
                 <span className="font-semibold text-fg-secondary" title={code}>{issueCodeLabel(code)}</span>

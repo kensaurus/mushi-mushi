@@ -100,7 +100,7 @@ function ColorTokens(props: SectionProps) {
 function TypeTokens(props: SectionProps) {
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         Shown in the declared family if installed; otherwise your system fallback.
       </p>
       <ul className="flex flex-col gap-3">

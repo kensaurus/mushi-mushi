@@ -180,10 +180,10 @@ function LaneDetail({ lane, findings }: { lane: LaneProof | null; findings: Retu
           </a>
         )}
       </div>
-      <p className="text-2xs text-fg-muted">{lane.detail}</p>
-      {lane.run?.target_url && <p className="text-2xs text-fg-muted">Scanned {lane.run.target_url}</p>}
+      <p className="text-xs text-fg-muted">{lane.detail}</p>
+      {lane.run?.target_url && <p className="text-xs text-fg-muted">Scanned {lane.run.target_url}</p>}
       {findings.length === 0 ? (
-        <p className="text-2xs text-fg-faint">No findings stored for this lane.</p>
+        <p className="text-xs text-fg-faint">No findings stored for this lane.</p>
       ) : (
         <ul role="list" className="flex flex-col divide-y divide-edge-subtle">
           {findings.map((f) => {

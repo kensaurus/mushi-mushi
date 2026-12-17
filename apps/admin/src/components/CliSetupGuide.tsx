@@ -74,7 +74,7 @@ export function CliSetupGuide({ projectId, sdkInstalled = false, className = '' 
                 <Link to={to} className="text-xs font-semibold text-fg hover:underline">
                   {step.title}
                 </Link>
-                <p className="text-2xs text-fg-muted">{step.body}</p>
+                <p className="text-xs text-fg-muted">{step.body}</p>
               </div>
             </li>
           )
@@ -84,7 +84,7 @@ export function CliSetupGuide({ projectId, sdkInstalled = false, className = '' 
         <CodeInline className="min-w-0 flex-1 break-all text-2xs">{connectCmd}</CodeInline>
         <CopyButton value={connectCmd} label="Copy CLI command" data-testid="cli-setup-guide-copy" />
       </div>
-      <p className="mt-2 text-2xs text-fg-faint">
+      <p className="mt-2 text-xs text-fg-faint">
         The verification code shown in your terminal belongs in the browser — do not paste it into the shell.
       </p>
     </section>

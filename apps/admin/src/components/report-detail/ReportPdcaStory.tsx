@@ -239,7 +239,7 @@ function GradeLine({ grade }: { grade: NonNullable<StoryNode['grade']> }) {
   const pct = grade.score != null ? `${Math.round(grade.score * 100)}%` : null
   const verdict = grade.agreed ? 'Review agreed with the triage' : 'Review disagreed with the triage'
   return (
-    <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-2xs text-fg-muted" data-testid="story-diagnosis-grade">
+    <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-fg-muted" data-testid="story-diagnosis-grade">
       <span className="font-medium text-fg-secondary">Diagnosis grade:</span>
       <span className={grade.agreed ? 'text-fg-secondary' : 'text-warn-foreground'}>{[pct, verdict].filter(Boolean).join(', ')}</span>
       {grade.reason && <InfoHint content={grade.reason} />}
