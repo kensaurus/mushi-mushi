@@ -17,7 +17,7 @@ export interface ProvenanceFields {
   detector?: string | null
 }
 
-export const READ_IN_CODE = 'Read in code, by an audit'
+const READ_IN_CODE = 'Read in code, by an audit'
 
 const LEVEL_WORD: Readonly<Record<string, string>> = { suspected: 'Suspected', verified: 'Verified', reproduced: 'Reproduced' }
 const LEVEL_HINT: Readonly<Record<string, string>> = {
@@ -27,12 +27,12 @@ const LEVEL_HINT: Readonly<Record<string, string>> = {
 }
 
 /** A finding nobody ran into and nothing measured: an audit worked it out from code or settings. */
-export function isReadInCode(r: ProvenanceFields): boolean {
+function isReadInCode(r: ProvenanceFields): boolean {
   return r.known_by === 'inferred'
 }
 
 /** Checked: verified or reproduced. Anything else, or nothing, is not. */
-export function isCheckedLevel(level: string | null | undefined): boolean {
+function isCheckedLevel(level: string | null | undefined): boolean {
   return level === 'verified' || level === 'reproduced'
 }
 
