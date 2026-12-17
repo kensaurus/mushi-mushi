@@ -23,12 +23,37 @@ import { apiFetch } from '../../lib/supabase'
 import { TICKET_STATUS_TONE, TICKET_STATUS_LABEL, isCancellable } from '../../lib/supportTickets'
 import type { BillingProject, SupportInfo, SupportTicket } from './types'
 
+const COMMUNITY_SUPPORT_URL = 'https://github.com/kensaurus/mushi-mushi/discussions'
+
+/**
+ * @internal Exported for tests. The reply promise for a plan, from its own
+ * `feature_flags.sla_hours` (Builder 48, Studio 8, Enterprise 4 in the live catalog). A plan with
+ * none (Free) gets the public pricing page's promise: community support in GitHub Discussions.
+ * Tickets still work there, with no reply-time target.
+ */
+export function supportPromise(tier: { display_name: string; feature_flags?: Record<string, unknown> } | null | undefined): {
+  text: string
+  community: boolean
+} {
+  const hours = tier?.feature_flags?.sla_hours
+  if (typeof hours === 'number' && hours > 0) {
+    return { text: `On ${tier!.display_name}, we aim to reply to email and tickets within ${hours} hours.`, community: false }
+  }
+  return {
+    text: 'On Free, support is community help in GitHub Discussions. You can still email us or open a ticket; Free has no reply-time target.',
+    community: true,
+  }
+}
+
 export function BillingSupportPanel({ projects }: { projects: BillingProject[] }) {
   const infoQuery = usePageData<SupportInfo>('/v1/admin/support/info')
   const ticketsQuery = usePageData<{ tickets: SupportTicket[] }>('/v1/admin/support/tickets?limit=10')
   const info = infoQuery.data
   const tickets = ticketsQuery.data?.tickets ?? []
   const [composing, setComposing] = useState(false)
+  const activeProjectId = useActiveProjectId()
+  const activeTier = (projects.find((p) => p.project_id === activeProjectId) ?? projects[0])?.tier
+  const promise = supportPromise(activeTier)
 
   if (infoQuery.loading) return null
   if (!info) return null
@@ -39,8 +64,16 @@ export function BillingSupportPanel({ projects }: { projects: BillingProject[] }
         <div>
           <h3 className="text-sm font-semibold text-fg">Need help?</h3>
           <ContainedBlock tone="muted" className="mt-0.5">
-            <p className="text-2xs text-fg-muted">
-              Direct line to a human. We reply within one business day for paid plans, two for free.
+            <p className="text-sm text-fg-secondary" data-testid="support-promise">
+              {promise.text}
+              {promise.community && (
+                <>
+                  {' '}
+                  <a href={COMMUNITY_SUPPORT_URL} target="_blank" rel="noreferrer" className="text-accent-foreground hover:text-accent">
+                    Open GitHub Discussions
+                  </a>
+                </>
+              )}
             </p>
           </ContainedBlock>
         </div>
@@ -221,7 +254,7 @@ function TicketHistory({
 
   return (
     <section className="border-t border-edge-subtle pt-2">
-      <SignalChip tone="neutral" className="mb-1.5 uppercase tracking-wider">
+      <SignalChip tone="neutral" className="mb-1.5">
         Recent tickets
       </SignalChip>
       <ul className="divide-y divide-edge-subtle">
@@ -379,7 +412,7 @@ function TicketDetailModal({
         />
 
         <section>
-          <SignalChip tone="neutral" className="mb-1.5 uppercase tracking-wider">
+          <SignalChip tone="neutral" className="mb-1.5">
             Your message
           </SignalChip>
           <ContainedBlock tone="muted" className="text-fg-secondary leading-relaxed whitespace-pre-wrap break-words">
@@ -392,7 +425,7 @@ function TicketDetailModal({
         {ticket.admin_response?.trim() ? (
           <section>
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
-              <SignalChip tone="brand" className="uppercase tracking-wider">
+              <SignalChip tone="brand">
                 Reply from support
               </SignalChip>
               {ticket.admin_responded_at && (

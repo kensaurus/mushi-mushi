@@ -15,7 +15,7 @@
  *      (e.g. invite-teammate, install-plugin) so the user sees the
  *      plan signal *before* they click into a disabled control.
  *
- *   2. <UpgradePill flag>       — tiny inline badge ("PRO", "TEAMS+")
+ *   2. <UpgradePill flag>       — tiny inline badge with the plan name ("Studio")
  *      meant to attach to a label, menu item, or form field that's
  *      gated. No CTA — just a recognition cue.
  *
@@ -50,56 +50,63 @@ import { trackUpgradeClicked, upgradeCtaCopy } from './UpgradePrompt'
  * Per-feature short copy for the lighter nudges. Keeping it separate
  * from `FEATURE_COPY` in UpgradePrompt because banners need a punchier,
  * one-liner pitch — the editorial card prose is too long for a strip
- * of chrome. `pillLabel` is the 3–6 char tag for `<UpgradePill>`.
+ * of chrome. `pillLabel` is the plan display name shown by `<UpgradePill>`.
+ */
+/**
+ * `pillLabel` is the plan's display name (Free / Builder / Studio / Enterprise), never an internal
+ * id ("pro" is Studio) or a retired name. Each plan named here is the first plan whose
+ * pricing_plans.feature_flags has the flag (live catalog read 2026-12-17).
  */
 const NUDGE_COPY: Record<FeatureFlag, { tagline: string; pillLabel: string }> = {
   sso: {
-    tagline: 'Single Sign-On is on Enterprise. Wire your IdP and stop juggling passwords.',
-    pillLabel: 'ENT',
+    tagline: 'Single Sign-On is on Enterprise. Connect your identity provider.',
+    pillLabel: 'Enterprise',
   },
   byok: {
     tagline: 'Your own AI and Cursor keys work on every plan, Free included.',
-    pillLabel: 'FREE',
+    pillLabel: 'Free',
   },
   plugins: {
-    tagline: 'Slack, Linear, Jira routing live on the plugin marketplace — Builder and up.',
-    pillLabel: 'BUILDER',
+    // feature_flags.plugins is true on Free since migration 20261119090000.
+    tagline: 'Slack, Linear and Jira routing from the plugin marketplace, on every plan.',
+    pillLabel: 'Free',
   },
   intelligence_reports: {
-    tagline: 'The weekly report across your apps ships with Studio.',
-    pillLabel: 'STUDIO',
+    tagline: 'The weekly report across your apps comes with Studio.',
+    pillLabel: 'Studio',
   },
   audit_log: {
-    tagline: 'Tamper-evident audit log + export comes with Enterprise.',
-    pillLabel: 'ENT',
+    // ADR 0090: the audit log is on every plan.
+    tagline: 'The audit log, sealed so changes show, with a full export, is on every plan.',
+    pillLabel: 'Free',
   },
   soc2: {
-    tagline: 'SOC 2 control mapping + evidence vault ship with Enterprise.',
-    pillLabel: 'ENT',
+    tagline: 'SOC 2 evidence collection (not a certification) comes with Enterprise.',
+    pillLabel: 'Enterprise',
   },
   self_hosted: {
     tagline: 'Enterprise: we run and support Mushi Mushi in your own cloud account. Self-hosting it yourself is free.',
-    pillLabel: 'ENT',
+    pillLabel: 'Enterprise',
   },
   teams: {
     tagline: 'Invite teammates, share apps, and assign roles on Studio.',
-    pillLabel: 'STUDIO',
+    pillLabel: 'Studio',
   },
   inventory_v2: {
-    tagline: 'Bidirectional inventory + agent gates ship with Studio.',
-    pillLabel: 'STUDIO',
+    tagline: 'Bidirectional inventory and agent gates come with Studio.',
+    pillLabel: 'Studio',
   },
   rewards_program: {
-    tagline: 'Rewards program — points, tiers, and webhooks — needs Builder.',
-    pillLabel: 'BUILDER',
+    tagline: 'Rewards program (points, tiers and webhooks) needs Builder.',
+    pillLabel: 'Builder',
   },
   rewards_monetary: {
     tagline: 'Monetary payouts via Stripe Connect come with Enterprise.',
-    pillLabel: 'ENT',
+    pillLabel: 'Enterprise',
   },
   marketplace_publish: {
-    tagline: 'Publishing to the Mushi Mushi Marketplace requires Pro.',
-    pillLabel: 'PRO',
+    tagline: 'Publishing to the Mushi Mushi Marketplace needs Studio.',
+    pillLabel: 'Studio',
   },
 }
 
@@ -162,7 +169,7 @@ export function UpgradeBanner({
         </span>
         <div className="min-w-0">
           <p className="text-xs font-medium text-fg leading-snug">
-            <span className="text-brand font-semibold tracking-wide">
+            <span className="text-brand font-semibold">
               {copy.pillLabel}
             </span>{' '}
             <span aria-hidden className="text-fg-faint">·</span> {tagline}
@@ -192,7 +199,7 @@ interface PillProps {
   flag: FeatureFlag
   /** Force the pill on even when the user *has* the feature. Useful
    *  in marketing-style surfaces (e.g. /billing's plan comparison)
-   *  where the pill is a signal of "this lives in PRO" regardless of
+   *  where the pill is a signal of "this lives in Studio" regardless of
    *  the viewer's plan. */
   alwaysShow?: boolean
   className?: string
@@ -252,7 +259,7 @@ export function UpgradePill({ flag, alwaysShow, className = '', as = 'auto' }: P
 interface OverlayProps extends CommonProps {
   children: ReactNode
   /** Headline shown above the lock icon. Defaults to the feature's
-   *  pill label + " required" (e.g. "PRO required"). */
+   *  pill label + " required" (e.g. "Studio required"). */
   headline?: string
   /** When true, render the children at full opacity (still
    *  un-pointer-eventable). Used when the overlay is intentionally

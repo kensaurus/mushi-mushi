@@ -206,10 +206,10 @@ export const PRICING_TIERS: readonly PricingTierRow[] = [
     retention: '90 days',
     seats: '1',
     highlights:
-      '1,000 diagnoses, 90 days of history, an audit log and email support; then $0.03/diagnosis with a $50 overage cap you set',
+      '1,000 diagnoses, 90 days of history and email support; then $0.03/diagnosis with a $50 overage cap you set',
     cloudNotes:
-      'Three apps, 1,000 diagnoses, audit log, email support; $0.03 per extra diagnosis',
-    plain: 'Up to 3 apps. 1,000 bugs explained a month, shared by every app in your team. Adds 90 days of history, an audit log and email support.',
+      'Three apps, 1,000 diagnoses, email support; $0.03 per extra diagnosis',
+    plain: 'Up to 3 apps. 1,000 bugs explained a month, shared by every app in your team. Adds 90 days of history and email support.',
   },
   {
     id: 'pro',
