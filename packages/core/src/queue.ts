@@ -1,5 +1,6 @@
 import type { MushiApiClient, MushiOfflineConfig, MushiReport } from './types';
 import { createLogger } from './logger';
+import { scrubReport } from './report-scrub';
 import {
   encryptJson,
   decryptJson,
@@ -362,7 +363,8 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       return false;
     }
 
-    return writeRow(report);
+    // Scrubbed before it is stored, also when stored encrypted (report-scrub.ts).
+    return writeRow(scrubReport(report));
   }
 
   function getBackoffDelay(attempt: number): number {

@@ -20868,7 +20868,7 @@ All filtering happens **in the browser, before the report is sent**. The model y
 
 | Part | What is sent | Filtered in the browser |
 | --- | --- | --- |
-| **Description** | What the reporter typed | Pattern scrubber (below), then your `beforeSend` |
+| **Description** | What the reporter typed | Pattern scrubber (below), before and after your `beforeSend` |
 | **Screenshot** | An image of the page, only when one is attached | Redaction by selector before any pixel exists; the reporter reviews it (below) |
 | **Page address** | The address of the page, and of the page before it | Values of parameters with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced, after a `?` and in a `#name=value` ending; the rest goes through the pattern scrubber |
 | **Clicks** | For recent clicks: the element's tag, id and up to 80 characters of its text | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
@@ -20878,7 +20878,9 @@ All filtering happens **in the browser, before the report is sent**. The model y
 | **Selected element** | Tag name, id, class, XPath and up to 200 characters of its text, when the reporter points at one | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
 | **Replay** | Off unless you turn it on | `rrweb` masks all text and inputs, and blocks private areas, their images and canvases included; `lite` records only the tag and test id of clicks, and no test id from a private area |
 
-The server checks page addresses, clicks and text fields again when it stores a report, so apps on an older SDK version are covered too.
+Your own `metadata` goes through the pattern scrubber too, except who the report is about (`user`, `userId`, `userEmail`, `userName`), which you set on purpose.
+
+The server checks page addresses, clicks, text fields, metadata and the page inventory again when it stores them, so apps on an older SDK version are covered too.
 
 A **private area** is anything marked `data-mushi-private`, and anything your `redactSelectors`, `maskSelectors` or `blockSelectors` match. The older `data-private`, `data-mushi-mask` and `data-mushi-redact` mean the same and keep working. Your lists only add to this; none can make a marked area public.
 
@@ -20945,8 +20947,9 @@ It replaces these before anything is sent:
 - card numbers and US Social Security numbers
 - JWTs and API keys from AWS, Stripe, Slack, GitHub, OpenAI, Anthropic and Google
 - IP addresses, only when you turn them on (`ipAddresses`, `ipv6`)
+- sign-in codes and tokens in an address quoted in text, such as `?code=…` or `?token=…`
 
-It recognises patterns. A sentence copied from a private post into a `console.log` line is not a pattern and is sent as written. If your app logs user content, use `beforeSend` to drop or rewrite it:
+It recognises patterns. A sentence copied from a private post into a `console.log` line is not a pattern and is sent as written, and so is a bare number such as a one-time code in a sentence. If your app logs user content, use `beforeSend` to drop or rewrite it:
 
 ```ts
 Mushi.init({
@@ -20958,7 +20961,7 @@ Mushi.init({
 })
 ```
 
-`beforeSend` runs after the scrubber and sees the whole report; return `null` to send nothing.
+`beforeSend` runs after the scrubber and sees the whole report; return `null` to send nothing. The scrubber runs once more on what it returns.
 
 ## Related
 
