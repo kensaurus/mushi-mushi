@@ -26,14 +26,44 @@ const SKILL_MAX = 16_000
 
 export { isReadOnlySkill } from './skill-read-only.ts'
 
+/** `owner/repo` for a GitHub address (any case, with or without .git), else the address itself. */
+function repoName(url: string): string {
+  const m = /^https?:\/\/(?:www\.)?github\.com\/([^/\s]+)\/([^/\s#?]+?)(?:\.git)?\/?$/i.exec(url.trim())
+  return m ? `${m[1]}/${m[2]}` : url.trim()
+}
+
+/** Two addresses of the same repo. */
+export const sameRepo = (a: string, b: string): boolean => repoName(a).toLowerCase() === repoName(b).toLowerCase()
+
+/** What a run read: one repo at one commit, and the app's linked repos it did not read. */
+interface AuditCoverage {
+  repoUrl: string
+  sha: string | null
+  uncovered: readonly string[]
+}
+
+/** The first line of a stored answer: an audit of one repo never reads as an audit of the whole app. */
+function auditCoverageLine(c: AuditCoverage): string {
+  const read = `Read: ${repoName(c.repoUrl)} at ${c.sha ? `commit ${c.sha}` : 'its default branch (commit not recorded)'}.`
+  return c.uncovered.length ? `${read} Not covered: ${c.uncovered.map(repoName).join(', ')} (also linked to this app).` : read
+}
+
+/** The answer as stored: the coverage line, then the answer, within the column's limit. */
+export function withAuditCoverage(output: string, c: AuditCoverage | null): string {
+  return c ? `${auditCoverageLine(c)}\n\n${output}`.slice(0, AUDIT_OUTPUT_MAX) : output
+}
+
 /** The prompt of one read-only step: the skill's instructions, the run's context, and how to answer. */
-export function buildAuditStepPrompt(input: { skillSlug: string; skillBody: string | null; contextPacket: string | null; stepIndex: number; stepCount: number }): string {
+export function buildAuditStepPrompt(input: { skillSlug: string; skillBody: string | null; contextPacket: string | null; stepIndex: number; stepCount: number; repoUrl?: string | null; uncovered?: readonly string[] }): string {
   const body = (input.skillBody ?? '').trim()
   const packet = (input.contextPacket ?? '').trim()
   return [
     `# Mushi Mushi read-only step ${input.stepIndex + 1} of ${input.stepCount}: \`${input.skillSlug}\``,
     '',
     'You are reviewing this repository for its owner, who asked for this review so the problems can be fixed. You have no database, no network access to the live app and no secrets: work from the code. Do not run installs, builds or test suites.',
+    ...(input.repoUrl && input.uncovered?.length
+      ? ['', `This repository is ${repoName(input.repoUrl)}. The app has other repositories that you cannot see: ${input.uncovered.map(repoName).join(', ')}. Say which checks depend on them and mark those checks as not judged; never report the whole app as checked.`]
+      : []),
     '',
     body ? `## The skill's instructions\n\n${body.slice(0, SKILL_MAX)}` : `## The skill\n\nFollow the \`${input.skillSlug}\` review as its name describes.`,
     ...(packet ? ['', `## Context\n\n${packet.slice(0, PACKET_MAX)}`] : []),
