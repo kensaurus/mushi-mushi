@@ -6,7 +6,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { classifyTestFile } from './lib/test-kinds.mjs'
+import { classifyTestFile as classifyFull } from './lib/test-kinds.mjs'
+
+const classifyTestFile = (src, file) => {
+  const { behaviour, structural } = classifyFull(src, file)
+  return { behaviour, structural }
+}
 import { scanReadmeClaims } from './lib/docs-stats.mjs'
 
 test('a test that only runs code is a behaviour test', () => {
@@ -51,6 +56,39 @@ test('each, skip, only and Deno.test are tests; a test inside a describe counts 
     "Deno.test('deno', () => {})",
   ].join('\n')
   assert.deepEqual(classifyTestFile(src, 'a.test.ts'), { behaviour: 4, structural: 0 })
+})
+
+test('reading a migration to RUN it (PGlite) is a behaviour test, not a structural check', () => {
+  const src = [
+    "const MIGRATION = readFileSync('20261209_x.sql', 'utf8')",
+    "it('applies', async () => { const db = new PGlite(); await db.exec(MIGRATION); expect((await db.query('select 1')).rows).toHaveLength(1) })",
+    "it('does nothing on an empty database', async () => { const empty = new PGlite(); await expect(empty.exec(MIGRATION)).resolves.toBeDefined() })",
+  ].join('\n')
+  assert.deepEqual(classifyTestFile(src, 'x.runtime.test.ts'), { behaviour: 2, structural: 0 })
+})
+
+test('a fixture fed to code is a behaviour test', () => {
+  const src = "const raw = readFileSync('./fixtures/alert.json', 'utf8')\nit('accepts', async () => { const res = await handle(raw); expect(res.status).toBe(200) })\n"
+  assert.deepEqual(classifyTestFile(src, 'a.test.ts'), { behaviour: 1, structural: 0 })
+})
+
+test('collecting offending lines from source files and expecting none is a structural check', () => {
+  const src = [
+    "const files = list(SRC).map((p) => ({ p, source: readFileSync(p, 'utf8') }))",
+    "it('no wide cards', () => { const hits = []; for (const f of files) if (WIDE.test(f.source)) hits.push(f.p); expect(hits).toEqual([]) })",
+  ].join('\n')
+  assert.deepEqual(classifyTestFile(src, 'a.test.ts'), { behaviour: 0, structural: 1 })
+})
+
+test('a helper that pulls a number out of source text with a regex makes its checks structural', () => {
+  const src = [
+    "const SOURCE = readFileSync('counts.ts', 'utf8')",
+    "const count = (k) => Number(new RegExp(`${k}: (\\d+)`).exec(SOURCE)[1])",
+    "it('total matches', () => { expect(count('total')).toBe(all.length) })",
+    "it('parse sql', () => { expect(checkList(read('x.sql'), 'c')).toEqual(['a']) })",
+    "const read = (n) => readFileSync(n, 'utf8')",
+  ].join('\n')
+  assert.deepEqual(classifyTestFile(src, 'a.test.ts'), { behaviour: 0, structural: 2 })
 })
 
 test('docs-stats refuses a README test count that is one sum, and accepts the two numbers', () => {
