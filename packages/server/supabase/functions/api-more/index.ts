@@ -60,18 +60,15 @@ import { registerOrgByokKeyRoutes } from '../api/routes/org-byok-keys.ts'
 import { registerTelegramAdminRoutes } from '../api/routes/telegram-admin.ts'
 import { registerA2ATaskRoutes } from '../api/routes/a2a-tasks.ts'
 import { registerCursorTurnsRoutes } from '../api/routes/cursor-turns.ts'
-import { registerGrowthRoutes } from '../api/routes/growth.ts'
 import { registerAcceptanceCheckRoutes } from '../api/routes/acceptance-checks.ts'
 import { registerBreakdownLabelRoutes } from '../api/routes/breakdown-labels.ts'
 import { registerSignalHeatRoutes } from '../api/routes/signal-heat.ts'
 import { registerHeldFixesRoutes } from '../api/routes/held-fixes.ts'
 import { registerPersonProofRoutes } from '../api/routes/person-proof.ts'
-import { registerSchemaRoutes } from '../api/routes/schemas.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
 import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
 import { registerCommunityRoutes } from '../api/routes/community.ts'
 import { registerPullRequestRoutes } from '../api/routes/pull-requests.ts'
-import { registerBackendRoutes } from '../api/routes/backend.ts'
 import { registerAiStageRoutes } from '../api/routes/ai-stages.ts'
 
 ensureSentry('api-more')
@@ -143,12 +140,9 @@ registerCommunityRoutes(app)
 // Release 8 (2026-12-06), api upload budget: open pull requests and merging one; an app's
 // backend spans, functions, logs and schema.
 registerPullRequestRoutes(app)
-registerBackendRoutes(app)
 
 // Release 8 (2026-12-06), api upload budget: the A2A Tasks surface (external agents only).
 registerA2ATaskRoutes(app)
-// Release 9, api upload budget: the growth funnel (admin, rarely called).
-registerGrowthRoutes(app)
 // Blind breakdown labels on the Judge page (ADR 0138) and the bug page's acceptance check (D20),
 // 2026-12-09: api and api-loop at their upload budgets.
 registerBreakdownLabelRoutes(app)
@@ -162,7 +156,6 @@ registerPersonProofRoutes(app)
 // The public JSON schemas, moved from api at its upload budget (release 9).
 // Which Cursor accounts take turns (cursor-turns); it uses the key guards in byok-key-guards.ts.
 registerCursorTurnsRoutes(app)
-registerSchemaRoutes(app)
 // The Codebase Atlas, the codebase diagram and the codebase digest moved to api-repo on 2026-12-09
 // (this function over its upload budget).
 

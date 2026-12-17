@@ -944,7 +944,7 @@ forwardToApiMore([
 // api upload budget: the viewer read-only rule and guest teams).
 forwardToApiExt(['/v1/admin/feature-board', '/v1/admin/feature-board/*']);
 // backend.ts (an app's backend spans, functions, logs and schema): api-more since 2026-12-06 (api upload budget, release 8).
-forwardToApiMore(['/v1/admin/projects/:id/backend-spans', '/v1/admin/projects/:id/backend/functions', '/v1/admin/projects/:id/backend/logs', '/v1/admin/projects/:id/backend/schema']);
+forwardToApiRepo(['/v1/admin/projects/:id/backend-spans', '/v1/admin/projects/:id/backend/functions', '/v1/admin/projects/:id/backend/logs', '/v1/admin/projects/:id/backend/schema'], ['GET']);
 forwardToApiExt([
   // fullstack-audit.ts; deploy size limit, 2026-10-22.
   '/v1/admin/fullstack-audit/stats',
@@ -1140,7 +1140,7 @@ registerIdentitySecretRoutes(app);
 registerSessionRoutes(app);
 registerEventRoutes(app);
 // growth.ts (the growth funnel): api-more since release 9 (api upload budget).
-forwardToApiMore(['/v1/admin/growth/funnel']);
+forwardToApiRepo(['/v1/admin/growth/funnel'], ['GET']);
 // Daily GTM scorecard and the cookieless landing page-view beacon
 // (landing-visits.ts in api-ext; api only hashes the visitor IP into the
 // beacon's rate-limit bucket, page-view-forward.ts).
@@ -1304,7 +1304,7 @@ forwardToApiLoop([
 ]);
 
 // schemas.ts (the public JSON schemas): api-more since release 9 (api upload budget).
-forwardToApiMore(['/v1/schemas', '/v1/schemas/:name']);
+forwardToApiRepo(['/v1/schemas', '/v1/schemas/:name'], ['GET']);
 
 function isStatusZeroRangeError(err: unknown): err is RangeError {
   return (
