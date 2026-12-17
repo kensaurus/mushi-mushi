@@ -6,7 +6,8 @@
  * - no looping or attention motion (`animate-*`) and no all-caps labels (`uppercase`);
  * - plans are named by their display names; "Pro" is a retired name (the `pro` id is Studio);
  * - no compliance claim beyond the public pricing page: SOC 2 is "evidence collection, not a
- *   certification", so no AICPA mapping, "auditor-ready" or "pre-mapped" promise.
+ *   certification", so no AICPA mapping, "auditor-ready" or "pre-mapped" promise;
+ * - no unsourced popularity claim ("Most popular", "Best value").
  * Comments are ignored; only code and copy are read.
  */
 import { readdirSync, readFileSync } from 'node:fs'
@@ -35,6 +36,8 @@ const RULES: Array<{ name: string; pattern: RegExp }> = [
   { name: 'all-caps label (uppercase)', pattern: /\buppercase\b/ },
   { name: 'retired plan name "Pro"', pattern: /\bPro\b/ },
   { name: 'compliance overclaim', pattern: /AICPA|auditor-ready|pre-mapped/i },
+  // Nothing sources a popularity claim (paid-trust 2026-12-17).
+  { name: 'unsourced popularity claim', pattern: /most popular|best value|bestseller/i },
 ]
 
 function paidScreenFindings(source: string): Array<{ line: number; rule: string }> {
@@ -66,6 +69,7 @@ describe('paid screens', () => {
     expect(paidScreenFindings("label: 'Switch to Pro'")).toHaveLength(1)
     expect(paidScreenFindings("bullets: ['Pre-mapped to AICPA TSC.']")).toHaveLength(1)
     expect(paidScreenFindings('<p className="uppercase">x</p>')).toHaveLength(1)
+    expect(paidScreenFindings('<Badge>Most popular</Badge>')).toHaveLength(1)
     expect(paidScreenFindings('// shown as Pro instead of Studio')).toEqual([])
     expect(paidScreenFindings('{/* the old Pro tier */}')).toEqual([])
     expect(paidScreenFindings("const url = 'https://example.com/Pro'")).toHaveLength(1)

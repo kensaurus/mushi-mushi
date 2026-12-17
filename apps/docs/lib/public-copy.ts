@@ -162,6 +162,12 @@ export interface PricingTierRow {
   plain?: string
 }
 
+/**
+ * Shown under every price on the docs site (paid-trust 2026-12-17). The Stripe prices are
+ * tax-exclusive with automatic tax, so tax is added at checkout where it applies.
+ */
+export const PRICING_TAX_NOTE = 'Prices are in US dollars, plus tax where it applies.'
+
 /** Single source of truth for plan rows on /pricing and /cloud. */
 export const PRICING_TIERS: readonly PricingTierRow[] = [
   {

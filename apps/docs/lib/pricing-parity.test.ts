@@ -13,7 +13,9 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { PRICING_TIERS } from './public-copy'
+import { PRICING_TAX_NOTE, PRICING_TIERS } from './public-copy'
+import { LANDING_PRICING_STRIP } from './landing-copy'
+import { landingCopy } from './landing-copy-ja'
 import { TIERS, annualTotalUsd, displayBaseUsd } from './pricing-estimator'
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '../../../packages/server/supabase/migrations')
@@ -74,6 +76,17 @@ describe('price parity: public PRICING_TIERS = estimator and catalog', () => {
       }
     })
   }
+
+  // The Stripe prices are tax-exclusive with automatic tax, so every price display says so.
+  it('says tax is added where it applies, in English and Japanese, and claims no popularity', () => {
+    expect(PRICING_TAX_NOTE).toMatch(/plus tax where it applies/)
+    expect(LANDING_PRICING_STRIP.priceNote).toMatch(/plus tax where it applies/)
+    expect(landingCopy('ja').LANDING_PRICING_STRIP.priceNote).toMatch(/税金/)
+    const docs = join(dirname(fileURLToPath(import.meta.url)), '..', 'components')
+    for (const f of ['PricingEstimator.tsx', 'PricingTiersTable.tsx', 'landing/PricingStrip.tsx']) {
+      expect(readFileSync(join(docs, f), 'utf8'), f).not.toMatch(/popular/i)
+    }
+  })
 
   it('Enterprise starts at the catalog price', () => {
     expect(num(publicRow('enterprise').monthly)).toBe(catalog.enterprise.monthly_price_usd)

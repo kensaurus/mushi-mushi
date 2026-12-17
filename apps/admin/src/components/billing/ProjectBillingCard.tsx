@@ -289,6 +289,9 @@ export function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick
           ]}
         />
       </div>
+      <p className="text-sm text-fg-secondary" data-testid="plan-tax-note">
+        Prices in USD, plus tax where it applies. Plans renew until you cancel.
+      </p>
       <div className="grid gap-2 sm:grid-cols-2">
         {plans.map((p) => {
           const monthlyPrice = p.monthly_price_usd

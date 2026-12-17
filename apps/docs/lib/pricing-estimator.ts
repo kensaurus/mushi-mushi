@@ -36,8 +36,6 @@ export const MAX_SLIDER = 10_000
 
 export const ANNUAL_DISCOUNT_MONTHS = 2
 
-export const POPULAR_TIER_ID = 'indie'
-
 export interface CostEstimate {
   total: number
   overage: number

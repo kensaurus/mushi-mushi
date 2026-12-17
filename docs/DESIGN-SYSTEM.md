@@ -460,6 +460,10 @@ subscriptions policy, NN/g *Communicating Trustworthiness*).
   for something billed yearly.
 - **Terms sit beside the price, at body size.** Billing period, auto-renewal, how to cancel and the
   currency are `text-sm`, next to the plans, not `text-2xs` fine print.
+- **Say when tax is extra.** The Stripe prices are tax-exclusive with automatic tax, so every price
+  display says "plus tax where it applies" (docs: `PRICING_TAX_NOTE` in `apps/docs/lib/public-copy.ts`).
+- **No unsourced social proof.** No "Most popular", "Best value" or similar badge unless real
+  numbers back it; the recommended plan is shown by its filled button alone.
 - **Every claim is true against the code and the plan catalog.** A feature row reads the plan's own
   flag, unless an Accepted ADR puts the feature on every plan (the audit log, ADR 0090). Support
   promises come from the plan's `sla_hours`; Free gets the public promise (community support). SOC 2
@@ -478,8 +482,8 @@ subscriptions policy, NN/g *Communicating Trustworthiness*).
 - **Prices agree everywhere.** The public pricing rows, the docs estimator and the plan catalog in
   the migrations are checked against each other.
 
-Checks: `apps/admin/src/design-system/paid-screen.test.ts` (no `animate-*`, `uppercase`, "Pro" or
-compliance overclaims in `components/billing` and `BillingPage`),
+Checks: `apps/admin/src/design-system/paid-screen.test.ts` (no `animate-*`, `uppercase`, "Pro",
+compliance overclaims or popularity claims in `components/billing` and `BillingPage`),
 `apps/admin/src/components/billing/paidTrust.test.tsx` (billed price first, support promise from the
 plan), `apps/docs/lib/pricing-parity.test.ts` (prices agree) and
 `packages/server/src/__tests__/checkout-terms.test.ts` (checkout branding).
