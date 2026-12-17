@@ -13025,6 +13025,9 @@ export function AuthGate({ children }) {
 restore is safe: the server upserts the `end_users` row and updates
 `last_seen_at`.
 
+Call `sdk?.reset()` when the user signs out (`identifyWithToken(null)` does the
+same), so the next person on the device does not see their reports.
+
 ---
 
 ## Enabling the Rewards program
@@ -14102,7 +14105,11 @@ if (user) {
 
 `identify()` is idempotent: calling it again with the same `userId` and traits
 does nothing, and calling it with new traits updates them. Calling it with a
-different `userId` switches the identity used for later reports and activity.
+different `userId` starts a new reporter on this browser.
+
+Call `mushi.reset()` when the user signs out, so the next person on the same
+browser does not see their reports. See
+[On a shared browser](/security/what-leaves-the-browser#on-a-shared-browser).
 
 ### Enabling the Rewards program
 
@@ -20862,13 +20869,30 @@ All filtering happens **in the browser, before the report is sent**. The model y
 | --- | --- | --- |
 | **Description** | What the reporter typed | Pattern scrubber (below), then your `beforeSend` |
 | **Screenshot** | An image of the page, only when one is attached | Redaction by selector before any pixel exists; the reporter reviews it (below) |
+| **Page address** | The address of the page, and of the page before it | Values of parameters with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced, after a `?` and in a `#name=value` ending; the rest goes through the pattern scrubber |
+| **Clicks** | For recent clicks: the element's tag, id and up to 80 characters of its text | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
 | **Console** | The last 50 `log`/`info`/`warn`/`error`/`debug` lines, each cut to 500 characters | Pattern scrubber |
 | **Network** | Method, URL, status and timing of recent requests | Never reads request or response **bodies** or **headers**. Query values with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced |
 | **Breadcrumbs and tags** | Route changes, console lines, and your own breadcrumbs and tags | Pattern scrubber |
 | **Selected element** | Tag name, id, class, XPath and up to 200 characters of its text, when the reporter points at one | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
 | **Replay** | Off unless you turn it on | `rrweb` masks all text and inputs; `lite` records only the tag and test id of clicks |
 
-The server runs the same scrubber again on text fields when it stores a report.
+The server checks page addresses, clicks and text fields again when it stores a report, so apps on an older SDK version are covered too.
+
+A **private area** is anything marked `data-private` or `data-mushi-mask`, and anything your `redactSelectors` (`data-mushi-redact` when you set none), `maskSelectors` or `blockSelectors` match.
+
+## On a shared browser
+
+Reports belong to the person who sent them. Tell the SDK when someone signs out:
+
+- `identifyWithToken(null)` when you sign people in with a signed token;
+- `reset()` when you use `identify()` or `setUser()`.
+
+The next person then starts as a new reporter. The last one's reports, replies, rewards and consent to them, community sign-in, Ask conversation and recorded steps are gone from that browser. Someone you sign in with a signed token finds their own reports again after they sign back in, on any device. With `identify()` alone, reports sent before a sign-out no longer show in the widget, because nothing proves who is asking; they stay in your console.
+
+Signing in as a different person does the same without a call. A visitor who never signed in keeps their reports, also after their first sign-in.
+
+A report saved while offline goes out later with its author's identity, or with none when that person is no longer signed in.
 
 ## Screenshots
 

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createApiClient } from '@mushi-mushi/core';
 import { enqueue, flush, getTier, initRewards, teardown, type RewardsContext } from './rewards';
 
 describe('rewards flush — 4xx backoff', () => {
@@ -207,3 +208,35 @@ describe('rewards tier cache — per user', () => {
     expect(getMyTier).toHaveBeenCalledWith('bob');
   })
 })
+
+describe('the tier badge', () => {
+  const row = (display_name: string | undefined) => ({ id: 't', slug: 's', display_name, points_threshold: 5, perks: {} });
+  const show = async (display_name: string | undefined) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data: row(display_name) }), { status: 200 }));
+    const attach = vi.spyOn(Element.prototype, 'attachShadow');
+    initRewards({ client: createApiClient({ projectId: 'p', apiKey: 'k' }), config: { enabled: true, showInWidget: true, consentMode: 'auto' }, projectId: 'p', userId: 'u' });
+    // The badge is loaded on demand.
+    if (display_name) await vi.waitFor(() => expect(document.getElementById('mushi-tier-badge')).not.toBeNull());
+    else await new Promise((r) => setTimeout(r, 100));
+    return attach.mock.results.at(-1)?.value as ShadowRoot | undefined;
+  };
+  afterEach(() => {
+    teardown();
+    vi.restoreAllMocks();
+  });
+
+  it('shows the name the server sends', async () => {
+    expect((await show('Champion'))!.querySelector('.badge')!.textContent!.trim()).toBe('Champion');
+  });
+
+  it('shows markup in a name as plain text', async () => {
+    const root = (await show('<img src=x onerror=alert(1)>'))!;
+    expect(root.querySelector('img')).toBeNull();
+    expect(root.querySelector('.badge')!.textContent).toContain('<img src=x');
+  });
+
+  it('shows nothing without a name', async () => {
+    await show(undefined);
+    expect(document.getElementById('mushi-tier-badge')).toBeNull();
+  });
+});

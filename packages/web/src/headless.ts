@@ -31,7 +31,7 @@
  * ```
  */
 
-import { DEFAULT_API_ENDPOINT } from '@mushi-mushi/core'
+import { DEFAULT_API_ENDPOINT, scrubUrl } from '@mushi-mushi/core'
 
 // ── Re-exports ────────────────────────────────────────────────────────────────
 
@@ -160,7 +160,7 @@ export function createHeadlessCapture(opts: HeadlessCaptureOptions): HeadlessCap
           description: event.description,
           ...(event.severity ? { severity: event.severity } : {}),
           environment: {
-            url: typeof window !== 'undefined' ? window.location.href : undefined,
+            url: typeof window !== 'undefined' ? scrubUrl(window.location.href) : undefined,
             userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
           },
           metadata: {
