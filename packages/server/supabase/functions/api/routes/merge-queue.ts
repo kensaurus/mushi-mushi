@@ -32,7 +32,7 @@ import { autoDecideReason, latestAutoDecideChanges } from '../../_shared/auto-de
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
 import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from '../../_shared/fix-decisions.ts';
 import { loosenRefusal } from '../../_shared/loosen-rule.ts';
-import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../../_shared/quality-gate-read.ts';
+import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../../_shared/owner-merges.ts';
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts';
 import { wantsProof } from '../../_shared/person-proof.ts';
 import { recordVerifiedReads } from '../../_shared/verified-read.ts';

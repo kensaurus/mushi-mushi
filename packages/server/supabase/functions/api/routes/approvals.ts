@@ -47,7 +47,7 @@ import { runFixMerge } from './fix-merge-run.ts'
 import { loadDiffReadView } from '../../_shared/diff-read-db.ts'
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
-import { ownerMergesOnly } from '../../_shared/quality-gate-read.ts'
+import { ownerMergesOnly } from '../../_shared/owner-merges.ts'
 import { wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
 import { runFixDispatch } from './fix-dispatch.ts'
 

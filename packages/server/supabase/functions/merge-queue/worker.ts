@@ -34,7 +34,7 @@ import { OFF_GATE, pauseReason, type HealthGate } from '../_shared/health-gate.t
 import { dbReadFailure, retryTransientRead } from '../_shared/error-codes.ts'
 import type { SafetyVerdict } from '../_shared/safety-stops.ts'
 import { settleClosedQueueRows } from '../_shared/merge-queue-settle.ts'
-import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../_shared/quality-gate-read.ts'
+import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../_shared/owner-merges.ts'
 
 const log = rootLog.child('merge-queue')
 const LEASE_MS = 4 * 60_000
