@@ -327,3 +327,33 @@ describe('a release-5 worker names its machine and lane: the rule is per machine
     expect(await offered({ hostId: HOST })).toBe(1)
   })
 })
+
+// C2: a machine running its agents without the sandbox runs no follow-up on a security report.
+describe('a machine without the sandbox and security reports', () => {
+  const offAllowed = () => host(HOST, SANDBOX_OFF, { unsandboxed_decision: 'allowed' })
+
+  it('is offered and allowed a follow-up on an ordinary report', async () => {
+    seed([offAllowed()], [lane('l1', HOST, null)])
+    expect(await offered({ hostId: HASH })).toBe(1)
+    expect(REFUSALS).not.toContain((await claim({ hostId: HASH })).body.error?.code)
+  })
+
+  it.each([
+    ['a security check finding', { source: 'security_check' }],
+    ['the "security" category', { category: 'security' }],
+  ])('is offered nothing and refused the claim on %s', async (_what, over) => {
+    seed([offAllowed()], [lane('l1', HOST, null)])
+    Object.assign(db.table('reports')[0]!, over)
+    expect(await offered({ hostId: HASH })).toBe(0)
+    const res = await claim({ hostId: HASH })
+    expect(res.status).toBe(409)
+    expect(res.body.error).toMatchObject({ code: 'SANDBOX_REQUIRED' })
+    expect(res.body.error?.message).toMatch(/without the sandbox .* takes no security report/)
+  })
+
+  it('a sandboxed machine still runs the follow-up on a security report', async () => {
+    seed([host(HOST, SANDBOXED)], [lane('l1', HOST, null)])
+    Object.assign(db.table('reports')[0]!, { source: 'security_check' })
+    expect(await offered({ hostId: HASH })).toBe(1)
+  })
+})

@@ -60,7 +60,7 @@ import {
   localFollowupSkipDedupe,
 } from '../../_shared/local-followup.ts';
 import { dbError, callerCanAccessProject, parseUuidParam } from '../shared.ts';
-import { codeWorkRefusal, hostFollowupRefusal, isHostIdHash, workerFollowupRefusal, type CodeWorkRefusal } from '../../_shared/work-lanes.ts';
+import { codeWorkRefusal, hostFollowupRefusal, hostRunsUnsandboxed, isHostIdHash, isSecurityWork, unsandboxedRefusal, workerFollowupRefusal, type CodeWorkRefusal } from '../../_shared/work-lanes.ts';
 import { isWorkerOnlyKey } from '../../_shared/work-claims.ts';
 import { safetyCheck } from '../../_shared/safety-stops.ts';
 
@@ -107,6 +107,33 @@ async function followupRefusal(c: Ctx, db: ReturnType<typeof getServiceClient>, 
   const one = withLanes[0]!;
   const laneId = typeof caller.laneId === 'string' && UUID_RE.test(caller.laneId) ? caller.laneId : null;
   return hostFollowupRefusal(laneId ? { ...one, lanes: one.lanes.filter((l) => l.id === laneId) } : one);
+}
+
+/**
+ * C2: whether the calling worker runs its agents without the sandbox, and its
+ * name. The machine it names, or, when it names none (an older CLI), any live
+ * machine of its key: a follow-up on a security report runs only on a
+ * sandboxed machine. A person or an MCP key with no machine is not a worker.
+ */
+async function callerUnsandboxed(c: Ctx, db: ReturnType<typeof getServiceClient>, caller: FollowupCaller = {}): Promise<{ hostname: string | null } | null | { error: string }> {
+  const keyId = c.get('apiKeyId') as string | undefined;
+  if (!keyId) return null;
+  const named = isHostIdHash(caller.hostId) ? caller.hostId : null;
+  let q = db.from('work_hosts').select('hostname, status').eq('api_key_id', keyId).is('revoked_at', null);
+  if (named) q = q.eq('host_id', named);
+  const { data, error } = await q;
+  if (error) return { error: error.message };
+  const off = ((data ?? []) as Array<{ hostname: string | null; status: unknown }>).find((h) => hostRunsUnsandboxed(h.status));
+  return off ? { hostname: off.hostname } : null;
+}
+
+/** The ids among `reportIds` that are security reports (isSecurityWork). */
+async function securityReports(db: ReturnType<typeof getServiceClient>, reportIds: readonly string[]): Promise<Set<string> | { error: string }> {
+  const ids = [...new Set(reportIds)];
+  if (ids.length === 0) return new Set();
+  const { data, error } = await db.from('reports').select('id, source, category, custom_metadata').in('id', ids);
+  if (error) return { error: error.message };
+  return new Set(((data ?? []) as Array<{ id: string; source: string | null; category: string | null; custom_metadata: unknown }>).filter(isSecurityWork).map((r) => r.id));
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -325,7 +352,15 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
       if (error) return dbError(c, error);
       attempts = (data ?? []) as AttemptRow[];
     }
-    const live = attempts.filter((a) => a.pr_state !== 'merged' && a.pr_state !== 'closed');
+    let live = attempts.filter((a) => a.pr_state !== 'merged' && a.pr_state !== 'closed');
+    // C2: a machine running its agents without the sandbox is offered no follow-up on a security report.
+    const unsandboxed = await callerUnsandboxed(c, db, { hostId: c.req.query('hostId') });
+    if (unsandboxed && 'error' in unsandboxed) return c.json({ ok: false, error: { code: 'DB_ERROR', message: unsandboxed.error } }, 500);
+    if (unsandboxed) {
+      const security = await securityReports(db, live.map((a) => a.report_id).filter((id): id is string => !!id));
+      if ('error' in security) return c.json({ ok: false, error: { code: 'DB_ERROR', message: security.error } }, 500);
+      live = live.filter((a) => !a.report_id || !security.has(a.report_id));
+    }
     // The org's cloud follow-up switch only decides cloud-agent PRs, so it is
     // read only when one is open. `mushi work --daemon` lists this every
     // 15 min per lane (~1.1k a day); on 2026-11-30 no lane's app had an open
@@ -401,6 +436,18 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     const safety = await safetyCheck(db, attempt.project_id, 'fix', { log: llog });
     if (!safety.allowed) return c.json({ ok: false, error: { code: safety.code, message: safety.reason } }, 409);
     if (noCode) return c.json({ ok: false, error: { code: 'SANDBOX_REQUIRED', message: noCode.reason } }, 409);
+    // C2: a follow-up on a security report runs only on a sandboxed machine.
+    if (attempt.report_id) {
+      const unsandboxed = await callerUnsandboxed(c, db, typeof caller === 'object' ? caller : {});
+      if (unsandboxed && 'error' in unsandboxed) return c.json({ ok: false, error: { code: 'DB_ERROR', message: unsandboxed.error } }, 500);
+      if (unsandboxed) {
+        const security = await securityReports(db, [attempt.report_id]);
+        if ('error' in security) return c.json({ ok: false, error: { code: 'DB_ERROR', message: security.error } }, 500);
+        if (security.has(attempt.report_id)) {
+          return c.json({ ok: false, error: { code: 'SANDBOX_REQUIRED', message: unsandboxedRefusal(unsandboxed.hostname, 'security') } }, 409);
+        }
+      }
+    }
 
     const asked = await activeAskRefusal(db, [attempt.id], null);
     if (asked) return c.json({ ok: false, error: { code: asked.code, message: 'A person asked for changes to this pull request, and an agent is making them (or Mushi Mushi could not check). Try again once they are in.' } }, 409);
