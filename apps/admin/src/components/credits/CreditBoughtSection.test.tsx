@@ -16,6 +16,7 @@ import { comprehensionProblems } from '../../lib/comprehension'
 
 const pool = (meter: number, write: number, review: number, plan: number, perShipped: number | null, notMeasured = false) => ({
   runs: { measured: 10, notMeasured: notMeasured ? 30 : 0 },
+  untrusted: notMeasured ? 56.1 : 0,
   notMeasured,
   meter,
   byRole: { write, review, plan },
@@ -75,7 +76,7 @@ describe('CreditBoughtSection', () => {
     const a = { ...account, pools: { first: pool(100, 1, 0, 0, 0.1, true), other: account.pools!.other } }
     await act(async () => root.render(createElement(MemoryRouter, null, createElement(CreditBoughtSection, { data: { accounts: [a], notRouted: { attempts: 0, prs: 0 } } }))))
     const first = container.querySelector('[data-pool="first"]')!
-    expect(first.querySelector('[data-testid="credit-bought-pool-not-measured"]')!.textContent).toBe('Not measured: 30 of 40 runs have no trusted share')
+    expect(first.querySelector('[data-testid="credit-bought-pool-not-measured"]')!.textContent).toBe('Not measured: 56.1 of its points are on runs with no stored end')
     expect(first.querySelector('[role="img"]')).toBeNull()
     expect(first.textContent).not.toContain('per shipped fix')
   })
