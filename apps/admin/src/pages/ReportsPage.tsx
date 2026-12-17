@@ -68,8 +68,13 @@ import { humanizeDispatchError } from '../lib/dispatchConfirm'
 import { OTHER_APP_BULK_REASON, otherAppDispatchNote, preflightForReportRow, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
 import { StartingPointHint } from '../components/onboarding/StartingPointHint'
 
-/** From this body width the bug in hand sits beside the list; under it, a drawer over it. */
-const PANEL_FROM_REM = 64
+/**
+ * From this body width the bug in hand sits beside the list; under it, a drawer over it. 58rem is a 1280 px
+ * laptop with the sidebar open, where titles keep about 440 px. A status column would take them under
+ * 380 px, so a list that has one waits for 64rem.
+ */
+const PANEL_FROM_REM = 58
+const PANEL_FROM_REM_WITH_STATUS = 64
 
 export function ReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -88,7 +93,6 @@ export function ReportsPage() {
   const preflight = useDispatchPreflight(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/reports')
-  const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANEL_FROM_REM)
   const readOnly = isReadOnlyRole(useActiveOrgRole().role)
   // Bugs: people's reports, thrown errors, promoted guesses. Signals (machine guesses, ADR 0075 §7)
   // is its own page (SignalsPage, r4 P2-11b); an old `/reports?view=signals` link opens it.
@@ -97,6 +101,10 @@ export function ReportsPage() {
   // Opens on Open (waiting on a decision); `?status=all` lists every bug.
   // '' means every status below (lib/reportsListFilters resolveStatusParam).
   const status = resolveStatusParam(searchParams.get('status'))
+  // A tab that is one state already says it on every row; Open, All and a link's wider filter do not.
+  // In Open, a bug that came back is marked on its row.
+  const showStatus = status !== 'open' && !STATUS_CHIPS.some((b) => b.value !== '' && b.value === status)
+  const [bodyRef, wide] = useWideBody<HTMLDivElement>(showStatus ? PANEL_FROM_REM_WITH_STATUS : PANEL_FROM_REM)
   const category = searchParams.get('category') ?? ''
   const userCategory = searchParams.get('user_category') ?? ''
   const severity = searchParams.get('severity') ?? ''
@@ -130,8 +138,7 @@ export function ReportsPage() {
   const verdict = searchParams.get('verdict') === 'already_fixed' ? 'already_fixed' : ''
   // `days` (created in the last N days) is set by the severity KPI tiles and
   // the critical banners so the list counts what the tile counted.
-  // Worst first (ADR 0147 §3); one press on Age is newest first. The API needs a second sort key under
-  // severity: it has four values, so paging by it alone can show a bug twice and leave another out.
+  // Worst first (ADR 0147 §3); one press on Age is newest first. The API breaks ties by newest, then id.
   const sort = (searchParams.get('sort') as SortField | null) ?? 'severity'
   const dir = (searchParams.get('dir') as SortDir | null) ?? 'desc'
   const page = Math.max(0, Number(searchParams.get('page') ?? '0') || 0)
@@ -872,9 +879,6 @@ export function ReportsPage() {
 
   const listLoading = loading || (total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
   const listShowsTable = !listLoading && !error && !noOpenButSomeClosed && reports.length > 0
-  // A tab that is one state already says it on every row; Open, All and a link's wider filter do not.
-  // In Open, a bug that came back is marked on its row.
-  const showStatus = status !== 'open' && !STATUS_CHIPS.some((b) => b.value !== '' && b.value === status)
   // The track is there from the first frame, so the list never narrows when its rows land.
   const panelShown = wide === true && !emptyProject && (listLoading || listShowsTable)
   const inHand = drawn.find((d) => d.row.id === previewId) ?? (previewId ? null : (drawn[cursor] ?? null))
@@ -1205,7 +1209,7 @@ export function ReportsPage() {
               ) : null
             }
           />
-          <div className={panelShown ? 'grid grid-cols-[minmax(0,1fr)_var(--container-aside)] items-start gap-[var(--page-gap,1rem)]' : undefined}>
+          <div className={panelShown ? 'grid grid-cols-[minmax(0,1fr)_clamp(18.75rem,29%,var(--container-aside))] items-start gap-[var(--page-gap,1rem)]' : undefined}>
             <Card data-testid="reports-list" className="min-w-0 overflow-hidden">
               {listShowsTable || listLoading ? <div className="panel-bleed -my-3">{listBody}</div> : listBody}
             </Card>

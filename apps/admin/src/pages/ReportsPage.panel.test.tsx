@@ -158,6 +158,17 @@ describe('folded repeats', () => {
   })
 })
 
+describe('a 1280 px laptop with the sidebar open', () => {
+  it('has the panel, except on a list with a status column, whose titles need the room', async () => {
+    await open(982)
+    expect(inPanel()).toBe('Alpha')
+    await act(async () => [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent!.startsWith('All'))!.click())
+    await settle()
+    expect(panel()).toBeNull()
+    expect(host.querySelector('thead')!.textContent).toContain('Status')
+  })
+})
+
 describe('a page too narrow for it', () => {
   it('opens the report on a click, and Space opens the drawer', async () => {
     await open(NARROW)
