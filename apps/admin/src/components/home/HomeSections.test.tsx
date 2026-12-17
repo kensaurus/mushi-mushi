@@ -658,7 +658,7 @@ describe('AccessCard', () => {
   })
 
   // Lead's walk 2026-12-10: the app ran the 1.46.0 prerelease while stable was 1.45.0.
-  it('an SDK ahead of the latest stable reads that the next version isn't out yet, never a bare Up to date', async () => {
+  it('an SDK ahead of the latest stable reads that the next version is not out yet, never a bare Up to date', async () => {
     await render(createElement(AccessCard, { section: ok(access({ sdk: { package: '@mushi-mushi/web', version: '1.46.0', latest: '1.45.0', status: 'up-to-date' } } as never)), auditLog: false }))
     const t = byTestId('home-access')!.textContent ?? ''
     expect(t).toContain('latest stable 1.45.0')
