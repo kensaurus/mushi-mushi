@@ -40,6 +40,7 @@ import {
 import { requireSuperAdmin } from '../../_shared/super-admin.ts';
 import { checkIngestQuota } from '../../_shared/quota.ts';
 import { classifyIngestRateLimitError } from './ingest-rate-limit.ts';
+import { claimSenderLimits } from './ingest-sender-limit.ts';
 import { currentRegion, lookupProjectRegion, regionEndpoint } from '../../_shared/region.ts';
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../../_shared/webhook-middleware.ts';
 import { getStorageAdapter, invalidateStorageCache } from '../../_shared/storage.ts';
@@ -125,6 +126,28 @@ const REPORTER_NOTE_MAX = 2000;
  * Returns `null` when the caller is under the cap, otherwise the Retry-After
  * and message the route should send with its 429.
  */
+/**
+ * The 402 for an app over its quota. Anyone holding the app's public SDK key gets only the reason
+ * code; the plan, the counts and the reset date are for the app's own tooling (a private key).
+ */
+function quotaExceededBody(quota: Awaited<ReturnType<typeof checkIngestQuota>>, ownKey: boolean) {
+  if (!ownKey) {
+    return { ok: false, error: { code: 'QUOTA_EXCEEDED', message: 'This app cannot take more reports right now.', reason: quota.reason } };
+  }
+  return {
+    ok: false,
+    error: {
+      code: 'QUOTA_EXCEEDED',
+      message: `${quota.plan.display_name} plan quota of ${quota.limit?.toLocaleString() ?? 'n/a'} reports/month exceeded. Upgrade or wait until ${quota.periodResetsAt}.`,
+      used: quota.used,
+      limit: quota.limit,
+      plan: quota.plan,
+      reason: quota.reason,
+      periodResetsAt: quota.periodResetsAt,
+    },
+  };
+}
+
 async function claimReportIngestBurst(
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
@@ -508,7 +531,10 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
 
       // Per-project burst rate limit — see claimReportIngestBurst above for the
       // cap, the fail-open/fail-closed classification, and the weighting rule.
-      const rateMiss = await claimReportIngestBurst(db, projectId, 1);
+      const rateMiss =
+        (await claimReportIngestBurst(db, projectId, 1)) ??
+        // One IP or one device can't use up the app's burst or its month (ingest-sender-limit.ts).
+        (await claimSenderLimits(db, projectId, ipAddress, [typeof body?.reporterToken === 'string' ? body.reporterToken : undefined]));
       if (rateMiss) {
         c.header('Retry-After', String(rateMiss.retryAfterSeconds));
         return c.json(
@@ -521,18 +547,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       if (!quota.allowed) {
         c.header('Retry-After', String(quota.retryAfterSeconds ?? 3600));
         return c.json(
-          {
-            ok: false,
-            error: {
-              code: 'QUOTA_EXCEEDED',
-              message: `${quota.plan.display_name} plan quota of ${quota.limit?.toLocaleString() ?? 'n/a'} reports/month exceeded. Upgrade or wait until ${quota.periodResetsAt}.`,
-              used: quota.used,
-              limit: quota.limit,
-              plan: quota.plan,
-              reason: quota.reason,
-              periodResetsAt: quota.periodResetsAt,
-            },
-          },
+          quotaExceededBody(quota, isOwnAutomationKey(c.get('apiKeyScopes') as string[] | undefined)),
           402,
         );
       }
@@ -591,7 +606,10 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     // could bypass the cap entirely by wrapping every report in a batch of one.
     // Claimed for the truncated `batch`, not `reports` — anything past the
     // first 10 is dropped, so it must not be charged.
-    const rateMiss = await claimReportIngestBurst(db, projectId, batch.length);
+    const rateMiss =
+      (await claimReportIngestBurst(db, projectId, batch.length)) ??
+      // The same per-sender caps as a single report, one slot per report in the batch.
+      (await claimSenderLimits(db, projectId, ipAddress, batch.map((r) => (typeof r?.reporterToken === 'string' ? r.reporterToken : undefined))));
     if (rateMiss) {
       c.header('Retry-After', String(rateMiss.retryAfterSeconds));
       return c.json(
@@ -604,18 +622,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     if (!quota.allowed) {
       c.header('Retry-After', String(quota.retryAfterSeconds ?? 3600));
       return c.json(
-        {
-          ok: false,
-          error: {
-            code: 'QUOTA_EXCEEDED',
-            message: `${quota.plan.display_name} plan quota of ${quota.limit?.toLocaleString() ?? 'n/a'} reports/month exceeded. Upgrade or wait until ${quota.periodResetsAt}.`,
-            used: quota.used,
-            limit: quota.limit,
-            plan: quota.plan,
-            reason: quota.reason,
-            periodResetsAt: quota.periodResetsAt,
-          },
-        },
+        quotaExceededBody(quota, isOwnAutomationKey(c.get('apiKeyScopes') as string[] | undefined)),
         402,
       );
     }
