@@ -70,3 +70,11 @@ export function scrubTrail(payload: Record<string, unknown>): Record<string, unk
     ]),
   )
 }
+
+/** An address quoted in text: a description, a title or a console line can carry `?code=` or `?token=`. */
+const URL_IN_TEXT = /\bhttps?:\/\/[^\s"'<>]+/gi
+
+/** Text scrubbed like a report's, addresses quoted in it too. A bare number ("your code is 482913") stays. */
+export function scrubText(text: string): string {
+  return scrubPii(text).replace(URL_IN_TEXT, (u) => scrubUrl(u))
+}
