@@ -118,17 +118,31 @@ judgement.
      that ran agents before this is not trusted for anything they could write.
    - **The run's git folder.** Objects, refs, logs, index and hooks, next to the
      checkout, made by Mushi before any repo code runs and deleted with it. It
-     reads the worker clone's objects through `alternates`; the sandbox shows
-     those, the run's config and the alternates line read-only. A run that was
-     killed is deleted unread by the next run on that path.
+     reads the worker clone's objects through `alternates`. The sandbox shows
+     those objects read-only; the run's `objects` folder is a mount of its own
+     (so it cannot be renamed and replaced by a link); the run's config and the
+     alternates line come read-only from Mushi's copies in a folder no sandbox
+     can write. No mount's source lies under a folder a run can rename. A run
+     that was killed is deleted unread by the next run on that path.
+   - **A run kept for a person** gets a new git folder made from the worker
+     clone at the commit the run started from: a fresh index, no hooks and
+     `core.hooksPath` off. Their git starts nothing the run left in its folder.
    - **What comes back** is one commit. Git in the sandbox packs what is new
      into a bundle; the host copies it as a plain file of bounded size and
-     fetches it into the push mirror, where git names each object by the hash of
-     its content and refuses a commit with anything missing or malformed. The
-     parents are then checked as in 5.
+     checks that it is a git bundle (version 2 or 3, no `@filter`), and fetches
+     it into the push mirror, where git names each object by the hash of its
+     content and refuses a commit with anything missing. Malformed objects (a
+     `.git` entry in a tree) are refused only by git 2.47 and later; the hosts
+     Mushi pushes to check them again. The parents are then checked as in 5;
+     the mirror forgets the run's ref after the push and is tidied in the
+     foreground.
+   - **The base branch** comes from GitHub (`gh`) or from origin itself
+     (`ls-remote --symref`), and every branch is fetched by its full refspec,
+     never through the configured clone's own fetch setting.
    - **Host git** has a time limit on every call, ignores `refs/replace`, and
      does not tidy in the background; the worker clone is tidied by a foreground
-     `git gc --auto` before a run.
+     `git gc --auto` before a run that keeps unreferenced objects for two
+     weeks whatever the clone's settings say.
    - **The red-green check** (ADR 0083) swaps the base in and the fix back with
      git in the sandbox, from trees taken before the tests run; the conflict lane
      looks for markers in the index. What the host must still read in a checkout

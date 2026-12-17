@@ -32,7 +32,7 @@ import { agentRun, agentSpec, type LocalAgent } from '../commands/work-agents.js
 import { ensureMirror, verifyCommit } from '../commands/work-push.js'
 import { agentAuthorArg } from '../commands/agent-identity.js'
 import type { ConflictTarget } from './protocol.js'
-import { dropRun, openRun, runSource, sealRun, takeCommit } from './run-store.js'
+import { dropRun, forgetCommit, openRun, runSource, sealRun, takeCommit } from './run-store.js'
 import { emptyDir, type BoxTarget, type RunFn, type Sandbox } from './sandbox.js'
 
 const CONFLICT_AGENT_TIMEOUT_MS = 20 * 60_000
@@ -261,13 +261,14 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
     if (remote.code !== 0) return { result: 'failed', failureKind: 'infra', detail: `git ls-remote failed: ${failureTail(remote, 200)}` }
     if (remoteSha !== t.headSha) return { result: 'skipped', detail: `the branch moved to ${remoteSha.slice(0, 7) || 'nothing'} while the agent worked; nothing pushed` }
     await pushChecked({ box, target, mirror, url: origin, sha, branch: t.headRef, localRef: 'HEAD', remoteSha: t.headSha, log: o.log })
+    await forgetCommit(mirror, target)
     return { result: 'pushed', headAfter: sha, detail: `merged ${base} (${baseSha.slice(0, 7)}) into the PR and pushed ${sha.slice(0, 7)}: ${agentNote}` }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     keep = stage !== 'prepare'
     return { result: 'failed', failureKind: classifyFailure(message, stage), detail: `${message.slice(0, 600)}${keep ? ` (the worktree is kept in ${wt})` : ''}` }
   } finally {
-    if (keep && target) sealRun(target)
+    if (keep && target) await sealRun(target, t.headSha)
     else if (!keep) dropRun(wt)
   }
 }

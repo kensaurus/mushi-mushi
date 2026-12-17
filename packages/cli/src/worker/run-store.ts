@@ -24,13 +24,13 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { MushiCliError } from '../errors.js'
 import { failureTail, git, hostGitRun, runProc } from '../commands/work.js'
 import { hostGitEnvNoCreds } from '../commands/work-push.js'
-import { sanitizedGitConfig, stripUserinfo, type BoxTarget, type RunFn } from './sandbox.js'
+import { emptyDir, sanitizedGitConfig, stripUserinfo, type BoxTarget, type RunFn } from './sandbox.js'
 import { copyPlainFile } from './worktree-files.js'
 
 /** A first copy of a big repo over a slow line. */
@@ -54,6 +54,42 @@ async function local(args: string[], what: string, o: { cwd?: string; env?: Node
 }
 
 const commonDirOf = (repoDir: string, run?: RunFn) => local(['rev-parse', '--path-format=absolute', '--git-common-dir'], `reading the clone ${repoDir}`, { cwd: repoDir, run })
+
+/**
+ * Why `file` is not a whole git bundle, or null. Only bundle versions 2 and 3,
+ * with no capability but the object format: `@filter` would let a bundle
+ * leave content out and still be taken as whole.
+ * @internal Exported for tests.
+ */
+export function bundleProblem(file: string): string | null {
+  const fd = openSync(file, 'r')
+  let head: string
+  try {
+    const buf = Buffer.alloc(64 * 1024)
+    head = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString('latin1')
+  } finally {
+    closeSync(fd)
+  }
+  const end = head.indexOf('\n\n')
+  if (end < 0) return 'no header'
+  const [first, ...lines] = head.slice(0, end).split('\n')
+  if (first !== '# v2 git bundle' && first !== '# v3 git bundle') return 'it does not start as one'
+  for (const l of lines) {
+    if (l.startsWith('@')) {
+      if (first === '# v3 git bundle' && /^@object-format=(?:sha1|sha256)$/.test(l)) continue
+      return `capability ${l.slice(0, 40)}`
+    }
+    if (!/^-?[0-9a-f]{40,64}(?: .*)?$/.test(l)) return 'a header line it does not know'
+  }
+  return null
+}
+
+/** The run's ref in the push mirror, once its commit is pushed: what it holds stays until git's own two weeks have passed. */
+export async function forgetCommit(mirror: string, t: BoxTarget, run?: RunFn): Promise<void> {
+  await hostGitRun('git', ['update-ref', '-d', mirrorRef(t)], { cwd: mirror, timeoutMs: LOCAL_TIMEOUT_MS }, run)
+}
+
+const mirrorRef = (t: BoxTarget) => `refs/mushi/${basename(t.wt).replace(/[^\w-]/g, '_')}`
 
 // ── The source ──────────────────────────────────────────────────────────────
 
@@ -138,26 +174,12 @@ async function tidySource(source: string, run?: RunFn): Promise<void> {
 
 /** A run's git folder, next to its checkout. */
 const storeOf = (wt: string) => `${wt}.git`
+/** Mushi's copies of what the run's git folder must not decide for itself (GitDirs.control): never shown writable. */
+const controlOf = (wt: string) => `${wt}.mushi`
 
 /** Delete a run's checkout and git folder, whatever is in them. Nothing in them is read. */
 export function dropRun(wt: string): void {
-  for (const dir of [wt, storeOf(wt)]) rmSync(dir, { recursive: true, force: true })
-}
-
-/**
- * Make a run that is kept for a person safe to look at: its `.git` file names
- * its own git folder again, and no hook the run left there can start when they
- * use git in it.
- */
-export function sealRun(t: BoxTarget): void {
-  if (!t.git || !t.gitFile) return
-  try {
-    rmSync(join(t.git.store, 'hooks'), { recursive: true, force: true })
-    rmSync(join(t.wt, '.git'), { recursive: true, force: true })
-    writeFileSync(join(t.wt, '.git'), t.gitFile, { flag: 'wx' })
-  } catch {
-    // The folder is gone or not ours to change: nothing to keep safe.
-  }
+  for (const dir of [wt, storeOf(wt), controlOf(wt)]) rmSync(dir, { recursive: true, force: true })
 }
 
 interface RunOptions {
@@ -186,11 +208,10 @@ export async function openRun(o: RunOptions): Promise<BoxTarget> {
   if (!SHA_RE.test(o.sha)) throw new MushiCliError('E_INTERNAL', `not a commit id: ${o.sha.slice(0, 80)}`)
   const store = storeOf(o.wt)
   dropRun(o.wt)
-  for (const d of ['objects/info', 'objects/pack', 'refs/heads', 'refs/tags', 'refs/remotes/origin', 'info', 'hooks']) mkdirSync(join(store, d), { recursive: true })
+  await makeStore(o.wt, o)
   const commonDir = await commonDirOf(o.repoDir, o.run)
-  writeFileSync(join(store, 'objects', 'info', 'alternates'), `${slashes(join(o.source, 'objects'))}\n`)
-
-  await writeStoreConfig(store, o)
+  mkdirSync(join(store, 'objects', 'pack'))
+  for (const d of ['refs/tags', 'refs/remotes/origin', 'hooks']) mkdirSync(join(store, d), { recursive: true })
   if (existsSync(join(commonDir, 'hooks'))) cpSync(join(commonDir, 'hooks'), join(store, 'hooks'), { recursive: true })
   if (existsSync(join(commonDir, 'info', 'exclude'))) cpSync(join(commonDir, 'info', 'exclude'), join(store, 'info', 'exclude'))
 
@@ -214,12 +235,51 @@ export async function openRun(o: RunOptions): Promise<BoxTarget> {
   })
   const gitFile = `gitdir: ${slashes(store)}\n`
   writeFileSync(join(o.wt, '.git'), gitFile, { flag: 'wx' })
-  return { wt: o.wt, repoDir: o.repoDir, git: { store, objects: join(o.source, 'objects') }, gitFile }
+  return { wt: o.wt, repoDir: o.repoDir, git: { store, objects: join(o.source, 'objects'), control: controlOf(o.wt) }, gitFile }
+}
+
+/**
+ * A new git folder for `wt`: settings and the line to the clone's objects,
+ * written twice. The control folder's copies are what the sandbox shows; the
+ * store's are what git reads with the sandbox off.
+ */
+async function makeStore(wt: string, o: Pick<RunOptions, 'source' | 'repoDir' | 'identity' | 'fullConfig' | 'run'> & { noHooks?: boolean }): Promise<void> {
+  const store = storeOf(wt)
+  const control = controlOf(wt)
+  for (const d of [join(store, 'objects', 'info'), join(store, 'refs', 'heads'), join(store, 'info'), join(control, 'objects-info')]) mkdirSync(d, { recursive: true })
+  const alternates = `${slashes(join(o.source, 'objects'))}\n`
+  writeFileSync(join(control, 'objects-info', 'alternates'), alternates)
+  writeFileSync(join(store, 'objects', 'info', 'alternates'), alternates)
+  await writeStoreConfig(join(control, 'config'), o)
+  if (o.noHooks) await local(['config', '--file', join(control, 'config'), 'core.hooksPath', emptyDir()], "writing the run's settings", { run: o.run })
+  cpSync(join(control, 'config'), join(store, 'config'))
+}
+
+/**
+ * Make a run that is kept for a person safe to look at: its git folder is made
+ * again from the worker clone at `sha` (where the run started), with an index
+ * of that commit, no hooks and hooks switched off. Nothing the run wrote in
+ * its git folder (settings, submodules, worktree settings, hooks) is left for
+ * the person's git to start; their change shows as edits to that commit.
+ */
+export async function sealRun(t: BoxTarget, sha: string): Promise<void> {
+  if (!t.git || !t.repoDir || !SHA_RE.test(sha)) return
+  const source = dirname(t.git.objects)
+  try {
+    for (const dir of [t.git.store, t.git.control]) rmSync(dir, { recursive: true, force: true })
+    await makeStore(t.wt, { source, repoDir: t.repoDir, noHooks: true })
+    writeFileSync(join(t.git.store, 'HEAD'), `${sha}\n`)
+    await local(['--git-dir', source, 'read-tree', sha], `keeping the run's checkout`, { env: { ...hostGitEnvNoCreds(), GIT_INDEX_FILE: join(t.git.store, 'index') } })
+    rmSync(join(t.wt, '.git'), { recursive: true, force: true })
+    writeFileSync(join(t.wt, '.git'), `gitdir: ${slashes(t.git.store)}\n`, { flag: 'wx' })
+  } catch {
+    // Not made: then nothing is left for git to read either.
+    dropRun(t.wt)
+  }
 }
 
 /** The config the run's git reads: short (sanitizedGitConfig), or the person's whole one with the sandbox off. */
-async function writeStoreConfig(store: string, o: RunOptions): Promise<void> {
-  const file = join(store, 'config')
+async function writeStoreConfig(file: string, o: Pick<RunOptions, 'source' | 'repoDir' | 'identity' | 'fullConfig' | 'run'>): Promise<void> {
   if (o.fullConfig) {
     writeFileSync(file, readFileSync(join(o.source, 'config'), 'utf8'), { mode: 0o600 })
     await local(['config', '--file', file, 'core.bare', 'false'], "writing the run's settings", { run: o.run })
@@ -236,9 +296,10 @@ async function writeStoreConfig(store: string, o: RunOptions): Promise<void> {
 /**
  * The commit a run made, taken into the push mirror; its id as host git reads
  * it there. The sandbox packs what is new since `bases` into one file. The
- * file is copied as a plain file, and `git fetch` unpacks it: an object is
- * stored under the hash of its content, whatever the run called it, and a
- * commit with anything missing or malformed is refused.
+ * file is copied as a plain file, checked to be a git bundle, and `git fetch`
+ * unpacks it: an object is stored under the hash of its content, whatever the
+ * run called it, and a commit with anything missing is refused. Malformed
+ * objects (a `.git` entry in a tree) are refused by git 2.47 and later.
  */
 export async function takeCommit(o: { box: RunFn; target: BoxTarget; mirror: string; bases: readonly string[]; run?: RunFn }): Promise<string> {
   if (!o.target.git) throw new MushiCliError('E_INTERNAL', 'the run has no git folder to take a commit from')
@@ -247,9 +308,12 @@ export async function takeCommit(o: { box: RunFn; target: BoxTarget; mirror: str
   const r = await o.box('git', ['bundle', 'create', '--quiet', packed, 'HEAD', ...o.bases.map((b) => `^${b}`)], { cwd: o.target.wt, timeoutMs: CHECKOUT_TIMEOUT_MS })
   if (r.code !== 0) throw new MushiCliError('E_INTERNAL', `the run's commit could not be packed: ${failureTail(r, 300)}`)
   const incoming = join(dirname(o.mirror), `.incoming-${process.pid}-${randomBytes(4).toString('hex')}`)
-  const ref = `refs/mushi/${basename(o.target.wt).replace(/[^\w-]/g, '_')}`
+  const ref = mirrorRef(o.target)
   try {
     if (!copyPlainFile(store, packed, incoming, MAX_BUNDLE_BYTES)) throw new MushiCliError('E_INTERNAL', `the run's packed commit is not a plain file of at most ${MAX_BUNDLE_BYTES / 1024 ** 2} MB`)
+    // `git fetch` reads a file that is not a bundle as a path to a repo: anything else is refused unread.
+    const notBundle = bundleProblem(incoming)
+    if (notBundle) throw new MushiCliError('E_INTERNAL', `the run's packed commit is not a git bundle (${notBundle}), so it is not used`)
     const run = o.run ?? runProc
     const opts = { timeoutMs: CHECKOUT_TIMEOUT_MS, env: hostGitEnvNoCreds() }
     const got = await run(

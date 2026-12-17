@@ -129,7 +129,7 @@ describe('what the bubblewrap sandbox shows', () => {
   const target: BoxTarget = {
     wt: '/home/u/.cache/mushi/work/clone/abcd1234',
     repoDir: '/home/u/src/clone',
-    git: { store: '/home/u/.cache/mushi/work/clone/abcd1234.git', objects: '/home/u/.cache/mushi/clones/clone-0.git/objects' },
+    git: { store: '/home/u/.cache/mushi/work/clone/abcd1234.git', objects: '/home/u/.cache/mushi/clones/clone-0.git/objects', control: '/home/u/.cache/mushi/work/clone/abcd1234.mushi' },
     gitFile: null,
   }
   const mounts = (t: BoxTarget = target) =>
@@ -142,9 +142,9 @@ describe('what the bubblewrap sandbox shows', () => {
     for (const d of ['/tmp', '/run', '/mnt', '/home/u']) expect(at(d)[0]?.op, d).toBe('tmpfs')
     expect(at(target.wt).at(-1)?.op).toBe('rw')
     // Its git folder is the run's own; the settings in it and the line that names the clone's objects are not its to change.
-    const { store, objects } = target.git!
+    const { store, objects, control } = target.git!
     expect(at(store).at(-1)?.op).toBe('rw')
-    for (const f of ['config', 'objects/info']) expect(at(`${store}/${f}`).at(-1)?.op, f).toBe('ro')
+    for (const f of ['config', 'objects/info']) expect(at(`${store}/${f}`).at(-1), f).toMatchObject({ op: 'ro', src: expect.stringMatching(new RegExp(`^${control}/`)) })
     expect(at(`${store}/config`).at(-1)!.i).toBeGreaterThan(at(store).at(-1)!.i)
     // The worker clone: its objects read-only, and nothing else of it; the person's clone not at all.
     expect(m.filter((x) => x.dest.startsWith('/home/u/.cache/mushi/clones')).map((x) => [x.op, x.dest])).toEqual([['ro', objects]])
@@ -152,6 +152,25 @@ describe('what the bubblewrap sandbox shows', () => {
     // The tmpfs over home comes before every bind under it (a later mount covers an earlier one).
     const homeAt = at('/home/u')[0]!.i
     expect(at(target.wt).at(-1)!.i).toBeGreaterThan(homeAt)
+  })
+
+  // audits2, 2026-12-17: a run renamed `objects` and left a link where the next command's mount of
+  // `objects/info` came from; bubblewrap followed it on the host. No mount may come from a path a run can change.
+  it('mounts nothing from a path code in the run can rename or replace', () => {
+    for (const t of [target, { ...target, readOnly: true }]) {
+      const m = mounts(t)
+      const writable = m.filter((x) => x.op === 'rw').map((x) => x.dest)
+      const fixed = new Set(m.filter((x) => x.op !== 'tmpfs' && x.src === x.dest).map((x) => x.dest))
+      for (const x of m) {
+        if (x.op === 'tmpfs' || x.src === '/') continue
+        for (const w of writable) {
+          if (x.src === w || !x.src.startsWith(`${w}/`)) continue
+          // Every folder from the writable one down to the source must be a mount of its own (a run cannot rename those).
+          const parts = x.src.slice(w.length + 1).split('/')
+          for (let i = 1; i <= parts.length; i++) expect(fixed.has(`${w}/${parts.slice(0, i).join('/')}`), `${x.src} under ${w}`).toBe(true)
+        }
+      }
+    }
   })
 
   it('a read-only target (the code-read audit) writes neither the worktree nor the git folders', () => {

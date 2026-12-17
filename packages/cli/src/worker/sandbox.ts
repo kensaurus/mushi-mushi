@@ -352,6 +352,12 @@ interface GitDirs {
   store: string
   /** The worker clone's objects, which the run's git reads through to: never writable in a sandbox. */
   objects: string
+  /**
+   * Mushi's own copies of the run's git settings (`config`) and of the line
+   * that names the clone's objects (`objects-info/alternates`): shown over
+   * the run's, from a folder no sandbox can write or rename.
+   */
+  control: string
 }
 
 export interface BoxTarget {
@@ -394,10 +400,14 @@ export function boxMounts(o: {
   for (const d of o.extraRo ?? []) if (isAbsolute(d) && safeHomeBind(o.home, d) && o.exists(d)) m.push({ op: 'ro', src: d, dest: d })
   const g = o.target.git
   if (g) {
+    const rw = o.target.readOnly ? 'ro' : 'rw'
     m.push({ op: 'ro', src: g.objects, dest: g.objects })
-    m.push({ op: o.target.readOnly ? 'ro' : 'rw', src: g.store, dest: g.store })
-    // The settings git reads, and the line that names the worker clone's objects: Mushi's, not the run's.
-    for (const f of ['config', 'objects/info']) m.push({ op: 'ro', src: join(g.store, f), dest: join(g.store, f) })
+    m.push({ op: rw, src: g.store, dest: g.store })
+    // A mount of its own, so code in the run cannot rename it and put a link where the mount below goes.
+    m.push({ op: rw, src: join(g.store, 'objects'), dest: join(g.store, 'objects') })
+    // The settings git reads, and the line that names the worker clone's objects: Mushi's copies, from outside the run's folders.
+    m.push({ op: 'ro', src: join(g.control, 'config'), dest: join(g.store, 'config') })
+    m.push({ op: 'ro', src: join(g.control, 'objects-info'), dest: join(g.store, 'objects', 'info') })
   }
   m.push({ op: o.target.readOnly ? 'ro' : 'rw', src: o.target.wt, dest: o.target.wt })
   return m
@@ -430,7 +440,7 @@ export function bwrapArgs(mounts: readonly Mount[], cwd: string, nodeExec: strin
 }
 
 /** Git config keys the sandbox's short copy keeps; everything else (remotes' credentials, helpers, programs git would run) is left out. */
-const KEEP_GIT_KEY = /^(?:core\.(?:repositoryformatversion|filemode|symlinks|ignorecase|precomposeunicode|autocrlf|eol|safecrlf|longpaths|hookspath|quotepath|logallrefupdates)|extensions\.[a-z0-9]+|user\.(?:name|email)|init\.defaultbranch|filter\.lfs\.(?:clean|smudge|process|required)|remote\.origin\.(?:url|fetch))$/
+const KEEP_GIT_KEY = /^(?:core\.(?:repositoryformatversion|filemode|symlinks|ignorecase|precomposeunicode|autocrlf|eol|safecrlf|longpaths|hookspath|quotepath|logallrefupdates)|extensions\.(?!worktreeconfig$)[a-z0-9]+|user\.(?:name|email)|init\.defaultbranch|filter\.lfs\.(?:clean|smudge|process|required)|remote\.origin\.(?:url|fetch))$/
 
 /** A remote address with no user, password or token in it. */
 export function stripUserinfo(url: string): string {

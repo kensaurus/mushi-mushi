@@ -38,7 +38,7 @@ import { localRedGreen, redGreenConcern, redGreenLine } from './red-green.js'
 import { withPlainWriting } from '../lib/plain-writing.js'
 import { capUntrusted, fenceUntrustedText, neutralizeFenceTags, revealInvisible, untrustedBlock, untrustedNote } from './untrusted-fence.js'
 import { AI_GENERATED_LABEL, aiGeneratedTrailer, withAiGeneratedLine } from './ai-disclosure.js'
-import { dropRun, openRun, runSource, sealRun, takeCommit } from '../worker/run-store.js'
+import { dropRun, forgetCommit, openRun, runSource, sealRun, takeCommit } from '../worker/run-store.js'
 import { emptyDir, openSandbox, parseSandboxSetting, stripUserinfo, type BoxTarget, type RunFn, type Sandbox, type SandboxSetting } from '../worker/sandbox.js'
 import { ensureMirror, githubRepo, hostGitEnvNoCreds, mirrorNumstat, prePushLines, pushFromMirror, runPrePushHook, verifyCommit } from './work-push.js'
 import { agentCommitArgs, type AgentRunIdentity } from './agent-identity.js'
@@ -685,7 +685,7 @@ const HOST_GIT_TIMEOUT_MS = 10 * 60_000
  */
 export function hostGitRun(cmd: string, args: readonly string[], opts: Parameters<typeof runProc>[2] = {}, run: RunFn = runProc): Promise<Proc> {
   const net = NETWORK_GIT.has(args[0] ?? '')
-  const tidying = args[0] === 'gc' ? ['-c', 'gc.autoDetach=false', '-c', 'maintenance.autoDetach=false'] : ['-c', 'gc.auto=0', '-c', 'maintenance.auto=false']
+  const tidying = args[0] === 'gc' ? ['-c', 'gc.autoDetach=false', '-c', 'maintenance.autoDetach=false', '-c', 'gc.pruneExpire=2.weeks.ago'] : ['-c', 'gc.auto=0', '-c', 'maintenance.auto=false']
   return run(cmd, ['-c', `core.hooksPath=${emptyDir()}`, '-c', 'core.fsmonitor=false', ...tidying, ...args], {
     timeoutMs: HOST_GIT_TIMEOUT_MS,
     ...opts,
@@ -835,17 +835,31 @@ export async function git(cwd: string, args: string[], run: RunFn = hostGitRun):
  * points it at whatever was checked out): PR #646 was opened against a
  * feature branch, and GitHub closed it when that branch was deleted.
  */
+/** A branch name git may be given as an argument: no option, no path tricks. */
+const BRANCH_NAME = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$/
+
+/**
+ * The base for worktrees and PRs: GitHub's default branch, read with `gh`;
+ * else origin's own HEAD, asked of origin through the worker clone
+ * (`source`). A clone's origin/HEAD can name any branch (a clone of a local
+ * checkout points it at whatever was checked out): PR #646 was opened against
+ * a feature branch, and GitHub closed it when that branch was deleted.
+ */
 /** Used by the local worker (worker/audit.ts). */
-export async function defaultBranch(repoDir: string): Promise<string> {
-  const gh = await runProc('gh', ['repo', 'view', '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name'], { cwd: repoDir, timeoutMs: 30_000 })
-  if (gh.code === 0 && gh.stdout.trim()) return gh.stdout.trim()
-  const r = await hostGitRun('git', ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], { cwd: repoDir })
-  if (r.code === 0 && r.stdout.trim()) return r.stdout.trim().replace(/^origin\//, '')
-  for (const b of ['main', 'master']) {
-    const v = await hostGitRun('git', ['rev-parse', '--verify', `refs/remotes/origin/${b}`], { cwd: repoDir })
-    if (v.code === 0) return b
-  }
-  throw new MushiCliError('E_INVALID_INPUT', 'Cannot tell the default branch of origin.', 'Run: git remote set-head origin --auto')
+export async function defaultBranch(repoDir: string, source: string, gh: RunFn = runProc): Promise<string> {
+  const viaGh = await gh('gh', ['repo', 'view', '--json', 'defaultBranchRef', '-q', '.defaultBranchRef.name'], { cwd: repoDir, timeoutMs: 30_000 })
+  const named = viaGh.code === 0 ? viaGh.stdout.trim() : ''
+  const asked = named ? null : await hostGitRun('git', ['ls-remote', '--symref', 'origin', 'HEAD'], { cwd: source, timeoutMs: 60_000 })
+  const branch = named || (/^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(asked?.stdout ?? '')?.[1] ?? '')
+  if (BRANCH_NAME.test(branch)) return branch
+  throw new MushiCliError('E_INVALID_INPUT', 'Cannot tell the default branch of origin.', 'Check that origin is reachable from this computer (git ls-remote origin HEAD).')
+}
+
+/** Fetch origin's `branch` into the worker clone, whatever the clone's own fetch setting covers; its tip. */
+export async function fetchBranch(source: string, branch: string): Promise<string> {
+  if (!BRANCH_NAME.test(branch)) throw new MushiCliError('E_INVALID_INPUT', `not a branch name: ${branch.slice(0, 80)}`)
+  await git(source, ['fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`])
+  return git(source, ['rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`])
 }
 
 // ─── API ──────────────────────────────────────────────────────────────────
@@ -1040,13 +1054,13 @@ interface RecheckSweep {
 }
 
 /** The base branch checked out to be read, with no agent and no repo code run in it. */
-async function openBase(repoDir: string, base: string, name: string, log: (line: string) => void): Promise<{ wt: string; sha: string }> {
+async function openBase(repoDir: string, name: string, log: (line: string) => void): Promise<{ wt: string; sha: string; base: string }> {
   const source = await runSource(repoDir, log)
-  await git(source, ['fetch', '--quiet', 'origin', base])
-  const sha = await git(source, ['rev-parse', `refs/remotes/origin/${base}`])
+  const base = await defaultBranch(repoDir, source)
+  const sha = await fetchBranch(source, base)
   const wt = join(homedir(), '.cache', 'mushi', 'work', basename(repoDir), name)
   await openRun({ source, repoDir, wt, sha })
-  return { wt, sha }
+  return { wt, sha, base }
 }
 
 /**
@@ -1056,8 +1070,7 @@ async function openBase(repoDir: string, base: string, name: string, log: (line:
  * (dry run: only counted). Reports from people are never touched.
  */
 async function recheckBacklog(api: Api, repoDir: string, o: { dryRun: boolean; log: (line: string) => void; readFile?: (path: string) => string | null }): Promise<RecheckSweep> {
-  const base = await defaultBranch(repoDir)
-  const { wt, sha } = await openBase(repoDir, base, 'recheck', o.log)
+  const { wt, sha, base } = await openBase(repoDir, 'recheck', o.log)
   const out: RecheckSweep = { dryRun: o.dryRun, base, sha, checked: 0, gone: [], stillThere: 0, unclear: 0, closeFailed: 0 }
   try {
     // Read every page first: closing a report moves it out of its status, which would shift the pages.
@@ -1123,8 +1136,7 @@ interface CollapseOutcome {
  * is one UPDATE (collapseRevertSql), printed every time.
  */
 async function collapseBacklog(api: Api, repoDir: string, o: { projectId: string; apply: boolean; applyCap: boolean; tag: string; log: (line: string) => void }): Promise<CollapseOutcome & { plan: ReturnType<typeof collapseGroups>; revertSql: string }> {
-  const base = await defaultBranch(repoDir)
-  const { wt } = await openBase(repoDir, base, 'collapse', o.log)
+  const { wt } = await openBase(repoDir, 'collapse', o.log)
   try {
     const { reports } = await api<{ reports: BacklogRow[] }>(`/v1/admin/work/code-audit/backlog?projectId=${encodeURIComponent(o.projectId)}`)
     const plan = planBacklog(reports, wt)
@@ -1150,9 +1162,9 @@ async function collapseBacklog(api: Api, repoDir: string, o: { projectId: string
 
 /** One report, start to end: the run `mushi work` and the local worker (worker/daemon.ts) both make. */
 export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): Promise<WorkOutcome> {
-  const base = await defaultBranch(o.repoDir)
   const source = await runSource(o.repoDir, o.log)
-  await git(source, ['fetch', '--quiet', 'origin', base])
+  const base = await defaultBranch(o.repoDir, source)
+  const baseSha = await fetchBranch(source, base)
   const firstBranch = branchNameFor(detail.id, detail.category, o.agent)
   const listed = await hostGitRun('git', ['ls-remote', '--heads', 'origin', firstBranch, `${firstBranch}-*`], { cwd: source })
   const onOrigin = new Set(listed.stdout.split('\n').map((l) => l.split('refs/heads/')[1]?.trim()).filter((b): b is string => !!b))
@@ -1171,7 +1183,6 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
   }
 
   const wt = join(homedir(), '.cache', 'mushi', 'work', basename(o.repoDir), detail.id.slice(0, 8))
-  const baseSha = await git(source, ['rev-parse', `refs/remotes/origin/${base}`])
   // A checkout with its own git folder; from here on its code (install, agent, hooks, tests) runs in the sandbox.
   const target = await openRun({ source, repoDir: o.repoDir, wt, sha: baseSha, branch, base, identity: await commitIdentity(o.repoDir), fullConfig: o.sandbox.state === 'off' })
   const box = o.sandbox.repo(target)
@@ -1327,6 +1338,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     o.onStage?.(stage)
     const url = await originUrl(o.repoDir)
     await pushChecked({ box, target, mirror, url, sha, branch, localRef: `refs/heads/${branch}`, remoteSha: null, log: o.log })
+    await forgetCommit(mirror, target)
     stage = 'pr'
     o.onStage?.(stage)
     const body = withAiGeneratedLine(
@@ -1366,7 +1378,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     return { reportId: detail.id, result: 'failed', failureKind, outcome: `failed (${failureKind}): ${reason} (the change is kept in ${wt})`, ...(fixId ? { fixId } : {}) }
   } finally {
     unregister()
-    if (keep) sealRun(target)
+    if (keep) await sealRun(target, baseSha)
     else dropRun(wt)
   }
 }
@@ -1419,8 +1431,7 @@ export async function followUpOne(
     )
   }
   const source = await runSource(o.repoDir, o.log)
-  await git(source, ['fetch', '--quiet', 'origin', `+refs/heads/${claim.branch}:refs/remotes/origin/${claim.branch}`])
-  const head = await git(source, ['rev-parse', `refs/remotes/origin/${claim.branch}`])
+  const head = await fetchBranch(source, claim.branch)
   const wt = join(homedir(), '.cache', 'mushi', 'work', basename(o.repoDir), `followup-${f.fixId.slice(0, 8)}`)
   const localBranch = `mushi-followup-${f.fixId.slice(0, 8)}`
   let target: BoxTarget | null = null
@@ -1435,7 +1446,7 @@ export async function followUpOne(
       return { fixId: f.fixId, outcome: `skipped: ${claim.branch} is at ${head.slice(0, 7)}, not the reviewed ${claim.headSha.slice(0, 7)}` }
     }
     // A checkout with its own git folder; from here its code (install, agent, hooks) runs in the sandbox (ADR 0087).
-    target = await openRun({ source, repoDir: o.repoDir, wt, sha: head, branch: localBranch, base: await defaultBranch(o.repoDir).catch(() => null), identity: await commitIdentity(o.repoDir), fullConfig: o.sandbox.state === 'off' })
+    target = await openRun({ source, repoDir: o.repoDir, wt, sha: head, branch: localBranch, base: await defaultBranch(o.repoDir, source).catch(() => null), identity: await commitIdentity(o.repoDir), fullConfig: o.sandbox.state === 'off' })
     const box = o.sandbox.repo(target)
     await installDeps(wt, o.log, box)
     o.onStage?.('agent')
@@ -1476,6 +1487,7 @@ export async function followUpOne(
     // Fast-forward only: a push rejected because the branch moved fails loudly.
     o.onStage?.('push')
     await pushChecked({ box, target, mirror, url: await originUrl(o.repoDir), sha, branch: claim.branch, localRef: `refs/heads/${localBranch}`, remoteSha: claim.headSha, log: o.log })
+    await forgetCommit(mirror, target)
     await done(sha, cap(last, 300))
     return { fixId: f.fixId, headAfter: sha, outcome: ask ? `pushed ${sha.slice(0, 7)}` : `pushed ${sha.slice(0, 7)} (round ${claim.round})`, ...(f.prUrl ? { prUrl: f.prUrl } : {}) }
   } catch (err) {
@@ -1485,7 +1497,7 @@ export async function followUpOne(
     return { fixId: f.fixId, outcome: `failed: ${reason} (the change is kept in ${wt})` }
   } finally {
     unregister()
-    if (keep && target) sealRun(target)
+    if (keep && target) await sealRun(target, head)
     else if (!keep) dropRun(wt)
   }
 }

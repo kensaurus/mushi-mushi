@@ -47,7 +47,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { defaultBranch, failureTail, git, installCommand, installDeps, type Api } from '../commands/work.js'
+import { defaultBranch, failureTail, fetchBranch, git, installCommand, installDeps, type Api } from '../commands/work.js'
 import { agentRun, agentSpec, type LocalAgent } from '../commands/work-agents.js'
 import { parseAuditCheck, recheckReport } from '../commands/work-recheck.js'
 import { absentHeldByWrapper, patternRoot } from './audit-patterns.js'
@@ -437,10 +437,9 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
 
     const refusal = auditRefusal(o.sandbox, agent)
     if (refusal) return { result: 'failed', failureKind: 'infra', detail: refusal }
-    const base = await defaultBranch(o.repoDir)
     const source = await runSource(o.repoDir, o.log)
-    await git(source, ['fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`])
-    const sha = await git(source, ['rev-parse', `refs/remotes/origin/${base}`])
+    const base = await defaultBranch(o.repoDir, source)
+    const sha = await fetchBranch(source, base)
     const target = await openRun({ source, repoDir: o.repoDir, wt, sha, base, fullConfig: o.sandbox.state === 'off' })
     readOnly = { ...target, readOnly: true }
     // The package script of a check is repo code: it runs in the sandbox, with no credentials.

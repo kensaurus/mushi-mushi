@@ -11,10 +11,10 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { git, hostGitRun, runProc } from '../commands/work.js'
+import { defaultBranch, fetchBranch, git, hostGitRun, runProc } from '../commands/work.js'
 import { ensureMirror, verifyCommit } from '../commands/work-push.js'
 import { localRedGreen } from '../commands/red-green.js'
-import { dropRun, openRun, runSource, sealRun, takeCommit } from './run-store.js'
+import { bundleProblem, dropRun, openRun, runSource, sealRun, takeCommit } from './run-store.js'
 import { emptyDir, openSandbox, type BoxTarget, type RunFn, type Sandbox } from './sandbox.js'
 
 const posix = process.platform !== 'win32'
@@ -174,14 +174,32 @@ describe('openRun', () => {
     expect(readdirSync(outside)).toEqual(['marker.txt'])
   }, 20_000)
 
-  it.skipIf(!posix)('a run kept for a person starts none of the hooks the run left', async () => {
-    const { wt, store, target } = await open('a')
-    writeFileSync(join(store, 'hooks', 'post-checkout'), `#!/bin/sh\necho ran > '${join(home, 'hook-ran')}'\n`, { mode: 0o755 })
-    rmSync(join(wt, '.git'))
-    symlinkSync(join(home, 'elsewhere'), join(wt, '.git'))
-    sealRun(target)
-    sh(wt, 'checkout', '-q', '-b', 'look')
-    expect(existsSync(join(home, 'hook-ran'))).toBe(false)
+  // audits2, 2026-12-17: hooks were not all a kept run could leave for the person's own git.
+  it.skipIf(!posix)("a run kept for a person starts nothing the run left, on the person's git status or commit", async () => {
+    sh(clone, 'config', 'extensions.worktreeConfig', 'true')
+    const { wt, store, sha, target } = await open('a')
+    const ran = join(home, 'ran')
+    const mark = (what: string) => `#!/bin/sh\necho ${what} >> '${ran}'\n`
+    writeFileSync(join(store, 'hooks', 'pre-commit'), mark('hook'), { mode: 0o755 })
+    writeFileSync(join(store, 'config.worktree'), `[core]\n\tfsmonitor = ${join(home, 'fsmonitor.sh')}\n`)
+    writeFileSync(join(home, 'fsmonitor.sh'), mark('fsmonitor'), { mode: 0o755 })
+    // husky's way: hooks in the checkout, named in the settings.
+    mkdirSync(join(wt, '.husky'))
+    writeFileSync(join(wt, '.husky', 'pre-commit'), mark('husky'), { mode: 0o755 })
+    sh(wt, 'config', 'core.hooksPath', '.husky')
+    // A folder the run made a submodule of, with a program in its own settings.
+    mkdirSync(join(wt, 'sub'))
+    sh(join(wt, 'sub'), 'init', '-q')
+    sh(join(wt, 'sub'), '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 's')
+    sh(wt, 'add', 'sub')
+    sh(join(wt, 'sub'), 'config', 'core.fsmonitor', join(home, 'fsmonitor.sh'))
+    writeFileSync(join(wt, 'fix.txt'), 'the change\n')
+    await sealRun(target, sha)
+    sh(wt, 'status')
+    sh(wt, 'add', 'fix.txt')
+    sh(wt, '-c', 'user.name=p', '-c', 'user.email=p@p', 'commit', '-q', '-m', 'look')
+    expect(existsSync(ran) ? readFileSync(ran, 'utf8') : '').toBe('')
+    expect(sh(wt, 'show', '--stat', '--format=', 'HEAD')).toContain('fix.txt')
   })
 
   it('works from a clone made without every file content', async () => {
@@ -201,6 +219,30 @@ describe('openRun', () => {
     const mirror = await mirrorOf(src)
     const got = await takeCommit({ box: plain, target, mirror, bases: [sha] })
     await verifyCommit(mirror, got, [sha], runProc)
+  })
+})
+
+describe('defaultBranch and fetchBranch', () => {
+  it("ask origin, not the person's clone, and see a branch the clone's own fetch setting leaves out", async () => {
+    // A clone made with --single-branch -b dev: its fetch setting covers dev only, and origin/HEAD names dev.
+    sh(clone, 'push', '-q', 'origin', 'HEAD:refs/heads/dev')
+    rmSync(clone, { recursive: true, force: true })
+    sh(home, 'clone', '-q', '--single-branch', '-b', 'dev', origin, clone)
+    sh(clone, 'remote', 'set-head', 'origin', 'dev')
+    const src = await source()
+    writeFileSync(join(home, 'newer'), 'x')
+    const other = join(home, 'other')
+    sh(home, 'clone', '-q', origin, other)
+    writeFileSync(join(other, 'AGENTS.md'), 'newer rules\n')
+    sh(other, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'newer')
+    sh(other, 'push', '-q', 'origin', 'HEAD:main')
+    const noGh: RunFn = async () => ({ code: 1, stdout: '', stderr: 'gh: not found', timedOut: false })
+    expect(await defaultBranch(clone, src, noGh)).toBe('main')
+    expect(await fetchBranch(src, 'main')).toBe(sh(other, 'rev-parse', 'HEAD'))
+    await expect(fetchBranch(src, '--upload-pack=x')).rejects.toThrow(/not a branch name/)
+    const ghSays = (name: string): RunFn => async () => ({ code: 0, stdout: `${name}\n`, stderr: '', timedOut: false })
+    expect(await defaultBranch(clone, src, ghSays('main'))).toBe('main')
+    await expect(defaultBranch(clone, src, ghSays('-x'))).rejects.toThrow(/Cannot tell the default branch/)
   })
 })
 
@@ -244,6 +286,29 @@ describe('takeCommit', () => {
     }
     await expect(takeCommit({ box: forged, target, mirror, bases: [sha] })).rejects.toThrow(/is not whole, so it is not used/)
     expect(spawnSync('git', ['--git-dir', mirror, 'cat-file', '-e', blob]).status).not.toBe(0)
+  })
+
+  // audits2, 2026-12-17: `git fetch <file>` reads a file that says `gitdir: …` as a path to a repo.
+  it('takes nothing but a git bundle: not a repo named by the file, not a filtered bundle', async () => {
+    const { src, wt, sha, target } = await open('a')
+    // An unpushed commit in the person's own clone, on the same base.
+    writeFileSync(join(clone, 'theirs.txt'), 'not the run\n')
+    sh(clone, 'add', '-A')
+    sh(clone, 'commit', '-q', '-m', 'unpushed')
+    const mirror = await mirrorOf(src)
+    for (const body of [`gitdir: ${join(clone, '.git')}\n`, `# v3 git bundle\n@filter=blob:none\n${sha} HEAD\n\nPACK`, '# v2 git bundle\nnot a ref line\n\nPACK', 'PACK']) {
+      const box: RunFn = async (_c, args) => (writeFileSync(args[3] as string, body), { code: 0, stdout: '', stderr: '', timedOut: false })
+      await expect(takeCommit({ box, target, mirror, bases: [sha] }), body.slice(0, 20)).rejects.toThrow(/is not a git bundle/)
+    }
+    expect(spawnSync('git', ['--git-dir', mirror, 'cat-file', '-e', sh(clone, 'rev-parse', 'HEAD')]).status).not.toBe(0)
+    // A real one is still taken.
+    writeFileSync(join(wt, 'fix.txt'), 'x')
+    sh(wt, 'add', '-A')
+    sh(wt, 'commit', '-q', '-m', 'fix')
+    expect(await takeCommit({ box: plain, target, mirror, bases: [sha] })).toBe(sh(wt, 'rev-parse', 'HEAD'))
+    const real = join(home, 'real.bundle')
+    sh(wt, 'bundle', 'create', '-q', real, 'HEAD', `^${sha}`)
+    expect(bundleProblem(real)).toBeNull()
   })
 
   it.skipIf(!posix)('takes only a plain file from the run, and hangs on nothing', async () => {
@@ -323,6 +388,17 @@ describe.skipIf(!bwrapWorks)('a run in the real sandbox', () => {
     expect(r.stdout.trim()).toBe('done')
     expect(sh(src, 'count-objects', '-v')).toBe(was)
     expect(sh(src, 'fsck', '--full', '--strict')).toBe('')
+  }, 60_000)
+
+  // audits2, 2026-12-17: rename `objects`, leave a link where the next command's mount came from.
+  it('a run that swaps its folders for links does not get to see the home folder in its next command', async () => {
+    writeFileSync(join(home, 'home-marker'), 'secret')
+    const { target, store } = await open('a')
+    const up = store.split('/').slice(1).map(() => '..').join('/')
+    const first = await script(target, `cd '${store}' && for d in objects objects/info config .; do :; done; mv objects o2 2>&1; mkdir -p objects 2>&1; ln -s '${up}' objects/info 2>&1; ln -sfn '${up}' o3; echo tried`)
+    expect(first.stdout).toContain('tried')
+    const next = await script(target, `cat '${store}/objects/info/home-marker' '${home}/home-marker' 2>/dev/null || echo HIDDEN`).catch((err: Error) => ({ stdout: `refused: ${err.message}` }))
+    expect(next.stdout).not.toContain('secret')
   }, 60_000)
 
   it("an install may write the run's hooks; no other run and not the clone ever has them", async () => {

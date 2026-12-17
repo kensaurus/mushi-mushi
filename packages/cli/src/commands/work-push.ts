@@ -80,6 +80,8 @@ export async function ensureMirror(o: { source: string; noHooksDir: string; run:
   }
   writeFileSync(join(dir, 'config'), mirrorConfig({ noHooksDir: o.noHooksDir, objectFormat: await setting('extensions.objectformat'), partial: (await setting('extensions.partialclone')) !== null }))
   mkdirSync(join(dir, 'objects', 'info'), { recursive: true })
+  // What runs brought in and was pushed is tidied away here, in the foreground (hostGitRun).
+  await o.run('git', ['-c', `core.hooksPath=${o.noHooksDir}`, '-c', 'gc.autoDetach=false', '-c', 'gc.pruneExpire=2.weeks.ago', '--git-dir', dir, 'gc', '--auto', '--quiet'], { timeoutMs: 10 * 60_000, env: hostGitEnvNoCreds() })
   writeFileSync(join(dir, 'objects', 'info', 'alternates'), `${join(o.source, 'objects').replace(/\\/g, '/')}\n`)
   return dir
 }

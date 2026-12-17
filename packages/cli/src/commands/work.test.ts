@@ -867,7 +867,7 @@ describe('pushChecked', () => {
   }
   const push = async (root: string, clone: string, origin: string, log: (l: string) => void) => {
     const store = join(clone, '.git')
-    const target = { wt: clone, repoDir: clone, git: { store, objects: join(store, 'objects') }, gitFile: null }
+    const target = { wt: clone, repoDir: clone, git: { store, objects: join(store, 'objects'), control: store }, gitFile: null }
     const mirror = await ensureMirror({ source: store, noHooksDir: emptyDir(root), run: runProc, root: join(root, 'push') })
     const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: clone }).toString().trim()
     await pushChecked({ box: plainBox, target, mirror, url: origin, sha, branch: 'fix', localRef: 'refs/heads/main', remoteSha: null, log })
