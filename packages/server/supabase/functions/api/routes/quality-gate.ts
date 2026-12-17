@@ -44,6 +44,7 @@ import { activeFreezes, freezeMessage, liftFreeze } from '../../_shared/quality-
 import { liveRollbackGithub } from '../../_shared/quality-rollback-github.ts'
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
 import { wantsProof } from '../../_shared/person-proof.ts'
+import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { queueBranchCapture, SIGNIN_GRANT_MAX_DAYS } from '../../_shared/branch-capture-queue.ts'
 import { testAccountMode } from '../../_shared/fresh-eyes-queue.ts'
 
@@ -246,6 +247,8 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const headSha = typeof body.headSha === 'string' && /^[0-9a-f]{7,64}$/i.test(body.headSha) ? body.headSha : null
     if (!headSha) return jsonError(c, 'VALIDATION_ERROR', 'Say which commit you approve (headSha).', 400)
     const userId = c.get('userId') as string
+    // The approval is a person's answer to "a person looks first"; an agent's own account is never that person.
+    if (isAgentAccount(userId)) return c.json({ ok: false, error: proofRefusalBody('agent_account', 'to approve a fix the quality gate stopped') }, 403)
     // Audit first (ADR 0090): an approval lets a stopped fix merge.
     const refused = await requireAudit(c, db, { projectId: attempt.project_id, actorId: userId, action: 'fix.quality_approved', resourceType: 'fix_attempt', resourceId: attempt.id, metadata: { head_sha: headSha } })
     if (refused) return refused

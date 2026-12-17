@@ -185,7 +185,7 @@ describe('verified reads (what a service merge of a high-risk fix needs)', () =>
 
   it('every service merge reads them, never a view', () => {
     const src = (rel: string) => FILES.find((f) => f.rel === rel)!.lines.join('\n')
-    expect(src('_shared/gated-merge.ts')).toContain('verifiedOnly: service,')
+    expect(src('_shared/gated-merge.ts')).toContain('verifiedOnly: service || agentAccount,')
     expect(src('_shared/gated-merge.ts')).toContain('verifiedOnly: true,')
     expect(src('merge-queue/index.ts')).toContain('verifiedOnly: true')
   })

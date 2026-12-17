@@ -38,7 +38,7 @@
 
 import { FACTS, factWords, supervisionDebt, type FactId, type FactValue } from './facts'
 import { budgetWords, type AttentionSummary } from './attention'
-import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, unconfirmedWords, VISIT_VITALS_MISSING, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
+import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, unconfirmedWords, visitVitalMissing, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
 import { countsReports, populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { consoleDate } from './format'
 import { isMushiSelfProject } from './projectMushiEnv'
@@ -169,6 +169,8 @@ export interface TileNumber {
   windowFrom: WindowFrom | null
   /** What the number rests on (reports, decisions, visits); null when the answer does not say. */
   n: number | null
+  /** Every visit in the window, for a number counted over the visits that measured it. */
+  visits?: number | null
   windowDays: number | null
   /** The newest data behind the number (`lastAt`); null when there was none. */
   newestAt: string | null
@@ -272,7 +274,7 @@ function notMeasuredReason(m: PromiseHealthMetric): string {
   if (m.value == null) {
     if (m.audience === 'users' && m.reports === 0) return `no reports from your users in ${days} days`
     if (m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'needs a signed-in Screens check'
-    if (isVisitVital(m.id) && m.of === 0) return VISIT_VITALS_MISSING.replace('Not measured: ', '')
+    if (isVisitVital(m.id) && m.of === 0) return visitVitalMissing(m)
     if (m.of === 0) return `nothing to count in ${days} days`
     return 'Mushi Mushi could not read it'
   }
@@ -336,6 +338,7 @@ export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
     populationKind: metricPopulation(m),
     windowFrom: m.windowFrom ?? null,
     n: typeof m.reports === 'number' ? m.reports : m.of,
+    visits: m.windowFrom === 'visited' && m.detail?.all_sessions != null ? m.detail.all_sessions : null,
     windowDays: m.windowDays,
     newestAt: m.lastAt,
     stale: s.stale,
@@ -488,15 +491,17 @@ export function promiseTiles(rows: readonly PromiseHealthRow[], now: number, pre
  * What a number rests on, in words (review 2026-12-16: "n0" and "n3" were codes): "36 reports" or
  * "no reports yet" for a number counted from reports, "based on 20" for decisions, fixes or visits.
  */
-export function restsOnWords(n: Pick<TileNumber, 'n' | 'populationKind'>): string | null {
+export function restsOnWords(n: Pick<TileNumber, 'n' | 'populationKind' | 'visits'>): string | null {
   if (n.n == null) return null
   const count = n.n.toLocaleString('en-US')
+  // The visits that measured it, out of every visit: 18 of 339 is a thin sample, and says so.
+  if (n.visits != null) return `from ${count} of ${n.visits.toLocaleString('en-US')} ${n.visits === 1 ? 'visit' : 'visits'}`
   if (countsReports(n.populationKind)) return n.n === 0 ? 'no reports yet' : `${count} ${n.n === 1 ? 'report' : 'reports'}`
   return `based on ${count}`
 }
 
 /** "Your users · 36 reports · last 30 days · newest data 7 Dec" (G3: who, how many, window, when). */
-export function numberScopeWords(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'windowDays' | 'windowFrom' | 'newestAt' | 'scope'>): string {
+export function numberScopeWords(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'visits' | 'windowDays' | 'windowFrom' | 'newestAt' | 'scope'>): string {
   if (n.scope) return n.scope.words
   const parts = [n.population]
   const rests = restsOnWords(n)
@@ -510,7 +515,7 @@ export function numberScopeWords(n: Pick<TileNumber, 'population' | 'populationK
  * The scope kept short, in words, never codes (review 2026-12-16: "7d · n3" read as codes): "Your
  * users · 7 days · 3 reports · 12 Dec". numberScopeWords is the tooltip and screen-reader text.
  */
-export function numberScopeShort(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'windowDays' | 'newestAt' | 'scope'>): string {
+export function numberScopeShort(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'visits' | 'windowDays' | 'newestAt' | 'scope'>): string {
   if (n.scope) return n.scope.short
   const parts = [n.population]
   if (typeof n.windowDays === 'number') parts.push(`${n.windowDays} ${n.windowDays === 1 ? 'day' : 'days'}`)

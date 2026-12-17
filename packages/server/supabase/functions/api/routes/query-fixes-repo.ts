@@ -2100,7 +2100,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         // archive / comment / route the Sentry issue otherwise.
         const category = updates.failure_category as NoPrCategory | undefined;
         if (category) {
-          const { applyNoPrVerdict } = await import('../../_shared/agent-verdict.ts');
+          const { applyNoPrVerdict } = await import('../../_shared/no-pr-verdict.ts');
           const errorText = typeof updates.error === 'string' ? updates.error : '';
           await applyNoPrVerdict(
             db,
