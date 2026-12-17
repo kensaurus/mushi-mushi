@@ -132,10 +132,13 @@ declare
     and (coalesce(new.proactive_trigger, '') in ('window-error', 'unhandled-rejection', 'captureException', 'captureMessage')
          or new.proactive_trigger like 'node-%');
   happened boolean := caught or src in ('sentry', 'cloudwatch');
-  -- A fixed check that reads the thing itself: the live database, the lockfile, the live site, the build config.
-  fixed_check boolean := src in ('security_check', 'security_advisory', 'site_watch', 'site_audit', 'native_config', 'sdk_health');
+  -- A fixed check that reads the thing itself, with no model: the live database, the lockfile, the
+  -- live site's own rules, the build config. The site watch only when it measured the failure (an
+  -- HTTP error or a page that did not load); a page its model judged broken is a model's word.
+  fixed_check boolean := src in ('security_check', 'security_advisory', 'site_audit', 'native_config', 'sdk_health')
+    or (src = 'site_watch' and coalesce(new.custom_metadata ->> 'problem', '') in ('http_error', 'load_error'));
   -- A model that looked at the running app.
-  looked boolean := src in ('fresh_eyes', 'ux_loop', 'ux_scorecard');
+  looked boolean := src in ('fresh_eyes', 'ux_loop', 'ux_scorecard', 'site_watch');
 begin
   if new.known_by is null then
     new.known_by := case when person then 'lived' when happened or fixed_check or looked then 'observed' else 'inferred' end;

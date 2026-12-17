@@ -20,6 +20,12 @@
  * family). The dry run prints how each line was read and which report it names; a prefix that names no
  * report of the list, or more than one, stops it.
  *
+ * Open findings from a fixed rule (lead, 2026-12-17): reports filed before migration 20261218210000 by a
+ * check that reads the thing itself with no model (FIXED_RULE_SOURCES; the site watch only for a failure
+ * it measured) have no evidence level, so they read as not rated and a checked security finding among
+ * them cannot go first. The trigger gives new ones `fixed_rule`, verified, checked by their source; this
+ * gives the open old ones the same, and nothing else. A level already set is kept.
+ *
  * The old values go to public.report_provenance_backup in the same transaction, so a row is never changed
  * without its copy. Run again, it finds nothing left to do.
  *
@@ -55,6 +61,40 @@ export function targetSql(agent) {
 
 const IN_TRANSACTION = ['begin;', 'set local session_replication_role = replica;']
 
+/** The trigger's fixed rules (migration 20261218210000, reports_reporter_provenance_fill; a test compares). */
+export const FIXED_RULE_SOURCES = ['security_check', 'security_advisory', 'site_audit', 'native_config', 'sdk_health']
+export const SITE_WATCH_MEASURED = ['http_error', 'load_error']
+const OPEN = "r.status not in ('fixed', 'resolved', 'verified', 'dismissed')"
+
+/** Open reports from a fixed rule with no level yet. */
+export function fixedRuleTargetSql() {
+  return [
+    'select r.id, r.source, r.status, r.evidence_level, r.evidence_checks, r.checked_by',
+    '  from public.reports r',
+    ` where ${OPEN} and r.evidence_level is null`,
+    "   and coalesce(r.reporter_kind, '') not in ('end_user', 'operator', 'tester')",
+    `   and (r.source in (${FIXED_RULE_SOURCES.map((s) => `'${s}'`).join(', ')})`,
+    `        or (r.source = 'site_watch' and coalesce(r.custom_metadata ->> 'problem', '') in (${SITE_WATCH_MEASURED.map((s) => `'${s}'`).join(', ')})))`,
+  ].join('\n')
+}
+
+export function fixedRuleSql() {
+  return [
+    ...IN_TRANSACTION,
+    `with todo as (${fixedRuleTargetSql()}),`,
+    'saved as (',
+    '  insert into public.report_provenance_backup (batch, report_id, old)',
+    `  select '${BATCH}-fixed-rule', id, jsonb_build_object('evidence_level', evidence_level, 'evidence_checks', evidence_checks, 'checked_by', checked_by) from todo`,
+    '  on conflict (batch, report_id) do nothing returning report_id',
+    ')',
+    'update public.reports r',
+    "   set evidence_level = 'verified', evidence_checks = array['fixed_rule'], checked_by = coalesce(r.checked_by, r.source)",
+    '  from todo join saved on saved.report_id = todo.id',
+    ' where r.id = todo.id;',
+    'commit;',
+  ].join('\n')
+}
+
 /** @param {string} agent */
 export function applySql(agent) {
   return [
@@ -80,6 +120,12 @@ export function applySql(agent) {
 export function rollbackSql() {
   return [
     ...IN_TRANSACTION,
+    // The fixed rules: their own rows, apart from the agent's.
+    'update public.reports r',
+    "   set evidence_level = b.old ->> 'evidence_level', checked_by = b.old ->> 'checked_by',",
+    "       evidence_checks = case when jsonb_typeof(b.old -> 'evidence_checks') = 'array' then array(select jsonb_array_elements_text(b.old -> 'evidence_checks')) end",
+    `  from public.report_provenance_backup b where b.batch = '${BATCH}-fixed-rule' and b.report_id = r.id;`,
+    `delete from public.report_provenance_backup where batch = '${BATCH}-fixed-rule';`,
     // The ratings first: they were written after the main correction, so they go back to its values.
     'update public.reports r',
     "   set evidence_level = b.old ->> 'evidence_level', author_model = b.old ->> 'author_model', checked_by = b.old ->> 'checked_by',",
@@ -178,8 +224,11 @@ async function main() {
     }
     const by = (f) => Object.entries(todo.reduce((m, r) => ({ ...m, [f(r)]: (m[f(r)] ?? 0) + 1 }), {})).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'
     console.log(`to correct: ${todo.length} reports; security: ${todo.filter((r) => r.security).length}; by status: ${by((r) => r.status)}`)
+    const fixed = await query(fixedRuleTargetSql(), true)
+    console.log(`open fixed-rule findings to mark verified (checked by a fixed rule): ${fixed.length}; by source: ${Object.entries(fixed.reduce((m, r) => ({ ...m, [r.source]: (m[r.source] ?? 0) + 1 }), {})).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}`)
     if (!argv.includes('--apply')) return console.log('dry run: nothing was written. Add --apply to write it.')
     await query(applySql(agent), false)
+    await query(fixedRuleSql(), false)
     if (ratings.length) await query(ratingsSql(agent, ratings), false)
   }
   console.log('after')

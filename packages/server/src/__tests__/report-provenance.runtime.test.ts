@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // @ts-expect-error a plain script without types
-import { applySql, parseRatings, ratingsSql, rollbackSql, targetSql } from '../../../../scripts/backfill-agent-report-provenance.mjs'
+import { applySql, FIXED_RULE_SOURCES, fixedRuleSql, fixedRuleTargetSql, parseRatings, ratingsSql, rollbackSql, SITE_WATCH_MEASURED, targetSql } from '../../../../scripts/backfill-agent-report-provenance.mjs'
 
 const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8')
 const migration = (name: string) => read(`../../supabase/migrations/${name}`)
@@ -54,6 +54,8 @@ describe('migration 20261218210000', () => {
     ['Sentry saw it happen', { source: 'sentry' }, { known_by: 'observed', evidence_level: 'reproduced', detector: 'sentry' }],
     ['the SDK caught it in a session', { source: 'widget', proactive_trigger: 'captureException' }, { known_by: 'observed', evidence_level: 'reproduced', detector: null }],
     ['the security check read the live database', { source: 'security_check' }, { known_by: 'observed', evidence_level: 'verified', evidence_checks: ['fixed_rule'], checked_by: 'security_check', risk_kind: 'security', detector: 'security_check' }],
+    ['the site watch measured an HTTP error', { source: 'site_watch', custom_metadata: { source: 'site_watch', problem: 'http_error' } }, { known_by: 'observed', evidence_level: 'verified', evidence_checks: ['fixed_rule'], checked_by: 'site_watch' }],
+    ["the site watch's model judged a page broken", { source: 'site_watch', custom_metadata: { source: 'site_watch', problem: 'judged_broken' } }, { known_by: 'observed', evidence_level: 'suspected', evidence_checks: [], checked_by: null }],
     ['a model read the code', { source: 'code_audit' }, { known_by: 'inferred', evidence_level: 'suspected', risk_kind: null, detector: 'code_audit' }],
     ['a model looked at the running app', { source: 'fresh_eyes' }, { known_by: 'observed', evidence_level: 'suspected' }],
     ['a source nobody listed', { source: 'brand_new_check' }, { known_by: 'inferred', evidence_level: 'suspected', detector: 'brand_new_check' }],
@@ -108,6 +110,41 @@ describe('scripts/backfill-agent-report-provenance.mjs', () => {
     await db.exec(rollbackSql())
     expect(await kind(security)).toEqual({ reporter_kind: 'operator', known_by: null, evidence_level: null, risk_kind: null })
     expect((await db.query('select * from report_provenance_backup')).rows).toEqual([])
+  })
+
+  it('gives open fixed-rule findings filed before the migration the level the trigger gives new ones, and undoes it', async () => {
+    // Filed before the migration: no level yet.
+    const old = async (cols: Record<string, unknown>) => {
+      const r = await insert({ reporter_kind: 'machine', ...cols })
+      await db.query('update reports set evidence_level = null, evidence_checks = null, checked_by = null where id = $1', [r.id])
+      return r.id
+    }
+    const advisory = await old({ source: 'security_advisory', status: 'classified' })
+    const measured = await old({ source: 'site_watch', status: 'new', custom_metadata: { source: 'site_watch', problem: 'load_error' } })
+    const judged = await old({ source: 'site_watch', status: 'new', custom_metadata: { source: 'site_watch', problem: 'judged_broken' } })
+    const closed = await old({ source: 'security_check', status: 'fixed' })
+    const audit = await old({ source: 'code_audit', status: 'classified' })
+    expect((await db.query<{ id: string }>(fixedRuleTargetSql())).rows.map((r) => r.id).sort()).toEqual([advisory, measured].sort())
+
+    await db.exec(fixedRuleSql())
+    const row = async (id: string) => (await db.query('select evidence_level, evidence_checks, checked_by from reports where id = $1', [id])).rows[0]
+    expect(await row(advisory)).toEqual({ evidence_level: 'verified', evidence_checks: ['fixed_rule'], checked_by: 'security_advisory' })
+    expect(await row(measured)).toEqual({ evidence_level: 'verified', evidence_checks: ['fixed_rule'], checked_by: 'site_watch' })
+    for (const id of [judged, closed, audit]) expect(await row(id)).toEqual({ evidence_level: null, evidence_checks: null, checked_by: null })
+    await db.exec(fixedRuleSql())
+    expect((await db.query(fixedRuleTargetSql())).rows).toEqual([])
+
+    await db.exec(rollbackSql())
+    expect(await row(advisory)).toEqual({ evidence_level: null, evidence_checks: null, checked_by: null })
+    expect((await db.query('select * from report_provenance_backup')).rows).toEqual([])
+  })
+
+  it("the script's fixed rules are the trigger's", () => {
+    const body = migration(FILE)
+    const list = /fixed_check boolean := src in \(([^)]*)\)/.exec(body)![1]!
+    expect([...list.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual(FIXED_RULE_SOURCES)
+    const measured = /src = 'site_watch' and coalesce\(new\.custom_metadata ->> 'problem', ''\) in \(([^)]*)\)/.exec(body)![1]!
+    expect([...measured.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual(SITE_WATCH_MEASURED)
   })
 
   it('writes the reviewed ratings to the reports they name, keeps the old values, and undoes them', async () => {
