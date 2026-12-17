@@ -17,7 +17,7 @@ import { log } from '../../_shared/logger.ts'
 import { postTeamNote } from '../../_shared/reporter-comms.ts'
 import { checkIngestQuota } from '../../_shared/quota.ts'
 import { queueReportClassification } from '../../_shared/report-classification.ts'
-import { FILE_REPORT_RATE_SCOPE, FILED_REPORTS_PER_HOUR } from '../../_shared/report-file.ts'
+import { FILE_REPORT_RATE_SCOPE, FILED_REPORTS_PER_HOUR } from '../../_shared/report-file-rate.ts'
 import type { ModeLane } from '../../_shared/work-conflicts.ts'
 import { auditCategory, auditPatternKey } from '../../_shared/audit-taxonomy.ts'
 import {

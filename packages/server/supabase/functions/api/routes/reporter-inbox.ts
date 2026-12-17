@@ -41,7 +41,7 @@ import type { Variables } from '../types.ts';
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
-import { getStorageAdapter } from '../../_shared/storage.ts';
+import { signStoredObject } from '../../_shared/report-objects.ts';
 import {
   buildReporterTimeline,
   groupBucket,
@@ -54,7 +54,7 @@ import {
 } from '../../_shared/reporter-copy.ts';
 import { dbError, jsonError } from '../shared.ts';
 import type { ReporterAuth } from './reporter-auth.ts';
-import { MUSHI_USER_TOKEN_HEADER, verifyEndUserToken } from '../../_shared/end-user-identity.ts';
+import { keepOwn, ownNotifications, ownReportsOrFilter, reporterCaller, TOKEN_HASH_RE, type OwnedRow, type OwnNotification, type ReporterCaller } from './reporter-own.ts';
 import { fixRollout, githubRepoKeys, reporterFacingStatus, reporterFixUrl, type FixLinkAttempt, type FixRollout } from '../../_shared/reporter-fix-notice.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
@@ -64,14 +64,14 @@ const inboxLog = log.child('reporter-inbox');
 const REPORT_COLUMNS =
   'id, project_id, status, title, summary, description, user_category, app_version, environment, screenshot_path, ' +
   'report_group_id, closed_reason, fixed_in_version, awaiting_reporter_at, created_at, last_admin_reply_at, ' +
-  'last_reporter_reply_at, parent_report_id, verified_at, reopened_at, regression_count, custom_metadata';
+  'last_reporter_reply_at, parent_report_id, verified_at, reopened_at, regression_count, custom_metadata, ' +
+  'reporter_token_hash, end_user_id';
 
 const CLOSED_STATUSES = new Set(['fixed', 'resolved', 'verified', 'dismissed']);
 const LIST_LIMIT = 25;
 const SCREENSHOT_TTL_SECONDS = 600;
 
-interface ReportRow {
-  id: string;
+interface ReportRow extends OwnedRow {
   project_id: string;
   status: string;
   title: string | null;
@@ -102,73 +102,35 @@ interface InboxEntry {
   canonical: ReportRow | null;
 }
 
-/** Short-lived signed thumbnail for the reporter's own screenshot; null on any failure. */
-async function signScreenshot(projectId: string, storagePath: string | null): Promise<string | null> {
-  if (!storagePath) return null;
-  const match = storagePath.match(/^storage:\/\/[^/]+\/[^/]+\/(.+)$/);
-  if (!match) return null;
-  try {
-    const adapter = await getStorageAdapter(projectId);
-    return await adapter.signedUrl(match[1], SCREENSHOT_TTL_SECONDS);
-  } catch (err) {
-    inboxLog.warn('screenshot_sign_failed', { err: String(err) });
-    return null;
-  }
-}
-
 /** The reporter's own reports plus, per row, the canonical report it follows. */
-const TOKEN_HASH_RE = /^[\w-]{16,128}$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * The PostgREST filter for "this reporter's own reports": the device's token, or
- * (only with a signature-verified identity) the reports linked to that person.
- * A reinstall, a new device or a lost token used to empty "Your reports" for a
- * signed-in user (2026-11-16, yen-yen). An unverified `reporter_user_id` is never
- * matched: anyone holding the public SDK key could claim it. Null when the token
- * hash is not a hash (then the caller filters on the token alone).
- * @internal Exported for tests only.
- */
-export function ownReportsOrFilter(tokenHash: string, endUserId: string | null): string | null {
-  if (!endUserId || !UUID_RE.test(endUserId) || !TOKEN_HASH_RE.test(tokenHash)) return null;
-  return `reporter_token_hash.eq.${tokenHash},end_user_id.eq.${endUserId}`;
-}
-
-/** The person behind a valid X-Mushi-User-Token for this project, else null. */
-async function verifiedEndUserId(db: Db, c: Context, projectId: string): Promise<string | null> {
-  const raw = c.req.header(MUSHI_USER_TOKEN_HEADER);
-  if (!raw) return null;
-  const verified = await verifyEndUserToken(db as Parameters<typeof verifyEndUserToken>[0], projectId, raw).catch(() => null);
-  return verified?.endUserId ?? null;
-}
-
 async function loadInbox(
   db: Db,
   projectId: string,
-  tokenHash: string,
-  opts: { reportId?: string; endUserId?: string | null } = {},
+  caller: ReporterCaller,
+  opts: { reportId?: string } = {},
 ): Promise<{ entries: InboxEntry[]; error: { message?: string } | null }> {
-  const either = ownReportsOrFilter(tokenHash, opts.endUserId ?? null);
+  const either = ownReportsOrFilter(caller);
   let q = db
     .from('reports')
     .select(REPORT_COLUMNS)
     .eq('project_id', projectId);
-  q = either ? q.or(either) : q.eq('reporter_token_hash', tokenHash);
+  q = either ? q.or(either) : q.eq('reporter_token_hash', caller.tokenHash);
   q = q
     .order('created_at', { ascending: false })
     .limit(opts.reportId ? 1 : LIST_LIMIT);
   if (opts.reportId) q = q.eq('id', opts.reportId);
   const { data: ownRows, error } = await q;
   if (error) return { entries: [], error };
+  const kept = await keepOwn(db, caller, (ownRows ?? []) as unknown as ReportRow[]);
+  if (kept.error) return { entries: [], error: kept.error };
   // closed_reason 'spam' hides the report from its reporter entirely.
-  const own = ((ownRows ?? []) as unknown as ReportRow[]).filter((r) => r.closed_reason !== 'spam');
+  const own = kept.own.filter((r) => r.closed_reason !== 'spam');
   if (own.length === 0) return { entries: [], error: null };
 
   const { data: follows, error: followErr } = await db
     .from('reporter_report_follows')
     .select('report_id, source_report_id')
     .eq('project_id', projectId)
-    .eq('reporter_token_hash', tokenHash)
     .in('source_report_id', own.map((r) => r.id));
   if (followErr) return { entries: [], error: followErr };
 
@@ -202,21 +164,25 @@ function notificationReportIds(entry: InboxEntry): string[] {
   return entry.canonical ? [entry.own.id, entry.canonical.id] : [entry.own.id];
 }
 
+/** The tokens the caller's own reports were sent with: the keys their updates are addressed to. */
+function threadKeys(entries: InboxEntry[]): string[] {
+  return [...new Set(entries.map((e) => e.own.reporter_token_hash).filter((t): t is string => Boolean(t)))];
+}
+
 async function loadNotifications(
   db: Db,
   projectId: string,
-  tokenHash: string,
-  reportIds: string[],
+  entries: InboxEntry[],
   limit = 200,
 ): Promise<{ rows: ReporterNotificationRow[]; error: { message?: string } | null }> {
-  if (reportIds.length === 0) return { rows: [], error: null };
+  if (entries.length === 0) return { rows: [], error: null };
   const { data, error } = await db
     .from('reporter_notifications')
     .select('id, report_id, notification_type, payload, read_at, created_at, body_override')
     .eq('project_id', projectId)
-    .eq('reporter_token_hash', tokenHash)
+    .in('reporter_token_hash', threadKeys(entries))
     .eq('status', 'sent')
-    .in('report_id', reportIds)
+    .in('report_id', entries.flatMap(notificationReportIds))
     .order('created_at', { ascending: false })
     .limit(limit);
   return { rows: (data ?? []) as ReporterNotificationRow[], error };
@@ -313,6 +279,7 @@ async function shapeRow(
   sizes: Map<string, number>,
   projectId: string,
   rollouts: Map<string, FixState>,
+  db: Db,
 ): Promise<Record<string, unknown>> {
   const { own, canonical } = entry;
   const effective = canonical ?? own;
@@ -336,7 +303,7 @@ async function shapeRow(
     user_category: own.user_category,
     page: reporterPagePath(own.environment),
     app_version: own.app_version,
-    screenshot_thumb_url: await signScreenshot(projectId, own.screenshot_path),
+    screenshot_thumb_url: await signStoredObject(db, projectId, own.screenshot_path, SCREENSHOT_TTL_SECONDS),
     group_bucket: groupBucket(groupId ? sizes.get(groupId) : 0),
     closed_reason: canonical ? canonical.closed_reason : own.closed_reason,
     fixed_in_version: effective.fixed_in_version,
@@ -362,21 +329,6 @@ function authFailure(c: Context, auth: Extract<ReporterAuth, { ok: false }>): Re
   return c.json({ ok: false, error: { code: auth.code, message: auth.message } }, auth.status as 400 | 401);
 }
 
-async function unreadTotal(db: Db, projectId: string, tokenHash: string): Promise<number | null> {
-  const { count, error } = await db
-    .from('reporter_notifications')
-    .select('id', { count: 'exact', head: true })
-    .eq('project_id', projectId)
-    .eq('reporter_token_hash', tokenHash)
-    .eq('status', 'sent')
-    .is('read_at', null);
-  if (error) {
-    inboxLog.error('unread_total_failed', { error: error.message });
-    return null;
-  }
-  return count ?? 0;
-}
-
 export function registerReporterInboxRoutes(
   app: Hono<{ Variables: Variables }>,
   resolveReporterTokenHash: (c: Context, projectId: string) => Promise<ReporterAuth>,
@@ -388,21 +340,17 @@ export function registerReporterInboxRoutes(
     const onlyOpen = c.req.query('status') === 'open';
 
     const db = getServiceClient();
-    const { entries, error } = await loadInbox(db, projectId, auth.tokenHash, { endUserId: await verifiedEndUserId(db, c, projectId) });
+    const caller = await reporterCaller(db, c, projectId, auth.tokenHash);
+    const { entries, error } = await loadInbox(db, projectId, caller);
     if (error) return dbError(c, error);
 
-    const { rows: notifications, error: notifErr } = await loadNotifications(
-      db,
-      projectId,
-      auth.tokenHash,
-      entries.flatMap(notificationReportIds),
-    );
+    const { rows: notifications, error: notifErr } = await loadNotifications(db, projectId, entries);
     if (notifErr) return dbError(c, notifErr);
 
     const groupIds = [...new Set(entries.map((e) => (e.canonical ?? e.own).report_group_id).filter((g): g is string => Boolean(g)))];
     const [sizes, rollouts] = await Promise.all([groupSizes(db, groupIds), fixRollouts(db, projectId, entries)]);
 
-    let reports = await Promise.all(entries.map((e) => shapeRow(e, notifications, sizes, projectId, rollouts)));
+    let reports = await Promise.all(entries.map((e) => shapeRow(e, notifications, sizes, projectId, rollouts, db)));
     if (onlyOpen) reports = reports.filter((r) => !CLOSED_STATUSES.has(r.status as string));
     // Unread first, then most recent activity.
     reports.sort((a, b) => {
@@ -423,27 +371,24 @@ export function registerReporterInboxRoutes(
     if (!auth.ok) return authFailure(c, auth);
 
     const db = getServiceClient();
-    const { entries, error } = await loadInbox(db, projectId, auth.tokenHash, { reportId, endUserId: await verifiedEndUserId(db, c, projectId) });
+    const caller = await reporterCaller(db, c, projectId, auth.tokenHash);
+    const { entries, error } = await loadInbox(db, projectId, caller, { reportId });
     if (error) return dbError(c, error);
     const entry = entries[0];
     if (!entry) return jsonError(c, 'NOT_FOUND', 'Report not found', 404);
 
-    const { rows: notifications, error: notifErr } = await loadNotifications(
-      db,
-      projectId,
-      auth.tokenHash,
-      notificationReportIds(entry),
-    );
+    const { rows: notifications, error: notifErr } = await loadNotifications(db, projectId, [entry]);
     if (notifErr) return dbError(c, notifErr);
 
     // Only the reporter's own thread: developer replies visible to them and
     // their own messages. Comments on a followed canonical report belong to
     // another reporter's conversation and are never included.
+    const threadKey = entry.own.reporter_token_hash ?? '';
     const { data: comments, error: commentErr } = await db
       .from('report_comments')
       .select('id, author_kind, body, created_at')
       .eq('report_id', entry.own.id)
-      .or(`visible_to_reporter.eq.true,reporter_token_hash.eq.${auth.tokenHash}`)
+      .or(`visible_to_reporter.eq.true${TOKEN_HASH_RE.test(threadKey) ? `,reporter_token_hash.eq.${threadKey}` : ''}`)
       .order('created_at', { ascending: true });
     if (commentErr) return dbError(c, commentErr);
 
@@ -451,7 +396,7 @@ export function registerReporterInboxRoutes(
       db,
       [(entry.canonical ?? entry.own).report_group_id].filter((g): g is string => Boolean(g)),
     );
-    const report = await shapeRow(entry, notifications, sizes, projectId, await fixRollouts(db, projectId, [entry]));
+    const report = await shapeRow(entry, notifications, sizes, projectId, await fixRollouts(db, projectId, [entry]), db);
     const timeline = buildReporterTimeline({
       reportCreatedAt: entry.own.created_at,
       notifications: [...notifications].reverse(),
@@ -474,7 +419,8 @@ export function registerReporterInboxRoutes(
     if (!auth.ok) return authFailure(c, auth);
 
     const db = getServiceClient();
-    const { entries, error } = await loadInbox(db, projectId, auth.tokenHash, { reportId, endUserId: await verifiedEndUserId(db, c, projectId) });
+    const caller = await reporterCaller(db, c, projectId, auth.tokenHash);
+    const { entries, error } = await loadInbox(db, projectId, caller, { reportId });
     if (error) return dbError(c, error);
     const entry = entries[0];
     if (!entry) return jsonError(c, 'NOT_FOUND', 'Report not found', 404);
@@ -483,15 +429,18 @@ export function registerReporterInboxRoutes(
       .from('reporter_notifications')
       .update({ read_at: new Date().toISOString() }, { count: 'exact' })
       .eq('project_id', projectId)
-      .eq('reporter_token_hash', auth.tokenHash)
+      .in('reporter_token_hash', threadKeys([entry]))
       .eq('status', 'sent')
       .is('read_at', null)
       .in('report_id', notificationReportIds(entry));
     if (updErr) return dbError(c, updErr);
 
+    const unread = await ownNotifications(db, caller, projectId, 'id, report_id, created_at');
+    if (unread.error) inboxLog.error('unread_total_failed', { error: unread.error.message });
+
     return c.json({
       ok: true,
-      data: { marked_read: count ?? 0, unread_total: await unreadTotal(db, projectId, auth.tokenHash) },
+      data: { marked_read: count ?? 0, unread_total: unread.error ? null : unread.rows.length },
     });
   });
 
@@ -501,15 +450,19 @@ export function registerReporterInboxRoutes(
     if (!auth.ok) return authFailure(c, auth);
 
     const db = getServiceClient();
-    const { error, count } = await db
-      .from('reporter_notifications')
-      .update({ read_at: new Date().toISOString() }, { count: 'exact' })
-      .eq('project_id', projectId)
-      .eq('reporter_token_hash', auth.tokenHash)
-      .eq('status', 'sent')
-      .is('read_at', null);
-    if (error) return dbError(c, error);
-    return c.json({ ok: true, data: { marked_read: count ?? 0, unread_total: 0 } });
+    const unread = await ownNotifications(db, await reporterCaller(db, c, projectId, auth.tokenHash), projectId, 'id, report_id, created_at');
+    if (unread.error) return dbError(c, unread.error);
+    let marked = 0;
+    for (let i = 0; i < unread.rows.length; i += 100) {
+      const { error, count } = await db
+        .from('reporter_notifications')
+        .update({ read_at: new Date().toISOString() }, { count: 'exact' })
+        .in('id', unread.rows.slice(i, i + 100).map((n) => n.id))
+        .is('read_at', null);
+      if (error) return dbError(c, error);
+      marked += count ?? 0;
+    }
+    return c.json({ ok: true, data: { marked_read: marked, unread_total: 0 } });
   });
 
   app.get('/v1/reporter/updates', apiKeyAuth, async (c) => {
@@ -521,42 +474,21 @@ export function registerReporterInboxRoutes(
     const since = sinceParam && !Number.isNaN(Date.parse(sinceParam)) ? new Date(sinceParam).toISOString() : null;
 
     const db = getServiceClient();
-    let q = db
-      .from('reporter_notifications')
-      .select('id, report_id, notification_type, payload, read_at, created_at, body_override')
-      .eq('project_id', projectId)
-      .eq('reporter_token_hash', auth.tokenHash)
-      .eq('status', 'sent')
-      .is('read_at', null)
-      .order('created_at', { ascending: false })
-      .limit(20);
-    if (since) q = q.gt('created_at', since);
-    const { data, error } = await q;
+    const { rows: unread, error } = await ownNotifications<ReporterNotificationRow & OwnNotification>(
+      db,
+      await reporterCaller(db, c, projectId, auth.tokenHash),
+      projectId,
+      'id, report_id, notification_type, payload, read_at, created_at, body_override',
+    );
     if (error) return dbError(c, error);
-
-    const total = await unreadTotal(db, projectId, auth.tokenHash);
-    if (total === null) return jsonError(c, 'DB_ERROR', 'Could not count unread updates', 500);
-
-    // Followed canonical reports surface under the reporter's own report id.
-    const rows = (data ?? []) as ReporterNotificationRow[];
-    const { data: follows, error: followErr } = await db
-      .from('reporter_report_follows')
-      .select('report_id, source_report_id')
-      .eq('project_id', projectId)
-      .eq('reporter_token_hash', auth.tokenHash);
-    // Without the follow map a canonical report's id would leak out as
-    // report_id — another reporter's report, which 404s for this one.
-    if (followErr) return dbError(c, followErr);
-    const ownByCanonical = new Map<string, string>();
-    for (const f of (follows ?? []) as Array<{ report_id: string; source_report_id: string | null }>) {
-      if (f.source_report_id) ownByCanonical.set(f.report_id, f.source_report_id);
-    }
+    const rows = since ? unread.filter((n) => Date.parse(n.created_at) > Date.parse(since)) : unread;
 
     const latest = rows
       .filter((n) => timelineKindForNotification(n.notification_type) || n.notification_type === 'comment_reply' || n.notification_type === 'info_requested')
       .slice(0, 3)
       .map((n) => ({
-        report_id: ownByCanonical.get(n.report_id ?? '') ?? n.report_id,
+        // A followed report is shown under the reporter's own id, never the other reporter's.
+        report_id: n.ownId,
         kind:
           n.notification_type === 'comment_reply'
             ? 'comment'
@@ -570,7 +502,7 @@ export function registerReporterInboxRoutes(
     c.header('Cache-Control', 'no-store');
     return c.json({
       ok: true,
-      data: { unread_total: total, latest, server_time: new Date().toISOString() },
+      data: { unread_total: unread.length, latest, server_time: new Date().toISOString() },
     });
   });
 }

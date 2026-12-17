@@ -338,7 +338,7 @@ async function exportData(c: Context): Promise<Response> {
     const reports = await rows<Row & { id: string; screenshot_path: string | null }>(db.from('reports').select('*').eq('project_id', appId).gt('id', after).order('id', { ascending: true }).limit(EXPORT_PAGE));
     const ids = reports.map((r) => r.id);
     const comments = ids.length ? await rows(db.from('report_comments').select('*').in('report_id', ids)) : [];
-    const screenshots = await signScreenshotLinks(db, reports.filter((r) => r.screenshot_path).map((r) => ({ report_id: r.id, path: r.screenshot_path as string })));
+    const screenshots = await signScreenshotLinks(db, appId, reports.filter((r) => r.screenshot_path).map((r) => ({ report_id: r.id, path: r.screenshot_path as string })));
     return c.json({ ok: true, data: { reports, comments, screenshots, next: reports.length === EXPORT_PAGE ? ids[ids.length - 1] : null } });
   } catch (err) {
     return dbError(c as never, { message: String(err) });

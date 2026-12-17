@@ -5,12 +5,10 @@
  *   claimFiling      one of the app's places for today, claimed atomically (scoped_rate_limit_claim, so
  *                    two filings at once never both take the last one). Unreadable: refused.
  *   detectorsFor     each detector's record over every app of the owner: one app alone has too few.
- *   foundNotFiled    an audit run's findings that no report was filed from.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { allowedPerDay, AUDIT_FILE_RATE_SCOPE, DETECTOR_WINDOW_DAYS, detectorRecords, FILING_WINDOW_DAYS, type DetectorRecord, type DetectorRow } from './filing-limit.ts'
-import { auditFindingCount } from './skill-audit-steps.ts'
 
 type Db = Pick<SupabaseClient, 'from' | 'rpc'>
 const PAGE = 1000
@@ -68,12 +66,4 @@ export async function detectorsFor(db: Db, projectId: string, opts: { detector?:
     rows.push(...page)
     if (page.length < PAGE) return detectorRecords(rows, now)
   }
-}
-
-/** Of what an audit run found, how many have no report; null when it was not an audit or could not be read. */
-export async function foundNotFiled(db: Db, run: { id: string; project_id: string }, answers: ReadonlyArray<string | null | undefined>): Promise<number | null> {
-  const counts = answers.map((a) => (a ? auditFindingCount(a) : null)).filter((n): n is number => n !== null)
-  if (counts.length === 0) return null
-  const { count, error } = await db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', run.project_id).eq('custom_metadata->evidence->>run_id', run.id)
-  return error ? null : Math.max(0, counts.reduce((a, b) => a + b, 0) - (count ?? 0))
 }

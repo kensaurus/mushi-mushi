@@ -7,10 +7,12 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { allowedPerDay, countsToLimit, detectorRecords, filedLevel, type DetectorRow } from '../../supabase/functions/_shared/filing-limit.ts'
 
+let foundNotFiled: typeof import('../../supabase/functions/_shared/found-not-filed.ts')['foundNotFiled']
 let limit: typeof import('../../supabase/functions/_shared/filing-limit-db.ts')
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: () => undefined } }
   limit = await import('../../supabase/functions/_shared/filing-limit-db.ts')
+  ;({ foundNotFiled } = await import('../../supabase/functions/_shared/found-not-filed.ts'))
 })
 
 const NOW = new Date('2026-12-17T00:00:00Z')
@@ -100,7 +102,7 @@ describe('found, not filed', () => {
   it("is the run's findings without a report; null for an answer that lists none", async () => {
     const answer = '```json\n{"findings":[{"title":"a"},{"title":"b"},{"title":"c"}]}\n```'
     const d = makeFakeDb({ reports: [{ id: '1', project_id: P, custom_metadata: { evidence: { run_id: 'run' } } }] })
-    expect(await limit.foundNotFiled(d as never, { id: 'run', project_id: P }, [answer])).toBe(2)
-    expect(await limit.foundNotFiled(d as never, { id: 'run', project_id: P }, ['I could not read it.'])).toBeNull()
+    expect(await foundNotFiled(d as never, { id: 'run', project_id: P }, [answer])).toBe(2)
+    expect(await foundNotFiled(d as never, { id: 'run', project_id: P }, ['I could not read it.'])).toBeNull()
   })
 })
