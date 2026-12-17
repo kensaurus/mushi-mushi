@@ -77,7 +77,7 @@ describe('emptyCopy', () => {
     expect(emptyCopy([s({ state: 'not_collected' }), s({ id: 'code_audit', state: 'not_collected' })]).title).toBe('Nothing is collected yet')
     expect(emptyCopy([s({}), s({ id: 'code_audit', state: 'not_collected' })])).toEqual({
       title: 'No signals in the last 14 days',
-      description: 'Looking in 1 place (above), none found. A signal shows here for 14 days.',
+      description: 'Looking in 1 place (below), none found. A signal shows here for 14 days.',
     })
     expect(emptyCopy([s({}), s({ id: 'sentry_kinds', state: 'error' })]).description).toContain('could not be read')
     // Rage clicks are counted, not listed: a count there does not mean rows left the list.
