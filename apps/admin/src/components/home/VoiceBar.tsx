@@ -94,7 +94,7 @@ export function VoiceBarView({ model, failed = false, countedAt = null }: { mode
                   <span aria-hidden className={`leading-none ${PART_STYLE[p.kind].ink}`}>
                     {PART_STYLE[p.kind].glyph}
                   </span>
-                  <Link to={p.href} className="text-fg hover:underline max-sm:leading-10">
+                  <Link to={p.href} className="inline-flex min-h-6 items-center gap-1 text-sm text-fg hover:underline max-sm:min-h-10">
                     {p.label} <span className="font-semibold tabular-nums">{p.count.toLocaleString('en-US')}</span>
                   </Link>
                   <span className="text-2xs text-fg-secondary">{p.how}</span>

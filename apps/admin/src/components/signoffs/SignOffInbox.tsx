@@ -41,6 +41,7 @@ import {
   heldPersonWords,
   heldRowState,
   heldShipLine,
+  heldUndoneWords,
   heldUnread,
   riskLine,
   riskTag,
@@ -87,7 +88,7 @@ export function SignOffQueueRow({
         </span>
         <span className="mt-0.5 block text-xs text-fg-secondary">
           {heldShipLine(row)}
-          {row.cameBack ? <span className="font-medium text-danger"> · Came back after shipping</span> : null}
+          {heldUndoneWords(row) ? <span className="font-medium text-danger"> · {heldUndoneWords(row)}</span> : null}
           {row.high ? <span className={`font-medium ${row.riskTier === 3 ? 'text-warn-foreground' : 'text-danger'}`}>{` · ${riskTag(row)}`}</span> : null}
           {/* The time only when known: the pane says why it is not, once, instead of on every row. */}
           {row.readBucket ? ` · ${signOffReadTime(row)}` : null}
@@ -169,7 +170,7 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
         <p className="text-xs text-fg-secondary">
           {heldShipLine(row)}
           {when ? `, ${when}` : ''}. {verdictWords(row.verdict)}. {heldPersonWords(row)}.
-          {row.cameBack ? <span className="font-medium text-danger"> The bug came back after it shipped.</span> : null}
+          {heldUndoneWords(row) ? <span className="font-medium text-danger"> {heldUndoneWords(row)}.</span> : null}
         </p>
         {risk ? (
           <p className="text-xs font-medium text-danger" data-testid="fixes-held-risk">

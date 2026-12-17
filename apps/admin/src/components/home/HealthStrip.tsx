@@ -138,7 +138,7 @@ function HealthTile({
         {/* One link per light, on its value (ADR 0069). The state is the mark and its colour; the word stays for screen readers. */}
         <Link
           to={s.href}
-          className={`inline-flex min-w-0 items-center gap-1.5 text-sm font-medium leading-tight max-sm:min-h-10 hover:underline ${TONE_INK[tone]}`}
+          className={`inline-flex min-h-6 min-w-0 items-center gap-1.5 text-sm font-medium leading-tight max-sm:min-h-10 hover:underline ${TONE_INK[tone]}`}
           title={s.detail ?? undefined}
           data-tone={tone}
         >

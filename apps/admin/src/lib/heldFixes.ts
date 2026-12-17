@@ -18,6 +18,7 @@ import { automationField } from './automatedBrowser'
 import type { StatusWordState } from './statusWords'
 import type { HeldCounts } from './heldCounts'
 import type { ReviewTimeBucket } from './diffRead'
+import { BROKE_AFTER_MERGE, CAME_BACK } from './facts'
 export { HELD_SCOPE, heldCountsLine } from './heldCounts'
 
 /**
@@ -72,7 +73,10 @@ export interface HeldFixRow {
    * (`evidence` 'agent_account'): recorded, not counted (null otherwise; absent from older servers).
    */
   unverified?: { outcome: 'fine' | 'needs_fix'; decidedAt: string | null; note: string | null; evidence?: 'console_unverified' | 'console_session' | 'agent_account' | null } | null
+  /** Its bug returned, or the merge broke something: it sorts first. */
   cameBack: boolean
+  /** The same bug was seen again after the fix went live; absent from an older server. */
+  bugBack?: boolean
   pending: boolean
 }
 
@@ -130,6 +134,15 @@ export function heldShipLine(r: Pick<HeldFixRow, 'prNumber' | 'batchPrNumber' | 
   const fix = r.prNumber ? `Fix #${r.prNumber}` : 'The fix'
   if (r.pending) return `${fix}, not shipped yet`
   return r.batchPrNumber ? `${fix} shipped in #${r.batchPrNumber}` : `${fix} shipped`
+}
+
+/**
+ * Why a fix no longer stands, or null when it does. "Came back" only when the bug was seen again
+ * (lib/facts.ts CAME_BACK); otherwise the merge broke something, which is also all an older server can say.
+ */
+export function heldUndoneWords(r: Pick<HeldFixRow, 'cameBack' | 'bugBack'>): string | null {
+  if (!r.cameBack) return null
+  return r.bugBack ? `The bug ${CAME_BACK.words} after it shipped` : BROKE_AFTER_MERGE.name
 }
 
 export function verdictWords(v: HeldFixRow['verdict']): string {
