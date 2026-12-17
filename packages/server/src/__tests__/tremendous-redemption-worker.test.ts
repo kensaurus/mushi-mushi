@@ -28,6 +28,8 @@ const h = vi.hoisted(() => ({
   email: 'tester@example.com' as string | null,
   bannedUntil: null as string | null,
   redemptions: 'on' as string | null,
+  cap: 100 as number,
+  ledgerApp: 'app-1' as string | null,
 }))
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -53,6 +55,8 @@ function fakeDb() {
     const result = () => {
       if (name === 'mushi_runtime_config') return { data: { value: key === 'bounty_redemptions' ? h.redemptions : 'FUND_123' }, error: null }
       if (name === 'tremendous_orders') return { data: [{ ...ORDER, ...h.order }], error: null }
+      if (name === 'tester_credit_ledger') return { data: h.ledgerApp ? { app_id: h.ledgerApp } : null, error: null }
+      if (name === 'published_apps') return { data: { project_id: 'p-1' }, error: null }
       return { data: null, error: null }
     }
     const b: Record<string, unknown> = {
@@ -66,7 +70,7 @@ function fakeDb() {
         return b
       },
     }
-    for (const m of ['select', 'is', 'limit', 'order', 'lt']) b[m] = () => b
+    for (const m of ['select', 'is', 'not', 'limit', 'order', 'lt']) b[m] = () => b
     b.eq = (column: string, value: string) => {
       if (column === 'key') key = value
       return b
@@ -75,6 +79,8 @@ function fakeDb() {
   }
   return {
     from: (name: string) => table(name),
+    rpc: async (fn: string, args: { p_requested_amount_usd: number }) =>
+      fn === 'check_marketplace_budget' ? { data: { cap: h.cap, closed: h.cap <= 0, would_exceed: h.cap <= 0 || args.p_requested_amount_usd > h.cap }, error: null } : { data: null, error: null },
     auth: { admin: { getUserById: async () => ({ data: { user: h.email ? { email: h.email, banned_until: h.bannedUntil } : null }, error: null }) } },
   }
 }
@@ -107,6 +113,8 @@ beforeEach(async () => {
   h.email = 'tester@example.com'
   h.bannedUntil = null
   h.redemptions = 'on'
+  h.cap = 100
+  h.ledgerApp = 'app-1'
   h.env = { TREMENDOUS_API_KEY: 'key', TREMENDOUS_API_URL: 'https://testflight.tremendous.com/api/v2' }
   fetchMock.mockReset()
   vi.resetModules()
@@ -132,6 +140,17 @@ describe('tremendous-redemption-worker', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     expect(h.updates.find((u) => u.table === 'tremendous_orders')!.row).toMatchObject({ status: 'failed', raw_payload: { error: 'account_banned' } })
     expect(h.updates.find((u) => u.table === 'tester_redemptions')!.row).toEqual({ status: 'withheld', failure_reason: 'account_banned', withheld_reason: 'account_banned' })
+  })
+
+  // No budget, no gift card (ADR 0146): a cap of 0, or an app it cannot tell, withholds the order.
+  it.each([['no budget', 0, 'app-1'], ['an app it cannot tell', 100, null]] as const)('never pays a gift card with %s', async (_, cap, app) => {
+    h.cap = cap
+    h.ledgerApp = app
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(TREMENDOUS_ORDER)))
+    await run()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(h.updates.find((u) => u.table === 'tremendous_orders')!.row).toMatchObject({ status: 'failed', raw_payload: { error: 'gift_card_no_budget' } })
+    expect(h.updates.find((u) => u.table === 'tester_redemptions')!.row).toEqual({ status: 'withheld', failure_reason: 'gift_card_no_budget', withheld_reason: 'gift_card_no_budget' })
   })
 
   it('pays an account whose ban has ended', async () => {

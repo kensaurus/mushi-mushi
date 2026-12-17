@@ -48,6 +48,8 @@ import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { routeGuard } from '../_shared/route-guard.ts'
+import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { proxyToFunction } from '../_shared/edge-proxy.ts'
 import { registerCiRoutes } from '../api/routes/ci.ts'
@@ -102,6 +104,8 @@ const app = new Hono<{ Variables: Variables }>().basePath('/api-ext')
 
 app.onError(sentryHonoErrorHandler)
 app.use('*', requestLoggingMiddleware())
+// Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
+app.use('*', routeGuard('/api-ext', ROUTE_KEYS))
 app.use('/v1/*', stdioMcpUsage())
 
 registerAskMushiRoutes(app)

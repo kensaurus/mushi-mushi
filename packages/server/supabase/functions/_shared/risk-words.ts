@@ -5,7 +5,9 @@
  *          "src/services/reminder.service.ts"; the bug says "a missing row on the statutory tax return".
  *
  *            saidAreas    what the report and its diagnosis say
- *            changedAreas what the changed lines of the diff say (tests, docs and comments left out)
+ *            changedAreas what the changed lines of the diff say (tests, docs and comments left out),
+ *                         and whether they reach outside the app: a new outside address, script,
+ *                         frame, socket or package (owner's audit, 2026-12-17)
  *
  *          quality-gate.ts changeRisk adds both to the path rules, so every gate reads one answer.
  *
@@ -60,6 +62,48 @@ const CHANGED: ReadonlyArray<readonly [string, RegExp]> = [
   ],
 ]
 
+/** What a fix touches when it adds a way out of the app that its file names never show. */
+export const OUTSIDE = 'outside addresses, scripts or packages'
+
+/** Addresses a test, a sample or this machine uses: never a new way out. */
+const HARMLESS_HOST = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|(?:[\w-]+\.)*(?:example\.(?:com|org|net)|test|invalid|localhost))$/i
+const URL_HOST = /\b(?:https?|wss?):\/\/([\w.-]+|\[[\d:a-f]+\])/gi
+/**
+ * Added code that loads or embeds something from outside, whatever its address: a script or frame
+ * tag, a socket, an event stream, a Content-Security-Policy source list, a module from a URL or a
+ * package registry (Deno's npm:, jsr:), a worker from a URL.
+ */
+const OUTSIDE_CODE = /<script\b|<iframe\b|<frame\b|<embed\b|<object\b|\bnew\s+(?:WebSocket|EventSource|Worker|SharedWorker)\s*\(|\b(?:connect|script|frame|child|img|default|worker)-src\b|\bfrom\s+['"](?:npm|jsr|https?):|\bimport\s*\(\s*['"](?:npm|jsr|https?):|\bimportScripts\s*\(|\bsrcdoc\s*=/i
+
+/** A test, fixture or mock by its name, also where the repo's own test rule (quality-gate.ts isTestPath) does not see one: `x.unit.ts`, `fixtures/`. */
+const TEST_NAME = /(?:^|[/._-])(?:tests?|specs?|unit|e2e|fixtures?|mocks?|__mocks__|stories)(?:[/._-]|$)/i
+
+/**
+ * Does this file's diff add a way out of the app? A new outside host (one no unchanged or removed line
+ * of the same file already names), or added code that loads or embeds something from outside. Docs,
+ * data files and comments never count; the caller leaves tests out.
+ */
+export function addsOutsideReach(file: { filename: string; patch?: string | null }): boolean {
+  if (!file.patch || NO_LOGIC.test(file.filename) || TEST_NAME.test(file.filename)) return false
+  const known = new Set<string>()
+  const added: string[] = []
+  for (const line of file.patch.split('\n')) {
+    if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) continue
+    const code = line.slice(1).trim()
+    if (!code || COMMENT.test(code)) continue
+    if (line.startsWith('+')) added.push(code)
+    else for (const m of code.matchAll(URL_HOST)) known.add(m[1]!.toLowerCase())
+  }
+  for (const code of added) {
+    if (OUTSIDE_CODE.test(code)) return true
+    for (const m of code.matchAll(URL_HOST)) {
+      const host = m[1]!.toLowerCase()
+      if (!known.has(host) && !HARMLESS_HOST.test(host)) return true
+    }
+  }
+  return false
+}
+
 /** Files whose words say nothing about what the app does: docs, data and lists. */
 const NO_LOGIC = /\.(md|mdx|txt|json|ya?ml|csv|svg|snap)$/i
 const COMMENT = /^(?:\/\/|\/?\*|#|--|<!--)/
@@ -74,5 +118,6 @@ export function changedAreas(file: { filename: string; patch?: string | null }):
     if (!code || COMMENT.test(code)) continue
     for (const [area, re] of CHANGED) if (re.test(code)) out.add(area)
   }
+  if (addsOutsideReach(file)) out.add(OUTSIDE)
   return [...out]
 }

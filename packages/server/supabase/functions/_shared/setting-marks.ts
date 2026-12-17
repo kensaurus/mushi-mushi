@@ -18,6 +18,8 @@ export const SETTING_KEYS = [
   'merge_without_ci',
   'ready_local_drafts',
   'owner_merges_only',
+  'bounty_redemptions',
+  'gift_card_budget',
   'north_star_baseline',
   'release_ring',
   'release_flag',
@@ -76,6 +78,12 @@ export function loosens(c: SettingChange): boolean {
     // Anyone but the owner may merge once it is off (loosen-rule.ts says who may turn it off).
     case 'owner_merges_only':
       return c.to === false
+    // Testers may spend points on gift cards (ADR 0146).
+    case 'bounty_redemptions':
+      return c.to === true
+    // An app's monthly gift-card budget: 0 pays none, so any raise loosens.
+    case 'gift_card_budget':
+      return Number(c.to) > Number(c.from)
     // Which app speaks for the users; null goes back to what the data says.
     case 'north_star_baseline':
       return c.to !== null

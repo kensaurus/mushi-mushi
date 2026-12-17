@@ -19,6 +19,8 @@ export type SettingKey =
   | 'decide_for_me'
   | 'merge_without_ci'
   | 'owner_merges_only'
+  | 'bounty_redemptions'
+  | 'gift_card_budget'
   | 'ready_local_drafts'
   | 'north_star_baseline'
   | 'release_ring'

@@ -6,6 +6,8 @@ import type { Variables } from './types.ts';
 
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts';
+import { routeGuard } from '../_shared/route-guard.ts';
+import { ROUTE_KEYS } from './route-keys.generated.ts';
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts';
 import { proxyToFunction } from '../_shared/edge-proxy.ts';
 import { registerConsoleKnowledgeRoutes } from './routes/console-knowledge.ts';
@@ -108,6 +110,8 @@ function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more' | 'api-repo', paths: 
 }
 
 app.use('*', requestLoggingMiddleware());
+// Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
+app.use('*', routeGuard('/api', ROUTE_KEYS));
 // Records tool calls from the stdio MCP server (npx @mushi-mushi/mcp) after the
 // route's own auth has run; a no-op for every other caller.
 app.use('/v1/*', stdioMcpUsage());
@@ -1222,6 +1226,8 @@ forwardToApiLoop([
 // Fine-tuning (fine-tuning.ts, its OpenAI webhook included); api size budget, 2026-11-27; api-repo since
 // 2026-12-17 (api-loop's upload budget).
 forwardToApiRepo(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webhooks/fine-tuning/openai']);
+// The tester redemption switch (redemption-switch.ts, ADR 0146): beside the setting guard in api-repo.
+forwardToApiRepo(['/v1/admin/rewards/redemptions']);
 // Known holes in dependencies and the runtime (ADR 0038); api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/:id/vulnerabilities/*']);
 // The Security page's groups run in api-more (upload budgets, 2026-12-04 r2):

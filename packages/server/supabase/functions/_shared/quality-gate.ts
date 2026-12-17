@@ -409,6 +409,7 @@ const AREA_SEVERITY: Readonly<Record<string, RiskSeverity>> = {
   'access rules': 1,
   'security headers': 1,
   dependencies: 2,
+  'outside addresses, scripts or packages': 2,
   CI: 2,
   'deploy and app configuration': 2,
   'instructions for coding agents': 2,

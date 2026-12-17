@@ -45,6 +45,8 @@ import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { routeGuard } from '../_shared/route-guard.ts'
+import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
@@ -63,6 +65,7 @@ import { registerSecurityLineRoute } from '../api/routes/security-line.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
 import { registerMergeQueueRoutes } from '../api/routes/merge-queue.ts'
 import { registerFineTuningRoutes } from '../api/routes/fine-tuning.ts'
+import { registerRedemptionSwitchRoutes } from '../api/routes/redemption-switch.ts'
 import { registerReportFileRoutes } from '../api/routes/report-file.ts'
 import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 
@@ -72,6 +75,8 @@ const app = new Hono<{ Variables: Variables }>().basePath('/api-repo')
 
 app.onError(sentryHonoErrorHandler)
 app.use('*', requestLoggingMiddleware())
+// Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
+app.use('*', routeGuard('/api-repo', ROUTE_KEYS))
 app.use('/v1/*', stdioMcpUsage())
 
 // Codebase Atlas (ask, tour, domains, knowledge, impact, wiki sources).
@@ -111,6 +116,8 @@ registerMergeQueueRoutes(app)
 // 2026-12-17, from api-loop (2.5 kB under its upload budget in batch 3): fine-tuning jobs and the OpenAI
 // fine-tuning webhook.
 registerFineTuningRoutes(app)
+// 2026-12-17 (ADR 0146): whether testers may spend points, beside the setting guard it calls.
+registerRedemptionSwitchRoutes(app)
 // 2026-12-17, from api (1.8 kB over its upload budget after batch 2): filing a report and adding evidence.
 registerReportFileRoutes(app)
 // Export and erase for a data request (Compliance, G-14), from api-loop on 2026-12-17 (its upload budget).

@@ -234,3 +234,10 @@ as high risk, 31 of them in the one app that does tax, none in five apps. All 43
 came from the report's words; the changed lines added none beyond that, and stay
 as a net for a report that says little. Single words such as "account" or "role"
 are left out on purpose: ordinary reports use them.
+
+Also from 2026-12-17 (owner's audit, WD-2): a diff that adds a way out of the app is high risk
+whatever its paths say. That means a new outside address (one the file did not already name), a
+script, frame or embed tag, a socket or event stream, a Content-Security-Policy source, or a module
+from a URL or package registry. Docs, data files, comments, tests and fixtures, local and sample hosts
+don't count. Over 208 recent pull requests that were not already high risk it flagged one: a tooling
+script that opens a socket. Scripts run in CI too, so it stays flagged.
