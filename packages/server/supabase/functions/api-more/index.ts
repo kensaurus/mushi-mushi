@@ -181,7 +181,7 @@ for (const path of ['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/
 
 // Promise health (Judge, Home, Promises) moved to api-repo on 2026-12-16 with the attention budget, this
 // function at its upload budget. The previous `api` still sends its paths here for one release.
-for (const path of ['/v1/admin/projects/:id/promise-health', '/v1/admin/projects/:id/promise-targets', '/v1/admin/projects/:id/attention-budget', '/v1/admin/projects/:id/north-star-baseline', '/v1/admin/projects/:id/promise-owner', '/v1/admin/projects/:id/security-line']) {
+for (const path of ['/v1/admin/projects/:id/promise-health', '/v1/admin/projects/:id/promise-targets', '/v1/admin/projects/:id/attention-budget', '/v1/admin/projects/:id/north-star-baseline', '/v1/admin/projects/:id/promise-owner']) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',

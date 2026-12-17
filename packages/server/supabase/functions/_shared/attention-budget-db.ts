@@ -471,6 +471,17 @@ export interface AttentionSummary {
   debt: OwnerDebt | null
   /** The last 7 days as the gate reads them. Null: no budget is set, or it could not be read. */
   week: { budgetMinutes: number; backlogShare: number; forNewMinutes: number; usedMinutes: number; leftMinutes: number; started: number } | null
+  /**
+   * The automatic week started when this shipped (attention_counting_since, stamped when migration
+   * 20261218210000 was applied). The page says "counting since" until seven days have passed. Null: not read.
+   */
+  countingSince: string | null
+  /**
+   * Fixes the owner started themselves with "Fix it" in the last 7 days: they never wait and use none of
+   * the week, but they still take time to read. `leastMinutes` counts the ones likely to need the owner
+   * at the 10-minute floor. An agent account's starts are automatic, never here. Null: not read.
+   */
+  startedByYou: { count: number; leastMinutes: number } | null
   /** Checked high or critical security fixes open now that started although the week was full. Null: not read. */
   securityExtra: { open: number; max: number; items: Array<{ projectId: string; projectName: string | null; reportId: string }> } | null
   /** Automatic fixes that waited for the owner's time in the last day, on this app. Null: not read. */
@@ -491,8 +502,8 @@ export interface AttentionSummary {
 export async function attentionSummary(db: Db, userId: string, projectId: string): Promise<AttentionSummary | null> {
   const owner = await ownerOf(db, projectId)
   if (owner === undefined) return null
-  if (owner === null) return { gateOn: false, budgetMinutes: null, debt: null, week: null, securityExtra: null, waiting: 0, waitingBy: null, record: null, canSet: false }
-  const [gateOn, budget, debt, weekRows, record, waited] = await Promise.all([
+  if (owner === null) return { gateOn: false, budgetMinutes: null, debt: null, week: null, countingSince: null, startedByYou: null, securityExtra: null, waiting: 0, waitingBy: null, record: null, canSet: false }
+  const [gateOn, budget, debt, weekRows, record, waited, since, mine] = await Promise.all([
     attentionOn(db, projectId),
     readBudget(db, owner, { fresh: true }),
     // Cached a minute per owner: Home and Promises read this on every load (one held-fixes read per app).
@@ -500,6 +511,8 @@ export async function attentionSummary(db: Db, userId: string, projectId: string
     readWeek(db, owner),
     appRecord(db, projectId),
     db.from('attention_waits').select('rank').eq('project_id', projectId).gte('last_at', new Date(Date.now() - WAIT_WINDOW_MS).toISOString()).limit(1000),
+    countingSince(db),
+    startedBy(db, owner),
   ])
   const minutes = budget?.minutes ?? null
   let week: AttentionSummary['week'] = null
@@ -516,12 +529,46 @@ export async function attentionSummary(db: Db, userId: string, projectId: string
     budgetMinutes: minutes,
     debt,
     week,
+    countingSince: since,
+    startedByYou: mine,
     securityExtra: weekRows && (await extraItems(db, openExtras(weekRows))),
     waiting: ranks ? ranks.length : null,
     waitingBy,
     record,
     canSet: owner === userId,
   }
+}
+
+/** When the week began counting; null when it could not be read (or the stamp is not there yet). */
+async function countingSince(db: Db): Promise<string | null> {
+  const { data, error } = await db.rpc('attention_counting_since', {})
+  return error || typeof data !== 'string' ? null : data
+}
+
+/** The owner's own "Fix it" starts in the last 7 days, one per report; null when they could not be read. */
+async function startedBy(db: Db, owner: string): Promise<{ count: number; leastMinutes: number } | null> {
+  const apps = await ownedApps(db, owner)
+  if (!apps) return null
+  if (apps.length === 0) return { count: 0, leastMinutes: 0 }
+  const { data, error } = await db
+    .from('fix_dispatch_jobs')
+    .select('report_id, project_id, status')
+    .in('project_id', apps)
+    .eq('requested_by', owner)
+    .eq('dispatch_metadata->>trigger', 'manual')
+    .neq('status', 'skipped')
+    .gte('created_at', new Date(Date.now() - 7 * 86_400_000).toISOString())
+    .limit(500)
+  if (error) return null
+  const reports = new Map<string, string>()
+  for (const j of (data ?? []) as Array<{ report_id: string | null; project_id: string }>) if (j.report_id) reports.set(j.report_id, j.project_id)
+  const calls = await reportCalls(db, [...reports.keys()])
+  let leastMinutes = 0
+  for (const [id, projectId] of reports) {
+    const tier = calls.get(id)?.tier ?? 'unknown'
+    if ((await likelyCall(db, projectId, tier)).likely) leastMinutes += FIX_READ_FLOOR_MINUTES
+  }
+  return { count: reports.size, leastMinutes }
 }
 
 async function extraItems(db: Db, rows: readonly WeekRow[]): Promise<NonNullable<AttentionSummary['securityExtra']>> {

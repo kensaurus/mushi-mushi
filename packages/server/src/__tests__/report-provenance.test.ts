@@ -11,11 +11,11 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   return { log: noop, createLogger: () => noop }
 })
 let verdicts: typeof import('../../supabase/functions/_shared/audit-verdicts.ts')
-let line: typeof import('../../supabase/functions/_shared/security-line.ts')
+let line: typeof import('../../supabase/functions/_shared/read-in-code.ts')
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: () => undefined } }
   verdicts = await import('../../supabase/functions/_shared/audit-verdicts.ts')
-  line = await import('../../supabase/functions/_shared/security-line.ts')
+  line = await import('../../supabase/functions/_shared/read-in-code.ts')
 })
 
 const P = '10000000-0000-4000-8000-000000000001'
@@ -74,7 +74,7 @@ describe('what a filed finding gets', () => {
 
   it('the list filters take only the words there are', () => {
     const of = (q: Record<string, string>) => parseProvenanceFilter((n) => q[n])
-    expect(of({ known_by: 'inferred', risk_kind: 'security' })).toEqual({ ok: true, filter: { known_by: 'inferred', risk_kind: 'security' } })
+    expect(of({ known_by: 'inferred', evidence_level: 'verified' })).toEqual({ ok: true, filter: { known_by: 'inferred', evidence_level: 'verified' } })
     expect(of({})).toEqual({ ok: true, filter: {} })
     expect(of({ evidence_level: 'certain' })).toMatchObject({ ok: false, message: expect.stringContaining('suspected, verified, reproduced') })
   })
@@ -115,21 +115,9 @@ describe('audit-verdicts', () => {
   })
 })
 
-describe("Home's security line", () => {
-  it('counts each finding once by how sure it is, and once by what is being done', () => {
-    const later = { security_check: { later: { until: '2027-01-01' } } }
-    const row = (status: string, evidence_level: string | null, custom_metadata: Record<string, unknown> | null = null) => ({ id: `${status}-${evidence_level}`, status, evidence_level, custom_metadata })
-    expect(line.countSecurityLine([
-      row('classified', 'verified', later),
-      row('fixing', 'reproduced', later),
-      row('classified', null, { merged_fix: { at: '2026-12-16T00:00:00Z', prUrl: 'https://github.com/acme/app/pull/1' } }),
-      row('classified', 'suspected', { security_check: { later: { until: '2026-12-01' } } }),
-    ], new Date('2026-12-17T00:00:00Z'))).toEqual({ open: 4, suspected: 2, verified: 1, reproduced: 1, held: 1, beingFixed: 1, waitingForRelease: 1 })
-  })
-
+describe('read in code', () => {
   it('a read that failed is not "0 findings"', async () => {
     const db = makeFakeDb({ reports: [] }, { failRead: () => 'timeout' })
-    expect(await line.securityLine(db as never, P)).toBeNull()
     expect(await line.readInCode(db as never, P)).toBeNull()
   })
 })

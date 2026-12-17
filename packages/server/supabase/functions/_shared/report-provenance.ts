@@ -40,13 +40,12 @@ export function isChecked(level: string | null | undefined): boolean {
 export interface ProvenanceFilter {
   known_by?: KnownBy
   evidence_level?: EvidenceLevel
-  risk_kind?: RiskKind
 }
 
-/** The Bugs list's `known_by`, `evidence_level` and `risk_kind` filters; a value it does not know is refused. */
+/** The Bugs list's `known_by` and `evidence_level` filters (`risk_kind` is security-findings.ts's); a value it does not know is refused. */
 export function parseProvenanceFilter(get: (name: string) => string | undefined): { ok: true; filter: ProvenanceFilter } | { ok: false; message: string } {
   const filter: ProvenanceFilter = {}
-  for (const [name, values] of [['known_by', KNOWN_BY], ['evidence_level', EVIDENCE_LEVELS], ['risk_kind', RISK_KINDS]] as const) {
+  for (const [name, values] of [['known_by', KNOWN_BY], ['evidence_level', EVIDENCE_LEVELS]] as const) {
     const raw = (get(name) ?? '').trim()
     if (!raw) continue
     const v = (values as readonly string[]).find((x) => x === raw)
