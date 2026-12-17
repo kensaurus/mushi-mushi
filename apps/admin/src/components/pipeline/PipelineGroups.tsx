@@ -28,7 +28,7 @@ import { AppGroupSection } from '../ui/app-group'
 import { groupByApp, type AppGroup } from '../../lib/groupByApp'
 import type { WorkerLane } from '../../lib/workers'
 
-interface Props {
+export interface PipelineGroupsProps {
   groups: PipelineGroup[]
   projectNames: Map<string, string>
   showApp: boolean
@@ -47,13 +47,6 @@ interface Props {
    * bottleneck" (round-2 review, 2026-11-18); a failed row keeps its red edge.
    */
   topGroupId?: string | null
-  /**
-   * The status line's "Start here" button runs the whole action section of `topGroupId`
-   * (PipelinePage): that section shows no second button with its own count.
-   */
-  heroRunsSection?: boolean
-  /** Groups whose one button sits in "What's stuck" above (lib/stuckCauses.ts): their card keeps only More. */
-  panelButtons?: ReadonlySet<string>
 }
 
 /** Stages whose reports have no fix to keep yet: a local worker may take them. */
@@ -190,7 +183,7 @@ export function ActionButtons({
   target: string
   keyPrefix: string
   busyKey: string | null
-  onAction: Props['onAction']
+  onAction: PipelineGroupsProps['onAction']
   testIdPrefix: string
   split?: boolean
   /** The group sits under a heading whose one button runs this primary for every group: show only More. */
@@ -343,7 +336,7 @@ function Evidence({ item }: { item: PipelineItem }) {
   )
 }
 
-function ItemRow({ item, group, props }: { item: PipelineItem; group: PipelineGroup; props: Props }) {
+function ItemRow({ item, group, props }: { item: PipelineItem; group: PipelineGroup; props: PipelineGroupsProps }) {
   const result = props.results.get(item.id)
   return (
     <li className="space-y-1 py-2" data-testid={`pipeline-item-${item.id}`}>
@@ -409,22 +402,107 @@ const GROUP_HEAD = 'grid grid-cols-1 items-center gap-x-3 gap-y-1.5 p-2.5 sm:gri
 /** Items shown per group before "Show more": the page scrolls, the group does not (2375c9c5). */
 const ITEMS_STEP = 20
 
-function GroupCard({ group, props, marked, inSection = false }: { group: PipelineGroup; props: Props; marked: boolean; inSection?: boolean }) {
+/** A group's items, oldest first (All apps: one block per app), 20 at a time. */
+function GroupItems({ group, props }: { group: PipelineGroup; props: PipelineGroupsProps }) {
+  const [shown, setShown] = useState(ITEMS_STEP)
+  const signal = groupSignalTone(group)
+  const byApp = groupItemsByApp(group, props.projectNames, props.showApp)
+  // "Show more" pages through the whole group in the grouped order, so each app shows its oldest first.
+  const shownIds = new Set((byApp ? byApp.flatMap((a) => a.items) : group.items).slice(0, shown).map((i) => i.id))
+  return (
+    <ul className="divide-y divide-edge-subtle">
+      {byApp
+        ? // All apps: one block per app (worst first), its count in the header and "Open →"
+          // to that app's own pipeline at this group. The row's app badge would repeat the header.
+          byApp.map((app) => {
+            const rows = app.items.filter((i) => shownIds.has(i.id))
+            if (rows.length === 0) return null
+            return (
+              <li key={app.id} className="py-1" data-testid={`pipeline-group-${group.id}-app-${app.id}`}>
+                <AppGroupSection
+                  app={app}
+                  counts={{ [SIGNAL_RUN_STATUS[signal]]: app.items.length }}
+                  summary={app.items[0] ? `oldest ${ageLabel(app.items[0].since, props.now)}` : undefined}
+                  to={`/pipeline?project=${encodeURIComponent(app.id)}&group=${encodeURIComponent(group.id)}`}
+                  data-testid={`pipeline-app-group-${group.id}-${app.id}`}
+                >
+                  <ul className="divide-y divide-edge-subtle">
+                    {rows.map((item) => (
+                      <ItemRow key={item.id} item={item} group={group} props={{ ...props, showApp: false }} />
+                    ))}
+                  </ul>
+                </AppGroupSection>
+              </li>
+            )
+          })
+        : group.items.slice(0, shown).map((item) => <ItemRow key={item.id} item={item} group={group} props={props} />)}
+      {shown < group.items.length && (
+        <li className="py-2">
+          <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShown((n) => n + ITEMS_STEP)} data-testid={`pipeline-group-${group.id}-more`}>
+            Show {Math.min(ITEMS_STEP, group.items.length - shown)} more of {group.items.length}
+          </Btn>
+        </li>
+      )}
+      {group.count > group.items.length && shown >= group.items.length && (
+        <li className="py-2 text-2xs text-fg-muted">Showing the oldest {group.items.length} of {group.count}.</li>
+      )}
+    </ul>
+  )
+}
+
+/**
+ * What a What's stuck row holds (ADR 0147: one list, the group inside its row): the setting that
+ * blocks it, the rest of its actions, the one button it shares with other reasons, and its items.
+ * The row itself has the count, the reason, the wait and the main button, so none is said again.
+ */
+export function PipelineGroupDetail({ group, props, omitPrimary }: { group: PipelineGroup; props: PipelineGroupsProps; /** The row or the Start here button runs its main action. */ omitPrimary: boolean }) {
+  const apps = new Set(group.items.map((i) => i.projectId))
+  const appId = apps.size === 1 ? [...apps][0]! : null
+  const sendIds = [...new Set(group.items.map((i) => i.reportId).filter((x): x is string => !!x))]
+  const lanes = appId && SENDABLE_STAGES.has(group.stage) ? (props.workerLanes ?? []).filter((l) => l.projectId === appId) : []
+  return (
+    <div className="space-y-2" data-testid={`pipeline-group-${group.id}`}>
+      {group.settings && (
+        <p className="text-sm text-fg-secondary" data-testid={`pipeline-group-${group.id}-settings-hint`}>
+          {group.settings.hint ? `${group.settings.hint} ` : null}
+          <Link to={group.settings.to} className="font-medium text-brand hover:underline" data-testid={`pipeline-group-${group.id}-settings`}>
+            {group.settings.label} →
+          </Link>
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+        <ActionButtons
+          actions={group.actions}
+          items={group.items}
+          target={group.label}
+          keyPrefix={group.id}
+          busyKey={props.busyKey}
+          onAction={props.onAction}
+          testIdPrefix={`pipeline-group-${group.id}`}
+          split
+          omitPrimary={omitPrimary}
+        />
+        {appId && lanes.length > 0 && sendIds.length > 0 && (
+          <SendToWorkerButton projectId={appId} reportIds={sendIds} lanes={lanes} data-testid={`pipeline-group-${group.id}-send-to-worker`} />
+        )}
+      </div>
+      <GroupItems group={group} props={props} />
+    </div>
+  )
+}
+
+function GroupCard({ group, props, marked, inSection = false }: { group: PipelineGroup; props: PipelineGroupsProps; marked: boolean; inSection?: boolean }) {
   const focused = props.focusGroupId === group.id
   const [open, setOpen] = useState(focused)
   const ref = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }, [focused])
-  const [shown, setShown] = useState(ITEMS_STEP)
   const apps = new Set(group.items.map((i) => i.projectId))
   const appId = apps.size === 1 ? [...apps][0]! : null
   const sendIds = [...new Set(group.items.map((i) => i.reportId).filter((x): x is string => !!x))]
   const signal = groupSignalTone(group)
   const lanes = appId && SENDABLE_STAGES.has(group.stage) ? (props.workerLanes ?? []).filter((l) => l.projectId === appId) : []
-  const byApp = groupItemsByApp(group, props.projectNames, props.showApp)
-  // "Show more" pages through the whole group in the grouped order, so each app shows its oldest first.
-  const shownIds = new Set((byApp ? byApp.flatMap((a) => a.items) : group.items).slice(0, shown).map((i) => i.id))
   const stuck = group.tone === 'stuck'
   const bucket = groupAgeBucket(group, props.now)
   const edge = stuck ? AGE_EDGE[bucket] : TONE_BORDER[signal]
@@ -489,7 +567,7 @@ function GroupCard({ group, props, marked, inSection = false }: { group: Pipelin
             onAction={props.onAction}
             testIdPrefix={`pipeline-group-${group.id}`}
             split
-            omitPrimary={inSection || props.panelButtons?.has(group.id) === true}
+            omitPrimary={inSection}
           />
           {appId && lanes.length > 0 && sendIds.length > 0 && (
             <SendToWorkerButton projectId={appId} reportIds={sendIds} lanes={lanes} data-testid={`pipeline-group-${group.id}-send-to-worker`} />
@@ -502,43 +580,9 @@ function GroupCard({ group, props, marked, inSection = false }: { group: Pipelin
         </p>
       )}
       {open && (
-        <ul className="divide-y divide-edge-subtle border-t border-edge-subtle px-2.5">
-          {byApp
-            ? // All apps: one block per app (worst first), its count in the header and "Open →"
-              // to that app's own pipeline at this group. The row's app badge would repeat the header.
-              byApp.map((app) => {
-                const rows = app.items.filter((i) => shownIds.has(i.id))
-                if (rows.length === 0) return null
-                return (
-                  <li key={app.id} className="py-1" data-testid={`pipeline-group-${group.id}-app-${app.id}`}>
-                    <AppGroupSection
-                      app={app}
-                      counts={{ [SIGNAL_RUN_STATUS[signal]]: app.items.length }}
-                      summary={app.items[0] ? `oldest ${ageLabel(app.items[0].since, props.now)}` : undefined}
-                      to={`/pipeline?project=${encodeURIComponent(app.id)}&group=${encodeURIComponent(group.id)}`}
-                      data-testid={`pipeline-app-group-${group.id}-${app.id}`}
-                    >
-                      <ul className="divide-y divide-edge-subtle">
-                        {rows.map((item) => (
-                          <ItemRow key={item.id} item={item} group={group} props={{ ...props, showApp: false }} />
-                        ))}
-                      </ul>
-                    </AppGroupSection>
-                  </li>
-                )
-              })
-            : group.items.slice(0, shown).map((item) => <ItemRow key={item.id} item={item} group={group} props={props} />)}
-          {shown < group.items.length && (
-            <li className="py-2">
-              <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShown((n) => n + ITEMS_STEP)} data-testid={`pipeline-group-${group.id}-more`}>
-                Show {Math.min(ITEMS_STEP, group.items.length - shown)} more of {group.items.length}
-              </Btn>
-            </li>
-          )}
-          {group.count > group.items.length && shown >= group.items.length && (
-            <li className="py-2 text-2xs text-fg-muted">Showing the oldest {group.items.length} of {group.count}.</li>
-          )}
-        </ul>
+        <div className="border-t border-edge-subtle px-2.5">
+          <GroupItems group={group} props={props} />
+        </div>
       )}
     </li>
   )
@@ -652,10 +696,8 @@ export function countWords(n: number, one: 'group' | 'item' | 'report'): string 
 }
 
 /** A heading for groups that take the same fix, and the one button that runs it on all of them. */
-function ActionSection({ action, groups, props, markId }: { action: PipelineAction; groups: PipelineGroup[]; props: Props; markId: string | null }) {
+function ActionSection({ action, groups, props, markId }: { action: PipelineAction; groups: PipelineGroup[]; props: PipelineGroupsProps; markId: string | null }) {
   const { ids, reportIds } = sectionRun(groups)
-  // The status line's "Start here" button already runs this section: one button, one count.
-  const ranAbove = markId != null && props.heroRunsSection === true && groups.some((g) => g.id === markId)
   const total = groups.reduce((n, g) => n + g.count, 0)
   const key = `${action}:section`
   const label = ACTION_META[action].label
@@ -672,11 +714,6 @@ function ActionSection({ action, groups, props, markId }: { action: PipelineActi
             {left > 0 && ` (${left} more can't take it now)`}
           </span>
         </p>
-        {ranAbove ? (
-          <span className="text-2xs text-fg-muted" data-testid={`pipeline-action-section-${action}-above`}>
-            Runs from Start here, above
-          </span>
-        ) : (
         <Btn kind={ACTION_KIND[action]}
           size="sm"
           variant={ACTION_META[action].variant === 'primary' ? 'primary' : 'ghost'}
@@ -688,7 +725,6 @@ function ActionSection({ action, groups, props, markId }: { action: PipelineActi
           {label}
           {ids.length > 1 ? ` (${ids.length})` : ''}
         </Btn>
-        )}
       </div>
       <ul className="space-y-1">
         {groups.map((g) => (
@@ -699,7 +735,8 @@ function ActionSection({ action, groups, props, markId }: { action: PipelineActi
   )
 }
 
-export function PipelineGroups(props: Props) {
+/** One stage's groups, after its box is pressed in "Where the bugs are now". */
+export function PipelineGroups(props: PipelineGroupsProps) {
   if (props.groups.length === 0) {
     return <p className="text-xs text-fg-muted" data-testid="pipeline-groups-empty">Nothing here right now.</p>
   }
