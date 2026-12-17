@@ -129,7 +129,7 @@ Or just leave it — test-mode objects don't affect billing and make it faster t
 | `stripe listen` says `resource_missing: No such endpoint` | You forwarded to the wrong port. Check `supabase functions serve` is on 54321. |
 | Webhook returns 401 | The `STRIPE_WEBHOOK_SECRET` in `.env` doesn't match the `whsec_…` CLI printed this session. Restart the edge function after you paste a new one. |
 | Subscription stays `incomplete` forever | Your `STRIPE_PRICE_*` IDs in `.env` don't match what `stripe-bootstrap.mjs` provisioned. Re-run the bootstrap and re-deploy edge functions. |
-| #payments says "Paid, but the plan is not on" | A paid subscription could not be given its plan. The open rows are in `payment_exceptions` (`resolved_at is null`); `reason` says why. Fix the plan or refund in Stripe, then set `resolved_at` and `resolved_note`. |
+| #payments says "Paid, but the plan is not on" | A paid subscription could not be given its plan. The open rows are in `payment_exceptions` (`resolved_at is null`); `reason` says why. Fix the plan or refund in Stripe, then set `resolved_at` and `resolved_note`. Open live rows are repeated once a day (`usage-alerts`, 00:13 UTC) until then. |
 | Webhook returns 409 `in_flight` | Another run of the same event has not finished. Stripe retries; after 10 minutes an unfinished run is taken over. |
 | No Sentry event on `invoice.payment_failed` | Confirm `SENTRY_DSN_SERVER` is set *for the Edge Function runtime* (`supabase secrets list`), not just locally. The `ensureSentry()` helper no-ops silently if the DSN is missing. |
 

@@ -324,6 +324,49 @@ describe('an event is a duplicate only once it finished', () => {
   })
 })
 
+describe('the daily reminder of open rows', () => {
+  const MORNING = new Date('2026-12-20T00:13:00Z')
+  const row = (over: Record<string, unknown> = {}) => ({
+    created_at: '2026-12-19T20:13:00Z', session_ref: 'sub_1', reason: 'unknown_plan', livemode: true, resolved_at: null, ...over,
+  })
+  const remind = async (rows: Array<Record<string, unknown>>, now = MORNING, options: Options = {}) => {
+    const { reportOpenPaymentExceptions } = await import('../../supabase/functions/_shared/payment-exceptions.ts')
+    return reportOpenPaymentExceptions(newDb(options, { payment_exceptions: rows }) as never, now)
+  }
+
+  it('says how many are open and how long the oldest has waited', async () => {
+    expect(await remind([row(), row({ session_ref: 'sub_2', created_at: '2026-12-15T00:00:00Z', reason: 'plan_not_applied' })])).toBe(2)
+    expect(notify.notifyOperator).toHaveBeenCalledTimes(1)
+    expect(notify.notifyOperator).toHaveBeenCalledWith(expect.objectContaining({
+      category: 'payments', level: 'urgent', testMode: false, title: '2 paid subscriptions still have no plan',
+      body: expect.stringContaining('waited 5 days'), dedupeKey: 'payment-exceptions:open:2026-12-20',
+      fields: [{ label: 'sub_2', value: 'plan_not_applied, 5 days' }, { label: 'sub_1', value: 'unknown_plan, 4 h' }],
+    }))
+  })
+
+  it('catches a row whose first alert was never sent', async () => {
+    const db = newDb()
+    state.applied = 'free_cloud'
+    // Killed between the row and the alert: the row is there, and the retry stays quiet.
+    db.table('payment_exceptions').push(row({ reason: 'plan_not_applied' }))
+    expect((await post(subscription())).status).toBe(200)
+    expect(notify.notifyOperator).not.toHaveBeenCalled()
+    expect(await remind(db.table('payment_exceptions'))).toBe(1)
+    expect(notify.notifyOperator).toHaveBeenCalledWith(expect.objectContaining({ title: '1 paid subscription still has no plan' }))
+  })
+
+  it('is silent with none open, for test-mode and resolved rows, and at every other hour', async () => {
+    expect(await remind([])).toBe(0)
+    expect(await remind([row({ livemode: false }), row({ resolved_at: '2026-12-19T21:00:00Z' })])).toBe(0)
+    expect(await remind([row()], new Date('2026-12-20T01:13:00Z'))).toBe(0)
+    expect(notify.notifyOperator).not.toHaveBeenCalled()
+  })
+
+  it('throws when the rows cannot be read, so the job reports it', async () => {
+    await expect(remind([row()], MORNING, { failRead: (t: string) => (t === 'payment_exceptions' ? 'connection lost' : null) } as Options)).rejects.toThrow(/read_failed/)
+  })
+})
+
 describe('migration 20261218330000 on Postgres', () => {
   let pg: PGlite
   const sql = readFileSync(join(__dirname, '../../supabase/migrations/20261218330000_payment_exceptions.sql'), 'utf8')
