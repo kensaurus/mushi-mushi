@@ -72,7 +72,7 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-warn-foreground" data-testid="home-release-stuck">
                     <StatusGlyph tone="warn" />
                     <span>{releaseStuckLine(r.stations)}</span>
-                    <Link to={stuckViewHref(projectId)} className="text-xs font-medium underline underline-offset-2">
+                    <Link to={stuckViewHref(projectId)} className="inline-flex min-h-6 items-center text-sm font-medium underline underline-offset-2">
                       See what is stuck
                     </Link>
                   </p>

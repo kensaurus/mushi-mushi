@@ -137,11 +137,14 @@ export interface HeldShipView {
    */
   unverified: { outcome: 'fine' | 'needs_fix'; decidedAt: string | null; note: string | null; evidence: string | null } | null
   /** The report regressed or was reopened after the ship. */
+  /** The fix no longer stands: its bug returned, or the merge broke something (CI failed on it). It sorts first. */
   cameBack: boolean
   /** Shipped more than 30 days ago and never read: it stays on the list until someone settles it. */
   agedOut: boolean
   /** The fix was undone by a merged revert: nothing left to read. */
   reverted: boolean
+  /** Of those, the same bug was seen again after the fix went live. False: only the merge broke something. */
+  bugBack: boolean
   /** Not shipped yet (the fix a Mushi check pointed to before its batch merged). */
   pending: boolean
 }
@@ -264,6 +267,12 @@ export function heldReadLeastMinutes(bucket: ReviewBucket | null): number {
   return bucket ? BUCKET_LEAST_MINUTES[bucket] : HIGH_RISK_READ_FLOOR_MINUTES
 }
 
+/**
+ * The regression signals that say a fix failed (fix-verify.ts signalRegresses; a test keeps them the
+ * same). A person asking for a revert, or a new report nearby, proves nothing about the fix.
+ */
+export const UNDONE_SIGNALS = ['ci_failed_on_merge', 'report_reopened'] as const
+
 /** Days the list reads back; older fixes stay on it while nobody settled them (held_ship_marks). */
 export const HELD_SHIPS_DAYS = 30
 const HELD_SHIPS_MAX = 400
@@ -353,9 +362,13 @@ export async function loadHeldShips(
     }
   }
   const regressedAttempts = new Set<string>()
+  const reopenedAttempts = new Set<string>()
   if (held.length > 0 && !opts.countsOnly) {
-    const { data: g } = await db.from('fix_regressions').select('fix_attempt_id').in('fix_attempt_id', held.map((a) => a.id).slice(0, 400))
-    for (const x of (g ?? []) as Array<{ fix_attempt_id: string }>) regressedAttempts.add(x.fix_attempt_id)
+    const { data: g } = await db.from('fix_regressions').select('fix_attempt_id, signal').in('signal', [...UNDONE_SIGNALS]).in('fix_attempt_id', held.map((a) => a.id).slice(0, 400))
+    for (const x of (g ?? []) as Array<{ fix_attempt_id: string; signal: string }>) {
+      regressedAttempts.add(x.fix_attempt_id)
+      if (x.signal === 'report_reopened') reopenedAttempts.add(x.fix_attempt_id)
+    }
   }
   const rows: HeldShipView[] = []
   const counts: HeldShipCounts = { ...NO_COUNTS }
@@ -375,8 +388,10 @@ export async function loadHeldShips(
     const report = reports.get(a.report_id)
     // The one rule for "the fix no longer stands" (fix-report-truth.ts isFixUndone; review r7 S1). A
     // fix that has not shipped only came back through its own regression.
-    const cameBack = regressedAttempts.has(a.id) ||
-      isFixUndone({ id: a.id, report_id: a.report_id, shipped_at: a.shipped_at, regressed_at: a.regressed_at }, a.shipped_at && report ? { status: report.status, reopened_at: report.cameBackAt } : null)
+    const undone = (regressed_at: string | null) =>
+      isFixUndone({ id: a.id, report_id: a.report_id, shipped_at: a.shipped_at, regressed_at }, a.shipped_at && report ? { status: report.status, reopened_at: report.cameBackAt } : null)
+    const cameBack = regressedAttempts.has(a.id) || undone(a.regressed_at)
+    const bugBack = reopenedAttempts.has(a.id) || undone(null)
     const read = heldReadBucket(a.expectation, files, typeof a.lines_changed === 'number' ? a.lines_changed : null)
     if (isShip) {
       counts.shipped++
@@ -431,6 +446,7 @@ export async function loadHeldShips(
       cameBack,
       agedOut: aged && unread,
       reverted,
+      bugBack,
       pending,
     })
   }
