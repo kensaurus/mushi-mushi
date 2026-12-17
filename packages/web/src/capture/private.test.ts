@@ -4,7 +4,7 @@
  * counts as private.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALWAYS_PRIVATE, holdsPrivate, isPrivate, PRIVATE_MARKERS, privateSelector } from './private';
+import { ALWAYS_PRIVATE, holdsPrivate, isPrivate, privateSelector } from './private';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -62,6 +62,6 @@ describe('holdsPrivate', () => {
 });
 
 it('the floor names every marker, data-mushi-private first', () => {
-  expect(PRIVATE_MARKERS.split(',')[0]).toBe('[data-mushi-private]');
+  expect(ALWAYS_PRIVATE.split(',')[2]).toBe('[data-mushi-private]');
   for (const attr of MARKERS) expect(ALWAYS_PRIVATE).toContain(`[${attr}]`);
 });

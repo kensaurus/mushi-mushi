@@ -34,7 +34,9 @@ describe('scrubReport', () => {
   it('takes the email, the token and the sign-in code out of every text field', () => {
     const out = scrubReport(report());
     const { metadata, ...rest } = out;
-    const { user, userEmail, userName, ...meta } = metadata as Record<string, unknown>;
+    // Identity keys keep their values by design (next test); everything else is scrubbed.
+    const meta = { ...(metadata as Record<string, unknown>) };
+    for (const key of ['user', 'userEmail', 'userName']) delete meta[key];
     for (const secret of SECRETS) {
       expect(JSON.stringify(rest), secret).not.toContain(secret);
       expect(JSON.stringify(meta), secret).not.toContain(secret);

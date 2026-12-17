@@ -12,7 +12,7 @@
 import type { MushiPrivacyConfig } from '@mushi-mushi/core';
 
 /** The markers a host puts on an area. `data-mushi-private` is the one to use. */
-export const PRIVATE_MARKERS = '[data-mushi-private],[data-private],[data-mushi-mask],[data-mushi-redact]';
+const PRIVATE_MARKERS = '[data-mushi-private],[data-private],[data-mushi-mask],[data-mushi-redact]';
 
 /** Private whatever the host config says: the markers, passwords and card fields. */
 export const ALWAYS_PRIVATE = `input[type="password"],input[autocomplete^="cc-"],${PRIVATE_MARKERS}`;
