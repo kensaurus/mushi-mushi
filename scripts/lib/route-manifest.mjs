@@ -24,7 +24,7 @@ const ROOT = path.resolve(__dirname, '..', '..')
 const FUNCTIONS = path.join(ROOT, 'packages/server/supabase/functions')
 const ROUTES_DIR = path.join(FUNCTIONS, 'api/routes')
 
-export const API_FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo']
+const API_FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo']
 
 /**
  * The functions that carry the per-request route guard (_shared/route-guard.ts). A function joins
