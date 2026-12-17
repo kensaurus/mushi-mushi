@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-visits-of-all",
+      "date": "2026-12-17",
+      "title": "Page speed says how many of your visits it rests on",
+      "summary": "N2 now says \"from 18 of 339 visits\" on Home and Promises, so a thin sample looks thin. When nobody tapped in the visits measured, it says that; it wrongly asked you to update the SDK."
+    },
+    {
       "id": "2026-12-17-home-tiles-sooner",
       "date": "2026-12-17",
       "title": "Home's seven promises fill in sooner",

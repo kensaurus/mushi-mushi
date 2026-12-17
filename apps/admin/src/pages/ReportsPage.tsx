@@ -496,7 +496,7 @@ export function ReportsPage() {
   // Under the Open chip: what it adds up to and what it leaves out (Fixing).
   const openNote = status === 'open' && !shown ? openChipNote(data?.facets) : null
   const chipNote = shown || hiddenTest || openNote ? (
-    <span className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid="reports-chip-note">
+    <span className="flex flex-wrap items-center gap-1.5 text-sm text-fg-muted" data-testid="reports-chip-note">
       {openNote && <span className="tabular-nums" data-testid="reports-open-note">{openNote}</span>}
       {shown && <span className="tabular-nums">{shown}</span>}
       {hiddenTest && (
