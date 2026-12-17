@@ -105,7 +105,7 @@ describe('a fix nobody read', () => {
   })
 
   it('the sample filter shows exactly the sampled fixes, read or not', () => {
-    const rows = [{ attemptId: 'a', person: 'cleared' }, { attemptId: 'b', person: null }] as Parameters<typeof heldRowsShown>[0]
+    const rows = [{ attemptId: 'a', person: 'cleared' }, { attemptId: 'b', person: null }] as unknown as Parameters<typeof heldRowsShown>[0]
     expect(heldRowsShown(rows, 'sample', null, new Set(['a'])).map((r) => r.attemptId)).toEqual(['a'])
     expect(heldRowsShown(rows, 'unread', null).map((r) => r.attemptId)).toEqual(['b'])
   })
