@@ -57,6 +57,18 @@
       }
     },
     {
+      "id": "2026-12-17-one-came-back",
+      "date": "2026-12-17",
+      "title": "\"Came back\" means one thing, and Promises is easier to scan",
+      "summary": "\"Came back\" now always means the same problem was seen again after its fix went live. Fixes' \"Regressed\" counted something wider, so it is now called \"Broke something after merging\". Sign-offs tells the two apart. On Promises each number has a short name, with its definition behind the (i). What to do next on Fixes is in normal reading size, and small links on Home are easier to hit. N2 names the SDK version it needs."
+    },
+    {
+      "id": "2026-12-17-security-on-home",
+      "date": "2026-12-17",
+      "title": "Home says first when security findings are open",
+      "summary": "The first line on Home now counts the open security findings of the app and says what is being done: a fix waits for a merge, not started, held on purpose, being fixed, or waiting for a release. One button opens them in Bugs, worst first. They are not rated yet, so the line says some may be false alarms. It counts what a security scan or an advisory found and what was held for a security reason."
+    },
+    {
       "id": "2026-12-17-visits-of-all",
       "date": "2026-12-17",
       "title": "Page speed says how many of your visits it rests on",

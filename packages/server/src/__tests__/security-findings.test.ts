@@ -1,0 +1,132 @@
+/**
+ * FILE: packages/server/src/__tests__/security-findings.test.ts
+ * PURPOSE: Home's security line and the Bugs list it opens count the same rows (owner's review r5,
+ *          2026-12-17). A hold alone is no security mark, and a written fix is not "being fixed".
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Hono } from 'hono'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+import { parseRiskKindFilter, SECURITY_REPORT_SOURCES, securityLine } from '../../supabase/functions/_shared/security-findings.ts'
+
+const P = '10000000-0000-4000-8000-000000000001'
+const OTHER = '10000000-0000-4000-8000-000000000002'
+let fake: ReturnType<typeof makeFakeDb>
+let allowed = true
+
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => fake }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
+  jwtAuth: async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
+    c.set('userId', 'u1')
+    await next()
+  },
+}))
+vi.mock('../../supabase/functions/api/shared.ts', () => ({
+  parseUuidParam: (c: { req: { param: (k: string) => string } }) => ({ ok: true, value: c.req.param('id') }),
+  userCanAccessProject: async () => ({ allowed }),
+  dbError: (c: { json: (b: unknown, s: number) => Response }) => c.json({ ok: false }, 500),
+  jsonError: (c: { json: (b: unknown, s: number) => Response }, code: string, message: string, status: number) => c.json({ ok: false, error: { code, message } }, status),
+}))
+
+const later = (reason: string, until = '2999-01-01') => ({ security_check: { later: { until, reason, at: null } } })
+const report = (id: string, over: Record<string, unknown> = {}) => ({ id, project_id: P, lane: 'bug', status: 'classified', source: 'api', custom_metadata: { source: 'admin_file' }, ...over })
+const attempt = (report_id: string, over: Record<string, unknown> = {}) => ({ report_id, status: 'completed', pr_state: 'open', merged_at: null, live_at: null, ...over })
+
+const SEED = () => ({
+  reports: [
+    report('scan', { source: 'security_check', custom_metadata: null }),
+    report('advisory', { source: 'security_advisory', status: 'triaged', custom_metadata: null }),
+    report('held', { custom_metadata: { source: 'admin_file', ...later('Public repository: a security fix ships by hand.') } }),
+    report('hold-over', { custom_metadata: { source: 'admin_file', ...later('Security: after the release.', '2020-01-01') } }),
+    report('written', { source: 'security_check', status: 'fixing', custom_metadata: null }),
+    report('draft', { source: 'security_check', status: 'fixing', custom_metadata: null }),
+    report('running', { source: 'security_check', status: 'fixing', custom_metadata: null }),
+    report('merged', { source: 'ai_scan', status: 'fixing', custom_metadata: null }),
+    // Not counted: held for another reason, an ordinary bug, closed, a sample, a guess, another app.
+    report('wrong-repo', { custom_metadata: { source: 'admin_file', ...later('Backend bug: fixes go to the frontend repo.') } }),
+    report('plain'),
+    report('closed', { source: 'security_check', status: 'fixed', custom_metadata: null }),
+    report('sample', { source: 'security_check', custom_metadata: { source: 'mushi_sample' } }),
+    report('guess', { source: 'security_check', lane: 'signal', custom_metadata: null }),
+    report('elsewhere', { source: 'security_check', project_id: OTHER, custom_metadata: null }),
+  ],
+  fix_attempts: [attempt('written'), attempt('draft', { pr_state: 'draft' }), attempt('running', { status: 'running', pr_state: null }), attempt('merged', { pr_state: 'merged', merged_at: '2026-12-16T00:00:00Z' })],
+})
+
+let app: Hono
+beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => process.env[k] } }
+  const { registerSecurityLineRoute } = await import('../../supabase/functions/api/routes/security-line.ts')
+  app = new Hono()
+  registerSecurityLineRoute(app as never)
+})
+beforeEach(() => {
+  allowed = true
+  fake = makeFakeDb(SEED())
+})
+const get = () => app.request(`/v1/admin/projects/${P}/security-line`)
+
+describe('GET /v1/admin/projects/:id/security-line', () => {
+  it('counts the open security findings and what is being done, each one once', async () => {
+    const body = (await (await get()).json()) as { data: Record<string, number> }
+    expect(body.data).toEqual({ open: 8, reproduced: 0, verified: 0, suspected: 0, notRated: 8, held: 1, beingFixed: 1, fixWaiting: 2, waitingForRelease: 1, notStarted: 3 })
+    const { held, beingFixed, fixWaiting, waitingForRelease, notStarted } = body.data as Record<string, number>
+    expect(held! + beingFixed! + fixWaiting! + waitingForRelease! + notStarted!).toBe(body.data.open)
+  })
+
+  it('never carries a title or an id: the repository is public and a count is enough', async () => {
+    expect(await (await get()).text()).not.toMatch(/scan|advisory|title|"id"/)
+  })
+
+  it('is an error, never a smaller number, when a read fails', async () => {
+    for (const table of ['reports', 'fix_attempts']) {
+      fake = makeFakeDb(SEED(), { failRead: (t) => (t === table ? 'boom' : null) })
+      expect((await get()).status, table).toBe(500)
+    }
+  })
+
+  it('answers 404 to someone who cannot open the app', async () => {
+    allowed = false
+    expect((await get()).status).toBe(404)
+  })
+})
+
+describe('the rule', () => {
+  it('a fix that is live no longer waits for a release', () => {
+    const row = [{ id: 'a', status: 'classified', custom_metadata: null }]
+    expect(securityLine(row, [attempt('a', { merged_at: 'x', live_at: 'y', pr_state: 'merged' })], new Date())).toMatchObject({ waitingForRelease: 0, notStarted: 1 })
+  })
+
+  it('splits by the stored evidence level; no level is not rated, never confirmed', () => {
+    const rows = ['reproduced', 'verified', 'verified', 'suspected', null, 'made-up'].map((evidence_level, i) => ({ id: `r${i}`, status: 'classified', custom_metadata: null, evidence_level }))
+    expect(securityLine(rows, [], new Date())).toMatchObject({ open: 6, reproduced: 1, verified: 2, suspected: 1, notRated: 2 })
+  })
+
+  it('a report marked as a security risk counts, whatever filed it', async () => {
+    fake = makeFakeDb({ reports: [report('marked', { risk_kind: 'security', evidence_level: 'verified', custom_metadata: { source: 'admin_file' } })], fix_attempts: [] })
+    expect(((await (await get()).json()) as { data: Record<string, number> }).data).toMatchObject({ open: 1, verified: 1, notRated: 0 })
+  })
+
+  it('refuses an unknown risk_kind instead of listing everything', () => {
+    expect(parseRiskKindFilter(undefined)).toEqual({ ok: true, security: false, dataLoss: false })
+    expect(parseRiskKindFilter('security')).toEqual({ ok: true, security: true, dataLoss: false })
+    expect(parseRiskKindFilter('data_loss')).toEqual({ ok: true, security: false, dataLoss: true })
+    expect(parseRiskKindFilter('money').ok).toBe(false)
+  })
+
+  // autofix-brakes.ts leaves ai_scan out on purpose: its list is who skips the spending cap.
+  it('knows every security source the fix gates name in their own copies', () => {
+    const dir = join(__dirname, '../../supabase/functions/_shared')
+    for (const f of ['ai-task-policy.ts', 'autofix-brakes.ts', 'report-risk.ts']) {
+      const list = /const SECURITY_SOURCES: ReadonlySet<string> = new Set\(\[([^\]]*)\]\)/.exec(readFileSync(join(dir, f), 'utf8'))![1]!
+      expect([...SECURITY_REPORT_SOURCES], f).toEqual(expect.arrayContaining([...list.matchAll(/'([^']+)'/g)].map((m) => m[1])))
+    }
+  })
+
+  it('the Bugs list applies the same filter', () => {
+    const list = readFileSync(join(__dirname, '../../supabase/functions/api/routes/reports.ts'), 'utf8')
+    expect(list).toContain('if (riskKind.security) orGroups.push(SECURITY_FINDING_OR_FILTER)')
+    expect(list).toContain("query.not('status', 'in', RESOLVED_STATUSES)")
+  })
+})

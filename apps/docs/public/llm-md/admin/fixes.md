@@ -83,9 +83,10 @@ outside, with no merge or fold decision recorded, out of all shipped). Both coun
 or not; [Sign-offs](/admin/sign-offs) counts held fixes only, and a read after they shipped.
 Then **N decisions, by** (every merge, fold, rejection and close
 in the window, by a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi;
-the parts add up to N), **Regressed**
-(shipped fixes the regression watch flagged), **Fixed by hand** (fixes a person made in their
-own pull request) and **Regressed by maker** (AI fixes against hand fixes). With fewer than 10
+the parts add up to N), **Broke something after merging**
+(shipped fixes the regression watch flagged: CI failed on the merge, an error rose, or the bug
+returned; the Promises page's "came back" counts only the same problem seen again), **Fixed by hand** (fixes a person made in their
+own pull request) and **The same, by maker** (AI fixes against hand fixes). With fewer than 10
 watched fixes on a side, the cell says "few" next to the count. A number Mushi Mushi could not
 read says **Not checked yet**, never 0.
 
