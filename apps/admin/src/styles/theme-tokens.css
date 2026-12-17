@@ -298,7 +298,7 @@
      the console read at 12 px almost everywhere (text-xs and text-2xs were both
      12 px, 4,400 uses). One step per role now:
        text-sm   14 px  body: what the user reads (rows, problems, fixes)
-       text-xs   13 px  secondary: a caption, a reason, a hint
+       text-xs   14 px  secondary: a caption, a reason, a hint
        text-2xs  12 px  metadata only (times, ids, counts beside a word)
        text-base 16 px  section and card titles; text-xl/2xl page titles */
   /* 14 px since ADR 0147: 13 px beside 14 was a second size nobody could name, and it set most of the

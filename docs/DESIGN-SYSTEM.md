@@ -51,7 +51,7 @@ packages/brand/src/tokens.generated.ts    ← TS snapshot (+ BRAND_WIDGET_PALETT
 |-------|-----------|---------|-------|
 | Spacing | `--mushi-space-*` | `MUSHI_SPACING` | Tailwind spacing + density |
 | Radius | `--mushi-radius-*` | `MUSHI_RADIUS` | `--radius-*` |
-| Type size | `--mushi-text-*` | `MUSHI_TYPE` | `--text-2xs`, `--text-3xs` (12 px), `--text-xs` (13 px, ADR 0078), then Tailwind `text-sm`…`text-2xl` |
+| Type size | `--mushi-text-*` | `MUSHI_TYPE` | `--text-2xs`, `--text-3xs` (12 px), `--text-xs` (14 px, ADR 0078), then Tailwind `text-sm`…`text-2xl` |
 | Elevation | `--mushi-elevation-*` (incl. `key`, `key-fill`, `key-ink` keycap edges) | (widget shadows) | `--shadow-card/raised`, `shadow-editorial-key*` |
 | Z-index | `--mushi-z-*` | `MUSHI_Z` | Tailwind `z-0`…`z-50` in the app shell; above it `--z-toast` 60, `--z-alert` 70, `--z-top` 100 |
 | Motion | `--mushi-ease-stamp`, `--mushi-duration-*` | `MUSHI_MOTION` / `MUSHI_DURATION` | `--ease-stamp`, `--duration-*` |
@@ -473,7 +473,7 @@ The caller ranks the alerts; `AlertCards` only lays them out.
   request failures, `describeByokTestResult` for a Test key result). Ids may
   appear only in small monospace or a tooltip.
 - Important text (status reasons, problems, next steps) is `text-sm` (14 px). `text-xs`
-  (13 px) is for a caption or a hint under it. `text-2xs` and `text-3xs` (12 px) are for
+  (14 px, in a greyer ink) is for a caption or a hint under it. `text-2xs` and `text-3xs` (12 px) are for
   metadata only (times, ids, a count beside a word).
 - Diagrams render labels at 12 px or more at their default zoom.
 
