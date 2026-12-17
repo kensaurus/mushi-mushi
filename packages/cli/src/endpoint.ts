@@ -105,7 +105,7 @@ function isLoopbackHost(hostname: string): boolean {
 }
 
 /** The switch that allows plain http:// to a machine on the private network (privateNetworkHost). */
-export const ALLOW_INSECURE_HTTP_ENV = 'MUSHI_ALLOW_INSECURE_HTTP'
+const ALLOW_INSECURE_HTTP_ENV = 'MUSHI_ALLOW_INSECURE_HTTP'
 
 /**
  * A machine on the private network, by address or name: RFC 1918 IPv4
@@ -114,7 +114,7 @@ export const ALLOW_INSECURE_HTTP_ENV = 'MUSHI_ALLOW_INSECURE_HTTP'
  * of these is allowed only with MUSHI_ALLOW_INSECURE_HTTP=1; to any other
  * host, never.
  */
-export function privateNetworkHost(hostname: string): boolean {
+function privateNetworkHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '')
   if (host === 'host.docker.internal' || host.endsWith('.local')) return true
   const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
