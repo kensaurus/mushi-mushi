@@ -18,7 +18,7 @@ import { factWords, heldReadLeast } from './facts'
 
 export const SIGN_OFFS_PATH = '/sign-offs'
 
-/** Where a row sits: what came back after shipping, then high risk, then the rest (spec §3.4). */
+/** Where a row sits: what failed after shipping (heldFixes.ts heldUndoneWords), then high risk, then the rest (spec §3.4). */
 function rank(r: Pick<HeldFixRow, 'cameBack' | 'high'>): number {
   if (r.cameBack) return 0
   return r.high ? 1 : 2
