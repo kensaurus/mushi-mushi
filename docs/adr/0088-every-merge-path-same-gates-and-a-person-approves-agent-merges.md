@@ -120,3 +120,27 @@ this ADR:
   path off is a possible follow-up.
 - The SDK upgrade merge is a console click only; the start of an SDK upgrade
   job is unchanged.
+
+## Amended 2026-12-17: an AI agent's own account is never the person
+
+Recorded by the lead; not yet confirmed by the owner in the console.
+
+An AI agent signs in to the console with its own account (`MUSHI_AGENT_USER_IDS`,
+ADR 0124). Its session looks like a person's, so the merge gate treated it as
+the "you" a *needs you* waits for and let it merge without a verdict. Now:
+
+- **It merges only an AI fix the quality gate says to ship, on the exact head
+  being merged**, whatever the app's gate mode. Needs you, hold, no verdict, a
+  verdict on an older commit and a pull request that is no AI fix all refuse
+  (`AGENT_NEEDS_SHIP`), and no role or reason overrides it.
+- **What it queues is held to the same**, alone and in a train. A person who
+  approved that head decided it, so the queue may merge it then.
+- **It approves nothing a person is asked to approve**: not a fix the quality
+  gate stopped, and not a key's merge request, whatever the risk. An approval it
+  left before this change does not count.
+- A draft it queued waits for a person to mark it ready. Open safety stops hold
+  its merges as they hold Mushi's own.
+
+`gatedMergePullRequest` requires `userId`, so a new merge route cannot leave out
+whose merge it is. Nothing in the console loosens this rule. A person's merges
+are unchanged.
