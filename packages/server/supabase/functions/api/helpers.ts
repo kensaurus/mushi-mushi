@@ -25,6 +25,8 @@ import { childTraceparent } from '../_shared/trace.ts';
 // API keys were stored unmasked and visible to MCP mcp:read clients and any
 // future data export. Scrubbing at insert time closes that gap.
 import { scrubPii } from '../_shared/pii-scrubber.ts';
+import { scrubEnvironment, scrubTrail, scrubUrl } from '../_shared/scrub-url.ts';
+import { cleanSenderMetadata, senderSentryUrl } from '../_shared/sender-metadata.ts';
 import { sendBotMessage, sendSlackText } from '../_shared/slack.ts';
 import { upsertProjectSdkObservationAsync } from '../_shared/sdk-observation.ts';
 import { emitProductEvent } from '../_shared/product-events.ts';
@@ -374,6 +376,23 @@ export async function ingestReport(
   }
 
   const report = parsed.data;
+  // custom_metadata also holds the server's own notes (a replay's path, a hold): never the sender's.
+  if (report.metadata) report.metadata = cleanSenderMetadata(report.metadata);
+  // The console links to this address, so it must be Sentry's, not any the sender picks.
+  if (report.sentryContext?.issueUrl && !senderSentryUrl(report.sentryContext.issueUrl)) {
+    const { data: own } = await db.from('project_settings').select('sentry_dsn').eq('project_id', projectId).maybeSingle();
+    if (!senderSentryUrl(report.sentryContext.issueUrl, (own as { sentry_dsn?: string | null } | null)?.sentry_dsn)) {
+      delete report.sentryContext.issueUrl;
+    }
+  }
+  // Page addresses can carry a sign-in code, a token or an email. Older SDKs send them as they are.
+  report.environment = scrubEnvironment(report.environment);
+  report.timeline = report.timeline?.map((e) => ({ ...e, payload: scrubTrail(e.payload) }));
+  report.breadcrumbs = report.breadcrumbs?.map((b) => ({
+    ...b,
+    message: scrubPii(b.message),
+    ...(b.data ? { data: scrubTrail(b.data) } : {}),
+  }));
 
   const encoder = new TextEncoder();
   // The one-way key every reporter table stores; the reporter-thread routes
@@ -610,13 +629,14 @@ export async function ingestReport(
           }
           return out;
         };
-        if (typeof entry.url !== 'string') return {
+        const sentUrl = typeof entry.url === 'string' ? scrubUrl(entry.url) : null;
+        if (sentUrl === null) return {
           ...entry,
           requestHeaders: scrubHeaders(entry.requestHeaders),
           responseHeaders: scrubHeaders(entry.responseHeaders),
         };
         try {
-          const u = new URL(entry.url);
+          const u = new URL(sentUrl);
           u.searchParams.forEach((_v: string, k: string) => {
             u.searchParams.set(k, scrubPii(u.searchParams.get(k)!));
           });
@@ -629,6 +649,7 @@ export async function ingestReport(
         } catch {
           return {
             ...entry,
+            url: scrubPii(sentUrl),
             requestHeaders: scrubHeaders(entry.requestHeaders),
             responseHeaders: scrubHeaders(entry.responseHeaders),
           };
@@ -869,7 +890,11 @@ export async function ingestReport(
             return null;
           },
         );
-        if (verified?.endUserId) {
+        // An older SDK sends a report saved offline with the token of whoever is signed in
+        // now. When the report itself names another person, it is theirs: linked as unsigned below.
+        const author = (report.metadata?.user as { id?: unknown } | undefined)?.id;
+        const sameAuthor = typeof author !== 'string' || author === verified?.externalUserId;
+        if (verified?.endUserId && sameAuthor) {
           await db
             .from('reports')
             .update({ end_user_id: verified.endUserId, reporter_user_id: verified.externalUserId })

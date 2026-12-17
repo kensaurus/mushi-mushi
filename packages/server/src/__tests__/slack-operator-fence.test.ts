@@ -26,7 +26,7 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   return { log: l }
 })
 
-const { resolveSlackBotToken, sendBotMessage, sendReportNotification } = await import('../../supabase/functions/_shared/slack.ts')
+const { resolveSlackBotToken, sendBotMessage, sendReportNotification, updateReportMessage } = await import('../../supabase/functions/_shared/slack.ts')
 
 /** A minimal db: project owners, and project_settings without a Slack token of their own. */
 function db() {
@@ -70,6 +70,14 @@ describe('the operator Slack bot is fenced to the operator’s projects', () => 
     const res = await sendBotMessage({ text: 'a report', db: db(), projectId: OP_APP })
     expect(res.ok).toBe(true)
     expect(JSON.parse(String(fetchSpy.mock.calls[0][1].body)).channel).toBe('C0OPERATOR')
+  })
+
+  it('updating a card follows the same rule as posting one', async () => {
+    const card = { channel: 'C0THEIRS', ts: '1.2', text: 'Resolved' }
+    expect(await updateReportMessage({ ...card, db: db(), projectId: OTHER_ORG_APP })).toEqual({ ok: false, error: 'no_bot_token' })
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(await updateReportMessage({ ...card, db: db(), projectId: OP_APP })).toEqual({ ok: true })
+    expect(String((fetchSpy.mock.calls[0][1].headers as Record<string, string>).Authorization)).toContain(env.SLACK_BOT_TOKEN)
   })
 
   it('with no operator list configured, nobody is the operator (fail closed)', async () => {
