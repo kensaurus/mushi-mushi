@@ -513,6 +513,22 @@ const toolCallContext = new AsyncLocalStorage<{ tool: string; invocationId: stri
 /** ChatGPT search/fetch text from reports: fenced in place (no delimiters, the client parses JSON). */
 const connectorFence = (text: string): string => fenceUntrustedText(text, { max: CONNECTOR_FETCH_MAX_CHARS });
 
+/**
+ * Why a call may not name `args.projectId` on a server pinned to `pinned`
+ * (MUSHI_PROJECT_ID), or null. The hosted twin is mcp/pinned-project.ts.
+ * @internal Exported for tests only.
+ */
+export function pinnedProjectRefusal(args: unknown, pinned: string | undefined): string | null {
+  if (!pinned || !args || typeof args !== 'object') return null;
+  const raw = (args as { projectId?: unknown }).projectId;
+  const asked = typeof raw === 'string' ? raw.trim() : '';
+  if (!asked || asked.toLowerCase() === pinned.toLowerCase()) return null;
+  return (
+    `This MCP server is pinned to project ${pinned} (MUSHI_PROJECT_ID), so it does not read or change project ${asked.slice(0, 80)}. ` +
+    'Leave projectId out, add a second server entry for that project, or remove MUSHI_PROJECT_ID to work across your projects.'
+  );
+}
+
 export function createMushiServer(config: MushiServerConfig): McpServer {
   const { version, apiEndpoint, apiKey, projectId } = config;
   /** Where this deployment's signed links live: the API's origin, and MUSHI_STORAGE_ORIGIN when set. */
@@ -1008,9 +1024,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       name,
       { ...toolConfig, inputSchema: acceptSnakeCaseAliases(toolConfig.inputSchema) } as never,
       ((...args: unknown[]) =>
-        toolCallContext.run({ tool: name, invocationId: crypto.randomUUID() }, () =>
-          handler(...args),
-        )) as never,
+        toolCallContext.run({ tool: name, invocationId: crypto.randomUUID() }, () => {
+          // MUSHI_PROJECT_ID pins this server to one project, as ?project= pins
+          // the hosted one: a call naming another projectId is refused before
+          // the tool runs, whether or not the tool resolves projectId itself.
+          const pinned = pinnedProjectRefusal(args[0], projectId);
+          if (pinned) throw new MushiApiError(400, 'PROJECT_SCOPE_MISMATCH', pinned);
+          return handler(...args);
+        })) as never,
     )) as typeof server.registerTool;
 
   /** The SDK's tool registry (a known-private field; the SDK has no public lookup by name). */

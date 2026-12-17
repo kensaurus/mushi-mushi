@@ -11,7 +11,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { createMushiServer } from '../server.js'
+import { createMushiServer, pinnedProjectRefusal } from '../server.js'
 import { projectReportListRow, reportListResult } from '../report-shapes.js'
 
 const API_ENDPOINT = 'https://api.test.mushimushi.dev'
@@ -97,5 +97,27 @@ describe('triage_next_steps and sample reports', () => {
     const out = res.structuredContent as { steps: unknown[]; summary: string; hidden: { sample: number | null } }
     expect(out.hidden).toEqual({ sample: 3 })
     expect(out.summary).toContain('(3 sample reports left out.)')
+  })
+})
+
+describe('a server pinned by MUSHI_PROJECT_ID', () => {
+  it('refuses a call naming another project before the tool runs, and allows its own', async () => {
+    const other = '99999999-9999-4999-8999-999999999999'
+    const { c, urls } = await connect({ reports: [], total: 0, facets: { hiddenTest: 0 }, testFallback: false })
+    // get_inventory used to send another projectId straight to the API (it does not resolve projectId itself).
+    const refused = await c.callTool({ name: 'get_inventory', arguments: { projectId: other } })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toMatch(/pinned to project .*MUSHI_PROJECT_ID/)
+    expect(urls).toEqual([])
+    const own = await c.callTool({ name: 'get_recent_reports', arguments: { projectId: PROJECT_ID } })
+    expect(own.isError).toBeFalsy()
+    expect(urls).toHaveLength(1)
+  })
+
+  it('pinnedProjectRefusal allows no projectId, the pinned one in any case, and anything when unpinned', () => {
+    expect(pinnedProjectRefusal({}, PROJECT_ID)).toBeNull()
+    expect(pinnedProjectRefusal({ projectId: PROJECT_ID.toUpperCase() }, PROJECT_ID)).toBeNull()
+    expect(pinnedProjectRefusal({ projectId: 'other' }, undefined)).toBeNull()
+    expect(pinnedProjectRefusal({ projectId: 'other' }, PROJECT_ID)).toMatch(/Leave projectId out/)
   })
 })
