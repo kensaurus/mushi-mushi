@@ -190,9 +190,9 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-async function render() {
+async function render(url = '/credits') {
   await act(async () => {
-    root.render(createElement(MemoryRouter, null, createElement(CreditsPage)))
+    root.render(createElement(MemoryRouter, { initialEntries: [url] }, createElement(CreditsPage)))
   })
   await act(async () => {
     await Promise.resolve()
@@ -230,6 +230,25 @@ function toggle(label: string): HTMLButtonElement | HTMLInputElement {
 }
 
 describe('CreditsPage', () => {
+  it('opens on what the credit bought, and a section link opens the tab that holds it (2026-12-18)', async () => {
+    const shown = () => ['bought', 'pays'].filter((t) => !(host.querySelector(`[data-testid="credits-tab-${t}"]`) as HTMLElement).hidden)
+    await render()
+    expect(shown()).toEqual(['bought'])
+    const tab = (label: string) => Array.from(host.querySelectorAll<HTMLElement>('[role="tab"], [role="radio"]')).find((b) => b.textContent?.includes(label))!
+    await act(async () => tab('Who fixes and who pays').click())
+    expect(shown()).toEqual(['pays'])
+    for (const hash of ['#who-fixes', '#cursor-fix-bugs', '#local-worker-models']) {
+      act(() => root.unmount())
+      root = createRoot(host)
+      await render(`/credits${hash}`)
+      expect(shown(), hash).toEqual(['pays'])
+      expect(host.querySelector('[data-testid="credits-tab-pays"]')!.contains(document.getElementById(hash.slice(1))), hash).toBe(true)
+      // The tabs still work from a section link.
+      await act(async () => tab('What the credit bought').click())
+      expect(shown(), hash).toEqual(['bought'])
+    }
+  })
+
   it('shows the Cursor key expiry and the follow-up models, and turns spend-down on with one switch', async () => {
     await render()
     // The page opens with the one thing to do: a key with an expiry date is not spending down.
