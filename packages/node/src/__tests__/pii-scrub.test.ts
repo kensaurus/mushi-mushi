@@ -61,14 +61,14 @@ describe('node SDK wire-time PII scrubbing', () => {
     await client.captureReport({
       description: 'Checkout failed',
       userId: 'jake@example.com',
-      metadata: { note: 'mail jake@example.com', job: { token: JWT, at: '2026-12-17 12:30:45' }, attempts: 3 },
+      metadata: { note: 'mail jake@example.com', job: { token: JWT, at: new Date('2026-12-17T12:30:45Z') }, attempts: 3 },
     })
 
     const { userId, ...metadata } = postedBody()['metadata'] as Record<string, unknown>
     expect(userId).toBe('jake@example.com')
     expect(JSON.stringify(metadata)).not.toContain('jake@example.com')
     expect(JSON.stringify(metadata)).not.toContain(JWT)
-    expect(metadata).toMatchObject({ attempts: 3, job: { at: '2026-12-17 12:30:45' } })
+    expect(metadata).toMatchObject({ attempts: 3, job: { at: '2026-12-17T12:30:45.000Z' } })
   })
 
   it('express error handler reports a scrubbed request URL (Conduit Token auth)', async () => {

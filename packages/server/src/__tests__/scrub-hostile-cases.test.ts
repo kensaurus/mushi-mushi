@@ -32,17 +32,20 @@ const HOSTILE: Array<[string, string, string]> = [
   ['a phone after a clock', '12:30:45 090-1234-5678', '1234-5678'],
   ['a card after a date', '2026-12-17 4111111111111111', '4111111111111111'],
   ['a US social security number after a date', '2026-12-17 123-45-6789', '123-45-6789'],
+  ['a phone right after an ISO time', '2026-12-17T12:30:45Z 090-1234-5678', '1234-5678'],
+  ['a phone glued to an ISO hour', '2026-12-17T12:30:03.1234-5678', '1234-5678'],
+  ['an email that starts like an ISO time', '2026-12-17T12:30:45Z@example.com', 'Z@example.com'],
+  ['a compact stamp: a 14-digit number', 'id 20261217123045 ok', '20261217123045'],
+  ['epoch milliseconds: a 13-digit number', 'id 1797512148573 ok', '1797512148573'],
 ]
 
-/** Times no personal number is shaped like. */
+/** Kept: a full ISO time, with the date, the T and the zone. Nothing else is certain enough (lead, 2026-12-18). */
 const TIMES = [
-  '12:30:45',
-  '2026-12-17 12:30:45.123-0500',
   '2026-12-17T12:30:45Z',
-  '2026-12-17 1230',
-  '20261217123045',
-  '20261217123045123',
-  '2026-12-01 - 2026-12-17',
+  '2026-12-17T12:30:45.123Z',
+  '2026-12-17T12:30:45+09:00',
+  '2026-12-17T12:30:45.123-0500',
+  '2026-12-17T12:30:45.123456-05:00',
 ]
 
 type Next = (below: number) => number

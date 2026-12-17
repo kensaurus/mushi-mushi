@@ -87,18 +87,18 @@ describe('text an older SDK sends unscrubbed', () => {
     expect(userEmail).toBe(EMAIL)
   })
 
-  it('tags, the category and the picked element are stored scrubbed, a time as written', async () => {
+  it('tags, the category and the picked element are stored scrubbed, a full ISO time as written', async () => {
     const row = await ingest({
       description: 'The submit button does nothing at all.',
       userCategory: `billing ${EMAIL}`,
       tags: { owner: EMAIL, order: '090-1234-5678' },
-      metadata: { at: '12:30:45' },
+      metadata: { at: '2026-12-17T12:30:45.123-0500' },
       selectedElement: { tagName: 'BUTTON', id: `row-${EMAIL}`, className: 'btn', xpath: `//*[@id="${EMAIL}"]`, textContent: TEXT },
     })
     expect(JSON.stringify([row.user_category, row.tags, row.selected_element, row.custom_metadata])).not.toContain(EMAIL)
     expect(JSON.stringify(row.selected_element)).not.toContain(CODE)
     expect(row.tags).toMatchObject({ order: '090-1234-5678' })
-    expect(row.custom_metadata).toMatchObject({ at: '12:30:45' })
+    expect(row.custom_metadata).toMatchObject({ at: '2026-12-17T12:30:45.123-0500' })
   })
 })
 

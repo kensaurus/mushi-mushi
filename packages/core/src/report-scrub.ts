@@ -24,6 +24,9 @@ function deep(v: unknown, depth = 0): unknown {
   if (typeof v === 'string') return scrubPii(v);
   if (!v || typeof v !== 'object') return v;
   if (depth > 7) return undefined;
+  // A Date or a URL has no keys to copy, and JSON would call a host's own toJSON after this scrub.
+  const { toJSON } = v as { toJSON?: unknown };
+  if (typeof toJSON === 'function') return deep(toJSON.call(v), depth + 1);
   if (Array.isArray(v)) return v.map((x) => deep(x, depth + 1));
   const out: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v)) out[k] = deep(x, depth + 1);
@@ -46,7 +49,8 @@ export function scrubReport(report: MushiReport): MushiReport {
   if (r.selectedElement) {
     const el = { ...r.selectedElement };
     if (el.textContent) el.textContent = scrubPii(el.textContent);
-    for (const k of ['id', 'className', 'xpath'] as const) if (typeof el[k] === 'string') el[k] = scrubIds(el[k]);
+    for (const k of ['id', 'className', 'xpath', 'nearestTestid'] as const) if (typeof el[k] === 'string') el[k] = scrubIds(el[k]);
+    if (el.route) el.route = scrubUrl(el.route);
     r.selectedElement = el;
   }
   if (r.metadata) {

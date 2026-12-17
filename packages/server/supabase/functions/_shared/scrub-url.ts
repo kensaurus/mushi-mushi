@@ -66,8 +66,8 @@ export function scrubUrl(url: string): string {
     .join('#')
 }
 
-/** Free text: the full scrub, dates and times kept. */
-const scrubFree = (text: string): string => keepTimes(text, scrubPii)
+/** Free text: the full scrub, full ISO times kept. Emails and keys go first, so a date in one cannot break it up. */
+const scrubFree = (text: string): string => keepTimes(scrubCode(text), scrubPii)
 
 /** The page addresses in `environment`; the rest is left as sent. */
 export function scrubEnvironment<T extends Record<string, unknown>>(env: T): T {
@@ -105,7 +105,8 @@ export function scrubHostFields<
   }
   if (out.selectedElement && typeof out.selectedElement === 'object') {
     const el: Record<string, unknown> = { ...out.selectedElement }
-    for (const k of ['id', 'className', 'xpath']) if (typeof el[k] === 'string') el[k] = scrubCode(el[k] as string)
+    for (const k of ['id', 'className', 'xpath', 'nearestTestid']) if (typeof el[k] === 'string') el[k] = scrubCode(el[k] as string)
+    if (typeof el.route === 'string') el.route = scrubUrl(el.route)
     if (typeof el.textContent === 'string') el.textContent = scrubText(el.textContent)
     out.selectedElement = el
   }

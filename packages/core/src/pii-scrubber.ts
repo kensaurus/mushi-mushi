@@ -60,17 +60,13 @@ const DEFAULT_CONFIG: PiiScrubberConfig = RAW_PATTERNS.reduce<PiiScrubberConfig>
 }, {});
 
 /**
- * A date or a time the number patterns would take for a card, a phone or an IPv6 address: a compact
- * stamp (`20261217123045`, `2026-12-17 1230`), a date range, epoch milliseconds, a clock
- * (`12:30:45`), the seconds and offset of `12:30:45.123-0500`. No card starts 19, 20 or 1 at these
- * lengths. `before` and `after` are the characters around the match. At ingest: _shared/time-text.ts.
+ * The end of a full ISO time, `…T12:30:45.123-0500`: the phone pattern takes `45.123-0500` for a
+ * number. Only this form is kept, because nothing else looks like it. A bare clock, a compact stamp
+ * or epoch milliseconds can be a national ID, a phone or part of an email, so it is redacted
+ * (2026-12-18). At ingest: _shared/time-text.ts.
  */
-const DAY = '(?:19|20)\\d\\d-?(?:0[1-9]|1[0-2])-?(?:0[1-9]|[12]\\d|3[01])';
-const STAMP = new RegExp(`^(?:${DAY}(?:[ -]+${DAY}|[ -]?(?:[01]\\d|2[0-3])[0-5]\\d(?:[0-5]\\d(?:\\d{3})?)?)|1\\d{12})$`);
-const CLOCK = /^(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d$/;
-function isTimeText(match: string, before = '', after = ''): boolean {
-  return STAMP.test(match) || (CLOCK.test(match) && before !== ':' && after !== ':') || (before === ':' && /^\d\d\.\d{3,4}-\d{4}$/.test(match));
-}
+const ISO_HEAD = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:$/;
+const ISO_TAIL = /^\d\d\.\d{3,4}-(?:0\d|1[0-2])[0-5]\d$/;
 
 export function createPiiScrubber(config: PiiScrubberConfig = {}) {
   const merged = { ...DEFAULT_CONFIG, ...config };
@@ -83,7 +79,7 @@ export function createPiiScrubber(config: PiiScrubberConfig = {}) {
     for (const { regex, replacement } of activePatterns) {
       // No pattern has a capture group, so the arguments are the match, its offset and the whole text.
       result = result.replace(new RegExp(regex.source, regex.flags), (m: string, at: number, all: string) =>
-        isTimeText(m, all[at - 1], all[at + m.length]) ? m : replacement,
+        ISO_TAIL.test(m) && ISO_HEAD.test(all.slice(0, at)) ? m : replacement,
       );
     }
     return result;

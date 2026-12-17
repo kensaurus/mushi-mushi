@@ -4,4 +4,4 @@
 "@mushi-mushi/node": patch
 ---
 
-Reports keep dates and times as written: a timestamp in a report is no longer mistaken for a card or phone number. Tags, the category and the picked element's id, classes and path now go through the same privacy scrub as the rest of the report, and so do the text and metadata sent by `@mushi-mushi/web/headless` and `@mushi-mushi/node`.
+A `Date` or a `URL` in a report's metadata arrives as its text instead of an empty object. Tags, the category and the picked element's id, classes, path, test id and route now go through the same privacy scrub as the rest of the report, and so do the text and metadata sent by `@mushi-mushi/web/headless` and `@mushi-mushi/node`. A full ISO time with its zone is never mistaken for a phone number.

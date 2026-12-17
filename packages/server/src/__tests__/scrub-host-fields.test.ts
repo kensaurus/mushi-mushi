@@ -1,10 +1,10 @@
 /**
- * The SDK and the server scrub a report alike: host-set names (tags, category,
- * the picked element) lose an email or a key and keep their IDs, and a date or
- * a time is never taken for a card, a phone or an IPv6 address.
+ * The SDK and the server scrub what a host names itself alike: tags, the
+ * category and the picked element lose an email or a key and keep their IDs.
+ * Which times survive: scrub-hostile-cases.test.ts.
  */
 import { describe, expect, it } from 'vitest'
-import { createPiiScrubber, scrubReport } from '../../../core/src/index'
+import { scrubReport } from '../../../core/src/index'
 import type { MushiReport } from '../../../core/src/index'
 import { scrubHostFields, scrubText, scrubTrail } from '../../supabase/functions/_shared/scrub-url'
 
@@ -21,6 +21,8 @@ const HOST = {
     className: `btn ${JWT}`,
     xpath: `//*[@id="${EMAIL}"]/li[12]`,
     textContent: `Mail ${EMAIL} or ${ORDER}`,
+    nearestTestid: `row-${EMAIL}`,
+    route: `/users/${EMAIL}/orders/12?token=opaque-1234`,
   },
 }
 
@@ -36,6 +38,7 @@ describe.each(Object.entries(LAYERS))('host-set fields, %s', (_name, scrub) => {
     const sent = JSON.stringify({ userCategory, tags, selectedElement })
     expect(sent).not.toContain(EMAIL)
     expect(sent).not.toContain(JWT)
+    expect(sent).not.toContain('opaque-1234')
   })
 
   it('keep IDs that look like a phone, and values that are not text', () => {
@@ -43,6 +46,7 @@ describe.each(Object.entries(LAYERS))('host-set fields, %s', (_name, scrub) => {
     expect(out.tags).toMatchObject({ order: ORDER, beta: true, count: 3 })
     expect(out.selectedElement.tagName).toBe('BUTTON')
     expect(out.selectedElement.xpath).toContain('/li[12]')
+    expect(out.selectedElement.route).toContain('/orders/12')
   })
 
   it('cut a phone from the element text, which is page text', () => {
@@ -50,56 +54,11 @@ describe.each(Object.entries(LAYERS))('host-set fields, %s', (_name, scrub) => {
   })
 })
 
-/** Every number pattern on, as the server runs them at ingest. */
-const sdk = createPiiScrubber({ ipAddresses: true, ipv6: true })
-const TEXT = { SDK: (s: string) => sdk.scrub(s), server: scrubText }
-
-const TIMES = [
-  '12:30:45',
-  '2026-12-17',
-  '2026-12-17 12:30:45',
-  '2026-12-17T12:30:45.123Z',
-  '2026-12-17T12:30:45.123-0500',
-  '2026-12-17T12:30:45+09:00',
-  '2026-12-17 1230',
-  '20261217123045',
-  '20261217 123045123',
-  '2026-12-17 - 2026-12-18',
-  '1797512148573',
-  '17/12/2026 09:05:07',
-]
-const NOT_TIMES: Array<[string, string]> = [
-  ['a phone', '415-555-1212'],
-  ['a phone with a country code', '+1 415-555-1212'],
-  ['a card', '4111 1111 1111 1111'],
-  ['a card with no spaces', '4111111111111111'],
-  ['a 13-digit card', '4222222222222'],
-  ['an IPv6 address', '2001:db8:12:30:45:6:7:8'],
-  ['an IPv6 address that starts like a clock', '12:30:45:1:2:3:4:5'],
-  ['an IP address', '203.0.113.7'],
-]
-
-describe.each(Object.entries(TEXT))('dates and times, %s', (_name, scrub) => {
-  it.each(TIMES)('%s survives', (time) => {
-    expect(scrub(time)).toBe(time)
-    expect(scrub(`saved at ${time}, then froze`)).toBe(`saved at ${time}, then froze`)
+it('several ISO times in one text go back in order, and a timeline entry keeps its own', () => {
+  const text = 'from 2026-12-17T12:30:45Z to 2026-12-18T09:00:00+09:00, jake@example.com'
+  expect(scrubText(text)).toBe('from 2026-12-17T12:30:45Z to 2026-12-18T09:00:00+09:00, [REDACTED_EMAIL]')
+  expect(scrubTrail({ at: '2026-12-17T12:30:45.123-0500', who: 'jake@example.com' })).toEqual({
+    at: '2026-12-17T12:30:45.123-0500',
+    who: '[REDACTED_EMAIL]',
   })
-
-  it.each(NOT_TIMES)('%s is still cut', (_what, value) => {
-    expect(scrub(`call ${value} at 12:30:45`)).not.toContain(value)
-    expect(scrub(`call ${value} at 12:30:45`)).toContain('at 12:30:45')
-  })
-})
-
-it('several times in one text go back in order, and a timeline entry keeps its time', () => {
-  const text = 'from 2026-12-17 12:30:45 to 2026-12-18T09:00:00Z, jake@example.com at 23:59:59'
-  expect(scrubText(text)).toBe('from 2026-12-17 12:30:45 to 2026-12-18T09:00:00Z, [REDACTED_EMAIL] at 23:59:59')
-  expect(scrubTrail({ at: '12:30:45', who: 'jake@example.com' })).toEqual({ at: '12:30:45', who: '[REDACTED_EMAIL]' })
-})
-
-it('a time does not shield what is beside it', () => {
-  for (const [, value] of NOT_TIMES) {
-    expect(scrubText(`2026-12-17 ${value}`)).not.toContain(value)
-    expect(scrubText(`12:30:45 ${value} 1797512148573`)).not.toContain(value)
-  }
 })
