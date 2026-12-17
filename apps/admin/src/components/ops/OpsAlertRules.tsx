@@ -141,8 +141,7 @@ export function OpsAlertRules({ rules, orgId, canEdit, onSaved }: { rules: Rules
   return (
     <section className="space-y-3 border-t border-edge-subtle pt-3" data-testid="ops-alert-rules">
       <div>
-        <h3 className="text-xs font-semibold text-fg">Alert rules</h3>
-        <HelpNote>
+        <HelpNote lead={<h3 className="text-sm font-medium text-fg">Alert rules</h3>}>
           One problem is one Slack message: repeats and updates edit it, a fix turns it ✅. Low-priority alerts wait for a digest.
         </HelpNote>
         <p className="mt-1 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="ops-alert-rules-summary" title={`Now: ${rulesSummary(rules)}`}>

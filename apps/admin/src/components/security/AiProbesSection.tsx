@@ -25,7 +25,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn, Callout, Checkbox, CodeValue, Input, Section, SelectField, Textarea } from '../ui'
+import { Btn, Callout, Checkbox, CodeValue, Input, SelectField, Textarea } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
@@ -44,6 +44,8 @@ import {
   type ProbeAuthMode,
 } from '../../lib/aiProbesView'
 import { HelpNote } from '../ui/HelpNote'
+import { StatusGlyph } from '../signal/StatusGlyph'
+import { SettingsList, SettingsRow } from '../settings/SettingsRow'
 
 export function AiProbesSection({ projectId, data, reload, onRunStarted }: { projectId: string | null; data: AiProbesResponse | null; reload: () => void; onRunStarted?: () => void }) {
   const toast = useToast()
@@ -131,15 +133,15 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
 
   return (
     <div id="endpoint-probes" className="flex flex-col gap-4" data-testid="ai-probes-section">
-      <Section title="Endpoint probes">
-        <HelpNote>
-          Mushi sends your model endpoint {PROBE_COUNT} fixed messages that try to take it over, and checks each reply with code. No AI decides a result.
-        </HelpNote>
-        <div className="mt-2">
-          <Callout tone={status.tone} label="Probes">
-            <span data-testid="ai-probes-status">{status.text}</span>
-          </Callout>
-        </div>
+      <SettingsList
+        title="Endpoint probes"
+        description={<>Mushi sends your model endpoint {PROBE_COUNT} fixed messages and checks each reply.</>}
+      >
+        <div className="py-3">
+          <p className="flex items-start gap-1.5 text-sm text-fg">
+            <StatusGlyph tone={status.tone === 'neutral' ? 'off' : status.tone} className="mt-1.5" />
+            <span className="max-w-reading" data-testid="ai-probes-status">{status.text}</span>
+          </p>
 
         {(step === 'set_up' || editing) && (
           <TargetForm data={data} busy={busy === 'save'} onSave={save} onCancel={t ? () => setEditing(false) : undefined} />
@@ -200,7 +202,20 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
             )}
           </div>
         )}
-      </Section>
+        </div>
+        {/* Last and apart: it takes the endpoint and the agreement away. */}
+        {t && !editing ? (
+          <SettingsRow
+            title="Stop probing this endpoint"
+            purpose="Removes it and your agreement. Findings stay."
+            action={
+              <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" loading={busy === 'remove'} onClick={() => void remove()}>
+                Stop probing
+              </Btn>
+            }
+          />
+        ) : null}
+      </SettingsList>
 
       {data.lastRun?.summary && (
         <RunResult
@@ -211,15 +226,6 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
           onNoTools={t && !t.noToolsAt ? () => setNoTools(true) : undefined}
           noToolsBusy={busy === 'no-tools'}
         />
-      )}
-
-      {t && !editing && (
-        <p className="text-xs text-fg-secondary">
-          <button type="button" className={LINK_ACCENT} disabled={busy === 'remove'} onClick={remove}>
-            Stop probing this endpoint
-          </button>{' '}
-          removes it and your agreement. Findings stay.
-        </p>
       )}
     </div>
   )
@@ -242,7 +248,7 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
   const headersBad = rows.some((h) => (h.name.trim() || h.value) && (!h.name.trim() || !h.value || (isCredentialName(h.name) && !h.credential)))
   return (
     <form
-      className="mt-3 flex flex-col gap-3"
+      className="mt-3 flex max-w-3xl flex-col gap-3"
       data-testid="ai-probes-form"
       onSubmit={(e) => {
         e.preventDefault()

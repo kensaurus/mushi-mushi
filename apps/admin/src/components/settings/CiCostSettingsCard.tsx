@@ -26,7 +26,6 @@ import {
   type CostErrors,
 } from '../../lib/ciCompareView'
 import { ErrorAlert, Input, ResultChip, SelectField, Textarea } from '../ui'
-import { IconBolt, IconCost, IconGithub, IconServer } from '../icons'
 import { SettingsFormFooter } from './SettingsFormFooter'
 import { SettingsList, SettingsRow } from './SettingsRow'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
@@ -107,23 +106,22 @@ export function CiCostSettingsCard({ projectId }: { projectId: string | null }) 
         description="The figures behind “Cost and speed” on CI runners. They only change the estimates; nothing here changes where your CI runs."
       >
         {!data.writable && (
-          <p className="py-2 text-sm text-fg-muted" data-testid="ci-cost-not-writable">
+          <p className="py-3 text-2xs text-fg-faint" data-testid="ci-cost-not-writable">
             These are example figures. Saving your own becomes possible after the next database update.
           </p>
         )}
         {data.writable && readOnly && (
-          <p className="py-2 text-sm text-fg-muted" data-testid="ci-cost-readonly">
+          <p className="py-3 text-2xs text-fg-faint" data-testid="ci-cost-readonly">
             You can read these figures; an owner, admin or member changes them in the console.
           </p>
         )}
 
         <SettingsRow
-          icon={<IconGithub size={16} />}
           title="GitHub plan"
           tag="Free minutes per account"
           purpose="Included minutes are per GitHub account and shared by its private repositories. Public repositories never use them."
         >
-          <div className="grid max-w-xl gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <SelectField label="Plan" value={draft.plan} disabled={readOnly || !data.writable} onChange={(e) => change('plan', e.target.value as CiCompareSettings['plan'])}>
               {data.plans.map((p) => (
                 <option key={p} value={p}>
@@ -146,11 +144,10 @@ export function CiCostSettingsCard({ projectId }: { projectId: string | null }) 
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconBolt size={16} />}
           title="Electricity"
           purpose="Your machine draws idle power anyway, so CI costs only the extra draw while a job runs: (load − idle) watts × busy hours × your price."
         >
-          <div className="grid max-w-xl gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Input label="Idle draw (W)" type="number" inputMode="decimal" min={0} value={draft.wattsIdle} disabled={readOnly || !data.writable} error={errors.wattsIdle} onChange={(e) => change('wattsIdle', e.target.value)} />
             <Input label="Draw under load (W)" type="number" inputMode="decimal" min={0} value={draft.wattsLoad} disabled={readOnly || !data.writable} error={errors.wattsLoad} onChange={(e) => change('wattsLoad', e.target.value)} />
             <Input label="Currency" value={draft.currency} maxLength={3} disabled={readOnly || !data.writable} error={errors.currency} onChange={(e) => change('currency', e.target.value.toUpperCase())} tooltip="A 3-letter code: USD, JPY, EUR…" />
@@ -195,12 +192,11 @@ export function CiCostSettingsCard({ projectId }: { projectId: string | null }) 
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconServer size={16} />}
           title="Machines"
           tag="Machines sharing power"
           purpose="Runners on one physical machine share its electricity. Group them so busy time counts once. Hosts that send a heartbeat from WSL2 on the same PC are grouped already."
         >
-          <div className="max-w-xl">
+          <div>
             <Textarea
               label="One machine per line"
               rows={3}
@@ -215,12 +211,11 @@ export function CiCostSettingsCard({ projectId }: { projectId: string | null }) 
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconCost size={16} />}
           title="GitHub's self-hosted fee"
           tag="Leave 0 unless billed"
           purpose="GitHub announced $0.002 a minute for self-hosted runners and then postponed it. Leave 0 unless your bill shows it."
         >
-          <div className="max-w-xs">
+          <div>
             <Input
               label="USD per self-hosted minute"
               type="number"

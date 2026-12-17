@@ -10,7 +10,6 @@ import { useState } from 'react'
 import { Toggle } from '../ui'
 import { useToast } from '../../lib/toast'
 import { isDebugEnabled, setDebugEnabled } from '../../lib/debug'
-import { IconTerminal } from '../icons'
 import { SettingsChangeHint } from './SettingsChangeHint'
 import { SettingsFormFooter } from './SettingsFormFooter'
 import { valuesEqual } from './settingsDiff'
@@ -40,7 +39,6 @@ export function DevToolsPanel() {
         description="Options for this browser only. They don't change anything for your project or your team."
       >
         <SettingsRow
-          icon={<IconTerminal size={16} />}
           title="Log to the browser console"
           tag="Console debug logging"
           purpose="Prints every API call, sign-in event and timing to the browser console. Useful when reporting a console problem."
@@ -53,9 +51,8 @@ export function DevToolsPanel() {
               onChange={setDebug}
             />
           }
-        >
-          <SettingsChangeHint current={debug} saved={savedDebug} kind="bool" />
-        </SettingsRow>
+          below={<SettingsChangeHint current={debug} saved={savedDebug} kind="bool" />}
+        />
       </SettingsList>
       <SettingsFormFooter
         dirty={dirty}

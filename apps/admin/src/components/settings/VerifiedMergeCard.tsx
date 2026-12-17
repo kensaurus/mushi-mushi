@@ -45,8 +45,8 @@ import {
   type VerifyErrors,
 } from '../../lib/verifyView'
 import { Btn, ErrorAlert, Input, ResultChip, SelectField, Textarea, Toggle } from '../ui'
-import { IconDiff, IconGithub, IconJudge, IconShield, IconShieldCheck, IconTerminal, IconUndo } from '../icons'
 import { SettingsFormFooter } from './SettingsFormFooter'
+import { Details } from '../ui/Details'
 import { SettingsList, SettingsRow } from './SettingsRow'
 
 /** Where `?tab=fixes` scrolls to. */
@@ -295,24 +295,24 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
       >
         {readOnly && (
           // Why every control is locked stays on screen (text walls round 3, regression fix).
-          <p className="text-xs text-fg-secondary" data-testid="verified-merge-readonly">
+          <p className="py-3 text-2xs text-fg-secondary" data-testid="verified-merge-readonly">
             Read-only: you are a viewer here. An owner, admin or member can change these.
           </p>
         )}
 
         <SettingsRow
-          icon={<IconShieldCheck size={16} />}
           title="Merge proven fixes automatically"
-          purpose={
-            <>
+          purpose="Off, you merge every fix yourself."
+          note={
+            <Details className="text-2xs" summary="What has to pass first">
               When this is on, Mushi Mushi squash-merges a cloud agent&apos;s pull request only when every check passes on its
               latest commit: The AI review says merge, a second AI from another company says merge, CI is green, a test fails
               without the fix and passes with it, no test was weakened, and the change is small. It never merges a
-              report that is already fixed. Off: you merge every fix yourself.
-            </>
+              report that is already fixed.
+            </Details>
           }
           status={
-            <p className="text-sm text-fg-secondary">
+            <p className="text-2xs text-fg-secondary">
               {draft.verified_auto_merge
                 ? `On: up to ${draft.verified_auto_merge_daily_limit || '…'} merges a day for this app.`
                 : 'Off: nothing merges without you.'}
@@ -327,7 +327,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
             />
           }
         >
-          <div className="max-w-xs">
+          <div>
             <Input
               label="Most merges a day"
               type="number"
@@ -344,7 +344,6 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconTerminal size={16} />}
           title="Where the proof runs"
           tag="Where verify runs"
           purpose="The runner labels the Mushi Mushi verify workflow asks for. Pick your own machine's label to run it there instead of on GitHub's."
@@ -355,7 +354,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
                 <li
                   key={label}
                   data-testid={`verify-label-${label}`}
-                  className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2.5 pr-1 font-mono text-xs ${CHIP_TONE.neutral}`}
+                  className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2.5 pr-1 font-mono text-2xs ${CHIP_TONE.neutral}`}
                 >
                   {label}
                   {!readOnly && (
@@ -375,7 +374,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
                   )}
                 </li>
               ))}
-              {draft.verify_runs_on.length === 0 && <li className="text-xs text-fg-muted">No labels yet.</li>}
+              {draft.verify_runs_on.length === 0 && <li className="text-2xs text-fg-faint">No labels yet.</li>}
             </ul>
             {errors.verify_runs_on && (
               <p className="text-2xs text-danger" role="alert">
@@ -384,7 +383,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
             )}
             {!readOnly && suggestions.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5" data-testid="verify-label-suggestions">
-                <span className="text-xs text-fg-muted">From your CI runners:</span>
+                <span className="text-2xs text-fg-faint">From your CI runners:</span>
                 {suggestions.slice(0, 8).map((s) => (
                   <Btn kind="save" glyph="none"
                     key={s}
@@ -401,7 +400,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
               </div>
             )}
             {!readOnly && (
-              <div className="flex max-w-md flex-wrap items-start gap-2">
+              <div className="flex flex-wrap items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <Input
                     label="Add a label"
@@ -430,12 +429,11 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconTerminal size={16} />}
           title="Test command"
           tag="Test command for fixes"
           purpose="How to run the tests a fix adds or changes. Mushi Mushi puts those test files where {files} is."
         >
-          <div className="max-w-lg">
+          <div>
             <Input
               label="Command"
               value={draft.verify_test_command}
@@ -450,11 +448,10 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconDiff size={16} />}
           title="Small change limit"
           purpose="A fix that changes more than this outside its tests waits for you."
         >
-          <div className="grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
               label="Source files"
               type="number"
@@ -481,12 +478,11 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconShield size={16} />}
           title="Extra protected files"
           tag="Touching these waits for you"
           purpose="A fix that touches these waits for you. Deleted tests, removed assertions, skipped tests, CI config and lockfiles always do."
         >
-          <div className="max-w-lg">
+          <div>
             <Textarea
               label="Patterns, one per line"
               rows={3}
@@ -501,12 +497,11 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconJudge size={16} />}
           title="Second review"
           tag="Can stop a merge, never start"
           purpose="A model from another company reviews the fix after every other check passes, on your own key. It can stop a merge, never start one."
           status={
-            <p className="text-sm text-fg-secondary" data-testid="verify-judge-key">
+            <p className="text-2xs text-fg-secondary" data-testid="verify-judge-key">
               {judgeOff ? (
                 'Off: without a second review, Mushi Mushi never merges on its own.'
               ) : judgeKey ? (
@@ -526,7 +521,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
             </p>
           }
         >
-          <div className="grid max-w-lg grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <SelectField
               label="Reviewer"
               value={draft.verify_second_judge}
@@ -552,12 +547,11 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconUndo size={16} />}
           title="If a merged fix breaks something"
           tag="72 h watch; revert waits for you"
           purpose="For 72 hours after Mushi Mushi merges a fix, it watches CI on the merge, the report, and new reports in the files the fix changed. A revert PR waits for you to merge it."
         >
-          <div className="max-w-xs">
+          <div>
             <SelectField
               label="When it breaks"
               value={draft.auto_revert}
@@ -574,7 +568,6 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconGithub size={16} />}
           title="Mushi Mushi verify workflow"
           tag="Fix tests run twice"
           purpose="A GitHub Actions workflow in your repository that runs the fix's tests twice: with the fix they must pass, without it they must fail. It needs no Mushi Mushi secret."
@@ -653,7 +646,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
                   el.select()
                 }
               }}
-              className="w-full rounded-sm border border-edge-subtle bg-surface-raised p-2 font-mono text-xs text-fg"
+              className="w-full rounded-sm border border-edge-subtle bg-surface-raised p-2 font-mono text-2xs text-fg"
             />
           )}
         </SettingsRow>

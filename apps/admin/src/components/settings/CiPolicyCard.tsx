@@ -20,7 +20,6 @@ import type { CiPolicyResponse } from '../../lib/ciPlacementTypes'
 import { draftFromPolicy, parsePolicyDraft, type PolicyDraft } from '../../lib/ciPlacementView'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 import { ErrorAlert, Input, ResultChip, Textarea, Toggle } from '../ui'
-import { IconLock, IconServer, IconShield } from '../icons'
 import { SettingsFormFooter } from './SettingsFormFooter'
 import { SettingsList, SettingsRow } from './SettingsRow'
 
@@ -84,12 +83,12 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
         description="Your CI agreement, as Mushi Mushi enforces it when someone asks to change where CI runs. Mushi Mushi never fills this in for you: copy it from your agreement."
       >
         {!data.writable && (
-          <p className="py-2 text-sm text-fg-muted" data-testid="ci-policy-not-writable">
+          <p className="py-3 text-2xs text-fg-faint" data-testid="ci-policy-not-writable">
             Saving becomes possible after the next database update.
           </p>
         )}
         {data.writable && readOnly && (
-          <p className="py-2 text-sm text-fg-muted" data-testid="ci-policy-readonly">
+          <p className="py-3 text-2xs text-fg-faint" data-testid="ci-policy-readonly">
             Team owners and admins change the CI policy.
           </p>
         )}
@@ -98,7 +97,6 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
         )}
 
         <SettingsRow
-          icon={<IconShield size={16} />}
           title="No paid GitHub-hosted minutes on private repos"
           tag="Only an owner turns it off"
           purpose="When on, Mushi Mushi refuses any change that would send a private repo's jobs to GitHub-hosted runners, at the request and again when it runs. Only an owner can turn it off."
@@ -111,7 +109,7 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
             />
           }
         >
-          <div className="max-w-xl">
+          <div>
             <Textarea
               label="Repos allowed on GitHub-hosted anyway (one owner/repo per line)"
               rows={2}
@@ -125,12 +123,11 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconLock size={16} />}
           title="External controllers"
           tag="Other CI dispatcher"
           purpose="Another tool that decides where some repos' CI runs (a dispatcher that flips labels). Mushi Mushi shows those repos read-only and never competes with it."
         >
-          <div className="max-w-xl">
+          <div>
             <Textarea
               label="One per line: name | owner | owner/repo, owner/repo"
               rows={2}
@@ -143,9 +140,9 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
           </div>
         </SettingsRow>
 
-        <SettingsRow icon={<IconServer size={16} />} title="Standby runners" tag="Fallback-only runners"
+        <SettingsRow title="Standby runners" tag="Fallback-only runners"
           purpose="Runners or labels that are only a fallback. Mushi Mushi never sends jobs to them. Use * for any characters.">
-          <div className="max-w-xl">
+          <div>
             <Textarea
               label="One runner name or label per line"
               rows={2}
@@ -159,7 +156,7 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
         </SettingsRow>
 
         <SettingsRow title="Where this comes from" purpose="Shown with every refusal, so people know which agreement said no.">
-          <div className="max-w-xl">
+          <div>
             <Input label="Source" value={draft.sourceNote} placeholder="e.g. CI notes in the wiki, 2026-01-15" disabled={disabled} error={edits ? errors.sourceNote : undefined} onChange={(e) => change('sourceNote', e.target.value)} />
           </div>
         </SettingsRow>

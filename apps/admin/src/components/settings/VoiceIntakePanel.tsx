@@ -15,8 +15,6 @@ import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { Btn, Checkbox, CopyButton, Input, ResultChip, SecretInput, Toggle } from '../ui'
-import { BrandIcon } from '../ui/BrandIcon'
-import { IconBell, IconClock, IconGlobe, IconMic, IconTerminal } from '../icons'
 import { PanelSkeleton } from '../skeletons/PanelSkeleton'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { SettingsChangeHint } from './SettingsChangeHint'
@@ -184,59 +182,62 @@ export function VoiceIntakePanel() {
         description="Say a bug out loud and Mushi Mushi turns it into a report. Off until you turn it on; recordings are deleted after transcription unless you keep them, and you confirm every transcript before anything is sent to a coding agent."
       >
         <SettingsRow
-          icon={<IconMic size={16} />}
           title="Accept voice reports"
           purpose="Turns on the Voice page, the Telegram and Slack inboxes, and phone shortcuts for this project."
           action={<Toggle label={enabled ? 'On' : 'Off'} checked={enabled} onChange={(v) => update({ voice_intake_enabled: v })} />}
-        >
-          <SettingsChangeHint current={enabled} saved={saved.voice_intake_enabled ?? false} kind="bool" />
-        </SettingsRow>
+          below={<SettingsChangeHint current={enabled} saved={saved.voice_intake_enabled ?? false} kind="bool" />}
+        />
 
         <SettingsRow
-          icon={<IconClock size={16} />}
           title="Keep recordings for"
           tag="0 deletes on transcribe"
           purpose="0 deletes each recording as soon as it is transcribed. The transcript stays on the report either way."
-        >
-          <Input
-            label="Days"
-            type="number"
-            min={0}
-            max={365}
-            step={1}
-            value={String(retention)}
-            onChange={(e) => update({ voice_audio_retention_days: Number.parseInt(e.target.value || '0', 10) || 0 })}
-          />
-          <SettingsChangeHint current={retention} saved={saved.voice_audio_retention_days ?? DEFAULT_RETENTION_DAYS} kind="number" />
-        </SettingsRow>
+          action={
+            <>
+              <Input
+                aria-label="Keep recordings for this many days"
+                containerClassName="w-20"
+                type="number"
+                min={0}
+                max={365}
+                step={1}
+                value={String(retention)}
+                onChange={(e) => update({ voice_audio_retention_days: Number.parseInt(e.target.value || '0', 10) || 0 })}
+              />
+              <span className="text-sm text-fg-secondary">days</span>
+            </>
+          }
+          below={<SettingsChangeHint current={retention} saved={saved.voice_audio_retention_days ?? DEFAULT_RETENTION_DAYS} kind="number" />}
+        />
 
         <SettingsRow
-          icon={<IconGlobe size={16} />}
           title="Languages"
           purpose="The languages you speak in. They help transcription; pick at least one."
-        >
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            {LANGUAGES.map((l) => (
-              <Checkbox
-                key={l.code}
-                label={l.label}
-                checked={languages.includes(l.code)}
-                onChange={(checked) =>
-                  update({
-                    voice_languages: checked ? [...languages, l.code] : languages.filter((c) => c !== l.code),
-                  })
-                }
-              />
-            ))}
-          </div>
-          <SettingsChangeHint
-            current={[...languages].sort().join(', ')}
-            saved={[...(saved.voice_languages ?? DEFAULT_LANGUAGES)].sort().join(', ')}
-          />
-        </SettingsRow>
+          action={
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {LANGUAGES.map((l) => (
+                <Checkbox
+                  key={l.code}
+                  label={l.label}
+                  checked={languages.includes(l.code)}
+                  onChange={(checked) =>
+                    update({
+                      voice_languages: checked ? [...languages, l.code] : languages.filter((c) => c !== l.code),
+                    })
+                  }
+                />
+              ))}
+            </div>
+          }
+          below={
+            <SettingsChangeHint
+              current={[...languages].sort().join(', ')}
+              saved={[...(saved.voice_languages ?? DEFAULT_LANGUAGES)].sort().join(', ')}
+            />
+          }
+        />
 
         <SettingsRow
-          icon={<IconTerminal size={16} />}
           title="iPhone Shortcut or any phone"
           purpose="A Shortcut dictates on your phone and sends the text with a voice-only key that can't do anything else."
           action={
@@ -249,7 +250,6 @@ export function VoiceIntakePanel() {
 
       <SettingsList title="Telegram" description="Send voice notes to a Telegram bot, handy on Android.">
         <SettingsRow
-          icon={<BrandIcon brand="telegram" size={18} decorative />}
           title="Telegram bot"
           purpose="Voice notes sent to your bot become reports for this project."
           status={telegramStatus}
@@ -289,7 +289,7 @@ export function VoiceIntakePanel() {
             }
           />
           {/* Required setup steps: one visible line (text walls round 3, regression fix). */}
-          <p className="text-xs text-fg-secondary">
+          <p className="text-2xs text-fg-secondary">
             Save the token, connect the webhook, then send a link code to the bot from your chat.
           </p>
           {bindCode && (
@@ -299,7 +299,7 @@ export function VoiceIntakePanel() {
               </code>
               <CopyButton value={bindCode.code} label="Copy code" />
               <span className="text-sm text-fg-secondary">
-                Send <span className="font-mono">/start {bindCode.code}</span> to the bot before{' '}
+                Send <code>/start {bindCode.code}</code> to the bot before{' '}
                 {consoleDate(bindCode.expires_at, { time: true })}.
               </span>
             </div>
@@ -314,7 +314,7 @@ export function VoiceIntakePanel() {
               {bindings.map((b) => (
                 <li key={b.chat_id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                   <span className="text-fg-secondary">
-                    Linked chat <span className="font-mono text-xs text-fg-muted">{b.chat_id}</span>
+                    Linked chat <code className="text-2xs text-fg-faint">{b.chat_id}</code>
                   </span>
                   {b.bound_at && <span className="text-fg-muted">since {consoleDate(b.bound_at)}</span>}
                   <Btn kind="destructive" glyph="stop"
@@ -335,7 +335,6 @@ export function VoiceIntakePanel() {
 
       <SettingsList title="Coding agents" description="Accounts Mushi Mushi uses when you send a voice fix request to an agent.">
         <SettingsRow
-          icon={<BrandIcon brand="github" size={18} decorative />}
           title="GitHub cloud agent"
           tag="Needs a personal token"
           purpose="Lets Mushi Mushi hand a fix to GitHub's cloud coding agent. GitHub only accepts a personal token here, not the app connection used for your code."
@@ -361,9 +360,11 @@ export function VoiceIntakePanel() {
       {/* The push card below says what it sends; a row purpose and a list
           intro said it twice more (round-3 review 2026-11-19). */}
       <SettingsList title="Notifications">
-        <SettingsRow icon={<IconBell size={16} />} title="Push to this device">
-          <PushNotifyCard compact />
-        </SettingsRow>
+        <SettingsRow
+          title="Push to this device"
+          purpose="When a transcript waits for you, a draft PR opens or a fix fails."
+          action={<PushNotifyCard compact />}
+        />
       </SettingsList>
 
       <SettingsFormFooter

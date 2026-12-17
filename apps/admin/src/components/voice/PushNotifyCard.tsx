@@ -94,9 +94,12 @@ export function PushNotifyCard({ compact }: PushNotifyCardProps) {
 
   const body = (
     <div className="space-y-2.5">
-      <HelpNote>
-        Get a push on this device when the transcript needs a confirmation, when the draft PR opens, or when a fix fails.
-      </HelpNote>
+      {/* Compact sits in a settings row, whose own line says this. */}
+      {compact ? null : (
+        <HelpNote>
+          Get a push on this device when the transcript needs a confirmation, when the draft PR opens, or when a fix fails.
+        </HelpNote>
+      )}
 
       {unsupportedCopy && (
         <SignalChip tone={iosNeedsInstall ? 'warn' : 'neutral'} className="whitespace-normal">

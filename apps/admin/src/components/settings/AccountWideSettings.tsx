@@ -12,6 +12,7 @@
 import { SlackBotCard } from '../ops/SlackBotCard'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 import { LifecycleEmailsToggle } from './LifecycleEmailsToggle'
+import { SettingsList } from './SettingsRow'
 import { TwoStepSignInCard } from '../security/TwoStepSignInCard'
 import { SlackLinksCard } from '../security/SlackLinksCard'
 
@@ -21,24 +22,15 @@ const ACCOUNT_WIDE_LINE = 'For your whole account, not only the app you have ope
 
 export function AccountWideSettings() {
   return (
-    <section
-      id={SETTINGS_SECTION_IDS.accountWide}
-      aria-labelledby="settings-account-wide-heading"
-      className="scroll-mt-6 space-y-3 border-t border-edge-subtle pt-4"
-      data-testid="settings-account-wide"
-    >
-      <div>
-        <h2 id="settings-account-wide-heading" className="text-sm font-semibold text-fg">
-          {ACCOUNT_WIDE_HEADING}
-        </h2>
-        <p className="max-w-prose text-xs text-fg-muted">{ACCOUNT_WIDE_LINE}</p>
-      </div>
-      {/* Your own sign-in: an authenticator app as a second step (ADR 0093). */}
-      <TwoStepSignInCard id={SETTINGS_SECTION_IDS.twoStep} />
-      {/* The Slack accounts whose button presses act as you (ADR 0093). */}
-      <SlackLinksCard id={SETTINGS_SECTION_IDS.slackLinks} />
-      {/* Account-scoped; saves on toggle, independent of the app's form above. */}
-      <LifecycleEmailsToggle />
+    <section id={SETTINGS_SECTION_IDS.accountWide} aria-label={ACCOUNT_WIDE_HEADING} className="scroll-mt-6 space-y-4" data-testid="settings-account-wide">
+      <SettingsList title={ACCOUNT_WIDE_HEADING} description={<>{ACCOUNT_WIDE_LINE}</>}>
+        {/* Your own sign-in: an authenticator app as a second step (ADR 0093). */}
+        <TwoStepSignInCard id={SETTINGS_SECTION_IDS.twoStep} />
+        {/* The Slack accounts whose button presses act as you (ADR 0093). */}
+        <SlackLinksCard id={SETTINGS_SECTION_IDS.slackLinks} />
+        {/* Account-scoped; saves on toggle, independent of the app's form above. */}
+        <LifecycleEmailsToggle />
+      </SettingsList>
       {/* The team's own Slack bot for Ops; one per team, not per app. */}
       <SlackBotCard id={SETTINGS_SECTION_IDS.opsSlackBot} />
     </section>

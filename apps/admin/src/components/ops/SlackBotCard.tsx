@@ -128,8 +128,7 @@ export function SlackBotCard({ id }: { id?: string }) {
     <Card id={id} className="scroll-mt-6 space-y-3 p-4" data-testid="ops-slack-bot">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-fg">Team Slack bot</h2>
-          <HelpNote>
+          <HelpNote lead={<h2 className="text-sm font-semibold text-fg">Team Slack bot</h2>}>
             Your team's own Slack app posts every app's payments, releases and alerts, replies in threads, and answers a slash command. One bot for every app.{' '}
             <a href={docsUrl('/integrations/ops-hub#slack-bot')} target="_blank" rel="noopener noreferrer" className={`font-medium ${LINK_ACCENT}`}>
               How to set it up ↗
@@ -141,7 +140,7 @@ export function SlackBotCard({ id }: { id?: string }) {
         </Badge>
       </div>
 
-      {!data.canEdit && <p className="text-xs text-fg-secondary">Only team owners and admins can change the Slack bot.</p>}
+      {!data.canEdit && <p className="text-2xs text-fg-faint">Only team owners and admins can change the Slack bot.</p>}
 
       {/* The raw function addresses are setup detail, behind "Developer details" (live walk 2026-12-01). */}
       {data.requestUrls && (
