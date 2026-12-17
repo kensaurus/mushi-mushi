@@ -7,6 +7,7 @@
  *            the standing sign-in grant (a reason, 30 days at most), written
  *            with its audit row, and anyone allowed can revoke it at once;
  *          - no grant for an app whose test accounts are off (it would change nothing).
+ *          Also here, on the same fake: POST /quality/approve refuses an AI agent's own account.
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -87,6 +88,26 @@ async function call(method: string, path: string, body?: unknown) {
   const res = await app.request(path, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   return { status: res.status, json: (await res.json()) as Record<string, any> }
 }
+
+describe('POST /v1/admin/fixes/:id/quality/approve', () => {
+  const approve = () => call('POST', `/v1/admin/fixes/${FIX}/quality/approve`, { headSha: HEAD })
+  it("takes an owner's answer, and refuses an AI agent's own account before anything is written", async () => {
+    db.tables.fix_quality_checks = [{ fix_attempt_id: FIX, project_id: P, head_sha: HEAD, verdict: 'needs_you', reasons: ['Read it first.'], approved_at: null, approved_by: null }]
+    const deno = (globalThis as { Deno?: unknown }).Deno
+    ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => (k === 'MUSHI_AGENT_USER_IDS' ? USER : undefined) } }
+    try {
+      const res = await approve()
+      expect(res.status).toBe(403)
+      expect(res.json.error).toMatchObject({ code: 'AGENT_ACCOUNT', message: "A person approves a fix the quality gate stopped; this account is an agent's." })
+      expect(db.table('audit_logs')).toHaveLength(0)
+      expect(db.table('fix_quality_checks')[0]).toMatchObject({ approved_at: null })
+    } finally {
+      ;(globalThis as { Deno?: unknown }).Deno = deno
+    }
+    expect((await approve()).status).toBe(200)
+    expect(db.table('fix_quality_checks')[0]).toMatchObject({ approved_by: USER })
+  })
+})
 
 describe('POST /v1/admin/fixes/:id/quality/score-screens', () => {
   it("queues this head's capture with the presser's grant, once; Score again queues another", async () => {

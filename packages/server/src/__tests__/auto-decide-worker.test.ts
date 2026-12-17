@@ -240,7 +240,7 @@ describe('runAutoDecide', () => {
   })
 })
 
-// Owner, 2026-12-17: "High-risk fixes always wait for him." Decide for me had closed one that held a
+// Owner's choice, 2026-12-17: high-risk fixes always wait for the owner. Decide for me had closed one that held a
 // committed secret's removal, off his reading list, six hours after its review.
 describe('a fix that waits for a person is never closed', () => {
   const waits = async (pr: Partial<Pr>, opts: Parameters<typeof scenario>[1] = {}) => {

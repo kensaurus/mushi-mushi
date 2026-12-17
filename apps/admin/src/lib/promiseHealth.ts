@@ -455,8 +455,15 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
   }
 }
 
-/** Why no visit carries a page vital: the app's SDK does not send them yet. */
-export const VISIT_VITALS_MISSING = 'Not measured: needs a newer @mushi-mushi/web in this app'
+/**
+ * Why no visit carries this page vital. Live walk 2026-12-17: "Answer to a tap" told an app on the
+ * newest SDK to update it, when its visits were measured and nobody had tapped.
+ */
+export function visitVitalMissing(m: Pick<PromiseHealthMetric, 'id' | 'detail' | 'windowDays'>): string {
+  if (m.detail?.all_sessions === 0) return `no visits in ${m.windowDays ?? 7} days`
+  if ((m.detail?.measured ?? 0) === 0) return 'needs a newer @mushi-mushi/web in this app'
+  return m.id === 'visit_inp_p75' ? 'nobody tapped in the visits measured' : 'the browsers of these visits do not measure it'
+}
 
 /** "Produced lately" (server FRESH_DAYS), in words. */
 const FRESH_WORDS = '7 days'
@@ -467,7 +474,7 @@ const FRESH_WORDS = '7 days'
  */
 function notMeasuredWords(m: PromiseHealthMetric): string {
   const days = m.windowDays ?? 7
-  if (isVisitVital(m.id) && m.of === 0) return VISIT_VITALS_MISSING
+  if (isVisitVital(m.id) && m.of === 0) return `Not measured: ${visitVitalMissing(m)}`
   const reason = m.notMeasuredReason ?? (m.audience === 'users' && m.reports === 0 ? 'no_user_reports' : m.of === 0 ? 'empty_window' : 'not_lately')
   switch (reason) {
     case 'read_failed':
