@@ -748,18 +748,35 @@ describe('runSpendDownForKey', () => {
     expect(summary.projects.find((p) => p.projectId === P1)).toMatchObject({ dispatched: 0, stopped: floor })
   })
 
-  // Owner's console audit, 2026-12-16: the owner's weekly reading time is full, so every next likely fix
-  // would wait too. Spend-down asks once, says why, and stops for that app.
-  it('stops at the first "Waiting for your time" and says why, without asking again for each report', async () => {
+  // 2026-12-17: the owner's reading time is judged per report, by its risk. One that waits used to end
+  // the app's turn, so a low-risk fix further down never started.
+  it('skips a report that waits for the owner and starts the next one that does not', async () => {
+    const waiting = 'Waiting for your time: at least 2 hours of fixes already wait for you to read.'
+    const row = (id: string, severity: string) => ({ id, project_id: P1, status: 'classified', severity, judge_score: 0.8, component: `${id}.ts`, report_group_id: null, created_at: '2026-10-19T00:00:00Z' })
+    const asked: string[][] = []
+    const sent: string[] = []
+    const summary = await worker.runSpendDownForKey(seed({ reports: [row('payments', 'critical'), row('copy', 'low')], fix_dispatch_jobs: [] }) as never, key(), {
+      now: NOW,
+      checkBudget: allowAll,
+      attentionWaits: async (_db, _pid, ids) => (asked.push(ids), { payments: waiting }),
+      dispatch: async (i) => (sent.push(i.reportId), { ok: true }),
+    })
+    expect(asked[0]).toEqual(['payments', 'copy'])
+    expect(sent).toEqual(['copy'])
+    expect(summary.projects.find((p) => p.projectId === P1)).toMatchObject({ dispatched: 1 })
+  })
+
+  it('when every report waits for the owner it sends none and says why', async () => {
     const waiting = 'Waiting for your time: at least 2 hours of fixes already wait for you to read, against your 1 hour a week.'
     let calls = 0
     const summary = await worker.runSpendDownForKey(seed() as never, key(), {
       now: NOW,
       checkBudget: allowAll,
-      dispatch: async () => (calls++, { ok: false, code: 'WAITING_FOR_TIME', brake: 'attention_budget', message: waiting }),
+      attentionWaits: async (_db, _pid, ids) => Object.fromEntries(ids.map((id) => [id, waiting])),
+      dispatch: async () => (calls++, { ok: true }),
     })
     expect(summary.projects.find((p) => p.projectId === P1)).toMatchObject({ dispatched: 0, stopped: waiting })
-    expect(calls).toBe(summary.projects.length)
+    expect(calls).toBe(0)
   })
 
   // 2026-12-14: a report past its automatic fix budget was sent and fix-worker skipped it ("Needs you").

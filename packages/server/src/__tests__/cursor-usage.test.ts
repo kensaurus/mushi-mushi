@@ -93,6 +93,15 @@ describe('which key a new cloud agent bills (ADR 0109)', () => {
     expect(r.setAside.get('full')).toMatch(/used 99% of its plan/)
   })
 
+  it('a key past its Cursor-pool cap pays only after every key with room, whatever the place', () => {
+    const past = { ...cand('past', usage({ first: 98.2, other: 51 }), [0, 1]), caps: { first: 97, other: 98 } }
+    const ok = { ...cand('ok', usage({ first: 30 }), [1, 1]), caps: { first: 97, other: 98 } }
+    expect(orderCursorKeys([past, ok], 'grok-4.7-xhigh', NOW).order).toEqual(['ok', 'past'])
+    // Alone it still pays, and a model of the other pool keeps the owner's order.
+    expect(orderCursorKeys([past], 'grok-4.7-xhigh', NOW).order).toEqual(['past'])
+    expect(orderCursorKeys([past, ok], 'claude-opus-5-5', NOW).order).toEqual(['past', 'ok'])
+  })
+
   it('two healthy accounts at the same place alternate: the one that paid longest ago goes next (#1417)', () => {
     const paid: Record<'a' | 'b', string | null> = { a: null, b: null }
     const runs: string[] = []

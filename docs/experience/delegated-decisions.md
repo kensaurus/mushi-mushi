@@ -544,25 +544,38 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
 - **Owner:** accept / change
 - **Amended 2026-12-11 (review r7 S5, lead, on the owner's delegation):** the row counts every decision still waiting and says how many are over 14 days, and it leads Needs you with the person's other gates instead of sitting below the bugs.
 
-### D31. "Likely to need a person" is read from the app's own last 30 reviewed fixes (2026-12-16)
+### D31. "Likely to need a person" is judged by the fix's risk, and a low-risk hold is the agent's work (2026-12-16, amended 2026-12-17)
 
 - **Decision:** For the attention budget (release flag `attention_budget`), a fix Mushi Mushi
-  would start on its own is "likely to need a person" when, of the app's last 30 reviewed fixes,
-  half or more were held by the AI review or were high risk in tier 1–2 (or of unknown risk). An
-  app with no reviewed fix yet counts as likely. Its reading time is the 10-minute high-risk floor.
-  Supervision debt counts held high-risk fixes nobody read since they shipped (Sign-offs) and open
-  pull requests the AI review held with no person's decision, each at its reading-time lower bound,
-  summed across the owner's apps.
-- **Why:** Mushi Mushi cannot see a fix's files before the fix is written, and no diagnosis carries
-  likely files or a risk estimate, so the only evidence is what the app's fixes needed before.
-  Unknown is never treated as low. The floor keeps one fix's reading time consistent with the sum
-  Home and Sign-offs show (#1517).
-- **Written in:** `packages/server/supabase/functions/_shared/attention-budget.ts`,
-  `attention-budget-db.ts`.
-- **Status:** proposed — the owner has not set a weekly reading time yet; until they do, nothing waits
-- **Decision-makers:** lead (Claude), on the owner's console audit of 2026-12-16
+  would start on its own is judged by the files its report names (the quality gate's path rules):
+  - **high risk**, or a security finding: always likely to need a person;
+  - **no file named**: unknown, so always likely. Unknown is never treated as low;
+  - **low risk**: likely when half or more of the app's last 30 reviewed fixes for low-risk reports
+    needed a person. Fewer than 10 such fixes is no record yet, so it counts as likely.
+
+  A past fix needed a person when it was high or unknown risk, or when the AI review held it and it
+  was not low risk. Its risk is the stricter of its files' and the review's own; when no file list
+  is stored, the stored expectation contract's risk and the review's stand in. "Fix first" is the
+  agent's work. A medium-risk hold keeps its old rule: it counts as a person's read while it is open,
+  and Decide for me, where it is on, closes it six hours after the review. The reading time is the 10-minute high-risk floor. Supervision debt counts held
+  high-risk fixes nobody read since they shipped (Sign-offs) and open pull requests that wait for a
+  person by the same rule, each at its reading-time lower bound, across the owner's apps.
+- **The owner's decision (2026-12-17, recorded by the lead):** "a low-risk fix the reviewer holds
+  goes back to the agent." It gets two tries. If it still fails, the pull request is closed and the
+  report goes back in the queue. It never lands on his reading list. High-risk fixes always wait
+  for him.
+- **Limits:** two rounds of review changes per pull request (ADR 0032), and two fix attempts per
+  report on every automatic path (`report-auto-budget.ts`). After that the report stays open and
+  Mushi Mushi starts nothing more on it until a person does, or it is reopened.
+- **Why:** judged per app, a copy fix inherited the record of database fixes. On 2026-12-16 every
+  one of the owner's nine apps counted as likely, so no fix started, low-risk ones included.
+- **Written in:** `packages/server/supabase/functions/_shared/fix-risk.ts`, `report-risk.ts`,
+  `attention-budget.ts`, `attention-budget-db.ts`; ADR 0032, 0055 and 0124, amended 2026-12-17.
+- **Status:** accepted — the risk rule and the low-risk path by the owner, 2026-12-17; the share
+  (50%), the window (30 fixes), the minimum (10) and the floor (10 minutes) are the lead's
+- **Decision-makers:** the owner (2026-12-17); lead (Claude), on the owner's console audit of 2026-12-16
 - **Consulted:** none
-- **Lead's answer (2026-12-16):** the gate is off until the owner sets a number, and then only for apps in ring 0. The share (50%), the window (30 fixes) and the floor (10 minutes) are the owner's to change.
+- **Lead's answer (2026-12-17):** the numbers are the owner's to change.
 - **Owner:** accept / change
 
 ## Text and publishing
