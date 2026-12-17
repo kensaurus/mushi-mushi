@@ -188,7 +188,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
 
       {q.error && <PageLoadError error={q.error} code={q.errorCode} resource="personas" endpoint={path} requestId={q.requestId} onRetry={q.reload} />}
 
-      <p className="text-xs text-fg-muted">
+      <p className="text-sm text-fg-secondary">
         Pick one when you start a{' '}
         <Link className="text-brand underline underline-offset-2" to="/first-user-test">
           first-time user test
@@ -220,7 +220,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
         aside={
           <>
             {n > 0 && canAdd && unusedPresets.length > 0 && (
-              <section aria-labelledby="persona-more-presets" className="flex flex-col gap-2">
+              <section aria-labelledby="persona-more-presets" className="layout-section flex flex-col gap-3">
                 <h2 id="persona-more-presets" className="text-sm font-semibold text-fg">
                   Add from a preset
                 </h2>
@@ -250,7 +250,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
       )}
 
       {n === 0 ? (
-        <section aria-labelledby="persona-presets" className="flex flex-col gap-2">
+        <section aria-labelledby="persona-presets" className="layout-section flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="persona-presets" className="text-sm font-semibold text-fg">
               Start from a preset
@@ -267,7 +267,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
           <PresetGallery presets={data.presets} canAdd={canAdd} adding={adding} onAdd={(id) => void addPreset(id)} />
         </section>
       ) : (
-        <section aria-labelledby="persona-list" className="flex flex-col gap-2">
+        <section aria-labelledby="persona-list" className="layout-section flex flex-col gap-3">
           <h2 id="persona-list" className="text-sm font-semibold text-fg">
             Your personas
           </h2>

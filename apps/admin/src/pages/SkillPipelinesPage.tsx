@@ -45,7 +45,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { useToast } from '../lib/toast'
 import { apiFetch } from '../lib/supabase'
-import { SurfacePanel, HelpBanner, FreshnessPill, Btn, FilterChip, Input } from '../components/ui'
+import { Card, SurfacePanel, HelpBanner, FreshnessPill, Btn, FilterChip, Input } from '../components/ui'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { TabbedSubNav } from '../components/TabbedSubNav'
@@ -752,7 +752,8 @@ function CatalogTab({
         {/* One card, one row per category (18 cards before, each with its own
             frame and shadow). Skills inside are rows, not cards in a card. */}
         {listState === 'list' && (
-        <div className="divide-y divide-edge-subtle overflow-hidden rounded-lg border border-edge-subtle bg-surface-raised" data-testid="skill-categories">
+        <Card>
+        <div className="panel-bleed -my-3 divide-y divide-rule-subtle" data-testid="skill-categories">
         {visibleCategories.map((cat) => {
           const meta = getSkillCategoryMeta(cat)
           const catSkills = grouped[cat] ?? []
@@ -764,7 +765,7 @@ function CatalogTab({
           return (
             <section
               key={cat}
-              className={`border-l-[3px] px-3 py-2 ${meta.accentClass}`}
+              className="px-4 py-2"
               data-testid="skill-category"
             >
               <h3>
@@ -776,7 +777,7 @@ function CatalogTab({
                 >
                   {/* The count sits on the filter chip above; the header repeated it. */}
                   <SkillCategoryHeader meta={meta} count={allCategories.length > 1 ? null : catSkills.length} />
-                  <span className="shrink-0 text-2xs font-normal text-fg-muted">{open ? 'Hide' : 'Show'}</span>
+                  <span className="shrink-0 text-xs font-medium text-link">{open ? 'Hide' : 'Show'}</span>
                 </button>
               </h3>
               {open ? (
@@ -801,9 +802,9 @@ function CatalogTab({
                             <meta.Icon size={12} />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-fg line-clamp-1">{skillDisplayName(skill)}</p>
+                            <p className="text-sm font-medium text-fg line-clamp-1">{skillDisplayName(skill)}</p>
                             {skillSlugIsSecondary(skill.slug, skillDisplayName(skill)) ? (
-                              <p className="text-xs text-fg-muted font-mono mt-0.5">{skill.slug}</p>
+                              <p className="mt-0.5 text-xs text-fg-muted"><code>{skill.slug}</code></p>
                             ) : null}
                             <p className="text-xs text-fg-muted mt-1 line-clamp-2">{skill.description}</p>
                             {skill.chain_slugs?.length > 0 && (
@@ -831,6 +832,7 @@ function CatalogTab({
           )
         })}
         </div>
+        </Card>
         )}
       </div>
 
@@ -1717,7 +1719,7 @@ function SkillCategoryHeader({
       </span>
       <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-fg">{meta.label}</span>
       {count !== null ? <span className="shrink-0 text-2xs text-fg-muted tabular-nums">{count}</span> : null}
-      <span className="min-w-0 truncate text-2xs font-normal text-fg-muted" title={meta.hint}>
+      <span className="min-w-0 truncate text-sm font-normal text-fg-secondary" title={meta.hint}>
         {meta.hint}
       </span>
     </span>

@@ -58,8 +58,8 @@ function UxViewSwitch({ view }: { view: 'runs' | 'scorecard' }) {
   const [params, setParams] = useSearchParams()
   return (
     <SegmentedControl
-      ariaLabel="UX runs view"
-      size="sm"
+      appearance="tabs"
+      ariaLabel="UX runs sections"
       value={view}
       options={[
         { id: 'runs', label: 'Agent runs' },
@@ -149,9 +149,6 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
         helpFlowPath="/ux-runs"
       />
       <UxViewSwitch view="runs" />
-      <p className="text-xs text-fg-muted">
-        Want to know if a new user gets through your app? That is the <Link className="text-brand underline underline-offset-2" to="/first-user-test">first-time user test</Link>.
-      </p>
 
         <PagePosture
           slots={[
@@ -179,14 +176,14 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
 
         {list.data && <UxStartRunCard hasRuns={runs.length > 0} projectId={projectId} />}
         {list.data && runs.length === 0 && (
-          <p className="text-xs text-fg-muted">
+          <p className="text-sm text-fg-secondary">
             Exploring your app never sends a write request. Sign-in screens: run <code>mushi ux login --url http://localhost:5173</code> first.
           </p>
         )}
 
         {runs.length > 0 && (
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-            <nav aria-label="Runs" className="flex shrink-0 flex-col gap-1 lg:w-64">
+            <nav aria-label="Runs" className="layout-section flex shrink-0 flex-col gap-1 lg:w-64">
               {shownRuns.map((r) => (
                 <button
                   key={r.id}
@@ -196,7 +193,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                     setSelectedKey(null)
                   }}
                   aria-current={r.local_run_id === runId}
-                  className={`rounded-md border px-3 py-2 text-left text-xs ${r.local_run_id === runId ? 'border-brand/40 bg-surface-raised' : 'border-edge-subtle hover:bg-surface-raised'}`}
+                  className={`rounded-sm px-3 py-2 text-left text-sm ${r.local_run_id === runId ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`}
                 >
                   <span className="flex items-center justify-between gap-2">
                     <span className="font-medium text-fg">{formatRelative(r.started_at)}</span>
@@ -246,7 +243,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                           type="button"
                           onClick={() => setSelectedKey(s.surface_key)}
                           aria-current={active}
-                          className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs ${active ? 'border-brand/40 bg-surface-raised' : 'border-edge-subtle hover:bg-surface-raised'}`}
+                          className={`flex w-full items-center justify-between gap-2 rounded-sm px-3 py-2 text-left text-sm ${active ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`}
                         >
                           <span className="min-w-0">
                             <span className="flex items-center gap-1.5 truncate font-medium text-fg">
@@ -280,6 +277,9 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
             </div>
           </div>
         )}
+      <p className="text-sm text-fg-secondary">
+        Want to know if a new user gets through your app? That is the <Link className="text-brand underline underline-offset-2" to="/first-user-test">first-time user test</Link>.
+      </p>
     </div>
   )
 }

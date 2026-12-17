@@ -25,10 +25,10 @@ export function PresetGallery({
 }) {
   return (
     <div className="@container/presets">
-      <ul className="grid gap-3 @xl/presets:grid-cols-2 @4xl/presets:grid-cols-3" aria-label="Presets">
+      <ul className="grid gap-x-6 @max-xl/presets:divide-y @max-xl/presets:divide-rule-subtle @xl/presets:grid-cols-2 @xl/presets:gap-y-4 @4xl/presets:grid-cols-3" aria-label="Presets">
         {presets.map((p) => (
-          <li key={p.id} className="min-w-0">
-            <Card className="group flex h-full flex-col gap-2 p-3" data-testid="persona-preset">
+          <li key={p.id} className="min-w-0 @max-xl/presets:py-3 @max-xl/presets:first:pt-0 @max-xl/presets:last:pb-0">
+            <Card className="group flex h-full flex-col gap-2" data-testid="persona-preset">
               <div className="flex items-start gap-3">
                 <PersonaAvatar persona={p} size="md" decorative />
                 <div className="min-w-0 flex-1">

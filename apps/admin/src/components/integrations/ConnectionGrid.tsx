@@ -64,16 +64,17 @@ export const CONNECTION_WORD: Record<ConnectionState, string> = {
   not_connected: 'Not connected',
 }
 
-const TILE_BOX: Record<ConnectionState, string> = {
-  working: 'border-edge bg-surface-raised',
-  checking: 'border-edge bg-surface-raised',
-  attention: 'border-warn/55 bg-warn-muted',
-  expiring: 'border-warn/55 bg-warn-muted',
-  not_connected: 'border-dashed border-edge-subtle bg-surface',
+/** A connected tool is a row of its group's panel (ADR 0147); only one that needs you is tinted. */
+const TILE_TINT: Record<ConnectionState, string> = {
+  working: '',
+  checking: '',
+  attention: 'bg-warn-muted',
+  expiring: 'bg-warn-muted',
+  not_connected: '',
 }
 
 const CONNECT =
-  'inline-flex h-6 max-sm:h-10 items-center rounded-sm border border-edge bg-surface-raised px-2 text-2xs font-semibold text-fg ' +
+  'inline-flex h-6 max-sm:h-10 items-center rounded-sm border border-edge bg-surface-raised px-2 text-xs font-medium text-fg ' +
   'motion-safe:transition-transform motion-safe:duration-150 hover:-translate-y-px hover:border-accent hover:text-accent ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand'
 
@@ -196,7 +197,7 @@ export function ConnectionGrid({
   const byId = new Map(tiles.map((t) => [t.id, t]))
 
   return (
-    <section aria-label="Connections" className="space-y-3" data-testid="integrations-connection-grid">
+    <section aria-label="Connections" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="integrations-connection-grid">
       <PageStatus
         sentence={lead}
         tone={leadTone}
@@ -220,7 +221,7 @@ export function ConnectionGrid({
       )}
       {/* Groups sit on one grid, so every heading starts on a shared column line
           (a wrapping flex row left ERRORS at a different x than FIX AGENT). */}
-      <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-[var(--page-gap,1rem)] sm:grid-cols-2 xl:grid-cols-3">
         {groups.map((g, gi) => {
           const groupTiles = g.tools.map((id) => byId.get(id)).filter((t): t is GridTile => Boolean(t))
           if (groupTiles.length === 0) return null
@@ -228,24 +229,22 @@ export function ConnectionGrid({
           // row of logo + Connect chips (ten identical dashed cards before).
           const live = groupTiles.filter((t) => t.view.state !== 'not_connected')
           const off = groupTiles.filter((t) => t.view.state === 'not_connected')
-          const lone = groupTiles.length === 1
           return (
             <div
               key={gi}
               id={g.id}
-              className="flex min-w-0 max-w-full flex-col scroll-mt-chrome"
+              className="layout-section flex min-w-0 max-w-full flex-col scroll-mt-chrome"
               data-testid="integrations-group"
             >
               {g.heading}
               {g.lede ? <p className="-mt-1 mb-2 w-0 min-w-full text-xs leading-snug text-fg-secondary">{g.lede}</p> : null}
               {live.length > 0 && (
-                <ul className="flex flex-wrap gap-2">
+                <ul className="panel-bleed divide-y divide-rule-subtle border-y border-rule-subtle">
                   {live.map((tile, i) => (
                     <ConnectionTile
                       key={tile.id}
                       tile={tile}
                       index={i}
-                      lone={lone}
                       onOpen={onOpen}
                       onCheck={onCheck}
                       checkRunning={checkingId === tile.id}
@@ -296,7 +295,7 @@ function OffChip({
         data-state={tile.view.state}
         data-status="idle"
         title={word}
-        className="inline-flex min-w-0 items-center gap-1.5 rounded-sm text-xs text-fg-secondary hover:text-fg max-sm:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        className="inline-flex min-w-0 items-center gap-1.5 rounded-sm text-sm text-fg-secondary hover:text-fg max-sm:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       >
         {/* No hollow mark: it read as a radio button, and Connect beside it says it (2026-11-19). */}
         <BrandIcon brand={tile.brand} size={14} decorative />
@@ -312,15 +311,12 @@ function OffChip({
 function ConnectionTile({
   tile,
   index,
-  lone = false,
   onOpen,
   onCheck,
   checkRunning,
 }: {
   tile: GridTile
   index: number
-  /** The group's only tool: the tile takes the row on a phone. */
-  lone?: boolean
   onOpen: (id: GridToolId) => void
   onCheck?: (tile: GridTile) => void
   checkRunning: boolean
@@ -335,7 +331,7 @@ function ConnectionTile({
   return (
     // The open target and Check now are siblings: a button never sits inside a button.
     <li
-      className={`ci-rise flex min-w-0 flex-col overflow-hidden rounded-md border motion-safe:transition-transform motion-safe:duration-150 hover:-translate-y-px ${lone ? 'w-full sm:w-44' : 'w-40'} ${TILE_BOX[state]}`}
+      className={`ci-rise flex min-w-0 items-center ${TILE_TINT[state]}`}
       style={{ animationDelay: `${index * 40}ms` }}
       data-testid={`integration-tile-${tile.id}`}
     >
@@ -349,11 +345,11 @@ function ConnectionTile({
         data-state={state}
         data-status={status}
         title={tile.view.detail ?? (word !== fullWord ? fullWord : undefined)}
-        className="flex min-w-0 flex-1 flex-col gap-0.5 px-2.5 py-2 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
+        className="flex min-h-10 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-1.5 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
       >
         <span className="flex min-w-0 items-center gap-1.5">
           <BrandIcon brand={tile.brand} size={16} decorative />
-          <span className="min-w-0 flex-1 truncate text-xs font-bold text-fg">{tile.label}</span>
+          <span className="min-w-0 truncate text-sm font-medium text-fg">{tile.label}</span>
         </span>{' '}
         {/* The state is one pill (mark + word), not a mark plus a separate uppercase caption. */}
         <span className="flex min-w-0">
@@ -362,7 +358,7 @@ function ConnectionTile({
         {tile.lastAt && tile.lastLabel && state !== 'not_connected' ? (
           // Wraps instead of truncating: a 160px tile cut "Last import 14 minutes ago" to
           // "Last import …" and hid the one fact the line is for (2026-11-24).
-          <span className="line-clamp-2 text-3xs leading-snug text-fg-secondary">
+          <span className="ml-auto text-2xs text-fg-faint">
             {tile.lastLabel} <RelativeTime value={tile.lastAt} />
           </span>
         ) : null}
@@ -370,7 +366,7 @@ function ConnectionTile({
         <span className="sr-only"> {word !== fullWord ? `${fullWord}. ` : ''}Open its settings.</span>
       </button>
       {canCheck && (
-        <span className="px-2.5 pb-2">
+        <span className="pr-4">
           <button
             type="button"
             className={CONNECT}

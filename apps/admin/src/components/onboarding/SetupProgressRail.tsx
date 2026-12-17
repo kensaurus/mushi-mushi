@@ -66,8 +66,7 @@ export function SetupProgressRail({ project, apiKey, onTab, onMintKey, minting, 
     <section
       aria-label="Setup progress"
       data-testid="setup-progress-rail"
-      // mushi-mushi-allowlist: a labelled <section> landmark; Card renders a plain div
-      className="w-full min-w-0 rounded-md border border-edge-subtle bg-surface-raised p-3 sm:p-4"
+      className="layout-section w-full min-w-0"
     >
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="text-sm font-semibold text-fg">
@@ -106,7 +105,7 @@ export function SetupProgressRail({ project, apiKey, onTab, onMintKey, minting, 
           {/* Once the app has checked in: which key, from where. Before that, the snippet's own
               ending says what happens next (R17: the "load any page" sentence showed twice). */}
           {rail.heartbeat && heartbeatSentence(rail.heartbeat) ? (
-            <p className="mt-3 flex min-w-0 items-start gap-2 text-2xs text-fg-muted" data-testid="setup-heartbeat">
+            <p className="mt-3 flex min-w-0 items-start gap-2 text-sm text-fg-secondary" data-testid="setup-heartbeat">
               <span
                 aria-hidden="true"
                 className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${rail.heartbeat ? 'bg-ok' : 'bg-fg-faint'}`}
@@ -121,7 +120,7 @@ export function SetupProgressRail({ project, apiKey, onTab, onMintKey, minting, 
 }
 
 const STATE_RING: Record<SetupRailStep['state'], string> = {
-  done: 'border-ok/40 bg-ok/5',
+  done: 'border-edge-subtle bg-surface-raised',
   current: 'border-brand/50 bg-brand/5 ring-1 ring-inset ring-brand/20',
   todo: 'border-edge-subtle bg-surface',
 }
