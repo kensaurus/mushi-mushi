@@ -1,0 +1,38 @@
+/**
+ * How a report is known (ADR 0143, owner's review r5): "Felt" only for what someone lived; a finding read
+ * in code says so with its level, and only a checked one may be red.
+ */
+import { describe, expect, it } from 'vitest'
+import { mayBeRed, provenanceTag } from './reportProvenance'
+import { feltHeading } from './reporterLabel'
+
+describe('report provenance', () => {
+  it('a finding read in code names its level, and "Not yet rated" when there is none', () => {
+    expect(provenanceTag({ known_by: 'inferred', evidence_level: 'suspected' })).toMatchObject({ word: 'Read in code · Suspected', checked: false })
+    expect(provenanceTag({ known_by: 'inferred', evidence_level: 'verified' })).toMatchObject({ word: 'Read in code · Verified', checked: true })
+    expect(provenanceTag({ known_by: 'inferred', evidence_level: 'reproduced' })).toMatchObject({ word: 'Read in code · Reproduced', checked: true })
+    expect(provenanceTag({ known_by: 'inferred', evidence_level: null })).toMatchObject({ word: 'Read in code · Not yet rated', checked: false })
+    expect(provenanceTag({ known_by: 'inferred', detector: 'audit-security' })!.hint).toContain('(audit-security)')
+  })
+
+  it('nothing for what someone lived, a monitor measured, or an older server', () => {
+    for (const r of [{ known_by: 'lived' }, { known_by: 'observed' }, {}]) expect(provenanceTag(r)).toBeNull()
+  })
+
+  it('only a checked finding read in code may be red', () => {
+    expect(mayBeRed({ known_by: 'inferred', evidence_level: 'suspected' })).toBe(false)
+    expect(mayBeRed({ known_by: 'inferred', evidence_level: null })).toBe(false)
+    expect(mayBeRed({ known_by: 'inferred', evidence_level: 'verified' })).toBe(true)
+    expect(mayBeRed({ known_by: 'lived' })).toBe(true)
+    expect(mayBeRed({})).toBe(true)
+  })
+
+  it('"Felt" only for what someone lived', () => {
+    expect(feltHeading('agent', 'inferred')).toBe('Read in code — by an audit')
+    expect(feltHeading('operator', 'inferred')).toBe('Read in code — by an audit')
+    expect(feltHeading('operator', 'observed')).toBe('Observed')
+    expect(feltHeading('agent', 'observed')).toBe('Observed — by an agent')
+    expect(feltHeading('operator', 'lived')).toBe('Felt — by your team')
+    expect(feltHeading('operator')).toBe('Felt — by your team')
+  })
+})

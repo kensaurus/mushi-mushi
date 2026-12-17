@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-read-in-code",
+      "date": "2026-12-17",
+      "title": "A finding read in code says so, and is red only once checked",
+      "summary": "Bugs rows and the bug page now say \"Read in code · Suspected\" (or Verified, Reproduced, Not yet rated) for a finding an audit worked out from code. Its heading no longer says \"Felt\", which is kept for what someone lived. Its severity is shown in colour only once it was verified or reproduced."
+    },
+    {
       "id": "2026-12-17-agent-account-never-a-person",
       "date": "2026-12-17",
       "title": "An AI agent's own account merges only what the quality gate says to ship",
