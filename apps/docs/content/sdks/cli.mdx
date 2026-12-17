@@ -69,7 +69,7 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 | `mushi config` | View or update CLI config |
 | `mushi upgrade` | Bump installed `@mushi-mushi/*` packages to latest stable |
 | `mushi migrate` | Suggest migration guides based on `package.json` |
-| `mushi project create` | Create project, mint key, write config |
+| `mushi project create` | Create a project, put a send-only key in `.env.local` and a key for your editor in your own CLI config |
 | `mushi doctor` | Local + optional server preflight checks |
 | `mushi nudge` | Print a phase-tuned `Mushi.init()` snippet (`alpha` / `beta` / `ga`) |
 | `mushi widget show` | The bug widget's look as the console serves it: colour, corner, theme, trigger text, launcher |
@@ -998,7 +998,7 @@ console.
 | Variable | Purpose |
 | -------- | ------- |
 | `MUSHI_API_KEY` | Admin or ingest API key (prefer env over `--api-key` flag) |
-| `MUSHI_API_ENDPOINT` | API base URL |
+| `MUSHI_API_ENDPOINT` | API base URL. The key `mushi login` saved is used only for the server it was saved for; for another one, sign in there or set `MUSHI_API_KEY` too |
 | `MUSHI_PROJECT_ID` | Project UUID |
 | `MUSHI_CONSOLE_URL` | Admin console base for CLI hints + browser opens |
 | `MUSHI_BYOK_KEY` | BYOK key value for `mushi keys add` (keeps key out of shell history) |
