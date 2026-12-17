@@ -465,7 +465,7 @@ describe('metric registry: the selectors agree on the walk fixture', () => {
     expect(segments.reduce((n, x) => n + x.value, 0)).toBe(total)
     expect(total).toBe(15)
     // #2: 62 held ships are read after shipping; the strip counts reads before.
-    expect(heldCountsLine({ shipped: 62, unreviewed: 62, high: 18, highUnreviewed: 18 }).text).toContain('read since shipping')
+    expect(heldCountsLine({ shipped: 62, unreviewed: 62, high: 18, highUnreviewed: 18 }).text).toContain('not read since shipping')
     // NEW 3: the banner's total is the doctor card's (every Needs you row).
     const job = (key: string, late: boolean): ScheduledJobRow => ({ key, jobname: key, schedule: '0 * * * *', word: 'Needs you', tone: late ? 'warn' : 'danger', reason: '', lastRunAt: null, failed: !late, late })
     const jobs = summarizeScheduledJobs([job('a', false), job('b', false), job('cron-history-prune', true), { ...job('ok', false), word: 'OK', tone: 'ok' }])

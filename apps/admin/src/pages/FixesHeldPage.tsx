@@ -184,7 +184,7 @@ export function FixesHeldPage() {
             <span className="text-xs tabular-nums text-fg-secondary" data-testid="fixes-held-counts">
               {counts ? (
                 // Each fact in its own tagged span (lib/facts.ts, review 2026-12-16).
-                heldCountsLine(counts).parts.map((p, i) => (p.fact ? <span key={i} {...p.fact}>{p.text}</span> : p.text))
+                heldCountsLine(counts).parts.map((p, i) => (p.fact || p.repeats ? <span key={i} className={p.repeats ? 'sr-only' : undefined} {...p.fact}>{p.text}</span> : p.text))
               ) : (
                 'Not checked: the server sent the list without its counts'
               )}
