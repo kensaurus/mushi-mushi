@@ -43,6 +43,10 @@ When a check fails, the console lists every failed check. A project **owner or
 admin** can choose **Merge anyway** and write why; the reason goes to the audit
 log. An API key, the CLI and MCP never can.
 
+An AI agent that signs in with its own account is not a person here. It merges
+only a fix the quality gate says to ship on that exact commit. It cannot approve
+a request on this page, approve a fix the gate stopped, or merge anyway.
+
 ## Key switches
 
 Two scopes decide what a key may ask for. `mcp:write` includes neither.
