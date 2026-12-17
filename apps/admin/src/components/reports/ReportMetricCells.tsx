@@ -58,16 +58,25 @@ export function LookFirstChip({ bugState, row, className = '' }: LookFirstChipPr
 
 interface SeverityCellProps {
   severity: string | null | undefined
+  /** A finding read in code that nobody checked: its severity in words, never red (ADR 0143). */
+  muted?: boolean
 }
 
 /** Severity as a SeverityPill: glyph + word in the severity tone (Crit red =
  *  the Fix button, High amber = Triage). It replaced a 4-segment strip plus a
  *  tinted "Crit" word that read as highlighted text (2026-11-27). */
-export function TableSeverityCell({ severity }: SeverityCellProps) {
+export function TableSeverityCell({ severity, muted = false }: SeverityCellProps) {
   if (!severity) {
     return <span className="text-2xs text-fg-muted">—</span>
   }
   const traffic = SEVERITY_TRAFFIC[severity as keyof typeof SEVERITY_TRAFFIC]
+  if (muted) {
+    return (
+      <span className="text-2xs text-fg-muted" title="Not checked yet, so not shown in colour" data-testid="severity-unchecked">
+        {traffic?.label ?? severity}
+      </span>
+    )
+  }
   return (
     <Tooltip portal content={`Severity: ${traffic?.label ?? severity}`}>
       <span className="inline-flex min-w-0 max-w-full">

@@ -31754,10 +31754,24 @@ each at the lower bound of its reading time. Home's N6 tile shows the same numbe
 
 Under the table, **Set your weekly reading time** asks how many minutes a week you can read fixes
 that need you. Nothing is filled in for you. Until you set it, no fix waits for it, and N6 reads
-Needs you. Once it is set, a fix Mushi Mushi would start on its own that is likely to need you starts
-only while what already waits for you, plus that fix, fits in that time. Otherwise it waits, and
-Home's N6 tile says **Waiting for your time**. Your own **Fix it**, and fixes unlikely to need you,
-never wait. "Likely" comes from the files the report names. A high-risk one (the database, sign-in,
+Needs you.
+
+Once it is set, the page shows two numbers that are never compared with each other:
+
+- **This week's new reading**: the fixes Mushi Mushi started on its own in the last 7 days that are
+  likely to need you, at the least time they take to read, out of the part of your week for new
+  fixes. A bar shows what they take, what is left, and what is kept for the fixes that already wait
+  (half, unless you change it under **Change your weekly reading time**).
+- **Waiting for you to read**: everything that already waits, how many weeks it lasts at the time you
+  keep for it, and how much of it shipped over 30 days ago with nobody ever reading it.
+
+Beside each setting, a mark says who set it and whether that was verified. A change that lets Mushi
+Mushi do more (more minutes, a smaller share for what waits, a lower target) asks you to verify it's
+you first. A change the other way saves at once.
+
+When the week's new reading fills its part, the next fix likely to need you waits, the most urgent
+goes first, and Home's N6 tile says **Waiting for your time**. Your own **Fix it**, and fixes
+unlikely to need you, never wait. "Likely" comes from the files the report names. A high-risk one (the database, sign-in,
 payments, dependencies, CI and similar), or a report that names no file, always counts. A low-risk
 one counts when half or more of the app's last 30 low-risk fixes needed a person, or when fewer than
 10 were reviewed. This rolls out to apps in the early-access ring first.
@@ -35338,9 +35352,11 @@ description: "Sign-offs in the Mushi Mushi console lists the fixes the AI review
 
 When the AI review says **hold** or **fix first**, a person decides whether the fix ships. A note
 in a batch pull request does not decide. Sign-offs lists the held fixes that shipped in the last
-30 days with no person deciding, in this order:
+30 days with no person deciding, and the older ones nobody read: a fix never leaves by getting old.
+The order:
 
-1. fixes whose bug **came back** after shipping;
+1. fixes whose bug **came back** after shipping, or that **broke something after merging** (CI failed
+   on the merge);
 2. **high-risk** fixes: server functions, payments, dependencies, deploy settings, or a fix with
    no stored file list (its risk is unknown, so it is read like a high-risk one);
 3. the rest.
@@ -35365,6 +35381,19 @@ in reading order is open when the page loads. The open fix shows:
     check, it does not count as a person's decision.
 
 Tick several rows and choose **I read them: fine** to decide them with one check.
+
+### Read a sample
+
+When many low and medium risk fixes wait, you can read a few that Mushi Mushi picks at random. Each
+choice says what it proves before you start: with 44 waiting, reading 19 with no fault means you can
+be 95% sure at most 4 of the 44 are faulty. A fix counts as read only once you opened its diff here
+and said it is fine.
+
+- If one needs a fix, the sample proves nothing about the rest. Read the rest.
+- If none does, **Accept the other 25 without reading** asks you to verify it's you. Those fixes are
+  marked as accepted, never as read.
+
+High and unknown risk fixes are never in a sample.
 
 Agent accounts can open this page. Their choices never count as a person's: "fine" is refused,
 and "needs a fix" is shown as the agent's.

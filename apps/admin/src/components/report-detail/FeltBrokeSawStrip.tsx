@@ -48,6 +48,7 @@ import {
   type ExperienceView,
 } from '../../lib/experienceView'
 import { feltHeading } from '../../lib/reporterLabel'
+import { ProvenanceTag } from '../reports/ProvenanceTag'
 import { SIGN_HINT, SIGN_KINDS, SIGN_LABEL, reportEvidence, writtenByPerson } from '../../lib/assessment'
 import { EVIDENCE_RUNG, RUNG_KEY_LINE, evidenceRung } from '../../lib/evidenceRung'
 import { clipAtWord } from '../../lib/clipText'
@@ -73,6 +74,10 @@ export interface FeltBrokeSawReport extends ClaimsReport {
   /** Who wrote it, as stored (end_user, operator, tester, agent, machine): the Felt column's subject. */
   reporter_kind?: string | null
   sdk_package?: string | null
+  /** ADR 0143: how it is known and how sure it is; absent from an older server. */
+  known_by?: string | null
+  evidence_level?: string | null
+  detector?: string | null
 }
 
 /** The guard fields the rung reads (lib/bugGuards.ts GuardRow): an active guard is a fail-to-pass proof. */
@@ -128,7 +133,10 @@ export function FeltBrokeSawStrip({
     <section aria-label="Felt, broke, saw" className="layout-section mb-3" data-testid="felt-broke-saw">
       <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-3 [&>*]:min-w-0">
         <div data-testid="fbs-felt">
-          <dt className="text-2xs font-semibold text-fg-secondary" data-testid="fbs-felt-heading">{feltHeading(report.reporter_kind)}</dt>
+          <dt className="text-2xs font-semibold text-fg-secondary" data-testid="fbs-felt-heading">{feltHeading(report.reporter_kind, report.known_by)}</dt>
+          <dd>
+            <ProvenanceTag report={report} />
+          </dd>
           {quote && (
             <dd className="text-fg" data-testid="fbs-quote" title={quote !== words ? words ?? undefined : undefined}>
               “{quote}”

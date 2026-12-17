@@ -18,6 +18,7 @@
  *          (P1-9). The state of each promise is the tiles' (promiseTile), as on Home and Judge (P0-2).
  */
 
+import { useSettingMarks } from '../lib/settingMarks'
 import { NoAppState } from '../components/NoAppState'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
@@ -56,9 +57,12 @@ export function PromisesPage() {
   const q = usePageData<PromiseHealthData>(promiseHealthPath(projectId))
   const owner = usePageData<PromiseOwnerData>(promiseOwnerPath(projectId))
   const data = withOwner(q.data, owner.data)
+  // Who set each setting that binds agents, and whether that was verified (ADR 0144).
+  const marks = useSettingMarks(projectId)
   const reload = () => {
     q.reload()
     owner.reload()
+    marks.reload()
   }
   const header = (
     <PageHeaderBar
@@ -84,10 +88,10 @@ export function PromisesPage() {
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-promises">
       {header}
-      {data ? <NorthStarLine projectId={projectId} baseline={data.baseline} editable onSaved={reload} /> : null}
+      {data ? <NorthStarLine projectId={projectId} baseline={data.baseline} editable onSaved={reload} marks={marks.marks} /> : null}
       {data ? <PromisesTable data={data} now={Date.now()} /> : null}
-      {data?.attention?.canSet ? <AttentionBudgetDrawer projectId={projectId} attention={data.attention} onSaved={reload} /> : null}
-      {data?.canSetTargets ? <PromiseTargetsDrawer projectId={projectId} data={data} onSaved={reload} /> : null}
+      {data?.attention?.canSet ? <AttentionBudgetDrawer projectId={projectId} attention={data.attention} onSaved={reload} marks={marks.marks} /> : null}
+      {data?.canSetTargets ? <PromiseTargetsDrawer projectId={projectId} data={data} onSaved={reload} marks={marks.marks} /> : null}
     </div>
   )
 }

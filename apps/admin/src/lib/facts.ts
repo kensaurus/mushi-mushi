@@ -25,7 +25,7 @@
 
 import type { HeldCounts } from './heldCounts'
 import type { PromiseHealthMetric } from './promiseHealth'
-import type { AttentionSummary } from './attention'
+import { minutesWords, type AttentionSummary } from './attention'
 
 export type FactId =
   | 'held.read_least_minutes'
@@ -35,6 +35,7 @@ export type FactId =
   | 'fixes.shipped_no_decision_30d'
   | 'fixes.shipped_before_read_30d'
   | 'supervision.debt_minutes'
+  | 'supervision.week_minutes'
 
 export interface FactValue {
   value: number
@@ -91,13 +92,13 @@ export const FACTS: Readonly<Record<FactId, FactDef>> = {
   'held.shipped_past_hold_30d': {
     id: 'held.shipped_past_hold_30d',
     name: 'Held fixes shipped past a hold',
-    scope: 'Fixes the AI review held that shipped inside a batch in the last 30 days.',
+    scope: 'Fixes the AI review held that shipped inside a batch in the last 30 days, and older ones nobody read.',
     words: (v) => `${v.value} held ${v.value === 1 ? 'fix' : 'fixes'} shipped past a hold`,
   },
   'held.not_read_since_ship_30d': {
     id: 'held.not_read_since_ship_30d',
     name: 'Held fixes not read since shipping',
-    scope: 'Of the held fixes shipped past a hold in 30 days, the ones no person has read since they shipped.',
+    scope: 'Of the held fixes shipped past a hold, however long ago, the ones no person has read since they shipped.',
     words: (v) => `${v.value} not read since shipping`,
   },
   'held.shipped_unsigned_30d': {
@@ -119,6 +120,17 @@ export const FACTS: Readonly<Record<FactId, FactDef>> = {
     name: 'Waiting for you to read',
     scope: "The least time it takes to read what waits on you, across your apps: held high-risk fixes nobody read since they shipped (Sign-offs), and open pull requests the AI review held. Each at its reading time's lower bound.",
     words: (v) => atLeastWords(v.value),
+  },
+  'supervision.week_minutes': {
+    id: 'supervision.week_minutes',
+    name: "This week's new reading",
+    scope: 'The fixes Mushi Mushi started on its own in the last 7 days that are likely to need you, at the least time they take to read, out of the part of your week for new fixes. What already waits is not in it.',
+    words: ({ value, of = 0 }) =>
+      value === 0
+        ? `none of the ${minutesWords(of)} for new fixes used`
+        : value > of
+          ? `${atLeastWords(value)}, over the ${minutesWords(of)} for new fixes`
+          : `${atLeastWords(value)} of the ${minutesWords(of)} for new fixes`,
   },
   'fixes.shipped_before_read_30d': {
     id: 'fixes.shipped_before_read_30d',
@@ -181,4 +193,9 @@ export function shippedBeforeRead(s: { shippedUnread: number | null; shipped: nu
 /** supervision.debt_minutes: the server's one sum (attention-budget-db.ts ownerDebt); null when not read. */
 export function supervisionDebt(a: Pick<AttentionSummary, 'debt'> | null | undefined): FactValue | null {
   return a?.debt ? { value: a.debt.minutes } : null
+}
+
+/** supervision.week_minutes: the week as the gate reads it; null while no time is set, or when not read. */
+export function weekReading(a: Pick<AttentionSummary, 'week'> | null | undefined): FactValue | null {
+  return a?.week ? { value: a.week.usedMinutes, of: a.week.forNewMinutes } : null
 }

@@ -22,6 +22,9 @@
  *          lib/heldReason.ts), with the full sentence as its tooltip.
  */
 
+import { saveSetting, useSettingMarks } from '../../lib/settingMarks'
+import { SettingMarkChip } from '../settings/SettingMarkChip'
+import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { InfoHint } from '../ui/fields'
 import { consoleDate } from '../../lib/format'
 import { useCallback, useEffect, useState } from 'react'
@@ -119,6 +122,8 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
   const [release, setRelease] = useState<ReleaseSettings | null>(null)
   const [saving, setSaving] = useState(false)
   /** Decide for me waiting for its reason: the value the person picked. */
+  const proof = useVerifyItsYou()
+  const marks = useSettingMarks(projectId)
   const [decidePending, setDecidePending] = useState<boolean | null>(null)
   const [decideWhy, setDecideWhy] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -163,15 +168,22 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     const before = release
     setRelease({ ...release, ...patch })
     setSaving(true)
-    const res = await saveReleaseSettings(projectId, patch)
+    const res = await saveSetting(proof.ask, patch.autoDecide === true ? 'Decide for me: on' : 'How fixes are released', () => saveReleaseSettings(projectId, patch))
     setSaving(false)
+    if (!res) {
+      setRelease(before)
+      return
+    }
     if (!res.ok) {
       setRelease(before)
       toast.push({ tone: 'error', message: res.error?.message ?? 'Could not save how fixes are released.' })
       return
     }
     // Read back who changed Decide for me, when and why, for the panel line.
-    if (patch.autoDecide !== undefined) void load()
+    if (patch.autoDecide !== undefined) {
+      void load()
+      marks.reload()
+    }
   }
 
   const saveDecide = async () => {
@@ -304,6 +316,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
               </select>
             </label>
           )}
+          <SettingMarkChip marks={marks.marks} keys={['decide_for_me']} />
           <Toggle
             label="Decide for me"
             ariaLabel="Let Mushi Mushi merge approved fixes and close held ones"

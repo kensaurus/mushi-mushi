@@ -6,11 +6,24 @@
  *          pick another baseline in a drawer (NorthStarBaselineDrawer); the data's pick is the default.
  */
 
+import type { SettingMarks } from '../../lib/settingMarks'
 import { Link } from 'react-router-dom'
 import { NorthStarBaselineDrawer } from './NorthStarBaselineDrawer'
 import { baselineLine, BUILDERS_LINE, showBuildersLine, type BaselineAnswer } from '../../lib/northStar'
 
-export function NorthStarLine({ projectId, baseline, editable = false, onSaved }: { projectId: string; baseline: BaselineAnswer | null | undefined; editable?: boolean; onSaved?: () => void }) {
+export function NorthStarLine({
+  projectId,
+  baseline,
+  editable = false,
+  onSaved,
+  marks,
+}: {
+  projectId: string
+  baseline: BaselineAnswer | null | undefined
+  editable?: boolean
+  onSaved?: () => void
+  marks?: SettingMarks | null
+}) {
   const line = baselineLine(baseline)
   const builders = showBuildersLine(projectId)
   if (!line && !builders) return null
@@ -32,7 +45,7 @@ export function NorthStarLine({ projectId, baseline, editable = false, onSaved }
         </p>
       ) : null}
       {/* The owner's pick lives in a drawer: a status page sets nothing up (IA rule 5). */}
-      {editable && baseline?.canSet && baseline.apps.length > 1 ? <NorthStarBaselineDrawer projectId={projectId} baseline={baseline} onSaved={onSaved} /> : null}
+      {editable && baseline?.canSet && baseline.apps.length > 1 ? <NorthStarBaselineDrawer projectId={projectId} baseline={baseline} onSaved={onSaved} marks={marks} /> : null}
     </div>
   )
 }

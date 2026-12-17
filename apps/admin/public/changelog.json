@@ -57,6 +57,24 @@
       }
     },
     {
+      "id": "2026-12-17-setting-marks",
+      "date": "2026-12-17",
+      "title": "Settings that let Mushi Mushi do more say who set them, and ask you to verify",
+      "summary": "Your weekly reading time, N6 targets, the baseline app, Decide for me and early access now show \"Set by the owner, verified\" or \"Not verified\". A change that lets Mushi Mushi do more on its own asks you to verify it's you first. A change that makes it do less saves at once."
+    },
+    {
+      "id": "2026-12-17-read-in-code",
+      "date": "2026-12-17",
+      "title": "A finding read in code says so, and is red only once checked",
+      "summary": "Bugs rows and the bug page now say \"Read in code · Suspected\" (or Verified, Reproduced, Not yet rated) for a finding an audit worked out from code. Its heading no longer says \"Felt\", which is kept for what someone lived. Its severity is shown in colour only once it was verified or reproduced."
+    },
+    {
+      "id": "2026-12-17-budget-in-words",
+      "date": "2026-12-17",
+      "title": "Your reading time, in words you can't misread",
+      "summary": "Promises now shows this week's new reading against your weekly time, with a bar, and what already waits as its own number: how many weeks it lasts, and how much of it nobody ever read. The two are never compared. Sign-offs can pick a random sample of the low and medium risk fixes and says what reading it proves. An app on a version that isn't released yet now reads \"Up to date (the next version isn't out yet)\"."
+    },
+    {
       "id": "2026-12-17-agent-account-never-a-person",
       "date": "2026-12-17",
       "title": "An AI agent's own account merges only what the quality gate says to ship",
