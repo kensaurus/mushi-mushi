@@ -1217,8 +1217,9 @@ forwardToApiLoop([
   '/v1/admin/projects/:id/security-workflow/pr',
   '/v1/admin/projects/:id/releases/:rid/*',
 ]);
-// Fine-tuning (fine-tuning.ts, its OpenAI webhook included); api size budget, 2026-11-27.
-forwardToApiLoop(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webhooks/fine-tuning/openai']);
+// Fine-tuning (fine-tuning.ts, its OpenAI webhook included); api size budget, 2026-11-27; api-repo since
+// 2026-12-17 (api-loop's upload budget).
+forwardToApiRepo(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webhooks/fine-tuning/openai']);
 // Known holes in dependencies and the runtime (ADR 0038); api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/:id/vulnerabilities/*']);
 // The Security page's groups run in api-more (upload budgets, 2026-12-04 r2):

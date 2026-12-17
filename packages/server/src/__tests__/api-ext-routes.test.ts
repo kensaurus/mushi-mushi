@@ -61,7 +61,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'ux-captures', register: 'registerUxCaptureRoutes', count: 1 },
   { file: 'personas', register: 'registerPersonaRoutes', count: 3 },
   { file: 'security-proof', register: 'registerSecurityProofRoutes', count: 5 },
-  { file: 'fine-tuning', register: 'registerFineTuningRoutes', count: 9 },
   // 2026-11-30: api and api-ext over their upload budgets again, so rarely
   // called groups from both moved here (scripts/deploy-edge-function.test.mjs).
   { file: 'site-watch', register: 'registerSiteWatchRoutes', count: 2 },
@@ -200,6 +199,8 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'digest', register: 'registerDigestRoutes', count: 3 },
   // 2026-12-16, from api-ext (its upload budget, when the read-only audit steps took it past): skill runs.
   { file: 'skill-runs', register: 'registerSkillRunRoutes', count: 3 },
+  // 2026-12-17, from api-loop (2.5 kB under its upload budget in batch 3): fine-tuning and its webhook.
+  { file: 'fine-tuning', register: 'registerFineTuningRoutes', count: 9 },
 ]
 
 describe('route groups that run in api-more', () => {
