@@ -218,3 +218,19 @@ of a design review.
   or lifted rollback does not count.
 - Revert, roll back, lift a freeze, approve a held commit and change the
   policy write their audit row first: no row, no change (ADR 0090).
+
+## Amended 2026-12-17: risk is read from the bug too, not only the file names
+
+A fix to a yearly tax limit in `reminder.service.ts` read as ordinary code, and a
+fix to who may read whose jobs was rated low by its AI review. `changeRisk` now
+reads three things, and any one makes a fix high risk: the paths (tax, payroll,
+refunds, tenancy and roles added), the changed lines, and what the bug's report
+and diagnosis say (`_shared/risk-words.ts`). Every gate that asks for a person
+uses this one rule, and the stored AI review risk can only be raised by it. A
+report that cannot be read counts as high.
+
+Measured on 492 pull requests of ten apps (21 days to 2026-12-17): 43 more read
+as high risk, 31 of them in the one app that does tax, none in five apps. All 43
+came from the report's words; the changed lines added none beyond that, and stay
+as a net for a report that says little. Single words such as "account" or "role"
+are left out on purpose: ordinary reports use them.

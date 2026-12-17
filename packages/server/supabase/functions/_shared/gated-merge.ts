@@ -45,6 +45,10 @@
  *          merges only an AI fix whose quality gate says ship on the exact head
  *          being merged (agentAccountRefusal below, ADR 0088 amendment).
  *
+ *          In an app where "Only the owner merges" is on, nothing but an owner's own
+ *          merge passes, and it needs their fresh proof; no verdict, role or reason
+ *          gets past it (ownerOnlyRefusal below, ADR 0088 amendment).
+ *
  *          A service caller (`caller: 'service'`, the fix-verifier worker's
  *          verified merge, ADR 0035) never overrides anything; it also needs
  *          the verdict to be "merge" and names the head it checked
@@ -64,6 +68,7 @@ import { overrideRefusal } from './fix-review.ts'
 import { recordMergedHead, type MergedHeadTarget } from './fix-verify-db.ts'
 import { safetyCheck } from './safety-stops.ts'
 import { activeFreezes, freezeMessage, readQualityMode, readStoredVerdict } from './quality-gate-read.ts'
+import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from './owner-merges.ts'
 import { isAgentAccount } from './fix-decisions.ts'
 import { mushiCheckMergeRefusals } from './pr-check-read.ts'
 import { activeAskRefusal } from './person-changes-db.ts'
@@ -312,6 +317,21 @@ async function agentAccountRefusal(
   }
 }
 
+/**
+ * "Only the owner merges": null when this merge may go on. Anything but a console session of an owner
+ * who just proved it is them is refused: Mushi's own merges, an admin, an API key (a person confirmed in
+ * their client or not), an agent's account. A key's request still passes (`checkOnly`): it merges nothing
+ * and asks the owner.
+ */
+async function ownerOnlyRefusal(db: SupabaseClient, input: GatedMergeInput, person: boolean): Promise<{ code: string; message: string } | null> {
+  const rule = await ownerMergesOnly(db, input.projectId)
+  if (rule === 'off' || input.checkOnly) return null
+  if (rule === 'unread') return { code: 'OWNER_RULE_UNAVAILABLE', message: 'Mushi Mushi could not read who may merge in this app, so it merged nothing. Try again in a minute.' }
+  if (!person || input.role !== 'owner') return { code: 'OWNER_MERGES', message: OWNER_MERGES_MESSAGE }
+  if (input.personVerified === true) return null
+  return proofRefusalBody(input.personProofRefusal, 'to merge in this app')
+}
+
 /** One gate that refused, and whether a console owner/admin may merge past it with a reason. */
 export interface GateFailure {
   code: string
@@ -395,6 +415,8 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
   if (!safety.allowed) {
     return { ok: false, status: safety.code === 'SAFETY_UNAVAILABLE' ? 503 : 423, code: safety.code, message: safety.reason, review: null }
   }
+  const ownerOnly = await ownerOnlyRefusal(db, input, person)
+  if (ownerOnly) return { ok: false, status: ownerOnly.code === 'OWNER_RULE_UNAVAILABLE' ? 503 : 409, code: ownerOnly.code, message: ownerOnly.message, review: null, overridable: false }
   let pull = input.pull ?? null
   if (!pull) {
     try {
@@ -644,7 +666,7 @@ async function agentQueuedMembers(db: SupabaseClient, attemptIds: string[]): Pro
 }
 
 export type GatedTrainOutcome =
-  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'CI_FAILED' | 'CI_PENDING' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE' | 'RELEASE_FROZEN' | 'QUALITY_UNAVAILABLE' | 'MUSHI_CHECK'; message: string; refused: TrainRefusal[] }
+  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'CI_FAILED' | 'CI_PENDING' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE' | 'RELEASE_FROZEN' | 'QUALITY_UNAVAILABLE' | 'MUSHI_CHECK' | 'OWNER_MERGES'; message: string; refused: TrainRefusal[] }
   | { ok: true; result: MergeResult }
 
 /**
@@ -664,6 +686,7 @@ export async function gatedTrainMerge(
   // A train is Mushi merging on its own (ADR 0092).
   const safety = await safetyCheck(db, input.projectId, 'merge_auto')
   if (!safety.allowed) return { ok: false, code: safety.code, message: safety.reason, refused: [] }
+  if ((await ownerMergesOnly(db, input.projectId)) !== 'off') return { ok: false, code: 'OWNER_MERGES', message: OWNER_MERGES_MESSAGE, refused: [] }
   const own = await connectedRepoRefs(db, input.projectId)
   if (!own.some((r) => sameRepo(r, input.ref))) {
     return { ok: false, code: 'REPO_NOT_IN_PROJECT', message: `${input.ref.owner}/${input.ref.repo} is not one of this project's repositories.`, refused: [] }

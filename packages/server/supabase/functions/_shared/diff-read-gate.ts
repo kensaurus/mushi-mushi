@@ -7,7 +7,9 @@
  *   needs a read   the diff's risk is high (`changeRisk`, ADR 0102: an unread
  *                  file list counts as high), or it deletes data. The high
  *                  tier already covers sign-in, permissions, payments,
- *                  secrets and migrations (the ADR 0124 §7 list).
+ *                  secrets and migrations (the ADR 0124 §7 list), and since
+ *                  2026-12-17 tax and accounting. An area the bug's report
+ *                  names counts too (risk-words.ts).
  *   evidence       on the head being merged, either
  *                    - a person's console view of the fix that lasted at
  *                      least a minute (dwell bucket lt5m, lt15m or ge15m), or
@@ -33,7 +35,7 @@ export interface DiffReadNeed {
 }
 
 /** The order the reason names areas in: the ones a person most needs to see first. */
-const AREA_ORDER = ['sign-in', 'payments', 'permissions', 'secrets', 'the database', 'deleting data']
+const AREA_ORDER = ['sign-in', 'payments', 'tax and accounting', 'permissions', 'secrets', 'the database', 'deleting data']
 
 /**
  * Added lines that delete data: SQL DELETE / TRUNCATE / DROP, an ORM delete
@@ -62,9 +64,9 @@ function orderAreas(areas: Iterable<string>): string[] {
   return set.sort((a, b) => rank(a) - rank(b))
 }
 
-/** Whether this diff needs a person to read it before it merges, from the live file list. */
-export function diffReadNeed(files: readonly DiffFile[], complete: boolean): DiffReadNeed {
-  const risk = changeRisk(files.map((f) => ({ filename: f.filename, patch: f.patch })), complete)
+/** Whether this diff needs a person to read it before it merges, from the live file list and the areas its report names. */
+export function diffReadNeed(files: readonly DiffFile[], complete: boolean, about: readonly string[] = []): DiffReadNeed {
+  const risk = changeRisk(files.map((f) => ({ filename: f.filename, patch: f.patch })), complete, about)
   const areas = risk.high.map((h) => h.what)
   const deletes = deletesData(files)
   if (deletes) areas.push('deleting data')

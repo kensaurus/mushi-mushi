@@ -17,6 +17,7 @@ export const SETTING_KEYS = [
   'decide_for_me',
   'merge_without_ci',
   'ready_local_drafts',
+  'owner_merges_only',
   'north_star_baseline',
   'release_ring',
   'release_flag',
@@ -72,6 +73,9 @@ export function loosens(c: SettingChange): boolean {
     case 'merge_without_ci':
     case 'ready_local_drafts':
       return c.to === true
+    // Anyone but the owner may merge once it is off (loosen-rule.ts says who may turn it off).
+    case 'owner_merges_only':
+      return c.to === false
     // Which app speaks for the users; null goes back to what the data says.
     case 'north_star_baseline':
       return c.to !== null

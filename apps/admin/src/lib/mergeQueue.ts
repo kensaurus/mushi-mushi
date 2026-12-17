@@ -98,6 +98,8 @@ export interface ReleaseSettings {
   mergeWithoutCi?: boolean
   /** A "merge" review marks a local worker's draft ready (so trains can merge it). Off by default; absent on older API responses. */
   readyLocalDrafts?: boolean
+  /** "Only the owner merges": Mushi merges nothing here and an owner's merge asks for their check. Off by default; absent on older API responses. */
+  ownerMergesOnly?: boolean
 }
 
 export const TRAIN_INTERVAL_OPTIONS = [60, 180, 360, 720, 1440] as const
@@ -147,7 +149,7 @@ export async function loadMergeQueue(projectId: string | null) {
   return apiFetch<{ rows: MergeQueueRow[]; trains?: ReleaseTrain[]; release?: ReleaseSettings[] }>(`/v1/admin/merge-queue${qs}`, { cache: 'no-store' })
 }
 
-export async function saveReleaseSettings(projectId: string, patch: Partial<Pick<ReleaseSettings, 'mode' | 'intervalMinutes' | 'maxMembers' | 'autoDecide' | 'mergeWithoutCi' | 'readyLocalDrafts'>> & { reason?: string }) {
+export async function saveReleaseSettings(projectId: string, patch: Partial<Pick<ReleaseSettings, 'mode' | 'intervalMinutes' | 'maxMembers' | 'autoDecide' | 'mergeWithoutCi' | 'readyLocalDrafts' | 'ownerMergesOnly'>> & { reason?: string }) {
   return apiFetch<Record<string, unknown>>(`/v1/admin/projects/${encodeURIComponent(projectId)}/release-settings`, {
     method: 'PUT',
     body: JSON.stringify(patch),

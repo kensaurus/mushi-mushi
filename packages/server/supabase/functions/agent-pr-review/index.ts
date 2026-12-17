@@ -130,6 +130,7 @@ import { cursorReviewTurn, type CursorReviewTurn, type CursorReviewTurnInput } f
 import { CURSOR_REVIEW_POLL_MS, type CursorReviewState } from '../_shared/cursor-review.ts'
 import { modelFamily } from '../_shared/model-router.ts'
 import { changeRisk, riskSeverity } from '../_shared/quality-gate.ts'
+import { fixAboutAreas } from '../_shared/fix-about-db.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import {
   AGENT_PR_REVIEW_SYSTEM_PROMPT,
@@ -1117,6 +1118,8 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
 
   // A combined fix (ADR 0111): its other reports, so the review judges the PR against every one.
   const members = await memberReports(db, attempt.id)
+  // One risk rule (quality-gate.ts changeRisk): the files, their changed lines and what the bug's report names.
+  const sensitive = changeRisk(listed.files.map((f) => ({ filename: f.filename, patch: f.patch ?? null })), listed.complete, await fixAboutAreas(db, [attempt.id]))
   let compare: ReviewCompare | null = null
   if (memory?.verdict && memory.head_sha && memory.head_sha !== details.headSha && memory.fresh_requested !== true) {
     compare = await (deps.fetchCompare ?? defaultFetchCompare)(db, attempt, ref, memory.head_sha, details.headSha).catch(() => null)
@@ -1240,7 +1243,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       now,
       // Recall is worth more on sign-in, payments and data than on a check's baseline (ADR 0140).
       // An unread file list counts as the riskiest tier.
-      tier: listed.complete ? (riskSeverity(changeRisk(listed.files.map((f) => ({ filename: f.filename, patch: null })), true).high.map((h) => h.what)) ?? 3) : 1,
+      tier: listed.complete ? (riskSeverity(sensitive.high.map((h) => h.what)) ?? 3) : 1,
     })
     if (turn.kind === 'pending') {
       // Back to the queue without counting a try: the Cursor run is working.
@@ -1334,6 +1337,8 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   // logged per model. Measure only; it never changes the verdict (Q8).
   const review: NormalizedReview = {
     ...normalized,
+    // The reviewer called a tax fix and a cross-account read low risk (2026-12-17): its word can raise the risk, never lower it.
+    risk: sensitive.tier === 'high' ? 'high' : normalized.risk,
     summary: (await guardProse(normalized.summary, { surface: 'review_summary', model })).text,
   }
   const tokens = extractLlmUsage(result)

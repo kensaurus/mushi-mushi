@@ -318,17 +318,17 @@ interface HeldAttempt {
 async function readHeldAttempt(db: Db, projectId: string, attemptId: string): Promise<HeldAttempt | 'not_held' | 'read_failed' | null> {
   const { data: attempt, error } = await db
     .from('fix_attempts')
-    .select('id, project_id, report_id, pr_number, pr_url, merged_via_pr_number, shipped_at, commit_sha, files_changed')
+    .select('id, project_id, report_id, pr_number, pr_url, merged_via_pr_number, shipped_at, commit_sha, files_changed, expectation')
     .eq('id', attemptId)
     .eq('project_id', projectId)
     .maybeSingle()
   if (error) return 'read_failed'
-  const row = attempt as (HeldAttempt['attempt'] & { files_changed?: unknown }) | null
+  const row = attempt as (HeldAttempt['attempt'] & { files_changed?: unknown; expectation?: unknown }) | null
   if (!row) return null
   // A copy: the row read is never changed.
-  const { files_changed, ...at } = row
+  const { files_changed, expectation, ...at } = row
   const files = Array.isArray(files_changed) ? files_changed.filter((f): f is string => typeof f === 'string') : []
-  const high = heldRiskOf(files).isHigh
+  const high = heldRiskOf(files, expectation).isHigh
   const { data: review } = await db
     .from('fix_reviews')
     .select('verdict')

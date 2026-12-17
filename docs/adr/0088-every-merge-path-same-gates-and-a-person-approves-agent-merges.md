@@ -144,3 +144,19 @@ the "you" a *needs you* waits for and let it merge without a verdict. Now:
 `gatedMergePullRequest` requires `userId`, so a new merge route cannot leave out
 whose merge it is. Nothing in the console loosens this rule. A person's merges
 are unchanged.
+
+## Amended 2026-12-17: an app where only the owner merges
+
+Recorded by the lead; not yet confirmed by the owner in the console.
+
+`project_settings.owner_merges_only`, per app, off by default. Where it is on,
+it wins over everything else: the queue, trains, Decide for me, the verified
+merge, an admin, an API key and an AI agent's account are all refused
+(`OWNER_MERGES`), whatever the verdict. An owner merges from the console with a
+fresh passkey or authenticator proof. A setting that cannot be read refuses.
+
+- Turning it on only tightens, so an owner or admin may, an agent's account
+  included. Turning it off is an owner's, never an agent account's
+  (`_shared/loosen-rule.ts`, where the check that it is really the owner belongs).
+- A key's merge request still reaches the owner: it merges nothing by itself.
+- It cannot stop a merge made on GitHub. That needs a branch protection rule.

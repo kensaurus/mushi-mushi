@@ -39,6 +39,8 @@ describe('which way loosens', () => {
     ['merge_without_ci', false, true, true],
     ['merge_without_ci', true, false, false],
     ['ready_local_drafts', false, true, true],
+    ['owner_merges_only', true, false, true],
+    ['owner_merges_only', false, true, false],
     ['north_star_baseline', null, 'app-a', true],
     ['north_star_baseline', 'app-a', null, false],
     ['release_ring', 1, 0, true],

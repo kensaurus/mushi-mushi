@@ -244,11 +244,14 @@ export function heldReadBucket(expectation: unknown, files: readonly string[], l
  * A held fix's risk from its stored file list (the quality gate's path classifier). An empty list is
  * no evidence of low risk: changeRisk([]) is medium. Unknown needs a person, so it counts with high
  * risk, and apart (console walk r8, 2026-12-11, #2a). The list and the decide routes share it, so a
- * row shown as high risk is the one decide-batch refuses (review r4 P0-1).
+ * row shown as high risk is the one decide-batch refuses (review r4 P0-1). A stored contract that says
+ * high counts too: it also read the changed lines and the bug's report (2026-12-17).
  */
-export function heldRiskOf(files: readonly string[]): { unknownRisk: boolean; risk: ReturnType<typeof changeRisk> | null; isHigh: boolean; tier: RiskSeverity | null } {
+export function heldRiskOf(files: readonly string[], expectation?: unknown): { unknownRisk: boolean; risk: ReturnType<typeof changeRisk> | null; isHigh: boolean; tier: RiskSeverity | null } {
   const unknownRisk = files.length === 0
-  const risk = unknownRisk ? null : changeRisk(files.map((filename) => ({ filename, patch: null })), true)
+  const stored = expectation && typeof expectation === 'object' ? (expectation as { risk?: unknown; riskAreas?: unknown }) : null
+  const said = stored?.risk === 'high' && Array.isArray(stored.riskAreas) ? stored.riskAreas.filter((a): a is string => typeof a === 'string') : []
+  const risk = unknownRisk ? null : changeRisk(files.map((filename) => ({ filename, patch: null })), true, said)
   const isHigh = unknownRisk || risk?.tier === 'high'
   const tier = risk?.tier === 'high' ? riskSeverity([...new Set(risk.high.map((h) => h.what))]) : null
   return { unknownRisk, risk, isHigh, tier }
@@ -380,7 +383,7 @@ export async function loadHeldShips(
     const pending = !a.shipped_at
     // A focus fix that has not shipped is shown for its decision; anything else must be a batch ship.
     if (!isShip && !(pending && a.id === opts.focus)) continue
-    const { unknownRisk, risk, isHigh, tier } = heldRiskOf(files)
+    const { unknownRisk, risk, isHigh, tier } = heldRiskOf(files, a.expectation)
     const person = holdState(ship.decision, a.commit_sha)
     const reverted = revertedAttempts.has(a.id)
     const unread = !reverted && stillUnread(person)
