@@ -19,13 +19,14 @@ export function rankName(rank: number | null | undefined): RankName {
 }
 
 /** What the rank and the security rule read of a report (PostgREST select). */
-export const RANK_COLUMNS = `${REPORT_TIER_COLUMNS}, severity, regressed_at, regression_count, security_check:custom_metadata->security_check`
+export const RANK_COLUMNS = `${REPORT_TIER_COLUMNS}, severity, regressed_at, regression_count, evidence_level, security_check:custom_metadata->security_check`
 
 export interface RankRow extends ReportText {
   id: string
   severity?: string | null
   regressed_at?: string | null
   regression_count?: number | null
+  evidence_level?: string | null
   security_check?: unknown
 }
 
@@ -46,8 +47,8 @@ export function tierOf(r: RankRow): ReportTier {
  * A high or critical security finding somebody checked: the only kind that may start while the week is
  * full. A level that is missing or not known reads as suspected, so it never qualifies.
  */
-export function isCheckedSecurity(r: RankRow, evidenceLevel: string | null | undefined): boolean {
-  return isSecurityFinding(r) && (r.severity === 'high' || r.severity === 'critical') && (evidenceLevel === 'verified' || evidenceLevel === 'reproduced')
+export function isCheckedSecurity(r: RankRow): boolean {
+  return isSecurityFinding(r) && (r.severity === 'high' || r.severity === 'critical') && (r.evidence_level === 'verified' || r.evidence_level === 'reproduced')
 }
 
 const SEVERITY = ['critical', 'high', 'medium', 'low']
@@ -57,8 +58,8 @@ export function severityOrder(severity: string | null | undefined): number {
   return i === -1 ? SEVERITY.length : i
 }
 
-export function rankOf(r: RankRow, evidenceLevel: string | null | undefined): Rank {
-  if (isCheckedSecurity(r, evidenceLevel)) return RANK.security
+export function rankOf(r: RankRow): Rank {
+  if (isCheckedSecurity(r)) return RANK.security
   if (r.regressed_at || (r.regression_count ?? 0) > 0) return RANK.cameBack
   const tier = tierOf(r)
   return tier === 'high' ? RANK.high : tier === 'unknown' ? RANK.unknown : RANK.low
