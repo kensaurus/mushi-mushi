@@ -5,7 +5,7 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
-import { changeItem, HOLDING_FLAGS, loosens, type SettingChange, type SettingKey, type SettingValue } from '../../supabase/functions/_shared/setting-marks.ts'
+import { changeItem, HOLDING_FLAGS, loosens, parseChanges, type SettingChange, type SettingKey, type SettingValue } from '../../supabase/functions/_shared/setting-marks.ts'
 import { RELEASE_FLAGS } from '../../supabase/functions/_shared/rollout-flags.ts'
 
 const state = vi.hoisted(() => ({ agents: new Set<string>() }))
@@ -56,6 +56,41 @@ describe('which way loosens', () => {
   it('every flag listed as holding fixes back is a real flag', () => {
     const names = new Set(RELEASE_FLAGS.map((f) => f.name))
     expect([...HOLDING_FLAGS].filter((f) => !names.has(f))).toEqual([])
+  })
+})
+
+describe('changes sent by another function', () => {
+  it('are taken whole or not at all', () => {
+    const good = { key: 'ai_budget', part: 'monthly_llm_budget_usd', from: null, to: 20 }
+    expect(parseChanges([good])).toEqual([good])
+    for (const bad of [null, [], [good, null], [{ ...good, key: 'role' }], [{ ...good, to: {} }], [{ ...good, from: undefined }], [{ ...good, part: 'a b' }]]) expect(parseChanges(bad)).toBeNull()
+  })
+})
+
+describe('askSettingGuard (api, api-ext and api-loop)', () => {
+  const change: SettingChange = { key: 'decide_for_me', from: false, to: true }
+  const ctx = { req: { header: () => 'Bearer person' }, json: (b: unknown, status: number) => new Response(JSON.stringify(b), { status }) } as never
+  const ask = async (answer: () => Promise<Response>, changes = [change]) => {
+    const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(answer)
+    const out = await (await import('../../supabase/functions/_shared/setting-guard.ts')).askSettingGuard(ctx, P, changes)
+    const calls = fetched.mock.calls.map((x) => x[1]?.headers as Record<string, string>)
+    fetched.mockRestore()
+    return { out, calls }
+  }
+
+  it("asks as the person, passes a refusal on as it is, and takes no answer as a refusal", async () => {
+    const ok = await ask(async () => Response.json({ ok: true, data: { proofId: 'p1' } }))
+    expect(ok.out).toEqual({ proofId: 'p1' })
+    expect(ok.calls[0]!.Authorization).toBe('Bearer person')
+    const refused = (await ask(async () => Response.json({ ok: false, error: { code: 'PERSON_PROOF_REQUIRED', changes: [change] } }, { status: 403 }))).out as Response
+    expect([refused.status, await refused.json()]).toEqual([403, { ok: false, error: { code: 'PERSON_PROOF_REQUIRED', changes: [change] } }])
+    for (const broken of [async () => { throw new Error('timeout') }, async () => new Response('<html>', { status: 200 }), async () => Response.json({ ok: true }), async () => Response.json({ ok: false }, { status: 401 })]) {
+      expect(((await ask(broken)).out as Response).status).toBe(503)
+    }
+  })
+
+  it('asks nothing when nothing changes', async () => {
+    expect(await ask(async () => Response.json({}), [{ ...change, to: false }])).toEqual({ out: { proofId: null }, calls: [] })
   })
 })
 

@@ -28,7 +28,7 @@ import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '..
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { proofStateOf } from '../../_shared/fix-verify.ts';
 import { settleClosedQueueRows } from '../../_shared/merge-queue-settle.ts';
-import { guardSettings, markSettings } from '../../_shared/setting-marks-db.ts';
+import { askSettingGuard, sendSettingMarks } from '../../_shared/setting-guard.ts';
 import type { SettingChange } from '../../_shared/setting-marks.ts';
 import { autoDecideReason, latestAutoDecideChanges } from '../../_shared/auto-decide-change.ts';
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
@@ -347,11 +347,11 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       if (nowError) return dbError(c, nowError);
       changes.push({ key: 'decide_for_me', from: (now as { auto_decide_enabled?: boolean | null } | null)?.auto_decide_enabled === true, to: patch.auto_decide_enabled });
     }
-    const guard = await guardSettings(c, db, { projectId, userId }, changes);
+    const guard = await askSettingGuard(c, projectId, changes);
     if (guard instanceof Response) return guard;
     const { error } = await db.from('project_settings').update(patch).eq('project_id', projectId);
     if (error) return dbError(c, error);
-    await markSettings(db, { projectId, userId }, changes, guard.proofId);
+    await sendSettingMarks(projectId, userId, changes, guard.proofId);
     await logAudit(db, projectId, userId, 'settings.updated', 'release_settings', undefined, reason ? { ...patch, reason } : patch).catch(() => {});
     return c.json({ ok: true, data: { projectId, ...patch } });
   });
