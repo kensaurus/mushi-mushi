@@ -96,11 +96,11 @@ comment on column public.reports.detector is
   'What found it, for each detector''s record (security_check, audit:<skill>).';
 
 -- The moment this runs, kept as the start of the automatic week.
-do $$
+do $stamp$
 begin
-  execute format($f$create or replace function public.attention_counting_since() returns timestamptz
-    language sql immutable set search_path = '' as $b$select %L::timestamptz$b$$f$, now()::text);
-end $$;
+  execute format('create or replace function public.attention_counting_since() returns timestamptz '
+    'language sql immutable set search_path = '''' as %L', format('select %L::timestamptz', now()::text));
+end $stamp$;
 revoke all on function public.attention_counting_since() from public, anon, authenticated;
 grant execute on function public.attention_counting_since() to service_role;
 

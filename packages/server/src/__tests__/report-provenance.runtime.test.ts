@@ -35,11 +35,11 @@ beforeAll(async () => {
 })
 afterAll(async () => db.close())
 
-type Row = { id: string; reporter_kind: string; known_by: string; evidence_level: string | null; risk_kind: string | null; detector: string | null }
+type Row = { id: string; reporter_kind: string; known_by: string; evidence_level: string | null; evidence_checks: string[] | null; checked_by: string | null; risk_kind: string | null; detector: string | null }
 const insert = async (cols: Record<string, unknown>): Promise<Row> => {
   const all: Record<string, unknown> = { project_id: P, ...cols }
   const keys = Object.keys(all)
-  return (await db.query<Row>(`insert into reports (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) returning id, reporter_kind, known_by, evidence_level, risk_kind, detector`, Object.values(all))).rows[0]!
+  return (await db.query<Row>(`insert into reports (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) returning id, reporter_kind, known_by, evidence_level, evidence_checks, checked_by, risk_kind, detector`, Object.values(all))).rows[0]!
 }
 
 describe('migration 20261218210000', () => {
@@ -59,6 +59,11 @@ describe('migration 20261218210000', () => {
     ['a source nobody listed', { source: 'brand_new_check' }, { known_by: 'inferred', evidence_level: 'suspected', detector: 'brand_new_check' }],
   ])('%s', async (_name, cols, want) => {
     expect(await insert(cols)).toMatchObject(want)
+  })
+
+  it('stamps when the automatic week began counting, once, when it is applied', async () => {
+    const at = (await db.query<{ t: Date }>('select attention_counting_since() as t')).rows[0]!.t
+    expect(Math.abs(Date.now() - new Date(at).getTime())).toBeLessThan(10 * 60_000)
   })
 
   it('keeps what the writer said, and refuses a word it does not know', async () => {
@@ -81,7 +86,7 @@ describe('scripts/backfill-agent-report-provenance.mjs', () => {
     const mine = await filed(AGENT)
     const security = await filed(AGENT, 'console', { security_check: { later: { reason: 'Security hole: fixed in private first' } } })
     // Held for another reason: no security mark.
-    await filed(AGENT, 'console', { security_check: { later: { reason: 'The fix goes to the wrong repository' } } })
+    const wrongRepo = await filed(AGENT, 'console', { security_check: { later: { reason: 'The fix goes to the wrong repository' } } })
     const owners = await filed(OWNER)
     const key = await filed(AGENT, 'api_key')
     expect((await db.query<{ id: string }>(targetSql(AGENT))).rows.map((r) => r.id).sort()).toHaveLength(3)
@@ -92,7 +97,7 @@ describe('scripts/backfill-agent-report-provenance.mjs', () => {
     expect(await kind(owners)).toEqual({ reporter_kind: 'operator', known_by: null, evidence_level: null, risk_kind: null })
     expect(await kind(key)).toMatchObject({ reporter_kind: 'agent', known_by: null })
     expect((await db.query('select * from report_provenance_backup')).rows).toHaveLength(3)
-    expect((await db.query<{ n: number }>(`select count(*)::int as n from reports where risk_kind = 'security'`)).rows[0]!.n).toBe(1)
+    expect(await kind(wrongRepo)).toMatchObject({ reporter_kind: 'agent', risk_kind: null })
 
     expect((await db.query(targetSql(AGENT))).rows).toEqual([])
     await db.exec(applySql(AGENT))
