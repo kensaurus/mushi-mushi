@@ -18,7 +18,7 @@ import { routeGuard, routeKeyOf, unpackRouteKeys } from '../../supabase/function
 const FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo'] as const
 type Fn = (typeof FUNCTIONS)[number]
 /** The functions that carry the route guard (scripts/lib/route-manifest.mjs GUARDED_FUNCTIONS). */
-const GUARDED: readonly Fn[] = ['api', 'api-ext', 'api-loop', 'api-repo']
+const GUARDED: readonly Fn[] = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo']
 
 /**
  * Every Hono app made while an index.ts loads. `basePath()` clones an app but shares its routes and
