@@ -639,7 +639,7 @@ describe('review-followup worker', () => {
     })
   })
 
-  // Owner, 2026-12-17: "a low-risk fix the reviewer holds goes back to the agent. It gets two tries."
+  // Owner's choice, 2026-12-17: a low-risk fix the reviewer holds goes back to the agent, for two tries.
   describe('a hold goes back to the agent only on a low-risk fix', () => {
     const held = (over: { risk?: string | null; expectation?: unknown; stage?: string; ring?: number; maybeFixed?: boolean } = {}) => {
       resetRolloutCache()
