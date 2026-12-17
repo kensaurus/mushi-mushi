@@ -568,7 +568,7 @@ export function McpSetupPanel({
             })}
           </div>
           <HelpNote label="Ask across all projects">
-            Once connected, call <span className="text-fg-secondary">get_account_overview</span> on
+            Once connected, call <code className="text-fg-secondary">get_account_overview</code> on
             any server to see all your projects and their health. Ask the agent:
             <em className="not-italic text-fg-secondary"> "What are my most urgent bugs across all projects?"</em>
           </HelpNote>
