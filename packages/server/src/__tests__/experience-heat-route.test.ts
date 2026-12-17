@@ -105,10 +105,12 @@ const SEED = [
   report({}),
   report({ reporter_kind: null }),
   report({ area_tag: 'Settings', eb_primary: 'mis', reporter_kind: 'agent' }),
-  // Left out: dismissed, no impact, not diagnosed, a signal, a sample, too old, another app.
+  // Left out: dismissed, no impact, not diagnosed, read in code, a signal, a sample, too old, another app.
   report({ status: 'dismissed' }),
   report({ eb_primary: 'none' }),
   report({ eb_primary: null }),
+  // Worked out from code: nobody's flow broke (ADR 0143).
+  report({ reporter_kind: 'agent', known_by: 'inferred' }),
   report({ lane: 'signal' }),
   report({ custom_metadata: { source: 'mushi_sample' } }),
   report({ created_at: old }),
