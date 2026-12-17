@@ -76,7 +76,7 @@ export function SampleReading({ projectId, view, onShow, onChanged }: { projectI
           </ul>
         </>
       ) : run.state === 'fault_found' ? (
-        <p className="text-warn-foreground">A fix in this list needed a fix, so the sample proves nothing about the rest. Read the rest.</p>
+        <p className="text-warn-foreground">One sampled fix needed a fix, so the sample proves nothing. Read the rest.</p>
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <BarCell value={run.readCount} max={Math.max(run.sampleSize, 1)} tone={run.state === 'ready' ? 'ok' : 'info'} text={`${run.readCount} of ${run.sampleSize} read`} label="Fixes of the sample you read" widthClass="w-16" />

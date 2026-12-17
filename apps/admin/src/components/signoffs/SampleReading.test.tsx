@@ -73,7 +73,7 @@ describe('SampleReading', () => {
 
   it('a fault proves nothing about the rest', async () => {
     await show(view(run({ state: 'fault_found' })))
-    expect(container.textContent).toContain('proves nothing about the rest')
+    expect(container.textContent).toContain('the sample proves nothing')
     expect(container.textContent).not.toContain('95%')
     expect(q('sign-offs-sample-accept')).toBeNull()
   })
