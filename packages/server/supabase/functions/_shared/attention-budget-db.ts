@@ -17,9 +17,12 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { releaseFlagOn } from './rollout.ts'
 import { isOpenFixPr } from './autofix-brakes.ts'
-import { holdState, isHeldVerdict } from './fold-holds.ts'
-import { heldReadBucket, heldReadLeastMinutes, heldRiskOf, loadHeldShips, readHoldDecisions } from './hold-decisions-db.ts'
-import { attentionVerdict, LIKELY_HISTORY, likelyNeedsPerson, type AttentionVerdict, type FixRecordRow, type LikelyCall } from './attention-budget.ts'
+import { holdState } from './fold-holds.ts'
+import { heldReadBucket, heldReadLeastMinutes, loadHeldShips, readHoldDecisions } from './hold-decisions-db.ts'
+import { attentionVerdict, HIGH_TIER_CALL, LIKELY_HISTORY, likelyNeedsPerson, UNKNOWN_TIER_CALL, type AttentionVerdict, type LikelyCall } from './attention-budget.ts'
+import { fixRiskOf, personReads, storedPathRisk, type PathRisk } from './fix-risk.ts'
+import { changeRisk } from './quality-gate.ts'
+import { REPORT_TIER_COLUMNS, reportTier, worstTier, type ReportText, type ReportTier } from './report-risk.ts'
 
 type Db = Pick<SupabaseClient, 'from'>
 
@@ -46,16 +49,57 @@ export interface OwnerDebt {
   minutes: number
   /** Held high-risk fixes that shipped and nobody read since (Sign-offs' sum). */
   heldShippedMinutes: number
-  /** Open fix pull requests the AI review held, with no person's decision on their head. */
+  /** Open fix pull requests the AI review stopped that wait for a person, with no decision on their head. */
   openHeldMinutes: number
   openHeld: number
   apps: number
   /**
    * Fixes already started and not reviewed yet, per app (queued or running automatic jobs, active lane
-   * claims, open fix PRs with no completed review): the gate counts them at the 10-minute floor in apps
-   * likely to need a person. Not part of `minutes`, which is what waits to be read now.
+   * claims, open fix PRs with no completed review), of high or unknown risk: each needs a person, so the
+   * gate counts them at the 10-minute floor. Not part of `minutes`, which is what waits to be read now.
    */
   inFlightByApp: Record<string, number>
+  /** The same for low-risk fixes: counted only in an app whose low-risk fixes are likely to need a person. */
+  inFlightLowByApp: Record<string, number>
+}
+
+/** Started fixes per app, by whether their risk tier always needs a person. */
+interface Flight {
+  person: Map<string, number>
+  low: Map<string, number>
+}
+const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1)
+const chunks = <T>(list: readonly T[], n = 100): T[][] => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, (i + 1) * n))
+
+/** A report's text changes rarely: its tier is kept for this isolate. */
+const tierCache = new Map<string, { at: number; tier: ReportTier }>()
+
+/** The risk tier of each report's next fix. A report that cannot be read is unknown (never low). */
+async function reportTiers(db: Db, ids: readonly string[]): Promise<Map<string, ReportTier>> {
+  const out = new Map<string, ReportTier>()
+  const missing: string[] = []
+  for (const id of new Set(ids)) {
+    const hit = tierCache.get(id)
+    if (hit && fresh(hit.at, RECORD_TTL_MS)) out.set(id, hit.tier)
+    else missing.push(id)
+  }
+  const reads = await Promise.all(chunks(missing).map((part) => db.from('reports').select(REPORT_TIER_COLUMNS).in('id', part)))
+  for (const { data, error } of reads) {
+    if (error) continue
+    for (const row of (data ?? []) as unknown as Array<ReportText & { id: string }>) {
+      const tier = reportTier(row)
+      tierCache.set(row.id, { at: Date.now(), tier })
+      out.set(row.id, tier)
+    }
+  }
+  for (const id of missing) if (!out.has(id)) out.set(id, 'unknown')
+  return out
+}
+
+/** The path risk of a fix: its recorded files', else its stored contract's, else null. */
+function pathRiskOf(files: unknown, expectation: unknown): PathRisk | null {
+  const list = Array.isArray(files) ? files.filter((f): f is string => typeof f === 'string') : []
+  return list.length ? changeRisk(list.map((filename) => ({ filename, patch: null })), true).tier : storedPathRisk(expectation)
 }
 
 /** Is the gate on for this app (release flag attention_budget)? A flag that cannot be read is off. */
@@ -106,25 +150,28 @@ async function ownedApps(db: Db, ownerId: string): Promise<string[] | null> {
 }
 
 /** In-flight automatic starts per app with no PR yet: queued or running cloud jobs, active lane claims. */
-async function inFlightStarts(db: Db, projectIds: readonly string[]): Promise<Map<string, number> | null> {
-  const out = new Map<string, number>()
+async function inFlightStarts(db: Db, projectIds: readonly string[]): Promise<Flight | null> {
+  const out: Flight = { person: new Map(), low: new Map() }
   if (projectIds.length === 0) return out
   const since = new Date(Date.now() - IN_FLIGHT_MAX_AGE_MS).toISOString()
   const [jobs, claims] = await Promise.all([
-    db.from('fix_dispatch_jobs').select('project_id').in('project_id', projectIds as string[]).in('status', ['queued', 'running']).eq('dispatch_metadata->>trigger', 'automatic').gte('created_at', since).limit(500),
-    db.from('work_claims').select('project_id').in('project_id', projectIds as string[]).eq('status', 'active').eq('from_queue', false).is('pr_url', null).gt('lease_until', new Date().toISOString()).limit(500),
+    db.from('fix_dispatch_jobs').select('project_id, report_id').in('project_id', projectIds as string[]).in('status', ['queued', 'running']).eq('dispatch_metadata->>trigger', 'automatic').gte('created_at', since).limit(500),
+    db.from('work_claims').select('project_id, report_id').in('project_id', projectIds as string[]).eq('status', 'active').eq('from_queue', false).is('pr_url', null).gt('lease_until', new Date().toISOString()).limit(500),
   ])
   if (jobs.error || claims.error) return null
-  for (const r of [...(jobs.data ?? []), ...(claims.data ?? [])] as Array<{ project_id: string }>) out.set(r.project_id, (out.get(r.project_id) ?? 0) + 1)
+  const rows = [...(jobs.data ?? []), ...(claims.data ?? [])] as Array<{ project_id: string; report_id: string | null }>
+  const tiers = await reportTiers(db, rows.map((r) => r.report_id).filter((x): x is string => !!x))
+  for (const r of rows) bump(tiers.get(r.report_id ?? '') === 'low' ? out.low : out.person, r.project_id)
   return out
 }
 
 /**
- * Open fix PRs the AI review held and no person decided on their head, each at its reading-time lower
+ * Open fix PRs the AI review stopped that wait for a person (personReads: never a low-risk one, its
+ * findings go back to the agent) and that nobody decided on their head, each at its reading-time lower
  * bound; and, per app, the open fix PRs no review has finished yet (in flight).
  */
-async function openHeldMinutes(db: Db, projectIds: readonly string[]): Promise<{ minutes: number; count: number; unreviewed: Map<string, number> } | null> {
-  const unreviewed = new Map<string, number>()
+async function openHeldMinutes(db: Db, projectIds: readonly string[]): Promise<{ minutes: number; count: number; unreviewed: Flight } | null> {
+  const unreviewed: Flight = { person: new Map(), low: new Map() }
   if (projectIds.length === 0) return { minutes: 0, count: 0, unreviewed }
   const since = new Date(Date.now() - OPEN_HELD_MAX_AGE_MS).toISOString()
   const { data, error } = await db
@@ -140,22 +187,29 @@ async function openHeldMinutes(db: Db, projectIds: readonly string[]): Promise<{
   type A = { id: string; project_id: string; commit_sha: string | null; files_changed: unknown; expectation: unknown; lines_changed: number | null; pr_url: string | null; pr_state: string | null; merged_at: string | null; status: string | null }
   const open = ((data ?? []) as A[]).filter((a) => isOpenFixPr(a))
   if (open.length === 0) return { minutes: 0, count: 0, unreviewed }
-  const verdicts = new Map<string, string>()
+  const verdicts = new Map<string, { verdict: string; risk: string | null }>()
   const ids = open.map((a) => a.id)
   for (let i = 0; i < ids.length; i += 100) {
     const { data: r, error: rErr } = await db
       .from('fix_reviews')
-      .select('fix_attempt_id, verdict, completed_at')
+      .select('fix_attempt_id, verdict, risk, completed_at')
       .in('fix_attempt_id', ids.slice(i, i + 100))
       .eq('status', 'completed')
       .not('verdict', 'is', null)
       .order('completed_at', { ascending: false })
       .limit(1000)
     if (rErr) return null
-    for (const x of (r ?? []) as Array<{ fix_attempt_id: string; verdict: string }>) if (!verdicts.has(x.fix_attempt_id)) verdicts.set(x.fix_attempt_id, x.verdict)
+    for (const x of (r ?? []) as Array<{ fix_attempt_id: string; verdict: string; risk: string | null }>) if (!verdicts.has(x.fix_attempt_id)) verdicts.set(x.fix_attempt_id, { verdict: x.verdict, risk: x.risk ?? null })
   }
-  for (const a of open) if (!verdicts.has(a.id)) unreviewed.set(a.project_id, (unreviewed.get(a.project_id) ?? 0) + 1)
-  const held = open.filter((a) => isHeldVerdict(verdicts.get(a.id)))
+  for (const a of open) {
+    if (verdicts.has(a.id)) continue
+    const path = pathRiskOf(a.files_changed, a.expectation)
+    bump(path === null || path === 'high' ? unreviewed.person : unreviewed.low, a.project_id)
+  }
+  const held = open.filter((a) => {
+    const v = verdicts.get(a.id)
+    return !!v && personReads(v.verdict, fixRiskOf({ path: pathRiskOf(a.files_changed, a.expectation), review: v.risk }))
+  })
   if (held.length === 0) return { minutes: 0, count: 0, unreviewed }
   const decisions = await readHoldDecisions(db as SupabaseClient, held.map((a) => a.id))
   let minutes = 0
@@ -186,66 +240,81 @@ export async function ownerDebt(db: Db, ownerId: string, opts: { fresh?: boolean
   ])
   if (!open || !starts || held.some((h) => h === null)) return null
   const heldShippedMinutes = held.reduce((n, h) => n + (h?.counts.highUnreadLeastMinutes ?? 0), 0)
-  const inFlightByApp: Record<string, number> = {}
-  for (const [id, n] of [...starts, ...open.unreviewed]) inFlightByApp[id] = (inFlightByApp[id] ?? 0) + n
-  const debt: OwnerDebt = { minutes: heldShippedMinutes + open.minutes, heldShippedMinutes, openHeldMinutes: open.minutes, openHeld: open.count, apps: apps.length, inFlightByApp }
+  const sum = (a: Map<string, number>, b: Map<string, number>) => {
+    const out: Record<string, number> = {}
+    for (const [id, n] of [...a, ...b]) out[id] = (out[id] ?? 0) + n
+    return out
+  }
+  const debt: OwnerDebt = {
+    minutes: heldShippedMinutes + open.minutes,
+    heldShippedMinutes,
+    openHeldMinutes: open.minutes,
+    openHeld: open.count,
+    apps: apps.length,
+    inFlightByApp: sum(starts.person, open.unreviewed.person),
+    inFlightLowByApp: sum(starts.low, open.unreviewed.low),
+  }
   debtCache.set(ownerId, { at: Date.now(), debt })
   return debt
 }
 
 /**
- * The app's record: of its last reviewed fixes, how many the AI review held or were high risk in tier
- * 1–2 (or of unknown risk). Null when it could not be read. Cached 10 minutes per app.
+ * The app's record for low-risk reports: of its last reviewed fixes of such reports, how many needed a
+ * person (fix-risk.ts: high or unknown risk, or a hold that was not low risk). A missing file list
+ * takes the stored contract's risk and the review's own. Null when it could not be read. Cached 10
+ * minutes per app.
  */
 export async function appRecord(db: Db, projectId: string): Promise<LikelyCall | null> {
   const hit = recordCache.get(projectId)
   if (hit && fresh(hit.at, RECORD_TTL_MS)) return hit.call
   const { data, error } = await db
     .from('fix_reviews')
-    .select('fix_attempt_id, verdict, completed_at')
+    .select('fix_attempt_id, report_id, verdict, risk, completed_at')
     .eq('project_id', projectId)
     .eq('status', 'completed')
     .not('verdict', 'is', null)
     .order('completed_at', { ascending: false })
-    .limit(LIKELY_HISTORY * 3)
+    .limit(LIKELY_HISTORY * 5)
   if (error) return null
-  const latest = new Map<string, string>()
-  for (const r of (data ?? []) as Array<{ fix_attempt_id: string; verdict: string }>) if (!latest.has(r.fix_attempt_id)) latest.set(r.fix_attempt_id, r.verdict)
-  const ids = [...latest.keys()].slice(0, LIKELY_HISTORY)
-  const files = new Map<string, string[]>()
-  if (ids.length) {
-    const { data: a, error: aErr } = await db.from('fix_attempts').select('id, files_changed').in('id', ids)
+  type R = { fix_attempt_id: string; report_id: string | null; verdict: string; risk: string | null }
+  const latest = new Map<string, R>()
+  for (const r of (data ?? []) as R[]) if (!latest.has(r.fix_attempt_id)) latest.set(r.fix_attempt_id, r)
+  const tiers = await reportTiers(db, [...latest.values()].map((r) => r.report_id).filter((x): x is string => !!x))
+  const low = [...latest.values()].filter((r) => tiers.get(r.report_id ?? '') === 'low').slice(0, LIKELY_HISTORY)
+  const paths = new Map<string, PathRisk | null>()
+  if (low.length) {
+    const { data: a, error: aErr } = await db.from('fix_attempts').select('id, files_changed, expectation').in('id', low.map((r) => r.fix_attempt_id))
     if (aErr) return null
-    for (const x of (a ?? []) as Array<{ id: string; files_changed: unknown }>) {
-      files.set(x.id, Array.isArray(x.files_changed) ? x.files_changed.filter((f): f is string => typeof f === 'string') : [])
-    }
+    for (const x of (a ?? []) as Array<{ id: string; files_changed: unknown; expectation: unknown }>) paths.set(x.id, pathRiskOf(x.files_changed, x.expectation))
   }
-  const rows: FixRecordRow[] = ids.map((id) => {
-    const r = heldRiskOf(files.get(id) ?? [])
-    return { held: isHeldVerdict(latest.get(id)), riskyForPerson: r.isHigh && (r.unknownRisk || (r.tier ?? 1) <= 2) }
-  })
-  const call = likelyNeedsPerson(rows)
+  const call = likelyNeedsPerson(
+    low.map((r) => {
+      const risk = fixRiskOf({ path: paths.get(r.fix_attempt_id) ?? null, review: r.risk })
+      return { neededPerson: risk === 'high' || risk === 'unknown' || personReads(r.verdict, risk) }
+    }),
+  )
   recordCache.set(projectId, { at: Date.now(), call })
   return call
 }
 
 const UNREADABLE = 'Waiting for your time: Mushi Mushi could not read your weekly reading time or what waits for you, so it starts no fix that is likely to need you now. It tries again on the next run.'
 
-/** The verdict for one app's next automatic fix, without recording anything. */
-async function verdictFor(db: Db, projectId: string): Promise<{ verdict: AttentionVerdict; owner: string | null }> {
+/** The verdict for one app's next automatic fix of this risk tier, without recording anything. */
+async function verdictFor(db: Db, projectId: string, tier: ReportTier): Promise<{ verdict: AttentionVerdict; owner: string | null }> {
   const owner = await ownerOf(db, projectId)
   if (owner === undefined) return { verdict: { allowed: false, brake: 'attention_budget', reason: UNREADABLE }, owner: null }
   if (owner === null) return { verdict: { allowed: true, why: 'no_budget' }, owner }
   const budget = await readBudget(db, owner)
   if (budget === undefined) return { verdict: { allowed: false, brake: 'attention_budget', reason: UNREADABLE }, owner }
   if (budget === null) return { verdict: { allowed: true, why: 'no_budget' }, owner }
-  // No record (unreadable): unknown is never low.
-  const likely = (await appRecord(db, projectId)) ?? { likely: true, basis: 'its record could not be read', needed: 0, of: 0 }
+  // High and unknown are always likely; a low tier asks the app's record (unreadable: never low).
+  const likely = tier === 'high' ? HIGH_TIER_CALL : tier === 'unknown' ? UNKNOWN_TIER_CALL : (await appRecord(db, projectId)) ?? { likely: true, basis: 'its record could not be read', needed: 0, of: 0 }
   if (!likely.likely) return { verdict: { allowed: true, why: 'unlikely' }, owner }
   const debt = await ownerDebt(db, owner)
-  // Fixes already started in the owner's apps that are likely to need a person (unknown is likely).
-  let inFlight = 0
-  for (const [app, n] of Object.entries(debt?.inFlightByApp ?? {})) {
+  // Fixes already started in the owner's apps that are likely to need a person: every high or unknown
+  // one, and a low-risk one where the app's record says so.
+  let inFlight = Object.values(debt?.inFlightByApp ?? {}).reduce((n, x) => n + x, 0)
+  for (const [app, n] of Object.entries(debt?.inFlightLowByApp ?? {})) {
     if (n > 0 && ((await appRecord(db, app))?.likely ?? true)) inFlight += n
   }
   return { verdict: attentionVerdict({ budget, debt: debt?.minutes ?? null, likely, inFlight }), owner }
@@ -271,13 +340,37 @@ async function recordWaits(db: Db, projectId: string, reportIds: readonly string
  * reserves its reading time in the cached debt, so a burst inside the minute never overshoots.
  */
 export async function gateAnswer(db: Db, input: { projectId: string; reportIds: readonly string[]; reserve: boolean }): Promise<string | null> {
-  const { verdict, owner } = await verdictFor(db, input.projectId)
+  const tiers = await reportTiers(db, input.reportIds)
+  const { verdict, owner } = await verdictFor(db, input.projectId, worstTier(input.reportIds.map((id) => tiers.get(id) ?? 'unknown')))
   if (!verdict.allowed) {
     await recordWaits(db, input.projectId, input.reportIds)
     return verdict.reason
   }
   if (input.reserve && verdict.why === 'within') reserve(owner, input.projectId)
   return null
+}
+
+/**
+ * The gate's answer for several separate fixes (spend-down's candidates, a lane's own picks): why each
+ * waits; a report left out may start. Nothing is reserved. Only the first waiting one is recorded for
+ * Home, which counts fixes, not polls.
+ */
+export async function gateAnswers(db: Db, input: { projectId: string; reportIds: readonly string[] }): Promise<Record<string, string>> {
+  const tiers = await reportTiers(db, input.reportIds)
+  const byTier = new Map<ReportTier, string | null>()
+  const out: Record<string, string> = {}
+  for (const id of input.reportIds) {
+    const tier = tiers.get(id) ?? 'unknown'
+    if (!byTier.has(tier)) {
+      const { verdict } = await verdictFor(db, input.projectId, tier)
+      byTier.set(tier, verdict.allowed ? null : verdict.reason)
+    }
+    const why = byTier.get(tier)
+    if (why) out[id] = why
+  }
+  const first = input.reportIds.find((id) => out[id])
+  if (first) await recordWaits(db, input.projectId, [first])
+  return out
 }
 
 /** What the console shows: the person's budget, their debt and the fixes waiting, for one app's page. */
@@ -288,7 +381,7 @@ export interface AttentionSummary {
   debt: OwnerDebt | null
   /** Automatic fixes that waited for the owner's time in the last day, on this app. Null: not read. */
   waiting: number | null
-  /** The app's record, said in words ("21 of the last 30 reviewed fixes needed a person"). */
+  /** The app's record for low-risk fixes, said in words ("12 of the last 30 reviewed low-risk fixes needed a person"). */
   record: LikelyCall | null
   /** The person looking is the app's owner: the budget is theirs to set. */
   canSet: boolean
@@ -329,4 +422,5 @@ export function resetAttentionCache(): void {
   budgetCache.clear()
   debtCache.clear()
   recordCache.clear()
+  tierCache.clear()
 }

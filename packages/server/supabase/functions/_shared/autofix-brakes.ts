@@ -208,17 +208,21 @@ export function decideAskCap(openAsks: number, cap = AI_ASK_CAP): BrakeVerdict {
 /**
  * The open-PR cap. `cap` is project_settings.autofix_max_open_prs: null means
  * no cap (the owner cleared it), undefined means the column is not there yet
- * (before its migration), which falls back to the default.
+ * (before its migration), which falls back to the default. `waitingForRead`: open PRs `openPrs`
+ * leaves out because they wait only for a person to read them (open-fix-prs-db.ts), said in the reason.
  */
-export function decideOpenPrCap(openPrs: number, cap: number | null | undefined): BrakeVerdict {
+export function decideOpenPrCap(openPrs: number, cap: number | null | undefined, waitingForRead = 0): BrakeVerdict {
   const limit = cap === undefined ? DEFAULT_AUTOFIX_MAX_OPEN_PRS : cap
   if (limit == null || openPrs < limit) return { allowed: true }
   const fixes = openPrs === 1 ? '1 Mushi Mushi fix is' : `${openPrs} Mushi Mushi fixes are`
+  const one = waitingForRead === 1
   return {
     allowed: false,
     brake: 'open_pr_cap',
     reason:
-      `Skipped: ${fixes} waiting for review; review those first. ` +
+      (waitingForRead > 0
+        ? `Skipped: ${fixes} open and not finished. ${waitingForRead} more ${one ? 'waits' : 'wait'} only for you to read and ${one ? 'does' : 'do'} not count. `
+        : `Skipped: ${fixes} waiting for review; review those first. `) +
       `Mushi Mushi starts new fixes on its own again below ${limit} open (Settings → General → Spend limits).`,
   }
 }

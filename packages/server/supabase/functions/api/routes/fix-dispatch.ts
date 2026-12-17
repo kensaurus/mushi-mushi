@@ -63,6 +63,8 @@ import {
   type SdkConfigRow,
 } from '../helpers.ts';
 import { isRestricted, RESTRICTED_REASON } from '../../_shared/restricted-reports.ts';
+import { agentDispatchWait, consoleDispatchTrigger } from '../../_shared/agent-dispatch-gate.ts';
+import { clearAttentionWait } from '../../_shared/attention-gate.ts';
 
 /** POST /v1/admin/fixes/dispatch body. */
 export interface FixDispatchBody {
@@ -483,6 +485,11 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
     }
   }
 
+  // An agent account is never a person (ADR 0124): its fix is an automatic one, held by the same brakes.
+  const trigger = consoleDispatchTrigger(userId);
+  const wait = await agentDispatchWait(db, userId, body.projectId, [body.reportId]);
+  if (wait) return c.json({ ok: false, error: { code: wait.code, message: wait.message } }, 409);
+
   const { data: job, error: insertErr } = await db
     .from('fix_dispatch_jobs')
     .insert({
@@ -497,10 +504,10 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
       // Agent override persisted into dispatch_metadata so the worker
       // can honour the caller's preference without a separate round-trip.
       // A person asked for this fix (console, CLI, MCP), so the auto-fix
-      // caps do not block it — fix-worker reads `trigger`.
+      // caps do not block it; an agent account's is capped. fix-worker reads `trigger`.
       // `target_repo_id` is the key fix-worker's resolveRepo() reads.
       dispatch_metadata: {
-        trigger: 'manual',
+        trigger,
         ...(req.approvalId ? { approval_id: req.approvalId } : {}),
         ...(req.confirmedVia ? { confirmed_via: req.confirmedVia } : {}),
         ...(agentOverride ? { agent_override: agentOverride } : {}),
@@ -545,6 +552,8 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
     });
   });
 
+  if (trigger === 'automatic') void clearAttentionWait(db, body.projectId, body.reportId);
+
   // The answer is kept with the job; the audit row says who answered, never the text.
   if (answer.text) {
     void logAudit(db, body.projectId, userId, 'fix.answered_and_retried', 'report', body.reportId, { dispatch_id: job.id, answer_chars: answer.text.length });
@@ -578,7 +587,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
         autofix_approval_cost_threshold_usd:
           (capSettings?.autofix_approval_cost_threshold_usd as number | null) ?? null,
       },
-      { trigger: 'manual', excludeDispatchId: job.id },
+      { trigger, excludeDispatchId: job.id },
     );
     budget = {
       spendUsd30d: Math.round(check.spendUsd30d * 10_000) / 10_000,
