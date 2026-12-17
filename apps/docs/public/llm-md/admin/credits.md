@@ -16,6 +16,24 @@ robots:
 
 Cursor and Firecrawl credits that lapse at the end of a period are worth more spent on your apps. This page shows when each key's credits expire and lists every place Mushi Mushi can spend them, with a switch for each. The full form behind each switch stays where it was (Settings → AI keys, Settings → Web tools, Inventory → Discovery); this page answers one question: is anything spending them, and on what?
 
+## What the credit bought
+
+The first section shows, for each Cursor account, what its credit bought in its current period
+(the month before its meter resets):
+
+- **Written → Approved → Shipped → Confirmed**: pull requests, not fix runs, because one pull
+  request can take several runs. Shipped counts every way a fix merged, the console included.
+  Confirmed means the bug reads verified after the fix shipped.
+- **One bar per pool**: Cursor meters first-party models and other models apart, so the two are
+  never added. Each bar splits the pool's use into writing fixes, reviewing them, planning, and
+  the part no run claims (audits, or your own editor use).
+- **At most … per shipped fix**: Cursor reports no cost per run, so a run gets its share of the
+  meter's rise while it ran. Other use of the account in that time lands on it too, so each share
+  is an upper bound. A chip says how many runs of each kind have a share at all.
+- **Stuck**: approved but not merged, waiting for you, or closed without merging, each linked.
+
+Fix runs with no routing record are counted apart below the accounts: their credit is not known.
+
 ## Who fixes your bugs, and who pays
 
 The first section answers, for every app in the team, whether a bug can be fixed now, who

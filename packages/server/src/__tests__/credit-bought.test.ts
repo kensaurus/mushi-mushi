@@ -1,0 +1,79 @@
+/**
+ * What the credit bought (owner's request, 2026-12-17): pools never added, pull requests not attempts,
+ * shipped by any route, confirmed by N4's rule, unmeasured runs never 0.
+ */
+import { describe, expect, it } from 'vitest'
+import { creditBought, periodOf, type AttemptRow, type DecisionRow } from '../../supabase/functions/_shared/credit-bought'
+
+const K = 'k1'
+const key = { id: K, label: 'main', usage: { first: 60, other: 80, resetAt: '2026-12-21T00:00:00Z' } }
+const at = '2026-12-16T00:00:00Z'
+const dec = (over: Partial<DecisionRow>): DecisionRow => ({ key_id: K, role: 'write', pool: 'first', fix_attempt_id: null, measured_pct: null, created_at: at, ...over })
+const att = (id: string, over: Partial<AttemptRow> = {}): AttemptRow => ({ id, report_id: `r-${id}`, pr_url: `https://github.com/a/b/pull/${id}`, pr_state: 'open', merged_at: null, shipped_at: null, merged_via_pr_number: null, created_at: at, ...over })
+const run = (over: Partial<Parameters<typeof creditBought>[0]>) =>
+  creditBought({ keys: [key], decisions: [], attempts: [], reviews: [], verifiedAt: new Map(), personDecided: new Set(), ...over }).accounts[0]!
+
+describe('credit bought', () => {
+  it('the period is the month before the reset', () => {
+    expect(periodOf('2026-12-21T00:00:00Z')).toEqual({ from: '2026-11-21T00:00:00.000Z', to: '2026-12-21T00:00:00.000Z' })
+    expect(periodOf(null)).toBeNull()
+  })
+
+  it('keeps the two pools apart, and counts runs with no share as not measured', () => {
+    const a = run({
+      decisions: [
+        dec({ role: 'write', pool: 'first', measured_pct: 30 }),
+        dec({ role: 'review', pool: 'other', measured_pct: '50' }),
+        dec({ role: 'plan', pool: 'other', measured_pct: null }),
+        dec({ role: 'write', created_at: '2026-11-01T00:00:00Z', measured_pct: 99 }),
+      ],
+    })
+    expect(a.pools!.first).toMatchObject({ meter: 60, measured: 30, unclaimed: 30, byRole: { write: 30, review: 0, plan: 0 } })
+    expect(a.pools!.other).toMatchObject({ meter: 80, measured: 50, unclaimed: 30, byRole: { review: 50 } })
+    expect(a.runs).toEqual({ write: { routed: 1, measured: 1 }, review: { routed: 1, measured: 1 }, plan: { routed: 1, measured: 0 } })
+  })
+
+  it('counts pull requests, not attempts; shipped by any route; confirmed only after it shipped', () => {
+    const attempts = [
+      att('1'),
+      att('1b', { pr_url: 'https://github.com/a/b/pull/1', merged_at: '2026-12-16T05:00:00Z', created_at: '2026-12-16T01:00:00Z' }),
+      att('2', { shipped_at: '2026-12-16T06:00:00Z' }),
+      att('3', { pr_state: 'closed' }),
+      att('4'),
+      att('5', { pr_url: null }),
+    ]
+    const a = run({
+      attempts,
+      decisions: attempts.map((x) => dec({ fix_attempt_id: x.id, measured_pct: 10 })),
+      reviews: [{ fix_attempt_id: '4', verdict: 'merge', completed_at: at }, { fix_attempt_id: '1b', verdict: 'merge', completed_at: at }],
+      verifiedAt: new Map([['r-1b', '2026-12-17T00:00:00Z'], ['r-2', '2026-12-01T00:00:00Z']]),
+    })
+    expect(a.funnel).toEqual({ attempts: 6, noPr: 1, written: 4, approved: 2, shipped: 2, confirmed: 1 })
+    expect(a.stuck).toEqual({ approvedNotMerged: 1, waitingForOwner: 0, closedUnmerged: 1 })
+    expect(a.pools!.first.perShipped).toBe(30)
+  })
+
+  it('a held fix waits for the owner until a verified person decides', () => {
+    const attempts = [att('h1'), att('h2')]
+    const a = run({
+      attempts,
+      decisions: attempts.map((x) => dec({ fix_attempt_id: x.id })),
+      reviews: attempts.map((x) => ({ fix_attempt_id: x.id, verdict: 'hold', completed_at: at })),
+      personDecided: new Set(['h2']),
+    })
+    expect(a.stuck.waitingForOwner).toBe(1)
+  })
+
+  it('an account never read has no period and no pools; attempts with no routing row are their own group', () => {
+    const out = creditBought({
+      keys: [{ id: 'k2', label: null, usage: null }, key],
+      decisions: [dec({ fix_attempt_id: '1' })],
+      attempts: [att('1'), att('9'), att('10', { pr_url: null })],
+      reviews: [],
+      verifiedAt: new Map(),
+      personDecided: new Set(),
+    })
+    expect(out.accounts[0]).toMatchObject({ period: null, pools: null })
+    expect(out.notRouted).toEqual({ attempts: 2, prs: 1 })
+  })
+})

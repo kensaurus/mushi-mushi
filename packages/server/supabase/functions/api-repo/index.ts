@@ -60,6 +60,7 @@ import { registerAuditPipelineRoutes } from '../api/routes/audit-pipelines.ts'
 import { registerSkillRunRoutes } from '../api/routes/skill-runs.ts'
 import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
 import { registerSecurityLineRoute } from '../api/routes/security-line.ts'
+import { registerCreditBoughtRoute } from '../api/routes/credit-bought.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
 
 ensureSentry('api-repo')
@@ -95,6 +96,7 @@ registerAuditPipelineRoutes(app)
 // Skill runs (ADR 0042), from api-ext on 2026-12-16 (its upload budget).
 registerSkillRunRoutes(app)
 // Home's security line (owner's review r5, 2026-12-17).
+registerCreditBoughtRoute(app)
 registerSecurityLineRoute(app)
 // Promise health (Judge, Home's tiles, Promises), the owner's targets, the attention budget and its gate's
 // internal verdict, from api-more on 2026-12-16 (api-more at its upload budget; the debt reads the held
