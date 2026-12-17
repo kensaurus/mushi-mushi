@@ -322,10 +322,6 @@ GitHub. "Decide for me" and release trains never mark a draft ready themselves.
 review held it: it stays open until you read it. In early access, a low-risk fix the review holds
 goes back to a coding agent for up to two tries before it is closed.
 
-**Only the owner merges:** a switch beside "Decide for me". While it is on, no fix merges unless the
-app's owner merges it. Turning it on is one click. Turning it off needs the owner and asks them to
-verify it's them. Each of these switches says who set it last and whether that was verified.
-
 **Review gate:** while the PR's latest Opus review says **hold**, the merge is
 refused unless an owner or admin overrides it in the console with a reason.
 API keys (CLI, MCP) and a browser driven by automation cannot override.

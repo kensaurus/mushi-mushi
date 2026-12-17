@@ -163,12 +163,12 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     return () => window.clearInterval(t)
   }, [active.length, movingTrain, gatedLoad])
 
-  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean; readyLocalDrafts?: boolean; ownerMergesOnly?: boolean; reason?: string }) => {
+  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean; readyLocalDrafts?: boolean; reason?: string }) => {
     if (!projectId || !release) return
     const before = release
     setRelease({ ...release, ...patch })
     setSaving(true)
-    const res = await saveSetting(proof.ask, patch.autoDecide === true ? 'Decide for me: on' : patch.mergeWithoutCi === true ? 'Merge without CI: on' : patch.readyLocalDrafts === true ? 'Ready worker drafts: on' : patch.ownerMergesOnly === false ? 'Only the owner merges: off' : 'How fixes are released', () => saveReleaseSettings(projectId, patch))
+    const res = await saveSetting(proof.ask, patch.autoDecide === true ? 'Decide for me: on' : patch.mergeWithoutCi === true ? 'Merge without CI: on' : patch.readyLocalDrafts === true ? 'Ready worker drafts: on' : 'How fixes are released', () => saveReleaseSettings(projectId, patch))
     setSaving(false)
     if (!res) {
       setRelease(before)
@@ -343,18 +343,6 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             onChange={(readyLocalDrafts) => void saveRelease({ readyLocalDrafts })}
           />
           <SettingMarkChip marks={marks.marks} keys={['ready_local_drafts']} />
-          {release.ownerMergesOnly !== undefined ? (
-            <>
-              <Toggle
-                label="Only the owner merges"
-                ariaLabel="Merge a fix only when the app's owner merges it; turning this off asks the owner to verify"
-                checked={release.ownerMergesOnly === true}
-                disabled={saving}
-                onChange={(ownerMergesOnly) => void saveRelease({ ownerMergesOnly })}
-              />
-              <SettingMarkChip marks={marks.marks} keys={['owner_merges_only']} />
-            </>
-          ) : null}
         </div>
       )}
       {decidePending !== null && (
