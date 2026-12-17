@@ -9,7 +9,9 @@
  *    Any other file that posts there must be listed in OTHER_POSTERS with the scrub calls it makes.
  * 2. The choke points scrub: `submitReport` calls `scrubReport`, `postDiscoveryEvent` calls
  *    `scrubDiscovery`, and each offline queue's `enqueue` calls `scrubReport` before it stores.
- * 3. The server scrubs again at ingest (older SDKs): report text and metadata, and discovery text.
+ * 3. The server scrubs again at ingest (older SDKs): report text and metadata (helpers.ts), and the
+ *    page inventory's text (public.ts). A poster marked `knownGap` sends some text unscrubbed and
+ *    relies on that; the pass line names them.
  *
  * A failure names the file and what is missing. To add a poster, route it through core's api-client,
  * or list it below with a reason and the scrub calls it must keep.
@@ -22,10 +24,11 @@ import { createRequire } from 'node:module'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 /**
- * A request to an ingest route: `fetch(`, `request(` or `apiCall(` (with or without a type argument
- * and a method first) whose address ends in the route. Docs text that names the route is not a request.
+ * An ingest route's address in SDK code: any string, template or concatenation that ends in it,
+ * held in a variable or passed straight to fetch. Comment lines are skipped; only `packages/` (not
+ * the server) is read, since only the SDK, CLI and MCP packages build payloads.
  */
-const POSTS_RE = /\b(?:fetch|request\w*|apiCall|post)\s*(?:<[^()]*?>)?\s*\(\s*(?:['"]\w+['"]\s*,\s*)?['"`][^'"`\n]*\/v1\/(?:reports(?:\/batch)?|sdk\/discovery)['"`?]/
+const POSTS_RE = /['"`][^'"`\n]*\/v1\/(?:reports(?:\/batch)?|sdk\/discovery)['"`?]/
 
 /** The choke points: each function must call its scrub. */
 export const CHOKE_POINTS = [
@@ -38,8 +41,8 @@ export const CHOKE_POINTS = [
 /** Files allowed to post to an ingest route themselves, and the scrub calls each must keep. */
 export const OTHER_POSTERS = {
   'packages/react-native/src/storage/async-storage-queue.ts': { mustCall: ['scrubReport'], reason: 'flushes reports its enqueue already put through scrubReport' },
-  'packages/node/src/client.ts': { mustCall: ['scrubPii', 'scrubUrl'], reason: "a host backend's report: description and error through scrubPii, the address through scrubUrl" },
-  'packages/web/src/headless.ts': { mustCall: ['scrubUrl'], reason: 'headless capture from host code: the page address through scrubUrl; text scrubbed again at ingest' },
+  'packages/node/src/client.ts': { mustCall: ['scrubPii', 'scrubUrl'], knownGap: true, reason: "a host backend's report: description and error through scrubPii, the address through scrubUrl; metadata strings leave unscrubbed (scrubbed at ingest)" },
+  'packages/web/src/headless.ts': { mustCall: ['scrubUrl'], knownGap: true, reason: 'headless capture from host code: only the page address through scrubUrl; description and metadata leave unscrubbed (scrubbed at ingest)' },
   'packages/cli/src/init.ts': { mustCall: [], reason: "the setup wizard's test report: fixed text the CLI writes, no user data" },
   'packages/cli/src/commands/diagnostics.ts': { mustCall: [], reason: '`mushi test`: a synthetic report of fixed text, no user data' },
 }
@@ -47,9 +50,10 @@ export const OTHER_POSTERS = {
 /** The server's own scrub at ingest. */
 export const SERVER_SCRUBS = [
   { file: 'packages/server/supabase/functions/api/helpers.ts', mustContain: ['scrubSenderMetadata(', 'scrubText(sanitizeText(report.description)'] },
+  { file: 'packages/server/supabase/functions/api/routes/public.ts', mustContain: ['scrubText(event.page_title)', 'scrubText(event.dom_summary)'] },
 ]
 
-const SDK_DIRS = ['packages', 'apps']
+const SDK_DIRS = ['packages']
 
 function walk(dir) {
   if (!existsSync(dir)) return []
@@ -122,5 +126,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(`SDK payload scrub: ${problems.length} problem(s).\n${problems.map((p) => `  - ${p}`).join('\n')}`)
     process.exit(1)
   }
-  console.log(`SDK payload scrub check passed: ${CHOKE_POINTS.length} choke points scrub, ${Object.keys(OTHER_POSTERS).length} other posters listed.`)
+  const gaps = Object.entries(OTHER_POSTERS).filter(([, v]) => v.knownGap).map(([k]) => k)
+  console.log(`SDK payload scrub check passed: ${CHOKE_POINTS.length} choke points scrub, ${Object.keys(OTHER_POSTERS).length} other posters listed; known gaps: ${gaps.length ? gaps.join(', ') : 'none'}.`)
 }

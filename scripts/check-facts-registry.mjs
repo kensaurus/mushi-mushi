@@ -7,15 +7,18 @@
  *   node scripts/check-facts-registry.mjs
  *
  * 1. Every console file that reads a fact's server field also calls that fact's compute function,
- *    so it cannot word or derive the number its own way (the old "count × 10" reading time, or a
- *    page's own ratio of the same two counts). Files that only declare the field's type, or derive
+ *    so it cannot word or derive the number its own way (the old Fixes strip's own ratio of the
+ *    same two counts). Files that only declare the field's type, or derive
  *    a different figure from it, are listed in READS_ALLOWED with a reason.
- * 2. Every fact in the registry is listed here, by its field or as checked elsewhere, so a new fact
+ * 2. A fact's wording functions (lib/facts.ts `*Words`) are defined nowhere else (the old Sign-offs
+ *    said the reading time its own way: its own atLeastWords over count × 10).
+ * 3. Every fact in the registry is listed here, by its field or as checked elsewhere, so a new fact
  *    decides how it is guarded. Each compute named here exists in facts.ts.
  *
- * What it cannot see: a number shown on two pages that was never registered. Single-page numbers
- * live in lib/metricRegistry.test.ts; the cross-page render test (lib/facts.crossPage.test.tsx)
- * checks that each registered fact reads the same on every page.
+ * What it cannot see: a number shown on two pages that was never registered (single-page numbers
+ * are listed in lib/metricRegistry.test.ts), or a fact's number derived from other fields
+ * (count × 10) and worded with the registry's own words; for registered facts the cross-page render
+ * test (lib/facts.crossPage.test.tsx) catches that, since every page must show the same value.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
@@ -69,10 +72,17 @@ export function factsRegistryProblems(read = (rel) => readFileSync(path.join(ROO
     const fn = compute[0]
     if (!/^[A-Z]/.test(fn) && !new RegExp(`export function ${fn}\\b`).test(registry)) problems.push(`${FACTS_FILE}: compute ${fn} for ${id} is gone`)
   }
+  // The one wording: facts.ts's word functions (atLeastWords, factWords) are defined nowhere else, so
+  // a page cannot say a fact its own way (the old Sign-offs said "at least N, at 10 minutes or more
+  // each" with its own atLeastWords over count × 10).
+  const wordFns = [...registry.matchAll(/export function (\w+Words)\b/g)].map((m) => m[1])
   const list = files ?? walk(path.join(ROOT, SRC)).map((f) => path.relative(ROOT, f).replace(/\\/g, '/'))
   for (const rel of list) {
     if (rel === FACTS_FILE || rel in READS_ALLOWED) continue
     const src = read(rel)
+    for (const fn of wordFns) {
+      if (new RegExp(`(?:function\\s+${fn}\\b|\\b(?:const|let)\\s+${fn}\\s*=)`).test(src)) problems.push(`${rel}: defines its own ${fn}; a fact is worded only by lib/facts.ts (import it from there)`)
+    }
     for (const [id, { field, compute }] of Object.entries(FACT_FIELDS)) {
       if (!field.test(src)) continue
       if (!compute.some((c) => src.includes(c))) problems.push(`${rel}: reads the field of fact ${id} without ${compute[0]}() from lib/facts.ts; show it through the registry (factWords/factAttrs), or list the file in READS_ALLOWED with why`)
