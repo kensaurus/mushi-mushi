@@ -13,6 +13,9 @@
  *          `queue: { laneId }` also puts it at the end of one of the caller's
  *          local worker lanes (ADR 0048). A local worker's own key
  *          (worker:run) may file too, and queue only into its own lanes.
+ *
+ *          `hold: { until, reason }` files it on hold: no automatic fix and no
+ *          notice outside the console until that day.
  */
 
 import type { Hono } from 'npm:hono@4'
@@ -172,7 +175,7 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
       'report.created',
       'report',
       reportId,
-      { source: 'admin_file', via, severity: parsed.value.severity ?? null, component: parsed.value.component ?? null },
+      { source: 'admin_file', via, severity: parsed.value.severity ?? null, component: parsed.value.component ?? null, ...(parsed.value.hold ? { hold: parsed.value.hold } : {}) },
       { actorType: via === 'api_key' ? 'api_key' : 'user' },
     )
     log.info('report filed', { projectId, reportId, via })
