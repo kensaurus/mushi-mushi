@@ -91,14 +91,15 @@ export function resolveCloudEndpoint(explicit?: string): string {
 }
 
 /**
- * This machine, by name or address: localhost (and *.localhost, RFC 6761),
+ * This machine, by name or address: localhost,
  * 127.0.0.0/8 and ::1. `hostname` is a WHATWG URL hostname, so IPv4 is
  * already in dotted-decimal form and IPv6 keeps its brackets. A LAN name
  * such as *.local is another machine.
  */
 function isLoopbackHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '')
-  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  // Only `localhost` itself: a `*.localhost` name can reach DNS where no local resolver maps it.
+  if (host === 'localhost') return true
   if (host === '[::1]') return true
   const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
   return !!v4 && v4[1] === '127' && v4.slice(1).every((o) => Number(o) <= 255)
@@ -159,8 +160,8 @@ export function insecureEndpointReason(url: string, env: Readonly<Record<string,
 }
 
 /**
- * Require https:// endpoints except for this machine (localhost, *.localhost,
- * 127.0.0.0/8, [::1]). Returns a normalized origin + pathname.
+ * Require https:// endpoints except for this machine (localhost, 127.0.0.0/8,
+ * [::1]). Returns a normalized origin + pathname.
  * Throws on invalid URL or insecure scheme.
  */
 export function assertEndpoint(url: string): string {

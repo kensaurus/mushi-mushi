@@ -168,7 +168,7 @@ for (const user of [
 }
 
 test('http:// to this machine, by any of its names, gets the key saved for it', async () => {
-  for (const host of ['http://127.0.0.1:54321', 'http://[::1]:54321', 'http://mushi.localhost:54321']) {
+  for (const host of ['http://127.0.0.1:54321', 'http://[::1]:54321', 'http://localhost:54321']) {
     start({ user: { endpoint: `${host}/functions/v1/api` }, typed: ['mushi_local'] })
     assert.deepEqual(await connect(), { to: host, key: 'mushi_local' })
   }

@@ -38,14 +38,13 @@ describe('assertEndpoint', () => {
     expect(assertEndpoint('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080')
   })
 
-  it('accepts http:// to this machine only: localhost, *.localhost, 127.0.0.0/8, [::1]', () => {
+  it('accepts http:// to this machine only: localhost, 127.0.0.0/8, [::1]', () => {
     expect(assertEndpoint('http://[::1]:54321/functions/v1/api')).toBe('http://[::1]:54321/functions/v1/api')
     expect(assertEndpoint('http://127.0.0.2:8080')).toBe('http://127.0.0.2:8080')
-    expect(assertEndpoint('http://mushi.localhost:3000')).toBe('http://mushi.localhost:3000')
     expect(assertEndpoint('http://LOCALHOST.:3000')).toBe('http://localhost.:3000')
   })
 
-  it.each(['http://mushi.local', 'http://localhost.evil.test', 'http://127.0.0.1.nip.io', 'http://192.168.1.10:54321', 'http://[::2]', 'ftp://localhost'])(
+  it.each(['http://mushi.local', 'http://mushi.localhost:3000', 'http://localhost.evil.test', 'http://127.0.0.1.nip.io', 'http://192.168.1.10:54321', 'http://[::2]', 'ftp://localhost'])(
     'rejects %s: plain http:// to another machine, or another scheme',
     (url) => {
       expect(() => assertEndpoint(url)).toThrow(/must use https/)

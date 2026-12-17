@@ -97,10 +97,10 @@ describe('resolveStdioCredentials', () => {
   })
 
   it('accepts http:// to this machine by any of its names, and no other host', () => {
-    for (const ok of ['http://localhost:54321/functions/v1/api', 'http://[::1]:54321/functions/v1/api', 'http://127.0.0.2:8080/api', 'http://mushi.localhost/api']) {
+    for (const ok of ['http://localhost:54321/functions/v1/api', 'http://[::1]:54321/functions/v1/api', 'http://127.0.0.2:8080/api']) {
       expect(isKeySafeEndpoint(ok), ok).toBe(true)
     }
-    for (const bad of ['http://mushi.local/api', 'http://localhost.evil.test/api', 'http://127.0.0.1.nip.io/api', 'http://192.168.1.20:54321/api', 'http://[::2]/api']) {
+    for (const bad of ['http://mushi.localhost/api', 'http://mushi.local/api', 'http://localhost.evil.test/api', 'http://127.0.0.1.nip.io/api', 'http://192.168.1.20:54321/api', 'http://[::2]/api']) {
       expect(isKeySafeEndpoint(bad), bad).toBe(false)
     }
   })

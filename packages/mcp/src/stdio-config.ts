@@ -77,13 +77,14 @@ function sameOrigin(a: string, b: string): boolean {
 }
 
 /**
- * This machine, by name or address: localhost (and *.localhost), 127.0.0.0/8
+ * This machine, by name or address: localhost, 127.0.0.0/8
  * and ::1. A copy of the CLI's rule (packages/cli/src/endpoint.ts); both are
  * held to the same cases by their tests.
  */
 function isLoopbackHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '')
-  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  // Only `localhost` itself: a `*.localhost` name can reach DNS where no local resolver maps it.
+  if (host === 'localhost') return true
   if (host === '[::1]') return true
   const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
   return !!v4 && v4[1] === '127' && v4.slice(1).every((o) => Number(o) <= 255)
