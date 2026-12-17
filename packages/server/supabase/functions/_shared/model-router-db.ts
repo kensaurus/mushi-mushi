@@ -128,14 +128,20 @@ export async function loadRouterOutcomes(db: SupabaseClient, now = new Date()): 
  * the runs that have both a measured share and a priced prior. Null k: no such run yet.
  */
 export async function loadMeasuredCosts(db: SupabaseClient, now = new Date()): Promise<{ measured: MeasuredCost[]; k: Record<CursorPool, number | null> }> {
-  const { data, error } = await db
-    .from('model_router_decisions')
-    .select('role, model_id, pool, measured_pct, cost_usd_prior')
-    .not('measured_pct', 'is', null)
-    // Only runs that ended: a running run's share is still growing.
-    .not('run_finished_at', 'is', null)
-    .gte('created_at', new Date(now.getTime() - COST_WINDOW_MS).toISOString())
-    .limit(2000)
+  const read = (known: boolean) => {
+    const q = db
+      .from('model_router_decisions')
+      .select('role, model_id, pool, measured_pct, cost_usd_prior')
+      .not('measured_pct', 'is', null)
+      // Only runs that ended: a running run's share is still growing.
+      .not('run_finished_at', 'is', null)
+      .gte('created_at', new Date(now.getTime() - COST_WINDOW_MS).toISOString())
+    // A noted share is not a price: the run's end is unknown, or it shared a window with such a run.
+    return (known ? q.is('measure_note', null) : q).limit(2000)
+  }
+  let { data, error } = await read(true)
+  // Before migration 20261218270000 there is no note column.
+  if (error) ({ data, error } = await read(false))
   if (error) return { measured: [], k: { first: null, other: null } }
   const rows = (data ?? []) as Array<{ role: string; model_id: string; pool: CursorPool | null; measured_pct: number | string; cost_usd_prior: number | string | null }>
   const groups = new Map<string, MeasuredCost & { sum: number }>()

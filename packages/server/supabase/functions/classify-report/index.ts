@@ -28,6 +28,7 @@ import {
   copyExperienceFromHead,
   experienceColumns,
   experienceFlagOn,
+  riskBreakdownColumns,
   personSetBreakdown,
   stage2ExperienceInput,
   writeExperience,
@@ -771,7 +772,8 @@ Deno.serve(
       if (ebtOn && !personSetBreakdown((report as { experience?: unknown }).experience)) {
         // intent from Stage 1's action and expected; the model is not asked for it.
         // With the report: its evidence level, status and the model's own number (ADR 0133).
-        const ebCols = experienceColumns(stage2ExperienceInput(rawExperience, extraction), 'stage2', report as ExperienceTarget);
+        // A risk nobody has run into is `none` by rule, whatever the model said (ADR 0143).
+        const ebCols = (report as { risk_kind?: unknown }).risk_kind ? riskBreakdownColumns() : experienceColumns(stage2ExperienceInput(rawExperience, extraction), 'stage2', report as ExperienceTarget);
         if (ebCols) await writeExperience(db, reportId, ebCols, (m, meta) => log.warn(m, meta));
         else log.info('Stage 2 returned no experience breakdown', { reportId });
       }

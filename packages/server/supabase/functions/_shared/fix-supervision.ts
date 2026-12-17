@@ -242,7 +242,7 @@ export async function loadFixSupervision(db: SupabaseClient, projectId: string, 
  */
 export async function loadVerifiedIds(db: SupabaseClient, projectId: string, decisions: readonly DecisionRow[]): Promise<Set<string> | null> {
   const ids = new Set(decisions.filter((d) => d.actor_evidence === 'person_verified').map((d) => d.fix_attempt_id))
-  const { data, error } = await db.from('fix_hold_decisions').select('fix_attempt_id').eq('project_id', projectId).eq('evidence', 'person_verified').limit(5000)
+  const { data, error } = await db.from('fix_hold_decisions').select('fix_attempt_id').eq('project_id', projectId).eq('evidence', 'person_verified').in('outcome', ['fine', 'needs_fix']).limit(5000)
   if (error) return error.code === '42P01' || error.code === 'PGRST205' ? ids : null
   for (const r of (data ?? []) as Array<{ fix_attempt_id: string }>) ids.add(r.fix_attempt_id)
   return ids

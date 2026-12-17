@@ -1685,6 +1685,8 @@ export async function cancelCloudAgentAttempt(
     })
     .eq('id', input.attemptId)
     .in('status', OPEN_ATTEMPT_STATUSES)
+  // The run is over for the meter too: a cancelled writer kept a share of every rise (ADR 0140, 2026-12-17).
+  if (input.kind === 'cursor_cloud') for (const role of ['write', 'plan'] as const) await markRouterRunFinished(db, { attemptId: input.attemptId, role }, null)
   return { vendorCancelled }
 }
 

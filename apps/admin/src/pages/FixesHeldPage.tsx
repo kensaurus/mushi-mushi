@@ -60,8 +60,11 @@ import {
   heldRowsShown,
   type HeldFilter,
   type HeldFixesData,
+  type HeldFixRow,
 } from '../lib/heldFixes'
 import { HelpNote } from '../components/ui/HelpNote'
+import { SampleReading } from '../components/signoffs/SampleReading'
+import { samplePath, type SampleView } from '../lib/heldSample'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -73,6 +76,7 @@ export function FixesHeldPage() {
   const { data, loading, error, reload } = usePageData<HeldFixesData>(
     projectId ? `/v1/admin/projects/${projectId}/held-fixes${focus ? `?held=${focus}` : ''}` : null,
   )
+  const sample = usePageData<SampleView>(projectId ? samplePath(projectId) : null)
   const [filter, setFilter] = useState<HeldFilter>('unread')
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   const [batchBusy, setBatchBusy] = useState(false)
@@ -100,7 +104,17 @@ export function FixesHeldPage() {
   if (error) return <PageLoadError error={error} resource="the held fixes" onRetry={reload} />
 
   // Came back first, then high risk, then the rest (spec §3.4); the fix a link opened stays first.
-  const rows = data ? signOffOrder(heldRowsShown(data.rows, filter, focus), focus) : []
+  const run = sample.data?.run ?? null
+  const sampled: ReadonlySet<string> = new Set(run?.attemptIds ?? [])
+  // Once the sample is accepted its filter falls back to the unread ones.
+  const shownFilter: HeldFilter = filter === 'sample' && !run ? 'unread' : filter
+  const rows = data ? signOffOrder(heldRowsShown(data.rows, shownFilter, focus, sampled), focus) : []
+  const reloadBoth = () => {
+    reload()
+    sample.reload()
+  }
+  // A sampled fix is read one at a time with its diff open, or the sample proves nothing.
+  const pickable = (r: HeldFixRow) => heldPickable(r) && !sampled.has(r.attemptId)
   // A fix that left the list (decided under "Not read yet") hands the pane to the first one.
   const openRow = rows.find((r) => r.attemptId === openId) ?? rows[0] ?? null
   const openFix = (id: string) => {
@@ -111,7 +125,7 @@ export function FixesHeldPage() {
   // An answer without counts (an older server) is not "0 shipped" (review r7 S1): it says so.
   const counts = data?.counts ?? null
   // Only undecided low-risk rows still on screen can be ticked (r4 P0-1).
-  const picked = rows.filter((r) => heldPickable(r) && selected.has(r.attemptId)).slice(0, HELD_BATCH_MAX)
+  const picked = rows.filter((r) => pickable(r) && selected.has(r.attemptId)).slice(0, HELD_BATCH_MAX)
   const anyHighUnread = rows.some((r) => r.high && r.person === null)
   const toggle = (id: string, on: boolean) =>
     setSelected((prev) => {
@@ -143,7 +157,7 @@ export function FixesHeldPage() {
     }
     setBatchMessage(batchOutcomeWords(res.data?.results ?? []))
     setSelected(new Set())
-    reload()
+    reloadBoth()
   }
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-fixes-held">
@@ -159,7 +173,7 @@ export function FixesHeldPage() {
       <section aria-label="Held fixes" className="layout-section" data-testid="fixes-held">
         <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2 className="text-sm font-semibold text-fg">
-            Last {data?.days ?? 30} days
+            Last {data?.days ?? 30} days{counts?.agedOutUnread ? ', and older ones nobody read' : ''}
           </h2>
           <span className="text-xs tabular-nums text-fg-secondary" data-testid="fixes-held-counts">
             {counts ? (
@@ -172,10 +186,11 @@ export function FixesHeldPage() {
           <SegmentedControl<HeldFilter>
             size="sm"
             ariaLabel="Which held fixes"
-            value={filter}
+            value={shownFilter}
             onChange={setFilter}
             options={[
               { id: 'unread', label: 'Not read yet' },
+              ...(run ? [{ id: 'sample' as const, label: `The sample (${run.sampleSize})` }] : []),
               { id: 'all', label: 'All' },
             ]}
           />
@@ -186,6 +201,7 @@ export function FixesHeldPage() {
           ) : null}
         </div>
         {counts ? <SignOffProgressLine counts={counts} /> : null}
+        {sample.data ? <SampleReading projectId={projectId} view={sample.data} onShow={() => setFilter('sample')} onChanged={reloadBoth} /> : null}
         {anyHighUnread ? (
           // How a "fine" counts is a step to take: one visible line (text walls round 3, regression fix).
           <div className="mb-1 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="sign-offs-one-at-a-time">
@@ -198,7 +214,7 @@ export function FixesHeldPage() {
         {counts ? (
           // What this page counts, as a chip with the full scope in the (i) (text walls round 3).
           <p className="mb-1 flex items-center gap-1 text-2xs text-fg-muted" data-testid="fixes-held-scope">
-            <span className="rounded-sm border border-edge-subtle px-1">part of the fixes shipped · 30 days</span>
+            <span className="rounded-sm border border-edge-subtle px-1">part of the fixes shipped</span>
             <InfoHint content={HELD_SCOPE} />
           </p>
         ) : null}
@@ -212,8 +228,10 @@ export function FixesHeldPage() {
           <p className="py-2 text-sm text-fg-secondary" data-testid="fixes-held-empty">
             {!counts
               ? 'Nothing to show. The counts were not sent, so this list may be incomplete.'
-              : filter === 'unread' && counts.shipped > 0
-                ? 'A person read every held fix that shipped.'
+              : shownFilter === 'unread' && counts.shipped > 0
+                ? (counts.acceptedUnread ?? 0) + (counts.acceptedSample ?? 0) > 0
+                  ? 'Nothing is left to read. Some were accepted without reading: see All.'
+                  : 'A person read every held fix that shipped.'
                 : 'No held fix shipped in a batch in this time.'}
           </p>
         ) : (
@@ -229,13 +247,13 @@ export function FixesHeldPage() {
                   open={r.attemptId === openRow?.attemptId}
                   onOpen={() => openFix(r.attemptId)}
                   ticked={selected.has(r.attemptId)}
-                  onTick={heldPickable(r) ? (on) => toggle(r.attemptId, on) : undefined}
+                  onTick={pickable(r) ? (on) => toggle(r.attemptId, on) : undefined}
                 />
               ))}
             </ul>
             <div ref={paneRef} className="min-w-0 lg:sticky lg:top-2">
               {/* Keyed by fix: the reading-aid ticks and a half-written note belong to that fix only. */}
-              {openRow ? <SignOffDetail key={openRow.attemptId} row={openRow} projectId={projectId} onDone={reload} /> : null}
+              {openRow ? <SignOffDetail key={openRow.attemptId} row={openRow} projectId={projectId} onDone={reloadBoth} sampled={sampled.has(openRow.attemptId)} /> : null}
             </div>
           </div>
         )}

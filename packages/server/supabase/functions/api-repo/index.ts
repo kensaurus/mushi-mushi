@@ -61,6 +61,9 @@ import { registerSkillRunRoutes } from '../api/routes/skill-runs.ts'
 import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
 import { registerSecurityLineRoute } from '../api/routes/security-line.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
+import { registerMergeQueueRoutes } from '../api/routes/merge-queue.ts'
+import { registerFineTuningRoutes } from '../api/routes/fine-tuning.ts'
+import { registerReportFileRoutes } from '../api/routes/report-file.ts'
 import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 
 ensureSentry('api-repo')
@@ -103,6 +106,13 @@ registerSecurityLineRoute(app)
 registerPromiseHealthRoutes(app)
 // The operator digest (ADR 0065), from api-ext on 2026-12-16 (api-ext at its upload budget).
 registerDigestRoutes(app)
+// The merge queue and an app's release settings (ADR 0041), from api-ext on 2026-12-17 (its upload budget).
+registerMergeQueueRoutes(app)
+// 2026-12-17, from api-loop (2.5 kB under its upload budget in batch 3): fine-tuning jobs and the OpenAI
+// fine-tuning webhook.
+registerFineTuningRoutes(app)
+// 2026-12-17, from api (1.8 kB over its upload budget after batch 2): filing a report and adding evidence.
+registerReportFileRoutes(app)
 // Export and erase for a data request (Compliance, G-14), from api-loop on 2026-12-17 (its upload budget).
 registerDsarActionRoutes(app)
 

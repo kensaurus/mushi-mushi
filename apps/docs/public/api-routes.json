@@ -2596,7 +2596,18 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api"
+        "api-repo"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/report-file.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/admin/projects/{id}/reports/{reportId}/evidence",
+      "auth": "adminOrApiKey",
+      "status": "contract-debt",
+      "operationId": null,
+      "servedBy": [
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/report-file.ts"
     },
@@ -5065,7 +5076,7 @@
       "status": "webhook-receiver",
       "operationId": null,
       "servedBy": [
-        "api-loop"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/fine-tuning.ts"
     },

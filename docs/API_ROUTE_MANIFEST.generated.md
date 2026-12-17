@@ -2,17 +2,17 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-17 · **1110** routes.
+> Generated: 2026-12-17 · **1119** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 344 |
+| `adminOrApiKey` | 345 |
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 592 |
+| `jwtAuth` | 600 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -333,6 +333,8 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/mcp/test-connection` | `jwtAuth` | `packages/server/supabase/functions/api/routes/mcp-admin.ts` |
 | GET | `/v1/admin/me/close` | `jwtAuth` | `packages/server/supabase/functions/api/routes/account-close.ts` |
 | POST | `/v1/admin/me/close` | `jwtAuth` | `packages/server/supabase/functions/api/routes/account-close.ts` |
+| GET | `/v1/admin/me/decisions` | `jwtAuth` | `packages/server/supabase/functions/api/routes/person-proof.ts` |
+| POST | `/v1/admin/me/decisions/:id/confirm` | `jwtAuth` | `packages/server/supabase/functions/api/routes/person-proof.ts` |
 | GET | `/v1/admin/me/export` | `jwtAuth` | `packages/server/supabase/functions/api/routes/account-close.ts` |
 | GET | `/v1/admin/me/lifecycle-emails` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lifecycle-emails.ts` |
 | PUT | `/v1/admin/me/lifecycle-emails` | `jwtAuth` | `packages/server/supabase/functions/api/routes/lifecycle-emails.ts` |
@@ -456,6 +458,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | PUT | `/v1/admin/projects/:id/attention-budget` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | POST | `/v1/admin/projects/:id/audit` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fullstack-audit.ts` |
 | POST | `/v1/admin/projects/:id/audit-pipelines` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-pipelines.ts` |
+| GET | `/v1/admin/projects/:id/audit-pipelines/:runId/not-filed` | `jwtAuth` | `packages/server/supabase/functions/api/routes/audit-pipelines.ts` |
 | GET | `/v1/admin/projects/:id/autofix` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/autofix.ts` |
 | POST | `/v1/admin/projects/:id/autofix/toggle` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/autofix.ts` |
 | GET | `/v1/admin/projects/:id/backend-spans` | `jwtAuth` | `packages/server/supabase/functions/api/routes/backend.ts` |
@@ -511,6 +514,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/design/settings` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | PUT | `/v1/admin/projects/:id/design/settings` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/design/tokens` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| GET | `/v1/admin/projects/:id/detectors` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | GET | `/v1/admin/projects/:id/evolution-history` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/evolution.ts` |
 | GET | `/v1/admin/projects/:id/experience/heat` | `jwtAuth` | `packages/server/supabase/functions/api/routes/experience-heat.ts` |
 | GET | `/v1/admin/projects/:id/fix-agent` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/fix-agent.ts` |
@@ -532,6 +536,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/held-fixes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
 | POST | `/v1/admin/projects/:id/held-fixes/:attemptId/decide` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
 | POST | `/v1/admin/projects/:id/held-fixes/decide-batch` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
+| GET | `/v1/admin/projects/:id/held-fixes/sample` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
+| POST | `/v1/admin/projects/:id/held-fixes/sample` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
+| POST | `/v1/admin/projects/:id/held-fixes/sample/:runId/accept` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
 | GET | `/v1/admin/projects/:id/home` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-home.ts` |
 | POST | `/v1/admin/projects/:id/home/live-site` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-home.ts` |
 | POST | `/v1/admin/projects/:id/home/thumbnail` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-home.ts` |
@@ -596,6 +603,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/reports/:reportId/acceptance-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/acceptance-checks.ts` |
 | POST | `/v1/admin/projects/:id/reports/:reportId/acceptance-check` | `jwtAuth` | `packages/server/supabase/functions/api/routes/acceptance-checks.ts` |
 | POST | `/v1/admin/projects/:id/reports/:reportId/acceptance-check/approve` | `jwtAuth` | `packages/server/supabase/functions/api/routes/acceptance-checks.ts` |
+| PUT | `/v1/admin/projects/:id/reports/:reportId/evidence` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/report-file.ts` |
 | GET | `/v1/admin/projects/:id/reports/:reportId/guards` | `jwtAuth` | `packages/server/supabase/functions/api/routes/bug-guards.ts` |
 | POST | `/v1/admin/projects/:id/runner-key` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/ci.ts` |
 | PUT | `/v1/admin/projects/:id/screens-scoring` | `jwtAuth` | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
@@ -620,6 +628,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:id/sentry/import` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-import.ts` |
 | GET | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | PUT | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
+| GET | `/v1/admin/projects/:id/setting-marks` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | POST | `/v1/admin/projects/:id/setup-funnel/diagnosis-viewed` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/site-audit.ts` |
 | PUT | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | `packages/server/supabase/functions/api/routes/site-audit.ts` |

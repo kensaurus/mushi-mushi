@@ -14,7 +14,11 @@
  *          The rules, in order:
  *            1. a stored `reporter_kind` wins;
  *            2. a console test report is the operator's; a report filed in the
- *               console is the operator's, one filed with an API key an agent's;
+ *               console is the operator's, one filed with an API key an agent's,
+ *               and one filed by an AI agent's own account an agent's whatever
+ *               door it used (2026-12-17: an agent files through a console
+ *               session too, and 280 of its findings read as the team's). The
+ *               filing route decides it at insert, for the reason in rule 6;
  *            3. Sentry, alarms and setup tasks are machines; a check is a
  *               machine, except an agent's walk (fresh eyes, skill runs, the
  *               older audit loop); a backlog import is an agent's;
@@ -109,7 +113,7 @@ export function reporterKindOf(row: ReporterKindInput): ReporterKind {
   if (isReporterKind(row.reporter_kind)) return row.reporter_kind
   const meta = row.metadata_source ?? ''
   if (meta === 'admin_test_report') return 'operator'
-  if (meta === 'admin_file') return row.filed_via === 'console' ? 'operator' : 'agent'
+  if (meta === 'admin_file') return row.filed_via === 'console' && !row.reporter_is_agent ? 'operator' : 'agent'
   if (AGENT_METADATA_PREFIXES.some((p) => meta.startsWith(p))) return 'agent'
 
   const source = row.source ?? ''

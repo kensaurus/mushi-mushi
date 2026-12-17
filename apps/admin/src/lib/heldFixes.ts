@@ -24,8 +24,9 @@ export { HELD_SCOPE, heldCountsLine } from './heldCounts'
 /**
  * Where a held fix stands with a person. 'acknowledged' (review r4 P0-1): a verified "fine" on a
  * high-risk fix given without opening its diff; recorded, never a read, so it still waits.
+ * 'accepted_*' (ADR 0142): a verified person let it stay without reading it: settled, never a read.
  */
-type HoldPerson = 'cleared' | 'needs_fix' | 'acknowledged' | null
+type HoldPerson = 'cleared' | 'needs_fix' | 'acknowledged' | 'accepted_unread' | 'accepted_sample' | null
 
 /** One finding of the AI review on a held fix (server `HeldFinding`, hold-decisions-db.ts). */
 export interface HeldFinding {
@@ -77,6 +78,10 @@ export interface HeldFixRow {
   cameBack: boolean
   /** The same bug was seen again after the fix went live; absent from an older server. */
   bugBack?: boolean
+  /** Shipped over 30 days ago and never read. */
+  agedOut?: boolean
+  /** Undone by a merged revert: nothing left to read. */
+  reverted?: boolean
   pending: boolean
 }
 
@@ -87,12 +92,13 @@ export interface HeldFixesData {
   counts: HeldCounts
 }
 
-export type HeldFilter = 'unread' | 'all'
+export type HeldFilter = 'unread' | 'sample' | 'all'
 
 /** The rows a filter shows: "Not read yet" keeps the ones no person decided (and the one a link opened). */
-export function heldRowsShown(rows: readonly HeldFixRow[], filter: HeldFilter, focus: string | null): HeldFixRow[] {
+export function heldRowsShown(rows: readonly HeldFixRow[], filter: HeldFilter, focus: string | null, sample: ReadonlySet<string> = new Set()): HeldFixRow[] {
   if (filter === 'all') return [...rows]
-  return rows.filter((r) => r.person === null || r.person === 'acknowledged' || r.attemptId === focus)
+  if (filter === 'sample') return rows.filter((r) => sample.has(r.attemptId))
+  return rows.filter((r) => heldUnread(r) || r.attemptId === focus)
 }
 
 /**
@@ -100,23 +106,29 @@ export function heldRowsShown(rows: readonly HeldFixRow[], filter: HeldFilter, f
  * one (review r4 P0-1): a high-risk or unknown-risk fix is decided on its own after reading its diff,
  * and the server refuses it in a batch.
  */
-export function heldPickable(r: Pick<HeldFixRow, 'person' | 'high'>): boolean {
-  return r.person === null && !r.high
+export function heldPickable(r: Pick<HeldFixRow, 'person' | 'high' | 'reverted'>): boolean {
+  return r.person === null && !r.high && !r.reverted
 }
 
 /** Still waiting for a person's read: nobody decided, or a "fine" was given without opening the diff. */
-export function heldUnread(r: Pick<HeldFixRow, 'person'>): boolean {
-  return r.person === null || r.person === 'acknowledged'
+export function heldUnread(r: Pick<HeldFixRow, 'person' | 'reverted'>): boolean {
+  return !r.reverted && (r.person === null || r.person === 'acknowledged')
 }
 
 /** One status word per row: a person decided (OK), said it needs a fix (Blocks), or nobody did yet (Needs you). */
-export function heldRowState(r: Pick<HeldFixRow, 'person'>): StatusWordState {
+export function heldRowState(r: Pick<HeldFixRow, 'person' | 'reverted'>): StatusWordState {
+  // Accepted without reading is settled, and still nobody checked it.
+  if (r.person === 'accepted_unread' || r.person === 'accepted_sample') return 'not_checked'
+  if (r.reverted && r.person !== 'needs_fix') return 'ok'
   // An acknowledged "fine" still waits for a read (r4 P0-1).
   return r.person === 'cleared' ? 'ok' : r.person === 'needs_fix' ? 'blocks' : 'needs_you'
 }
 
 /** "fine", "needs a fix", or what is still owed, in plain words. */
-export function heldPersonWords(r: Pick<HeldFixRow, 'person' | 'pending' | 'unverified'>): string {
+export function heldPersonWords(r: Pick<HeldFixRow, 'person' | 'pending' | 'unverified' | 'reverted'>): string {
+  if (r.person === 'accepted_unread') return 'A person accepted it without reading it (verified), so it is not counted as read'
+  if (r.person === 'accepted_sample') return 'Nobody read it: a person accepted it after a clean sample (verified)'
+  if (r.reverted && (r.person === null || r.person === 'acknowledged')) return 'Reverted since, so nothing is left to read'
   if (r.person === 'cleared') return 'A person said fine (verified)'
   if (r.person === 'needs_fix') return 'A person said it needs a fix (verified)'
   if (r.person === 'acknowledged') return 'Said fine without opening the diff, so not counted as read. Open the diff, then decide again'

@@ -49,7 +49,6 @@ import { forwardPageView } from './page-view-forward.ts';
 import { registerLifecycleEmailRoutes } from './routes/lifecycle-emails.ts';
 import { registerSlackEventsRoutes } from './routes/slack-events.ts';
 import { registerIntakeVoiceRoutes } from './routes/intake-voice.ts';
-import { registerReportFileRoutes } from './routes/report-file.ts';
 import { registerReportDeleteRoute } from './routes/report-delete.ts';
 import { registerAccountCloseRoutes } from './routes/account-close.ts';
 import { registerRunnerIngestRoute } from './routes/ci-runner-ingest.ts';
@@ -947,8 +946,8 @@ forwardToApiExt([
 ]);
 // site-audit.ts (ADR 0040); deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/site-audit', '/v1/admin/projects/:id/site-audit/run']);
-// merge-queue.ts (ADR 0041); deploy size limit, 2026-10-23.
-forwardToApiExt(['/v1/admin/merge-queue', '/v1/admin/merge-queue/:id', '/v1/admin/merge-queue/:id/restore', '/v1/admin/projects/:id/release-settings']);
+// merge-queue.ts (ADR 0041): served by api-repo (api-ext's upload budget, 2026-12-17).
+forwardToApiRepo(['/v1/admin/merge-queue', '/v1/admin/merge-queue/:id', '/v1/admin/merge-queue/:id/restore', '/v1/admin/projects/:id/release-settings']);
 // pipeline.ts (console /pipeline); deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/pipeline', '/v1/admin/pipeline/actions', '/v1/admin/pipeline/fix/:id']);
 // report-sentry.ts (close a closed report's Sentry issues from the report page); deploy size limit, 2026-10-30.
@@ -1159,6 +1158,7 @@ forwardToApiLoop(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cu
 forwardToApiRepo(['/v1/admin/projects/:id/fix-roles']);
 // audit-pipelines.ts (read-only audit steps on the pool, routed like a plan step): api-repo, beside fix-roles.
 forwardToApiRepo(['/v1/admin/projects/:id/audit-pipelines'], ['POST']);
+forwardToApiRepo(['/v1/admin/projects/:id/audit-pipelines/:runId/not-filed'], ['GET']);
 // cursor-turns.ts (which accounts take turns) stays on api-more; its key guards are in byok-key-guards.ts.
 forwardToApiMore(['/v1/admin/projects/:id/cursor-turns']);
 // telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
@@ -1170,7 +1170,10 @@ forwardToApiExt(['/v1/push/vapid-public-key', '/v1/push/subscriptions', '/v1/pus
 forwardToApiExt(['/v1/admin/projects/:id/sentry/import']);
 // Sentry noise and verdict settings (sentry-policy.ts, ADR 0076): served by api-ext too.
 forwardToApiExt(['/v1/admin/projects/:id/sentry/policy', '/v1/admin/sentry/verdict-backfill']);
-registerReportFileRoutes(app);
+// Filing a report from the console, MCP or an agent (report-file.ts, ADR 0143/0145): api-repo since
+// 2026-12-17 (api's upload budget after batch 2).
+forwardToApiRepo(['/v1/admin/projects/:id/reports'], ['POST']);
+forwardToApiRepo(['/v1/admin/projects/:id/reports/:reportId/evidence'], ['PUT']);
 registerReportDeleteRoute(app);
 registerAccountCloseRoutes(app);
 // CI runners you can see (Plan 022): CI overview, re-run tests, runner keys.
@@ -1216,8 +1219,9 @@ forwardToApiLoop([
   '/v1/admin/projects/:id/security-workflow/pr',
   '/v1/admin/projects/:id/releases/:rid/*',
 ]);
-// Fine-tuning (fine-tuning.ts, its OpenAI webhook included); api size budget, 2026-11-27.
-forwardToApiLoop(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webhooks/fine-tuning/openai']);
+// Fine-tuning (fine-tuning.ts, its OpenAI webhook included); api size budget, 2026-11-27; api-repo since
+// 2026-12-17 (api-loop's upload budget).
+forwardToApiRepo(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webhooks/fine-tuning/openai']);
 // Known holes in dependencies and the runtime (ADR 0038); api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/:id/vulnerabilities/*']);
 // The Security page's groups run in api-more (upload budgets, 2026-12-04 r2):
@@ -1241,15 +1245,15 @@ forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thu
 // experience-heat.ts: Home's "Where flow breaks" grid (ADR 0131); api's and api-ext's deploy size limits.
 forwardToApiLoop(['/v1/admin/projects/:id/experience/heat']);
 // promise-health.ts: Promise health, the owner's targets and the attention budget; api-repo since 2026-12-16 (api-more's upload budget).
-forwardToApiRepo(['/v1/admin/projects/:id/promise-health', '/v1/admin/projects/:id/promise-targets', '/v1/admin/projects/:id/attention-budget', '/v1/admin/projects/:id/north-star-baseline', '/v1/admin/projects/:id/promise-owner']);
+forwardToApiRepo(['/v1/admin/projects/:id/promise-health', '/v1/admin/projects/:id/promise-targets', '/v1/admin/projects/:id/attention-budget', '/v1/admin/projects/:id/north-star-baseline', '/v1/admin/projects/:id/promise-owner', '/v1/admin/projects/:id/setting-marks', '/v1/admin/projects/:id/detectors']);
 // security-line.ts: Home's open security findings and what is being done; api's upload budget.
 forwardToApiRepo(['/v1/admin/projects/:id/security-line']);
 // signal-heat.ts: the Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5); api's upload budget.
 forwardToApiMore(['/v1/admin/signals/heat']);
 // held-fixes.ts: Shipped past a hold and a person's decision on a held fix (review r3 P0-2, D22); api's upload budget.
-forwardToApiMore(['/v1/admin/projects/:id/held-fixes', '/v1/admin/projects/:id/held-fixes/:attemptId/decide', '/v1/admin/projects/:id/held-fixes/decide-batch']);
+forwardToApiMore(['/v1/admin/projects/:id/held-fixes', '/v1/admin/projects/:id/held-fixes/:attemptId/decide', '/v1/admin/projects/:id/held-fixes/decide-batch', '/v1/admin/projects/:id/held-fixes/sample', '/v1/admin/projects/:id/held-fixes/sample/:runId/accept']);
 // person-proof.ts: a person's passkeys and their new-factor alerts (R4-2); api's upload budget.
-forwardToApiMore(['/v1/admin/me/person-proof', '/v1/admin/me/person-proof/confirm', '/v1/admin/me/person-proof/batch']);
+forwardToApiMore(['/v1/admin/me/person-proof', '/v1/admin/me/person-proof/confirm', '/v1/admin/me/person-proof/batch', '/v1/admin/me/decisions', '/v1/admin/me/decisions/:id/confirm']);
 // breakdown-labels.ts (ADR 0138: the Judge page's blind labels) and acceptance-checks.ts (D20: the
 // bug page's acceptance check); api's and api-loop's upload budgets, 2026-12-09.
 forwardToApiMore([

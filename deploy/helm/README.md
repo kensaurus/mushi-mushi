@@ -50,7 +50,7 @@ triage only.
 | Resource                         | Purpose                                                         |
 | -------------------------------- | --------------------------------------------------------------- |
 | `Job/<release>-migrate`          | Pre-install / pre-upgrade hook that applies new SQL migrations (ledger in `supabase_migrations.schema_migrations`) and sets `mushi_runtime_config` |
-| `ConfigMap/<release>-migrations-YYYYMM` | One per month: the `*.sql` from `packages/server/supabase/migrations/` |
+| `ConfigMap/<release>-migrations-YYYYMMD` | One per ten days: the `*.sql` from `packages/server/supabase/migrations/` |
 | `Deployment/<release>-api`       | Public Edge-style HTTP surface                                  |
 | `Deployment/<release>-admin`     | Admin SPA + static assets                                       |
 | `Service` + `Ingress`            | TLS-terminated routing                                          |
@@ -62,7 +62,7 @@ The chart's migration ConfigMaps are rendered from `deploy/helm/migrations/`. Th
 
 CI runs `pnpm check:helm-migrations` on every PR; a stale chart fails the build with a clear diff message instead of silently shipping a partial schema.
 
-The Kubernetes API caps one ConfigMap at 1 MiB, and the full migration set is larger than that, so the chart writes one ConfigMap per calendar month (`<release>-migrations-YYYYMM`, from the first six digits of each migration timestamp) and the migrate Job mounts them all into one `/migrations` directory through a projected volume. `pnpm check:helm-migrations` fails if any single month passes 900 KiB; split that month further in `templates/_helpers.tpl` if it ever does. Run it for the live file count and the largest shard.
+The Kubernetes API caps one ConfigMap at 1 MiB, and the full migration set is larger than that, so the chart writes one ConfigMap per ten days (`<release>-migrations-YYYYMMD`, from the first seven digits of each migration timestamp: the month and the tens of the day) and the migrate Job mounts them all into one `/migrations` directory through a projected volume. `pnpm check:helm-migrations` fails if any single shard passes 900 KiB; split the shards further in `templates/_helpers.tpl` if it ever does. Run it for the live file count and the largest shard.
 
 ## Multi-region deployment
 

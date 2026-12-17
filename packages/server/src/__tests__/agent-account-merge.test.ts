@@ -69,6 +69,7 @@ const needsYou = (over: Row = {}): Row => check({ verdict: 'needs_you', reasons:
 function seed(checks: Row[], queue: Row[] = []) {
   db = makeFakeDb({
     project_settings: [{ project_id: P }],
+    reports: [{ id: 'r1', title: 'The save button does nothing' }],
     fix_attempts: [{ id: FIX, project_id: P, report_id: 'r1', pr_number: 7, commit_sha: HEAD }],
     fix_quality_checks: checks,
     fix_merge_queue: queue,
@@ -200,6 +201,35 @@ describe('what an agent account queued', () => {
   it('a train waits when Mushi cannot read who queued its fixes', async () => {
     db = makeFakeDb({ project_settings: [{ project_id: P }], fix_quality_checks: [check()] }, { failRead: (t) => (t === 'fix_merge_queue' ? { code: 'XX000', message: 'boom' } : null) })
     expect(await gatedTrainMerge(db as never, train)).toMatchObject({ ok: false, code: 'QUALITY_UNAVAILABLE' })
+  })
+})
+
+describe('an app where only the owner merges (owner_merges_only)', () => {
+  const on = (checks: Row[], queue: Row[] = []) => {
+    seed(checks, queue)
+    db.table('project_settings')[0]!.owner_merges_only = true
+  }
+  const owner = { ...person, personVerified: true }
+  it('wins over a ship verdict for Mushi, an agent account, an admin, a member and a key', async () => {
+    on([check()])
+    for (const who of [{ ...queued, userId: null }, queued, agent, { ...person, role: 'admin', personVerified: true }, { ...person, role: 'member', personVerified: true }, { ...person, authMethod: 'api_key' }]) {
+      const out = await refusal({ ...who, override: true, overrideReason: 'please' })
+      expect(out).toMatchObject({ code: 'OWNER_MERGES', status: 409, overridable: false })
+    }
+    const train = { projectId: P, token: 't', ref: { owner: 'acme', repo: 'app' }, trainPr: 50, trainHeadSha: 'train-head', members: [{ fixAttemptId: FIX, prNumber: 7, headSha: HEAD }] }
+    expect(await gatedTrainMerge(db as never, train)).toMatchObject({ ok: false, code: 'OWNER_MERGES' })
+    expect(mocks.merge).not.toHaveBeenCalled()
+  })
+  it('the owner merges after a fresh check that it is them, and is asked for it when there is none', async () => {
+    on([check()])
+    expect((await refusal({ ...person, personProofRefusal: 'no_factor' })).code).toBe('PERSON_PROOF_REQUIRED')
+    expect((await gatedMergePullRequest(db as never, owner)).ok).toBe(true)
+  })
+  it("a key's request still reaches the owner, and an unreadable rule merges nothing", async () => {
+    on([check()])
+    expect(await gatedMergePullRequest(db as never, { ...person, authMethod: 'api_key', checkOnly: true })).toMatchObject({ ok: true, checkedOnly: true })
+    db = makeFakeDb({}, { failRead: (t) => (t === 'project_settings' ? { code: 'XX000', message: 'down' } : null) })
+    expect(await refusal(owner)).toMatchObject({ code: 'OWNER_RULE_UNAVAILABLE', status: 503 })
   })
 })
 

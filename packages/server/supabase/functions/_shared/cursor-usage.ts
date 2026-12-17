@@ -133,6 +133,17 @@ export function pastCapNotFull(u: CursorUsage | null, pool: CursorPool, caps: Ke
   return pool === 'first' && first !== null && first < 100 && first >= caps.first - (u?.onDemand?.enabled ? 1 : 0)
 }
 
+/**
+ * Has this key reached the caps saved for it, for a run on `model`? Its Cursor pool pays until it is
+ * used up, so a run never counts on the other pool before that. No reading, or no saved cap: no.
+ */
+export function pastSavedCap(row: { usage_reading?: unknown; usage_cap_first?: unknown; usage_cap_other?: unknown }, model: string | null, now: Date): boolean {
+  if (row.usage_cap_first == null && row.usage_cap_other == null) return false
+  const usage = freshUsage(storedUsage(row.usage_reading), now)
+  const pool = poolForModel(model, usage)
+  return keyRoom(usage, pool, capsOf(row)).state === 'at_cap' || pastCapNotFull(usage, pool, capsOf(row))
+}
+
 /** One key that may serve the app, in the owner's order: `place` is (pool tier, priority), lower first. */
 export interface KeyCandidate {
   keyId: string

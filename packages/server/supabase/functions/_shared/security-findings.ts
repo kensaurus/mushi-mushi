@@ -5,37 +5,48 @@
  *          (`risk_kind=security`) read the same rows (owner's review r5, 2026-12-17: 24 held
  *          findings were nowhere on Home).
  *
- *          No column says "security" yet, so a finding counts when either is true:
+ *          A finding counts when any is true (reports.risk_kind, ADR 0143, is the stored mark; the two
+ *          older rules keep the reports from before it):
+ *            - its risk is security (reports.risk_kind);
  *            - a security scan or an advisory filed it (SECURITY_REPORT_SOURCES);
  *            - it is put off (custom_metadata.security_check.later) and the written reason says
- *              security. A hold alone is no mark: other reports are put off for other reasons.
- *          What this misses: a security finding an audit filed and nobody held. `reports.risk_kind`
- *          replaces the rule here, and only here, once it exists.
- *
- *          Nothing is rated yet, so every open finding is `notRated`: never drawn as confirmed.
+ *              security or privacy (security-words.ts). A hold alone is no mark: other reports are
+ *              put off for other reasons.
+ *          How sure each is: its stored evidence level (reports.evidence_level). One with none is
+ *          `notRated`: never drawn as confirmed.
  */
 
 import { putOffUntil } from './security-check/later.ts'
+import { SECURITY_REASON_WORDS } from './security-words.ts'
 
 export const SECURITY_REPORT_SOURCES = ['security_check', 'security_advisory', 'security_scan', 'ai_scan'] as const
 
 /** PostgREST `or` group: the report is a security finding. */
-export const SECURITY_FINDING_OR_FILTER = `source.in.(${SECURITY_REPORT_SOURCES.join(',')}),custom_metadata->security_check->later->>reason.ilike.*security*`
+export const SECURITY_FINDING_OR_FILTER = [
+  'risk_kind.eq.security',
+  `source.in.(${SECURITY_REPORT_SOURCES.join(',')})`,
+  ...SECURITY_REASON_WORDS.map((w) => `custom_metadata->security_check->later->>reason.ilike.*${w}*`),
+].join(',')
 
 /** PostgREST `not in` list of `status=unresolved` on GET /v1/admin/reports: the same rows. */
 export const RESOLVED_STATUSES = '(fixed,resolved,verified,dismissed)'
 
 /** `risk_kind` on GET /v1/admin/reports. Absent lists everything; an unknown value is refused, never ignored. */
-export function parseRiskKindFilter(raw: string | null | undefined): { ok: true; security: boolean } | { ok: false; message: string } {
+export function parseRiskKindFilter(raw: string | null | undefined): { ok: true; security: boolean; dataLoss: boolean } | { ok: false; message: string } {
   const v = raw?.trim()
-  if (!v) return { ok: true, security: false }
-  return v === 'security' ? { ok: true, security: true } : { ok: false, message: 'risk_kind must be "security".' }
+  if (!v) return { ok: true, security: false, dataLoss: false }
+  if (v === 'security') return { ok: true, security: true, dataLoss: false }
+  // Data loss has no older rule to keep: only the stored mark (reports.risk_kind, ADR 0143).
+  if (v === 'data_loss') return { ok: true, security: false, dataLoss: true }
+  return { ok: false, message: 'risk_kind must be "security" or "data_loss".' }
 }
 
 interface SecurityRow {
   id: string
   status: string | null
   custom_metadata?: Record<string, unknown> | null
+  /** reports.evidence_level; absent or null is not rated. */
+  evidence_level?: string | null
 }
 
 interface SecurityAttempt {
@@ -73,8 +84,11 @@ const FIXING = new Set(['fixing', 'dispatched'])
 export function securityLine(rows: readonly SecurityRow[], attempts: readonly SecurityAttempt[], now: Date): SecurityLine {
   const merged = new Set(attempts.filter((a) => a.merged_at && !a.live_at).map((a) => a.report_id))
   const written = new Set(attempts.filter((a) => (a.pr_state === 'open' || a.pr_state === 'draft') && !a.merged_at && a.status === 'completed').map((a) => a.report_id))
-  const out: SecurityLine = { open: rows.length, reproduced: 0, verified: 0, suspected: 0, notRated: rows.length, held: 0, beingFixed: 0, fixWaiting: 0, waitingForRelease: 0, notStarted: 0 }
+  const out: SecurityLine = { open: rows.length, reproduced: 0, verified: 0, suspected: 0, notRated: 0, held: 0, beingFixed: 0, fixWaiting: 0, waitingForRelease: 0, notStarted: 0 }
   for (const r of rows) {
+    const level = r.evidence_level
+    if (level === 'reproduced' || level === 'verified' || level === 'suspected') out[level]++
+    else out.notRated++
     if (merged.has(r.id)) out.waitingForRelease++
     else if (written.has(r.id)) out.fixWaiting++
     else if (FIXING.has(r.status ?? '')) out.beingFixed++

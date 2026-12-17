@@ -40,8 +40,8 @@ const FUNCTIONS_DIR = join(SERVER_ROOT, 'supabase/functions')
 const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> = {
   automation_switches: { migration: '20261207130000_load_freeze_switch', columns: ['load_frozen'] },
   reports: {
-    migration: '20261207140000_reports_reporter_kind, 20261212600000_legal_hold_before_erasure, 20261213300000_reports_experience_breakdown, 20261216180000_person_proofs',
-    columns: ['reporter_kind', 'restricted_at', 'eb_primary', 'eb_secondary', 'experience', 'reporter_feeling', 'category_confirmed_evidence'],
+    migration: '20261207140000_reports_reporter_kind, 20261212600000_legal_hold_before_erasure, 20261213300000_reports_experience_breakdown, 20261216180000_person_proofs, 20261218210000_report_provenance',
+    columns: ['reporter_kind', 'restricted_at', 'eb_primary', 'eb_secondary', 'experience', 'reporter_feeling', 'category_confirmed_evidence', 'known_by', 'risk_kind', 'detector', 'evidence_checks', 'author_model', 'checked_by'],
   },
   work_hosts: {
     migration: '20261207150000_work_host_unsandboxed_optin',
@@ -54,8 +54,8 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
   },
   projects: { migration: '20261207200000_projects_no_live_site', columns: ['no_live_site'] },
   project_settings: {
-    migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting, 20261217130000_fix_role_router',
-    columns: ['ai_task_policies', 'cursor_turn_key_ids', 'reporter_fix_link', 'fix_plan_model', 'fix_write_model', 'fix_review_model', 'fix_plan_mode'],
+    migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting, 20261217130000_fix_role_router, 20261218260000_owner_merges_only',
+    columns: ['ai_task_policies', 'cursor_turn_key_ids', 'reporter_fix_link', 'fix_plan_model', 'fix_write_model', 'fix_review_model', 'fix_plan_mode', 'owner_merges_only'],
   },
   project_retention_policies: { migration: '20261212600000_legal_hold_before_erasure', columns: ['legal_hold_ended_at'] },
   // F4: the report page reads them in their own query, so a database without them still serves it.

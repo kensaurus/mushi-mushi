@@ -77,6 +77,7 @@ import {
   reportWindowStartIso,
 } from '../../_shared/report-list-filters.ts';
 import { notParked } from '../../_shared/restricted-reports.ts';
+import { parseProvenanceFilter, PROVENANCE_COLUMNS } from '../../_shared/report-provenance.ts';
 import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, CHECKED_BREAKDOWN_SOURCES, parseBreakdownByFilter, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
 import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
 import { breakdownWordsOf } from '../../_shared/breakdown-words.ts';
@@ -694,6 +695,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (!breakdown.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: breakdown.message } }, 400);
     const reporterKindFilter = parseReporterKindFilter(c.req.query('reporter_kind'));
     if (!reporterKindFilter.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: reporterKindFilter.message } }, 400);
+    // How it is known, how sure it is, and whether it is a risk (ADR 0143).
+    const provenance = parseProvenanceFilter((name) => c.req.query(name));
+    if (!provenance.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: provenance.message } }, 400);
     const breakdownCodes = breakdown.codes;
     const reporterKind = reporterKindFilter.kind;
     // `breakdown_by=checked` (review r3): only checked breakdowns, as Home's grid counts them.
@@ -735,11 +739,13 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (area) query = query.eq('area_tag', area);
       if (breakdownCodes) query = breakdownCodes.length === 1 ? query.eq('eb_primary', breakdownCodes[0]) : query.in('eb_primary', breakdownCodes);
       if (reporterKind) query = query.eq('reporter_kind', reporterKind);
+      for (const [column, value] of Object.entries(provenance.filter)) query = query.eq(column, value);
       if (breakdownBy.checkedOnly) query = query.in('experience->>source', [...CHECKED_BREAKDOWN_SOURCES]);
       if (windowDays != null) query = query.gte('created_at', reportWindowStartIso(windowDays));
       if (sdkPackageParam) query = query.eq('sdk_package', sdkPackageParam);
       const orGroups: string[] = [];
       if (riskKind.security) orGroups.push(SECURITY_FINDING_OR_FILTER);
+      if (riskKind.dataLoss) query = query.eq('risk_kind', 'data_loss');
       if (search) {
         // Bilateral OR — summary or description matches the search prefix.
         const escaped = search.replace(/[%,()"]/g, '');
@@ -847,7 +853,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // ADR 0075 §10: an app with no real report yet shows its test, sample and
     // seed reports (tagged Test), so the sample diagnosis is one click away.
     // They still enter no count: the chip counts (`facets`) stay real-only.
-    const otherFilters = Boolean(category || userCategory || component || reporter || area || riskKind.security || breakdownCodes || breakdownBy.checkedOnly || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
+    const otherFilters = Boolean(category || userCategory || component || reporter || area || riskKind.security || riskKind.dataLoss || breakdownCodes || breakdownBy.checkedOnly || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
     const testFallback = showTestFallback(facets, { otherFilters, rows: (reports ?? []).length });
     if (testFallback) {
       const fb = (await applyFilters(listQuery(), { nonReal: true })) as ListResult;
@@ -879,7 +885,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if ((reports ?? []).length > 0) {
       const { data: ebRows, error: ebErr } = await db
         .from('reports')
-        .select(`${BREAKDOWN_COLUMNS}, reporter_kind`)
+        .select(`${BREAKDOWN_COLUMNS}, reporter_kind, ${PROVENANCE_COLUMNS}`)
         .in('id', (reports ?? []).map((r) => (r as { id: string }).id));
       if (ebErr && !isMissingColumnError(ebErr)) log.warn('reports list: breakdown read failed', { err: ebErr.message });
       for (const b of (ebRows ?? []) as unknown as Array<Record<string, unknown> & { id: string }>) breakdowns.set(b.id, b);
@@ -1003,6 +1009,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return {
         ...r,
         ...Object.fromEntries(BREAKDOWN_FIELDS.map((f) => [f, eb?.[f] ?? null])),
+        ...Object.fromEntries(['known_by', 'evidence_level', 'evidence_checks', 'author_model', 'checked_by', 'risk_kind', 'detector'].map((f) => [f, eb?.[f] ?? null])),
         ...(breakdown ? { breakdown } : {}),
         project_name: projectNames.get((r as { project_id: string }).project_id) ?? null,
         dispatch_block,

@@ -66,6 +66,7 @@ import {
   buildIncrementalReviewPrompt,
   carriedFindings,
   overRoundCap,
+  roundCapFor,
   planReview,
   REVIEW_AUTO_ROUND_CAP,
   reviewReusable,
@@ -206,13 +207,15 @@ describe('reviewReusable and overRoundCap', () => {
     expect(reviewReusable(memory({ verdict: null }), { headSha: OLD, ciText: 'passed' })).toBe(false)
   })
 
-  it('caps automatic rounds at 3; a person\'s request and an older database are never capped', () => {
-    expect(REVIEW_AUTO_ROUND_CAP).toBe(3)
-    expect(overRoundCap(memory({ auto_rounds: 2 }))).toBe(false)
-    expect(overRoundCap(memory({ auto_rounds: 3 }))).toBe(true)
+  it('caps automatic rounds at 2, at 3 on a low-risk fix; a person\'s request and an older database are never capped', () => {
+    expect(REVIEW_AUTO_ROUND_CAP).toBe(2)
+    expect(overRoundCap(memory({ auto_rounds: 1 }))).toBe(false)
+    expect(overRoundCap(memory({ auto_rounds: 2 }))).toBe(true)
+    expect(roundCapFor('low')).toBe(3)
+    for (const risk of ['medium', 'high', 'unknown'] as const) expect(roundCapFor(risk)).toBe(2)
     expect(overRoundCap(memory({ auto_rounds: 5, person_requested: true }))).toBe(false)
     expect(overRoundCap(memory({ auto_rounds: null }))).toBe(false)
-    expect(REVIEW_SKIP_REASONS.round_cap).toMatch(/Mushi Mushi reviewed this pull request 3 times/)
+    expect(REVIEW_SKIP_REASONS.round_cap).toMatch(/used the reviews it runs on its own for this pull request \(two, or three for a low-risk fix\)/)
     expect(REVIEW_SKIP_REASONS.round_cap).toMatch(/Re-run review/)
   })
 
@@ -422,7 +425,17 @@ describe('agent-pr-review: re-review rounds', () => {
     expect(calls.compare).toBe(0)
   })
 
-  it('skips an automatic run after 3 automatic reviews, keeping the verdict and saying why', async () => {
+  it('a third automatic review runs only on a low-risk fix', async () => {
+    for (const [risk, verdict, outcome] of [['low', 'hold', 'completed'], ['low', 'fix_first', 'completed'], ['med', 'hold', 'skipped'], ['high', 'fix_first', 'skipped'], ['low', 'merge', 'completed'], ['med', 'merge', 'skipped']] as const) {
+      const { db } = worker({ memory: memoryRow({ auto_rounds: 2, risk, verdict }) })
+      const { deps, calls } = workerDeps()
+      const summary = await runAgentPrReview(db, {}, deps)
+      expect(summary.results[0], `${risk} ${verdict}`).toMatchObject({ outcome })
+      expect(calls.model).toBe(outcome === 'completed' ? 1 : 0)
+    }
+  })
+
+  it('skips an automatic run after the last automatic review, keeping the verdict and saying why', async () => {
     const { db, queries } = worker({ memory: memoryRow({ auto_rounds: 3 }) })
     const { deps, calls } = workerDeps()
     const summary = await runAgentPrReview(db, {}, deps)

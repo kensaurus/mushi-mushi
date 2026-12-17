@@ -49,6 +49,7 @@ import {
 import { parseGithubRepoUrl } from '../../_shared/github.ts'
 import type { MergeMethod } from '../../_shared/fix-merge.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
+import { MERGE_ON_PULL_REQUESTS, PERSON_PROOF_REQUIRED } from '../../_shared/person-proof.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { installationIdForRepo, resolveProjectGithubToken, type GithubRepoRef } from '../../_shared/github.ts'
 import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts'
@@ -618,7 +619,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
       await db.from('sdk_upgrade_jobs')
         .update({ release_status: 'pr_opened', merge_error: outcome.message })
         .eq('id', jobId)
-      return c.json({ ok: false, error: { code: outcome.code, message: outcome.message } }, outcome.status)
+      return c.json({ ok: false, error: { code: outcome.code, message: outcome.code === PERSON_PROOF_REQUIRED ? MERGE_ON_PULL_REQUESTS : outcome.message } }, outcome.status)
     }
     const result = outcome.result
 
