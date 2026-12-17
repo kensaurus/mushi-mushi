@@ -28,9 +28,13 @@
  *            - unknown: always likely. Unknown is never low.
  *            - low: the app's own record. Of its last LIKELY_HISTORY reviewed fixes for low-risk
  *              reports, the share that needed a person (fix-risk.ts: high or unknown risk, or a hold
- *              that was not low risk). At or above LIKELY_PERSON_SHARE it is likely; under
- *              LIKELY_MIN such fixes there is no record yet, so it is likely too.
+ *              that was not low risk). It is unlikely only when the whole 95% Wilson interval of that
+ *              share is below LIKELY_PERSON_SHARE (wilson.ts): a record close to it is "too close to
+ *              call" and counts as likely. Under LIKELY_MIN such fixes there is no record yet, so it is
+ *              likely too.
  */
+
+import { wilsonInterval } from './wilson.ts'
 
 /** A likely fix's reading time when it is started: ADR 0124's high-risk floor, as Sign-offs uses. */
 export const FIX_READ_FLOOR_MINUTES = 10
@@ -38,7 +42,7 @@ export const FIX_READ_FLOOR_MINUTES = 10
 export const LIKELY_HISTORY = 30
 /** Fewer reviewed fixes than this is no record: the next one counts as likely to need a person. */
 export const LIKELY_MIN = 10
-/** At or above this share of them needing a person, the next one is likely to. */
+/** Unless the 95% upper bound of the share needing a person is below this, the next one is likely to. */
 export const LIKELY_PERSON_SHARE = 0.5
 /** The share of the week kept for what already waits, while anything does (owner_attention_budgets.backlog_percent). */
 export const BACKLOG_PERCENT_DEFAULT = 50
@@ -72,8 +76,11 @@ export function likelyNeedsPerson(rows: readonly FixRecordRow[]): LikelyCall {
   if (recent.length < LIKELY_MIN) {
     return { likely: true, basis: `only ${recent.length} low-risk ${recent.length === 1 ? 'fix was' : 'fixes were'} reviewed so far, too few to tell`, needed, of: recent.length }
   }
-  const likely = needed / recent.length >= LIKELY_PERSON_SHARE
-  return { likely, basis: `${needed} of the last ${recent.length} reviewed low-risk fixes needed a person`, needed, of: recent.length }
+  const hi = wilsonInterval(needed, recent.length)!.hi
+  const record = `${needed} of the last ${recent.length} reviewed low-risk fixes needed a person`
+  if (hi < LIKELY_PERSON_SHARE) return { likely: false, basis: record, needed, of: recent.length }
+  // Under half, but not surely: noise could carry it over.
+  return { likely: true, basis: needed / recent.length < LIKELY_PERSON_SHARE ? `${record}; too close to call` : record, needed, of: recent.length }
 }
 
 /** A budget as the owner may set it: whole minutes in range, or null to clear. Anything else is refused. */
