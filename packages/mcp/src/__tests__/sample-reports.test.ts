@@ -107,7 +107,7 @@ describe('a server pinned by MUSHI_PROJECT_ID', () => {
     // get_inventory used to send another projectId straight to the API (it does not resolve projectId itself).
     const refused = await c.callTool({ name: 'get_inventory', arguments: { projectId: other } })
     expect(refused.isError).toBe(true)
-    expect(JSON.stringify(refused.content)).toMatch(/pinned to project .*MUSHI_PROJECT_ID/)
+    expect(JSON.stringify(refused.content)).toMatch(/pinned to project .*MUSHI_PROJECT_ID, or the project the CLI saved/)
     expect(urls).toEqual([])
     const own = await c.callTool({ name: 'get_recent_reports', arguments: { projectId: PROJECT_ID } })
     expect(own.isError).toBeFalsy()

@@ -515,7 +515,8 @@ const connectorFence = (text: string): string => fenceUntrustedText(text, { max:
 
 /**
  * Why a call may not name `args.projectId` on a server pinned to `pinned`
- * (MUSHI_PROJECT_ID), or null. The hosted twin is mcp/pinned-project.ts.
+ * (MUSHI_PROJECT_ID, or the CLI config's saved project), or null. The hosted
+ * twin is mcp/pinned-project.ts.
  * @internal Exported for tests only.
  */
 export function pinnedProjectRefusal(args: unknown, pinned: string | undefined): string | null {
@@ -524,8 +525,8 @@ export function pinnedProjectRefusal(args: unknown, pinned: string | undefined):
   const asked = typeof raw === 'string' ? raw.trim() : '';
   if (!asked || asked.toLowerCase() === pinned.toLowerCase()) return null;
   return (
-    `This MCP server is pinned to project ${pinned} (MUSHI_PROJECT_ID), so it does not read or change project ${asked.slice(0, 80)}. ` +
-    'Leave projectId out, add a second server entry for that project, or remove MUSHI_PROJECT_ID to work across your projects.'
+    `This MCP server is pinned to project ${pinned} (MUSHI_PROJECT_ID, or the project the CLI saved with mushi login), so it does not read or change project ${asked.slice(0, 80)}. ` +
+    'Leave projectId out, add a second server entry for that project, or remove the pin to work across your projects.'
   );
 }
 
