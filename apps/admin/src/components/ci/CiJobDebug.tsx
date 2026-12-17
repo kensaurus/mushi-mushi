@@ -136,7 +136,7 @@ function jobStatus(d: CiJobDebug): RunStatus {
   return 'failed'
 }
 
-const SECTION_H = 'mb-1 text-3xs font-bold tracking-wider text-fg-secondary uppercase'
+const SECTION_H = 'mb-1 text-xs font-semibold text-fg-secondary'
 
 function Explanation({ state, dispatch }: { state: CiPanelState; dispatch: (e: CiPanelEvent) => void }) {
   const d = state.data!

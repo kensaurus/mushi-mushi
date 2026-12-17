@@ -144,7 +144,7 @@ export function InventoryTree({ rows, onRowClick }: Props) {
   return (
     <div className="overflow-auto rounded-md border border-edge-subtle">
       <table className="w-full text-left text-2xs">
-        <thead className="bg-surface-overlay/50 text-fg-muted uppercase tracking-wider">
+        <thead className="bg-surface-overlay/50 text-fg-muted">
           {table.getHeaderGroups().map((hg) => (
             <tr key={hg.id}>
               {hg.headers.map((h) => (

@@ -853,7 +853,7 @@ export function IntegrationsPage() {
               <BrandIcon brand={openTile.brand} size={16} decorative />
               <h2 className="truncate text-sm font-bold text-fg">{openTile.label}</h2>
               <StatusMark status={tileRunStatus(openTile)} />
-              <span className={`text-3xs font-bold tracking-wider uppercase ${STATUS_INK[tileRunStatus(openTile)]}`}>
+              <span className={`text-xs font-semibold ${STATUS_INK[tileRunStatus(openTile)]}`}>
                 {openTile.view.label ?? CONNECTION_WORD[openTile.view.state]}
               </span>
             </span>

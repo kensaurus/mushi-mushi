@@ -27,7 +27,7 @@ export function CiWeekHeat({ hourly, hourlyFrom, now }: { hourly: CiHourly[] | u
     <div className="flex flex-col gap-3" data-testid="ci-week-heat">
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-3xs font-bold tracking-wider text-fg uppercase">Jobs per hour</h3>
+          <h3 className="text-xs font-semibold text-fg">Jobs per hour</h3>
           <span className="flex items-center gap-3">
             <span className="min-w-40 text-right text-2xs font-semibold text-fg tabular-nums" aria-live="polite">
               {point ?? 'Point at an hour'}
@@ -90,7 +90,7 @@ export function CiWeekHeat({ hourly, hourlyFrom, now }: { hourly: CiHourly[] | u
 
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-3xs font-bold tracking-wider text-fg uppercase">Pass rate per day</h3>
+          <h3 className="text-xs font-semibold text-fg">Pass rate per day</h3>
           <span className="text-2xs text-fg-secondary">
             target <span className="font-bold text-fg">{target}%</span> · <span className="font-bold text-danger-foreground">▼ below</span> ·{' '}
             <span className="font-bold text-info-foreground">▲ above</span>

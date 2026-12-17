@@ -35,13 +35,13 @@ export function SyntheticTimeline({ runs, actionLabel }: Props) {
       {actionLabel && <p className="text-xs font-medium text-fg truncate">{actionLabel}</p>}
       <div className="flex items-end justify-between gap-2">
         <div>
-          <p className="text-xs text-fg-muted uppercase">Last run</p>
+          <p className="text-xs text-fg-muted">Last run</p>
           <p className="text-xs">{consoleDate(last.ran_at, { time: true })}</p>
           <p className={`text-xs ${last.status === 'passed' ? 'text-ok' : 'text-danger'}`}>{last.status}</p>
         </div>
         {latencies.length > 1 && (
           <div className="text-right">
-            <p className="text-xs text-fg-muted uppercase">Latency trend</p>
+            <p className="text-xs text-fg-muted">Latency trend</p>
             <Sparkline values={latencies} width={96} height={22} />
           </div>
         )}

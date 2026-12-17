@@ -228,7 +228,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
               >
                 <span className="flex min-w-0 items-center gap-1">
                   <StatusMark status={s.state} size={11} label={`${s.label}: ${s.state}`} />
-                  <span className={`truncate text-3xs font-bold tracking-wider uppercase ${s.state === 'idle' ? 'text-fg-muted' : STATUS_INK[s.state]}`}>{s.label}</span>
+                  <span className={`truncate text-2xs font-semibold ${s.state === 'idle' ? 'text-fg-muted' : STATUS_INK[s.state]}`}>{s.label}</span>
                 </span>
                 <span className="mt-1 block h-1.5 overflow-hidden rounded-sm bg-surface-overlay" aria-hidden="true">
                   {widths[i]! > 0 && (

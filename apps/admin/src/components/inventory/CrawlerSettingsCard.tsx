@@ -364,7 +364,7 @@ export function CrawlerSettingsCard({ projectId }: Props) {
 function SettingRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start gap-3">
-      <span className="text-2xs uppercase text-fg-faint w-32 shrink-0 pt-0.5">{label}</span>
+      <span className="text-xs text-fg-faint w-32 shrink-0 pt-0.5">{label}</span>
       <span className="min-w-0 flex-1">{children}</span>
     </div>
   )

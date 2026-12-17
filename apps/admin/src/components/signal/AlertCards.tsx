@@ -266,7 +266,7 @@ export function AlertCards({
           aria-live="polite"
           data-testid={`${testIdPrefix}-pinned`}
         >
-          <span className="text-3xs font-bold tracking-wider text-accent-foreground uppercase">Pinned</span>
+          <span className="text-xs font-semibold text-accent-foreground">Pinned</span>
           <span className="font-semibold text-fg">{keyLabel ? keyLabel(pinned) : pinned}</span>
           <span className="text-fg-secondary">is lit up in every panel below · Esc to clear</span>
           <button type="button" onClick={clear} className={`${SIGNAL_ICON_LINK} ml-auto h-6 w-6`} aria-label="Unpin" title="Unpin">

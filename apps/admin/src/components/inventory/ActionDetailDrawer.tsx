@@ -92,14 +92,14 @@ export function ActionDetailDrawer({
 
         {intent && (
           <section>
-            <p className="text-xs uppercase text-fg-faint mb-1">Intent</p>
+            <p className="text-xs text-fg-faint mb-1">Intent</p>
             <p className="text-fg-secondary leading-relaxed">{intent}</p>
           </section>
         )}
 
         {apis.length > 0 && (
           <section>
-            <p className="text-xs uppercase text-fg-faint mb-1.5">Backend ({apis.length})</p>
+            <p className="text-xs text-fg-faint mb-1.5">Backend ({apis.length})</p>
             <ul className="space-y-1">
               {apis.map((a, i) => (
                 <li
@@ -118,7 +118,7 @@ export function ActionDetailDrawer({
 
         {(writes.length > 0 || reads.length > 0) && (
           <section>
-            <p className="text-xs uppercase text-fg-faint mb-1.5">Database</p>
+            <p className="text-xs text-fg-faint mb-1.5">Database</p>
             <ul className="space-y-1">
               {writes.map((d, i) => (
                 <li
@@ -151,7 +151,7 @@ export function ActionDetailDrawer({
         )}
 
         <section>
-          <p className="text-xs uppercase text-fg-faint mb-1.5">
+          <p className="text-xs text-fg-faint mb-1.5">
             Verified by ({tests.length})
           </p>
           {tests.length === 0 ? (
@@ -188,7 +188,7 @@ export function ActionDetailDrawer({
 
         {transitions && transitions.length > 0 && (
           <section>
-            <p className="text-xs uppercase text-fg-faint mb-2">Status history</p>
+            <p className="text-xs text-fg-faint mb-2">Status history</p>
             <ul className="space-y-1 max-h-48 overflow-auto text-2xs">
               {transitions.slice(0, 50).map((t) => (
                 <li key={t.id} className="border-l-2 border-edge-subtle pl-2">

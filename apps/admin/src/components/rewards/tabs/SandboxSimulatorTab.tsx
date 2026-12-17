@@ -114,7 +114,7 @@ export function SandboxSimulatorTab() {
             <div className="text-xs font-semibold text-fg-secondary mb-1.5">Breakdown</div>
             <table className="w-full text-xs">
               <thead>
-                <tr className="text-fg-muted border-b border-edge-subtle uppercase tracking-wider">
+                <tr className="text-fg-muted border-b border-edge-subtle">
                   <th className="text-left py-1.5">Action</th>
                   <th className="text-right py-1.5">Count</th>
                   <th className="text-right py-1.5">Per event</th>

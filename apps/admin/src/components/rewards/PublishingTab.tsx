@@ -597,7 +597,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
           <div data-testid="rewards-bounty-rows">
             <div
               // mushi-mushi-allowlist: bounty columns shared by the header and every row
-              className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_7rem_5rem] sm:gap-3 border-b border-edge-subtle pb-2 text-2xs font-medium uppercase tracking-wide text-fg-muted">
+              className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_7rem_5rem] sm:gap-3 border-b border-edge-subtle pb-2 text-xs font-medium text-fg-muted">
               <span>Severity</span>
               <span className="text-right">Points</span>
               <span className="text-right">Daily cap</span>

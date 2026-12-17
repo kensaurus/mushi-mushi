@@ -27,7 +27,7 @@ export function OpsAppIcon({ app, size = 'sm' }: { app: OpsApp | undefined; size
 }
 
 const STAT = 'ci-rise px-3 py-1.5'
-const STAT_LABEL = 'text-2xs font-bold tracking-wider text-fg-secondary uppercase'
+const STAT_LABEL = 'text-xs font-semibold text-fg-secondary'
 const STAT_VALUE = 'text-lg font-extrabold text-fg tabular-nums'
 
 /**
@@ -135,9 +135,9 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
         <caption className="sr-only">When each app last sent each kind of event, and how many in 7 days</caption>
         <thead>
           <tr>
-            <th scope="col" className="px-2 py-1 text-left text-2xs font-bold tracking-wider text-fg-secondary uppercase">App</th>
+            <th scope="col" className="px-2 py-1 text-left text-xs font-semibold text-fg-secondary">App</th>
             {columns.map((c) => (
-              <th key={c.id} scope="col" className="px-2 py-1 text-left text-2xs font-bold tracking-wider text-fg-secondary uppercase">
+              <th key={c.id} scope="col" className="px-2 py-1 text-left text-xs font-semibold text-fg-secondary">
                 <span aria-hidden="true">{c.glyph}</span> {c.label}
               </th>
             ))}

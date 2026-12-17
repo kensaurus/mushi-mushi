@@ -305,7 +305,7 @@ export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = 
             </SignalChip>
           )}
           {hasCiSignal(fix) && !ownPrClosed ? (
-            <SignalChip tone={ciSignalTone as 'info' | 'danger' | 'warn' | 'neutral'} className="uppercase tracking-wide">
+            <SignalChip tone={ciSignalTone as 'info' | 'danger' | 'warn' | 'neutral'}>
               CI · {ciLabel(fix)}
             </SignalChip>
           ) : null}

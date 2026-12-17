@@ -280,7 +280,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
         </p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <section aria-label="Before" className="rounded-md border border-edge-subtle p-2">
-            <h3 className="mb-1 text-2xs font-bold tracking-wide text-fg-secondary uppercase">Before</h3>
+            <h3 className="mb-1 text-xs font-semibold text-fg-secondary">Before</h3>
             <ol className="flex list-none flex-col gap-0.5 p-0" data-testid="chain-before">
               {chain.steps.map((s, i) => (
                 <StepLine key={i} s={s} n={i + 1} />
@@ -288,7 +288,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
             </ol>
           </section>
           <section aria-label="After" className="rounded-md border border-accent/50 p-2">
-            <h3 className="mb-1 text-2xs font-bold tracking-wide text-fg-secondary uppercase">After</h3>
+            <h3 className="mb-1 text-xs font-semibold text-fg-secondary">After</h3>
             <ol className="flex list-none flex-col gap-0.5 p-0" data-testid="chain-after">
               {draft.map((s, i) => {
                 const o = s.origin != null ? chain.steps[s.origin] : null
@@ -299,7 +299,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
           </section>
         </div>
         <section aria-label="Changes">
-          <h3 className="mb-1 text-2xs font-bold tracking-wide text-fg-secondary uppercase">Changes</h3>
+          <h3 className="mb-1 text-xs font-semibold text-fg-secondary">Changes</h3>
           <ul className="flex list-disc flex-col gap-0.5 pl-4 text-xs text-fg" data-testid="chain-changes">
             {changes.map((c) => (
               <li key={c}>{c}</li>

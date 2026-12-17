@@ -124,7 +124,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-edge-subtle text-left text-fg-muted uppercase tracking-wider">
+                <tr className="border-b border-edge-subtle text-left text-fg-muted">
                   <th className="py-2 pr-4">Action</th>
                   <th className="py-2 pr-4">Base pts</th>
                   <th className="py-2 pr-4">Daily cap</th>

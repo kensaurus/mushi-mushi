@@ -115,7 +115,7 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
         <BulkUpgradeToolbar bulk={bulk} />
       </div>
       <div role="table" aria-label="Each app: SDK and stuck reports" className="text-xs">
-        <div role="row" className={`${ROW} hidden border-b border-edge-subtle text-3xs font-semibold tracking-wide text-fg-secondary uppercase sm:grid`}>
+        <div role="row" className={`${ROW} hidden border-b border-edge-subtle text-xs font-semibold text-fg-secondary sm:grid`}>
           <span role="columnheader">App</span>
           <span role="columnheader">SDK</span>
           <span role="columnheader">Stuck reports</span>
