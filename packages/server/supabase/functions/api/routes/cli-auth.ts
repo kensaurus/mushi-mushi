@@ -56,6 +56,7 @@ import { seedSampleReport } from '../../_shared/sample-report.ts'
 import { evaluateTokenDelivery, maskIpHint, parseClientId } from '../../_shared/cli-auth-helpers.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
 import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
+import { ipRateLimitActorId } from '../../_shared/rate-limit-actor.ts'
 
 /** Generate a 9-char user-friendly code in the format XXXX-XXXX (RFC 8628 §6.1). */
 function generateUserCode(): string {
@@ -114,16 +115,7 @@ export function extractClientIp(c: Context): string {
   return 'unknown'
 }
 
-export async function ipRateLimitActorId(ip: string, scope: string): Promise<string> {
-  // Scope is folded into the hash input (not just the RPC's own `p_scope`
-  // column) so the same IP produces unrelated buckets per endpoint —
-  // defense in depth in case a future call site reuses a scope string.
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${scope}:${ip}`))
-  const hex = Array.from(new Uint8Array(hash).slice(0, 16))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
-}
+export { ipRateLimitActorId }
 
 /**
  * Claim a per-IP rate-limit slot. Returns `null` when the caller is under

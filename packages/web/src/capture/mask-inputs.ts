@@ -10,7 +10,7 @@ import { ALWAYS_REDACT_SELECTORS } from './screenshot';
  *
  * Covers text-like inputs, textareas, the chosen option of a select, and
  * contenteditable regions. Passwords and card fields are already blacked out
- * by ALWAYS_REDACT_SELECTORS; that baseline is not affected by the opt-out.
+ * by the private floor (capture/private.ts); the opt-out does not touch it.
  */
 export const FORM_VALUE_SELECTOR = [
   'input:not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="hidden"])' +
@@ -39,7 +39,6 @@ export function shouldMaskInputs(privacy?: MushiPrivacyConfig): boolean {
 export function tabShareMaskSelectors(privacy?: MushiPrivacyConfig): string[] {
   return [
     ALWAYS_REDACT_SELECTORS,
-    '[data-mushi-redact]',
     ...(privacy?.redactSelectors ?? []),
     ...(privacy?.maskSelectors ?? []),
     ...(privacy?.blockSelectors ?? []),

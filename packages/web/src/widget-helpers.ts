@@ -312,18 +312,25 @@ export interface WidgetSubmitOutcome {
    * `blocked` and `throttled` mean the report was NOT sent: the widget keeps
    * the reporter's text and says so instead of showing a receipt.
    */
-  failureKind?: 'offline' | 'retrying' | 'rate_limited' | 'quota' | 'key_rejected' | 'permanent' | 'blocked' | 'throttled';
+  failureKind?: 'offline' | 'retrying' | 'rate_limited' | 'quota' | 'key_rejected' | 'permanent' | NotSentKind;
   /** The report went through but its screenshot had to be shed (couldn't
    *  compress under the wire budget, or the server said PAYLOAD_TOO_LARGE).
    *  The success receipt says so instead of implying the image landed. */
   screenshotDropped?: boolean;
 }
 
+/**
+ * Not sent and nothing queued: blocked on the device, the SDK's own limiter, or
+ * `not_saved` (offline or failing, and the browser could not keep it encrypted).
+ */
+export type NotSentKind = 'blocked' | 'throttled' | 'not_saved';
+
 /** The submit never left the device: no receipt, keep the reporter's text. */
 export function isNotSentOutcome(
   outcome: WidgetSubmitOutcome | null | undefined,
-): outcome is WidgetSubmitOutcome & { failureKind: 'blocked' | 'throttled' } {
-  return outcome?.failureKind === 'blocked' || outcome?.failureKind === 'throttled';
+): outcome is WidgetSubmitOutcome & { failureKind: NotSentKind } {
+  const k = outcome?.failureKind;
+  return k === 'blocked' || k === 'throttled' || k === 'not_saved';
 }
 
 /**

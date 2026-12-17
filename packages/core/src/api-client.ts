@@ -1,3 +1,4 @@
+import { scrubDiscovery, scrubReport } from './report-scrub';
 import type {
   MushiApiClient,
   MushiApiResponse,
@@ -359,7 +360,9 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
   }
 
   return {
-    async submitReport(report: MushiReport, saved?: boolean) {
+    async submitReport(sent: MushiReport, saved?: boolean) {
+      // The last scrub before a report leaves the SDK, whichever path built it (report-scrub.ts).
+      const report = scrubReport(sent);
       const guard = checkReportPayloadSize(report);
       if (!guard.ok) {
         return {
@@ -412,7 +415,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       return request<{ accepted: boolean }>(
         'POST',
         '/v1/sdk/discovery',
-        event,
+        scrubDiscovery(event),
         1,
         'discovery',
       );

@@ -11,6 +11,10 @@ const CONFIG: MushiConfig = {
   projectId: '00000000-0000-0000-0000-000000000001',
   apiKey: 'mushi_test_key_abcdefghijklmnop',
   runtimeConfig: false,
+  // The test DOM has no IndexedDB, so the queue can't encrypt here, and a report it can't encrypt is
+  // not stored (see the last test). This test is about the key message, as for an app that turned
+  // encryption off itself.
+  offline: { encryptAtRest: false },
 };
 const WAIT = { timeout: 5000 };
 
@@ -71,5 +75,16 @@ describe('a revoked key', { timeout: 15_000 }, () => {
     expect(shadow().querySelector('#mushi-title')?.textContent).not.toBe('Sent');
     expect(shadow().querySelector('.mushi-success-receipt-id')).toBeNull();
     expect(queuedRows()).toBe(1);
+  });
+
+  it('when the browser cannot keep it encrypted: says it was not sent, keeps the text, stores nothing', async () => {
+    Mushi.init({ ...CONFIG, offline: undefined }).report();
+    typeAndSend('The checkout button does nothing for jane@example.com');
+    await vi.waitFor(() => {
+      expect(shadow().querySelector('[data-role="not-sent"]')?.textContent).toContain("This browser can't keep it safely to send later.");
+    }, WAIT);
+    expect((shadow().querySelector('textarea.mushi-textarea') as HTMLTextAreaElement).value).toContain('The checkout button does nothing');
+    expect(queuedRows()).toBe(0);
+    expect(localStorage.getItem('mushi_offline_queue') ?? '').not.toContain('jane@example.com');
   });
 });

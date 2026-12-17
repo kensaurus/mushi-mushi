@@ -25,8 +25,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function reportAfterClick(html: string) {
-  const sdk = Mushi.init(CONFIG);
+async function reportAfterClick(html: string, privacy: Record<string, unknown> = CONFIG.privacy) {
+  const sdk = Mushi.init({ ...CONFIG, privacy });
   document.body.insertAdjacentHTML('beforeend', html);
   document.getElementById('go')!.click();
   await sdk.captureEvent({ description: 'Something went wrong on this page' });
@@ -35,12 +35,17 @@ async function reportAfterClick(html: string) {
 }
 
 describe('clicks', () => {
-  it.each(['data-private', 'data-mushi-mask', 'data-mushi-redact', 'class="salary"', 'class="blocked"', 'class="masked"'])('inside %s: the tag, never the text', async (attr) => {
+  it.each(['data-mushi-private', 'data-private', 'data-mushi-mask', 'data-mushi-redact', 'class="salary"', 'class="blocked"', 'class="masked"'])('inside %s: the tag, never the text', async (attr) => {
     const { body, click } = await reportAfterClick(`<section ${attr}><button id="go" data-testid="open">Jane Doe owes 4,200</button></section>`);
     expect(click.payload.tag).toBe('button');
     expect(click.payload.text).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain('Jane Doe');
     expect(JSON.stringify(body.breadcrumbs)).toContain('clicked open');
+  });
+
+  it('data-mushi-redact stays private when the host lists its own redact selectors', async () => {
+    const { body } = await reportAfterClick('<section data-mushi-redact><button id="go">Jane Doe owes 4,200</button></section>', { redactSelectors: ['.other'] });
+    expect(JSON.stringify(body)).not.toContain('Jane Doe');
   });
 
   it('around a private area: no text either', async () => {

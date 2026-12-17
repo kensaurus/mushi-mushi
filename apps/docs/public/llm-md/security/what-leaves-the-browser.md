@@ -17,19 +17,23 @@ All filtering happens **in the browser, before the report is sent**. The model y
 
 | Part | What is sent | Filtered in the browser |
 | --- | --- | --- |
-| **Description** | What the reporter typed | Pattern scrubber (below), then your `beforeSend` |
+| **Description** | What the reporter typed | Pattern scrubber (below), before and after your `beforeSend` |
 | **Screenshot** | An image of the page, only when one is attached | Redaction by selector before any pixel exists; the reporter reviews it (below) |
-| **Page address** | The address of the page, and of the page before it | Values of parameters with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced, after a `?` and in a `#name=value` ending; the rest goes through the pattern scrubber |
+| **Page address** | The address of the page, and of the page before it | Values of parameters with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced, after a `?` and in a `#name=value` ending; an email, a JWT or a key in the path is replaced, while IDs stay; the rest goes through the pattern scrubber |
 | **Clicks** | For recent clicks: the element's tag, id and up to 80 characters of its text | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
 | **Console** | The last 50 `log`/`info`/`warn`/`error`/`debug` lines, each cut to 500 characters | Pattern scrubber |
 | **Network** | Method, URL, status and timing of recent requests | Never reads request or response **bodies** or **headers**. Query values with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced |
 | **Breadcrumbs and tags** | Route changes, console lines, and your own breadcrumbs and tags | Pattern scrubber |
 | **Selected element** | Tag name, id, class, XPath and up to 200 characters of its text, when the reporter points at one | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
-| **Replay** | Off unless you turn it on | `rrweb` masks all text and inputs; `lite` records only the tag and test id of clicks |
+| **Replay** | Off unless you turn it on | `rrweb` masks all text and inputs, and blocks private areas, their images and canvases included; `lite` records only the tag and test id of clicks, and no test id from a private area |
 
-The server checks page addresses, clicks and text fields again when it stores a report, so apps on an older SDK version are covered too.
+Your own `metadata` goes through the pattern scrubber too, except who the report is about (`user`, `userId`, `userEmail`, `userName`), which you set on purpose.
 
-A **private area** is anything marked `data-private` or `data-mushi-mask`, and anything your `redactSelectors` (`data-mushi-redact` when you set none), `maskSelectors` or `blockSelectors` match.
+The server checks page addresses, clicks, text fields, metadata and the page inventory again when it stores them, so apps on an older SDK version are covered too.
+
+A **private area** is anything marked `data-mushi-private`, and anything your `redactSelectors`, `maskSelectors` or `blockSelectors` match. The older `data-private`, `data-mushi-mask` and `data-mushi-redact` mean the same and keep working. Your lists only add to this; none can make a marked area public.
+
+**Page inventory** (`discoverInventory`, off unless you turn it on) sends the page's route, its test ids and request paths, and a summary of up to 200 characters from its `<h1>`, `<title>` or `<main>`. No text and no test id from a private area; the title, the summary and the paths go through the pattern scrubber.
 
 ## On a shared browser
 
@@ -57,7 +61,7 @@ The reporter sees every screenshot before it is sent, and can blur parts of it (
 
 A screenshot the reporter removed is never taken again for that report.
 
-**Always blacked out**, whatever you configure: password fields, card fields (`autocomplete="cc-…"`), and anything marked `data-private` or `data-mushi-mask`. Images and canvases inside them are never read.
+**Always blacked out**, whatever you configure: password fields, card fields (`autocomplete="cc-…"`), and every private area marked in the page (`data-mushi-private`, or the older `data-private`, `data-mushi-mask` and `data-mushi-redact`). Images and canvases inside them are never read.
 
 **Typed form values are masked by default.** What someone typed into a text input, textarea, select or `contenteditable` area shows as dots of the same length, so the layout still reads. Labels, placeholders and buttons stay. If your forms hold no personal data and you want the values in screenshots, set `privacy: { unmaskInputs: true }`; password and card fields stay blacked out either way. This is the browser SDK. Native screenshots (React Native's `react-native-view-shot`, Capacitor's `captureScreenshot()` on iOS and Android) are a flat picture of the screen and are not masked; the reporter sees them first and can remove them. See [React Native](/sdks/react-native#screenshots-react-native-view-shot).
 
@@ -66,7 +70,7 @@ A screenshot the reporter removed is never taken again for that report.
 To keep a private area out of every screenshot, mark its container:
 
 ```html
-<section class="group-discussion" data-private>…</section>
+<section class="group-discussion" data-mushi-private>…</section>
 ```
 
 or list selectors in `init`:
@@ -92,8 +96,9 @@ It replaces these before anything is sent:
 - card numbers and US Social Security numbers
 - JWTs and API keys from AWS, Stripe, Slack, GitHub, OpenAI, Anthropic and Google
 - IP addresses, only when you turn them on (`ipAddresses`, `ipv6`)
+- sign-in codes and tokens in an address quoted in text, such as `?code=…` or `?token=…`
 
-It recognises patterns. A sentence copied from a private post into a `console.log` line is not a pattern and is sent as written. If your app logs user content, use `beforeSend` to drop or rewrite it:
+It recognises patterns. A sentence copied from a private post into a `console.log` line is not a pattern and is sent as written, and so is a bare number such as a one-time code in a sentence. If your app logs user content, use `beforeSend` to drop or rewrite it:
 
 ```ts
 Mushi.init({
@@ -105,7 +110,7 @@ Mushi.init({
 })
 ```
 
-`beforeSend` runs after the scrubber and sees the whole report; return `null` to send nothing.
+`beforeSend` runs after the scrubber and sees the whole report; return `null` to send nothing. The scrubber runs once more on what it returns.
 
 ## Related
 

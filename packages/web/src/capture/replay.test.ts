@@ -12,7 +12,8 @@
  *     no `maskAllText` option; the earlier `maskAllText: true` was silently
  *     ignored, so this invariant used to pass while text went out in clear.
  *     replay.rrweb.test.ts proves it against the real rrweb.
- *  3. password inputs and [data-mushi-redact] always blocked, regardless of
+ *  3. password and card inputs and every private marker (capture/private.ts)
+ *     always blocked, regardless of
  *     userOptions
  *  4. user-supplied redactSelectors EXTEND the default block set (not replace)
  */
@@ -86,6 +87,35 @@ describe('createReplayCapture — privacy defaults', () => {
     expect(selector).toContain('[data-mushi-redact]');
     expect(opts.maskAllInputs).toBe(true);
     replay.destroy();
+  });
+
+  it.each(['data-mushi-private', 'data-private', 'data-mushi-mask', 'data-mushi-redact'])(
+    'always blocks [%s], also with an empty redact list (images and canvases there are never recorded)',
+    async (attr) => {
+      const replay = await createReplayCapture({ enabled: true, redactSelectors: [] });
+      replay.start();
+      expect(getRecordOptions().blockSelector).toContain(`[${attr}]`);
+      replay.destroy();
+    },
+  );
+
+  it('always blocks card fields', async () => {
+    const replay = await createReplayCapture({ enabled: true });
+    replay.start();
+    expect(getRecordOptions().blockSelector).toContain('input[autocomplete^="cc-"]');
+    replay.destroy();
+  });
+
+  it('lite replay keeps no test id from a private area', async () => {
+    document.body.innerHTML = '<section data-mushi-private><button data-testid="pay-jane-doe" id="in">x</button></section><button data-testid="open" id="out">y</button>';
+    const replay = await createReplayCapture({ enabled: true, mode: 'lite' });
+    replay.start();
+    document.getElementById('in')!.click();
+    document.getElementById('out')!.click();
+    const events = replay.flush() as Array<{ data?: { testId?: string } }>;
+    expect(events.map((e) => e.data?.testId)).toEqual([undefined, 'open']);
+    replay.destroy();
+    document.body.innerHTML = '';
   });
 
   it('user redactSelectors are APPENDED to the default block set, not replacing it', async () => {
