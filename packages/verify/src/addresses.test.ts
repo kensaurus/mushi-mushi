@@ -87,11 +87,19 @@ test('a hostile step, long or at the limit, is parsed in no time and opens nothi
     stepDestination(step.slice(5), where)
   }
   for (const step of HOSTILE) {
-    const started = performance.now()
-    const { opened } = await play(step)
-    const to = stepDestination(step.slice(5), where)
-    // The old patterns took 0.3-10 s on these; the budget leaves room for a busy machine.
-    assert.ok(performance.now() - started < 100, `${JSON.stringify(step.slice(0, 12))} (${step.length}) took ${Math.round(performance.now() - started)} ms`)
+    // The fastest of five runs: a slow pattern is slow on every run, while a busy CI machine
+    // only slows some (CI measured 134-186 ms where a quiet machine takes 4 ms). The old
+    // patterns took 0.3-10 s on these inputs, so 250 ms still fails them.
+    let fastest = Infinity
+    let opened: unknown[] = []
+    let to: ReturnType<typeof stepDestination> = { skipped: '' } as ReturnType<typeof stepDestination>
+    for (let run = 0; run < 5; run++) {
+      const started = performance.now()
+      ;({ opened } = await play(step))
+      to = stepDestination(step.slice(5), where)
+      fastest = Math.min(fastest, performance.now() - started)
+    }
+    assert.ok(fastest < 250, `${JSON.stringify(step.slice(0, 12))} (${step.length}) took ${Math.round(fastest)} ms at best`)
     assert.deepEqual(opened, [])
     assert.ok('skipped' in to || step.length <= MAX_STEP_CHARS)
   }
