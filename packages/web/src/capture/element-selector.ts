@@ -1,5 +1,6 @@
 import type { MushiSelectedElement } from '@mushi-mushi/core';
 import { MUSHI_COLORS_LIGHT } from '@mushi-mushi/core';
+import { holdsPrivate } from './private';
 
 export interface ElementSelector {
   activate(): Promise<MushiSelectedElement | null>;
@@ -12,12 +13,7 @@ export interface ElementSelector {
  * private area, or from around one; the rest scrubbed.
  */
 export function publicText(el: Element, max: number, selector: string, scrub: (text: string) => string): string | undefined {
-  try {
-    if (selector && (el.closest(selector) || el.querySelector(selector))) return undefined;
-  } catch {
-    // A host selector the browser rejects: keep nothing rather than guess.
-    return undefined;
-  }
+  if (selector && holdsPrivate(el, selector)) return undefined;
   const text = el.textContent?.slice(0, 2000).replace(/\s+/g, ' ').trim();
   return text ? scrub(text).slice(0, max) : undefined;
 }

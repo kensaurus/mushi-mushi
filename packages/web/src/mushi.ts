@@ -76,7 +76,8 @@ import {
   type DiscoveryCapture,
 } from './capture';
 import { createReplayCapture, type ReplayCapture } from './capture/replay';
-import { ALWAYS_REDACT_SELECTORS, type ScreenshotFailureReason } from './capture/screenshot';
+import type { ScreenshotFailureReason } from './capture/screenshot';
+import { privateSelector as privateAreasOf } from './capture/private';
 import { tabShareMaskSelectors } from './capture/mask-inputs';
 // Rare paths load on demand (code-split in the ESM build): markup and tab
 // share only cost bytes for reporters who use them. Compression stays static —
@@ -386,16 +387,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   let screenshotCap: ReturnType<typeof createScreenshotCapture> | null = null;
   let elementSelector: ReturnType<typeof createElementSelector> | null = null;
   let discoveryCap: DiscoveryCapture | null = null;
-  /** Areas whose text never leaves the page: the screenshot's privacy rules. */
-  const privateSelector = () => {
-    const p = activeConfig.privacy;
-    return [
-      ALWAYS_REDACT_SELECTORS,
-      ...(p?.redactSelectors ?? ['[data-mushi-redact]']),
-      ...(p?.maskSelectors ?? []),
-      ...(p?.blockSelectors ?? []),
-    ].join(',');
-  };
+  /** Areas whose text never leaves the page, for every capture path (capture/private.ts). */
+  const privateSelector = () => privateAreasOf(activeConfig.privacy);
   const clickText = (el: Element) => publicText(el, 80, privateSelector(), piiScrubber.scrub);
   const timelineCap = createTimelineCapture(clickText);
   let replayCap: ReplayCapture | null = null;
@@ -559,6 +552,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         },
         getUserId: () => userInfo?.id ?? null,
         getSessionId,
+        privateSelector,
+        scrub: piiScrubber.scrub,
         onEvent: (event) => {
           // Best-effort; never throw, never block.
           void apiClient
@@ -594,7 +589,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         enabled: true,
         mode: replayMode,
         loadRrweb: bootstrapConfig.capture?.rrweb,
-        redactSelectors: activeConfig.privacy?.redactSelectors,
+        redactSelectors: [privateSelector()],
       }).then((cap) => {
         // A newer sync (config change / flip to 'off') superseded this create
         // while it was in flight — discard the stale capture rather than

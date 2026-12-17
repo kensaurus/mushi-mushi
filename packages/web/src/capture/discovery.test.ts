@@ -119,3 +119,70 @@ describe('createDiscoveryCapture (hashchange subscription)', () => {
     expect(JSON.stringify(e)).not.toContain('dragons');
   });
 });
+
+describe('createDiscoveryCapture: private areas and personal data', () => {
+  let capture: ReturnType<typeof createDiscoveryCapture> | null = null;
+  const title = document.title;
+  afterEach(() => {
+    capture?.destroy();
+    capture = null;
+    document.body.innerHTML = '';
+    document.title = title;
+    history.pushState({}, '', '/');
+  });
+
+  async function emitted(paths: string[] = []): Promise<DiscoveryEvent> {
+    const events: DiscoveryEvent[] = [];
+    // The SDK's defaults: the private floor and core's PII scrubber.
+    capture = createDiscoveryCapture({
+      config: { enabled: true, throttleMs: 0 },
+      getRecentNetworkPaths: () => paths,
+      getUserId: () => null,
+      getSessionId: () => 'sess-p',
+      onEvent: (e) => events.push(e),
+    });
+    const deadline = Date.now() + 3000;
+    while (events.length === 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
+    expect(events.length).toBeGreaterThan(0);
+    return events.at(-1)!;
+  }
+
+  it.each(['data-mushi-private', 'data-private', 'data-mushi-mask', 'data-mushi-redact'])(
+    'a heading inside %s is skipped: the summary falls back to the title',
+    async (attr) => {
+      document.title = 'Orders';
+      document.body.innerHTML = `<section ${attr}><h1>Balance for Jane Doe</h1></section>`;
+      const e = await emitted();
+      expect(e.dom_summary).toBe('Orders');
+      expect(JSON.stringify(e)).not.toContain('Jane Doe');
+    },
+  );
+
+  it('the title and the summary lose emails, tokens and sign-in codes', async () => {
+    document.title = 'Welcome jake@example.com';
+    document.body.innerHTML = '<h1>Token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl for jake@example.com</h1>';
+    const e = await emitted();
+    const sent = JSON.stringify(e);
+    expect(sent).not.toContain('jake@example.com');
+    expect(sent).not.toContain('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl');
+    expect(e.page_title).toMatch(/^Welcome \[/);
+  });
+
+  it('a main area holding a private one gives no text', async () => {
+    document.title = '';
+    document.body.innerHTML = '<main>Your card <b data-mushi-private>4111 1111 1111 1111</b></main>';
+    const e = await emitted();
+    expect(e.dom_summary).toBeNull();
+  });
+
+  it('test ids inside a private area are left out; the rest are kept', async () => {
+    document.body.innerHTML = '<div data-testid="shell"><section data-mushi-private><b data-testid="acct-jane-doe">x</b></section></div>';
+    const e = await emitted();
+    expect(e.testids).toEqual(['shell']);
+  });
+
+  it('network paths are scrubbed', async () => {
+    const e = await emitted(['/api/users/jake@example.com/orders']);
+    expect(JSON.stringify(e.network_paths)).not.toContain('jake@example.com');
+  });
+});

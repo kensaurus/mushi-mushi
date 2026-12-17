@@ -14327,7 +14327,7 @@ and position, next to a screenshot they can mark up.
 | Element click → annotation | User opens the widget → picks an element, marks up the screenshot |
 | `window.BugHerdConfig = { reporter: { email } }` | `mushi.setUser({ id, email, name })` |
 | Project task board | Mushi Mushi admin console, Reports page |
-| Hiding sensitive content from screenshots | Add `data-mushi-redact` to the element (or list selectors in `privacy.redactSelectors`) |
+| Hiding sensitive content from screenshots | Add `data-mushi-private` to the element (or list selectors in `privacy.redactSelectors`) |
 
 ## Before / After
 
@@ -14368,7 +14368,7 @@ Create a free account (no card) or sign in to the Mushi Mushi admin console, and
 # Or via npm:
 npm install mushi-mushi`} },
     { id: 'mount-mushi', label: 'Add Mushi Mushi alongside BugHerd', content: <>Both can coexist for a few days while you train clients on the new UX.</> },
-    { id: 'redact', label: 'Mark sensitive elements with data-mushi-redact', content: {`<!-- Blacked out in Mushi Mushi screenshots -->
+    { id: 'redact', label: 'Mark sensitive elements with data-mushi-private', content: {`<!-- Blacked out in Mushi Mushi screenshots -->
 
 <!-- Password inputs and autocomplete="cc-*" fields are always redacted -->`} },
     { id: 'identify-user', label: 'Wire client identity (mushi.setUser)', content: <>If you passed the reporter&apos;s email to BugHerd through BugHerdConfig.reporter, call {`mushi.setUser({ id, email, name })`} on the instance from Mushi.init(). Useful when the same client reports across several pages.</> },
@@ -16041,7 +16041,7 @@ Mushi Mushi calls are on the SDK instance: `useMushi()` in React Native, or
 | `Shake.setMetadata(key, value)` | `mushi.setMetadata(key, value)` |
 | `Shake.setInvokeShakeOnShakeDeviceEvent(true)` | RN: `config.widget.trigger: 'shake'` (needs `expo-sensors`) |
 | `Shake.setShowFloatingReportButton(true)` | RN: `config.widget.trigger: 'button'` (or `'both'` with shake); web: the default launcher (a floating button on desktop, an edge tab on phones) |
-| `Shake.addPrivateView(viewRef)` | Web: add `data-mushi-redact` to the element, or list selectors in `privacy.redactSelectors`. RN: the reporter sees the screenshot and can remove it before sending. |
+| `Shake.addPrivateView(viewRef)` | Web: add `data-mushi-private` to the element, or list selectors in `privacy.redactSelectors`. RN: the reporter sees the screenshot and can remove it before sending. |
 
 ## Before / After
 
@@ -19594,7 +19594,7 @@ on that. Every row links to the page with the mechanism and the evidence.
 
 | Control | What it means for you | Status | Details |
 | --- | --- | --- | --- |
-| **Filtering in the browser** | Network bodies and headers are never read. Secrets and contact details are scrubbed from text before sending. Screenshots black out password, card and `data-private` areas, and the web widget shows the reporter every screenshot before it is sent | Live (web SDK) | [What leaves the browser](/security/what-leaves-the-browser) |
+| **Filtering in the browser** | Network bodies and headers are never read. Secrets and contact details are scrubbed from text before sending. Screenshots black out password, card and `data-mushi-private` areas, and the web widget shows the reporter every screenshot before it is sent | Live (web SDK) | [What leaves the browser](/security/what-leaves-the-browser) |
 | **Data residency** | One hosted region: Tokyo (`ap-northeast-1`) | There is no region to choose. Dedicated US and EU clusters are planned, not live. Self-host to keep data in another region | [Data residency](/security/data-residency) |
 | **Bring-your-own-key (BYOK)** | Diagnoses run against *your* Anthropic / OpenAI / OpenRouter account. Keys are stored in Vault, never shown back in plaintext, and nothing is billed to Mushi Mushi's provider account | Live | [BYOK](/security/byok) |
 | **BYO storage** | Screenshots and crash dumps pinned to your own S3 / R2 / GCS / MinIO bucket; URLs signed server-side | Live | [BYO storage](/security/byo-storage) |
@@ -20876,11 +20876,13 @@ All filtering happens **in the browser, before the report is sent**. The model y
 | **Network** | Method, URL, status and timing of recent requests | Never reads request or response **bodies** or **headers**. Query values with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced |
 | **Breadcrumbs and tags** | Route changes, console lines, and your own breadcrumbs and tags | Pattern scrubber |
 | **Selected element** | Tag name, id, class, XPath and up to 200 characters of its text, when the reporter points at one | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
-| **Replay** | Off unless you turn it on | `rrweb` masks all text and inputs; `lite` records only the tag and test id of clicks |
+| **Replay** | Off unless you turn it on | `rrweb` masks all text and inputs, and blocks private areas, their images and canvases included; `lite` records only the tag and test id of clicks, and no test id from a private area |
 
 The server checks page addresses, clicks and text fields again when it stores a report, so apps on an older SDK version are covered too.
 
-A **private area** is anything marked `data-private` or `data-mushi-mask`, and anything your `redactSelectors` (`data-mushi-redact` when you set none), `maskSelectors` or `blockSelectors` match.
+A **private area** is anything marked `data-mushi-private`, and anything your `redactSelectors`, `maskSelectors` or `blockSelectors` match. The older `data-private`, `data-mushi-mask` and `data-mushi-redact` mean the same and keep working. Your lists only add to this; none can make a marked area public.
+
+**Page inventory** (`discoverInventory`, off unless you turn it on) sends the page's route, its test ids and request paths, and a summary of up to 200 characters from its `<h1>`, `<title>` or `<main>`. No text and no test id from a private area; the title, the summary and the paths go through the pattern scrubber.
 
 ## On a shared browser
 
@@ -20908,7 +20910,7 @@ The reporter sees every screenshot before it is sent, and can blur parts of it (
 
 A screenshot the reporter removed is never taken again for that report.
 
-**Always blacked out**, whatever you configure: password fields, card fields (`autocomplete="cc-…"`), and anything marked `data-private` or `data-mushi-mask`. Images and canvases inside them are never read.
+**Always blacked out**, whatever you configure: password fields, card fields (`autocomplete="cc-…"`), and every private area marked in the page (`data-mushi-private`, or the older `data-private`, `data-mushi-mask` and `data-mushi-redact`). Images and canvases inside them are never read.
 
 **Typed form values are masked by default.** What someone typed into a text input, textarea, select or `contenteditable` area shows as dots of the same length, so the layout still reads. Labels, placeholders and buttons stay. If your forms hold no personal data and you want the values in screenshots, set `privacy: { unmaskInputs: true }`; password and card fields stay blacked out either way. This is the browser SDK. Native screenshots (React Native's `react-native-view-shot`, Capacitor's `captureScreenshot()` on iOS and Android) are a flat picture of the screen and are not masked; the reporter sees them first and can remove them. See [React Native](/sdks/react-native#screenshots-react-native-view-shot).
 
@@ -20917,7 +20919,7 @@ A screenshot the reporter removed is never taken again for that report.
 To keep a private area out of every screenshot, mark its container:
 
 ```html
-<section class="group-discussion" data-private>…</section>
+<section class="group-discussion" data-mushi-private>…</section>
 ```
 
 or list selectors in `init`:

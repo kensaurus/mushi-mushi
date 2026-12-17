@@ -10,6 +10,7 @@
  */
 
 import { createLogger } from '@mushi-mushi/core'
+import { ALWAYS_PRIVATE, isPrivate } from './private'
 
 export interface ReplayCaptureOptions {
   enabled: boolean
@@ -18,6 +19,7 @@ export interface ReplayCaptureOptions {
   /** Host-supplied rrweb loader, e.g. `() => import('rrweb')`. */
   loadRrweb?: () => Promise<unknown>
   maxDurationMs?: number
+  /** Added to the private floor (capture/private.ts); the SDK passes its whole private selector. */
   redactSelectors?: string[]
 }
 
@@ -87,7 +89,7 @@ function trimReplayBuffer(events: unknown[], maxMs: number, maxEvents: number): 
 }
 
 /** Lite fallback: click/route ring from DOM events when rrweb is not installed. */
-function createLiteReplay(maxMs: number): ReplayCapture {
+function createLiteReplay(maxMs: number, privateAreas: string): ReplayCapture {
   const events: Array<{ type: string; timestamp: number; data?: Record<string, unknown> }> = []
   let active = false
 
@@ -95,7 +97,7 @@ function createLiteReplay(maxMs: number): ReplayCapture {
     if (!active) return
     const target = ev.target instanceof Element ? ev.target : null
     const tag = target?.tagName?.toLowerCase() ?? 'unknown'
-    const testId = target?.closest('[data-testid]')?.getAttribute('data-testid') ?? undefined
+    const testId = isPrivate(target, privateAreas) ? undefined : target?.closest('[data-testid]')?.getAttribute('data-testid') ?? undefined
     events.push({ type: 'lite_click', timestamp: Date.now(), data: { tag, testId } })
     if (events.length > MAX_EVENTS) events.shift()
   }
@@ -123,7 +125,6 @@ function createLiteReplay(maxMs: number): ReplayCapture {
   }
 }
 
-const DEFAULT_REDACT_SELECTORS = ['input[type="password"]', '[data-mushi-redact]']
 
 const RRWEB_SPECIFIER = 'rrweb'
 
@@ -175,12 +176,15 @@ async function loadRrweb(loader?: () => Promise<unknown>): Promise<RrwebModule |
 }
 
 export async function createReplayCapture(opts: ReplayCaptureOptions): Promise<ReplayCapture> {
+  // Host selectors add to the private floor rather than replace it: replay is
+  // continuous, so it never drops passwords, card fields or the markers.
+  const privateAreas = [ALWAYS_PRIVATE, ...(opts.redactSelectors ?? [])].join(',')
   if (!opts.enabled) {
     return { start() {}, stop() {}, flush() { return [] }, destroy() {} }
   }
 
   const maxMs = opts.maxDurationMs ?? DEFAULT_MAX_MS
-  if (opts.mode === 'lite') return createLiteReplay(maxMs)
+  if (opts.mode === 'lite') return createLiteReplay(maxMs, privateAreas)
 
   const rrweb = await loadRrweb(opts.loadRrweb)
   if (!rrweb?.record) {
@@ -193,7 +197,7 @@ export async function createReplayCapture(opts: ReplayCaptureOptions): Promise<R
           "Install rrweb and pass capture: { rrweb: () => import('rrweb') }.",
       )
     }
-    return createLiteReplay(maxMs)
+    return createLiteReplay(maxMs, privateAreas)
   }
   const record = rrweb.record
 
@@ -201,9 +205,6 @@ export async function createReplayCapture(opts: ReplayCaptureOptions): Promise<R
   let stopFn: (() => void) | null = null
   let recording = false
 
-  // Host selectors extend the defaults rather than replace them: replay is
-  // continuous, so it keeps the password / data-mushi-redact floor.
-  const redactSelectors = [...new Set([...DEFAULT_REDACT_SELECTORS, ...(opts.redactSelectors ?? [])])]
 
   const stop = () => {
     stopFn?.()
@@ -223,9 +224,9 @@ export async function createReplayCapture(opts: ReplayCaptureOptions): Promise<R
       //   records every visible label (emails, names) as plaintext. rrweb 2.x
       //   has no `maskAllText` option (it was silently ignored). Hosts that
       //   need richer capture can opt out via their own rrweb integration.
-      // - blockSelector: privacy.redactSelectors black elements out of
-      //   screenshots; the replay equivalent is blocking them (a same-size
-      //   placeholder).
+      // - blockSelector: every private area (capture/private.ts) is blacked
+      //   out of screenshots; the replay equivalent is blocking it (a
+      //   same-size placeholder), its images and canvases included.
       // - checkoutEveryNms re-emits a full snapshot roughly once per retained
       //   window, so trimming never leaves incrementals without a base.
       stopFn = record({
@@ -239,7 +240,7 @@ export async function createReplayCapture(opts: ReplayCaptureOptions): Promise<R
         },
         maskAllInputs: true,
         maskTextSelector: '*',
-        blockSelector: redactSelectors.join(','),
+        blockSelector: privateAreas,
         checkoutEveryNms: maxMs,
         sampling: { mousemove: false, mouseInteraction: true, scroll: 150, media: 800 },
       }) ?? null

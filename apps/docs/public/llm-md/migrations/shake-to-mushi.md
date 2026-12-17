@@ -44,7 +44,7 @@ Mushi Mushi calls are on the SDK instance: `useMushi()` in React Native, or
 | `Shake.setMetadata(key, value)` | `mushi.setMetadata(key, value)` |
 | `Shake.setInvokeShakeOnShakeDeviceEvent(true)` | RN: `config.widget.trigger: 'shake'` (needs `expo-sensors`) |
 | `Shake.setShowFloatingReportButton(true)` | RN: `config.widget.trigger: 'button'` (or `'both'` with shake); web: the default launcher (a floating button on desktop, an edge tab on phones) |
-| `Shake.addPrivateView(viewRef)` | Web: add `data-mushi-redact` to the element, or list selectors in `privacy.redactSelectors`. RN: the reporter sees the screenshot and can remove it before sending. |
+| `Shake.addPrivateView(viewRef)` | Web: add `data-mushi-private` to the element, or list selectors in `privacy.redactSelectors`. RN: the reporter sees the screenshot and can remove it before sending. |
 
 ## Before / After
 
