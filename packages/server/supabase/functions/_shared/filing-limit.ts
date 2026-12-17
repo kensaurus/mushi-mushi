@@ -7,7 +7,7 @@
  *          one nobody reads.
  */
 
-import { isChecked, type EvidenceLevel } from './report-provenance.ts'
+import { isChecked, levelOf, type EvidenceCheck, type EvidenceLevel } from './report-provenance.ts'
 
 export const FILING_WINDOW_DAYS = 7
 export const AUDIT_FILE_RATE_SCOPE = 'audit_report_file'
@@ -88,7 +88,12 @@ export function detectorRecords(rows: readonly DetectorRow[], now: Date): Detect
     .sort((a, b) => b.filed - a.filed || a.detector.localeCompare(b.detector))
 }
 
-/** The level a finding is filed with: an unreliable audit's is suspected, unless someone made it happen. */
-export function filedLevel(level: EvidenceLevel | undefined, suspectedOnly: boolean): EvidenceLevel | undefined {
-  return suspectedOnly && level === 'verified' ? 'suspected' : level
+/**
+ * What a finding is filed with: an unreliable audit's second-model reading does not count, so it is
+ * suspected unless someone made it happen. A fixed rule's check and a reproduction stay.
+ */
+export function filedEvidence(checks: readonly EvidenceCheck[] | undefined, suspectedOnly: boolean): { evidence_checks: EvidenceCheck[]; evidence_level: EvidenceLevel } | null {
+  if (!checks) return null
+  const kept = suspectedOnly ? checks.filter((c) => c !== 'second_model') : [...checks]
+  return { evidence_checks: kept, evidence_level: levelOf(kept) }
 }

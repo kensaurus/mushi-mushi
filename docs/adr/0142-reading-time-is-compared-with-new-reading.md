@@ -27,15 +27,24 @@ for a held fix).
 
 1. **Flow against flow.** A fix Mushi Mushi starts on its own, and that is likely to need the owner,
    starts while the fixes it started in the last 7 days, plus this one, fit in the week's time for new
-   work. Each counts at least 10 minutes, or 30 when its pull request's contract says about 30 or
-   more. One that ended with no pull request left nothing to read and does not count. A person's own
-   "Fix it" never waits and never counts.
+   work. Each counts at least 10 minutes, or 30 when its pull request's contract says about 30 or more.
+   One that ended with no pull request left nothing to read and does not count.
+   - **The owner's own "Fix it"** never waits and uses none of the week. The page still says how many
+     the owner started this week and the least time they take to read, so the hour never looks free when
+     it is not. A start by an agent's account is automatic, never the owner's.
+   - **Counting since.** The week starts empty when this ships. Until seven days have passed, the page
+     says since when it counts.
+   - **Unlikely needs evidence.** A low-risk fix counts as unlikely to need a person only when the whole
+     95% Wilson interval of the app's record is below half. "14 of the last 30 needed you" is too close
+     to call, so it counts as likely.
 2. **Half of the week is kept for what already waits, while anything does.** With nothing waiting, all
    of it is for new work. The share is stored per owner (`backlog_percent`). Google's SRE teams cap
    operational work at 50% for the same reason: without a cap it fills the time
    ([Eliminating Toil](https://sre.google/sre-book/eliminating-toil/)).
-3. **The most urgent takes the free place.** In order: a checked security finding, a bug that came back
-   after it shipped, other high risk, files not known yet, low risk that is likely to need the owner.
+3. **The most urgent takes the free place.** In order: a checked security finding; a bug that came back
+   after its fix went live, when it is high risk or high or critical severity; other high risk; files
+   not known yet; low risk that is likely to need the owner. A low or medium bug that came back waits
+   with its tier.
 4. **A checked high or critical security fix may start in a full week**, at most two open at a time
    across the owner's apps. "Checked" is the report's evidence level, `verified` or `reproduced`. A
    level that is missing or cannot be read counts as suspected, so it never qualifies.
@@ -46,7 +55,8 @@ for a held fix).
    - a revert of it merged;
    - a verified person accepted it without reading. That is stored as its own outcome
      (`accepted_unread`). It is never counted as a read, clears no hold and lets nothing merge. Because
-     it claims nothing was read, a listed batch may hold any risk under one check.
+     it claims nothing was read, it needs no diff opened. A listed batch under one check holds low and
+     medium risk only; a high-risk fix is accepted on its own, with its own check, as a "fine" is.
 7. **Sampling, for low and medium risk only.** The server picks fixes at random from an app's unread
    list. When a verified person has opened and cleared every one of them, the rest may be accepted
    (`accepted_sample`). What that proves is the exact hypergeometric limit at 95% confidence, shown
@@ -60,6 +70,13 @@ for a held fix).
 
    One fault ends it, and the rest of that list is read. A new sample cannot start before that, because
    sampling again until it comes out clean proves nothing.
+
+## Open question for the owner
+
+May a listed batch of high-risk fixes be accepted without reading under one check? Today it may not:
+one code for a list of payments and sign-in changes is the rubber stamp ADR 0132 exists to stop, and
+with one code each the pile may stay high. If the owner wants batches, that is their decision, confirmed
+in the console with their authenticator.
 
 ## Consequences
 

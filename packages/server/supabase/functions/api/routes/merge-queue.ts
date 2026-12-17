@@ -339,12 +339,15 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       patch.ready_local_worker_drafts = body.readyLocalDrafts;
     }
     if (!Object.keys(patch).length) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Nothing to change.' } }, 400);
-    // Turning Decide for me on needs a person's check for exactly that (ADR 0144); turning it off never does.
+    // Turning on Decide for me, merging without CI or marking local drafts ready needs a person's check for
+    // exactly that (ADR 0144); turning any of them off never does.
     const changes: SettingChange[] = [];
-    if (typeof patch.auto_decide_enabled === 'boolean') {
-      const { data: now, error: nowError } = await db.from('project_settings').select('auto_decide_enabled').eq('project_id', projectId).maybeSingle();
+    const guarded = ([['auto_decide_enabled', 'decide_for_me'], ['merge_without_ci', 'merge_without_ci'], ['ready_local_worker_drafts', 'ready_local_drafts']] as const).filter(([column]) => typeof patch[column] === 'boolean');
+    if (guarded.length) {
+      const { data: now, error: nowError } = await db.from('project_settings').select(guarded.map(([column]) => column).join(', ')).eq('project_id', projectId).maybeSingle();
       if (nowError) return dbError(c, nowError);
-      changes.push({ key: 'decide_for_me', from: (now as { auto_decide_enabled?: boolean | null } | null)?.auto_decide_enabled === true, to: patch.auto_decide_enabled });
+      const stored = (now ?? {}) as unknown as Record<string, boolean | null>;
+      for (const [column, key] of guarded) changes.push({ key, from: stored[column] === true, to: patch[column] as boolean });
     }
     const guard = await askSettingGuard(c, projectId, changes);
     if (guard instanceof Response) return guard;

@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-17 · **1119** routes.
+> Generated: 2026-12-17 · **1118** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 600 |
+| `jwtAuth` | 599 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -621,7 +621,6 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:id/security-check/scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | PUT | `/v1/admin/projects/:id/security-check/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | POST | `/v1/admin/projects/:id/security-check/verify` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
-| GET | `/v1/admin/projects/:id/security-line` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | GET | `/v1/admin/projects/:id/security-proof` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | GET | `/v1/admin/projects/:id/security-workflow` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | POST | `/v1/admin/projects/:id/security-workflow/pr` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-proof.ts` |

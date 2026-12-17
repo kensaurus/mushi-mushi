@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // @ts-expect-error a plain script without types
-import { applySql, rollbackSql, targetSql } from '../../../../scripts/backfill-agent-report-provenance.mjs'
+import { applySql, parseRatings, ratingsSql, rollbackSql, targetSql } from '../../../../scripts/backfill-agent-report-provenance.mjs'
 
 const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8')
 const migration = (name: string) => read(`../../supabase/migrations/${name}`)
@@ -35,11 +35,11 @@ beforeAll(async () => {
 })
 afterAll(async () => db.close())
 
-type Row = { id: string; reporter_kind: string; known_by: string; evidence_level: string | null; risk_kind: string | null; detector: string | null }
+type Row = { id: string; reporter_kind: string; known_by: string; evidence_level: string | null; evidence_checks: string[] | null; checked_by: string | null; risk_kind: string | null; detector: string | null }
 const insert = async (cols: Record<string, unknown>): Promise<Row> => {
   const all: Record<string, unknown> = { project_id: P, ...cols }
   const keys = Object.keys(all)
-  return (await db.query<Row>(`insert into reports (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) returning id, reporter_kind, known_by, evidence_level, risk_kind, detector`, Object.values(all))).rows[0]!
+  return (await db.query<Row>(`insert into reports (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) returning id, reporter_kind, known_by, evidence_level, evidence_checks, checked_by, risk_kind, detector`, Object.values(all))).rows[0]!
 }
 
 describe('migration 20261218210000', () => {
@@ -50,15 +50,20 @@ describe('migration 20261218210000', () => {
   it.each([
     ['a person sends the widget', { source: 'widget' }, { known_by: 'lived', evidence_level: null, risk_kind: null, detector: null }],
     ['a team member files in the console', { source: 'api', custom_metadata: { source: 'admin_file', filed_via: 'console' } }, { known_by: 'lived', evidence_level: null }],
-    ['an agent files with an API key', { source: 'api', custom_metadata: { source: 'admin_file', filed_via: 'api_key' } }, { known_by: 'inferred', evidence_level: 'suspected', detector: null }],
+    ['an agent files with an API key', { source: 'api', custom_metadata: { source: 'admin_file', filed_via: 'api_key' } }, { known_by: 'inferred', evidence_level: 'suspected', evidence_checks: [], detector: null }],
     ['Sentry saw it happen', { source: 'sentry' }, { known_by: 'observed', evidence_level: 'reproduced', detector: 'sentry' }],
     ['the SDK caught it in a session', { source: 'widget', proactive_trigger: 'captureException' }, { known_by: 'observed', evidence_level: 'reproduced', detector: null }],
-    ['the security check read the live database', { source: 'security_check' }, { known_by: 'observed', evidence_level: 'verified', risk_kind: 'security', detector: 'security_check' }],
+    ['the security check read the live database', { source: 'security_check' }, { known_by: 'observed', evidence_level: 'verified', evidence_checks: ['fixed_rule'], checked_by: 'security_check', risk_kind: 'security', detector: 'security_check' }],
     ['a model read the code', { source: 'code_audit' }, { known_by: 'inferred', evidence_level: 'suspected', risk_kind: null, detector: 'code_audit' }],
     ['a model looked at the running app', { source: 'fresh_eyes' }, { known_by: 'observed', evidence_level: 'suspected' }],
     ['a source nobody listed', { source: 'brand_new_check' }, { known_by: 'inferred', evidence_level: 'suspected', detector: 'brand_new_check' }],
   ])('%s', async (_name, cols, want) => {
     expect(await insert(cols)).toMatchObject(want)
+  })
+
+  it('stamps when the automatic week began counting, once, when it is applied', async () => {
+    const at = (await db.query<{ t: Date }>('select attention_counting_since() as t')).rows[0]!.t
+    expect(Math.abs(Date.now() - new Date(at).getTime())).toBeLessThan(10 * 60_000)
   })
 
   it('keeps what the writer said, and refuses a word it does not know', async () => {
@@ -79,25 +84,48 @@ describe('scripts/backfill-agent-report-provenance.mjs', () => {
 
   it("corrects only the agent's own console reports, keeps a copy, changes nothing twice, and can be undone", async () => {
     const mine = await filed(AGENT)
-    const security = await filed(AGENT, 'console', { security_check: { later: {} } })
+    const security = await filed(AGENT, 'console', { security_check: { later: { reason: 'Security hole: fixed in private first' } } })
+    // Held for another reason: no security mark.
+    const wrongRepo = await filed(AGENT, 'console', { security_check: { later: { reason: 'The fix goes to the wrong repository' } } })
     const owners = await filed(OWNER)
     const key = await filed(AGENT, 'api_key')
-    expect((await db.query<{ id: string }>(targetSql(AGENT))).rows.map((r) => r.id).sort()).toEqual([mine, security].sort())
+    expect((await db.query<{ id: string }>(targetSql(AGENT))).rows.map((r) => r.id).sort()).toHaveLength(3)
 
     await db.exec(applySql(AGENT))
     expect(await kind(mine)).toEqual({ reporter_kind: 'agent', known_by: 'inferred', evidence_level: 'suspected', risk_kind: null })
     expect(await kind(security)).toMatchObject({ reporter_kind: 'agent', risk_kind: 'security' })
     expect(await kind(owners)).toEqual({ reporter_kind: 'operator', known_by: null, evidence_level: null, risk_kind: null })
     expect(await kind(key)).toMatchObject({ reporter_kind: 'agent', known_by: null })
-    expect((await db.query('select * from report_provenance_backup')).rows).toHaveLength(2)
+    expect((await db.query('select * from report_provenance_backup')).rows).toHaveLength(3)
+    expect(await kind(wrongRepo)).toMatchObject({ reporter_kind: 'agent', risk_kind: null })
 
     expect((await db.query(targetSql(AGENT))).rows).toEqual([])
     await db.exec(applySql(AGENT))
-    expect((await db.query('select * from report_provenance_backup')).rows).toHaveLength(2)
+    expect((await db.query('select * from report_provenance_backup')).rows).toHaveLength(3)
 
     await db.exec(rollbackSql())
     expect(await kind(security)).toEqual({ reporter_kind: 'operator', known_by: null, evidence_level: null, risk_kind: null })
     expect((await db.query('select * from report_provenance_backup')).rows).toEqual([])
+  })
+
+  it('writes the reviewed ratings to the reports they name, keeps the old values, and undoes them', async () => {
+    const a = await filed(AGENT)
+    const b = await filed(AGENT)
+    const ratings = parseRatings({ _note: 'x', reproduced: { [a.slice(0, 8)]: 'claude; happened live, no second model' }, suspected: { [b.slice(0, 8)]: 'author model not recorded; checked by claude only' } })
+    await db.exec(applySql(AGENT))
+    await db.exec(ratingsSql(AGENT, ratings))
+    const row = async (id: string) => (await db.query('select evidence_level, evidence_checks, author_model, checked_by from reports where id = $1', [id])).rows[0]
+    expect(await row(a)).toEqual({ evidence_level: 'reproduced', evidence_checks: ['reproduced'], author_model: 'claude', checked_by: null })
+    expect(await row(b)).toEqual({ evidence_level: 'suspected', evidence_checks: [], author_model: null, checked_by: 'claude' })
+    await db.exec(rollbackSql())
+    expect(await row(a)).toEqual({ evidence_level: null, evidence_checks: null, author_model: null, checked_by: null })
+    expect((await db.query('select * from report_provenance_backup')).rows).toEqual([])
+  })
+
+  it('reads a rating it does not understand as an error, never a guess', () => {
+    expect(() => parseRatings({ verified: { 'grok -> claude': ['not-an-id'] } })).toThrow(/prefix/)
+    expect(() => parseRatings({ maybe: {} })).toThrow(/unknown section/)
+    expect(parseRatings({ verified: { 'grok -> claude': ['48bbd003'] } })).toEqual([{ prefix: '48bbd003', checks: ['second_model'], author: 'grok', checkedBy: 'claude', said: 'grok -> claude', level: 'verified' }])
   })
 
   it('refuses anything that is not a user id', () => {

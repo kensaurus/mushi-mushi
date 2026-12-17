@@ -43,8 +43,8 @@ import { checkIngestQuota } from '../../_shared/quota.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { auditVerdict } from '../../_shared/audit-verdicts.ts'
-import { EVIDENCE_LEVELS, evidenceMetadata, provenanceColumns, provenanceConflict, provenanceFields, type AuditVerdict, type ProvenanceInput } from '../../_shared/report-provenance.ts'
-import { countsToLimit, filedLevel } from '../../_shared/filing-limit.ts'
+import { levelOf, evidenceMetadata, provenanceColumns, provenanceConflict, provenanceFields, type AuditVerdict, type ProvenanceInput } from '../../_shared/report-provenance.ts'
+import { countsToLimit, filedEvidence } from '../../_shared/filing-limit.ts'
 import { claimFiling, detectorsFor } from '../../_shared/filing-limit-db.ts'
 import { z } from 'npm:zod@3'
 import { enqueueReports, isWorkerOnlyKey, laneForQueue, type QueueLane } from '../../_shared/work-claims.ts'
@@ -115,7 +115,8 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
     const known = provenanceColumns(parsed.value, { agent: agent || via === 'api_key', audit: found.audit })
     // An audit whose findings are often left alone files as suspected (its record over the owner's apps).
     const record = known.detector ? await detectorsFor(db, projectId, { detector: known.detector }) : []
-    const level = filedLevel(known.evidence_level, record === null || record.some((d) => d.suspectedOnly))
+    const evidence = filedEvidence(known.evidence_checks, record === null || record.some((d) => d.suspectedOnly))
+    const level = evidence?.evidence_level
     if (countsToLimit({ byAudit: agent || found.audit !== null, knownBy: known.known_by, riskKind: known.risk_kind, evidenceLevel: level })) {
       const claim = await claimFiling(db, projectId)
       if (!claim.ok) {
@@ -183,7 +184,7 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
     const reportId = crypto.randomUUID()
     const row = {
       ...filedReportRow(parsed.value, { reportId, projectId, actorId: userId, via, agent, audit: found.audit, now: new Date() }),
-      ...(level ? { evidence_level: level } : {}),
+      ...(evidence ?? {}),
     }
     const { error: insertError } = await db.from('reports').insert(row)
     if (insertError) return dbError(c, insertError)
@@ -269,9 +270,9 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
     if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } }, 403)
     const viewerDenied = denyViewerWrite(c, access.role, 'change how a report is known')
     if (viewerDenied) return viewerDenied
-    const { data, error } = await db.from('reports').select('id, known_by, evidence_level, risk_kind, detector, reporter_kind, custom_metadata').eq('id', reportId).eq('project_id', projectId).maybeSingle()
+    const { data, error } = await db.from('reports').select('id, known_by, evidence_level, evidence_checks, author_model, checked_by, risk_kind, detector, reporter_kind, custom_metadata').eq('id', reportId).eq('project_id', projectId).maybeSingle()
     if (error) return dbError(c, error)
-    const report = data as { known_by: string | null; evidence_level: string | null; reporter_kind: string | null; custom_metadata: Record<string, unknown> | null } | null
+    const report = data as { known_by: string | null; evidence_level: string | null; evidence_checks: string[] | null; author_model: string | null; reporter_kind: string | null; custom_metadata: Record<string, unknown> | null } | null
     if (!report) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found.' } }, 404)
     // A report a person wrote is what they lived: an agent cannot relabel it, and nobody relabels a user's
     // or a tester's. Either would take a real user's report out of the promises.
@@ -285,12 +286,15 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
 
     const patch: Record<string, unknown> = { ...provenanceColumns(parsed.data, { agent: false, audit: found.audit }) }
     if (!parsed.data.knownBy && report.known_by) delete patch.known_by
-    // A weaker claim never replaces a stronger one: naming an unchecked finding leaves a checked level alone.
-    const rank = (l: unknown) => (EVIDENCE_LEVELS as readonly unknown[]).indexOf(l)
-    if (rank(patch.evidence_level) <= rank(report.evidence_level)) delete patch.evidence_level
+    // Checks only add up: naming an unchecked finding never takes away what was checked before.
+    const checks = [...new Set([...(report.evidence_checks ?? []), ...((patch.evidence_checks as string[] | undefined) ?? [])])]
+    if (checks.length || report.evidence_level) Object.assign(patch, { evidence_checks: checks, evidence_level: levelOf(checks) })
+    else delete patch.evidence_level
+    if (report.author_model) delete patch.author_model
+    if (!patch.checked_by) delete patch.checked_by
     const evidence = evidenceMetadata(parsed.data, found.audit)
     if (evidence) patch.custom_metadata = { ...(report.custom_metadata ?? {}), evidence: { ...((report.custom_metadata?.evidence as Record<string, unknown> | undefined) ?? {}), ...evidence } }
-    const { data: saved, error: upErr } = await db.from('reports').update(patch).eq('id', reportId).eq('project_id', projectId).select('id, known_by, evidence_level, risk_kind, detector').single()
+    const { data: saved, error: upErr } = await db.from('reports').update(patch).eq('id', reportId).eq('project_id', projectId).select('id, known_by, evidence_level, evidence_checks, author_model, checked_by, risk_kind, detector').single()
     if (upErr) return dbError(c, upErr)
     await logAudit(db, projectId, userId, 'report.evidence_set', 'report', reportId, { evidence: { known_by: patch.known_by ?? null, level: patch.evidence_level ?? null, risk_kind: patch.risk_kind ?? null, run_id: parsed.data.auditRun?.id ?? null, reproduced: !!parsed.data.reproduced }, via }, { actorType: via === 'api_key' ? 'api_key' : 'user' })
     return c.json({ ok: true, data: saved })

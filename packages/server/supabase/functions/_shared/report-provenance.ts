@@ -12,6 +12,15 @@
  *          reads the verdict another model family gave it (audit-verdicts.ts). "Reproduced" needs the
  *          steps that made it happen.
  *
+ *          The level is one word for lists. What it rests on is stored beside it (`evidence_checks`),
+ *          because the words mean different things and one does not imply another:
+ *            second_model  read against the code by a model of another family than the author
+ *            fixed_rule    checked by a fixed rule that reads the thing itself (the database's own
+ *                          advisor, the lockfile against the advisory feed, a live probe)
+ *            reproduced    made to happen, or seen happening
+ *          "Reproduced" says it happens; "verified" never does. A finding whose author's model was not
+ *          recorded cannot be checked by "another" family, so a confirmation of it stays suspected.
+ *
  * Pure.
  */
 
@@ -21,11 +30,20 @@ export const KNOWN_BY = ['lived', 'observed', 'inferred'] as const
 export type KnownBy = (typeof KNOWN_BY)[number]
 export const EVIDENCE_LEVELS = ['suspected', 'verified', 'reproduced'] as const
 export type EvidenceLevel = (typeof EVIDENCE_LEVELS)[number]
+export const EVIDENCE_CHECKS = ['second_model', 'fixed_rule', 'reproduced'] as const
+export type EvidenceCheck = (typeof EVIDENCE_CHECKS)[number]
+
+/** The level the checks add up to: reproduced, else verified by a second model or a fixed rule, else suspected. */
+export function levelOf(checks: readonly string[]): EvidenceLevel {
+  if (checks.includes('reproduced')) return 'reproduced'
+  return checks.includes('second_model') || checks.includes('fixed_rule') ? 'verified' : 'suspected'
+}
+
 export const RISK_KINDS = ['security', 'data_loss'] as const
 export type RiskKind = (typeof RISK_KINDS)[number]
 
 /** The stored columns, for a list or detail read. */
-export const PROVENANCE_COLUMNS = 'known_by, evidence_level, risk_kind, detector'
+export const PROVENANCE_COLUMNS = 'known_by, evidence_level, evidence_checks, author_model, checked_by, risk_kind, detector'
 
 /** A finding worked out from code or settings: nobody ran into it and nothing measured it. */
 export function isInferred(row: { known_by?: string | null }): boolean {
@@ -40,13 +58,12 @@ export function isChecked(level: string | null | undefined): boolean {
 export interface ProvenanceFilter {
   known_by?: KnownBy
   evidence_level?: EvidenceLevel
-  risk_kind?: RiskKind
 }
 
-/** The Bugs list's `known_by`, `evidence_level` and `risk_kind` filters; a value it does not know is refused. */
+/** The Bugs list's `known_by` and `evidence_level` filters (`risk_kind` is security-findings.ts's); a value it does not know is refused. */
 export function parseProvenanceFilter(get: (name: string) => string | undefined): { ok: true; filter: ProvenanceFilter } | { ok: false; message: string } {
   const filter: ProvenanceFilter = {}
-  for (const [name, values] of [['known_by', KNOWN_BY], ['evidence_level', EVIDENCE_LEVELS], ['risk_kind', RISK_KINDS]] as const) {
+  for (const [name, values] of [['known_by', KNOWN_BY], ['evidence_level', EVIDENCE_LEVELS]] as const) {
     const raw = (get(name) ?? '').trim()
     if (!raw) continue
     const v = (values as readonly string[]).find((x) => x === raw)
@@ -64,6 +81,8 @@ export const provenanceFields = {
   auditRun: z.object({ id: z.string().uuid('auditRun.id must be an audit run id'), finding: z.string().trim().min(1).max(300) }).strict().optional(),
   // How it was made to happen, in steps.
   reproduced: z.string().trim().min(20, 'say how it was reproduced, in at least 20 characters').max(4_000).optional(),
+  // The model that wrote the finding, when no audit run is named (an audit run's own is read instead).
+  authorModel: z.string().trim().min(1).max(200).optional(),
 }
 
 export interface ProvenanceInput {
@@ -71,6 +90,7 @@ export interface ProvenanceInput {
   riskKind?: RiskKind
   auditRun?: { id: string; finding: string }
   reproduced?: string
+  authorModel?: string
 }
 
 /** What the audit run said about the finding: its skill, and the verification's verdict when there is one. */
@@ -78,9 +98,26 @@ export interface AuditVerdict {
   skill: string
   verdict: 'confirmed' | 'rejected' | null
   verifyRunId: string | null
+  /** The model that wrote the audit's answer; null when it was not recorded. */
+  authorModel: string | null
+  /** The model that verified it (never the author's family: the verification run avoids it). */
+  checkerModel: string | null
 }
 
-export type ProvenanceColumns = { known_by?: KnownBy; evidence_level?: EvidenceLevel; risk_kind?: RiskKind; detector?: string }
+export type ProvenanceColumns = {
+  known_by?: KnownBy
+  evidence_level?: EvidenceLevel
+  evidence_checks?: EvidenceCheck[]
+  author_model?: string
+  checked_by?: string
+  risk_kind?: RiskKind
+  detector?: string
+}
+
+/** A confirmation counts as a second model's check only when the author is known: else "another family" is unproven. */
+export function secondModelChecked(audit: AuditVerdict | null): boolean {
+  return !!audit && audit.verdict === 'confirmed' && !!audit.authorModel && !!audit.checkerModel
+}
 
 /** Why this input contradicts itself, or null. */
 export function provenanceConflict(input: ProvenanceInput): string | null {
@@ -94,10 +131,13 @@ export function provenanceConflict(input: ProvenanceInput): string | null {
 export function provenanceColumns(input: ProvenanceInput, opts: { agent: boolean; audit: AuditVerdict | null }): ProvenanceColumns {
   const finding = opts.agent || opts.audit !== null
   const known = input.knownBy ?? (input.reproduced ? 'observed' : finding ? 'inferred' : undefined)
-  const level: EvidenceLevel | undefined = input.reproduced ? 'reproduced' : opts.audit?.verdict === 'confirmed' ? 'verified' : finding ? 'suspected' : undefined
+  const checks: EvidenceCheck[] = [...(secondModelChecked(opts.audit) ? ['second_model' as const] : []), ...(input.reproduced ? ['reproduced' as const] : [])]
+  const author = opts.audit?.authorModel ?? input.authorModel
   return {
     ...(known ? { known_by: known } : {}),
-    ...(level ? { evidence_level: level } : {}),
+    ...(checks.length || finding ? { evidence_level: levelOf(checks), evidence_checks: checks } : {}),
+    ...(author ? { author_model: author.slice(0, 200) } : {}),
+    ...(secondModelChecked(opts.audit) ? { checked_by: opts.audit!.checkerModel!.slice(0, 200) } : {}),
     ...(input.riskKind ? { risk_kind: input.riskKind } : {}),
     ...(opts.audit ? { detector: `audit:${opts.audit.skill}`.slice(0, 100) } : {}),
   }
@@ -108,6 +148,8 @@ export function evidenceMetadata(input: ProvenanceInput, audit: AuditVerdict | n
   if (!input.auditRun && !input.reproduced) return null
   return {
     ...(input.auditRun ? { run_id: input.auditRun.id, finding: input.auditRun.finding, verdict: audit?.verdict ?? null, verify_run_id: audit?.verifyRunId ?? null } : {}),
+    // Confirmed, but by a family nobody can tell apart from the author's.
+    ...(audit?.verdict === 'confirmed' && !secondModelChecked(audit) ? { not_counted: 'author model not recorded' } : {}),
     ...(input.reproduced ? { reproduced: input.reproduced } : {}),
   }
 }

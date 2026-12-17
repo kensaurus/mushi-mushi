@@ -17,6 +17,8 @@ export type SettingKey =
   | 'promise_target_high'
   | 'promise_target_other'
   | 'decide_for_me'
+  | 'merge_without_ci'
+  | 'ready_local_drafts'
   | 'north_star_baseline'
   | 'release_ring'
   | 'release_flag'

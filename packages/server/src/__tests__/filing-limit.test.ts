@@ -5,7 +5,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
-import { allowedPerDay, countsToLimit, detectorRecords, filedLevel, type DetectorRow } from '../../supabase/functions/_shared/filing-limit.ts'
+import { allowedPerDay, countsToLimit, detectorRecords, filedEvidence, type DetectorRow } from '../../supabase/functions/_shared/filing-limit.ts'
 
 let foundNotFiled: typeof import('../../supabase/functions/_shared/found-not-filed.ts')['foundNotFiled']
 let limit: typeof import('../../supabase/functions/_shared/filing-limit-db.ts')
@@ -83,11 +83,12 @@ describe("a detector's record", () => {
     expect(of([...rows('sentry', 5, 'fixed'), ...rows('sentry', 5, 'dismissed')])).toMatchObject({ rate: 0.5, suspectedOnly: false })
   })
 
-  it('an unreliable audit files as suspected, unless someone made it happen', () => {
-    expect(filedLevel('verified', true)).toBe('suspected')
-    expect(filedLevel('reproduced', true)).toBe('reproduced')
-    expect(filedLevel('verified', false)).toBe('verified')
-    expect(filedLevel(undefined, true)).toBeUndefined()
+  it('an unreliable audit files as suspected, unless someone made it happen or a fixed rule read it', () => {
+    expect(filedEvidence(['second_model'], true)).toEqual({ evidence_checks: [], evidence_level: 'suspected' })
+    expect(filedEvidence(['second_model', 'reproduced'], true)).toEqual({ evidence_checks: ['reproduced'], evidence_level: 'reproduced' })
+    expect(filedEvidence(['second_model'], false)).toEqual({ evidence_checks: ['second_model'], evidence_level: 'verified' })
+    expect(filedEvidence(['fixed_rule'], true)).toEqual({ evidence_checks: ['fixed_rule'], evidence_level: 'verified' })
+    expect(filedEvidence(undefined, true)).toBeNull()
   })
 
   it('reads every app of the owner and no one else, and an unreadable record is not an empty one', async () => {

@@ -29,9 +29,6 @@
  *          `readInCode` (ADR 0143): the app's open findings worked out from code or settings, by how sure
  *          each is. They are in no promise's count. Null when it could not be read.
  *
- *          GET /v1/admin/projects/:id/security-line (ADR 0143): the app's open security findings by how
- *          sure each is, and how many are held, being fixed or waiting for a release. Counts only.
- *
  *          The three PUTs below bind agents (ADR 0144, setting-marks.ts): a change that loosens (more
  *          minutes, a lower share for waiting fixes, a lower target, another baseline app) needs a fresh
  *          authenticator check for that exact change, else 403 PERSON_PROOF_REQUIRED with `changes`. A
@@ -92,7 +89,7 @@ import { detectorsFor } from '../../_shared/filing-limit-db.ts'
 import { guardSettings, markSettings, readMarks } from '../../_shared/setting-marks-db.ts'
 import { SETTING_GUARD_PATH, SETTING_MARKS_PATH, type SettingChange } from '../../_shared/setting-guard.ts'
 import { parseChanges } from '../../_shared/setting-marks.ts'
-import { readInCode, securityLine } from '../../_shared/security-line.ts'
+import { readInCode } from '../../_shared/read-in-code.ts'
 import { northStarBaseline, readChoice, writeBaseline } from '../../_shared/north-star-baseline.ts'
 
 /** A share 0..1, or null to clear it; undefined when the body did not say (left as it is). */
@@ -141,15 +138,6 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
       northStarBaseline(db, userId, projectId).catch(() => null),
     ])
     return c.json({ ok: true, data: { projectId, attention, baseline } })
-  })
-
-  app.get('/v1/admin/projects/:id/security-line', jwtAuth, async (c: Ctx) => {
-    const parsed = parseUuidParam(c)
-    if (!parsed.ok) return parsed.error
-    const db = getServiceClient()
-    const access = await userCanAccessProject(db, c.get('userId') as string, parsed.value)
-    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found.', 404)
-    return c.json({ ok: true, data: { projectId: parsed.value, securityLine: await securityLine(db, parsed.value).catch(() => null) } })
   })
 
   app.get('/v1/admin/projects/:id/detectors', jwtAuth, async (c: Ctx) => {
