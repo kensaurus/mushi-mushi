@@ -204,6 +204,17 @@ jobs:
           FUNCTIONS=$(node scripts/edge-fns-affected.mjs --order $FUNCTIONS)
           echo "::notice::Deploy order: $FUNCTIONS"
           for fn in $FUNCTIONS; do
+            # A function never goes up when one it forwards to did not: the old one still serves those paths
+            # itself, the new one would send them to code that is not there (404). It counts as failed, so
+            # the run is red. A rollback checks out older scripts, which may not know the flag.
+            if [ ${#FAILED[@]} -gt 0 ] && grep -q -- '--blocked-by' scripts/edge-fns-affected.mjs; then
+              BLOCKED_BY=$(node scripts/edge-fns-affected.mjs --blocked-by "$fn" "${FAILED[@]}")
+              if [ -n "$BLOCKED_BY" ]; then
+                echo "::error::not deployed: $fn (it forwards to $BLOCKED_BY, which did not deploy; the live $fn stays as it is)"
+                FAILED+=("$fn")
+                continue
+              fi
+            fi
             echo ""
             echo "::group::Deploy $fn"
             # No --verify-jwt / --no-verify-jwt flag here on purpose:
@@ -222,7 +233,7 @@ jobs:
             echo "::endgroup::"
           done
           if [ ${#FAILED[@]} -gt 0 ]; then
-            echo "::error::${#FAILED[@]} function(s) failed: ${FAILED[*]}"
+            echo "::error::${#FAILED[@]} function(s) not deployed: ${FAILED[*]}"
             exit 1
           fi
 
