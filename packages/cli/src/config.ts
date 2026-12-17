@@ -24,7 +24,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, u
 import { homedir } from 'os'
 import { dirname, join } from 'path'
 import { CLOUD_API_ENDPOINT, normalizeEndpoint, sameOrigin } from './endpoint.js'
-import { tryLoadKeyFromKeychain } from './keychain.js'
+import { hasKeyWithNoServer, tryLoadKeyFromKeychain } from './keychain.js'
 
 /**
  * An ingest-only (report:write) key minted for the SDK env vars, bound to the
@@ -189,15 +189,16 @@ export const CONFIG_PATH = resolveXdgConfigPath()
  */
 export function loadConfig(path = CONFIG_PATH, opts: { profile?: string; endpoint?: string } = {}): CliConfig {
   let file: CliConfig = {}
+  let profile = resolveProfileName(opts.profile, undefined)
   if (existsSync(path)) {
     tightenPermissions(path)
     try {
       const parsed: unknown = JSON.parse(readFileSync(path, 'utf-8'))
       if (isMultiProfileFile(parsed)) {
         // v2 multi-profile file — pick the requested/active profile.
-        const name = resolveProfileName(opts.profile, parsed.activeProfile)
-        file = parsed.profiles[name] ?? {}
-      } else if (resolveProfileName(opts.profile, undefined) === DEFAULT_PROFILE) {
+        profile = resolveProfileName(opts.profile, parsed.activeProfile)
+        file = parsed.profiles[profile] ?? {}
+      } else if (profile === DEFAULT_PROFILE) {
         // Legacy flat file — the whole object IS the default profile.
         file = (parsed ?? {}) as CliConfig
       }
@@ -213,20 +214,25 @@ export function loadConfig(path = CONFIG_PATH, opts: { profile?: string; endpoin
     // we never have two stale credential files on disk.
     file = migrateLegacyConfig() ?? {}
   }
-  // OS keychain overlay: if the keychain has a key for this profile, prefer it
-  // over the file value (belt-and-suspenders: both stores are written on save,
-  // but the keychain is used first on read so the raw key isn't read from disk
-  // unless the keychain is unavailable). Env var still wins over both.
-  const profile = resolveProfileName(opts.profile, undefined)
-  const keychainKey = tryLoadKeyFromKeychain(profile)
+  // OS keychain overlay: if the keychain has a key for this profile and the
+  // server its key is for, prefer it over the file value (belt-and-suspenders:
+  // both stores are written on save, but the keychain is used first on read so
+  // the raw key isn't read from disk unless the keychain is unavailable). Env
+  // var still wins over both.
+  const keychainKey = tryLoadKeyFromKeychain(profile, keyServer(file))
   if (keychainKey) {
     file = { ...file, apiKey: keychainKey }
+  } else if (!file.apiKey && !process.env['MUSHI_API_KEY'] && !saidKeyUnused && hasKeyWithNoServer(profile)) {
+    // An entry from before servers were named, and nothing in the file to say whose it is: not guessed.
+    saidKeyUnused = true
+    process.stderr.write('note: the key in your keychain does not say which server it is for, so it is not used. Sign in again: mushi login\n')
   }
 
   return overlay(file, opts.endpoint)
 }
 
 let saidKeyKept = false
+let saidKeyUnused = false
 
 /**
  * The environment (and a command's own --endpoint) over the saved config: a
@@ -303,6 +309,11 @@ function readSaved(path: string): CliConfig {
     // missing or malformed: nothing saved
   }
   return {}
+}
+
+/** The profile a command without `--profile` works on: what `loadConfig` reads and `saveConfig` writes. */
+export function activeProfileName(path = CONFIG_PATH): string {
+  return listProfiles(path).active
 }
 
 /**

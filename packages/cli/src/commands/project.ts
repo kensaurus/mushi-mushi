@@ -5,7 +5,7 @@
  */
 
 import type { Command } from 'commander';
-import { ensureClientId, loadConfig, resolveProfileName, saveConfig } from '../config.js';
+import { ensureClientId, loadConfig, activeProfileName, saveConfig } from '../config.js';
 import { resolveConsoleUrl, openInBrowser } from '../console-url.js';
 import { firstEndpoint, resolveCloudEndpoint } from '../endpoint.js';
 import {
@@ -41,7 +41,7 @@ export async function persistProjectCreate(opts: {
   const next = planCliConfigUpdate(existing, { projectId, sdkKey, cliKey }, endpoint)
   saveConfig({ ...next, apiKeyEndpoint: endpoint, consoleUrl: opts.consoleUrl }, opts.configPath)
   // The keychain wins over the file on read: a new key has to land there too.
-  if (next.apiKey && next.apiKey !== existing.apiKey) trySaveKeyToKeychain(next.apiKey, resolveProfileName())
+  if (next.apiKey && next.apiKey !== existing.apiKey) trySaveKeyToKeychain(next.apiKey, activeProfileName(opts.configPath), endpoint)
   return writeProjectBootstrapFiles({ cwd: opts.cwd, endpoint, projectId, sdkKey })
 }
 

@@ -1,7 +1,7 @@
 /**
  * Shared browser / API-key login flow for `mushi login` and first-run `mushi setup`.
  */
-import { ensureClientId, loadConfig, saveConfig, resolveProfileName } from './config.js'
+import { ensureClientId, loadConfig, saveConfig, activeProfileName } from './config.js'
 import { trySaveKeyToKeychain } from './keychain.js'
 import {
   apiKeyHint,
@@ -413,8 +413,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
   // Only at login time — saveConfig() itself does NOT write to the keychain
   // so generic config writes (endpoint, projectId, etc.) don't pollute the store.
   if (apiKey) {
-    const profile = resolveProfileName(undefined, (config as Record<string, unknown>).activeProfile as string | undefined)
-    trySaveKeyToKeychain(apiKey, profile)
+    trySaveKeyToKeychain(apiKey, activeProfileName(), endpoint)
   }
 
   console.log('')

@@ -35,7 +35,7 @@ import {
   loadConfig,
   maybeShowTelemetryNotice,
   peekConfig,
-  resolveProfileName,
+  activeProfileName,
   saveConfig,
   updateSavedConfig,
   savedSdkKeyFor,
@@ -1150,7 +1150,7 @@ function persistCliConfig(credentials: WizardCredentials, endpoint: string): voi
   // loadConfig() prefers the OS keychain over the file, so a key that changed
   // here has to land in the keychain too or the next command reads the old one.
   if (next.apiKey && next.apiKey !== existing.apiKey) {
-    trySaveKeyToKeychain(next.apiKey, resolveProfileName());
+    trySaveKeyToKeychain(next.apiKey, activeProfileName(), endpoint);
   }
 }
 
@@ -1573,7 +1573,7 @@ async function ensureEditorKey(
     return;
   }
   updateSavedConfig({ apiKey: key, endpoint, apiKeyEndpoint: endpoint });
-  trySaveKeyToKeychain(key, resolveProfileName());
+  trySaveKeyToKeychain(key, activeProfileName(), endpoint);
   credentials.cliKey = key;
   p.log.success('Editor key saved to the CLI config (report:write + mcp:read). Restart your editor to use it.');
 }

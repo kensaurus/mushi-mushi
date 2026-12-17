@@ -4,7 +4,7 @@
  */
 
 import type { Command } from 'commander';
-import { CONFIG_PATH, keyServer, loadConfig, resolveProfileName, updateSavedConfig, type CliConfig } from '../config.js';
+import { CONFIG_PATH, keyServer, loadConfig, activeProfileName, updateSavedConfig, type CliConfig } from '../config.js';
 import { syncKeychainAfterKeyChange } from '../keychain.js';
 import { runInit } from '../init.js';
 import { runLogin } from '../login.js';
@@ -119,7 +119,7 @@ Useful after 'mushi login' to confirm credentials are correct.`)
           console.log('    Mint one on the console MCP page, or run `mushi login`.')
         }
       }
-      for (const line of envKeyOverrideLines(process.env, tryLoadKeyFromKeychain() ?? undefined)) console.log(`  ${line}`)
+      for (const line of envKeyOverrideLines(process.env, tryLoadKeyFromKeychain(activeProfileName(), config.endpoint) ?? undefined)) console.log(`  ${line}`)
     }
   })
 
@@ -210,7 +210,7 @@ Examples:
       // A key typed here is for the server this config names, also when it is the key already saved for another one.
       updateSavedConfig(key === 'apiKey' ? { apiKey: safeValue, apiKeyEndpoint: config.endpoint ?? CLOUD_API_ENDPOINT } : { [key]: safeValue })
       // A key set here must reach the keychain too, or the stored one wins.
-      if (key === 'apiKey') syncKeychainAfterKeyChange(safeValue, resolveProfileName())
+      if (key === 'apiKey') syncKeychainAfterKeyChange(safeValue, activeProfileName(), config.endpoint ?? CLOUD_API_ENDPOINT)
       console.log(`✓ Set ${key}`)
       if (key === 'endpoint' && config.apiKey && !sameOrigin(safeValue, keyServer(config))) {
         console.log(`  Your saved key is for ${keyServer(config)} and is not sent to this server.`)
