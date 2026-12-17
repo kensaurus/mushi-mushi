@@ -53,7 +53,8 @@ describe('identifyWithToken → session identity', () => {
     expect(updateSessionIdentity).not.toHaveBeenCalledWith('alice@example.com');
 
     sdk.identifyWithToken(null);
-    expect(updateSessionIdentity).toHaveBeenLastCalledWith(null);
+    // With the reporter token that replaced the last person's.
+    expect(updateSessionIdentity).toHaveBeenLastCalledWith(null, expect.stringMatching(/^mushi_/));
   });
 
   it('drops a hash that resolves after the user changed', async () => {
@@ -63,7 +64,7 @@ describe('identifyWithToken → session identity', () => {
 
     await vi.waitFor(() => expect(updateSessionIdentity).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f]{64}$/)));
     await new Promise((r) => setTimeout(r, 10));
-    const hashes = updateSessionIdentity.mock.calls.map(([h]) => h);
+    const hashes = updateSessionIdentity.mock.calls.map(([h]) => h).filter(Boolean);
     expect(hashes).toEqual([await sha256('second-user')]);
   });
 });

@@ -7,7 +7,7 @@
  * Without AsyncStorage every read is null and every write a no-op.
  */
 
-export type ReporterFlag = 'has_reports' | 'toast_shown_at'
+export type ReporterFlag = 'has_reports' | 'toast_shown_at' | 'owner_i' | 'owner_t'
 
 export async function readReporterFlag(projectId: string, flag: ReporterFlag): Promise<string | null> {
   try {

@@ -214,3 +214,18 @@ describe('captureEnvironment — native shell detection', () => {
     expect(captureEnvironment().native).toEqual({ reactNative: true });
   });
 });
+
+describe('the page address in a report', () => {
+  afterEach(() => {
+    history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('loses a sign-in code and a token; the rest stays', () => {
+    history.replaceState(null, '', '/cb?code=S3CRET&tab=1#access_token=S3CRET');
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://mail.test/open?email=jake%40example.com');
+    const env = captureEnvironment();
+    expect(env.url).toMatch(/\/cb\?code=\[Scrubbed\]&tab=1#access_token=\[Scrubbed\]$/);
+    expect(env.referrer).toBe('https://mail.test/open?email=[Scrubbed]');
+  });
+});

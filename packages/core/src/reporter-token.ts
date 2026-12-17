@@ -7,6 +7,8 @@
  *   same origin (e.g. kensaur.us/glot-it vs /other-app) never share a token.
  * - One-time migration copies the legacy global `mushi_reporter_token` into the
  *   first projectId requested, preserving existing inbox history for that project.
+ * - The token opens the reporter's own reports, so it belongs to one person: it
+ *   is replaced on sign-out and when another person signs in on this browser.
  *
  * USAGE:
  * - `getReporterToken(projectId)` from web/RN/Capacitor SDK before submit or inbox calls.
@@ -80,6 +82,48 @@ export function getReporterToken(projectId?: string): string {
   const token = legacy ?? generateToken();
   writeStoredToken(key, token);
   return token;
+}
+
+/** Who last signed in here, per way of naming them (`i` identify, `t` token), as a short hash. */
+function ownerKey(projectId: string, kind: string): string {
+  return `mushi:reporter-owner:${projectId}:${kind}`;
+}
+
+/** A short one-way mark of a person's id, to see a change of person without storing who it was. */
+export function personMark(id: string): string {
+  let h = 5381;
+  for (let i = 0; i < id.length; i++) h = (Math.imul(h, 33) ^ id.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+/** Start a new token: the next person on this browser must not open the last one's reports. */
+export function resetReporterToken(projectId: string): string {
+  for (const key of [storageKey(projectId), ownerKey(projectId, 'i'), ownerKey(projectId, 't')]) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      /* unavailable: the token was never stored */
+    }
+  }
+  const token = generateToken();
+  writeStoredToken(storageKey(projectId), token);
+  return token;
+}
+
+/**
+ * Record that `id` signed in. When the token was another person's (also before a
+ * page reload), it is replaced and the new one returned; otherwise null. A visitor
+ * who signs in for the first time keeps the token, so their reports stay theirs.
+ * The two ways of naming a person are kept apart: an app may use both, with
+ * different ids for the same person.
+ */
+export function claimReporterToken(projectId: string, kind: 'i' | 't', id: string): string | null {
+  const key = ownerKey(projectId, kind);
+  const owner = personMark(id);
+  const before = readStoredToken(key);
+  const fresh = before && before !== owner ? resetReporterToken(projectId) : null;
+  writeStoredToken(key, owner);
+  return fresh;
 }
 
 /**
