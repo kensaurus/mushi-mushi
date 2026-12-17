@@ -1,5 +1,5 @@
 /**
- * How a report is known (ADR 0143), on Postgres (PGlite): migration 20261218210000 fills what a writer
+ * How a report is known (ADR 0143), on Postgres (PGlite): migration 20261218240000 fills what a writer
  * left empty, after the reporter kind is set, and keeps what it said. And the one-off correction of the
  * reports an agent filed through a console session: only its own, with the old values kept.
  */
@@ -12,7 +12,7 @@ import { applySql, rollbackSql, targetSql } from '../../../../scripts/backfill-a
 
 const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8')
 const migration = (name: string) => read(`../../supabase/migrations/${name}`)
-const FILE = '20261218210000_report_provenance.sql'
+const FILE = '20261218240000_report_provenance.sql'
 const P = '10000000-0000-4000-8000-000000000001'
 const AGENT = '20000000-0000-4000-8000-00000000000a'
 const OWNER = '20000000-0000-4000-8000-00000000000b'
@@ -42,7 +42,7 @@ const insert = async (cols: Record<string, unknown>): Promise<Row> => {
   return (await db.query<Row>(`insert into reports (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) returning id, reporter_kind, known_by, evidence_level, risk_kind, detector`, Object.values(all))).rows[0]!
 }
 
-describe('migration 20261218210000', () => {
+describe('migration 20261218240000', () => {
   it('the helm copy is byte-identical', () => {
     expect(read(`../../../../deploy/helm/migrations/${FILE}`)).toBe(migration(FILE))
   })
