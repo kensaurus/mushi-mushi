@@ -44,6 +44,12 @@ function isEnabled(): boolean {
   );
 }
 
+/**
+ * Left out of the console's own bug-report screenshots (components/ui/SecretArea.tsx).
+ * @internal Exported for tests only.
+ */
+export const mushiSelfBlockSelectors: readonly string[] = ['[data-payment]', '[data-auth-token]'];
+
 /** True when the admin console dogfoods the Mushi web SDK, launcher included. */
 export function isMushiSelfEnabled(): boolean {
   return isEnabled();
@@ -145,7 +151,7 @@ export async function initMushiSelf(options?: {
 
         privacy: {
           maskSelectors: ['input[type="password"]', 'input[type="email"]', '[data-mushi-mask]'],
-          blockSelectors: ['[data-payment]', '[data-auth-token]'],
+          blockSelectors: [...mushiSelfBlockSelectors],
           allowUserRemoveScreenshot: true,
         },
 

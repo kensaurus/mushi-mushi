@@ -9,6 +9,7 @@
  */
 
 import { useState } from 'react'
+import { SecretArea } from '../ui/SecretArea'
 import { Btn, CopyButton } from '../ui'
 import { IconKey } from '../icons'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -66,17 +67,17 @@ export function OpsKeyRow({ projectId, projectName }: { projectId: string; proje
       {minted && (
         <div className="space-y-2" data-testid={`ops-key-revealed-${projectId}`}>
           <p className="text-2xs font-semibold text-warn-foreground">▲ Shown once. Copy it into your server's secrets now; Mushi Mushi keeps only its hash.</p>
-          <div className="flex items-center gap-2">
+          <SecretArea className="flex items-center gap-2">
             <code className={`min-w-0 flex-1 truncate rounded-xs ${CHIP_TONE.neutral} px-2 py-1 font-mono text-2xs`}>{minted.key}</code>
             <CopyButton value={minted.key} label="Copy ops key" />
-          </div>
+          </SecretArea>
           {opsKeySnippets(minted.key, RESOLVED_EXTERNAL_API_URL).map((s) => (
             <div key={s.label} className="space-y-0.5">
               <p className="text-2xs font-semibold text-fg-secondary">{s.label}</p>
-              <div className="flex items-start gap-2">
+              <SecretArea className="flex items-start gap-2">
                 <pre className={`min-w-0 flex-1 overflow-x-auto rounded-xs ${CHIP_TONE.neutral} px-2 py-1 font-mono text-2xs`}>{s.text}</pre>
                 <CopyButton value={s.text} label={`Copy: ${s.label}`} />
-              </div>
+              </SecretArea>
             </div>
           ))}
           <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setMinted(null)}>

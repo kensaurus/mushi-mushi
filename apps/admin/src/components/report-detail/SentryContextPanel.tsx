@@ -28,6 +28,7 @@ import type {
   ReportSentryLink,
 } from './types'
 import { sentryLastSeenAt } from './sentryLastEvent'
+import { sentryIssueLink } from '../../lib/sentryIssueLink'
 import { consoleDate } from '../../lib/format'
 
 interface Props {
@@ -273,7 +274,7 @@ export function SentryContextPanel({
       setClosing(false)
     }
   }
-  const issueUrl = sentryIssueUrl ?? sentryContext?.issueUrl ?? links.find((l) => l.external_url)?.external_url ?? null
+  const issueUrl = sentryIssueLink(sentryIssueUrl, links, sentryContext?.issueUrl)
 
   const hasSentry =
     Boolean(eventId || replayId || traceId || release || environment || transactionName)

@@ -49,6 +49,20 @@ describe('SentryContextPanel for an imported Sentry issue', () => {
     expect(archived).not.toContain('data-testid="sentry-close"')
   })
 
+  it('follows an address from the report itself only to Sentry', () => {
+    const link = (issueUrl: string) => html({ sentryContext: { eventId: 'e1', issueUrl } })
+    expect(link('https://acme.sentry.io/issues/1')).toContain('href="https://acme.sentry.io/issues/1"')
+    for (const bad of ['https://evil.example/login', 'http://acme.sentry.io/issues/1', 'javascript:alert(1)', 'https://sentry.io.evil.example/', 'https://sentry.io@evil.example/', 'nonsense']) {
+      expect(link(bad)).not.toContain('Open in Sentry')
+      expect(link(bad)).not.toContain('evil.example')
+    }
+  })
+
+  it('a link the server made wins over the one in the report', () => {
+    const own = { external_id: '4501', external_url: 'https://sentry.acme.test/issues/4501/', resolved_at: null }
+    expect(html({ sentryLinks: [own], sentryContext: { issueUrl: 'https://other.sentry.io/issues/9' } })).toContain('https://sentry.acme.test/issues/4501/')
+  })
+
   it('still renders nothing for a report with no Sentry data at all', () => {
     expect(html({})).toBe('')
   })
