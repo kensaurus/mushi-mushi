@@ -11,6 +11,7 @@ import {
   readGateRuns,
   type LintFinding,
 } from './gates.js'
+import { insecureEndpointReason } from './endpoint-safety.js'
 
 /**
  * Wave G2 — GitHub Action entrypoint.
@@ -62,6 +63,13 @@ async function main(): Promise<void> {
   const apiKey = core.getInput('api-key', { required: true })
   const projectId = core.getInput('project-id', { required: true })
   const endpoint = core.getInput('api-endpoint').replace(/\/$/, '')
+  // The key goes to this endpoint in every request below: never over plain http:// to another machine.
+  const safety = insecureEndpointReason(endpoint)
+  if (safety.reason) {
+    core.setFailed(safety.reason)
+    return
+  }
+  if (safety.warning) core.warning(safety.warning)
   const command = core.getInput('command', { required: true })
   const failOnQuota = core.getInput('fail-on-quota') !== 'false'
 
