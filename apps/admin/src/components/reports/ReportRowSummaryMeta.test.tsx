@@ -133,4 +133,12 @@ describe('the "How it broke" column', () => {
     expect(words({ eb_primary: 'mis', experience: { source: 'stage1' } })!.firstChild?.textContent).toBe('Reality')
     expect(words({ eb_primary: 'none' })).toBeNull()
   })
+
+  // "Others" under "How it broke" looked like an answer and said nothing (lead, 2026-12-18).
+  it('leaves the cell empty for a first read that is only Others, with the reason on hover', () => {
+    const el = words({ eb_primary: 'other', experience: { source: 'stage1' } })!
+    expect(el.firstChild?.textContent?.trim()).toBe('')
+    expect(el.title).toContain('says too little')
+    expect(words({ eb_primary: 'other', experience: { source: 'stage2' } })!.textContent).toBe('Something acted behind my back')
+  })
 })

@@ -61,9 +61,9 @@ export function LookFirstChip({ bugState, row, className = '' }: LookFirstChipPr
  * says what it is instead.
  */
 export function RowSeverity({ row }: { row: ReportRow }) {
-  if (!showsSeverity(reportSourceKind(row))) return <ReportSourceTag report={row} />
+  if (!showsSeverity(reportSourceKind(row))) return <ReportSourceTag report={row} className="border-0! px-0!" />
   if (!row.severity) return <span className="text-sm text-fg-muted" title="Not scored yet">—</span>
-  if (mayBeRed(row)) return <SeverityPill severity={row.severity} className="text-sm!" />
+  if (mayBeRed(row)) return <SeverityPill severity={row.severity} />
   const s = severityTone(row.severity)
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-fg-muted" title="Not checked yet, so not shown in colour" data-testid="severity-unchecked">

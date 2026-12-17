@@ -873,7 +873,7 @@ export function ReportsPage() {
   const listLoading = loading || (total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
   const listShowsTable = !listLoading && !error && !noOpenButSomeClosed && reports.length > 0
   // A tab that is one state already says it on every row; Open, All and a link's wider filter do not.
-  // Open's parts are its own filter under More, and a bug that came back is marked on its row.
+  // In Open, a bug that came back is marked on its row.
   const showStatus = status !== 'open' && !STATUS_CHIPS.some((b) => b.value !== '' && b.value === status)
   // The track is there from the first frame, so the list never narrows when its rows land.
   const panelShown = wide === true && !emptyProject && (listLoading || listShowsTable)

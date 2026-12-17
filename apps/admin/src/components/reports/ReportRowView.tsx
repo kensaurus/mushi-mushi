@@ -118,7 +118,7 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
       onAnimationEnd={flash.onAnimationEnd}
       className={`group relative cursor-pointer motion-safe:animate-mushi-fade-in ${ground} ${isCursor ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''} ${flash.className}`}
     >
-      <td className={`${REPORTS_CELL} ${edge} pl-3.5`}>
+      <td className={`${REPORTS_CELL} ${edge} pl-2.5`}>
         {/* A 26 px target around the 14 px box, the row's height unchanged (2.5.8). */}
         <label className="-m-1.5 inline-flex cursor-pointer p-1.5 align-middle">
           <input type="checkbox" checked={isSelected} onChange={onToggleSelect} aria-label={isSelected ? 'Deselect report' : 'Select report'} className="h-3.5 w-3.5 accent-brand" />
@@ -144,7 +144,7 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
           <RowNote row={row} isVariant={isVariant} />
         </div>
       </td>
-      <td className={`${REPORTS_CELL} ${showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke}`}>
+      <td className={`${REPORTS_CELL} pl-3 ${showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke}`}>
         <BreakdownWords row={row} />
       </td>
       {showStatus ? (
@@ -157,7 +157,7 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
           {shortAge(row.created_at)}
         </time>
       </td>
-      <td className={`${REPORTS_CELL} pr-3 text-right`}>
+      <td className={`${REPORTS_CELL} pl-0 text-right`}>
         {/* Shown on hover, keyboard focus and the row in the panel; always on touch. */}
         <span className={`${isCurrent ? '' : 'row-kebab-reveal'} -my-1 inline-flex align-middle`}>
           <ReportRowMoreMenu newTabHref={reportPermalink(row.id, activeProjectId)} onCopyLink={onCopyLink} onDismiss={onDismiss} onPreview={onPreview} similar={similar} />

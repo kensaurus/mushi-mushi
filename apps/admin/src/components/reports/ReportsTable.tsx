@@ -170,10 +170,10 @@ interface HeadProps {
 /** The column names. A later app's block keeps them for screen readers only. */
 function ReportsTableHead({ srOnly = false, showStatus, sort, dir, onSetSort, select }: HeadProps) {
   const broke = showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke
-  const name = 'px-2 text-left text-2xs font-semibold text-fg-secondary'
+  const name = 'pl-2 text-left text-2xs font-semibold text-fg-secondary'
   const column = (label: string, field: SortField, align: 'left' | 'right' = 'left') =>
     onSetSort ? (
-      <SortHeader label={label} field={field} align={align} current={sort} dir={dir} onSort={onSetSort} cellPx="px-2 text-2xs" />
+      <SortHeader label={label} field={field} align={align} current={sort} dir={dir} onSort={onSetSort} cellPx="pl-2 text-2xs" />
     ) : (
       <th scope="col" className={`${name} py-2 ${align === 'right' ? 'text-right' : ''}`}>{label}</th>
     )
@@ -190,7 +190,7 @@ function ReportsTableHead({ srOnly = false, showStatus, sort, dir, onSetSort, se
       </colgroup>
       <thead className={srOnly ? 'sr-only' : 'bg-surface-overlay/40'}>
         <tr>
-          <th scope="col" className={`${name} pl-4`}>
+          <th scope="col" className={`${name} pl-3`}>
             {srOnly || !select ? null : (
               <label className="-m-1.5 inline-flex cursor-pointer p-1.5 align-middle">
                 <input
@@ -208,7 +208,7 @@ function ReportsTableHead({ srOnly = false, showStatus, sort, dir, onSetSort, se
           </th>
           {column('Severity', 'severity')}
           <th scope="col" className={name}>Bug</th>
-          <th scope="col" className={`${name} ${broke}`}>How it broke</th>
+          <th scope="col" className={`${name} pl-3 ${broke}`}>How it broke</th>
           {showStatus ? column('Status', 'status') : null}
           {column('Age', 'created_at', 'right')}
           <th scope="col" className={name}><span className="sr-only">More</span></th>

@@ -9,7 +9,8 @@
  * Critical bug's chip and its Fix button are the same red, and a High bug's
  * chip and its Triage button the same amber:
  *
- *   fix         solid danger red, light ink on red     (Fix →, Dispatch fix)
+ *   fix         solid danger red, light ink on red     (Start a fix: the click that starts the agent.
+ *               "Fix it" in the Bugs panel only opens the checklist, so it is `primary`: ADR 0147 §7)
  *   triage      solid amber, DARK ink (white on yellow fails AA)  (Triage →)
  *   primary     the brand action (Open backlog, Open the worst, Save)
  *   neutral     secondary actions (View, Open, Details, Retry)

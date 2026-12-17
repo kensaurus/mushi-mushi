@@ -10,6 +10,8 @@ Serves promise: N4, N6 (ADR [0131](0131-the-experience-promise-and-seven-promise
 Amends: ADR [0099](0099-the-console-is-flat-ruled-and-dense.md) decision 1 ("a section is a heading on a
 rule … no fill … no radius") and the white page of decision 8, on pages that have moved to panels. Its other
 decisions stand, and decision 2 ("no container inside a container") is now enforced by the stylesheet.
+Amends also: ADR [0071](0071-chips-have-an-edge-and-actions-take-an-intent-colour.md) decision 4 and
+[0130](0130-a-button-shows-what-kind-of-action-it-is.md) decision 1, for one button: decision 7 below.
 
 ## Context
 
@@ -45,6 +47,10 @@ Two causes were not in that review:
    fact is said once per page.
 6. **Parts of a whole use tested ramps** (`--color-part-*`): one hue each, every step at least 2 to 1 on the
    panel, told apart by colour-blind readers, with their own dark steps. The key carries a shape as well.
+7. **The panel's next step is black; red stays where a fix starts.** Beside the Bugs list, "Fix it" is the
+   page's one black button (the theme's primary, so yellow in dark), as drawn. It starts nothing: it opens
+   the checklist, and the button there that does start the agent keeps the red Fix, as does the bug page.
+   Do not turn the panel's button red. `BugPanel.test.tsx` holds both colours.
 
 Lists stay tables and settings stay rows. Panels group them; they never turn a list into cards.
 

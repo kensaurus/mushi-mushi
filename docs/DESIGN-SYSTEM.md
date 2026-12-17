@@ -404,7 +404,9 @@ Rules:
   light console `--color-brand` is ink, so primary buttons, links, active tabs and crumbs are
   near-black. Selection (a selected segment, an on switch, an unread dot) uses the violet
   `accent`, as an edge, not a wash. Vermillion stays the docs, marketing and widget colour.
-  The Fix action is the Critical red (`Btn intent="fix"`); any other red element is a bug.
+  The Fix action is the Critical red (`Btn intent="fix"`); any other red element is a bug. One
+  exception: "Fix it" in the Bugs panel is the page's black next step, because it only opens the
+  checklist; the button there that starts the agent is red ([ADR 0147](./adr/0147-one-level-of-panel-and-text-in-three-steps.md) decision 7).
 - **A label is never a tinted box (2026-12-01,
   [ADR 0077](./adr/0077-labels-are-a-dot-and-a-word-not-a-tinted-box.md)).** A tint hugging
   12px words read as a highlighter mark, with or without its edge. A state or severity is a

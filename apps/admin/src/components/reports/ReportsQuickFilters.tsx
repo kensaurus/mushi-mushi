@@ -4,8 +4,9 @@
  *          number per severity). Every number is a filter and counts the rows its click lists: they come
  *          from the list's own answer (`facets=1`), so they follow every other filter too.
  *
- *          New, Classified and Reopened are parts of Open, so they are not tabs beside it: they sit
- *          under More, and a link to one shows as a removable filter.
+ *          New and Classified are parts of Open, so they are not tabs beside it: they sit under More,
+ *          and a link to one shows as a removable filter. Reopened is a part of Open too, and has its
+ *          tab, next to Open, whenever a bug came back.
  */
 
 import { SegmentedControl } from '../ui'
@@ -26,12 +27,15 @@ interface Props {
 /** "All" needs an id of its own: an empty one is the tab strip's "none". */
 const ALL = 'all'
 
+/** Open, then what came back, then the way to done; All closes the row. */
+const tabRank = (value: string) => (value === 'open' ? 0 : value === 'reopened' ? 1 : value === '' ? 3 : 2)
+
 export function ReportsQuickFilters({ status, severity, scope = 'project', onSetFilter, facets }: Props) {
   // Only an API that sends no facets is asked for the app's totals.
   const { data: fallback } = usePageData<ReportStatusStats>(facets === null ? '/v1/admin/stats' : null, { scope, deps: [scope] })
   const stats = chipStats(facets, fallback)
   const tab = OPEN_PARTS.includes(status) ? 'open' : status || ALL
-  const inOrder = [...STATUS_CHIPS.filter((b) => b.value), ...STATUS_CHIPS.filter((b) => !b.value)]
+  const inOrder = [...STATUS_CHIPS].sort((a, b) => tabRank(a.value) - tabRank(b.value))
   const tabs = inOrder.filter((b) => !OPEN_PARTS.includes(b.value) && statusChipShown(b.value, status === b.value, stats)).map((b) => ({
     id: b.value || ALL,
     label: b.label,

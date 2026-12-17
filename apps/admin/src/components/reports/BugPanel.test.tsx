@@ -106,6 +106,21 @@ describe('the next step', () => {
   })
 })
 
+// ADR 0147 decision 7. Red here would be the old rule coming back.
+describe('black opens, red starts', () => {
+  it("the panel's button is the primary; the one that starts the agent keeps the red Fix", async () => {
+    const props = await show()
+    expect(fixIt()!.className).toContain('bg-brand')
+    expect(fixIt()!.className).not.toContain('bg-danger')
+    await act(async () => fixIt()!.click())
+    expect(props.onDispatchFix).not.toHaveBeenCalled()
+    const start = [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.includes('Queue fix worker'))!
+    expect(start.className).toContain('bg-danger')
+    await act(async () => start.click())
+    expect(props.onDispatchFix).toHaveBeenCalledWith(props.bug)
+  })
+})
+
 describe('the Fix it checklist', () => {
   const queue = () => [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cannot start a fix yet')
 

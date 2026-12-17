@@ -180,8 +180,11 @@ export const STATUS_CHIPS: ReadonlyArray<{
   { value: 'dismissed', label: 'Dismissed', tone: 'default' },
 ]
 
-/** The statuses Open adds up to: a filter inside Open, not a tab beside it. */
-export const OPEN_PARTS: readonly string[] = ['new', 'classified', 'reopened']
+/**
+ * Parts of Open that are a filter under More, not a tab. Reopened is a part too, but it keeps its tab: a
+ * bug that came back is never hidden in a menu.
+ */
+export const OPEN_PARTS: readonly string[] = ['new', 'classified']
 
 /**
  * Whether a status chip is worth showing. "Verified 0" / "Reopened 0" were

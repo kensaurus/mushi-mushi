@@ -78,8 +78,15 @@ describe('the state tabs and severity numbers', () => {
   it('says when the numbers count closed bugs too, and keeps Open chosen on a part of it', () => {
     show({ status: 'fixing' })
     expect(host.textContent).toContain('Any status:')
-    show({ status: 'reopened' })
+    show({ status: 'classified' })
     expect(tab('Open').getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('a bug that came back is counted beside Open, never only under More', () => {
+    const set = show({ facets: { ...FACETS, byStatus: { ...FACETS.byStatus, reopened: 2 } } })
+    expect(tabs().slice(0, 2).map((t) => t.textContent)).toEqual(['Open63', 'Reopened2'])
+    act(() => tab('Reopened').click())
+    expect(set).toHaveBeenLastCalledWith('status', 'reopened')
   })
 
   it('asks for the app totals only when the API sent no counts with the list', () => {
@@ -150,13 +157,13 @@ describe('the filter row', () => {
     expect(select('source')!.selectedOptions[0]!.textContent).toBe('Sentry')
   })
 
-  it('reaches New, Classified and Reopened as parts of Open, and back', () => {
+  it('reaches New and Classified as parts of Open, and back', () => {
     const set = show()
     act(() => more().click())
-    expect([...select('part')!.options].map((o) => o.textContent)).toEqual(['Part of Open', 'New (1)', 'Classified (62)', 'Reopened (0)'])
-    pick(select('part')!, 'reopened')
-    expect(set).toHaveBeenLastCalledWith('status', 'reopened')
-    const back = show({ status: 'reopened' })
+    expect([...select('part')!.options].map((o) => o.textContent)).toEqual(['Part of Open', 'New (1)', 'Classified (62)'])
+    pick(select('part')!, 'classified')
+    expect(set).toHaveBeenLastCalledWith('status', 'classified')
+    const back = show({ status: 'classified' })
     expect(chips()).toEqual(['Remove Status filter'])
     pick(select('part')!, '')
     expect(back).toHaveBeenLastCalledWith('status', 'open')

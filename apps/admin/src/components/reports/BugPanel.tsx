@@ -17,12 +17,13 @@ import { StatusPill } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
 import { gradedHappenedEvidence, reportEvidence } from '../../lib/assessment'
 import { bugStateLabel, reportIsClosed } from '../../lib/bugState'
-import { reportHeadline, trackerIdLast } from '../../lib/format'
+import { reportHeadline } from '../../lib/format'
 import { isLocalDevUrl, LOCAL_DEV_TOOLTIP } from '../../lib/reportOrigin'
 import { howSure, knownByWords } from '../../lib/reportProvenance'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { CATEGORY_LABELS } from '../../lib/tokens'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
+import { bugStory } from './bugStory'
 import { BlastRadiusMeter, LookFirstChip, RowSeverity } from './ReportMetricCells'
 import { BreakdownLink, FiledBy, reportWhere } from './ReportRowSummaryMeta'
 import { DispatchFixPreflight } from './DispatchFixPreflight'
@@ -59,22 +60,12 @@ export function rowTitle(row: Pick<ReportRow, 'title' | 'summary' | 'description
   return (typeof raw === 'string' && reportHeadline(raw)) || 'Untitled report'
 }
 
-/** What happened, in the words that say more than the title already does. */
-function storyOf(row: ReportRow): string | null {
-  const title = (row.title ?? row.summary ?? row.description ?? '').trim()
-  for (const text of [row.summary, row.description]) {
-    const t = text?.trim()
-    if (t && t !== title) return trackerIdLast(t)
-  }
-  return title.length > rowTitle(row).length + 20 ? trackerIdLast(title) : null
-}
-
-/** States the four steps already say; any other (Ready to review, Your decision, Fix failed) is shown. */
+/** States the steps already say; any other (Ready to review, Your decision, Fix failed) is shown. */
 const SAID_BY_STEPS: ReadonlySet<string> = new Set(['new', 'diagnosed', 'drafting', 'live', 'closed'])
 
 export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, group, ...actions }: Props) {
   const detailPath = reportDetailPath(bug.id, activeProjectId)
-  const story = storyOf(bug)
+  const story = bugStory(bug, rowTitle(bug))
   const state = bug.bug_state
   const people = (bug.unique_users ?? 0) > 0 ? bug.unique_users! : (bug.dedup_count ?? 1)
   const loaded = preview?.report ?? null

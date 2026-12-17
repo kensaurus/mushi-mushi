@@ -161,7 +161,7 @@ export function DispatchFixPreflight({
           setOpen((v) => !v)
         }}
         disabled={busy}
-        // The page's one black button, its next step (ADR 0147). Nothing starts on this click: the
+        // The page's one black button, its next step (ADR 0147 §7). Nothing starts on this click: the
         // button that does, in the popover, keeps the red Fix (ADR 0130).
         data-button-strength="main"
         className={btnClassName({ variant: 'primary', size: 'md', className: 'w-full max-sm:min-h-11 disabled:cursor-wait' })}

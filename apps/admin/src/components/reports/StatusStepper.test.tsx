@@ -29,7 +29,7 @@ const bars = () => [...host.querySelectorAll<HTMLElement>('[role="img"] > span >
 describe('StatusStepper', () => {
   it('gives every bar a wrapper that grows', () => {
     show('fixing')
-    expect(bars()).toHaveLength(4)
+    expect(bars()).toHaveLength(5)
     for (const bar of bars()) {
       expect(bar.className).toContain('w-full')
       expect(bar.parentElement?.className).toContain('flex-1')
@@ -41,23 +41,25 @@ describe('StatusStepper', () => {
     ['classified', 'Classified', 2],
     ['reopened', 'Classified', 2],
     ['fixing', 'Fixing', 3],
-    // ADR 0139: the last step is Live below E4, never "Fixed", and Confirmed at E4.
+    // ADR 0139: Live, never "Fixed", and then Confirmed once it is shown to work.
     ['fixed', 'Live', 4],
-    ['verified', 'Confirmed', 4],
+    ['verified', 'Confirmed', 5],
   ])('%s: names the step once, and marks it among the visible names', (status, label, step) => {
     show(status)
-    expect(host.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(`Status: ${label}, step ${step} of 4`)
+    expect(host.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(`Status: ${label}, step ${step} of 5`)
     const current = host.querySelector('[data-current="true"]')!
     expect(current.textContent).toBe(label)
     expect(current.closest('[aria-hidden="true"]')).not.toBeNull()
     expect(host.textContent).not.toMatch(/fixed/i)
-    expect(host.textContent).not.toContain(`${step}/4`)
+    expect(host.textContent).not.toContain(`${step}/5`)
   })
 
-  it('draws done in green, the step it is on in the accent, and a live bug as all done', () => {
+  it('draws done in green, the step it is on in the accent; only a confirmed bug is all done', () => {
     show('fixing')
-    expect(bars().map((b) => /bg-[\w-]+/.exec(b.className)![0])).toEqual(['bg-ok', 'bg-ok', 'bg-accent', 'bg-edge-subtle'])
+    expect(bars().map((b) => /bg-[\w-]+/.exec(b.className)![0])).toEqual(['bg-ok', 'bg-ok', 'bg-accent', 'bg-edge-subtle', 'bg-edge-subtle'])
     show('fixed')
+    expect(bars().map((b) => b.className.includes('bg-ok'))).toEqual([true, true, true, false, false])
+    show('verified')
     expect(bars().every((b) => b.className.includes('bg-ok'))).toBe(true)
   })
 

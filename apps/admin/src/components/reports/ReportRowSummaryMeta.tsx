@@ -67,6 +67,10 @@ function breakdownRow(row: ReportRow) {
 export function BreakdownWords({ row }: { row: ReportRow }) {
   const bd = breakdownWords(breakdownRow(row))
   if (!bd) return null
+  if (bd.familyOnly && bd.filter === 'O') {
+    const why = 'A first read put it under Others, which says too little to show here. Nobody has checked it yet.'
+    return <span className="block" title={why} data-testid="report-row-broke" data-mark={bd.mark}>&nbsp;<span className="sr-only">{why}</span></span>
+  }
   const words = bd.familyOnly ? bd.words : (ebLabel(row.eb_primary) ?? bd.words)
   const open = bd.mark !== 'checked'
   return (

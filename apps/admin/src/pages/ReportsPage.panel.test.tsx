@@ -141,6 +141,23 @@ describe('the panel beside the list', () => {
   })
 })
 
+// Found 2026-12-18: the outline was the nth drawn row, the keys acted on the nth report. Below a folded
+// repeat they were two different bugs. The same at any width, with or without the panel.
+describe('folded repeats', () => {
+  const outlined = () => [...host.querySelectorAll('tbody tr')].find((tr) => /\boutline-1\b/.test(tr.className))
+  const ticked = () => [...host.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked)
+
+  it('x ticks and Enter opens the outlined bug', async () => {
+    await open(NARROW)
+    await key('j')
+    expect(outlined()?.textContent).toContain('Gamma')
+    await key('x')
+    expect(ticked()).toEqual([outlined()])
+    await key('Enter')
+    expect(at).toContain('/reports/c')
+  })
+})
+
 describe('a page too narrow for it', () => {
   it('opens the report on a click, and Space opens the drawer', async () => {
     await open(NARROW)

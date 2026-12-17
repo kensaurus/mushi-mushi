@@ -77,8 +77,8 @@ describe('ReportPreviewDrawer onSeen', () => {
     const onSeen = vi.fn()
     await renderDrawer(onSeen)
     expect(document.body.textContent).toContain('Checkout button does nothing')
-    // Where it stands: a new report is on the first of four steps.
-    expect(document.body.querySelector('[role="img"][aria-label^="Status"]')?.getAttribute('aria-label')).toBe('Status: Received, step 1 of 4')
+    // Where it stands: a new report is on the first of five steps.
+    expect(document.body.querySelector('[role="img"][aria-label^="Status"]')?.getAttribute('aria-label')).toBe('Status: Received, step 1 of 5')
     expect(apiFetch).toHaveBeenCalledWith(`/v1/admin/reports/${REPORT_ID}`, expect.objectContaining({ cache: 'no-store' }))
     expect(onSeen).toHaveBeenCalledTimes(1)
     expect(onSeen).toHaveBeenCalledWith(REPORT_ID)
