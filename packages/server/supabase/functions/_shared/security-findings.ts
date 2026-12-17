@@ -91,9 +91,10 @@ export function securityLine(rows: readonly SecurityRow[], attempts: readonly Se
  * findings among them). Home says "+ N filed by audits, not sorted yet" while any are open; once the
  * relabel and security-ids backfill has run, they leave this group by themselves.
  */
-export function onlyUnsortedFilings<Q extends { eq(column: string, value: string): Q; is(column: string, value: null): Q }>(q: Q): Q {
-  return q.eq('custom_metadata->>source', 'admin_file').eq('reporter_kind', 'operator').is('risk_kind', null)
-}
+export const UNSORTED_FILING_FILTER = {
+  eq: [['custom_metadata->>source', 'admin_file'], ['reporter_kind', 'operator']],
+  isNull: ['risk_kind'],
+} as const
 
 /** `audit_filed=unsorted` on the Bugs list: the same rows. Anything else is refused. */
 export function parseAuditFiledFilter(raw: string | null | undefined): { ok: true; unsorted: boolean } | { ok: false; message: string } {

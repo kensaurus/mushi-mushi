@@ -122,11 +122,13 @@ describe('the rule', () => {
 
 describe('audit filings nobody sorted yet', () => {
   it('one rule for the count and the list: an agent console filing, still the team\'s, with no risk kind', async () => {
-    const { onlyUnsortedFilings, parseAuditFiledFilter } = await import('../../supabase/functions/_shared/security-findings')
-    const calls: string[] = []
-    const q = { eq: (c: string, v: string) => (calls.push(`eq ${c}=${v}`), q), is: (c: string, v: null) => (calls.push(`is ${c}=${v}`), q) }
-    onlyUnsortedFilings(q)
-    expect(calls).toEqual(['eq custom_metadata->>source=admin_file', 'eq reporter_kind=operator', 'is risk_kind=null'])
+    const { UNSORTED_FILING_FILTER, parseAuditFiledFilter } = await import('../../supabase/functions/_shared/security-findings')
+    expect(UNSORTED_FILING_FILTER).toEqual({ eq: [['custom_metadata->>source', 'admin_file'], ['reporter_kind', 'operator']], isNull: ['risk_kind'] })
+    // The count on Home and the list it links to apply the same list.
+    const { readFileSync } = await import('node:fs')
+    for (const file of ['api/routes/security-line.ts', 'api/routes/reports.ts']) {
+      expect(readFileSync(new URL(`../../supabase/functions/${file}`, import.meta.url), 'utf8')).toContain('UNSORTED_FILING_FILTER.eq')
+    }
     expect(parseAuditFiledFilter('unsorted')).toEqual({ ok: true, unsorted: true })
     expect(parseAuditFiledFilter(undefined)).toEqual({ ok: true, unsorted: false })
     expect(parseAuditFiledFilter('all').ok).toBe(false)
