@@ -242,7 +242,6 @@
   "report_groups": ["canonical_report_id","created_at","id","project_id","report_count","status","title","updated_at"],
   "report_ingest_rejections": ["count","day","last_at","project_id","reason","sdk_package","stage"],
   "report_presence": ["avatar_url","display_name","expires_at","id","intent","last_seen_at","project_id","report_id","user_id"],
-  "report_provenance_backup": ["batch","old","report_id","saved_at"],
   "report_repair": ["decided_by","fix_attempt_id","initiator","live_at","path","project_id","repaired_at","repairer","report_id","shipped_at","timing","told_fixed_at","told_merged_at","visibility"],
   "reporter_devices": ["created_at","cross_account_flagged","device_fingerprint","distinct_user_count","fingerprint_hash","first_seen","flag_reason","flagged_as_suspicious","id","ip_addresses","project_id","report_count","reporter_tokens","reviewed_token_count","trusted_at","trusted_by","updated_at"],
   "reporter_notification_prefs": ["channels","created_at","email_verified_at","email_verify_sent_at","email_verify_token_hash","end_user_id","notification_email","project_id","reporter_token_hash","unsubscribe_token","unsubscribed_at","updated_at"],
