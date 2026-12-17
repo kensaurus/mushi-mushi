@@ -1003,7 +1003,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return {
         ...r,
         ...Object.fromEntries(BREAKDOWN_FIELDS.map((f) => [f, eb?.[f] ?? null])),
-        ...Object.fromEntries(['known_by', 'evidence_level', 'risk_kind', 'detector'].map((f) => [f, eb?.[f] ?? null])),
+        ...Object.fromEntries(['known_by', 'evidence_level', 'evidence_checks', 'author_model', 'checked_by', 'risk_kind', 'detector'].map((f) => [f, eb?.[f] ?? null])),
         ...(breakdown ? { breakdown } : {}),
         project_name: projectNames.get((r as { project_id: string }).project_id) ?? null,
         dispatch_block,

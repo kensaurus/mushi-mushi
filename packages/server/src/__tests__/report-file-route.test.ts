@@ -313,7 +313,7 @@ describe('how a filed report is known (ADR 0143)', () => {
       { id: RUN, project_id: P1, root_skill_slug: 'plan-rls-audit', verifies_run_id: null, status: 'completed' },
       { id: 'check', project_id: P1, root_skill_slug: 'plan-rls-audit', verifies_run_id: RUN, avoid_family: 'claude', status: 'completed' },
     )
-    db.table('skill_pipeline_step_runs').push({ run_id: 'check', status: 'passed', output: '```json\n{"verdicts":[{"finding":"1. Open table","verdict":"confirmed"}]}\n```' })
+    db.table('skill_pipeline_step_runs').push({ run_id: RUN, step_index: 0, status: 'passed', model: 'gemini-3-pro', output: 'the audit' }, { run_id: 'check', status: 'passed', model: 'claude-opus-5-5', output: '```json\n{"verdicts":[{"finding":"1. Open table","verdict":"confirmed"}]}\n```' })
   }
 
   it("an agent's account in a console session files as an agent, not as the team; a person's says nothing", async () => {
@@ -334,6 +334,7 @@ describe('how a filed report is known (ADR 0143)', () => {
     expect((await app.call(P1, { ...body, evidenceLevel: 'verified' })).status).toBe(422)
     const ok = await app.call(P1, { ...body, riskKind: 'security', auditRun: { id: RUN, finding: 'Open table' } })
     expect(ok.body.data).toMatchObject({ known_by: 'inferred', evidence_level: 'verified' })
+    expect(rows(db, 'reports')[0]).toMatchObject({ evidence_checks: ['second_model'], author_model: 'gemini-3-pro', checked_by: 'claude-opus-5-5' })
     expect(rows(db, 'reports')[0]).toMatchObject({ risk_kind: 'security', detector: 'audit:plan-rls-audit', custom_metadata: { evidence: { run_id: RUN, finding: 'Open table', verdict: 'confirmed', verify_run_id: 'check' } } })
     const unchecked = await app.call(P1, { ...body, auditRun: { id: RUN, finding: 'Another one' } })
     expect(unchecked.body.data).toMatchObject({ evidence_level: 'suspected' })
@@ -343,7 +344,7 @@ describe('how a filed report is known (ADR 0143)', () => {
   })
 
   const ID = '9000000a-0000-4000-8000-000000000000'
-  const stored = (over: Record<string, unknown>) => ({ id: ID, project_id: P1, known_by: 'inferred', evidence_level: 'suspected', risk_kind: null, detector: null, reporter_kind: 'agent', custom_metadata: { source: 'admin_file', security_check: { later: {} } }, ...over })
+  const stored = (over: Record<string, unknown>) => ({ id: ID, project_id: P1, known_by: 'inferred', evidence_level: 'suspected', evidence_checks: [], author_model: null, risk_kind: null, detector: null, reporter_kind: 'agent', custom_metadata: { source: 'admin_file', security_check: { later: {} } }, ...over })
 
   it('a filed finding can be raised later, keeps its other metadata, and is never lowered', async () => {
     const { db, app } = setup()

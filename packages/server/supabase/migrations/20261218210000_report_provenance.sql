@@ -14,6 +14,13 @@
 --                            'reproduced'  it was seen happening.
 --                            Null for a person's own report. A finding with none reads as
 --                            suspected.
+--   reports.evidence_checks  what the level rests on, as the words do not imply each other:
+--                            second_model (read against the code by a model of another family
+--                            than the author), fixed_rule (a fixed check read the thing itself),
+--                            reproduced (made to happen, or seen happening).
+--   reports.author_model, reports.checked_by
+--                            the model that wrote the finding, and the model or rule that checked
+--                            it. An unknown author cannot be checked by "another" family.
 --   reports.risk_kind        'security' or 'data_loss': a harm that may not have reached
 --                            anyone yet. Shown as a risk, with no experience breakdown.
 --   reports.detector         what found it ('security_check', 'audit:plan-rls-audit'), so
@@ -24,12 +31,17 @@
 --                            Postgres runs row triggers in name order, and this one reads
 --                            the kind the other one set. An agent account is known only to
 --                            the API (a secret lists them), which stores 'agent' itself.
+--   attention_counting_since()
+--                            when the automatic week began counting (ADR 0142): stamped when this
+--                            migration is applied, which is just before the release that starts
+--                            counting. The console says "counting since" until seven days passed.
 --   report_provenance_backup the old values of every row a backfill of these columns changes
 --                            (scripts/backfill-agent-report-provenance.mjs), so it can be put
 --                            back exactly. Service role only.
 --
 -- Rollback:
 --   drop table if exists public.report_provenance_backup;
+--   drop function if exists public.attention_counting_since();
 --   drop trigger if exists reports_reporter_provenance_fill on public.reports;
 --   drop function if exists public.reports_reporter_provenance_fill();
 --   alter table public.reports drop column if exists known_by, drop column if exists evidence_level,
@@ -41,7 +53,10 @@ alter table public.reports
   add column if not exists known_by text,
   add column if not exists evidence_level text,
   add column if not exists risk_kind text,
-  add column if not exists detector text;
+  add column if not exists detector text,
+  add column if not exists evidence_checks text[],
+  add column if not exists author_model text,
+  add column if not exists checked_by text;
 
 alter table public.reports drop constraint if exists reports_known_by_check;
 alter table public.reports add constraint reports_known_by_check
@@ -55,6 +70,14 @@ alter table public.reports add constraint reports_risk_kind_check
 alter table public.reports drop constraint if exists reports_detector_check;
 alter table public.reports add constraint reports_detector_check
   check (detector is null or detector ~ '^[a-z0-9][a-z0-9:_-]{1,99}$') not valid;
+alter table public.reports drop constraint if exists reports_evidence_checks_check;
+alter table public.reports add constraint reports_evidence_checks_check
+  check (evidence_checks is null or evidence_checks <@ array['second_model', 'fixed_rule', 'reproduced']::text[]) not valid;
+alter table public.reports drop constraint if exists reports_evidence_models_check;
+alter table public.reports add constraint reports_evidence_models_check
+  check (char_length(coalesce(author_model, '')) <= 200 and char_length(coalesce(checked_by, '')) <= 200) not valid;
+alter table public.reports validate constraint reports_evidence_checks_check;
+alter table public.reports validate constraint reports_evidence_models_check;
 alter table public.reports validate constraint reports_known_by_check;
 alter table public.reports validate constraint reports_evidence_level_check;
 alter table public.reports validate constraint reports_risk_kind_check;
@@ -71,6 +94,15 @@ comment on column public.reports.risk_kind is
   'A harm that may not have reached anyone yet: security or data_loss. No experience breakdown.';
 comment on column public.reports.detector is
   'What found it, for each detector''s record (security_check, audit:<skill>).';
+
+-- The moment this runs, kept as the start of the automatic week.
+do $$
+begin
+  execute format($f$create or replace function public.attention_counting_since() returns timestamptz
+    language sql immutable set search_path = '' as $b$select %L::timestamptz$b$$f$, now()::text);
+end $$;
+revoke all on function public.attention_counting_since() from public, anon, authenticated;
+grant execute on function public.attention_counting_since() to service_role;
 
 create table if not exists public.report_provenance_backup (
   batch text not null check (char_length(batch) between 1 and 80),
@@ -108,7 +140,13 @@ begin
     new.known_by := case when person then 'lived' when happened or fixed_check or looked then 'observed' else 'inferred' end;
   end if;
   if new.evidence_level is null and not person then
-    new.evidence_level := case when happened then 'reproduced' when fixed_check then 'verified' else 'suspected' end;
+    new.evidence_checks := coalesce(new.evidence_checks, case when happened then array['reproduced'] when fixed_check then array['fixed_rule'] else array[]::text[] end);
+    new.evidence_level := case when 'reproduced' = any (new.evidence_checks) then 'reproduced'
+                               when new.evidence_checks && array['second_model', 'fixed_rule'] then 'verified'
+                               else 'suspected' end;
+    if new.checked_by is null and (happened or fixed_check) then
+      new.checked_by := src;
+    end if;
   end if;
   if new.risk_kind is null and src in ('security_check', 'security_advisory', 'security_scan', 'ai_scan') then
     new.risk_kind := 'security';

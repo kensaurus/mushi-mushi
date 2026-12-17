@@ -10,14 +10,22 @@
  *
  * What it sets: reporter_kind 'agent', known_by 'inferred', evidence_level 'suspected' (the words in a
  * report are no proof; a verification run or PUT .../evidence raises it), and risk_kind 'security' where
- * the Security page keeps its state on the report. Values already set are kept. Nothing else changes:
- * not the status, the breakdown or updated_at.
+ * the report is held and the hold's reason says security (Home's rule, security-findings.ts: a hold
+ * alone is no mark). Values already set are kept. Nothing else changes: not the status, the breakdown
+ * or updated_at.
+ *
+ * `--ratings <file>`: a separate, reviewed input of how some of those findings were checked, by 8-character
+ * id prefix (the shape of r5-evidence-levels.json: "author -> checker" is a second model's reading;
+ * "+ ... test" or "happened live" is reproduced; an unknown author is never checked by "another"
+ * family). The dry run prints how each line was read and which report it names; a prefix that names no
+ * report of the list, or more than one, stops it.
  *
  * The old values go to public.report_provenance_backup in the same transaction, so a row is never changed
  * without its copy. Run again, it finds nothing left to do.
  *
  * Usage (token from the environment, never printed). The default only reads:
  *   SUPABASE_ACCESS_TOKEN=... node scripts/backfill-agent-report-provenance.mjs --project <ref> --agent <user id>
+ *   ... --ratings r5-evidence-levels.json   also print, and with --apply write, the reviewed ratings
  *   ... --apply      write it
  *   ... --rollback   put the old values back
  */
@@ -30,8 +38,8 @@ export const BATCH = 'agent-filed-2026-12'
 export function targetSql(agent) {
   if (!UUID.test(agent)) throw new Error('--agent must be a user id')
   return [
-    'select r.id, r.project_id, r.reporter_kind, r.known_by, r.evidence_level, r.risk_kind, r.status,',
-    "       coalesce(r.custom_metadata, '{}'::jsonb) ? 'security_check' as security",
+    'select r.id, r.project_id, r.reporter_kind, r.known_by, r.evidence_level, r.evidence_checks, r.author_model, r.checked_by, r.risk_kind, r.status,',
+    "       coalesce(r.custom_metadata #>> '{security_check,later,reason}', '') ilike '%security%' as security",
     '  from public.reports r',
     " where r.reporter_kind = 'operator'",
     "   and r.custom_metadata ->> 'source' = 'admin_file'",
@@ -51,13 +59,14 @@ export function applySql(agent) {
     `with todo as (${targetSql(agent)}),`,
     'saved as (',
     '  insert into public.report_provenance_backup (batch, report_id, old)',
-    `  select '${BATCH}', id, jsonb_build_object('reporter_kind', reporter_kind, 'known_by', known_by, 'evidence_level', evidence_level, 'risk_kind', risk_kind) from todo`,
+    `  select '${BATCH}', id, jsonb_build_object('reporter_kind', reporter_kind, 'known_by', known_by, 'evidence_level', evidence_level, 'risk_kind', risk_kind, 'evidence_checks', evidence_checks, 'author_model', author_model, 'checked_by', checked_by) from todo`,
     '  on conflict (batch, report_id) do nothing returning report_id',
     ')',
     'update public.reports r',
     "   set reporter_kind = 'agent',",
     "       known_by = coalesce(r.known_by, 'inferred'),",
     "       evidence_level = coalesce(r.evidence_level, 'suspected'),",
+    "       evidence_checks = coalesce(r.evidence_checks, array[]::text[]),",
     "       risk_kind = coalesce(r.risk_kind, case when todo.security then 'security' end)",
     '  from todo join saved on saved.report_id = todo.id',
     ' where r.id = todo.id;',
@@ -68,11 +77,62 @@ export function applySql(agent) {
 export function rollbackSql() {
   return [
     ...IN_TRANSACTION,
+    // The ratings first: they were written after the main correction, so they go back to its values.
+    'update public.reports r',
+    "   set evidence_level = b.old ->> 'evidence_level', author_model = b.old ->> 'author_model', checked_by = b.old ->> 'checked_by',",
+    "       evidence_checks = (select array_agg(x) from jsonb_array_elements_text(b.old -> 'evidence_checks') x)",
+    `  from public.report_provenance_backup b where b.batch = '${BATCH}-ratings' and b.report_id = r.id;`,
+    `delete from public.report_provenance_backup where batch = '${BATCH}-ratings';`,
     'update public.reports r',
     "   set reporter_kind = b.old ->> 'reporter_kind', known_by = b.old ->> 'known_by',",
-    "       evidence_level = b.old ->> 'evidence_level', risk_kind = b.old ->> 'risk_kind'",
+    "       evidence_level = b.old ->> 'evidence_level', risk_kind = b.old ->> 'risk_kind',",
+    "       evidence_checks = (select array_agg(x) from jsonb_array_elements_text(b.old -> 'evidence_checks') x),",
+    "       author_model = b.old ->> 'author_model', checked_by = b.old ->> 'checked_by'",
     `  from public.report_provenance_backup b where b.batch = '${BATCH}' and b.report_id = r.id;`,
     `delete from public.report_provenance_backup where batch = '${BATCH}';`,
+    'commit;',
+  ].join('\n')
+}
+
+/**
+ * The reviewed ratings, as rows to write: { prefix, checks, author, checkedBy, said }. Throws on a line it
+ * cannot read, so nothing is guessed. @param {unknown} json
+ */
+export function parseRatings(json) {
+  const out = []
+  const PREFIX = /^[0-9a-f]{8}$/
+  const read = (prefix, said) => {
+    if (!PREFIX.test(prefix)) throw new Error(`not an 8-character id prefix: ${prefix}`)
+    const m = /^\s*([a-z0-9.-]+)\s*->\s*([a-z0-9.-]+)/i.exec(said)
+    const reproduced = /\+\s*[\w-]+\s+test|happened live/i.test(said)
+    const author = m ? m[1].toLowerCase() : /author model not recorded/i.test(said) ? null : (/^\s*([a-z0-9.-]+)\s*;/i.exec(said)?.[1]?.toLowerCase() ?? null)
+    const checker = m ? m[2].toLowerCase() : (/checked by ([a-z0-9.-]+)/i.exec(said)?.[1]?.toLowerCase() ?? null)
+    const checks = [...(m && author ? ['second_model'] : []), ...(reproduced ? ['reproduced'] : [])]
+    out.push({ prefix, checks, author, checkedBy: checker, said })
+  }
+  const j = /** @type {Record<string, unknown>} */ (json ?? {})
+  for (const [prefix, said] of Object.entries(/** @type {Record<string, string>} */ (j.reproduced ?? {}))) read(prefix, String(said))
+  for (const [said, ids] of Object.entries(/** @type {Record<string, string[]>} */ (j.verified ?? {}))) for (const prefix of ids) read(prefix, said)
+  for (const [prefix, said] of Object.entries(/** @type {Record<string, string>} */ (j.suspected ?? {}))) read(prefix, String(said))
+  const level = (c) => (c.includes('reproduced') ? 'reproduced' : c.includes('second_model') ? 'verified' : 'suspected')
+  for (const r of out) r.level = level(r.checks)
+  for (const k of Object.keys(j)) if (!['_note', 'reproduced', 'verified', 'suspected'].includes(k)) throw new Error(`unknown section ${k}`)
+  return out
+}
+
+/** One statement per rating, each naming exactly one report of the list. @param {string} agent @param {ReturnType<typeof parseRatings>} ratings */
+export function ratingsSql(agent, ratings) {
+  const q = (v) => (v === null ? 'null' : `'${String(v).replace(/'/g, "''")}'`)
+  return [
+    ...IN_TRANSACTION,
+    ...ratings.map((r) => [
+      'insert into public.report_provenance_backup (batch, report_id, old)',
+      `select '${BATCH}-ratings', r.id, jsonb_build_object('evidence_level', r.evidence_level, 'evidence_checks', r.evidence_checks, 'author_model', r.author_model, 'checked_by', r.checked_by)`,
+      `  from public.reports r where r.id::text like '${r.prefix}%' and r.id in (select id from (${targetSql(agent).replace("r.reporter_kind = 'operator'", "r.reporter_kind in ('operator', 'agent')")}) t)`,
+      'on conflict (batch, report_id) do nothing;',
+      `update public.reports set evidence_level = '${r.level}', evidence_checks = array[${r.checks.map(q).join(', ')}]::text[], author_model = ${q(r.author)}, checked_by = ${q(r.checkedBy)}`,
+      `  where id::text like '${r.prefix}%' and id in (select report_id from public.report_provenance_backup where batch = '${BATCH}-ratings');`,
+    ].join('\n')),
     'commit;',
   ].join('\n')
 }
@@ -105,11 +165,19 @@ async function main() {
   console.table(await query(COUNTS_SQL, true))
   if (argv.includes('--rollback')) await query(rollbackSql(), false)
   else {
+    const ratingsFile = value('--ratings')
+    const ratings = ratingsFile ? parseRatings(JSON.parse((await import('node:fs')).readFileSync(ratingsFile, 'utf8'))) : []
     const todo = await query(targetSql(agent), true)
+    for (const r of ratings) {
+      const hits = todo.filter((t) => t.id.startsWith(r.prefix))
+      console.log(`${r.prefix}: ${r.level} [${r.checks.join(', ') || 'no check'}] author ${r.author ?? 'not recorded'}, checked by ${r.checkedBy ?? 'nobody'}  <- "${r.said}"  -> ${hits.length === 1 ? hits[0].id : `${hits.length} reports`}`)
+      if (hits.length !== 1) throw new Error(`${r.prefix} names ${hits.length} reports of the list: nothing is written`)
+    }
     const by = (f) => Object.entries(todo.reduce((m, r) => ({ ...m, [f(r)]: (m[f(r)] ?? 0) + 1 }), {})).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'
     console.log(`to correct: ${todo.length} reports; security: ${todo.filter((r) => r.security).length}; by status: ${by((r) => r.status)}`)
     if (!argv.includes('--apply')) return console.log('dry run: nothing was written. Add --apply to write it.')
     await query(applySql(agent), false)
+    if (ratings.length) await query(ratingsSql(agent, ratings), false)
   }
   console.log('after')
   console.table(await query(COUNTS_SQL, true))
