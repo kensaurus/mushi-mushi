@@ -80,8 +80,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'openapi', register: 'registerOpenApiRoute', count: 2 },
   // 2026-12-02: Prompt Lab governance (ADR 0089) carries the golden sets and the eval core.
   { file: 'prompt-lab-governance', register: 'registerPromptGovernanceRoutes', count: 5 },
-  // 2026-12-02: DSAR export/erase (G-14) added with api ~8 KB under its budget.
-  { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
   // ADR 0093: link a Slack user to your Mushi account (GET/POST …/link, GET …/links, DELETE …/links/:id).
   { file: 'slack-link', register: 'registerSlackLinkRoutes', count: 3 },
   // ADR 0093: GET/PATCH /v1/org/:id/security and the three SSO domain paths (api size budget).
@@ -200,6 +198,8 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'digest', register: 'registerDigestRoutes', count: 3 },
   // 2026-12-16, from api-ext (its upload budget, when the read-only audit steps took it past): skill runs.
   { file: 'skill-runs', register: 'registerSkillRunRoutes', count: 3 },
+  // 2026-12-17, from api-loop (1.4 KB under its upload budget): export and erase for a data request (G-14).
+  { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
 ]
 
 describe('route groups that run in api-more', () => {
@@ -273,7 +273,7 @@ describe('route groups that run in api-repo', () => {
   // For one release, callers still on the previous `api` reach the moved groups through the function
   // that served them before (deploys and a rollback of api alone). A path missing here 404s then.
   it('api-more, api-ext and api-loop pass every moved path on to api-repo', () => {
-    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest', 'promise-health']], [ext, ['sdk-upgrade', 'digest', 'skill-runs']], [loop, ['ux-runs']]] as const) {
+    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest', 'promise-health']], [ext, ['sdk-upgrade', 'digest', 'skill-runs']], [loop, ['ux-runs', 'dsar-actions']]] as const) {
       expect(from).toContain("proxyToFunction(c.req.raw, 'api-repo'")
       const passed = [...from.matchAll(/'(\/v1\/[^']+)'/g)].map((m) => m[1])
       for (const f of files) {

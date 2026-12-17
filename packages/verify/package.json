@@ -10,7 +10,7 @@
     "verify": "tsx src/run.ts",
     "lint": "eslint src/",
     "typecheck": "tsc --noEmit",
-    "test": "echo 'no tests yet'",
+    "test": "node --import tsx --test src/addresses.test.ts",
     "build": "echo 'verify: no build step — runs via tsx'"
   },
   "dependencies": {

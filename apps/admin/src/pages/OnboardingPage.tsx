@@ -210,7 +210,7 @@ export function OnboardingPage() {
   )
 
   const [projectName, setProjectName] = useState('')
-  const [apiKey, setApiKey] = useState<ApiKey | null>(null)
+  const [madeKey, setMadeKey] = useState<{ key: ApiKey; madeFor: string } | null>(null)
   const [generatingKey, setGeneratingKey] = useState(false)
   const [keyCopied, setKeyCopied] = useState(false)
   const [testStatus, setTestStatus] = useState<'idle' | 'running' | 'pass' | 'fail'>('idle')
@@ -413,15 +413,20 @@ export function OnboardingPage() {
     }
   })()
 
+  // A key shown once belongs to the app it was made for: never shown or put in a snippet under another.
+  const apiKey = project && madeKey?.madeFor === project.project_id ? madeKey.key : null
+  const freshKey = (project && createdProject?.id === project.project_id ? createdProject.apiKey : null) ?? apiKey?.key ?? null
+
   async function generateKey() {
     if (!project) return
+    const madeFor = project.project_id
     setGeneratingKey(true)
     setError('')
     // Named "set-up, 1 Dec", not "default" (R16, 2026-12-01).
-    const res = await apiFetch<ApiKey>(`/v1/admin/projects/${project.project_id}/keys`, { method: 'POST', body: JSON.stringify({ label: newKeyLabel() }) })
+    const res = await apiFetch<ApiKey>(`/v1/admin/projects/${madeFor}/keys`, { method: 'POST', body: JSON.stringify({ label: newKeyLabel() }) })
     setGeneratingKey(false)
     if (res.ok && res.data) {
-      setApiKey(res.data)
+      setMadeKey({ key: res.data, madeFor })
       toast.success('API key generated', 'Copy it now \u2014 it will not be shown again. Then submit a test report below to verify everything works.')
       setup.reload()
     } else {
@@ -650,7 +655,7 @@ export function OnboardingPage() {
           projectId={project.project_id}
           projectName={project.project_name}
           projectSlug={project.project_slug}
-          apiKey={createdProject?.apiKey ?? apiKey?.key ?? null}
+          apiKey={freshKey}
           onDiagnosed={reloadAll}
           setupProgress={firstRunProgress}
           hasRealReport={project.steps.some((s) => s.id === 'first_report_received' && s.complete)}
@@ -721,7 +726,7 @@ export function OnboardingPage() {
             children: (
               <SetupProgressRail
                 project={project}
-                apiKey={createdProject?.apiKey ?? apiKey?.key ?? null}
+                apiKey={freshKey}
                 onTab={setActiveTab}
                 onMintKey={() => void generateKey()}
                 minting={generatingKey}
@@ -1010,9 +1015,10 @@ export function OnboardingPage() {
               says "All 6 checks pass", "Not checked yet · Run check" under it was a contradiction
               (round-3 review, 2026-11-19). */}
           <SdkInstallCard
+            key={project.project_id}
             projectId={project.project_id}
             projectSlug={project.project_slug}
-            apiKey={createdProject?.apiKey ?? apiKey?.key}
+            apiKey={freshKey ?? undefined}
             showConnectionStatus={!wiredUp}
             codeAfterKey
             onKeyMade={() => setup.reload()}

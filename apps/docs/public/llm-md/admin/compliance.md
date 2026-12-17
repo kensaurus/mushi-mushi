@@ -124,7 +124,7 @@ The request appears in the DSAR table with status `pending`.
 |--------|--------|------|
 | `pending` | **Start triage** | Soon after receipt |
 | any open | **Export data** | Downloads everything the project holds about the subject as JSON (needs the subject user ID) |
-| open deletion | **Erase data…** | Erases the subject's reports, comments, screenshots, voice notes, sessions and model-call traces; you type the user ID to confirm, and the request is marked completed |
+| open deletion | **Erase data…** | Erases the subject's reports, comments, screenshots, voice notes, sessions and model-call traces; you type the user ID to confirm. The request is marked completed once every trace is deleted |
 | `in_progress` | **Complete** | When data export/deletion is done |
 | `in_progress` | **Reject…** | Only with a valid legal basis; you must give a **Rejection reason** |
 
@@ -132,8 +132,10 @@ The request appears in the DSAR table with status `pending`.
 audit row before it runs (`compliance.dsar.exported`, `compliance.dsar.erased`); if the
 audit log cannot be written, nothing happens. Both need the **Subject user ID**: the
 user's ID in your app, the one the SDK sends. Reports are filed under that ID, not under
-an email address. Model-call traces are deleted from Langfuse asynchronously, usually
-within 15 minutes.
+an email address. Model-call traces are deleted from Langfuse last, usually within 15
+minutes. If Langfuse refuses or does not answer, everything else is still erased, the
+request stays `in_progress` with the number of traces that wait, and Mushi Mushi tries
+again every day. The request completes by itself when they are gone.
 
 **Age** turns amber at 21 days and shows **overdue** at 30 days for an open request.
 Open requests 21 days old or older also appear under the **Failing** chip.
@@ -154,8 +156,9 @@ Open requests 21 days old or older also appear under the **Failing** chip.
 3. Click **Erase data…** and type the user ID to confirm. Filing a DSAR does not delete
    anything by itself. Your backend can also call `POST /v1/sdk/erase-subject` for that
    end user (for example when the account is deleted in your app).
-4. **Erase data…** marks the request completed. If you erased from your backend, click
-   **Complete**.
+4. **Erase data…** marks the request completed. If some model-call traces still wait to
+   be deleted, the request says how many and completes by itself. If you erased from your
+   backend, click **Complete** once the answer says `complete: true`.
 5. The DSAR row stays as your compliance record.
 
 ### Answering an access or export request (GDPR Articles 15 and 20)

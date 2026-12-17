@@ -357,6 +357,9 @@ export function AuthGate({ children }) {
 restore is safe: the server upserts the `end_users` row and updates
 `last_seen_at`.
 
+Call `sdk?.reset()` when the user signs out (`identifyWithToken(null)` does the
+same), so the next person on the device does not see their reports.
+
 ---
 
 ## Enabling the Rewards program

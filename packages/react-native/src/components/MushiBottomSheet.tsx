@@ -736,6 +736,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     if (inboxReports.length === 0) {
       return <Text style={[{ color: colors.muted }, font]}>{rc.ui.empty}</Text>
     }
+    // The last row says an AI wrote the titles, when one did (EU AI Act Art. 50(2)).
     return [failedRow, ...inboxReports.map((r) => {
       const view = reporterStatus(r, locale)
       const unread = (r.unread_count ?? 0) > 0
@@ -763,7 +764,6 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
         </TouchableOpacity>
       )
     }),
-    // An AI wrote these titles (EU AI Act Art. 50(2)).
     ...(inboxReports.some((r) => r.title_ai_generated)
       ? [
           <Text key="mushi-ai-titles" testID="mushi-ai-titles" style={[{ color: colors.muted, fontSize: 12, marginTop: 8 }, font]}>
@@ -1150,11 +1150,11 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   )
 }
 
+// backdrop inlines StyleSheet.absoluteFillObject — RN 0.86 dropped it from the
+// StyleSheet TS types; the literal is equivalent and works on all RN >=0.72.
 const s = StyleSheet.create({
   flex: { flex: 1 },
   backdrop: {
-    // Inlined StyleSheet.absoluteFillObject — RN 0.86 dropped it from the
-    // StyleSheet TS types; the literal is equivalent and works on all RN >=0.72.
     position: 'absolute',
     top: 0,
     left: 0,

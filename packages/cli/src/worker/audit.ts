@@ -44,15 +44,17 @@
  *          block shell commands.
  */
 
-import { closeSync, constants as fsConstants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { clearWorktree, defaultBranch, failureTail, git, hostGitRun, installCommand, installDeps, type Api } from '../commands/work.js'
+import { defaultBranch, failureTail, fetchBranch, git, installCommand, installDeps, type Api } from '../commands/work.js'
 import { agentRun, agentSpec, type LocalAgent } from '../commands/work-agents.js'
 import { parseAuditCheck, recheckReport } from '../commands/work-recheck.js'
 import { absentHeldByWrapper, patternRoot } from './audit-patterns.js'
 import { withPlainWriting } from '../lib/plain-writing.js'
-import { prepareTarget, type BoxTarget, type Sandbox } from './sandbox.js'
+import { dropRun, openRun, runSource } from './run-store.js'
+import type { BoxTarget, Sandbox } from './sandbox.js'
+import { readWorktreeFile } from './worktree-files.js'
 
 /** One model call; the 2026-10-26 loop needed a hard stop at 15 min. */
 const ASK_TIMEOUT_MS = 15 * 60_000
@@ -62,35 +64,7 @@ const MAX_FINDINGS_PER_SCREEN = 3
 /** A finding its model rates lower is not filed (the server's AUDIT_MIN_CONFIDENCE). */
 const MIN_CONFIDENCE = 0.6
 const MAX_PENDING = 20
-const MAX_FILE_BYTES = 1_000_000
 
-/**
- * A file in the worktree read in one go (also used by work-recheck.ts): opened once without
- * following a symlink (a model-named path must not leave the clone), checked on the open handle
- * (a regular file, at most MAX_FILE_BYTES), then read from that same handle. Null when it is not.
- */
-export function readWorktreeFile(path: string, maxBytes = MAX_FILE_BYTES): string | null {
-  let fd: number
-  try {
-    fd = openSync(path, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0))
-  } catch {
-    return null
-  }
-  try {
-    const st = fstatSync(fd)
-    if (!st.isFile() || st.size > maxBytes) return null
-    const buf = Buffer.alloc(st.size)
-    let off = 0
-    while (off < st.size) {
-      const n = readSync(fd, buf, off, st.size - off, off)
-      if (n === 0) break
-      off += n
-    }
-    return buf.subarray(0, off).toString('utf8')
-  } finally {
-    closeSync(fd)
-  }
-}
 const SCRIPT_NAMES = ['lint', 'typecheck', 'test', 'check'] as const
 
 type AuditCheck =
@@ -463,12 +437,10 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
 
     const refusal = auditRefusal(o.sandbox, agent)
     if (refusal) return { result: 'failed', failureKind: 'infra', detail: refusal }
-    const base = await defaultBranch(o.repoDir)
-    await git(o.repoDir, ['fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`])
-    mkdirSync(root, { recursive: true })
-    await clearWorktree(o.repoDir, wt)
-    await git(o.repoDir, ['worktree', 'add', '--detach', wt, `refs/remotes/origin/${base}`])
-    const target = await prepareTarget(hostGitRun, o.repoDir, wt)
+    const source = await runSource(o.repoDir, o.log)
+    const base = await defaultBranch(o.repoDir, source)
+    const sha = await fetchBranch(source, base)
+    const target = await openRun({ source, repoDir: o.repoDir, wt, sha, base, fullConfig: o.sandbox.state === 'off' })
     readOnly = { ...target, readOnly: true }
     // The package script of a check is repo code: it runs in the sandbox, with no credentials.
     const box = o.sandbox.repo(target)
@@ -478,7 +450,6 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
     if (o.recheck) {
       const list = await api<RecheckList>(`/v1/worker/claims/${claimId}/recheck`)
       const sweep = recheckSweep(list, wt)
-      const sha = (await git(wt, ['rev-parse', 'HEAD'])).trim()
       const out = await api<{ closed: number; requeued: number; deferredDropped: number }>(`/v1/worker/claims/${claimId}/recheck`, {
         method: 'POST',
         body: JSON.stringify({ sha, base, results: sweep.results, deferredGone: sweep.deferredGone }),
@@ -490,7 +461,7 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
       o.log(`  audit: ${swept}`)
     }
     if (o.propose === false) return { result: filed ? 'filed' : 'no_change', detail: swept || 'the app is at its open cap; nothing proposed' }
-    const files = (await git(wt, ['ls-tree', '-r', '--name-only', 'HEAD'])).split('\n').filter(Boolean)
+    const files = (await git(source, ['ls-tree', '-r', '--name-only', sha])).split('\n').filter(Boolean)
     const pick = nextScreen(state, listScreens(files))
     state = pick.state
     if (!pick.screen) return { result: 'no_change', detail: 'no screen or UI file found in the default branch' }
@@ -530,7 +501,8 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
         }
       } else if (scriptRuns < 1) {
         // One script run per pass: they are slow and take memory.
-        const pkg = existsSync(join(wt, 'package.json')) ? (JSON.parse(readFileSync(join(wt, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }) : {}
+        // An earlier finding's script may have run in this worktree: read it as a plain file only.
+        const pkg = JSON.parse(readWorktreeFile(join(wt, 'package.json')) ?? '{}') as { scripts?: Record<string, string> }
         const pm = installCommand((f) => existsSync(join(wt, f)))?.[0] ?? 'npm'
         if (pkg.scripts?.[p.check.script]) {
           if (!depsReady) {
@@ -589,6 +561,6 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
     saveAuditState(o.laneName, state)
     return { result: 'failed', failureKind: 'infra', detail: message.slice(0, 600) }
   } finally {
-    await clearWorktree(o.repoDir, wt).catch(() => undefined)
+    dropRun(wt)
   }
 }

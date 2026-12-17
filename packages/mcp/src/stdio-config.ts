@@ -17,6 +17,8 @@ export interface CliConfigSnapshot {
   apiKey?: string
   projectId?: string
   endpoint?: string
+  /** The server `apiKey` was saved for, when the CLI's endpoint was changed afterwards (packages/cli/src/config.ts). */
+  apiKeyEndpoint?: string
   /** Absolute path that was checked — quoted verbatim in the report. */
   path: string
   /** True when the file existed and parsed (it may still lack an apiKey). */
@@ -56,6 +58,20 @@ export interface ResolvedStdioCredentials {
    * instead of the one the operator meant.
    */
   endpointError: string | null
+  /**
+   * Set when the CLI config has a key for another server than `endpoint`. The
+   * key is then left out: it goes only to the server it was saved for.
+   */
+  savedKeyFor: string | null
+}
+
+/** Whether two addresses are the same server (scheme, host and port). */
+function sameOrigin(a: string, b: string): boolean {
+  try {
+    return new URL(a).origin === new URL(b).origin
+  } catch {
+    return false
+  }
 }
 
 /** An absolute http: or https: URL: the only kind of endpoint the key may be sent to. */
@@ -73,7 +89,8 @@ function isHttpUrl(value: string): boolean {
  * through (manifest configs use `${MUSHI_API_KEY:-}`, which expands to '' when
  * unset), and so does an unexpanded placeholder — it is never a usable value.
  * A configured endpoint that is not an http(s) URL is an error, not a reason
- * to fall back.
+ * to fall back. The CLI config's key is used only for the server it was saved
+ * for; a key in the env goes with whatever address is configured.
  */
 export function resolveStdioCredentials(
   env: Readonly<Record<string, string | undefined>>,
@@ -99,13 +116,18 @@ export function resolveStdioCredentials(
     configured && !isHttpUrl(configured)
       ? `${envEndpoint ? 'MUSHI_API_ENDPOINT' : `"endpoint" in ${cli.path}`} is not an http(s) URL: ${JSON.stringify(configured.slice(0, 200))}`
       : null
+  const endpoint = endpointError ? '' : configured || defaultEndpoint
+  const keyServer = cli.apiKeyEndpoint?.trim() || cliEndpoint || defaultEndpoint
+  const savedKeyFor = !envKey && cliKey && endpoint && !sameOrigin(endpoint, keyServer) ? keyServer : null
+  const usableCliKey = savedKeyFor ? '' : cliKey
   return {
-    apiKey: envKey || cliKey,
+    apiKey: envKey || usableCliKey,
     projectId: envProject || cli.projectId?.trim() || '',
-    endpoint: endpointError ? '' : configured || defaultEndpoint,
-    apiKeySource: envKey ? 'env' : cliKey ? 'cli-config' : '',
+    endpoint,
+    apiKeySource: envKey ? 'env' : usableCliKey ? 'cli-config' : '',
     placeholders,
     endpointError,
+    savedKeyFor,
   }
 }
 
@@ -156,7 +178,9 @@ export function missingApiKeyReport({ env, cli, resolved }: MissingKeyReportInpu
           : 'set'
   const cliState = !cli.found
     ? 'no file at this path'
-    : cli.apiKey
+    : resolved.savedKeyFor
+      ? `has a key for ${resolved.savedKeyFor}, which is not sent to ${resolved.endpoint}`
+      : cli.apiKey
       ? 'present'
       : 'file exists but has no "apiKey" field'
   const endpointEnv = env.MUSHI_API_ENDPOINT?.trim()
@@ -173,7 +197,9 @@ export function missingApiKeyReport({ env, cli, resolved }: MissingKeyReportInpu
     '',
     ...(placeholderLines.length > 0 ? [...placeholderLines, ''] : []),
     '  Fix either one:',
-    '    • Run `mushi login` (writes the config file above), or',
+    resolved.savedKeyFor
+      ? `    • Run \`mushi login --endpoint ${resolved.endpoint}\` to sign in to that server, or`
+      : '    • Run `mushi login` (writes the config file above), or',
     '    • Add the key to the "env" block of your MCP client config',
     '      (.cursor/mcp.json · claude_desktop_config.json · .vscode/mcp.json):',
     '',

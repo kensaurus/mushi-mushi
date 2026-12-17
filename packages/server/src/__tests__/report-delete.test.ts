@@ -1,7 +1,9 @@
 /**
- * DELETE /v1/admin/reports/:id: an owner or admin deletes one report. Its files and model-call traces
- * go first, then the voice note, then the report (comments, fixes and history cascade). Anything that
- * cannot be deleted keeps the report, so a retry finds it all again.
+ * DELETE /v1/admin/reports/:id: an owner or admin deletes one report. Its files go first, then the
+ * voice note, the report (comments, fixes and history cascade) and its trace ids into the waiting list
+ * in one transaction, then the model-call traces. A file that cannot be deleted keeps the report, so a
+ * retry finds it again; a trace that cannot be deleted does not, and the answer says it waits. The
+ * transaction itself runs on real Postgres in trace-deletions.runtime.test.ts.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
@@ -15,17 +17,12 @@ let userId = 'admin'
 let db: FakeDb
 let removed: string[]
 let failBucket: string | null
-let traces: { ids: string[]; fail: boolean }
+let traces: { ids: string[]; answer: 'ok' | 'refuses' | 'silent' }
+let waiting: string[]
+let rpcDown: string | null
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
-vi.mock('../../supabase/functions/_shared/langfuse-delete.ts', () => ({
-  deleteLangfuseTraces: async (ids: string[]) => {
-    if (traces.fail) throw new Error('langfuse down')
-    traces.ids.push(...ids)
-    return { submitted: ids.length, status: 'submitted' }
-  },
-}))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
   jwtAuth: async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
     c.set('userId', userId)
@@ -36,7 +33,17 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
 
 let app: Hono
 beforeAll(async () => {
-  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
+  const env: Record<string, string> = { LANGFUSE_PUBLIC_KEY: 'pk', LANGFUSE_SECRET_KEY: 'sk' }
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => env[k] } }
+  // The real client (langfuse-delete.ts), with a short wait and a fake Langfuse behind it.
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(20))
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    if (traces.answer === 'refuses') return new Response('{"message":"missing scope"}', { status: 403 })
+    if (traces.answer === 'silent') return await new Promise((_ok, no) => init.signal?.addEventListener('abort', () => no(init.signal!.reason)))
+    traces.ids.push(...(JSON.parse(String(init.body)).traceIds as string[]))
+    return new Response('{}', { status: 200 })
+  })
   const { registerReportDeleteRoute } = await import('../../supabase/functions/api/routes/report-delete.ts')
   app = new Hono()
   registerReportDeleteRoute(app as never)
@@ -46,7 +53,9 @@ beforeEach(() => {
   userId = 'admin'
   removed = []
   failBucket = null
-  traces = { ids: [], fail: false }
+  traces = { ids: [], answer: 'ok' }
+  waiting = []
+  rpcDown = null
   db = makeFakeDb({
     projects: [{ id: P, name: 'App', slug: 'app', organization_id: ORG, owner_id: 'owner' }],
     organization_members: ['owner', 'admin', 'member', 'viewer'].map((role) => ({ organization_id: ORG, user_id: role, role, created_at: '2026-01-01' })),
@@ -62,6 +71,20 @@ beforeEach(() => {
       { id: 'l1', project_id: P, report_id: R, langfuse_trace_id: 't1' },
       { id: 'l2', project_id: P, report_id: R2, langfuse_trace_id: 't2' },
     ],
+  })
+  Object.assign(db.options, {
+    rpcError: (fn: string) => (fn === rpcDown ? { code: 'PGRST202', message: 'no such function' } : null),
+    rpc: (fn: string, args: Record<string, unknown>) => {
+      if (fn === 'trace_deletions_due') return []
+      if (fn === 'trace_deletions_result' && !args.p_error) waiting = waiting.filter((t) => !(args.p_trace_ids as string[]).includes(t))
+      if (fn !== 'delete_report_queue_traces') return null
+      waiting = db.table('llm_invocations').filter((l) => l.report_id === args.p_report_id).map((l) => l.langfuse_trace_id as string)
+      for (const [t, col] of [['voice_intake_sessions', 'report_id'], ['reports', 'id']] as const) {
+        const rows = db.table(t)
+        for (let i = rows.length - 1; i >= 0; i--) if (rows[i]![col] === args.p_report_id) rows.splice(i, 1)
+      }
+      return waiting
+    },
   })
   ;(db as unknown as { storage: unknown }).storage = {
     from: (b: string) => ({
@@ -120,10 +143,26 @@ describe('deleting one report', () => {
     expect((await del()).status).toBe(200)
   })
 
-  it('keeps the report when its model-call traces cannot be deleted', async () => {
-    traces.fail = true
+  it.each(['refuses', 'silent'] as const)('Langfuse %s: the report and its files go anyway, and the answer says one trace waits', async (how) => {
+    traces.answer = how
+    const res = await del()
+    expect(res.status).toBe(200)
+    expect(JSON.parse(res.text).data).toEqual({
+      id: R,
+      traces: { submitted: 0, pending: 1, status: 'pending' },
+      message: 'Deleted; 1 AI trace is still waiting to be deleted',
+    })
+    expect(ids('reports')).toEqual([R2])
+    expect(removed).toHaveLength(3)
+    expect(waiting).toEqual(['t1'])
+  })
+
+  it('deletes nothing when the waiting list cannot be reached', async () => {
+    rpcDown = 'trace_deletions_due'
     expect((await del()).status).toBe(503)
-    expect(ids('reports')).toContain(R)
+    expect(removed).toEqual([])
+    expect(ids('reports')).toEqual([R, R2])
+    expect(db.table('audit_logs')).toHaveLength(0)
   })
 
   it('is refused while an agent is fixing it', async () => {

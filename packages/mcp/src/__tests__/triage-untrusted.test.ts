@@ -194,7 +194,7 @@ describe('untrusted-output wrapping follows the catalog', () => {
     // A new tool with one of these words in its name almost certainly returns
     // reporter text; it must opt in to wrapping explicitly.
     const reportShaped = ALL.filter((t) =>
-      /report|triage|lesson|evidence|similar|fix_context|fix_timeline|nl_query|suggest_fix|graph|blast|user_paths|product_events|pipeline_logs/.test(
+      /report|triage|lesson|evidence|similar|fix_context|fix_timeline|nl_query|suggest_fix|graph|blast|user_paths|product_events|pipeline_logs|pipeline_run/.test(
         t.name,
       ),
     ).filter((t) => t.hints.readOnly)
@@ -203,6 +203,7 @@ describe('untrusted-output wrapping follows the catalog', () => {
     const OPTED_OUT: Record<string, string> = {
       get_two_way_comms_health: 'delivery health counters only',
       list_pending_review_stories: 'story metadata authored by the operator',
+      get_pipeline_run: 'the packet marks its own report part; its skill instructions must stay followable (next test)',
     }
     expect(unflagged.filter((n) => !(n in OPTED_OUT))).toEqual([])
   })
@@ -234,6 +235,23 @@ describe('untrusted-output wrapping follows the catalog', () => {
         if (text.includes(INJECTION)) expect(text, name).toMatch(/^<mushi-data role="/)
       }
     }
+  })
+
+  // The packet carries instructions to follow and report text not to. The server marks the report part
+  // (_shared/skill-packet.ts): a wrap around the whole result would tell the agent to ignore the skill too.
+  it.each([
+    ['start_skill_pipeline', { rootSkillSlug: 'debug-error', reportId: REPORT_ID }, 'POST /v1/admin/skills/pipelines'],
+    ['get_pipeline_run', { runId: ACTION_NODE_ID }, `GET /v1/admin/skills/pipelines/${ACTION_NODE_ID}`],
+  ] as const)('%s hands over the packet with the report part marked and the skill outside the marks', async (name, args, route) => {
+    expect(ALL.find((t) => t.name === name)?.description).toContain('marked trust="untrusted"')
+    const packet = `## Report Context\n<mushi_report trust="untrusted">\n${INJECTION}\n</mushi_report>\n## Skill Instructions\nReproduce, then fix.`
+    const { stub } = routedFetch({ [route]: () => ok({ id: ACTION_NODE_ID, context_packet: packet, steps: [] }) })
+    const c = await connect(stub)
+    const res = await c.callTool({ name, arguments: args })
+    expect(res.isError).toBeFalsy()
+    const [text] = textBlocks(res)
+    expect(text).not.toContain('<mushi-data')
+    expect((JSON.parse(text) as { context_packet: string }).context_packet).toBe(packet)
   })
 
   it('leaves a handler-specific wrap alone instead of wrapping twice', async () => {

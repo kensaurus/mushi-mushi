@@ -2,8 +2,11 @@ import { WebPlugin } from '@capacitor/core';
 import {
   DEFAULT_API_ENDPOINT,
   captureEnvironment,
+  claimReporterToken,
   createApiClient,
   getReporterToken,
+  parseIdentityToken,
+  resetReporterToken,
   type MushiApiClient,
   type MushiReport,
   type MushiReportCategory,
@@ -130,11 +133,28 @@ export class WebMushi extends WebPlugin implements MushiCapacitorPlugin {
   }
 
   async setUser(payload: { user: MushiCapacitorUser | null }): Promise<void> {
+    if (payload.user?.id) this.claim('i', payload.user.id);
+    else if (this.currentUser) this.forget();
     this.currentUser = payload.user;
   }
 
+  /** The reporter token opens one person's reports: a new one on sign-out and for a different person. */
+  private claim(kind: 'i' | 't', id: string): void {
+    const projectId = this.pluginConfig?.projectId;
+    if (projectId && claimReporterToken(projectId, kind, id)) this.userToken = this.currentUser = null;
+  }
+
+  private forget(): void {
+    if (this.pluginConfig) resetReporterToken(this.pluginConfig.projectId);
+    this.userToken = this.currentUser = null;
+  }
+
   async identifyWithToken(payload: { token: string | null }): Promise<void> {
-    this.userToken = payload.token && typeof payload.token === 'string' ? payload.token : null;
+    const token = payload.token && typeof payload.token === 'string' ? payload.token : null;
+    const sub = token ? parseIdentityToken(token)?.sub : null;
+    if (sub) this.claim('t', sub);
+    else if (!token && (this.userToken || this.currentUser)) this.forget();
+    this.userToken = token;
     // Rebuild the API client so the signed token rides on every request via
     // the X-Mushi-User-Token header (verified server-side).
     const cfg = this.pluginConfig;

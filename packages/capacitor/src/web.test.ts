@@ -63,3 +63,36 @@ describe('WebMushi screenshot', () => {
     expect(sentBody().screenshotDataUrl).toBeUndefined()
   })
 })
+
+describe('WebMushi person change', () => {
+  const tokenFor = (sub: string) => `h.${btoa(JSON.stringify({ projectId: CONFIG.projectId, sub })).replace(/=+$/, '')}.s`
+  const stored = () => localStorage.getItem(`mushi:reporter-token:${CONFIG.projectId}`)
+  beforeEach(() => {
+    const data = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('starts a new reporter on sign-out and for another person, not for a refreshed token', async () => {
+    const plugin = new WebMushi()
+    await plugin.configure(CONFIG)
+    await plugin.report({ description: 'Sent before signing in' })
+    const visitor = stored()
+    await plugin.identifyWithToken({ token: tokenFor('a') })
+    await plugin.identifyWithToken({ token: tokenFor('a') })
+    expect(stored()).toBe(visitor)
+    await plugin.identifyWithToken({ token: tokenFor('b') })
+    const b = stored()
+    expect(b).not.toBe(visitor)
+    await plugin.identifyWithToken({ token: null })
+    expect(stored()).not.toBe(b)
+    await plugin.setUser({ user: { id: 'c' } })
+    const c = stored()
+    await plugin.setUser({ user: null })
+    expect(stored()).not.toBe(c)
+  })
+})

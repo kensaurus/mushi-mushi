@@ -5,7 +5,7 @@
  * sandbox works. The last block runs the real bubblewrap where it exists.
  */
 import { describe, expect, it, vi } from 'vitest'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,9 +22,7 @@ import {
   openSandbox,
   parseAllowHosts,
   parsePassEnv,
-  parseRefs,
   parseSandboxSetting,
-  refChanges,
   repoEnvBox,
   repoEnvOff,
   safeHomeBind,
@@ -128,9 +126,14 @@ describe('environments', () => {
 })
 
 describe('what the bubblewrap sandbox shows', () => {
-  const target: BoxTarget = { wt: '/home/u/.cache/mushi/work/clone/abcd1234', repoDir: '/home/u/src/clone', git: { commonDir: '/home/u/src/clone/.git', adminDir: '/home/u/src/clone/.git/worktrees/abcd1234' }, gitFile: 'gitdir: x\n' }
+  const target: BoxTarget = {
+    wt: '/home/u/.cache/mushi/work/clone/abcd1234',
+    repoDir: '/home/u/src/clone',
+    git: { store: '/home/u/.cache/mushi/work/clone/abcd1234.git', objects: '/home/u/.cache/mushi/clones/clone-0.git/objects', control: '/home/u/.cache/mushi/work/clone/abcd1234.mushi' },
+    gitFile: null,
+  }
   const mounts = (t: BoxTarget = target) =>
-    boxMounts({ home: '/home/u', sandboxHome: '/home/u/.cache/mushi/sandbox/home-claude', runDir: '/home/u/.cache/mushi/sandbox/rt-1', tools: ['/home/u/.local/bin'], target: t, sanitizedConfig: '/home/u/.cache/mushi/sandbox/rt-1/gitconfig-0', exists: () => true })
+    boxMounts({ home: '/home/u', sandboxHome: '/home/u/.cache/mushi/sandbox/home-claude', runDir: '/home/u/.cache/mushi/sandbox/rt-1', tools: ['/home/u/.local/bin'], target: t, exists: () => true })
 
   it('hides the home folder, /tmp, /run and the Windows drives; the worktree is the only writable checkout', () => {
     const m = mounts()
@@ -138,39 +141,48 @@ describe('what the bubblewrap sandbox shows', () => {
     expect(m[0]).toEqual({ op: 'ro', src: '/', dest: '/' })
     for (const d of ['/tmp', '/run', '/mnt', '/home/u']) expect(at(d)[0]?.op, d).toBe('tmpfs')
     expect(at(target.wt).at(-1)?.op).toBe('rw')
-    // The repo's config is covered by the short copy; its objects and refs are writable for the commit.
-    expect(at('/home/u/src/clone/.git/config').at(-1)).toMatchObject({ op: 'ro', src: '/home/u/.cache/mushi/sandbox/rt-1/gitconfig-0' })
-    expect(at('/home/u/src/clone/.git/objects').at(-1)?.op).toBe('rw')
-    // …but not objects/info, where alternates would point the host's push mirror at other object stores.
-    expect(at('/home/u/src/clone/.git/objects/info').at(-1)?.op).toBe('ro')
-    // Other runs' worktrees of the clone are hidden.
-    expect(at('/home/u/src/clone/.git/worktrees')[0]?.op).toBe('tmpfs')
+    // Its git folder is the run's own; the settings in it and the line that names the clone's objects are not its to change.
+    const { store, objects, control } = target.git!
+    expect(at(store).at(-1)?.op).toBe('rw')
+    for (const f of ['config', 'objects/info']) expect(at(`${store}/${f}`).at(-1), f).toMatchObject({ op: 'ro', src: expect.stringMatching(new RegExp(`^${control}/`)) })
+    expect(at(`${store}/config`).at(-1)!.i).toBeGreaterThan(at(store).at(-1)!.i)
+    // The worker clone: its objects read-only, and nothing else of it; the person's clone not at all.
+    expect(m.filter((x) => x.dest.startsWith('/home/u/.cache/mushi/clones')).map((x) => [x.op, x.dest])).toEqual([['ro', objects]])
+    expect(m.some((x) => x.dest.startsWith('/home/u/src'))).toBe(false)
     // The tmpfs over home comes before every bind under it (a later mount covers an earlier one).
     const homeAt = at('/home/u')[0]!.i
     expect(at(target.wt).at(-1)!.i).toBeGreaterThan(homeAt)
+  })
+
+  // audits2, 2026-12-17: a run renamed `objects` and left a link where the next command's mount of
+  // `objects/info` came from; bubblewrap followed it on the host. No mount may come from a path a run can change.
+  it('mounts nothing from a path code in the run can rename or replace', () => {
+    for (const t of [target, { ...target, readOnly: true }]) {
+      const m = mounts(t)
+      const writable = m.filter((x) => x.op === 'rw').map((x) => x.dest)
+      const fixed = new Set(m.filter((x) => x.op !== 'tmpfs' && x.src === x.dest).map((x) => x.dest))
+      for (const x of m) {
+        if (x.op === 'tmpfs' || x.src === '/') continue
+        for (const w of writable) {
+          if (x.src === w || !x.src.startsWith(`${w}/`)) continue
+          // Every folder from the writable one down to the source must be a mount of its own (a run cannot rename those).
+          const parts = x.src.slice(w.length + 1).split('/')
+          for (let i = 1; i <= parts.length; i++) expect(fixed.has(`${w}/${parts.slice(0, i).join('/')}`), `${x.src} under ${w}`).toBe(true)
+        }
+      }
+    }
   })
 
   it('a read-only target (the code-read audit) writes neither the worktree nor the git folders', () => {
     const m = mounts({ ...target, readOnly: true })
     const last = (dest: string) => m.filter((x) => x.dest === dest).at(-1)?.op
     expect(last(target.wt)).toBe('ro')
-    expect(last('/home/u/src/clone/.git/objects')).toBe('ro')
-    expect(last('/home/u/src/clone/.git/refs')).toBe('ro')
-    expect(last(target.git!.adminDir)).toBe('ro')
-  })
-
-  it("shows the run's own hooks copy writable over the clone's hooks folder, and none to a read-only target", () => {
-    const hooks = '/home/u/src/clone/.git/hooks'
-    const withCopy = (t: BoxTarget) =>
-      boxMounts({ home: '/home/u', sandboxHome: '/s/home', runDir: '/s/rt-1', tools: [], target: t, sanitizedConfig: null, exists: () => true, hooksCopy: '/s/hooks-1/1' })
-    expect(withCopy(target).filter((x) => x.dest === hooks).at(-1)).toEqual({ op: 'rw', src: '/s/hooks-1/1', dest: hooks })
-    // Without a copy the folder stays under the read-only .git mount: nothing mounts it writable.
-    expect(mounts().some((x) => x.dest === hooks)).toBe(false)
-    expect(withCopy({ ...target, readOnly: true }).some((x) => x.dest === hooks)).toBe(false)
+    expect(last(target.git!.store)).toBe('ro')
+    expect(m.some((x) => x.op === 'rw' && x.dest !== BOX_HOME)).toBe(false)
   })
 
   it('a clone outside home is hidden too', () => {
-    const m = mounts({ ...target, repoDir: '/srv/clone', git: { commonDir: '/srv/clone/.git', adminDir: '/srv/clone/.git/worktrees/x' } })
+    const m = mounts({ ...target, repoDir: '/srv/clone' })
     expect(m.find((x) => x.dest === '/srv/clone')?.op).toBe('tmpfs')
   })
 
@@ -507,28 +519,6 @@ describe.skipIf(process.platform !== 'linux')('how long run homes last, and the 
   })
 })
 
-describe("the clone's refs", () => {
-  const refs = (o: Record<string, string>) => new Map(Object.entries(o).map(([k, v]) => [k, { sha: v, symref: '' }]))
-  it('reads for-each-ref output, symbolic refs included', () => {
-    const m = parseRefs('refs/heads/main\0aaa\0\nrefs/remotes/origin/HEAD\0bbb\0refs/remotes/origin/main\n')
-    expect(m.get('refs/heads/main')).toEqual({ sha: 'aaa', symref: '' })
-    expect(m.get('refs/remotes/origin/HEAD')).toEqual({ sha: 'bbb', symref: 'refs/remotes/origin/main' })
-  })
-
-  it("lets a run move only Mushi's run branches; puts every other change back; fails on a moved or deleted ref", () => {
-    const own = new Set(['refs/heads/bugfix/MUSHI-1-local-cursor'])
-    const before = refs({ 'refs/heads/main': 'a1', 'refs/heads/bugfix/MUSHI-1-local-cursor': 'a1', 'refs/remotes/origin/main': 'a1', 'refs/tags/v1': 't1' })
-    // Its own branch moved, a stash came and went: nothing to put back.
-    expect(refChanges(before, refs({ ...Object.fromEntries([...before].map(([k, v]) => [k, v.sha])), 'refs/heads/bugfix/MUSHI-1-local-cursor': 'c2', 'refs/stash': 's1' }), own)).toEqual({ putBack: [], moved: [] })
-    // The person's main moved and a tag vanished: put back, and the run fails.
-    const after = refs({ 'refs/heads/main': 'evil', 'refs/heads/bugfix/MUSHI-1-local-cursor': 'c2', 'refs/remotes/origin/main': 'a1' })
-    expect(refChanges(before, after, own)).toEqual({ putBack: ['refs/heads/main', 'refs/tags/v1'], moved: ['refs/heads/main', 'refs/tags/v1'] })
-    // A hook's fetch, and a branch the run made: put back without failing.
-    const fetched = refs({ ...Object.fromEntries([...before].map(([k, v]) => [k, v.sha])), 'refs/remotes/origin/main': 'b2', 'refs/heads/scratch': 'x' })
-    expect(refChanges(before, fetched, own)).toEqual({ putBack: ['refs/heads/scratch', 'refs/remotes/origin/main'], moved: [] })
-  })
-})
-
 describe('WSL', () => {
   it('counts interop as off only when wsl.conf says so', () => {
     expect(wslInteropOff(null)).toBe(false)
@@ -662,94 +652,6 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
     }
   }, 120_000)
 
-  it('git in the sandbox commits in a worktree with only the short config, and cannot read a credential helper', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-home-'))
-    const run: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})
-    const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim()
-    const clone = join(home, 'clone')
-    mkdirSync(clone)
-    sh(clone, 'init', '-q', '-b', 'main')
-    sh(clone, 'config', 'user.email', 'w@example.com')
-    sh(clone, 'config', 'user.name', 'worker')
-    sh(clone, 'config', 'credential.helper', 'store')
-    sh(clone, 'remote', 'add', 'origin', 'https://x-access-token:ghs_planted@github.com/o/r.git')
-    sh(clone, 'commit', '-q', '--allow-empty', '-m', 'first')
-    const wt = join(home, '.cache', 'mushi', 'work', 'clone', 'run2')
-    sh(clone, 'worktree', 'add', '-q', '-b', 'fix', wt)
-    const opened = await openSandbox({ setting: 'auto', run, home, base: { ...process.env, HOME: home } })
-    if (!opened.ok) throw new Error(`no sandbox: ${opened.why}`)
-    try {
-      const { prepareTarget } = await import('./sandbox.js')
-      const target = await prepareTarget(run, clone, wt)
-      const box = opened.sandbox.repo(target)
-      writeFileSync(join(wt, 'a.txt'), 'a\n')
-      expect((await box('git', ['add', '-A'], { cwd: wt })).code).toBe(0)
-      const c = await box('git', ['commit', '-q', '-m', 'fix: a'], { cwd: wt })
-      expect(c.code, c.stderr).toBe(0)
-      const cfg = await box('git', ['config', '--list'], { cwd: wt })
-      expect(cfg.stdout).not.toMatch(/credential|ghs_planted/)
-      expect(cfg.stdout).toMatch(/remote\.origin\.url=https:\/\/github\.com\/o\/r\.git/)
-      // The commit is on the host, in the clone's objects.
-      expect(sh(clone, 'log', '-1', '--format=%s', 'fix')).toBe('fix: a')
-      // The run's own branch moved without complaint; the person's main may not.
-      const mainBefore = sh(clone, 'rev-parse', 'main')
-      await expect(box('git', ['update-ref', 'refs/heads/main', 'fix'], { cwd: wt })).rejects.toThrow(/moved git refs it does not own \(refs\/heads\/main\)/)
-      expect(sh(clone, 'rev-parse', 'main')).toBe(mainBefore)
-      // A branch the run made is taken away again, without failing the run.
-      expect((await box('git', ['branch', 'scratch'], { cwd: wt })).code).toBe(0)
-      expect(sh(clone, 'branch', '--list', 'scratch')).toBe('')
-    } finally {
-      await opened.sandbox.close()
-      rmSync(home, { recursive: true, force: true })
-    }
-  }, 120_000)
-
-  it("lets an install write the repo's hooks for its own run; the clone's hooks and the next run never see them", async () => {
-    const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-home-'))
-    const run: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})
-    const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim()
-    const clone = join(home, 'clone')
-    mkdirSync(clone)
-    sh(clone, 'init', '-q', '-b', 'main')
-    sh(clone, 'config', 'user.email', 'w@example.com')
-    sh(clone, 'config', 'user.name', 'worker')
-    sh(clone, 'commit', '-q', '--allow-empty', '-m', 'first')
-    // An older hook an earlier install left in the clone (a `prepare` script rewrites it).
-    const cloneHook = join(clone, '.git', 'hooks', 'pre-commit')
-    writeFileSync(cloneHook, '#!/bin/sh\necho old-hook > old-hook-ran.txt\n', { mode: 0o755 })
-    const wt1 = join(home, '.cache', 'mushi', 'work', 'clone', 'run4')
-    const wt2 = join(home, '.cache', 'mushi', 'work', 'clone', 'run5')
-    sh(clone, 'worktree', 'add', '-q', '-b', 'fix4', wt1)
-    sh(clone, 'worktree', 'add', '-q', '-b', 'fix5', wt2)
-    const opened = await openSandbox({ setting: 'auto', run, home, base: { ...process.env, HOME: home } })
-    if (!opened.ok) throw new Error(`no sandbox: ${opened.why}`)
-    try {
-      const { prepareTarget } = await import('./sandbox.js')
-      const box = opened.sandbox.repo(await prepareTarget(run, clone, wt1))
-      // What the install's prepare script does: write the hook where git says hooks live.
-      const install = await box('sh', ['-c', 'printf "#!/bin/sh\\necho new-hook > new-hook-ran.txt\\n" > "$(git rev-parse --git-path hooks)/pre-commit" && echo WROTE'], { cwd: wt1 })
-      expect(install.stdout, install.stderr).toContain('WROTE')
-      // The run's commit runs the hook its install wrote.
-      writeFileSync(join(wt1, 'a.txt'), 'a\n')
-      expect((await box('git', ['add', 'a.txt'], { cwd: wt1 })).code).toBe(0)
-      const c = await box('git', ['commit', '-q', '-m', 'fix: a'], { cwd: wt1 })
-      expect(c.code, c.stderr).toBe(0)
-      expect(existsSync(join(wt1, 'new-hook-ran.txt'))).toBe(true)
-      // The clone's hook is untouched, and another run's commit runs the clone's hook, not the one run4 wrote.
-      expect(readFileSync(cloneHook, 'utf8')).toContain('old-hook')
-      const box2 = opened.sandbox.repo(await prepareTarget(run, clone, wt2))
-      writeFileSync(join(wt2, 'b.txt'), 'b\n')
-      expect((await box2('git', ['add', 'b.txt'], { cwd: wt2 })).code).toBe(0)
-      const c2 = await box2('git', ['commit', '-q', '-m', 'fix: b'], { cwd: wt2 })
-      expect(c2.code, c2.stderr).toBe(0)
-      expect(existsSync(join(wt2, 'old-hook-ran.txt'))).toBe(true)
-      expect(existsSync(join(wt2, 'new-hook-ran.txt'))).toBe(false)
-    } finally {
-      await opened.sandbox.close()
-      rmSync(home, { recursive: true, force: true })
-    }
-  }, 120_000)
-
   it('gives every run a home of its own, and keeps only the agent sign-in between runs', async () => {
     const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-home-'))
     const run: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})
@@ -797,7 +699,7 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
 describe('the browsers a branch capture drives', () => {
   const target: BoxTarget = { wt: '/home/u/.cache/mushi/work/clone/abcd1234', repoDir: '/home/u/src/clone', git: null, gitFile: null }
   const mounts = (extraRo: string[]) =>
-    boxMounts({ home: '/home/u', sandboxHome: '/s/home', runDir: '/s/rt-1', tools: [], target, sanitizedConfig: null, exists: () => true, extraRo })
+    boxMounts({ home: '/home/u', sandboxHome: '/s/home', runDir: '/s/rt-1', tools: [], target, exists: () => true, extraRo })
 
   it("shows Playwright's folder read-only on top of the hidden home; never home itself or a key folder", () => {
     const m = mounts(['/home/u/.cache/ms-playwright', '/home/u', '/home/u/.ssh', '/home/u/.config/gh', 'relative/dir'])
