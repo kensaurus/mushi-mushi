@@ -800,7 +800,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         const isRateLimited = code === 'HTTP_429' || code.includes('RATE_LIMIT')
         // Fire `onReportQueued` only after the report is actually persisted —
         // `enqueue` can no-op (AsyncStorage unavailable) or evict under cap.
-        await queueRef.current?.enqueue(report)
+        if (!(await queueRef.current?.enqueue(report))) return { ok: false, failureKind: 'permanent' as const }
         config.callbacks?.onReportQueued?.(report.id)
         return {
           ok: false,

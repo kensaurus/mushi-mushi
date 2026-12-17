@@ -9,6 +9,7 @@ import {
   setStorageLoadersForTests,
   type AsyncStorageLike,
   type SecureStoreLike,
+  type WebCryptoLike,
 } from '../storage/secure-storage'
 
 /** expo-secure-store's own rule: it throws on any other key ("Invalid key provided to SecureStore"). */
@@ -56,6 +57,9 @@ function fakeAsyncStorage(): AsyncStorageLike & { data: Map<string, string> } {
 
 afterEach(() => setStorageLoadersForTests(null))
 
+/** Node's WebCrypto, standing in for the global one or react-native-quick-crypto's. */
+const webCrypto: WebCryptoLike = { subtle: globalThis.crypto.subtle, getRandomValues: (b) => globalThis.crypto.getRandomValues(b) }
+
 describe('secure storage queue format', () => {
   it('uses a versioned encrypted prefix for at-rest queue blobs', () => {
     expect(ENCRYPTED_PREFIX).toBe('mushi_enc_v1:')
@@ -95,17 +99,44 @@ describe('SecureStore keys (2026-11-16: "@mushi:…" threw on every call)', () =
     expect(await loadReporterToken(true)).toBe('mushi_kept')
   })
 
-  it('a queued report is stored and read back, encrypted when it can be and plain when SecureStore refuses', async () => {
+  it('with SecureStore and WebCrypto: the queue is stored encrypted and read back', async () => {
     const storage = fakeAsyncStorage()
     const secure = fakeSecureStore()
-    setStorageLoadersForTests({ secure: async () => secure, async: async () => storage })
-    const secret = await encryptQueueBlob('[{"id":"r1"}]', true)
-    if (typeof globalThis.crypto?.subtle?.importKey === 'function') expect(secret.startsWith(ENCRYPTED_PREFIX)).toBe(true)
-    expect(await decryptQueueBlob(secret, true)).toBe('[{"id":"r1"}]')
+    setStorageLoadersForTests({ secure: async () => secure, async: async () => storage, crypto: async () => webCrypto })
+    const secret = await encryptQueueBlob('[{"id":"r1","note":"jake@example.com"}]', true)
+    expect(secret.startsWith(ENCRYPTED_PREFIX)).toBe(true)
+    expect(secret).not.toContain('jake@example.com')
+    expect(await decryptQueueBlob(secret, true)).toBe('[{"id":"r1","note":"jake@example.com"}]')
+  })
+})
 
-    setStorageLoadersForTests({ secure: async () => fakeSecureStore({ broken: true }), async: async () => storage })
-    const plain = await encryptQueueBlob('[{"id":"r2"}]', true)
-    expect(plain).toBe('[{"id":"r2"}]')
-    expect(await decryptQueueBlob(plain, true)).toBe('[{"id":"r2"}]')
+describe('offline queue encryption (option 3: plain until react-native-quick-crypto is installed)', () => {
+  it('without WebCrypto (Hermes, no quick-crypto): kept plain, as the docs say', async () => {
+    setStorageLoadersForTests({ secure: async () => fakeSecureStore(), async: async () => fakeAsyncStorage(), crypto: async () => null })
+    expect(await encryptQueueBlob('[{"id":"r2"}]', true)).toBe('[{"id":"r2"}]')
+  })
+
+  it('react-native-quick-crypto supplies the crypto: encrypted', async () => {
+    let used = false
+    const quick: WebCryptoLike = { subtle: globalThis.crypto.subtle, getRandomValues: (b) => ((used = true), globalThis.crypto.getRandomValues(b)) }
+    setStorageLoadersForTests({ secure: async () => fakeSecureStore(), async: async () => fakeAsyncStorage(), crypto: async () => quick })
+    expect((await encryptQueueBlob('[{"id":"r3"}]', true)).startsWith(ENCRYPTED_PREFIX)).toBe(true)
+    expect(used).toBe(true)
+  })
+
+  it('crypto installed but SecureStore refuses the key: nothing is stored in plain text', async () => {
+    setStorageLoadersForTests({ secure: async () => fakeSecureStore({ broken: true }), async: async () => fakeAsyncStorage(), crypto: async () => webCrypto })
+    await expect(encryptQueueBlob('[{"id":"r4"}]', true)).rejects.toThrow()
+  })
+
+  it('crypto installed but encryption fails: nothing is stored in plain text', async () => {
+    const failing: WebCryptoLike = { ...webCrypto, subtle: { ...webCrypto.subtle, importKey: webCrypto.subtle.importKey.bind(webCrypto.subtle), encrypt: async () => { throw new Error('OperationError') } } as SubtleCrypto }
+    setStorageLoadersForTests({ secure: async () => fakeSecureStore(), async: async () => fakeAsyncStorage(), crypto: async () => failing })
+    await expect(encryptQueueBlob('[{"id":"r5"}]', true)).rejects.toThrow()
+  })
+
+  it('storage.secureStorage: false keeps plain storage on purpose', async () => {
+    setStorageLoadersForTests({ secure: async () => fakeSecureStore(), async: async () => fakeAsyncStorage(), crypto: async () => webCrypto })
+    expect(await encryptQueueBlob('[{"id":"r6"}]', false)).toBe('[{"id":"r6"}]')
   })
 })

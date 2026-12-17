@@ -146,6 +146,8 @@ export interface PromiseHealthData {
    * baseline app and why. Null when it could not be read; older servers omit it.
    */
   baseline?: BaselineAnswer | null
+  /** The relabelling of an agent's filings on this app (r5-core, _shared/relabel-note.ts); null: none, or not read. */
+  relabel?: RelabelNote | null
 }
 
 /** A number estimated from code, as the server sends it (_shared/promise-predicted.ts). */
@@ -609,6 +611,31 @@ export function metricScope(m: PromiseHealthMetric): string {
 export interface PromiseOwnerData {
   attention: AttentionSummary | null
   baseline: BaselineAnswer | null
+  /** Absent from an older server. */
+  relabel?: RelabelNote | null
+}
+
+/** When the relabelling ran on this app, and how many of its reports moved from your team to agents. */
+export interface RelabelNote {
+  at: string
+  moved: number
+}
+
+/** How long after the relabelling the pages say why their counts fell. */
+const RELABEL_NOTE_DAYS = 30
+
+/**
+ * "On Dec 18, 58 reports an agent filed moved from Your team to Agents. Counts fell because of that
+ * correction." (r5-core and the lead, 2026-12-17: a drop must never read as an improvement.) Null outside
+ * the 30 days, or with nothing moved.
+ */
+export function relabelWords(note: RelabelNote | null | undefined, now: number): string | null {
+  if (!note || note.moved <= 0) return null
+  const at = Date.parse(note.at)
+  if (!Number.isFinite(at) || now - at > RELABEL_NOTE_DAYS * 86_400_000 || at > now) return null
+  const day = new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  const n = note.moved === 1 ? '1 report an agent filed' : `${note.moved.toLocaleString('en-US')} reports an agent filed`
+  return `On ${day}, ${n} moved from Your team to Agents. Counts fell because of that correction.`
 }
 
 /** The promise-owner path for an app, or null with no app. */
@@ -622,5 +649,5 @@ export function promiseOwnerPath(projectId: string | null): string | null {
  */
 export function withOwner(data: PromiseHealthData | null | undefined, owner: PromiseOwnerData | null | undefined): PromiseHealthData | null {
   if (!data) return null
-  return owner ? { ...data, attention: owner.attention, baseline: owner.baseline } : data
+  return owner ? { ...data, attention: owner.attention, baseline: owner.baseline, relabel: owner.relabel ?? null } : data
 }

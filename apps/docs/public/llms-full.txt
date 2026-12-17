@@ -1697,12 +1697,16 @@ Each key has scopes. Use the smallest one that does the job.
 | Route | Limit, per project |
 | --- | --- |
 | `POST /v1/reports` and `/v1/reports/batch` | 120 reports a minute (you can change it per project); a batch counts each report |
+| The same routes, per sender | One IP address: 30 a minute and 500 a day. One reporter token: 10 a minute and 100 a day. So one sender can't use up the project's limit |
 | `POST /v1/ingest/spans` | 500 calls a minute |
 | `POST /v1/ingest/metrics` | 60 calls a minute |
 
 Over the limit you get `429 RATE_LIMITED` with a `Retry-After` header in
 seconds. When the plan's monthly reports run out you get
 `402 QUOTA_EXCEEDED`, also with `Retry-After`. Wait that long, then retry.
+With the app's public SDK key the 402 carries only `code`, `message` and
+`reason`; the plan, the counts and the reset date come only with a private
+key, or in the console.
 
 To make a retry safe, add an `id` to the body (a UUID you make once per
 report). Sending the same `id` again returns the report already stored instead
@@ -6117,6 +6121,8 @@ https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api
 ```
 
 Self-hosted and staging installs override via `apiEndpoint` / `MUSHI_API_ENDPOINT`. The CLI also accepts `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api` as an alias.
+
+The CLI, the MCP server and the VS Code extension send a key only to an `https://` endpoint, or to plain `http://` on the same machine (`localhost`, `127.0.0.1`, `[::1]`). For a self-host on another machine, put it behind HTTPS. A devcontainer or LAN setup that cannot use HTTPS can set `MUSHI_ALLOW_INSECURE_HTTP=1`: it allows plain `http://` to a private-network address only (`10/8`, `172.16/12`, `192.168/16`, `*.local`, `host.docker.internal`) and warns each time; a public host over plain `http://` is always refused.
 
 ## Environment variable names
 
@@ -11792,7 +11798,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `run_nl_query` | `mcp:read` | Answer a natural-language question about your project data by generating and running a read-only SQL query (no privileged schemas, rate-limited to 60/hour). Returns \{ sql, rows }. Use for ad-hoc analytics ("which components had the most critical bugs this week?"); use get_recent_reports/search_reports for plain report lookups, or search_mushi_docs for documentation questions. | `question*` | read-only, idempotent, open world |
 | `scan_site_journeys` | `mcp:write` | Start a site scan for the Journey optimizer: Firecrawl maps the live site and reads up to 40 pages (no LLM), keeping each page's title, internal links and a content fingerprint, so get_journeys can find orphan, duplicate and deep pages. Optional baseUrl (the public https:// address; defaults to the one Mushi Mushi already knows) and projectId. Firecrawl reads the pages on its side, usually within a few minutes; each get_journeys call moves the scan on, so call it again in about two minutes. Returns \{ scan: \{ id, status, baseUrl, pageCount, error, createdAt, finishedAt }, next }. One scan at a time per app (409 SCAN_RUNNING) and at most one every 10 minutes (429 SCAN_TOO_SOON); NO_LIVE_URL when no address is known, UNSAFE_URL for a private address; viewers cannot scan. Uses the project's Firecrawl key. Write: it stores a scan; nothing in the app or repo changes. | `projectId`, `baseUrl` | open world |
 | `search` | `mcp:read` | Search the bug reports of this account (by meaning) and the Mushi docs for a plain-words query. Returns \{ results: [\{ id, title, url }] }: ids are report:\ or doc:\, and url is the console or docs page to cite. Read-only. Pass an id to fetch for the full text. Same contract ChatGPT connectors use; in other clients search_reports gives scores and filters. | `query*` | read-only, idempotent, open world |
-| `search_reports` **core** | `mcp:read` | Search reports by meaning and keyword (pgvector similarity server-side; falls back to summary/description substring if embeddings are unavailable). Returns ranked \{ results: [\{ id, summary, similarity }] }. Read-only. Use to find reports by free text ("checkout flakiness"); use get_similar_bugs to dedupe a known component/bug, or get_recent_reports to list without a query. | `query*`, `limit`, `threshold` | read-only, idempotent, open world |
+| `search_reports` **core** | `mcp:read` | Search reports by meaning (embedding similarity, server-side). Returns ranked \{ results: [\{ reportId, similarity, description, category, createdAt, reportGroupId }] }. projectId narrows the search to one project; without it the configured project is searched, or on an account connection every project the key reaches. Read-only. Use to find reports by free text ("checkout flakiness"); use get_similar_bugs to dedupe a known component/bug, or get_recent_reports to list without a query. | `query*`, `limit`, `threshold`, `projectId` | read-only, idempotent, open world |
 | `suggest_fix` | `mcp:read` | Return the Stage-2 suggested-fix slice for one report: root cause, suggested fix, repro steps, summary, and component — faster than get_report_detail when you only need the human-readable hint. Returns \{ reportId, rootCause, suggestedFix, reproductionSteps, summary, component }. Read-only; reads the existing classification (run triage_issue first if unclassified). Use for a quick "what should we try?"; use get_fix_context for the full paste-ready bundle. | `reportId*` | read-only, idempotent, open world |
 | `triage_issue` | `mcp:read` | Read-only combined tool: merges report detail, the reporter thread, similar bugs (matched on the report summary), the fix context (paste-ready fix prompt, repro steps, root cause), the blast radius of the inventory action the report is filed against, and recent pipeline warnings into a single structured review packet. Returns the packet plus prioritised recommended_actions, partial_errors for any source that failed, and notes for any source that does not apply (e.g. no blast radius when the report is not anchored to an inventory action). Equivalent to a Sentry "Analyze with Seer" flow grounded in user-felt reports. Pass reportId to kick off review. Call this before dispatch_fix. | `reportId*`, `projectId`, `includeLogs` | read-only, idempotent, open world |
 | `triage_next_steps` **core** | `mcp:read` | Prioritised "do this next" list for the project: blocked auto-fixes first (with the unblock action), then reporters waiting for an answer (they replied in the in-app thread since you last looked), then in-flight fixes to shepherd to merge, then user-felt classified reports by severity, with robot/cron chores (dependency bumps) last. Returns \{ steps: [\{ priority, action, reason, tool, args }], summary }. Read-only. Call this first when the user asks "what needs my attention / what should I triage or fix". | `projectId` | read-only, idempotent, open world |
@@ -12700,7 +12706,8 @@ Optional peer dependencies. Install the ones whose features you want:
 | `@react-navigation/native` | Auto-captured navigation timeline via `useNavigationCapture()` |
 | `react-native-view-shot` | Screenshot on widget open (optional; see [Screenshots](#screenshots-react-native-view-shot)) |
 | `expo-sensors` | Shake-to-report trigger |
-| `expo-secure-store` | Encrypts the offline queue and keeps the reporter token in the keychain/keystore (`storage.secureStorage`, on by default when installed) |
+| `expo-secure-store` | Keeps the reporter token in the keychain/keystore, and the offline queue's key when `react-native-quick-crypto` is installed too (`storage.secureStorage`, on by default when installed) |
+| `react-native-quick-crypto` | With `expo-secure-store`, encrypts the offline queue (AES-GCM). Hermes has no WebCrypto, so without it the queue is kept unencrypted on the device |
 | `@react-native-community/netinfo` | Sends queued reports as soon as the device is back online |
 
 For shake-to-report on a bare RN CLI project, install Expo modules first:
@@ -12761,8 +12768,13 @@ function ChatScreen() {
 ## Offline queue
 
 Reports submitted while offline are buffered in `AsyncStorage` (key
-`@mushi:offline_queue_enc`, encrypted when `expo-secure-store` is available;
-default cap 50 items, oldest dropped first). They are replayed on the next
+`@mushi:offline_queue_enc`; default cap 50 items, oldest dropped first). The
+queue is encrypted (AES-GCM, key in the keychain/keystore) only when both
+`expo-secure-store` and `react-native-quick-crypto` are installed. Without
+them it is kept unencrypted on the device. When they are installed and
+encryption still fails, the report is not kept and the reporter is told it
+was not sent. `storage.secureStorage: false` keeps the queue unencrypted on
+purpose. They are replayed on the next
 provider mount and, with `@react-native-community/netinfo` installed, as soon
 as the connection returns. There is no manual flush method.
 
@@ -14327,7 +14339,7 @@ and position, next to a screenshot they can mark up.
 | Element click → annotation | User opens the widget → picks an element, marks up the screenshot |
 | `window.BugHerdConfig = { reporter: { email } }` | `mushi.setUser({ id, email, name })` |
 | Project task board | Mushi Mushi admin console, Reports page |
-| Hiding sensitive content from screenshots | Add `data-mushi-redact` to the element (or list selectors in `privacy.redactSelectors`) |
+| Hiding sensitive content from screenshots | Add `data-mushi-private` to the element (or list selectors in `privacy.redactSelectors`) |
 
 ## Before / After
 
@@ -14368,7 +14380,7 @@ Create a free account (no card) or sign in to the Mushi Mushi admin console, and
 # Or via npm:
 npm install mushi-mushi`} },
     { id: 'mount-mushi', label: 'Add Mushi Mushi alongside BugHerd', content: <>Both can coexist for a few days while you train clients on the new UX.</> },
-    { id: 'redact', label: 'Mark sensitive elements with data-mushi-redact', content: {`<!-- Blacked out in Mushi Mushi screenshots -->
+    { id: 'redact', label: 'Mark sensitive elements with data-mushi-private', content: {`<!-- Blacked out in Mushi Mushi screenshots -->
 
 <!-- Password inputs and autocomplete="cc-*" fields are always redacted -->`} },
     { id: 'identify-user', label: 'Wire client identity (mushi.setUser)', content: <>If you passed the reporter&apos;s email to BugHerd through BugHerdConfig.reporter, call {`mushi.setUser({ id, email, name })`} on the instance from Mushi.init(). Useful when the same client reports across several pages.</> },
@@ -16041,7 +16053,7 @@ Mushi Mushi calls are on the SDK instance: `useMushi()` in React Native, or
 | `Shake.setMetadata(key, value)` | `mushi.setMetadata(key, value)` |
 | `Shake.setInvokeShakeOnShakeDeviceEvent(true)` | RN: `config.widget.trigger: 'shake'` (needs `expo-sensors`) |
 | `Shake.setShowFloatingReportButton(true)` | RN: `config.widget.trigger: 'button'` (or `'both'` with shake); web: the default launcher (a floating button on desktop, an edge tab on phones) |
-| `Shake.addPrivateView(viewRef)` | Web: add `data-mushi-redact` to the element, or list selectors in `privacy.redactSelectors`. RN: the reporter sees the screenshot and can remove it before sending. |
+| `Shake.addPrivateView(viewRef)` | Web: add `data-mushi-private` to the element, or list selectors in `privacy.redactSelectors`. RN: the reporter sees the screenshot and can remove it before sending. |
 
 ## Before / After
 
@@ -18872,6 +18884,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `MUSHI_FUNCTION_REGION` | Optional | — | Your database's region: pins the Slack bot's Request URLs there (?forceFunctionRegion), so Slack's US calls answer inside its 3 s limit |
 | `MUSHI_OPS_KEY` | Optional | — | Optional: this deployment's own ops:write key; operator notices (payments, alerts) go to the Ops hub's Slack bot, the webhooks are the fallback |
 | `MUSHI_OPS_API_URL` | Optional | `this project's own api` | Optional: where those notices go (default: this project's own api) |
+| `MUSHI_STORAGE_ORIGIN` | Optional | — | Optional: storage's own https origin when it is not SUPABASE_URL; the hosted MCP keeps signed links there whole |
 
 ### Per-caller request bucket (optional, determinism T2)
 
@@ -19594,7 +19607,7 @@ on that. Every row links to the page with the mechanism and the evidence.
 
 | Control | What it means for you | Status | Details |
 | --- | --- | --- | --- |
-| **Filtering in the browser** | Network bodies and headers are never read. Secrets and contact details are scrubbed from text before sending. Screenshots black out password, card and `data-private` areas, and the web widget shows the reporter every screenshot before it is sent | Live (web SDK) | [What leaves the browser](/security/what-leaves-the-browser) |
+| **Filtering in the browser** | Network bodies and headers are never read. Secrets and contact details are scrubbed from text before sending. Screenshots black out password, card and `data-mushi-private` areas, and the web widget shows the reporter every screenshot before it is sent | Live (web SDK) | [What leaves the browser](/security/what-leaves-the-browser) |
 | **Data residency** | One hosted region: Tokyo (`ap-northeast-1`) | There is no region to choose. Dedicated US and EU clusters are planned, not live. Self-host to keep data in another region | [Data residency](/security/data-residency) |
 | **Bring-your-own-key (BYOK)** | Diagnoses run against *your* Anthropic / OpenAI / OpenRouter account. Keys are stored in Vault, never shown back in plaintext, and nothing is billed to Mushi Mushi's provider account | Live | [BYOK](/security/byok) |
 | **BYO storage** | Screenshots and crash dumps pinned to your own S3 / R2 / GCS / MinIO bucket; URLs signed server-side | Live | [BYO storage](/security/byo-storage) |
@@ -20346,7 +20359,7 @@ console's Workers tab says so for that machine, with the reason.
 | Console shows | Meaning |
 | --- | --- |
 | Sandbox: **on** | Agents run in the sandbox |
-| Sandbox: **off** | You turned it off. Its lanes still take code work, and the console warns: agents can read this machine's files |
+| Sandbox: **off** | You turned it off. Once you allow it, its lanes take code work but no security work, and the console warns: agents can read this machine's files |
 | Sandbox: **missing** | No working sandbox, so no lane takes work. The line says why |
 | Sandbox: **not reported** | The machine runs an older CLI. Update it |
 
@@ -20451,7 +20464,17 @@ without a sandbox on its card on the Workers page, with a reason (since release
 every app it serves; the decision and the reason go to the audit log. The card
 asks once; after that it shows your decision with **Change**. Once allowed, the
 console still warns on its card and on its lanes: "Runs its coding agents
-without the sandbox. Turn it on with the worker setting "sandbox": "auto"."
+without the sandbox, so it takes only low-risk reports (no security report, no
+report that names no file, no audit). Turn it on with the worker setting
+"sandbox": "auto"." The worker says the same once when it starts.
+
+Even when allowed, a machine without the sandbox takes no security or
+high-risk work: no security report (a security check, AI and agents scan or
+advisory finding, or the "security" category), no report whose fix is high
+risk (it names the database, sign-in, payments, CI or dependencies, or is
+about money or who may see whose data) or of unknown risk (it names no file),
+whether queued or picked by the lane, and no code-read audit, with any agent.
+The claim says why; send that work to a sandboxed machine's lane.
 
 A machine with no working sandbox (**missing**) or an older CLI that does not
 say (**not reported**) takes captures and first-time user tests only, never
@@ -20868,19 +20891,23 @@ All filtering happens **in the browser, before the report is sent**. The model y
 
 | Part | What is sent | Filtered in the browser |
 | --- | --- | --- |
-| **Description** | What the reporter typed | Pattern scrubber (below), then your `beforeSend` |
+| **Description** | What the reporter typed | Pattern scrubber (below), before and after your `beforeSend` |
 | **Screenshot** | An image of the page, only when one is attached | Redaction by selector before any pixel exists; the reporter reviews it (below) |
-| **Page address** | The address of the page, and of the page before it | Values of parameters with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced, after a `?` and in a `#name=value` ending; the rest goes through the pattern scrubber |
+| **Page address** | The address of the page, and of the page before it | Values of parameters with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced, after a `?` and in a `#name=value` ending; an email, a JWT or a key in the path is replaced, while IDs stay; the rest goes through the pattern scrubber |
 | **Clicks** | For recent clicks: the element's tag, id and up to 80 characters of its text | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
 | **Console** | The last 50 `log`/`info`/`warn`/`error`/`debug` lines, each cut to 500 characters | Pattern scrubber |
 | **Network** | Method, URL, status and timing of recent requests | Never reads request or response **bodies** or **headers**. Query values with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced |
 | **Breadcrumbs and tags** | Route changes, console lines, and your own breadcrumbs and tags | Pattern scrubber |
 | **Selected element** | Tag name, id, class, XPath and up to 200 characters of its text, when the reporter points at one | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
-| **Replay** | Off unless you turn it on | `rrweb` masks all text and inputs; `lite` records only the tag and test id of clicks |
+| **Replay** | Off unless you turn it on | `rrweb` masks all text and inputs, and blocks private areas, their images and canvases included; `lite` records only the tag and test id of clicks, and no test id from a private area |
 
-The server checks page addresses, clicks and text fields again when it stores a report, so apps on an older SDK version are covered too.
+Your own `metadata` goes through the pattern scrubber too, except who the report is about (`user`, `userId`, `userEmail`, `userName`), which you set on purpose.
 
-A **private area** is anything marked `data-private` or `data-mushi-mask`, and anything your `redactSelectors` (`data-mushi-redact` when you set none), `maskSelectors` or `blockSelectors` match.
+The server checks page addresses, clicks, text fields, metadata and the page inventory again when it stores them, so apps on an older SDK version are covered too.
+
+A **private area** is anything marked `data-mushi-private`, and anything your `redactSelectors`, `maskSelectors` or `blockSelectors` match. The older `data-private`, `data-mushi-mask` and `data-mushi-redact` mean the same and keep working. Your lists only add to this; none can make a marked area public.
+
+**Page inventory** (`discoverInventory`, off unless you turn it on) sends the page's route, its test ids and request paths, and a summary of up to 200 characters from its `<h1>`, `<title>` or `<main>`. No text and no test id from a private area; the title, the summary and the paths go through the pattern scrubber.
 
 ## On a shared browser
 
@@ -20908,7 +20935,7 @@ The reporter sees every screenshot before it is sent, and can blur parts of it (
 
 A screenshot the reporter removed is never taken again for that report.
 
-**Always blacked out**, whatever you configure: password fields, card fields (`autocomplete="cc-…"`), and anything marked `data-private` or `data-mushi-mask`. Images and canvases inside them are never read.
+**Always blacked out**, whatever you configure: password fields, card fields (`autocomplete="cc-…"`), and every private area marked in the page (`data-mushi-private`, or the older `data-private`, `data-mushi-mask` and `data-mushi-redact`). Images and canvases inside them are never read.
 
 **Typed form values are masked by default.** What someone typed into a text input, textarea, select or `contenteditable` area shows as dots of the same length, so the layout still reads. Labels, placeholders and buttons stay. If your forms hold no personal data and you want the values in screenshots, set `privacy: { unmaskInputs: true }`; password and card fields stay blacked out either way. This is the browser SDK. Native screenshots (React Native's `react-native-view-shot`, Capacitor's `captureScreenshot()` on iOS and Android) are a flat picture of the screen and are not masked; the reporter sees them first and can remove them. See [React Native](/sdks/react-native#screenshots-react-native-view-shot).
 
@@ -20917,7 +20944,7 @@ A screenshot the reporter removed is never taken again for that report.
 To keep a private area out of every screenshot, mark its container:
 
 ```html
-<section class="group-discussion" data-private>…</section>
+<section class="group-discussion" data-mushi-private>…</section>
 ```
 
 or list selectors in `init`:
@@ -20943,8 +20970,9 @@ It replaces these before anything is sent:
 - card numbers and US Social Security numbers
 - JWTs and API keys from AWS, Stripe, Slack, GitHub, OpenAI, Anthropic and Google
 - IP addresses, only when you turn them on (`ipAddresses`, `ipv6`)
+- sign-in codes and tokens in an address quoted in text, such as `?code=…` or `?token=…`
 
-It recognises patterns. A sentence copied from a private post into a `console.log` line is not a pattern and is sent as written. If your app logs user content, use `beforeSend` to drop or rewrite it:
+It recognises patterns. A sentence copied from a private post into a `console.log` line is not a pattern and is sent as written, and so is a bare number such as a one-time code in a sentence. If your app logs user content, use `beforeSend` to drop or rewrite it:
 
 ```ts
 Mushi.init({
@@ -20956,7 +20984,7 @@ Mushi.init({
 })
 ```
 
-`beforeSend` runs after the scrubber and sees the whole report; return `null` to send nothing.
+`beforeSend` runs after the scrubber and sees the whole report; return `null` to send nothing. The scrubber runs once more on what it returns.
 
 ## Related
 
@@ -24507,7 +24535,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/privacy-status` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/privacy-status` | API key or console session | `contract-debt` | api-repo |
 
 ### admin/projects
 
@@ -24553,7 +24581,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/projects/{id}/design/settings` | API key or console session | `contract-debt` | api |
 | PUT | `/v1/admin/projects/{id}/design/settings` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/design/tokens` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/evolution-history` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/projects/{id}/evolution-history` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/fixes/dry-run` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/ingest-setup` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/journeys` | API key or console session | `contract-debt` | api-loop |
@@ -24561,7 +24589,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{id}/journeys/scan` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/projects/{id}/local-followups` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/preflight` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/privacy-status` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/projects/{id}/privacy-status` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/radar` | API key or console session | `contract-debt` | api-more |
 | POST | `/v1/admin/projects/{id}/radar/run` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/projects/{id}/recipe` | API key or console session | `contract-debt` | api |
@@ -26942,6 +26970,24 @@ robots:
 
 Cursor and Firecrawl credits that lapse at the end of a period are worth more spent on your apps. This page shows when each key's credits expire and lists every place Mushi Mushi can spend them, with a switch for each. The full form behind each switch stays where it was (Settings → AI keys, Settings → Web tools, Inventory → Discovery); this page answers one question: is anything spending them, and on what?
 
+## What the credit bought
+
+The first section shows, for each Cursor account, what its credit bought in its current period
+(the month before its meter resets):
+
+- **Written → Approved → Shipped → Confirmed**: pull requests, not fix runs, because one pull
+  request can take several runs. Shipped counts every way a fix merged, the console included.
+  Confirmed means the bug reads verified after the fix shipped.
+- **One bar per pool**: Cursor meters first-party models and other models apart, so the two are
+  never added. Each bar splits the pool's use into writing fixes, reviewing them, planning, and
+  the part no run claims (audits, or your own editor use).
+- **At most … per shipped fix**: Cursor reports no cost per run, so a run gets its share of the
+  meter's rise while it ran. Other use of the account in that time lands on it too, so each share
+  is an upper bound. A chip says how many runs of each kind have a share at all.
+- **Stuck**: approved but not merged, waiting for you, or closed without merging, each linked.
+
+Fix runs with no routing record are counted apart below the accounts: their credit is not known.
+
 ## Who fixes your bugs, and who pays
 
 The first section answers, for every app in the team, whether a bug can be fixed now, who
@@ -27081,6 +27127,19 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 5. **Where flow breaks**, then the health lights and the app card.
 
 A new app shows its setup steps instead of 3 to 5.
+
+## Security findings
+
+When security findings are open on the app, Home's first line says how many, how sure they are,
+and what is being done: held, fix written and waiting for a merge, being fixed, waiting for a
+release, or not started. Until a finding is rated it reads "not rated yet" and is never red. "Read
+against the code by a second model" is as far as a check goes; only "reproduced" means someone made
+it happen. **See them, worst first** opens the same findings on Bugs.
+
+Some findings were filed by audits before Mushi Mushi could tell which were security findings.
+While any of those are open, the line adds "+ N filed by audits, not sorted yet", linked to them,
+and never claims its count is complete. When none is counted but such filings exist, it says
+"none counted yet", never 0.
 
 ## App card
 
@@ -31771,6 +31830,12 @@ that well. They count every visit that measured them, whether or not anyone repo
 marked **reporters only** come from reports, so they describe people already in trouble. An app
 sends visit numbers after you update `@mushi-mushi/web`; see
 [Page speed per session](/sdks/analytics#page-speed-per-session).
+
+### When counts fall after a correction
+
+Reports an AI agent filed from audits used to count as your team's. When Mushi Mushi moves them to
+Agents, the counts for your team and for everyone fall. For 30 days after that, Promises and Home
+say when it happened and how many moved, so the drop never reads as an improvement.
 
 ### What waits for you to read
 

@@ -5078,7 +5078,7 @@
     {
       "name": "search_reports",
       "title": "Search reports",
-      "description": "Search reports by meaning and keyword (pgvector similarity server-side; falls back to summary/description substring if embeddings are unavailable). Returns ranked { results: [{ id, summary, similarity }] }. Read-only. Use to find reports by free text (\"checkout flakiness\"); use get_similar_bugs to dedupe a known component/bug, or get_recent_reports to list without a query.",
+      "description": "Search reports by meaning (embedding similarity, server-side). Returns ranked { results: [{ reportId, similarity, description, category, createdAt, reportGroupId }] }. projectId narrows the search to one project; without it the configured project is searched, or on an account connection every project the key reaches. Read-only. Use to find reports by free text (\"checkout flakiness\"); use get_similar_bugs to dedupe a known component/bug, or get_recent_reports to list without a query.",
       "scope": "mcp:read",
       "toolset": "triage",
       "inCore": true,
@@ -5102,6 +5102,10 @@
           "threshold": {
             "description": "Similarity threshold 0..1, default 0.2",
             "type": "number"
+          },
+          "projectId": {
+            "description": "Project id to search. Defaults to the configured project; on an account connection without it, every project the key reaches is searched. (`project_id` is accepted too.)",
+            "type": "string"
           }
         },
         "required": [

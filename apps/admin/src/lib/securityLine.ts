@@ -23,6 +23,8 @@ export interface SecurityLineData {
   fixWaiting: number
   waitingForRelease: number
   notStarted: number
+  /** Audit filings nobody sorted yet, so not counted above; null: not read; absent: an older server. */
+  unsorted?: number | null
 }
 
 export function securityLinePath(projectId: string | null): string | null {
@@ -34,6 +36,16 @@ export function securityListPath(projectId: string): string {
   return `/reports?project=${encodeURIComponent(projectId)}&risk_kind=security&status=unresolved&sort=severity&dir=desc`
 }
 
+/** The Bugs list on the audit filings the line cannot sort yet. */
+export function unsortedListPath(projectId: string): string {
+  return `/reports?project=${encodeURIComponent(projectId)}&audit_filed=unsorted&status=unresolved`
+}
+
+/** "+ 7 filed by audits, not sorted yet", or null when there are none (or they were not read). */
+export function unsortedWords(d: Pick<SecurityLineData, 'unsorted'>): string | null {
+  return d.unsorted ? `+ ${d.unsorted.toLocaleString('en-US')} filed by audits, not sorted yet` : null
+}
+
 export function securityHeadline(d: SecurityLineData): string {
   return d.open === 1 ? '1 security finding is open on this app' : `${d.open.toLocaleString('en-US')} security findings are open on this app`
 }
@@ -41,7 +53,8 @@ export function securityHeadline(d: SecurityLineData): string {
 /** How sure they are. With nothing rated, one sentence that claims neither way. */
 export function securityEvidence(d: SecurityLineData): string {
   if (d.notRated >= d.open) return d.open === 1 ? 'Not rated yet, so it may be a false alarm.' : 'Not rated yet, so some may be false alarms.'
-  const parts: Array<[number, string]> = [[d.reproduced, 'reproduced'], [d.verified, 'verified in the code'], [d.suspected, 'only suspected'], [d.notRated, 'not rated yet']]
+  // "Verified" is a second model reading the code; only "reproduced" says it happens (the lead, 2026-12-17).
+  const parts: Array<[number, string]> = [[d.reproduced, 'reproduced'], [d.verified, 'read against the code by a second model'], [d.suspected, 'only suspected'], [d.notRated, 'not rated yet']]
   return parts.filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`).join(' · ')
 }
 

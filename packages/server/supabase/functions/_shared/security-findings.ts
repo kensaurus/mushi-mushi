@@ -16,6 +16,7 @@
  *          `notRated`: never drawn as confirmed.
  */
 
+import { agentUserIds } from './fix-decisions.ts'
 import { putOffUntil } from './security-check/later.ts'
 import { SECURITY_REASON_WORDS } from './security-words.ts'
 
@@ -96,4 +97,30 @@ export function securityLine(rows: readonly SecurityRow[], attempts: readonly Se
     else out.notStarted++
   }
   return out
+}
+
+/**
+ * Console filings an AI agent's own account made from audits (`custom_metadata.source = 'admin_file'`,
+ * `filed_by` in MUSHI_AGENT_USER_IDS) that the relabelling has not sorted yet: still filed as the team's,
+ * with no risk kind. A person's own console filings never count (r5-core, 2026-12-17: the owner's 8). Nothing stored says which audit found them, so
+ * the security line cannot tell which are security findings (Solo Boss, 2026-12-17: 7 open tenancy
+ * findings among them). Home says "+ N filed by audits, not sorted yet" while any are open; once the
+ * relabel and security-ids backfill has run, they leave this group by themselves.
+ */
+/** Null when no agent account is configured: then nobody can tell, and the line says nothing about them. */
+export function unsortedFilers(): string[] | null {
+  const ids = [...agentUserIds()]
+  return ids.length ? ids : null
+}
+
+export const UNSORTED_FILING_FILTER = {
+  eq: [['custom_metadata->>source', 'admin_file'], ['reporter_kind', 'operator']],
+  isNull: ['risk_kind'],
+} as const
+
+/** `audit_filed=unsorted` on the Bugs list: the same rows. Anything else is refused. */
+export function parseAuditFiledFilter(raw: string | null | undefined): { ok: true; unsorted: boolean } | { ok: false; message: string } {
+  const v = raw?.trim()
+  if (!v) return { ok: true, unsorted: false }
+  return v === 'unsorted' ? { ok: true, unsorted: true } : { ok: false, message: 'audit_filed must be "unsorted".' }
 }

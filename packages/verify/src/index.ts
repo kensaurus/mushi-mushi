@@ -210,6 +210,119 @@ interface ParsedStep {
   value?: string
 }
 
+/**
+ * `<verb> [that] <target> is|to be|be visible`, in linear time: step text comes from reports and is
+ * hostile. One regex with a lazy target between whitespace runs backtracked on a step of spaces
+ * (176 ms at 300 characters in CI). Each pattern here does fixed work per position.
+ */
+function visibleAssertTarget(s: string): string | null {
+  const head = /^(?:assert|verify|expect|check)\s+(?:that\s+)?/i.exec(s)
+  if (!head) return null
+  const rest = s.slice(head[0].length)
+  const end = /\svisible$/i.exec(rest)
+  if (!end) return null
+  const body = rest.slice(0, end.index).trimEnd()
+  const verb = /\s(?:to be|is|be)$/i.exec(body)
+  if (!verb) return null
+  const target = body.slice(0, verb.index).trim()
+  return target || null
+}
+
+/** A line terminator: `.` in the patterns these helpers replace never matched one. */
+const LINE_BREAK = /[\n\r\u2028\u2029]/
+
+/**
+ * The separator ` <word> ` (any whitespace either side, word case-insensitive) starting at
+ * whitespace position `at`, as [start, end) with `end` after the trailing whitespace; null when
+ * there is none there. `runEnd` maps each whitespace run's start to its end.
+ */
+function separatorAt(s: string, at: number, words: readonly string[], runEnd: ReadonlyMap<number, number>): [number, number] | null {
+  const wordStart = runEnd.get(at)
+  if (wordStart === undefined) return null
+  for (const w of words) {
+    const after = wordStart + w.length
+    if (s.slice(wordStart, after).toLowerCase() === w && runEnd.has(after)) return [at, runEnd.get(after)!]
+  }
+  return null
+}
+
+/** Each whitespace run's start mapped to its end, in one pass. */
+function whitespaceRuns(s: string): Map<number, number> {
+  const runs = new Map<number, number>()
+  for (let i = 0; i < s.length; ) {
+    if (!/\s/.test(s[i]!)) {
+      i++
+      continue
+    }
+    let j = i
+    while (j < s.length && /\s/.test(s[j]!)) j++
+    runs.set(i, j)
+    i = j
+  }
+  return runs
+}
+
+/**
+ * `type|fill|enter ["value"|value] in|into <target>`, in linear time: step text comes from reports
+ * and is hostile. The single pattern this replaces had a lazy group between whitespace runs and
+ * grew with the cube of the length (750 ms at 2,000 characters). Each run is looked at once.
+ * @internal Exported for tests only.
+ */
+export function typeStepParts(s: string): { value: string; target: string } | null {
+  const head = /^(?:type|fill|enter)\s+/i.exec(s)
+  if (!head) return null
+  const body = s.slice(head[0].length)
+  const prefix = /^(?:in|into)\s+/i.exec(body)
+  for (const b of prefix ? [body.slice(prefix[0].length), body] : [body]) {
+    const runs = whitespaceRuns(b)
+    const split = (valueEnd: number, value: string) => {
+      const sep = separatorAt(b, valueEnd, ['in', 'into'], runs)
+      const target = sep ? b.slice(sep[1]) : ''
+      return sep && target && !LINE_BREAK.test(value) && !LINE_BREAK.test(target) ? { value, target: target.trim() } : null
+    }
+    // "value" or 'value': the first closing quote with a separator right after it.
+    if (b[0] === '"' || b[0] === "'") {
+      for (let j = 2; j < b.length; j++) {
+        if (b[j] !== '"' && b[j] !== "'") continue
+        const hit = split(j + 1, b.slice(1, j))
+        if (hit) return hit
+      }
+    }
+    // A bare value: up to the first separator.
+    for (const [start] of runs) {
+      if (start < 1) continue
+      const hit = split(start, b.slice(0, start))
+      if (hit) return hit
+    }
+  }
+  return null
+}
+
+/**
+ * `type|fill|enter <target> with "value"`, in linear time (the pattern it replaces grew with the
+ * cube of the length, like typeStepParts'). The value runs to a closing quote at the very end.
+ * @internal Exported for tests only.
+ */
+export function fillWithParts(s: string): { target: string; value: string } | null {
+  const head = /^(?:type|fill|enter)\s+/i.exec(s)
+  if (!head) return null
+  const b = s.slice(head[0].length)
+  const last = b[b.length - 1]
+  if (last !== '"' && last !== "'") return null
+  const runs = whitespaceRuns(b)
+  for (const [start] of runs) {
+    if (start < 1) continue
+    const sep = separatorAt(b, start, ['with'], runs)
+    if (!sep) continue
+    const open = b[sep[1]]
+    if ((open !== '"' && open !== "'") || sep[1] + 2 >= b.length) continue
+    const target = b.slice(0, start)
+    const value = b.slice(sep[1] + 1, -1)
+    if (!LINE_BREAK.test(target) && !LINE_BREAK.test(value)) return { target: target.trim(), value }
+  }
+  return null
+}
+
 export function parseStep(step: string): ParsedStep {
   // Report text: a step longer than any sentence is not parsed, so no pattern below ever sees one.
   if (step.length > MAX_STEP_CHARS) return { action: 'observe' }
@@ -217,16 +330,12 @@ export function parseStep(step: string): ParsedStep {
   const lc = s.toLowerCase()
 
   // type|fill|enter "something" in|into <target>
-  const typeMatch = s.match(/^(?:type|fill|enter)\s+(?:in\s+|into\s+)?(?:["'](.+?)["']|(.+?))\s+(?:in|into)\s+(.+?)$/i)
-  if (typeMatch) {
-    return { action: 'type', value: typeMatch[1] ?? typeMatch[2], target: typeMatch[3].trim() }
-  }
+  const typed = typeStepParts(s)
+  if (typed) return { action: 'type', value: typed.value, target: typed.target }
 
   // fill|type <target> with "value"
-  const fillWithMatch = s.match(/^(?:type|fill|enter)\s+(.+?)\s+with\s+["'](.+?)["']$/i)
-  if (fillWithMatch) {
-    return { action: 'type', target: fillWithMatch[1].trim(), value: fillWithMatch[2] }
-  }
+  const filled = fillWithParts(s)
+  if (filled) return { action: 'type', target: filled.target, value: filled.value }
 
   // press Enter / press Escape
   const pressMatch = s.match(/^press\s+(.+?)$/i)
@@ -237,9 +346,9 @@ export function parseStep(step: string): ParsedStep {
   if (selectMatch) return { action: 'select', value: selectMatch[1], target: selectMatch[2].trim() }
 
   // assert / verify / expect "something" (is visible | to be visible | visible)
-  const assertMatch = s.match(/^(?:assert|verify|expect|check)\s+(?:that\s+)?["'](.+?)["']/i)
-    ?? s.match(/^(?:assert|verify|expect|check)\s+(?:that\s+)?(.+?)\s+(?:is|to be|be)\s+visible$/i)
-  if (assertMatch) return { action: 'assertText', value: assertMatch[1].trim() }
+  const assertValue = s.match(/^(?:assert|verify|expect|check)\s+(?:that\s+)?["'](.+?)["']/i)?.[1]
+    ?? visibleAssertTarget(s)
+  if (assertValue != null) return { action: 'assertText', value: assertValue.trim() }
 
   // wait for <target> / wait 3s
   const waitForMatch = s.match(/^wait\s+for\s+(.+?)$/i)

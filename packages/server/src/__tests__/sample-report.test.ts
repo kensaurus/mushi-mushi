@@ -14,6 +14,7 @@ import { computeActivationSteps, type StepReportRow } from '../../supabase/funct
 import { isNonRealReport, isNotFirstReportSource } from '../../supabase/functions/_shared/first-report.ts'
 import {
   isSampleReport,
+  recentReportCounts,
   SAMPLE_REPORT_METADATA_SOURCE,
   SAMPLE_REPORT_OR_FILTER,
   sampleReportRow,
@@ -169,5 +170,18 @@ describe('Bugs counts leave the sample out; the Bugs list keeps it', () => {
   it("the portfolio's open-report count reads THE open bugs, which leave the sample out (open-bugs.ts, 2026-12-01)", () => {
     const body = between(portfolioSrc, 'async function loadOpenReports(', 'return out\n}')
     expect(body).toMatch(/openBugsQuery</)
+  })
+})
+
+describe('recentReportCounts (MCP account overview)', () => {
+  it('counts the sample apart from real reports, per project', () => {
+    const counts = recentReportCounts([
+      { project_id: 'p1', metadata_source: null },
+      { project_id: 'p1', metadata_source: 'sdk' },
+      { project_id: 'p1', metadata_source: SAMPLE_REPORT_METADATA_SOURCE },
+      { project_id: 'p2', metadata_source: SAMPLE_REPORT_METADATA_SOURCE },
+      { project_id: null, metadata_source: null },
+    ])
+    expect(counts).toEqual({ recent: { p1: 2 }, sample: { p1: 1, p2: 1 } })
   })
 })

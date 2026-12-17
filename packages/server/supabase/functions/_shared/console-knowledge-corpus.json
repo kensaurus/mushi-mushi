@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-17T04:10:08.344Z",
+  "generatedAt": "2026-12-17T07:17:23.123Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -195,10 +195,10 @@
       "doc_path": "pages/sign-offs.md",
       "section": "main",
       "title": "Sign-offs",
-      "body": "# Sign-offs\n\nHeld fixes that shipped with nobody deciding: read the ones that failed after shipping and the high-risk ones first.\n\nRoute: /sign-offs\nSection: Do\n\nKeywords: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds, read the diff, decide, review\n\nUse this page when the user asks about: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds",
+      "body": "# Sign-offs\n\nHeld fixes that shipped with nobody deciding: read the ones whose bug came back and the high-risk ones first.\n\nRoute: /sign-offs\nSection: Do\n\nKeywords: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds, read the diff, decide, review\n\nUse this page when the user asks about: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds",
       "route_path": "/sign-offs",
       "kind": "page",
-      "content_hash": "4a41440b2e6e3166d45ad716c7da7cfb2af813c4e93231fbb026edb3e7c9a9e1"
+      "content_hash": "af241b3135db3bd2be4de0c1264f1efd7212203b0803f4efd92b8c643b73a1d3"
     },
     {
       "doc_path": "pages/approvals.md",

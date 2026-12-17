@@ -153,7 +153,10 @@ judgement.
    the worktree and the repo's git folders read-only. Claude Code gets only
    Read, Grep and Glob with `dontAsk`; Cursor runs in `--mode ask`; and a
    Cursor audit does not run with the sandbox off (Cursor does not document
-   ask mode as blocking shell commands). Mushi writes no Cursor permission
+   ask mode as blocking shell commands). Amended 2026-12-17: no audit runs
+   with the sandbox off, with either agent, and a machine with the sandbox
+   off takes no security report either; the claim route and the worker both
+   refuse (work-lanes.ts isSecurityWork). Mushi writes no Cursor permission
    file for these runs: one in the run's home could be rewritten by the agent
    it is meant to limit, and one in the repo is the repo's own. The read-only
    mounts are the control.

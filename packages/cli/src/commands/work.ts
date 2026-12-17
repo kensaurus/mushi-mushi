@@ -1988,6 +1988,9 @@ function sandboxLoginHint(agent: LocalAgent): string {
 async function openWorkSandbox(setting: SandboxSetting | undefined, cursorApiKey: boolean, warn: (line: string) => void): Promise<Sandbox> {
   const opened = await openSandbox({ setting: setting ?? 'auto', run: runProc, cursorApiKey, log: warn })
   if (!opened.ok) throw new MushiCliError('E_INVALID_INPUT', `No sandbox for the coding agent: ${opened.why}.`, opened.fix)
-  if (opened.sandbox.state === 'off') warn(`Warning: ${opened.sandbox.summary}.`)
+  if (opened.sandbox.state === 'off') {
+    warn(`Warning: ${opened.sandbox.summary}.`)
+    warn('Sandbox off: this machine takes only low-risk reports (no security report, no report that names no file, no code-read audit).')
+  }
   return opened.sandbox
 }

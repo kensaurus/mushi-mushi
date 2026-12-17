@@ -25,6 +25,8 @@ import { FirecrawlLevers, type FirecrawlBalance } from '../components/credits/Fi
 import { SkillRunsCard } from '../components/credits/SkillRunsCard'
 import { LocalWorkerModels } from '../components/credits/LocalWorkerModels'
 import { WhoFixesSection } from '../components/credits/WhoFixesSection'
+import { CreditBoughtSection } from '../components/credits/CreditBoughtSection'
+import { CREDIT_BOUGHT_PATH, type CreditBoughtData } from '../lib/creditBought'
 import { WHO_FIXES_PATH, type WhoFixesData } from '../lib/whoFixes'
 import { usePageData } from '../lib/usePageData'
 import { useAgentCredits } from '../lib/agentCredits'
@@ -66,6 +68,7 @@ export function CreditsPage() {
   const now = new Date(useNow(60_000))
   const credits = usePageData<CreditsResponse>('/v1/admin/byok/credits')
   const spendDown = usePageData<SpendDownResponse>('/v1/admin/byok/spend-down')
+  const bought = usePageData<CreditBoughtData>(CREDIT_BOUGHT_PATH)
   // Every app the user can open, with the keys Cursor was asked about (GET /v1/admin/who-fixes).
   const whoFixes = usePageData<WhoFixesData>(WHO_FIXES_PATH, { scope: 'enumeration' })
   // /pipeline links here (#cursor-fix-bugs, #who-fixes) when auto-fix is on but no Cursor key can dispatch.
@@ -125,6 +128,16 @@ export function CreditsPage() {
           />
         </HighlightProvider>
       )}
+      {/* What the credit bought this period, per account (owner's request, 2026-12-17). */}
+      <Section title="What the credit bought" id="credit-bought">
+        {bought.data ? (
+          <CreditBoughtSection data={bought.data} />
+        ) : bought.error ? (
+          <PageLoadError error={bought.error} resource="what the credit bought" endpoint={CREDIT_BOUGHT_PATH} onRetry={() => bought.reload()} />
+        ) : (
+          <p className="text-xs text-fg-muted">Adding up this period…</p>
+        )}
+      </Section>
       {/* Then: one countdown per expiring key, and the one switch that matters. */}
       <PagePosture
         slots={[

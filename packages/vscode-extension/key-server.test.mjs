@@ -23,7 +23,7 @@ const root = dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const CLOUD = 'https://dxptnwrhwsqckaftyymj.supabase.co'
-const SELF = 'http://192.168.1.20:54321'
+const SELF = 'http://localhost:54321'
 const OTHER = 'https://other.example'
 
 let outDir
@@ -53,6 +53,7 @@ const vscode = {
   window: {
     showInputBox: async (o) => (env.prompts.push(o.prompt), env.typed.shift()),
     showErrorMessage: (m) => void env.errors.push(m),
+    showWarningMessage: (m) => void env.warnings.push(m),
     showInformationMessage: () => undefined,
   },
   workspace: {
@@ -88,7 +89,7 @@ after(() => rmSync(outDir, { recursive: true, force: true }))
 /** Start the extension; `saved` is what secret storage holds. */
 function start({ user = {}, folder = {}, saved, typed = [] } = {}) {
   const secrets = new Map(saved === undefined ? [] : [['mushiMushi.apiKey', saved]])
-  env = { user, folder, typed, prompts: [], errors: [], commands: {}, secrets }
+  env = { user, folder, typed, prompts: [], errors: [], warnings: [], commands: {}, secrets }
   extension.activate({
     subscriptions: [],
     secrets: { get: async (k) => secrets.get(k), store: async (k, v) => void secrets.set(k, v), delete: async (k) => void secrets.delete(k) },
@@ -147,4 +148,46 @@ test('an address that is not a URL gets no key', async () => {
   start({ user: { endpoint: 'not a url' }, saved: 'mushi_cloud' })
   assert.equal(await connect(), null)
   assert.equal(env.errors.length, 1)
+})
+
+for (const user of [
+  { endpoint: 'http://192.168.1.20:54321/functions/v1/api' },
+  { endpoint: 'http://mushi.local/functions/v1/api' },
+  { endpoint: 'http://localhost.evil.test/functions/v1/api' },
+  { transport: 'http', mcpHttpUrl: 'http://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/mcp' },
+  { endpoint: 'http://192.168.1.20:54321/functions/v1/api', useDemo: true, demoApiKey: 'mushi_demo' },
+]) {
+  test(`plain http:// to another machine gets no key: ${JSON.stringify(user)}`, async () => {
+    start({ user, saved: 'mushi_cloud', typed: ['mushi_typed'] })
+    const [listed] = await env.provider.provideMcpServerDefinitions()
+    assert.equal(listed.env?.MUSHI_API_KEY ?? listed.headers?.['X-Mushi-Api-Key'], '')
+    assert.equal(await connect(), null)
+    assert.equal(env.prompts.length, 0)
+    assert.match(env.errors[0], /not an https:\/\/ URL/)
+  })
+}
+
+test('http:// to this machine, by any of its names, gets the key saved for it', async () => {
+  for (const host of ['http://127.0.0.1:54321', 'http://[::1]:54321', 'http://localhost:54321']) {
+    start({ user: { endpoint: `${host}/functions/v1/api` }, typed: ['mushi_local'] })
+    assert.deepEqual(await connect(), { to: host, key: 'mushi_local' })
+  }
+})
+
+test('a private-network address gets the key only with MUSHI_ALLOW_INSECURE_HTTP=1, with a warning', async () => {
+  const lan = 'http://host.docker.internal:54321'
+  start({ user: { endpoint: `${lan}/functions/v1/api` }, typed: ['mushi_lan'] })
+  assert.equal(await connect(), null)
+  assert.match(env.errors[0], /MUSHI_ALLOW_INSECURE_HTTP=1/)
+  process.env.MUSHI_ALLOW_INSECURE_HTTP = '1'
+  try {
+    start({ user: { endpoint: `${lan}/functions/v1/api` }, typed: ['mushi_lan'] })
+    assert.deepEqual(await connect(), { to: lan, key: 'mushi_lan' })
+    assert.match(env.warnings[0], /over plain http:\/\//)
+    // A public host stays refused, switch or not.
+    start({ user: { endpoint: 'http://api.example.com/functions/v1/api' }, typed: ['mushi_x'] })
+    assert.equal(await connect(), null)
+  } finally {
+    delete process.env.MUSHI_ALLOW_INSECURE_HTTP
+  }
 })

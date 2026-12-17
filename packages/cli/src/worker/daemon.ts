@@ -1258,6 +1258,8 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     log: (l) => process.stdout.write(`worker: ${l}\n`),
   })
   const sandbox = opened.ok ? opened.sandbox : undefined
+  // C2: say once why a machine without the sandbox may sit idle (the server holds the rest).
+  if (sandbox?.state === 'off') process.stdout.write('worker: sandbox off: this machine takes only low-risk reports (no security report, no report that names no file, no code-read audit).\n')
   // ADR 0109: more than one Cursor account, each on its own key; each new Cursor run goes to one with room.
   const accounts = cfg.cursorAccounts?.length
     ? createAccountRouter({

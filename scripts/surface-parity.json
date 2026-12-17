@@ -78,6 +78,7 @@
     "GET /v1/admin/billing/stats": {"mcp": ["get_usage"], "cli": ["billing cap", "budgets show", "usage"]},
     "GET /v1/admin/byok/browserbase": {"allow": "jwt-only"},
     "GET /v1/admin/byok/credits": {"allow": "parity-debt"},
+    "GET /v1/admin/byok/credit-bought": {"allow": "jwt-only", "note": "Spend credits' \"What the credit bought\" (owner's request, 2026-12-17): per Cursor account this period, the credit by role and pool and the pull requests written, approved, shipped and confirmed. The owner's read of their own spend; an agent has nothing to do with it."},
     "GET /v1/admin/projects/:id/guards": {"allow": "jwt-only", "note": "Bug guards (ADR 0129) are read and set in the console only; an MCP get_bug_guards tool is a planned follow-up."},
     "GET /v1/admin/projects/:id/reports/:reportId/guards": {"allow": "jwt-only", "note": "Bug guards (ADR 0129) are read and set in the console only; an MCP get_bug_guards tool is a planned follow-up."},
     "GET /v1/admin/who-fixes": {"allow": "jwt-only", "note": "Credits' \"Who fixes your bugs, and who pays\": each app's Cursor keys in the order a cloud fix tries them, the key that pays, and the review follow-up key. It asks Cursor about the keys fixes use, so a console session only. The terminal lists keys with `mushi keys list`."},

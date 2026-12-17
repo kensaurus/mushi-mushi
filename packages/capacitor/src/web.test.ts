@@ -10,10 +10,13 @@ import { WebMushi } from './web'
 const CONFIG = { projectId: '00000000-0000-0000-0000-000000000001', apiKey: 'mushi_test_key_abcdefghijklmnop' }
 
 let urls: string[]
+let bodies: string[]
 beforeEach(() => {
   urls = []
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+  bodies = []
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     urls.push(String(input))
+    bodies.push(String(init?.body ?? ''))
     return new Response(JSON.stringify({ ok: true, data: { reportId: 'r-1' } }), { status: 200 })
   })
 })
@@ -94,5 +97,27 @@ describe('WebMushi person change', () => {
     const c = stored()
     await plugin.setUser({ user: null })
     expect(stored()).not.toBe(c)
+  })
+})
+
+// Held report 0ff01302: report() sent the description and metadata as given.
+describe('WebMushi report text', () => {
+  const EMAIL = 'jake@example.com'
+  const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl'
+  const CODE = '4f9c2a71e8'
+  const TEXT = `Mail ${EMAIL}, token ${JWT}, back from https://app.example/callback?code=${CODE}`
+
+  it('leaves no email, token or sign-in code in what is sent, and keeps the person', async () => {
+    const plugin = new WebMushi()
+    await plugin.configure(CONFIG)
+    await plugin.setUser({ user: { id: 'u1', email: EMAIL } })
+    await plugin.report({ description: TEXT, metadata: { note: TEXT, page: { title: TEXT } } })
+    const body = bodies.find((b) => b.includes('"description"'))!
+    const sent = JSON.parse(body) as { description: string; metadata: Record<string, unknown> }
+    for (const secret of [EMAIL, JWT, CODE]) {
+      expect(sent.description, secret).not.toContain(secret)
+      expect(JSON.stringify({ ...sent.metadata, user: undefined }), secret).not.toContain(secret)
+    }
+    expect(sent.metadata.user).toMatchObject({ id: 'u1', email: EMAIL })
   })
 })

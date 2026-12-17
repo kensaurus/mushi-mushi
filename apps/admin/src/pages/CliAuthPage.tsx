@@ -29,7 +29,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { afterApproveNotFound, interpretClaimPoll } from '../lib/cliAuthPoll'
+import { afterApproveNotFound, interpretClaimPoll, signInOriginWords, type SignInOrigin } from '../lib/cliAuthPoll'
 import { describeActionError } from '../lib/actionError'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
@@ -112,6 +112,21 @@ export function CliAuthPage() {
   // Use code from URL (CLI opens the page with ?code=XXXX-XXXX) or
   // fall back to the manual input (user typed it themselves).
   const userCode = (codeParam || manualCode).trim().toUpperCase()
+  // RFC 8628 §5.4: when and from where this sign-in started, read before anyone approves it.
+  const [origin, setOrigin] = useState<SignInOrigin | null>(null)
+  useEffect(() => {
+    setOrigin(null)
+    if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(userCode)) return
+    let cancelled = false
+    void apiFetch<SignInOrigin & { status: string }>(`/v1/cli/auth/device/status?user_code=${encodeURIComponent(userCode)}`, { cache: 'no-store', scope: 'none' })
+      .then((res) => {
+        if (!cancelled && res.ok && res.data) setOrigin(res.data)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [userCode])
 
   // After approval, verify the terminal actually claimed the token before
   // declaring success. Approval alone proves nothing to the user — the CLI
@@ -323,6 +338,10 @@ export function CliAuthPage() {
             <code className="font-mono">mushi login</code> again.
           </p>
         </div>
+
+        <p className="mb-3 text-sm font-medium text-fg" data-testid="cli-auth-origin">
+          {signInOriginWords(origin)}
+        </p>
 
         <Callout tone="warn" className="mb-4">
           <p className="text-sm text-fg-muted">
