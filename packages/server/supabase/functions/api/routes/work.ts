@@ -133,6 +133,7 @@ import { repeatedAgentVerdict } from '../../_shared/repeated-verdict.ts'
 import { waitingOnOwner } from '../../_shared/waiting-on-owner.ts'
 import { askCapForLane } from '../../_shared/ask-cap-db.ts'
 import { attentionForLane } from '../../_shared/attention-gate.ts'
+import { REPORT_TIER_COLUMNS, reportTier, type ReportText } from '../../_shared/report-risk.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts'
 import type { FixOutcomeStrata } from '../../_shared/fix-outcome-strata.ts'
@@ -444,16 +445,19 @@ export function laneMayPick(r: CandidateReport, opts: { publicReportsWait?: bool
 }
 
 /**
- * The ids among `ids` that are security reports (isSecurityWork), read in one
- * query: a queued combined fix and a pull request to continue name reports
- * the candidate rows do not carry.
+ * C2: the ids among `ids` a machine without the sandbox may not take: security
+ * reports (isSecurityWork) and reports whose fix tier is high or unknown
+ * (report-risk.ts reportTier: a report naming no file is unknown, and unknown
+ * counts as high). Read in one query: a queued combined fix and a pull request
+ * to continue name reports the candidate rows do not carry.
  */
-async function securityReportIds(db: Db, ids: readonly string[]): Promise<Set<string>> {
+async function unsandboxedHeldIds(db: Db, ids: readonly string[]): Promise<Set<string>> {
   const unique = [...new Set(ids)]
   if (unique.length === 0) return new Set()
-  const { data, error } = await db.from('reports').select('id, source, category, custom_metadata').in('id', unique)
+  const { data, error } = await db.from('reports').select(`${REPORT_TIER_COLUMNS}, category, custom_metadata`).in('id', unique)
   if (error) throw new Error(`reports read failed: ${error.message}`)
-  return new Set(((data ?? []) as Array<{ id: string; source: string | null; category: string | null; custom_metadata: unknown }>).filter(isSecurityWork).map((r) => r.id))
+  const rows = (data ?? []) as unknown as Array<ReportText & { id: string; category: string | null; custom_metadata: unknown }>
+  return new Set(rows.filter((r) => isSecurityWork(r) || reportTier(r) !== 'low').map((r) => r.id))
 }
 
 /** A candidate as the floor and the ask cap read it (ask-cap-db.ts). */
@@ -911,13 +915,14 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     wlog.warn('claim candidates unreadable', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
     return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
   }
-  // C2: a machine running its agents without the sandbox takes no security report: not from
-  // the queue, not on its own, not as part of a combined fix, not as a pull request to continue.
+  // C2: a machine running its agents without the sandbox takes no security or high-risk report
+  // (unknown risk counts as high): not from the queue, not on its own, not as part of a combined
+  // fix, not as a pull request to continue.
   let securityHeld = 0
   if (hostRunsUnsandboxed(host.status)) {
     let security: Set<string>
     try {
-      security = await securityReportIds(db, [...candidates.flatMap((r) => [r.id, ...(r.combined ?? [])]), ...queuedAsks.map((q) => q.reportId)])
+      security = await unsandboxedHeldIds(db, [...candidates.flatMap((r) => [r.id, ...(r.combined ?? [])]), ...queuedAsks.map((q) => q.reportId)])
     } catch (e) {
       wlog.warn('security check of claim candidates failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
       return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)

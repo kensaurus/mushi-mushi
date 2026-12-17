@@ -339,7 +339,8 @@ describe('POST /v1/worker/claim on a machine without the sandbox', () => {
   })
 
   it('release 8: a "sandbox": "off" machine takes it only after its owner allowed code work without a sandbox', async () => {
-    const s = await registered({ reports: [report(1, { severity: 'critical' })] }, { sandbox: { state: 'off', detail: 'off on purpose' } })
+    // A machine without the sandbox takes only a report whose fix is low risk (C2): it names a low-risk file.
+    const s = await registered({ reports: [report(1, { severity: 'critical', summary: 'The Save label clips in src/components/SaveButton.tsx' })] }, { sandbox: { state: 'off', detail: 'off on purpose' } })
     const before = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect(before.body.data.claim).toBeNull()
     expect(before.body.data.reason).toMatch(/sandbox turned off .* allow code work without a sandbox on the Workers page/)
@@ -363,12 +364,22 @@ describe('POST /v1/worker/claim on a machine without the sandbox', () => {
     ['the "security" category', { category: 'security' }],
     ['a security reason on the report', { custom_metadata: { security_check: { later: { reason: 'Security: open bucket' } } } }],
   ])('skips %s, takes the next report, and says why when nothing else is free', async (_what, over) => {
-    const s = await allowedOff({ reports: [report(1, { severity: 'critical', ...over }), report(2, { severity: 'low' })] })
+    const s = await allowedOff({ reports: [report(1, { severity: 'critical', summary: 'The Save label clips in src/components/SaveButton.tsx', ...over }), report(2, { severity: 'low', summary: 'The Save label clips in src/components/SaveButton.tsx' })] })
     const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect(first.body.data.claim.report.id).toBe(R(2))
     const next = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })
     expect(next.body.data.claim).toBeNull()
-    expect(next.body.data.reason).toMatch(/without the sandbox, so it takes no security report/)
+    expect(next.body.data.reason).toMatch(/without the sandbox, so it takes no security or high-risk report/)
+  })
+
+  it.each([
+    ['names no file (unknown risk counts as high)', { summary: 'The page is blank' }],
+    ['names a high-risk file', { summary: 'Checkout fails in supabase/migrations/20261201_orders.sql' }],
+    ['is about money', { summary: 'The tax total is wrong in src/components/Cart.tsx' }],
+  ])('skips a report that %s', async (_what, over) => {
+    const s = await allowedOff({ reports: [report(1, { severity: 'critical', ...over }), report(2, { severity: 'low', summary: 'The Save label clips in src/components/SaveButton.tsx' })] })
+    expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim.report.id).toBe(R(2))
+    expect((await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })).body.data.claim).toBeNull()
   })
 
   it('leaves a queued security report in the queue', async () => {
@@ -1521,7 +1532,7 @@ describe('Ask for changes on a local worker', () => {
 // Release 8 (N25): code work without a sandbox needs its owner's audited decision.
 describe('POST /v1/admin/work/hosts/:id/unsandboxed', () => {
   async function offMachine(roles: Record<string, string | null> = { [P1]: 'owner' }) {
-    const s = setup({ reports: [report(1, { severity: 'critical' })] }, roles)
+    const s = setup({ reports: [report(1, { severity: 'critical', summary: 'The Save label clips in src/components/SaveButton.tsx' })] }, roles)
     const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'glot-a', projectId: P1, status: {} }], [], { sandbox: { state: 'off', detail: '' } }) })
     const laneId = (hb.body.data.lanes as Array<{ id: string }>)[0]!.id
     const host = s.db.table('work_hosts')[0]!

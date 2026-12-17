@@ -348,7 +348,7 @@ describe('a machine without the sandbox and security reports', () => {
     const res = await claim({ hostId: HASH })
     expect(res.status).toBe(409)
     expect(res.body.error).toMatchObject({ code: 'SANDBOX_REQUIRED' })
-    expect(res.body.error?.message).toMatch(/without the sandbox, so it takes no security report/)
+    expect(res.body.error?.message).toMatch(/without the sandbox, so it takes no security or high-risk report/)
   })
 
   it('a sandboxed machine still runs the follow-up on a security report', async () => {

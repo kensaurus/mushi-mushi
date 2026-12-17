@@ -249,7 +249,7 @@ export function isSecurityWork(r: { source?: string | null; category?: string | 
 
 /** Why a machine without the sandbox skipped security work (a security report, or an audit). */
 export function unsandboxedRefusal(hostname: string | null | undefined, what: 'security' | 'audit'): string {
-  return `${hostname || 'This machine'} runs its agents without the sandbox, so it ${what === 'audit' ? 'runs no code-read audit' : 'takes no security report'}. Turn the sandbox on, or use a sandboxed machine.`
+  return `${hostname || 'This machine'} runs its agents without the sandbox, so it ${what === 'audit' ? 'runs no code-read audit' : 'takes no security or high-risk report (one that names no file counts as high risk)'}. Turn the sandbox on, or use a sandboxed machine.`
 }
 
 /**
