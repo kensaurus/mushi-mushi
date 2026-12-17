@@ -272,6 +272,22 @@ describe('untrusted-output wrapping follows the catalog', () => {
     }
   })
 
+  it('keeps a screenshot link on the MUSHI_STORAGE_ORIGIN domain whole when the server was given it', async () => {
+    // check-no-secrets: ignore-next-line
+    const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1cmwiOiJ1eC9ydW4vYS5wbmciLCJpYXQiOjE3MDB9.abcdefghijklmnopqrstuvwxyz012345'
+    const link = `https://files.selfhost.example/storage/v1/object/sign/screenshots/r1.png?token=${token}`
+    for (const [storageOrigin, kept] of [['https://files.selfhost.example', true], [undefined, false]] as const) {
+      const { stub } = routedFetch({ [`GET /v1/admin/reports/${REPORT_ID}`]: () => ok(reportRow({ screenshot_url: link })) })
+      const server = createMushiServer({ version: '0.0.0-test', apiEndpoint: API_ENDPOINT, apiKey: 'mushi_test_key_0123456789', projectId: PROJECT_ID, fetch: stub, storageOrigin }) // gitleaks:allow
+      const [ct, st] = InMemoryTransport.createLinkedPair()
+      const c = new Client({ name: 'storage-origin-test', version: '0.0.0' }, { capabilities: {} })
+      await Promise.all([server.connect(st), c.connect(ct)])
+      const [text] = textBlocks(await c.callTool({ name: 'get_report_detail', arguments: { reportId: REPORT_ID } }))
+      expect(text.includes(link), String(storageOrigin)).toBe(kept)
+      await c.close()
+    }
+  })
+
   it('leaves a handler-specific wrap alone instead of wrapping twice', async () => {
     const { stub } = routedFetch({ [`GET /v1/admin/reports/${REPORT_ID}`]: () => ok(reportRow()) })
     const c = await connect(stub)

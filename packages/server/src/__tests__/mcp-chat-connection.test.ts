@@ -70,8 +70,9 @@ describe('chat directory requirements on the hosted server', () => {
   })
 
   it("wraps results and resources knowing this deployment's own storage, so only its signed links stay whole", () => {
-    expect(MCP).toContain("wrapUntrustedJson(data, name as string, { storageOrigin: Deno.env.get('SUPABASE_URL') })")
-    expect(MCP).toContain("wrapUntrustedJson(data, uri, { storageOrigin: Deno.env.get('SUPABASE_URL') })")
+    expect(MCP).toContain('wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins() })')
+    expect(MCP).toContain('wrapUntrustedJson(data, uri, { storageOrigin: ownStorageOrigins() })')
+    expect(MCP).toContain("return [Deno.env.get('SUPABASE_URL'), storageOriginOverride(Deno.env.get('MUSHI_STORAGE_ORIGIN'))]")
   })
 
   it('caps a chat result at 150,000 characters with how to narrow it, editors unchanged', () => {

@@ -311,6 +311,7 @@ async function main() {
         scopes,
         features: FEATURES,
         gitRemoteUrl: readGitRemoteUrl,
+        storageOrigin: process.env.MUSHI_STORAGE_ORIGIN,
       })
       log.debug('[mushi-mcp] server instance created', { era: ctx.era })
       return server

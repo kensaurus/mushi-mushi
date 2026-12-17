@@ -52,7 +52,7 @@ import {
   type ResolvableProject,
 } from './project-resolution.js';
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.js';
-import { wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
+import { storageOriginOverride, wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
 import { fenceUntrustedText } from './untrusted-fence.js';
 import { installStdoutGuard } from './stdout-guard.js';
 import { readCaptureBuild, readCapturePages, scoreSummary } from './ux-captures.js';
@@ -462,6 +462,12 @@ export interface MushiServerConfig {
   /** Optional project hint. Used to scope multi-project tools. */
   projectId?: string;
   /**
+   * MUSHI_STORAGE_ORIGIN: storage's own https origin when it is not the API's
+   * (a self-host on two domains). Signed links there stay whole in wrapped
+   * results, as they do on the API's origin.
+   */
+  storageOrigin?: string;
+  /**
    * Granted scopes from the API key. When provided, only tools/resources that
    * require a subset of these scopes are registered. Defaults to ALL_SCOPES.
    */
@@ -509,6 +515,8 @@ const connectorFence = (text: string): string => fenceUntrustedText(text, { max:
 
 export function createMushiServer(config: MushiServerConfig): McpServer {
   const { version, apiEndpoint, apiKey, projectId } = config;
+  /** Where this deployment's signed links live: the API's origin, and MUSHI_STORAGE_ORIGIN when set. */
+  const ownStorage = [apiEndpoint, storageOriginOverride(config.storageOrigin)];
   const doFetch = config.fetch ?? globalThis.fetch;
   // Resolved once per server instance: env is read at construction time so a
   // host can set MUSHI_MCP_TIMEOUT_MS before booting, and tests can inject an
@@ -925,14 +933,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
    */
   function wrappedJsonText(value: unknown, role: UntrustedContentRole) {
     return {
-      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role, { storageOrigin: apiEndpoint }) }],
+      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role, { storageOrigin: ownStorage }) }],
     };
   }
 
   /** Like wrappedJsonText but also carries structuredContent (for outputSchema tools). */
   function wrappedJsonResult(value: unknown, role: UntrustedContentRole) {
     return {
-      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role, { storageOrigin: apiEndpoint }) }],
+      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role, { storageOrigin: ownStorage }) }],
       structuredContent: value as Record<string, unknown>,
     };
   }
@@ -6707,7 +6715,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
             if (b?.type !== 'text' || typeof b.text !== 'string' || isWrappedUntrusted(b.text)) {
               return block;
             }
-            return { ...b, text: wrapUntrustedJson(b.text, name, { storageOrigin: apiEndpoint }) };
+            return { ...b, text: wrapUntrustedJson(b.text, name, { storageOrigin: ownStorage }) };
           }),
         };
       });
@@ -6733,7 +6741,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           contents: r.contents.map((block: unknown) => {
             const b = block as { uri?: unknown; text?: unknown; mimeType?: unknown };
             if (typeof b?.text !== 'string' || isWrappedUntrusted(b.text) || (typeof b.uri === 'string' && unwrappedUris.has(b.uri))) return block;
-            return { ...b, mimeType: 'text/plain', text: wrapUntrustedJson(b.text, typeof b.uri === 'string' ? b.uri : 'resource', { storageOrigin: apiEndpoint }) };
+            return { ...b, mimeType: 'text/plain', text: wrapUntrustedJson(b.text, typeof b.uri === 'string' ? b.uri : 'resource', { storageOrigin: ownStorage }) };
           }),
         };
       });

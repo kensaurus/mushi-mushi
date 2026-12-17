@@ -164,7 +164,7 @@ import {
   type FeatureFilter,
 } from './feature-groups.ts'
 import { chatDescription, chatStep } from './chat-descriptions.ts'
-import { wrapUntrustedJson } from './wrap-untrusted.ts'
+import { storageOriginOverride, wrapUntrustedJson } from './wrap-untrusted.ts'
 import { pinnedProjectRefusal } from './pinned-project.ts'
 import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
@@ -2668,7 +2668,7 @@ async function invokeToolAsResult(
     // A deprecated alias inherits its successor's treatment.
     const text = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
       ? JSON.stringify(data, null, 2)
-      : wrapUntrustedJson(data, name as string, { storageOrigin: Deno.env.get('SUPABASE_URL') })
+      : wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins() })
     // On a chat connection a result past ~150k characters overflows the
     // assistant's context: fail with how to narrow it instead (ADR 0097).
     // Editor connections keep their larger results (codebase digests).
@@ -2758,9 +2758,17 @@ async function handleResourcesRead(params: Record<string, unknown>, ctx: CallCon
     contents: [
       UNWRAPPED_RESOURCES.has(uri)
         ? { uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }
-        : { uri, mimeType: 'text/plain', text: wrapUntrustedJson(data, uri, { storageOrigin: Deno.env.get('SUPABASE_URL') }) },
+        : { uri, mimeType: 'text/plain', text: wrapUntrustedJson(data, uri, { storageOrigin: ownStorageOrigins() }) },
     ],
   }
+}
+
+/**
+ * Where this deployment's signed links live: SUPABASE_URL, and
+ * MUSHI_STORAGE_ORIGIN when storage has its own https domain (a self-host).
+ */
+function ownStorageOrigins(): Array<string | undefined> {
+  return [Deno.env.get('SUPABASE_URL'), storageOriginOverride(Deno.env.get('MUSHI_STORAGE_ORIGIN'))]
 }
 
 /**
