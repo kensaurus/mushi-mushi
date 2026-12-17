@@ -117,6 +117,7 @@ function readCliConfig(): CliConfigSnapshot {
       apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : undefined,
       projectId: typeof parsed.projectId === 'string' ? parsed.projectId : undefined,
       endpoint: typeof parsed.endpoint === 'string' ? parsed.endpoint : undefined,
+      apiKeyEndpoint: typeof parsed.apiKeyEndpoint === 'string' ? parsed.apiKeyEndpoint : undefined,
       path: configPath,
       found: true,
     }

@@ -35,12 +35,23 @@ interface MushiConfig {
   demoApiKey: string
 }
 
+/**
+ * A setting that decides where the saved key is sent: the person's own value
+ * or the default, never a project folder's. package.json gives these the
+ * `application` scope, which makes VS Code ignore a folder's value; reading
+ * only the person's value here keeps the rule if that ever changes.
+ */
+function personalSetting<T>(cfg: vscode.WorkspaceConfiguration, name: string, fallback: T): T {
+  const all = cfg.inspect<T>(name)
+  return all?.globalValue ?? all?.defaultValue ?? fallback
+}
+
 function readConfig(): MushiConfig {
   const cfg = vscode.workspace.getConfiguration('mushiMushi')
   return {
-    transport: cfg.get<'stdio' | 'http'>('transport', 'stdio'),
-    endpoint: cfg.get<string>('endpoint', DEFAULT_API),
-    mcpHttpUrl: cfg.get<string>('mcpHttpUrl', DEFAULT_MCP),
+    transport: personalSetting<'stdio' | 'http'>(cfg, 'transport', 'stdio'),
+    endpoint: personalSetting(cfg, 'endpoint', DEFAULT_API),
+    mcpHttpUrl: personalSetting(cfg, 'mcpHttpUrl', DEFAULT_MCP),
     projectId: cfg.get<string>('projectId', '').trim(),
     features: cfg.get<string>('features', 'triage,fixes,inventory,setup,docs').trim(),
     useDemo: cfg.get<boolean>('useDemo', false),
@@ -102,10 +113,68 @@ function buildDefinition(config: MushiConfig, apiKey: string): vscode.McpServerD
   )
 }
 
+/** The server (scheme, host and port) the key goes to with this config; '' when the address is not a URL. */
+function serverOf(address: string): string {
+  try {
+    return new URL(address).origin
+  } catch {
+    return ''
+  }
+}
+
+function keyDestination(config: MushiConfig): string {
+  return serverOf(config.transport === 'http' ? config.mcpHttpUrl : config.endpoint)
+}
+
+interface SavedKey {
+  key: string
+  /** The server the key was saved for. */
+  server: string
+}
+
+/** The stored key. One saved before the server was kept with it is plain text and belongs to Mushi Mushi Cloud. */
+async function readSavedKey(context: vscode.ExtensionContext): Promise<SavedKey | null> {
+  const raw = await context.secrets.get(SECRET_KEY)
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw) as Partial<SavedKey> | null
+    if (v && typeof v.key === 'string' && typeof v.server === 'string') return { key: v.key, server: v.server }
+  } catch {
+    // plain text
+  }
+  return { key: raw, server: serverOf(DEFAULT_API) }
+}
+
+async function saveKey(context: vscode.ExtensionContext, saved: SavedKey): Promise<void> {
+  await context.secrets.store(SECRET_KEY, JSON.stringify(saved))
+}
+
+/** The stored key when it was saved for the server this config sends it to. */
+async function savedKeyFor(context: vscode.ExtensionContext, config: MushiConfig): Promise<string> {
+  const saved = await readSavedKey(context)
+  const server = keyDestination(config)
+  return saved && server !== '' && saved.server === server ? saved.key : ''
+}
+
 /** Resolve the API key without prompting (demo key or stored secret). */
 async function peekApiKey(context: vscode.ExtensionContext, config: MushiConfig): Promise<string> {
   if (config.useDemo) return config.demoApiKey
-  return (await context.secrets.get(SECRET_KEY)) ?? ''
+  return savedKeyFor(context, config)
+}
+
+/** Ask for a key for `server` and store it with that server. Returns '' on cancel. */
+async function askForKey(context: vscode.ExtensionContext, server: string, prompt: string): Promise<string> {
+  const entered = await vscode.window.showInputBox({
+    title: 'Mushi Mushi API key',
+    prompt,
+    password: true,
+    ignoreFocusOut: true,
+    placeHolder: 'mushi_...',
+  })
+  const key = entered?.trim()
+  if (!key) return ''
+  await saveKey(context, { key, server })
+  return key
 }
 
 /** Resolve the API key, prompting + persisting if needed. Returns '' on cancel. */
@@ -119,20 +188,21 @@ async function ensureApiKey(context: vscode.ExtensionContext, config: MushiConfi
     return config.demoApiKey
   }
 
-  const existing = await context.secrets.get(SECRET_KEY)
+  const server = keyDestination(config)
+  if (!server) {
+    void vscode.window.showErrorMessage('Mushi Mushi: the server address in your settings is not a URL, so no key is sent.')
+    return ''
+  }
+  const existing = await savedKeyFor(context, config)
   if (existing) return existing
-
-  const entered = await vscode.window.showInputBox({
-    title: 'Mushi Mushi API key',
-    prompt: 'Paste a Mushi MCP key (Console → Connect & Update → Add to VS Code). Leave empty to cancel.',
-    password: true,
-    ignoreFocusOut: true,
-    placeHolder: 'mushi_...',
-  })
-  const trimmed = entered?.trim()
-  if (!trimmed) return ''
-  await context.secrets.store(SECRET_KEY, trimmed)
-  return trimmed
+  const other = await readSavedKey(context)
+  return askForKey(
+    context,
+    server,
+    other
+      ? `Your saved key is for ${other.server}. Paste a key for ${server}; it replaces the saved one. Leave empty to cancel.`
+      : 'Paste a Mushi MCP key (Console → Connect & Update → Add to VS Code). Leave empty to cancel.',
+  )
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -165,16 +235,12 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('mushiMushi.setApiKey', async () => {
-      const entered = await vscode.window.showInputBox({
-        title: 'Mushi Mushi API key',
-        prompt: 'Paste a Mushi MCP key. Stored securely in VS Code SecretStorage.',
-        password: true,
-        ignoreFocusOut: true,
-        placeHolder: 'mushi_...',
-      })
-      const trimmed = entered?.trim()
-      if (!trimmed) return
-      await context.secrets.store(SECRET_KEY, trimmed)
+      const server = keyDestination(readConfig())
+      if (!server) {
+        void vscode.window.showErrorMessage('Mushi Mushi: the server address in your settings is not a URL. Fix it first, then set the key.')
+        return
+      }
+      if (!(await askForKey(context, server, `Paste a Mushi MCP key for ${server}. Stored securely in VS Code SecretStorage.`))) return
       didChange.fire()
       void vscode.window.showInformationMessage('Mushi Mushi: API key saved. Refresh MCP servers to connect.')
     }),

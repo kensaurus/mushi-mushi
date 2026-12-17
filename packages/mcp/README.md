@@ -45,7 +45,7 @@ Restart the editor and ask *"what's broken in prod?"*. For Cursor and Claude, `s
 | --- | --- |
 | `MUSHI_API_KEY` | Console → **Connect** or **Editor agents**: mint an `mcp:read` or `mcp:write` key. Not the SDK key from Set up → Test it, and not an AI key from Settings |
 | `MUSHI_PROJECT_ID` | Console → **Manage apps** → the UUID under your app's name |
-| `MUSHI_API_ENDPOINT` | Optional. Only for self-hosting, e.g. `http://localhost:54321/functions/v1/api` |
+| `MUSHI_API_ENDPOINT` | Optional. Only for self-hosting, e.g. `http://localhost:54321/functions/v1/api`. Set `MUSHI_API_KEY` with it: a key saved by `mushi login` is used only for the server it was saved for |
 | `MUSHI_FEATURES` | Optional. Tool groups to expose (see below) |
 
 Claude Desktop does not expand `${VAR}` references in this file; Cursor and VS Code expand `${env:MUSHI_API_KEY}` and Claude Code expands `${MUSHI_API_KEY}`. Keep the key out of any `mcp.json` you commit.

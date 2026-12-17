@@ -5,7 +5,7 @@
  */
 
 import type { Command } from 'commander';
-import { ensureClientId, loadConfig, saveConfig } from '../config.js';
+import { ensureClientId, loadConfig, activeProfileName, saveConfig } from '../config.js';
 import { resolveConsoleUrl, openInBrowser } from '../console-url.js';
 import { firstEndpoint, resolveCloudEndpoint } from '../endpoint.js';
 import {
@@ -14,13 +14,17 @@ import {
   mintProjectKey,
   startDeviceAuth,
   waitForCliToken,
-  type DeviceProject,
 } from '../device-auth.js';
 import { printAuthBanner, printAuthApproved, printAuthFailed } from '../auth-ui.js';
 import { writeProjectBootstrapFiles, type ProjectBootstrapFilesResult } from '../project-bootstrap.js';
+import { mintWizardKeys, planCliConfigUpdate, type WizardMintResult, type WizardMintTarget } from '../init.js';
+import { trySaveKeyToKeychain } from '../keychain.js';
 
 /**
- * Write the CLI config, `.env.local`, and Cursor MCP entry after a project is chosen.
+ * Write the CLI config, `.env.local`, and Cursor MCP entry after a project is
+ * chosen. The app's file gets only the send-only SDK key; the key that can
+ * read reports (`cliKey`) goes into the person's own CLI config, where the
+ * MCP server reads it.
  * @internal Called by `mushi project create` and its unit tests. Not a package export.
  */
 export async function persistProjectCreate(opts: {
@@ -28,21 +32,17 @@ export async function persistProjectCreate(opts: {
   configPath?: string
   endpoint: string
   projectId: string
-  apiKey: string
+  sdkKey: string
+  cliKey?: string
   consoleUrl: string
 }): Promise<ProjectBootstrapFilesResult> {
-  const config = loadConfig(opts.configPath)
-  config.apiKey = opts.apiKey
-  config.endpoint = opts.endpoint
-  config.projectId = opts.projectId
-  config.consoleUrl = opts.consoleUrl
-  saveConfig(config, opts.configPath)
-  return writeProjectBootstrapFiles({
-    cwd: opts.cwd,
-    endpoint: opts.endpoint,
-    projectId: opts.projectId,
-    apiKey: opts.apiKey,
-  })
+  const { projectId, sdkKey, cliKey, endpoint } = opts
+  const existing = loadConfig(opts.configPath, { endpoint })
+  const next = planCliConfigUpdate(existing, { projectId, sdkKey, cliKey }, endpoint)
+  saveConfig({ ...next, apiKeyEndpoint: endpoint, consoleUrl: opts.consoleUrl }, opts.configPath)
+  // The keychain wins over the file on read: a new key has to land there too.
+  if (next.apiKey && next.apiKey !== existing.apiKey) trySaveKeyToKeychain(next.apiKey, activeProfileName(opts.configPath), endpoint)
+  return writeProjectBootstrapFiles({ cwd: opts.cwd, endpoint, projectId, sdkKey })
 }
 
 export function registerProjectCommands(program: Command): void {
@@ -57,9 +57,13 @@ project
   .option('--endpoint <url>', 'Override API endpoint (self-hosted)')
   .addHelpText('after', `
 Signs you in through the browser (no copy-paste), creates or selects a project,
-mints a report:write SDK key, and writes the following to the current directory:
-  .env.local            — MUSHI_API_KEY, MUSHI_PROJECT_ID, MUSHI_API_ENDPOINT
-  .cursor/mcp.json      — pre-filled mcpServers.mushi block for Cursor
+and makes two keys:
+  a send-only SDK key (report:write) for your app, in .env.local
+  a key that can also read reports, for this CLI and your editor, in your own CLI config
+
+It writes these files to the current directory:
+  .env.local            — MUSHI_API_KEY (send-only), MUSHI_PROJECT_ID, MUSHI_API_ENDPOINT
+  .cursor/mcp.json      — pre-filled mcpServers.mushi block for Cursor (no key in it)
 
 Typical first-time flow:
   npx mushi-mushi project create
@@ -116,10 +120,7 @@ Typical first-time flow:
     const ask = (q: string): Promise<string> =>
       new Promise((resolve) => rl.question(q, (a) => resolve(a.trim())))
 
-    let chosen: DeviceProject | undefined
-    let projectId: string | undefined
-    let projectName: string | undefined
-    let apiKey: string | undefined
+    let target: WizardMintTarget | undefined
 
     if (!opts.name && projectsList.length > 0) {
       console.log('')
@@ -132,52 +133,46 @@ Typical first-time flow:
       const choice = await ask(`  Pick a project [1-${projectsList.length + 1}]: `)
       const num = parseInt(choice, 10)
       if (num >= 1 && num <= projectsList.length) {
-        chosen = projectsList[num - 1]
-        projectId = chosen.id
-        projectName = chosen.name
+        target = { kind: 'existing', projectId: projectsList[num - 1]!.id }
       }
     }
 
-    if (!projectId) {
+    if (!target) {
       const newName = opts.name?.trim() || (await ask('  Project name: '))
       if (!newName) {
         rl.close()
         process.stderr.write('\nerror: Project name is required.\n')
         process.exit(2)
       }
-      try {
-        const created = await createProject(endpoint, cliToken, newName)
-        projectId = created.id
-        projectName = created.name
-        apiKey = created.apiKey ?? undefined
-        console.log(`  ✓ Created project "${projectName}"`)
-      } catch (err) {
-        rl.close()
-        process.stderr.write(`\nerror: Could not create project: ${err instanceof Error ? err.message : String(err)}\n`)
-        process.exit(1)
-      }
+      target = { kind: 'new', name: newName }
     }
     rl.close()
 
-    // ── Step 3: mint a report:write key if we selected an existing project ────
-    if (projectId && !apiKey) {
-      apiKey = (await mintProjectKey(endpoint, cliToken, projectId)) ?? undefined
-    }
-
-    if (!projectId || !apiKey) {
-      process.stderr.write('\nerror: Could not obtain an SDK key for the project. Run `mushi login` and try again.\n')
+    // ── Step 3: create the project if it is new, and mint its two keys ────────
+    let minted: WizardMintResult
+    try {
+      minted = await mintWizardKeys({ createProject, mintProjectKey }, { endpoint, cliToken, target, withCliKey: true })
+    } catch (err) {
+      const what = target.kind === 'new' ? 'Could not create project' : 'Could not make an SDK key for the project'
+      process.stderr.write(`\nerror: ${what}: ${err instanceof Error ? err.message : String(err)}\n`)
       process.exit(1)
+    }
+    if (minted.createdName) console.log(`  ✓ Created project "${minted.createdName}"`)
+    if (minted.cliKeyError) {
+      console.log(`  WARN  The key for your editor and this CLI could not be made (${minted.cliKeyError}). Run: mushi login --project-id ${minted.projectId}`)
     }
 
     // ── Step 4: persist config + write project files ─────────────────────────
-    const { envUpdated, mcpUpdated } = await persistProjectCreate({
+    const { envUpdated, mcpUpdated, envIgnored } = await persistProjectCreate({
       endpoint,
-      projectId,
-      apiKey,
+      projectId: minted.projectId,
+      sdkKey: minted.sdkKey,
+      cliKey: minted.cliKey,
       consoleUrl: consoleBase,
     })
     console.log(`\n  OK  ${envUpdated ? 'Updated' : 'Created'} .env.local`)
     console.log(`  OK  ${mcpUpdated ? 'Updated' : 'Created'} .cursor/mcp.json`)
+    if (!envIgnored) console.log('  WARN  git does not ignore .env.local here. Add .env.local to .gitignore before you commit.')
 
     console.log('')
     console.log('  Done! Restart Cursor and ask: "list mushi tools"')

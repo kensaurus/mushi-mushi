@@ -50,6 +50,7 @@ import {
   checkCursorSignIn,
   classifyFailure,
   followUpOne,
+  hostGitRun,
   runProc,
   workOne,
   type Api,
@@ -1326,14 +1327,14 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
   const notReady = new Map<string, string>()
   const origins = new Map<string, string>()
   for (const lane of cfg.lanes) {
-    const g = await runProc('git', ['rev-parse', '--git-dir'], { cwd: lane.repoDir, timeoutMs: 30_000 })
+    const g = await hostGitRun('git', ['rev-parse', '--git-dir'], { cwd: lane.repoDir, timeoutMs: 30_000 })
     if (g.code !== 0) {
       process.stdout.write(`worker: lane ${lane.name}: ${lane.repoDir} is not a git clone; the lane stays out until it is (git clone <repo> ${lane.repoDir}, then restart).\n`)
       notReady.set(lane.name, 'Its folder on this machine is not a git clone (git rev-parse failed); clone the repo there and restart the worker')
       continue
     }
     // Which repository the clone is: conflict claims (ADR 0049) offer only its PRs.
-    const origin = await runProc('git', ['remote', 'get-url', 'origin'], { cwd: lane.repoDir, timeoutMs: 30_000 })
+    const origin = await hostGitRun('git', ['remote', 'get-url', 'origin'], { cwd: lane.repoDir, timeoutMs: 30_000 })
     const repo = origin.code === 0 ? repoOfRemote(origin.stdout) : null
     if (repo) repos.set(lane.name, repo)
     if (origin.code === 0 && origin.stdout.trim()) origins.set(lane.name, origin.stdout.trim())

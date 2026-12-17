@@ -90,7 +90,8 @@ describe('resolveStdioCredentials', () => {
   })
 
   it('accepts an http endpoint for a local self-host', () => {
-    const r = resolveStdioCredentials({ MUSHI_API_ENDPOINT: 'http://127.0.0.1:54321/functions/v1/api' }, CLI_WITH_KEY, DEFAULT_ENDPOINT)
+    const r = resolveStdioCredentials({ MUSHI_API_KEY: 'mushi_local', MUSHI_API_ENDPOINT: 'http://127.0.0.1:54321/functions/v1/api' }, CLI_WITH_KEY, DEFAULT_ENDPOINT)
+    expect(r.apiKey).toBe('mushi_local')
     expect(r.endpoint).toBe('http://127.0.0.1:54321/functions/v1/api')
     expect(r.endpointError).toBeNull()
   })
@@ -106,6 +107,36 @@ describe('resolveStdioCredentials', () => {
       expect(fromEnv.endpointError).toContain('MUSHI_API_ENDPOINT')
     },
   )
+})
+
+describe('the CLI config key goes only to the server it was saved for', () => {
+  const SELF = 'http://192.168.1.20:54321/functions/v1/api'
+  it.each([
+    ['saved with no address (the cloud)', CLI_WITH_KEY, SELF],
+    ['saved for another server', { ...CLI_WITH_KEY, endpoint: 'https://cli.host/functions/v1/api' }, SELF],
+    ['same host on another port', { ...CLI_WITH_KEY, endpoint: 'http://192.168.1.20:8000/functions/v1/api' }, SELF],
+    ['same host without TLS', CLI_WITH_KEY, DEFAULT_ENDPOINT.replace('https:', 'http:')],
+  ] as const)('leaves it out: %s', (_what, cli, endpoint) => {
+    const r = resolveStdioCredentials({ MUSHI_API_ENDPOINT: endpoint }, cli, DEFAULT_ENDPOINT)
+    expect(r).toMatchObject({ apiKey: '', apiKeySource: '', endpoint, savedKeyFor: cli.endpoint ?? DEFAULT_ENDPOINT })
+    const report = missingApiKeyReport({ env: { MUSHI_API_ENDPOINT: endpoint }, cli, resolved: r })
+    expect(report).toContain(`which is not sent to ${endpoint}`)
+    expect(report).toContain(`mushi login --endpoint ${endpoint}`)
+    expect(report).not.toContain(CLI_WITH_KEY.apiKey)
+  })
+
+  it('leaves it out when the CLI endpoint was changed after the key was saved', () => {
+    const cli = { ...CLI_WITH_KEY, endpoint: SELF, apiKeyEndpoint: DEFAULT_ENDPOINT }
+    expect(resolveStdioCredentials({}, cli, DEFAULT_ENDPOINT).apiKey).toBe('')
+    expect(resolveStdioCredentials({ MUSHI_API_ENDPOINT: DEFAULT_ENDPOINT }, cli, DEFAULT_ENDPOINT).apiKey).toBe('mushi_fromcli')
+  })
+
+  it('uses it for the same server on another path, and a key given with the address always', () => {
+    const cli = { ...CLI_WITH_KEY, endpoint: SELF }
+    expect(resolveStdioCredentials({ MUSHI_API_ENDPOINT: SELF.replace('/v1/api', '/v2/api/') }, cli, DEFAULT_ENDPOINT).apiKey).toBe('mushi_fromcli')
+    expect(resolveStdioCredentials({}, cli, DEFAULT_ENDPOINT).apiKey).toBe('mushi_fromcli')
+    expect(resolveStdioCredentials({ MUSHI_API_ENDPOINT: 'https://other.host/api', MUSHI_API_KEY: 'mushi_other' }, cli, DEFAULT_ENDPOINT)).toMatchObject({ apiKey: 'mushi_other', savedKeyFor: null })
+  })
 })
 
 describe('missingApiKeyReport', () => {
