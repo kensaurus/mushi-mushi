@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-setting-marks",
+      "date": "2026-12-17",
+      "title": "Settings that let Mushi Mushi do more say who set them, and ask you to verify",
+      "summary": "Your weekly reading time, N6 targets, the baseline app, Decide for me and early access now show \"Set by the owner, verified\" or \"Not verified\". A change that lets Mushi Mushi do more on its own asks you to verify it's you first. A change that makes it do less saves at once."
+    },
+    {
       "id": "2026-12-17-read-in-code",
       "date": "2026-12-17",
       "title": "A finding read in code says so, and is red only once checked",

@@ -12,6 +12,9 @@
  *          budget against the debt.
  */
 
+import { saveSetting, type SettingMarks } from '../../lib/settingMarks'
+import { SettingMarkChip } from '../settings/SettingMarkChip'
+import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn } from '../ui'
@@ -40,7 +43,8 @@ function parseMinutes(v: string): number | null {
   return v.trim() !== '' && Number.isInteger(n) && n >= MIN && n <= MAX ? n : null
 }
 
-export function AttentionBudgetDrawer({ projectId, attention, onSaved }: { projectId: string; attention: AttentionSummary; onSaved: () => void }) {
+export function AttentionBudgetDrawer({ projectId, attention, onSaved, marks }: { projectId: string; attention: AttentionSummary; onSaved: () => void; marks?: SettingMarks | null }) {
+  const proof = useVerifyItsYou()
   const [open, setOpen] = useState(false)
   const saved = attention.budgetMinutes
   const [value, setValue] = useState(saved == null ? '' : String(saved))
@@ -57,8 +61,11 @@ export function AttentionBudgetDrawer({ projectId, attention, onSaved }: { proje
     if (busy) return
     setBusy(true)
     setMessage(null)
-    const res = await apiFetch(`/v1/admin/projects/${projectId}/attention-budget`, { method: 'PUT', body: JSON.stringify({ weeklyMinutes, ...(newShare == null || weeklyMinutes == null ? {} : { backlogShare: newShare }) }) })
+    const body = { weeklyMinutes, ...(newShare == null || weeklyMinutes == null ? {} : { backlogShare: newShare }) }
+    const change = weeklyMinutes == null ? 'Weekly reading time: cleared' : `Weekly reading time: ${budgetWords(weeklyMinutes)}${newShare == null ? '' : `, ${Math.round(newShare * 100)}% kept for what already waits`}`
+    const res = await saveSetting(proof.ask, change, () => apiFetch(`/v1/admin/projects/${projectId}/attention-budget`, { method: 'PUT', body: JSON.stringify(body) }))
     setBusy(false)
+    if (!res) return
     if (!res.ok) {
       setMessage(res.error?.message ?? 'Your weekly reading time was not saved.')
       return
@@ -88,6 +95,8 @@ export function AttentionBudgetDrawer({ projectId, attention, onSaved }: { proje
         <Btn kind="open" size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="attention-budget-open">
           {saved == null ? 'Set your weekly reading time' : 'Change your weekly reading time'}
         </Btn>
+        {saved == null ? null : <SettingMarkChip marks={marks} keys={['attention_budget', 'backlog_share']} />}
+        {proof.dialog}
       </div>
       {attention.week ? <StackedShareBar className="max-w-xl" segments={weekSegments(attention.week)} ariaLabel={`Your ${minutesWords(attention.week.budgetMinutes)} a week, in minutes`} /> : null}
       <p className="text-sm text-fg" data-testid="attention-backlog-line">
