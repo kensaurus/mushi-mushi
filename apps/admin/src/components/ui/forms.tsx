@@ -60,6 +60,8 @@ export interface SegmentedControlOption<T extends string> {
   id: T
   label: string
   count?: number | string
+  /** Hover text, when the word cannot carry the rule (`tabs` only). */
+  hint?: string
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -123,6 +125,7 @@ export function SegmentedControl<T extends string>({
               type="button"
               role="tab"
               aria-selected={active}
+              title={opt.hint}
               disabled={disabled}
               onClick={() => {
                 if (!disabled) onChange(opt.id)
@@ -373,22 +376,6 @@ export function btnClassName({
 }): string {
   const v = intent ? ACTION_INTENT_VARIANT[intent] : variant
   return `${BTN_BASE} ${FORCED_EDGE[strengthOf(v)]} ${BTN_SIZES[size]} ${BTN_VARIANTS[v]} ${className}`.trim()
-}
-
-/**
- * A row action's intent as a small sealed icon, for the quiet row button (ADR 0081): every row's
- * action keeps the same outline `sm` button, and the seal keeps the owner's hues (2026-11-27: Fix
- * red, Triage yellow) without a filled block per row. It was a bare dot until ADR 0130: a dot
- * told Fix from Triage by colour alone. Neutral and primary intents draw nothing.
- */
-export function IntentDot({ intent }: { intent: ActionIntent }) {
-  if (intent !== 'fix' && intent !== 'triage') return null
-  const spec = BUTTON_KINDS[intent]
-  return (
-    <span aria-hidden="true" className={`grid size-4.5 shrink-0 place-items-center rounded-full ${spec.cellOn.rest}`} data-intent={intent}>
-      <ButtonGlyphIcon name={spec.glyph} size={12} />
-    </span>
-  )
 }
 
 /** The kinds an `intent` already names. `primary` and `neutral` say strength, not kind. */

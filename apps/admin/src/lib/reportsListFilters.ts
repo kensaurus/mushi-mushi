@@ -41,6 +41,7 @@ export interface ReportListFacets extends ReportStatusStats {
  * backlog". Re-check 2026-12-01 night: the subtitle said "Bugs your users ran
  * into" over a list where 10 of 15 were backlog items and none came from a
  * person. Null before the counts load (or from an older API).
+ * @internal Exported for tests.
  */
 export function bugsSourceLine(bySourceKind: Record<string, number> | null | undefined): string | null {
   if (!bySourceKind) return null
@@ -60,8 +61,7 @@ export function bugsSourceLine(bySourceKind: Record<string, number> | null | und
 
 /**
  * The Bugs page's subtitle, never a claim that people ran into them. Where the bugs came from is
- * drawn beside the severity counts (components/reports/BugSourceBar.tsx, owner 2026-12-08), so the
- * subtitle keeps only how the list is ranked.
+ * counted in the From filter (ReportsFilterBar), so the subtitle keeps only how the list is ranked.
  */
 export function bugsPurpose(bySourceKind: Record<string, number> | null | undefined): string {
   const line = bugsSourceLine(bySourceKind)
@@ -108,11 +108,6 @@ export function openChipNote(facets: Pick<ReportListFacets, 'openCount' | 'bySta
  */
 export function chipStats(facets: ReportListFacets | null | undefined, stats: ReportStatusStats | null): ReportStatusStats | null {
   return facets ?? stats
-}
-
-/** "12 shown" beside the chips while a filter the chips do not set is on; null otherwise. */
-export function shownNote(total: number, otherFilters: boolean): string | null {
-  return otherFilters ? `${total} shown` : null
 }
 
 /** "3 test reports hidden", when the list left some out and "From: Test" is not on. */
@@ -184,6 +179,9 @@ export const STATUS_CHIPS: ReadonlyArray<{
   { value: 'reopened', label: 'Reopened', tone: 'warn' },
   { value: 'dismissed', label: 'Dismissed', tone: 'default' },
 ]
+
+/** The statuses Open adds up to: a filter inside Open, not a tab beside it. */
+export const OPEN_PARTS: readonly string[] = ['new', 'classified', 'reopened']
 
 /**
  * Whether a status chip is worth showing. "Verified 0" / "Reopened 0" were

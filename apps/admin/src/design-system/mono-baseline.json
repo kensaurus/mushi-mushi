@@ -188,7 +188,6 @@
   "components/reports/DispatchFixPreflight.tsx": 1,
   "components/reports/HelpOverlay.tsx": 1,
   "components/reports/ReportPicker.tsx": 1,
-  "components/reports/ReportRowSummaryMeta.tsx": 2,
   "components/research/ResearchSessionTable.tsx": 2,
   "components/research/ResearchSnippetCard.tsx": 2,
   "components/rewards/WebhookSecretReveal.tsx": 1,

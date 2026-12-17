@@ -1,143 +1,180 @@
 /**
- * FILE: apps/admin/src/components/reports/ReportsQuickFilters.test.tsx
- * PURPOSE: The reports quick-filter rail keeps its status/severity divider
- *          from wrapping onto its own line at phone width.
+ * @vitest-environment jsdom
  *
- * OVERVIEW:
- * - Renders the chip toolbar to static markup
- * - Asserts the two chip groups stack below sm and the divider stays
- *   inside the severity group, hidden until sm
- *
- * DEPENDENCIES:
- * - react-dom/server renderToStaticMarkup
- * - ReportsQuickFilters
- *
- * USAGE:
- * - vitest include src/**\/*.test.tsx
- *
- * NOTES:
- * - Markup only. Counts load in an effect, so this does not hit the API.
+ * The two lines over the Bugs list (ADR 0147): where the bugs stand and how bad they are, each number a
+ * filter; then one filter row, with everything that is on shown as a chip a person can take off.
  */
 
-import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { act, createElement, type ComponentProps } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const asked = vi.hoisted(() => ({ paths: [] as Array<string | null> }))
+vi.mock('../../lib/usePageData', () => ({
+  usePageData: (path: string | null) => {
+    asked.paths.push(path)
+    return { data: path ? { total: 9, openCount: 7, byStatus: { verified: 1 } } : null, loading: false, error: null, reload: () => {} }
+  },
+}))
+
 import { ReportsQuickFilters } from './ReportsQuickFilters'
-import { ReportsFilterBar } from './ReportsFilterBar'
+import { ReportsFilterBar, type BugFilters } from './ReportsFilterBar'
 
-describe('ReportsQuickFilters divider', () => {
-  it('stacks the chip groups and hides the divider below sm', () => {
-    const html = renderToStaticMarkup(
-      <ReportsQuickFilters status="" severity="" onSetFilter={vi.fn()} />,
-    )
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
 
-    const toolbarAt = html.indexOf('role="toolbar"')
-    const toolbar = html.slice(Math.max(0, toolbarAt - 500), toolbarAt)
-    expect(toolbar).toContain('flex-col')
-    expect(toolbar).toContain('sm:flex-row')
-    expect(toolbar).not.toContain('flex-wrap')
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  asked.paths = []
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
 
-    const severityAt = html.indexOf('aria-label="Severity filters"')
-    const dividerAt = html.indexOf('w-px')
-    const criticalAt = html.indexOf('>Critical<')
-    expect(severityAt).toBeGreaterThan(-1)
-    expect(dividerAt).toBeGreaterThan(severityAt)
-    expect(criticalAt).toBeGreaterThan(dividerAt)
+const FACETS = { total: 469, openCount: 63, byStatus: { new: 1, classified: 62, fixing: 12, fixed: 299 }, bySeverity: { high: 200 }, bySeverityOpen: { high: 28, medium: 29, low: 6 }, bySourceKind: { user: 53, sentry: 4 } }
 
-    const divider = html.slice(dividerAt - 120, dividerAt + 40)
-    expect(divider).toContain('hidden')
-    expect(divider).toContain('sm:inline-block')
+describe('the state tabs and severity numbers', () => {
+  const show = (over: Partial<ComponentProps<typeof ReportsQuickFilters>> = {}) => {
+    const onSetFilter = vi.fn()
+    act(() => root.render(createElement(ReportsQuickFilters, { status: 'open', severity: '', facets: FACETS, onSetFilter, ...over })))
+    return onSetFilter
+  }
+  const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tab"]')]
+  const tab = (label: string) => tabs().find((t) => t.textContent!.startsWith(label))!
+  const numbers = () => [...host.querySelectorAll<HTMLElement>('[data-testid="reports-severity-counts"] button')]
+
+  it('counts the rows each tab lists, and hides a state with none (ADR 0139: Live, never Fixed)', () => {
+    show()
+    expect(tabs().map((t) => t.textContent)).toEqual(['Open63', 'Fixing12', 'Live299', 'All469'])
+    expect(tab('Open').getAttribute('aria-selected')).toBe('true')
+    expect(tab('Open').title).toContain('1 new and 62 classified')
+    expect(asked.paths.every((p) => p === null)).toBe(true)
+  })
+
+  it('a tab and a number each set one filter; a second press on a number takes it off', () => {
+    const set = show()
+    act(() => tab('Fixing').click())
+    expect(set).toHaveBeenLastCalledWith('status', 'fixing')
+    act(() => tab('All').click())
+    expect(set).toHaveBeenLastCalledWith('status', '')
+    expect(numbers().map((b) => b.textContent)).toEqual(['◆28high', '●29medium', '○6low'])
+    act(() => numbers()[0]!.click())
+    expect(set).toHaveBeenLastCalledWith('severity', 'high')
+    const again = show({ severity: 'high' })
+    expect(numbers()[0]!.getAttribute('aria-pressed')).toBe('true')
+    act(() => numbers()[0]!.click())
+    expect(again).toHaveBeenLastCalledWith('severity', '')
+  })
+
+  it('says when the numbers count closed bugs too, and keeps Open chosen on a part of it', () => {
+    show({ status: 'fixing' })
+    expect(host.textContent).toContain('Any status:')
+    show({ status: 'reopened' })
+    expect(tab('Open').getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('asks for the app totals only when the API sent no counts with the list', () => {
+    show({ facets: undefined })
+    expect(asked.paths).not.toContain('/v1/admin/stats')
+    show({ facets: null })
+    expect(asked.paths).toContain('/v1/admin/stats')
+    expect(tab('Confirmed').textContent).toBe('Confirmed1')
   })
 })
 
-// Live walk 2026-12-01: the chips counted every report while the list followed "From".
-describe('counts from the list itself (facets)', () => {
-  it('uses the list’s facets when sent, and shows the note after the chips', () => {
-    const facets = { total: 3, openCount: 2, byStatus: { new: 2, fixed: 1 }, bySeverity: { high: 3 }, bySeverityOpen: { high: 2 } }
-    const html = renderToStaticMarkup(
-      <ReportsQuickFilters status="open" severity="" onSetFilter={vi.fn()} facets={facets} note={<span data-testid="note">3 shown</span>} />,
-    )
-    const doc = new DOMParser().parseFromString(html, 'text/html')
-    const text = doc.body.textContent ?? ''
-    // A bucket with none hides once counts are known; one with rows shows.
-    // ADR 0139: the fixed bucket reads Live; Confirmed (verified) has none, so it hides.
-    expect(text).toContain('Live')
-    expect(text).not.toContain('Fixed')
-    expect(text).not.toContain('Confirmed')
-    expect(text).toContain('Open:')
-    expect(doc.querySelector('[data-testid="note"]')?.textContent).toBe('3 shown')
-  })
-
-  it('without facets it waits for /v1/admin/stats and shows every chip', () => {
-    const html = renderToStaticMarkup(<ReportsQuickFilters status="open" severity="" onSetFilter={vi.fn()} />)
-    const text = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
-    expect(text).toContain('Confirmed')
-    expect(text).toContain('Any status:')
-  })
-})
-
-// Owner 2026-11-18: the chips and the search/select bar were two filter rows.
-// They are one row now: the chips lead the bar, with no sticky box of their own.
-describe('one filter row', () => {
-  it('puts the status and severity chips in the same row as search and the selects', () => {
-    const html = renderToStaticMarkup(
-      <ReportsFilterBar
-        searchInput=""
-        onSearchInputChange={vi.fn()}
-        searchInputRef={{ current: null }}
-        status=""
-        category=""
-        severity=""
-        contextChips={[]}
-        hasFilters={false}
-        onSetFilter={vi.fn()}
-        onClearAll={vi.fn()}
-        quickFilters={<ReportsQuickFilters status="" severity="" onSetFilter={vi.fn()} inline />}
-      />,
-    )
-    const doc = new DOMParser().parseFromString(html, 'text/html')
-    const row = doc.querySelector('[data-testid="reports-filter-row"]')!
-    expect(row.querySelector('[role="toolbar"][aria-label="Quick filters"]')).not.toBeNull()
-    expect(row.querySelector('input[type="search"]')).not.toBeNull()
-    expect(row.querySelector('select[aria-label="Filter by platform"]')).not.toBeNull()
-    // The inline chips carry no sticky box; the row is the one sticky bar.
-    expect(row.querySelector('[role="toolbar"]')!.className).not.toContain('sticky')
-    expect(row.className).toContain('lg:sticky')
-    // "Any status:" still says the severity counts include fixed bugs.
-    expect(row.textContent).toContain('Any status:')
-  })
-})
-
-// Live walk 2026-12-04 (P3): eleven "already fixed" verdicts took eleven page visits to close.
-// The list filters to them (ADR 0104); the More filters group stays open while it is set.
-describe('"Agent says already fixed" filter', () => {
-  const bar = (verdict: string) =>
-    new DOMParser().parseFromString(
-      renderToStaticMarkup(
-        <ReportsFilterBar
-          searchInput=""
-          onSearchInputChange={vi.fn()}
-          searchInputRef={{ current: null }}
-          status=""
-          category=""
-          severity=""
-          verdict={verdict}
-          contextChips={[]}
-          hasFilters={Boolean(verdict)}
-          onSetFilter={vi.fn()}
-          onClearAll={vi.fn()}
-        />,
+describe('the filter row', () => {
+  const OFF: BugFilters = { status: 'open', severity: '', breakdown: '', source: '', category: '', platform: '', sdkPackage: '', origin: '', verdict: '', days: '' }
+  const recent = vi.fn(() => null)
+  const show = (filters: Partial<BugFilters> = {}, over: Partial<ComponentProps<typeof ReportsFilterBar>> = {}) => {
+    const onSetFilter = vi.fn()
+    act(() =>
+      root.render(
+        createElement(ReportsFilterBar, {
+          searchInput: '', onSearchInputChange: vi.fn(), searchInputRef: { current: null }, filters: { ...OFF, ...filters }, facets: FACETS,
+          contextChips: [], onSetFilter, onClearAll: vi.fn(), savedViews: 'Saved views', recent: createElement(recent), ...over,
+        }),
       ),
-      'text/html',
     )
+    return onSetFilter
+  }
+  const select = (name: string) => host.querySelector<HTMLSelectElement>(`[data-testid="reports-filter-${name}"]`)
+  const pick = (el: HTMLSelectElement, value: string) => act(() => {
+    el.value = value
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  const more = () => host.querySelector<HTMLButtonElement>('[data-testid="reports-more-filters-toggle"]')!
+  const chips = () => [...host.querySelectorAll('[aria-label="Active report filters"] button[aria-label]')].map((b) => b.getAttribute('aria-label'))
 
-  it('offers it, and shows it as a chip and an open group when set', () => {
-    const off = bar('')
-    const select = off.querySelector('[data-testid="reports-verdict-filter"]') as HTMLSelectElement
-    expect([...select.options].map((o) => o.textContent)).toEqual(['Any agent answer', 'Agent says already fixed'])
-    expect(off.querySelector('[data-testid="reports-more-filters"]')!.className).toContain('hidden')
+  it('is one row: search, severity, how it broke, from, More; the rest is read only once More opens', () => {
+    recent.mockClear()
+    show()
+    const row = host.querySelector('[data-testid="reports-filter-row"]')!
+    expect([...row.querySelectorAll('input, select, button')].map((e) => e.getAttribute('aria-label') ?? e.textContent)).toEqual([
+      'Search reports by summary or description', 'Filter by severity', 'Filter by how it broke', 'Filter by where the bug came from', 'More',
+    ])
+    expect(host.querySelector('[data-testid="reports-more-filters"]')).toBeNull()
+    expect(recent).not.toHaveBeenCalled()
+    act(() => more().click())
+    for (const name of ['part', 'category', 'platform', 'sdkPackage', 'origin', 'verdict']) expect(select(name), name).not.toBeNull()
+    expect(recent).toHaveBeenCalled()
+    expect(host.textContent).toContain('Saved views')
+  })
 
-    const on = bar('already_fixed')
-    expect(on.querySelector('[data-testid="reports-more-filters"]')!.className).not.toContain('hidden')
-    expect(on.body.textContent).toContain('says already fixed')
+  it('sets how it broke by kind or by its plain words, and shows a deep link in words', () => {
+    const set = show()
+    const broke = select('breakdown')!
+    expect([...broke.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Time', 'Reality', 'Failure', 'Words', 'Body and habit', 'Others'])
+    expect(broke.textContent).toContain('Kept waiting')
+    pick(broke, 'R')
+    expect(set).toHaveBeenLastCalledWith('breakdown', 'R')
+    const off = show({ breakdown: 'ack' })
+    expect(select('breakdown')!.selectedOptions[0]!.textContent).toBe('Nothing happened')
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Remove How it broke filter"]')!.click())
+    expect(off).toHaveBeenLastCalledWith('breakdown', '')
+  })
+
+  // The "From" bar's numbers live in the filter that uses them.
+  it('counts each source in the From list, until one is picked', () => {
+    show()
+    expect([...select('source')!.options].slice(0, 3).map((o) => o.textContent)).toEqual(['From', 'User report (53)', 'Sentry (4)'])
+    show({ source: 'sentry' })
+    expect(select('source')!.selectedOptions[0]!.textContent).toBe('Sentry')
+  })
+
+  it('reaches New, Classified and Reopened as parts of Open, and back', () => {
+    const set = show()
+    act(() => more().click())
+    expect([...select('part')!.options].map((o) => o.textContent)).toEqual(['Part of Open', 'New (1)', 'Classified (62)', 'Reopened (0)'])
+    pick(select('part')!, 'reopened')
+    expect(set).toHaveBeenLastCalledWith('status', 'reopened')
+    const back = show({ status: 'reopened' })
+    expect(chips()).toEqual(['Remove Status filter'])
+    pick(select('part')!, '')
+    expect(back).toHaveBeenLastCalledWith('status', 'open')
+  })
+
+  // Live walk 2026-12-04: eleven "already fixed" answers took eleven page visits to close.
+  it('a filter set under a closed More is never hidden: More counts it and a chip takes it off', () => {
+    const set = show({ verdict: 'already_fixed', days: '14', status: 'unresolved' }, { contextChips: [{ key: 'area', label: 'Area', value: 'Checkout' }] })
+    expect(more().textContent).toBe('More (1)')
+    expect(host.textContent).toContain('says already fixed')
+    expect(host.textContent).toContain('last 14 days')
+    expect(chips()).toEqual(['Remove Status filter', 'Remove Agent filter', 'Remove Created filter', 'Remove Area filter'])
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Remove Agent filter"]')!.click())
+    expect(set).toHaveBeenLastCalledWith('verdict', '')
+  })
+
+  it('a state with its own tab needs no chip', () => {
+    show({ status: 'fixing' })
+    expect(chips()).toEqual([])
   })
 })

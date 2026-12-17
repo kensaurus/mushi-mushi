@@ -987,7 +987,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
   '/reports': {
     title: 'Bugs',
     description:
-      'Status banner first — then Overview for the big picture, Queue to review bugs, Severity for 14-day trends.',
+      'Every bug in your app. Pick one to see what broke and what to do next.',
     sections: { snapshot: 'Summary' },
     statLabels: {
       total14d: 'Last 14 days',
@@ -1014,12 +1014,13 @@ const PAGE_COPY: Record<string, PageCopy> = {
       whatIsIt:
         "A list of bugs from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad they are and how many people they reach.",
       useCases: [
-        'Read the status banner — red = critical bugs waiting, green = queue current',
-        'Queue tab: navigate with j/k, bulk dismiss, send to auto-fix',
-        'Severity tab: 14-day sparklines — click a tile to filter the queue',
+        'Pick a tab for where the bugs stand, or a severity number to see only those',
+        'Click a bug to see it beside the list, then fix or dismiss it there',
+        'Tick several bugs to change them together',
+        'More holds the other filters, the last 14 days by severity, and your saved views',
       ],
       howToUse:
-        'Overview for posture + top priority. Queue for the sortable table. Severity for trends. Refresh reloads stats + list.',
+        'j and k move, Enter opens the full report, Space adds its screenshot and logs, x ticks a row, / searches, ? lists every key.',
     },
   },
   '/graph': {

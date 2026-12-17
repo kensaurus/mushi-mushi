@@ -1,18 +1,17 @@
 /**
- * Heatmap / meter cells for the triage table — numeric values rendered as
- * scannable color scales instead of plain text (NN/g #6 Recognition).
+ * The marks a Bugs row and its panel share: the severity (shape and word), how many people it reached,
+ * and "Check the evidence".
  */
 
 import { SeverityPill, Tooltip } from '../ui'
-import { SEVERITY_TRAFFIC } from '../../lib/severityTraffic'
-import { BADGE_DOT_LABEL } from '../../lib/chipTone'
+import { BADGE_DOT_LABEL, severityTone } from '../../lib/chipTone'
+import { mayBeRed } from '../../lib/reportProvenance'
+import { reportSourceKind, showsSeverity } from '../../lib/reportSourceKind'
+import { ReportSourceTag } from './ReportSourceTag'
 import {
   blastRadiusBlockTone,
   blastRadiusFilledBlocks,
   blastRadiusIntensity,
-  recencyBarTone,
-  recencyFreshness,
-  recencyHours,
 } from './reportMetricViz'
 import { gradedHappenedEvidence } from '../../lib/assessment'
 import type { ReportRow } from './types'
@@ -56,33 +55,21 @@ export function LookFirstChip({ bugState, row, className = '' }: LookFirstChipPr
   )
 }
 
-interface SeverityCellProps {
-  severity: string | null | undefined
-  /** A finding read in code that nobody checked: its severity in words, never red (ADR 0143). */
-  muted?: boolean
-}
-
-/** Severity as a SeverityPill: glyph + word in the severity tone (Crit red =
- *  the Fix button, High amber = Triage). It replaced a 4-segment strip plus a
- *  tinted "Crit" word that read as highlighted text (2026-11-27). */
-export function TableSeverityCell({ severity, muted = false }: SeverityCellProps) {
-  if (!severity) {
-    return <span className="text-2xs text-fg-muted">—</span>
-  }
-  const traffic = SEVERITY_TRAFFIC[severity as keyof typeof SEVERITY_TRAFFIC]
-  if (muted) {
-    return (
-      <span className="text-2xs text-fg-muted" title="Not checked yet, so not shown in colour" data-testid="severity-unchecked">
-        {traffic?.label ?? severity}
-      </span>
-    )
-  }
+/**
+ * The row's severity, drawn once: its shape and its word. A finding read in code that nobody checked
+ * keeps the shape in grey, never its colour (ADR 0143). A setup task or a test is not a bug, so it
+ * says what it is instead.
+ */
+export function RowSeverity({ row }: { row: ReportRow }) {
+  if (!showsSeverity(reportSourceKind(row))) return <ReportSourceTag report={row} />
+  if (!row.severity) return <span className="text-sm text-fg-muted" title="Not scored yet">—</span>
+  if (mayBeRed(row)) return <SeverityPill severity={row.severity} className="text-sm!" />
+  const s = severityTone(row.severity)
   return (
-    <Tooltip portal content={`Severity: ${traffic?.label ?? severity}`}>
-      <span className="inline-flex min-w-0 max-w-full">
-        <SeverityPill severity={severity} short />
-      </span>
-    </Tooltip>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-fg-muted" title="Not checked yet, so not shown in colour" data-testid="severity-unchecked">
+      <span aria-hidden="true" className="leading-none">{s.glyph}</span>
+      {s.label}
+    </span>
   )
 }
 
@@ -116,60 +103,6 @@ export function BlastRadiusMeter({ value, tooltip }: BlastRadiusMeterProps) {
           ×{value}
         </span>
       </span>
-    </Tooltip>
-  )
-}
-
-/** Recency row with external label (keeps formatRelative in ReportRowView). */
-export function RecencyHeatLabel({
-  createdAt,
-  label,
-  className = '',
-  wrapperClass = '',
-  /** Table action column — text-only age to avoid overlapping the CTA row. */
-  compact = false,
-}: {
-  createdAt: string
-  label: string
-  className?: string
-  wrapperClass?: string
-  compact?: boolean
-}) {
-  const hours = recencyHours(createdAt)
-  const freshness = recencyFreshness(hours)
-  const tone = recencyBarTone(hours)
-  const full = new Date(createdAt).toLocaleString()
-
-  if (compact) {
-    return (
-      <Tooltip portal content={full} className={wrapperClass || undefined}>
-        <span className={`block w-full truncate text-right text-3xs text-fg-faint tabular-nums leading-none cursor-help ${className}`}>
-          {label}
-        </span>
-      </Tooltip>
-    )
-  }
-
-  return (
-    <Tooltip portal content={full} className={wrapperClass || undefined}>
-      <div className={`flex min-w-0 w-full flex-col items-stretch gap-0.5 ${className}`}>
-        <div
-          className="h-1 w-full overflow-hidden rounded-full bg-fg-faint/15 border border-edge-subtle/60"
-          role="progressbar"
-          aria-valuenow={Math.round(freshness * 100)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={`Report age: ${label}`}
-        >
-          <div
-            className={`h-full rounded-full motion-safe:transition-[width] ${tone}`}
-            style={{ width: `${Math.round(freshness * 100)}%` }}
-          />
-        </div>
-        <span className="self-end text-2xs text-fg-faint tabular-nums cursor-help whitespace-nowrap">
-          {label}
-        </span>
-      </div>
     </Tooltip>
   )
 }

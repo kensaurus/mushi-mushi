@@ -56,7 +56,7 @@ Radius is for controls only (≤ 6 px). Guard: the `mushi-mushi/no-layout-box` l
 | A row or inline action | `<Btn intent="fix">Fix →</Btn>`, `intent="triage"`, `"primary"`, `"neutral"`, `"destructive"`; `btnClassName({ intent })` when it can't be a `Btn` | per-page `bg-brand text-brand-fg` pills |
 | Freshness | `FreshnessPill` | — |
 
-Intent → colour: `fix` = solid danger red (the Critical hue), `triage` = solid amber `warn-fill` with **dark** ink (white on yellow fails AA; this is the High hue), `primary` = brand, `neutral` = ghost, `destructive` = red confirm (never a row action). The map is in `lib/actionIntent.ts`, and `reportRowIntent(status)` picks one for a report row.
+Intent → colour: `fix` = solid danger red (the Critical hue), `triage` = solid amber `warn-fill` with **dark** ink (white on yellow fails AA; this is the High hue), `primary` = brand, `neutral` = ghost, `destructive` = red confirm (never a row action). The map is in `lib/actionIntent.ts`.
 
 **Don't:** hand-roll a label `<span>` with a tone (ESLint `mushi-mushi/no-ad-hoc-tinted-chip`), put text on a flat tint with no edge, append `border`/`ring-1` to a `CHIP_TONE` recipe, or mix your own `/50` alpha. A heat-map cell, a full-width diff line, or a preview of the host app's own palette may keep a fill; mark it `// mushi-mushi-allowlist: <reason>`.
 

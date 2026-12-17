@@ -93,8 +93,6 @@
   "components/report-detail/ReportTriageBar.tsx": 1,
   "components/reports/DispatchFixPreflight.tsx": 1,
   "components/reports/DispatchPreflightBanner.tsx": 1,
-  "components/reports/ReportsFilterBar.tsx": 1,
-  "components/reports/ReportsTable.tsx": 1,
   "components/reports/SignalsList.tsx": 1,
   "components/research/ResearchSessionTable.tsx": 1,
   "components/rewards/tabs/SandboxSimulatorTab.tsx": 1,

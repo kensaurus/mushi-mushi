@@ -28,10 +28,3 @@ export const ACTION_INTENT_VARIANT = {
   neutral: 'ghost',
   destructive: 'destructive',
 } as const satisfies Record<ActionIntent, string>
-
-/** A report row's next move: Fix once Mushi has classified it, Triage while it is new, View when closed. */
-export function reportRowIntent(status: string): ActionIntent {
-  if (status === 'classified' || status === 'fixing') return 'fix'
-  if (status === 'fixed' || status === 'verified' || status === 'resolved' || status === 'dismissed') return 'neutral'
-  return 'triage'
-}
