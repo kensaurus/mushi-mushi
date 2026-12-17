@@ -9,6 +9,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { parseRiskKindFilter, SECURITY_REPORT_SOURCES, securityLine } from '../../supabase/functions/_shared/security-findings.ts'
+import { isSecurityReason, SECURITY_REASON_WORDS } from '../../supabase/functions/_shared/security-words.ts'
+import { SECURITY_REASON_WORDS as SCRIPT_WORDS } from '../../../../scripts/backfill-agent-report-provenance.mjs'
 
 const P = '10000000-0000-4000-8000-000000000001'
 const OTHER = '10000000-0000-4000-8000-000000000002'
@@ -106,6 +108,26 @@ describe('the rule', () => {
   it('a report marked as a security risk counts, whatever filed it', async () => {
     fake = makeFakeDb({ reports: [report('marked', { risk_kind: 'security', evidence_level: 'verified', custom_metadata: { source: 'admin_file' } })], fix_attempts: [] })
     expect(((await (await get()).json()) as { data: Record<string, number> }).data).toMatchObject({ open: 1, verified: 1, notRated: 0 })
+  })
+
+  it('a privacy problem is a security finding too, in English or Japanese', async () => {
+    fake = makeFakeDb({
+      reports: [
+        report('privacy', { custom_metadata: { source: 'admin_file', ...later('Verified privacy problem (account switch).') } }),
+        report('ja-security', { custom_metadata: { source: 'admin_file', ...later('セキュリティの修正は手で出す') } }),
+        report('ja-privacy', { custom_metadata: { source: 'admin_file', ...later('プライバシー: 他人のデータが見える') } }),
+        report('wrong-repo', { custom_metadata: { source: 'admin_file', ...later('Backend bug: fixes go to the frontend repo.') } }),
+      ],
+      fix_attempts: [],
+    })
+    expect(((await (await get()).json()) as { data: Record<string, number> }).data).toMatchObject({ open: 3, held: 3 })
+    expect(isSecurityReason('PRIVACY: one user sees another')).toBe(true)
+    expect(isSecurityReason('wrong repository')).toBe(false)
+    expect(isSecurityReason(null)).toBe(false)
+  })
+
+  it('the relabelling script uses the same words', () => {
+    expect(SCRIPT_WORDS).toEqual([...SECURITY_REASON_WORDS])
   })
 
   it('refuses an unknown risk_kind instead of listing everything', () => {

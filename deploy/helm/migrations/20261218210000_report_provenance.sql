@@ -22,7 +22,8 @@
 --                            the model that wrote the finding, and the model or rule that checked
 --                            it. An unknown author cannot be checked by "another" family.
 --   reports.risk_kind        'security' or 'data_loss': a harm that may not have reached
---                            anyone yet. Shown as a risk, with no experience breakdown.
+--                            anyone yet. Security includes privacy (one person's data shown
+--                            to another). Shown as a risk, with no experience breakdown.
 --   reports.detector         what found it ('security_check', 'audit:plan-rls-audit'), so
 --                            each detector's record can be read.
 --
@@ -91,7 +92,7 @@ comment on column public.reports.known_by is
 comment on column public.reports.evidence_level is
   'For a finding no person ran into: suspected, verified or reproduced. Null reads as suspected for a finding; a person''s own report has none.';
 comment on column public.reports.risk_kind is
-  'A harm that may not have reached anyone yet: security or data_loss. No experience breakdown.';
+  'A harm that may not have reached anyone yet: security (privacy too: one person''s data shown to another) or data_loss. No experience breakdown.';
 comment on column public.reports.detector is
   'What found it, for each detector''s record (security_check, audit:<skill>).';
 
