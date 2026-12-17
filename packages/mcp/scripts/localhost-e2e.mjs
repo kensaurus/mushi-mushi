@@ -178,10 +178,19 @@ function checkTrue(label, value) {
   else { console.error(`  ✗ ${label}`); failed++ }
 }
 
+/** A tool result's JSON: structuredContent, or the text block taken out of its <mushi-data> wrapper. */
+function toolJsonOf(result) {
+  if (result?.structuredContent) return result.structuredContent
+  const text = result?.content?.[0]?.text ?? '{}'
+  const m = text.match(/^<mushi-data role="[^"]*">\n[\s\S]*?\n<content>\n([\s\S]*)\n<\/content>\n<\/mushi-data>$/)
+  return JSON.parse(m ? m[1] : text)
+}
+
 function jsonFromTool(res) {
   const content = res.content
   if (!Array.isArray(content) || content[0]?.type !== 'text') throw new Error('tool returned non-text content')
-  return JSON.parse(content[0].text)
+  // Every tool's text is wrapped in data delimiters unless the catalog lists it (UNWRAPPED_TOOLS).
+  return toolJsonOf(res)
 }
 
 // ---------------------------------------------------------------------------

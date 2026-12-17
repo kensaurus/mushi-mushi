@@ -109,11 +109,19 @@ const { prompts } = await client.listPrompts()
 console.log(`\n${prompts.length} prompts:`)
 for (const p of prompts) console.log(`  • /${p.name.padEnd(26)} ${p.description?.slice(0, 60) ?? ''}`)
 
+/** A tool result's JSON: structuredContent, or the text block taken out of its <mushi-data> wrapper. */
+function toolJsonOf(result) {
+  if (result?.structuredContent) return result.structuredContent
+  const text = result?.content?.[0]?.text ?? '{}'
+  const m = text.match(/^<mushi-data role="[^"]*">\n[\s\S]*?\n<content>\n([\s\S]*)\n<\/content>\n<\/mushi-data>$/)
+  return JSON.parse(m ? m[1] : text)
+}
+
 console.log('\n— Calling get_recent_reports —')
 const call = await client.callTool({ name: 'get_recent_reports', arguments: { limit: 3 } })
 const first = call.content[0]
 if (first?.type === 'text') {
-  const parsed = JSON.parse(first.text)
+  const parsed = toolJsonOf(call)
   console.log(JSON.stringify(parsed, null, 2).split('\n').slice(0, 20).join('\n'))
 } else {
   console.log('(non-text response)', call)

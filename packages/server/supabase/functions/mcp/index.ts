@@ -511,11 +511,13 @@ async function accountProjectLine(ctx: Parameters<ToolHandler>[1]): Promise<stri
       headers: ctx.authHeaders,
     })
     const projects = overview.projects ?? []
-    if (projects.length === 1 && projects[0]?.id) return `Connected project: \`${projects[0].id}\` (the only project this key reaches). `
+    // Hosted tools take the project from the URL's ?project= or from projectId; name the one to pass.
+    if (projects.length === 1 && projects[0]?.id) return `This key reaches one project: pass projectId=\`${projects[0].id}\` to project tools (or add ?project=${projects[0].id} to the server URL). `
     if (projects.length === 0) return 'This key reaches no project yet: mint a key on a project in the console. '
     return `This key reaches ${projects.length} projects: pass projectId to project-scoped tools (list_projects names them). `
-  } catch (err) {
-    return `No project chosen: ${err instanceof Error ? err.message : String(err)} `
+  } catch {
+    // No error text here: use_mushi's result is not wrapped (UNWRAPPED_TOOLS).
+    return 'No project chosen: call list_projects to see the projects this key reaches, then pass projectId. '
   }
 }
 

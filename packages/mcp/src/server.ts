@@ -716,8 +716,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     try {
       const id = await resolveProjectId();
       return `Project tools use \`${id}\` unless you pass projectId (list_projects names the others). `;
-    } catch (err) {
-      return `No project chosen: ${bareMessage(err)} `;
+    } catch {
+      // No error text here: it can name projects, and use_mushi's result is not wrapped (UNWRAPPED_TOOLS).
+      return 'No project chosen: call list_projects to see the projects this key reaches, then pass projectId. ';
     }
   }
 
