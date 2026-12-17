@@ -26,4 +26,10 @@ describe('one level of panel (ADR 0147)', () => {
     expect(rule?.[2]).not.toContain('shadow')
     expect(rule?.[2]).toContain('var(--radius-md)')
   })
+
+  it('lets a max-width on a paragraph beat the page-wide measure: the rule sits in a layer', () => {
+    const at = css.indexOf('max-width: var(--container-line)')
+    expect(at).toBeGreaterThan(0)
+    expect(css.slice(0, at).lastIndexOf('@layer base {')).toBeGreaterThan(css.slice(0, at).lastIndexOf('\n}'))
+  })
 })
