@@ -93,12 +93,12 @@ export function SelfHostSetupChecklist() {
           <ChecklistRow key={item.id} item={item} />
         ))}
       </ul>
-      <p className="py-1.5 text-2xs text-fg-muted">
+      <div className="py-1.5 text-2xs text-fg-muted">
         Same checks from a terminal: <code className="font-mono">npx mushi-mushi selfhost doctor</code> ·{' '}
         <a href={SELF_HOST_DOCS} target="_blank" rel="noopener noreferrer" className="underline hover:text-fg">
           Self-hosting guide
         </a>
-      </p>
+      </div>
     </SettingsList>
   )
 }

@@ -155,12 +155,13 @@ export function ReviewFollowupsSection({ keysToken, sayWho = true }: Props) {
             size="sm"
             variant="ghost"
             type="button"
+            aria-label="Change review changes"
             onClick={() => {
               setDraft(draftFrom(settings));
               setNotice(null);
             }}
           >
-            Change these settings
+            Change
           </Btn>
         ) : null
       }
@@ -180,11 +181,11 @@ export function ReviewFollowupsSection({ keysToken, sayWho = true }: Props) {
                 summary={score && board ? `Last ${board.days} days: ${board.dispatched} sent, ${board.pushed} pushed, ${board.verdictsAfter.merge} ready to merge` : 'How it is set'}
               >
                 {settings.enabled ? (
-                  <p className="mb-1.5 max-w-md text-2xs text-fg-secondary" data-testid="review-followups-settings">
+                  <div className="mb-1.5 max-w-md text-2xs text-fg-secondary" data-testid="review-followups-settings">
                     On: up to {settings.dailyLimit} a day, on {chosen ? followupKeyLabel(chosen) : "the key each app's fixes use"}
                     {settings.model ? `, model ${cursorModelName(settings.model)}` : ''}
                     {settings.escalationModel ? `, last round on ${cursorModelName(settings.escalationModel)}` : ''}.
-                  </p>
+                  </div>
                 ) : null}
                 {score && board ? (
                   <ChipLine

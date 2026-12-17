@@ -173,7 +173,7 @@ describe('ReviewFollowupsSection', () => {
   it('an admin picks the hirose key, a model from its list and a limit', async () => {
     mocks.data = BASE
     await render()
-    await act(async () => button('Change these settings').click())
+    await act(async () => button('Change').click())
     await act(async () => change(selectByLabel('Cursor key'), HIROSE))
     // The model list is read for the chosen key.
     expect(mocks.paths).toContain(`/v1/admin/byok/cursor/models?keyId=${HIROSE}`)
@@ -202,7 +202,7 @@ describe('ReviewFollowupsSection', () => {
   it('switching the key keeps the chosen models (2026-10-31: they were cleared without a word)', async () => {
     mocks.data = { ...BASE, settings: { ...BASE.settings, model: 'grok-4.7?reasoning_effort=xhigh', escalationModel: 'claude-opus-5-5' } }
     await render()
-    await act(async () => button('Change these settings').click())
+    await act(async () => button('Change').click())
     await act(async () => change(selectByLabel('Cursor key'), HIROSE))
     await act(async () => button('Save').click())
     const call = mocks.apiFetch.mock.calls.find(([url]) => url === '/v1/admin/byok/review-followups')!
@@ -218,7 +218,7 @@ describe('ReviewFollowupsSection', () => {
   it('choosing Other keeps the saved model until an id is typed', async () => {
     mocks.data = { ...BASE, settings: { ...BASE.settings, model: 'grok-4.7?reasoning_effort=xhigh' } }
     await render()
-    await act(async () => button('Change these settings').click())
+    await act(async () => button('Change').click())
     await act(async () => change(selectByLabel('Model'), CURSOR_MODEL_OTHER))
     const typed = Array.from(document.body.querySelectorAll('label'))
       .find((l) => l.textContent?.includes('Model id'))
@@ -234,7 +234,7 @@ describe('ReviewFollowupsSection', () => {
   it('choosing Other and typing an id saves that id', async () => {
     mocks.data = { ...BASE, settings: { ...BASE.settings, model: 'grok-4.7' } }
     await render()
-    await act(async () => button('Change these settings').click())
+    await act(async () => button('Change').click())
     await act(async () => change(selectByLabel('Model'), CURSOR_MODEL_OTHER))
     const typed = Array.from(document.body.querySelectorAll('label'))
       .find((l) => l.textContent?.includes('Model id'))

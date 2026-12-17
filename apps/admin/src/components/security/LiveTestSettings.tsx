@@ -85,9 +85,9 @@ export function LiveTestSettings({ projectId, settings, summary, onSaved }: { pr
           title="Rules turned off"
           purpose="A rule turned off never closes a finding."
           below={
-            <p className="max-w-reading text-sm text-fg-secondary" data-testid="security-rules-off">
+            <div className="max-w-reading text-sm text-fg-secondary" data-testid="security-rules-off">
               {settings.rulesOff.map((r) => `${r.ruleId}${r.reason ? ` (${r.reason})` : ''}`).join(', ')}
-            </p>
+            </div>
           }
         />
       )}

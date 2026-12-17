@@ -29,7 +29,7 @@ export function StateCell({ view, note, onOpen }: { view: KeyStatusView; note: K
       {note?.opens && onOpen ? (
         <button
           type="button"
-          className={`${NOTE} ${ink} text-left underline decoration-dotted underline-offset-2 hover:decoration-solid max-sm:min-h-10 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none`}
+          className={`${NOTE} ${ink} text-left underline decoration-dotted underline-offset-2 hover:decoration-solid max-sm:py-2 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none`}
           onClick={() => onOpen(note.opens!)}
         >
           {note.text}
@@ -78,7 +78,7 @@ function BalanceFigure({ credits }: { credits: ProviderCredits }) {
   return <p className={`text-2xs ${line.tone === 'low' ? 'text-warn' : line.tone === 'error' ? 'text-danger' : 'text-fg-faint'}`}>{line.text}</p>
 }
 
-export interface UsedCellProps {
+interface UsedCellProps {
   /** Null on the row of a service with no key. */
   keyRow: PoolKey | null
   /** The service reports calls for this app (Anthropic, OpenAI, OpenRouter). */
@@ -102,7 +102,7 @@ export function UsedCell({ keyRow, counted, spend, provider, first, credits, say
     return (
       <>
         {balance ?? (
-          <span className="text-fg-faint" title="Mushi Mushi does not count this service's calls.">
+          <span className="text-fg-faint max-sm:hidden" title="Mushi Mushi does not count this service's calls.">
             —
           </span>
         )}
@@ -130,12 +130,12 @@ export function UsedCell({ keyRow, counted, spend, provider, first, credits, say
 /** A key's details: one fact per line, the name of the fact on the left. Empty facts are left out. */
 export function KeyFacts({ facts }: { facts: ReadonlyArray<readonly [label: string, value: ReactNode] | null> }) {
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+    <dl className="space-y-1 text-sm">
       {facts
         .filter((f): f is readonly [string, ReactNode] => f !== null && f[1] != null && f[1] !== '')
         .map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-2xs leading-5 text-fg-faint">{label}</dt>
+          <div key={label} className="sm:flex sm:gap-4">
+            <dt className="w-28 shrink-0 text-2xs leading-5 text-fg-faint">{label}</dt>
             <dd className="max-w-reading min-w-0 break-words text-fg-secondary">{value}</dd>
           </div>
         ))}

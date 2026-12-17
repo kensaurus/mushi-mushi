@@ -174,7 +174,7 @@ export function FixRoleModels({ projectId }: { projectId: string }) {
         // A saved spec with params (`claude-opus-5-5?effort=high`) is its own option beside the bare ids.
         const options = r.setting && !r.choices.includes(r.setting) ? [r.setting, ...r.choices] : r.choices
         return (
-          <span key={id} className="inline-flex items-center gap-1.5" data-testid={`fix-role-${id}`}>
+          <span key={id} className="inline-flex max-w-full flex-wrap items-center gap-1.5" data-testid={`fix-role-${id}`}>
             <span className="text-2xs font-semibold text-fg-secondary">{label}</span>
             <select
               aria-label={`${label} model`}

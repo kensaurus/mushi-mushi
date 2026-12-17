@@ -741,13 +741,14 @@ export function ByokPanel() {
           <SegmentedControl
             ariaLabel={`Where ${keyName(k)} is used`}
             wrap
+            className="inline-flex"
             value={keyScope}
             options={scopeOptions(sharing, universal, keyScope, poolKey.addedByMe === true)}
             onChange={(next) => {
               if (next !== keyScope && scopePending !== poolKey.id) setMoveTarget({ key: poolKey, scope: next });
             }}
           />
-          <p className="max-w-md text-2xs text-fg-faint">{RESOLUTION_ORDER_HINT}</p>
+          <div className="max-w-md text-2xs text-fg-faint">{RESOLUTION_ORDER_HINT}</div>
         </div>
       );
     }
@@ -1023,7 +1024,7 @@ export function ByokPanel() {
             Get a key from {providerShortName(provider)} ↗
           </a>
         </div>
-        {meta.guidance && <p className="max-w-md text-2xs text-fg-faint">{meta.guidance}</p>}
+        {meta.guidance && <div className="max-w-md text-2xs text-fg-faint">{meta.guidance}</div>}
         {provider === 'supabase' && (
           <SupabaseTokenReuse
             onSaved={(message) => {
@@ -1109,15 +1110,16 @@ export function ByokPanel() {
                 label="Use this key for"
                 ariaLabel="Use this key for"
                 wrap
+                className="inline-flex"
                 value={formScope(provider)}
                 options={scopeOptions(sharing, universal)}
                 onChange={setNewScope}
               />
               <ConfigHelp helpId="byok.key_scope" ariaLabel="Help: where a key is used" />
             </div>
-            <p className="max-w-md text-2xs text-fg-faint">
+            <div className="max-w-md text-2xs text-fg-faint">
               {scopeReach(formScope(provider), sharing, universal)} {RESOLUTION_ORDER_HINT}
-            </p>
+            </div>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
@@ -1129,25 +1131,24 @@ export function ByokPanel() {
           </Btn>
           {formError && <ResultChip tone="error">{formError}</ResultChip>}
         </div>
-        <p className="max-w-md text-2xs text-fg-faint">
+        <div className="max-w-md text-2xs text-fg-faint">
           Mushi Mushi checks the key with {meta.name} before using it.
           {keysOf(provider).length > 0 && ' A new key is tried after your existing ones.'}
-        </p>
+        </div>
       </form>
     );
   }
 
   const topForm = addProvider !== null && addAt === 'top';
   const addButton = (
-    <Btn kind={topForm ? 'quiet' : 'save'} glyph={topForm ? undefined : 'key'}
+    <Btn kind="save" glyph="key"
       size="sm"
-      variant={topForm ? 'ghost' : 'primary'}
+      variant="primary"
       type="button"
-      aria-expanded={topForm}
-      onClick={() => (topForm ? setAddProvider(null) : openAddForm(aiProvider === 'openai' ? 'openai' : 'anthropic', 'top'))}
+      onClick={() => openAddForm(aiProvider === 'openai' ? 'openai' : 'anthropic', 'top')}
       data-testid="byok-add-key"
     >
-      {topForm ? 'Cancel' : 'Add a key'}
+      Add a key
     </Btn>
   );
 
@@ -1192,14 +1193,15 @@ export function ByokPanel() {
               }`}
             />
           </span>
-          {noKeys && !topForm ? null : <div className="ml-auto">{addButton}</div>}
+          {/* The open form has its own Cancel. */}
+          {noKeys || topForm ? null : <div className="ml-auto">{addButton}</div>}
         </div>
         {noKeys && !topForm ? (
           // A new app: one clear next step over the list of services, never an empty table.
           <div className="-mx-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule-subtle px-4 py-3" data-testid="byok-first-key">
             <div className="min-w-0 flex-1 basis-64">
               <p className="text-sm font-medium text-fg">Add your first key</p>
-              <p className="max-w-md text-2xs text-fg-faint">One Claude or OpenAI key is enough. Until then Mushi Mushi uses its shared key.</p>
+              <div className="max-w-md text-2xs text-fg-faint">One Claude or OpenAI key is enough. Until then Mushi Mushi uses its shared key.</div>
             </div>
             {addButton}
           </div>
@@ -1238,7 +1240,7 @@ export function ByokPanel() {
             })}
           </table>
           {rows.some((r) => readOnlyKey(r.key)) ? (
-            <div className="border-t border-rule-subtle px-4 py-2 text-2xs text-fg-faint" data-testid="byok-who-can">
+            <div className="border-t border-rule-subtle px-4 py-2 text-sm text-fg-secondary" data-testid="byok-who-can">
               An owner or admin can change or remove shared keys.
             </div>
           ) : null}
@@ -1248,7 +1250,7 @@ export function ByokPanel() {
       <SettingsList
         title="How AI runs"
         // Said once for the panel: the same sentence stood under three rows.
-        description={sharing && !sharing.canManage ? <span>An owner or admin can change these</span> : undefined}
+        description={sharing && !sharing.canManage ? <span className="text-sm">An owner or admin can change what is shared</span> : undefined}
       >
         <AiProviderSection
           keysToken={allKeys.filter((k) => k.provider_slug === 'openai').map((k) => k.id).join(',')}

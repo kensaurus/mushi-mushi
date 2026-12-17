@@ -115,14 +115,14 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
     if (settings.loading) {
       return (
         <SettingsList title="Verified merge" id={VERIFIED_MERGE_SECTION_ID}>
-          <p className="py-3 text-sm text-fg-muted">Loading verified merge settings…</p>
+          <div className="py-3 text-sm text-fg-muted">Loading verified merge settings…</div>
         </SettingsList>
       )
     }
     if (isMissingRoute(settings.errorCode, settings.errorMessage)) {
       return (
         <SettingsList title="Verified merge" id={VERIFIED_MERGE_SECTION_ID}>
-          <p className="py-3 text-sm text-fg-muted">Verified merge becomes available after the next server update.</p>
+          <div className="py-3 text-sm text-fg-muted">Verified merge becomes available after the next server update.</div>
         </SettingsList>
       )
     }
@@ -295,14 +295,13 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
       >
         {readOnly && (
           // Why every control is locked stays on screen (text walls round 3, regression fix).
-          <p className="py-3 text-2xs text-fg-secondary" data-testid="verified-merge-readonly">
+          <div className="py-3 text-2xs text-fg-secondary" data-testid="verified-merge-readonly">
             Read-only: you are a viewer here. An owner, admin or member can change these.
-          </p>
+          </div>
         )}
 
         <SettingsRow
           title="Merge proven fixes automatically"
-          purpose="Off, you merge every fix yourself."
           note={
             <Details className="text-2xs" summary="What has to pass first">
               When this is on, Mushi Mushi squash-merges a cloud agent&apos;s pull request only when every check passes on its

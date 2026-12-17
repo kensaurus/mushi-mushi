@@ -195,7 +195,7 @@ function CapsFields({ keyRow, name, saving, onSave }: CapsProps) {
   const changed = capFirst !== String(keyRow.usageCapFirst ?? '') || capOther !== String(keyRow.usageCapOther ?? '')
   const input = 'h-8 w-16 rounded-sm border border-edge bg-surface px-2 text-right text-sm text-fg tabular-nums max-sm:h-10 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none'
   const field = (label: string, value: string, set: (v: string) => void, testId: string) => (
-    <label className="inline-flex items-center gap-1.5 text-fg-secondary">
+    <label className="inline-flex items-center gap-1.5 text-fg-secondary max-sm:gap-1">
       {label}
       <input
         className={input}
@@ -213,7 +213,7 @@ function CapsFields({ keyRow, name, saving, onSave }: CapsProps) {
   )
   return (
     <form
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"
+      className="flex items-center gap-x-3 gap-y-2 text-sm"
       onSubmit={(e) => {
         e.preventDefault()
         onSave({ capFirst: capValue(capFirst), capOther: capValue(capOther) })

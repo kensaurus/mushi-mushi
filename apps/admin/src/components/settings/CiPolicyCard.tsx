@@ -83,14 +83,14 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
         description="Your CI agreement, as Mushi Mushi enforces it when someone asks to change where CI runs. Mushi Mushi never fills this in for you: copy it from your agreement."
       >
         {!data.writable && (
-          <p className="py-3 text-2xs text-fg-faint" data-testid="ci-policy-not-writable">
+          <div className="py-3 text-2xs text-fg-faint" data-testid="ci-policy-not-writable">
             Saving becomes possible after the next database update.
-          </p>
+          </div>
         )}
         {data.writable && readOnly && (
-          <p className="py-3 text-2xs text-fg-faint" data-testid="ci-policy-readonly">
+          <div className="py-3 text-2xs text-fg-faint" data-testid="ci-policy-readonly">
             Team owners and admins change the CI policy.
-          </p>
+          </div>
         )}
         {data.writable && !data.policy && !readOnly && (
           <p className="py-2 text-sm text-fg-muted">Nothing recorded yet. Import from your CI agreement: fill in the rows below and save.</p>

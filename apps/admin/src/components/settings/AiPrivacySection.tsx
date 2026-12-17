@@ -38,7 +38,7 @@ export function privacyLine(level: OpenRouterPrivacy): string {
     case 'zero_retention':
       return 'Your OpenRouter keys only reach providers that keep nothing.';
     default:
-      return 'OpenRouter may send your requests to any provider for the model.';
+      return 'OpenRouter may use any provider for the model.';
   }
 }
 

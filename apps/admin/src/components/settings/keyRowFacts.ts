@@ -111,9 +111,9 @@ export function keyNote(
   return null
 }
 
-export type KeyAlertAction = 'add_backup' | 'replace' | 'test'
+type KeyAlertAction = 'add_backup' | 'replace' | 'test'
 
-export interface KeyAlert {
+interface KeyAlert {
   keyId: string
   provider: string
   tone: 'danger' | 'warn'

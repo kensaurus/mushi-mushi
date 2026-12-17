@@ -170,7 +170,7 @@ export function SpendDownSection({ canManageShared, status, keyId }: Props) {
                   ]}
                 />
               ) : (
-                <p className={`max-w-reading text-sm ${TONE[line.tone]}`}>{line.text}</p>
+                <div className={`max-w-reading text-sm ${TONE[line.tone]}`}>{line.text}</div>
               )}
               {score && k.scoreboard && (
                 <ChipLine

@@ -140,9 +140,9 @@ export function YourPasskeys() {
           </div>
         ) : null}
         {message ? (
-          <p className={`max-w-reading py-3 text-sm ${message.tone === 'danger' ? 'text-danger' : 'text-fg'}`} role={message.tone === 'danger' ? 'alert' : 'status'} data-testid="your-passkeys-message">
+          <div className={`max-w-reading py-3 text-sm ${message.tone === 'danger' ? 'text-danger' : 'text-fg'}`} role={message.tone === 'danger' ? 'alert' : 'status'} data-testid="your-passkeys-message">
             {message.text}
-          </p>
+          </div>
         ) : null}
         {status?.pending.map((f) => (
           <p key={`notice:${f.id}`} className="max-w-reading py-3 text-sm font-medium text-danger" data-testid="your-passkeys-notice">
@@ -150,20 +150,20 @@ export function YourPasskeys() {
           </p>
         ))}
         {readError ? (
-          <p className="py-3 text-sm text-danger" role="alert">
+          <div className="py-3 text-sm text-danger" role="alert">
             {readError}{' '}
             <Btn kind="quiet" variant="link" size="sm" onClick={() => void load()}>
               Try again
             </Btn>
-          </p>
+          </div>
         ) : !status ? (
-          <p className="py-3 text-sm text-fg-muted" role="status">
+          <div className="py-3 text-sm text-fg-muted" role="status">
             Loading…
-          </p>
+          </div>
         ) : status.factors.length === 0 ? (
           <div className="py-3" data-testid="your-passkeys-empty">
             <p className="text-sm font-medium text-fg">No {words} yet.</p>
-            <p className="max-w-md text-2xs text-fg-faint">Without one you cannot clear a held fix or use Merge anyway.</p>
+            <div className="max-w-md text-2xs text-fg-faint">Without one you cannot clear a held fix or use Merge anyway.</div>
           </div>
         ) : (
           <ul className="divide-y divide-rule-subtle" data-testid="your-passkeys-list">
