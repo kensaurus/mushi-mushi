@@ -53,10 +53,7 @@ import { dbError, callerCanAccessProject } from '../shared.ts'
 import { emitFunnelEvent } from '../../_shared/setup-funnel.ts'
 import { insertProjectWithFreeSlug } from '../../_shared/project-slug.ts'
 import { seedSampleReport } from '../../_shared/sample-report.ts'
-import {
-  evaluateTokenDelivery,
-  parseClientId,
-} from '../../_shared/cli-auth-helpers.ts'
+import { evaluateTokenDelivery, maskIpHint, parseClientId } from '../../_shared/cli-auth-helpers.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
 import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
 
@@ -560,7 +557,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
     const db = getServiceClient()
     const { data: row } = await db
       .from('cli_auth_requests')
-      .select('status, cli_token_claimed_at, expires_at')
+      .select('status, cli_token_claimed_at, expires_at, created_at, ip_hint')
       .eq('user_code', userCode)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -579,6 +576,10 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       data: {
         status: expired ? 'expired' : row.status,
         claimed: (row as Record<string, unknown>).cli_token_claimed_at != null,
+        // RFC 8628 §5.4: when and from where the sign-in started, so a person notices a code someone
+        // else sent them. Only the masked address leaves the server (cli-auth-helpers.ts maskIpHint).
+        startedAt: (row as { created_at?: string | null }).created_at ?? null,
+        from: maskIpHint((row as { ip_hint?: string | null }).ip_hint),
       },
     })
   })
