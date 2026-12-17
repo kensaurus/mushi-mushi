@@ -123,7 +123,7 @@ export function PageStatus({
     <section
       aria-label={ariaLabel}
       data-testid={testId}
-      className="w-full min-w-0 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2.5"
+      className="layout-section w-full min-w-0"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         {sentence == null ? null : restates ? (
