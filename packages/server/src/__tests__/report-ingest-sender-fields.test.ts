@@ -77,7 +77,7 @@ describe('text an older SDK sends unscrubbed', () => {
       metadata: { note: TEXT, page: { title: TEXT }, user: { id: 'u1', email: EMAIL }, userEmail: EMAIL },
       consoleLogs: [{ level: 'error', message: TEXT, timestamp: Date.now() }],
     })
-    const { user, userEmail, ...meta } = row.custom_metadata
+    const { user: _user, userEmail: _userEmail, ...meta } = row.custom_metadata
     for (const secret of [EMAIL, JWT, CODE]) {
       expect(row.description, secret).not.toContain(secret)
       expect(JSON.stringify(meta), secret).not.toContain(secret)

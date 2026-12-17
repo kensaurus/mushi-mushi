@@ -64,7 +64,7 @@ describe('scrubSenderMetadata', () => {
       { note: TEXT, page: { title: TEXT, tags: [TEXT] }, user: { id: 'u1', email: EMAIL }, userEmail: EMAIL, userName: 'Jake', userId: 'u1', userProvider: 'clerk', count: 3, ok: true },
       scrubText,
     )
-    const { user, userEmail, ...rest } = out
+    const { user: _user, userEmail: _userEmail, ...rest } = out
     for (const secret of [EMAIL, JWT, CODE]) expect(JSON.stringify(rest), secret).not.toContain(secret)
     expect(out).toMatchObject({ user: { id: 'u1', email: EMAIL }, userEmail: EMAIL, userName: 'Jake', userId: 'u1', userProvider: 'clerk', count: 3, ok: true })
   })

@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 function expectClean(body: Record<string, any>): void {
-  const { user, userEmail, ...meta } = body.metadata ?? {};
+  const { user: _user, userEmail: _userEmail, ...meta } = body.metadata ?? {};
   for (const secret of [EMAIL, JWT, CODE]) {
     expect(JSON.stringify({ ...body, metadata: meta }), secret).not.toContain(secret);
   }
