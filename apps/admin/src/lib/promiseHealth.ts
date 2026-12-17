@@ -203,9 +203,13 @@ const METRIC_LABEL: Record<string, string> = {
   intent_share: 'Reports that say what the person was trying to do',
   journey_completion: 'Journeys finished',
   rage_clicks_per_1000_sessions: 'Rage taps per 1,000 visits',
-  inp_p95: 'Slowest response to a tap, in reports (95th percentile)',
-  lcp_p75: 'Time until the page showed its main content, in reports (75th percentile)',
-  cls_p75: 'How much the page jumped while loading, in reports (75th percentile)',
+  // Owner's recheck, 2026-12-16: ordinary visits are N2's numbers; a report only samples people already in trouble.
+  visit_lcp_p75: 'Time until the page showed its main content, in every visit that measured it (3 of 4 visits were at least this fast). Good is 2.5 s or less',
+  visit_inp_p75: 'Slowest answer to a tap in a visit, in every visit that measured it (3 of 4 visits were at least this fast). Good is 0.2 s or less',
+  visit_cls_p75: 'How much the page jumped in a visit, in every visit that measured it (3 of 4 visits jumped this much or less). Good is 0.1 or less',
+  inp_p95: 'Slowest answer to a tap, only for people who sent a report (95th percentile)',
+  lcp_p75: 'Time until the page showed its main content, only for people who sent a report (75th percentile)',
+  cls_p75: 'How much the page jumped, only for people who sent a report (75th percentile)',
   lost_input_reports: codeReports('con'),
   // r8 #1: it counted closes without a fix too ("Bugs repaired 149" beside Timeline's 139).
   repair_paths: 'Bugs closed: with a fix, and without one',
@@ -216,7 +220,7 @@ const METRIC_LABEL: Record<string, string> = {
   self_repair_rate: 'Problems people got past on their own',
   told_fixed_before_live: 'Reporters told "fixed" before the fix was live',
   // ADR 0139: Confirmed ÷ shipped (owner's console audit, 2026-12-16).
-  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page)',
+  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Came back": the problem was seen again after the fix went live. "Checked, not seen": something looked again and did not see it, which is not proof. "No chance yet": nothing has looked at all of it since',
   mismatch_reports: codeReports('mis'),
   not_fixed_replies: 'Reporters who said "not fixed" after a fixed notice',
   comprehension_pages: 'Pages the reading check covers',
@@ -253,9 +257,12 @@ export function metricLabel(id: string): string {
 const METRIC_SHORT: Record<string, string> = {
   intent_share: 'Reports with an intent',
   rage_clicks_per_1000_sessions: 'Rage taps / 1,000 visits',
-  inp_p95: 'Slowest tap responses',
-  lcp_p75: 'Page load, in reports',
-  cls_p75: 'Page jumps, in reports',
+  visit_lcp_p75: 'Page load',
+  visit_inp_p75: 'Answer to a tap',
+  visit_cls_p75: 'Page jumps',
+  inp_p95: 'Answer to a tap, reporters only',
+  lcp_p75: 'Page load, reporters only',
+  cls_p75: 'Page jumps, reporters only',
   repair_paths: 'Bugs closed, fix or not',
   reporter_told: 'Reporters told the fix',
   // Review 2026-12-16: "Closed, no fix, untold" was telegraphic.
@@ -329,6 +336,37 @@ const NO_TOTAL = 'Not checked: the total was not read'
 /** A row under the section's one sentence on why (noUserReportsLine): short, and still says why. */
 const NOT_MEASURED_NO_USER_REPORTS = 'Not measured: no user reports'
 
+/** "180 ms", "2.4 s": a wait as people say it. */
+export function msWords(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
+}
+
+/** The page vitals of ordinary visits (end_user_sessions), not of reports. */
+export function isVisitVital(id: string): boolean {
+  return id === 'visit_lcp_p75' || id === 'visit_inp_p75' || id === 'visit_cls_p75'
+}
+
+/** ", from 151 of 206 visits" or ", from 8 reports": what a wait or a jump was measured on. */
+function fromWords(m: PromiseHealthMetric): string {
+  if (m.of == null) return ''
+  if (!isVisitVital(m.id)) return `, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}`
+  const all = m.detail?.all_sessions
+  const of = typeof all === 'number' ? ` of ${all.toLocaleString('en-US')}` : ''
+  return `, from ${m.of.toLocaleString('en-US')}${of} ${m.of === 1 && !of ? 'visit' : 'visits'}`
+}
+
+/**
+ * The fixes nobody confirmed, in words (owner's recheck, 2026-12-16: "5 of 74" read as 69 failures):
+ * "6 came back · 43 checked, not seen · 20 no chance yet". Null for any other number and from an
+ * older server.
+ */
+export function unconfirmedWords(m: Pick<PromiseHealthMetric, 'id' | 'detail'>): string | null {
+  if (m.id !== 'confirmed_after_ship') return null
+  const words = ([['came_back', 'came back'], ['not_seen', 'checked, not seen'], ['no_chance', 'no chance yet']] as const)
+    .flatMap(([key, label]) => (m.detail?.[key] ? [`${m.detail[key]} ${label}`] : []))
+  return words.join(' · ') || null
+}
+
 /**
  * The value in words: "3 of 56 (5%)", "0 of 3 diagnosed", "9", or "No value in 7 days". Below the
  * first-read gate a breakdown count's number is its checked reports only (review r7 S4).
@@ -366,7 +404,8 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
   if (m.id === 'confirmed_after_ship' && m.unit === 'share') {
     // A count, never "at least 0%" (live walk 2026-12-16): the lower bound is in the name's tooltip.
     const confirmed = m.detail?.confirmed ?? 0
-    return m.of != null ? `${confirmed} of ${m.of} shipped fixes confirmed so far` : `${confirmed} confirmed so far`
+    const split = unconfirmedWords(m)
+    return m.of != null ? `${confirmed} of ${m.of} shipped fixes confirmed so far${split ? ` · ${split}` : ''}` : `${confirmed} confirmed so far`
   }
   if (m.id === 'high_risk_fine_read' && m.unit === 'share') {
     const ack = m.detail?.acknowledged ?? 0
@@ -408,13 +447,16 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
     case 'kinds':
       return `${m.value}`
     case 'ms':
-      return m.of != null ? `${Math.round(m.value)} ms, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}` : `${Math.round(m.value)} ms`
+      return `${msWords(m.value)}${fromWords(m)}`
     case 'score':
-      return m.of != null ? `${m.value.toFixed(2)}, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}` : m.value.toFixed(2)
+      return `${m.value.toFixed(2)}${fromWords(m)}`
     default:
       return m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
   }
 }
+
+/** Why no visit carries a page vital: the app's SDK does not send them yet. */
+export const VISIT_VITALS_MISSING = 'Not measured: needs a newer @mushi-mushi/web in this app'
 
 /** "Produced lately" (server FRESH_DAYS), in words. */
 const FRESH_WORDS = '7 days'
@@ -425,6 +467,7 @@ const FRESH_WORDS = '7 days'
  */
 function notMeasuredWords(m: PromiseHealthMetric): string {
   const days = m.windowDays ?? 7
+  if (isVisitVital(m.id) && m.of === 0) return VISIT_VITALS_MISSING
   const reason = m.notMeasuredReason ?? (m.audience === 'users' && m.reports === 0 ? 'no_user_reports' : m.of === 0 ? 'empty_window' : 'not_lately')
   switch (reason) {
     case 'read_failed':

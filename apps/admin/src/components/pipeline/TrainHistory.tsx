@@ -105,7 +105,7 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
               </Btn>
               )}
             </div>
-            <div className="flex flex-wrap gap-0.5" role="list" aria-label={`Merge batches for ${repo.repo}, oldest first`}>
+            <div className="flex flex-wrap" role="list" aria-label={`Merge batches for ${repo.repo}, oldest first`}>
               {ordered.map((t) => (
                 <button
                   key={t.id}
@@ -115,7 +115,8 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
                   title={`${t.state} · ${t.members} fix${t.members === 1 ? '' : 'es'} · ${ageLabel(t.createdAt, now)} ago`}
                   aria-label={`Batch ${t.prNumber ? `#${t.prNumber}` : ''} ${t.state}, ${ageLabel(t.createdAt, now)} ago`}
                   data-status={trainStatus(t.state)}
-                  className={`inline-flex h-4 w-4 items-center justify-center rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${picked === t.id ? 'bg-surface-overlay ring-2 ring-brand' : 'hover:bg-surface-overlay'}`}
+                  // 24 px to press, the same 12 px mark: at 18 px apart a tap picked the next batch.
+                  className={`inline-flex h-6 w-6 items-center justify-center rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${picked === t.id ? 'bg-surface-overlay ring-2 ring-brand' : 'hover:bg-surface-overlay'}`}
                 >
                   <StatusMark status={trainStatus(t.state)} size={12} />
                 </button>

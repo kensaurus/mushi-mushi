@@ -76,6 +76,15 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
   const { durationFast } = MUSHI_MOTION;
   const { instant: durInstant, panel: durPanel } = MUSHI_DURATION;
   const { bannerHeight, gutter, panelWidth, panelMaxHeight, panelSheetBreakpoint, edgeTabWidth } = MUSHI_GEOMETRY;
+  // The launcher's attention dot: `::after` is the dot, `::before` its pulse
+  // ring (6px scaled to 22px, the reach of the old 8px shadow ring). Both
+  // animate only transform and opacity, so the pulse runs on the compositor;
+  // the box-shadow keyframe it replaces restyled and repainted the host page on
+  // every frame. It beats this many times after the launcher mounts, then
+  // rests: an endless animation keeps every host page producing frames, even a
+  // composited one. `pulseTrigger()` is the way to call attention again.
+  // (Explained here, not in the CSS, because the stylesheet ships in the bundle.)
+  const pulseBeats = 5;
   // Local, not core tokens: core's dist ships unminified under a tight budget.
   const edgeTabHeight = 48;
   const touchTarget = 44;
@@ -142,6 +151,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       overflow: visible;
       isolation: isolate;
     }
+    .mushi-trigger::before,
     .mushi-trigger::after {
       content: '';
       position: absolute;
@@ -151,8 +161,14 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       height: 6px;
       border-radius: 50%;
       background: var(--_accent);
-      box-shadow: 0 0 0 0 var(--_accent);
-      animation: mushi-pulse 2.4s ${easeStamp} infinite;
+      pointer-events: none;
+    }
+    .mushi-trigger::before {
+      opacity: 0;
+      animation: mushi-pulse-ring 2.4s ${easeStamp} ${pulseBeats};
+    }
+    .mushi-trigger::after {
+      animation: mushi-pulse 2.4s ${easeStamp} ${pulseBeats};
     }
     .mushi-trigger:hover {
       transform: translateY(-2px) rotate(-1.5deg);
@@ -220,6 +236,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       font-size: 14px;
       justify-content: flex-end;
     }
+    .mushi-trigger.edge-tab::before,
     .mushi-trigger.edge-tab::after { display: none; }
     .mushi-trigger.edge-tab:hover,
     .mushi-trigger.edge-tab:active,
@@ -301,15 +318,20 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     }
     @media (prefers-reduced-motion: reduce) {
       .mushi-trigger, .mushi-trigger-face { transition: none !important; }
+      .mushi-trigger::before,
       .mushi-trigger::after { animation: none; }
       /* No sliding: the tucked tab only fades. */
       .mushi-trigger.edge-tab.tucked .mushi-trigger-face { transform: none !important; }
     }
 
     @keyframes mushi-pulse {
-      0%   { box-shadow: 0 0 0 0 var(--_accent); opacity: 1; }
-      70%  { box-shadow: 0 0 0 8px transparent; opacity: 0.5; }
-      100% { box-shadow: 0 0 0 0 transparent; opacity: 1; }
+      0%, 100% { opacity: 1; }
+      70%  { opacity: 0.5; }
+    }
+    @keyframes mushi-pulse-ring {
+      0%   { transform: scale(1); opacity: 1; }
+      70%  { transform: scale(3.667); opacity: 0; }
+      100% { transform: scale(1); opacity: 0; }
     }
 
     /* ── Panel (Plan 018 §1) ─────────────────────────────────────────
@@ -319,8 +341,8 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
        accent-filled action per view. */
     .mushi-panel {
       position: fixed;
-      /* One screen: type tiles, then the words (ADR 0070). Wide enough for a
-         3-column tile grid and a one-line header, without an inner scroll. */
+      /* One screen (ADR 0141), wide enough for a 3-column grid of a host's
+         own tiles and a one-line header, without an inner scroll. */
       width: calc(${panelWidth}px + 60px);
       max-width: calc(100vw - 32px);
       max-height: min(calc(${panelMaxHeight}px + 160px), calc(100dvh - 96px - var(--mushi-keyboard-inset, 0px)));

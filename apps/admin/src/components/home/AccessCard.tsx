@@ -124,7 +124,7 @@ function KeyList({ keys, keysTotal, projectId }: { keys: HomeAccess['keys']; key
   return (
     <ul className="space-y-1">
       {g.used.map((k) => (
-        <li key={`${k.label}-${k.kind}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        <li key={`${k.label}-${k.kind}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" data-meta>
           <span className="min-w-0 truncate text-fg">
             {k.label}
             {k.count > 1 && <span className="ml-1 text-fg-muted">×{k.count}</span>}
@@ -139,7 +139,7 @@ function KeyList({ keys, keysTotal, projectId }: { keys: HomeAccess['keys']; key
       ))}
       {/* Never-used keys on one line: "never used" ×3 was one fact three times (round-2 sweep 2026-11-18). */}
       {g.unused.length > 0 && (
-        <li className="text-xs text-fg-muted" data-testid="home-keys-unused">
+        <li className="text-xs text-fg-muted" data-meta data-testid="home-keys-unused">
           <span className="text-fg-secondary">{g.unused.length} never used:</span>{' '}
           {g.unused.map((k) => `${k.label}${k.count > 1 ? ` ×${k.count}` : ''}`).join(', ')}
         </li>

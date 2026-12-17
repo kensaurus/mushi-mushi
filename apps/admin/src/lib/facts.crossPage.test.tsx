@@ -235,3 +235,44 @@ describe('one fact, one place (review 2026-12-16)', () => {
     expect(FACTS['held.not_read_since_ship_30d'].name).toMatch(/since shipping/)
   })
 })
+
+// ── Reading size (lead's ruling on the owner's console audit, 2026-12-16) ──────────────────────
+// A sentence a person must read is body text, text-sm (ADR 0078). jsdom has no layout, so the size
+// is the nearest size class: text-xs / text-2xs / text-[≤13px] is small; none is the page's body.
+// The same exclusions as scripts/page-layout/sentences.mjs (check:page-layout C9), which measures
+// the built console in a browser.
+const SMALL_SIZE = /(?:^|\s)(?:text-xs|text-2xs|text-3xs|text-\[(?:1[0-3]|[0-9])(?:\.\d+)?px\])(?:\s|$)/
+const ANY_SIZE = /(?:^|\s)text-(?:3xs|2xs|xs|sm|base|lg|xl|2xl|3xl|\[\d+(?:\.\d+)?px\])(?:\s|$)/
+const SKIP = '[data-meta], label, th, dt, caption, legend, button, [role="button"], [role="tab"], select, option, input, textarea, code, pre, kbd, [hidden], [aria-hidden="true"], .sr-only'
+const INLINE_TAGS = new Set(['A', 'ABBR', 'B', 'BDI', 'CODE', 'EM', 'I', 'KBD', 'MARK', 'Q', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TIME', 'U', 'VAR'])
+
+function smallSentencesIn(rootEl: HTMLElement): string[] {
+  const groups = new Map<Element, number>()
+  const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT)
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const p = n.parentElement
+    if (!p || p.closest(SKIP)) continue
+    // A closed explanation (HelpNote's <details>) is read on request, not on the page.
+    if (p.closest('details:not([open])') && !p.closest('summary')) continue
+    const words = (n.nodeValue ?? '').split(/\s+/).filter((w) => /\p{L}/u.test(w)).length
+    if (!words) continue
+    let sized: Element | null = p
+    while (sized && sized !== rootEl && !ANY_SIZE.test(sized.getAttribute('class') ?? '')) sized = sized.parentElement
+    if (!sized || !SMALL_SIZE.test(sized.getAttribute('class') ?? '')) continue
+    let block: Element = p
+    while (block !== rootEl && INLINE_TAGS.has(block.tagName) && block.parentElement) block = block.parentElement
+    groups.set(block, (groups.get(block) ?? 0) + words)
+  }
+  return [...groups].filter(([, w]) => w >= 7).map(([b]) => (b.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80))
+}
+
+describe('a sentence a person must read is body text (check:page-layout C9)', () => {
+  for (const name of ['home', 'promises'] as const) {
+    it(`${name}: no 7-word sentence under 14 px; scope lines say data-meta`, async () => {
+      await act(async () => {
+        root.render(createElement(MemoryRouter, null, PAGES[name]!()))
+      })
+      expect(smallSentencesIn(container)).toEqual([])
+    })
+  }
+})

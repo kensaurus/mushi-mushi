@@ -280,7 +280,7 @@ export async function runStoreReview(db: Db, projectId: string, deps: StoreOpsDe
   if (findings.length) {
     const { error: fErr } = await db.from('gate_findings').insert(findings.slice(0, 200).map((f) => ({
       gate_run_id: (run as { id: string }).id, project_id: projectId, severity: f.severity, rule_id: f.ruleId, message: f.message.slice(0, 1000),
-      suggested_fix: { fix: f.fix, target: f.target ?? null }, allowlisted: false,
+      suggested_fix: { fix: f.fix, target: f.target ?? null, ...(f.evidence?.tier ? { evidence: { tier: f.evidence.tier } } : {}) }, allowlisted: false,
     })))
     if (fErr) {
       // A run whose findings did not land must not read as a pass.

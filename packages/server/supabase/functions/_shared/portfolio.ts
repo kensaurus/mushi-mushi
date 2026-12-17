@@ -15,6 +15,7 @@ import type { FindingGroup, IntegrationHole, KindSource, PortfolioCardProblem, P
 import type { ElementState, RecipeElementKey, RecipeElementSummary } from './recipe-types.ts'
 import { RADAR_RULES } from './radar/types.ts'
 import { gateLabel } from './recipe-state.ts'
+import { cappedSeverity, evidenceTier, type EvidenceTier } from './finding-evidence.ts'
 
 // ── semver ───────────────────────────────────────────────────────────────────
 
@@ -108,6 +109,8 @@ export interface OpenFindingRow {
   rule_id: string
   severity: string
   message: string | null
+  /** The detector's own `evidence.tier`, when it set one. */
+  tier?: string | null
 }
 
 const SEV_RANK: Record<string, number> = { error: 3, warn: 2, info: 1 }
@@ -118,18 +121,20 @@ const SEV_RANK: Record<string, number> = { error: 3, warn: 2, info: 1 }
  * file header). Sorted by severity, then by how many projects it touches.
  */
 export function groupRepeatedFindings(rows: readonly OpenFindingRow[], minProjects = 2): FindingGroup[] {
-  const byRule = new Map<string, { gate: string; projects: Set<string>; count: number; severity: FindingGroup['severity']; sample: string }>()
+  const byRule = new Map<string, { gate: string; projects: Set<string>; count: number; severity: FindingGroup['severity']; evidence: EvidenceTier; sample: string }>()
   for (const r of rows) {
     if (r.severity === 'info' || !SEV_RANK[r.severity]) continue
     const key = r.rule_id
     const g = byRule.get(key)
-    const sev = r.severity as FindingGroup['severity']
+    const evidence = evidenceTier(r.rule_id, { gate: r.gate, own: r.tier })
+    const sev = cappedSeverity(r.severity as FindingGroup['severity'], evidence)
     if (!g) {
-      byRule.set(key, { gate: r.gate, projects: new Set([r.project_id]), count: 1, severity: sev, sample: r.message ?? '' })
+      byRule.set(key, { gate: r.gate, projects: new Set([r.project_id]), count: 1, severity: sev, evidence, sample: r.message ?? '' })
       continue
     }
     g.projects.add(r.project_id)
     g.count++
+    if (evidence === 'checked') g.evidence = 'checked'
     if (SEV_RANK[sev] > SEV_RANK[g.severity]) {
       g.severity = sev
       g.sample = r.message ?? g.sample
@@ -145,13 +150,16 @@ export function groupRepeatedFindings(rows: readonly OpenFindingRow[], minProjec
       gate: g.gate,
       gateLabel: gateLabel(g.gate),
       severity: g.severity,
+      evidence: g.evidence,
       projectIds,
       findingCount: g.count,
       sampleMessage: g.sample.slice(0, 300),
       suggestedFix: `The ${ruleId} finding is open in ${projectIds.length} projects. Call list_portfolio_findings for the list, then in each repo: list_gate_findings with gate "${g.gate}", fix the ${ruleId} cases the same way, and open one draft PR per repo.`,
     })
   }
-  return groups.sort((a, b) => SEV_RANK[b.severity] - SEV_RANK[a.severity] || b.projectIds.length - a.projectIds.length || a.ruleId.localeCompare(b.ruleId))
+  // Checked before suspected at the same severity.
+  const sure = (g: FindingGroup) => (g.evidence === 'checked' ? 1 : 0)
+  return groups.sort((a, b) => SEV_RANK[b.severity] - SEV_RANK[a.severity] || sure(b) - sure(a) || b.projectIds.length - a.projectIds.length || a.ruleId.localeCompare(b.ruleId))
 }
 
 /** A rule id's title from the existing rule catalog; null when the catalog has none (the console then shows the finding's own message). */
