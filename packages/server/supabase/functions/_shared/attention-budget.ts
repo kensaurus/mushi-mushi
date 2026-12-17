@@ -11,13 +11,15 @@
  *              personReads: a low-risk one goes back to the agent and never counts), with no
  *              person's decision on their head.
  *
- *          Attention budget: "minutes a week I can read fixes", set by the owner in the console.
- *          Unset, nothing is throttled and the console asks for it. Set, a fix Mushi Mushi would
- *          start on its own that is likely to need a person starts only while the debt plus that
- *          fix's reading time stays within the budget; otherwise it waits ("Waiting for your time").
- *          A person's own "Fix it", and fixes unlikely to need a person, never wait. Projected debt also
- *          counts the automatic fixes already started and not yet reviewed (in flight), each at the
- *          10-minute floor: a fix started a minute ago needs a person too, before its review lands.
+ *          Attention budget (ADR 0142, Proposed): "minutes a week I can read fixes", set by the owner in
+ *          the console. Unset, nothing is throttled and the console asks for it. Set, it is compared
+ *          with the week's NEW reading only: the fixes Mushi Mushi started on its own in the last 7 days
+ *          that are likely to need a person, plus the one asking. The debt is a pile, not a rate: it is
+ *          shown, and never compared with the week. While there is any, part of the week (half, unless
+ *          the owner set another share) is kept for it, so new work never takes the whole hour and the
+ *          pile shrinks. A checked high or critical security fix may start although the week is full,
+ *          at most SECURITY_EXTRA_MAX of them open at a time across the owner's apps.
+ *          A person's own "Fix it", and fixes unlikely to need a person, never wait and never count.
  *
  *          Likely to need a person (D31, amended 2026-12-17 on the owner's decision that a low-risk
  *          fix the reviewer holds goes back to the agent): the call is made per risk tier of the
@@ -38,6 +40,10 @@ export const LIKELY_HISTORY = 30
 export const LIKELY_MIN = 10
 /** At or above this share of them needing a person, the next one is likely to. */
 export const LIKELY_PERSON_SHARE = 0.5
+/** The share of the week kept for what already waits, while anything does (owner_attention_budgets.backlog_percent). */
+export const BACKLOG_PERCENT_DEFAULT = 50
+/** Checked high or critical security fixes open at a time that started although the week was full. */
+export const SECURITY_EXTRA_MAX = 2
 /** What the owner may set, in minutes a week (a quarter of an hour to a whole week). */
 export const BUDGET_MIN_MINUTES = 15
 export const BUDGET_MAX_MINUTES = 10_080
@@ -78,8 +84,19 @@ export function parseBudgetMinutes(v: unknown): { ok: true; minutes: number | nu
   return { ok: true, minutes: v }
 }
 
+/** A backlog share as the owner may set it: a share from 0 to 1, stored as whole percent. */
+export function parseBacklogShare(v: unknown): { ok: true; percent: number } | { ok: false; message: string } {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) return { ok: false, message: 'Send the share of the week kept for waiting fixes, from 0 to 1.' }
+  return { ok: true, percent: Math.round(v * 100) }
+}
+
+/** The minutes of the week new fixes may use. `backlog`: something waits to be read, or it could not be read (then the share is kept). */
+export function newWorkMinutes(budget: number, backlogPercent: number, backlog: boolean): number {
+  return backlog ? Math.floor((budget * (100 - backlogPercent)) / 100) : budget
+}
+
 export type AttentionVerdict =
-  | { allowed: true; why: 'no_budget' | 'unlikely' | 'within' }
+  | { allowed: true; why: 'no_budget' | 'unlikely' | 'within' | 'security_extra' }
   | { allowed: false; brake: 'attention_budget'; reason: string }
 
 /** "at least 8½ hours": a sum of lower bounds, to the half hour below (the console's atLeastWords). */
@@ -91,24 +108,44 @@ export function minutesWords(minutes: number): string {
   return `${words} ${halves === 1 ? 'hour' : 'hours'}`
 }
 
+/** The week as the gate sees it. */
+export interface WeekRoom {
+  budget: number
+  /** Minutes new fixes may use (newWorkMinutes). */
+  forNew: number
+  /** Minutes the fixes started in the last 7 days take to read. */
+  used: number
+  /** Checked security fixes open now that started although the week was full. */
+  securityExtraOpen: number
+}
+
 /**
- * Start a fix Mushi Mushi would start on its own, or let it wait for the owner's time. `debt` null:
- * it could not be read, so a likely fix waits (fail closed, as the ask cap does); `budget` null:
- * the owner has not set one, so nothing waits.
+ * Start a fix Mushi Mushi would start on its own, or let it wait for the owner's time. `budget` null: the
+ * owner has not set one, so nothing waits. `room` null: the week could not be read, so a likely fix
+ * waits (fail closed, as the ask cap does). `ahead`: more urgent fixes already waiting, which take the
+ * free places first.
  */
-export function attentionVerdict(input: { budget: number | null; debt: number | null; likely: LikelyCall; fixMinutes?: number; inFlight?: number }): AttentionVerdict {
+export function attentionVerdict(input: { budget: number | null; room: WeekRoom | null; likely: LikelyCall; checkedSecurity?: boolean; ahead?: number }): AttentionVerdict {
   if (input.budget == null) return { allowed: true, why: 'no_budget' }
   if (!input.likely.likely) return { allowed: true, why: 'unlikely' }
-  if (input.debt == null) {
-    return { allowed: false, brake: 'attention_budget', reason: 'Waiting for your time: Mushi Mushi could not add up what waits for you to read, so it starts no fix that is likely to need you now. It tries again on the next run.' }
+  if (!input.room) {
+    return { allowed: false, brake: 'attention_budget', reason: 'Waiting for your time: Mushi Mushi could not add up what it started for you to read this week, so it starts no fix that is likely to need you now. It tries again on the next run.' }
   }
-  const fix = input.fixMinutes ?? FIX_READ_FLOOR_MINUTES
-  const started = (input.inFlight ?? 0) * FIX_READ_FLOOR_MINUTES
-  if (input.debt + started + fix <= input.budget) return { allowed: true, why: 'within' }
-  const flight = input.inFlight ? `, ${input.inFlight} more already started will need you too` : ''
-  return {
-    allowed: false,
-    brake: 'attention_budget',
-    reason: `Waiting for your time: at least ${minutesWords(input.debt)} of fixes already wait for you to read${flight}, against your ${minutesWords(input.budget)} a week, and this one is likely to need you too (${input.likely.basis}). It starts once you read some.`,
+  const { forNew, used, securityExtraOpen } = input.room
+  const places = Math.max(0, Math.floor((forNew - used) / FIX_READ_FLOOR_MINUTES))
+  if (places > (input.ahead ?? 0)) return { allowed: true, why: 'within' }
+  if (input.checkedSecurity && securityExtraOpen < SECURITY_EXTRA_MAX) return { allowed: true, why: 'security_extra' }
+  if (places > 0) {
+    return { allowed: false, brake: 'attention_budget', reason: `Waiting for your time: ${input.ahead} more urgent ${input.ahead === 1 ? 'fix goes' : 'fixes go'} first this week, and this one is likely to need you too (${input.likely.basis}).` }
   }
+  return { allowed: false, brake: 'attention_budget', reason: fullReason(input.room, input.likely) }
+}
+
+function fullReason(room: WeekRoom, likely: LikelyCall): string {
+  const kept = room.budget - room.forNew
+  const share = kept > 0 ? ` (the other ${minutesWords(kept)} are kept for fixes that already wait for you)` : ''
+  if (room.forNew < FIX_READ_FLOOR_MINUTES) {
+    return `Waiting for your time: ${minutesWords(room.forNew)} a week are left for new fixes${share}, less than the ${FIX_READ_FLOOR_MINUTES} minutes one takes to read, and this one is likely to need you (${likely.basis}). Read some, or give it more time.`
+  }
+  return `Waiting for your time: the fixes started in the last 7 days already take at least ${minutesWords(room.used)} to read, and ${minutesWords(room.forNew)} a week are for new ones${share}. This one is likely to need you too (${likely.basis}). It starts when an earlier one is 7 days old.`
 }

@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-week-against-week",
+      "date": "2026-12-17",
+      "title": "Your weekly reading time no longer stops everything while a pile waits",
+      "summary": "Mushi Mushi compared your weekly reading time with everything already waiting for you, so with a big pile no fix likely to need you could start. In early access it now compares the week with the fixes it started in the last 7 days, and keeps half of the week for what already waits. The most urgent fix starts first. Fixes nobody read no longer drop off the list after 30 days: they stay until someone settles them.",
+      "upgrade": {
+        "change": "In early access with a weekly reading time set, a few automatic fixes that were waiting start again: at most what half of your week can read while anything waits. Fixes shipped more than 30 days ago that nobody read are back in Sign-offs and in the totals.",
+        "default": "opt-in",
+        "turnOff": "Set a lower weekly reading time on Promises, or leave early access (Get Mushi Mushi changes first)."
+      }
+    },
+    {
       "id": "2026-12-17-one-came-back",
       "date": "2026-12-17",
       "title": "\"Came back\" means one thing, and Promises is easier to scan",

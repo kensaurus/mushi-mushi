@@ -33,8 +33,10 @@ import {
   holdState,
   isHeldBatchShip,
   isHeldVerdict,
+  stillUnread,
   type HeldShipRow,
   type HoldDecision,
+  type HoldOutcome,
   type HoldState,
 } from './fold-holds.ts'
 
@@ -56,17 +58,17 @@ export async function readHoldDecisions(db: SupabaseClient, attemptIds: readonly
   return out
 }
 
-export type HoldOutcome = 'fine' | 'needs_fix'
 /** How a verified "fine" was read (fix_hold_decisions.read_via): 'none' is acknowledged, never a read. */
 export type HoldReadVia = 'console' | 'github_review' | 'not_required' | 'none'
 
-/** Write a person's decision. Returns the RPC's word ('inserted', 'updated', 'no_attempt') or an error. */
+/** Write a person's decision. Returns the RPC's word ('inserted', 'updated', 'no_attempt', and for an accept 'not_shipped' or 'already_decided') or an error. */
 export async function recordHoldDecision(
   db: SupabaseClient,
   input: { attemptId: string; outcome: HoldOutcome; userId: string; note: string | null; proofId: string | null; agent?: boolean; readVia?: HoldReadVia | null },
 ): Promise<{ ok: true; result: string } | { ok: false; error: string }> {
   // "Fine" lets a held fix ship: never without a person's proof, never from an agent's account (the SQL refuses both too).
   if (input.outcome === 'fine' && (!input.proofId || input.agent)) return { ok: false, error: 'fine needs a verified person' }
+  if (input.outcome.startsWith('accepted_') && (!input.proofId || input.agent)) return { ok: false, error: 'accepting without reading needs a verified person' }
   // r4 P0-1: a "fine" says how the diff was read, stored in the same statement (migration 20261217120000).
   if (input.outcome === 'fine' && !input.readVia) return { ok: false, error: 'fine needs read_via' }
   const { data, error } = await db.rpc('record_hold_decision', {
@@ -136,6 +138,10 @@ export interface HeldShipView {
   unverified: { outcome: 'fine' | 'needs_fix'; decidedAt: string | null; note: string | null; evidence: string | null } | null
   /** The report regressed or was reopened after the ship. */
   cameBack: boolean
+  /** Shipped more than 30 days ago and never read: it stays on the list until someone settles it. */
+  agedOut: boolean
+  /** The fix was undone by a merged revert: nothing left to read. */
+  reverted: boolean
   /** Not shipped yet (the fix a Mushi check pointed to before its batch merged). */
   pending: boolean
 }
@@ -161,6 +167,24 @@ export interface HeldShipCounts {
    * Home and Sign-offs both show this one number, never a count times a floor.
    */
   highUnreadLeastMinutes: number
+  /**
+   * ADR 0142: shipped over HELD_SHIPS_DAYS ago and never read. All of them are already inside the
+   * counts above, so nothing leaves the list, or the debt, by getting old.
+   */
+  agedOutUnread: number
+  agedOutHigh: number
+  /** Of highUnreadLeastMinutes, the aged-out ones' share. */
+  agedOutLeastMinutes: number
+  /** Accepted by a verified person without reading: never counted as read. */
+  acceptedUnread: number
+  acceptedSample: number
+  /** Undone by a merged revert, so nothing is left to read. */
+  reverted: number
+}
+
+const NO_COUNTS: Readonly<HeldShipCounts> = {
+  shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 0, acknowledged: 0,
+  highUnreadLeastMinutes: 0, agedOutUnread: 0, agedOutHigh: 0, agedOutLeastMinutes: 0, acceptedUnread: 0, acceptedSample: 0, reverted: 0,
 }
 
 /** One finding of the AI review, as the Sign-offs pane shows it. */
@@ -240,14 +264,15 @@ export function heldReadLeastMinutes(bucket: ReviewBucket | null): number {
   return bucket ? BUCKET_LEAST_MINUTES[bucket] : HIGH_RISK_READ_FLOOR_MINUTES
 }
 
-/** Days the list reads back. */
+/** Days the list reads back; older fixes stay on it while nobody settled them (held_ship_marks). */
 export const HELD_SHIPS_DAYS = 30
 const HELD_SHIPS_MAX = 400
 
 const reviewUrl = (prUrl: string | null) => (prUrl && /\/pull\/\d+$/.test(prUrl) ? `${prUrl}/files` : prUrl)
 
 /**
- * The held fixes that shipped inside a batch in the last `days` days, high-risk first (the same
+ * The held fixes that shipped inside a batch in the last `days` days, and the older ones nobody read,
+ * accepted or reverted since (`agedOut`), high-risk first (the same
  * path classifier as the quality gate, quality-gate.ts changeRisk, on fix_attempts.files_changed),
  * then the ones nobody read yet. `focus`: one attempt to include even when it has not shipped (the
  * fix a Mushi check's "Decide it here" link points to).
@@ -282,7 +307,19 @@ export async function loadHeldShips(
     const { data: f } = await db.from('fix_attempts').select(cols).eq('project_id', projectId).eq('id', opts.focus).maybeSingle()
     if (f) attempts.push(f as unknown as A)
   }
-  if (attempts.length === 0) return { rows: [], counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 0, acknowledged: 0, highUnreadLeastMinutes: 0 } }
+  const { data: marks, error: marksError } = await db.rpc('held_ship_marks', { p_project: projectId, p_before: since })
+  // A read that failed is never "nothing is left over".
+  if (marksError) throw new Error(`held ships: older unread fixes read failed: ${marksError.message}`)
+  const marked = (mark: string) => new Set(((marks ?? []) as Array<{ fix_attempt_id: string; mark: string }>).filter((m) => m.mark === mark).map((m) => m.fix_attempt_id))
+  const agedOut = marked('aged_out')
+  const revertedAttempts = marked('reverted')
+  const missing = [...agedOut].filter((id) => !attempts.some((a) => a.id === id))
+  for (let i = 0; i < missing.length; i += 100) {
+    const { data: more, error: moreError } = await db.from('fix_attempts').select(cols).eq('project_id', projectId).in('id', missing.slice(i, i + 100))
+    if (moreError) throw new Error(`held ships: older unread fixes read failed: ${moreError.message}`)
+    attempts.push(...((more ?? []) as unknown as A[]))
+  }
+  if (attempts.length === 0) return { rows: [], counts: { ...NO_COUNTS } }
   const ids = attempts.map((a) => a.id)
   type Review = { verdict: string; summary: string | null; findings?: unknown; needs_human_decision?: string | null }
   const reviews = new Map<string, Review>()
@@ -321,15 +358,7 @@ export async function loadHeldShips(
     for (const x of (g ?? []) as Array<{ fix_attempt_id: string }>) regressedAttempts.add(x.fix_attempt_id)
   }
   const rows: HeldShipView[] = []
-  let shipped = 0
-  let unreviewed = 0
-  let high = 0
-  let highUnreviewed = 0
-  let riskUnknown = 0
-  let riskUnknownUnreviewed = 0
-  let leadUnreviewed = 0
-  let acknowledged = 0
-  let highUnreadLeastMinutes = 0
+  const counts: HeldShipCounts = { ...NO_COUNTS }
   for (const a of held) {
     const review = reviews.get(a.id)!
     const files = Array.isArray(a.files_changed) ? a.files_changed.filter((f): f is string => typeof f === 'string') : []
@@ -340,8 +369,9 @@ export async function loadHeldShips(
     if (!isShip && !(pending && a.id === opts.focus)) continue
     const { unknownRisk, risk, isHigh, tier } = heldRiskOf(files)
     const person = holdState(ship.decision, a.commit_sha)
-    // Not read: nobody decided, or a verified "fine" on a high-risk fix given without opening its diff (r4 P0-1).
-    const unread = person === null || person === 'acknowledged'
+    const reverted = revertedAttempts.has(a.id)
+    const unread = !reverted && stillUnread(person)
+    const aged = agedOut.has(a.id)
     const report = reports.get(a.report_id)
     // The one rule for "the fix no longer stands" (fix-report-truth.ts isFixUndone; review r7 S1). A
     // fix that has not shipped only came back through its own regression.
@@ -349,15 +379,25 @@ export async function loadHeldShips(
       isFixUndone({ id: a.id, report_id: a.report_id, shipped_at: a.shipped_at, regressed_at: a.regressed_at }, a.shipped_at && report ? { status: report.status, reopened_at: report.cameBackAt } : null)
     const read = heldReadBucket(a.expectation, files, typeof a.lines_changed === 'number' ? a.lines_changed : null)
     if (isShip) {
-      shipped++
-      if (unread) unreviewed++
-      if (person === 'acknowledged') acknowledged++
-      if (isHigh) high++
-      if (isHigh && unread) highUnreviewed++
-      if (isHigh && unread) highUnreadLeastMinutes += heldReadLeastMinutes(read.bucket)
-      if (isHigh && unread && (unknownRisk || (tier ?? 1) <= 2)) leadUnreviewed++
-      if (unknownRisk) riskUnknown++
-      if (unknownRisk && unread) riskUnknownUnreviewed++
+      counts.shipped++
+      if (unread) counts.unreviewed++
+      if (person === 'acknowledged') counts.acknowledged++
+      if (person === 'accepted_unread') counts.acceptedUnread++
+      if (person === 'accepted_sample') counts.acceptedSample++
+      if (reverted) counts.reverted++
+      if (isHigh) counts.high++
+      if (isHigh && unread) {
+        counts.highUnreviewed++
+        counts.highUnreadLeastMinutes += heldReadLeastMinutes(read.bucket)
+        if (unknownRisk || (tier ?? 1) <= 2) counts.leadUnreviewed++
+        if (aged) {
+          counts.agedOutHigh++
+          counts.agedOutLeastMinutes += heldReadLeastMinutes(read.bucket)
+        }
+      }
+      if (aged && unread) counts.agedOutUnread++
+      if (unknownRisk) counts.riskUnknown++
+      if (unknownRisk && unread) counts.riskUnknownUnreviewed++
     }
     if (opts.countsOnly) continue
     rows.push({
@@ -385,10 +425,12 @@ export async function loadHeldShips(
       decidedAt: person ? ship.decision?.decidedAt ?? null : null,
       note: person ? ship.decision?.note ?? null : null,
       // Also an AI agent's own account (agent_account): shown as the agent's, never a person's.
-      unverified: !person && ship.decision?.outcome && (isUnverifiedConsole(ship.decision.evidence) || ship.decision.evidence === 'agent_account') && (ship.decision.headSha ?? null) === (a.commit_sha ?? null)
+      unverified: !person && (ship.decision?.outcome === 'fine' || ship.decision?.outcome === 'needs_fix') && (isUnverifiedConsole(ship.decision.evidence) || ship.decision.evidence === 'agent_account') && (ship.decision.headSha ?? null) === (a.commit_sha ?? null)
         ? { outcome: ship.decision.outcome, decidedAt: ship.decision.decidedAt ?? null, note: ship.decision.note ?? null, evidence: ship.decision.evidence ?? null }
         : null,
       cameBack,
+      agedOut: aged && unread,
+      reverted,
       pending,
     })
   }
@@ -397,7 +439,7 @@ export async function loadHeldShips(
     if (opts.focus && (x.attemptId === opts.focus) !== (y.attemptId === opts.focus)) return x.attemptId === opts.focus ? -1 : 1
     return heldShipOrder({ high: x.high, unreviewed: x.person === null, shippedAt: x.shippedAt }, { high: y.high, unreviewed: y.person === null, shippedAt: y.shippedAt })
   })
-  return { rows, counts: { shipped, unreviewed, high, highUnreviewed, riskUnknown, riskUnknownUnreviewed, leadUnreviewed, acknowledged, highUnreadLeastMinutes } }
+  return { rows, counts }
 }
 
 /**

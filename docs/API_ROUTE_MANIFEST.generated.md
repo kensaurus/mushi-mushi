@@ -2,7 +2,7 @@
 
 > Auto-generated from `packages/server/supabase/functions/api/routes/*.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`.
-> Generated: 2026-12-17 · **1110** routes.
+> Generated: 2026-12-17 · **1113** routes.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -12,7 +12,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 592 |
+| `jwtAuth` | 595 |
 | `jwtOrApiKey` | 1 |
 | `public` | 62 |
 | `requireAuth` | 28 |
@@ -532,6 +532,9 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | GET | `/v1/admin/projects/:id/held-fixes` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
 | POST | `/v1/admin/projects/:id/held-fixes/:attemptId/decide` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
 | POST | `/v1/admin/projects/:id/held-fixes/decide-batch` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
+| GET | `/v1/admin/projects/:id/held-fixes/sample` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
+| POST | `/v1/admin/projects/:id/held-fixes/sample` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
+| POST | `/v1/admin/projects/:id/held-fixes/sample/:runId/accept` | `jwtAuth` | `packages/server/supabase/functions/api/routes/held-fixes.ts` |
 | GET | `/v1/admin/projects/:id/home` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-home.ts` |
 | POST | `/v1/admin/projects/:id/home/live-site` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-home.ts` |
 | POST | `/v1/admin/projects/:id/home/thumbnail` | `jwtAuth` | `packages/server/supabase/functions/api/routes/project-home.ts` |

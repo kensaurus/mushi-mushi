@@ -17,9 +17,9 @@
 #
 #          Size budget: the Kubernetes API caps one ConfigMap at 1 MiB, and
 #          the full set passed that in 2026 (~1.5 MiB). So there is one
-#          ConfigMap per calendar month, named `<release>-migrations-YYYYMM`
+#          ConfigMap per ten days, named `<release>-migrations-YYYYMMD`
 #          (see `mushi.migrationShards` in _helpers.tpl). The sync script
-#          fails if any single month approaches the cap.
+#          fails if any single shard approaches the cap.
 
 {{- range $shard := splitList "," (include "mushi.migrationShards" .) }}
 ---

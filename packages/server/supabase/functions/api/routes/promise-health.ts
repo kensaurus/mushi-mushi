@@ -33,11 +33,12 @@
  *          reading time and the automatic fixes that waited for it (attention-budget-db.ts), the one
  *          number the gate uses. Null when it could not be read.
  *
- *          PUT /v1/admin/projects/:id/attention-budget  { weeklyMinutes }  (same audit): the app owner
- *          sets their own minutes a week for reading fixes (15 to 10,080), or null to clear it. Owner
+ *          PUT /v1/admin/projects/:id/attention-budget  { weeklyMinutes?, backlogShare? }  (same audit):
+ *          the app owner sets their own minutes a week for reading fixes (15 to 10,080), or null to
+ *          clear it, and the share of them (0 to 1) kept for fixes that already wait (ADR 0142). Owner
  *          only, audited first. Unset, nothing waits.
  *
- *          POST /v1/internal/attention-verdict  { projectId, reportIds, reserve, each }  (service role only):
+ *          POST /v1/internal/attention-verdict  { projectId, reportIds, reserve, claimed, each }  (service role only):
  *          { wait }, why an app's next automatic fix waits for the owner's time, or null to start it,
  *          for the gate where fixes start (attention-gate.ts in api, api-ext and api-loop, which cannot
  *          carry the debt computation). The waits are recorded for Home.
@@ -65,7 +66,7 @@ import { jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { attentionSummary, gateAnswer, gateAnswers, writeBudget } from '../../_shared/attention-budget-db.ts'
 import { ATTENTION_VERDICT_PATH } from '../../_shared/attention-gate.ts'
-import { parseBudgetMinutes } from '../../_shared/attention-budget.ts'
+import { parseBacklogShare, parseBudgetMinutes } from '../../_shared/attention-budget.ts'
 import { northStarBaseline, writeBaseline } from '../../_shared/north-star-baseline.ts'
 
 /** A share 0..1, or null to clear it; undefined when the body did not say (left as it is). */
@@ -148,14 +149,14 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
   app.post(ATTENTION_VERDICT_PATH, async (c: Ctx) => {
     const denied = requireServiceRoleAuth(c.req.raw)
     if (denied) return denied
-    const body = (await c.req.json().catch(() => null)) as { projectId?: unknown; reportIds?: unknown; reserve?: unknown; each?: unknown } | null
+    const body = (await c.req.json().catch(() => null)) as { projectId?: unknown; reportIds?: unknown; reserve?: unknown; claimed?: unknown; each?: unknown } | null
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
     const projectId = typeof body?.projectId === 'string' && uuid.test(body.projectId) ? body.projectId : null
     if (!projectId) return jsonError(c, 'VALIDATION_ERROR', 'Send a projectId.', 400)
     const reportIds = Array.isArray(body?.reportIds) ? body.reportIds.filter((r): r is string => typeof r === 'string' && uuid.test(r)).slice(0, 200) : []
     // Several separate fixes (spend-down's candidates, a lane's picks): why each waits.
     if (body?.each === true) return c.json({ ok: true, data: { waits: await gateAnswers(getServiceClient(), { projectId, reportIds }) } })
-    const wait = await gateAnswer(getServiceClient(), { projectId, reportIds, reserve: body?.reserve === true })
+    const wait = await gateAnswer(getServiceClient(), { projectId, reportIds, reserve: body?.reserve === true, claimed: body?.claimed === true })
     return c.json({ ok: true, data: { wait } })
   })
 
@@ -197,19 +198,22 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found.', 404)
     // The budget is the app owner's own time: nobody else sets it for them.
     if (access.role !== 'owner') return jsonError(c, 'FORBIDDEN', "Only the app's owner sets their weekly reading time.", 403)
-    const body = (await c.req.json().catch(() => null)) as { weeklyMinutes?: unknown } | null
-    const minutes = parseBudgetMinutes(body?.weeklyMinutes === undefined ? 'missing' : body.weeklyMinutes)
-    if (!minutes.ok) return jsonError(c, 'VALIDATION_ERROR', minutes.message, 400)
+    const body = (await c.req.json().catch(() => null)) as { weeklyMinutes?: unknown; backlogShare?: unknown } | null
+    if (body?.weeklyMinutes === undefined && body?.backlogShare === undefined) return jsonError(c, 'VALIDATION_ERROR', 'Send weeklyMinutes, backlogShare or both.', 400)
+    const minutes = body.weeklyMinutes === undefined ? null : parseBudgetMinutes(body.weeklyMinutes)
+    if (minutes && !minutes.ok) return jsonError(c, 'VALIDATION_ERROR', minutes.message, 400)
+    const share = body.backlogShare === undefined ? null : parseBacklogShare(body.backlogShare)
+    if (share && !share.ok) return jsonError(c, 'VALIDATION_ERROR', share.message, 400)
     const refused = await requireAudit(c, db, {
       projectId,
       actorId: userId,
       action: 'settings.updated',
       resourceType: 'owner_attention_budget',
       resourceId: userId,
-      metadata: { attention_budget: { weekly_minutes: minutes.minutes } },
+      metadata: { attention_budget: { ...(minutes ? { weekly_minutes: minutes.minutes } : {}), ...(share ? { backlog_percent: share.percent } : {}) } },
     })
     if (refused) return refused
-    if (!(await writeBudget(db, userId, minutes.minutes))) return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save your weekly reading time. Try again.', 503)
-    return c.json({ ok: true, data: { projectId, weeklyMinutes: minutes.minutes } })
+    if (!(await writeBudget(db, userId, { minutes: minutes?.minutes, backlogPercent: share?.percent }))) return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save your weekly reading time. Try again.', 503)
+    return c.json({ ok: true, data: { projectId, ...(minutes ? { weeklyMinutes: minutes.minutes } : {}), ...(share ? { backlogShare: share.percent / 100 } : {}) } })
   })
 }
