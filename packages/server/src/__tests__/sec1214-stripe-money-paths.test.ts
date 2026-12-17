@@ -133,7 +133,7 @@ describe('stripe-webhooks handler', () => {
       object: {
         id: 'sub_1',
         status: 'active',
-        metadata: { organization_id: ORG },
+        metadata: { organization_id: ORG, source: 'mushi-mushi' },
         items: { data: [{ id: 'si_1', price: { id: 'price_1', metadata: { tier: 'pro' } }, current_period_start: 1, current_period_end: 2 }] },
       },
     },
