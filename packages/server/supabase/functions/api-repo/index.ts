@@ -60,6 +60,7 @@ import { registerAuditPipelineRoutes } from '../api/routes/audit-pipelines.ts'
 import { registerSkillRunRoutes } from '../api/routes/skill-runs.ts'
 import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
+import { registerMergeQueueRoutes } from '../api/routes/merge-queue.ts'
 
 ensureSentry('api-repo')
 
@@ -99,6 +100,8 @@ registerSkillRunRoutes(app)
 registerPromiseHealthRoutes(app)
 // The operator digest (ADR 0065), from api-ext on 2026-12-16 (api-ext at its upload budget).
 registerDigestRoutes(app)
+// The merge queue and an app's release settings (ADR 0041), from api-ext on 2026-12-17 (its upload budget).
+registerMergeQueueRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
