@@ -417,6 +417,8 @@ export interface HealthRageSessions {
 export interface HealthVisitVitals {
   windowDays: number
   sessions: number
+  /** Sessions that carried any of the three: their SDK measures, so a missing one is not an old SDK. */
+  measured?: number
   lcp: readonly number[]
   cls: readonly number[]
   inp: readonly number[]
@@ -698,7 +700,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
     // percentile() rounds to whole numbers: a layout shift is taken in thousandths.
     const k = unit === 'score' ? 1000 : 1
     const p = percentile(values.map((v) => v * k), 0.75)
-    return metric(id, unit, p == null ? null : p / k, values.length, vv.windowDays, values.length > 0 ? vv.lastAt : null, now, null, { detail: { all_sessions: vv.sessions } })
+    return metric(id, unit, p == null ? null : p / k, values.length, vv.windowDays, values.length > 0 ? vv.lastAt : null, now, null, { detail: { all_sessions: vv.sessions, ...(vv.measured != null ? { measured: vv.measured } : {}) } })
   }
   const visits = [visit('visit_lcp_p75', 'ms', vv?.lcp), visit('visit_inp_p75', 'ms', vv?.inp), visit('visit_cls_p75', 'score', vv?.cls)]
 

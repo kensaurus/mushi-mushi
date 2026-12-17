@@ -20,6 +20,7 @@ import {
   tileState,
   tileStateWords,
   type TileState,
+  restsOnWords,
 } from './promiseTiles'
 
 const NOW = Date.parse('2026-12-14T12:00:00Z')
@@ -92,6 +93,21 @@ describe('promise tile states', () => {
   it('N2 in an app whose SDK sends no page vitals says what it needs', () => {
     const t = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' })]), NOW)
     expect(tileStateWords(t)).toBe('Not measured: needs a newer @mushi-mushi/web in this app')
+  })
+
+  // Live walk 2026-12-17: an app on the newest SDK was told to update it, because nobody had tapped.
+  it('N2 blames the SDK only when no visit was measured', () => {
+    const missing = (id: string, detail: Record<string, number>) => promiseTile(row('N2', [metric({ id, unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window', windowFrom: 'visited', detail })]), NOW).numbers[0]!.reason
+    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 18 })).toBe('nobody tapped in the visits measured')
+    expect(missing('visit_lcp_p75', { all_sessions: 339, measured: 18 })).toBe('the browsers of these visits do not measure it')
+    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 0 })).toBe('needs a newer @mushi-mushi/web in this app')
+    expect(missing('visit_inp_p75', { all_sessions: 0, measured: 0 })).toBe('no visits in 7 days')
+  })
+
+  it('N2 says how many of all visits it rests on', () => {
+    const n = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: 1900, of: 18, windowFrom: 'visited', population: 'all_activity', detail: { all_sessions: 339, measured: 18 } })]), NOW).numbers[0]!
+    expect(restsOnWords(n)).toBe('from 18 of 339 visits')
+    expect(numberScopeShort(n)).toContain(' · 7 days · from 18 of 339 visits · ')
   })
 
   it('Confirmed after shipping says which of the rest came back, were looked at, or had no chance', () => {

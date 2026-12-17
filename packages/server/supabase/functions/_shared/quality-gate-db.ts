@@ -40,6 +40,7 @@ export interface QualityAttempt {
   id: string
   project_id: string
   branch: string | null
+  /** The attempt's own model; left out when the caller did not read it (fixMadeBy then does). */
   llm_model?: string | null
 }
 
@@ -81,7 +82,12 @@ export async function loadQualityPolicy(db: SupabaseClient, projectId: string): 
   return qualityPolicyFromRow({ ...((data ?? {}) as Record<string, unknown>), ...(prErr ? {} : ((pr ?? {}) as Record<string, unknown>)) })
 }
 
-/** The model and coding agent behind a fix: the attempt's own model, else the claim that produced it. */
+/**
+ * The model and coding agent behind a fix: the attempt's own model, else the claim that produced it.
+ * A caller that did not read the attempt's model gets it read here: "Decide for me" and the verified
+ * merge left it out, so every cloud fix they judged said "does not know which model wrote it" and
+ * went to a person (2026-12-16).
+ */
 export async function fixMadeBy(
   db: SupabaseClient,
   attempt: QualityAttempt,
@@ -97,7 +103,12 @@ export async function fixMadeBy(
     lane = (l as { name?: string } | null)?.name ?? null
   }
   const asked = claim && (claim.asked_model || claim.asked_agent) ? { model: claim.asked_model ?? null, agent: claim.asked_agent ?? null } : null
-  return { model: attempt.llm_model?.trim() || claim?.model?.trim() || null, agent: claim?.agent ?? null, lane, asked }
+  let own = attempt.llm_model
+  if (own === undefined) {
+    const { data: a } = await db.from('fix_attempts').select('llm_model').eq('id', attempt.id).maybeSingle()
+    own = (a as { llm_model?: string | null } | null)?.llm_model ?? null
+  }
+  return { model: own?.trim() || claim?.model?.trim() || null, agent: claim?.agent ?? null, lane, asked }
 }
 
 async function runsFor(db: SupabaseClient, projectId: string, kind: 'scorecard' | 'fresh_eyes', headSha: string, branch: string | null) {

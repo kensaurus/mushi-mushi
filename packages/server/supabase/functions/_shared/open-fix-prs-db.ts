@@ -3,7 +3,7 @@
  * PURPOSE: The open Mushi fix PRs the open-PR cap counts (autofix-brakes.ts decideOpenPrCap). One read
  *          for both places that apply it: fix-worker (fix-gates.ts) and spend-down (spend-down-db.ts).
  *
- *          Owner, 2026-12-16 ("Held PRs don't block"; release flag held_prs_do_not_count, ring 0): a PR that waits only for a person to read it
+ *          Owner's choice, 2026-12-16 (held PRs do not block; release flag held_prs_do_not_count, ring 0): a PR that waits only for a person to read it
  *          does not count toward autofix_max_open_prs. It is one whose CI is green and, on its
  *          current head, either the AI review holds it and the fix is not low risk, or the AI review
  *          says merge and the quality gate wants a person (needs_you) whom nobody has been yet.

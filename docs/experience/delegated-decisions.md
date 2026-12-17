@@ -567,10 +567,10 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
 - **Amended by ADR [0142](../adr/0142-reading-time-is-compared-with-new-reading.md) (Proposed,
   2026-12-17):** the weekly time is compared with the week's new reading, not with supervision debt,
   which is shown and never compared. A security finding is high risk whoever filed it.
-- **Recorded by the lead from chat (2026-12-17), not verified:** a low-risk fix the reviewer holds
-  goes back to the agent. It gets two tries. If it still fails, the pull request is closed and the
-  report goes back in the queue. It never lands on his reading list. High-risk fixes always wait
-  for him.
+- **The owner's decision:** the owner chose the option "Back to the agent" on 2026-12-17, from a
+  question the lead wrote. The option means that a low-risk fix the reviewer holds goes back to the
+  agent for two tries. If it still fails, the pull request is closed and the report goes back in the
+  queue, so it never lands on the owner's reading list. High-risk fixes always wait for the owner.
 - **Limits:** two rounds of review changes per pull request (ADR 0032), and two fix attempts per
   report on every automatic path (`report-auto-budget.ts`). After that the report stays open and
   Mushi Mushi starts nothing more on it until a person does, or it is reopened.
