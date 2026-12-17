@@ -1,8 +1,9 @@
 /**
  * FILE: apps/admin/src/components/security/TwoStepRequiredHost.tsx
- * PURPOSE: Root-mounted. When the API refuses a one-step session because the
- *          team requires two-step sign-in (403 MFA_REQUIRED, ADR 0093), this
- *          asks for the code, or sets up the app first, then reloads the
+ * PURPOSE: Root-mounted. When the API refuses a one-step session (403
+ *          MFA_REQUIRED, ADR 0093: the person has a second step, or their team
+ *          requires one), this asks for the code, or sets up the app first when
+ *          they have none, then reloads the
  *          page so every read runs again with the two-step session. Signing
  *          out is the only other way on. A person whose only second step is a
  *          passkey (R4-2) verifies with it: they could not add an app first.
@@ -41,12 +42,12 @@ export function TwoStepRequiredHost() {
   return (
     <Modal
       open
-      // mushi-mushi-allowlist: the team requires two-step sign-in, so this cannot be closed; Sign out is the only other way on
+      // mushi-mushi-allowlist: this session needs its second step, so this cannot be closed; Sign out is the only other way on
       onClose={() => {}}
       dismissible={false}
       hideCloseButton
       size="sm"
-      title="Your team requires two-step sign-in"
+      title={!status || status.enrolled || status.passkeyFactorId ? "Verify it's you to continue" : 'Your team requires two-step sign-in'}
       footer={
         <Btn kind="destructive" glyph="stop" variant="ghost" size="sm" onClick={() => {
             setOpen(false)
@@ -90,7 +91,7 @@ function PasskeyStep({ factorId, onDone }: { factorId: string; onDone: () => voi
   }
   return (
     <div className="space-y-2" data-testid="two-step-passkey">
-      <p className="text-xs text-fg-secondary">Verify with your passkey to keep using this team.</p>
+      <p className="text-xs text-fg-secondary">Verify with your passkey to continue.</p>
       <Btn data-primary kind="save" glyph="key" size="sm" loading={busy} onClick={() => void verify()}>
         Verify with your passkey
       </Btn>

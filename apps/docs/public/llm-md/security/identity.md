@@ -13,7 +13,9 @@ This page lists the identity controls Mushi Mushi enforces on the server, and wh
 
 ## Two-step sign-in
 
-Anyone can add an authenticator app (1Password, Google Authenticator, Authy and others) in **Settings → General → For every app → Two-step sign-in**. After that, signing in asks for the 6-digit code.
+Anyone can add an authenticator app (1Password, Google Authenticator, Authy and others) in **Settings → General → For every app → Two-step sign-in**. After that, signing in asks for the 6-digit code, and the API refuses your sessions that have not entered it (`403`, code `MFA_REQUIRED`), whatever your team's rule is.
+
+Add a second authenticator app too, for example on another device. If you lose your only one, nobody can enter the code for you: the operator of your Mushi Mushi has to remove it first.
 
 An owner or admin can turn on **Team → Setup → Sign-in rules → Require two-step sign-in**. From then on:
 

@@ -458,6 +458,14 @@ export class FakeDb {
     if (error) return { data: null, error }
     if (fn === 'mushi_accessible_project_ids') return this.accessibleProjectIdsFn(args)
     if (fn === 'project_access_role') return this.projectAccessRole(args)
+    // migration 20261218340000 (ADR 0093): a suite's own yes or no wins; else the seeded teams decide. Nobody
+    // here has a second factor (auth.mfa_factors is proved on Postgres in second-step-rule.runtime.test.ts).
+    if (fn === 'user_requires_mfa') {
+      const custom = this.options.rpc?.(fn, args)
+      if (typeof custom === 'boolean') return { data: custom, error: null }
+      const strict = new Set(this.table('organizations').filter((o) => o.require_mfa === true).map((o) => o.id))
+      return { data: this.table('organization_members').some((m) => m.user_id === args.p_user_id && strict.has(m.organization_id)), error: null }
+    }
     // migration 20261212600300 (MB-106): the membership change itself. The keys, apps and audit
     // rows its trigger moves are proved on Postgres in team-removal-takes-access.runtime.test.ts.
     // migration 20261212600300: the team's owner while still one of its owners, else its oldest other owner.

@@ -3,8 +3,10 @@
  * PURPOSE: The second step right after sign-in (R4-2). Asking for it is the behaviour, not a
  *          setting (the owner's decision, 2026-12-10): whenever this session is one-step (aal1)
  *          and Supabase Auth says the account can be two-step (nextLevel aal2, so it has a
- *          verified authenticator app or passkey), the console asks before showing pages, so
- *          every session is two-step. Supabase Auth ends a person's one-step sessions on each
+ *          verified authenticator app or passkey), the console asks, and `SecondStepGate` mounts no
+ *          signed-in page (so nothing is read) until the step is done, so every session is two-step.
+ *          The API refuses a one-step session of such a person by itself (403 MFA_REQUIRED, ADR 0093);
+ *          this only keeps the console from asking for what it would be refused. Supabase Auth ends a person's one-step sessions on each
  *          check; with every session two-step, "Verify it's you" never signs them out elsewhere.
  *          An account with no factor keeps the plain one-step sign-in.
  *
@@ -17,7 +19,7 @@
  *          Never before sign-in, and never on the password-recovery or email-link pages: a
  *          recovery link signs in one-step, and the reset page must stay reachable.
  */
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Modal } from '../Modal'
 import { Btn } from '../ui'
@@ -34,7 +36,7 @@ function onEmailLinkPage(pathname: string): boolean {
 }
 
 /** The factor to ask for, or null when this session needs no second step (or has nothing to ask with). */
-async function signInStepNeeded(): Promise<Pick<PersonFactor, 'id' | 'type'> | null> {
+async function signInStepNeeded(): Promise<StepFactor | null> {
   const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
   if (aal.error || aal.data?.currentLevel !== 'aal1' || aal.data?.nextLevel !== 'aal2') return null
   const { data, error } = await supabase.auth.mfa.listFactors()
@@ -49,34 +51,64 @@ async function signInStepNeeded(): Promise<Pick<PersonFactor, 'id' | 'type'> | n
   return app ? { id: app.id, type: 'totp' } : null
 }
 
-export function SignInSecondStepHost() {
+type StepFactor = Pick<PersonFactor, 'id' | 'type'>
+
+/** 'checking' until this session's level is known; 'needed' while the step is owed; else 'clear'. */
+type StepState = 'checking' | 'needed' | 'clear'
+const StepContext = createContext<StepState>('clear')
+
+/**
+ * Signed-in pages go inside: nothing mounts, and so nothing is read, until the second step is done or
+ * known not to be needed. Must be inside SignInSecondStepHost.
+ */
+export function SecondStepGate({ children, fallback = null }: { children: ReactNode; fallback?: ReactNode }) {
+  const state = useContext(StepContext)
+  if (state === 'clear') return <>{children}</>
+  return state === 'checking' ? <>{fallback}</> : null
+}
+
+export function SignInSecondStepHost({ children }: { children?: ReactNode }) {
   const { user, signOut, isPasswordRecovery } = useAuth()
   const { pathname } = useLocation()
-  const [factor, setFactor] = useState<Pick<PersonFactor, 'id' | 'type'> | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // The answer and the person it is about, so a new sign-in is 'checking' in its very first render.
+  const [answer, setAnswer] = useState<{ userId: string; factor: StepFactor | null } | null>(null)
 
   // Keyed on the user's id: a new user object for the same person must not ask again.
   const userId = user?.id ?? null
   const skip = !userId || isPasswordRecovery || onEmailLinkPage(pathname)
   useEffect(() => {
-    if (skip) {
-      setFactor(null)
+    if (skip || !userId) {
+      setAnswer(null)
       return
     }
     let cancelled = false
-    // A failed read asks for nothing: the step never locks a person out.
-    void signInStepNeeded().then((f) => !cancelled && setFactor(f), () => !cancelled && setFactor(null))
+    // A failed read asks for nothing here: the API still refuses the session, and TwoStepRequiredHost
+    // then asks, so a person is never stuck on an empty page.
+    void signInStepNeeded().then(
+      (factor) => !cancelled && setAnswer({ userId, factor }),
+      () => !cancelled && setAnswer({ userId, factor: null }),
+    )
     return () => {
       cancelled = true
     }
   }, [userId, skip])
 
-  if (!factor || skip) return null
-  const done = () => {
-    setFactor(null)
-    window.location.reload()
-  }
+  const current = !skip && answer?.userId === userId ? answer : null
+  const factor = current?.factor ?? null
+  const state: StepState = skip ? 'clear' : !current ? 'checking' : factor ? 'needed' : 'clear'
+  return (
+    <StepContext.Provider value={state}>
+      {children}
+      {factor ? <StepDialog factor={factor} signOut={signOut} /> : null}
+    </StepContext.Provider>
+  )
+}
+
+function StepDialog({ factor, signOut }: { factor: StepFactor; signOut: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // The whole page again, so every read runs with the two-step session.
+  const done = () => window.location.reload()
   const passkey = async () => {
     setBusy(true)
     setError(null)
@@ -96,10 +128,7 @@ export function SignInSecondStepHost() {
       size="sm"
       title="Verify it's you to continue"
       footer={
-        <Btn kind="destructive" glyph="stop" variant="ghost" size="sm" onClick={() => {
-            setFactor(null)
-            void signOut()
-          }}>
+        <Btn kind="destructive" glyph="stop" variant="ghost" size="sm" onClick={() => void signOut()}>
           Sign out
         </Btn>
       }

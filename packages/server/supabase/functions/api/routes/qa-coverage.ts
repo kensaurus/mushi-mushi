@@ -207,8 +207,8 @@ async function jwtOrApiKey(c: Context<{ Variables: Variables }>, next: Next) {
     await next();
     return;
   }
-  // Fall back to Supabase JWT auth
-  await jwtAuth(c as never, next);
+  // Fall back to Supabase JWT auth. Its refusal is the answer: dropped, the caller got no reason.
+  return await jwtAuth(c as never, next);
 }
 
 /**
