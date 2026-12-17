@@ -168,7 +168,7 @@ export function reviewRefusal(
   if (review?.skipReason === 'round_cap' && !review.rerunning) {
     return {
       state: 'blocked',
-      detail: 'Mushi Mushi reviewed this pull request 3 times on its own, which is the limit, and the newest commits are not reviewed. Open the fix and press Re-run review; it merges once the review says merge.',
+      detail: 'Mushi Mushi used the reviews it runs on its own for this pull request (two, or three for a low-risk fix), and the newest commits are not reviewed. Open the fix and press Re-run review; it merges once the review says merge.',
       requeueReview: false,
     }
   }

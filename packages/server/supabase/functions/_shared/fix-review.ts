@@ -988,8 +988,8 @@ export const REVIEW_SKIP_REASONS = {
   pr_not_found: 'GitHub did not find the pull request',
   no_files: 'The pull request changes no files',
   attempt_missing: 'The fix attempt no longer exists',
-  // The automatic-round cap (ADR 0030 amendment 2026-12-09; REVIEW_AUTO_ROUND_CAP in fix-review-incremental.ts).
-  round_cap: 'Mushi Mushi reviewed this pull request 3 times on its own, which is the limit. Press Re-run review to have the newest commits reviewed.',
+  // The automatic-round cap (ADR 0030 amendment 2026-12-09; roundCapFor in fix-review-incremental.ts).
+  round_cap: 'Mushi Mushi used the reviews it runs on its own for this pull request (two, or three for a low-risk fix). Press Re-run review to have the newest commits reviewed.',
   // The per-report budget over all of a report's pull requests (review r3 P1-2, report-auto-budget.ts).
   report_review_cap: 'Mushi Mushi ran 6 AI reviews on this bug, which is the limit for one bug. Press Re-run review to have this pull request reviewed.',
 } as const

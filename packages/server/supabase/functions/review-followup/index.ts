@@ -147,6 +147,7 @@ import { fixesWithActiveAsk } from '../_shared/person-changes-db.ts'
 import { recordRouterDecision, routeFollowupWriter, type RolePick } from '../_shared/model-router-db.ts'
 import { fixRiskOf, storedPathRisk } from '../_shared/fix-risk.ts'
 import { changeRisk } from '../_shared/quality-gate.ts'
+import { REVIEW_AUTO_ROUND_CAP, roundCapFor } from '../_shared/fix-review-incremental.ts'
 import { releaseFlagOn } from '../_shared/rollout.ts'
 import { runPersonChanges } from './person-changes.ts'
 
@@ -283,6 +284,13 @@ async function defaultGithubToken(db: SupabaseClient, attempt: AttemptRow): Prom
   return resolveProjectGithubToken(db, attempt.project_id, installationId)
 }
 
+/** The automatic reviews this pull request had; 0 when unknown (a database before migration 20261215171500). */
+async function reviewRoundsOf(db: SupabaseClient, reviewId: string): Promise<number> {
+  const { data, error } = await db.from('fix_reviews').select('auto_rounds').eq('id', reviewId).maybeSingle()
+  const n = (data as { auto_rounds?: unknown } | null)?.auto_rounds
+  return error || typeof n !== 'number' ? 0 : n
+}
+
 /**
  * The Cursor key a follow-up for one app runs on: the organization's chosen
  * key (`review_followup_key_id`; a universal key only when it serves this
@@ -293,10 +301,10 @@ async function defaultGithubToken(db: SupabaseClient, attempt: AttemptRow): Prom
  */
 export async function resolveFollowupKey(
   db: SupabaseClient,
-  args: { projectId: string; organizationId: string; keyId: string | null; skipLegacy?: boolean },
+  args: { projectId: string; organizationId: string; keyId: string | null; skipLegacy?: boolean; model?: string | null },
 ): Promise<FollowupKey> {
   // A universal key must serve this app (ADR 0031), checked per dispatch.
-  if (args.keyId) return cursorKeyById(db, args.keyId, args.organizationId, { projectId: args.projectId })
+  if (args.keyId) return cursorKeyById(db, args.keyId, args.organizationId, { projectId: args.projectId, newWork: { model: args.model ?? null } })
   const resolved = await resolveCursorApiKeyWithSource(db, args.projectId, { skipLegacy: args.skipLegacy === true })
   if (!resolved) return { ok: false, reason: 'no_cursor_key' }
   // The env key is the platform's own Cursor account. The repo has no
@@ -631,6 +639,16 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     lowRiskHold = fixRiskOf({ path, review: review.risk }) === 'low' && (await lowRiskHoldsOn(db, row.project_id))
   }
 
+  // Two automatic reviews, three on a low-risk fix: past them nothing would check the change.
+  let noReviewLeft = false
+  const rounds = await reviewRoundsOf(db, row.fix_review_id)
+  if (review && attempt && rounds >= REVIEW_AUTO_ROUND_CAP) {
+    files ??= await changedFiles(db, d, attempt)
+    if (!files) return wait('pr_unreadable', 'The changed-file list could not be read.')
+    const path = changeRisk(files.files.map((f) => ({ filename: f.filename, patch: null })), files.complete).tier
+    noReviewLeft = rounds >= roundCapFor(fixRiskOf({ path, review: review.risk }))
+  }
+
   const gate = followupDispatchGate({
     row,
     review,
@@ -644,6 +662,7 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     budget,
     ci,
     lowRiskHold,
+    noReviewLeft,
     now,
   })
   if (gate.action !== 'dispatch') return finish(gate)
@@ -659,8 +678,14 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     return wait('another_running', err instanceof Error ? err.message.slice(0, 300) : String(err))
   }
 
+  const { spec, escalated } = followupModelSpec({
+    model: settings.model,
+    escalationModel: settings.escalationModel,
+    appDefault: typeof s.cursor_default_model === 'string' && s.cursor_default_model.trim() ? s.cursor_default_model.trim() : null,
+    priorDispatched: ((priorData ?? []) as PriorFollowup[]).filter((p) => p.id !== row.id && p.cursor_agent_id).length,
+  })
   // The key that pays, then the model it may run (fail closed).
-  const firstKey = await d.resolveKey(db, { projectId: row.project_id, organizationId: ctx.organizationId, keyId: settings.keyId })
+  const firstKey = await d.resolveKey(db, { projectId: row.project_id, organizationId: ctx.organizationId, keyId: settings.keyId, model: spec })
   if (!firstKey.ok) return wait(firstKey.reason)
   let key = firstKey
   // Cursor refused the app's Integrations key (401/403): go on, once, with the
@@ -677,12 +702,6 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     key = next
     return true
   }
-  const { spec, escalated } = followupModelSpec({
-    model: settings.model,
-    escalationModel: settings.escalationModel,
-    appDefault: typeof s.cursor_default_model === 'string' && s.cursor_default_model.trim() ? s.cursor_default_model.trim() : null,
-    priorDispatched: ((priorData ?? []) as PriorFollowup[]).filter((p) => p.id !== row.id && p.cursor_agent_id).length,
-  })
   // ADR 0140: on the router's apps the follow-up is a write pick through the optimiser, on the
   // payer this follow-up already resolved and the fix's spend-down pool. A model a person set for
   // follow-ups (or for the escalation round) wins, as a dispatch's named model does.

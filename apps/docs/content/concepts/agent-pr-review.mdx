@@ -95,9 +95,10 @@ The review runs on your own AI key, so Mushi Mushi reads only what it has to:
 - **Some changes get a full review again:** a fix of several reports, a force-push or rebase,
   new commits that change more than half the pull request, an earlier review that was cut
   short or said **hold**, or a person asking for one.
-- **At most 3 automatic reviews per pull request.** After that, Mushi Mushi waits: "Mushi
-  Mushi reviewed this pull request 3 times on its own, which is the limit. Press Re-run
-  review to have the newest commits reviewed." A person's **Re-run review** or **Ask for
+- **At most 2 automatic reviews per pull request,** three when the fix is low risk. After
+  that, Mushi Mushi starts no review changes that nothing would check. With "Decide for me" on, it
+  closes a low-risk fix and puts the bug back in line; any other fix waits for you to press
+  **Re-run review**, merge it or close it. A person's **Re-run review** or **Ask for
   changes** is never capped. Until then the last verdict stays: a hold still blocks, and a
   merge verdict about an older commit does not merge the newer one.
 
