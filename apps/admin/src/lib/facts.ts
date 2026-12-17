@@ -52,6 +52,21 @@ interface FactDef {
   words: (v: FactValue) => string
 }
 
+/**
+ * "Came back", one meaning everywhere it is counted (owner's review r5, 2026-12-17): the SAME problem
+ * was seen again after its fix went live. N4's split counts it (server _shared/looked-again.ts).
+ * The regression watch counts something else, anything that broke after a merge, CI on the merge
+ * included (ADR 0035), and is never called "came back" or "regressed" beside it.
+ */
+export const CAME_BACK = {
+  words: 'came back',
+  scope: 'the same problem was seen again after the fix went live',
+} as const
+export const BROKE_AFTER_MERGE = {
+  name: 'Broke something after merging',
+  scope: 'Shipped fixes the regression watch flagged: CI failed on the merge, an error rose, or the bug returned',
+} as const
+
 const outOf = (v: FactValue) => (v.of == null ? `${v.value}` : `${v.value} of ${v.of}`)
 
 /**

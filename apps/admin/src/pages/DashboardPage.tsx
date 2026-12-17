@@ -45,6 +45,7 @@ import { heldShipsGate, ownerGateRows } from '../lib/homeOwnerGates'
 import { useSignOffCounts } from '../lib/useSignOffCounts'
 import { signOffHeroShown } from '../lib/signOffs'
 import { SignOffHero } from '../components/home/SignOffHero'
+import { SecurityLine, useSecurityLine } from '../components/home/SecurityLine'
 import { VoiceBar } from '../components/home/VoiceBar'
 import { PromiseTiles, usePromiseTileReads } from '../components/home/PromiseTiles'
 import { isMushiSelfProject } from '../lib/projectMushiEnv'
@@ -89,6 +90,8 @@ function HomeToday() {
   // Asked beside Home's own read, not after it: the tiles waited for both in a row (2026-12-17). An
   // app with no reports yet shows no tiles; its answer is dropped.
   const promiseReads = usePromiseTileReads(activeProjectId)
+  const security = useSecurityLine(activeProjectId)
+  const securityOpen = security.data?.open ?? 0
   // Whether the starting point applies to this app, as the server says (release flag
   // `starting_point`); pages that do not read Home follow what Home last read.
   const startingPointOn = data?.startingPoint === true
@@ -163,15 +166,15 @@ function HomeToday() {
         : [],
     [data, heldCounts, canAct, ent.isOperator, activeProjectId],
   )
-  const partial = useMemo(() => [...(data?.partial ?? []), ...(heldFailed ? ['holds'] : [])], [data?.partial, heldFailed])
+  const partial = useMemo(() => [...(data?.partial ?? []), ...(heldFailed ? ['holds'] : []), ...(security.error && !security.data ? ['security'] : [])], [data?.partial, heldFailed, security.error, security.data])
   const needs = [...gates, ...(data?.needsYou.data ?? [])]
   const summary = useMemo(() => {
     if (!data) return loading ? 'Loading Home…' : undefined
     const bad = (data.health.data ?? []).filter((h) => h.light === 'bad').map((h) => h.label)
     // No count of rows here: "3 need you" beside the row "4 bugs need you" was two numbers
     // for one thing (ADR 0075 batch 2). The fixes row carries the one count.
-    return [needs.length ? 'Needs you' : 'Nothing needs you', bad.length ? `problem: ${bad.join(', ')}` : null].filter(Boolean).join(' · ')
-  }, [data, loading, needs.length])
+    return [securityOpen > 0 ? `${securityOpen} open security findings` : null, needs.length || securityOpen > 0 ? 'Needs you' : 'Nothing needs you', bad.length ? `problem: ${bad.join(', ')}` : null].filter(Boolean).join(' · ')
+  }, [data, loading, needs.length, securityOpen])
   usePublishPageContext({
     route: '/dashboard',
     title: projectName ? `Home · ${projectName}` : 'Home',
@@ -210,8 +213,9 @@ function HomeToday() {
   const needsYouRows = data?.needsYou
   const needsYou = needsYouRows && sdkStepOpen ? needsYouWithoutSetupStep(needsYouRows) : needsYouRows
   const hasRootCauses = data?.fixFirst?.status === 'ok' && (data.fixFirst.data ?? []).length > 0
-  // While a setup step is open it is what needs you: an empty Needs you says nothing more.
-  const needsRowEmpty = !!openStep && !hasRootCauses && gates.length === 0 && needsYou?.status === 'ok' && (needsYou.data ?? []).length === 0
+  // While a setup step or a security finding is open it is what needs you: an empty Needs you says
+  // nothing more, and never "Nothing needs you right now" under open security findings.
+  const needsRowEmpty = (!!openStep || securityOpen > 0) && !hasRootCauses && gates.length === 0 && needsYou?.status === 'ok' && (needsYou.data ?? []).length === 0
   // A light's connect button that Needs you (or another light) already carries is dropped.
   const health = data && needsYou ? healthWithoutRepeatedConnects(data.health, needsYou.status === 'ok' ? (needsYou.data ?? []) : []) : null
   const cards = data ? homeCardsWithContent(shown ?? data) : null
@@ -268,6 +272,7 @@ function HomeToday() {
           onClick={() => {
             setup.reload()
             void reload()
+            security.reload()
             if (heldAsked) held.reload()
           }}
           loading={isValidating}
@@ -320,6 +325,8 @@ function HomeToday() {
               startingPoint={startingPointOn ? { goal, onChoose: (g) => void setStartingPoint(g, 'home') } : undefined}
             />
           )}
+          {/* Open security findings come before everything, Sign-offs too (owner's review r5, 2026-12-17). */}
+          <SecurityLine read={security} projectId={activeProjectId} />
           {/* While a high-risk held fix is unread, Sign-offs lead the page (spec §3.6 item 1). */}
           {showSignOffHero && heldCounts && <SignOffHero counts={heldCounts} projectId={activeProjectId} />}
           {/* Needs you (ADR 0069), one button per item; nothing to do is one calm line. */}
@@ -330,7 +337,7 @@ function HomeToday() {
                 fixFirst={data.fixFirst}
                 gates={shownGates}
                 partial={partial}
-                pending={heldPending}
+                pending={heldPending || (!!activeProjectId && !security.data && !security.error)}
                 hasReports={!!project && project.report_count > 0}
                 // One "do this next" on the page: the setup step wins while it is open.
                 primaryElsewhere={Boolean(openStep && project)}

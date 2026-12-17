@@ -50,7 +50,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       title: 'About Sign-offs',
       whatIsIt:
         'When the AI review says hold or fix first, a person decides whether the fix ships. These fixes shipped inside a batch before anyone did. Only a person can clear them.',
-      useCases: ['Read the fixes that came back after shipping first', 'Then read the high-risk ones: server functions, payments, dependencies, deploy settings', 'Reopen a bug whose fix needs more work'],
+      useCases: ['Read the fixes whose bug came back, or that broke something, first', 'Then read the high-risk ones: server functions, payments, dependencies, deploy settings', 'Reopen a bug whose fix needs more work'],
       howToUse: 'Open the diff and read it. Then choose I read it: fine, or Needs a fix with a note. Fine asks you to verify it’s you first. Agent accounts can read this page but their choices never count as a person’s.',
     },
   },
