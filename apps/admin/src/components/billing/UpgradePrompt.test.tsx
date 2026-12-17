@@ -57,6 +57,20 @@ describe('UpgradePrompt names the plan that includes the feature', () => {
 
   // Paid-trust 2026-12-17: the public pricing page says "SOC 2 evidence collection (not a
   // certification)"; the console lock must not promise more than that.
+  it('says tax is added where it applies when it quotes a self-serve price', () => {
+    act(() => {
+      root.render(
+        createElement(MemoryRouter, null, createElement(UpgradePrompt, {
+          flag: 'teams',
+          currentPlan: 'Builder',
+          upgradeTo: { id: 'pro', display_name: 'Studio', monthly_price_usd: 79, is_self_serve: true },
+        })),
+      )
+    })
+    expect(host.textContent).toContain('$79/mo')
+    expect(host.querySelector('[data-testid="upgrade-prompt-tax"]')?.textContent).toContain('plus tax where it applies')
+  })
+
   it('uses the public SOC 2 wording and claims no certification or auditor-ready export', () => {
     render('soc2')
     const text = host.textContent ?? ''
