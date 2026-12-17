@@ -500,6 +500,24 @@ async function designRecipeFor(
   }
 }
 
+/**
+ * use_mushi's project line on an account connection (no project pinned): a key
+ * that reaches one project is connected to it; otherwise say how to pick one.
+ */
+async function accountProjectLine(ctx: Parameters<ToolHandler>[1]): Promise<string> {
+  try {
+    const overview = await apiCall<{ projects?: Array<{ id: string }>; total?: number }>('/v1/admin/mcp/account-overview', {
+      headers: ctx.authHeaders,
+    })
+    const projects = overview.projects ?? []
+    if (projects.length === 1 && projects[0]?.id) return `Connected project: \`${projects[0].id}\` (the only project this key reaches). `
+    if (projects.length === 0) return 'This key reaches no project yet: mint a key on a project in the console. '
+    return `This key reaches ${projects.length} projects: pass projectId to project-scoped tools (list_projects names them). `
+  } catch (err) {
+    return `No project chosen: ${err instanceof Error ? err.message : String(err)} `
+  }
+}
+
 const BASE_TOOLS: Record<string, HostedTool> = {
   get_recent_reports: {
     scope: 'mcp:read',
@@ -1322,7 +1340,10 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       // These catch INVALID_TOKEN / endpoint / no-projects issues before the
       // ingest/dispatch calls which would surface them as cryptic 401s.
       const connIssues: Array<{ check: string; detail: string; fix: string }> = []
-      const apiEndpoint = ctx.authHeaders['X-Mushi-Api-Endpoint'] ?? ''
+      // The api function this server forwards every tool to (apiCall): its
+      // /health is what "the connection works" means here.
+      const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
+      const apiEndpoint = supabaseUrl ? `${supabaseUrl.replace(/\/$/, '')}/functions/v1/api` : ''
       const apiKey = ctx.authHeaders['X-Mushi-Api-Key'] ?? ctx.authHeaders['Authorization']?.replace(/^Bearer /, '') ?? ''
 
       if (!apiKey.startsWith('mushi_')) {
@@ -1334,24 +1355,30 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       }
 
       let healthOk = false
-      if (apiEndpoint) {
+      if (!apiEndpoint) {
+        connIssues.push({
+          check: 'mcp_endpoint',
+          detail: 'This hosted server has no API address (SUPABASE_URL is not set).',
+          fix: 'This is a server problem, not your setup: try again later, or connect the stdio server (npx mushi-mushi).',
+        })
+      } else {
         try {
-          const healthRes = await fetch(`${apiEndpoint.replace(/\/$/, '')}/health`, {
+          const healthRes = await fetch(`${apiEndpoint}/health`, {
             signal: AbortSignal.timeout(5000),
           })
           healthOk = healthRes.status === 200
           if (!healthOk) {
             connIssues.push({
               check: 'endpoint_health',
-              detail: `GET /health → HTTP ${healthRes.status}`,
-              fix: 'Verify MUSHI_API_ENDPOINT and that the Supabase edge function is deployed.',
+              detail: `Mushi Mushi's API answered GET /health with HTTP ${healthRes.status}.`,
+              fix: 'This is a server problem, not your setup: try again in a minute.',
             })
           }
         } catch (err) {
           connIssues.push({
             check: 'endpoint_health',
-            detail: err instanceof Error ? err.message : String(err),
-            fix: 'Check network connectivity and MUSHI_API_ENDPOINT in your MCP config.',
+            detail: `Mushi Mushi's API did not answer GET /health: ${err instanceof Error ? err.message : String(err)}`,
+            fix: 'This is a server problem, not your setup: try again in a minute.',
           })
         }
       }
@@ -1438,6 +1465,8 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         nextAction,
         connection: {
           healthOk,
+          // Why healthOk is false, in words; null when the health check passed.
+          healthReason: healthOk ? null : (connIssues.find((i) => i.check === 'endpoint_health' || i.check === 'mcp_endpoint')?.detail ?? null),
           endpoint: apiEndpoint || null,
           projectId: resolvedId ?? null,
           accessibleProjectCount,
@@ -1936,7 +1965,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
 
       const projectLine = ctx.projectIdHint
         ? `Connected project: \`${ctx.projectIdHint}\`. `
-        : 'No project configured — send X-Mushi-Project-Id, or pass projectId to project-scoped tools. '
+        : await accountProjectLine(ctx)
 
       const orientation = [
         `## Mushi Mushi — ${cluster.label}`,

@@ -709,6 +709,16 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     return accountOverviewPromise;
   }
 
+  /** use_mushi's project line on an account connection: the project the project tools use without projectId. */
+  async function accountProjectLine(): Promise<string> {
+    try {
+      const id = await resolveProjectId();
+      return `Project tools use \`${id}\` unless you pass projectId (list_projects names the others). `;
+    } catch (err) {
+      return `No project chosen: ${bareMessage(err)} `;
+    }
+  }
+
   const projectListOf = (projects: AccountOverview['projects'], ids?: readonly string[]) =>
     projects
       .filter((p) => !ids || ids.includes(p.id))
@@ -2993,16 +3003,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           });
           healthOk = healthRes.status === 200;
           if (!healthOk) {
-            connIssues.push({
-              check: 'endpoint_health',
-              detail: `GET /health → HTTP ${healthRes.status}`,
-              fix: 'Verify MUSHI_API_ENDPOINT and that the Supabase edge function is deployed.',
-            });
+            connIssues.push(healthIssue(healthRes.status, await healthRes.text().catch(() => '')));
           }
         } catch (err) {
           connIssues.push({
             check: 'endpoint_health',
-            detail: err instanceof Error ? err.message : String(err),
+            detail: `GET ${apiEndpoint.replace(/\/$/, '')}/health did not answer: ${err instanceof Error ? err.message : String(err)}`,
             fix: 'Check network connectivity and MUSHI_API_ENDPOINT in your MCP config.',
           });
         }
@@ -3095,6 +3101,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         nextAction,
         connection: {
           healthOk,
+          // Why healthOk is false, in words; null when the health check passed.
+          healthReason: healthOk ? null : (connIssues.find((i) => i.check === 'endpoint_health' || i.check === 'mcp_endpoint')?.detail ?? null),
           endpoint: apiEndpoint ?? null,
           projectId: resolvedId ?? null,
           accessibleProjectCount,
@@ -6461,10 +6469,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const enabledCount = Object.values(registered).filter((t) => t.enabled).length;
       const route = routeUseMushiIntent(args.intent ?? '', isAvailable);
 
-      // Build project-aware orientation line.
-      const projectLine = projectId
-        ? `Connected project: \`${projectId}\`. `
-        : 'No project configured — set MUSHI_PROJECT_ID, or pass projectId to project-scoped tools. ';
+      // Build project-aware orientation line. Without MUSHI_PROJECT_ID, name
+      // the project the project tools fall back to (the key's only project,
+      // this folder's git remote, or the key's own project), as they resolve it.
+      const projectLine = projectId ? `Connected project: \`${projectId}\`. ` : await accountProjectLine();
 
       const hiddenGroups = [
         ...new Set(route.hidden.map((t) => TOOL_FEATURE_MAP[t]).filter((g): g is NonNullable<typeof g> => !!g)),
@@ -6799,6 +6807,42 @@ function fixFirstAction(c: HealthCheckSummary['fixFirst'][number]): string {
   const waiting = c.affects && c.affects > 0 ? ` ${c.affects} waiting on this.` : '';
   const fix = c.fix ? ` (${c.fix.label}${c.fix.to ? ` in the console at ${c.fix.to}` : ''})` : '';
   return `Fix first: ${c.title}. ${c.detail}${waiting}${fix}`;
+}
+
+/**
+ * diagnose_setup's issue for a GET /health that did not answer 200: the
+ * status in words and the server's own error message, so `healthOk: false`
+ * always comes with a reason.
+ * @internal Exported for tests only.
+ */
+export function healthIssue(status: number, body: string): { check: string; detail: string; fix: string } {
+  let said = '';
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: unknown } | string; message?: unknown } | null;
+    const m = typeof parsed?.error === 'string' ? parsed.error : (parsed?.error?.message ?? parsed?.message);
+    if (typeof m === 'string') said = m;
+  } catch {
+    said = body;
+  }
+  said = said.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200);
+  const why =
+    status === 404
+      ? 'nothing answers at that address (it should end in /functions/v1/api)'
+      : status === 401 || status === 403
+        ? 'the server refused the request'
+        : status >= 500
+          ? 'the API is down or failing'
+          : 'an unexpected answer';
+  return {
+    check: 'endpoint_health',
+    detail: `GET /health → HTTP ${status}: ${why}${said ? ` ("${said}")` : ''}`,
+    fix:
+      status === 404
+        ? 'Set MUSHI_API_ENDPOINT to the `.../functions/v1/api` URL in your MCP config.'
+        : status >= 500
+          ? 'Try again in a minute; if it persists, check that the api edge function is deployed.'
+          : 'Verify MUSHI_API_ENDPOINT and that the Supabase edge function is deployed.',
+  };
 }
 
 export const SETUP_MODE_TOOLS = ['search_mushi_docs', 'get_mushi_doc', 'diagnose_setup'] as const;

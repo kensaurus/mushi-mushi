@@ -249,7 +249,7 @@ async function main() {
   // Ask what the key may do, unless MUSHI_SCOPES already says. An SDK key
   // (report:write) gets setup mode with the fix instead of a list of tools
   // that would all answer INSUFFICIENT_SCOPE; a read-only key loses the write
-  // tools. A failed check (offline, older server) changes nothing.
+  // tools. A failed check (offline, older server) serves the read tools only.
   let scopes: readonly McpScope[] = SCOPES
   if (!SCOPES_RAW) {
     const keyScopes = await fetchKeyScopes({ apiEndpoint: API_ENDPOINT, apiKey: API_KEY, projectId: PROJECT_ID || undefined })
@@ -267,6 +267,12 @@ async function main() {
       return
     }
     scopes = decision.scopes
+    if (decision.unread) {
+      log.warn(
+        "[mushi-mcp] Could not read this API key's scopes (GET /v1/sync/whoami failed), so only the read tools " +
+          'are served. Restart this server once the API answers.',
+      )
+    }
   }
   const mode = PROJECT_ID ? 'single-project' : 'account'
   if (!PROJECT_ID) {

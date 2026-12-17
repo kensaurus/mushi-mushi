@@ -31,8 +31,9 @@ describe('decideScopes', () => {
     expect(decideScopes(['mcp:read', 'mcp:write'], ['mcp:read'])).toEqual({ kind: 'serve', scopes: ['mcp:read'] })
   })
 
-  it('unknown scopes change nothing', () => {
-    expect(decideScopes(null, ALL_SCOPES)).toEqual({ kind: 'serve', scopes: ALL_SCOPES })
+  it('unread scopes serve the read tools only, never the write tools', () => {
+    expect(decideScopes(null, ALL_SCOPES)).toEqual({ kind: 'serve', scopes: ['mcp:read'], unread: true })
+    expect(decideScopes(null, ['mcp:read'])).toEqual({ kind: 'serve', scopes: ['mcp:read'], unread: true })
   })
 })
 

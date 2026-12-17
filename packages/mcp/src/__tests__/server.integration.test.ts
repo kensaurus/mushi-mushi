@@ -873,6 +873,22 @@ describe('diagnose_setup connection probes (mode=full)', () => {
     expect(parsed.health.fixFirst).toHaveLength(1)
   })
 
+  it('gives the reason when the health check fails (healthOk false)', async () => {
+    const fetchStub = createStubFetch()
+    ;({ client } = await connectClient(fetchStub.stub))
+    fetchStub.enqueue({ ok: false, error: { code: 'DB_DOWN', message: 'database unreachable' } }, 503) // /health
+    fetchStub.enqueue({ ok: true, data: { ready: true, required_complete: 3, required_total: 3, steps: [], project_name: 'Acme' } }) // ingest-setup
+    fetchStub.enqueue({ ok: true, data: { ready: true, checks: [], repoUrl: null } }) // preflight
+    fetchStub.enqueue({ ok: true, data: { projects: [] } }) // health-checks
+    const result = await client.callTool({ name: 'diagnose_setup', arguments: { mode: 'full' } })
+    expect(result.isError).toBeFalsy()
+    const parsed = (result.structuredContent ?? {}) as { connection: { healthOk: boolean; healthReason: string | null; issues: Array<{ check: string; detail: string }> } }
+    expect(parsed.connection.healthOk).toBe(false)
+    expect(parsed.connection.healthReason).toContain('HTTP 503')
+    expect(parsed.connection.healthReason).toContain('database unreachable')
+    expect(parsed.connection.issues.find((i) => i.check === 'endpoint_health')?.detail).toBe(parsed.connection.healthReason)
+  })
+
   it('reports API-key format issue when key does not start with mushi_', async () => {
     const stubFetch = createStubFetch()
     const server = createMushiServer({
