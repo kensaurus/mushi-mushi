@@ -152,10 +152,16 @@ describe('G-13 Langfuse trace deletion', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe(`Basic ${btoa('pk:sk')}`)
   })
 
-  it('throws on a refused delete, so the erasure stops and can be retried', async () => {
+  it('throws on a refused delete, so the ids stay queued and are tried again', async () => {
     const env: Record<string, string> = { LANGFUSE_PUBLIC_KEY: 'pk', LANGFUSE_SECRET_KEY: 'sk' }
     const fetchImpl = vi.fn(async () => new Response('nope', { status: 403 }))
     await expect(deleteLangfuseTraces(['t1'], { get: (k) => env[k], fetchImpl: fetchImpl as never })).rejects.toThrow(/403/)
+  })
+
+  it('gives up on a server that never answers', async () => {
+    const env: Record<string, string> = { LANGFUSE_PUBLIC_KEY: 'pk', LANGFUSE_SECRET_KEY: 'sk' }
+    const silent = (_u: string, init: RequestInit) => new Promise<Response>((_ok, no) => init.signal?.addEventListener('abort', () => no(init.signal!.reason)))
+    await expect(deleteLangfuseTraces(['t1'], { get: (k) => env[k], fetchImpl: silent as never, timeoutMs: 20 })).rejects.toThrow(/timeout/i)
   })
 })
 
@@ -410,7 +416,7 @@ describe('G-14 console DSAR buttons', () => {
 
   it('erase needs the typed user id, then erases and marks the request completed', async () => {
     const { db: d, writes } = db(request)
-    const erase = vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: {}, screenshots_deleted: 0, voice_audio_deleted: 0, traces: { submitted: 0, status: 'nothing_to_delete' as const } } } }))
+    const erase = vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: {}, screenshots_deleted: 0, voice_audio_deleted: 0, complete: true, traces: { submitted: 0, pending: 0, status: 'nothing_to_delete' as const } } } }))
     const wrong = ctx('d1', { confirm: 'someone-else' })
     await handleDsarErase(wrong.c, { db: d, canManage: adminOf(PROJECT), exportSubject: vi.fn(), erase })
     expect(wrong.res).toMatchObject({ status: 400, body: { error: { code: 'CONFIRM_REQUIRED' } } })
@@ -424,8 +430,18 @@ describe('G-14 console DSAR buttons', () => {
     expect(writes.some((w) => w.includes('"status":"completed"'))).toBe(true)
   })
 
+  it('a trace still waiting: the answer says so, and the request is not marked completed', async () => {
+    const { db: d, writes } = db(request)
+    const erase = vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: {}, screenshots_deleted: 0, voice_audio_deleted: 0, complete: false, message: 'Deleted; 1 AI trace is still waiting to be deleted', traces: { submitted: 0, pending: 1, status: 'pending' as const } } } }))
+    const x = ctx('d1', { confirm: 'user-42' })
+    await handleDsarErase(x.c, { db: d, canManage: adminOf(PROJECT), exportSubject: vi.fn(), erase })
+    expect(x.res).toMatchObject({ status: 200, body: { data: { complete: false, message: 'Deleted; 1 AI trace is still waiting to be deleted' } } })
+    expect(writes.some((w) => w.includes('"status":"completed"'))).toBe(false)
+    expect(writes.some((w) => w.includes('"status":"in_progress"') && w.includes('"erased_at"'))).toBe(true)
+  })
+
   it('a waiting request erases the identity too when that was asked, and keeps waiting while another hold keeps it', async () => {
-    const answer = (identity: unknown) => vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: { identity }, screenshots_deleted: 0, voice_audio_deleted: 0, traces: { submitted: 0, status: 'nothing_to_delete' as const } } } }))
+    const answer = (identity: unknown) => vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: { identity }, screenshots_deleted: 0, voice_audio_deleted: 0, complete: true, traces: { submitted: 0, pending: 0, status: 'nothing_to_delete' as const } } } }))
     for (const [identity, completed] of [['kept: legal hold on another app', false], [{ end_users: 1 }, true]] as const) {
       const { db: d, writes } = db({ ...request, status: 'waiting_legal_hold', source: 'person' } as never)
       const erase = answer(identity)
@@ -439,7 +455,7 @@ describe('G-14 console DSAR buttons', () => {
 
   it('erase anyway under a legal hold needs a reason of 10 characters, audits it first, and passes it on', async () => {
     const { db: d, writes } = db(request)
-    const erase = vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: {}, screenshots_deleted: 0, voice_audio_deleted: 0, traces: { submitted: 0, status: 'nothing_to_delete' as const } } } }))
+    const erase = vi.fn(async () => ({ status: 200 as const, body: { ok: true as const, data: { erased: {}, screenshots_deleted: 0, voice_audio_deleted: 0, complete: true, traces: { submitted: 0, pending: 0, status: 'nothing_to_delete' as const } } } }))
     const short = ctx('d1', { confirm: 'user-42', erase_despite_hold_reason: 'too short' })
     await handleDsarErase(short.c, { db: d, canManage: adminOf(PROJECT), exportSubject: vi.fn(), erase })
     expect(short.res).toMatchObject({ status: 400, body: { error: { code: 'REASON_TOO_SHORT' } } })

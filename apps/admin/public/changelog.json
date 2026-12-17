@@ -12,6 +12,17 @@
       }
     },
     {
+      "id": "2026-12-17-deletion-says-what-waits",
+      "date": "2026-12-17",
+      "title": "Deleting a report or a person finishes, and says what still waits",
+      "summary": "If the AI trace store does not delete a trace, the report or the person's data is deleted anyway. You see how many traces still wait, Mushi Mushi tries again every day, and a data request is marked completed only when none is left.",
+      "upgrade": {
+        "change": "The answer of POST /v1/sdk/erase-subject has a new field, complete. It is false while a trace waits. The error TRACE_DELETE_FAILED is no longer sent.",
+        "default": "safer",
+        "turnOff": "There is no switch. Call it again, or wait: the daily retry finishes it."
+      }
+    },
+    {
       "id": "2026-12-17-shared-voice-waits",
       "date": "2026-12-17",
       "title": "A recording you share to the console waits for Send",

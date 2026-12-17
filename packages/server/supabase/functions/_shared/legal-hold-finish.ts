@@ -208,6 +208,11 @@ async function finishOne(db: Db, row: WaitingRow, project: ProjectRow, deps: Hol
     }
     // Another app's hold arrived meanwhile: the identity is still to go.
     if (result.body.data.erased.identity === IDENTITY_KEPT) return false
+    if (result.body.data.traces.pending > 0) {
+      // Erased, but not complete: trace_deletions_result completes it when the last trace is gone.
+      must(await db.from('data_subject_requests').update({ status: 'in_progress', erased_at: new Date().toISOString() }).eq('id', row.id).eq('status', 'waiting_legal_hold'), 'mark erased')
+      return false
+    }
   }
 
   const { error } = await db.from('data_subject_requests')
