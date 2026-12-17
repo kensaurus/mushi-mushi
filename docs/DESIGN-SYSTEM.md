@@ -159,9 +159,8 @@ class strings in `lib/pageLayout.ts`:
 
 The owner, 2026-12-18, on the drawn pages: "looks so much better - please proceed with the
 enhancement thoroughly, keeping in mind for visualization, data display, layout, condensed and
-smart placement of items based on user priority and context." Pages move to it one kind at a
-time (`PANEL_PAGES` in `lib/pageLayout.ts`); on those pages this overrides the section below where
-they disagree.
+smart placement of items based on user priority and context." Every page has it but the
+maps (`pageSurfaceForPath` in `lib/pageLayout.ts`); it overrides the section below where they disagree.
 
 - **Surface.** A top-level `Card` or `Section` is a white panel on the grey page: 1 px edge, 6 px
   corners, no shadow. One CSS rule draws it and skips anything inside another section, so never
@@ -224,7 +223,7 @@ kind of ai slop". This overrides the card rules below where they disagree.
 | Section title | `text-sm font-semibold text-fg` on the section's rule (`Section`, `PanelHeader level="section"`; ADR 0099) |
 | Tile title | `text-xs font-medium text-fg-secondary` (`PanelHeader` inside a section; ADR 0099) |
 | Body | `text-sm text-fg` (rows, problems, fixes); the line under it `text-fg-secondary`. Every sentence a person must read to answer "is it OK / what next / why" is body: a hero line, a promise's value and state, the next step, an empty state, an error or blocked message (lead's ruling, 2026-12-16; `check:page-layout` C9) |
-| Caption, hint | `text-xs` (13 px) |
+| Caption, hint | `text-xs` (14 px since ADR 0147, in `text-fg-secondary`) |
 | Metadata | `text-2xs` (12 px): times, ids, counts. A small line that is a full sentence of scope (window, newest data, a timestamp, a unit, a row's name) carries `data-meta`, the declaration C9 reads |
 | Prose | `max-w-reading` (70ch) |
 

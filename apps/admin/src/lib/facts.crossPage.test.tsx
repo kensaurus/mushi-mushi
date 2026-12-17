@@ -246,10 +246,10 @@ describe('one fact, one place (review 2026-12-16)', () => {
 
 // ── Reading size (lead's ruling on the owner's console audit, 2026-12-16) ──────────────────────
 // A sentence a person must read is body text, text-sm (ADR 0078). jsdom has no layout, so the size
-// is the nearest size class: text-xs / text-2xs / text-[≤13px] is small; none is the page's body.
+// is the nearest size class: text-2xs / text-[≤13px] is small (text-xs is 14 px since ADR 0147); none is the page's body.
 // The same exclusions as scripts/page-layout/sentences.mjs (check:page-layout C9), which measures
 // the built console in a browser.
-const SMALL_SIZE = /(?:^|\s)(?:text-xs|text-2xs|text-3xs|text-\[(?:1[0-3]|[0-9])(?:\.\d+)?px\])(?:\s|$)/
+const SMALL_SIZE = /(?:^|\s)(?:text-2xs|text-3xs|text-\[(?:1[0-3]|[0-9])(?:\.\d+)?px\])(?:\s|$)/
 const ANY_SIZE = /(?:^|\s)text-(?:3xs|2xs|xs|sm|base|lg|xl|2xl|3xl|\[\d+(?:\.\d+)?px\])(?:\s|$)/
 const SKIP = '[data-meta], label, th, dt, caption, legend, button, [role="button"], [role="tab"], select, option, input, textarea, code, pre, kbd, [hidden], [aria-hidden="true"], .sr-only'
 const INLINE_TAGS = new Set(['A', 'ABBR', 'B', 'BDI', 'CODE', 'EM', 'I', 'KBD', 'MARK', 'Q', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TIME', 'U', 'VAR'])

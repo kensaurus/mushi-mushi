@@ -34,16 +34,13 @@ export function pageLayoutWidthForPath(pathname: string): PageLayoutWidth {
 }
 
 /**
- * Pages whose sections are panels on the grey page (ADR 0147), while the look is rolled out one kind of
- * page at a time. A path here does not cover the pages under it. When every page is here, the list goes.
+ * Every console page's sections are panels on the grey page (ADR 0147; one rule in styles/components.css).
+ * Canvases keep their own surface: a map is not a page of sections.
  */
-const PANEL_PAGES: ReadonlySet<string> = new Set(['/dashboard', '/reports', '/settings'])
-
-export type PageSurface = 'panels' | 'flat'
+export type PageSurface = 'panels' | 'canvas'
 
 export function pageSurfaceForPath(pathname: string): PageSurface {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
-  return PANEL_PAGES.has(path) ? 'panels' : 'flat'
+  return pageLayoutWidthForPath(pathname) === 'fluid' ? 'canvas' : 'panels'
 }
 
 /** The one padding every page shares, so every page starts at the same x and y. */

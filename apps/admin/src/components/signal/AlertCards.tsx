@@ -119,12 +119,12 @@ function AlertCard({
     <li
       {...link}
       /* ADR 0099: a ruled cell, not a tinted card: the tone is the 2 px bar at its start. */
-      className={`${link.className} ci-rise group relative flex min-w-0 flex-col gap-1 py-1.5 pr-2.5 pl-3.5 hover:bg-surface-hover ${pinnable ? 'cursor-pointer' : ''} ${narrowHidden ? 'hidden @xl:flex' : ''}`}
+      className={`alert-cell ${link.className} ci-rise group relative flex min-w-0 flex-col gap-1 py-1.5 pr-2.5 pl-3.5 hover:bg-surface-hover ${pinnable ? 'cursor-pointer' : ''} ${narrowHidden ? 'hidden @xl:flex' : ''}`}
       style={{ animationDelay: `${index * 60}ms` }}
       data-testid={`${testIdPrefix}-alert-${alert.id}`}
       data-severity={alert.severity}
     >
-      <span className={`absolute inset-y-0 left-0 w-0.5 ${critical ? 'bg-danger' : 'bg-warn'}`} aria-hidden="true" />
+      <span className={`absolute inset-y-0 left-0 w-0.5 ${critical ? 'bg-danger' : 'bg-warn'}`} aria-hidden="true" data-alert-rule="" />
       <span className="flex items-center gap-1.5">
         <StatusGlyph tone={critical ? 'danger' : 'warn'} pulse={critical} />
         <span className={`text-2xs font-semibold ${critical ? 'text-danger-foreground' : 'text-warn-foreground'}`}>
