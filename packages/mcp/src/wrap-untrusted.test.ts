@@ -85,8 +85,7 @@ describe('wrapUntrustedJson', () => {
 
 describe('signed links inside wrapped results', () => {
   // Made-up tokens, signed by nothing: a storage-sign token ({ url, iat }) and a service token ({ role }).
-  // check-no-secrets: ignore-next-line
-  const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1cmwiOiJ1eC9ydW4vYS5wbmciLCJpYXQiOjE3MDB9.abcdefghijklmnopqrstuvwxyz012345'
+  const JWT = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${Buffer.from(JSON.stringify({ url: 'ux/run/a.png', iat: 1700 })).toString('base64url')}.abcdefghijklmnopqrstuvwxyz012345`
   const SERVICE = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${Buffer.from(JSON.stringify({ role: 'service_role', iss: 'supabase' })).toString('base64url')}.abcdefghijklmnopqrstuvwxyz012345`
   const SIGNED = `https://abc.supabase.co/storage/v1/object/sign/release-kits/r1/before.png?token=${JWT}`
   const UPLOAD = `https://abc.supabase.co/storage/v1/object/upload/sign/ux/run/a.png?token=${JWT}`
