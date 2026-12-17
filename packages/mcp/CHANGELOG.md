@@ -1,5 +1,31 @@
 # @mushi-mushi/mcp
 
+## 0.37.0
+
+### Minor Changes
+
+- 689485f: The key `mushi login` saves is now used only for the server it was saved for. With `MUSHI_API_ENDPOINT`, `--endpoint` or `mushi config endpoint` naming another server, the CLI and the MCP server say so and ask you to sign in there (`mushi login --endpoint <url>`) or set `MUSHI_API_KEY` for it. A key given together with the address works as before, and so do plain `http:` servers of your own. An address set only in the environment is no longer written into the saved config by commands that save something else.
+
+  Keys in the OS keychain are now stored per profile and server, and the profile switched to with `mushi profile use` gets its own. With one profile nothing changes. A keychain entry from an older version with no key in the config file beside it is not used: the CLI asks you to run `mushi login` once.
+
+### Patch Changes
+
+- 45c6e20: `get_recent_reports`, `get_report_detail` and `get_fix_context` now return each report's `breakdown` object, as the hosted Mushi Mushi MCP does: what a person reads for the stored code (checked, a first read that may name only its family, or a check's prediction), with `eb_primary` and `eb_secondary` unchanged.
+- b48d949: The docs index the MCP server searches now includes the Promises page's weekly reading time and "Waiting for you to read".
+- 997eda1: The docs index the MCP server searches now covers the Promises page's north-star baseline and "Confirmed after shipping".
+- b3ee456: The docs search index knows the new "Page speed per session" section.
+- 689485f: The docs index the MCP server searches now covers signing out on a shared browser.
+- 7693a36: `search_mushi_docs` knows the console's new sidebar: the Checks page is now called Health, and pages that used to be under More pages are listed under Bugs, Fixes, Health or Settings.
+- aada27e: `search_mushi_docs` knows the new console pages: Sign-offs (fixes that shipped past a hold, riskiest first) and Promises (each promise's numbers for your users and for everyone).
+- 7693a36: The bundled docs index describes the Signals tab's source cards and 30-day strip per screen, and the Promises page's Predicted numbers for N4.
+- 30ccc3c: The docs index `search_mushi_docs` reads now includes the Security page's new Tenancy section.
+- 05a4c73: `get_journeys` returns every visit in the window and whether page changes are arriving; `get_timeline` describes the screens that rose or fell this month.
+- 689485f: `start_skill_pipeline` and `get_pipeline_run` now say which part of the packet came from the report: it is marked as data, apart from the skill's instructions.
+- Updated dependencies [689485f]
+- Updated dependencies [b3ee456]
+- Updated dependencies [0611a07]
+  - @mushi-mushi/core@1.48.0
+
 ## 0.36.2
 
 ### Patch Changes
