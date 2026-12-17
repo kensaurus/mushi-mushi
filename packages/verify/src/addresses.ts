@@ -23,8 +23,15 @@ export function reportPageOnDeployment(pageUrl: string, deploymentUrl: string): 
   return path.href
 }
 
-/** The longest step text looked at: a step is a sentence, and report text is not trusted to be one. */
-export const MAX_STEP_CHARS = 2000
+/**
+ * The longest step text looked at: a step is a sentence, and report text is
+ * not trusted to be one. The longest stored step was 190 characters
+ * (2026-12-17); at this length every pattern in parseStep ends in a few
+ * milliseconds, whatever the text.
+ */
+export const MAX_STEP_CHARS = 300
+/** The most steps one run replays: each opens pages and waits on them. */
+export const MAX_STEPS = 30
 
 /** `word` without the quotes and brackets around it, by index: no pattern for hostile text to backtrack on. */
 function unwrap(word: string): string {

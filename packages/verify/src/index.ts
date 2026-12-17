@@ -4,7 +4,7 @@ import { chromium, type Page } from '@playwright/test'
 import pixelmatch from 'pixelmatch'
 import { PNG } from 'pngjs'
 import { createClient } from '@supabase/supabase-js'
-import { isOwnStorage, MAX_STEP_CHARS, reportPageOnDeployment, stepDestination } from './addresses.js'
+import { isOwnStorage, MAX_STEP_CHARS, MAX_STEPS, reportPageOnDeployment, stepDestination } from './addresses.js'
 
 export interface VerifyOptions {
   reportId: string
@@ -95,11 +95,14 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
 
     const interactionResults: Record<string, unknown>[] = []
 
-    for (const step of attachedSteps) {
+    for (const step of (attachedSteps as Array<string | VerifyStep>).slice(0, MAX_STEPS)) {
       const result = typeof step === 'string'
         ? await executeStep(page, step, where)
         : await executeParsedStep(page, step, where)
       interactionResults.push(result)
+    }
+    for (const step of (attachedSteps as Array<string | VerifyStep>).slice(MAX_STEPS)) {
+      interactionResults.push({ step: typeof step === 'string' ? step.slice(0, MAX_STEP_CHARS) : step, skipped: true, reason: `Only the first ${MAX_STEPS} steps are replayed.` })
     }
 
     const afterScreenshot = await page.screenshot({ type: 'png', fullPage: true })

@@ -10,6 +10,11 @@
  *          without waiting on a pipe, checks the open handle (a regular file,
  *          at most `maxBytes`), and reads from that same handle.
  *
+ *          The folder check comes before the open, which is safe because no
+ *          code from the sandbox runs while the host reads: every read follows
+ *          the end of its sandboxed command, and bubblewrap's process
+ *          namespace ends every process the command started with it.
+ *
  *          There is no writer here on purpose: host code never writes into
  *          such a folder. What has to change in it changes through git in the
  *          sandbox.
