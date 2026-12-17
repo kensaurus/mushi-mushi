@@ -16,17 +16,24 @@
  *          The repo's code never runs outside the sandbox and never sees a
  *          Mushi key: the upload runs here, after both sides are done. The
  *          test account (only under a grant) goes to the capture on stdin.
+ *
+ *          The branch is code an agent wrote, so git here runs as everywhere
+ *          else in the worker (hostGitRun: none of the repo's hooks, and the
+ *          machine's credentials only for a fetch), and from what a side left
+ *          behind only its plain pictures and facts are taken
+ *          (copyCapturedPages).
  */
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { uxCommandLine } from '../commands/ux.js'
-import { failureTail, runProc, type Proc } from '../commands/work.js'
+import { clearWorktree, failureTail, hostGitRun, runProc, type Proc } from '../commands/work.js'
 import { freshEyesEnv } from './fresh-eyes.js'
-import { prepareTarget, type Sandbox } from './sandbox.js'
+import { prepareTarget, type RunFn, type Sandbox } from './sandbox.js'
 import type { BranchCaptureTarget } from './capture-protocol.js'
 import { browsersDirFor } from './capture-browser.js'
+import { isPlainDirInside, readBytesInside } from './worktree-files.js'
 
 /** @internal Exported for tests. The app's loopback port inside the sandbox (its own network: no clash with this computer's). */
 export const BRANCH_SERVE_PORT = 43117
@@ -116,6 +123,50 @@ export function branchOutcome(step: 'git' | 'install' | 'serve' | 'capture' | 'u
   }
 }
 
+/** What `mushi-ux upload` reads in a page's folder, and the most each may hold (a picture: the uploader's own 8 MB). */
+const PAGE_FILES: Record<string, number> = {
+  'settled.png': 8 * 1024 * 1024,
+  'early.png': 8 * 1024 * 1024,
+  'facts.json': 4 * 1024 * 1024,
+  'not-checked.txt': 64 * 1024,
+}
+/** A side takes at most 8 pages (capture-protocol.ts); far more folders than that is not a capture. */
+const MAX_PAGE_FOLDERS = 60
+
+/**
+ * @internal Exported for tests. Copy one side's pages out of its worktree
+ * (`wt`) for the upload, which runs outside the sandbox with the worker's key.
+ * The app's own code ran beside the capture and could write there, so the copy
+ * takes only plain files with the names the uploader reads, under folders that
+ * are folders. A link at any level stops it: a capture never makes one. Other
+ * plain files are left out.
+ */
+export function copyCapturedPages(wt: string, to: string): void {
+  const pages = join(wt, OUT, 'out', 'pages')
+  const refuse = (what: string): never => {
+    throw new Error(`The captured pages hold ${what}, which a capture never makes, so nothing was sent.`)
+  }
+  for (const dir of [join(wt, OUT), join(wt, OUT, 'out'), pages]) {
+    if (lstatSync(dir, { throwIfNoEntry: false }) === undefined) return
+    if (!isPlainDirInside(wt, dir)) refuse(`a link or a file in place of the folder ${OUT}${dir.slice(join(wt, OUT).length)}`)
+  }
+  const folders = readdirSync(pages, { withFileTypes: true })
+  if (folders.length > MAX_PAGE_FOLDERS) refuse(`${folders.length} entries`)
+  for (const f of folders) {
+    if (f.isFile()) continue
+    if (!f.isDirectory()) refuse(`something that is not a plain file or folder (${f.name})`)
+    for (const e of readdirSync(join(pages, f.name), { withFileTypes: true })) {
+      if (!e.isFile() && !e.isDirectory()) refuse(`something that is not a plain file (${f.name}/${e.name})`)
+      const max = PAGE_FILES[e.name]
+      if (max === undefined) continue
+      const bytes = readBytesInside(wt, join(pages, f.name, e.name), max)
+      if (!bytes) return refuse(`a ${f.name}/${e.name} that is not a plain file of at most ${max / 1024} KB`)
+      mkdirSync(join(to, f.name), { recursive: true })
+      writeFileSync(join(to, f.name, e.name), bytes, { flag: 'wx' })
+    }
+  }
+}
+
 interface Opts {
   projectId: string
   repoDir: string
@@ -134,7 +185,8 @@ interface Opts {
 export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts): Promise<BranchCaptureOutcome> {
   const run = opts.run ?? runProc
   const base = opts.env ?? process.env
-  const git = (args: string[]) => run('git', args, { cwd: opts.repoDir, timeoutMs: GIT_TIMEOUT_MS, signal: opts.signal })
+  const hostGit: RunFn = (cmd, args, o) => hostGitRun(cmd, args, o, run)
+  const git = (args: string[]) => hostGit('git', args, { cwd: opts.repoDir, timeoutMs: GIT_TIMEOUT_MS, signal: opts.signal })
   const browsers = opts.browsersDir === undefined ? browsersDirFor(base) : opts.browsersDir
   const workRoot = join(homedir(), '.cache', 'mushi', 'work', `branch-${t.runId}`)
   const combined = mkdtempSync(join(tmpdir(), 'mushi-branch-capture-'))
@@ -155,12 +207,14 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
 
     for (const [side, sha] of [['base', baseSha], ['head', t.headSha]] as const) {
       const wt = join(workRoot, side)
-      rmSync(wt, { recursive: true, force: true })
+      await clearWorktree(opts.repoDir, wt, run)
       const add = await git(['worktree', 'add', '--detach', '--force', wt, sha])
       if (add.code !== 0) return branchOutcome('git', add)
       trees.push(wt)
-      mkdirSync(join(wt, OUT), { recursive: true })
-      const target = await prepareTarget(run, opts.repoDir, wt)
+      // Made fresh: the branch may hold something of its own at this name.
+      rmSync(join(wt, OUT), { recursive: true, force: true })
+      mkdirSync(join(wt, OUT))
+      const target = await prepareTarget(hostGit, opts.repoDir, wt)
       const box = opts.sandbox.screens ? opts.sandbox.screens(target, browsers) : opts.sandbox.repo(target)
       // 2. Install, in the sandbox, from the checkout's lockfile.
       const inst = await box('sh', ['-c', installCommand(readdirSync(wt))], { cwd: wt, timeoutMs: INSTALL_TIMEOUT_MS, signal: opts.signal })
@@ -173,8 +227,11 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
       const r = await box('sh', ['-c', script], { cwd: wt, timeoutMs: SIDE_TIMEOUT_MS, signal: opts.signal, input: sideRequest(t, side, BRANCH_SERVE_PORT) })
       if (opts.signal.aborted) return branchOutcome('capture', null, { aborted: true })
       if (r.timedOut || r.code !== 0) return branchOutcome(r.code === 3 ? 'serve' : 'capture', r, { side })
-      const pages = join(wt, OUT, 'out', 'pages')
-      if (existsSync(pages)) cpSync(pages, join(combined, 'pages'), { recursive: true })
+      try {
+        copyCapturedPages(wt, join(combined, 'pages'))
+      } catch (err) {
+        return { result: 'failed', failureKind: 'code', detail: err instanceof Error ? err.message : String(err) }
+      }
       opts.log(`  ${side}: captured at ${sha.slice(0, 7)}`)
     }
 
@@ -187,7 +244,8 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
     const summary = u.stdout.split('\n').map((l) => l.trim()).find((l) => /^Run \d{8}-\d{6}-[a-z0-9]{4}:/.test(l)) ?? null
     return branchOutcome('upload', null, { summary })
   } finally {
-    for (const wt of trees) await git(['worktree', 'remove', '--force', wt]).catch(() => null)
+    // As folders, not through `git worktree remove`: the app's code ran in them.
+    for (const wt of trees) await clearWorktree(opts.repoDir, wt, run).catch(() => null)
     rmSync(workRoot, { recursive: true, force: true })
     rmSync(combined, { recursive: true, force: true })
   }

@@ -674,7 +674,7 @@ export function runProc(cmd: string, args: readonly string[], opts: { cwd?: stri
  * existing folder on every run. The folder is Mushi's own cache.
  */
 /** Used by the local worker (worker/conflicts.ts, worker/audit.ts). */
-export async function clearWorktree(repoDir: string, wt: string): Promise<void> {
+export async function clearWorktree(repoDir: string, wt: string, run: RunFn = runProc): Promise<void> {
   // Deleted as a folder, never through `git worktree remove`: an agent may
   // have run in it, and host git must not read what it left (ADR 0087).
   // `prune` below drops git's record of it.
@@ -683,8 +683,8 @@ export async function clearWorktree(repoDir: string, wt: string): Promise<void> 
   // "initializing" with no folder; prune skips locked records, so every later
   // run failed with "already used by worktree" in a loop (yen-yen, 2026-10-30).
   // The path is Mushi's own cache, so unlocking it is safe.
-  await hostGitRun('git', ['worktree', 'unlock', wt], { cwd: repoDir })
-  await hostGitRun('git', ['worktree', 'prune'], { cwd: repoDir })
+  await hostGitRun('git', ['worktree', 'unlock', wt], { cwd: repoDir }, run)
+  await hostGitRun('git', ['worktree', 'prune'], { cwd: repoDir }, run)
 }
 
 /** git commands that talk to the remote: the only ones host git runs with the machine's credentials. */
@@ -698,9 +698,9 @@ const NETWORK_GIT = new Set(['fetch', 'ls-remote', 'push'])
  * ls-remote and push. Everything else runs with no token and no credential
  * helper.
  */
-export function hostGitRun(cmd: string, args: readonly string[], opts: Parameters<typeof runProc>[2] = {}): Promise<Proc> {
+export function hostGitRun(cmd: string, args: readonly string[], opts: Parameters<typeof runProc>[2] = {}, run: RunFn = runProc): Promise<Proc> {
   const net = NETWORK_GIT.has(args[0] ?? '')
-  return runProc(cmd, ['-c', `core.hooksPath=${emptyDir()}`, '-c', 'core.fsmonitor=false', ...args], { ...opts, env: opts.env ?? (net ? process.env : hostGitEnvNoCreds()) })
+  return run(cmd, ['-c', `core.hooksPath=${emptyDir()}`, '-c', 'core.fsmonitor=false', ...args], { ...opts, env: opts.env ?? (net ? process.env : hostGitEnvNoCreds()) })
 }
 
 /** The clone's origin address, read on the host from the clone's own config (the sandbox cannot write it). */
