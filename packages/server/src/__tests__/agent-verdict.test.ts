@@ -447,10 +447,11 @@ describe('a machine-closeable verdict closes the bug, ring 0 first (verdict_auto
     expect(close.detail).toContain('nothing in the code to change')
   })
 
-  it('wrong_repo closes with no reason ("No reason"): it says nothing about the finding', async () => {
+  // 2026-12-16: it closed five verified bugs whose fixes had gone to the app's other repository.
+  it('wrong_repo never closes: it says nothing about the finding (wrong-repo-route.test.ts)', async () => {
     const { db, queries } = closeWorld({ ring: 0 })
     await v.applyNoPrVerdict(db, TARGET, { category: 'wrong_repo', reason: 'The code is in the other repository.' }, { credentials: async () => null })
-    expect(closes(queries)[0].payload).toMatchObject({ closed_reason: null, closed_via: 'agent' })
+    expect(closes(queries)).toHaveLength(0)
   })
 
   it('outside ring 0, for needs_human, or with another attempt still open, the bug stays open', async () => {

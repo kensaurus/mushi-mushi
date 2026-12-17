@@ -23,7 +23,9 @@
  *   not_actionable  archive the Sentry issue until it escalates (setting
  *                   `sentry_archive_not_actionable`, default on) and comment.
  *   needs_human     comment once; assign to `sentry_assignee` when set.
- *   wrong_repo      comment, never archive. When the issue's Sentry project
+ *   wrong_repo      sent once to the app's other linked repository, else back in
+ *                   line with why (rerouteWrongRepo, 2026-12-17); never closes the
+ *                   report. In Sentry: comment, never archive. When the issue's Sentry project
  *                   belongs to another Mushi project (a misfiled issue), file
  *                   it there through the normal intake.
  *
@@ -58,6 +60,7 @@ import { connectedRepoRefs, repoTokenResolver } from './github-pr-checks.ts';
 import { releaseFlagOn } from './rollout.ts';
 import { withCloseNotice } from './close-notice.ts';
 import { closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
+import { afterWrongRepo, dispatchRepoId, repoNames, type LinkedRepo, type RepoEvidence } from './repo-target.ts';
 
 const log = rootLog.child('agent-verdict');
 
@@ -733,22 +736,117 @@ export async function applyNoPrVerdict(
     return;
   }
   await applyVerdictToSentry(db, target, { category: verdict.category, reason: verdict.reason }, deps);
-  if (verdict.category === 'not_actionable' || verdict.category === 'wrong_repo') {
-    await closeOnVerdict(db, target, { category: verdict.category, reason: verdict.reason }, deps);
+  if (verdict.category === 'not_actionable') await closeOnVerdict(db, target, { category: 'not_actionable', reason: verdict.reason }, deps);
+  if (verdict.category === 'wrong_repo') await rerouteWrongRepo(db, target, verdict.reason, deps);
+}
+
+/** The agent found nothing in the code to change: the r8 ledger counts it as a false finding. */
+const NOT_ACTIONABLE_CLOSED_REASON = 'not_reproducible';
+
+/**
+ * "The code is in another repository" (2026-12-17). On 2026-12-16 that answer closed five verified
+ * backend bugs whose fixes had gone to the app's frontend repository. It says nothing about the bug,
+ * so it never closes the report:
+ *   - another linked repository is untried: the same job, once, goes there (same instructions, same
+ *     payer, the same gates in fix-worker);
+ *   - otherwise the report goes back in line with the reason.
+ * Another attempt or open pull request on the report leaves it alone. Never throws.
+ */
+async function rerouteWrongRepo(
+  db: SupabaseClient,
+  target: VerdictTarget,
+  reason: string | null,
+  deps: VerdictDeps = {},
+): Promise<'rerouted' | 'back_in_line' | 'open_work' | 'error'> {
+  const must = <T>(r: { data: T; error: { message: string } | null }): T => {
+    if (r.error) throw new Error(r.error.message);
+    return r.data;
+  };
+  try {
+    const { count, error: openErr } = await db
+      .from('fix_attempts')
+      .select('id', { count: 'exact', head: true })
+      .eq('report_id', target.reportId)
+      .neq('id', target.attemptId)
+      .is('merged_at', null)
+      .or(OPEN_ATTEMPT_FILTER);
+    if (openErr) throw new Error(openErr.message);
+    if ((count ?? 0) > 0) return 'open_work';
+    const [repoRes, reportRes, attemptRes, jobRes] = await Promise.all([
+      db.from('project_repos').select('id, repo_url, is_primary, path_globs').eq('project_id', target.projectId),
+      db.from('reports').select('status, reopened_at, component, title, summary, description, root_cause:stage2_analysis->>rootCause, suggested_fix:stage2_analysis->>suggestedFix').eq('id', target.reportId).eq('project_id', target.projectId).maybeSingle(),
+      db.from('fix_attempts').select('id, created_at').eq('report_id', target.reportId).eq('failure_category', 'wrong_repo').limit(50),
+      db.from('fix_dispatch_jobs').select('id, fix_attempt_id, requested_by, inventory_action_node_id, dispatch_metadata').eq('project_id', target.projectId).eq('report_id', target.reportId).order('created_at', { ascending: false }).limit(50),
+    ]);
+    const repos = (must(repoRes) ?? []) as LinkedRepo[];
+    const report = must(reportRes) as (RepoEvidence & { status?: string | null; reopened_at?: string | null }) | null;
+    if (!report) return 'error';
+    type Job = { id: string; fix_attempt_id: string | null; requested_by: string | null; inventory_action_node_id: string | null; dispatch_metadata: Record<string, unknown> | null };
+    const jobs = (must(jobRes) ?? []) as Job[];
+    // A reopen is a new start: an answer from before it no longer rules a repository out.
+    const since = Date.parse(report.reopened_at ?? '');
+    const said = new Set([
+      target.attemptId,
+      ...((must(attemptRes) ?? []) as Array<{ id: string; created_at: string | null }>).filter((a) => !(Date.parse(a.created_at ?? '') <= since)).map((a) => a.id),
+    ]);
+    const primary = repos.find((r) => r.is_primary)?.id ?? repos[0]?.id ?? null;
+    const ran = jobs.filter((j) => j.fix_attempt_id && said.has(j.fix_attempt_id));
+    const mine = ran.find((j) => j.fix_attempt_id === target.attemptId) ?? null;
+    // A local worker's answer has no job: its clone is not known here, so the primary one counts as tried.
+    const tried = new Set([...ran.map((j) => dispatchRepoId(j.dispatch_metadata) ?? primary), ...(mine ? [] : [primary])].filter((x): x is string => !!x));
+    const meta = mine?.dispatch_metadata ?? {};
+    const next = afterWrongRepo({ repos, tried, canReroute: !!mine && !meta.rerouted_from && !meta.ask_id, reason, report });
+    const note = verdictReasonText(reason);
+    if (next.do === 'reroute') {
+      const { target_repo_id: _t, target_repo_url: _u, routed_why: _w, ...kept } = meta;
+      const { error } = await db.from('fix_dispatch_jobs').insert({
+        project_id: target.projectId,
+        report_id: target.reportId,
+        ...(mine!.requested_by ? { requested_by: mine!.requested_by } : {}),
+        ...(mine!.inventory_action_node_id ? { inventory_action_node_id: mine!.inventory_action_node_id } : {}),
+        skill: 'dispatch_fix',
+        // The dispatch sweeper (every minute) starts it.
+        status: 'queued',
+        dispatch_metadata: { ...kept, routed_repo_id: next.repo.id, rerouted_from: target.attemptId },
+      });
+      if (error) throw new Error(error.message);
+      const to = repoNames(next.repo.repo_url)?.slug ?? next.repo.repo_url;
+      await fixEvent(db, {
+        attemptId: target.attemptId,
+        projectId: target.projectId,
+        kind: 'completed',
+        status: 'ok',
+        label: "Sent to the app's other repository",
+        detail: `The coding agent says the code is in another repository, so the same fix goes to ${to}. Its evidence: ${note || 'it left no notes'}.`.slice(0, 500),
+        dedupeKey: `wrong-repo-reroute:${target.attemptId}`,
+        payload: { agent: target.agent, verdict: 'wrong_repo', repo: to },
+      });
+      return 'rerouted';
+    }
+    const at = (deps.now?.() ?? new Date()).toISOString();
+    const why = `autofix_blocked: ${next.why}`.slice(0, 500);
+    must(await db.from('reports').update({ processing_error: why, updated_at: at }).eq('id', target.reportId).eq('project_id', target.projectId).select('id'));
+    must(await db.from('reports').update({ status: 'classified', updated_at: at }).eq('id', target.reportId).eq('project_id', target.projectId).in('status', ['fixing', 'in_progress']).select('id'));
+    await fixEvent(db, {
+      attemptId: target.attemptId,
+      projectId: target.projectId,
+      kind: 'completed',
+      status: 'ok',
+      label: 'Back in line: no linked repository has the code',
+      detail: `${next.why}${note ? ` Its evidence: ${note}.` : ''}`.slice(0, 500),
+      dedupeKey: `wrong-repo-back:${target.attemptId}`,
+      payload: { agent: target.agent, verdict: 'wrong_repo' },
+    });
+    return 'back_in_line';
+  } catch (err) {
+    log.error('wrong-repo verdict not handled; the report stays open', { reportId: target.reportId, err: err instanceof Error ? err.message : String(err) });
+    return 'error';
   }
 }
 
-/** The close reason each machine-closeable verdict stores (null: "No reason"). */
-const VERDICT_CLOSED_REASON: Record<'not_actionable' | 'wrong_repo', string | null> = {
-  // The agent found nothing in the code to change: the r8 ledger counts it as a false finding.
-  not_actionable: 'not_reproducible',
-  // The code lives elsewhere: no judgement on the finding itself.
-  wrong_repo: null,
-};
-
 /**
  * Signal audit #9 (2026-12-06), release flag `verdict_auto_close` (ring 0
- * first): a `not_actionable` or `wrong_repo` verdict closes the report, with
+ * first): a `not_actionable` verdict closes the report, with
  * the agent's notes kept as a fix event, instead of waiting in Needs you. On
  * 2026-12-05 eight such rows sat there with nothing for a person to decide.
  * `needs_human` never closes, and `already_fixed` keeps ADR 0082 (proof
@@ -761,7 +859,7 @@ const VERDICT_CLOSED_REASON: Record<'not_actionable' | 'wrong_repo', string | nu
 async function closeOnVerdict(
   db: SupabaseClient,
   target: VerdictTarget,
-  verdict: { category: 'not_actionable' | 'wrong_repo'; reason: string | null },
+  verdict: { category: 'not_actionable'; reason: string | null },
   deps: VerdictDeps = {},
 ): Promise<'closed' | 'flag_off' | 'open_work' | 'not_open' | 'error'> {
   try {
@@ -777,7 +875,7 @@ async function closeOnVerdict(
     if ((count ?? 0) > 0) return 'open_work';
     const nowDate = deps.now?.() ?? new Date();
     const now = nowDate.toISOString();
-    const closedReason = VERDICT_CLOSED_REASON[verdict.category];
+    const closedReason = NOT_ACTIONABLE_CLOSED_REASON;
     const patch: Record<string, unknown> = { status: 'dismissed', closed_reason: closedReason, updated_at: now };
     const { data: before } = await db
       .from('reports')
@@ -818,7 +916,7 @@ async function closeOnVerdict(
       projectId: target.projectId,
       kind: 'completed',
       status: 'ok',
-      label: verdict.category === 'wrong_repo' ? 'Closed: the code lives in another repository' : 'Closed: nothing in the code to change',
+      label: 'Closed: nothing in the code to change',
       detail: `The coding agent's evidence: ${why || 'it left no notes'}. Reopen the bug to send it again.`.slice(0, 500),
       dedupeKey: `verdict-auto-close:${target.attemptId}`,
       payload: { agent: target.agent, verdict: verdict.category, flag: 'verdict_auto_close' },

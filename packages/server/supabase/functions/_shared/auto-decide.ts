@@ -23,8 +23,8 @@
  *            - "hold" → close and redo after a short grace, once no follow-up agent is at work
  *              (a low-risk hold gets the same two rounds as "fix first", review-followup);
  *            - but a high-risk fix, or one whose risk is not known, is never closed for what its
- *              review or CI says: it waits for a person to read it (keepForPerson; owner,
- *              2026-12-17: "High-risk fixes always wait for him");
+ *              review or CI says: it waits for a person to read it (keepForPerson; the
+ *              owner's choice, 2026-12-17);
  *          and a redo is a fresh fix with the review's findings in its
  *          prompt, at most MAX_PR_ATTEMPTS_PER_REPORT pull requests per
  *          report; after that the report waits for a person. Decide for me

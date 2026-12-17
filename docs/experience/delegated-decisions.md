@@ -560,10 +560,10 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
   and Decide for me, where it is on, closes it six hours after the review. The reading time is the 10-minute high-risk floor. Supervision debt counts held
   high-risk fixes nobody read since they shipped (Sign-offs) and open pull requests that wait for a
   person by the same rule, each at its reading-time lower bound, across the owner's apps.
-- **The owner's decision (2026-12-17, recorded by the lead):** "a low-risk fix the reviewer holds
-  goes back to the agent." It gets two tries. If it still fails, the pull request is closed and the
-  report goes back in the queue. It never lands on his reading list. High-risk fixes always wait
-  for him.
+- **The owner's decision:** the owner chose the option "Back to the agent" on 2026-12-17, from a
+  question the lead wrote. The option means that a low-risk fix the reviewer holds goes back to the
+  agent for two tries. If it still fails, the pull request is closed and the report goes back in the
+  queue, so it never lands on the owner's reading list. High-risk fixes always wait for the owner.
 - **Limits:** two rounds of review changes per pull request (ADR 0032), and two fix attempts per
   report on every automatic path (`report-auto-budget.ts`). After that the report stays open and
   Mushi Mushi starts nothing more on it until a person does, or it is reopened.
