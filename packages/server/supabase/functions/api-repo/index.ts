@@ -70,6 +70,9 @@ import { registerRedemptionSwitchRoutes } from '../api/routes/redemption-switch.
 import { registerReportFileRoutes } from '../api/routes/report-file.ts'
 import { registerEvolutionRoutes } from '../api/routes/evolution.ts'
 import { registerDbAdvisorsRoutes } from '../api/routes/db-advisors.ts'
+import { registerGrowthRoutes } from '../api/routes/growth.ts'
+import { registerSchemaRoutes } from '../api/routes/schemas.ts'
+import { registerBackendRoutes } from '../api/routes/backend.ts'
 import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 
 ensureSentry('api-repo')
@@ -128,6 +131,11 @@ registerReportFileRoutes(app)
 // the judge's evolution history; from api-ext, database health.
 registerEvolutionRoutes(app)
 registerDbAdvisorsRoutes(app)
+// 2026-12-17, from api-more (its upload budget, before the route guard joins it in batch 6): the growth
+// funnel, the public JSON schemas and an app's backend view. All GET only.
+registerGrowthRoutes(app)
+registerSchemaRoutes(app)
+registerBackendRoutes(app)
 // Export and erase for a data request (Compliance, G-14), from api-loop on 2026-12-17 (its upload budget).
 registerDsarActionRoutes(app)
 
