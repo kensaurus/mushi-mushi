@@ -212,7 +212,7 @@ interface AttemptRow {
 export interface FollowupDeps {
   now?: () => Date
   newRunId?: () => string
-  resolveKey?: (db: SupabaseClient, args: { projectId: string; organizationId: string; keyId: string | null; skipLegacy?: boolean }) => Promise<FollowupKey>
+  resolveKey?: (db: SupabaseClient, args: { projectId: string; organizationId: string; keyId: string | null; skipLegacy?: boolean; model?: string | null }) => Promise<FollowupKey>
   /** Polling: the key that started the run. */
   keyForRun?: (db: SupabaseClient, row: FollowupRow, organizationId: string) => Promise<FollowupKey>
   listModels?: (apiKey: string) => Promise<CursorModelInfo[]>
