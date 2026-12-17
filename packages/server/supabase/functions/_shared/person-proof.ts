@@ -121,6 +121,9 @@ const PERSON_DOES: Readonly<Record<string, string>> = {
   'to approve an acceptance check': 'A person approves an acceptance check',
   'to let Mushi Mushi do more on its own': 'A person lets Mushi Mushi do more on its own',
   'to confirm a decision': 'A person confirms a decision',
+  'to pay a tester': 'A person reviews and pays a tester',
+  'to release a withheld payout': 'A person releases a withheld payout',
+  'to raise a gift-card budget': 'A person raises a gift-card budget',
 }
 
 /** The plain message an AI agent's own account gets at a person gate. */

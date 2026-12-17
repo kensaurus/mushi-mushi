@@ -26,7 +26,7 @@
 // Auth: requireServiceRoleAuth (only pg_cron may call this)
 // ============================================================
 
-import { redemptionsOpen } from '../_shared/tester-marketplace-helpers.ts'
+import { giftCardBudget, redemptionsOpen } from '../_shared/tester-marketplace-helpers.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
@@ -246,6 +246,28 @@ Deno.serve(
         await db
           .from('tester_redemptions')
           .update({ status: 'withheld', failure_reason: 'account_banned', withheld_reason: 'account_banned' })
+          .eq('id', order.redemption_id)
+        failed++
+        continue
+      }
+      // No budget, no gift card, checked again when paying (ADR 0146): a budget set to 0 after the
+      // order, or an app that can no longer be told, withholds it. A budget that cannot be read now
+      // leaves it for the next run.
+      const budget = await giftCardBudget(db, order.tester_id, 0)
+      if (!budget.ok && budget.code === 'budget_unavailable') {
+        await db.from('tremendous_orders').update({ status: 'pending' }).eq('id', order.id).eq('status', 'sending')
+        failed++
+        continue
+      }
+      if (!budget.ok) {
+        wlog.warn('Order withheld: no gift-card budget', { orderId: order.id, code: budget.code })
+        await db
+          .from('tremendous_orders')
+          .update({ status: 'failed', raw_payload: { error: budget.code }, last_synced_at: new Date().toISOString() })
+          .eq('id', order.id)
+        await db
+          .from('tester_redemptions')
+          .update({ status: 'withheld', failure_reason: budget.code, withheld_reason: budget.code })
           .eq('id', order.redemption_id)
         failed++
         continue

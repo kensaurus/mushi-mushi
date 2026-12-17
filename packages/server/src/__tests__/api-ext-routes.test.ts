@@ -199,6 +199,8 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'skill-runs', register: 'registerSkillRunRoutes', count: 3 },
   // 2026-12-17, from api-loop (2.5 kB under its upload budget in batch 3): fine-tuning and its webhook.
   { file: 'fine-tuning', register: 'registerFineTuningRoutes', count: 9 },
+  // 2026-12-17 (ADR 0146): the tester redemption switch, beside the setting guard.
+  { file: 'redemption-switch', register: 'registerRedemptionSwitchRoutes', count: 1 },
   // 2026-12-17, from api (over its upload budget after batch 2): filing a report and adding evidence.
   { file: 'report-file', register: 'registerReportFileRoutes', count: 2 },
   // 2026-12-17, from api-loop (1.4 KB under its upload budget): export and erase for a data request (G-14).

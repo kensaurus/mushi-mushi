@@ -114,3 +114,89 @@ test('an inline (c, next) middleware is not mistaken for the handler', () => {
   const rest = " async (c, next) => {\n  if (c.req.header('X-Mushi-Api-Key')) return apiKeyAuth(c, next)\n  return jwtAuth(c, next)\n},\nasync (c) => c.json({}))"
   assert.equal(inferAuth(rest), 'apiKeyAuth')
 })
+
+// ── Deny by default: declarations, ownership, middleware (scripts/lib/route-manifest.mjs) ────
+
+test('middleware is listed with its router prefix (use("*") on a mounted router)', () => {
+  const source = [
+    'function makeR() {',
+    '  const r = new Hono()',
+    "  r.use('*', requireAuth, requireProjectAccess)",
+    "  r.get('/:id', async (c) => c.json({}))",
+    '  return r',
+    '}',
+    "export function registerX(app: Hono) { app.use('/v1/x/*', cors()); app.route('/v1/board', makeR()) }",
+  ].join('\n')
+  assert.deepEqual(gen.middlewareOf(source, 'x.ts').map((m) => m.path).sort(), ['/v1/board/*', '/v1/x/*'])
+})
+
+test('ownership: a shared check, the caller\'s own rows, the operator gate, the key\'s project', async () => {
+  const { ownershipFromCode } = await import('./lib/route-manifest.mjs')
+  assert.equal(ownershipFromCode('x', 'jwt', ['resolveOwnedProject']).ownership, 'checked')
+  assert.equal(ownershipFromCode(".from('nl_query_history').delete().eq('id', id).eq('user_id', userId)", 'jwt').ownership, 'account')
+  assert.equal(ownershipFromCode("if (host.owner_user_id !== (c.get('userId') as string)) return no()", 'jwt').ownership, 'account')
+  assert.equal(ownershipFromCode("app.get('/x', jwtAuth, requireSuperAdmin, async (c) => {})", 'jwt').ownership, 'operator')
+  assert.equal(ownershipFromCode("const pid = c.get('projectId')", 'apiKey').ownership, 'key')
+  // A route that names a project is not "the caller's own rows" because it also reads one of them.
+  assert.equal(ownershipFromCode("const p = c.req.query('project_id'); db.from('votes').select().eq('user_id', userId)", 'jwt'), null)
+  // Reading a row by id with nothing else: no ownership at all.
+  assert.equal(ownershipFromCode(".from('reports').select('*').eq('id', c.req.param('id'))", 'jwt'), null)
+})
+
+test('a named handler passed by reference is read for its checks', async () => {
+  const { checkRefsOf } = await import('./lib/route-manifest.mjs')
+  const refs = checkRefsOf(" adminOrApiKey({ scope: 'mcp:write' }), requireFeature('byok'), rescopeKey);\n\nfunction other() { resolveOwnedProject() }")
+  assert.ok(refs.has('rescopeKey'))
+  assert.ok(!refs.has('resolveOwnedProject'), 'code after the registration is not part of it')
+})
+
+test('the build refuses the routes as they were before the declarations (no auth middleware, no check)', async () => {
+  const { buildManifest } = await import('./lib/route-manifest.mjs')
+  const { undeclared } = buildManifest({ declarations: {} })
+  // The unauthenticated webhooks and public documents, and the signed-in routes with no shared check.
+  assert.ok(undeclared.some((u) => u.key === 'POST /v1/webhooks/github' && /no auth middleware/.test(u.why)))
+  assert.ok(undeclared.some((u) => u.key === 'POST /v1/org' && /no ownership check/.test(u.why)))
+  assert.ok(undeclared.length > 50)
+})
+
+test('with the declarations, every route is declared and no declaration is stale', async () => {
+  const { buildManifest } = await import('./lib/route-manifest.mjs')
+  const { undeclared, unusedDeclarations } = buildManifest()
+  assert.deepEqual(undeclared, [])
+  assert.deepEqual(unusedDeclarations, [])
+})
+
+test('a stale declaration fails the build', async () => {
+  const { buildManifest } = await import('./lib/route-manifest.mjs')
+  const { DECLARATIONS } = await import('./route-declarations.mjs')
+  const { unusedDeclarations } = buildManifest({ declarations: { ...DECLARATIONS, 'GET /v1/gone': { ownership: 'none', reason: 'x' } } })
+  assert.deepEqual(unusedDeclarations, ['GET /v1/gone'])
+})
+
+test('every declaration gives a reason', async () => {
+  const { DECLARATIONS } = await import('./route-declarations.mjs')
+  for (const [key, d] of Object.entries(DECLARATIONS)) assert.ok(typeof d.reason === 'string' && d.reason.length > 20, key)
+})
+
+test('the guard keys are exact and front-coded: each method once, then each path after what it shares', async () => {
+  const { packKeys } = await import('./lib/route-manifest.mjs')
+  assert.equal(packKeys(['POST /v1/y', 'GET /v1/x', 'GET /v1/a', 'GET /v1/x', 'GET /v1/a/:id']), '!GET\nA/v1/a\nF/:id\nEx\n!POST\nA/v1/y')
+})
+
+test('a path given as a constant, a loop template or a loop variable is read, never skipped', () => {
+  const source = [
+    "const SHELL_PATH = '/v1/admin/workspace/shell'",
+    'export function registerX(app: Hono) {',
+    '  app.get(SHELL_PATH, jwtAuth, (c) => c.json({}))',
+    "  for (const verb of ['approve', 'reject'] as const) {",
+    '    app.post(`/v1/admin/actions/:id/${verb}`, jwtAuth, async (c) => c.json({}))',
+    '  }',
+    "  for (const p of ['/v1/a', '/v1/b']) app.delete(p, jwtAuth, (c) => c.json({}))",
+    '  app.put(NOWHERE, jwtAuth, (c) => c.json({}))',
+    '}',
+  ].join('\n')
+  assert.deepEqual(
+    gen.routesOf(source, 'x.ts').map((r) => `${r.method} ${r.path}`),
+    ['GET /v1/admin/workspace/shell', 'POST /v1/admin/actions/:id/approve', 'POST /v1/admin/actions/:id/reject', 'DELETE /v1/a', 'DELETE /v1/b', 'PUT <unresolved NOWHERE>'],
+  )
+})

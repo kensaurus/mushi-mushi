@@ -501,7 +501,10 @@ jobs:
       - name: Check README stats are in sync
         # Regression guard: root README at-a-glance badges (migrations, edge
         # functions, npm packages, etc.) must match scripts/lib/docs-stats.mjs.
-        run: pnpm check:docs-stats
+        run: |
+          pnpm check:docs-stats
+          # The job summary names behaviour tests and structural checks apart, never one sum.
+          node scripts/docs-stats.mjs --summary >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check edge-function deploy docs
         # Fail when docs/SELF_HOSTED.md / edge-functions.mdx deploy a name that is

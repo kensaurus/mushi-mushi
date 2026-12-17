@@ -41,7 +41,9 @@ describe('tester marketplace security contract', () => {
     expect(HELPERS).toContain('export async function awardPointsChecked')
     expect(MARKETPLACE).toContain('awardPointsChecked')
     expect(MARKETPLACE).toContain('checkGiftCardKycAndCap')
-    expect(MARKETPLACE).toContain('check_marketplace_budget')
+    // No budget, no gift card (ADR 0146): the helper reads check_marketplace_budget and fails closed.
+    expect(MARKETPLACE).toContain('giftCardBudget(supabase')
+    expect(HELPERS).toContain("rpc('check_marketplace_budget'")
   })
 
   it('requires acceptedTerms on enroll for new testers', () => {

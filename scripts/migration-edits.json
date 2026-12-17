@@ -380,6 +380,14 @@
     "packages/server/supabase/migrations/20261218210000_report_provenance.sql": {
       "reason": "Changed on the branch before it was ever applied: it gained the evidence basis (evidence_checks, author_model, checked_by) and the start of the automatic week. Applied once, with the final code, just before the merge.",
       "hash": "4ad0b0589f44f9a4"
+    },
+    "deploy/helm/migrations/20261218290000_redemption_switch_and_gift_card_budget.sql": {
+      "reason": "Changed on the branch before it was ever applied (audits2's review, 2026-12-17): the trigger checks the proof the mark rests on. Applied once, with the final code, in batch 4.",
+      "hash": "2027408757228f9d"
+    },
+    "packages/server/supabase/migrations/20261218290000_redemption_switch_and_gift_card_budget.sql": {
+      "reason": "Changed on the branch before it was ever applied (audits2's review, 2026-12-17): the trigger checks the proof the mark rests on. Applied once, with the final code, in batch 4.",
+      "hash": "2027408757228f9d"
     }
   }
 }
