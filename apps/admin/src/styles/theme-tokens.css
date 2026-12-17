@@ -312,8 +312,9 @@
      reading: prose stops at about 70 characters, so a sentence is one
      glance. panel: the side panel beside a list (a screen's review). */
   --container-reading: 70ch;
-  /* line: the longest a paragraph in a page runs once pages fill the main column (ADR 0125). */
-  --container-line: 110ch;
+  /* line: the longest a paragraph in a page runs once pages fill the main column (ADR 0125). A `ch` is the
+     width of a 0, about 1.25 letters of this face: 110ch let a line run to 142 letters, 72ch stops it near 90. */
+  --container-line: 72ch;
   --container-panel: 30rem;
   /* aside: the page's second column from a 56rem page body (PageColumns, 2026-12-10): filters,
      context and secondary panels beside the main list, so a desktop page is not one left column. */

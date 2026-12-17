@@ -2510,10 +2510,12 @@ html[data-theme="light"] .report-path-code {
 }
 
 /* One page width (ADR 0125): every page fills the main column, so running text keeps its own
-   measure. A paragraph in a page stops at 110 characters (`--container-line`); at 2560 px a
-   Security sentence ran 266 characters on one line. Zero specificity (:where), so any
-   `max-w-*` on the element still wins. Paragraphs that lay out a row (flex, grid), keep one
+   measure. A paragraph in a page stops at about 90 characters (`--container-line`); at 2560 px a
+   Security sentence ran 266 characters on one line. In the base layer, so any `max-w-*` on the element
+   wins: outside a layer it beat them all, whatever its specificity (found 2026-12-18). Paragraphs that lay out a row (flex, grid), keep one
    line (truncate, nowrap, line-clamp), are centred or right-aligned are left alone. */
-:where(#main-content) :where(p):not(:where(.flex, .inline-flex, .grid, .truncate, .whitespace-nowrap, .text-center, [class*='text-right'], [class*='text-end'], [class*='line-clamp'])) {
-  max-width: var(--container-line);
+@layer base {
+  :where(#main-content) :where(p):not(:where(.flex, .inline-flex, .grid, .truncate, .whitespace-nowrap, .text-center, [class*='text-right'], [class*='text-end'], [class*='line-clamp'])) {
+    max-width: var(--container-line);
+  }
 }
