@@ -767,6 +767,7 @@ async function mergeVerified(
       fixAttemptId: m.attempt.id,
       pull: { headSha: m.details.headSha, baseRepoId: m.details.baseRepoId ?? null, baseRepoFullName: m.details.baseRepoFullName ?? null },
       caller: 'service',
+      userId: null,
       reason: 'verified_auto_merge',
       expectedHeadSha: m.headSha,
       // Ignored for a service caller; a service merge can never override.
