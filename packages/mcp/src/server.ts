@@ -28,6 +28,7 @@ import {
   TDD_TOOL_CATALOG,
   CODEBASE_TOOL_CATALOG,
   MUSHI_SERVER_INSTRUCTIONS,
+  UNWRAPPED_TOOLS,
   routeUseMushiIntent,
   type McpScope,
 } from './catalog.js';
@@ -1196,19 +1197,37 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         query: z.string().describe('Natural-language search text or component path'),
         limit: z.number().optional().describe('Max results (default 10, max 50)'),
         threshold: z.number().optional().describe('Similarity threshold 0..1, default 0.2'),
+        projectId: z
+          .string()
+          .optional()
+          .describe(
+            'Project id to search. Defaults to the configured project; on an account connection without it, every project the key reaches is searched.',
+          ),
       }),
       outputSchema: z.object({
-        results: z.array(z.unknown()),
+        results: z.array(
+          z.looseObject({
+            reportId: z.string(),
+            similarity: z.number(),
+            description: z.string().nullable().optional(),
+            category: z.string().nullable().optional(),
+            createdAt: z.string().nullable().optional(),
+            reportGroupId: z.string().nullable().optional(),
+          }),
+        ),
       }),
     },
     async (args) => {
+      // An explicit projectId (an id or a name) narrows the search; the API
+      // refuses a project the key cannot reach.
+      const pid = args.projectId ? await resolveProjectId(args.projectId) : projectId;
       const data = await apiCall<{ results: unknown[] }>('/v1/admin/reports/similarity', {
         method: 'POST',
         body: JSON.stringify({
           query: args.query,
           k: Math.min(args.limit ?? 10, 50),
           threshold: args.threshold ?? 0.2,
-          ...(projectId ? { projectId } : {}),
+          ...(pid ? { projectId: pid } : {}),
         }),
       });
       // Report titles and descriptions are user-authored — wrap with anti-injection delimiters.
@@ -6635,17 +6654,15 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     }
   }
 
-  // ── Untrusted-output wrapping, driven by the catalog ──────────────────────
-  // Every tool whose catalog entry sets `returnsUntrusted` gets its text
-  // content wrapped in data delimiters here, after the SDK handler (and its
-  // outputSchema validation) ran. A handler that returns plain jsonText can
-  // therefore never hand reporter-authored text to an agent unwrapped; the
-  // catalog flag, not each handler's choice of helper, decides. Blocks a
-  // handler already wrapped with a specific role are left as they are.
+  // ── Untrusted-output wrapping, by default ─────────────────────────────────
+  // Every tool's text content is wrapped in data delimiters here, after the
+  // SDK handler (and its outputSchema validation) ran, unless the catalog's
+  // UNWRAPPED_TOOLS names it (Mushi Mushi's own text only, or a client
+  // contract). A new tool is therefore wrapped until someone decides it may
+  // not be. Blocks a handler already wrapped with a specific role are left as
+  // they are. structuredContent is not changed.
   {
-    const untrustedTools = new Set(
-      ALL_TOOL_CATALOG.filter((t) => t.returnsUntrusted).map((t) => t.name),
-    );
+    const unwrappedTools = new Set(Object.keys(UNWRAPPED_TOOLS));
     type LowLevelServer = { _requestHandlers: Map<string, (...a: unknown[]) => unknown> };
     const llUntrustedServer = (server as unknown as { server: LowLevelServer }).server;
     const sdkToolsCallHandler = llUntrustedServer?._requestHandlers?.get('tools/call');
@@ -6653,7 +6670,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       llUntrustedServer._requestHandlers.set('tools/call', async (...args: unknown[]) => {
         const result = await sdkToolsCallHandler(...args);
         const name = (args[0] as { params?: { name?: string } } | undefined)?.params?.name;
-        if (!name || !untrustedTools.has(name) || result === null || typeof result !== 'object') {
+        if (!name || unwrappedTools.has(name) || result === null || typeof result !== 'object') {
           return result;
         }
         const r = result as { content?: unknown; isError?: boolean; [k: string]: unknown };

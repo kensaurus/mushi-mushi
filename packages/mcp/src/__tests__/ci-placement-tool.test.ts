@@ -65,7 +65,9 @@ describe('request_ci_placement_change', () => {
     const hosted = readFileSync(resolve(ROOT, 'packages/server/supabase/functions/mcp/index.ts'), 'utf8')
     expect(hosted).toMatch(/request_ci_placement_change: \{\s+scope: 'mcp:write'/)
     expect(hosted).toContain("apiCall('/v1/admin/ci/placement/requests'")
-    const untrusted = hosted.match(/const UNTRUSTED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? ''
-    expect(untrusted).toContain("'request_ci_placement_change'")
+    // Hosted wraps every tool not in UNWRAPPED_TOOLS.
+    const unwrapped = hosted.match(/const UNWRAPPED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1]
+    expect(unwrapped).toContain("'use_mushi'")
+    expect(unwrapped).not.toContain("'request_ci_placement_change'")
   })
 })

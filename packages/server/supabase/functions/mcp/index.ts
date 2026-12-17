@@ -579,6 +579,8 @@ const BASE_TOOLS: Record<string, HostedTool> = {
     scope: 'mcp:read',
     handler: async (args, ctx) => {
       requireString(args.query, 'query')
+      // An explicit projectId narrows the search; the API refuses a project the key cannot reach.
+      const pid = typeof args.projectId === 'string' && args.projectId.trim() ? args.projectId.trim() : ctx.projectIdHint
       return apiCall(`/v1/admin/reports/similarity`, {
         method: 'POST',
         headers: ctx.authHeaders,
@@ -586,7 +588,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
           query: args.query,
           k: Math.min((args.limit as number) ?? 10, 50),
           threshold: (args.threshold as number) ?? 0.2,
-          ...(ctx.projectIdHint ? { projectId: ctx.projectIdHint } : {}),
+          ...(pid ? { projectId: pid } : {}),
         }),
       })
     },
@@ -661,7 +663,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
     },
   },
   // App Recipe + design plane (Plan 019). Results carry repo content, so all
-  // three are in UNTRUSTED_TOOLS (catalog returnsUntrusted).
+  // three are wrapped like every tool not in UNWRAPPED_TOOLS.
   get_app_recipe: {
     scope: 'mcp:read',
     handler: async (args, ctx) => {
@@ -1558,7 +1560,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
 
   // ChatGPT connector contract (ADR 0097): search returns ids with a URL to
   // cite, fetch returns one in full. Same shaping as stdio (report-shapes.ts).
-  // Not in UNTRUSTED_TOOLS: ChatGPT parses the text item as plain JSON, so
+  // In UNWRAPPED_TOOLS: ChatGPT parses the text item as plain JSON, so
   // it carries no data delimiters; fetch marks report text as user-submitted.
   search: {
     scope: 'mcp:read',
@@ -2585,83 +2587,28 @@ async function handleToolsCall(
 }
 
 /**
- * Tools whose results carry text neither Mushi nor the operator wrote —
- * reporter descriptions, console logs, comments, timeline bodies, SDK event
- * names, or LLM output derived from them. Reports come from a public widget
- * and these results reach agents that also hold dispatch_fix / merge_fix /
- * reply_to_reporter, so they are wrapped in data delimiters. Must equal the
- * `returnsUntrusted` entries of packages/mcp/src/catalog.ts — enforced by
- * packages/mcp/scripts/check-catalog-sync.mjs.
+ * The tools whose text result is NOT wrapped in data delimiters. Every other
+ * tool's result is wrapped, a new tool included, because results can carry
+ * text Mushi Mushi did not write (report text from a public widget, SDK
+ * fields, names and settings people typed, LLM output), and they reach agents
+ * that also hold dispatch_fix / merge_fix / reply_to_reporter. Must equal the
+ * UNWRAPPED_TOOLS keys of packages/mcp/src/catalog.ts, where each one says
+ * why; enforced by packages/mcp/scripts/check-catalog-sync.mjs.
  */
-const UNTRUSTED_TOOLS: ReadonlySet<string> = new Set([
-  // Scanner findings and AI-review text come from the app's own CI (ADR 0074).
-  'get_security_proof',
-  // Security check findings name the customer's tables, policies and buckets (ADR 0095).
-  'list_security_findings',
-  // AI and agents scan findings name the customer's files, servers and rules (ADR 0101).
-  'list_ai_scan_findings',
-  // Probe results quote short excerpts of the customer's model replies (ADR 0107).
-  'get_ai_probes',
-  'get_recent_reports',
-  'get_report_detail',
-  'investigate_app',
-  'get_report_timeline',
-  'search_reports',
-  'get_similar_bugs',
-  'get_fix_context',
-  'get_fix_timeline',
-  'get_blast_radius',
-  'get_knowledge_graph',
-  'run_nl_query',
-  'get_graph_neighborhood',
-  'get_graph_node',
-  'suggest_fix',
-  'get_pipeline_logs',
-  'get_report_evidence',
-  'triage_issue',
-  'triage_next_steps',
-  'query_lessons',
-  'list_lessons',
-  'get_product_events_summary',
-  'get_user_paths',
-  'get_journeys',
-  'list_reporter_outbox',
-  'get_app_recipe',
-  'get_design_tokens',
-  'get_design_deviance',
-  'get_repo_digest',
-  'get_portfolio',
-  'list_portfolio_findings',
-  'get_radar',
-  'get_recipe_drift',
-  'list_connectors',
-  'propose_recipe_change',
-  'propose_portfolio_change',
-  'get_store_status',
-  'refresh_recipe',
-  'run_design_deviance',
-  'run_store_review',
-  'get_release_calendar',
-  'get_code_health',
-  'get_ci_overview',
-  'get_timeline',
-  'get_surface_history',
-  'get_ux_run',
-  'get_ci_costs',
-  'get_ci_bill',
-  'get_worker_status',
-  'request_ci_placement_change',
-  'open_ci_cost_fix',
-  'preview_ci_cost_fix_rollout',
-  'apply_ci_cost_fix_rollout',
-  'get_ci_cost_fix_bundle',
-  'get_fix_verification',
-  'explain_finding',
-  'get_repo_diagram',
-  'get_recipe_sources',
-  'get_recipe_change',
-  'get_store_reviews',
-  'pull_store_reviews',
+const UNWRAPPED_TOOLS: ReadonlySet<string> = new Set([
+  'use_mushi',
+  'find_tools',
+  'enable_toolset',
+  'search_mushi_docs',
+  'get_mushi_doc',
+  'check_sdk_version',
+  // ChatGPT's connector contract parses the text as plain JSON (ADR 0097).
+  'search',
+  'fetch',
+  // The skill packet's report part is marked by the server (_shared/skill-packet.ts);
+  // its skill instructions must stay followable.
+  'start_skill_pipeline',
+  'get_pipeline_run',
 ])
 
 /**
@@ -2698,9 +2645,9 @@ async function invokeToolAsResult(
     // LLM-generated text are wrapped in data delimiters so adversarial
     // instructions inside them cannot override the agent's behaviour.
     // A deprecated alias inherits its successor's treatment.
-    const text = UNTRUSTED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
-      ? wrapUntrustedJson(data, name as string)
-      : JSON.stringify(data, null, 2)
+    const text = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
+      ? JSON.stringify(data, null, 2)
+      : wrapUntrustedJson(data, name as string)
     // On a chat connection a result past ~150k characters overflows the
     // assistant's context: fail with how to narrow it instead (ADR 0097).
     // Editor connections keep their larger results (codebase digests).

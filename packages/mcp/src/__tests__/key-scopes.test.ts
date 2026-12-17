@@ -9,6 +9,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { ALL_SCOPES } from '../catalog.js'
 import { decideScopes, fetchKeyScopes, sdkKeyReport } from '../key-scopes.js'
 import { createSetupModeServer, MUSHI_CONSOLE_URL } from '../server.js'
+import { toolJson } from './tool-json.js'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -76,7 +77,7 @@ describe('setup mode for an SDK key', () => {
     await Promise.all([server.connect(st), client.connect(ct)])
     expect(client.getInstructions()).toMatch(/SDK key \(report:write\)/)
     const res = (await client.callTool({ name: 'diagnose_setup', arguments: {} })) as { content: Array<{ text: string }> }
-    const diagnosis = JSON.parse(res.content[0].text) as { steps: Array<{ label: string; hint: string }>; nextAction: string }
+    const diagnosis = toolJson(res.content[0].text) as { steps: Array<{ label: string; hint: string }>; nextAction: string }
     expect(diagnosis.steps[0].label).toBe('MCP server key can read reports (mcp:read)')
     expect(diagnosis.nextAction).toContain(`${MUSHI_CONSOLE_URL}/mcp`)
   })
@@ -102,7 +103,7 @@ describe('setup mode for an SDK key', () => {
     await Promise.all([server.connect(st), client.connect(ct)])
     expect(client.getInstructions()).toContain('npx mushi-mushi login --project-id p-123')
     const res = (await client.callTool({ name: 'diagnose_setup', arguments: {} })) as { content: Array<{ text: string }> }
-    const diagnosis = JSON.parse(res.content[0].text) as { nextAction: string }
+    const diagnosis = toolJson(res.content[0].text) as { nextAction: string }
     expect(diagnosis.nextAction).toContain('`npx mushi-mushi login --project-id p-123`')
     expect(diagnosis.nextAction).toContain(`${MUSHI_CONSOLE_URL}/mcp`)
   })

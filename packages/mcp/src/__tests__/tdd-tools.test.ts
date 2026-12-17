@@ -22,6 +22,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { TDD_TOOL_CATALOG } from '../catalog.js'
 import { createMushiServer } from '../server.js'
+import { toolJson } from './tool-json.js'
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 /** Sentence the catalog, discovery card, and generated docs must share. */
@@ -129,7 +130,7 @@ describe('TDD MCP tools', () => {
       expect(call.headers['X-Mushi-Api-Key']).toBe(API_KEY)
 
       const text = (result.content as Array<{ type: string; text: string }>)[0].text
-      const parsed = JSON.parse(text) as { runId: string }
+      const parsed = toolJson(text) as { runId: string }
       expect(parsed.runId).toBe('run-abc-123')
     })
 

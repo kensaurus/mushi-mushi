@@ -13,6 +13,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createMushiServer } from '../server.js'
 import { TOOL_CATALOG } from '../catalog.js'
 import { TOOL_FEATURE_MAP } from '../feature-groups.js'
+import { toolJson } from './tool-json.js'
 
 const API_ENDPOINT = 'https://api.test.mushimushi.dev'
 const API_KEY = 'TEST-FIXTURE-NOT-A-REAL-SECRET'
@@ -113,7 +114,7 @@ describe('get_approval', () => {
     const res = await client.callTool({ name: 'get_approval', arguments: { approvalId: APPROVAL.id } })
     expect(calls).toEqual([{ url: `/v1/admin/approvals/${APPROVAL.id}`, method: 'GET' }])
     expect(res.isError).toBeFalsy()
-    expect(JSON.parse((res.content as Array<{ text: string }>)[0]!.text)).toEqual({ approval: decided })
+    expect(toolJson((res.content as Array<{ text: string }>)[0]!.text)).toEqual({ approval: decided })
     await client.close()
   })
 

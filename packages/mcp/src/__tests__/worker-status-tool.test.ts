@@ -88,7 +88,9 @@ describe('get_worker_status', () => {
     const manifest = JSON.parse(readFileSync(resolve(ROOT, 'packages/server/supabase/functions/_shared/mcp-hosted-tool-manifest.json'), 'utf8')) as Record<string, { scope: string; method: string; path: string }>
     expect(manifest['get_worker_status']).toMatchObject({ scope: 'mcp:read', method: 'GET', path: '/v1/admin/work/lanes?projectId={projectId}' })
     const hosted = readFileSync(resolve(ROOT, 'packages/server/supabase/functions/mcp/index.ts'), 'utf8')
-    const untrusted = hosted.match(/const UNTRUSTED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? ''
-    expect(untrusted).toContain("'get_worker_status'")
+    // Hosted wraps every tool not in UNWRAPPED_TOOLS.
+    const unwrapped = hosted.match(/const UNWRAPPED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1]
+    expect(unwrapped).toContain("'use_mushi'")
+    expect(unwrapped).not.toContain("'get_worker_status'")
   })
 })

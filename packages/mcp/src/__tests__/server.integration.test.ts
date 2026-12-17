@@ -17,6 +17,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createMushiServer } from '../server.js'
 import { TOOL_CATALOG, TDD_TOOL_CATALOG, CODEBASE_TOOL_CATALOG, RESOURCE_CATALOG } from '../catalog.js'
 import { DEPRECATED_TOOL_ALIASES, DEFAULT_FEATURE_GROUPS, ENABLEABLE_TOOLSETS, TOOL_FEATURE_MAP, parseFeaturesParam } from '../feature-groups.js'
+import { toolJson } from './tool-json.js'
 
 const API_ENDPOINT = 'https://api.test.mushimushi.dev'
 const API_KEY = 'mushi_test_key_0123456789' // gitleaks:allow
@@ -359,6 +360,20 @@ describe('tool → REST contract', () => {
     })
   })
 
+  it('search_reports on an account connection searches the projectId it is given', async () => {
+    const other = '33333333-3333-4333-8333-333333333333'
+    const stub = createStubFetch()
+    const server = createMushiServer({ version: '0.0.0-test', apiEndpoint: API_ENDPOINT, apiKey: API_KEY, fetch: stub.stub })
+    const [ct, st] = InMemoryTransport.createLinkedPair()
+    const accountClient = new Client({ name: 'test', version: '0.0.0' }, { capabilities: {} })
+    await Promise.all([server.connect(st), accountClient.connect(ct)])
+    stub.enqueue({ ok: true, data: { results: [] } })
+    const res = await accountClient.callTool({ name: 'search_reports', arguments: { query: 'pay button', projectId: other } })
+    expect(res.isError).toBeFalsy()
+    expect(stub.calls[0].body).toMatchObject({ query: 'pay button', projectId: other })
+    await accountClient.close()
+  })
+
   it('dispatch_fix POSTs to /fixes/dispatch and maps dispatchId → fixId (declared outputSchema)', async () => {
     // Real API contract (fix-dispatch.ts): { ok, data: { dispatchId, status, createdAt } }.
     // The 2026-08 regression came from this fixture inventing a `fixId` field
@@ -380,7 +395,7 @@ describe('tool → REST contract', () => {
       projectId: PROJECT_ID,
     })
     const content = res.content as Array<{ type: string; text: string }>
-    expect(JSON.parse(content[0].text)).toEqual({ fixId: 'fix_123', status: 'queued' })
+    expect(toolJson(content[0].text)).toEqual({ fixId: 'fix_123', status: 'queued' })
   })
 
   it('dispatch_fix sends the chosen repo as targetRepoId (camelCase or the target_repo_id alias)', async () => {
@@ -442,7 +457,7 @@ describe('tool → REST contract', () => {
       summary: 'center button',
     })
     const content = res.content as Array<{ type: string; text: string }>
-    expect(JSON.parse(content[0].text)).toEqual({ ok: true, fixId: 'fix_99' })
+    expect(toolJson(content[0].text)).toEqual({ ok: true, fixId: 'fix_99' })
   })
 
   it('submit_fix_result with a verdict records a no-PR outcome: no branch or file stats needed', async () => {
@@ -771,7 +786,7 @@ describe('deprecated-alias backward compatibility', () => {
     expect(fetchStub.calls.map((c) => c.url).some((u) => u.endsWith(`/projects/${PROJECT_ID}/preflight`))).toBe(true)
     const content = result.content as Array<{ type: string; text: string }>
     // The tool's JSON stays first; the deprecation notice is appended.
-    expect(JSON.parse(content[0]!.text)).toMatchObject({ mode: 'dispatch', ready: true })
+    expect(toolJson(content[0]!.text)).toMatchObject({ mode: 'dispatch', ready: true })
     const last = content[content.length - 1]!.text
     expect(last.includes('setup_check') && last.includes('diagnose_setup')).toBe(true)
   })
@@ -783,7 +798,7 @@ describe('deprecated-alias backward compatibility', () => {
     const result = await client.callTool({ name: 'diagnose_setup', arguments: { mode: 'ingest' } })
     expect(result.isError).toBeFalsy()
     expect(fetchStub.calls.map((c) => c.url).some((u) => u.endsWith(`/v1/admin/projects/${PROJECT_ID}/ingest-setup`))).toBe(true)
-    expect(JSON.parse((result.content as Array<{ type: string; text: string }>)[0]!.text)).toMatchObject({ mode: 'ingest', ready: true })
+    expect(toolJson((result.content as Array<{ type: string; text: string }>)[0]!.text)).toMatchObject({ mode: 'ingest', ready: true })
   })
 
   it('an explicit mode on a setup alias wins over its default', async () => {
@@ -822,7 +837,7 @@ describe('activation_status tool', () => {
     // connectClient sets projectId so the URL includes project_id query param
     expect(fetchStub.calls[0].url).toContain('/v1/admin/activation')
     const text = (result.content as Array<{ type: string; text: string }>)[0].text
-    expect(JSON.parse(text)).toMatchObject(payload)
+    expect(toolJson(text)).toMatchObject(payload)
   })
 })
 
@@ -841,7 +856,7 @@ describe('diagnose_setup connection probes (mode=full)', () => {
     fetchStub.enqueue({ ok: true, data: { ready: true, required_complete: 3, required_total: 3, steps: [], project_name: 'Acme' } })
     const result = await client.callTool({ name: 'diagnose_setup', arguments: { mode: 'full' } })
     expect(result.isError).toBeFalsy()
-    const parsed = JSON.parse((result.content as Array<{ type: string; text: string }>)[0].text)
+    const parsed = toolJson((result.content as Array<{ type: string; text: string }>)[0].text)
     expect(parsed).toHaveProperty('connection')
     expect(parsed.connection).toHaveProperty('healthOk', true)
     expect(parsed.connection.issues).toHaveLength(0)
@@ -868,7 +883,7 @@ describe('diagnose_setup connection probes (mode=full)', () => {
     const result = await client.callTool({ name: 'diagnose_setup', arguments: { mode: 'full' } })
     expect(result.isError).toBeFalsy()
     expect(fetchStub.calls.some((c) => c.url.includes(`/v1/admin/health-checks?projectId=${PROJECT_ID}`))).toBe(true)
-    const parsed = JSON.parse((result.content as Array<{ type: string; text: string }>)[0].text)
+    const parsed = toolJson((result.content as Array<{ type: string; text: string }>)[0].text)
     expect(parsed.nextAction).toBe('Fix first: Review follow-up key. Mushi turned review follow-ups off. 24 waiting on this. (Pick a Cursor key in the console at /settings?tab=byok#review-followups)')
     expect(parsed.health.fixFirst).toHaveLength(1)
   })
@@ -905,7 +920,7 @@ describe('diagnose_setup connection probes (mode=full)', () => {
     stubFetch.enqueue({ ok: true, data: { ready: true, required_complete: 3, required_total: 3, steps: [], project_name: 'Acme' } })
     const result = await badClient.callTool({ name: 'diagnose_setup', arguments: { mode: 'full' } })
     expect(result.isError).toBeFalsy()
-    const parsed = JSON.parse((result.content as Array<{ type: string; text: string }>)[0].text)
+    const parsed = toolJson((result.content as Array<{ type: string; text: string }>)[0].text)
     const issue = (parsed.connection.issues as Array<{ check: string }>).find((i) => i.check === 'mcp_api_key')
     expect(issue).toBeDefined()
     await badClient.close()
