@@ -76,6 +76,13 @@ const HOSTILE = [
   AT_LIMIT('verify that', ' \t', '!'),
   AT_LIMIT('type ', ' ', 'x'),
   AT_LIMIT('fill ', ' ', 'x'),
+  AT_LIMIT('enter ', ' ', ' into'),
+  AT_LIMIT('select "', ' ', '" from'),
+  // audits2's own, at 2000 characters: no longer parsed at all.
+  `check ${' '.repeat(1990)}x`,
+  `verify that${' \t'.repeat(994)}x`,
+  `type ${' '.repeat(1990)}x`,
+  `fill ${' '.repeat(1990)}x`,
 ]
 
 test('a hostile step, long or at the limit, is parsed in no time and opens nothing', async () => {
