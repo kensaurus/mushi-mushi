@@ -158,7 +158,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     return () => window.clearInterval(t)
   }, [active.length, movingTrain, gatedLoad])
 
-  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean; readyLocalDrafts?: boolean; reason?: string }) => {
+  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean; readyLocalDrafts?: boolean; ownerMergesOnly?: boolean; reason?: string }) => {
     if (!projectId || !release) return
     const before = release
     setRelease({ ...release, ...patch })
@@ -328,6 +328,13 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             checked={release.readyLocalDrafts === true}
             disabled={saving}
             onChange={(readyLocalDrafts) => void saveRelease({ readyLocalDrafts })}
+          />
+          <Toggle
+            label="Only the owner merges"
+            ariaLabel="Let nothing merge in this app except an owner, who is asked to verify it is them"
+            checked={release.ownerMergesOnly === true}
+            disabled={saving}
+            onChange={(ownerMergesOnly) => void saveRelease({ ownerMergesOnly })}
           />
         </div>
       )}

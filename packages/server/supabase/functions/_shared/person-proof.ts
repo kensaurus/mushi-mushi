@@ -116,6 +116,7 @@ const PERSON_DOES: Readonly<Record<string, string>> = {
   'to merge a high-risk fix': 'A person merges a high-risk fix',
   'to approve a high-risk merge': 'A person approves a high-risk merge',
   'to approve a merge': 'A person approves a merge',
+  'to merge in this app': 'Only the owner merges in this app',
   'to approve a fix the quality gate stopped': 'A person approves a fix the quality gate stopped',
   'to approve an acceptance check': 'A person approves an acceptance check',
 }
@@ -157,6 +158,8 @@ export const AGENT_ACCOUNT = 'AGENT_ACCOUNT'
 
 /** The error code a gated route answers when proof is missing. */
 export const PERSON_PROOF_REQUIRED = 'PERSON_PROOF_REQUIRED'
+/** For a merge button that cannot ask for the check itself. */
+export const MERGE_ON_PULL_REQUESTS = "Only the owner merges in this app. Merge it on the Pull requests page, where Mushi Mushi can check it's you."
 
 /**
  * Does a recorded decision count as a person's? Only with evidence a person was there:

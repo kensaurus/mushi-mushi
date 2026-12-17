@@ -26,6 +26,7 @@ const AGENT = '2000000a-0000-4000-8000-0000000000ac'
 
 const state = vi.hoisted(() => ({
   user: 'user-approver',
+  role: 'member',
   db: null as unknown,
   merge: vi.fn(),
   /** R4-2: what claim_person_proof answers for the approver's fresh verification. */
@@ -54,7 +55,7 @@ vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async ()
 vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   callerProjectIds: async () => [P],
-  callerCanAccessProject: async () => ({ allowed: true, role: 'member' }),
+  callerCanAccessProject: async () => ({ allowed: true, role: state.role }),
 }))
 // The merge itself (the gate on the live diff) is fix-merge-run's; here it answers as the test says.
 vi.mock('../../supabase/functions/api/routes/fix-merge-run.ts', () => ({ runFixMerge: (...a: unknown[]) => state.merge(...a) }))
@@ -124,6 +125,29 @@ describe("approving a key's merge as an AI agent's own account (ADR 0088 amendme
     } finally {
       state.user = 'user-approver'
       ;(globalThis as { Deno?: unknown }).Deno = deno
+    }
+  })
+})
+
+describe('approving a key\'s merge where only the owner merges', () => {
+  it('an admin or member cannot, the owner needs the check, and the request keeps waiting', async () => {
+    const low = { version: 1, risk: 'low', riskAreas: [] }
+    const ownerOnly = () => {
+      seed(low, [read])
+      db.tables.project_settings = [{ project_id: P, owner_merges_only: true }]
+    }
+    ownerOnly()
+    const member = await approve()
+    expect([member.status, member.json.error.code]).toEqual([403, 'OWNER_MERGES'])
+    state.role = 'owner'
+    try {
+      const unproven = await approve({})
+      expect([unproven.status, unproven.json.error.code]).toEqual([403, 'PERSON_PROOF_REQUIRED'])
+      expect(db.table('approvals')[0]).toMatchObject({ status: 'pending', decided_at: null })
+      expect(state.merge).not.toHaveBeenCalled()
+      expect((await approve()).status).toBe(200)
+    } finally {
+      state.role = 'member'
     }
   })
 })

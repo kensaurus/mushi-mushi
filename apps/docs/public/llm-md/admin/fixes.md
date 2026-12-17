@@ -321,6 +321,17 @@ GitHub. "Decide for me" and release trains never mark a draft ready themselves.
 review held it: it stays open until you read it. In early access, a low-risk fix the review holds
 goes back to a coding agent for up to two tries before it is closed.
 
+**What counts as high risk:** Mushi Mushi reads three things, and any one is enough. The files a fix
+changes (the database, sign-in, permissions, payments, tax and accounting, dependencies, CI, server
+functions). The lines it changes. And what the bug's report and diagnosis are about: money, tax and
+payroll, or who may see or change whose data. The AI review can raise the risk, never lower it.
+
+**Only the owner merges:** turn this on per app, in the merge queue on the Fixes page. Mushi Mushi
+then merges nothing there: not the queue, a release train, "Decide for me" or an AI agent's account.
+An owner merges from the fix, after a fresh check that it is them. It does not change who can merge
+on GitHub itself; use a branch protection rule for that. An owner or admin can turn it on. Only an
+owner can turn it off.
+
 **Review gate:** while the PR's latest Opus review says **hold**, the merge is
 refused unless an owner or admin overrides it in the console with a reason.
 API keys (CLI, MCP) and a browser driven by automation cannot override.
@@ -434,7 +445,7 @@ its latest commit and gives one verdict:
 | ------- | ---- | ------------ |
 | **Ship** | Nothing it checked got worse, and the model may ship this kind of change. | Queued as before. |
 | **Held** | A screen's score dropped, a design rule broke (a hex colour instead of a token, a removed focus outline or screen-reader name, a word your app bans), a first-time user test stalled, the AI review said do not merge, or the PR title says nothing ("fix: fix the reported bug"). | Not merged and not closed. Push a better commit (or rename the PR), or approve it. |
-| **Needs you** | It changes the database, CI, dependencies, sign-in, payments or agent instructions; or it changes screens or copy and your app does not let its model ship those on its own; or nothing checked its screens; or its model lost trust on its record. | Not merged on its own until you press **Approve this commit**, or merge it yourself. |
+| **Needs you** | It is high risk: it changes the database, CI, dependencies, sign-in, payments, tax rules or agent instructions, or its bug is about one of those or about whose data people can see; or it changes screens or copy and your app does not let its model ship those on its own; or nothing checked its screens; or its model lost trust on its record. | Not merged on its own until you press **Approve this commit**, or merge it yourself. |
 
 Checks Mushi Mushi could not run (no screen score yet, no user test) are
 listed as **Not checked** with every verdict; they never count as a pass. A

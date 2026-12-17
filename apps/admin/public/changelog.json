@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-tax-and-whose-data-are-high-risk",
+      "date": "2026-12-17",
+      "title": "Fixes about tax, money or whose data people see always wait for you",
+      "summary": "Mushi Mushi used to judge a fix's risk mostly by file names, so a change to a yearly tax limit could read as ordinary code. It now also reads what the bug is about and the lines the fix changes. A fix about tax, payroll, refunds, or who may see or change whose data is high risk and waits for you to read it. There is also a new setting per app, Only the owner merges. With it on, nothing merges there except an owner, after a check that it is you.",
+      "upgrade": {
+        "change": "More fixes ask for your read: those about tax and accounting, refunds, or who can see whose data. Most apps will see few or none.",
+        "default": "safer",
+        "turnOff": "There is no switch for the risk rule. Only the owner merges is off until you turn it on, in the merge queue on the Fixes page."
+      }
+    },
+    {
       "id": "2026-12-17-agent-account-never-a-person",
       "date": "2026-12-17",
       "title": "An AI agent's own account merges only what the quality gate says to ship",

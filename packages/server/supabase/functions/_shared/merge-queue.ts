@@ -161,8 +161,9 @@ export function reviewRefusal(
   message: string,
   review: { verdict?: string | null; stale?: boolean; rerunning?: boolean; needsHumanDecision?: string | null; skipReason?: string | null } | null,
 ): { state: 'waiting' | 'blocked'; detail: string; requeueReview: boolean } {
+  if (code === 'OWNER_MERGES' || code === 'AGENT_NEEDS_SHIP') return { state: 'blocked', detail: message, requeueReview: false }
   if (code === 'HEAD_MOVED' || code === 'REVIEW_PENDING') return { state: 'waiting', detail: message, requeueReview: false }
-  if (code === 'GITHUB_READ_FAILED') return { state: 'waiting', detail: message, requeueReview: false }
+  if (code === 'GITHUB_READ_FAILED' || code === 'OWNER_RULE_UNAVAILABLE') return { state: 'waiting', detail: message, requeueReview: false }
   // The automatic reviews of this PR are used up (ADR 0030 amendment 2026-12-09): nothing is
   // coming on its own, so the row says a person asks instead of "the review is checking".
   if (review?.skipReason === 'round_cap' && !review.rerunning) {

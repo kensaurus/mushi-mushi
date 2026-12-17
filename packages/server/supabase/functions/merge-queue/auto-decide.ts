@@ -17,6 +17,7 @@ import { applyDeferredAlreadyFixed } from '../_shared/agent-verdict.ts'
 import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
 import { fixRiskOf, storedPathRisk, type PathRisk } from '../_shared/fix-risk.ts'
 import { changeRisk } from '../_shared/quality-gate.ts'
+import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../_shared/quality-gate-read.ts'
 import { failuresOnBase, type ChecksView } from '../_shared/merge-queue.ts'
 import { fixesWithActiveAsk } from '../_shared/person-changes-db.ts'
 import { activeAutoPause, countFixAttempts, fixBudgetSpent } from '../_shared/report-auto-budget.ts'
@@ -175,6 +176,9 @@ export async function runAutoDecide(
   const attempts = (rows ?? []) as AttemptRow[]
   if (attempts.length === 0) return { tally, decisions }
   const ids = attempts.map((a) => a.id)
+  // "Only the owner merges" wins over this switch: an approved fix there is never queued. One read an app.
+  const rules = new Map<string, ReturnType<typeof ownerMergesOnly>>()
+  const ownerRule = (p: string) => rules.get(p) ?? rules.set(p, ownerMergesOnly(db, p)).get(p)!
   const reportIds = [...new Set(attempts.map((a) => a.report_id).filter((x): x is string => !!x))]
 
   const reviewCols = 'id, fix_attempt_id, status, verdict, head_sha, fixes_report, skip_reason, completed_at, comment_url, created_at, needs_human_decision, risk'
@@ -320,6 +324,7 @@ export async function runAutoDecide(
         decision = gateQueue(decision, q.row, q.gateOn)
       }
       decision = leaveToPerson(decision, a.agent)
+      if (decision.do === 'queue' && (await ownerRule(a.project_id)) !== 'off') decision = { do: 'wait', reason: OWNER_MERGES_MESSAGE }
       // A high-risk fix waits for a person's read: never closed here (owner, 2026-12-17).
       if (decision.do === 'close_redo' || decision.do === 'close_park') {
         const listed = deps.files ? await deps.files(token, ref, a.pr_number).catch(() => null) : null

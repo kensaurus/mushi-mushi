@@ -47,6 +47,7 @@ import { runFixMerge } from './fix-merge-run.ts'
 import { loadDiffReadView } from '../../_shared/diff-read-db.ts'
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
+import { ownerMergesOnly } from '../../_shared/quality-gate-read.ts'
 import { wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
 import { runFixDispatch } from './fix-dispatch.ts'
 
@@ -219,6 +220,7 @@ async function approveAs(
   db: ReturnType<typeof getServiceClient>,
   row: ApprovalRow,
   userId: string,
+  role: string | null,
   decidedVia: 'console' | 'slack',
   reason: string | null,
   wantProof = false,
@@ -229,6 +231,12 @@ async function approveAs(
     const body = proofRefusalBody('agent_account', 'to approve a merge')
     return c.json({ ok: false, error: { ...body, message: `${body.message} This request still waits for a person's OK.` } }, 403)
   }
+  // "Only the owner merges": decided before the one-time claim too, so an admin's OK or one from Slack
+  // never uses the request up. The owner's fresh proof is asked for below.
+  const ownerRule = row.kind === 'fix_merge' ? await ownerMergesOnly(db, row.project_id) : 'off'
+  if (ownerRule !== 'off' && role !== 'owner') {
+    return c.json({ ok: false, error: { code: 'OWNER_MERGES', message: 'Only the owner merges in this app. This request still waits for their OK.' } }, 403)
+  }
   const readNeed = { required: false }
   const unread = await diffReadBeforeApprove(c, db, row, readNeed)
   if (unread) return unread
@@ -238,8 +246,8 @@ async function approveAs(
   const proof = decidedVia === 'console' && row.kind === 'fix_merge' && wantProof
     ? await claimPersonProof(c, db, { purpose: 'approve_merge', items: [row.id, (row.target as unknown as FixMergeTarget)?.fixAttemptId] })
     : null
-  if (readNeed.required && !proof?.ok) {
-    const body = proofRefusalBody(proof && !proof.ok ? proof.code : null, 'to approve a high-risk merge')
+  if ((readNeed.required || ownerRule !== 'off') && !proof?.ok) {
+    const body = proofRefusalBody(proof && !proof.ok ? proof.code : null, ownerRule !== 'off' ? 'to merge in this app' : 'to approve a high-risk merge')
     return c.json({ ok: false, error: { ...body, message: `${body.message} This request still waits for your OK.` } }, 403)
   }
   let claimed: ApprovalRow | null
@@ -316,7 +324,7 @@ export function registerApprovalsRoutes(app: Hono<{ Variables: Variables }>): vo
       return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot approve. Ask a project member.' } }, 403)
     }
     const body = (await c.req.json().catch(() => ({}))) as { reason?: unknown; personProof?: unknown }
-    return await approveAs(c, db, found.row, userId, 'console', reasonOf(body), wantsProof(body))
+    return await approveAs(c, db, found.row, userId, found.role, 'console', reasonOf(body), wantsProof(body))
   })
 
   // Slack (ADR 0093) approves through the service role, naming the linked
@@ -344,7 +352,7 @@ export function registerApprovalsRoutes(app: Hono<{ Variables: Variables }>): vo
       if (!canApprove(found.role)) {
         return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'This member cannot approve: viewers cannot.' } }, 403)
       }
-      return await approveAs(c, db, found.row, userId, 'slack', reasonOf(body))
+      return await approveAs(c, db, found.row, userId, found.role, 'slack', reasonOf(body))
     })
   })
 

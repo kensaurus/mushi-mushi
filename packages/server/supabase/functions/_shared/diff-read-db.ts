@@ -30,6 +30,7 @@ import {
 } from './diff-read-gate.ts'
 import { fetchPullReviews, recordAttention, reviewRowsFromList } from './fix-attention.ts'
 import { mushiAppSlug } from './fix-decisions.ts'
+import { fixAboutAreas } from './fix-about-db.ts'
 import { fetchPullRequestFiles, type GithubRepoRef } from './github.ts'
 import { mushiReportIds } from './release-ship.ts'
 import { readVerifiedRead } from './verified-read.ts'
@@ -133,7 +134,7 @@ export async function diffReadGateForPr(
   } catch {
     listed = null
   }
-  const need = diffReadNeed(listed?.files ?? [], listed?.complete === true)
+  const need = diffReadNeed(listed?.files ?? [], listed?.complete === true, await fixAboutAreas(db, input.attemptIds))
   if (!need.required) return null
   if (input.needOut) input.needOut.required = true
   if (input.verifiedOnly) return verifiedReadRefusal(need, await verifiedReadOf(db, input.attemptIds, input.headSha))

@@ -38,6 +38,24 @@ export async function readQualityMode(db: SupabaseClient, projectId: string): Pr
 }
 
 /**
+ * "Only the owner merges" (project_settings.owner_merges_only, off by default; owner, 2026-12-17): in
+ * such an app Mushi merges nothing, whatever the review, the risk or "Decide for me" says. A read that
+ * fails answers 'unread', which refuses like on; a database before the column answers off.
+ */
+export async function ownerMergesOnly(db: SupabaseClient, projectId: string): Promise<'on' | 'off' | 'unread'> {
+  try {
+    const { data, error } = await db.from('project_settings').select('owner_merges_only').eq('project_id', projectId).maybeSingle()
+    if (error) return isMissing(error as { code?: string }) ? 'off' : 'unread'
+    return (data as { owner_merges_only?: unknown } | null)?.owner_merges_only === true ? 'on' : 'off'
+  } catch {
+    return 'unread'
+  }
+}
+
+/** The line a merge, a queue row or a decision shows in such an app. */
+export const OWNER_MERGES_MESSAGE = 'Only the owner merges in this app. Open the fix and merge it there, signed in as an owner.'
+
+/**
  * The stored verdict of this exact head (fix_quality_checks), or null when none
  * was stored. An approval is a person's: one an AI agent's account left does not count.
  */

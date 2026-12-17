@@ -547,7 +547,9 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
 ### D31. "Likely to need a person" is judged by the fix's risk, and a low-risk hold is the agent's work (2026-12-16, amended 2026-12-17)
 
 - **Decision:** For the attention budget (release flag `attention_budget`), a fix Mushi Mushi
-  would start on its own is judged by the files its report names (the quality gate's path rules):
+  would start on its own is judged by what its report says and the files it names (the quality
+  gate's one risk rule; ADR 0102, amended 2026-12-17). A report about tax, accounting, money or who
+  may see whose data is high risk whatever files it names:
   - **high risk**, or a security finding: always likely to need a person;
   - **no file named**: unknown, so always likely. Unknown is never treated as low;
   - **low risk**: likely when half or more of the app's last 30 reviewed fixes for low-risk reports
@@ -569,7 +571,7 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
   Mushi Mushi starts nothing more on it until a person does, or it is reopened.
 - **Why:** judged per app, a copy fix inherited the record of database fixes. On 2026-12-16 every
   one of the owner's nine apps counted as likely, so no fix started, low-risk ones included.
-- **Written in:** `packages/server/supabase/functions/_shared/fix-risk.ts`, `report-risk.ts`,
+- **Written in:** `packages/server/supabase/functions/_shared/fix-risk.ts`, `report-risk.ts`, `risk-words.ts`,
   `attention-budget.ts`, `attention-budget-db.ts`; ADR 0032, 0055 and 0124, amended 2026-12-17.
 - **Status:** accepted — the risk rule and the low-risk path by the owner, 2026-12-17; the share
   (50%), the window (30 fixes), the minimum (10) and the floor (10 minutes) are the lead's
