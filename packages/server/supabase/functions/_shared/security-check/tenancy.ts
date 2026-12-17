@@ -72,7 +72,9 @@ select jsonb_build_object(
       'columns', (select jsonb_agg(a.attname order by u.i) from unnest(k.conkey) with ordinality u(n, i) join pg_attribute a on a.attrelid = k.conrelid and a.attnum = u.n),
       'refSchema', rn.nspname, 'refTable', rc.relname,
       'refColumns', (select jsonb_agg(a.attname order by u.i) from unnest(k.confkey) with ordinality u(n, i) join pg_attribute a on a.attrelid = k.confrelid and a.attnum = u.n),
-      'onDelete', k.confdeltype::text
+      'onDelete', k.confdeltype::text,
+      'matchType', k.confmatchtype::text, 'validated', k.convalidated,
+      'notNull', coalesce((select jsonb_agg(a.attname order by u.i) from unnest(k.conkey) with ordinality u(n, i) join pg_attribute a on a.attrelid = k.conrelid and a.attnum = u.n where a.attnotnull), '[]'::jsonb)
     ) order by t.name, k.conname) from pg_constraint k join t on t.oid = k.conrelid join pg_class rc on rc.oid = k.confrelid join pg_namespace rn on rn.oid = rc.relnamespace
      where k.contype = 'f'), '[]'::jsonb),
   'leading', coalesce((select jsonb_agg(jsonb_build_object('table', x.name, 'columns', x.cols) order by x.name) from (
@@ -134,6 +136,12 @@ export interface TenancyFk {
   refColumns: string[]
   /** pg_constraint.confdeltype: a no action, r restrict, c cascade, n set null, d set default. */
   onDelete: string
+  /** pg_constraint.confmatchtype: f MATCH FULL, s MATCH SIMPLE (the default), p MATCH PARTIAL. Absent on older catalogs. */
+  matchType?: string
+  /** pg_constraint.convalidated: false for a key added NOT VALID and not validated since (old rows unchecked). */
+  validated?: boolean
+  /** The key's own columns that are NOT NULL. */
+  notNull?: string[]
 }
 
 export interface TenancyUnique {
@@ -274,6 +282,28 @@ export function ownCalls(expr: string | null | undefined): string[] {
 }
 
 /** Owner columns of a table: foreign keys to auth.users, then conventional names. */
+/**
+ * Does composite key `o` hold every row that key `k` lets point at the same parent, so no row can point into
+ * another tenant? Only when all of this is true (2026-12-17: a fix kept MATCH SIMPLE keys on a nullable
+ * company_id, and 34 rows with company_id NULL went past them):
+ * - same table and parent, and o maps each of k's columns to the same parent column;
+ * - one of o's tenant columns points at the parent's own tenant column (not at an id or an owner);
+ * - o is validated: a key added NOT VALID never checked the rows already there;
+ * - o is MATCH FULL, or every tenant column it maps is NOT NULL: MATCH SIMPLE skips the check for a
+ *   row whose tenant column is NULL.
+ * A catalog without these fields (older reads) never counts as covered. @internal Exported for unit tests.
+ */
+export function tenantKeyCovers(o: TenancyFk, k: TenancyFk, tenantCols: readonly string[], parentColumns: readonly string[]): boolean {
+  if (o.table !== k.table || o.refSchema !== k.refSchema || o.refTable !== k.refTable) return false
+  if (o.validated !== true) return false
+  if (!k.columns.every((c, i) => { const j = o.columns.indexOf(c); return j >= 0 && o.refColumns[j] === k.refColumns[i] })) return false
+  const tenantPairs = o.columns
+    .map((c, j) => [c, o.refColumns[j]] as const)
+    .filter(([c, r]) => tenantCols.includes(c) && r !== undefined && tenantCols.includes(r) && parentColumns.includes(r))
+  if (tenantPairs.length === 0) return false
+  return o.matchType === 'f' || tenantPairs.every(([c]) => (o.notNull ?? []).includes(c))
+}
+
 function ownerColumns(t: TenancyTable, fks: readonly TenancyFk[]): string[] {
   const viaFk = fks.filter((k) => k.table === t.name && k.refSchema === 'auth' && k.refTable === 'users' && k.columns.length === 1).map((k) => k.columns[0]!)
   return [...new Set([...viaFk, ...t.columns.filter((c) => OWNER_NAME.test(c))])]
@@ -638,10 +668,7 @@ export function evaluateTenancy(cat: TenancyCatalog, model: TenancyModel, ctx: T
     if (k.columns.some((c) => tenantCols.includes(c))) continue
     // A second key on the same table that adds the tenant (company_id, parent_id → parent (company_id, id))
     // already keeps this one in: an old single-column key kept beside it is not judged on its own.
-    const coveredByTenantKey = cat.fks.some((o) => o !== k && o.table === k.table && o.refSchema === k.refSchema && o.refTable === k.refTable
-      && o.columns.some((c) => tenantCols.includes(c))
-      && k.columns.every((c, i) => { const j = o.columns.indexOf(c); return j >= 0 && o.refColumns[j] === k.refColumns[i] }))
-    if (coveredByTenantKey) continue
+    if (cat.fks.some((o) => o !== k && tenantKeyCovers(o, k, tenantCols, byName.get(o.refTable)?.columns ?? []))) continue
     // A client write policy that checks the key's own column (account_id in (select … where workspace_id …))
     // keeps the client from pointing it elsewhere: not judged.
     const checkedByPolicy = (policiesOf.get(k.table) ?? []).some((p) => (p.cmd === 'INSERT' || p.cmd === 'UPDATE' || p.cmd === 'ALL') && k.columns.every((c) => mentions(writeExpr(p), c)))

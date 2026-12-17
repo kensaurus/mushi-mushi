@@ -248,16 +248,42 @@ describe('evaluateTenancy', () => {
     expect(rules(checked)).not.toContain('tenant_fk_cross')
   })
 
-  it('an old single-column key kept beside a composite key with the tenant is not filed; one to another column still is', () => {
-    const both = base()
-    both.fks.push(fk('invoices', 'customer_id', 'customers'))
-    both.fks.push({ table: 'invoices', columns: ['company_id', 'customer_id'], refSchema: 'public', refTable: 'customers', refColumns: ['company_id', 'id'], onDelete: 'a' })
-    expect(rules(both)).not.toContain('tenant_fk_cross')
-    // The composite key points customer_id at another column: it does not cover the old key.
-    const other = base()
-    other.fks.push(fk('invoices', 'customer_id', 'customers'))
-    other.fks.push({ table: 'invoices', columns: ['company_id', 'customer_id'], refSchema: 'public', refTable: 'customers', refColumns: ['company_id', 'legacy_id'], onDelete: 'a' })
-    expect(judge(other).findings.find((f) => f.ruleId === 'tenant_fk_cross')!.facts.targets).toEqual(['invoices.customer_id → customers'])
+  describe('an old single-column key kept beside a composite tenant key', () => {
+    /** invoices (company_id, customer_id) → customers (company_id, id), validated, MATCH SIMPLE, both columns NOT NULL. */
+    const composite = (over: Partial<TenancyFk> = {}): TenancyFk => ({ table: 'invoices', columns: ['company_id', 'customer_id'], refSchema: 'public', refTable: 'customers', refColumns: ['company_id', 'id'], onDelete: 'a', matchType: 's', validated: true, notNull: ['company_id', 'customer_id'], ...over })
+    const withKeys = (...extra: TenancyFk[]) => {
+      const c = base()
+      c.tables[2] = table('customers', ['id', 'company_id', 'email', 'account_id'])
+      c.fks.push(fk('invoices', 'customer_id', 'customers'), ...extra)
+      return c
+    }
+    const crossing = (c: TenancyCatalog) => judge(c).findings.find((f) => f.ruleId === 'tenant_fk_cross')?.facts.targets ?? []
+    const OLD = ['invoices.customer_id → customers']
+
+    it('is not filed when the composite is validated and its tenant column cannot be NULL (or it is MATCH FULL)', () => {
+      expect(crossing(withKeys(composite()))).toEqual([])
+      expect(crossing(withKeys(composite({ matchType: 'f', notNull: ['customer_id'] })))).toEqual([])
+    })
+
+    it('is filed when the composite points customer_id at another parent column', () => {
+      expect(crossing(withKeys(composite({ refColumns: ['company_id', 'legacy_id'] })))).toEqual(OLD)
+    })
+
+    it('(a) is filed when the composite maps the tenant column to a parent column that is not the tenant', () => {
+      expect(crossing(withKeys(composite({ refColumns: ['account_id', 'id'] })))).toEqual(OLD)
+    })
+
+    it('(b) is filed when the composite is MATCH SIMPLE on a nullable tenant column: a NULL company_id skips the check', () => {
+      expect(crossing(withKeys(composite({ notNull: ['customer_id'] })))).toEqual(OLD)
+    })
+
+    it('(c) is filed when the composite was added NOT VALID: the rows already there were never checked', () => {
+      expect(crossing(withKeys(composite({ validated: false })))).toEqual(OLD)
+    })
+
+    it('is filed when the catalog does not say (read before these fields existed)', () => {
+      expect(crossing(withKeys(composite({ matchType: undefined, validated: undefined, notNull: undefined })))).toEqual(OLD)
+    })
   })
 
   it('a key only the server writes (no client grant or write policy) is counted, not filed', () => {

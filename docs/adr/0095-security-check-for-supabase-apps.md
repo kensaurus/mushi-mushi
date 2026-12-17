@@ -330,5 +330,7 @@ lists it in the run's `moved`, not `closed`. A report whose objects are really g
   dismisses a report, and its run is never "the latest scan": the Security page, the PR check and the
   decide step skip `fix_live` runs. It runs under the app's run lease.
 - **Composite tenant keys.** `tenant_fk_cross` no longer counts an old single-column key when another
-  key on the same table points at the same parent columns and adds the tenant column, so a fix that
-  adds composite keys and keeps the old ones beside them can close as proven.
+  key on the same table covers it: same parent columns, its tenant column pointing at the parent's own
+  tenant column, validated (not NOT VALID), and MATCH FULL or a NOT NULL tenant column. MATCH SIMPLE on
+  a nullable tenant column is no cover: a row with the tenant NULL skips the check (a fix on 2026-12-17
+  left 34 such rows). A catalog read without these facts never counts as covered.

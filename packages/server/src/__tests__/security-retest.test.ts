@@ -54,7 +54,8 @@ function catalog(opts: { cross: boolean; composite?: boolean; unindexed?: boolea
   const tables = [table('companies', ['id', 'owner_id', 'name']), table('invoices', ['id', 'company_id', 'number', 'customer_id']), table('customers', ['id', 'company_id', 'email']), table('notes', ['id', 'company_id', 'body'])]
   const fks = [fk('invoices', ['company_id'], 'companies'), fk('customers', ['company_id'], 'companies'), fk('notes', ['company_id'], 'companies')]
   if (opts.cross) fks.push(fk('invoices', ['customer_id'], 'customers'))
-  if (opts.composite) fks.push(fk('invoices', ['company_id', 'customer_id'], 'customers', ['company_id', 'id']))
+  // Validated, MATCH SIMPLE on NOT NULL columns: it holds every row (tenantKeyCovers).
+  if (opts.composite) fks.push({ ...fk('invoices', ['company_id', 'customer_id'], 'customers', ['company_id', 'id']), matchType: 's', validated: true, notNull: ['company_id', 'customer_id'] })
   return {
     tables,
     fks,
