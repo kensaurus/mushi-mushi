@@ -10,17 +10,23 @@
  *            - its risk is security (reports.risk_kind);
  *            - a security scan or an advisory filed it (SECURITY_REPORT_SOURCES);
  *            - it is put off (custom_metadata.security_check.later) and the written reason says
- *              security. A hold alone is no mark: other reports are put off for other reasons.
+ *              security or privacy (security-words.ts). A hold alone is no mark: other reports are
+ *              put off for other reasons.
  *          How sure each is: its stored evidence level (reports.evidence_level). One with none is
  *          `notRated`: never drawn as confirmed.
  */
 
 import { putOffUntil } from './security-check/later.ts'
+import { SECURITY_REASON_WORDS } from './security-words.ts'
 
 export const SECURITY_REPORT_SOURCES = ['security_check', 'security_advisory', 'security_scan', 'ai_scan'] as const
 
 /** PostgREST `or` group: the report is a security finding. */
-export const SECURITY_FINDING_OR_FILTER = `risk_kind.eq.security,source.in.(${SECURITY_REPORT_SOURCES.join(',')}),custom_metadata->security_check->later->>reason.ilike.*security*`
+export const SECURITY_FINDING_OR_FILTER = [
+  'risk_kind.eq.security',
+  `source.in.(${SECURITY_REPORT_SOURCES.join(',')})`,
+  ...SECURITY_REASON_WORDS.map((w) => `custom_metadata->security_check->later->>reason.ilike.*${w}*`),
+].join(',')
 
 /** PostgREST `not in` list of `status=unresolved` on GET /v1/admin/reports: the same rows. */
 export const RESOLVED_STATUSES = '(fixed,resolved,verified,dismissed)'

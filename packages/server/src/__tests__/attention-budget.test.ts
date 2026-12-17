@@ -268,11 +268,14 @@ describe('dispatchFixForReport with attention_budget on (ring 0)', () => {
     expect(await run('automatic')).toMatchObject({ ok: true })
   })
 
-  it('a security finding an agent filed is high risk whatever files it names', async () => {
-    const d = db({ budget: 60, held: 1, record: 'clean', report: { source: 'api', hold_reason: 'security, until the fix is live' } })
-    d.table('attention_starts').push(...started(3))
-    expect((await run('automatic')).message).toMatch(/touches high-risk code/)
-  })
+  it.each(['security, until the fix is live', 'Verified privacy problem (account switch)', 'セキュリティの修正は手で出す', 'プライバシー: 他人のデータが見える'])(
+    'a security finding an agent filed is high risk whatever files it names (%s)',
+    async (hold_reason) => {
+      const d = db({ budget: 60, held: 1, record: 'clean', report: { source: 'api', hold_reason } })
+      d.table('attention_starts').push(...started(3))
+      expect((await run('automatic')).message).toMatch(/touches high-risk code/)
+    },
+  )
 
   it('a more urgent fix waiting on another run keeps the last free place', async () => {
     const d = db({ budget: 60, held: 1 })

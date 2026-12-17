@@ -10,6 +10,7 @@
  */
 
 import { isChecked } from './report-provenance.ts'
+import { isSecurityReason } from './security-words.ts'
 import { REPORT_TIER_COLUMNS, reportTier, type ReportText, type ReportTier } from './report-risk.ts'
 
 /** Sources that file security findings (security-findings.ts SECURITY_REPORT_SOURCES). */
@@ -41,10 +42,10 @@ export interface RankRow extends ReportText {
 /**
  * Is this report a security finding? By what it is about: its stored risk (ADR 0143), else the rule of
  * Home's security line (_shared/security-findings.ts): a security scan or an advisory filed it, or it is put off and the
- * written reason says security. A hold alone is no mark: reports are put off for other reasons too.
+ * written reason says security or privacy (security-words.ts). A hold alone is no mark: reports are put off for other reasons too.
  */
 export function isSecurityFinding(r: RankRow): boolean {
-  return r.risk_kind === 'security' || SECURITY_SOURCES.has(r.source ?? '') || /security/i.test(r.hold_reason ?? '')
+  return r.risk_kind === 'security' || SECURITY_SOURCES.has(r.source ?? '') || isSecurityReason(r.hold_reason)
 }
 
 /** The risk tier of the report's next fix: a security finding is always high. */
