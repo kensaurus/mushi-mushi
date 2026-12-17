@@ -37,6 +37,9 @@
  *          authenticator check for that exact change, else 403 PERSON_PROOF_REQUIRED with `changes`. A
  *          change that tightens saves at once.
  *
+ *          GET /v1/admin/projects/:id/detectors (ADR 0145): each detector's record over the owner's apps
+ *          in 90 days: how many it filed, how many nobody acted on, and the share (null under 10 settled).
+ *
  *          GET /v1/admin/projects/:id/setting-marks (ADR 0144): who last set each of those settings,
  *          when, and whether it was verified. A setting with no mark is not verified.
  *
@@ -81,6 +84,7 @@ import { requireAudit } from '../../_shared/audit-required.ts'
 import { attentionSummary, gateAnswer, gateAnswers, readBudget, writeBudget } from '../../_shared/attention-budget-db.ts'
 import { ATTENTION_VERDICT_PATH } from '../../_shared/attention-gate.ts'
 import { parseBacklogShare, parseBudgetMinutes } from '../../_shared/attention-budget.ts'
+import { detectorsFor } from '../../_shared/filing-limit-db.ts'
 import { guardSettings, markSettings, readMarks } from '../../_shared/setting-marks-db.ts'
 import type { SettingChange } from '../../_shared/setting-marks.ts'
 import { readInCode, securityLine } from '../../_shared/security-line.ts'
@@ -141,6 +145,19 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const access = await userCanAccessProject(db, c.get('userId') as string, parsed.value)
     if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found.', 404)
     return c.json({ ok: true, data: { projectId: parsed.value, securityLine: await securityLine(db, parsed.value).catch(() => null) } })
+  })
+
+  app.get('/v1/admin/projects/:id/detectors', jwtAuth, async (c: Ctx) => {
+    const parsed = parseUuidParam(c)
+    if (!parsed.ok) return parsed.error
+    const db = getServiceClient()
+    const access = await userCanAccessProject(db, c.get('userId') as string, parsed.value)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found.', 404)
+    // The record covers every app of the owner, so only the owner sees it.
+    if (access.role !== 'owner') return jsonError(c, 'FORBIDDEN', "Only the app's owner sees this: it counts across their apps.", 403)
+    const detectors = await detectorsFor(db, parsed.value)
+    if (!detectors) return jsonError(c, 'READ_FAILED', 'Mushi Mushi could not read the detectors. Try again.', 503)
+    return c.json({ ok: true, data: { projectId: parsed.value, detectors } })
   })
 
   app.get('/v1/admin/projects/:id/setting-marks', jwtAuth, async (c: Ctx) => {

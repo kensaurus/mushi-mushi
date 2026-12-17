@@ -342,6 +342,24 @@ describe('how a filed report is known (ADR 0143)', () => {
     expect(rows(db, 'reports')).toHaveLength(2)
   })
 
+  it('over the day\'s places an audit files nothing; a checked security hole and what someone ran into still go in (ADR 0145)', async () => {
+    const { db, app } = setup()
+    withAudit(db)
+    state.userId = 'agent-1'
+    const scopes = () => (db as unknown as { rpcCalls: Array<{ args: { p_scope?: string } }> }).rpcCalls.map((c) => c.args.p_scope)
+    state.rpcError = { message: 'rate_limit_exceeded: scope=audit_report_file' }
+    const held = await app.call(P1, body)
+    expect([held.status, held.body.error]).toEqual([429, expect.objectContaining({ code: 'FILING_LIMIT', allowedToday: 1, closedPerDay: 0 })])
+    expect(scopes()).toEqual(['audit_report_file'])
+    expect(rows(db, 'reports')).toHaveLength(0)
+    state.rpcError = null
+    for (const free of [{ riskKind: 'security', auditRun: { id: RUN, finding: 'Open table' } }, { knownBy: 'lived' }]) {
+      db.rpcCalls.length = 0
+      expect((await app.call(P1, { ...body, ...free })).status).toBe(201)
+      expect(scopes()).toEqual(['admin_report_file'])
+    }
+  })
+
   const ID = '9000000a-0000-4000-8000-000000000000'
   const stored = (over: Record<string, unknown>) => ({ id: ID, project_id: P1, known_by: 'inferred', evidence_level: 'suspected', risk_kind: null, detector: null, reporter_kind: 'agent', custom_metadata: { source: 'admin_file', security_check: { later: {} } }, ...over })
 

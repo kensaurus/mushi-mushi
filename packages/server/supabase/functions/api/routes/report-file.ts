@@ -19,6 +19,10 @@
  *          caller: it comes from the verdict a model of another family stored on that finding
  *          (audit-verdicts.ts). A risk gets the breakdown `none`: nobody has run into it.
  *
+ *          What an audit finds is filed only as fast as the app closes bugs (ADR 0145, filing-limit.ts):
+ *          over the day's places it answers 429 FILING_LIMIT and files nothing. A checked security hole
+ *          or data loss is never held, nor is what someone ran into.
+ *
  *          PUT /v1/admin/projects/:id/reports/:reportId/evidence  (same fields, same callers): the
  *          same for a report that is already filed. It never lowers a level.
  */
@@ -37,6 +41,8 @@ import { runInBackground } from '../../_shared/background.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { auditVerdict } from '../../_shared/audit-verdicts.ts'
 import { EVIDENCE_LEVELS, evidenceMetadata, provenanceColumns, provenanceConflict, provenanceFields, type AuditVerdict, type ProvenanceInput } from '../../_shared/report-provenance.ts'
+import { countsToLimit, filedLevel } from '../../_shared/filing-limit.ts'
+import { claimFiling, detectorsFor } from '../../_shared/filing-limit-db.ts'
 import { riskBreakdownColumns } from '../../_shared/experience-writeback.ts'
 import { z } from 'npm:zod@3'
 import { enqueueReports, isWorkerOnlyKey, laneForQueue, type QueueLane } from '../../_shared/work-claims.ts'
@@ -103,6 +109,29 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
     const found = await readAudit(db, projectId, parsed.value)
     if ('error' in found) return c.json({ ok: false, error: found.error }, found.status)
 
+    const agent = isAgentAccount(userId)
+    const via: FiledVia = c.get('authMethod') === 'apiKey' ? 'api_key' : 'console'
+    const known = provenanceColumns(parsed.value, { agent: agent || via === 'api_key', audit: found.audit })
+    // An audit whose findings are often left alone files as suspected (its record over the owner's apps).
+    const record = known.detector ? await detectorsFor(db, projectId, { detector: known.detector }) : []
+    const level = filedLevel(known.evidence_level, record === null || record.some((d) => d.suspectedOnly))
+    if (countsToLimit({ byAudit: agent || found.audit !== null, knownBy: known.known_by, riskKind: known.risk_kind, evidenceLevel: level })) {
+      const claim = await claimFiling(db, projectId)
+      if (!claim.ok) {
+        return claim.code === 'UNAVAILABLE'
+          ? c.json({ ok: false, error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'The report was not filed. Retry in a moment.' } }, 503)
+          : c.json({
+              ok: false,
+              error: {
+                code: 'FILING_LIMIT',
+                message: `Not filed: audits may file ${claim.allowedToday} a day on this app, because it closed ${claim.closedPerDay} a day over the last week. The finding stays with its audit run. A checked security hole or data loss is always filed.`,
+                allowedToday: claim.allowedToday,
+                closedPerDay: claim.closedPerDay,
+              },
+            }, 429)
+      }
+    }
+
     // Per app, shared by every caller. A limiter error refuses the request
     // rather than letting an unbounded number of diagnoses through.
     const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
@@ -150,10 +179,10 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
       )
     }
 
-    const via: FiledVia = c.get('authMethod') === 'apiKey' ? 'api_key' : 'console'
     const reportId = crypto.randomUUID()
     const row = {
-      ...filedReportRow(parsed.value, { reportId, projectId, actorId: userId, via, agent: isAgentAccount(userId), audit: found.audit, now: new Date() }),
+      ...filedReportRow(parsed.value, { reportId, projectId, actorId: userId, via, agent, audit: found.audit, now: new Date() }),
+      ...(level ? { evidence_level: level } : {}),
       ...(parsed.value.riskKind ? riskBreakdownColumns() : {}),
     }
     const { error: insertError } = await db.from('reports').insert(row)
