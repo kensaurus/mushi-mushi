@@ -57,8 +57,18 @@ export const fileReportSchema = z
     // Put the filed report first in one of the caller's local worker lanes
     // (ADR 0048): the lane must serve this app and belong to the caller.
     queue: z.object({ laneId: z.string().uuid('queue.laneId must be a lane id') }).strict().optional(),
+    // Put the report off until a day, in the same insert: set afterwards, triage could announce it first
+    // (team-card-gate.ts reportHeld). No automatic fix and no notice until then.
+    hold: z
+      .object({
+        until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day, YYYY-MM-DD').refine((d) => Date.parse(`${d}T00:00:00Z`) > Date.now(), 'must be a later day'),
+        reason: z.string().transform(clean).pipe(z.string().min(1, 'a reason is required').max(500)),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
+  .refine((b) => !(b.hold && b.queue), 'A report on hold cannot go into a lane.')
 
 export type FileReportInput = z.infer<typeof fileReportSchema>
 
@@ -102,6 +112,7 @@ export function filedReportRow(
       filed_by: ctx.actorId,
       ...(input.severity ? { filed_severity: input.severity } : {}),
       ...(component ? { filed_component: component } : {}),
+      ...(input.hold ? { security_check: { later: { until: input.hold.until, reason: input.hold.reason, at } } } : {}),
     },
     status: 'new',
     source: 'api',

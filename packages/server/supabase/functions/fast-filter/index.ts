@@ -4,7 +4,7 @@ import { openAiProvider } from '../_shared/openai-compat.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { reportForModel } from '../_shared/report-for-model.ts'
 import { sendSlackNotification, sendReportNotification } from '../_shared/slack.ts'
-import { teamCardHeldForSource } from '../_shared/team-card-gate.ts'
+import { reportHeld, teamCardHeldForSource } from '../_shared/team-card-gate.ts'
 import { reporterIsProjectOwner } from '../_shared/reporter-owner.ts'
 import { sendDiscordNotification } from '../_shared/discord.ts'
 import { detachTriage, isTriageConfigured, notifyTriageDeduped } from '../_shared/discord-triage.ts'
@@ -613,7 +613,10 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       const severityMin = typeof notifPrefs['report_severity_min'] === 'string'
         ? (notifPrefs['report_severity_min'] as string)
         : 'low'
+      // On hold: no channel hears about it (team-card-gate.ts).
+      const held = await reportHeld(db, reportId, report.custom_metadata)
       const notifyClassified =
+        !held &&
         notifPrefs['report.classified'] !== false &&
         (SEVERITY_RANK[String(classification.severity)] ?? 0) >= (SEVERITY_RANK[severityMin] ?? 1) &&
         // ADR 0120: findings from automated checks wait in the console unless the project opts in.
@@ -623,6 +626,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           reportId,
           severity: classification.severity,
           severityMin,
+          held,
         })
       }
 
@@ -717,7 +721,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       // Not gated on `notifyClassified`: that honours the project's own
       // notification_prefs, which must not silence the operator feed. The
       // severity floor comes from MUSHI_DISCORD_MIN_LEVEL inside notifyTriage.
-      if (isTriageConfigured()) {
+      if (!held && isTriageConfigured()) {
         detachTriage((async () => {
           // Re-read rather than reusing the row fetched before the Stage 1 LLM
           // call: this report's own grouping pass is kicked off moments earlier
