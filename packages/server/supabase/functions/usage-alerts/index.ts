@@ -20,6 +20,8 @@
  *   safety sweep (ADR 0092, _shared/safety-sweep.ts): evaluate safety stops
  *   for active apps, notify stops nobody was told about yet, and send daily
  *   behaviour drift alerts. Each step is caught on its own.
+ * - Once a day, first of all: paid subscriptions that still have no plan
+ *   (_shared/payment-exceptions.ts). Silent when there are none.
  *
  * DEPENDENCIES:
  * - _shared/db.ts, _shared/plans.ts, _shared/auth.ts, _shared/sentry.ts
@@ -39,6 +41,7 @@ import { log } from '../_shared/logger.ts'
 import { countOrgUsage, resolveOrgBilling } from '../_shared/org-billing.ts'
 import { diagnosisOverageBillable } from '../_shared/billing-rules.ts'
 import { notifyOperator } from '../_shared/operator-notify.ts'
+import { reportOpenPaymentExceptions } from '../_shared/payment-exceptions.ts'
 import { sendTransactionalEmail } from '../_shared/email.ts'
 import { runLlmBudgetAlerts, runLlmSpendAlerts } from '../_shared/llm-budget-alerts.ts'
 import { safetyNotifyDeps } from '../_shared/safety-notify.ts'
@@ -83,7 +86,11 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
 
   const db = getServiceClient()
 
-  // Monthly AI budget alerts first: the diagnosis check below returns early in
+  await reportOpenPaymentExceptions(db, new Date()).catch((err) => {
+    aLog.error('open payment exceptions not reported', { err: err instanceof Error ? err.message : String(err) })
+  })
+
+  // Monthly AI budget alerts next: the diagnosis check below returns early in
   // a month with no diagnoses, and the budget can still be spent by chat.
   const budget = await runLlmBudgetAlerts(db, {
     email: async (to, subject, text) => {
