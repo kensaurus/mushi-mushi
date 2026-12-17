@@ -24929,7 +24929,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| POST | `/v1/webhooks/fine-tuning/openai` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-loop |
+| POST | `/v1/webhooks/fine-tuning/openai` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-repo |
 | POST | `/v1/webhooks/github` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | GET | `/v1/webhooks/github/app-authorize` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-ext |
 | GET | `/v1/webhooks/github/app-installation` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
