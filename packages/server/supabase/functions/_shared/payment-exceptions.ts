@@ -5,6 +5,9 @@
  * - recordPaymentException() writes `payment_exceptions`, then alerts #payments and Sentry once.
  *   It throws when the row cannot be written, so the webhook answers 500 and Stripe retries: a paid
  *   event is never acknowledged while it is neither fulfilled nor recorded.
+ * - reportOpenPaymentExceptions() repeats the open ones once a day. The first alert is sent after the
+ *   row is written, so a run killed in between leaves a row nobody heard about, and Stripe's retry
+ *   finds it on record and stays quiet. This is what catches it.
  * - The row, the alert and the Sentry event carry ids and a reason code only, no personal data.
  */
 import type { getServiceClient } from './db.ts'
@@ -92,4 +95,43 @@ export async function recordPaymentException(
     footer: 'recorded in payment_exceptions',
   }).catch(() => {})
   return true
+}
+
+/** 00:xx UTC, 09:xx in Japan. The caller (usage-alerts) runs every hour. */
+const DAILY_HOUR_UTC = 0
+
+const age = (from: string, now: Date): string => {
+  const hours = Math.max(0, Math.floor((now.getTime() - Date.parse(from)) / 3_600_000))
+  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} days`
+}
+
+/** Once a day: the open live rows and how old they are. Says nothing at zero. Returns how many. */
+export async function reportOpenPaymentExceptions(
+  db: ReturnType<typeof getServiceClient>,
+  now: Date,
+): Promise<number> {
+  if (now.getUTCHours() !== DAILY_HOUR_UTC) return 0
+  const { data, error } = await db
+    .from('payment_exceptions')
+    .select('created_at, session_ref, reason')
+    .is('resolved_at', null)
+    .eq('livemode', true)
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(`open_payment_exceptions_read_failed: ${error.message}`)
+  const open = (data ?? []) as Array<{ created_at: string; session_ref: string | null; reason: string }>
+  if (open.length === 0) return 0
+  const oldest = open[0]
+  await notifyOperator({
+    category: 'payments',
+    title: open.length === 1 ? '1 paid subscription still has no plan' : `${open.length} paid subscriptions still have no plan`,
+    testMode: false,
+    kind: 'payment.exceptions_open',
+    dedupeKey: `payment-exceptions:open:${now.toISOString().slice(0, 10)}`,
+    level: 'urgent',
+    body: `The oldest has waited ${age(oldest.created_at, now)}. Switch the plan on or refund it, then set resolved_at on its payment_exceptions row.`,
+    fields: open.slice(0, 5).map((r) => ({ label: r.session_ref ?? 'no reference', value: `${r.reason}, ${age(r.created_at, now)}` })),
+    ...(oldest.session_ref ? { url: `https://dashboard.stripe.com/subscriptions/${oldest.session_ref}` } : {}),
+    footer: 'payment_exceptions, daily',
+  })
+  return open.length
 }
