@@ -57,6 +57,14 @@ export interface VerifyResult {
   fixAttemptId?: string
 }
 
+const NOTHING_CHECKED = 'Nothing was checked: every step was skipped (see each step\'s reason).'
+
+/** How the run ended. A run whose every step was skipped says nothing about the fix, so it did not pass. @internal Exported for tests only. */
+export function verdict(results: ReadonlyArray<Record<string, unknown>>, visualDiffScore: number): VerifyResult['status'] {
+  if (results.some((r) => r.success === false) || visualDiffScore >= 0.1) return 'failed'
+  return results.length > 0 && results.every((r) => r.skipped === true) ? 'error' : 'passed'
+}
+
 export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
   const db = createClient(options.supabaseUrl, options.supabaseServiceKey)
 
@@ -108,14 +116,15 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
       }
     }
 
-    const allPassed = interactionResults.every(r => r.success !== false)
-    const status: VerifyResult['status'] = allPassed && visualDiffScore < 0.1 ? 'passed' : 'failed'
+    const status = verdict(interactionResults, visualDiffScore)
+    const errorMessage = status === 'error' ? NOTHING_CHECKED : undefined
 
     await db.from('fix_verifications').insert({
       report_id: options.reportId,
       verification_status: status,
       visual_diff_score: visualDiffScore,
       interaction_results: interactionResults,
+      ...(errorMessage ? { error_message: errorMessage } : {}),
       fix_attempt_id: options.fixAttemptId ?? null,
     })
 
@@ -130,6 +139,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
         .update({
           verify_steps: {
             status,
+            ...(errorMessage ? { errorMessage } : {}),
             visualDiffScore,
             attachedSteps: (attachedSteps as Array<string | VerifyStep>).map((s) =>
               typeof s === 'string' ? { raw: s } : s,
@@ -142,7 +152,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
         .then(() => undefined, () => undefined)
     }
 
-    return { status, visualDiffScore, interactionResults, fixAttemptId: options.fixAttemptId }
+    return { status, visualDiffScore, interactionResults, ...(errorMessage ? { errorMessage } : {}), fixAttemptId: options.fixAttemptId }
   } catch (err) {
     const errorMessage = String(err)
     await db.from('fix_verifications').insert({

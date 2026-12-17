@@ -56,7 +56,8 @@ descriptors skip parsing and dispatch directly.
 A step opens pages on the deployment only: a path (`go to /cart`), or a full
 address on the deployment or on the app the report came from, which opens the
 same page on the deployment. Any other address is marked `skipped` with the
-reason, and counts as neither passed nor failed. The stored screenshot is read
+reason, and counts as neither passed nor failed; when every step was skipped
+the run ends as `error`, because nothing was checked. The stored screenshot is read
 only from the project's own Supabase storage.
 
 ### Attempt correlation

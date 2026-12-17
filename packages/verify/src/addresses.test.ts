@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Page } from '@playwright/test'
 import { isOwnStorage, reportPageOnDeployment } from './addresses.js'
-import { parseStep, runAction } from './index.js'
+import { parseStep, runAction, verdict } from './index.js'
 
 const where = { deploymentUrl: 'https://pr-12.preview.example/', pageUrl: 'https://app.example/shop?u=1' }
 
@@ -52,6 +52,16 @@ for (const step of [
     assert.notEqual(result.success, false)
   })
 }
+
+test('a run whose every step was skipped did not pass', () => {
+  const skipped = { skipped: true, reason: 'x' }
+  assert.equal(verdict([skipped, skipped], 0), 'error')
+  assert.equal(verdict([skipped, { success: true }], 0), 'passed')
+  assert.equal(verdict([skipped, { success: false }], 0), 'failed')
+  assert.equal(verdict([{ success: true }], 0.2), 'failed')
+  // No steps at all: the page opened and its picture was compared, as before.
+  assert.equal(verdict([], 0), 'passed')
+})
 
 test('the first page is always on the deployment', () => {
   assert.equal(reportPageOnDeployment('https://app.example/shop?u=1#x', where.deploymentUrl), 'https://pr-12.preview.example/shop')
