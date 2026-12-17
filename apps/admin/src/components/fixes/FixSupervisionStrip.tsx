@@ -31,7 +31,7 @@
  */
 
 import { BarCell } from '../signal/BarCell'
-import { FACTS, factAttrs, factWords, shippedBeforeRead, shippedNoDecision, type FactId, type FactValue } from '../../lib/facts'
+import { BROKE_AFTER_MERGE, FACTS, factAttrs, factWords, shippedBeforeRead, shippedNoDecision, type FactId, type FactValue } from '../../lib/facts'
 import { StackedShareBar, type ShareSegment } from '../charts/StackedShareBar'
 
 export interface FixSupervision {
@@ -78,7 +78,7 @@ function regressionCell(side: AuthorSide, label: string, testId: string) {
   else
     body = (
       <>
-        <BarCell value={side.regressed} max={side.watched} tone={side.regressed > 0 ? 'warn' : 'ok'} text={`${side.regressed}/${side.watched}`} label={`${label} that regressed`} widthClass="w-10" />
+        <BarCell value={side.regressed} max={side.watched} tone={side.regressed > 0 ? 'warn' : 'ok'} text={`${side.regressed}/${side.watched}`} label={`${label} fixes that broke something after merging`} widthClass="w-10" />
         {side.watched < SMALL_SAMPLE && (
           <span className="text-2xs text-fg-muted" title={`Only ${side.watched} watched: too few to compare`} data-testid={`${testId}-few`}>
             few
@@ -150,8 +150,8 @@ export function FixSupervisionStrip({ data }: { data: FixSupervision | null | un
           </dd>
         </div>
         <div className="flex items-center gap-2">
-          <dt className="text-fg-secondary">Regressed</dt>
-          <dd data-testid="fix-supervision-regressed">{ratio(data.regressed, data.shipped, 'warn', 'Shipped fixes that regressed')}</dd>
+          <dt className="text-fg-secondary" title={BROKE_AFTER_MERGE.scope}>{BROKE_AFTER_MERGE.name}</dt>
+          <dd data-testid="fix-supervision-regressed">{ratio(data.regressed, data.shipped, 'warn', BROKE_AFTER_MERGE.scope)}</dd>
         </div>
         {data.byAuthor !== undefined && (
           <>
@@ -166,7 +166,7 @@ export function FixSupervisionStrip({ data }: { data: FixSupervision | null | un
               </dd>
             </div>
             <div className="flex items-center gap-2">
-              <dt className="text-fg-secondary">Regressed by maker</dt>
+              <dt className="text-fg-secondary" title={BROKE_AFTER_MERGE.scope}>The same, by maker</dt>
               <dd className="flex flex-wrap items-center gap-x-3" data-testid="fix-supervision-by-maker">
                 {data.byAuthor === null ? (
                   <span className="text-2xs text-fg-muted">Not checked yet</span>

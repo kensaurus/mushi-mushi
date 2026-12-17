@@ -192,7 +192,9 @@ const pageData = (data: unknown) => ({ data, loading: false, error: null, errorM
 
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) =>
-    path?.includes('/sdk-health')
+    path?.endsWith('/security-line')
+      ? pageData({ open: 0, reproduced: 0, verified: 0, suspected: 0, notRated: 0, held: 0, beingFixed: 0, fixWaiting: 0, waitingForRelease: 0, notStarted: 0 })
+    : path?.includes('/sdk-health')
       ? pageData({ problems: [], notes: [], installed: null, lastSeenAt: null, repoUrl: null, siteUrl: null, checkedAt: NOW })
       : path?.endsWith('/home')
         ? pageData(state.home)

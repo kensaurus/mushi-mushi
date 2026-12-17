@@ -196,7 +196,7 @@ function PredictedBlock({ tile }: { tile: PromiseTile }) {
           </div>
         ))}
       </dl>
-      <Link to="/health?view=code" className="text-2xs text-link hover:underline max-sm:leading-10">
+      <Link to="/health?view=code" className="inline-flex min-h-6 items-center text-sm text-link hover:underline max-sm:min-h-10">
         Open Code size
       </Link>
     </div>
