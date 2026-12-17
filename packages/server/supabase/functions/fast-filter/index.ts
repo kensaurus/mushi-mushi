@@ -27,7 +27,7 @@ import { isLlmAccountState } from '../_shared/llm-account-state.ts'
 import { HEURISTIC_STAGE1_MODEL, heuristicStage1Classification } from '../_shared/stage1-heuristic.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
-import { experienceFlagOn, signalExperienceColumns, stage1ExperienceColumns, writeExperience, type ExperienceTarget } from '../_shared/experience-writeback.ts'
+import { experienceFlagOn, riskBreakdownColumns, signalExperienceColumns, stage1ExperienceColumns, writeExperience, type ExperienceTarget } from '../_shared/experience-writeback.ts'
 import { firstReadNeedsCheck } from '../_shared/experience-breakdown.ts'
 import { ruledFirstRead } from '../_shared/first-read-rules.ts'
 import { byokLiftsFreeCap, checkDiagnosisQuota } from '../_shared/quota.ts'
@@ -468,7 +468,8 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     // an earlier diagnosis): onlyIfEmpty. No model ran on the heuristic path,
     // so no breakdown there. Best effort: a failure is logged, never thrown.
     if (stage1Breakdown && !usedHeuristic && !(report as { eb_primary?: string | null }).eb_primary) {
-      const ebCols = stage1ExperienceColumns(classification, report as ExperienceTarget)
+      // A risk nobody has run into is `none` by rule (ADR 0143).
+      const ebCols = (report as { risk_kind?: string | null }).risk_kind ? riskBreakdownColumns() : stage1ExperienceColumns(classification, report as ExperienceTarget)
       if (ebCols) await writeExperience(db, reportId, ebCols, (m, meta) => log.warn(m, meta), { onlyIfEmpty: true })
       else log.info('Stage 1 named no experience breakdown')
     }
