@@ -234,7 +234,8 @@ export function prReference(title: string, body: string | null, n: number, repor
   }
   for (const line of (body ?? '').split('\n')) {
     if (!ref.test(line)) continue
-    if (new RegExp(`^\\s*(?:[-*+]|\\d+[.)])\\s*(?:\\[[ xX]\\]\\s*)?#${num}(?!\\d)`).test(line)) return 'listed'
+    // A list line, its number set in bold, italics or code too (`- **#784, corporate tax:**`, Solo Boss #788, 2026-12-17).
+    if (new RegExp(`^\\s*(?:[-*+]|\\d+[.)])\\s*(?:\\[[ xX]\\]\\s*)?(?:\\*\\*|__|\\*|_|\\x60)?#${num}(?!\\d)`).test(line)) return 'listed'
     if (/\b(fold\w*|includ\w*|contain\w*|ship\w*|bundl\w*|batch\w*|merg\w*|land\w*|carr\w*)\b/i.test(line)) return 'listed'
   }
   return null
