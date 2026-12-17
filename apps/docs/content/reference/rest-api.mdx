@@ -360,9 +360,9 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
 | PUT | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/orgs/{orgId}/monetization` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/orgs/{orgId}/portfolio` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/orgs/{orgId}/portfolio` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/orgs/{orgId}/portfolio/changes` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/orgs/{orgId}/portfolio/findings` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/orgs/{orgId}/portfolio/findings` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/orgs/{orgId}/portfolio/resources` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/orgs/{orgId}/project-groups` | API key or console session | `contract-debt` | api-more |
 | POST | `/v1/admin/orgs/{orgId}/project-groups` | API key or console session | `contract-debt` | api-more |
@@ -415,16 +415,16 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/codebase/wiki/sources/{sourceId}/retry` | API key or console session | `contract-debt` | api-repo |
-| GET | `/v1/admin/projects/{id}/design` | API key or console session | `contract-debt` | api |
-| POST | `/v1/admin/projects/{id}/design/changes` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/design/deviance` | API key or console session | `contract-debt` | api |
-| POST | `/v1/admin/projects/{id}/design/deviance/run` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/design/directions` | API key or console session | `contract-debt` | api |
-| POST | `/v1/admin/projects/{id}/design/dispatch-findings` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/design/excerpt` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/design/settings` | API key or console session | `contract-debt` | api |
-| PUT | `/v1/admin/projects/{id}/design/settings` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/design/tokens` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/projects/{id}/design` | API key or console session | `contract-debt` | api, api-repo |
+| POST | `/v1/admin/projects/{id}/design/changes` | API key or console session | `contract-debt` | api, api-repo |
+| GET | `/v1/admin/projects/{id}/design/deviance` | API key or console session | `contract-debt` | api, api-repo |
+| POST | `/v1/admin/projects/{id}/design/deviance/run` | API key or console session | `contract-debt` | api, api-repo |
+| GET | `/v1/admin/projects/{id}/design/directions` | API key or console session | `contract-debt` | api, api-repo |
+| POST | `/v1/admin/projects/{id}/design/dispatch-findings` | API key or console session | `contract-debt` | api, api-repo |
+| GET | `/v1/admin/projects/{id}/design/excerpt` | API key or console session | `contract-debt` | api, api-repo |
+| GET | `/v1/admin/projects/{id}/design/settings` | API key or console session | `contract-debt` | api, api-repo |
+| PUT | `/v1/admin/projects/{id}/design/settings` | API key or console session | `contract-debt` | api, api-repo |
+| GET | `/v1/admin/projects/{id}/design/tokens` | API key or console session | `contract-debt` | api, api-repo |
 | GET | `/v1/admin/projects/{id}/evolution-history` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/fixes/dry-run` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/ingest-setup` | API key or console session | `contract-debt` | api |
@@ -436,14 +436,14 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/projects/{id}/privacy-status` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/radar` | API key or console session | `contract-debt` | api-more |
 | POST | `/v1/admin/projects/{id}/radar/run` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/recipe` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/projects/{id}/recipe` | API key or console session | `contract-debt` | api, api-repo |
 | POST | `/v1/admin/projects/{id}/recipe/changes` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/recipe/changes/{jobId}` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/recipe/changes/{jobId}/stream` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/recipe/drift` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/recipe/elements/{element}` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/recipe/history` | API key or console session | `contract-debt` | api |
-| POST | `/v1/admin/projects/{id}/recipe/refresh` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/projects/{id}/recipe/elements/{element}` | API key or console session | `contract-debt` | api, api-repo |
+| GET | `/v1/admin/projects/{id}/recipe/history` | API key or console session | `contract-debt` | api, api-repo |
+| POST | `/v1/admin/projects/{id}/recipe/refresh` | API key or console session | `contract-debt` | api, api-repo |
 | GET | `/v1/admin/projects/{id}/recipe/sources` | API key or console session | `contract-debt` | api-ext |
 | PUT | `/v1/admin/projects/{id}/releases/{rid}/commit` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/projects/{id}/releases/{rid}/kit` | API key or console session | `contract-debt` | api-loop |
@@ -648,7 +648,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/design-assets/{projectId}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
+| GET | `/v1/design-assets/{projectId}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api, api-repo |
 
 ### discovery
 

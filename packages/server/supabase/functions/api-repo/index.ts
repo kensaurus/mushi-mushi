@@ -73,6 +73,7 @@ import { registerDbAdvisorsRoutes } from '../api/routes/db-advisors.ts'
 import { registerGrowthRoutes } from '../api/routes/growth.ts'
 import { registerSchemaRoutes } from '../api/routes/schemas.ts'
 import { registerBackendRoutes } from '../api/routes/backend.ts'
+import { registerPortfolioRoutes } from '../api/routes/portfolio.ts'
 import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 
 ensureSentry('api-repo')
@@ -136,6 +137,8 @@ registerDbAdvisorsRoutes(app)
 registerGrowthRoutes(app)
 registerSchemaRoutes(app)
 registerBackendRoutes(app)
+// 2026-12-18, from api (under the 8 KB kept free for the route guard, batch 7): the portfolio page's reads.
+registerPortfolioRoutes(app)
 // Export and erase for a data request (Compliance, G-14), from api-loop on 2026-12-17 (its upload budget).
 registerDsarActionRoutes(app)
 

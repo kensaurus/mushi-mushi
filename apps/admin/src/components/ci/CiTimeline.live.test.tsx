@@ -14,7 +14,10 @@ import { CiTimeline, leadingLiveLaneCount } from './CiTimeline'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
+// One clock read for the whole file: lanes sort by busy time, so 1 ms passing between a job's
+// startedAt and completedAt made nuc-b the busier lane and swapped the two live rows.
+const NOW = Date.now()
+const minsAgo = (m: number) => new Date(NOW - m * 60_000).toISOString()
 
 function job(id: number, runner: string, live: boolean): CiJob {
   return {
