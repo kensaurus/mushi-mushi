@@ -13,7 +13,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { keyOwnerFilter, keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn } from './byok-scope.ts'
 import { isRunnableByokPoolState } from './byok-validation.ts'
 import { canReach, loadCursorReach } from './cursor-repo-reach.ts'
-import { capsOf, freshUsage, keyRoom, poolForModel, storedUsage } from './cursor-usage.ts'
+import { capsOf, freshUsage, keyRoom, pastCapNotFull, poolForModel, storedUsage } from './cursor-usage.ts'
 import { resolveVaultRef, type CursorKeyPick } from './cursor-keys.ts'
 import { INTEGRATIONS, INTEGRATIONS_LABEL, payerLabel, TEAMMATE_ACCOUNT } from './cursor-payer.ts'
 
@@ -63,11 +63,14 @@ async function readPayers(db: SupabaseClient, projectId: string, q: PayerQuery):
   const now = new Date()
   return rows.map((row) => {
     const usage = freshUsage(storedUsage(row.usage_reading), now)
-    const room = keyRoom(usage, poolForModel(q.model, usage), capsOf(row))
+    const pool = poolForModel(q.model, usage)
+    const room = keyRoom(usage, pool, capsOf(row))
+    // A cap someone saved holds for a chosen account too: its Cursor pool still pays until it is used up.
+    const pastSavedCap = row.usage_cap_first != null && pastCapNotFull(usage, pool, capsOf(row))
     const problem =
       row.status !== 'active' || !isRunnableByokPoolState(row as never, now.getTime()) ? 'its key does not work right now.'
       : row.exhausted_until && Date.parse(row.exhausted_until) > now.getTime() ? 'it is out of usage.'
-      : room.state === 'at_cap' ? 'it has reached the usage cap saved for it.'
+      : room.state === 'at_cap' || pastSavedCap ? 'it has reached the usage cap saved for it.'
       : canReach(reach.get(row.id) ?? null, q.repoUrl) === false ? "it can't reach this repository."
       : null
     const theirs = !!row.owner_user_id && row.owner_user_id !== q.viewerId

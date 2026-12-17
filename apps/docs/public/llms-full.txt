@@ -8471,7 +8471,7 @@ When an app is set to draft fixes on its own, Mushi Mushi stops starting new one
 
 | Brake | When it applies |
 | --- | --- |
-| Too many open fixes | **5** of its fix pull requests are open and waiting for review. You can change the number in **Settings → General → Spend limits**. |
+| Too many open fixes | **5** of its fix pull requests are open and waiting for review. In early access, one that only waits for you to read it does not count. You can change the number in **Settings → General → Spend limits**. |
 | Your branch is red | **7** of the last **10** runs of a workflow on your default branch failed, within the last **7** days. |
 | The diagnosis is not confident | A guess never starts an agent; it waits for you. |
 
@@ -28414,6 +28414,9 @@ A draft from a local worker (or another agent Mushi did not start) is marked
 ready only when an owner or admin turns on **Ready worker drafts** in the merge
 queue on the Fixes page; otherwise it stays a draft until you mark it ready on
 GitHub. "Decide for me" and release trains never mark a draft ready themselves.
+"Decide for me" also never closes a high-risk fix, or one whose risk it cannot tell, because the AI
+review held it: it stays open until you read it. In early access, a low-risk fix the review holds
+goes back to a coding agent for up to two tries before it is closed.
 
 **Review gate:** while the PR's latest Opus review says **hold**, the merge is
 refused unless an owner or admin overrides it in the console with a reason.
@@ -31736,8 +31739,10 @@ that need you. Nothing is filled in for you. Until you set it, no fix waits for 
 Needs you. Once it is set, a fix Mushi Mushi would start on its own that is likely to need you starts
 only while what already waits for you, plus that fix, fits in that time. Otherwise it waits, and
 Home's N6 tile says **Waiting for your time**. Your own **Fix it**, and fixes unlikely to need you,
-never wait. "Likely" comes from the app's own record: half or more of its last 30 reviewed fixes
-were held by the AI review or were high risk. This rolls out to apps in the early-access ring first.
+never wait. "Likely" comes from the files the report names. A high-risk one (the database, sign-in,
+payments, dependencies, CI and similar), or a report that names no file, always counts. A low-risk
+one counts when half or more of the app's last 30 low-risk fixes needed a person, or when fewer than
+10 were reviewed. This rolls out to apps in the early-access ring first.
 
 A number whose newest data is older than half its window needs you. A planned number (nothing
 computes it yet) never counts toward its promise's state.
@@ -35131,7 +35136,7 @@ empty for no limit.
 | **Monthly AI budget** | Every AI call for the project (triage, fixes, chat) stops until the 1st of next month (UTC). New reports get a short explanation instead of a diagnosis. Calls on your own API keys count too. |
 | **Auto-fix spend limit, last 30 days** | Mushi Mushi stops starting fixes on its own. Fixes you start yourself still run, and show the 30-day spend. |
 | **Automatic fixes per day** | Same, counted per UTC day. A limit of 3 allows 3 automatic fixes. |
-| **Fixes waiting for review** | Automatic fixes stop while this many Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
+| **Fixes waiting for review** | Automatic fixes stop while this many Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. In early access, one that only waits for you to read it does not count: its CI is green, and the AI review holds it or the quality gate wants a person. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
 | **Ask me before fixes that may cost more than** | A high or critical fix estimated above this waits for your approval, including fixes you start. |
 
 New projects start with $2 per 30 days and 3 automatic fixes a day.

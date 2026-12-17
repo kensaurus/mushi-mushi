@@ -4,7 +4,9 @@
  * dispatchFixForReport and a lane's claim, on a fake database:
  *   - an unset budget throttles nothing;
  *   - within the budget a likely fix starts; over it, it waits and Home's wait row is written;
- *   - an app whose fixes rarely need a person never waits, and a person's own dispatch never does;
+ *   - a low-risk fix never waits where such fixes rarely need a person, and a person's own dispatch
+ *     never does; a high-risk one, or one whose files are not known, always counts as needing one;
+ *   - a low-risk fix the review held is the agent's work: no debt (owner, 2026-12-17);
  *   - with the flag off nothing changes;
  *   - a debt that cannot be read waits, and says why (never "0 to read").
  */
@@ -51,7 +53,7 @@ beforeAll(async () => {
   attn = await import('../../supabase/functions/_shared/attention-budget-db.ts')
   gate = await import('../../supabase/functions/_shared/attention-gate.ts')
   // api-repo answers the gate in production; here the same computation runs in-process.
-  gate.setAttentionAsk((b) => attn.gateAnswer(state.db as never, b))
+  gate.setAttentionAsk((b) => attn.gateAnswer(state.db as never, b), (b) => attn.gateAnswers(state.db as never, b))
   askDb = await import('../../supabase/functions/_shared/ask-cap-db.ts')
   rollout = await import('../../supabase/functions/_shared/rollout.ts')
   safety = await import('../../supabase/functions/_shared/safety-stops.ts')
@@ -88,8 +90,11 @@ describe('the rule (pure)', () => {
   })
 
   it("the app's record: at or over half needing a person is likely; no record is likely (unknown is never low)", () => {
-    expect(likelyNeedsPerson([{ held: true, riskyForPerson: false }, { held: false, riskyForPerson: false }]).likely).toBe(true)
-    expect(likelyNeedsPerson([{ held: false, riskyForPerson: true }, { held: false, riskyForPerson: false }, { held: false, riskyForPerson: false }]).likely).toBe(false)
+    const rows = (needed: number, of: number) => Array.from({ length: of }, (_, i) => ({ neededPerson: i < needed }))
+    expect(likelyNeedsPerson(rows(5, 10)).likely).toBe(true)
+    expect(likelyNeedsPerson(rows(4, 10))).toMatchObject({ likely: false, basis: '4 of the last 10 reviewed low-risk fixes needed a person' })
+    // Too few to tell is no record.
+    expect(likelyNeedsPerson(rows(0, 9))).toMatchObject({ likely: true, basis: 'only 9 low-risk fixes were reviewed so far, too few to tell' })
     expect(likelyNeedsPerson([])).toMatchObject({ likely: true, of: 0 })
   })
 
@@ -123,13 +128,13 @@ const openHeld = (i: number) => ({
   created_at: NOW_ISO,
 })
 
-function db(opts: { budget?: number | null; held?: number; record?: 'held' | 'clean'; flag?: 'ring0' | 'off'; failReviews?: boolean } = {}): FakeDb {
+function db(opts: { budget?: number | null; held?: number; record?: 'held' | 'clean'; flag?: 'ring0' | 'off'; failReviews?: boolean; names?: string | null; heldRisk?: string; pastCount?: number } = {}): FakeDb {
   const held = Array.from({ length: opts.held ?? 0 }, (_, i) => openHeld(i))
-  // The app's record: four past reviewed fixes, held (likely to need a person) or clean merges of small files.
-  const past = Array.from({ length: 4 }, (_, i) => ({ id: `fa-past-${i}`, project_id: P, report_id: `r-past-${i}`, files_changed: ['src/components/Button.tsx'], created_at: NOW_ISO }))
+  // The app's record: past reviewed fixes of low-risk reports, held (likely to need a person) or clean merges of small files.
+  const past = Array.from({ length: opts.pastCount ?? 12 }, (_, i) => ({ id: `fa-past-${i}`, project_id: P, report_id: `r-past-${i}`, files_changed: ['src/components/Button.tsx'], created_at: NOW_ISO }))
   const reviews = [
-    ...held.map((a) => ({ id: `rv-${a.id}`, fix_attempt_id: a.id, project_id: P, status: 'completed', verdict: 'hold', completed_at: NOW_ISO })),
-    ...past.map((a) => ({ id: `rv-${a.id}`, fix_attempt_id: a.id, project_id: P, status: 'completed', verdict: (opts.record ?? 'held') === 'held' ? 'hold' : 'merge', completed_at: NOW_ISO })),
+    ...held.map((a) => ({ id: `rv-${a.id}`, fix_attempt_id: a.id, project_id: P, status: 'completed', verdict: 'hold', risk: opts.heldRisk ?? 'med', completed_at: NOW_ISO })),
+    ...past.map((a) => ({ id: `rv-${a.id}`, fix_attempt_id: a.id, project_id: P, report_id: a.report_id, status: 'completed', verdict: (opts.record ?? 'held') === 'held' ? 'hold' : 'merge', risk: (opts.record ?? 'held') === 'held' ? 'med' : 'low', completed_at: NOW_ISO })),
   ]
   const d = makeFakeDb(
     {
@@ -142,7 +147,8 @@ function db(opts: { budget?: number | null; held?: number; record?: 'held' | 'cl
       ],
       owner_attention_budgets: opts.budget === undefined ? [] : [{ user_id: OWNER, weekly_minutes: opts.budget }],
       reports: [
-        { id: NEW, project_id: P, status: 'classified', category: 'bug', lane: 'bug', source: 'ux_scorecard' },
+        { id: NEW, project_id: P, status: 'classified', category: 'bug', lane: 'bug', source: 'ux_scorecard', description: opts.names === null ? 'It looks odd.' : `Seen in ${opts.names ?? 'src/components/Card.tsx'}:12` },
+        ...past.map((a) => ({ id: a.report_id, project_id: P, status: 'fixed', source: 'ux_scorecard', component: 'src/components/Button.tsx' })),
         ...held.map((a) => ({ id: a.report_id, project_id: P, status: 'fixing', source: 'ux_scorecard' })),
       ],
       fix_attempts: [...held, ...past],
@@ -192,6 +198,42 @@ describe('dispatchFixForReport with attention_budget on (ring 0)', () => {
     attn.resetAttentionCache()
     db({ budget: 30, held: 3 })
     expect(await run('manual')).toMatchObject({ ok: true })
+  })
+
+  it('a high-risk fix, or one whose files are not known, waits even where low-risk fixes rarely need a person', async () => {
+    for (const [names, why] of [['supabase/migrations/1_x.sql', /touches high-risk code, which always waits for you/], ['src/lib/auth/session.ts', /high-risk/], [null, /cannot tell yet which files it touches/]] as const) {
+      attn.resetAttentionCache()
+      const d = db({ budget: 30, held: 3, record: 'clean', names })
+      const r = await run('automatic')
+      expect(r).toMatchObject({ ok: false, code: 'WAITING_FOR_TIME' })
+      expect(r.message).toMatch(why)
+      expect(d.table('fix_dispatch_jobs')).toEqual([])
+    }
+  })
+
+  it('fewer than ten reviewed low-risk fixes is no record yet: it waits', async () => {
+    db({ budget: 30, held: 3, record: 'clean', pastCount: 9 })
+    expect(await run('automatic')).toMatchObject({ ok: false, code: 'WAITING_FOR_TIME' })
+  })
+
+  it('a low-risk fix the review held is no debt: its findings go back to the agent', async () => {
+    db({ budget: 60, held: 3, heldRisk: 'low' })
+    // Their files are high risk whatever the review said, so these still count.
+    expect((await attn.ownerDebt(state.db as never, OWNER))?.openHeldMinutes).toBe(90)
+    attn.resetAttentionCache()
+    const d = db({ budget: 60, held: 3, heldRisk: 'low' })
+    for (const a of d.table('fix_attempts')) if (String(a.id).startsWith('fa-held')) a.files_changed = ['src/app/page.tsx']
+    expect(await attn.ownerDebt(state.db as never, OWNER)).toMatchObject({ openHeldMinutes: 0, openHeld: 0 })
+    expect(await run('automatic')).toMatchObject({ ok: true })
+  })
+
+  it('answers each of several separate fixes by its own risk, and records one wait for Home', async () => {
+    const d = db({ budget: 30, held: 3, record: 'clean' })
+    const R2 = '20000000-0000-4000-8000-000000000002'
+    d.table('reports').push({ id: R2, project_id: P, status: 'classified', source: 'api', component: 'package.json' })
+    const waits = await gate.attentionWaits(state.db as never, P, [R2, NEW])
+    expect(Object.keys(waits)).toEqual([R2])
+    expect(d.table('attention_waits').map((w) => w.report_id)).toEqual([R2])
   })
 
   it('with the flag off nothing changes', async () => {
@@ -269,7 +311,7 @@ describe('the light gate (dispatch.ts in api, api-ext and api-loop)', () => {
       expect(await gate.attentionWait(state.db as never, P, NEW)).toBeNull()
       expect(asked).toBe(0)
     } finally {
-      gate.setAttentionAsk((b) => attn.gateAnswer(state.db as never, b))
+      gate.setAttentionAsk((b) => attn.gateAnswer(state.db as never, b), (b) => attn.gateAnswers(state.db as never, b))
     }
   })
 
@@ -280,7 +322,7 @@ describe('the light gate (dispatch.ts in api, api-ext and api-loop)', () => {
       // No SUPABASE_URL in tests: the call cannot be made, so it fails closed.
       expect(await gate.attentionWait(state.db as never, P, NEW)).toMatch(/could not add up what waits for you/)
     } finally {
-      gate.setAttentionAsk((b) => attn.gateAnswer(state.db as never, b))
+      gate.setAttentionAsk((b) => attn.gateAnswer(state.db as never, b), (b) => attn.gateAnswers(state.db as never, b))
     }
   })
 })

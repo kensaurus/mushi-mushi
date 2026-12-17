@@ -56,6 +56,7 @@ import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
 import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
 import { resolveRequestedAgent } from '../../_shared/fix-agent-choice.ts'
+import { agentDispatchWait, consoleDispatchTrigger, type AgentGateRefusal } from '../../_shared/agent-dispatch-gate.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 const log = rootLog.child('fix-together')
@@ -362,8 +363,17 @@ async function startFixes(
 
   const groups: Array<{ leadReportId: string; reportIds: string[]; dispatchId?: string }> = []
   const notStarted: Array<{ reportIds: string[]; reason: string }> = []
+  let waits: AgentGateRefusal | null = null
   for (const group of plan.groups) {
     const [lead, ...rest] = group
+    // An agent account's fix waits as Mushi's own do, on a lane or in the cloud: once per pull request.
+    // Start over asked before it closed the old one.
+    const wait = input.replaced ? null : await agentDispatchWait(db as never, userId, projectId, group)
+    if (wait) {
+      waits = wait
+      notStarted.push({ reportIds: group, reason: wait.message })
+      continue
+    }
     if (via === 'worker') {
       const q = await enqueueReports(db as never, { id: lane!.id, projectId, hostId: lane!.host_id }, [lead!], {
         source: 'console',
@@ -388,7 +398,7 @@ async function startFixes(
           requested_by: userId,
           status: 'queued',
           dispatch_metadata: {
-            trigger: 'manual',
+            trigger: consoleDispatchTrigger(userId),
             source: answer ? 'fix_redo' : 'fix_together',
             ...(rest.length ? { together: { report_ids: group } } : {}),
             ...(answer ? { person_answer: { ...answer } } : {}),
@@ -408,6 +418,9 @@ async function startFixes(
       groups.push({ leadReportId: lead!, reportIds: group, dispatchId })
     }
   }
+
+  // Every pull request waits: a refusal, so a script never reads it as started.
+  if (waits && groups.length === 0) return jsonError(c, waits.code, waits.message, 409)
 
   // One audit row per report that went in, naming its pull request's group.
   for (const g of groups) {
@@ -518,6 +531,10 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
     const paid = await deps.chosenKey(db as never, projectId, cursorKeyId, { repoUrl: `https://github.com/${pr.owner}/${pr.repo}`, model: s?.cursor_default_model ?? null, viewerId: userId })
     if (!paid.ok) return jsonError(c, 'ACCOUNT_CANNOT_PAY', `${paid.message} The pull request is still open.`, 409)
   }
+
+  // An agent account's start over is an automatic fix: asked while the PR is still open.
+  const wait = await agentDispatchWait(db as never, userId, projectId, ids)
+  if (wait) return jsonError(c, wait.code, `${wait.message} The pull request is still open.`, 409)
 
   // Close the PR first: the reports are free again only once it is closed.
   const token = await deps.token(db, lead)

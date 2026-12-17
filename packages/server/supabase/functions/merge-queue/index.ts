@@ -354,6 +354,7 @@ export async function handler(req: Request): Promise<Response> {
     closePr: trainDeps.closePr,
     baseSha: trainDeps.branchSha,
     requeueReview: liveDeps.requeueReview,
+    files: (token: string, ref: GithubRepoRef, n: number) => fetchPullRequestFiles(token, ref, n),
     // The quality gate (ADR 0102) on every PR "Decide for me" would queue.
     quality: async (qdb: SupabaseClient, a: { id: string; project_id: string; branch: string | null; pr_number: number | null }, token: string, ref: GithubRepoRef, headSha: string, title?: string | null) => {
       const out = await qualityDecision(qdb, {

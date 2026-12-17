@@ -73,8 +73,10 @@ that need you. Nothing is filled in for you. Until you set it, no fix waits for 
 Needs you. Once it is set, a fix Mushi Mushi would start on its own that is likely to need you starts
 only while what already waits for you, plus that fix, fits in that time. Otherwise it waits, and
 Home's N6 tile says **Waiting for your time**. Your own **Fix it**, and fixes unlikely to need you,
-never wait. "Likely" comes from the app's own record: half or more of its last 30 reviewed fixes
-were held by the AI review or were high risk. This rolls out to apps in the early-access ring first.
+never wait. "Likely" comes from the files the report names. A high-risk one (the database, sign-in,
+payments, dependencies, CI and similar), or a report that names no file, always counts. A low-risk
+one counts when half or more of the app's last 30 low-risk fixes needed a person, or when fewer than
+10 were reviewed. This rolls out to apps in the early-access ring first.
 
 A number whose newest data is older than half its window needs you. A planned number (nothing
 computes it yet) never counts toward its promise's state.
