@@ -59,7 +59,8 @@ export function heldCountsLine(c: HeldCounts): { text: string; parts: Array<{ te
   const parts: Array<{ text: string; fact?: ReturnType<typeof factAttrs> }> = [
     { text: factWords('held.shipped_past_hold_30d', past), fact: factAttrs('held.shipped_past_hold_30d', past) },
     { text: ', ' },
-    { text: factWords('held.not_read_since_ship_30d', notRead), fact: factAttrs('held.not_read_since_ship_30d', notRead) },
+    // All of them unread: "none read", not the same number a second time (the lead, 2026-12-18). The fact keeps its value.
+    { text: c.shipped > 1 && c.unreviewed === c.shipped ? 'none read since shipping' : factWords('held.not_read_since_ship_30d', notRead), fact: factAttrs('held.not_read_since_ship_30d', notRead) },
     { text: `, ${heldRiskWords(c)}` },
   ]
   if (c.agedOutUnread) parts.push({ text: `, ${c.agedOutUnread} shipped over 30 days ago` })

@@ -124,6 +124,9 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
   const toggle = () => setToggled(!open)
   const id = useId()
   const hasDetail = detail != null && detail !== false
+  // No facts column: the title takes every pixel up to this row's own buttons, so one long button in
+  // another row never cuts it (the lead, 2026-12-18). Titles still start, and buttons still end, at the same x.
+  const noMeta = meta == null || meta === false
   const onRowClick = (e: MouseEvent<HTMLElement>) => {
     if (!hasDetail) return
     const target = e.target as HTMLElement
@@ -144,13 +147,14 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
       {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >
       <span className="flex shrink-0 items-center gap-1.5 empty:hidden sm:empty:block">{mark}</span>
+      <div className={noMeta ? 'contents sm:col-span-3 sm:flex sm:min-w-0 sm:items-center sm:gap-x-3' : 'contents'} data-list-row-line="">
       <div className="min-w-0 flex-1 basis-40 sm:basis-auto">
         {/* One line until the row opens (two on a phone); open, the whole title shows. */}
         <div className={`min-w-0 text-sm font-medium text-fg ${open ? 'wrap-break-word' : 'truncate max-sm:line-clamp-2 max-sm:whitespace-normal'}`}>{title}</div>
         {/* Cut to one line until the row opens; open, the whole line shows (ROW_SUB_OPEN for a child that cuts itself). */}
         {sub != null && sub !== false ? <div className={`min-w-0 text-xs text-fg-secondary ${open ? 'wrap-break-word' : 'truncate'}`} data-list-row-sub="">{sub}</div> : null}
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs text-fg-secondary empty:hidden max-sm:basis-full sm:justify-end sm:empty:block">{meta}</div>
+      {noMeta ? null : <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs text-fg-secondary empty:hidden max-sm:basis-full sm:justify-end sm:empty:block">{meta}</div>}
       <div className="flex shrink-0 items-center justify-end gap-1.5 max-sm:ml-auto">
         {actions}
         {hasDetail ? (
@@ -171,6 +175,7 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
           // A row with nothing to open keeps the toggle's place, so every row's button ends at the same x.
           <span aria-hidden="true" className="hidden size-8 shrink-0 sm:group-has-[[data-testid=list-row-toggle]]/rows:block" />
         )}
+      </div>
       </div>
       {hasDetail && open ? (
         <div id={id} className="min-w-0 basis-full cursor-auto pb-1 text-sm sm:col-span-3 sm:col-start-2" data-list-row-detail="">

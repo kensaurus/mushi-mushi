@@ -251,7 +251,10 @@ export function SignOffDetail({
         ) : (
           <fieldset className="space-y-1.5">
             <legend className="text-sm font-semibold text-fg">
-              {lookFor.items.length === 1 ? 'Look for this in the diff' : `Look for these ${lookFor.items.length} things in the diff`}
+              <span className="inline-flex items-center gap-1.5">
+                {lookFor.items.length === 1 ? 'Look for this in the diff' : `Look for these ${lookFor.items.length} things in the diff`}
+                <InfoHint content="Tick them off as you read. The ticks are only for you: they save nothing and approve nothing." />
+              </span>
             </legend>
             {lookFor.items.map((item) => (
               <label key={item.key} className="flex cursor-pointer items-start gap-2 text-sm text-fg max-sm:min-h-10" data-testid="sign-off-look-item" data-source={item.source}>
@@ -268,11 +271,6 @@ export function SignOffDetail({
                 </span>
               </label>
             ))}
-            {/* A chip + (i), not a sentence (text walls round 3). */}
-            <p className="flex items-center gap-1 text-xs text-fg-muted">
-              <span className="rounded-sm border border-edge-subtle px-1">ticks decide nothing</span>
-              <InfoHint content="The ticks are for your reading only. They stay on this page and decide nothing." />
-            </p>
           </fieldset>
         )}
       </div>

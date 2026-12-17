@@ -109,14 +109,16 @@ describe('the score chart', () => {
 })
 
 describe('Screens with an out-of-date check', () => {
-  it('leads with the age and the fixes since, and "Check again" is the one main button', () => {
+  it('dates its numbers, then says the age and the fixes since, and "Check again" is the one main button', () => {
     state.data = scorecard()
     mount()
     const lead = byTest('screens-stale')!
     expect(lead.textContent).toContain('Your last check is 12 days old, and 48 fixes shipped since.')
     expect(lead.textContent).toMatch(/These scores are from \d+ \w+, before those fixes\./)
-    // The lead comes before the check's numbers.
-    expect(lead.compareDocumentPosition(byTest('screens-summary')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // ADR 0147: numbers first. They say the day they are from, so an old score never reads as today's.
+    const numbers = byTest('screens-summary')!
+    expect(byTest('screens-bands')!.textContent).toMatch(/, from \d+ \w+/)
+    expect(numbers.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const again = byTest('screens-check-again')!
     expect(again.textContent).toBe('Check again')
     // One dark button: the header's "Check new screens" goes quiet.

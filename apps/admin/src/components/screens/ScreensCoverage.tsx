@@ -121,7 +121,7 @@ export function ScreensCoverageView({ data }: { data: CoverageData }) {
   const list = coverageRows(data.rows, filter)
   const scope = coverageScope(data.run)
   return (
-    <section className="layout-section flex flex-col gap-1.5" aria-label="Coverage" data-testid="screens-coverage-map">
+    <section className="flex flex-col gap-1.5 border-t border-rule-subtle pt-2" aria-label="Coverage" data-testid="screens-coverage-map">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg" data-testid="screens-coverage-line">
         <StatusWord state={coverageState(s)} />
         <span className="font-medium">{scope}:</span>

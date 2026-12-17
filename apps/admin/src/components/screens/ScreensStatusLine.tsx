@@ -1,12 +1,12 @@
 /**
  * FILE: apps/admin/src/components/screens/ScreensStatusLine.tsx
- * PURPOSE: One status line above the Screens map. A check that is out of
+ * PURPOSE: One status line between the check's numbers and the Screens map. A check that is out of
  *          date, one whose budget ran out, one that stopped early, and
  *          screens that look like the launch screen share that line and
  *          one main action. The other notices are muted text under it.
  *
  * DEPENDENCIES: ScreensScoreTheRest, screensProvenance, uxScorecard dates
- * USAGE: ScreensPage, above the check's numbers
+ * USAGE: ScreensPage, under the check's numbers (ADR 0147: numbers, then the notice)
  */
 
 import type { ReactNode } from 'react'

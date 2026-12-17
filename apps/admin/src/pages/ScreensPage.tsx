@@ -453,19 +453,6 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         />
       ) : (
         <>
-          <ScreensStatusLine
-            again={again}
-            moved={moved}
-            early={early}
-            budgetLeft={budgetLeft}
-            covered={screens.filter((s) => s.row).length}
-            alike={alike}
-            launch={launch}
-            quiet={noticeQuiet}
-            scoreProps={scoreProps}
-            onCheckAgain={() => set({ view: 'add' })}
-            onCheckMoved={checkThere}
-          />
           {/* A test account with no apps saw every page empty: say so before any score reads as the app's (review r4). */}
           {data!.emptyAccount ? (
             <Callout tone="warn" label="Checked empty" data-testid="screens-empty-account">
@@ -480,7 +467,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               <KpiTile
                 label="Screens scored"
                 value={summary.screens}
-                unit={smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time)` : `of ${screens.length} in this check`}
+                unit={`${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time)` : `of ${screens.length} in this check`}${again ? `, from ${screensDate(run.started_at)}` : ''}`}
                 help={[summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null, 'Scores run from 1 to 10: 1–4 need work, 5–6 OK with problems, 7–10 good'].filter(Boolean).join('. ')}
                 data-testid="screens-bands"
               >
@@ -515,8 +502,20 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               <KpiTile label="Marked findings that were real" value={accuracy.value} unit={accuracy.detail} />
             </KpiRow>
           </div>
-          {/* ADR 0137: how much of the app the newest explore run reached; nothing while the flag is off. */}
-          <ScreensCoverage projectId={projectId} />
+          {/* The one notice of the page, under the numbers it is about; they carry their own date (ADR 0147). */}
+          <ScreensStatusLine
+            again={again}
+            moved={moved}
+            early={early}
+            budgetLeft={budgetLeft}
+            covered={screens.filter((s) => s.row).length}
+            alike={alike}
+            launch={launch}
+            quiet={noticeQuiet}
+            scoreProps={scoreProps}
+            onCheckAgain={() => set({ view: 'add' })}
+            onCheckMoved={checkThere}
+          />
           {/* Desktop (2026-12-10): what to fix and the map in the main column; which check this is,
               its score spread and how it compares beside them. */}
           <PageColumns
@@ -565,6 +564,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                     <ScoreHistogram scores={counted.map((r) => r.overall)} label="Screens by score" />
                   </figure>
                 ) : null}
+                {/* ADR 0137: how much of the app the newest explore run reached; nothing while the flag is off. */}
+                <ScreensCoverage projectId={projectId} />
               </section>
             }
           >
