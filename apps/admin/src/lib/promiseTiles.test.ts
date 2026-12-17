@@ -110,21 +110,6 @@ describe('promise tile states', () => {
     expect(numberScopeShort(n)).toContain(' · 7 days · from 18 of 339 visits · ')
   })
 
-  // Live walk 2026-12-17: an app on the newest SDK was told to update it, because nobody had tapped.
-  it('N2 blames the SDK only when no visit was measured', () => {
-    const missing = (id: string, detail: Record<string, number>) => promiseTile(row('N2', [metric({ id, unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window', windowFrom: 'visited', detail })]), NOW).numbers[0]!.reason
-    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 18 })).toBe('nobody tapped in the visits measured')
-    expect(missing('visit_lcp_p75', { all_sessions: 339, measured: 18 })).toBe('the browsers of these visits do not measure it')
-    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 0 })).toBe('needs a newer @mushi-mushi/web in this app')
-    expect(missing('visit_inp_p75', { all_sessions: 0, measured: 0 })).toBe('no visits in 7 days')
-  })
-
-  it('N2 says how many of all visits it rests on', () => {
-    const n = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: 1900, of: 18, windowFrom: 'visited', population: 'all_activity', detail: { all_sessions: 339, measured: 18 } })]), NOW).numbers[0]!
-    expect(restsOnWords(n)).toBe('from 18 of 339 visits')
-    expect(numberScopeShort(n)).toContain(' · 7 days · from 18 of 339 visits · ')
-  })
-
   it('Confirmed after shipping says which of the rest came back, were looked at, or had no chance', () => {
     const shipped = (detail: Record<string, number>) => promiseTile(row('N4', [metric({ id: 'confirmed_after_ship', value: 0.068, of: 74, windowDays: 30, detail })]), NOW).numbers[0]!
     expect(shipped({ confirmed: 5, shipped: 74, came_back: 6, not_seen: 37, no_chance: 26, asked: 10 })).toMatchObject({ value: '5 of 74', rest: '6 came back · 37 checked, not seen · 26 no chance yet' })

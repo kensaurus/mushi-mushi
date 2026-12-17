@@ -461,11 +461,7 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
  */
 export function visitVitalMissing(m: Pick<PromiseHealthMetric, 'id' | 'detail' | 'windowDays'>): string {
   if (m.detail?.all_sessions === 0) return `no visits in ${m.windowDays ?? 7} days`
-<<<<<<< HEAD
   if ((m.detail?.measured ?? 0) === 0) return 'needs @mushi-mushi/web 1.48 or later in this app'
-=======
-  if ((m.detail?.measured ?? 0) === 0) return 'needs a newer @mushi-mushi/web in this app'
->>>>>>> origin/master
   return m.id === 'visit_inp_p75' ? 'nobody tapped in the visits measured' : 'the browsers of these visits do not measure it'
 }
 
