@@ -3,7 +3,7 @@
 
 Status: Proposed (2026-12-17). Written by an agent from the owner's fifth review of the console.
 Date: 2026-12-17
-Serves promises: N4, N7 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
+Serves promise: N4, N7 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
 Builds on: ADR [0143](0143-how-a-finding-is-known-is-apart-from-who-filed-it.md)
 
 ## Context

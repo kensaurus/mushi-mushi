@@ -39,6 +39,10 @@
  *
  *          GET /v1/admin/projects/:id/detectors (ADR 0145): each detector's record over the owner's apps
  *          in 90 days: how many it filed, how many nobody acted on, and the share (null under 10 settled).
+ *          POST /v1/internal/setting-guard  { projectId, changes }  (the person's own sign-in)
+ *          POST /v1/internal/setting-marks  { projectId, userId, changes, proofId }  (service role only)
+ *          The same check and marks for the settings other functions save (setting-guard.ts): Decide for
+ *          me, early access, release flags and AI spend limits.
  *
  *          GET /v1/admin/projects/:id/setting-marks (ADR 0144): who last set each of those settings,
  *          when, and whether it was verified. A setting with no mark is not verified.
@@ -86,7 +90,8 @@ import { ATTENTION_VERDICT_PATH } from '../../_shared/attention-gate.ts'
 import { parseBacklogShare, parseBudgetMinutes } from '../../_shared/attention-budget.ts'
 import { detectorsFor } from '../../_shared/filing-limit-db.ts'
 import { guardSettings, markSettings, readMarks } from '../../_shared/setting-marks-db.ts'
-import type { SettingChange } from '../../_shared/setting-marks.ts'
+import { SETTING_GUARD_PATH, SETTING_MARKS_PATH } from '../../_shared/setting-guard.ts'
+import { parseChanges, type SettingChange } from '../../_shared/setting-marks.ts'
 import { readInCode, securityLine } from '../../_shared/security-line.ts'
 import { northStarBaseline, readChoice, writeBaseline } from '../../_shared/north-star-baseline.ts'
 
@@ -158,6 +163,28 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const detectors = await detectorsFor(db, parsed.value)
     if (!detectors) return jsonError(c, 'READ_FAILED', 'Mushi Mushi could not read the detectors. Try again.', 503)
     return c.json({ ok: true, data: { projectId: parsed.value, detectors } })
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  const changeOf = async (c: Ctx) => {
+    const b = (await c.req.json().catch(() => null)) as { projectId?: unknown; userId?: unknown; changes?: unknown; proofId?: unknown } | null
+    const projectId = b?.projectId === null ? null : typeof b?.projectId === 'string' && UUID.test(b.projectId) ? b.projectId : undefined
+    const changes = parseChanges(b?.changes)
+    return b && projectId !== undefined && changes ? { projectId, changes, userId: b.userId, proofId: b.proofId } : null
+  }
+
+  app.post(SETTING_GUARD_PATH, jwtAuth, async (c: Ctx) => {
+    const b = await changeOf(c)
+    if (!b) return jsonError(c, 'VALIDATION_ERROR', 'Send projectId and changes.', 400)
+    const guard = await guardSettings(c, getServiceClient(), { projectId: b.projectId, userId: c.get('userId') as string }, b.changes)
+    return guard instanceof Response ? guard : c.json({ ok: true, data: guard })
+  })
+
+  app.post(SETTING_MARKS_PATH, async (c: Ctx) => {
+    const denied = requireServiceRoleAuth(c.req.raw)
+    if (denied) return denied
+    const b = await changeOf(c)
+    if (!b || typeof b.userId !== 'string' || !UUID.test(b.userId)) return jsonError(c, 'VALIDATION_ERROR', 'Send projectId, userId and changes.', 400)
+    await markSettings(getServiceClient(), { projectId: b.projectId, userId: b.userId }, b.changes, typeof b.proofId === 'string' && UUID.test(b.proofId) ? b.proofId : null)
+    return c.json({ ok: true, data: {} })
   })
 
   app.get('/v1/admin/projects/:id/setting-marks', jwtAuth, async (c: Ctx) => {

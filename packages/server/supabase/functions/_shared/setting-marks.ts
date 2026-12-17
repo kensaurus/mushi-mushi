@@ -47,6 +47,19 @@ const limitLoosens = (from: SettingValue, to: SettingValue) => from !== null && 
 export const HOLDING_FLAGS: ReadonlySet<string> = new Set(['attention_budget', 'ask_cap_and_source_floor', 'public_reports_wait', 'rls_blast_radius', 'pr_check_migration_safety', 'pr_check_test_weakening', 'pr_check_fold_quality', 'pr_check_bug_guards', 'fix_guard_gate'])
 const STAGE: Readonly<Record<string, number>> = { off: 0, ring0: 1, everyone: 2 }
 
+/** The changes another function sent (setting-guard.ts), or null when any is not one. */
+export function parseChanges(raw: unknown): SettingChange[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 20) return null
+  const value = (v: unknown): v is SettingValue => v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
+  const out: SettingChange[] = []
+  for (const r of raw as Array<{ key?: unknown; part?: unknown; from?: unknown; to?: unknown } | null>) {
+    const key = SETTING_KEYS.find((k) => k === r?.key)
+    if (!r || !key || !value(r.from) || !value(r.to) || (r.part !== undefined && (typeof r.part !== 'string' || !/^[a-z_0-9]{1,48}$/.test(r.part)))) return null
+    out.push({ key, ...(r.part ? { part: r.part as string } : {}), from: r.from, to: r.to })
+  }
+  return out
+}
+
 /** Does this change let agents do more? Saving the same value changes nothing. */
 export function loosens(c: SettingChange): boolean {
   if (c.from === c.to) return false

@@ -22,7 +22,7 @@
  * signed in to the console.
  */
 
-import { guardSettings, markSettings } from '../../_shared/setting-marks-db.ts'
+import { askSettingGuard, sendSettingMarks } from '../../_shared/setting-guard.ts'
 import type { Context, Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -308,7 +308,7 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const { data: now, error: nowError } = await p.db.from('project_settings').select('release_ring').eq('project_id', p.projectId).maybeSingle()
     if (nowError) return fail(c, 'DB_ERROR', 'Could not read the release ring. Try again in a minute.', 500)
     const changes = [{ key: 'release_ring' as const, from: parseRing((now as { release_ring?: unknown } | null)?.release_ring) ?? 1, to: ring }]
-    const guard = await guardSettings(c, p.db, p, changes)
+    const guard = await askSettingGuard(c, p.projectId, changes)
     if (guard instanceof Response) return guard
     const meta = { ring, reason: reason.slice(0, 500) }
     const refused = await requireAudit(c, p.db, { projectId: p.projectId, actorId: p.userId, action: 'release_ring.changed', resourceType: 'project_settings', metadata: meta })
@@ -318,7 +318,7 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
       await deps.logAudit(p.db, p.projectId, p.userId, 'release_ring.changed', 'project_settings', undefined, { ...meta, outcome: 'failed' }).catch(() => {})
       return fail(c, 'DB_ERROR', 'Could not save the release ring. Try again in a minute.', 500)
     }
-    await markSettings(p.db, p, changes, guard.proofId)
+    await sendSettingMarks(p.projectId, p.userId, changes, guard.proofId)
     return c.json({ ok: true, data: { projectId: p.projectId, ring } })
   })
 
@@ -338,12 +338,12 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     if (nowError) return fail(c, 'DB_ERROR', 'Could not read the release flag. Try again in a minute.', 500)
     const from = (now as { stage?: string } | null)?.stage ?? RELEASE_FLAGS.find((f) => f.name === name)!.stage
     const changes = [{ key: 'release_flag' as const, part: name, from, to: stage }]
-    const guard = await guardSettings(c, db, { projectId: null, userId }, changes)
+    const guard = await askSettingGuard(c, null, changes)
     if (guard instanceof Response) return guard
     const { error } = await db.from('release_flags').upsert({ name, stage, reason: reason.slice(0, 500), updated_by: userId, updated_at: deps.now().toISOString() }, { onConflict: 'name' })
     if (error) return fail(c, 'DB_ERROR', 'Could not change the release flag.', 500)
     resetRolloutCache()
-    await markSettings(db, { projectId: null, userId }, changes, guard.proofId)
+    await sendSettingMarks(null, userId, changes, guard.proofId)
     return c.json({ ok: true, data: { name, stage } })
   })
 

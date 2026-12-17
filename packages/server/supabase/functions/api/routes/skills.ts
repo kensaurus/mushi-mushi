@@ -20,7 +20,6 @@
  * Phase 1 of Skill-Driven Triage Pipelines feature.
  */
 
-import { foundNotFiled } from '../../_shared/filing-limit-db.ts'
 import { Hono } from 'npm:hono@4'
 import type { Context } from 'npm:hono@4'
 import { requireAuthOrApiKey } from '../middleware/auth.ts'
@@ -830,8 +829,6 @@ function skillsRoutes() {
       data: {
         ...run,
         steps: steps ?? [],
-        // An audit's findings with no report of their own (ADR 0145): they stay here, counted.
-        found_not_filed: reportId || run.verifies_run_id ? null : await foundNotFiled(db(), run as { id: string; project_id: string }, ((steps ?? []) as Array<{ read_only?: boolean | null; output?: string | null }>).filter((s) => s.read_only).map((s) => s.output)),
         report_title: reportId ? titles.get(reportId) ?? null : null,
       },
     })

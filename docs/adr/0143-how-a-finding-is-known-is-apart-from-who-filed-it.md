@@ -3,7 +3,7 @@
 
 Status: Proposed (2026-12-17). Written by an agent from the owner's fifth review of the console.
 Date: 2026-12-17
-Serves promises: N4 and N7 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
+Serves promise: N4, N7 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
 Amends: ADR [0133](0133-every-judgement-shows-likelihood-evidence-and-action-apart.md) (its evidence
 levels grade a fix and a breakdown; these grade a finding), and rule 2 of `_shared/reporter-kind.ts`.
 

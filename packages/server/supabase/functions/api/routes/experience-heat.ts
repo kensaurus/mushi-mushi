@@ -28,8 +28,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts'
-import { combineOrGroups, parseWindowDays, reportWindowStartIso } from '../../_shared/report-list-filters.ts'
-import { NOT_INFERRED_OR_FILTER } from '../../_shared/report-provenance.ts'
+import { parseWindowDays, reportWindowStartIso } from '../../_shared/report-list-filters.ts'
 import { laneForKind } from '../../_shared/report-signal.ts'
 import {
   aggregateBreakdownCoverage,
@@ -55,9 +54,14 @@ const DEFAULT_DAYS = 30
  * Who wrote it is the stored column only: the list's `reporter_kind` filter matches that. Who set
  * the breakdown is `experience->>source`, as the list's `breakdown_by` filter reads it.
  */
-const HEAT_COLUMNS = 'area_tag, eb_primary, reporter_kind, eb_source:experience->>source'
+const HEAT_COLUMNS = 'area_tag, eb_primary, reporter_kind, known_by, eb_source:experience->>source'
 /** Only who set the breakdown is needed from `experience`. */
-const COVERAGE_COLUMNS = 'eb_primary, experience'
+const COVERAGE_COLUMNS = 'eb_primary, experience, known_by'
+/**
+ * Not worked out from code or settings (ADR 0143): nobody's flow broke there, so it is in no cell and no
+ * share, as in promise health. Told apart here: this function has no upload room for the shared module.
+ */
+const someoneCouldMeetIt = (r: { known_by?: string | null }) => r.known_by !== 'inferred'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -83,8 +87,8 @@ async function breakdownCoverage(db: Db, projectId: string): Promise<BreakdownCo
       .order('id', { ascending: true })
       .range(from, from + PAGE - 1)
     if (error) return empty(isMissingColumnError(error) ? 'pending' : 'read_failed')
-    const page = (data ?? []) as unknown as CoverageSourceRow[]
-    source.push(...page)
+    const page = (data ?? []) as unknown as Array<CoverageSourceRow & { known_by?: string | null }>
+    source.push(...page.filter(someoneCouldMeetIt))
     if (page.length < PAGE) break
     if (source.length >= MAX_ROWS) {
       truncated = true
@@ -124,8 +128,7 @@ export function registerExperienceHeatRoutes(app: Hono<{ Variables: Variables }>
         .gte('created_at', since)
         .not('eb_primary', 'is', null)
         .neq('eb_primary', 'none')
-        // Worked out from code: nobody's flow broke, so it is no one's cell (ADR 0143).
-        .or(combineOrGroups([REAL_REPORT_OR_FILTER, NOT_INFERRED_OR_FILTER])!)
+        .or(REAL_REPORT_OR_FILTER)
         .order('id', { ascending: true })
         .range(from, from + PAGE - 1)
       if (error) {
@@ -138,8 +141,8 @@ export function registerExperienceHeatRoutes(app: Hono<{ Variables: Variables }>
         }
         return dbError(c, error)
       }
-      const page = (data ?? []) as unknown as HeatSourceRow[]
-      source.push(...page)
+      const page = (data ?? []) as unknown as Array<HeatSourceRow & { known_by?: string | null }>
+      source.push(...page.filter(someoneCouldMeetIt))
       if (page.length < PAGE) break
       if (source.length >= MAX_ROWS) {
         truncated = true

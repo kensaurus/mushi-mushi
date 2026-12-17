@@ -8,7 +8,7 @@
 
 import { isNotificationWebhookField, validateNotificationWebhookUrl } from '../../_shared/notification-webhook-url.ts';
 import type { Context, Hono } from 'npm:hono@4';
-import { guardSettings, markSettings } from '../../_shared/setting-marks-db.ts';
+import { askSettingGuard, sendSettingMarks } from '../../_shared/setting-guard.ts';
 import type { SettingChange } from '../../_shared/setting-marks.ts';
 import { isSpendLimitField, SPEND_LIMIT_FIELDS, validateSpendLimit } from '../../_shared/autofix-budget.ts';
 import type { Variables } from '../types.ts';
@@ -848,7 +848,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       const stored = (now ?? {}) as unknown as Record<string, number | string | null | undefined>;
       spend = limits.map((f) => ({ key: 'ai_budget' as const, part: f, from: stored[f] == null ? null : Number(stored[f]), to: updates[f] as number | null }));
     }
-    const guard = await guardSettings(c, db, { projectId: project.id as string, userId }, spend);
+    const guard = await askSettingGuard(c, project.id as string, spend);
     if (guard instanceof Response) return guard;
 
     // Audit first (ADR 0090): which settings change, and to what, except
@@ -870,7 +870,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       .upsert({ project_id: project.id, ...updates }, { onConflict: 'project_id' });
 
     if (error) return dbError(c, error);
-    await markSettings(db, { projectId: project.id as string, userId }, spend, guard.proofId);
+    await sendSettingMarks(project.id as string, userId, spend, guard.proofId);
     return c.json({ ok: true });
   });
 
