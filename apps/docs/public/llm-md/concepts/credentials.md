@@ -68,6 +68,8 @@ https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api
 
 Self-hosted and staging installs override via `apiEndpoint` / `MUSHI_API_ENDPOINT`. The CLI also accepts `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api` as an alias.
 
+The CLI, the MCP server and the VS Code extension send a key only to an `https://` endpoint, or to plain `http://` on the same machine (`localhost`, `127.0.0.1`, `[::1]`). For a self-host on another machine, put it behind HTTPS.
+
 ## Environment variable names
 
 | Stack | Project ID | API key |
