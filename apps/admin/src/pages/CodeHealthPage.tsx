@@ -50,6 +50,7 @@ import { codeHealthErrorsHint, codeHealthNoDataHint, codeHealthWarningsHint } fr
 import { pluralizeWithCount, consoleDate } from '../lib/format'
 import { changeWords, unknownKnownRows } from '../lib/unknownKnowns'
 import { CHIP_TONE, LINK_ACCENT } from '../lib/chipTone'
+import { BarCell } from '../components/signal/BarCell'
 import { StatusGlyph } from '../components/signal/StatusGlyph'
 import { holesSplit, holesSplitWords } from '../components/recipe/dependencyHoles'
 
@@ -154,7 +155,7 @@ function DependencyHolesLink({ projectId, problemsOnly }: { projectId: string; p
   if (line.problem) {
     return (
       // The mark stays on the sentence's first line: at 390 it sat alone above it (round 3).
-      <p className="flex items-start gap-2 rounded-sm border-l-2 border-danger bg-danger-muted/40 px-2.5 py-1.5 text-xs font-medium text-fg" data-testid="code-size-holes-link" data-problem="true">
+      <p data-tone="danger" className="notice flex items-start gap-2 text-sm font-medium text-fg" data-testid="code-size-holes-link" data-problem="true">
         <StatusGlyph tone="danger" label="Problem" className="mt-0.5 shrink-0" />
         <span className="min-w-0">
           {line.text}{' '}
@@ -166,7 +167,7 @@ function DependencyHolesLink({ projectId, problemsOnly }: { projectId: string; p
     )
   }
   return (
-    <p className="text-xs text-fg-secondary" data-testid="code-size-holes-link">
+    <p className="text-sm text-fg-secondary" data-testid="code-size-holes-link">
       {line.text}{' '}
       <Link to="/fullstack-audit#dependency-holes" className={LINK_ACCENT}>
         {line.link} →
@@ -201,7 +202,7 @@ function LocTrendChart({ series }: { series: BundleSeries }) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline gap-2">
-        <p className="text-2xs text-fg-secondary font-semibold">{series.label}</p>
+        <p className="text-xs text-fg-secondary font-semibold">{series.label}</p>
         <span
           className={`text-lg font-semibold tabular-nums ${overBudget ? 'text-danger' : 'text-fg'}`}
         >
@@ -258,7 +259,7 @@ function BundleTrendChart({ series }: { series: BundleSeries }) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline gap-2">
-        <p className="text-2xs text-fg-secondary font-semibold">{series.label}</p>
+        <p className="text-xs text-fg-secondary font-semibold">{series.label}</p>
         <span className={`text-lg font-semibold tabular-nums ${overTarget ? 'text-warn' : 'text-brand'}`}>
           {latestVal.toFixed(1)} KB
         </span>
@@ -330,7 +331,7 @@ function GodFileList({ findings }: { findings: GodFileFinding[] }) {
               </p>
               <p className="mt-0.5 text-xs text-fg-secondary">{f.message}</p>
               {f.suggested_fix?.hint != null && (
-                <p className="mt-1 text-2xs italic text-fg-faint">
+                <p className="mt-1 text-xs italic text-fg-faint">
                   Hint: {String(f.suggested_fix.hint)}
                   {f.suggested_fix.budget != null && (
                     <> (budget: {String(f.suggested_fix.budget)} LOC)</>
@@ -516,7 +517,7 @@ export function CodeHealthPage() {
 
       <DependencyHolesLink projectId={projectId} problemsOnly={false} />
 
-      <div className="flex w-full min-w-0 flex-col gap-6">
+      <div className="flex w-full min-w-0 flex-col gap-[var(--page-gap,1.5rem)] empty:hidden">
         {codeHealth && hasAnyData && (
           <>
             {oversized.length > 0 && (
@@ -590,11 +591,11 @@ export function CodeHealthPage() {
                   </span>
                 }
               >
-                <ul className="divide-y divide-edge-subtle/50 text-sm" data-testid="code-lives-with">
+                <ul className="divide-y divide-rule-subtle text-sm" data-testid="code-lives-with">
                   {livesWith.map((row) => (
-                    <li key={row.kind} className="flex items-baseline gap-3 px-1 py-1.5">
+                    <li key={row.kind} className="flex items-center gap-3 py-2">
                       <span className="min-w-0 flex-1 text-fg-secondary">{row.label}</span>{' '}
-                      <span className="font-semibold tabular-nums text-fg">{row.value}</span>{' '}
+                      <BarCell value={row.value} max={Math.max(...livesWith.map((r) => r.value))} tone="neutral" text={<span className="text-sm">{row.value.toLocaleString('en-US')}</span>} widthClass="w-40 max-sm:w-16" />{' '}
                       <span className="w-20 text-right text-2xs tabular-nums text-fg-muted">
                         {changeWords(row.change) ?? 'first count'}
                       </span>

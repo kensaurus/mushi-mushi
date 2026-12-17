@@ -11,6 +11,7 @@
  *       GET /v1/admin/releases?limit=50  (published ones become markers)
  */
 
+import type { ReactNode } from 'react'
 import { Btn, Card, Loading } from '../ui'
 import { PageLoadError } from '../PageLoadError'
 import { MetricTimeline } from '../charts/MetricTimeline'
@@ -68,7 +69,7 @@ export function buildMetricViews(points: readonly MetricPoint[], spikes: readonl
 }
 
 /** Detector ids in words. */
-function spikeKind(method: string): string {
+export function spikeKind(method: string): string {
   if (method === 'release-regression') return 'Started with a release'
   if (method === 'page-hinkley') return 'Slow drift'
   return 'Sudden jump'
@@ -78,10 +79,13 @@ export function SpikesOverview({
   projectId,
   onConfirm,
   onDismiss,
+  otherwise = null,
 }: {
   projectId: string
   onConfirm: (id: string) => Promise<void>
   onDismiss: (id: string) => Promise<void>
+  /** Shown when no metric has points to draw. */
+  otherwise?: ReactNode
 }) {
   const series = usePageData<{ data: MetricPoint[] }>(`/v1/admin/metric-series?project_id=${projectId}`, { deps: [projectId] })
   const anomalies = usePageData<{ data: Spike[] }>(`/v1/admin/anomalies?project_id=${projectId}&limit=200&status=`, { deps: [projectId] })
@@ -95,7 +99,7 @@ export function SpikesOverview({
   if (series.loading && !series.data) return <Loading text="Drawing your metrics…" />
 
   const views = buildMetricViews(series.data?.data ?? [], anomalies.data?.data ?? [])
-  if (views.length === 0) return null
+  if (views.length === 0) return <>{otherwise}</>
   const markers = (releases.data?.data ?? [])
     .filter((r) => r.project_id === projectId && r.published_at)
     .map((r) => ({ ts: r.published_at as string, label: r.version ?? r.title ?? 'Release' }))
@@ -122,7 +126,7 @@ export function SpikesOverview({
           {v.open.length > 0 ? (
             <ul className="list-none space-y-1.5 p-0" aria-label={`Spikes to check on ${v.name}`}>
               {v.open.slice(0, 3).map((s) => (
-                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="min-w-0 text-fg-secondary">
                     <span className="font-medium text-danger">{spikeKind(s.method)}</span>
                     {' · '}
@@ -143,12 +147,12 @@ export function SpikesOverview({
               ) : null}
             </ul>
           ) : (
-            <p className="text-2xs text-fg-muted">No spike waiting on this metric.</p>
+            <p className="text-xs text-fg-muted">No spike waiting on this metric.</p>
           )}
         </Card>
       ))}
       {views.length > shown.length ? (
-        <p className="text-2xs text-fg-muted">{pluralizeWithCount(views.length - shown.length, 'more metric')} on the Metrics tab.</p>
+        <p className="text-xs text-fg-muted">{pluralizeWithCount(views.length - shown.length, 'more metric')} on the Metrics tab.</p>
       ) : null}
     </section>
   )

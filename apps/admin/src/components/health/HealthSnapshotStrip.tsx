@@ -179,7 +179,7 @@ function CallSplit({ errorPct, fallbackPct }: { errorPct: number; fallbackPct: n
   const backup = Math.max(0, Math.min(100 - failed, fallbackPct))
   const ok = 100 - failed - backup
   return (
-    <span className="flex h-2 w-24 overflow-hidden rounded-xs bg-surface-overlay" role="img" aria-label={`${ok}% answered, ${backup}% by the backup model, ${failed}% failed`} data-testid="health-call-split">
+    <span className="flex h-2 w-full max-w-64 overflow-hidden rounded-xs bg-surface-overlay" role="img" aria-label={`${ok}% answered, ${backup}% by the backup model, ${failed}% failed`} data-testid="health-call-split">
       <span className="ci-grow-x bg-st-passed" style={{ width: `${ok}%` }} />
       <span className="bg-st-slow" style={{ width: `${backup}%` }} />
       <span className="bg-st-failed" style={{ width: `${failed}%` }} />
