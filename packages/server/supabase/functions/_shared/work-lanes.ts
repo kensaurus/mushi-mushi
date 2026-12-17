@@ -241,7 +241,10 @@ const SECURITY_SOURCES = new Set(['security_check', 'security_advisory', 'securi
 /**
  * Pure: a report that is security work: `risk_kind = 'security'` (ADR 0143),
  * a security finding's source, the "security" category, or any security
- * check record on it (a hold is only ever put on a security finding) (C2).
+ * check record on it (C2). A security check record is not always about
+ * security (some holds are for another reason, such as a wrong repository);
+ * counting those too only keeps more reports off a machine without the
+ * sandbox, which is the safe side.
  */
 export function isSecurityWork(r: { source?: string | null; category?: string | null; risk_kind?: string | null; custom_metadata?: unknown }): boolean {
   const check = (r.custom_metadata as { security_check?: unknown } | null)?.security_check
