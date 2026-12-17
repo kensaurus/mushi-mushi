@@ -15,6 +15,8 @@ export const SETTING_KEYS = [
   'promise_target_high',
   'promise_target_other',
   'decide_for_me',
+  'merge_without_ci',
+  'ready_local_drafts',
   'north_star_baseline',
   'release_ring',
   'release_flag',
@@ -65,7 +67,10 @@ export function loosens(c: SettingChange): boolean {
     case 'promise_target_high':
     case 'promise_target_other':
       return c.to !== null && (c.from === null || Number(c.to) < Number(c.from))
+    // Each lets a fix merge with less checked by a person or by CI.
     case 'decide_for_me':
+    case 'merge_without_ci':
+    case 'ready_local_drafts':
       return c.to === true
     // Which app speaks for the users; null goes back to what the data says.
     case 'north_star_baseline':

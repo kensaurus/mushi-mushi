@@ -121,7 +121,11 @@ describe('the rule (pure)', () => {
   it("the app's record: at or over half needing a person is likely; no record is likely (unknown is never low)", () => {
     const rows = (needed: number, of: number) => Array.from({ length: of }, (_, i) => ({ neededPerson: i < needed }))
     expect(likelyNeedsPerson(rows(5, 10)).likely).toBe(true)
-    expect(likelyNeedsPerson(rows(4, 10))).toMatchObject({ likely: false, basis: '4 of the last 10 reviewed low-risk fixes needed a person' })
+    // Under half is not enough: the whole 95% interval must be (Wilson, as the console judges shares).
+    expect(likelyNeedsPerson(rows(4, 10))).toMatchObject({ likely: true, basis: '4 of the last 10 reviewed low-risk fixes needed a person; too close to call' })
+    expect(likelyNeedsPerson(rows(14, 30))).toMatchObject({ likely: true, basis: '14 of the last 30 reviewed low-risk fixes needed a person; too close to call' })
+    expect(likelyNeedsPerson(rows(7, 30))).toMatchObject({ likely: false, basis: '7 of the last 30 reviewed low-risk fixes needed a person' })
+    expect(likelyNeedsPerson(rows(0, 12)).likely).toBe(false)
     // Too few to tell is no record.
     expect(likelyNeedsPerson(rows(0, 9))).toMatchObject({ likely: true, basis: 'only 9 low-risk fixes were reviewed so far, too few to tell' })
     expect(likelyNeedsPerson([])).toMatchObject({ likely: true, of: 0 })
@@ -243,7 +247,7 @@ describe('dispatchFixForReport with attention_budget on (ring 0)', () => {
 
   it('a checked high-risk security fix starts in a full week, two open at most; a suspected or ungraded one waits', async () => {
     // `security_check` is the column alias PostgREST answers; the fake database does not rename.
-    const finding = { source: 'api', severity: 'high', security_check: {} }
+    const finding = { source: 'api', severity: 'high', hold_reason: 'Security hole: fixed in private first' }
     for (const [level, open, ok] of [['verified', 0, true], ['reproduced', 1, true], ['verified', 2, false], ['suspected', 0, false], [undefined, 0, false]] as const) {
       attn.resetAttentionCache()
       const d = db({ budget: 60, held: 1, report: { ...finding, evidence_level: level } })
@@ -258,8 +262,14 @@ describe('dispatchFixForReport with attention_budget on (ring 0)', () => {
     expect(await run('automatic')).toMatchObject({ ok: false, code: 'WAITING_FOR_TIME' })
   })
 
+  it('a hold alone is no security mark; its written reason is', async () => {
+    const d = db({ budget: 60, held: 1, record: 'clean', report: { source: 'api', hold_reason: 'the fix goes to the wrong repository' } })
+    d.table('attention_starts').push(...started(3))
+    expect(await run('automatic')).toMatchObject({ ok: true })
+  })
+
   it('a security finding an agent filed is high risk whatever files it names', async () => {
-    const d = db({ budget: 60, held: 1, record: 'clean', report: { source: 'api', security_check: {} } })
+    const d = db({ budget: 60, held: 1, record: 'clean', report: { source: 'api', hold_reason: 'security, until the fix is live' } })
     d.table('attention_starts').push(...started(3))
     expect((await run('automatic')).message).toMatch(/touches high-risk code/)
   })
@@ -369,7 +379,8 @@ describe('dispatchFixForReport with attention_budget on (ring 0)', () => {
     d.table('reports').push(
       { id: id(1), project_id: P, source: 'ux_scorecard', description: 'It looks odd.' },
       { id: id(2), project_id: P, source: 'ux_scorecard', component: 'package.json' },
-      { id: id(3), project_id: P, source: 'ux_scorecard', component: 'src/a.tsx', regressed_at: NOW_ISO },
+      // Low risk by its files, but serious and seen again after its fix went live: first.
+      { id: id(3), project_id: P, source: 'ux_scorecard', component: 'src/a.tsx', severity: 'high', reopened_at: NOW_ISO },
       // As urgent as the second one, but less severe: it waits.
       { id: id(4), project_id: P, source: 'ux_scorecard', component: 'package.json', severity: 'low' },
     )
@@ -413,6 +424,17 @@ describe('attentionSummary: what Home and Promises show', () => {
     expect(s?.week).toEqual({ budgetMinutes: 60, backlogShare: 0.5, forNewMinutes: 30, usedMinutes: 20, leftMinutes: 10, started: 2 })
     expect(s?.securityExtra).toMatchObject({ open: 1, max: 2, items: [{ projectId: P, reportId: 'r-started-security_extra-0' }] })
     expect(s?.waitingBy).toEqual({ security: 0, cameBack: 0, high: 1, unknown: 0, low: 0 })
+    // Nothing stamped the start of the week in this fake: not read, never a made-up date.
+    expect(s?.countingSince).toBeNull()
+    expect(s?.startedByYou).toEqual({ count: 0, leastMinutes: 0 })
+  })
+
+  it("counts the owner's own starts of the week, once per report, and never an agent's", async () => {
+    const d = db({ budget: 60, held: 1 })
+    const job = (report_id: string, requested_by: string, trigger = 'manual', status = 'completed') => ({ project_id: P, report_id, requested_by, status, created_at: NOW_ISO, dispatch_metadata: { trigger } })
+    d.table('fix_dispatch_jobs').push(job(NEW, OWNER), job(NEW, OWNER), job('r-past-0', OWNER), job('r-agent', 'agent-account'), job('r-auto', OWNER, 'automatic'), job('r-skipped', OWNER, 'manual', 'skipped'))
+    // NEW names a file of an app whose low-risk fixes need a person; r-past-0 too: both at the floor.
+    expect((await attn.attentionSummary(state.db as never, OWNER, P))?.startedByYou).toEqual({ count: 2, leastMinutes: 20 })
     expect((await attn.attentionSummary(state.db as never, '00000000-0000-4000-8000-0000000000bb', P))?.canSet).toBe(false)
   })
 })

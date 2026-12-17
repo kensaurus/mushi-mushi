@@ -372,6 +372,14 @@
     "packages/server/supabase/migrations/20261218200000_budget_flow_and_accepted_unread.sql": {
       "reason": "Changed on the branch before it was ever applied (it gained the empty reports.evidence_level column). Applied to the hosted project once, on 2026-12-17, with exactly this code.",
       "hash": "b7746577b17f2c95"
+    },
+    "deploy/helm/migrations/20261218210000_report_provenance.sql": {
+      "reason": "Changed on the branch before it was ever applied: it gained the evidence basis (evidence_checks, author_model, checked_by) and the start of the automatic week. Applied once, with the final code, just before the merge.",
+      "hash": "cb1d1cbc287cdb66"
+    },
+    "packages/server/supabase/migrations/20261218210000_report_provenance.sql": {
+      "reason": "Changed on the branch before it was ever applied: it gained the evidence basis (evidence_checks, author_model, checked_by) and the start of the automatic week. Applied once, with the final code, just before the merge.",
+      "hash": "cb1d1cbc287cdb66"
     }
   }
 }

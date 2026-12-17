@@ -32,8 +32,8 @@
  *        (a console view of a minute or more of that head, or a GitHub review: diff-read-db.ts).
  *        Without one the "fine" is recorded as acknowledged (read_via 'none'): it never clears the
  *        hold, never counts as read and never lets the merge queue merge. A batch of
- *        'accept_unread' may hold any risk, because it claims nothing was read; it is never mixed
- *        with the other outcomes.
+ *        'accept_unread' holds low and medium risk only, like a batch of "fine", and is never mixed with
+ *        the other outcomes. A high-risk one is accepted on its own, with its own check.
  *
  *   A person only: a console session (jwtAuth, never an API key or MCP), and a console that reports
  *   automation (navigator.webdriver, a headless or driver user agent) is refused, the same rule as
@@ -178,8 +178,8 @@ export function registerHeldFixesRoutes(app: Hono<{ Variables: Variables }>): vo
       helds.push(held)
     }
     // r4 P0-1: one proof for many is for low-risk fixes only; a high-risk one needs its own read.
-    // Accepting without reading claims no read, so it may cover any risk.
-    const risky = accepting > 0 ? [] : helds.filter((h) => h.high)
+    // r4 P0-1, and ADR 0142 for accepting without reading: one check for many is for low and medium risk.
+    const risky = helds.filter((h) => h.high)
     if (risky.length > 0) {
       return jsonError(
         c,
@@ -323,11 +323,12 @@ async function readHeldAttempt(db: Db, projectId: string, attemptId: string): Pr
     .eq('project_id', projectId)
     .maybeSingle()
   if (error) return 'read_failed'
-  const at = attempt as (HeldAttempt['attempt'] & { files_changed?: unknown }) | null
-  if (!at) return null
-  const files = Array.isArray(at.files_changed) ? at.files_changed.filter((f): f is string => typeof f === 'string') : []
+  const row = attempt as (HeldAttempt['attempt'] & { files_changed?: unknown }) | null
+  if (!row) return null
+  // A copy: the row read is never changed.
+  const { files_changed, ...at } = row
+  const files = Array.isArray(files_changed) ? files_changed.filter((f): f is string => typeof f === 'string') : []
   const high = heldRiskOf(files).isHigh
-  delete at.files_changed
   const { data: review } = await db
     .from('fix_reviews')
     .select('verdict')

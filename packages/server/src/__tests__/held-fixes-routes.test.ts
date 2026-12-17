@@ -253,11 +253,16 @@ describe('ADR 0142: accepting without reading', () => {
   const accept = (ids: string[], body: Record<string, unknown> = { personProof: true }) =>
     app().request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({ ...body, items: ids.map((attemptId) => ({ attemptId, outcome: 'accept_unread' })) }))
 
-  it('takes a listed batch off the unread count at any risk, as its own kind: no read, no cleared hold', async () => {
-    const res = await accept([HIGH, LOW])
-    expect(res.status).toBe(200)
+  it('a high-risk fix is accepted on its own, with its own check; a batch of low and medium risk under one', async () => {
+    const batch = await accept([HIGH, LOW])
+    expect([batch.status, ((await batch.json()) as { error: { code: string } }).error.code]).toEqual([400, 'ONE_AT_A_TIME'])
+    expect(db.table('fix_hold_decisions')).toEqual([])
+    const one = await app().request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'accept_unread', personProof: true }))
+    expect(one.status).toBe(200)
+    amr = [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) - 1 }]
+    expect((await accept([LOW])).status).toBe(200)
     const claims = (db.rpcCalls as Array<{ fn: string; args: Record<string, unknown> }>).filter((c) => c.fn === 'claim_person_proof')
-    expect(claims.map((c) => c.args)).toMatchObject([{ p_purpose: 'hold_accept_unread', p_items: [HIGH, LOW] }])
+    expect(claims.map((c) => c.args)).toMatchObject([{ p_purpose: 'hold_accept_unread', p_items: [HIGH] }, { p_purpose: 'hold_accept_unread', p_items: [LOW] }])
     expect((db.table('fix_hold_decisions') as Array<Record<string, unknown>>).map((d) => [d.outcome, d.evidence, d.read_via])).toEqual([['accepted_unread', 'person_verified', null], ['accepted_unread', 'person_verified', null]])
     expect(db.table('fix_verified_reads')).toEqual([])
     expect(checked.calls).toEqual([])
