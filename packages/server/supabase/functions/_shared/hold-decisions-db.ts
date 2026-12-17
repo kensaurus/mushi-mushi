@@ -387,13 +387,12 @@ export async function loadHeldShips(
       if (reverted) counts.reverted++
       if (isHigh) counts.high++
       if (isHigh && unread) {
-        const least = heldReadLeastMinutes(read.bucket)
         counts.highUnreviewed++
-        counts.highUnreadLeastMinutes += least
+        counts.highUnreadLeastMinutes += heldReadLeastMinutes(read.bucket)
         if (unknownRisk || (tier ?? 1) <= 2) counts.leadUnreviewed++
         if (aged) {
           counts.agedOutHigh++
-          counts.agedOutLeastMinutes += least
+          counts.agedOutLeastMinutes += heldReadLeastMinutes(read.bucket)
         }
       }
       if (aged && unread) counts.agedOutUnread++
