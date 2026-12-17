@@ -13418,19 +13418,26 @@ renamed or removed.
 
 ## Report type colours
 
-The report panel opens on six tiles, one per kind of report, each with its own
-icon and colour: Bug (red), Slow (amber), Looks wrong (violet), Confusing
-(blue), Idea (green) and Other (grey). The picked type tints the panel header
-and the prompt in the text box changes to match it. These colours come from
-`MUSHI_REPORT_TYPE_COLORS` in `@mushi-mushi/core`, with a light and a dark set
-that each reach WCAG AA on the panel. They are not CSS tokens: your accent
-still colours the Send button and focus rings, and the type colours never
-replace it ([ADR 0070](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0070-report-screen-leads-with-colour-coded-type-tiles.md)).
+The report panel asks three things, all optional: what you were trying to do,
+what happened, and anything else in your own words
+([ADR 0141](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0141-the-report-screen-asks-intent-first.md)).
+Mushi Mushi works out the kind of report, so there are no built-in type tiles to
+pick first.
 
-Your own `widget.categories` stay behind **More…**. A category whose `id` is
-`bug`, `slow`, `visual` or `confusing` relabels that tile and keeps its colour.
-Set `featureRequestLabel` to rename the Idea tile and `featureRequestDescription`
-to change its prompt.
+Each kind keeps its colour: Bug (red), Slow (amber), Looks wrong (violet),
+Confusing (blue), Idea (green) and Other (grey). A type set with
+`open({ category })`, or one of your own `widget.categories`, tints the panel
+header. These colours come from `MUSHI_REPORT_TYPE_COLORS` in
+`@mushi-mushi/core`, with a light and a dark set that each reach WCAG AA on the
+panel. They are not CSS tokens: your accent still colours the Send button and
+focus rings, and the type colours never replace it
+([ADR 0070](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0070-report-screen-leads-with-colour-coded-type-tiles.md)).
+
+Your own `widget.categories` show as tiles after the words. A category whose
+`id` is `bug`, `slow`, `visual` or `confusing` keeps that kind's colour and icon.
+"It's an idea, not a problem" is a link under the words; set
+`featureRequestDescription` to change the idea prompt, or
+`featureRequestCard: false` to hide the link.
 
 ## Contrast rule
 
@@ -24431,7 +24438,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/orgs/{orgId}/connector-actions` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/orgs/{orgId}/connector-actions` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/orgs/{orgId}/connectors` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/orgs/{orgId}/digest` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/orgs/{orgId}/digest` | API key or console session | `contract-debt` | api-repo |
 | PATCH | `/v1/admin/orgs/{orgId}/domains/{id}` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
 | PUT | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
@@ -31667,6 +31674,22 @@ reads it with its 95% range. It meets the target when the whole range is at or a
 when the whole range is below it, and says **Can't tell yet** when the range crosses the target:
 12 of 15 against 80% could be anywhere from 55% to 93%. A count held to "none" is exact. On a
 phone the table stacks, one line per cell.
+
+### Whose voice the numbers test
+
+Each app's numbers count its own reports. Above the table, one line names your **north-star
+baseline**: the app whose numbers stand for your users. By default it is your app with the most
+reports from its users in the last 30 days. As the app's owner you can pick another under the line,
+or let the data pick again. On Mushi Mushi's own app the line also says that its users are its
+builders, so its numbers test Mushi Mushi, not your users.
+
+Under N4, **Confirmed after shipping** counts the fixes shipped in the last 30 days that a person
+or a re-check verified after they shipped. It is a lower bound: a bug confirmed by its acceptance
+check or by its error going quiet shows as Confirmed on its own page, and is not counted here yet.
+
+N2 (keep the time span) shows, from the reports your users sent, how long the page took to show
+its main content and how much it jumped while loading (both at the 75th percentile), beside the
+slowest response to a tap. They are moments someone reported, not every visit, so they have no target.
 
 ### What waits for you to read
 

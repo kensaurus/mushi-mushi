@@ -489,7 +489,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/promises",
     markdown: "admin/promises.md",
     keywords: ["admin", "promises"],
-    headings: ["What waits for you to read", "Predicted numbers"],
+    headings: ["Whose voice the numbers test", "What waits for you to read", "Predicted numbers"],
     excerpt: "Promises in the Mushi Mushi console shows each of the seven promises' numbers for your users and for everyone, against their targets.",
   },
   {

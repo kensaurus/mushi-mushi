@@ -191,6 +191,8 @@ export function ReportsTable({
               <th scope="col" className={`${REPORTS_TABLE_COL.stripe} p-0`} aria-label="Severity stripe" />
               <th scope="col" className={`${REPORTS_TABLE_COL.checkbox} ${TABLE_CELL.pxLead} py-2 text-left pl-3`}>
                 {srOnly ? null : (
+                // A 26 px target around the 14 px box, the header's height unchanged (owner's console audit, 2.5.8).
+                <label className="-m-1.5 inline-flex cursor-pointer p-1.5">
                 <input
                   type="checkbox"
                   aria-label={allSelected ? 'Deselect all on page' : 'Select all on page'}
@@ -201,6 +203,7 @@ export function ReportsTable({
                   onChange={onToggleSelectAll}
                   className="h-3.5 w-3.5 accent-brand"
                 />
+                </label>
                 )}
               </th>
               {/* Summary text isn't a sortable field — the column shows the

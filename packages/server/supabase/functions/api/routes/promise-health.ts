@@ -26,6 +26,9 @@
  *          sets one, its number reads Needs you, "no target set by the owner": nothing picks it for them.
  *          The GET says `canSetTargets` so the console offers the control only to the owner.
  *
+ *          GET /v1/admin/projects/:id/promise-owner (PR 5 of the same audit): `attention` and `baseline`
+ *          below, read apart from promise-health so the tiles never wait on them.
+ *
  *          `attention` (owner's console audit, 2026-12-16): the app owner's supervision debt, weekly
  *          reading time and the automatic fixes that waited for it (attention-budget-db.ts), the one
  *          number the gate uses. Null when it could not be read.
@@ -38,6 +41,14 @@
  *          { wait }, why an app's next automatic fix waits for the owner's time, or null to start it,
  *          for the gate where fixes start (attention-gate.ts in api, api-ext and api-loop, which cannot
  *          carry the debt computation). The waits are recorded for Home.
+ *
+ *          `baseline` (owner's console audit, 2026-12-16): the app whose numbers stand for "your users"
+ *          (north-star-baseline.ts): the owner's choice, else their app with the most reports from its
+ *          users in 30 days, and whether this app is it. Null when it could not be read.
+ *
+ *          PUT /v1/admin/projects/:id/north-star-baseline  { baselineProjectId }  (same audit): the
+ *          app owner picks one of their apps as the baseline, or null to go back to the data's pick.
+ *          Owner only, audited first.
  *
  *          Served by api-repo since 2026-12-16 (api, api-ext, api-loop and api-more are at their upload
  *          budgets); `api` forwards the paths.
@@ -55,6 +66,7 @@ import { requireAudit } from '../../_shared/audit-required.ts'
 import { attentionSummary, gateAnswer, writeBudget } from '../../_shared/attention-budget-db.ts'
 import { ATTENTION_VERDICT_PATH } from '../../_shared/attention-gate.ts'
 import { parseBudgetMinutes } from '../../_shared/attention-budget.ts'
+import { northStarBaseline, writeBaseline } from '../../_shared/north-star-baseline.ts'
 
 /** A share 0..1, or null to clear it; undefined when the body did not say (left as it is). */
 function targetOf(v: unknown): number | null | undefined | 'bad' {
@@ -74,14 +86,31 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const access = await userCanAccessProject(db, c.get('userId') as string, projectId)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404)
     const now = new Date()
-    const [inputs, predicted, attention] = await Promise.all([
+    const [inputs, predicted] = await Promise.all([
       loadPromiseHealthInputs(db, projectId, now, { ownDisplays: c.req.query('own_displays') === '1' }),
       readPredicted(db, projectId, now.getTime()),
-      attentionSummary(db, c.get('userId') as string, projectId).catch(() => null),
     ])
     const everyone = buildPromiseHealth(inputs, now, 'everyone')
     // Predicted numbers ride beside the promises, never in their metrics: they never count toward a state.
-    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, attention, canSetTargets: access.role === 'owner' } })
+    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, canSetTargets: access.role === 'owner' } })
+  })
+
+  // The owner's side of the promise numbers, read apart so Home's tiles never wait on it (owner's console
+  // audit, 2026-12-16, PR 5: summing the debt across 11 apps put promise-health at 2.4 s cold and Home's
+  // LCP at 4.8 s). `attention` and `baseline`, each null when it could not be read.
+  app.get('/v1/admin/projects/:id/promise-owner', jwtAuth, async (c: Ctx) => {
+    const parsed = parseUuidParam(c)
+    if (!parsed.ok) return parsed.error
+    const projectId = parsed.value
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const access = await userCanAccessProject(db, userId, projectId)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404)
+    const [attention, baseline] = await Promise.all([
+      attentionSummary(db, userId, projectId).catch(() => null),
+      northStarBaseline(db, userId, projectId).catch(() => null),
+    ])
+    return c.json({ ok: true, data: { projectId, attention, baseline } })
   })
 
   app.put('/v1/admin/projects/:id/promise-targets', jwtAuth, async (c: Ctx) => {
@@ -126,6 +155,34 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const reportIds = Array.isArray(body?.reportIds) ? body.reportIds.filter((r): r is string => typeof r === 'string' && uuid.test(r)).slice(0, 20) : []
     const wait = await gateAnswer(getServiceClient(), { projectId, reportIds, reserve: body?.reserve === true })
     return c.json({ ok: true, data: { wait } })
+  })
+
+  app.put('/v1/admin/projects/:id/north-star-baseline', jwtAuth, async (c: Ctx) => {
+    const parsed = parseUuidParam(c)
+    if (!parsed.ok) return parsed.error
+    const projectId = parsed.value
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const access = await userCanAccessProject(db, userId, projectId)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found.', 404)
+    if (access.role !== 'owner') return jsonError(c, 'FORBIDDEN', "Only the app's owner picks the baseline app.", 403)
+    const body = (await c.req.json().catch(() => null)) as { baselineProjectId?: unknown } | null
+    const raw = body?.baselineProjectId
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    if (raw !== null && !(typeof raw === 'string' && uuid.test(raw))) return jsonError(c, 'VALIDATION_ERROR', 'Send one of your app ids, or null to let the data pick.', 400)
+    const refused = await requireAudit(c, db, {
+      projectId,
+      actorId: userId,
+      action: 'settings.updated',
+      resourceType: 'owner_console_settings',
+      resourceId: userId,
+      metadata: { north_star_baseline: raw },
+    })
+    if (refused) return refused
+    const out = await writeBaseline(db, userId, raw as string | null)
+    if (out === 'not_theirs') return jsonError(c, 'NOT_FOUND', 'That app is not one of yours.', 404)
+    if (out === 'failed') return jsonError(c, 'NOT_SAVED', 'Mushi Mushi could not save the baseline app. Try again.', 503)
+    return c.json({ ok: true, data: { projectId, baselineProjectId: raw } })
   })
 
   app.put('/v1/admin/projects/:id/attention-budget', jwtAuth, async (c: Ctx) => {
