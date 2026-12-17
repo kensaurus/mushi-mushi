@@ -282,13 +282,13 @@ async function run() {
     console.log('\nResources')
     const dashUri = await client.readResource({ uri: 'project://dashboard' })
     check('project://dashboard mime', dashUri.contents[0].mimeType, 'application/json')
-    check('project://dashboard payload', JSON.parse(dashUri.contents[0].text).pending, 3)
+    check('project://dashboard payload', toolJsonOf({ content: dashUri.contents }).pending, 3)
 
     const statsUri = await client.readResource({ uri: 'project://stats' })
-    check('project://stats payload', JSON.parse(statsUri.contents[0].text).total, 42)
+    check('project://stats payload', toolJsonOf({ content: statsUri.contents }).total, 42)
 
     const settingsUri = await client.readResource({ uri: 'project://settings' })
-    check('project://settings payload', JSON.parse(settingsUri.contents[0].text).stage1_model, 'claude-sonnet-4-6')
+    check('project://settings payload', toolJsonOf({ content: settingsUri.contents }).stage1_model, 'claude-sonnet-4-6')
 
     console.log('\nError surfacing (scope denial)')
     await client.close()

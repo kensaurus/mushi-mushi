@@ -2730,7 +2730,7 @@ function handleResourcesList(): Record<string, unknown> {
   return {
     resources: MCP_DISCOVERY.resources
       .filter(({ uri }) => (HOSTED_RESOURCE_URIS as readonly string[]).includes(uri))
-      .map(({ uri, name, title, description }) => ({ uri, name, title, description, mimeType: 'application/json' })),
+      .map(({ uri, name, title, description }) => ({ uri, name, title, description, mimeType: UNWRAPPED_RESOURCES.has(uri) ? 'application/json' : 'text/plain' })),
   }
 }
 
@@ -2741,10 +2741,22 @@ async function handleResourcesRead(params: Record<string, unknown>, ctx: CallCon
   if (!target) throw new McpError(ERR_INVALID_PARAMS, `unknown resource uri: ${uri}`)
   if ('error' in target) throw new McpError(ERR_INVALID_PARAMS, target.error)
   const data = await apiCall(target.path, { headers: ctx.authHeaders })
+  // Every resource carries a project's own data: wrapped unless UNWRAPPED_RESOURCES lists it (none does).
   return {
-    contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
+    contents: [
+      UNWRAPPED_RESOURCES.has(uri)
+        ? { uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }
+        : { uri, mimeType: 'text/plain', text: wrapUntrustedJson(data, uri) },
+    ],
   }
 }
+
+/**
+ * Resource URIs whose text is NOT wrapped. Must equal the URIs of the
+ * UNWRAPPED_RESOURCES entries in packages/mcp/src/catalog.ts (none today);
+ * enforced by packages/mcp/scripts/check-catalog-sync.mjs.
+ */
+const UNWRAPPED_RESOURCES: ReadonlySet<string> = new Set<string>()
 
 function handlePromptsList(): Record<string, unknown> {
   return {

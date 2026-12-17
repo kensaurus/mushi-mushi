@@ -1364,7 +1364,23 @@ export interface ResourceSpec {
   title: string;
   description: string;
   scope: McpScope;
+  /**
+   * The resource can carry text Mushi Mushi did not write (report summaries,
+   * names and settings people typed, SDK-reported origins). Both transports
+   * wrap every resource's text in data delimiters unless UNWRAPPED_RESOURCES
+   * lists it; scripts/check-catalog-sync.mjs fails on a resource that has
+   * neither this flag nor an UNWRAPPED_RESOURCES entry, or both.
+   */
+  returnsUntrusted?: true;
 }
+
+/**
+ * The resources whose text is NOT wrapped in data delimiters, each with why
+ * (the same rule as UNWRAPPED_TOOLS). Every resource today carries a
+ * project's own data, so none is listed. The hosted copy is held to this one
+ * by scripts/check-catalog-sync.mjs.
+ */
+export const UNWRAPPED_RESOURCES: Readonly<Record<string, string>> = {};
 
 export const RESOURCE_CATALOG: ResourceSpec[] = [
   {
@@ -1374,6 +1390,7 @@ export const RESOURCE_CATALOG: ResourceSpec[] = [
     description:
       'Loop health snapshot — stage counts, bottleneck, recent activity (same payload the admin console polls).',
     scope: 'mcp:read',
+    returnsUntrusted: true,
   },
   {
     name: 'project_stats',
@@ -1381,6 +1398,7 @@ export const RESOURCE_CATALOG: ResourceSpec[] = [
     title: 'Project stats',
     description: 'Report counts, category breakdown, severity distribution.',
     scope: 'mcp:read',
+    returnsUntrusted: true,
   },
   {
     name: 'project_settings',
@@ -1388,6 +1406,7 @@ export const RESOURCE_CATALOG: ResourceSpec[] = [
     title: 'Project settings',
     description: 'Project configuration — autofix agent, plugins enabled, ontology, LLM budgets.',
     scope: 'mcp:read',
+    returnsUntrusted: true,
   },
   {
     name: 'privacy_status',
@@ -1399,6 +1418,7 @@ export const RESOURCE_CATALOG: ResourceSpec[] = [
       'Agents should read this before dispatching a fix to confirm that client data stays within the expected boundary. ' +
       "Reads as project data does not leave the project's own LLM account when byok_configured=true.",
     scope: 'mcp:read',
+    returnsUntrusted: true,
   },
   {
     name: 'evolution_history',
@@ -1410,6 +1430,7 @@ export const RESOURCE_CATALOG: ResourceSpec[] = [
       'or stalling (flat scores, same bugs re-appearing). Use before review to understand which bug classes ' +
       'the loop has already learned to handle, and which still need human attention.',
     scope: 'mcp:read',
+    returnsUntrusted: true,
   },
   {
     name: 'activation_status',
@@ -1419,6 +1440,7 @@ export const RESOURCE_CATALOG: ResourceSpec[] = [
       'Unified setup posture — SDK heartbeat, reports, GitHub, MCP readiness, QA stories, and the next best action. ' +
       'Agents should read this before guessing which onboarding step is blocking the user.',
     scope: 'mcp:read',
+    returnsUntrusted: true,
   },
   {
     name: 'project_integration_health',
@@ -1429,6 +1451,7 @@ export const RESOURCE_CATALOG: ResourceSpec[] = [
       'Check this before dispatching a fix to fail-fast on broken channels ' +
       'rather than burning LLM budget and discovering the failure mid-run.',
     scope: 'mcp:read',
+    returnsUntrusted: true,
   },
   {
     name: 'inventory_current',
@@ -1440,6 +1463,7 @@ export const RESOURCE_CATALOG: ResourceSpec[] = [
       'Subscribe to this resource to receive notifications/resources/updated when the inventory ' +
       'is re-crawled. Orchestrators can use this to enumerate work items and pick the next Action to fix.',
     scope: 'mcp:read',
+    returnsUntrusted: true,
   },
 ];
 

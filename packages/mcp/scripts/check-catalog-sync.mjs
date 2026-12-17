@@ -271,6 +271,42 @@ console.log(`\n── Check 3: Untrusted-output wrapping ───────�
   }
 }
 
+// CHECK 3b: the same rule for resources. Every RESOURCE_CATALOG entry is
+// flagged `returnsUntrusted: true` or listed in UNWRAPPED_RESOURCES (never
+// both), the hosted copy names the same URIs, and the hosted resources/read
+// wraps unless the URI is listed.
+console.log(`\n── Check 3b: Untrusted resource wrapping ───────────────────────────────────`)
+{
+  const body = canonicalContent.split('export const RESOURCE_CATALOG: ResourceSpec[] = [')[1]?.split('\n];')[0] ?? ''
+  const resources = []
+  let cur = null
+  for (const line of body.split('\n')) {
+    const n = line.match(/^ {4}name:\s*'([^']+)'/)
+    if (n) { cur = { name: n[1], uri: null, flagged: false }; resources.push(cur) }
+    const u = line.match(/^ {4}uri:\s*'([^']+)'/)
+    if (u && cur) cur.uri = u[1]
+    if (cur && /^ {4}returnsUntrusted:\s*true,/.test(line)) cur.flagged = true
+  }
+  const listSource = canonicalContent.match(/export const UNWRAPPED_RESOURCES[^=]*=\s*\{([\s\S]*?)\};/)?.[1]
+  const hostedSource = hostedContent.match(/const UNWRAPPED_RESOURCES[^=]*=\s*new Set(?:<string>)?\(\[?([\s\S]*?)\]?\)/)?.[1]
+  if (listSource === undefined) fail('Could not find UNWRAPPED_RESOURCES in packages/mcp/src/catalog.ts')
+  if (hostedSource === undefined) fail('Could not find the UNWRAPPED_RESOURCES set in packages/server/supabase/functions/mcp/index.ts')
+  if (!/UNWRAPPED_RESOURCES\.has\(uri\)\s*\?[\s\S]{0,200}?:\s*\{ uri, mimeType: 'text\/plain', text: wrapUntrustedJson\(data, uri\) \}/.test(hostedContent)) {
+    fail('The hosted resources/read does not wrap by default (expected UNWRAPPED_RESOURCES.has(uri) ? … : { uri, mimeType: \'text/plain\', text: wrapUntrustedJson(data, uri) })')
+  }
+  if (listSource !== undefined && hostedSource !== undefined) {
+    const listed = new Set([...listSource.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]))
+    const hostedUris = new Set([...hostedSource.matchAll(/'([^']+)'/g)].map((m) => m[1]))
+    let ok = resources.length > 0
+    for (const r of resources) {
+      if (r.flagged === listed.has(r.name)) { ok = false; fail(`resource "${r.name}" must be either flagged returnsUntrusted or listed in UNWRAPPED_RESOURCES, not ${r.flagged ? 'both' : 'neither'}`) }
+      if (listed.has(r.name) !== hostedUris.has(r.uri)) { ok = false; fail(`resource "${r.name}" (${r.uri}) is listed unwrapped on one transport only`) }
+    }
+    for (const name of listed) if (!resources.some((r) => r.name === name)) { ok = false; fail(`UNWRAPPED_RESOURCES names "${name}", which is not a catalog resource`) }
+    if (ok) info(`${resources.length} resources classified: ${resources.filter((r) => r.flagged).length} wrapped, ${listed.size} unwrapped, same on both transports`)
+  }
+}
+
 // CHECK 4: every API path a tool calls is a route the api function registers
 // Both servers proxy to the api function; a path with no handler 404s at
 // runtime, and a tool that swallows that failure returns null forever

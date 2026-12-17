@@ -29,6 +29,8 @@ import {
   CODEBASE_TOOL_CATALOG,
   MUSHI_SERVER_INSTRUCTIONS,
   UNWRAPPED_TOOLS,
+  UNWRAPPED_RESOURCES,
+  RESOURCE_CATALOG,
   routeUseMushiIntent,
   type McpScope,
 } from './catalog.js';
@@ -6701,6 +6703,32 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
               return block;
             }
             return { ...b, text: wrapUntrustedJson(b.text, name) };
+          }),
+        };
+      });
+    }
+  }
+
+  // ── Untrusted resource wrapping, by default ───────────────────────────────
+  // The same rule as tools: every resource's text is wrapped in data
+  // delimiters unless the catalog's UNWRAPPED_RESOURCES names it. A resource
+  // is read by URI; one the catalog does not know is wrapped too.
+  {
+    const unwrappedUris = new Set(RESOURCE_CATALOG.filter((r) => r.name in UNWRAPPED_RESOURCES).map((r) => r.uri));
+    type LowLevelServer = { _requestHandlers: Map<string, (...a: unknown[]) => unknown> };
+    const llServer = (server as unknown as { server: LowLevelServer }).server;
+    const sdkResourcesReadHandler = llServer?._requestHandlers?.get('resources/read');
+    if (typeof sdkResourcesReadHandler === 'function') {
+      llServer._requestHandlers.set('resources/read', async (...args: unknown[]) => {
+        const result = await sdkResourcesReadHandler(...args);
+        const r = result as { contents?: unknown } | null;
+        if (!r || typeof r !== 'object' || !Array.isArray(r.contents)) return result;
+        return {
+          ...r,
+          contents: r.contents.map((block: unknown) => {
+            const b = block as { uri?: unknown; text?: unknown; mimeType?: unknown };
+            if (typeof b?.text !== 'string' || isWrappedUntrusted(b.text) || (typeof b.uri === 'string' && unwrappedUris.has(b.uri))) return block;
+            return { ...b, mimeType: 'text/plain', text: wrapUntrustedJson(b.text, typeof b.uri === 'string' ? b.uri : 'resource') };
           }),
         };
       });
