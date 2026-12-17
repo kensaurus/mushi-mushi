@@ -79,6 +79,13 @@ const HOSTILE = [
 ]
 
 test('a hostile step, long or at the limit, is parsed in no time and opens nothing', async () => {
+  // Each pattern costs about 0.2 s once per process to compile (CI timed 134 ms on its first use).
+  // A slow pattern is slow on every run, so warming up first and timing the second pass still
+  // catches it.
+  for (const step of HOSTILE) {
+    await play(step)
+    stepDestination(step.slice(5), where)
+  }
   for (const step of HOSTILE) {
     const started = performance.now()
     const { opened } = await play(step)
