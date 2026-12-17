@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-17 · **1130** routes, 30 middleware, 505 forwarders.
+> Generated: 2026-12-17 · **1130** routes, 30 middleware, 498 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -290,7 +290,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/groups` | `jwtAuth` | jwt | checked | callerProjectIds | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | POST | `/v1/admin/groups/:id/merge` | `jwtAuth` | jwt | checked | callerCanAccessProject, callerProjectIds, canMergeReportGroups | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/growth/daily` | `adminOrApiKey` | adminOrApiKey | operator | The company growth scorecard; refused to project-bound keys and to keys or requests that name a project | internal | api-ext | `packages/server/supabase/functions/api/routes/landing-visits.ts` |
-| GET | `/v1/admin/growth/funnel` | `adminOrApiKey` | adminOrApiKey | checked | loadSignupToA1Summary | internal | api-more | `packages/server/supabase/functions/api/routes/growth.ts` |
+| GET | `/v1/admin/growth/funnel` | `adminOrApiKey` | adminOrApiKey | checked | loadSignupToA1Summary | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/health-checks` | `adminOrApiKey` | adminOrApiKey | checked | allowed, doctorRows, enumerateAccessibleProjectIds, projectIds, scopedIds, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/health-checks.ts` |
 | GET | `/v1/admin/health/cron` | `jwtAuth` | jwt | operator | Scheduled jobs' health; run rows and messages go to the operator only (isOperatorUser), others get per-job status | internal | api | `packages/server/supabase/functions/api/routes/health.ts` |
 | POST | `/v1/admin/health/cron/:job/trigger` | `jwtAuth` | jwt | checked | recoverStranded, requireProjectAdmin, resolveOwnedProject, runAnyJob | internal | api | `packages/server/supabase/functions/api/routes/health.ts` |
@@ -510,10 +510,10 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/projects/:id/audit-pipelines/:runId/not-filed` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/autofix` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/autofix.ts` |
 | POST | `/v1/admin/projects/:id/autofix/toggle` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/autofix.ts` |
-| GET | `/v1/admin/projects/:id/backend-spans` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-more | `packages/server/supabase/functions/api/routes/backend.ts` |
-| GET | `/v1/admin/projects/:id/backend/functions` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-more | `packages/server/supabase/functions/api/routes/backend.ts` |
-| GET | `/v1/admin/projects/:id/backend/logs` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-more | `packages/server/supabase/functions/api/routes/backend.ts` |
-| GET | `/v1/admin/projects/:id/backend/schema` | `jwtAuth` | jwt | checked | node, resolveOwnedProject | internal | api-more | `packages/server/supabase/functions/api/routes/backend.ts` |
+| GET | `/v1/admin/projects/:id/backend-spans` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
+| GET | `/v1/admin/projects/:id/backend/functions` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
+| GET | `/v1/admin/projects/:id/backend/logs` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
+| GET | `/v1/admin/projects/:id/backend/schema` | `jwtAuth` | jwt | checked | node, resolveOwnedProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | POST | `/v1/admin/projects/:id/breakdown-labels` | `jwtAuth` | jwt | checked | allowed, member, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/breakdown-labels.ts` |
 | GET | `/v1/admin/projects/:id/breakdown-labels/next` | `jwtAuth` | jwt | checked | accessibleProjectIds, allowed, member, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/breakdown-labels.ts` |
 | POST | `/v1/admin/projects/:id/codebase/analyze` | `adminOrApiKey` | adminOrApiKey | checked | allowed, assertProjectAccess, callerCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
@@ -1114,8 +1114,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/reports/batch` | `apiKeyAuth` | apiKey | checked | checkIngestQuota, ingestReport | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | GET | `/v1/reports/by-trace` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | GET | `/v1/reputation` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
-| GET | `/v1/schemas` | `public` | public | none | Index of the published JSON Schemas; the same document for every caller, no tenant data | internal | api-more | `packages/server/supabase/functions/api/routes/schemas.ts` |
-| GET | `/v1/schemas/:name` | `public` | public | none | One published JSON Schema; the same document for every caller, no tenant data | internal | api-more | `packages/server/supabase/functions/api/routes/schemas.ts` |
+| GET | `/v1/schemas` | `public` | public | none | Index of the published JSON Schemas; the same document for every caller, no tenant data | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
+| GET | `/v1/schemas/:name` | `public` | public | none | One published JSON Schema; the same document for every caller, no tenant data | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | POST | `/v1/sdk/activity` | `apiKeyAuth` | apiKey | checked | resolveEndUser | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | POST | `/v1/sdk/assistant` | `apiKeyAuth` | apiKey | checked | withAnthropicOrOpenAi | internal | api-more | `packages/server/supabase/functions/api/routes/sdk-assistant.ts` |
 | GET | `/v1/sdk/config` | `apiKeyAuth` | apiKey | checked | brandFooterDefaultForProject, normalizeSdkConfig | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
@@ -1312,7 +1312,6 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/fresh-eyes/test-account` | api | api-loop |
 | ALL | `/v1/admin/fullstack-audit/stats` | api | api-ext |
 | ALL | `/v1/admin/growth/daily` | api | api-ext |
-| ALL | `/v1/admin/growth/funnel` | api | api-more |
 | ALL | `/v1/admin/health-checks` | api | api-ext |
 | ALL | `/v1/admin/health/history` | api | api-ext |
 | ALL | `/v1/admin/health/integration/:kind` | api | api-ext |
@@ -1414,10 +1413,6 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:id/assistant/logs` | api | api-more |
 | ALL | `/v1/admin/projects/:id/attention-budget` | api, api-more | api-repo |
 | ALL | `/v1/admin/projects/:id/audit` | api | api-ext |
-| ALL | `/v1/admin/projects/:id/backend-spans` | api | api-more |
-| ALL | `/v1/admin/projects/:id/backend/functions` | api | api-more |
-| ALL | `/v1/admin/projects/:id/backend/logs` | api | api-more |
-| ALL | `/v1/admin/projects/:id/backend/schema` | api | api-more |
 | ALL | `/v1/admin/projects/:id/breakdown-labels` | api | api-more |
 | ALL | `/v1/admin/projects/:id/breakdown-labels/next` | api | api-more |
 | ALL | `/v1/admin/projects/:id/codebase/analyze` | api, api-more | api-repo |
@@ -1705,8 +1700,6 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/push/subscriptions` | api | api-ext |
 | ALL | `/v1/push/test` | api | api-ext |
 | ALL | `/v1/push/vapid-public-key` | api | api-ext |
-| ALL | `/v1/schemas` | api | api-more |
-| ALL | `/v1/schemas/:name` | api | api-more |
 | ALL | `/v1/sdk/activity` | api | api-loop |
 | ALL | `/v1/sdk/assistant` | api | api-more |
 | ALL | `/v1/sdk/hall-of-fame` | api | api-loop |

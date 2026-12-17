@@ -267,7 +267,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
 | GET | `/v1/admin/growth/daily` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/growth/funnel` | API key or console session | `contract-debt` | api-more |
+| GET | `/v1/admin/growth/funnel` | API key or console session | `contract-debt` | api-repo |
 
 ### admin/health-checks
 
@@ -761,8 +761,8 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/schemas` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
-| GET | `/v1/schemas/{name}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
+| GET | `/v1/schemas` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
+| GET | `/v1/schemas/{name}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 
 ### sdk
 

@@ -23,6 +23,7 @@ import {
   evaluateTenancy,
   ownCalls,
   serviceRoleOnly,
+  tenantKeyCovers,
   tenantNoun,
   type TenancyCatalog,
   type TenancyFk,
@@ -246,6 +247,76 @@ describe('evaluateTenancy', () => {
     checked.fks.push(fk('invoices', 'customer_id', 'customers'))
     checked.policies.push(pol('invoices', 'check_customer', 'INSERT', null, '(customer_id IN (SELECT c.id FROM customers c WHERE (c.company_id = invoices.company_id)))'))
     expect(rules(checked)).not.toContain('tenant_fk_cross')
+  })
+
+  describe('an old single-column key kept beside a composite tenant key', () => {
+    /** invoices (company_id, customer_id) → customers (company_id, id), validated, MATCH SIMPLE, both columns NOT NULL. */
+    const composite = (over: Partial<TenancyFk> = {}): TenancyFk => ({ table: 'invoices', columns: ['company_id', 'customer_id'], refSchema: 'public', refTable: 'customers', refColumns: ['company_id', 'id'], onDelete: 'a', matchType: 's', validated: true, notNull: ['company_id', 'customer_id'], ...over })
+    const withKeys = (...extra: TenancyFk[]) => {
+      const c = base()
+      c.tables[2] = table('customers', ['id', 'company_id', 'email', 'account_id'])
+      c.fks.push(fk('invoices', 'customer_id', 'customers'), ...extra)
+      return c
+    }
+    const crossing = (c: TenancyCatalog) => judge(c).findings.find((f) => f.ruleId === 'tenant_fk_cross')?.facts.targets ?? []
+    const OLD = ['invoices.customer_id → customers']
+
+    it('is not filed when the composite is validated and its tenant column cannot be NULL (or it is MATCH FULL)', () => {
+      expect(crossing(withKeys(composite()))).toEqual([])
+      expect(crossing(withKeys(composite({ matchType: 'f', notNull: ['customer_id'] })))).toEqual([])
+    })
+
+    it('is filed when the composite points customer_id at another parent column', () => {
+      expect(crossing(withKeys(composite({ refColumns: ['company_id', 'legacy_id'] })))).toEqual(OLD)
+    })
+
+    it('(a) is filed when the composite maps the tenant column to a parent column that is not the tenant', () => {
+      expect(crossing(withKeys(composite({ refColumns: ['account_id', 'id'] })))).toEqual(OLD)
+    })
+
+    it('(b) is filed when the composite is MATCH SIMPLE on a nullable tenant column: a NULL company_id skips the check', () => {
+      expect(crossing(withKeys(composite({ notNull: ['customer_id'] })))).toEqual(OLD)
+    })
+
+    it('(c) is filed when the composite was added NOT VALID: the rows already there were never checked', () => {
+      expect(crossing(withKeys(composite({ validated: false })))).toEqual(OLD)
+    })
+
+    it('a validated CHECK (ref IS NULL OR company_id IS NOT NULL) counts like NOT NULL; any other does not', () => {
+      const withCheck = (def: string, over: { validated?: boolean; table?: string } = {}) => {
+        const c = withKeys(composite({ notNull: [] }))
+        c.checks = [{ table: 'invoices', def, validated: true, ...over }]
+        return crossing(c)
+      }
+      const EXACT = 'CHECK (((customer_id IS NULL) OR (company_id IS NOT NULL)))'
+      expect(withCheck(EXACT)).toEqual([])
+      expect(withCheck('CHECK ((("customer_id" IS NULL) OR ("company_id" IS NOT NULL)))')).toEqual([])
+      expect(withCheck(EXACT, { validated: false })).toEqual(OLD)
+      expect(withCheck(EXACT, { table: 'notes' })).toEqual(OLD)
+      for (const def of [
+        `${EXACT} NOT VALID`,
+        'CHECK (((number IS NULL) OR (company_id IS NOT NULL)))',
+        'CHECK (((customer_id IS NULL) OR (number IS NOT NULL)))',
+        'CHECK (((customer_id IS NOT NULL) OR (company_id IS NOT NULL)))',
+        'CHECK (((customer_id IS NULL) AND (company_id IS NOT NULL)))',
+        'CHECK (((customer_id IS NULL) OR (number IS NULL) OR (company_id IS NOT NULL)))',
+        'CHECK (((customer_id IS NULL) OR (company_id IS NOT NULL) OR (number IS NOT NULL)))',
+        "CHECK (((customer_id IS NULL) OR (company_id IS NOT NULL) OR (number = 'x'::text)))",
+      ]) expect(withCheck(def), def).toEqual(OLD)
+    })
+
+    it('is filed when another column of a MATCH SIMPLE composite can be NULL, or the tenant maps to another tenant level', () => {
+      const extra = { columns: ['company_id', 'customer_id', 'number'], refColumns: ['company_id', 'id', 'email'] }
+      expect(crossing(withKeys(composite({ ...extra })))).toEqual(OLD)
+      expect(crossing(withKeys(composite({ ...extra, notNull: ['company_id', 'number'] })))).toEqual([])
+      const old = fk('invoices', 'customer_id', 'customers')
+      const levels = composite({ refColumns: ['organization_id', 'id'] })
+      expect(tenantKeyCovers(levels, old, ['company_id', 'organization_id'], ['id', 'company_id', 'organization_id'])).toBe(false)
+    })
+
+    it('is filed when the catalog does not say (read before these fields existed)', () => {
+      expect(crossing(withKeys(composite({ matchType: undefined, validated: undefined, notNull: undefined })))).toEqual(OLD)
+    })
   })
 
   it('a key only the server writes (no client grant or write policy) is counted, not filed', () => {

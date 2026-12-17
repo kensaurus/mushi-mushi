@@ -150,8 +150,6 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // Release 7.2 (2026-12-06): api within 11 KB of its budget; binding a Telegram chat and an
   // organization's app groups, both rarely called.
   { file: 'telegram-admin', register: 'registerTelegramAdminRoutes', count: 4 },
-  // Release 9, api upload budget: the growth funnel.
-  { file: 'growth', register: 'registerGrowthRoutes', count: 1 },
   { file: 'project-groups', register: 'registerProjectGroupRoutes', count: 3 },
   // r9: the app switcher's per-app Needs-you counts (one batch, the sidebar's rule).
   { file: 'needs-you-counts', register: 'registerNeedsYouCountsRoutes', count: 1 },
@@ -159,13 +157,10 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'community', register: 'registerCommunityRoutes', count: 5 },
   // Release 8 (2026-12-06): api under 20 KB of its budget again; the A2A Tasks surface (SSE flows through the proxy).
   { file: 'a2a-tasks', register: 'registerA2ATaskRoutes', count: 4 },
-  // Release 9: the public JSON schemas, moved from api to keep its upload budget. Which Cursor accounts
-  // take turns stays here beside settings-research's key guards.
+  // Which Cursor accounts take turns stays here beside settings-research's key guards.
   { file: 'cursor-turns', register: 'registerCursorTurnsRoutes', count: 1 },
-  { file: 'schemas', register: 'registerSchemaRoutes', count: 2 },
-  // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests and an app's backend views.
+  // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests.
   { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },
-  { file: 'backend', register: 'registerBackendRoutes', count: 4 },
   // 2026-12-09, api and api-loop at their upload budgets: the Judge page's blind labels (ADR 0138: next, save)
   // and the bug page's acceptance check (D20: read and make on one path, approve, the triage setting).
   { file: 'breakdown-labels', register: 'registerBreakdownLabelRoutes', count: 2 },
@@ -206,6 +201,11 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   // 2026-12-17, batch 5 upload budgets: from api and from api-ext.
   { file: 'evolution', register: 'registerEvolutionRoutes', count: 3 },
   { file: 'db-advisors', register: 'registerDbAdvisorsRoutes', count: 1 },
+  // 2026-12-17, from api-more (before the route guard joins it): the growth funnel, the public JSON schemas and
+  // an app's backend views.
+  { file: 'growth', register: 'registerGrowthRoutes', count: 1 },
+  { file: 'schemas', register: 'registerSchemaRoutes', count: 2 },
+  { file: 'backend', register: 'registerBackendRoutes', count: 4 },
   // 2026-12-17, from api-loop (1.4 KB under its upload budget): export and erase for a data request (G-14).
   { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
 ]
