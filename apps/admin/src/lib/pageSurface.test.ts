@@ -6,11 +6,16 @@ import { pageSurfaceForPath } from './pageLayout'
 const css = readFileSync(join(__dirname, '..', 'styles', 'components.css'), 'utf8')
 
 describe('one level of panel (ADR 0147)', () => {
-  it('puts panels on the pages that have moved, and only on those', () => {
-    expect(pageSurfaceForPath('/dashboard')).toBe('panels')
-    expect(pageSurfaceForPath('/reports/')).toBe('panels')
-    expect(pageSurfaceForPath('/reports/abc')).toBe('flat')
-    expect(pageSurfaceForPath('/')).toBe('flat')
+  it('gives every page panels, and a map its own surface', () => {
+    for (const path of ['/dashboard', '/reports', '/reports/abc', '/org/acme/settings/audit', '/anything-new']) expect(pageSurfaceForPath(path)).toBe('panels')
+    expect(pageSurfaceForPath('/explore')).toBe('canvas')
+    expect(pageSurfaceForPath('/graph')).toBe('canvas')
+  })
+
+  it('keeps a notice inside a section out of a second box', () => {
+    const rules = css.match(/\[data-page-surface='panels'\] [^{]*\.(?:notice|alert-cell)[^{]*\{/g) ?? []
+    expect(rules.length).toBeGreaterThan(0)
+    for (const rule of rules) expect(rule).toContain(':not(:is(.layout-section, .layout-nested, .card-flat, .panel) *)')
   })
 
   it('draws a panel only outside every other section: never a box in a box', () => {

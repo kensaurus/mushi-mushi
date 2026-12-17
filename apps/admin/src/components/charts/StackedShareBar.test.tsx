@@ -35,7 +35,7 @@ describe('StackedShareBar', () => {
       ['local', '50%'],
       ['nobody', '50%'],
     ])
-    expect(host.textContent).toContain('●Server0')
+    expect(host.textContent).toContain('●0Server')
     act(() => root.unmount())
   })
 })

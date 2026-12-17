@@ -130,7 +130,8 @@ describe("Home's N6 tile", () => {
   it('leads with what waits for you, names the fixes that waited, and asks for the weekly time while it is unset', async () => {
     await act(async () => root.render(createElement(MemoryRouter, null, createElement(PromiseTilesView, { data: data({ ...unset, waiting: 3 }), now: Date.now() }))))
     const tile = container.querySelector('[data-testid="promise-tile"][data-promise="N6"]')!
-    expect(tile.querySelector('[data-testid="promise-tile-number"]')!.textContent).toContain('at least 8½ hours')
+    expect(tile.querySelector('[data-testid="promise-tile-number"]')!.textContent).toContain('Waiting for you to read')
+    expect(tile.textContent).toContain('at least 8½ hours')
     expect(q('promise-tile-waiting')!.textContent).toContain('Waiting for your time: 3 fixes likely to need you, in the last day')
     expect(q('promise-tile-set-budget')!.getAttribute('href')).toBe('/promises#attention')
     expect(comprehensionProblems(container)).toEqual([])

@@ -27,6 +27,10 @@ twice, no SQL name / UUID / CLI command outside a closed `<details>`, no other s
 The covered list in `src/design-system/comprehension.test.tsx` only grows. Spec: `docs/DESIGN-SYSTEM.md`
 ("Checks, verdicts and stages", "A page must read").
 
+### One level of panel (2026-12-18, ADR 0147)
+
+On every page but the maps (`pageSurfaceForPath`, `lib/pageLayout.ts`) a top-level `<Section>` or `<Card>` is drawn as a panel by one rule in `styles/components.css`; nested ones draw nothing. Lead numbers: `KpiRow` + `KpiTile` with a `StackedShareBar` or `TargetMeter`. A trend: `DayColumns`. Guide: `docs/DESIGN-SYSTEM.md`.
+
 ### Flat, ruled layout (2026-12-02, ADR 0099)
 
 | You need | Use | Not |

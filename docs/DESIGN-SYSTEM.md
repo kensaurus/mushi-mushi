@@ -51,7 +51,7 @@ packages/brand/src/tokens.generated.ts    ← TS snapshot (+ BRAND_WIDGET_PALETT
 |-------|-----------|---------|-------|
 | Spacing | `--mushi-space-*` | `MUSHI_SPACING` | Tailwind spacing + density |
 | Radius | `--mushi-radius-*` | `MUSHI_RADIUS` | `--radius-*` |
-| Type size | `--mushi-text-*` | `MUSHI_TYPE` | `--text-2xs`, `--text-3xs` (12 px), `--text-xs` (13 px, ADR 0078), then Tailwind `text-sm`…`text-2xl` |
+| Type size | `--mushi-text-*` | `MUSHI_TYPE` | `--text-2xs`, `--text-3xs` (12 px), `--text-xs` (14 px, ADR 0078), then Tailwind `text-sm`…`text-2xl` |
 | Elevation | `--mushi-elevation-*` (incl. `key`, `key-fill`, `key-ink` keycap edges) | (widget shadows) | `--shadow-card/raised`, `shadow-editorial-key*` |
 | Z-index | `--mushi-z-*` | `MUSHI_Z` | Tailwind `z-0`…`z-50` in the app shell; above it `--z-toast` 60, `--z-alert` 70, `--z-top` 100 |
 | Motion | `--mushi-ease-stamp`, `--mushi-duration-*` | `MUSHI_MOTION` / `MUSHI_DURATION` | `--ease-stamp`, `--duration-*` |
@@ -155,6 +155,36 @@ class strings in `lib/pageLayout.ts`:
   (`LIMITS.reach`) of its inked lines reach: most of the page is one left column over less than
   60 % of the width. On 2026-12-10 the ten measured views read 0.20–0.48 on master and 0.52–0.93 after.
 
+### One level of panel, and place follows priority (ADR 0147)
+
+The owner, 2026-12-18, on the drawn pages: "looks so much better - please proceed with the
+enhancement thoroughly, keeping in mind for visualization, data display, layout, condensed and
+smart placement of items based on user priority and context." Every page has it but the
+maps (`pageSurfaceForPath` in `lib/pageLayout.ts`); it overrides the section below where they disagree.
+
+- **Surface.** A top-level `Card` or `Section` is a white panel on the grey page: 1 px edge, 6 px
+  corners, no shadow. One CSS rule draws it and skips anything inside another section, so never
+  write a panel by hand. A table that runs to the panel's edges sits in `panel-bleed`.
+- **Order.** Is it all right? (`KpiRow` of `KpiTile`s, fixed places) → what next? ("Needs you", one
+  black button) → what changed? (one trend). All three inside the first 900 px at 1440 wide.
+- **The page follows the situation.** A new app shows its setup steps, not zeros. Nothing to do is
+  one line, and the trend takes its room. A failed read is an em dash and why, never 0.
+- **Picture by question.**
+
+| Question | Use | Not |
+| --- | --- | --- |
+| How much of a whole | `StackedShareBar` with `--color-part-*` fills and a shape per part | a pie, a donut, a gauge |
+| Against a target | `TargetMeter`; no target, no bar | a bar that invents a target |
+| Over time | `DayColumns`: from zero, the busiest day named | a bare sparkline as the page's trend |
+| Compare many things | a table, with a bar in the number's column | a grid of cards |
+
+- **Parts of a whole** use one ramp, dark to light in importance. Red and green segments never
+  touch. New fills go through the colour-vision check before they ship.
+- **Text.** `text-fg` is the fact, `text-fg-secondary` the sentence, `text-fg-faint` the unit and
+  the caveat. A lead number is `text-3xl`; its caveat is one 12 px line or the (i).
+- **Rows.** 39–40 px for one line, 55 for two. Every title starts at the same x, with nothing but
+  the state's mark before it.
+
 ### Flat, ruled and dense (ADR 0099)
 
 The owner, 2026-12-02: "stop using rounded container and nested container everywhere …
@@ -193,7 +223,7 @@ kind of ai slop". This overrides the card rules below where they disagree.
 | Section title | `text-sm font-semibold text-fg` on the section's rule (`Section`, `PanelHeader level="section"`; ADR 0099) |
 | Tile title | `text-xs font-medium text-fg-secondary` (`PanelHeader` inside a section; ADR 0099) |
 | Body | `text-sm text-fg` (rows, problems, fixes); the line under it `text-fg-secondary`. Every sentence a person must read to answer "is it OK / what next / why" is body: a hero line, a promise's value and state, the next step, an empty state, an error or blocked message (lead's ruling, 2026-12-16; `check:page-layout` C9) |
-| Caption, hint | `text-xs` (13 px) |
+| Caption, hint | `text-xs` (14 px since ADR 0147, in `text-fg-secondary`) |
 | Metadata | `text-2xs` (12 px): times, ids, counts. A small line that is a full sentence of scope (window, newest data, a timestamp, a unit, a row's name) carries `data-meta`, the declaration C9 reads |
 | Prose | `max-w-reading` (70ch) |
 
@@ -443,7 +473,7 @@ The caller ranks the alerts; `AlertCards` only lays them out.
   request failures, `describeByokTestResult` for a Test key result). Ids may
   appear only in small monospace or a tooltip.
 - Important text (status reasons, problems, next steps) is `text-sm` (14 px). `text-xs`
-  (13 px) is for a caption or a hint under it. `text-2xs` and `text-3xs` (12 px) are for
+  (14 px, in a greyer ink) is for a caption or a hint under it. `text-2xs` and `text-3xs` (12 px) are for
   metadata only (times, ids, a count beside a word).
 - Diagrams render labels at 12 px or more at their default zoom.
 

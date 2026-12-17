@@ -138,14 +138,14 @@ describe('HealthStrip', () => {
 const need = (id: string, impact: number): NeedsYouItem => ({ id, impact, text: `Thing ${id}.`, action: { label: 'Open', to: `/${id}` } })
 
 describe('HealthStrip layout and times', () => {
-  // ADR 0099: the lights are rows of one ruled table, so an odd count leaves no hole.
-  it('renders five lights as five rows of one table, each with its label and value', async () => {
+  // ADR 0147: the lights are equal cells of one line; they wrap on a narrow screen.
+  it('renders five lights as five cells of one line, each with its label and value', async () => {
     const ids = ['site', 'errors', 'sdk', 'ci', 'setup'] as const
     await render(createElement(HealthStrip, { section: ok(ids.map((id) => signal({ id }))) }))
     const table = container.querySelector('[data-testid="home-health"] ul')!
     const items = Array.from(table.children)
     expect(items).toHaveLength(5)
-    expect(table.className).toContain('divide-y')
+    expect(table.className).toContain('auto-fit')
     for (const id of ids) expect(byTestId(`home-health-${id}`)!.querySelector('a[data-tone]')).toBeTruthy()
   })
 
@@ -583,20 +583,37 @@ describe('WeekCard', () => {
   })
 })
 
+describe('WeekCard lead trend', () => {
+  it('draws bug reports at the width of the panel, with every day in its label and the busiest day named', async () => {
+    const daily = [0, 1, 0, 2, 0, 0, 1, 3, 0, 1, 0, 2, 60, 1]
+    await render(createElement(WeekCard, { section: ok<WeekRow[]>([{ id: 'reports', label: 'Bug reports', thisWeek: 67, lastWeek: 4, moreIsBetter: false, href: '/reports?days=7', daily }]) }))
+    const chart = byTestId('day-columns')!
+    expect(chart.getAttribute('aria-label')).toMatch(/^Bug reports per day, oldest first: \w+ \d+ 0, /)
+    expect(chart.getAttribute('aria-label')).toContain('Today 1')
+    expect(chart.querySelectorAll('[data-day]')).toHaveLength(14)
+    expect(chart.querySelector('[data-day="12"]')!.textContent).toBe('60')
+    // From zero: the busiest day fills the axis it set (60 of 60).
+    expect(chart.querySelector<HTMLElement>('[data-day="12"] > span')!.style.height).toContain('100%')
+    expect(byTestId('home-week-lead')!.textContent).toContain('67bug reports this week, 4 last week')
+    // Its only row is the trend, so there is no table to repeat it.
+    expect(byTestId('home-week')).toBeNull()
+  })
+})
+
 describe('WeekCard sparkline', () => {
-  it("draws each row's 14 days, last week grey and this week dark, with the days in its label", async () => {
+  it("draws each other row's 14 days, last week grey and this week dark, with the days in its label", async () => {
     const daily = [0, 1, 0, 2, 0, 0, 1, 3, 0, 1, 0, 2, 4, 1]
     await render(
       createElement(WeekCard, {
         section: ok<WeekRow[]>([
-          { id: 'reports', label: 'Bug reports', thisWeek: 11, lastWeek: 4, moreIsBetter: false, href: '/reports?days=7', daily },
+          { id: 'critical', label: 'Critical bugs', thisWeek: 11, lastWeek: 4, moreIsBetter: false, href: '/reports?days=7&severity=critical', daily },
           { id: 'merged', label: 'Fixes merged', thisWeek: 1, lastWeek: 3, moreIsBetter: true, href: '/fixes' },
         ]),
       }),
     )
-    const spark = byTestId('home-week-spark-Bug reports')!
+    const spark = byTestId('home-week-spark-Critical bugs')!
     expect(spark.getAttribute('role')).toBe('img')
-    expect(spark.getAttribute('aria-label')).toBe('Bug reports per day, last week: 0, 1, 0, 2, 0, 0, 1; this week: 3, 0, 1, 0, 2, 4, 1')
+    expect(spark.getAttribute('aria-label')).toBe('Critical bugs per day, last week: 0, 1, 0, 2, 0, 0, 1; this week: 3, 0, 1, 0, 2, 4, 1')
     const bars = spark.querySelectorAll('rect')
     expect(bars).toHaveLength(14)
     expect([...bars].filter((b) => b.getAttribute('data-week') === 'this')).toHaveLength(7)
