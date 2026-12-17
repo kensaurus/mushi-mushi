@@ -41,7 +41,7 @@ describe('saveSetting', () => {
   })
 
   it('a loosening change asks only after the refusal, names the change, and sends it again', async () => {
-    const ask = vi.fn(async () => 'verified' as const)
+    const ask = vi.fn(async (_req: { items: string[]; gate?: boolean }) => 'verified' as const)
     const run = vi
       .fn()
       .mockResolvedValueOnce({ ok: false, error: { code: 'PERSON_PROOF_REQUIRED', message: 'Verify it is you', reason: 'not_fresh' } })

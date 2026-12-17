@@ -14,7 +14,7 @@ import type { ApiResult } from './apiEnvelope'
 import { withPersonProof, type AskForProof } from './personProof'
 import { usePageData } from './usePageData'
 
-export interface SettingMark {
+interface SettingMark {
   setAt: string
   setBy: 'owner' | 'member' | 'agent' | 'unknown'
   verified: boolean
