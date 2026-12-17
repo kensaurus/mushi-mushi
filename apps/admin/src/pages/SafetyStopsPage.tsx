@@ -7,6 +7,9 @@
  *          operator also sees the platform switches. Every change is checked
  *          again and audited on the server (routes/safety.ts).
  */
+import { saveSetting, useSettingMarks } from '../lib/settingMarks'
+import { SettingMarkChip } from '../components/settings/SettingMarkChip'
+import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { NoAppState } from '../components/NoAppState'
 import { useEffect, useState } from 'react'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -482,8 +485,13 @@ export function SafetyStopsPage() {
   const path = projectId ? `/v1/admin/projects/${projectId}/safety` : null
   const { data, loading, error, errorCode, reload } = usePageData<SafetyView>(path, { deps: [projectId] })
 
-  async function send(label: string, url: string, method: string, body: unknown): Promise<void> {
-    const res = await apiFetchMutate(url, { method, body: JSON.stringify(body) })
+  const proof = useVerifyItsYou()
+  const marks = useSettingMarks(projectId)
+
+  async function send(label: string, url: string, method: string, body: unknown, change?: string): Promise<void> {
+    // A change that lets agents do more is refused until the person verifies it (ADR 0144).
+    const res = change ? await saveSetting(proof.ask, change, () => apiFetchMutate(url, { method, body: JSON.stringify(body) })) : await apiFetchMutate(url, { method, body: JSON.stringify(body) })
+    if (!res) return
     if (res.ok) {
       toast.success(label)
       reload()
@@ -507,6 +515,7 @@ export function SafetyStopsPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-safety-stops">
+      {proof.dialog}
       <PageHeaderBar
         title="Safety stops"
         helpTitle="About safety stops"
@@ -601,11 +610,12 @@ export function SafetyStopsPage() {
 
           {data.ring && (
             <Section title="Early access to Mushi Mushi changes">
-              <RingEditor ring={data.ring} canEdit={data.canManage} onSave={(value, reason) => send(value === 0 ? 'This app gets Mushi Mushi changes first.' : 'This app gets Mushi Mushi changes with everyone.', `${base}/ring`, 'PUT', { ring: value, reason })} />
+              <RingEditor ring={data.ring} canEdit={data.canManage} onSave={(value, reason) => send(value === 0 ? 'This app gets Mushi Mushi changes first.' : 'This app gets Mushi Mushi changes with everyone.', `${base}/ring`, 'PUT', { ring: value, reason }, value === 0 ? 'Early access: on' : 'Early access: off')} />
+              <SettingMarkChip marks={marks.marks} keys={['release_ring']} className="mt-1" />
               {data.canManagePlatform && data.ring.flags.length > 0 && (
                 <ul className="mt-4 space-y-3 border-t border-edge-subtle pt-3" data-testid="safety-flags">
                   {data.ring.flags.map((f) => (
-                    <FlagRow key={f.name} flag={f} onSave={(stage, reason) => send('Release flag saved.', `/v1/admin/safety/flags/${encodeURIComponent(f.name)}`, 'PUT', { stage, reason })} />
+                    <FlagRow key={f.name} flag={f} onSave={(stage, reason) => send('Release flag saved.', `/v1/admin/safety/flags/${encodeURIComponent(f.name)}`, 'PUT', { stage, reason }, `Release flag ${f.name}: ${stage}`)} />
                   ))}
                 </ul>
               )}

@@ -337,11 +337,15 @@ describe('supervision debt (N6 first number)', () => {
     expect(t.state).toBe('needs_you')
   })
 
-  it('within the budget it meets; over it, it needs you and says by what', () => {
-    expect(promiseTile(n6, NOW, null, attention(600, 510)).numbers[0]).toMatchObject({ state: 'meets', target: 'within your 10 hours a week' })
-    const over = promiseTile(n6, NOW, null, attention(120, 510))
-    expect(over.numbers[0]).toMatchObject({ state: 'needs_you', reason: 'more than your 2 hours a week' })
-    expect(over.state).toBe('needs_you')
+  it('a pile is never set against the weekly time: it needs you until nothing is left, and says what got old (ADR 0142)', () => {
+    for (const budget of [120, 600]) {
+      const n = promiseTile(n6, NOW, null, attention(budget, 510)).numbers[0]!
+      expect(n).toMatchObject({ state: 'needs_you', target: 'nothing left to read', reason: null })
+    }
+    expect(promiseTile(n6, NOW, null, attention(120, 0)).numbers[0]).toMatchObject({ state: 'meets' })
+    const old = attention(120, 510)
+    const aged = { ...old, debt: { ...old.debt!, agedOutCount: 5, agedOutMinutes: 180 } }
+    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.reason).toBe('5 shipped over 30 days ago and nobody ever read them (at least 3 hours)')
   })
 
   it('a debt that could not be read is Not measured, never 0; other promises never show it', () => {

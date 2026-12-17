@@ -414,6 +414,9 @@
     "GET /v1/admin/projects/:id/experience/heat": {"allow": "editor-equivalent", "note": "Home's \"Where flow breaks\" grid (ADR 0131): area x breakdown counts. The editor lists the same reports with get_recent_reports and its breakdown filter; ADR 0131 adds no new MCP tool."},
     "GET /v1/admin/projects/:id/held-fixes": {"allow": "jwt-only", "note": "Fixes, Shipped past a hold (review r3 P0-2, D22): the held fixes that shipped in a batch with no person deciding, for a person to read. Reading it is the person's job, so no MCP tool lists it for an agent to clear."},
     "POST /v1/admin/projects/:id/held-fixes/:attemptId/decide": {"allow": "jwt-only", "note": "A person's decision on a fix the AI review held (D22): only a signed-in console that reports no automation records it. An API key, MCP or an agent never decides a hold; that is the rule."},
+    "GET /v1/admin/projects/:id/held-fixes/sample": {"allow": "jwt-only", "note": "Sign-offs, reading a sample (ADR 0142): how many low and medium risk fixes wait unread and what reading a random sample proves. For the person who reads them, not for an agent to clear."},
+    "POST /v1/admin/projects/:id/held-fixes/sample": {"allow": "jwt-only", "note": "Starts a random sample for a person to read (ADR 0142). The reading is a person's job, so no MCP tool or CLI command starts one."},
+    "POST /v1/admin/projects/:id/held-fixes/sample/:runId/accept": {"allow": "jwt-only", "note": "An owner or admin accepts the rest of a clean sample with one passkey or authenticator check (ADR 0142). A person's decision only; an API key, MCP or an agent never accepts a fix nobody read."},
     "POST /v1/admin/projects/:id/held-fixes/decide-batch": {"allow": "jwt-only", "note": "The same person's decision on a batch of held fixes they saw listed, with one passkey or authenticator check (R4-2). A person's decision only; an API key, MCP or an agent never decides a hold."},
     "GET /v1/admin/me/person-proof": {"allow": "jwt-only", "note": "The signed-in person's passkeys and authenticator apps and whether each counts as proof of their decisions yet (R4-2). Account security, not an agent's job: it also sends the new-passkey alert."},
     "POST /v1/admin/me/person-proof/batch": {"allow": "jwt-only", "note": "One passkey or authenticator check for a batch the person saw listed, spent one item per request (R4-2). It proves a person; an API key or an agent must never get one."},
@@ -905,6 +908,9 @@
     }
   },
   "noRoute": {
+    "apps/admin/src/lib/settingMarks.ts": {
+      "/v1/admin/projects/${}/setting-marks": "Registered by the setting-proof server change (ADR 0144, PR #1553), which ships with or after this console. Until then the read fails quietly and no mark shows. Remove this entry when it lands."
+    },
     "apps/admin/src/components/cli-auth/CliAuthReadout.tsx": {
       "/v1/cli/auth/device": "deviceAuthBase() is a prefix: the readout shows it + /token and + /approve, both registered in cli-auth.ts. Nothing calls the bare prefix."
     },

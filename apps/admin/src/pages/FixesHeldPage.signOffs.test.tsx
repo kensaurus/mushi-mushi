@@ -19,7 +19,7 @@ const P = '22222222-2222-4222-8222-222222222222'
 const page = vi.hoisted(() => ({ data: null as unknown }))
 
 vi.mock('../lib/usePageData', () => ({
-  usePageData: () => ({ data: page.data, loading: false, error: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() }),
+  usePageData: (path: string | null) => ({ data: path?.endsWith('/sample') ? null : page.data, loading: false, error: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() }),
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => P }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))

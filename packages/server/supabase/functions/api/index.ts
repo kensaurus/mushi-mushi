@@ -1249,7 +1249,7 @@ forwardToApiRepo(['/v1/admin/byok/credit-bought']);
 // signal-heat.ts: the Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5); api's upload budget.
 forwardToApiMore(['/v1/admin/signals/heat']);
 // held-fixes.ts: Shipped past a hold and a person's decision on a held fix (review r3 P0-2, D22); api's upload budget.
-forwardToApiMore(['/v1/admin/projects/:id/held-fixes', '/v1/admin/projects/:id/held-fixes/:attemptId/decide', '/v1/admin/projects/:id/held-fixes/decide-batch']);
+forwardToApiMore(['/v1/admin/projects/:id/held-fixes', '/v1/admin/projects/:id/held-fixes/:attemptId/decide', '/v1/admin/projects/:id/held-fixes/decide-batch', '/v1/admin/projects/:id/held-fixes/sample', '/v1/admin/projects/:id/held-fixes/sample/:runId/accept']);
 // person-proof.ts: a person's passkeys and their new-factor alerts (R4-2); api's upload budget.
 forwardToApiMore(['/v1/admin/me/person-proof', '/v1/admin/me/person-proof/confirm', '/v1/admin/me/person-proof/batch']);
 // breakdown-labels.ts (ADR 0138: the Judge page's blind labels) and acceptance-checks.ts (D20: the

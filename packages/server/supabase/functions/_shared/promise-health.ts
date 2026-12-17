@@ -346,6 +346,11 @@ export interface PromiseHealthInputs {
    * person's decision is on record (N6, review r3).
    */
   heldShips: HealthShipRow[] | null
+  /**
+   * Fixes that shipped past a hold before the window and that nobody read, accepted or reverted since
+   * (ADR 0142). They keep counting: a fix never leaves N6 by getting old. Null: not read; absent: none asked.
+   */
+  heldAgedOut?: number | null
   /** The nightly fit's table: how many kinds, and when it last ran. */
   strata: { kinds: number; fittedAt: string | null } | null
   /** The nightly fit's stored evidence for Stage 2's ambiguous veto (its cron run). */
@@ -820,12 +825,13 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // N6: a held fix shipped inside a batch with no person deciding (review r3). Bar: none. Out of
   // every fix shipped in the window, so an app that shipped fixes on their own PRs has a measured 0.
   let heldShipped: DraftMetric
-  if (!input.heldShips) heldShipped = unreadable('held_shipped_without_person', 'count', sd)
+  const agedOut = input.heldAgedOut === undefined ? 0 : input.heldAgedOut
+  if (!input.heldShips || agedOut === null) heldShipped = unreadable('held_shipped_without_person', 'count', sd)
   else {
     const ships = input.heldShips.filter((r) => inWindow(r.shippedAt, sd, now))
     const inBatch = ships.filter((r) => r.mergedViaPrNumber != null && r.mergedViaPrNumber !== r.prNumber).length
-    heldShipped = metric('held_shipped_without_person', 'count', ships.length > 0 ? heldShipsWithoutPerson(ships).length : null, ships.length, sd,
-      maxIso(ships.map((r) => r.shippedAt)), now, (v) => v === 0, { detail: { in_batch: inBatch } })
+    heldShipped = metric('held_shipped_without_person', 'count', ships.length + agedOut > 0 ? heldShipsWithoutPerson(ships).length + agedOut : null, ships.length + agedOut, sd,
+      maxIso(ships.map((r) => r.shippedAt)), now, (v) => v === 0, { detail: { in_batch: inBatch + agedOut, aged_out_unread: agedOut } })
   }
   const totalDecisions = sup ? Object.values(sup.byKind).reduce((a, b) => a + b, 0) : 0
   const targets = input.ownerTargets ?? null

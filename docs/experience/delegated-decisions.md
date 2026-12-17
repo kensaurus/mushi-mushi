@@ -560,6 +560,9 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
   and Decide for me, where it is on, closes it six hours after the review. The reading time is the 10-minute high-risk floor. Supervision debt counts held
   high-risk fixes nobody read since they shipped (Sign-offs) and open pull requests that wait for a
   person by the same rule, each at its reading-time lower bound, across the owner's apps.
+- **Amended by ADR [0142](../adr/0142-reading-time-is-compared-with-new-reading.md) (Proposed,
+  2026-12-17):** the weekly time is compared with the week's new reading, not with supervision debt,
+  which is shown and never compared. A security finding is high risk whoever filed it.
 - **The owner's decision:** the owner chose the option "Back to the agent" on 2026-12-17, from a
   question the lead wrote. The option means that a low-risk fix the reviewer holds goes back to the
   agent for two tries. If it still fails, the pull request is closed and the report goes back in the

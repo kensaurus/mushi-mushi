@@ -687,7 +687,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/sign-offs",
     markdown: "admin/sign-offs.md",
     keywords: ["admin", "sign-offs", "sign", "offs"],
-    headings: [],
+    headings: ["Read a sample"],
     excerpt: "Sign-offs in the Mushi Mushi console lists the fixes the AI review held that shipped with nobody deciding, riskiest first, so a person can read each one.",
   },
   {

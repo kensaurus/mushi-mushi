@@ -4,12 +4,13 @@
  * Every line here comes from real state (see lib/updateCenterView.ts): the
  * version your app reports vs the latest stable release, and the latest upgrade job.
  * A version newer than stable (a -next prerelease during the npm soak) reads
- * "Ahead of stable (prerelease)", never "Up to date" beside an older "Latest"
+ * AHEAD_OF_STABLE_TEXT, never a bare "Up to date" beside an older "Latest"
  * (lead's walk, 2026-12-10).
  * When the app is current there is no upgrade button; when an upgrade PR is
  * already open it is shown with its CI state instead of offering a new one.
  */
 
+import { AHEAD_OF_STABLE_TEXT } from '../../lib/sdkVersionCompare'
 import { Link } from 'react-router-dom'
 import { Btn, Tooltip, CopyButton, HelpBanner } from '../ui'
 import { JobStatusPill } from '../ui/job-status-pill'
@@ -77,7 +78,7 @@ function VersionTable({ view }: { view: UpdateCenterView }) {
             <td className="py-1.5 pr-3 font-mono">{p.latest ?? 'not checked yet'}</td>
             <td className="py-1.5">
               {p.ahead ? (
-                <StatusPill status="passed" label="Ahead of stable (prerelease)" />
+                <StatusPill status="passed" label={AHEAD_OF_STABLE_TEXT} />
               ) : p.current === true ? (
                 <StatusPill status="passed" label="Up to date" />
               ) : p.current === false ? (

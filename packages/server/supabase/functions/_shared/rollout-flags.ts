@@ -36,8 +36,8 @@ export interface ReleaseFlag {
 export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
     name: 'attention_budget',
-    description: "Once you set how many minutes a week you can read fixes, a fix Mushi Mushi would start on its own that is likely to need you starts only while what already waits for you, plus that fix, fits in that time. The rest waits as \"Waiting for your time\". Your own Fix it, and fixes unlikely to need you, never wait.",
-    // attention-budget-db.ts (owner's console audit, 2026-12-16). It only holds fixes back.
+    description: "Once you set how many minutes a week you can read fixes, Mushi Mushi starts on its own only as many fixes likely to need you as you can read in a week. While fixes already wait for you, half of that time is kept for them. The rest waits as \"Waiting for your time\". Your own Fix it, and fixes unlikely to need you, never wait. A checked high or critical security fix may start in a full week, two open at most.",
+    // attention-budget-db.ts (ADR 0142). It only holds fixes back.
     stage: 'ring0',
     added: '2026-12-16',
     removeBy: '2027-01-15',

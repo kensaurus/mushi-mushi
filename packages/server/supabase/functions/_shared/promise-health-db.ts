@@ -274,6 +274,12 @@ async function readHeldShips(db: SupabaseClient, projectId: string, since: strin
   }))
 }
 
+/** How many fixes shipped past a hold before `before` and are still unread (held_ship_marks, ADR 0142). */
+async function readHeldAgedOut(db: SupabaseClient, projectId: string, before: string): Promise<number | null> {
+  const { data, error } = await db.rpc('held_ship_marks', { p_project: projectId, p_before: before })
+  return error ? null : ((data ?? []) as Array<{ mark: string }>).filter((m) => m.mark === 'aged_out').length
+}
+
 /**
  * Every grade since `since`, newest first, in pages (PostgREST answers at most 1,000 rows a
  * request): the rows the Judge page's header counts (api/routes/judge.ts readAgreementRows).
@@ -467,7 +473,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
   const t = now.getTime()
   const iso = (days: number) => new Date(t - days * DAY_MS).toISOString()
   const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
-  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, visitVitals, ownDisplays, highRiskFines, ownerTargets] = await Promise.all([
+  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, visitVitals, ownDisplays, highRiskFines, ownerTargets, heldAgedOut] = await Promise.all([
     safe(readReports(db, projectId, reportWindowStartIso(REPORT_DAYS, now)), null),
     safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
     safe(loadFixSupervision(db, projectId, now), null),
@@ -484,6 +490,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     opts.ownDisplays ? safe(readOwnDisplays(db, projectId, iso(OWN_DISPLAYS_DAYS)), null) : Promise.resolve(undefined),
     safe(readHighRiskFines(db, projectId, iso(SUPERVISION_DAYS)), null),
     safe(readOwnerTargets(db, projectId), null),
+    safe(readHeldAgedOut(db, projectId, iso(SUPERVISION_DAYS)), null),
   ])
   const verifiedAt = repair ? await safe(readVerifiedAt(db, repair), null) : null
   return {
@@ -506,6 +513,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     ambiguousRefusal,
     rageSessions,
     visitVitals,
+    heldAgedOut,
     highRiskFines,
     ownerTargets,
     ...(ownDisplays === undefined ? {} : { ownDisplays }),
