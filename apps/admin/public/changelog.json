@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-high-risk-fixes-wait-for-you",
+      "date": "2026-12-17",
+      "title": "High-risk fixes always wait for you; a held low-risk fix goes back to the agent",
+      "summary": "Decide for me no longer closes a high-risk fix, or one whose risk it cannot tell, because the AI review held it: the fix stays open until you read it. High risk means it changes the database, sign-in, payments, dependencies, CI, server functions or similar. In early access, a low-risk fix the review holds goes back to a coding agent for up to two tries. If the review still holds it, Decide for me closes the pull request and puts the bug back in line; after two fixes Mushi Mushi stops on its own. Your weekly reading time now looks at each fix's risk, so high-risk work waiting for you no longer stops low-risk fixes.",
+      "upgrade": {
+        "change": "With Decide for me on, high-risk fixes the AI review holds stay open instead of closing after six hours. In early access, held low-risk fixes start up to two rounds of review changes on your Cursor key.",
+        "default": "safer",
+        "turnOff": "Close a fix yourself on the Fixes page. To stop the extra rounds, leave early access (Get Mushi Mushi changes first) or turn review changes off."
+      }
+    },
+    {
       "id": "2026-12-17-home-tiles-sooner",
       "date": "2026-12-17",
       "title": "Home's seven promises fill in sooner",
@@ -34,6 +45,17 @@
       "date": "2026-12-17",
       "title": "A guess is no longer drawn as an alarm: findings nobody checked say Suspected",
       "summary": "Some checks read the real thing (a grant, a key's answer, a certificate), and some work it out from words in code or from a setting nobody declared. The second kind now shows a quiet grey mark and the word Suspected on Apps, App blueprint and Full-stack audit, sits below the checked problems, and never counts as serious. Secret function open to anyone turns red only when anyone can call the function, it can really read the vault, and it never looks at who is calling."
+    },
+    {
+      "id": "2026-12-16-held-prs-do-not-block",
+      "date": "2026-12-16",
+      "title": "A fix that only waits for you to read it no longer stops new fixes",
+      "summary": "In early access, a fix that only waits for you to read stays out of the limit on open fixes: its CI is green, and the AI review holds it or the quality gate wants a person. A few of those used to stop an app's automatic fixes. Fixes still being worked on count as before. A fix that an AI agent starts with its own console account now waits for your weekly reading time, like the ones Mushi Mushi starts on its own; yours never do. And a Cursor account you choose to pay is held to the usage cap you saved for it.",
+      "upgrade": {
+        "change": "An app in early access with fixes that only wait for you to read may start new automatic fixes where it was paused before.",
+        "default": "opt-in",
+        "turnOff": "Leave early access (Get Mushi Mushi changes first), or lower Fixes waiting for review in Settings, General, Spend limits."
+      }
     },
     {
       "id": "2026-12-16-reporter-intent-first",

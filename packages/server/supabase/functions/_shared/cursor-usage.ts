@@ -123,6 +123,16 @@ export function keyRoom(u: CursorUsage | null, pool: CursorPool, caps: KeyCaps =
   return { state: 'unknown' }
 }
 
+/**
+ * The Cursor pool is past its cap but not used up: Cursor still bills it (it turns to the other pool
+ * only at 100%), so a run counted on keyRoom's spill goes past the cap. 2026-12-16: six asks took a
+ * key from 98.2 to 99.9 against its 97 while its other pool did not move.
+ */
+export function pastCapNotFull(u: CursorUsage | null, pool: CursorPool, caps: KeyCaps): boolean {
+  const first = u?.first ?? u?.total ?? null
+  return pool === 'first' && first !== null && first < 100 && first >= caps.first - (u?.onDemand?.enabled ? 1 : 0)
+}
+
 /** One key that may serve the app, in the owner's order: `place` is (pool tier, priority), lower first. */
 export interface KeyCandidate {
   keyId: string
@@ -143,19 +153,21 @@ export interface KeyCandidate {
  */
 export function orderCursorKeys(cands: readonly KeyCandidate[], model: string | null | undefined, now: Date): { order: string[]; setAside: Map<string, string> } {
   const setAside = new Map<string, string>()
-  const room: Array<{ c: KeyCandidate; headroom: number; reset: number }> = []
+  const room: Array<{ c: KeyCandidate; headroom: number; reset: number; past: boolean }> = []
   const unknown: KeyCandidate[] = []
   for (const c of cands) {
     const u = freshUsage(c.usage, now)
-    const r = keyRoom(u, poolForModel(model, u), c.caps)
-    if (r.state === 'room') room.push({ c, headroom: r.headroom, reset: u?.resetAt ? Date.parse(u.resetAt) : Infinity })
+    const pool = poolForModel(model, u)
+    const r = keyRoom(u, pool, c.caps)
+    if (r.state === 'room') room.push({ c, headroom: r.headroom, reset: u?.resetAt ? Date.parse(u.resetAt) : Infinity, past: pastCapNotFull(u, pool, c.caps ?? { first: CURSOR_KEY_CAP, other: CURSOR_KEY_CAP }) })
     else if (r.state === 'at_cap') setAside.set(c.keyId, `its account has used ${Math.round(r.used)}% of its plan`)
     else unknown.push(c)
   }
   const place = (a: KeyCandidate, b: KeyCandidate) => a.place[0] - b.place[0] || a.place[1] - b.place[1]
   const turn = (c: KeyCandidate) => (c.lastPaidAt && Number.isFinite(Date.parse(c.lastPaidAt)) ? Date.parse(c.lastPaidAt) : 0)
   // Two keys with no reset date compare as Infinity - Infinity (NaN), which falls through to the next rule.
-  room.sort((a, b) => place(a.c, b.c) || turn(a.c) - turn(b.c) || a.reset - b.reset || b.headroom - a.headroom || a.c.keyId.localeCompare(b.c.keyId))
+  // A key past its cap pays only when no other key has room.
+  room.sort((a, b) => Number(a.past) - Number(b.past) || place(a.c, b.c) || turn(a.c) - turn(b.c) || a.reset - b.reset || b.headroom - a.headroom || a.c.keyId.localeCompare(b.c.keyId))
   unknown.sort((a, b) => place(a, b) || turn(a) - turn(b))
   return { order: [...room.map((x) => x.c.keyId), ...unknown.map((c) => c.keyId)], setAside }
 }

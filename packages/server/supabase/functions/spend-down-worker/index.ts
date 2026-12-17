@@ -52,6 +52,7 @@ import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { checkAutofixBudget, type AutofixBudgetCheck, type AutofixBudgetSettings } from '../_shared/autofix-budget.ts'
 import { dispatchFixForReport, type DispatchResult } from '../_shared/dispatch.ts'
+import { attentionWaits } from '../_shared/attention-gate.ts'
 import { createHealthGate, OFF_GATE, pauseReason, type HealthGate } from '../_shared/health-gate.ts'
 import { activeWorkClaims, queuedForLocalLanes } from '../_shared/work-claims.ts'
 import {
@@ -165,6 +166,8 @@ export interface SpendDownDeps {
   routerOn?: (db: SupabaseClient, projectId: string) => Promise<boolean>
   /** The open-PR brake fix-worker applies, read before a job is created (tests; absent = spend-down-db.ts openPrBrake). */
   openPrBrake?: (db: SupabaseClient, projectId: string) => Promise<BrakeVerdict>
+  /** Which candidates wait for the owner's reading time, and why (tests; absent = attention-gate.ts). */
+  attentionWaits?: (db: SupabaseClient, projectId: string, reportIds: string[]) => Promise<Record<string, string>>
 }
 
 /**
@@ -493,8 +496,15 @@ export async function runSpendDownForKey(
       continue
     }
     let refusal: string | undefined
+    // The owner's reading time is judged per report (its risk tier): a high-risk one that waits never
+    // keeps a low-risk one further down from starting.
+    const waits = await (deps.attentionWaits ?? attentionWaits)(db, projectId, candidates.map((r) => r.id))
     for (const report of candidates) {
       if (outcome.dispatched >= capacity || remaining <= 0) break
+      if (waits[report.id]) {
+        if (!probe) refusal ??= waits[report.id]
+        continue
+      }
       const res = await dispatch({
         projectId,
         reportId: report.id,
@@ -512,10 +522,9 @@ export async function runSpendDownForKey(
         break
       }
       // The ask cap is full (ask-cap-db.ts): every next report would wait too; say why once.
-      // The owner's weekly reading time is full (attention-budget-db.ts): the next likely fix waits too; say why once.
+      // The owner's weekly reading time filled up since the read above: this one waits, a later one may not.
       else if (res.code === 'WAITING_FOR_TIME') {
-        if (!probe) outcome.stopped = res.message ?? 'Waiting for your time: fixes likely to need you wait until you read some.'
-        break
+        if (!probe) refusal ??= res.message ?? 'Waiting for your time: fixes likely to need you wait until you read some.'
       }
       else if (res.code === 'READY_TO_DRAFT' && res.brake === 'ask_cap') {
         if (!probe) outcome.stopped = res.message ?? 'Ready to draft: fixes Mushi Mushi started on its own are waiting for you.'

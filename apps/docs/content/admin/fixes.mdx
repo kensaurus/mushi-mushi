@@ -317,6 +317,9 @@ A draft from a local worker (or another agent Mushi did not start) is marked
 ready only when an owner or admin turns on **Ready worker drafts** in the merge
 queue on the Fixes page; otherwise it stays a draft until you mark it ready on
 GitHub. "Decide for me" and release trains never mark a draft ready themselves.
+"Decide for me" also never closes a high-risk fix, or one whose risk it cannot tell, because the AI
+review held it: it stays open until you read it. In early access, a low-risk fix the review holds
+goes back to a coding agent for up to two tries before it is closed.
 
 **Review gate:** while the PR's latest Opus review says **hold**, the merge is
 refused unless an owner or admin overrides it in the console with a reason.
