@@ -10,8 +10,8 @@
  *          (model-router-meter.ts): the pool's rise while it ran, split by run time, so other use of
  *          the account in that time lands on it too. It is an upper bound. A run counts as measured only
  *          when its end was stored and the meter repair left no `measure_note` on it (end_unknown,
- *          shared_window); every other run is "not measured", never 0. A pool where most runs are not
- *          measured has no split at all. The part of the rise not linked to a run (audits, which are not
+ *          shared_window); every other run is "not measured", never 0. A pool whose untrusted points
+ *          outweigh its trusted ones has no split at all (runs with no stored end took most of two pools). The part of the rise not linked to a run (audits, which are not
  *          recorded per run, and other use of the account) is its own number, never called waste.
  *
  *          The rules are the ones other pages use: shipped is fix-report-truth.ts isAttemptMerged,
@@ -73,7 +73,9 @@ export interface PoolSpend {
   unclaimed: number | null
   /** Runs in this pool with a trusted share, and without one. */
   runs: { measured: number; notMeasured: number }
-  /** Most of its runs are not measured: no split is shown. */
+  /** Points on runs whose share is not trusted (no stored end, or a repair mark). */
+  untrusted: number
+  /** The untrusted points outweigh the trusted ones: no split is shown. */
   notMeasured: boolean
   /** Measured points of this pool per shipped fix; null with nothing shipped. */
   perShipped: number | null
@@ -152,6 +154,7 @@ export function creditBought(input: {
     const runs = Object.fromEntries(CREDIT_ROLES.map((r) => [r, { routed: 0, measured: 0, endUnknown: 0, tooLow: 0 }])) as AccountBought['runs']
     const spend = { first: emptyRoles(), other: emptyRoles() }
     const poolRuns = { first: { measured: 0, notMeasured: 0 }, other: { measured: 0, notMeasured: 0 } }
+    const untrusted = { first: 0, other: 0 }
     for (const d of mine) {
       if (!isRole(d.role)) continue
       runs[d.role].routed++
@@ -159,6 +162,7 @@ export function creditBought(input: {
       if (d.measure_note === 'shared_window') runs[d.role].tooLow++
       const pct = d.measure_note || d.run_finished_at === null ? null : num(d.measured_pct)
       if (isPool(d.pool)) poolRuns[d.pool][pct === null ? 'notMeasured' : 'measured']++
+      if (pct === null && isPool(d.pool)) untrusted[d.pool] += num(d.measured_pct) ?? 0
       if (pct === null) continue
       runs[d.role].measured++
       if (isPool(d.pool)) spend[d.pool][d.role] += pct
@@ -199,7 +203,8 @@ export function creditBought(input: {
         measured,
         unclaimed: meter === null ? null : round(Math.max(0, meter - measured)),
         runs: poolRuns[p],
-        notMeasured: poolRuns[p].notMeasured > poolRuns[p].measured,
+        untrusted: round(untrusted[p]),
+        notMeasured: untrusted[p] > measured,
         perShipped: funnel.shipped > 0 ? round(measured / funnel.shipped) : null,
       }
     }

@@ -33,7 +33,7 @@ describe('credit bought', () => {
     expect(a.runs).toEqual({ write: { routed: 1, measured: 1, endUnknown: 0, tooLow: 0 }, review: { routed: 1, measured: 1, endUnknown: 0, tooLow: 0 }, plan: { routed: 1, measured: 0, endUnknown: 0, tooLow: 0 } })
   })
 
-  it('a run the meter repair marked, or with no end, is not measured; a pool mostly so has no split', () => {
+  it('a run the meter repair marked, or with no end, is not measured; a pool whose untrusted points outweigh the rest has no split', () => {
     const a = run({
       decisions: [
         dec({ pool: 'first', measured_pct: 5 }),
@@ -44,7 +44,7 @@ describe('credit bought', () => {
       ],
     })
     expect(a.runs.review).toEqual({ routed: 4, measured: 1, endUnknown: 1, tooLow: 1 })
-    expect(a.pools!.other).toMatchObject({ measured: 3, runs: { measured: 1, notMeasured: 3 }, notMeasured: true })
+    expect(a.pools!.other).toMatchObject({ measured: 3, untrusted: 51, runs: { measured: 1, notMeasured: 3 }, notMeasured: true })
     expect(a.pools!.first).toMatchObject({ measured: 5, notMeasured: false })
   })
 
@@ -90,5 +90,36 @@ describe('credit bought', () => {
     })
     expect(out.accounts[0]).toMatchObject({ period: null, pools: null })
     expect(out.notRouted).toEqual({ attempts: 2, prs: 1 })
+  })
+})
+
+describe('loadCreditBought', () => {
+  it('reads without measure_note while the meter repair is not live, and still treats a run with no end as not measured', async () => {
+    const { loadCreditBought } = await import('../../supabase/functions/_shared/credit-bought-db')
+    const selects: string[] = []
+    const rows: Record<string, unknown[]> = {
+      model_router_decisions: [
+        { key_id: K, role: 'write', pool: 'other', fix_attempt_id: null, measured_pct: 40, created_at: at, run_finished_at: null },
+        { key_id: K, role: 'write', pool: 'other', fix_attempt_id: null, measured_pct: 5, created_at: at, run_finished_at: at },
+      ],
+    }
+    const db = {
+      from(table: string) {
+        let cols = ''
+        const q = {
+          select(c: string) { cols = c; selects.push(`${table}:${c}`); return q },
+          in: () => q, eq: () => q, gte: () => q, lte: () => q, order: () => q,
+          range: () => q,
+          then(res: (v: unknown) => unknown) {
+            if (table === 'model_router_decisions' && cols.includes('measure_note')) return Promise.resolve({ data: null, error: { message: 'column model_router_decisions.measure_note does not exist' } }).then(res)
+            return Promise.resolve({ data: rows[table] ?? [], error: null }).then(res)
+          },
+        }
+        return q
+      },
+    }
+    const out = await loadCreditBought(db as never, [key], ['p1'], new Date('2026-12-17T00:00:00Z'))
+    expect(selects.filter((s) => s.startsWith('model_router_decisions')).map((s) => s.includes('measure_note'))).toEqual([true, false])
+    expect(out.accounts[0]!.pools!.other).toMatchObject({ measured: 5, untrusted: 40, notMeasured: true })
   })
 })

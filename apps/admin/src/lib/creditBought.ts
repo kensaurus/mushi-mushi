@@ -17,6 +17,7 @@ export interface PoolSpend {
   unclaimed: number | null
   perShipped: number | null
   runs: { measured: number; notMeasured: number }
+  untrusted: number
   notMeasured: boolean
 }
 

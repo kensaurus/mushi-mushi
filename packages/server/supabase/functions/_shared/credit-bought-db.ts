@@ -37,18 +37,27 @@ export async function loadCreditBought(db: Db, keys: readonly KeyRow[], projectI
   const since = froms.sort()[0]!
 
   const decisions: DecisionRow[] = []
+  // measure_note comes with the meter repair (20261218270000_run_meter_ends). Read without it where the
+  // column is not live yet, as model-router-db.ts loadMeasuredCosts does: a run with no stored end is
+  // still not measured then.
+  let cols = 'key_id, role, pool, fix_attempt_id, measured_pct, created_at, run_finished_at, measure_note'
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db
       .from('model_router_decisions')
-      .select('key_id, role, pool, fix_attempt_id, measured_pct, created_at, run_finished_at, measure_note')
+      .select(cols)
       .in('key_id', keys.map((k) => k.id))
       .in('project_id', projectIds)
       .gte('created_at', since)
       .lte('created_at', now.toISOString())
       .order('created_at', { ascending: true })
       .range(from, from + PAGE - 1)
+    if (error && cols.includes('measure_note') && /measure_note/.test(error.message ?? '')) {
+      cols = cols.replace(', measure_note', '')
+      from -= PAGE
+      continue
+    }
     if (error) fail('routed runs', error)
-    const page = (data ?? []) as DecisionRow[]
+    const page = (data ?? []) as unknown as DecisionRow[]
     decisions.push(...page)
     if (page.length < PAGE) break
     if (decisions.length >= MAX_DECISIONS) throw new Error('credit bought: too many routed runs to count in one period')

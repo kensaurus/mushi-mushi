@@ -68,7 +68,7 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
     columns: ['id', 'project_id', 'fix_attempt_id', 'fix_review_id', 'role', 'source', 'model', 'model_id', 'pool', 'key_id', 'lambda', 'rho', 'quality_mean', 'quality_sample', 'alpha', 'beta', 'cost_value', 'cost_unit', 'cost_source', 'cost_usd_prior', 'candidates', 'why', 'run_agent_id', 'run_finished_at', 'run_duration_ms', 'measured_pct', 'created_at',
       // 20261217140000_fix_role_router_budget
       'lambda_opp', 'lambda_pace', 'ci_low', 'ci_high', 'report_kind', 'risk_tier', 'plan_ran', 'plan_uplift', 'plan_threshold', 'run_started_at',
-      // spend2's meter repair (batch 3, migration name pending): credit-bought-db.ts reads it.
+      // 20261218270000_run_meter_ends (spend2's meter repair, batch 3): credit-bought-db.ts reads it.
       'measure_note'],
   },
   model_router_pacing: { migration: '20261217140000_fix_role_router_budget', columns: ['key_id', 'pool', 'mu', 'updates', 'updated_at'] },

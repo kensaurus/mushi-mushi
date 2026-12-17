@@ -110,7 +110,7 @@ function Account({ a }: { a: AccountBought }) {
               </p>
               {p.notMeasured ? (
                 <p className="text-sm text-fg-secondary" data-testid="credit-bought-pool-not-measured">
-                  {`Not measured: ${p.runs.notMeasured} of ${p.runs.measured + p.runs.notMeasured} runs have no trusted share`}
+                  {`Not measured: ${p.untrusted.toFixed(1)} of its points are on runs with no stored end`}
                 </p>
               ) : (
                 <div className="flex items-center gap-1">
