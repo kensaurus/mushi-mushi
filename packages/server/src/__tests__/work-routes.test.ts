@@ -368,7 +368,7 @@ describe('POST /v1/worker/claim on a machine without the sandbox', () => {
     expect(first.body.data.claim.report.id).toBe(R(2))
     const next = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })
     expect(next.body.data.claim).toBeNull()
-    expect(next.body.data.reason).toMatch(/without the sandbox .* takes no security report/)
+    expect(next.body.data.reason).toMatch(/without the sandbox, so it takes no security report/)
   })
 
   it('leaves a queued security report in the queue', async () => {

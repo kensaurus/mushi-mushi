@@ -365,7 +365,7 @@ describe('audit mode (ADR 0050)', () => {
     host.unsandboxed_decision = 'allowed'
     const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.ids['glot-audit'] } })
     expect(res.body.data.claim).toBeNull()
-    expect(res.body.data.reason).toMatch(/without the sandbox .* runs no code-read audit/)
+    expect(res.body.data.reason).toMatch(/without the sandbox, so it runs no code-read audit/)
     expect(s.db.table('work_claims') ?? []).toHaveLength(0)
   })
 

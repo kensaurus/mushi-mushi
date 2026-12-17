@@ -228,36 +228,28 @@ export function hostMayRunCode(status: unknown, unsandboxedDecision?: string | n
 
 /**
  * True when the machine runs its coding agents without the sandbox, on purpose
- * ("sandbox": "off", allowed by its owner): it may run code, but not security
- * work (unsandboxedRefusal).
+ * ("sandbox": "off", allowed by its owner): it may run code, but no security
+ * work (isSecurityWork, C2).
  */
 export function hostRunsUnsandboxed(status: unknown): boolean {
   return hostSandboxState(status) === 'off'
 }
 
 /** Report sources whose reports are security findings (security-findings.ts, plus the vulnerability watch). */
-const SECURITY_WORK_SOURCES: ReadonlySet<string> = new Set(['security_check', 'security_advisory', 'security_scan', 'ai_scan', 'vuln-watch', 'vuln_watch'])
+const SECURITY_SOURCES = new Set(['security_check', 'security_advisory', 'security_scan', 'ai_scan', 'vuln-watch', 'vuln_watch'])
 
 /**
  * Pure: a report that is security work: a security finding's source, the
- * "security" category, or a security reason recorded on it. A machine whose
- * agents run without the sandbox never takes one (C2).
+ * "security" category, or a security reason recorded on it (C2).
  */
 export function isSecurityWork(r: { source?: string | null; category?: string | null; custom_metadata?: unknown }): boolean {
-  if (r.source && SECURITY_WORK_SOURCES.has(r.source)) return true
-  if ((r.category ?? '').toLowerCase() === 'security') return true
-  const meta = r.custom_metadata && typeof r.custom_metadata === 'object' ? (r.custom_metadata as Record<string, unknown>) : null
-  const check = meta?.security_check && typeof meta.security_check === 'object' ? (meta.security_check as Record<string, unknown>) : null
-  const later = check?.later && typeof check.later === 'object' ? (check.later as Record<string, unknown>) : null
-  return typeof later?.reason === 'string' && /security/i.test(later.reason)
+  const later = (r.custom_metadata as { security_check?: { later?: { reason?: unknown } } } | null)?.security_check?.later?.reason
+  return SECURITY_SOURCES.has(r.source ?? '') || r.category?.toLowerCase() === 'security' || (typeof later === 'string' && /security/i.test(later))
 }
 
-/** Why a machine without the sandbox skipped work it would otherwise take. */
+/** Why a machine without the sandbox skipped security work (a security report, or an audit). */
 export function unsandboxedRefusal(hostname: string | null | undefined, what: 'security' | 'audit'): string {
-  const name = hostname || 'This machine'
-  return what === 'audit'
-    ? `${name} runs its agents without the sandbox ("sandbox": "off"), so it runs no code-read audit: audits are security work. Turn the sandbox on ("sandbox": "auto"), or run audits on a sandboxed machine.`
-    : `${name} runs its agents without the sandbox ("sandbox": "off"), so it takes no security report. Turn the sandbox on ("sandbox": "auto"), or queue security reports on a sandboxed machine's lane.`
+  return `${hostname || 'This machine'} runs its agents without the sandbox, so it ${what === 'audit' ? 'runs no code-read audit' : 'takes no security report'}. Turn the sandbox on, or use a sandboxed machine.`
 }
 
 /**
