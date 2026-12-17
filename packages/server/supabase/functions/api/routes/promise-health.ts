@@ -89,6 +89,7 @@ import { detectorsFor } from '../../_shared/filing-limit-db.ts'
 import { guardSettings, markSettings, readMarks } from '../../_shared/setting-marks-db.ts'
 import { SETTING_GUARD_PATH, SETTING_MARKS_PATH, type SettingChange } from '../../_shared/setting-guard.ts'
 import { parseChanges } from '../../_shared/setting-marks.ts'
+import { relabelNote } from '../../_shared/relabel-note.ts'
 import { readInCode } from '../../_shared/read-in-code.ts'
 import { northStarBaseline, readChoice, writeBaseline } from '../../_shared/north-star-baseline.ts'
 
@@ -124,7 +125,8 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
 
   // The owner's side of the promise numbers, read apart so Home's tiles never wait on it (owner's console
   // audit, 2026-12-16, PR 5: summing the debt across 11 apps put promise-health at 2.4 s cold and Home's
-  // LCP at 4.8 s). `attention` and `baseline`, each null when it could not be read.
+  // LCP at 4.8 s). `attention` and `baseline`, each null when it could not be read. `relabel`: when the
+  // relabelling of the agent's reports ran on this app and how many it moved (relabel-note.ts), else null.
   app.get('/v1/admin/projects/:id/promise-owner', jwtAuth, async (c: Ctx) => {
     const parsed = parseUuidParam(c)
     if (!parsed.ok) return parsed.error
@@ -133,11 +135,12 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const userId = c.get('userId') as string
     const access = await userCanAccessProject(db, userId, projectId)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404)
-    const [attention, baseline] = await Promise.all([
+    const [attention, baseline, relabel] = await Promise.all([
       attentionSummary(db, userId, projectId).catch(() => null),
       northStarBaseline(db, userId, projectId).catch(() => null),
+      relabelNote(db, projectId).catch(() => null),
     ])
-    return c.json({ ok: true, data: { projectId, attention, baseline } })
+    return c.json({ ok: true, data: { projectId, attention, baseline, relabel } })
   })
 
   app.get('/v1/admin/projects/:id/detectors', jwtAuth, async (c: Ctx) => {
