@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-target-spacing",
+      "date": "2026-12-17",
+      "title": "A tap lands on the control you aimed at",
+      "summary": "In a few spots a tap could land on the control next door: merge batches on Fixes, the fix links in Releases, numbers with a small (i) under them, and notes under a button or a switch. They now keep clear of each other, and no text or mark got bigger. Every page is checked for this on a desktop and on a phone."
+    },
+    {
       "id": "2026-12-17-unconfirmed-split",
       "date": "2026-12-17",
       "title": "Confirmed after shipping says which fixes came back and which nothing has looked at",

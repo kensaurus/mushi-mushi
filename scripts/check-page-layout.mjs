@@ -33,6 +33,9 @@
  *        (a scope line, a timestamp, a unit, a row's name) stay small. The rule lives in
  *        page-layout/sentences.mjs, shared with live measurement. SENTENCES_KNOWN holds a page's
  *        count when the guard landed; it may only go down.
+ *   C10  at 1440 and at 390, no control sits so close to the next that a tap can land on the neighbour
+ *        (2.5.8 spacing, and the invisible hit area C8 relies on; owner's recheck 2026-12-16). Same
+ *        file; `crowdedSelfTest` first proves the rule still sees a crowded column.
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
  *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
@@ -60,7 +63,7 @@ import { navEntries } from './check-status-forms.mjs'
 import { batchedReads, dbReadsFor } from './console-read-budget.mjs'
 import { allowedTokens, unknownTokens } from './page-layout/fixture-tokens.mjs'
 import { smallSentences } from './page-layout/sentences.mjs'
-import { smallTargets } from './page-layout/targets.mjs'
+import { crowdedSelfTest, crowdedTargets, smallTargets } from './page-layout/targets.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -368,11 +371,13 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   const cls1440 = Math.round((await page.evaluate(() => window.__mushiCls ?? 0)) * 1000) / 1000
   const targets1440 = await page.evaluate(smallTargets)
   const sentences1440 = await page.evaluate(smallSentences)
+  const crowded = [[1440, (await page.evaluate(crowdedTargets)).pairs]]
   await shot(1440)
   await page.setViewportSize({ width: 390, height: 900 })
   await clock.run(page, 600)
   const at390 = await view()
   await shot(390)
+  crowded.push([390, (await page.evaluate(crowdedTargets)).pairs])
   // The first load's calls, before the opened state reloads the page.
   const loadKeys = [...calls]
   const opened = []
@@ -402,7 +407,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   await ctx.close()
   const repeats = loadKeys.filter((c, i) => c.startsWith('GET ') && loadKeys.indexOf(c) !== i)
   // A `route@view` fixture names itself, so two scenarios of one route read apart.
-  return { route: `${route}${search}${fixture.label?.includes('@') ? ` [${fixture.label}]` : ''}`, use1440, cls1440, targets1440, sentences1440, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
+  return { route: `${route}${search}${fixture.label?.includes('@') ? ` [${fixture.label}]` : ''}`, use1440, cls1440, targets1440, sentences1440, crowded, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
@@ -423,6 +428,10 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
   const measured = []
   const notMeasured = []
   try {
+    const proof = await browser.newPage()
+    const broken = await crowdedSelfTest(proof)
+    await proof.close()
+    if (broken) throw new Error(`C10 cannot be trusted: ${broken}`)
     for (const route of routes) {
       const fxs = fixturesOf(route)
       if (!fxs.length) { notMeasured.push(route); continue }
@@ -472,6 +481,9 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     if (m.targets1440 && m.targets1440.fails.length > knownTargets) violations.push(`${m.route}: C8 ${m.targets1440.fails.length} controls under 24 × 24 px at 1440 (allowed ${knownTargets}): ${m.targets1440.fails.slice(0, 6).map((f) => `${f.what} ${f.w}×${f.h}`).join(', ')}`)
     const knownSentences = SENTENCES_KNOWN.get(m.route) ?? 0
     if (m.sentences1440 && m.sentences1440.fails.length > knownSentences) violations.push(`${m.route}: C9 ${m.sentences1440.fails.length} sentences under 14 px at 1440 (allowed ${knownSentences}; body text is text-sm, scope lines carry data-meta): ${m.sentences1440.fails.slice(0, 4).map((f) => `${f.px} px "${f.what}"`).join(', ')}`)
+    for (const [w, pairs] of m.crowded ?? []) {
+      if (pairs.length) violations.push(`${m.route}: C10 ${pairs.length} controls too close to the next one at ${w} (a tap can land on the neighbour): ${pairs.slice(0, 6).map((p) => `${p.what} ~ ${p.near} (${p.why}, ${p.gap} px apart)`).join(', ')}`)
+    }
     if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
     if (!m.settled) violations.push(`${m.route}: C5 still asking for data after ${MAX_LOAD_MS / 1000} s`)
     if (m.repeats.length) violations.push(`${m.route}: C5 the same GET twice: ${m.repeats.join(', ')}`)

@@ -471,4 +471,10 @@ html[data-theme="light"][data-portal="tester"] {
     height: max(100%, 24px);
     transform: translate(-50%, -50%);
   }
+  /* A number with an (i) right under it: the spare pixels go up, never over the (i). */
+  main :where(a[href], button).hit-up::after {
+    top: auto;
+    bottom: 0;
+    transform: translateX(-50%);
+  }
 }

@@ -122,7 +122,8 @@ function FixList({ fixes, more = 0, repoUrl, done = false }: { fixes: TimelineFi
   const [all, setAll] = useState(false)
   const shown = all ? fixes : fixes.slice(0, FIRST_FIXES)
   return (
-    <ul className="mt-1 space-y-0.5">
+    // Rows 24 px apart, so a tap between two links never opens the wrong bug (2.5.8 spacing).
+    <ul className="mt-1 space-y-1">
       {shown.map((f) => (
         <FixLine key={f.reportId} fix={f} repoUrl={repoUrl} done={done} />
       ))}
