@@ -36,7 +36,6 @@ import { registerSyncRoutes } from './routes/sync.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
-import { registerEvolutionRoutes } from './routes/evolution.ts';
 import { registerRecipeRoutes } from './routes/recipe.ts';
 import { registerPortfolioRoutes } from './routes/portfolio.ts';
 import { registerFindingExplainRoutes } from './routes/finding-explain.ts';
@@ -894,7 +893,9 @@ forwardToApiLoop([
 ]);
 // The Costs page (costs.ts): served by api-more since 2026-12-05 (api's upload budget, release 5).
 forwardToApiMore(['/v1/admin/costs', '/v1/admin/costs/*']);
-registerEvolutionRoutes(app);
+// Privacy status and the judge's evolution history (evolution.ts): api-repo since 2026-12-17 (api's upload
+// budget in batch 5, with the route guard).
+forwardToApiRepo(['/v1/admin/projects/:id/privacy-status', '/v1/admin/privacy-status', '/v1/admin/projects/:id/evolution-history'], ['GET']);
 // tester-marketplace.ts (tester portal, public marketplace and roadmap,
 // submission and redemption review, Tremendous webhook); deploy size limit,
 // 2026-10-26. Exact /v1/tester/* paths: community.ts serves others there.
@@ -930,8 +931,9 @@ forwardToApiExt([
   '/v1/admin/published-apps/:projectId/marketplace-settings',
   '/v1/admin/published-apps/:projectId/stats',
 ]);
-// Database health (advisors + stats, _shared/db-health.ts): served by api-ext (api size budget).
-forwardToApiExt(['/v1/admin/projects/:id/db-advisors']);
+// Database health (advisors + stats, _shared/db-health.ts): api-repo since 2026-12-17 (api-ext's upload
+// budget in batch 5, with the route guard).
+forwardToApiRepo(['/v1/admin/projects/:id/db-advisors'], ['GET']);
 // Content quality (content-quality.ts): served by api-more (api upload budget, 2026-12-04 r2).
 forwardToApiMore([
   '/v1/admin/content-quality', '/v1/admin/content-quality/:id', '/v1/admin/content-quality/:id/regen',

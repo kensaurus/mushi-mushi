@@ -68,6 +68,8 @@ import { registerMergeQueueRoutes } from '../api/routes/merge-queue.ts'
 import { registerFineTuningRoutes } from '../api/routes/fine-tuning.ts'
 import { registerRedemptionSwitchRoutes } from '../api/routes/redemption-switch.ts'
 import { registerReportFileRoutes } from '../api/routes/report-file.ts'
+import { registerEvolutionRoutes } from '../api/routes/evolution.ts'
+import { registerDbAdvisorsRoutes } from '../api/routes/db-advisors.ts'
 import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 
 ensureSentry('api-repo')
@@ -122,6 +124,10 @@ registerFineTuningRoutes(app)
 registerRedemptionSwitchRoutes(app)
 // 2026-12-17, from api (1.8 kB over its upload budget after batch 2): filing a report and adding evidence.
 registerReportFileRoutes(app)
+// 2026-12-17, batch 5 upload budgets (8 KB kept free for the route guard): from api, privacy status and
+// the judge's evolution history; from api-ext, database health.
+registerEvolutionRoutes(app)
+registerDbAdvisorsRoutes(app)
 // Export and erase for a data request (Compliance, G-14), from api-loop on 2026-12-17 (its upload budget).
 registerDsarActionRoutes(app)
 

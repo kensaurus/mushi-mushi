@@ -127,7 +127,7 @@ async function securityHeld(c: Ctx, db: ReturnType<typeof getServiceClient>, cal
   if (!off) return none;
   const r = await db.from('reports').select('id, source, category, risk_kind, custom_metadata').in('id', reportIds);
   if (r.error) return r.error.message;
-  return { held: new Set(((r.data ?? []) as Array<{ id: string }>).filter(isSecurityWork).map((x) => x.id)), host: off.hostname };
+  return { held: new Set(((r.data ?? []) as Array<{ id: string; source?: string | null; category?: string | null; risk_kind?: string | null; custom_metadata?: unknown }>).filter(isSecurityWork).map((x) => x.id)), host: off.hostname };
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
