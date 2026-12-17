@@ -908,9 +908,6 @@
     }
   },
   "noRoute": {
-    "apps/admin/src/lib/settingMarks.ts": {
-      "/v1/admin/projects/${}/setting-marks": "Registered by the setting-proof server change (ADR 0144, PR #1553), which ships with or after this console. Until then the read fails quietly and no mark shows. Remove this entry when it lands."
-    },
     "apps/admin/src/components/cli-auth/CliAuthReadout.tsx": {
       "/v1/cli/auth/device": "deviceAuthBase() is a prefix: the readout shows it + /token and + /approve, both registered in cli-auth.ts. Nothing calls the bare prefix."
     },
