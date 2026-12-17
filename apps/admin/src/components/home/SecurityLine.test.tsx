@@ -47,12 +47,12 @@ describe('Home security line', () => {
 
   it('is never red before someone rated a finding, and is once one was checked', async () => {
     await render(LIVE)
-    expect(container.querySelector('[data-testid="home-security-line"]')!.getAttribute('data-tone')).toBe('warn')
+    expect(container.querySelector('[data-testid="home-security-line"] svg')!.getAttribute('data-tone')).toBe('warn')
     expect(container.innerHTML).not.toMatch(/danger|st-failed|part-red/)
     await render({ ...LIVE, suspected: 10, notRated: 20 })
-    expect(container.querySelector('[data-testid="home-security-line"]')!.getAttribute('data-tone')).toBe('warn')
+    expect(container.querySelector('[data-testid="home-security-line"] svg')!.getAttribute('data-tone')).toBe('warn')
     await render({ ...LIVE, verified: 1, notRated: 29 })
-    expect(container.querySelector('[data-testid="home-security-line"]')!.getAttribute('data-tone')).toBe('danger')
+    expect(container.querySelector('[data-testid="home-security-line"] svg')!.getAttribute('data-tone')).toBe('danger')
   })
 
   it('shows a measured 0 when none is open, a busy tile while reading, and says so when they could not be read', async () => {

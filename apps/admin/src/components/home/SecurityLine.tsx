@@ -68,7 +68,6 @@ export function SecurityLine({ read, projectId }: { read: Pick<PageDataState<Sec
       to={securityListPath(projectId)}
       linkLabel="Worst first"
       data-testid="home-security-line"
-      tone={securityTone(d)}
     >
       <StackedShareBar ariaLabel="How sure they are" segments={EVIDENCE_PARTS.filter((p) => d[p.key] > 0).map((p) => ({ ...p, value: d[p.key] }))} />
       {unsortedLink}

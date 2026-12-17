@@ -33,8 +33,6 @@ export interface KpiTileProps {
   linkLabel?: string
   /** What the number leaves out, behind an (i): never the only place a warning is. */
   help?: string
-  /** The state's tone, for tests and styling. */
-  tone?: string
   /** The parts: a StackedShareBar or a TargetMeter. */
   children?: ReactNode
   'data-testid'?: string
@@ -44,9 +42,9 @@ export interface KpiTileProps {
   unitFact?: Record<string, string | undefined>
 }
 
-export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Open', help, tone, children, 'data-testid': testId, fact, unitFact }: KpiTileProps) {
+export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Open', help, children, 'data-testid': testId, fact, unitFact }: KpiTileProps) {
   return (
-    <Card className="flex min-w-0 flex-col gap-2" data-testid={testId} data-tone={tone}>
+    <Card className="flex min-w-0 flex-col gap-2" data-testid={testId}>
       <div className="flex min-w-0 items-center gap-1.5">
         {mark}
         <h2 className="min-w-0 truncate text-sm font-medium text-fg-secondary">{label}</h2>
