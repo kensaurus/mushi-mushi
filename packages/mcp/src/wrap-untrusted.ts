@@ -53,20 +53,35 @@ export type UntrustedContentRole =
   | string // allow ad-hoc labels
 
 /**
- * A Supabase Storage signed URL (download or upload): a link the API itself
- * signed so the agent can fetch or upload one file. Its `token=` is a JWT,
- * which the fence would replace with `[secret removed]` and so break the
- * link. The character set is closed (no quote, space or angle bracket), so a
- * URL kept aside cannot carry a closing tag back in.
+ * A link the API itself signed so the agent can fetch or upload one file: a
+ * Supabase Storage signed URL (`token=` is a JWT) or an S3 presigned URL
+ * (`X-Amz-Credential` names an access key id). The fence's secret scrub would
+ * cut both and break the link, so they are kept whole. Only https, or http to
+ * this machine (a local self-host), as for an API endpoint. Candidates are
+ * found with one linear pattern and checked with URL parsing; a kept URL holds
+ * no quote, space, backslash or angle bracket, so it cannot close the fence.
  */
-const SIGNED_STORAGE_URL =
-  /https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?\/storage\/v1\/object\/(?:upload\/)?sign\/[A-Za-z0-9._~%\/-]+\?token=eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g
+const URL_CANDIDATE = /\bhttps?:\/\/[^\s"'<>`\\]+/g
 
-/** Fence `content`, keeping signed Storage URLs whole. */
+function isSignedLink(raw: string): boolean {
+  let u: URL
+  try {
+    u = new URL(raw)
+  } catch {
+    return false
+  }
+  const host = u.hostname
+  const local = host === 'localhost' || host === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return false
+  if (/^\/storage\/v1\/object\/(?:upload\/)?sign\//.test(u.pathname)) return (u.searchParams.get('token') ?? '').startsWith('eyJ')
+  return u.searchParams.get('X-Amz-Algorithm') === 'AWS4-HMAC-SHA256' && /^[0-9a-f]{64}$/.test(u.searchParams.get('X-Amz-Signature') ?? '')
+}
+
+/** Fence `content`, keeping signed links whole. */
 function fenceKeepingSignedUrls(content: string): string {
   const kept: string[] = []
   const tag = `MUSHISIGNEDURL${Math.random().toString(36).slice(2, 10)}N`
-  const masked = content.replace(SIGNED_STORAGE_URL, (url) => `${tag}${kept.push(url) - 1}Z`)
+  const masked = content.replace(URL_CANDIDATE, (url) => (isSignedLink(url) ? `${tag}${kept.push(url) - 1}Z` : url))
   const fenced = fenceUntrustedText(masked, { max: MAX_UNTRUSTED_CONTENT, kind: 'code' })
   return kept.length === 0 ? fenced : fenced.replace(new RegExp(`${tag}(\\d+)Z`, 'g'), (_m, i: string) => kept[Number(i)] ?? '')
 }
@@ -114,9 +129,10 @@ export function wrapUntrustedJson(value: unknown, role: UntrustedContentRole): s
  * stays removed), so this is for test fixtures, not for clients.
  */
 export function unwrapUntrustedJson<T = unknown>(text: string): T {
-  const open = text.match(/^<mushi-data role="[^"]*">\n[\s\S]*?\n<content>\n/)
-  if (!open) return JSON.parse(text) as T
+  if (!text.startsWith('<mushi-data ')) return JSON.parse(text) as T
+  const open = '\n<content>\n'
+  const start = text.indexOf(open)
   const end = text.lastIndexOf('\n</content>\n</mushi-data>')
-  if (end < 0) throw new Error('wrapped tool text has no closing </content></mushi-data>')
-  return JSON.parse(text.slice(open[0].length, end)) as T
+  if (start < 0 || end < start) throw new Error('wrapped tool text has no <content> … </content></mushi-data>')
+  return JSON.parse(text.slice(start + open.length, end)) as T
 }

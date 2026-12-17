@@ -113,8 +113,10 @@ for (const p of prompts) console.log(`  • /${p.name.padEnd(26)} ${p.descriptio
 function toolJsonOf(result) {
   if (result?.structuredContent) return result.structuredContent
   const text = result?.content?.[0]?.text ?? '{}'
-  const m = text.match(/^<mushi-data role="[^"]*">\n[\s\S]*?\n<content>\n([\s\S]*)\n<\/content>\n<\/mushi-data>$/)
-  return JSON.parse(m ? m[1] : text)
+  // indexOf, not a regex: the text is the server's answer.
+  const start = text.startsWith('<mushi-data ') ? text.indexOf('\n<content>\n') : -1
+  const end = text.lastIndexOf('\n</content>\n</mushi-data>')
+  return JSON.parse(start >= 0 && end > start ? text.slice(start + '\n<content>\n'.length, end) : text)
 }
 
 console.log('\n— Calling get_recent_reports —')
