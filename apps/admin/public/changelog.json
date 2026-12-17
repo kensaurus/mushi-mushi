@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-how-it-is-known",
+      "date": "2026-12-17",
+      "title": "Findings read in code no longer count as bugs your team felt",
+      "summary": "Every new report now stores how it is known (someone ran into it, it was measured, or it was worked out from code) apart from who filed it, and every machine finding how sure it is: suspected, verified by a different AI model family, or reproduced. Findings worked out from code leave the promise numbers and Where flow breaks, so those counts drop. An agent's own account now files as an agent."
+    },
+    {
       "id": "2026-12-17-week-against-week",
       "date": "2026-12-17",
       "title": "Your weekly reading time no longer stops everything while a pile waits",

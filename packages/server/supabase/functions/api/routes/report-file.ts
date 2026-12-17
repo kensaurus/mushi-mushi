@@ -13,6 +13,14 @@
  *          `queue: { laneId }` also puts it at the end of one of the caller's
  *          local worker lanes (ADR 0048). A local worker's own key
  *          (worker:run) may file too, and queue only into its own lanes.
+ *
+ *          How it is known (ADR 0143, _shared/report-provenance.ts), all optional: `knownBy`, `riskKind`,
+ *          `auditRun: { id, finding }` and `reproduced` (the steps). "Verified" is never taken from the
+ *          caller: it comes from the verdict a model of another family stored on that finding
+ *          (audit-verdicts.ts). A risk gets the breakdown `none`: nobody has run into it.
+ *
+ *          PUT /v1/admin/projects/:id/reports/:reportId/evidence  (same fields, same callers): the
+ *          same for a report that is already filed. It never lowers a level.
  */
 
 import type { Hono } from 'npm:hono@4'
@@ -26,6 +34,11 @@ import { denyViewerWrite } from '../viewer-gate.ts'
 import { triggerClassification } from '../helpers.ts'
 import { checkIngestQuota } from '../../_shared/quota.ts'
 import { runInBackground } from '../../_shared/background.ts'
+import { isAgentAccount } from '../../_shared/fix-decisions.ts'
+import { auditVerdict } from '../../_shared/audit-verdicts.ts'
+import { EVIDENCE_LEVELS, evidenceMetadata, provenanceColumns, provenanceConflict, provenanceFields, type AuditVerdict, type ProvenanceInput } from '../../_shared/report-provenance.ts'
+import { riskBreakdownColumns } from '../../_shared/experience-writeback.ts'
+import { z } from 'npm:zod@3'
 import { enqueueReports, isWorkerOnlyKey, laneForQueue, type QueueLane } from '../../_shared/work-claims.ts'
 import {
   FILE_REPORT_RATE_SCOPE,
@@ -38,6 +51,17 @@ import {
 const log = rootLog.child('report-file')
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const evidenceSchema = z.object(provenanceFields).strict().refine((v) => Object.values(v).some((x) => x !== undefined), 'send knownBy, riskKind, auditRun or reproduced')
+
+/** The stored verdict on the finding the caller names, null when it names none, or why it cannot be used. */
+async function readAudit(db: ReturnType<typeof getServiceClient>, projectId: string, input: ProvenanceInput): Promise<{ audit: AuditVerdict | null } | { error: { code: string; message: string }; status: 422 | 503 }> {
+  if (!input.auditRun) return { audit: null }
+  const audit = await auditVerdict(db, projectId, input.auditRun.id, input.auditRun.finding)
+  if (audit === 'not_found') return { error: { code: 'AUDIT_RUN_NOT_FOUND', message: 'No audit run of this app has that id. For a verification, name the run it verified.' }, status: 422 }
+  if (audit === 'unavailable') return { error: { code: 'AUDIT_RUN_UNAVAILABLE', message: 'Mushi Mushi could not read that audit run. Try again in a moment.' }, status: 503 }
+  return { audit }
+}
 
 export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): void {
   app.post('/v1/admin/projects/:id/reports', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), async (c) => {
@@ -75,6 +99,9 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
       if ('error' in found) return c.json({ ok: false, error: { code: found.status === 409 ? 'LANE_MODE' : 'LANE_NOT_FOUND', message: found.error } }, found.status)
       lane = found.lane
     }
+
+    const found = await readAudit(db, projectId, parsed.value)
+    if ('error' in found) return c.json({ ok: false, error: found.error }, found.status)
 
     // Per app, shared by every caller. A limiter error refuses the request
     // rather than letting an unbounded number of diagnoses through.
@@ -125,7 +152,10 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
 
     const via: FiledVia = c.get('authMethod') === 'apiKey' ? 'api_key' : 'console'
     const reportId = crypto.randomUUID()
-    const row = filedReportRow(parsed.value, { reportId, projectId, actorId: userId, via, now: new Date() })
+    const row = {
+      ...filedReportRow(parsed.value, { reportId, projectId, actorId: userId, via, agent: isAgentAccount(userId), audit: found.audit, now: new Date() }),
+      ...(parsed.value.riskKind ? riskBreakdownColumns() : {}),
+    }
     const { error: insertError } = await db.from('reports').insert(row)
     if (insertError) return dbError(c, insertError)
 
@@ -187,10 +217,54 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
           status: 'new',
           severity: parsed.value.severity ?? null,
           component: parsed.value.component ?? null,
+          known_by: (row as { known_by?: string }).known_by ?? null,
+          evidence_level: (row as { evidence_level?: string }).evidence_level ?? null,
           queued,
         },
       },
       201,
     )
+  })
+
+  app.put('/v1/admin/projects/:id/reports/:reportId/evidence', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), async (c) => {
+    const userId = c.get('userId') as string
+    const projectId = c.req.param('id') ?? ''
+    const reportId = c.req.param('reportId') ?? ''
+    if (!UUID_RE.test(projectId) || !UUID_RE.test(reportId)) return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'project id and report id must be UUIDs' } }, 400)
+    const parsed = evidenceSchema.safeParse(await c.req.json().catch(() => null))
+    const bad = parsed.success ? provenanceConflict(parsed.data) : parsed.error.issues.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message)).join('; ')
+    if (!parsed.success || bad) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: bad ?? 'Nothing to store.' } }, 422)
+
+    const db = getServiceClient()
+    const access = await callerCanAccessProject(c, db, userId, projectId)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } }, 403)
+    const viewerDenied = denyViewerWrite(c, access.role, 'change how a report is known')
+    if (viewerDenied) return viewerDenied
+    const { data, error } = await db.from('reports').select('id, known_by, evidence_level, risk_kind, detector, reporter_kind, custom_metadata').eq('id', reportId).eq('project_id', projectId).maybeSingle()
+    if (error) return dbError(c, error)
+    const report = data as { known_by: string | null; evidence_level: string | null; reporter_kind: string | null; custom_metadata: Record<string, unknown> | null } | null
+    if (!report) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found.' } }, 404)
+    // A report a person wrote is what they lived: an agent cannot relabel it, and nobody relabels a user's
+    // or a tester's. Either would take a real user's report out of the promises.
+    const via: FiledVia = c.get('authMethod') === 'apiKey' ? 'api_key' : 'console'
+    const theirs = report.reporter_kind === 'end_user' || report.reporter_kind === 'tester' || (report.reporter_kind === 'operator' && (via === 'api_key' || isAgentAccount(userId)))
+    if (theirs && (parsed.data.knownBy || parsed.data.riskKind)) {
+      return c.json({ ok: false, error: { code: 'PERSON_REPORT', message: 'A person wrote this report, so how it is known stays as they lived it. You can add an audit run or the steps that reproduce it.' } }, 409)
+    }
+    const found = await readAudit(db, projectId, parsed.data)
+    if ('error' in found) return c.json({ ok: false, error: found.error }, found.status)
+
+    const patch: Record<string, unknown> = { ...provenanceColumns(parsed.data, { agent: false, audit: found.audit }) }
+    if (!parsed.data.knownBy && report.known_by) delete patch.known_by
+    // A weaker claim never replaces a stronger one: naming an unchecked finding leaves a checked level alone.
+    const rank = (l: unknown) => (EVIDENCE_LEVELS as readonly unknown[]).indexOf(l)
+    if (rank(patch.evidence_level) <= rank(report.evidence_level)) delete patch.evidence_level
+    const evidence = evidenceMetadata(parsed.data, found.audit)
+    if (evidence) patch.custom_metadata = { ...(report.custom_metadata ?? {}), evidence: { ...((report.custom_metadata?.evidence as Record<string, unknown> | undefined) ?? {}), ...evidence } }
+    if (parsed.data.riskKind) Object.assign(patch, riskBreakdownColumns())
+    const { data: saved, error: upErr } = await db.from('reports').update(patch).eq('id', reportId).eq('project_id', projectId).select('id, known_by, evidence_level, risk_kind, detector').single()
+    if (upErr) return dbError(c, upErr)
+    await logAudit(db, projectId, userId, 'report.evidence_set', 'report', reportId, { evidence: { known_by: patch.known_by ?? null, level: patch.evidence_level ?? null, risk_kind: patch.risk_kind ?? null, run_id: parsed.data.auditRun?.id ?? null, reproduced: !!parsed.data.reproduced }, via }, { actorType: via === 'api_key' ? 'api_key' : 'user' })
+    return c.json({ ok: true, data: saved })
   })
 }

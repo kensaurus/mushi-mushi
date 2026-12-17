@@ -26,6 +26,12 @@
  *          sets one, its number reads Needs you, "no target set by the owner": nothing picks it for them.
  *          The GET says `canSetTargets` so the console offers the control only to the owner.
  *
+ *          `readInCode` (ADR 0143): the app's open findings worked out from code or settings, by how sure
+ *          each is. They are in no promise's count. Null when it could not be read.
+ *
+ *          GET /v1/admin/projects/:id/security-line (ADR 0143): the app's open security findings by how
+ *          sure each is, and how many are held, being fixed or waiting for a release. Counts only.
+ *
  *          GET /v1/admin/projects/:id/promise-owner (PR 5 of the same audit): `attention` and `baseline`
  *          below, read apart from promise-health so the tiles never wait on them.
  *
@@ -67,6 +73,7 @@ import { requireAudit } from '../../_shared/audit-required.ts'
 import { attentionSummary, gateAnswer, gateAnswers, writeBudget } from '../../_shared/attention-budget-db.ts'
 import { ATTENTION_VERDICT_PATH } from '../../_shared/attention-gate.ts'
 import { parseBacklogShare, parseBudgetMinutes } from '../../_shared/attention-budget.ts'
+import { readInCode, securityLine } from '../../_shared/security-line.ts'
 import { northStarBaseline, writeBaseline } from '../../_shared/north-star-baseline.ts'
 
 /** A share 0..1, or null to clear it; undefined when the body did not say (left as it is). */
@@ -87,13 +94,14 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const access = await userCanAccessProject(db, c.get('userId') as string, projectId)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404)
     const now = new Date()
-    const [inputs, predicted] = await Promise.all([
+    const [inputs, predicted, inCode] = await Promise.all([
       loadPromiseHealthInputs(db, projectId, now, { ownDisplays: c.req.query('own_displays') === '1' }),
       readPredicted(db, projectId, now.getTime()),
+      readInCode(db, projectId).catch(() => null),
     ])
     const everyone = buildPromiseHealth(inputs, now, 'everyone')
     // Predicted numbers ride beside the promises, never in their metrics: they never count toward a state.
-    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, canSetTargets: access.role === 'owner' } })
+    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, readInCode: inCode, canSetTargets: access.role === 'owner' } })
   })
 
   // The owner's side of the promise numbers, read apart so Home's tiles never wait on it (owner's console
@@ -112,6 +120,15 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
       northStarBaseline(db, userId, projectId).catch(() => null),
     ])
     return c.json({ ok: true, data: { projectId, attention, baseline } })
+  })
+
+  app.get('/v1/admin/projects/:id/security-line', jwtAuth, async (c: Ctx) => {
+    const parsed = parseUuidParam(c)
+    if (!parsed.ok) return parsed.error
+    const db = getServiceClient()
+    const access = await userCanAccessProject(db, c.get('userId') as string, parsed.value)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found.', 404)
+    return c.json({ ok: true, data: { projectId: parsed.value, securityLine: await securityLine(db, parsed.value).catch(() => null) } })
   })
 
   app.put('/v1/admin/projects/:id/promise-targets', jwtAuth, async (c: Ctx) => {

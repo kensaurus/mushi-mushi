@@ -18,6 +18,7 @@
  *          run keeps both, and the app's other linked repos, and each stored answer starts with them.
  */
 
+import { applyVerdicts } from './audit-verdicts.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { capsOf, storedUsage, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
 import { cancelCursorRun } from './cursor-cloud.ts'
@@ -400,6 +401,10 @@ export async function advanceAuditSteps(db: SupabaseClient, opts: { now?: Date; 
     }
     if (passed) summary.passed++
     else summary.failed++
+    // A finished verification settles the findings already filed from the audit it checked.
+    if (passed && run.verifies_run_id) {
+      await applyVerdicts(db, run).catch((err) => alog.warn('verdicts not put on the filed reports', { runId: run.id, err: err instanceof Error ? err.message : String(err) }))
+    }
     try {
       await afterStep(db, run, step, passed, deps)
     } catch (err) {

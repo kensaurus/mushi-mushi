@@ -22,7 +22,7 @@ import { isOpenFixPr } from './autofix-brakes.ts'
 import { holdState } from './fold-holds.ts'
 import { heldReadBucket, heldReadLeastMinutes, loadHeldShips, readHoldDecisions } from './hold-decisions-db.ts'
 import { attentionVerdict, BACKLOG_PERCENT_DEFAULT, FIX_READ_FLOOR_MINUTES, HIGH_TIER_CALL, LIKELY_HISTORY, likelyNeedsPerson, newWorkMinutes, SECURITY_EXTRA_MAX, UNKNOWN_TIER_CALL, type AttentionVerdict, type LikelyCall, type WeekRoom } from './attention-budget.ts'
-import { isCheckedSecurity, isSecurityFinding, RANK, RANK_COLUMNS, rankName, rankOf, severityOrder, tierOf, type Rank, type RankName, type RankRow } from './attention-rank.ts'
+import { isCheckedSecurity, RANK, RANK_COLUMNS, rankName, rankOf, severityOrder, tierOf, type Rank, type RankName, type RankRow } from './attention-rank.ts'
 import { fixRiskOf, personReads, storedPathRisk, type PathRisk } from './fix-risk.ts'
 import { changeRisk } from './quality-gate.ts'
 import { REPORT_TIER_COLUMNS, reportTier, worstTier, type ReportText, type ReportTier } from './report-risk.ts'
@@ -85,20 +85,13 @@ const UNKNOWN_CALL: ReportCall = { tier: 'unknown', rank: RANK.unknown, severity
 
 /**
  * How risky and how urgent each report's next fix is. A report that cannot be read is unknown (never
- * low, never urgent). The evidence level is read apart and only for security findings: where it is
- * missing, or its column is not there yet, nothing counts as checked.
+ * low, never urgent).
  */
 async function reportCalls(db: Db, ids: readonly string[]): Promise<Map<string, ReportCall>> {
   const rows: RankRow[] = []
   const reads = await Promise.all(chunks([...new Set(ids)]).map((part) => db.from('reports').select(RANK_COLUMNS).in('id', part)))
   for (const { data, error } of reads) if (!error) rows.push(...((data ?? []) as unknown as RankRow[]))
-  const security = rows.filter((r) => isSecurityFinding(r)).map((r) => r.id)
-  const levels = new Map<string, string | null>()
-  for (const part of chunks(security)) {
-    const { data, error } = await db.from('reports').select('id, evidence_level').in('id', part)
-    if (!error) for (const r of (data ?? []) as unknown as Array<{ id: string; evidence_level?: string | null }>) levels.set(r.id, r.evidence_level ?? null)
-  }
-  return new Map(rows.map((r) => [r.id, { tier: tierOf(r), rank: rankOf(r, levels.get(r.id)), severity: severityOrder(r.severity), checkedSecurity: isCheckedSecurity(r, levels.get(r.id)) }]))
+  return new Map(rows.map((r) => [r.id, { tier: tierOf(r), rank: rankOf(r), severity: severityOrder(r.severity), checkedSecurity: isCheckedSecurity(r) }]))
 }
 
 /** Several reports in one fix: the strictest tier, the most urgent rank. */

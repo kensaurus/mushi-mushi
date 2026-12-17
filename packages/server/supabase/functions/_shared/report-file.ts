@@ -15,6 +15,7 @@
  */
 
 import { z } from 'npm:zod@3'
+import { evidenceMetadata, provenanceColumns, provenanceConflict, provenanceFields, type AuditVerdict } from './report-provenance.ts'
 
 /** The severities reports use (live values: critical, high, medium, low). */
 export const FILED_REPORT_SEVERITIES = ['critical', 'high', 'medium', 'low'] as const
@@ -57,6 +58,8 @@ export const fileReportSchema = z
     // Put the filed report first in one of the caller's local worker lanes
     // (ADR 0048): the lane must serve this app and belong to the caller.
     queue: z.object({ laneId: z.string().uuid('queue.laneId must be a lane id') }).strict().optional(),
+    // How the filer knows it (ADR 0143, report-provenance.ts).
+    ...provenanceFields,
   })
   .strict()
 
@@ -69,7 +72,10 @@ export type FileReportParse =
 /** Validate a request body; the message names each bad field. */
 export function parseFileReportBody(body: unknown): FileReportParse {
   const parsed = fileReportSchema.safeParse(body ?? {})
-  if (parsed.success) return { ok: true, value: parsed.data }
+  if (parsed.success) {
+    const conflict = provenanceConflict(parsed.data)
+    return conflict ? { ok: false, error: { code: 'VALIDATION_ERROR', message: conflict } } : { ok: true, value: parsed.data }
+  }
   const message = parsed.error.issues
     .map((i) => (i.path.length > 0 ? `${i.path.join('.')}: ${i.message}` : i.message))
     .join('; ')
@@ -79,13 +85,18 @@ export function parseFileReportBody(body: unknown): FileReportParse {
 /** How the report was filed, for the report's metadata and the audit log. */
 export type FiledVia = 'console' | 'api_key'
 
-/** The `reports` row a filed report becomes (source 'api', status 'new'). */
+/**
+ * The `reports` row a filed report becomes (source 'api', status 'new'). `agent`: an AI agent's own
+ * account filed it. The database cannot tell (a secret lists them), so its kind is stored here.
+ */
 export function filedReportRow(
   input: FileReportInput,
-  ctx: { reportId: string; projectId: string; actorId: string; via: FiledVia; now: Date },
+  ctx: { reportId: string; projectId: string; actorId: string; via: FiledVia; agent: boolean; audit: AuditVerdict | null; now: Date },
 ): Record<string, unknown> {
   const at = ctx.now.toISOString()
   const component = input.component ? input.component : null
+  const byAgent = ctx.agent || ctx.via === 'api_key'
+  const evidence = evidenceMetadata(input, ctx.audit)
   return {
     id: ctx.reportId,
     project_id: ctx.projectId,
@@ -102,7 +113,10 @@ export function filedReportRow(
       filed_by: ctx.actorId,
       ...(input.severity ? { filed_severity: input.severity } : {}),
       ...(component ? { filed_component: component } : {}),
+      ...(evidence ? { evidence } : {}),
     },
+    ...(ctx.agent ? { reporter_kind: 'agent' } : {}),
+    ...provenanceColumns(input, { agent: byAgent, audit: ctx.audit }),
     status: 'new',
     source: 'api',
     // NOT NULL; a filed report has no SDK reporter token.

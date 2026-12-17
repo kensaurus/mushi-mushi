@@ -28,7 +28,8 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts'
-import { parseWindowDays, reportWindowStartIso } from '../../_shared/report-list-filters.ts'
+import { combineOrGroups, parseWindowDays, reportWindowStartIso } from '../../_shared/report-list-filters.ts'
+import { NOT_INFERRED_OR_FILTER } from '../../_shared/report-provenance.ts'
 import { laneForKind } from '../../_shared/report-signal.ts'
 import {
   aggregateBreakdownCoverage,
@@ -123,7 +124,8 @@ export function registerExperienceHeatRoutes(app: Hono<{ Variables: Variables }>
         .gte('created_at', since)
         .not('eb_primary', 'is', null)
         .neq('eb_primary', 'none')
-        .or(REAL_REPORT_OR_FILTER)
+        // Worked out from code: nobody's flow broke, so it is no one's cell (ADR 0143).
+        .or(combineOrGroups([REAL_REPORT_OR_FILTER, NOT_INFERRED_OR_FILTER])!)
         .order('id', { ascending: true })
         .range(from, from + PAGE - 1)
       if (error) {

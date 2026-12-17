@@ -1,0 +1,106 @@
+/**
+ * How a report is known (ADR 0143), on Postgres (PGlite): migration 20261218210000 fills what a writer
+ * left empty, after the reporter kind is set, and keeps what it said. And the one-off correction of the
+ * reports an agent filed through a console session: only its own, with the old values kept.
+ */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { PGlite } from '@electric-sql/pglite'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+// @ts-expect-error a plain script without types
+import { applySql, rollbackSql, targetSql } from '../../../../scripts/backfill-agent-report-provenance.mjs'
+
+const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8')
+const migration = (name: string) => read(`../../supabase/migrations/${name}`)
+const FILE = '20261218210000_report_provenance.sql'
+const P = '10000000-0000-4000-8000-000000000001'
+const AGENT = '20000000-0000-4000-8000-00000000000a'
+const OWNER = '20000000-0000-4000-8000-00000000000b'
+let db: PGlite
+
+beforeAll(async () => {
+  db = new PGlite()
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth; create table auth.users (id uuid primary key);
+    create table public.projects (id uuid primary key, organization_id uuid, owner_id uuid);
+    create table public.organization_members (organization_id uuid, user_id uuid, role text);
+    create table public.end_users (id uuid primary key, jwt_subject text, jwt_verified_at timestamptz);
+    create table public.reports (id uuid primary key default gen_random_uuid(), project_id uuid, source text, custom_metadata jsonb, environment jsonb, proactive_trigger text,
+      reporter_user_id text, end_user_id uuid, tester_id uuid, status text default 'classified', created_at timestamptz default now(), updated_at timestamptz default now());
+    create table public.audit_logs (id uuid primary key default gen_random_uuid(), actor_id uuid, action text, resource_id text, metadata jsonb);
+    insert into public.projects values ('${P}', null, '${OWNER}');
+  `)
+  for (const f of ['20261207140000_reports_reporter_kind.sql', '20261216200000_reporter_kind_team_members.sql', '20261218120000_reporter_kind_tester.sql', FILE, FILE]) await db.exec(migration(f))
+})
+afterAll(async () => db.close())
+
+type Row = { id: string; reporter_kind: string; known_by: string; evidence_level: string | null; risk_kind: string | null; detector: string | null }
+const insert = async (cols: Record<string, unknown>): Promise<Row> => {
+  const all: Record<string, unknown> = { project_id: P, ...cols }
+  const keys = Object.keys(all)
+  return (await db.query<Row>(`insert into reports (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) returning id, reporter_kind, known_by, evidence_level, risk_kind, detector`, Object.values(all))).rows[0]!
+}
+
+describe('migration 20261218210000', () => {
+  it('the helm copy is byte-identical', () => {
+    expect(read(`../../../../deploy/helm/migrations/${FILE}`)).toBe(migration(FILE))
+  })
+
+  it.each([
+    ['a person sends the widget', { source: 'widget' }, { known_by: 'lived', evidence_level: null, risk_kind: null, detector: null }],
+    ['a team member files in the console', { source: 'api', custom_metadata: { source: 'admin_file', filed_via: 'console' } }, { known_by: 'lived', evidence_level: null }],
+    ['an agent files with an API key', { source: 'api', custom_metadata: { source: 'admin_file', filed_via: 'api_key' } }, { known_by: 'inferred', evidence_level: 'suspected', detector: null }],
+    ['Sentry saw it happen', { source: 'sentry' }, { known_by: 'observed', evidence_level: 'reproduced', detector: 'sentry' }],
+    ['the SDK caught it in a session', { source: 'widget', proactive_trigger: 'captureException' }, { known_by: 'observed', evidence_level: 'reproduced', detector: null }],
+    ['the security check read the live database', { source: 'security_check' }, { known_by: 'observed', evidence_level: 'verified', risk_kind: 'security', detector: 'security_check' }],
+    ['a model read the code', { source: 'code_audit' }, { known_by: 'inferred', evidence_level: 'suspected', risk_kind: null, detector: 'code_audit' }],
+    ['a model looked at the running app', { source: 'fresh_eyes' }, { known_by: 'observed', evidence_level: 'suspected' }],
+    ['a source nobody listed', { source: 'brand_new_check' }, { known_by: 'inferred', evidence_level: 'suspected', detector: 'brand_new_check' }],
+  ])('%s', async (_name, cols, want) => {
+    expect(await insert(cols)).toMatchObject(want)
+  })
+
+  it('keeps what the writer said, and refuses a word it does not know', async () => {
+    expect(await insert({ source: 'api', reporter_kind: 'agent', known_by: 'observed', evidence_level: 'reproduced', risk_kind: 'data_loss', detector: 'audit:plan-data-integrity' })).toMatchObject({ reporter_kind: 'agent', known_by: 'observed', evidence_level: 'reproduced', risk_kind: 'data_loss', detector: 'audit:plan-data-integrity' })
+    for (const bad of [{ known_by: 'guessed' }, { evidence_level: 'certain' }, { risk_kind: 'money' }, { detector: 'Not A Slug' }]) await expect(insert({ source: 'api', ...bad })).rejects.toThrow(/violates check constraint/)
+  })
+})
+
+describe('scripts/backfill-agent-report-provenance.mjs', () => {
+  const filed = async (actor: string, via = 'console', meta: Record<string, unknown> = {}) => {
+    const r = await insert({ source: 'api', custom_metadata: { source: 'admin_file', filed_via: via, ...meta } })
+    await db.query(`insert into audit_logs (actor_id, action, resource_id, metadata) values ($1, 'report.created', $2, $3)`, [actor, r.id, { source: 'admin_file', via }])
+    // As stored before the columns existed.
+    await db.query('update reports set known_by = null, evidence_level = null where id = $1', [r.id])
+    return r.id
+  }
+  const kind = async (id: string) => (await db.query<Omit<Row, 'id'>>('select reporter_kind, known_by, evidence_level, risk_kind from reports where id = $1', [id])).rows[0]!
+
+  it("corrects only the agent's own console reports, keeps a copy, changes nothing twice, and can be undone", async () => {
+    const mine = await filed(AGENT)
+    const security = await filed(AGENT, 'console', { security_check: { later: {} } })
+    const owners = await filed(OWNER)
+    const key = await filed(AGENT, 'api_key')
+    expect((await db.query<{ id: string }>(targetSql(AGENT))).rows.map((r) => r.id).sort()).toEqual([mine, security].sort())
+
+    await db.exec(applySql(AGENT))
+    expect(await kind(mine)).toEqual({ reporter_kind: 'agent', known_by: 'inferred', evidence_level: 'suspected', risk_kind: null })
+    expect(await kind(security)).toMatchObject({ reporter_kind: 'agent', risk_kind: 'security' })
+    expect(await kind(owners)).toEqual({ reporter_kind: 'operator', known_by: null, evidence_level: null, risk_kind: null })
+    expect(await kind(key)).toMatchObject({ reporter_kind: 'agent', known_by: null })
+    expect((await db.query('select * from report_provenance_backup')).rows).toHaveLength(2)
+
+    expect((await db.query(targetSql(AGENT))).rows).toEqual([])
+    await db.exec(applySql(AGENT))
+    expect((await db.query('select * from report_provenance_backup')).rows).toHaveLength(2)
+
+    await db.exec(rollbackSql())
+    expect(await kind(security)).toEqual({ reporter_kind: 'operator', known_by: null, evidence_level: null, risk_kind: null })
+    expect((await db.query('select * from report_provenance_backup')).rows).toEqual([])
+  })
+
+  it('refuses anything that is not a user id', () => {
+    expect(() => targetSql("x' or true --")).toThrow(/user id/)
+  })
+})

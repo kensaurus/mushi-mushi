@@ -73,7 +73,7 @@ async function readReports(db: SupabaseClient, projectId: string, since: string)
   for (let from = 0; from < MAX_REPORTS; from += PAGE) {
     const { data, error } = await db
       .from('reports')
-      .select('eb_primary, eb_source:experience->>source, intent:experience->>intent, inp:performance_metrics->>inp, lcp:performance_metrics->>lcp, cls:performance_metrics->>cls, reporter_kind, created_at')
+      .select('eb_primary, eb_source:experience->>source, intent:experience->>intent, inp:performance_metrics->>inp, lcp:performance_metrics->>lcp, cls:performance_metrics->>cls, reporter_kind, known_by, created_at')
       .eq('project_id', projectId)
       .eq('lane', laneForKind('bugs'))
       .neq('status', 'dismissed')
@@ -183,7 +183,7 @@ async function readHighRisk(db: SupabaseClient, projectId: string, since: string
  * stores the graded code, not who gave it). A failed source read leaves the source unknown, which
  * counts as a first read: never as checked.
  */
-async function readGrades(db: SupabaseClient, projectId: string, since: string): Promise<Array<{ created_at: string; agreed: boolean; source: string | null; reporter_kind: string | null }> | null> {
+async function readGrades(db: SupabaseClient, projectId: string, since: string): Promise<Array<{ created_at: string; agreed: boolean; source: string | null; reporter_kind: string | null; known_by: string | null }> | null> {
   const { data, error } = await db
     .from('classification_evaluations')
     .select('created_at, report_id, eb_agreed:suggested_correction->breakdown->agreed')
@@ -197,16 +197,16 @@ async function readGrades(db: SupabaseClient, projectId: string, since: string):
     if (agreed !== null) graded.push({ created_at: r.created_at, agreed, report_id: r.report_id ?? null })
   }
   const ids = [...new Set(graded.map((g) => g.report_id).filter((v): v is string => !!v))]
-  const sources = new Map<string, { eb_source: string | null; reporter_kind: string | null }>()
+  const sources = new Map<string, { eb_source: string | null; reporter_kind: string | null; known_by: string | null }>()
   const parts = await Promise.all(chunk(ids, ID_CHUNK).map((part) =>
-    db.from('reports').select('id, eb_source:experience->>source, reporter_kind').eq('project_id', projectId).in('id', part)))
-  for (const r of parts.flatMap((x) => (x.error ? [] : (x.data ?? []) as Array<{ id: string; eb_source: string | null; reporter_kind?: string | null }>))) {
-    sources.set(r.id, { eb_source: r.eb_source, reporter_kind: r.reporter_kind ?? null })
+    db.from('reports').select('id, eb_source:experience->>source, reporter_kind, known_by').eq('project_id', projectId).in('id', part)))
+  for (const r of parts.flatMap((x) => (x.error ? [] : (x.data ?? []) as Array<{ id: string; eb_source: string | null; reporter_kind?: string | null; known_by?: string | null }>))) {
+    sources.set(r.id, { eb_source: r.eb_source, reporter_kind: r.reporter_kind ?? null, known_by: r.known_by ?? null })
   }
   // A grade whose report was not read has no known writer: Everyone counts it, Your users does not.
   return graded.map((g) => {
     const r = g.report_id ? sources.get(g.report_id) : undefined
-    return { created_at: g.created_at, agreed: g.agreed, source: r?.eb_source ?? null, reporter_kind: r?.reporter_kind ?? null }
+    return { created_at: g.created_at, agreed: g.agreed, source: r?.eb_source ?? null, reporter_kind: r?.reporter_kind ?? null, known_by: r?.known_by ?? null }
   })
 }
 

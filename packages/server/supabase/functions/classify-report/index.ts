@@ -768,7 +768,8 @@ Deno.serve(
       // ADR 0131 (release flag ebt_v1): the experience breakdown, in its own
       // best-effort write so a pending migration never costs the diagnosis.
       // A breakdown a person set is kept.
-      if (ebtOn && !personSetBreakdown((report as { experience?: unknown }).experience)) {
+      // A risk nobody has run into keeps its `none` (ADR 0143).
+      if (ebtOn && !(report as { risk_kind?: unknown }).risk_kind && !personSetBreakdown((report as { experience?: unknown }).experience)) {
         // intent from Stage 1's action and expected; the model is not asked for it.
         // With the report: its evidence level, status and the model's own number (ADR 0133).
         const ebCols = experienceColumns(stage2ExperienceInput(rawExperience, extraction), 'stage2', report as ExperienceTarget);
