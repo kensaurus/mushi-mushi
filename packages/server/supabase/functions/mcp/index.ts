@@ -165,6 +165,7 @@ import {
 } from './feature-groups.ts'
 import { chatDescription, chatStep } from './chat-descriptions.ts'
 import { wrapUntrustedJson } from './wrap-untrusted.ts'
+import { pinnedProjectRefusal } from './pinned-project.ts'
 import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
 import { consolePageUrl } from '../_shared/console-page-url.ts'
@@ -339,6 +340,8 @@ type ToolHandler = (
     callableTools?: () => string[]
     /** The connection is a chat connection (`?features=chat`, ADR 0097). */
     chatConnection?: boolean
+    /** The project the server URL's ?project= pins this connection to. */
+    pinnedProjectId?: string
   },
 ) => Promise<unknown>
 
@@ -2638,6 +2641,9 @@ async function invokeToolAsResult(
   const def = TOOLS[name]
   if (!def) throw new McpError(ERR_METHOD_NOT_FOUND, `tool not found: ${name}`)
   try {
+    // A connection pinned with ?project= is about that project: another projectId is refused.
+    const pinned = pinnedProjectRefusal(args, ctx.pinnedProjectId)
+    if (pinned) throw new McpError(ERR_INVALID_PARAMS, pinned)
     const data = await def.handler(args, {
       authHeaders: ctx.authHeaders,
       projectIdHint: ctx.projectIdHint,
@@ -2645,6 +2651,7 @@ async function invokeToolAsResult(
       listedTools: () => handleToolsList(ctx).tools.map((t) => t.name),
       callableTools: () => callableToolNames(ctx),
       chatConnection: isChatConnection(ctx),
+      pinnedProjectId: ctx.pinnedProjectId,
     })
     const extra =
       typeof data === 'object' && data !== null && EXTRA_CONTENT in data
