@@ -46,12 +46,16 @@ levels grade a fix and a breakdown; these grade a finding), and rule 2 of `_shar
 6. **A person's report stays as they lived it.** Nobody can relabel a user's or a tester's report as
    inferred or as a risk, and an agent cannot relabel a team member's. Otherwise a real user's report
    could be taken out of the promises. Anyone who may file can add the steps that reproduce it.
-7. **Security has one line** (`GET …/security-line`): how many findings are open by evidence level, and
-   how many are held, being fixed or waiting for a release. Counts only, never a title.
+7. **Security has one line** (`GET …/security-line`, the console's route; this decision adds the
+   levels): how many findings are open by evidence level, and how many are held, being fixed or
+   waiting for a release. Counts only, never a title. A missing level reads as not rated.
+8. **Privacy counts as security.** A report that shows one person's data to another is a security
+   finding: `risk_kind = security`, and a hold whose written reason says security or privacy, in
+   English or Japanese, marks it too (`_shared/security-words.ts`). A hold alone does not.
 
 ## Consequences
 
-- The week's report counts drop sharply on every app once the 280 are corrected, because most of them
+- The week's report counts drop sharply on every app once the agent's reports are corrected (282 on 2026-12-17), because most of them
   were an agent's. That is a correction, not an improvement, and the console should say so.
 - The correction is a script that only reads unless told to write
   (`scripts/backfill-agent-report-provenance.mjs`). It saves each old value first and can undo itself.
