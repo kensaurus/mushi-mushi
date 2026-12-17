@@ -16,6 +16,8 @@ export interface PoolSpend {
   measured: number
   unclaimed: number | null
   perShipped: number | null
+  runs: { measured: number; notMeasured: number }
+  notMeasured: boolean
 }
 
 export interface AccountBought {
@@ -23,7 +25,7 @@ export interface AccountBought {
   label: string | null
   period: { from: string; to: string } | null
   pools: Record<'first' | 'other', PoolSpend> | null
-  runs: Record<Role, { routed: number; measured: number }>
+  runs: Record<Role, { routed: number; measured: number; endUnknown: number; tooLow: number }>
   funnel: { attempts: number; noPr: number; written: number; approved: number; shipped: number; confirmed: number }
   stuck: { approvedNotMerged: number; waitingForOwner: number; closedUnmerged: number }
 }
@@ -47,6 +49,8 @@ export function measuredWords(runs: AccountBought['runs']): string | null {
     .filter((r) => runs[r].routed > 0)
     .sort((a, b) => runs[a].measured / runs[a].routed - runs[b].measured / runs[b].routed)
     .map((r) => `${runs[r].measured} of ${runs[r].routed} ${ROLE_NAME[r].toLowerCase()} runs`)
+  const marked = (Object.keys(ROLE_NAME) as Role[]).reduce((n, r) => n + runs[r].endUnknown + runs[r].tooLow, 0)
+  if (marked > 0) parts.push(`${marked} marked unreliable`)
   return parts.length ? `Measured: ${parts.join(', ')}` : null
 }
 

@@ -27,13 +27,17 @@ const r = (attemptId: string, over: { cameBack?: boolean; high?: boolean } = {})
 const counts = (over: Partial<HeldCounts> = {}): HeldCounts => ({ shipped: 61, unreviewed: 61, high: 17, highUnreviewed: 17, riskUnknown: 0, riskUnknownUnreviewed: 0, highUnreadLeastMinutes: 510, ...over })
 
 describe('signOffOrder', () => {
+  it('only a real comeback leads; a merge that only broke something ranks with its own risk', () => {
+    const rows = [r('low'), r('broke-low', { cameBack: true, bugBack: false }), r('high', { high: true }), r('back', { cameBack: true, bugBack: true })]
+    expect(signOffOrder(rows).map((x) => x.attemptId)).toEqual(['back', 'high', 'low', 'broke-low'])
+  })
   it('came back first, then high risk, then the rest, each keeping the server order', () => {
-    const rows = [r('low-1'), r('high-1', { high: true }), r('back-low', { cameBack: true }), r('high-2', { high: true }), r('back-high', { cameBack: true, high: true }), r('low-2')]
+    const rows = [r('low-1'), r('high-1', { high: true }), r('back-low', { cameBack: true, bugBack: true }), r('high-2', { high: true }), r('back-high', { cameBack: true, bugBack: true, high: true }), r('low-2')]
     expect(signOffOrder(rows).map((x) => x.attemptId)).toEqual(['back-low', 'back-high', 'high-1', 'high-2', 'low-1', 'low-2'])
   })
 
   it('the fix a link opened stays first', () => {
-    const rows = [r('back', { cameBack: true }), r('high', { high: true }), r('low')]
+    const rows = [r('back', { cameBack: true, bugBack: true }), r('high', { high: true }), r('low')]
     expect(signOffOrder(rows, 'low').map((x) => x.attemptId)).toEqual(['low', 'back', 'high'])
   })
 })

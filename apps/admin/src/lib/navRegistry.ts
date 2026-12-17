@@ -379,7 +379,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Sign-offs',
     sectionId: 'do',
     iconKey: 'shield-check',
-    paletteDescription: 'Held fixes that shipped with nobody deciding: read the ones that failed after shipping and the high-risk ones first.',
+    paletteDescription: 'Held fixes that shipped with nobody deciding: read the ones whose bug came back and the high-risk ones first.',
     paletteKeywords: ['sign-offs', 'sign off', 'signoff', 'held fixes', 'shipped past a hold', 'holds', 'read the diff', 'decide', 'review'],
     paletteGroup: 'Do',
   },
