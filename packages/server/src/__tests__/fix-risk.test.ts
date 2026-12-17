@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { fixRiskOf, personReads, storedPathRisk } from '../../supabase/functions/_shared/fix-risk.ts'
-import { namedFiles, reportTier, worstTier } from '../../supabase/functions/_shared/report-risk.ts'
+import { namedFiles } from '../../supabase/functions/_shared/named-files.ts'
+import { reportTier, worstTier } from '../../supabase/functions/_shared/report-risk.ts'
 
 describe('fixRiskOf', () => {
   it('the stricter of the files and the review wins', () => {

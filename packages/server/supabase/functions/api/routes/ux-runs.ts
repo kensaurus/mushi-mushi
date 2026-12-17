@@ -485,6 +485,7 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
         token: ctx.token,
         ref: ctx.ref,
         number: ctx.number,
+        userId: ctx.userId,
         override: body.data.override === true,
         overrideReason: body.data.overrideReason?.trim() || null,
         confirmPendingReview: body.data.confirmPendingReview === true,

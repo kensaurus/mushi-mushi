@@ -82,7 +82,7 @@ describe('promise health: page vitals of ordinary visits (owner recheck, 2026-12
       ],
     })
     const ms = n2(await loadPromiseHealthInputs(db as never, P, NOW))
-    expect(find(ms, 'visit_lcp_p75')).toMatchObject({ value: 4000, of: 5, unit: 'ms', windowFrom: 'visited', population: 'all_activity', detail: { all_sessions: 7 } })
+    expect(find(ms, 'visit_lcp_p75')).toMatchObject({ value: 4000, of: 5, unit: 'ms', windowFrom: 'visited', population: 'all_activity', detail: { all_sessions: 7, measured: 6 } })
     expect(find(ms, 'visit_cls_p75')).toMatchObject({ value: 0.04, of: 6, unit: 'score' })
     expect(find(ms, 'visit_inp_p75')).toMatchObject({ value: 120, of: 1 })
     // Nobody reported: the reporters' own numbers stay empty, apart.

@@ -598,6 +598,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
         token,
         ref,
         number: prNumber,
+        userId,
         override: false,
         overrideReason: null,
         confirmPendingReview: false,

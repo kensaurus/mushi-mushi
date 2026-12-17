@@ -115,6 +115,8 @@ const PERSON_DOES: Readonly<Record<string, string>> = {
   'to merge past the review': 'A person merges past the review',
   'to merge a high-risk fix': 'A person merges a high-risk fix',
   'to approve a high-risk merge': 'A person approves a high-risk merge',
+  'to approve a merge': 'A person approves a merge',
+  'to approve a fix the quality gate stopped': 'A person approves a fix the quality gate stopped',
   'to approve an acceptance check': 'A person approves an acceptance check',
   'to let Mushi Mushi do more on its own': 'A person lets Mushi Mushi do more on its own',
   'to confirm a decision': 'A person confirms a decision',
