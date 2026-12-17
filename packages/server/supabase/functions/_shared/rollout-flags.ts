@@ -43,6 +43,14 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     removeBy: '2027-01-15',
   },
   {
+    name: 'low_risk_holds_to_agent',
+    description: "When the AI review holds a low-risk fix, a coding agent gets up to two tries to make the changes it asked for, instead of the fix waiting for you. If the review still holds it, Decide for me closes the pull request and puts the bug back in line. High-risk fixes always wait for you.",
+    // review-followup (owner, 2026-12-17). It starts agents the app pays for, so it is never a silent default.
+    stage: 'ring0',
+    added: '2026-12-17',
+    removeBy: '2027-01-16',
+  },
+  {
     name: 'held_prs_do_not_count',
     description: "The limit on open fixes leaves out a fix that only waits for you to read it: its CI is green, and the AI review holds it or the quality gate wants a person. Fixes still being worked on count as before.",
     // open-fix-prs-db.ts (owner, 2026-12-16). It lets more automatic fixes start, so it is never a silent default.

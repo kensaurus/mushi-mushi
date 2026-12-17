@@ -1,7 +1,7 @@
 /**
  * FILE: review-followup.test.ts
  * PURPOSE: The review follow-up loop (ADR 0032):
- *            - trigger rules: fix_first only (never hold or merge), once per
+ *            - trigger rules: fix_first, and a low-risk hold (never merge), once per
  *              reviewed head, at most two per PR, never on a closed or merged PR;
  *            - the dispatch gate: off / auto-fix off / limits / caps, waits
  *              that expire after a day;
@@ -98,6 +98,7 @@ import {
   type FollowupDeps,
   type FollowupRow,
 } from '../../supabase/functions/review-followup/index.ts'
+import { resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'
 
 const NOW = new Date('2026-10-21T10:06:00Z')
 const ORG = '0000000a-0000-4000-8000-000000000000'
@@ -147,8 +148,13 @@ describe('followupTrigger', () => {
   it('queues a completed fix_first review of the current head', () => {
     expect(followupTrigger({ review, attempt, currentHead: HEAD, prior: [] })).toEqual({ queue: true })
   })
-  it('never follows up on hold; merge only with a CI code failure (CI repair)', () => {
-    expect(followupTrigger({ review: { ...review, verdict: 'hold' }, attempt, prior: [] })).toEqual({ queue: false, reason: 'not_fix_first' })
+  it('follows up on a hold only for a low-risk fix, at most two rounds; merge only with a CI code failure (CI repair)', () => {
+    const hold = { ...review, verdict: 'hold' }
+    expect(followupTrigger({ review: hold, attempt, prior: [] })).toEqual({ queue: false, reason: 'high_risk_hold' })
+    expect(followupTrigger({ review: hold, attempt, prior: [], lowRiskHold: false })).toEqual({ queue: false, reason: 'high_risk_hold' })
+    expect(followupTrigger({ review: hold, attempt, prior: [], lowRiskHold: true })).toEqual({ queue: true })
+    const two = ['x', 'y'].map((h) => ({ id: h, head_sha_before: h, status: 'completed', cursor_agent_id: `bc-${h}` }))
+    expect(followupTrigger({ review: hold, attempt, prior: two, lowRiskHold: true })).toEqual({ queue: false, reason: 'max_followups' })
     // No CI read for the head yet: not queued, waiting for CI.
     expect(followupTrigger({ review: { ...review, verdict: 'merge' }, attempt, prior: [] })).toEqual({ queue: false, reason: 'ci_pending' })
     expect(followupTrigger({ review: { ...review, verdict: 'merge' }, attempt, prior: [], ci: { state: 'green', failing: [] } })).toEqual({ queue: false, reason: 'ci_not_failing' })
@@ -630,6 +636,55 @@ describe('review-followup worker', () => {
       clearCursorModelCache()
       const other = await run(await gate('enforce', [autofixOnly, unknown]))
       expect(JSON.stringify(decided(other.summary))).toBe(JSON.stringify(decided(off.summary)))
+    })
+  })
+
+  // Owner, 2026-12-17: "a low-risk fix the reviewer holds goes back to the agent. It gets two tries."
+  describe('a hold goes back to the agent only on a low-risk fix', () => {
+    const held = (over: { risk?: string | null; expectation?: unknown; stage?: string; ring?: number; maybeFixed?: boolean } = {}) => {
+      resetRolloutCache()
+      const db = seed({
+        review: { verdict: 'hold', risk: over.risk === undefined ? 'low' : over.risk, possibly_already_fixed: over.maybeFixed ?? false },
+        attempt: { expectation: over.expectation ?? null },
+        settings: { release_ring: over.ring ?? 0 },
+      })
+      db.table('release_flags').push({ name: 'low_risk_holds_to_agent', stage: over.stage ?? 'ring0' })
+      return db
+    }
+
+    it('starts an agent with the findings', async () => {
+      const db = held()
+      const d = deps()
+      expect((await runReviewFollowups(db as never, d)).discovered).toBe(1)
+      expect(d.calls.create).toHaveLength(1)
+      expect(rowOf(db)).toMatchObject({ status: 'dispatched' })
+    })
+
+    it.each([
+      ['medium risk', { risk: 'med' }],
+      ['high risk', { risk: 'high' }],
+      ['a risk nobody stored', { risk: null }],
+      ['files stored as high risk', { expectation: { version: 1, risk: 'high' } }],
+      ['a bug that may already be fixed', { maybeFixed: true }],
+      ['an app outside early access', { ring: 1 }],
+      ['the flag off', { stage: 'off' }],
+    ])('%s: no agent, it waits for a person', async (_name, over) => {
+      const d = deps()
+      expect((await runReviewFollowups(held(over) as never, d)).discovered).toBe(0)
+      expect(d.calls.create).toEqual([])
+    })
+
+    it('reads the real files before it starts: a high-risk one, or a list that is not whole, starts nothing', async () => {
+      for (const listed of [
+        { files: [{ filename: 'supabase/functions/pay/index.ts', status: 'modified', additions: 1, deletions: 1, patch: '' }], complete: true },
+        { files: [{ filename: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, patch: '' }], complete: false },
+      ]) {
+        const db = held()
+        const d = deps({ fetchFiles: async () => listed })
+        await runReviewFollowups(db as never, d)
+        expect(d.calls.create).toEqual([])
+        expect(rowOf(db)).toMatchObject({ status: 'skipped', skip_reason: 'high_risk_hold' })
+      }
     })
   })
 

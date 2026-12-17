@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-high-risk-fixes-wait-for-you",
+      "date": "2026-12-17",
+      "title": "High-risk fixes always wait for you; a held low-risk fix goes back to the agent",
+      "summary": "Decide for me no longer closes a high-risk fix, or one whose risk it cannot tell, because the AI review held it: the fix stays open until you read it. High risk means it changes the database, sign-in, payments, dependencies, CI, server functions or similar. In early access, a low-risk fix the review holds goes back to a coding agent for up to two tries. If the review still holds it, Decide for me closes the pull request and puts the bug back in line; after two fixes Mushi Mushi stops on its own. Your weekly reading time now looks at each fix's risk, so high-risk work waiting for you no longer stops low-risk fixes.",
+      "upgrade": {
+        "change": "With Decide for me on, high-risk fixes the AI review holds stay open instead of closing after six hours. In early access, held low-risk fixes start up to two rounds of review changes on your Cursor key.",
+        "default": "safer",
+        "turnOff": "Close a fix yourself on the Fixes page. To stop the extra rounds, leave early access (Get Mushi Mushi changes first) or turn review changes off."
+      }
+    },
+    {
       "id": "2026-12-16-held-prs-do-not-block",
       "date": "2026-12-16",
       "title": "A fix that only waits for you to read it no longer stops new fixes",

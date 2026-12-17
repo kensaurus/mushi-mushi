@@ -38,6 +38,7 @@ const CODE_WORDS: Record<string, string> = {
   already_followed_up: 'already followed up',
   max_followups: 'review changes used up',
   not_fix_first: 'review did not ask for fixes',
+  high_risk_hold: 'waits for you to read',
   head_moved: 'new commits',
   attempt_missing: 'fix gone',
   expired: 'waited too long',

@@ -21,7 +21,11 @@ export type AttentionAsk = (body: { projectId: string; reportIds: string[]; rese
 
 const UNREACHABLE = 'Waiting for your time: Mushi Mushi could not add up what waits for you to read, so it starts no fix that is likely to need you now. It tries again on the next run.'
 
-const askApiRepo: AttentionAsk = async (body) => {
+/** The same for several separate fixes: why each waits; one left out may start. */
+export type AttentionAskEach = (body: { projectId: string; reportIds: string[] }) => Promise<Record<string, string>>
+
+/** api-repo's answer, or null when it could not be asked. */
+async function callApiRepo(body: Record<string, unknown>): Promise<{ wait?: string | null; waits?: Record<string, string> } | null> {
   const url = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '')
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
   try {
@@ -31,18 +35,29 @@ const askApiRepo: AttentionAsk = async (body) => {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(5_000),
     })
-    const j = (await res.json().catch(() => null)) as { ok?: boolean; data?: { wait?: string | null } } | null
-    return res.ok && j?.ok && j.data ? (j.data.wait ?? null) : UNREACHABLE
+    const j = (await res.json().catch(() => null)) as { ok?: boolean; data?: { wait?: string | null; waits?: Record<string, string> } } | null
+    return res.ok && j?.ok && j.data ? j.data : null
   } catch {
-    return UNREACHABLE
+    return null
   }
 }
 
+const askApiRepo: AttentionAsk = async (body) => {
+  const a = await callApiRepo(body)
+  return a ? (a.wait ?? null) : UNREACHABLE
+}
+const askApiRepoEach: AttentionAskEach = async (body) => {
+  const a = await callApiRepo({ ...body, each: true })
+  return a?.waits ?? Object.fromEntries(body.reportIds.map((id) => [id, UNREACHABLE]))
+}
+
 let ask: AttentionAsk = askApiRepo
+let askEach: AttentionAskEach = askApiRepoEach
 
 /** @internal Tests only: answer in-process instead of asking api-repo. */
-export function setAttentionAsk(fn: AttentionAsk | null): void {
+export function setAttentionAsk(fn: AttentionAsk | null, each: AttentionAskEach | null = null): void {
   ask = fn ?? askApiRepo
+  askEach = each ?? askApiRepoEach
 }
 
 /** 'off': nothing to decide (no flag, no owner, no budget); 'ask': a budget is set; 'unread': it could not be read. */
@@ -68,13 +83,18 @@ export async function attentionWait(db: SupabaseClient, projectId: string, repor
   return step === 'unread' ? UNREACHABLE : ask({ projectId, reportIds: typeof reportId === 'string' ? [reportId] : [...reportId], reserve: true })
 }
 
-/** A lane's own picks: all wait (with why) or none; `started()` reserves a claimed pick's reading time. */
-export async function attentionForLane(db: SupabaseClient, projectId: string, reportIds: string[]): Promise<{ reason: string | null; started: () => void }> {
+/** Of several separate fixes, why each waits for the owner's time; one left out may start. */
+export async function attentionWaits(db: SupabaseClient, projectId: string, reportIds: string[]): Promise<Record<string, string>> {
   const step = reportIds.length === 0 ? 'off' : await gateStep(db, projectId)
-  if (step === 'off') return { reason: null, started: () => {} }
-  // Only the pick the lane would have claimed is recorded as waiting: Home counts fixes, not polls.
-  const reason = step === 'unread' ? UNREACHABLE : await ask({ projectId, reportIds: reportIds.slice(0, 1), reserve: false })
-  return { reason, started: () => void ask({ projectId, reportIds: [], reserve: true }).catch(() => null) }
+  if (step === 'off') return {}
+  return step === 'unread' ? Object.fromEntries(reportIds.map((id) => [id, UNREACHABLE])) : askEach({ projectId, reportIds })
+}
+
+/** A lane's own picks: which wait, and why; `started(id)` reserves a claimed pick's reading time. */
+export async function attentionForLane(db: SupabaseClient, projectId: string, reportIds: string[]): Promise<{ held: Set<string>; reason: string | null; started: (reportId: string) => void }> {
+  const waits = await attentionWaits(db, projectId, reportIds)
+  const held = new Set(Object.keys(waits))
+  return { held, reason: reportIds.map((id) => waits[id]).find(Boolean) ?? null, started: (id) => void attentionWait(db, projectId, id).catch(() => null) }
 }
 
 /** The report's fix started: it no longer waits (Home's "Waiting for your time"). Best effort. */

@@ -36,7 +36,7 @@ const attempt = (n: number, over: Row = {}): Row => ({
   check_run_conclusion: 'success',
   ...over,
 })
-const review = (n: number, verdict: string, over: Row = {}): Row => ({ id: `rv-${n}`, fix_attempt_id: `fa-${n}`, status: 'completed', verdict, head_sha: `head-${n}`, created_at: '2026-12-16T10:00:00Z', ...over })
+const review = (n: number, verdict: string, over: Row = {}): Row => ({ id: `rv-${n}`, fix_attempt_id: `fa-${n}`, status: 'completed', verdict, risk: 'high', head_sha: `head-${n}`, created_at: '2026-12-16T10:00:00Z', ...over })
 const gate = (n: number, over: Row = {}): Row => ({ id: `q-${n}`, fix_attempt_id: `fa-${n}`, verdict: 'needs_you', head_sha: `head-${n}`, approved_at: null, evaluated_at: '2026-12-16T10:05:00Z', ...over })
 
 function db(seed: Record<string, Row[]>, failRead?: (t: string) => string | null) {
@@ -74,7 +74,7 @@ it('an app outside early access counts every open PR, as before', async () => {
 })
 
 describe('what waits only for a read', () => {
-  const held = { head: 'h', ci: 'success', review: { status: 'completed', verdict: 'hold', head_sha: 'h' }, quality: null, decided: null, beingChanged: false } as const
+  const held = { head: 'h', ci: 'success', review: { status: 'completed', verdict: 'hold', head_sha: 'h' }, quality: null, decided: null, beingChanged: false, risk: 'high' } as const
 
   it('a hold on the current head, and a merge the quality gate wants a person for', () => {
     expect(waitsOnlyForRead(held)).toBe(true)
@@ -88,6 +88,7 @@ describe('what waits only for a read', () => {
   })
 
   it.each([
+    ['a low-risk hold goes back to the agent (owner, 2026-12-17)', { risk: 'low' as const }],
     ['CI red', { ci: 'failure' }],
     ['CI not finished', { ci: null }],
     ['no head recorded', { head: null }],
@@ -100,6 +101,12 @@ describe('what waits only for a read', () => {
   ])('%s: it still counts', (_name, over) => {
     expect(waitsOnlyForRead({ ...held, ...over })).toBe(false)
   })
+})
+
+it('a held fix reads its risk from its files when they are known, and from the review otherwise', async () => {
+  const seed = (expectation: unknown) => ({ fix_attempts: [attempt(1, { expectation })], fix_reviews: [review(1, 'hold', { risk: 'low' })] })
+  expect(await readOpenFixPrs(db(seed({ version: 1, risk: 'high' })), P, NOW)).toEqual({ counted: 0, waitingForRead: 1 })
+  expect(await readOpenFixPrs(db(seed(null)), P, NOW)).toEqual({ counted: 1, waitingForRead: 0 })
 })
 
 describe('readOpenFixPrs', () => {

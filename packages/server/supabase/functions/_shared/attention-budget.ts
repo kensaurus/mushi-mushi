@@ -7,7 +7,9 @@
  *          once per fix across the owner's apps. Two kinds of item, each at its reading-time lower
  *          bound (hold-decisions-db.ts heldReadLeastMinutes, the sum Sign-offs shows):
  *            - held high-risk fixes that shipped and nobody has read since (Sign-offs);
- *            - open fix pull requests the AI review held, with no person's decision on their head.
+ *            - open fix pull requests the AI review stopped that wait for a person (fix-risk.ts
+ *              personReads: a low-risk one goes back to the agent and never counts), with no
+ *              person's decision on their head.
  *
  *          Attention budget: "minutes a week I can read fixes", set by the owner in the console.
  *          Unset, nothing is throttled and the console asks for it. Set, a fix Mushi Mushi would
@@ -17,30 +19,32 @@
  *          counts the automatic fixes already started and not yet reviewed (in flight), each at the
  *          10-minute floor: a fix started a minute ago needs a person too, before its review lands.
  *
- *          Likely to need a person: Mushi Mushi cannot see a fix's files before it is written, so the
- *          call is the app's own record. Of its last LIKELY_HISTORY reviewed fixes, the share the AI
- *          review held or that were high risk in tier 1–2 (or of unknown risk). At or above
- *          LIKELY_PERSON_SHARE, its next automatic fix is likely to need a person. An app with no
- *          reviewed fix yet is likely to (unknown is never low). This basis is the lead's call, listed
- *          for the owner to confirm (docs/experience/delegated-decisions.md).
+ *          Likely to need a person (D31, amended 2026-12-17 on the owner's decision that a low-risk
+ *          fix the reviewer holds goes back to the agent): the call is made per risk tier of the
+ *          report (report-risk.ts), not per app.
+ *            - high: always likely. High-risk fixes always wait for the owner.
+ *            - unknown: always likely. Unknown is never low.
+ *            - low: the app's own record. Of its last LIKELY_HISTORY reviewed fixes for low-risk
+ *              reports, the share that needed a person (fix-risk.ts: high or unknown risk, or a hold
+ *              that was not low risk). At or above LIKELY_PERSON_SHARE it is likely; under
+ *              LIKELY_MIN such fixes there is no record yet, so it is likely too.
  */
 
 /** A likely fix's reading time when it is started: ADR 0124's high-risk floor, as Sign-offs uses. */
 export const FIX_READ_FLOOR_MINUTES = 10
 /** How many of an app's latest reviewed fixes its record is read from. */
 export const LIKELY_HISTORY = 30
+/** Fewer reviewed fixes than this is no record: the next one counts as likely to need a person. */
+export const LIKELY_MIN = 10
 /** At or above this share of them needing a person, the next one is likely to. */
 export const LIKELY_PERSON_SHARE = 0.5
 /** What the owner may set, in minutes a week (a quarter of an hour to a whole week). */
 export const BUDGET_MIN_MINUTES = 15
 export const BUDGET_MAX_MINUTES = 10_080
 
-/** One of the app's recent reviewed fixes: whether it went to a person. */
+/** One of the app's recent reviewed fixes for a low-risk report: whether it needed a person. */
 export interface FixRecordRow {
-  /** The AI review held it (hold or fix first). */
-  held: boolean
-  /** High risk in tier 1–2, or no file list (unknown risk). */
-  riskyForPerson: boolean
+  neededPerson: boolean
 }
 
 export interface LikelyCall {
@@ -51,13 +55,19 @@ export interface LikelyCall {
   of: number
 }
 
-/** Whether the app's next automatic fix is likely to need a person, from its own record. */
+/** A fix for a report that names high-risk files, or none: always likely, whatever the app's record. */
+export const HIGH_TIER_CALL: LikelyCall = { likely: true, basis: 'it touches high-risk code, which always waits for you', needed: 0, of: 0 }
+export const UNKNOWN_TIER_CALL: LikelyCall = { likely: true, basis: 'Mushi Mushi cannot tell yet which files it touches', needed: 0, of: 0 }
+
+/** Whether the app's next automatic fix of a low-risk report is likely to need a person, from its own record. */
 export function likelyNeedsPerson(rows: readonly FixRecordRow[]): LikelyCall {
   const recent = rows.slice(0, LIKELY_HISTORY)
-  if (recent.length === 0) return { likely: true, basis: 'no reviewed fix yet, so Mushi Mushi counts it as likely to need you', needed: 0, of: 0 }
-  const needed = recent.filter((r) => r.held || r.riskyForPerson).length
+  const needed = recent.filter((r) => r.neededPerson).length
+  if (recent.length < LIKELY_MIN) {
+    return { likely: true, basis: `only ${recent.length} low-risk ${recent.length === 1 ? 'fix was' : 'fixes were'} reviewed so far, too few to tell`, needed, of: recent.length }
+  }
   const likely = needed / recent.length >= LIKELY_PERSON_SHARE
-  return { likely, basis: `${needed} of the last ${recent.length} reviewed fixes needed a person`, needed, of: recent.length }
+  return { likely, basis: `${needed} of the last ${recent.length} reviewed low-risk fixes needed a person`, needed, of: recent.length }
 }
 
 /** A budget as the owner may set it: whole minutes in range, or null to clear. Anything else is refused. */
