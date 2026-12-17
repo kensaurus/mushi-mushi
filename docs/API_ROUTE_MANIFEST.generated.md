@@ -617,7 +617,7 @@ External base: `{SUPABASE_URL}/functions/v1/api`
 | POST | `/v1/admin/projects/:id/security-check/scan` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | PUT | `/v1/admin/projects/:id/security-check/settings` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | POST | `/v1/admin/projects/:id/security-check/verify` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-check.ts` |
-| GET | `/v1/admin/projects/:id/security-line` | `jwtAuth` | `packages/server/supabase/functions/api/routes/promise-health.ts` |
+| GET | `/v1/admin/projects/:id/security-line` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-line.ts` |
 | GET | `/v1/admin/projects/:id/security-proof` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | GET | `/v1/admin/projects/:id/security-workflow` | `adminOrApiKey` | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | POST | `/v1/admin/projects/:id/security-workflow/pr` | `jwtAuth` | `packages/server/supabase/functions/api/routes/security-proof.ts` |

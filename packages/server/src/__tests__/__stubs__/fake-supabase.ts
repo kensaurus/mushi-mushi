@@ -220,7 +220,12 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     // Split on top-level commas only: `col.not.in.(a,b)` keeps its list.
     const parts = splitTopLevel(filters)
     const one = (part: string): ((r: Row) => boolean) => {
-      // `and(a,b)`: every member matches (PostgREST's nested logic tree).
+      // `and(a,b)`: every member matches, `or(a,b)`: any does (PostgREST's nested logic tree).
+      const any = /^or\((.*)\)$/.exec(part.trim())
+      if (any) {
+        const members = splitTopLevel(any[1]!).map(one)
+        return (r) => members.some((f) => f(r))
+      }
       const group = /^and\((.*)\)$/.exec(part.trim())
       if (group) {
         const members = splitTopLevel(group[1]!).map(one)

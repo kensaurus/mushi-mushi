@@ -92,9 +92,11 @@ vi.mock('../lib/delegatedDecisions.generated.json', () => ({
     { id: 'D2', title: 'Answered', date: '2026-12-08', status: 'accepted', anchor: 'd2-answered' },
   ],
 }))
+const security = vi.hoisted(() => ({ data: null as Record<string, number> | null }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     if (/\/home(\?|$)/.test(path ?? '')) return pageData(home)
+    if (path?.endsWith('/security-line')) return pageData(security.data)
     if (path && /\/held-fixes\?view=counts$/.test(path)) {
       heldCounts.asked.push(path)
       return pageData(heldCounts.data)
@@ -151,6 +153,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     // The reminder shows on the Mushi Mushi app's own Home only (D30).
     vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', PROJECT)
     home.ownerGates = null
+    security.data = { open: 0, reproduced: 0, verified: 0, suspected: 0, notRated: 0, held: 0, beingFixed: 0, fixWaiting: 0, waitingForRelease: 0, notStarted: 0 }
     ent.projectRole = 'owner'
     heldCounts.keptWhenNull = false
     heldCounts.data = { counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0 } }
@@ -180,6 +183,29 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
   const row = () => container.querySelector('[data-testid="home-needs-you-delegated_decisions"]')
 
   const gateIds = () => Array.from(container.querySelectorAll('[data-testid="home-owner-gates-list"] > li')).map((li) => li.getAttribute('data-testid'))
+
+  // Owner's review r5 (2026-12-17): 24 held security findings were nowhere on Home.
+  it('open security findings come first, above Sign-offs, and Home never says nothing needs you under them', async () => {
+    security.data = { open: 30, reproduced: 0, verified: 0, suspected: 0, notRated: 30, held: 25, beingFixed: 0, fixWaiting: 3, waitingForRelease: 0, notStarted: 2 }
+    heldCounts.data = { counts: { shipped: 5, unreviewed: 3, high: 2, highUnreviewed: 2 } }
+    const needs = home.needsYou.data
+    try {
+      await mount(false, '2026-12-17T08:00:00Z')
+      const line = container.querySelector('[data-testid="home-security-line"]')!
+      const signOffs = container.querySelector('[data-testid="home-sign-off-hero"]')!
+      expect(line.textContent).toContain('30 security findings are open on this app')
+      expect(line.compareDocumentPosition(signOffs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      act(() => root.unmount())
+      root = createRoot(container)
+      home.needsYou.data = []
+      heldCounts.data = { counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0 } }
+      await mount(false, '2026-12-17T08:00:00Z')
+      expect(container.querySelector('[data-testid="home-security-line"]')).not.toBeNull()
+      expect(container.textContent).not.toContain('Nothing needs you')
+    } finally {
+      home.needsYou.data = needs
+    }
+  })
 
   it('shows the operator every decision waiting, how many are overdue, and a link to the oldest on GitHub in a new tab', async () => {
     await mount(true, '2026-12-23T08:00:00Z')

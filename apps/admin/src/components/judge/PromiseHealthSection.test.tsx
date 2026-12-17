@@ -200,7 +200,7 @@ describe('PromiseHealthView', () => {
     expect(metricValue(m('visit_lcp_p75', { unit: 'ms', value: 2440, of: 151, detail: { all_sessions: 206 } }))).toBe('2.4 s, from 151 of 206 visits')
     expect(metricValue(m('visit_cls_p75', { unit: 'score', value: 0.04, of: 1 }))).toBe('0.04, from 1 visit')
     expect(metricValue(m('lcp_p75', { unit: 'ms', value: 4800, of: 8 }))).toBe('4.8 s, from 8 reports')
-    expect(metricValue(m('visit_lcp_p75', { unit: 'ms', value: null, of: 0, state: 'not_checked' }))).toBe('Not measured: needs a newer @mushi-mushi/web in this app')
+    expect(metricValue(m('visit_lcp_p75', { unit: 'ms', value: null, of: 0, state: 'not_checked' }))).toBe('Not measured: needs @mushi-mushi/web 1.48 or later in this app')
     expect(metricValue(m('mushi_own_displays', { value: 1, of: 1, windowDays: 14 }))).toBe('1 open, from 1 finding in the newest signed-in check')
   })
 

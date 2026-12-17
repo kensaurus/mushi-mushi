@@ -1242,6 +1242,8 @@ forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thu
 forwardToApiLoop(['/v1/admin/projects/:id/experience/heat']);
 // promise-health.ts: Promise health, the owner's targets and the attention budget; api-repo since 2026-12-16 (api-more's upload budget).
 forwardToApiRepo(['/v1/admin/projects/:id/promise-health', '/v1/admin/projects/:id/promise-targets', '/v1/admin/projects/:id/attention-budget', '/v1/admin/projects/:id/north-star-baseline', '/v1/admin/projects/:id/promise-owner']);
+// security-line.ts: Home's open security findings and what is being done; api's upload budget.
+forwardToApiRepo(['/v1/admin/projects/:id/security-line']);
 // signal-heat.ts: the Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5); api's upload budget.
 forwardToApiMore(['/v1/admin/signals/heat']);
 // held-fixes.ts: Shipped past a hold and a person's decision on a held fix (review r3 P0-2, D22); api's upload budget.
