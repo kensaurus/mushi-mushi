@@ -96,13 +96,15 @@ const byTest = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${
 const buttons = () => [...host.querySelectorAll('button')]
 
 describe('the score chart', () => {
-  it('its legend counts the scores the chart draws, not the stored summary', () => {
+  it('the bar counts the scores the chart draws, not the stored summary', () => {
     state.data = scorecard({ summary: { screens: 2, duplicates: 0, typical: 4, bands: { needsWork: 9, ok: 35, good: 16 }, serious: 0, other: 0, manyScreens: 0, contradictions: 0 } })
     mount()
-    const text = byTest('screens-score-spread')!.textContent!
-    expect(text).toContain('need work 2')
-    expect(text).toContain('OK with problems 0')
-    expect(text).toContain('good 0')
+    // ADR 0147: the three bands are the parts of one bar, once, in the first tile.
+    const bar = byTest('screens-bands')!.querySelector('[role="img"]')!.getAttribute('aria-label')!
+    expect(bar).toContain('need work 2')
+    expect(bar).toContain('OK with problems 0')
+    expect(bar).toContain('good 0')
+    expect(byTest('screens-score-spread')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('Screens by score')
   })
 })
 

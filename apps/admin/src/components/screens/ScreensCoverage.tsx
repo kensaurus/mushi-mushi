@@ -121,7 +121,7 @@ export function ScreensCoverageView({ data }: { data: CoverageData }) {
   const list = coverageRows(data.rows, filter)
   const scope = coverageScope(data.run)
   return (
-    <section className="flex flex-col gap-1.5" aria-label="Coverage" data-testid="screens-coverage-map">
+    <section className="layout-section flex flex-col gap-1.5" aria-label="Coverage" data-testid="screens-coverage-map">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg" data-testid="screens-coverage-line">
         <StatusWord state={coverageState(s)} />
         <span className="font-medium">{scope}:</span>
@@ -137,7 +137,7 @@ export function ScreensCoverageView({ data }: { data: CoverageData }) {
                 <FilterChip key={f.status} label={COVERAGE_REASON_WORDS[f.status]} count={f.n} active={filter === f.status} onClick={() => setFilter(f.status)} />
               ))}
             </div>
-            <ul className="flex flex-col divide-y divide-edge" data-testid="screens-coverage-rows">
+            <ul className="flex flex-col divide-y divide-rule-subtle" data-testid="screens-coverage-rows">
               {list.map((r) => (
                 <li key={r.route_key} className="flex flex-col gap-0.5 py-1.5" data-status={r.status}>
                   <span className="flex flex-wrap items-baseline gap-x-2">

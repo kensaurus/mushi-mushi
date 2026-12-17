@@ -16,7 +16,7 @@
  */
 
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Btn, ScoreBadge } from '../ui'
+import { Btn, Card, ScoreBadge } from '../ui'
 import { DOT_TONE } from '../../lib/chipTone'
 import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type SitePageTag, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
@@ -97,7 +97,7 @@ export function ScreensMap({
   const layout = mapShape(Object.values(ratios), shape)
   const onRatio = (key: string, r: number) => setRatios((m) => (m[key] === r ? m : { ...m, [key]: r }))
   return (
-    <div className={focused ? 'flex flex-col gap-6 lg:flex-row lg:items-start' : ''}>
+    <Card className={focused ? 'flex flex-col gap-6 lg:flex-row lg:items-start' : ''}>
       <div className="flex min-w-0 flex-1 flex-col gap-8" data-testid="screens-map">
         <ScreensGrid
           screens={screens}
@@ -120,7 +120,7 @@ export function ScreensMap({
         />
       </div>
       {focused ? <ScreenReview screen={focused} sameAsLabel={labelOf(screens, focused.row?.sameAs)} onClose={() => onFocus(null)} verdicts={verdicts} focusFinding={focusFinding} scoreAnyway={scoreAnyway} /> : null}
-    </div>
+    </Card>
   )
 }
 
@@ -306,7 +306,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="truncate text-lg font-semibold text-fg">{screen.label}</h2>
-          <p className="truncate font-mono text-2xs text-fg-muted">{screen.key}</p>
+          <p className="truncate font-mono text-xs text-fg-muted">{screen.key}</p>
         </div>
         <Btn kind="quiet" variant="ghost" size="sm" onClick={onClose} aria-label="Close this screen" className="shrink-0">
           Close
