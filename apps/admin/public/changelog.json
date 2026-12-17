@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-two-reviews-and-fair-costs",
+      "date": "2026-12-17",
+      "title": "Two automatic reviews per fix, and each run is charged only for its own time",
+      "summary": "The AI review now looks at a pull request twice on its own, not three times. A low-risk fix gets a third look. Most third reviews changed nothing, so the credit goes to other fixes. When no look is left, Decide for me closes a low-risk fix and puts the bug back in line; any other fix waits for you. Mushi Mushi also measures Cursor credit better: a run that ended without telling anyone no longer keeps taking a share of the bill, and changes you ask for are measured on their own. The usage cap you save for a Cursor account now also holds for review changes and merge conflicts.",
+      "upgrade": {
+        "change": "Automatic reviews per pull request drop from three to two, and stay at three for a low-risk fix. A Cursor account with a saved cap stops at it for review changes too.",
+        "default": "safer",
+        "turnOff": "Press Re-run review on a fix for another look at any time. Change or clear an account's cap in Settings, AI keys."
+      }
+    },
+    {
       "id": "2026-12-17-agent-account-never-a-person",
       "date": "2026-12-17",
       "title": "An AI agent's own account merges only what the quality gate says to ship",
