@@ -19,16 +19,18 @@ import { putOffUntil } from './security-check/later.ts'
 /**
  * True while the report is on hold. Read again at send time: the hold is often
  * set a moment after the report is made, later than the row triage loaded.
- * When that read fails, the loaded row decides.
+ * When that read fails, the loaded row decides; with none, the report counts as
+ * held: a notice that is not sent beats one that should not have been.
  */
 export async function reportHeld(
   // deno-lint-ignore no-explicit-any
   db: { from: (table: string) => any },
   reportId: string,
-  loadedMeta: unknown,
+  loadedMeta?: unknown,
   now: Date = new Date(),
 ): Promise<boolean> {
   const { data, error } = await db.from('reports').select('custom_metadata').eq('id', reportId).maybeSingle()
+  if ((error || !data) && loadedMeta === undefined) return true
   const meta = error || !data ? loadedMeta : (data as { custom_metadata?: unknown }).custom_metadata
   return putOffUntil(meta as Record<string, unknown> | null, now) !== null
 }

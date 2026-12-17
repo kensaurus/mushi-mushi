@@ -21,6 +21,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { dispatchPluginEventDetached } from './plugins.ts'
+import { reportHeld } from './team-card-gate.ts'
 import { notifyTeamReporterReply } from './team-notify.ts'
 import { sendWebPushToUser } from './web-push.ts'
 import { runStatusTransitionSideEffects } from './report-transition.ts'
@@ -101,13 +102,16 @@ export async function announceReporterReply(db: SupabaseClient, input: ReporterR
   const { projectId, reportId, commentId, body } = input
   const excerpt = clip(body, 500)
 
-  dispatchPluginEventDetached(db, projectId, 'report.reporter_replied', {
+  // On hold: the reply reaches the console and its members, no channel or webhook.
+  const held = await reportHeld(db, reportId).catch(() => true)
+
+  if (!held) dispatchPluginEventDetached(db, projectId, 'report.reporter_replied', {
     report: { id: reportId },
     comment: { id: commentId, body: excerpt, author_kind: 'reporter' },
   }).catch((e) => replyLog.warn('plugin dispatch failed', { event: 'report.reporter_replied', err: String(e) }))
 
   const tasks: Promise<unknown>[] = [
-    notifyTeamReporterReply(db, projectId, reportId, excerpt).catch((e) =>
+    held ? Promise.resolve() : notifyTeamReporterReply(db, projectId, reportId, excerpt).catch((e) =>
       replyLog.warn('team reply notification failed', { reportId, err: String(e) }),
     ),
     (async () => {
