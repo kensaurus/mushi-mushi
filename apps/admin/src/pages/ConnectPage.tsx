@@ -297,7 +297,7 @@ export function ConnectPage() {
         {project ? (
           // Embedded: the step is the one frame; the SDK card and the key box
           // inside it drew two more (fresh-eyes 2026-11-18).
-          <SdkInstallCard projectId={project.id} projectSlug={project.slug} compact embedded />
+          <SdkInstallCard key={project.id} projectId={project.id} projectSlug={project.slug} compact embedded />
         ) : (
           fallback
         )}

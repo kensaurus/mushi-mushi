@@ -18373,7 +18373,7 @@ docker build -f deploy/Dockerfile.admin \
 docker run -p 3000:3000 mushi-admin
 ```
 
-nginx serves it on port 3000 with the SPA fallback. Built without `VITE_SUPABASE_URL`, the image opens the setup screen instead.
+nginx serves it on port 3000 with the SPA fallback, and with headers that stop other sites from framing the console and limit scripts to its own. On another host, set the same ones: they are in `deploy/nginx-admin-headers.conf`. Built without `VITE_SUPABASE_URL`, the image opens the setup screen instead.
 
 ## After it is up
 

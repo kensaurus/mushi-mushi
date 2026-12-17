@@ -120,6 +120,7 @@ export function VoicePage() {
         return
       }
       setCurrent(res.session)
+      setSharedFile((shared) => (shared === file ? null : shared))
       reload()
     },
     [busyStage, reload, toast],
@@ -156,10 +157,11 @@ export function VoicePage() {
         toast.info('Nothing to send', 'The shared file was empty or already used.')
         return
       }
+      // Never sent on its own: another site can post a file to the share address too, and the
+      // two look the same here. The person sees the file and presses Send.
       setSharedFile(file)
-      if (activeProjectId) void submitFile(file)
     })
-  }, [shared, searchParams, setSearchParams, activeProjectId, submitFile, toast])
+  }, [shared, searchParams, setSearchParams, toast])
 
   async function confirm(session: VoiceSession) {
     if (!session.confirm_token) return

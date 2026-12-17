@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-reports-follow-the-person",
+      "date": "2026-12-17",
+      "title": "Reports follow the person who sent them",
+      "summary": "When someone signs out of your app, or another person signs in on the same browser, the widget starts a new reporter. People you sign in with a signed token find their own reports again on any device.",
+      "upgrade": {
+        "change": "After you update the SDK, identifyWithToken(null) and the new reset() start a new reporter, and so does identifying a different person. With identify() alone, reports sent before a sign-out no longer show in the widget.",
+        "default": "safer",
+        "turnOff": "There is no switch. Use identifyWithToken() so people find their earlier reports after they sign in again."
+      }
+    },
+    {
+      "id": "2026-12-17-shared-voice-waits",
+      "date": "2026-12-17",
+      "title": "A recording you share to the console waits for Send",
+      "summary": "The Voice page used to upload a shared recording as soon as it opened. It now shows the file's name and size, and uploads it when you press Send."
+    },
+    {
       "id": "2026-12-17-high-risk-fixes-wait-for-you",
       "date": "2026-12-17",
       "title": "High-risk fixes always wait for you; a held low-risk fix goes back to the agent",

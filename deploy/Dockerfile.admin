@@ -41,6 +41,7 @@ RUN pnpm --filter "@mushi-mushi/admin..." build
 
 FROM nginx:alpine@sha256:54f2a904c251d5a34adf545a72d32515a15e08418dae0266e23be2e18c66fefa
 COPY deploy/nginx-admin.conf /etc/nginx/conf.d/default.conf
+COPY deploy/nginx-admin-headers.conf /etc/nginx/mushi-headers.conf
 COPY --chmod=0755 deploy/admin-runtime-config.sh /docker-entrypoint.d/40-mushi-runtime-config.sh
 COPY --from=builder /app/apps/admin/dist /usr/share/nginx/html
 EXPOSE 3000
