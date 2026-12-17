@@ -556,7 +556,8 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
   A past fix needed a person when it was high or unknown risk, or when the AI review held it and it
   was not low risk. Its risk is the stricter of its files' and the review's own; when no file list
   is stored, the stored expectation contract's risk and the review's stand in. "Fix first" is the
-  agent's work. The reading time is the 10-minute high-risk floor. Supervision debt counts held
+  agent's work. A medium-risk hold keeps its old rule: it counts as a person's read while it is open,
+  and Decide for me, where it is on, closes it six hours after the review. The reading time is the 10-minute high-risk floor. Supervision debt counts held
   high-risk fixes nobody read since they shipped (Sign-offs) and open pull requests that wait for a
   person by the same rule, each at its reading-time lower bound, across the owner's apps.
 - **The owner's decision (2026-12-17, recorded by the lead):** "a low-risk fix the reviewer holds

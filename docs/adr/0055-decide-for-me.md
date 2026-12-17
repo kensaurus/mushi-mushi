@@ -119,6 +119,7 @@ secret left his reading list before he saw it.
   [0032](0032-review-follow-ups-send-fix-first-prs-back-once.md), same date). If the review still
   holds it after two tries, it is closed and its report goes back in line. After two fix attempts on
   one report (`report-auto-budget.ts`) Mushi Mushi starts nothing more on it, so it never loops.
-- **Medium risk:** unchanged.
+- **Medium risk:** unchanged. It counts as a person's read while it is open, and is still closed six
+  hours after the review. The owner ruled on low and high only.
 - **Still closed whatever the risk:** a pull request whose report is already closed, or that a
   better one for the same report replaced.

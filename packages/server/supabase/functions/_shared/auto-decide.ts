@@ -40,7 +40,7 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
-import type { FixRisk } from './fix-risk.ts'
+import { keptForPerson, type FixRisk } from './fix-risk.ts'
 import { PERSON_DECIDES_WHY, scopeIsOnlyObjection } from './scope-decision.ts'
 import { AUTO_FIX_ATTEMPTS_PER_REPORT, fixBudgetSpent } from './report-auto-budget.ts'
 
@@ -130,7 +130,7 @@ export type Decision =
  * because the report is done, or a better pull request for it is open, stays.
  */
 export function keepForPerson(decision: Decision, risk: FixRisk): Decision {
-  if ((decision.do !== 'close_redo' && decision.do !== 'close_park') || risk === 'low' || risk === 'medium') return decision
+  if ((decision.do !== 'close_redo' && decision.do !== 'close_park') || !keptForPerson(risk)) return decision
   const why = risk === 'high' ? 'This fix is high risk' : 'Mushi Mushi could not tell how risky this fix is'
   return { do: 'wait', reason: `${why}, so it waits for a person to read it. Mushi Mushi neither closes it nor starts another fix.` }
 }

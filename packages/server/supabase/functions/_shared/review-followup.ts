@@ -80,7 +80,7 @@ export type FollowupStatus = (typeof FOLLOWUP_STATUSES)[number]
 export const FOLLOWUP_REASONS = {
   // Terminal: the row is skipped.
   not_fix_first: 'The latest review is not "fix first".',
-  high_risk_hold: 'The AI review held it, and it is not a low-risk fix, so it waits for a person to read it.',
+  high_risk_hold: 'The AI review held it, and only low-risk fixes go back to the agent after a hold.',
   person_decides: PERSON_DECIDES_WHY,
   ci_not_failing: 'The review says "merge" and CI on the reviewed commit is not failing on the code (green, or stopped on the test machine).',
   ci_fails_on_base: 'Every failing check also fails on the base branch, so the pull request did not break it.',

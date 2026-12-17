@@ -45,3 +45,13 @@ export function personReads(verdict: string | null | undefined, risk: FixRisk): 
   if (risk === 'high' || risk === 'unknown') return true
   return risk === 'medium' && verdict === 'hold'
 }
+
+/**
+ * Is this fix kept open for a person, whatever its review or CI says? "Decide for me" never closes one
+ * that is. High and unknown risk only: the owner ruled on high (2026-12-17). A medium-risk hold counts
+ * as a person's read while it is open, and "Decide for me", where it is on, still closes it six hours
+ * after the review, as before. To keep those open too, add `|| risk === 'medium'` here.
+ */
+export function keptForPerson(risk: FixRisk): boolean {
+  return risk === 'high' || risk === 'unknown'
+}

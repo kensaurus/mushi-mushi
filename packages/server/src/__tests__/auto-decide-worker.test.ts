@@ -277,6 +277,11 @@ describe('a fix that waits for a person is never closed', () => {
     expect(await waits({ files: null }, { expectation: { version: 1, risk: 'high' } })).toMatch(/high risk/)
   })
 
+  it('a medium-risk hold keeps its old rule: closed after the grace, its report back in line', async () => {
+    const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'hold', risk: 'med' }])
+    expect((await runAutoDecide(s.db, s.deps)).tally).toEqual({ close_redo: 1 })
+  })
+
   it('still closes one whose report is done or that a better pull request replaced', async () => {
     const s = scenario([
       { id: 'keep', report: 'r9', n: 21, verdict: 'merge' },
