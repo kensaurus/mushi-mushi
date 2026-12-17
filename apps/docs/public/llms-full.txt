@@ -6118,7 +6118,7 @@ https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api
 
 Self-hosted and staging installs override via `apiEndpoint` / `MUSHI_API_ENDPOINT`. The CLI also accepts `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api` as an alias.
 
-The CLI, the MCP server and the VS Code extension send a key only to an `https://` endpoint, or to plain `http://` on the same machine (`localhost`, `127.0.0.1`, `[::1]`). For a self-host on another machine, put it behind HTTPS.
+The CLI, the MCP server and the VS Code extension send a key only to an `https://` endpoint, or to plain `http://` on the same machine (`localhost`, `127.0.0.1`, `[::1]`). For a self-host on another machine, put it behind HTTPS. A devcontainer or LAN setup that cannot use HTTPS can set `MUSHI_ALLOW_INSECURE_HTTP=1`: it allows plain `http://` to a private-network address only (`10/8`, `172.16/12`, `192.168/16`, `*.local`, `host.docker.internal`) and warns each time; a public host over plain `http://` is always refused.
 
 ## Environment variable names
 
@@ -20455,11 +20455,13 @@ asks once; after that it shows your decision with **Change**. Once allowed, the
 console still warns on its card and on its lanes: "Runs its coding agents
 without the sandbox. Turn it on with the worker setting "sandbox": "auto"."
 
-Even when allowed, a machine without the sandbox takes no security work: no
-security report (a security check, AI and agents scan or advisory finding, or
-the "security" category), whether queued or picked by the lane, and no
-code-read audit, with any agent. The claim says why; send that work to a
-sandboxed machine's lane.
+Even when allowed, a machine without the sandbox takes no security or
+high-risk work: no security report (a security check, AI and agents scan or
+advisory finding, or the "security" category), no report whose fix is high
+risk (it names the database, sign-in, payments, CI or dependencies, or is
+about money or who may see whose data) or of unknown risk (it names no file),
+whether queued or picked by the lane, and no code-read audit, with any agent.
+The claim says why; send that work to a sandboxed machine's lane.
 
 A machine with no working sandbox (**missing**) or an older CLI that does not
 say (**not reported**) takes captures and first-time user tests only, never

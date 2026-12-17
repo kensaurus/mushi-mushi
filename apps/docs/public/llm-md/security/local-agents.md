@@ -196,11 +196,13 @@ asks once; after that it shows your decision with **Change**. Once allowed, the
 console still warns on its card and on its lanes: "Runs its coding agents
 without the sandbox. Turn it on with the worker setting "sandbox": "auto"."
 
-Even when allowed, a machine without the sandbox takes no security work: no
-security report (a security check, AI and agents scan or advisory finding, or
-the "security" category), whether queued or picked by the lane, and no
-code-read audit, with any agent. The claim says why; send that work to a
-sandboxed machine's lane.
+Even when allowed, a machine without the sandbox takes no security or
+high-risk work: no security report (a security check, AI and agents scan or
+advisory finding, or the "security" category), no report whose fix is high
+risk (it names the database, sign-in, payments, CI or dependencies, or is
+about money or who may see whose data) or of unknown risk (it names no file),
+whether queued or picked by the lane, and no code-read audit, with any agent.
+The claim says why; send that work to a sandboxed machine's lane.
 
 A machine with no working sandbox (**missing**) or an older CLI that does not
 say (**not reported**) takes captures and first-time user tests only, never
