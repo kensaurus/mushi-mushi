@@ -7,7 +7,7 @@ import { AguiEmitter } from '../../_shared/agui.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { requireCiIngestKey } from '../../_shared/ci-ingest-key.ts';
 import { log } from '../../_shared/logger.ts';
-import { scrubText } from '../../_shared/scrub-url.ts';
+import { scrubText, scrubUrl } from '../../_shared/scrub-url.ts';
 import { parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts';
 import { applyHeadCheckRollup, type HeadCheckDb } from '../../_shared/check-run-head.ts';
 import { pickHighestVersion } from '../../_shared/sdk-version-compare.ts';
@@ -469,7 +469,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       page_title: event.page_title ? scrubText(event.page_title) : event.page_title,
       dom_summary: event.dom_summary ? scrubText(event.dom_summary) : event.dom_summary,
       testids: event.testids,
-      network_paths: event.network_paths.map((p) => scrubText(p)),
+      network_paths: event.network_paths.map((p) => scrubUrl(p)),
       query_param_keys: event.query_param_keys,
       user_id_hash: event.user_id_hash,
       sdk_version: event.sdk_version,

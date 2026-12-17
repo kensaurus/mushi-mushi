@@ -181,8 +181,8 @@ describe('createDiscoveryCapture: private areas and personal data', () => {
     expect(e.testids).toEqual(['shell']);
   });
 
-  it('network paths are scrubbed', async () => {
-    const e = await emitted(['/api/users/jake@example.com/orders']);
-    expect(JSON.stringify(e.network_paths)).not.toContain('jake@example.com');
+  it('network paths are scrubbed; an ID path is kept', async () => {
+    const e = await emitted(['/api/users/jake@example.com/orders', '/api/orders/2024-1234-5678']);
+    expect(e.network_paths).toEqual(['/api/users/[REDACTED_EMAIL]/orders', '/api/orders/2024-1234-5678']);
   });
 });

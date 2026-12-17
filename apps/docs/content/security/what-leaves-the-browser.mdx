@@ -17,7 +17,7 @@ All filtering happens **in the browser, before the report is sent**. The model y
 | --- | --- | --- |
 | **Description** | What the reporter typed | Pattern scrubber (below), before and after your `beforeSend` |
 | **Screenshot** | An image of the page, only when one is attached | Redaction by selector before any pixel exists; the reporter reviews it (below) |
-| **Page address** | The address of the page, and of the page before it | Values of parameters with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced, after a `?` and in a `#name=value` ending; the rest goes through the pattern scrubber |
+| **Page address** | The address of the page, and of the page before it | Values of parameters with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced, after a `?` and in a `#name=value` ending; an email, a JWT or a key in the path is replaced, while IDs stay; the rest goes through the pattern scrubber |
 | **Clicks** | For recent clicks: the element's tag, id and up to 80 characters of its text | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
 | **Console** | The last 50 `log`/`info`/`warn`/`error`/`debug` lines, each cut to 500 characters | Pattern scrubber |
 | **Network** | Method, URL, status and timing of recent requests | Never reads request or response **bodies** or **headers**. Query values with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced |

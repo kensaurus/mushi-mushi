@@ -55,6 +55,6 @@ export function scrubDiscovery(event: MushiDiscoveryEventPayload): MushiDiscover
     ...event,
     ...(event.page_title ? { page_title: scrubPii(event.page_title) } : {}),
     ...(event.dom_summary ? { dom_summary: scrubPii(event.dom_summary) } : {}),
-    network_paths: (event.network_paths ?? []).map(scrubPii),
+    network_paths: (event.network_paths ?? []).map((p) => scrubUrl(p)),
   };
 }

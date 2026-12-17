@@ -39,13 +39,28 @@ function scrubPairs(query: string): string {
 /** A fragment that is `name=value` pairs (`#access_token=…`), not an anchor or a hash route. */
 const PAIRS = /^[^=&/?]+=/
 
+/**
+ * A path segment holds an email, a JWT or a key: those only (scrubCode), never the phone, card or
+ * number patterns, which would eat IDs and break route grouping. Same rule as the SDK's scrubUrl.
+ */
+function scrubPath(path: string): string {
+  return path
+    .split('/')
+    .map((seg) => {
+      const decoded = decode(seg)
+      const clean = scrubCode(decoded)
+      return clean === decoded ? seg : clean
+    })
+    .join('/')
+}
+
 export function scrubUrl(url: string): string {
   return url
     .split('#')
     .map((part, i) => {
       if (i > 0 && PAIRS.test(part)) return scrubPairs(part)
       const q = part.indexOf('?')
-      return q === -1 ? part : part.slice(0, q + 1) + scrubPairs(part.slice(q + 1))
+      return q === -1 ? scrubPath(part) : scrubPath(part.slice(0, q + 1)) + scrubPairs(part.slice(q + 1))
     })
     .join('#')
 }

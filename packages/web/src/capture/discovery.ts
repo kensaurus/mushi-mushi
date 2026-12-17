@@ -33,7 +33,7 @@
  *   a customer with a million PVs/day generates at most ~1.4M rows.
  */
 
-import { scrubPii, type MushiDiscoverInventoryConfig } from '@mushi-mushi/core';
+import { scrubPii, scrubUrl, type MushiDiscoverInventoryConfig } from '@mushi-mushi/core';
 import { publicText } from './element-selector';
 import { ALWAYS_PRIVATE, isPrivate } from './private';
 import { subscribeHistory } from '../history-patch';
@@ -303,7 +303,7 @@ export function createDiscoveryCapture(opts: DiscoveryCaptureOptions): Discovery
       userIdInput = getSessionId();
     }
 
-    // network_paths are paths, not URLs: scrubUrl leaves a path as it is, so the PII scrubber runs over them.
+    // network_paths go through scrubUrl, which cleans a path's emails, JWTs and keys and keeps its IDs.
     const event: DiscoveryEvent = {
       route,
       page_title: typeof document !== 'undefined'
@@ -311,7 +311,7 @@ export function createDiscoveryCapture(opts: DiscoveryCaptureOptions): Discovery
         : null,
       dom_summary: captureSummary ? readDomSummary(privateSelector(), scrub) : null,
       testids: readTestids(privateSelector()),
-      network_paths: getRecentNetworkPaths().slice(-50).map((p) => scrub(p)),
+      network_paths: getRecentNetworkPaths().slice(-50).map((p) => scrubUrl(p)),
       query_param_keys: readQueryParamKeys(),
       user_id_hash: await hashUserId(userIdInput),
       observed_at: new Date().toISOString(),
