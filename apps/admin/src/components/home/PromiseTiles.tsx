@@ -86,11 +86,11 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
               <table className="w-full text-sm lg:table-fixed">
                 <thead>
                   <tr className="border-y border-rule-subtle bg-surface-root text-left text-2xs text-fg-secondary">
-                    <th scope="col" className="lg:w-[29%] py-1.5 pr-3 pl-4 font-semibold">Promise</th>
-                    <th scope="col" className="lg:w-[29%] py-1.5 pr-3 font-semibold max-md:hidden">Measured by</th>
-                    <th scope="col" className="lg:w-[12%] py-1.5 pr-4 text-right font-semibold">Now</th>
-                    <th scope="col" className="lg:w-[17%] py-1.5 pr-3 font-semibold max-lg:hidden">Against target</th>
-                    <th scope="col" className="lg:w-[13%] py-1.5 pr-4 font-semibold">State</th>
+                    <th scope="col" className="lg:w-[30.5%] py-1.5 pr-3 pl-4 font-semibold">Promise</th>
+                    <th scope="col" className="lg:w-[28.5%] py-1.5 pr-3 font-semibold max-md:hidden">Measured by</th>
+                    <th scope="col" className="lg:w-[10%] py-1.5 pr-4 text-right font-semibold">Now</th>
+                    <th scope="col" className="lg:w-[16%] py-1.5 pr-3 font-semibold max-lg:hidden">Against target</th>
+                    <th scope="col" className="lg:w-[15%] py-1.5 pr-4 font-semibold">State</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule-subtle">
@@ -181,7 +181,7 @@ function PromiseRow({ tile, attention }: { tile: PromiseTile; attention: Attenti
             </span>
             <span className="text-2xs text-fg-faint">{n.target}</span>
           </span>
-        ) : (
+        ) : n?.value == null ? null : (
           <span className="line-clamp-1 text-sm text-fg-faint" title={why ?? undefined} data-testid="promise-tile-reason">
             {why ?? (n?.targeted ? n.target : 'no target set')}
           </span>
@@ -210,7 +210,7 @@ function AttentionLines({ a }: { a: AttentionSummary }) {
   return (
     <span className="block text-sm font-normal" data-testid="promise-tile-attention">
       {week ? (
-        <span className="block text-fg-secondary" data-testid="promise-tile-week">
+        <span className="block text-fg-secondary max-sm:hidden" data-testid="promise-tile-week">
           {FACTS['supervision.week_minutes'].name}: <span {...factAttrs('supervision.week_minutes', week)}>{factWords('supervision.week_minutes', week)}</span>
         </span>
       ) : null}
