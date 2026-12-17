@@ -80,6 +80,29 @@ describe('promise tile states', () => {
     expect(t.numbers[0]!.value).toBe('0 per 1,000 visits')
   })
 
+  it('N2 leads with ordinary visits, never with the people who reported', () => {
+    const t = promiseTile(row('N2', [
+      metric({ id: 'visit_lcp_p75', unit: 'ms', value: 2440, of: 151, detail: { all_sessions: 206 } }),
+      metric({ id: 'visit_inp_p75', unit: 'ms', value: 96, of: 120, detail: { all_sessions: 206 } }),
+      metric({ id: 'lcp_p75', unit: 'ms', value: 4800, of: 8 }),
+    ]), NOW)
+    expect(t.numbers.map((n) => [n.short, n.value])).toEqual([['Page load', '2.4 s'], ['Answer to a tap', '96 ms']])
+  })
+
+  it('N2 in an app whose SDK sends no page vitals says what it needs', () => {
+    const t = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' })]), NOW)
+    expect(tileStateWords(t)).toBe('Not measured: needs a newer @mushi-mushi/web in this app')
+  })
+
+  it('Confirmed after shipping says which of the rest came back, were looked at, or had no chance', () => {
+    const shipped = (detail: Record<string, number>) => promiseTile(row('N4', [metric({ id: 'confirmed_after_ship', value: 0.068, of: 74, windowDays: 30, detail })]), NOW).numbers[0]!
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 6, not_seen: 37, no_chance: 26, asked: 10 })).toMatchObject({ value: '5 of 74', rest: '6 came back · 37 checked, not seen · 26 no chance yet' })
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 0, not_seen: 0, no_chance: 69, asked: 0 }).rest).toBe('69 no chance yet')
+    expect(shipped({ confirmed: 74, shipped: 74, came_back: 0, not_seen: 0, no_chance: 0, asked: 0 }).rest).toBeNull()
+    // An older server sends no split: nothing is guessed.
+    expect(shipped({ confirmed: 5, shipped: 74 }).rest).toBeNull()
+  })
+
   it('Not measured always says why (T6)', () => {
     const t = promiseTile(row('N1', [metric({ value: null, of: 0, audience: 'users', reports: 0, lastAt: null, producedLately: false, state: 'not_checked' }), planned('journey_completion')]), NOW)
     expect(t.state).toBe('not_measured')
@@ -292,7 +315,7 @@ describe('supervision debt (N6 first number)', () => {
     // Said apart from Home's this-app reading time (live walk 2026-12-16: "8½ hours" beside "29½ hours").
     expect(t.numbers[0]).toMatchObject({ value: 'at least 8½ hours across your 2 apps', state: 'needs_you', reason: 'set your weekly reading time', target: 'your weekly reading time: not set yet' })
     // Read now, over two windows: never a "newest data" date or one window it does not have.
-    expect(numberScopeShort(t.numbers[0]!)).toBe('across your 2 apps · read now')
+    expect(numberScopeShort(t.numbers[0]!)).toBe('read now')
     expect(numberScopeWords(t.numbers[0]!)).toMatch(/30 days.*60 days.*read when this page loaded$/)
     expect(t.numbers[0]!.fact).toEqual({ id: 'supervision.debt_minutes', value: { value: 510 } })
     expect(t.state).toBe('needs_you')

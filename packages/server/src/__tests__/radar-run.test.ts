@@ -204,7 +204,8 @@ describe('connector-backed radar rules', () => {
     expect(summary.results.find((r) => r.ruleId === 'rpc_secret_reachable_by_anon')).toMatchObject({ state: 'finding' })
     expect(summary.results.find((r) => r.ruleId === 'pitr_disabled')?.state).toBe('unknown')
     expect(summary.results.find((r) => r.ruleId === 'key_shared_across_apps')).toMatchObject({ state: 'unknown' })
-    expect(summary.status).toBe('fail')
+    // Words in the function's text alone: suspected, so the run warns and never fails.
+    expect(summary.status).toBe('warn')
   })
 
   it('a failed connector snapshot reads as error, never ok', async () => {

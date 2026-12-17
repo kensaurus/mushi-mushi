@@ -37,6 +37,7 @@ import { projectOrgRow } from '../project-org.ts'
 import { RADAR_CI_GATE, RADAR_GATE, RADAR_VULN_GATE } from './gates.ts'
 import { recordRun, type RadarRunSummary } from './record.ts'
 import { log } from '../logger.ts'
+import { cappedSeverity, evidenceTier, storedTier, type EvidenceTier } from '../finding-evidence.ts'
 export { recordRun, runStatus, type RadarRunSummary } from './record.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -338,7 +339,7 @@ export interface RadarDetectorView {
   checkedAt: string | null
   /** Which run answered: Mushi's scheduled check or the host's CI. */
   from: 'portfolio_radar' | 'portfolio_radar_ci' | 'portfolio_radar_vulns' | null
-  findings: Array<{ id: string; severity: string; message: string; filePath: string | null; line: number | null; fix: string | null; target: string | null }>
+  findings: Array<{ id: string; severity: string; evidence: EvidenceTier; message: string; filePath: string | null; line: number | null; fix: string | null; target: string | null }>
 }
 
 export interface RadarView {
@@ -357,7 +358,7 @@ export async function readRadar(db: Db, projectId: string): Promise<RadarView> {
   const { data: rows } = runIds.length
     ? await db.from('gate_findings').select('id, gate_run_id, severity, rule_id, message, file_path, line, suggested_fix').in('gate_run_id', runIds).eq('allowlisted', false).limit(1000)
     : { data: [] }
-  const findings = (rows ?? []) as Array<{ id: string; gate_run_id: string; severity: string; rule_id: string; message: string; file_path: string | null; line: number | null; suggested_fix: { fix?: string; target?: string } | null }>
+  const findings = (rows ?? []) as Array<{ id: string; gate_run_id: string; severity: string; rule_id: string; message: string; file_path: string | null; line: number | null; suggested_fix: { fix?: string; target?: string; evidence?: { tier?: unknown } | null } | null }>
 
   const answerFrom = (ruleId: RadarRuleId) => {
     const pick = [
@@ -395,7 +396,8 @@ export async function readRadar(db: Db, projectId: string): Promise<RadarView> {
       from: hit.gate,
       findings: findings
         .filter((f) => f.gate_run_id === hit.r!.id && f.rule_id === ruleId)
-        .map((f) => ({ id: f.id, severity: f.severity, message: f.message, filePath: f.file_path, line: f.line, fix: f.suggested_fix?.fix ?? null, target: f.suggested_fix?.target ?? null })),
+        .map((f) => ({ f, evidence: evidenceTier(f.rule_id, { own: storedTier(f.suggested_fix) }) }))
+        .map(({ f, evidence }) => ({ id: f.id, severity: cappedSeverity(f.severity, evidence), evidence, message: f.message, filePath: f.file_path, line: f.line, fix: f.suggested_fix?.fix ?? null, target: f.suggested_fix?.target ?? null })),
     }
   })
   const statuses = [run?.status, ci?.status, vulns?.status].filter(Boolean) as string[]

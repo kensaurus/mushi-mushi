@@ -38,7 +38,7 @@
 
 import { FACTS, factWords, supervisionDebt, type FactId, type FactValue } from './facts'
 import { budgetWords, type AttentionSummary } from './attention'
-import { isPlanned, metricFact, metricLabel, metricPopulation, metricShortLabel, PROMISE_NAME, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
+import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, unconfirmedWords, VISIT_VITALS_MISSING, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
 import { countsReports, populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { consoleDate } from './format'
 import { isMushiSelfProject } from './projectMushiEnv'
@@ -141,8 +141,8 @@ function hasTarget(m: Pick<PromiseHealthMetric, 'id' | 'ownerTarget'>): boolean 
  */
 const TILE_METRICS: Readonly<Record<PromiseId, readonly string[]>> = {
   N1: ['intent_share', 'journey_completion'],
-  // Owner's console audit, 2026-12-16: the page's load and tap response the SDK sends with each report.
-  N2: ['lcp_p75', 'inp_p95', 'cls_p75', 'rage_clicks_per_1000_sessions'],
+  // Owner's recheck, 2026-12-16: ordinary visits, not only people who sent a report.
+  N2: ['visit_lcp_p75', 'visit_inp_p75', 'visit_cls_p75', 'rage_clicks_per_1000_sessions'],
   N3: ['closed_untold', 'reporter_told'],
   // ADR 0139 (owner's console audit, 2026-12-16): "is it really fixed" sits beside "told too early".
   N4: ['told_fixed_before_live', 'confirmed_after_ship', 'mushi_own_displays', 'mismatch_reports'],
@@ -159,6 +159,8 @@ export interface TileNumber {
   short: string
   /** The value in a few words ("79%", "3 of 4"), or null when there is none. */
   value: string | null
+  /** What the value leaves out, in a few words (unconfirmedWords); absent for most numbers. */
+  rest?: string | null
   /** Whose, in population.ts's words (populationWords). */
   population: string
   /** The same, as a value (r4 P0-3): the Promises table merges its two columns for all_activity. */
@@ -251,7 +253,7 @@ function shortValue(m: PromiseHealthMetric): string | null {
     case 'rate':
       return pct(m.value)
     case 'ms':
-      return `${Math.round(m.value)} ms`
+      return msWords(m.value)
     case 'score':
       return m.value.toFixed(2)
     case 'kinds':
@@ -270,6 +272,7 @@ function notMeasuredReason(m: PromiseHealthMetric): string {
   if (m.value == null) {
     if (m.audience === 'users' && m.reports === 0) return `no reports from your users in ${days} days`
     if (m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'needs a signed-in Screens check'
+    if (isVisitVital(m.id) && m.of === 0) return VISIT_VITALS_MISSING.replace('Not measured: ', '')
     if (m.of === 0) return `nothing to count in ${days} days`
     return 'Mushi Mushi could not read it'
   }
@@ -328,6 +331,7 @@ export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
     label: metricLabel(m.id),
     short: metricShortLabel(m.id),
     value: isPlanned(m) ? null : shortValue(m),
+    rest: unconfirmedWords(m),
     population: populationWords(metricPopulation(m), { allApps: m.allApps }),
     populationKind: metricPopulation(m),
     windowFrom: m.windowFrom ?? null,
@@ -425,9 +429,10 @@ export function debtNumber(a: AttentionSummary): TileNumber {
     target: budget == null ? 'your weekly reading time: not set yet' : `within your ${budgetWords(budget)}`,
     targeted: true,
     fact: v ? { id: 'supervision.debt_minutes', value: v } : null,
+    // The value already says where ("… across your 11 apps"); the scope never repeats it.
     scope: {
-      short: `${where} · read now`,
-      words: `${where}: held high-risk fixes shipped in the last 30 days and nobody read since, plus open pull requests the AI review held, from the last 60 days · read when this page loaded`,
+      short: 'read now',
+      words: `held high-risk fixes shipped in the last 30 days and nobody read since, plus open pull requests the AI review held, from the last 60 days · read when this page loaded`,
     },
   }
 }

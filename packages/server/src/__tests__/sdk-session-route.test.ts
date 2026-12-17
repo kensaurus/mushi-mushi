@@ -185,3 +185,36 @@ describe('POST /v1/sdk/session rage_clicks (D26)', () => {
     expect(row()).not.toHaveProperty('rage_clicks')
   })
 })
+
+describe('POST /v1/sdk/session page vitals (N2)', () => {
+  it('stores the three numbers on heartbeat and session_end', async () => {
+    await send({ kind: 'session_heartbeat', lcp_ms: 1800, cls: 0.02 })
+    await send({ kind: 'session_end', lcp_ms: 1800, cls: 0.12, inp_ms: 240 })
+    expect(row()).toMatchObject({ lcp_ms: 1800, cls: 0.12, inp_ms: 240 })
+  })
+
+  it('drops a value that is not a measurement and keeps the event', async () => {
+    const res = await send({ kind: 'session_end', lcp_ms: 9_000_000, cls: -1, inp_ms: 'x', rage_clicks: 2 })
+    expect(res.status).toBe(200)
+    expect(row()).toMatchObject({ rage_clicks: 2 })
+    for (const key of ['lcp_ms', 'cls', 'inp_ms']) expect(row()).not.toHaveProperty(key)
+    expect(row().ended_at).toBeTruthy()
+  })
+
+  it('keeps the rage count when only the vitals columns are missing', async () => {
+    let calls = 0
+    fake = makeFakeDb(
+      { end_user_sessions: [{ project_id: PROJECT, session_id: SESSION, page_view_count: 7, end_user_id: null }], session_page_views: [] },
+      {
+        failWrite: (table) =>
+          table === 'end_user_sessions' && calls++ === 0
+            ? { code: 'PGRST204', message: "Could not find the 'inp_ms' column of 'end_user_sessions' in the schema cache" }
+            : null,
+      },
+    )
+    const res = await send({ kind: 'session_end', rage_clicks: 4, inp_ms: 90 })
+    expect(res.status).toBe(200)
+    expect(row()).toMatchObject({ rage_clicks: 4 })
+    expect(row()).not.toHaveProperty('inp_ms')
+  })
+})
