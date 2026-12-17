@@ -1893,7 +1893,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/sdks/analytics",
     markdown: "sdks/analytics.md",
     keywords: ["sdks", "analytics", "product", "track"],
-    headings: ["Quick start", "API", "Configuration: analytics", "Event names and properties", "Consent and privacy", "Rage clicks per session", "Batching and delivery", "The console: Users & Funnels"],
+    headings: ["Quick start", "API", "Configuration: analytics", "Event names and properties", "Consent and privacy", "Rage clicks per session", "Page speed per session", "Batching and delivery"],
     excerpt: "Mushi Mushi product analytics with Mushi.track(). Events, consent, sampling, batching, useMushiTrack() for React, Users & Funnels and the /v1/sdk/events format.",
   },
   {

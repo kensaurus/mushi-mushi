@@ -144,16 +144,16 @@ export function FlowBreaksView({
     >
       <div data-testid="flow-breaks">
         {failed ? (
-          <p className="text-xs text-fg-secondary">Could not read the breakdowns just now. Home tries again on its next refresh.</p>
+          <p className="text-sm text-fg-secondary">Could not read the breakdowns just now. Home tries again on its next refresh.</p>
         ) : !anyAtAll ? (
-          <p className="text-xs text-fg-secondary" data-testid="flow-breaks-empty" data-measured={cover?.measured ? 'yes' : 'no'}>
+          <p className="text-sm text-fg-secondary" data-testid="flow-breaks-empty" data-measured={cover?.measured ? 'yes' : 'no'}>
             {cover?.text}{' '}
             <Link to="/reports" className="text-link underline-offset-2 hover:underline">
               Open Bugs
             </Link>
           </p>
         ) : rows.length === 0 && (model?.noArea ?? 0) === 0 ? (
-          <p className="text-xs text-fg-secondary" data-testid="flow-breaks-empty-scope">
+          <p className="text-sm text-fg-secondary" data-testid="flow-breaks-empty-scope">
             {checkedOnly
               ? `None checked yet${scope === 'users' ? ' from your users' : ''} in the last ${days} days. Choose All to see first reads too.`
               : `None from your users in the last ${days} days. Choose Everyone to see the team's, agents' and machine reports.`}
@@ -161,23 +161,23 @@ export function FlowBreaksView({
         ) : (
           <>
             {cover && (
-              <p className="mb-1 text-2xs text-fg-secondary" data-testid="flow-breaks-coverage" data-measured={cover.measured ? 'yes' : 'no'}>
+              <p className="mb-1 text-2xs text-fg-secondary" data-meta data-testid="flow-breaks-coverage" data-measured={cover.measured ? 'yes' : 'no'}>
                 {cover.text}
               </p>
             )}
             {rows.length > 0 && <HeatGrid caption={`Last ${days} days, by area${checkedOnly ? ', checked only' : ''}`} columns={columns} rows={rows} rowHeader="Area" testId="flow-breaks-grid" />}
             {anyFirstRead && (
-              <p className="mt-1 text-2xs text-fg-secondary" data-testid="flow-breaks-legend">
+              <p className="mt-1 text-2xs text-fg-secondary" data-meta data-testid="flow-breaks-legend">
                 <span aria-hidden className="text-fg-muted">◇</span> {FIRST_READ_LINE}
                 {speciesShown ? '' : ', named by kind only'}. Choose Checked to hide these.
               </p>
             )}
             {(model?.noArea ?? 0) > 0 && (
-              <p className="mt-1 text-2xs text-fg-secondary" data-testid="flow-breaks-no-area">
+              <p className="mt-1 text-sm text-fg-secondary" data-testid="flow-breaks-no-area">
                 {model!.noArea} more {model!.noArea === 1 ? 'has' : 'have'} no area yet.
               </p>
             )}
-            {data?.truncated && <p className="mt-1 text-2xs text-fg-muted">Counted the first 10,000 reports; the real numbers are higher.</p>}
+            {data?.truncated && <p className="mt-1 text-sm text-fg-muted">Counted the first 10,000 reports; the real numbers are higher.</p>}
           </>
         )}
       </div>

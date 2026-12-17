@@ -133,7 +133,7 @@ function HealthTile({
       className="flex min-h-8 min-w-0 items-center gap-x-3 py-1"
       data-testid={`home-health-${s.id}`}
     >
-      <span className="w-36 shrink-0 truncate text-xs text-fg-secondary">{s.label}</span>
+      <span className="w-36 shrink-0 truncate text-xs text-fg-secondary" data-meta>{s.label}</span>
       <div className="min-w-0 flex-1">
         {/* One link per light, on its value (ADR 0069). The state is the mark and its colour; the word stays for screen readers. */}
         <Link
@@ -145,7 +145,7 @@ function HealthTile({
           <StatusGlyph tone={tone} label={healthLightWord(s)} />
           <span className="min-w-0 truncate">{s.headline}</span>
         </Link>
-        {showHealthDetail(s) && !daily && <p className="line-clamp-1 text-xs leading-snug text-fg-muted">{s.detail}</p>}
+        {showHealthDetail(s) && !daily && <p className="line-clamp-1 text-sm leading-snug text-fg-muted">{s.detail}</p>}
       </div>
       {/* ADR 0099: "55 new, rising" is drawn, not only said: reports per day, today in full ink. */}
       {daily ? (
@@ -155,7 +155,7 @@ function HealthTile({
       ) : null}
       <div className="flex shrink-0 items-center justify-end gap-2 whitespace-nowrap">
         {s.at && (
-          <span className="text-2xs tabular-nums text-fg-faint">
+          <span className="text-2xs tabular-nums text-fg-faint" data-meta>
             {healthAtLabel(s.id, s.headline)} <RelativeTime value={s.at} />
           </span>
         )}

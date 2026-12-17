@@ -140,13 +140,13 @@ function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
         )}
       </div>
       {fix?.kind === 'guided' && fix.steps.length > 0 && (
-        <ol className="mt-1 list-decimal pl-5 text-xs text-fg-secondary">
+        <ol className="mt-1 list-decimal pl-5 text-sm text-fg-secondary">
           {fix.steps.map((step) => (
             <li key={step}>{step}</li>
           ))}
         </ol>
       )}
-      {fix?.kind === 'auto' && <p className="mt-1 text-xs text-fg-secondary">Mushi Mushi fixes this on its own.</p>}
+      {fix?.kind === 'auto' && <p className="mt-1 text-sm text-fg-secondary">Mushi Mushi fixes this on its own.</p>}
     </li>
   )
 }
@@ -189,7 +189,7 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
           <div className="min-w-0 flex-1">
             <p className="text-sm text-fg">{item.text}</p>
             {item.steps && item.steps.length > 0 ? (
-              <ol className="mt-1 list-decimal pl-4 text-xs text-fg-secondary" data-testid={`home-needs-you-${item.id}-repairs`}>
+              <ol className="mt-1 list-decimal pl-4 text-sm text-fg-secondary" data-testid={`home-needs-you-${item.id}-repairs`}>
                 {item.steps.map((step) => (
                   <li key={step}>{step}</li>
                 ))}

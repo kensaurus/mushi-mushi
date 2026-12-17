@@ -47,7 +47,7 @@ export function ScreensCard({ projectId }: { projectId: string }) {
         </Link>
       }
     >
-      <p className="text-xs text-fg-secondary" data-testid="home-screens-line">
+      <p className="text-sm text-fg-secondary" data-testid="home-screens-line">
         {line}
       </p>
     </Section>

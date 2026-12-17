@@ -109,6 +109,9 @@ function valueCell(n: TileNumber, opts: { sayWhy?: boolean } = {}): string {
  * One cell. Under 640px the table stacks: each cell is its own line, named by its column (`data-label`)
  * so a phone reads "Target: at least 80%" without the header row.
  */
+/** A scope cell (target, window, newest data): metadata at 13 px (ADR 0078), declared with data-meta. */
+const META = 'text-xs text-fg-secondary'
+
 const CELL = 'py-1.5 pr-3 max-sm:block max-sm:py-0.5 max-sm:empty:hidden max-sm:before:text-fg-secondary max-sm:before:content-[attr(data-label)]'
 
 /** @internal Exported for tests: the table for a given answer at a given time. */
@@ -122,7 +125,7 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
       </HelpNote>
       <div className="overflow-x-auto">
         {/* Review 2026-12-16: no 896px minimum on a phone; under 640px each row stacks, each cell named. */}
-        <table className="w-full text-left text-xs max-sm:block sm:min-w-4xl" data-testid="promises-table">
+        <table className="w-full text-left text-sm max-sm:block sm:min-w-4xl" data-testid="promises-table">
           <caption className="sr-only">Each promise’s numbers for your users and for everyone, with target, window, newest data and state</caption>
           <thead className="text-2xs text-fg-secondary max-sm:sr-only">
             <tr className="border-b border-rule">
@@ -146,7 +149,7 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                 <span className="block text-sm font-medium text-fg">
                   {row.promise} {tile.name}
                 </span>
-                <span className={`block text-xs font-medium ${tone.ink}`}>
+                <span className={`block text-sm font-medium ${tone.ink}`}>
                   <span aria-hidden>{tone.mark} </span>
                   {tileStateWords(tile)}
                 </span>
@@ -157,17 +160,17 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                 {debt ? (
                   <tr className="align-top max-sm:block max-sm:py-1.5" data-testid="promises-row" data-metric={debt.id} data-number-state={debt.state}>
                     {head}
-                    <td className={`${CELL} text-fg`}>{debt.short}</td>
+                    <td className={`${CELL} text-xs text-fg`} data-meta>{debt.short}</td>
                     <td colSpan={2} className={`${CELL} tabular-nums text-fg`} data-testid="promises-all-activity" {...(debt.fact ? factAttrs(debt.fact.id, debt.fact.value) : {})}>
                       {debt.value ?? '—'}
-                      <span className="text-fg-secondary"> · {debt.scope?.short ?? debt.population}</span>
+                      <span className="text-xs text-fg-secondary" data-meta> · {debt.scope?.short ?? debt.population}</span>
                     </td>
-                    <td className={`${CELL} text-fg-secondary`} data-label="Target: ">{debt.target}</td>
-                    <td className={`${CELL} text-fg-secondary`} data-label="Window: ">held fixes 30 days, open held pull requests 60 days</td>
-                    <td className={`${CELL} text-fg-secondary`} data-label="Newest data: ">read now</td>
+                    <td className={`${CELL} ${META}`} data-meta data-label="Target: ">{debt.target}</td>
+                    <td className={`${CELL} ${META}`} data-meta data-label="Window: ">held fixes 30 days, open held pull requests 60 days</td>
+                    <td className={`${CELL} ${META}`} data-meta data-label="Newest data: ">read now</td>
                     <td className={`${CELL} font-medium ${TILE_TONE[debt.state].ink}`} data-label="State: ">
                       {TILE_STATE_TEXT[debt.state]}
-                      {debt.reason ? <span className="block text-2xs font-normal text-fg-secondary">{debt.reason}</span> : null}
+                      {debt.reason ? <span className="block font-normal text-fg-secondary">{debt.reason}</span> : null}
                     </td>
                   </tr>
                 ) : null}
@@ -181,8 +184,9 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                     <tr key={m.id} className="align-top max-sm:block max-sm:py-1.5" data-testid="promises-row" data-metric={m.id} data-number-state={users.state}>
                       {i === 0 && !debt ? head : null}
                       <td className={`${CELL} text-fg`}>
-                        {users.label}
-                        {finding ? <span className="block text-2xs text-fg-secondary" data-testid="promises-finding">{finding}</span> : null}
+                        {/* The number's name is the row's label (13 px); a finding about it is a sentence to read (14 px). */}
+                        <span className="text-xs" data-meta>{users.label}</span>
+                        {finding ? <span className="block text-fg-secondary" data-testid="promises-finding">{finding}</span> : null}
                       </td>
                       {fromReports ? (
                         <>
@@ -194,16 +198,16 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
                       ) : (
                         <td colSpan={2} className={`${CELL} tabular-nums text-fg`} data-testid="promises-all-activity" {...(users.fact ? factAttrs(users.fact.id, users.fact.value) : {})}>
                           {valueCell(users)}
-                          {users.state !== 'planned' ? <span className="text-fg-secondary"> · {users.population}</span> : null}
+                          {users.state !== 'planned' ? <span className="text-xs text-fg-secondary" data-meta> · {users.population}</span> : null}
                         </td>
                       )}
-                      <td className={`${CELL} text-fg-secondary`} data-label="Target: ">{users.target ?? 'No target yet'}</td>
-                      <td className={`${CELL} text-fg-secondary`} data-label="Window: ">{users.state === 'planned' ? '' : windowWords(users.windowDays, users.windowFrom)}</td>
-                      <td className={`${CELL} text-fg-secondary`} data-label="Newest data: ">{users.newestAt ? consoleDate(users.newestAt) : users.state === 'planned' ? '' : 'none yet'}</td>
+                      <td className={`${CELL} ${META}`} data-meta data-label="Target: ">{users.target ?? 'No target yet'}</td>
+                      <td className={`${CELL} ${META}`} data-meta data-label="Window: ">{users.state === 'planned' ? '' : windowWords(users.windowDays, users.windowFrom)}</td>
+                      <td className={`${CELL} ${META}`} data-meta data-label="Newest data: ">{users.newestAt ? consoleDate(users.newestAt) : users.state === 'planned' ? '' : 'none yet'}</td>
                       <td className={`${CELL} font-medium ${TILE_TONE[users.state].ink}`} data-label="State: ">
                         {TILE_STATE_TEXT[users.state]}
                         {users.reason && (users.stale || users.state === 'not_measured' || users.state === 'cant_tell' || users.state === 'needs_you') ? (
-                          <span className="block text-2xs font-normal text-fg-secondary">{users.reason}</span>
+                          <span className="block font-normal text-fg-secondary">{users.reason}</span>
                         ) : null}
                       </td>
                     </tr>
@@ -230,11 +234,11 @@ function PredictedList({ data }: { data: PromiseHealthData }) {
     <div className="mt-4 space-y-3" data-testid="promises-predicted">
       {groups.map((g) => (
         <div key={g.promise} className={`border-l-2 pl-3 ${tone.rule}`}>
-          <p className={`text-xs font-medium ${tone.ink}`}>
+          <p className={`text-xs font-medium ${tone.ink}`} data-meta>
             <span aria-hidden>{tone.mark} </span>
             {g.promise}: {predictedWords(g.numbers)}
           </p>
-          <ul className="mt-1 grid gap-x-6 text-xs sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-1 grid gap-x-6 text-xs sm:grid-cols-2 lg:grid-cols-3" data-meta>
             {g.numbers.map((n) => (
               <li key={n.key} className="flex justify-between gap-2" data-testid="promises-predicted-number" data-key={n.key}>
                 <span className="text-fg-secondary">{n.label}</span>
