@@ -17,7 +17,7 @@
 import { Link } from 'react-router-dom'
 import { Section } from '../ui'
 import { usePageData, type PageDataState } from '../../lib/usePageData'
-import { factAttrs } from '../../lib/facts'
+import { factAttrs, FACTS, factWords, weekReading } from '../../lib/facts'
 import { waitingWords, type AttentionSummary } from '../../lib/attention'
 import { NorthStarLine } from '../promises/NorthStarLine'
 import { consoleDate } from '../../lib/format'
@@ -158,9 +158,15 @@ function PromiseTileView({ tile, attention }: { tile: PromiseTile; attention: At
 function AttentionLines({ a }: { a: AttentionSummary }) {
   const waiting = waitingWords(a)
   const ask = a.budgetMinutes == null && a.canSet
-  if (!waiting && !ask) return null
+  const week = weekReading(a)
+  if (!waiting && !ask && !week) return null
   return (
     <div className="mt-1 space-y-0.5 text-2xs" data-testid="promise-tile-attention">
+      {week ? (
+        <p className="text-sm text-fg" data-testid="promise-tile-week">
+          {FACTS['supervision.week_minutes'].name}: <span {...factAttrs('supervision.week_minutes', week)}>{factWords('supervision.week_minutes', week)}</span>
+        </p>
+      ) : null}
       {waiting ? (
         <p className="text-sm font-medium text-warn-foreground" data-testid="promise-tile-waiting">
           <span aria-hidden>◷ </span>

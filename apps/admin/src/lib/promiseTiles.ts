@@ -37,7 +37,7 @@
  */
 
 import { FACTS, factWords, supervisionDebt, type FactId, type FactValue } from './facts'
-import { budgetWords, type AttentionSummary } from './attention'
+import { agedOutWords, type AttentionSummary } from './attention'
 import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, unconfirmedWords, visitVitalMissing, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
 import { countsReports, populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { consoleDate } from './format'
@@ -406,14 +406,12 @@ export function debtNumber(a: AttentionSummary): TileNumber {
   const apps = a.debt?.apps ?? 1
   // Said apart from Home's "at least 8½ hours to read these 16" (this app's held fixes): this one is every app.
   const where = apps > 1 ? `across your ${apps} apps` : 'in this app'
-  const state: TileState = !v ? 'not_measured' : budget == null ? 'needs_you' : v.value <= budget ? 'meets' : 'needs_you'
+  const state: TileState = !v ? 'not_measured' : budget == null ? 'needs_you' : v.value === 0 ? 'meets' : 'needs_you'
   const reason = !v
     ? 'Mushi Mushi could not add up what waits for you'
     : budget == null
       ? 'set your weekly reading time'
-      : v.value > budget
-        ? `more than your ${budgetWords(budget)}`
-        : null
+      : agedOutWords(a)
   return {
     id: 'supervision_debt',
     label: `${FACTS['supervision.debt_minutes'].name}: ${FACTS['supervision.debt_minutes'].scope}`,
@@ -429,7 +427,8 @@ export function debtNumber(a: AttentionSummary): TileNumber {
     stale: false,
     state,
     reason,
-    target: budget == null ? 'your weekly reading time: not set yet' : `within your ${budgetWords(budget)}`,
+    // A pile, never compared with the week's time (ADR 0142; "more than your 1 hour a week" was misread).
+    target: budget == null ? 'your weekly reading time: not set yet' : 'nothing left to read',
     targeted: true,
     fact: v ? { id: 'supervision.debt_minutes', value: v } : null,
     // The value already says where ("… across your 11 apps"); the scope never repeats it.

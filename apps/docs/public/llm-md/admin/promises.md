@@ -70,10 +70,20 @@ each at the lower bound of its reading time. Home's N6 tile shows the same numbe
 
 Under the table, **Set your weekly reading time** asks how many minutes a week you can read fixes
 that need you. Nothing is filled in for you. Until you set it, no fix waits for it, and N6 reads
-Needs you. Once it is set, a fix Mushi Mushi would start on its own that is likely to need you starts
-only while what already waits for you, plus that fix, fits in that time. Otherwise it waits, and
-Home's N6 tile says **Waiting for your time**. Your own **Fix it**, and fixes unlikely to need you,
-never wait. "Likely" comes from the files the report names. A high-risk one (the database, sign-in,
+Needs you.
+
+Once it is set, the page shows two numbers that are never compared with each other:
+
+- **This week's new reading**: the fixes Mushi Mushi started on its own in the last 7 days that are
+  likely to need you, at the least time they take to read, out of the part of your week for new
+  fixes. A bar shows what they take, what is left, and what is kept for the fixes that already wait
+  (half, unless you change it under **Change your weekly reading time**).
+- **Waiting for you to read**: everything that already waits, how many weeks it lasts at the time you
+  keep for it, and how much of it shipped over 30 days ago with nobody ever reading it.
+
+When the week's new reading fills its part, the next fix likely to need you waits, the most urgent
+goes first, and Home's N6 tile says **Waiting for your time**. Your own **Fix it**, and fixes
+unlikely to need you, never wait. "Likely" comes from the files the report names. A high-risk one (the database, sign-in,
 payments, dependencies, CI and similar), or a report that names no file, always counts. A low-risk
 one counts when half or more of the app's last 30 low-risk fixes needed a person, or when fewer than
 10 were reviewed. This rolls out to apps in the early-access ring first.
