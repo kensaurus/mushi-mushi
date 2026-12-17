@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-retired-plans-not-sold",
+      "date": "2026-12-17",
+      "title": "Retired plans can no longer be bought, and upgrade prompts say tax is extra",
+      "summary": "Checkout now refuses a plan that is no longer sold, such as the old Starter plan, with a message that points to Builder and Studio. Teams already on an old plan keep its limits. Upgrade prompts that quote a price now say it is in US dollars, plus tax where it applies. The change-plan error names Builder and Studio instead of the retired Indie and Pro."
+    },
+    {
       "id": "2026-12-17-billing-tax-and-no-popular-badge",
       "date": "2026-12-17",
       "title": "Prices say when tax is added, and no plan is labelled popular",
