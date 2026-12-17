@@ -26,6 +26,9 @@
 //     picked up again by Stripe's retry.
 //   * A paid subscription whose plan could not be switched on is written to
 //     `payment_exceptions` and alerted before the 200; no row → 500.
+//   * The Stripe account is shared with other apps, and Stripe sends this
+//     endpoint all of their events. Nothing below runs, notifies or reports
+//     unless `isOurEvent` recognises the event as ours.
 //   * On DB error → returns 500 so Stripe RETRIES (per Stripe docs, any
 //     non-2xx triggers automatic retry with exponential backoff). The
 //     pre-hardening version swallowed errors and returned 200, silently
@@ -140,6 +143,48 @@ async function resolvePlanId(
   return null
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Metadata we wrote: our own marker, or the id of a team or app in our database. */
+async function isOurMetadata(db: Db, meta: Record<string, string> | null | undefined): Promise<boolean> {
+  if (meta?.source === 'mushi-mushi') return true
+  for (const [table, id] of [['organizations', meta?.organization_id], ['projects', meta?.project_id]] as const) {
+    // Other apps use these names too, for ids of their own shape.
+    if (!id || !UUID.test(id)) continue
+    const { data, error } = await db.from(table).select('id').eq('id', id).maybeSingle()
+    if (error) throw new Error(`event_owner_lookup_failed: ${error.message}`)
+    if (data) return true
+  }
+  return false
+}
+
+/**
+ * Is this event about a Mushi Mushi payment? Decided by what we recognise, never
+ * by the absence of another app's marker: until 2026-12-18 another app's sale
+ * was announced as our "New paid customer" and its cancellation reported as ours.
+ */
+async function isOurEvent(db: Db, event: StripeEvent): Promise<boolean> {
+  const obj = event.data.object
+  const meta = obj.metadata as Record<string, string> | null | undefined
+  if (event.type.startsWith('customer.subscription.')) return isMushiSubscription(obj) || isOurMetadata(db, meta)
+  if (event.type.startsWith('checkout.session.')) return isOurMetadata(db, meta)
+  if (event.type.startsWith('invoice.')) {
+    const parent = obj.parent as { subscription_details?: { metadata?: Record<string, string> | null } } | null | undefined
+    if (await isOurMetadata(db, parent?.subscription_details?.metadata)) return true
+    const subId = subscriptionIdFromInvoice(obj)
+    if (!subId) return false
+    const { data, error } = await db
+      .from('billing_subscriptions')
+      .select('stripe_subscription_id')
+      .eq('stripe_subscription_id', subId)
+      .maybeSingle()
+    if (error) throw new Error(`event_owner_lookup_failed: ${error.message}`)
+    return !!data
+  }
+  // Only writes to the row that holds this customer id, and tells nobody.
+  return event.type === 'customer.updated'
+}
+
 // Prefer the period from a hydrated subscription (we expand items.data when
 // re-fetching). Fall back to the webhook payload's items.data[0] which is
 // the post-2025-03-31 location for these fields.
@@ -206,9 +251,8 @@ const upsertSubscription = async (db: Db, raw: Record<string, unknown>, eventId:
   const meta = raw.metadata as Record<string, string> | undefined
   if (!meta?.['project_id'] && !meta?.['organization_id']) {
     wlog.warn('subscription_missing_owner_metadata', { id: subId })
-    // Other apps on the shared Stripe account land here and are not ours. One
-    // of our own prices, paid (`active`), is a buyer with no plan.
-    if (raw.status === 'active' && isMushiSubscription(raw)) {
+    // Ours (one of our prices), paid (`active`), and nobody to give the plan to.
+    if (raw.status === 'active') {
       await recordPaymentException(db, { eventId, ref: subId, reason: 'missing_owner_metadata', livemode: !stripeTestMode(raw) })
     }
     return
@@ -397,10 +441,7 @@ const recoverFromDelinquent = async (db: Db, invoice: Record<string, unknown>): 
 const recordUnknownRenewal = async (db: Db, invoice: Record<string, unknown>, eventId: string) => {
   const subId = subscriptionIdFromInvoice(invoice)
   const amountPaid = Number(invoice.amount_paid ?? 0)
-  const parent = invoice.parent as { subscription_details?: { metadata?: Record<string, string> | null } } | null | undefined
   if (!subId || invoice.billing_reason !== 'subscription_cycle' || !(amountPaid > 0)) return
-  // The Stripe account is shared: other apps' renewals arrive here too.
-  if (parent?.subscription_details?.metadata?.source !== 'mushi-mushi') return
   const { data, error } = await db
     .from('billing_subscriptions')
     .select('stripe_subscription_id')
@@ -445,18 +486,18 @@ const updateCustomerPaymentOk = async (
 // the caller wraps with `.catch(() => {})` for belt-and-braces safety.
 // ============================================================
 
-const STRIPE_DASHBOARD_ROOT = (Deno.env.get('STRIPE_LIVEMODE') === 'true')
-  ? 'https://dashboard.stripe.com'
-  : 'https://dashboard.stripe.com/test'
-
 /**
- * True when the Stripe object is test mode (not real money): its own
- * `livemode` flag, else this deployment's STRIPE_LIVEMODE. Every payment
- * notice says which, so a test checkout is never read as a sale.
+ * True unless Stripe says the object is live (`livemode`, on every object we
+ * handle). Every payment notice says which, so a test checkout is never read
+ * as a sale.
  */
 function stripeTestMode(obj: Record<string, unknown>): boolean {
-  if (typeof obj.livemode === 'boolean') return !obj.livemode
-  return Deno.env.get('STRIPE_LIVEMODE') !== 'true'
+  return obj.livemode !== true
+}
+
+/** The Stripe dashboard the object is in: live and test are separate. */
+function dashboardRoot(obj: Record<string, unknown>): string {
+  return stripeTestMode(obj) ? 'https://dashboard.stripe.com/test' : 'https://dashboard.stripe.com'
 }
 
 function projectName(metadata: Record<string, string> | undefined): string {
@@ -512,7 +553,7 @@ async function notifyCheckoutCompleted(
     body: `${maskEmail(email)} paid for ${planLabel}${amountTotal != null ? ` (${(amountTotal / 100).toFixed(2)} ${currency})` : ''}.`,
     level: 'info',
     fields,
-    url: customerId ? `${STRIPE_DASHBOARD_ROOT}/customers/${customerId}` : undefined,
+    url: customerId ? `${dashboardRoot(session)}/customers/${customerId}` : undefined,
     footer: `event: checkout.session.completed`,
   }).catch(() => {})
 }
@@ -540,7 +581,7 @@ async function notifySubscriptionDeleted(
       { label: 'Project', value: projectName(meta) },
       { label: 'Reason', value: cancelReason ?? 'not provided' },
     ],
-    url: customerId ? `${STRIPE_DASHBOARD_ROOT}/customers/${customerId}` : undefined,
+    url: customerId ? `${dashboardRoot(raw)}/customers/${customerId}` : undefined,
     footer: 'event: customer.subscription.deleted',
   }).catch(() => {})
 
@@ -593,7 +634,7 @@ async function notifyPaymentFailed(
     body: `${maskEmail(customerEmail)}'s card was declined. Stripe will retry; their plan keeps working until the retries run out, so nothing to do yet unless it fails again.`,
     level: 'urgent',
     fields,
-    url: invoiceId ? `${STRIPE_DASHBOARD_ROOT}/invoices/${invoiceId}` : undefined,
+    url: invoiceId ? `${dashboardRoot(invoice)}/invoices/${invoiceId}` : undefined,
     footer: 'event: invoice.payment_failed',
   }).catch(() => {})
 
@@ -643,7 +684,7 @@ async function notifyPaymentRecovered(
         value: amountPaid != null ? `${(amountPaid / 100).toFixed(2)} ${currency}` : 'unknown',
       },
     ],
-    url: customerId ? `${STRIPE_DASHBOARD_ROOT}/customers/${customerId}` : undefined,
+    url: customerId ? `${dashboardRoot(invoice)}/customers/${customerId}` : undefined,
     footer: 'event: invoice.payment_succeeded (recovery)',
   }).catch(() => {})
 }
@@ -699,7 +740,9 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   try {
-    switch (event.type) {
+    const ours = await isOurEvent(db, event)
+    if (!ours) wlog.debug('event_not_ours', { event_id: event.id, type: event.type })
+    else switch (event.type) {
       case 'customer.subscription.created':
         await upsertSubscription(db, event.data.object, event.id)
         // Note: the matching `checkout.session.completed` event also fires
@@ -737,7 +780,7 @@ const handler = async (req: Request): Promise<Response> => {
                   : 'unknown' },
             ],
             url: typeof obj.customer === 'string'
-              ? `${STRIPE_DASHBOARD_ROOT}/customers/${obj.customer}`
+              ? `${dashboardRoot(obj)}/customers/${obj.customer}`
               : undefined,
             footer: 'event: customer.subscription.updated (cancel_at_period_end → true)',
           }).catch(() => {})
