@@ -114,7 +114,7 @@ describe('use_mushi on an account connection (no MUSHI_PROJECT_ID)', () => {
       version: '0.0.0-test',
       apiEndpoint: 'https://api.test.mushimushi.dev',
       apiKey: 'mushi_test_key_0123456789', // gitleaks:allow
-      fetch: (async (input: RequestInfo | URL) => {
+      fetch: (async (input: string | URL | Request) => {
         if (!String(input).endsWith('/v1/admin/mcp/account-overview')) throw new Error(`unexpected call: ${String(input)}`)
         return new Response(JSON.stringify(status === 200 ? { ok: true, data: overview } : { ok: false, error: { code: 'X', message: 'down' } }), {
           status,

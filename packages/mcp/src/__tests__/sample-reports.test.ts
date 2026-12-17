@@ -31,7 +31,7 @@ async function connect(list: unknown): Promise<{ c: Client; urls: string[] }> {
     apiEndpoint: API_ENDPOINT,
     apiKey: 'mushi_test_key_0123456789', // gitleaks:allow
     projectId: PROJECT_ID,
-    fetch: (async (input: RequestInfo | URL) => {
+    fetch: (async (input: string | URL | Request) => {
       const url = String(input)
       urls.push(url)
       if (!new URL(url).pathname.endsWith('/v1/admin/reports')) throw new Error(`unexpected call: ${url}`)
