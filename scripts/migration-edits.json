@@ -375,11 +375,11 @@
     },
     "deploy/helm/migrations/20261218210000_report_provenance.sql": {
       "reason": "Changed on the branch before it was ever applied: it gained the evidence basis (evidence_checks, author_model, checked_by) and the start of the automatic week. Applied once, with the final code, just before the merge.",
-      "hash": "cb1d1cbc287cdb66"
+      "hash": "bc47f810d4daa7b5"
     },
     "packages/server/supabase/migrations/20261218210000_report_provenance.sql": {
       "reason": "Changed on the branch before it was ever applied: it gained the evidence basis (evidence_checks, author_model, checked_by) and the start of the automatic week. Applied once, with the final code, just before the merge.",
-      "hash": "cb1d1cbc287cdb66"
+      "hash": "bc47f810d4daa7b5"
     }
   }
 }
