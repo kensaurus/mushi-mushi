@@ -37,6 +37,7 @@ import {
   peekConfig,
   resolveProfileName,
   saveConfig,
+  updateSavedConfig,
   savedSdkKeyFor,
   type CliConfig,
 } from './config.js';
@@ -377,8 +378,8 @@ async function acquireCredentials(
     return { projectId, sdkKey };
   }
 
-  // 2. Reuse saved credentials from a prior login.
-  const existing = loadConfig();
+  // 2. Reuse saved credentials from a prior login to this server.
+  const existing = loadConfig(undefined, { endpoint });
   // Show one-time telemetry notice before the wizard prompts begin.
   maybeShowTelemetryNotice(existing);
   let browserTried = false;
@@ -764,7 +765,7 @@ async function collectCredentialsManually(
   endpoint: string,
   probe: ProbeKeyScope,
 ): Promise<WizardCredentials> {
-  const existing = loadConfig();
+  const existing = loadConfig(undefined, { endpoint });
   let savedProjectId = existing.projectId;
   let savedApiKey: string | undefined;
 
@@ -1143,9 +1144,9 @@ export function planCliConfigUpdate(
 }
 
 function persistCliConfig(credentials: WizardCredentials, endpoint: string): void {
-  const existing = loadConfig();
+  const existing = loadConfig(undefined, { endpoint });
   const next = planCliConfigUpdate(existing, credentials, endpoint);
-  saveConfig(next);
+  saveConfig({ ...next, apiKeyEndpoint: endpoint });
   // loadConfig() prefers the OS keychain over the file, so a key that changed
   // here has to land in the keychain too or the next command reads the old one.
   if (next.apiKey && next.apiKey !== existing.apiKey) {
@@ -1374,7 +1375,7 @@ async function maybeOfferConnect(
     const { runConnect } = await import('./connect.js');
     // persistCliConfig already chose the private key; hand connect the same
     // one so it does not overwrite it, and the ingest key for the env.
-    const saved = loadConfig();
+    const saved = loadConfig(undefined, { endpoint });
     const result = await runConnect(
       {
         apiKey: saved.apiKey ?? credentials.sdkKey,
@@ -1549,7 +1550,7 @@ async function ensureEditorKey(
   options: InitOptions,
   endpoint: string,
 ): Promise<void> {
-  const saved = loadConfig();
+  const saved = loadConfig(undefined, { endpoint });
   if (!needsEditorKey(saved, credentials)) return;
   const command = editorKeyCommand(credentials.projectId);
   const why = "Your editor's MCP server needs a key that can read reports; the app's key can only send them.";
@@ -1571,7 +1572,7 @@ async function ensureEditorKey(
     p.log.warn(`No editor key was made. Run it yourself: ${command}`);
     return;
   }
-  saveConfig({ ...loadConfig(), apiKey: key });
+  updateSavedConfig({ apiKey: key, endpoint, apiKeyEndpoint: endpoint });
   trySaveKeyToKeychain(key, resolveProfileName());
   credentials.cliKey = key;
   p.log.success('Editor key saved to the CLI config (report:write + mcp:read). Restart your editor to use it.');

@@ -214,6 +214,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
     const config = loadConfig()
     config.apiKey = apiKey
     config.endpoint = endpoint
+    config.apiKeyEndpoint = endpoint
     if (projectId) config.projectId = projectId
     config.consoleUrl = consoleBase
     saveConfig(config)
@@ -402,7 +403,10 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
   config.endpoint = endpoint
   config.consoleUrl = consoleBase
   if (chosenProjectId) config.projectId = chosenProjectId
-  if (apiKey) config.apiKey = apiKey
+  if (apiKey) {
+    config.apiKey = apiKey
+    config.apiKeyEndpoint = endpoint
+  }
   saveConfig(config)
 
   // Write the key to the OS keychain (belt-and-suspenders: file stays as backup).

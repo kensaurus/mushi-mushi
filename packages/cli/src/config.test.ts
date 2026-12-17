@@ -1,5 +1,8 @@
-import { describe, it, expect, afterEach, afterAll, beforeEach } from 'vitest'
+import { describe, it, expect, afterEach, afterAll, beforeEach, vi } from 'vitest'
 import {
+  ensureClientId,
+  peekConfig,
+  updateSavedConfig,
   loadConfig,
   saveConfig,
   resolveXdgConfigPath,
@@ -15,6 +18,9 @@ import { tmpdir } from 'os'
 // private directory with mode 0o700.
 const TEST_DIR = mkdtempSync(join(tmpdir(), 'mushirc-test-'))
 const TEST_PATH = join(TEST_DIR, '.mushirc')
+
+// A developer's own MUSHI_* variables overlay the file under test, and a failed assertion would print the key.
+for (const name of Object.keys(process.env)) if (name.startsWith('MUSHI_') && name !== 'MUSHI_NO_KEYCHAIN') delete process.env[name]
 
 afterEach(() => {
   if (existsSync(TEST_PATH)) unlinkSync(TEST_PATH)
@@ -109,6 +115,79 @@ describe('loadConfig', () => {
     loadConfig(TEST_PATH)
     const mode = statSync(TEST_PATH).mode & 0o777
     expect(mode).toBe(0o600)
+  })
+})
+
+describe('the saved key goes only to the server it was saved for', () => {
+  const VARS = ['MUSHI_API_KEY', 'MUSHI_PROJECT_ID', 'MUSHI_API_ENDPOINT', 'MUSHI_ENDPOINT', 'MUSHI_PROFILE', 'MUSHI_CONSOLE_URL'] as const
+  const CLOUD = 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api'
+  const SELF = 'http://192.168.1.20:54321/functions/v1/api'
+  let saved: Record<string, string | undefined> = {}
+  let said: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    saved = Object.fromEntries(VARS.map((v) => [v, process.env[v]]))
+    for (const v of VARS) delete process.env[v]
+    said = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+  })
+  afterEach(() => {
+    said.mockRestore()
+    for (const v of VARS) if (saved[v] === undefined) delete process.env[v]; else process.env[v] = saved[v]
+  })
+  const onDisk = () => JSON.parse(readFileSync(TEST_PATH, 'utf-8')) as Record<string, unknown>
+
+  it.each(['MUSHI_API_ENDPOINT', 'MUSHI_ENDPOINT'])('%s set to another server leaves the key and the SDK key out', (name) => {
+    saveConfig({ apiKey: 'mushi_cloud', projectId: 'p1', sdkKey: { projectId: 'p1', key: 'mushi_sdk' } }, TEST_PATH)
+    process.env[name] = SELF
+    expect(loadConfig(TEST_PATH)).toEqual({ projectId: 'p1', endpoint: SELF })
+    expect(peekConfig(TEST_PATH).apiKey).toBeUndefined()
+  })
+
+  it('a command\'s own --endpoint counts the same, and wins over the environment', () => {
+    saveConfig({ apiKey: 'mushi_cloud', endpoint: CLOUD }, TEST_PATH)
+    expect(loadConfig(TEST_PATH, { endpoint: SELF }).apiKey).toBeUndefined()
+    process.env['MUSHI_API_ENDPOINT'] = SELF
+    expect(loadConfig(TEST_PATH, { endpoint: `${CLOUD}/` })).toMatchObject({ apiKey: 'mushi_cloud', endpoint: CLOUD })
+  })
+
+  it('a key given with the address is used, and plain http works for a server of your own', () => {
+    saveConfig({ apiKey: 'mushi_cloud', endpoint: CLOUD }, TEST_PATH)
+    process.env['MUSHI_API_ENDPOINT'] = SELF
+    process.env['MUSHI_API_KEY'] = 'mushi_self'
+    expect(loadConfig(TEST_PATH)).toMatchObject({ apiKey: 'mushi_self', endpoint: SELF })
+    delete process.env['MUSHI_API_KEY']
+    saveConfig({ apiKey: 'mushi_self', endpoint: SELF }, TEST_PATH)
+    expect(loadConfig(TEST_PATH).apiKey).toBe('mushi_self')
+  })
+
+  it.each([[CLOUD], [undefined]])('changing only the endpoint keeps the key with its server (%s)', (first) => {
+    saveConfig({ apiKey: 'mushi_cloud', ...(first ? { endpoint: first } : {}) }, TEST_PATH)
+    updateSavedConfig({ endpoint: SELF }, TEST_PATH)
+    expect(onDisk()).toEqual({ apiKey: 'mushi_cloud', endpoint: SELF, apiKeyEndpoint: CLOUD })
+    expect(loadConfig(TEST_PATH).apiKey).toBeUndefined()
+    // Back to the first server: the key works again.
+    updateSavedConfig({ endpoint: CLOUD }, TEST_PATH)
+    expect(onDisk()).toEqual({ apiKey: 'mushi_cloud', endpoint: CLOUD })
+    expect(loadConfig(TEST_PATH).apiKey).toBe('mushi_cloud')
+  })
+
+  it('a new key belongs to the endpoint it is saved with, in a named profile too', () => {
+    updateSavedConfig({ apiKey: 'mushi_cloud' }, TEST_PATH)
+    updateSavedConfig({ endpoint: SELF }, TEST_PATH)
+    updateSavedConfig({ apiKey: 'mushi_self' }, TEST_PATH)
+    expect(onDisk()).toEqual({ apiKey: 'mushi_self', endpoint: SELF })
+    process.env['MUSHI_PROFILE'] = 'staging'
+    updateSavedConfig({ apiKey: 'mushi_staging', endpoint: CLOUD }, TEST_PATH)
+    updateSavedConfig({ endpoint: SELF }, TEST_PATH)
+    expect(loadConfig(TEST_PATH).apiKey).toBeUndefined()
+    delete process.env['MUSHI_PROFILE']
+    expect(loadConfig(TEST_PATH).apiKey).toBe('mushi_self')
+  })
+
+  it('an address meant for one command is not written into the saved config', () => {
+    saveConfig({ apiKey: 'mushi_cloud', endpoint: CLOUD, projectId: 'p1' }, TEST_PATH)
+    process.env['MUSHI_API_ENDPOINT'] = SELF
+    ensureClientId(TEST_PATH)
+    expect(onDisk()).toMatchObject({ apiKey: 'mushi_cloud', endpoint: CLOUD, projectId: 'p1', clientId: expect.any(String) })
   })
 })
 
