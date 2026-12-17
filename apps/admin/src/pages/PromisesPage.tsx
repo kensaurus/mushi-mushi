@@ -89,10 +89,10 @@ export function PromisesPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-promises">
       {header}
       {data ? <NorthStarLine projectId={projectId} baseline={data.baseline} editable onSaved={reload} marks={marks.marks} /> : null}
-      {relabelWords(data.relabel, Date.now()) ? (
+      {relabelWords(data?.relabel, Date.now()) ? (
         <p className="text-sm text-fg-secondary" data-testid="promises-relabel-note">
           <span aria-hidden>ⓘ </span>
-          {relabelWords(data.relabel, Date.now())}
+          {relabelWords(data?.relabel, Date.now())}
         </p>
       ) : null}
       {data ? <PromisesTable data={data} now={Date.now()} /> : null}
