@@ -140,7 +140,7 @@ export async function loadMeasuredCosts(db: SupabaseClient, now = new Date()): P
     return (known ? q.is('measure_note', null) : q).limit(2000)
   }
   let { data, error } = await read(true)
-  // Before migration 20261218250000 there is no note column.
+  // Before migration 20261218270000 there is no note column.
   if (error) ({ data, error } = await read(false))
   if (error) return { measured: [], k: { first: null, other: null } }
   const rows = (data ?? []) as Array<{ role: string; model_id: string; pool: CursorPool | null; measured_pct: number | string; cost_usd_prior: number | string | null }>

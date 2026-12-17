@@ -81,7 +81,7 @@ const OTHER_RUNS = ['fix_change_requests', 'fix_review_followups'] as const
 interface OtherRun extends MeteredRun {
   table: (typeof OTHER_RUNS)[number]
   share: number
-  /** The table has no `measured_pct` yet (before migration 20261218250000): counted, not stored. */
+  /** The table has no `measured_pct` yet (before migration 20261218270000): counted, not stored. */
   stored: boolean
 }
 
