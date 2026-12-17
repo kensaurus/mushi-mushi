@@ -22,6 +22,7 @@ import { populationWords, windowWords, type Population, type WindowFrom } from '
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { consoleDate } from './format'
 import type { AttentionSummary } from './attention'
+import type { BaselineAnswer } from './northStar'
 import { factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
 
 /** The registered fact a promise metric is (lib/facts.ts), with its value; null for any other metric or no value. */
@@ -44,7 +45,7 @@ export interface PromiseHealthMetric {
   computed: boolean
   /** Nothing computes it yet: listed, never counted. Older servers omit it (then `!computed`). */
   planned?: boolean
-  unit: 'share' | 'count' | 'rate' | 'kinds' | 'ms'
+  unit: 'share' | 'count' | 'rate' | 'kinds' | 'ms' | 'score'
   value: number | null
   of: number | null
   windowDays: number | null
@@ -140,6 +141,11 @@ export interface PromiseHealthData {
    * lib/attention.ts). Null when it could not be read; older servers omit it.
    */
   attention?: AttentionSummary | null
+  /**
+   * Whose voice the north-star numbers test (owner's console audit, 2026-12-16; lib/northStar.ts): the
+   * baseline app and why. Null when it could not be read; older servers omit it.
+   */
+  baseline?: BaselineAnswer | null
 }
 
 /** A number estimated from code, as the server sends it (_shared/promise-predicted.ts). */
@@ -198,6 +204,8 @@ const METRIC_LABEL: Record<string, string> = {
   journey_completion: 'Journeys finished',
   rage_clicks_per_1000_sessions: 'Rage taps per 1,000 visits',
   inp_p95: 'Slowest response to a tap, in reports (95th percentile)',
+  lcp_p75: 'Time until the page showed its main content, in reports (75th percentile)',
+  cls_p75: 'How much the page jumped while loading, in reports (75th percentile)',
   lost_input_reports: codeReports('con'),
   // r8 #1: it counted closes without a fix too ("Bugs repaired 149" beside Timeline's 139).
   repair_paths: 'Bugs closed: with a fix, and without one',
@@ -207,6 +215,8 @@ const METRIC_LABEL: Record<string, string> = {
   recovery_after_error: 'People who recovered after an error',
   self_repair_rate: 'Problems people got past on their own',
   told_fixed_before_live: 'Reporters told "fixed" before the fix was live',
+  // ADR 0139: Confirmed ÷ shipped (owner's console audit, 2026-12-16).
+  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page)',
   mismatch_reports: codeReports('mis'),
   not_fixed_replies: 'Reporters who said "not fixed" after a fixed notice',
   comprehension_pages: 'Pages the reading check covers',
@@ -244,6 +254,8 @@ const METRIC_SHORT: Record<string, string> = {
   intent_share: 'Reports with an intent',
   rage_clicks_per_1000_sessions: 'Rage taps / 1,000 visits',
   inp_p95: 'Slowest tap responses',
+  lcp_p75: 'Page load, in reports',
+  cls_p75: 'Page jumps, in reports',
   repair_paths: 'Bugs closed, fix or not',
   reporter_told: 'Reporters told the fix',
   // Review 2026-12-16: "Closed, no fix, untold" was telegraphic.
@@ -251,6 +263,7 @@ const METRIC_SHORT: Record<string, string> = {
   recovery_after_error: 'Recovered after an error',
   self_repair_rate: 'Got past it alone',
   told_fixed_before_live: 'Told "fixed" before live',
+  confirmed_after_ship: 'Confirmed after shipping',
   not_fixed_replies: '"Not fixed" replies',
   comprehension_pages: 'Pages reading-checked',
   task_time: 'Task time, before / after',
@@ -349,6 +362,12 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
     const unknown = m.detail?.unclassified ?? 0
     return unknown > 0 ? `${base} · risk unknown for ${unknown} unread ${unknown === 1 ? 'fix' : 'fixes'}` : base
   }
+  // ADR 0139: a lower bound (the acceptance-check and quiet-signal routes are counted on the bug page only).
+  if (m.id === 'confirmed_after_ship' && m.unit === 'share') {
+    // A count, never "at least 0%" (live walk 2026-12-16): the lower bound is in the name's tooltip.
+    const confirmed = m.detail?.confirmed ?? 0
+    return m.of != null ? `${confirmed} of ${m.of} shipped fixes confirmed so far` : `${confirmed} confirmed so far`
+  }
   if (m.id === 'high_risk_fine_read' && m.unit === 'share') {
     const ack = m.detail?.acknowledged ?? 0
     const base = m.of != null ? `${pct(m.value)} of ${m.of}` : pct(m.value)
@@ -390,6 +409,8 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
       return `${m.value}`
     case 'ms':
       return m.of != null ? `${Math.round(m.value)} ms, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}` : `${Math.round(m.value)} ms`
+    case 'score':
+      return m.of != null ? `${m.value.toFixed(2)}, from ${m.of} ${m.of === 1 ? 'report' : 'reports'}` : m.value.toFixed(2)
     default:
       return m.of != null ? `${m.value} of ${m.of}` : `${m.value}`
   }
@@ -532,4 +553,24 @@ export function metricScope(m: PromiseHealthMetric): string {
   const computed = metricComputed(m)
   if (computed) parts.push(computed)
   return parts.join(', ')
+}
+
+/** GET …/promise-owner: the owner's side of the promise numbers, read apart from promise-health (PR 5). */
+export interface PromiseOwnerData {
+  attention: AttentionSummary | null
+  baseline: BaselineAnswer | null
+}
+
+/** The promise-owner path for an app, or null with no app. */
+export function promiseOwnerPath(projectId: string | null): string | null {
+  return projectId ? `/v1/admin/projects/${projectId}/promise-owner` : null
+}
+
+/**
+ * The promise numbers with the owner's side joined in once it arrives (PR 5: the tiles draw from
+ * promise-health alone and never wait on the debt). Null while promise-health has not answered.
+ */
+export function withOwner(data: PromiseHealthData | null | undefined, owner: PromiseOwnerData | null | undefined): PromiseHealthData | null {
+  if (!data) return null
+  return owner ? { ...data, attention: owner.attention, baseline: owner.baseline } : data
 }

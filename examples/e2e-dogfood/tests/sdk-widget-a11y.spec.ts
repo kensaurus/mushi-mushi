@@ -129,8 +129,7 @@ test.describe('Mushi SDK widget — banner offset + focus visibility', () => {
     await page.waitForTimeout(1500)
     await shadowClick(page, '.mushi-trigger')
     await shadowWaitFor(page, '.mushi-panel.open')
-    await shadowWaitFor(page, '[data-category="bug"]')
-    await shadowClick(page, '[data-category="bug"]')
+    await shadowWaitFor(page, '[data-role="trying"]')
     await shadowWaitFor(page, '.mushi-textarea')
 
     const visible = await page.evaluate(() => {

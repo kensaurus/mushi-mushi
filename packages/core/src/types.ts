@@ -370,9 +370,9 @@ export interface MushiWidgetConfig {
    */
   featureRequestDescription?: string;
   /**
-   * Minimum description character count before Send enables. Default 8
-   * (Plan 018 §1.1), halved for CJK text on web; an attached screenshot or
-   * element lowers it to 0.
+   * @deprecated Ignored from 1.48.0 (owner's console audit, 2026-12-16): the web widget has no
+   * minimum length. Send needs any one thing: a line of words, a "What happened?" answer, a
+   * pointed-at element or a screenshot. Kept so existing configs still type-check.
    */
   minDescriptionLength?: number;
   /**

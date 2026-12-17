@@ -51,7 +51,10 @@ export interface MushiLocale {
     /** @deprecated Unused since 1.30. */
     heading?: string;
     /** Optional sub-chips shown after a type is picked (the first four, minus "Other"). */
-    intents: Record<MushiReportCategory, string[]>;
+    intents: Record<Exclude<MushiReportCategory, 'other'>, string[]> & {
+      /** @deprecated Unused from 1.48.0: a report with no type shows "What happened?", never quick picks. */
+      other?: string[];
+    };
   };
   step3: {
     /** @deprecated Unused since 1.30. */
@@ -113,8 +116,8 @@ export interface MushiLocale {
   panel: {
     /** Report screen title. */
     title: string;
-    /** "More…" chip: reveals the host's own categories. */
-    more: string;
+    /** @deprecated Unused from 1.48.0: host categories show as tiles after the words, with no "More…". */
+    more?: string;
     /** Element picker button. */
     pointAt: string;
     remove: string;
@@ -126,6 +129,19 @@ export interface MushiLocale {
      * locale written before 1.40 still type-checks; English fills the gap.
      */
     privacyShort?: string;
+    /**
+     * Intent first (owner's console audit, 2026-12-16; ADR 0131 N1): the one-line, optional first
+     * question, "What were you trying to do?". Falls back to English.
+     */
+    trying?: string;
+    /** The free text, asked last and optional: never "What happened?" a second time. */
+    details?: string;
+    /** Shown when Send has nothing yet: what is enough to send. */
+    needSomething?: string;
+    /** The link that turns the report into an idea, now that the type is not asked first. */
+    ideaInstead?: string;
+    /** The same link once the report is an idea: back to a problem. */
+    problemInstead?: string;
     /** Accessible name of the report-type tile group. */
     typeQuestion?: string;
     /** Textarea prompt per picked type; `other` is also the prompt before a pick. */

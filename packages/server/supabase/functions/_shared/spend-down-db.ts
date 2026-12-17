@@ -11,6 +11,8 @@ import { allowsAutomaticFixes, effectiveAutofixMode } from './autofix-mode.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { canReach, loadCursorReach, repoKey } from './cursor-repo-reach.ts'
 import { checkCursorKeyRef } from './cursor-key-check.ts'
+import type { CursorPool } from './cursor-usage.ts'
+import { countOpenFixPrs, decideOpenPrCap, type BrakeVerdict, type OpenFixPrRow } from './autofix-brakes.ts'
 import {
   classifySpendDownRun,
   SPEND_DOWN_SAMPLE_MAX_AGE_DAYS,
@@ -315,9 +317,11 @@ function utcDayStart(now: Date): string {
 }
 
 /**
- * Dispatches this key started today (UTC), any status. `projectIds` limits
- * the count to those apps: a universal key's non-owner sees only their own
- * organization's share (ADR 0031).
+ * Dispatches this key started today (UTC) that were not skipped. A job fix-worker skipped (a brake,
+ * a gate, the code in another repo) started no agent and spent nothing, so it does not use the
+ * key's daily limit: on 2026-12-16 a key's 60 were used by 38 skips, and it spent nothing for the
+ * rest of the day. `projectIds` limits the count to those apps: a universal key's non-owner sees
+ * only their own organization's share (ADR 0031).
  */
 export async function keyDispatchesToday(
   db: SupabaseClient,
@@ -330,10 +334,40 @@ export async function keyDispatchesToday(
     .select('id', { count: 'exact', head: true })
     .eq('dispatch_metadata->>spend_down_key_id', keyId)
     .gte('created_at', utcDayStart(now))
+    .neq('status', 'skipped')
   if (projectIds) query = query.in('project_id', projectIds)
   const { count, error } = await query
   if (error) throw new Error(`spend-down: could not count today's dispatches: ${error.message}`)
   return count ?? 0
+}
+
+/**
+ * The open-PR brake (autofix-brakes.ts decideOpenPrCap) as fix-worker applies it to an automatic fix
+ * (fix-gates.ts autofixBrakeVerdict), read before spend-down creates a job: a job the brake refuses
+ * is created, skipped at once, and used the key's daily limit (2026-12-16). Same reads: the app's
+ * autofix_max_open_prs (missing column = the default cap) and its unmerged fix PRs. An unreadable
+ * count refuses, as fix-worker does (a failed read is never "0 open").
+ */
+export async function openPrBrake(db: SupabaseClient, projectId: string): Promise<BrakeVerdict> {
+  let cap: number | null | undefined
+  const first = await db.from('project_settings').select('autofix_max_open_prs').eq('project_id', projectId).maybeSingle()
+  const err = first.error as { code?: string; message: string } | null
+  if (err && (err.code === '42703' || err.code === 'PGRST204' || /autofix_max_open_prs/.test(err.message))) cap = undefined
+  else if (err) return { allowed: false, brake: 'open_pr_cap', reason: 'Skipped: could not read the open-PR limit; the next tick tries again.' }
+  else {
+    const raw = (first.data as { autofix_max_open_prs?: unknown } | null)?.autofix_max_open_prs
+    cap = raw === undefined ? undefined : typeof raw === 'number' ? raw : null
+  }
+  const { data, error } = await db
+    .from('fix_attempts')
+    .select('pr_url, pr_number, pr_state, merged_at, status')
+    .eq('project_id', projectId)
+    .not('pr_url', 'is', null)
+    .is('merged_at', null)
+    .or('pr_state.in.(open,draft),pr_state.is.null')
+    .limit(1000)
+  if (error) return { allowed: false, brake: 'open_pr_cap', reason: 'Skipped: could not count the Mushi Mushi fixes waiting for review; the next tick tries again.' }
+  return decideOpenPrCap(countOpenFixPrs((data ?? []) as unknown as OpenFixPrRow[]), cap)
 }
 
 /**
@@ -362,8 +396,9 @@ export async function cursorLegacyKeyAlive(
 export async function keyProjects(
   db: SupabaseClient,
   key: SpendDownKey,
-  /** `legacyAlive`: tests; the real check asks Cursor (cursorLegacyKeyAlive). */
-  o: { legacyAlive?: (ref: string) => Promise<boolean> } = {},
+  /** `legacyAlive`: tests; the real check asks Cursor (cursorLegacyKeyAlive). `handover`: the pool this
+   *  key's tick spends, so an app whose first key used its cap of it comes to this key (spendDownProjectIds). */
+  o: { legacyAlive?: (ref: string) => Promise<boolean>; handover?: { pool: CursorPool; now: Date } } = {},
 ): Promise<{
   ids: string[]
   settings: Map<string, Record<string, unknown>>
@@ -427,7 +462,7 @@ export async function keyProjects(
     db.from('project_repos').select('project_id, repo_url, is_primary').in('project_id', allIds),
     db
       .from('byok_keys')
-      .select(withOwnerUserColumn('id, label, project_id, organization_id, priority, status, test_status, exhausted_until', columnReady))
+      .select(withOwnerUserColumn('id, label, project_id, organization_id, priority, status, test_status, exhausted_until, spend_down_enabled, usage_reading, usage_cap_first, usage_cap_other', columnReady))
       .eq('provider_slug', 'cursor')
       .or(filters.join(',')),
   ])
@@ -473,7 +508,7 @@ export async function keyProjects(
     return (rows.find((r) => r.is_primary) ?? rows[0])?.repo_url ?? null
   }
   const reaches = (keyId: string, projectId: string) => canReach(reach.get(keyId) ?? null, primaryRepo(projectId)) !== false
-  const ids = spendDownProjectIds(key, candidates, pool, reaches)
+  const ids = spendDownProjectIds(key, candidates, pool, reaches, o.handover)
   const blockedRepos = candidates
     .filter((p) => p.autofix_enabled && p.has_repo && !reaches(key.id, p.id))
     .map((p) => repoKey(primaryRepo(p.id)))
