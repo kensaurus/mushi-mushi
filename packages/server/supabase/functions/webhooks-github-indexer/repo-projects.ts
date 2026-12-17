@@ -126,16 +126,32 @@ export async function projectIdsForRepo(db: Db, fullName: string | null | undefi
   return withOrgProjects(db, ids, orgIds)
 }
 
-/** Add the projects of each organization whose default is this repository. */
+/**
+ * Add the projects of each organization whose default is this repository. A
+ * project with a repository of its own does not inherit the default, so the
+ * default's CI runs and pushes are not its business.
+ */
 async function withOrgProjects(db: Db, ids: Set<string>, orgIds: Set<string>): Promise<string[]> {
-  if (orgIds.size > 0) {
-    const res: QueryResult = await db.from('projects').select('id').in('organization_id', [...orgIds])
-    if (res.error) {
-      throw new RepoLookupError(`projects lookup failed: ${dbDiagnosticMessage(res.error.message)}`, res.error)
-    }
-    for (const row of res.data ?? []) if (typeof row.id === 'string') ids.add(row.id)
+  if (orgIds.size === 0) return [...ids]
+  const read = async (what: string, query: Promise<QueryResult>): Promise<Array<Record<string, unknown>>> => {
+    const res = await query
+    if (res.error) throw new RepoLookupError(`${what} lookup failed: ${dbDiagnosticMessage(res.error.message)}`, res.error)
+    return res.data ?? []
   }
-  return [...ids]
+  const inherit = new Set<string>()
+  for (const row of await read('projects', db.from('projects').select('id').in('organization_id', [...orgIds]))) {
+    if (typeof row.id === 'string' && !ids.has(row.id)) inherit.add(row.id)
+  }
+  if (inherit.size === 0) return [...ids]
+  const [repos, settings] = await Promise.all([
+    read('project_repos', db.from('project_repos').select('project_id, repo_url').in('project_id', [...inherit])),
+    read('project_settings', db.from('project_settings').select('project_id, github_repo_url, codebase_repo_url').in('project_id', [...inherit])),
+  ])
+  const named = (v: unknown) => typeof v === 'string' && v.trim() !== ''
+  for (const row of [...repos, ...settings]) {
+    if (named(row.repo_url) || named(row.github_repo_url) || named(row.codebase_repo_url)) inherit.delete(String(row.project_id))
+  }
+  return [...ids, ...inherit]
 }
 
 type CandidateRow = { source?: string; project_id?: unknown; organization_id?: unknown; url?: unknown }

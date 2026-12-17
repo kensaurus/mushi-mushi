@@ -20,7 +20,7 @@ const VOICE_AUDIO_BUCKET = 'voice-intake';
 type Db = ReturnType<typeof getServiceClient>;
 
 export interface EraseDeps {
-  deleteObject: (db: Db, projectId: string, storagePath: string) => Promise<void>;
+  deleteObject: (db: Db, projectId: string, storagePath: string) => Promise<boolean | void>;
   /** Langfuse trace delete; the shared helper when omitted. */
   deleteTraces?: (traceIds: readonly string[]) => Promise<LangfuseDeleteResult>;
 }
@@ -106,9 +106,11 @@ export async function runSubjectErasure(
     ),
   ];
   let failed = 0;
+  let removed = 0;
   for (const path of paths) {
     try {
-      await deps.deleteObject(db, projectId, path);
+      // false: the path is not this app's, so nothing was touched (report-objects.ts).
+      if ((await deps.deleteObject(db, projectId, path)) !== false) removed++;
     } catch (err) {
       failed++;
       log.warn('erase_subject_object_delete_failed', { projectId, err: String(err) });
@@ -168,7 +170,7 @@ export async function runSubjectErasure(
     );
   }
 
-  log.info('erase_subject_done', { projectId, screenshots: paths.length, voiceAudio: audio.length, traces: traces.submitted, eraseIdentity });
+  log.info('erase_subject_done', { projectId, screenshots: removed, voiceAudio: audio.length, traces: traces.submitted, eraseIdentity });
   return {
     status: 200,
     body: {
