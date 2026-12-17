@@ -21,9 +21,11 @@ import {
   MUSHI_INTERNAL_INIT_MARKER,
   createApiClient,
   createPreFilter,
+  claimReporterToken,
   createOfflineQueue,
   captureEnvironment,
   getReporterToken,
+  resetReporterToken,
   getDeviceFingerprintHash,
   getSessionId,
   createRateLimiter,
@@ -54,6 +56,7 @@ import { mergeRuntimeConfig } from './runtime-merge';
 import { exposeMarketingRecorder } from './marketing-recorder';
 import {
   initRewards,
+  forgetRewards,
   teardown as teardownRewards,
   enqueue as enqueueActivity,
   getTier as getRewardsTier,
@@ -67,6 +70,7 @@ import {
   createPerformanceCapture,
   visitVitals,
   createElementSelector,
+  publicText,
   createTimelineCapture,
   createDiscoveryCapture,
   type DiscoveryCapture,
@@ -212,6 +216,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     ...(bootstrapConfig.circuitBreaker ? { circuitBreaker: bootstrapConfig.circuitBreaker } : {}),
     ...(bootstrapConfig.tunnel ? { tunnel: bootstrapConfig.tunnel } : {}),
     getUserToken: () => userToken,
+    getUserId: () => userInfo?.id,
     sdkPackage: MUSHI_SDK_PACKAGE,
     sdkVersion: MUSHI_SDK_VERSION,
   });
@@ -308,7 +313,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   maybeStartSessionTracking(null);
 
   const preFilter = createPreFilter(bootstrapConfig.preFilter);
-  const offlineQueue = createOfflineQueue(bootstrapConfig.offline);
+  const offlineQueue = createOfflineQueue(bootstrapConfig.offline, bootstrapConfig.projectId);
   const rateLimiter = createRateLimiter({ maxBurst: 10, refillRate: 1, refillIntervalMs: 5_000 });
   const piiScrubber = createPiiScrubber();
 
@@ -339,13 +344,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       if (typeof c.message === 'string') {
         next.message = piiScrubber.scrub(c.message);
       }
-      if (c.data && typeof c.data === 'object') {
-        const cleaned: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(c.data)) {
-          cleaned[k] = typeof v === 'string' ? piiScrubber.scrub(v) : v;
-        }
-        next.data = cleaned;
-      }
+      if (c.data && typeof c.data === 'object') next.data = scrubTagsForWire(c.data);
       return next;
     });
   }
@@ -365,15 +364,20 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       ...(entry.stack ? { stack: piiScrubber.scrub(entry.stack) } : {}),
     }));
   }
-  function scrubTagsForWire(
-    tags: Record<string, string | number | boolean> | undefined,
-  ): Record<string, string | number | boolean> | undefined {
+  function scrubTagsForWire<V>(tags: Record<string, V> | undefined): Record<string, V | string> | undefined {
     if (!tags) return undefined;
-    const out: Record<string, string | number | boolean> = {};
+    const out: Record<string, V | string> = {};
     for (const [k, v] of Object.entries(tags)) {
       out[k] = typeof v === 'string' ? piiScrubber.scrub(v) : v;
     }
     return out;
+  }
+  function scrubSentryForWire(ctx: ReturnType<typeof captureSentryContext> | undefined) {
+    return ctx && {
+      ...ctx,
+      ...(ctx.breadcrumbs ? { breadcrumbs: scrubBreadcrumbsForWire(ctx.breadcrumbs) } : {}),
+      ...(ctx.tags ? { tags: scrubTagsForWire(ctx.tags) } : {}),
+    };
   }
 
   let consoleCap: ReturnType<typeof createConsoleCapture> | null = null;
@@ -382,7 +386,18 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   let screenshotCap: ReturnType<typeof createScreenshotCapture> | null = null;
   let elementSelector: ReturnType<typeof createElementSelector> | null = null;
   let discoveryCap: DiscoveryCapture | null = null;
-  const timelineCap = createTimelineCapture();
+  /** Areas whose text never leaves the page: the screenshot's privacy rules. */
+  const privateSelector = () => {
+    const p = activeConfig.privacy;
+    return [
+      ALWAYS_REDACT_SELECTORS,
+      ...(p?.redactSelectors ?? ['[data-mushi-redact]']),
+      ...(p?.maskSelectors ?? []),
+      ...(p?.blockSelectors ?? []),
+    ].join(',');
+  };
+  const clickText = (el: Element) => publicText(el, 80, privateSelector(), piiScrubber.scrub);
+  const timelineCap = createTimelineCapture(clickText);
   let replayCap: ReplayCapture | null = null;
   // Monotonic token guarding the async `createReplayCapture()` resolution.
   // Two quick `updateConfig` calls (or a flip to 'off' mid-create) can resolve
@@ -399,12 +414,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     try { return typeof localStorage !== 'undefined' ? localStorage.getItem(TESTER_JWT_KEY) : null; }
     catch { return null; }
   }
-  function saveTesterJwt(jwt: string): void {
-    try { if (typeof localStorage !== 'undefined') localStorage.setItem(TESTER_JWT_KEY, jwt); }
-    catch { /* storage unavailable */ }
-  }
-  // Exposed via widget.setTesterSession so other flows can persist the JWT
-  void saveTesterJwt; // referenced by loadTesterSession + future magic-link callback
   function clearTesterJwt(): void {
     try { if (typeof localStorage !== 'undefined') localStorage.removeItem(TESTER_JWT_KEY); }
     catch { /* storage unavailable */ }
@@ -496,18 +505,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     if (activeConfig.capture?.elementSelector !== false) {
       // The element's text follows the screenshot's privacy rules: none from
       // inside a redacted, masked or blocked area, the rest PII-scrubbed.
-      elementSelector ??= createElementSelector(
-        () => {
-          const p = activeConfig.privacy;
-          return [
-            ALWAYS_REDACT_SELECTORS,
-            ...(p?.redactSelectors ?? ['[data-mushi-redact]']),
-            ...(p?.maskSelectors ?? []),
-            ...(p?.blockSelectors ?? []),
-          ].join(',');
-        },
-        (text) => piiScrubber.scrub(text),
-      );
+      elementSelector ??= createElementSelector(privateSelector, piiScrubber.scrub);
     } else {
       elementSelector?.deactivate();
       elementSelector = null;
@@ -664,7 +662,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   // `destroy()` can detach them cleanly — leaks here would tail every
   // re-init in HMR'd dev sessions.
   let detachAutoBreadcrumbs: (() => void) | null = null;
-  detachAutoBreadcrumbs = installAutoBreadcrumbs(breadcrumbs);
+  detachAutoBreadcrumbs = installAutoBreadcrumbs(breadcrumbs, clickText);
 
   // Reentrance guard: prevents a user tapping the camera icon while
   // autoCaptureScreenshot is already mid-capture from double-hiding the panel.
@@ -807,7 +805,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     initRewards(rewardsCtx);
     if (activeConfig.rewards.showInWidget !== false) {
       void apiClient.getMyPoints(userId).then((res) => {
-        if (!res.ok) return;
+        if (!res.ok || userInfo?.id !== userId) return;
         const d = res.data as {
           total_points?: number;
           tier?: { slug?: string; display_name?: string; points_threshold?: number } | null;
@@ -1590,15 +1588,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     const stickyTagSnapshot = scrubTagsForWire(
       Object.keys(stickyTags).length > 0 ? { ...stickyTags } : undefined,
     );
-    const sentryCtxScrubbed = sentryCtx
-      ? {
-          ...sentryCtx,
-          ...(sentryCtx.breadcrumbs
-            ? { breadcrumbs: scrubBreadcrumbsForWire(sentryCtx.breadcrumbs) }
-            : {}),
-          ...(sentryCtx.tags ? { tags: scrubTagsForWire(sentryCtx.tags) } : {}),
-        }
-      : undefined;
+    const sentryCtxScrubbed = scrubSentryForWire(sentryCtx);
 
     const screenshotForWire = pendingScreenshot
       ? (await compressScreenshotDataUrl(pendingScreenshot).catch(() => null))
@@ -1865,6 +1855,29 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     return { reportId: null, queuedOffline: true, failureKind: 'retrying' };
   }
 
+  /** Nothing of the last person stays on this browser. `token`: the reporter token that replaced theirs. */
+  function forgetPerson(token = resetReporterToken(projectId)): void {
+    userToken = userInfo = lastIdentifySig = pendingScreenshot = null;
+    for (const k of Object.keys(customMetadata)) if (k.startsWith('user.')) delete customMetadata[k];
+    updateSessionIdentity(null, token);
+    updateEventIdentity(null);
+    forgetRewards(projectId);
+    clearTesterJwt();
+    // What they did, logged and loaded before this: the next report is another person's.
+    for (const buffer of [breadcrumbs, timelineCap, consoleCap, networkCap]) buffer?.clear();
+    if (replayCap) {
+      replayCap.destroy();
+      replayCap = null;
+      syncCaptureModules();
+    }
+    widget.forgetPerson();
+  }
+  /** Somebody signed in: when it is not the person this browser's reports belong to, start afresh. */
+  function claimReporter(kind: 'i' | 't', id: string): void {
+    const token = claimReporterToken(projectId, kind, id);
+    if (token) forgetPerson(token);
+  }
+
   const sdk: MushiSDKInstance = {
     report(options) {
       widget.open(options);
@@ -1877,6 +1890,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
 
     setUser(user) {
+      claimReporter('i', user.id);
       userInfo = user;
     },
 
@@ -2005,15 +2019,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
           ? undefined
           : { ...stickyTags, ...(input.tags ?? {}) },
       );
-      const sentryCtxScrubbed = sentryCtx
-        ? {
-            ...sentryCtx,
-            ...(sentryCtx.breadcrumbs
-              ? { breadcrumbs: scrubBreadcrumbsForWire(sentryCtx.breadcrumbs) }
-              : {}),
-            ...(sentryCtx.tags ? { tags: scrubTagsForWire(sentryCtx.tags) } : {}),
-          }
-        : undefined;
+      const sentryCtxScrubbed = scrubSentryForWire(sentryCtx);
       const capturedEnvironment = captureEnvironment();
       const report: MushiReport = {
         id: newUuid(),
@@ -2140,6 +2146,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       // the API and flash the banner. Skip when nothing changed.
       const sig = `${userId}::${traits ? JSON.stringify(traits) : ''}`;
       if (sig === lastIdentifySig) return;
+      claimReporter('i', userId);
       lastIdentifySig = sig;
 
       userInfo = { id: userId, ...(traits?.email ? { email: traits.email } : {}), ...(traits?.name ? { name: traits.name } : {}) };
@@ -2155,7 +2162,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       breadcrumbs.add({
         category: 'lifecycle',
         level: 'info',
-        message: `Mushi.identify(${userId})`,
+        message: 'Mushi.identify()',
       });
       // Stitch anonymous analytics history to the person (Users & Funnels).
       updateEventIdentity(userId, traits ?? null);
@@ -2174,9 +2181,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
 
     identifyWithToken(token) {
-      userToken = token && typeof token === 'string' ? token : null;
-      if (userToken) {
-        const claims = parseIdentityToken(userToken);
+      if (token && typeof token === 'string') {
+        const claims = parseIdentityToken(token);
+        if (claims?.sub) claimReporter('t', claims.sub);
+        userToken = token;
         if (claims?.sub) {
           // Dedupe: when the same user re-mints a token (e.g. the host
           // refreshes it on focus / before expiry), keep the fresh token for
@@ -2214,12 +2222,13 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         }
         breadcrumbs.add({ category: 'lifecycle', level: 'info', message: 'Mushi.identifyWithToken()' });
       } else {
-        userInfo = null;
-        lastIdentifySig = null;
-        updateSessionIdentity(null);
-        widget.setIdentifiedUser(null);
+        if (userInfo || userToken) forgetPerson();
         breadcrumbs.add({ category: 'lifecycle', level: 'info', message: 'Mushi.identifyWithToken(null)' });
       }
+    },
+
+    reset() {
+      forgetPerson();
     },
 
     publishPageContext(context) {
@@ -2728,6 +2737,7 @@ function createNoopInstance(): MushiSDKInstance {
     captureException: async () => null,
     identify: () => {},
     identifyWithToken: () => {},
+    reset: () => {},
     publishPageContext: () => {},
     openAssistant: () => {},
     addBreadcrumb: () => {},
@@ -2780,7 +2790,7 @@ function createNoopInstance(): MushiSDKInstance {
  * call it before re-init — without this, dev-mode HMR would tail a
  * fresh listener stack on every reload.
  */
-function installAutoBreadcrumbs(buffer: BreadcrumbBuffer): () => void {
+function installAutoBreadcrumbs(buffer: BreadcrumbBuffer, textOf: (el: Element) => string | undefined): () => void {
   if (typeof window === 'undefined') return () => {};
   const cleanups: Array<() => void> = [];
 
@@ -2865,7 +2875,7 @@ function installAutoBreadcrumbs(buffer: BreadcrumbBuffer): () => void {
         while (cur && hops < 10) {
           const tid = cur.getAttribute('data-testid');
           if (tid) {
-            const text = (cur.textContent ?? '').trim().slice(0, 80);
+            const text = textOf(cur);
             buffer.add({
               category: 'ui.click',
               level: 'info',

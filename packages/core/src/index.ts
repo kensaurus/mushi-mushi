@@ -92,6 +92,7 @@ export {
   MUSHI_SDK_VERSION_HEADER,
   type ApiClientOptions,
   type MushiInternalRequestKind,
+  reportAuthorId,
 } from './api-client';
 /** @public */
 export {
@@ -132,7 +133,7 @@ export { createOfflineQueue, type OfflineQueue } from './queue';
 /** @public */
 export { captureEnvironment } from './environment';
 /** @public */
-export { getReporterToken } from './reporter-token';
+export { claimReporterToken, getReporterToken, personMark, resetReporterToken } from './reporter-token';
 /** @public */
 export { sha256Hex, hmacSha256Hex } from './digest';
 /** @public */

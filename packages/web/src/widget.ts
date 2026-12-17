@@ -763,6 +763,19 @@ export class MushiWidget {
     if (this.isOpen) this.render();
   }
 
+  /** The person signed out, or another one signed in: nothing of theirs stays in the panel. */
+  forgetPerson(): void {
+    this.close();
+    this.identifiedUser = this.testerJwt = this.testerInfo = this.crossAppReports = this.testerReputation = null;
+    this.rewardsState = this.selectedReportId = this.timeline = this.lastReportId = null;
+    this.reporterReports = [];
+    this.reporterComments = [];
+    this.pendingReplies = [];
+    this.drafts = {};
+    this.setScreenshotPreview(null);
+    this.clearAssistantTranscript();
+  }
+
   setTesterSession(jwt: string | null, info: { id: string; public_handle: string | null; display_name: string | null } | null): void {
     this.testerJwt = jwt;
     this.testerInfo = info;

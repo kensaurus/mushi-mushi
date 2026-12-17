@@ -43,7 +43,7 @@ export function DeleteReportMenu({ reportId, close }: { reportId: string; close?
   const remove = async () => {
     setDeleting(true)
     setRefusal(null)
-    const res = await apiFetch<{ id: string }>(`/v1/admin/reports/${encodeURIComponent(reportId)}`, {
+    const res = await apiFetch<{ id: string; message?: string }>(`/v1/admin/reports/${encodeURIComponent(reportId)}`, {
       method: 'DELETE',
       body: JSON.stringify({ confirm: true }),
     })
@@ -53,7 +53,8 @@ export function DeleteReportMenu({ reportId, close }: { reportId: string; close?
       return
     }
     setAsking(false)
-    toast.success('Deleted', 'The pull request on GitHub stays.')
+    if (res.data?.message) toast.warn(res.data.message, 'Mushi Mushi tries again every day until it is gone. The report and its files are deleted.')
+    else toast.success('Deleted', 'The pull request on GitHub stays.')
     navigate('/reports', { replace: true })
   }
 

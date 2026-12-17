@@ -81,6 +81,7 @@ import { getDeviceInfo } from './capture/device-info'
 import { getDeviceFingerprintHash } from './capture/fingerprint'
 import { AsyncStorageQueue } from './storage/async-storage-queue'
 import { loadReporterToken, saveReporterToken } from './storage/secure-storage'
+import { createReporterOwner, type ReporterOwner } from './storage/reporter-owner'
 import { MushiBottomSheet } from './components/MushiBottomSheet'
 import { MushiFloatingButton } from './components/MushiFloatingButton'
 import { MushiBanner } from './components/MushiBanner'
@@ -261,6 +262,12 @@ export interface MushiRNInstance {
    * before trusting any claim. Pass `null` on logout to go anonymous.
    */
   identifyWithToken(token: string | null): void
+  /**
+   * Call on sign-out when the app identifies people with `identify()` or
+   * `setUser()`: the next person on this device starts as a new reporter.
+   * `identifyWithToken(null)` and identifying a different person do the same.
+   */
+  reset(): void
   /**
    * Publish the current screen's context so the assistant can answer
    * page-aware questions. Pass `null` to clear.
@@ -495,6 +502,9 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       sdkPackage: MUSHI_SDK_PACKAGE,
       sdkVersion: MUSHI_SDK_VERSION,
     })
+    // `onReportSynced` fires here — when a previously-queued report actually
+    // drains to the server — not on the direct-submit path (where it would be
+    // indistinguishable from `onReportSubmitted` and thus meaningless).
     queueRef.current = new AsyncStorageQueue({
       maxSize: config.storage?.maxQueueSize,
       apiEndpoint,
@@ -503,10 +513,8 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       sdkPackage: MUSHI_SDK_PACKAGE,
       sdkVersion: MUSHI_SDK_VERSION,
       getUserToken: () => userTokenRef.current,
+      getUserId: () => userRef.current?.id,
       secureStorage: config.storage?.secureStorage,
-      // `onReportSynced` fires here — when a previously-queued report actually
-      // drains to the server — not on the direct-submit path (where it would be
-      // indistinguishable from `onReportSubmitted` and thus meaningless).
       onSynced: (reportId) => config.callbacks?.onReportSynced?.(reportId),
     })
 
@@ -832,7 +840,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         userTraits: userRef.current ?? undefined,
         optedIn: true,
       }).catch(() => {
-        activityQueueRef.current.unshift(...batch.slice(0, 50))
+        if (userRef.current?.id === userId) activityQueueRef.current.unshift(...batch.slice(0, 50))
       })
     }, flushMs)
     return () => {
@@ -981,6 +989,32 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     setSheetVisible(true)
   }, [])
 
+  const [personKey, setPersonKey] = useState(0)
+  const ownerRef = useRef<ReporterOwner | null>(null)
+  ownerRef.current ??= createReporterOwner({
+    projectId: config.projectId,
+    secureStorage: config.storage?.secureStorage !== false,
+    token: reporterTokenRef,
+    ready: reporterTokenReadyRef,
+    newToken: () => `mushi_${newUuid()}`,
+    onForget: () => {
+      userTokenRef.current = null
+      userRef.current = null
+      activityQueueRef.current = []
+      eventTrackerRef.current?.setIdentity(null, null)
+      setToast(null)
+      setSheetVisible(false)
+      setSheetScreenshot(null)
+      // A new sheet: the old one holds the last person's list, threads and Ask conversation.
+      setPersonKey((n) => n + 1)
+    },
+  })
+
+  // The instance, in sections: capture; identity (identify and the rest, new in v0.10.0, which
+  // were causing workarounds in apps/mobile/src/native/mushi.ts); the Reporter API, scoped to the
+  // device's persistent reporter token; the leaderboard, an SDK-public anonymized hall-of-fame;
+  // rewards (P1); product analytics (Users & Funnels). Notes stay out of the object literal:
+  // a comment inside it ships in the unminified bundle (the package's size limit).
   const instance: MushiRNInstance = useMemo(
     () => ({
       open,
@@ -991,8 +1025,8 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       getConsoleEntries: () => consoleRef.current?.getEntries() ?? [],
       getNetworkEntries: () => networkRef.current?.getEntries() ?? [],
 
-      // v0.10.0: new identity methods (these were causing workarounds in apps/mobile/src/native/mushi.ts)
       identify(userId, traits) {
+        ownerRef.current?.claim('i', userId)
         userRef.current = {
           id: userId,
           email: traits?.email,
@@ -1002,6 +1036,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         eventTrackerRef.current?.setIdentity(userId, traits ?? null)
       },
       setUser(user) {
+        ownerRef.current?.claim('i', user.id)
         userRef.current = {
           id: user.id,
           email: user.email,
@@ -1011,9 +1046,10 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         eventTrackerRef.current?.setIdentity(user.id, { email: user.email, name: user.name, provider: user.provider })
       },
       identifyWithToken(token) {
-        userTokenRef.current = token && typeof token === 'string' ? token : null
-        if (userTokenRef.current) {
-          const claims = parseIdentityToken(userTokenRef.current)
+        if (token && typeof token === 'string') {
+          const claims = parseIdentityToken(token)
+          if (claims?.sub) ownerRef.current?.claim('t', claims.sub)
+          userTokenRef.current = token
           if (claims?.sub) {
             userRef.current = {
               id: claims.sub,
@@ -1022,9 +1058,12 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
             }
             eventTrackerRef.current?.setIdentity(claims.sub, null)
           }
-        } else {
-          eventTrackerRef.current?.setIdentity(null, null)
+        } else if (userTokenRef.current || userRef.current) {
+          ownerRef.current?.forget()
         }
+      },
+      reset() {
+        ownerRef.current?.forget()
       },
       publishPageContext(context) {
         pageContextRef.current = context && context.route ? context : null
@@ -1040,13 +1079,13 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         screenRef.current = screen
         if (screen.name && screen.name !== prev) {
           sessionTrackerRef.current?.pageView(screen.route ?? screen.name)
+          // Always include `route` (fallback to the screen name) so the
+          // admin repro-timeline renders the destination instead of
+          // "unknown route" when the host only set a screen name.
           breadcrumbsRef.current.add({
             category: 'navigation',
             level: 'info',
             message: `Navigated to ${screen.name}`,
-            // Always include `route` (fallback to the screen name) so the
-            // admin repro-timeline renders the destination instead of
-            // "unknown route" when the host only set a screen name.
             data: {
               route: screen.route ?? screen.name,
               ...(screen.feature ? { feature: screen.feature } : {}),
@@ -1058,7 +1097,6 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         breadcrumbsRef.current.add(crumb)
       },
 
-      // Reporter API — scoped to the device's persistent reporter token
       async listMyReports() {
         const client = apiClientRef.current
         if (!client) return []
@@ -1154,7 +1192,6 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         return res.ok ? (res.data as { outcome: Record<string, unknown> }).outcome : null
       },
 
-      // Leaderboard — SDK-public anonymized hall-of-fame
       async getHallOfFame(limit = 10) {
         const client = apiClientRef.current
         if (!client) return []
@@ -1164,13 +1201,11 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           : []
       },
 
-      // Rewards (P1)
       recordActivity(action, metadata) {
         if (!config.rewards?.enabled) return
         activityQueueRef.current.push({ action, metadata })
       },
 
-      // Product analytics (Users & Funnels)
       track(event, properties) {
         return eventTrackerRef.current?.track(event, properties) ?? false
       },
@@ -1242,6 +1277,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         />
       )}
       <MushiBottomSheet
+        key={personKey}
         visible={sheetVisible}
         onClose={close}
         preferredTab={sheetPreferredTab}

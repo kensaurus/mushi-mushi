@@ -79,7 +79,6 @@ import { registerReleasesRoutes } from '../api/routes/releases.ts'
 import { registerReleaseDeploysRoutes } from '../api/routes/release-deploys.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 import { registerPromptGovernanceRoutes } from '../api/routes/prompt-lab-governance.ts'
-import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 import { registerSlackLinkRoutes } from '../api/routes/slack-link.ts'
 import { registerIdentityRoutes } from '../api/routes/identity.ts'
 import { registerSafetyRoutes } from '../api/routes/safety.ts'
@@ -147,8 +146,6 @@ registerReleasesRoutes(app)
 registerOpenApiRoute(app)
 // Prompt Lab golden-set checks, approvals, proposals and drift (ADR 0089, 2026-12-02).
 registerPromptGovernanceRoutes(app)
-// DSAR export and erase buttons in Compliance (G-14), added 2026-12-02 with api near its budget.
-registerDsarActionRoutes(app)
 // ADR 0093: link a Slack user to your Mushi account.
 registerSlackLinkRoutes(app)
 // ADR 0093: team sign-in rules and SSO domain proof.
@@ -185,6 +182,9 @@ for (const path of [
   '/v1/admin/projects/:pid/ux-runs/:runId/pull-request',
   '/v1/admin/projects/:pid/ux-runs/:runId/surfaces/:key/report',
   '/v1/admin/projects/:pid/ux-runs/:runId/uploads',
+  // Export and erase for a data request, moved to api-repo on 2026-12-17 the same way.
+  '/v1/admin/compliance/dsars/:id/export',
+  '/v1/admin/compliance/dsars/:id/erase',
 ]) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-loop(?=\/)/, ''), {

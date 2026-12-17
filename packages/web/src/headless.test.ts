@@ -192,3 +192,15 @@ describe('headless re-exports', () => {
     expect(DEFAULT_API_ENDPOINT).toContain('supabase.co')
   })
 })
+
+describe('headless page address', () => {
+  it('is sent without a token in it', async () => {
+    const fetchMock = makeFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    history.replaceState(null, '', '/cb?token=S3CRET')
+    await createHeadlessCapture(BASE).captureEvent({ description: 'Something broke on the page' })
+    history.replaceState(null, '', '/')
+    vi.unstubAllGlobals()
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1].body)).environment.url).toMatch(/\/cb\?token=\[Scrubbed\]$/)
+  })
+})

@@ -68,6 +68,16 @@ export function firstEndpoint(...candidates: Array<string | undefined>): string 
   return undefined
 }
 
+/** Whether two addresses are the same server (scheme, host and port). An address that is not a URL is never the same. */
+export function sameOrigin(a: string, b: string): boolean {
+  try {
+    const x = new URL(a)
+    return x.origin !== 'null' && x.origin === new URL(b).origin
+  } catch {
+    return false
+  }
+}
+
 /** Resolve the API endpoint: explicit flag → env → cloud default. */
 export function resolveCloudEndpoint(explicit?: string): string {
   if (explicit?.trim()) return explicit.trim()

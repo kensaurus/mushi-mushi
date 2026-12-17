@@ -1,6 +1,7 @@
 import {
   buildSdkIngestHeaders,
   MUSHI_INTERNAL_INIT_MARKER,
+  reportAuthorId,
   scrubPii,
   type MushiInternalRequestKind,
 } from '@mushi-mushi/core'
@@ -27,6 +28,8 @@ export interface AsyncStorageQueueConfig {
   sdkPackage?: string
   sdkVersion?: string
   getUserToken?: () => string | null | undefined
+  /** The person signed in now. A saved report by someone else is sent without their token. */
+  getUserId?: () => string | null | undefined
   /** When true (default), encrypt queue + store reporter token in SecureStore when available. */
   secureStorage?: boolean
   /** Fired once per queued report that drains successfully to the server. */
@@ -41,6 +44,7 @@ export class AsyncStorageQueue {
   private sdkPackage?: string
   private sdkVersion?: string
   private getUserToken?: () => string | null | undefined
+  private getUserId?: () => string | null | undefined
   private secureStorage: boolean
   private onSynced?: (reportId: string) => void
 
@@ -52,6 +56,7 @@ export class AsyncStorageQueue {
     this.sdkPackage = config.sdkPackage
     this.sdkVersion = config.sdkVersion
     this.getUserToken = config.getUserToken
+    this.getUserId = config.getUserId
     this.secureStorage = config.secureStorage !== false
     this.onSynced = config.onSynced
   }
@@ -78,7 +83,13 @@ export class AsyncStorageQueue {
     let flushed = 0
     const remaining: QueueItem[] = []
 
-    for (const item of queue) {
+    for (const [i, item] of queue.entries()) {
+      // Another project's report in the same app: its own queue sends it.
+      const project = item.report.projectId
+      if (typeof project === 'string' && project !== this.projectId) {
+        remaining.push(item)
+        continue
+      }
       const ok = await sendWithRetry(item, {
         apiEndpoint: this.apiEndpoint,
         apiKey: this.apiKey,
@@ -86,6 +97,7 @@ export class AsyncStorageQueue {
         sdkPackage: this.sdkPackage,
         sdkVersion: this.sdkVersion,
         getUserToken: this.getUserToken,
+        getUserId: this.getUserId,
       })
       if (ok) {
         flushed++
@@ -98,7 +110,8 @@ export class AsyncStorageQueue {
           }
         }
       } else {
-        remaining.push(item)
+        // Keep this one and everything after it for the next flush.
+        remaining.push(...queue.slice(i))
         break
       }
     }
@@ -175,12 +188,18 @@ interface SendContext {
   sdkPackage?: string
   sdkVersion?: string
   getUserToken?: () => string | null | undefined
+  getUserId?: () => string | null | undefined
+}
+
+/** The identity a saved report goes with: only its own author's, read again on every try. */
+function tokenFor(item: QueueItem, ctx: SendContext): string | null {
+  return reportAuthorId(item.report) === (ctx.getUserId?.() ?? null) ? ctx.getUserToken?.() ?? null : null
 }
 
 async function sendWithRetry(item: QueueItem, ctx: SendContext, attempt = 0): Promise<boolean> {
   const delay = Math.min(1000 * Math.pow(2, attempt) + Math.random() * 500, 10000)
   const internalKind: MushiInternalRequestKind = 'report-submit'
-  const userToken = ctx.getUserToken?.() ?? null
+  const userToken = tokenFor(item, ctx)
   try {
     const res = await fetch(`${ctx.apiEndpoint}/v1/reports`, {
       method: 'POST',

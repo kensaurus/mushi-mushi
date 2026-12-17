@@ -153,19 +153,21 @@ function scrubQueryPairs(query: string, scrub: (s: string) => string): string {
 /**
  * Scrub the query-string portion(s) of a URL — both the standard `?…` part
  * and any `?…` inside the hash fragment (hash routers like RealWorld's
- * `#/path?query` carry their query inside the fragment). Path segments and
+ * `#/path?query` carry their query inside the fragment), and a fragment that is
+ * `name=value` pairs itself (`#access_token=…`, some sign-in flows). Path segments,
+ * plain anchors, hash routes and
  * param keys are left untouched; only values are redacted. Accepts absolute
  * or relative URLs and never throws.
  */
 export function scrubUrl(url: string, config?: PiiScrubberConfig): string {
-  if (!url || (!url.includes('?') && !url.includes('#'))) return url;
+  if (!url) return url;
   const { scrub } = createPiiScrubber(config);
-  const scrubPart = (part: string): string => {
-    const qIdx = part.indexOf('?');
-    if (qIdx === -1) return part;
-    return part.slice(0, qIdx + 1) + scrubQueryPairs(part.slice(qIdx + 1), scrub);
-  };
-  const hashIdx = url.indexOf('#');
-  if (hashIdx === -1) return scrubPart(url);
-  return scrubPart(url.slice(0, hashIdx)) + scrubPart(url.slice(hashIdx));
+  return url
+    .split('#')
+    .map((part, i) => {
+      if (i && /^[^=&/?]+=/.test(part)) return scrubQueryPairs(part, scrub);
+      const qIdx = part.indexOf('?') + 1;
+      return qIdx ? part.slice(0, qIdx) + scrubQueryPairs(part.slice(qIdx), scrub) : part;
+    })
+    .join('#');
 }

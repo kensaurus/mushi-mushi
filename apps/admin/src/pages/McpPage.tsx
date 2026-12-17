@@ -16,6 +16,7 @@ import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { tabbedPageTitle } from '../lib/pageTitle'
 import { useSetupStatus } from '../lib/useSetupStatus'
+import { useForApp } from '../lib/useForApp'
 import { useToast } from '../lib/toast'
 import { describeActionError } from '../lib/actionError'
 import { usePageCopy } from '../lib/copy'
@@ -73,7 +74,7 @@ export function McpPage() {
   const [mintingKey, setMintingKey] = useState(false)
   // Kept with its scopes so the setup tab can show the key itself, not only
   // a clipboard toast (QA bug 127).
-  const [revealedMcpKey, setRevealedMcpKey] = useState<{ key: string; scopes: string[] } | null>(null)
+  const [revealedMcpKey, setRevealedMcpKey] = useForApp<{ key: string; scopes: string[] }>(activeProjectId)
   const [mcpJsonDraft, setMcpJsonDraft] = useState('')
 
   const projectsPath = activeProjectId ? '/v1/admin/projects' : null
@@ -156,12 +157,13 @@ export function McpPage() {
   }
 
   async function mintMcpReadKey() {
-    if (!activeProjectId) return
+    const madeFor = activeProjectId
+    if (!madeFor) return
     setMintingKey(true)
     try {
-      const key = await mintMcpKey(['mcp:read'])
+      const key = await mintMcpKey(['mcp:read'], madeFor)
       if (!key) return
-      setRevealedMcpKey({ key, scopes: ['mcp:read'] })
+      setRevealedMcpKey({ key, scopes: ['mcp:read'] }, madeFor)
       if (activeTab !== 'setup') setTab('setup')
       try {
         await navigator.clipboard.writeText(key)

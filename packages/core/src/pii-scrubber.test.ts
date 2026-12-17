@@ -107,3 +107,14 @@ describe('scrubUrl', () => {
     expect(scrubUrl('')).toBe('');
   });
 });
+
+describe('scrubUrl on a fragment of name=value pairs', () => {
+  it('takes the token out, and keeps ordinary values', () => {
+    expect(scrubUrl('https://x.dev/cb#access_token=abc&expires_in=3600')).toBe('https://x.dev/cb#access_token=[Scrubbed]&expires_in=3600');
+    expect(scrubUrl('https://x.dev/#/cb#refresh_token=abc')).toBe('https://x.dev/#/cb#refresh_token=[Scrubbed]');
+  });
+
+  it('leaves anchors and hash routes alone', () => {
+    for (const url of ['https://x.dev/pricing#plans', 'https://x.dev/#/orders/7?tab=items', '/a#', '/list?tag=dragons#top']) expect(scrubUrl(url)).toBe(url);
+  });
+});

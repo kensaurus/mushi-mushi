@@ -58,7 +58,10 @@ message.
 ## Self-hosting
 
 Not on Mushi Mushi Cloud? Set `mushiMushi.endpoint` / `mushiMushi.mcpHttpUrl` to your
-own Supabase edge functions and use a key minted from your own console. See the
+own Supabase edge functions and use a key minted from your own console. These two and
+`mushiMushi.transport` count only in your **user** settings, not in a project's
+`.vscode/settings.json`. Your key is kept with the server you saved it for: after you
+change the server, the extension asks for a key for the new one. See the
 [self-host guide](https://kensaur.us/mushi-mushi/docs/self-hosting).
 
 ## Links

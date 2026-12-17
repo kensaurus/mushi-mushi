@@ -1625,10 +1625,19 @@ export interface MushiSDKInstance {
    * the signature against the project's identity secret. Unlike `identify()`,
    * which is spoofable, claims from this token are trusted server-side.
    *
-   * Pass `null` (or call on logout) to clear the identity and fall back to the
-   * anonymous reporter token.
+   * Pass `null` on sign-out: the identity goes, and so does everything of that
+   * person on this browser (see `reset()`). Nothing happens when nobody was
+   * signed in.
    */
   identifyWithToken(token: string | null): void;
+
+  /**
+   * Call on sign-out when the app identifies people with `identify()` or
+   * `setUser()`. Starts a new anonymous reporter, so the next person on this
+   * browser does not see the last one's reports, rewards or Ask conversation.
+   * Identifying a different person does the same on its own.
+   */
+  reset(): void;
 
   /**
    * Publish the current screen's context so the in-SDK assistant can answer
@@ -1832,7 +1841,8 @@ export interface MushiCaptureEventInput {
 // ---------------------------------------------------------------------------
 
 export interface MushiApiClient {
-  submitReport(report: MushiReport): Promise<MushiApiResponse<{ reportId: string }>>;
+  /** `saved`: the report waited on the device, so it goes with an identity only when its author is signed in. */
+  submitReport(report: MushiReport, saved?: boolean): Promise<MushiApiResponse<{ reportId: string }>>;
   getReportStatus(reportId: string): Promise<MushiApiResponse<{ status: MushiReportStatus }>>;
   /** `fresh` bypasses the browser HTTP cache (used by `trackSessions: 'on-demand'`). */
   getSdkConfig(opts?: { fresh?: boolean }): Promise<MushiApiResponse<MushiRuntimeSdkConfig>>;

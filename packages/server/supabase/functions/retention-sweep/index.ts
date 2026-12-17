@@ -74,6 +74,8 @@ import { sweepSyntheticAccounts, type CleanupDb } from '../_shared/fresh-eyes-cl
 import { freshEyesShotPath } from '../_shared/fresh-eyes.ts'
 import { finishWaitingErasures, holdFinishDeps } from '../_shared/legal-hold-finish.ts'
 import { removeStoredFiles } from '../_shared/storage-remove.ts'
+import { sweepTraceDeletions } from '../_shared/trace-deletions.ts'
+import { auditFinishedErasures } from '../_shared/erasure-audit.ts'
 
 // Ambient `Deno` so the file type-checks under both Deno (real Edge Function
 // runtime) and Node/Vitest (the unit tests for `deleteOldReportsBatch`).
@@ -141,6 +143,16 @@ const handler = async (req: Request): Promise<Response> => {
     const localShadow = await sweepLocalShadow(db, new Date())
     // Review attention past 90 days becomes daily counts; old GitHub logins on decisions are cleared (ADR 0124).
     const fixAttention = await rollUpFixAttention(db)
+    // Traces of deleted reports and people that Langfuse has not deleted yet. A failure never stops the sweep.
+    const traceDeletions = await sweepTraceDeletions(db).catch((err) => {
+      rlog.error('trace_deletions_failed', { err: err instanceof Error ? err.message : String(err) })
+      return { deleted: 0, failed: 1 }
+    })
+    // One audit row for each data request that completed by itself; a missed one is written by the next run.
+    const erasureAudit = await auditFinishedErasures(db, new Date()).catch((err) => {
+      rlog.error('erasure_audit_failed', { err: err instanceof Error ? err.message : String(err) })
+      return { written: 0, failed: 1 }
+    })
     // Erasures that waited for a legal hold (L1 rule 5). A failure here erases nothing and never stops the sweep.
     const holdErasures = await finishWaitingErasures(db, new Date(), holdFinishDeps(db)).catch((err) => {
       rlog.error('hold_erasures_failed', { err: err instanceof Error ? err.message : String(err) })
@@ -173,6 +185,10 @@ const handler = async (req: Request): Promise<Response> => {
         production_checks_deleted: productionChecks.deleted,
         fix_attention_rolled_up: fixAttention.events_rolled_up,
         fix_decision_logins_cleared: fixAttention.logins_cleared,
+        waiting_traces_deleted: traceDeletions.deleted,
+        waiting_traces_failed: traceDeletions.failed,
+        erasures_completed_audited: erasureAudit.written,
+        erasure_audit_failed: erasureAudit.failed,
         hold_erasures_waiting: holdErasures.waiting,
         hold_erasure_notices: holdErasures.notices,
         hold_erasures_finished: holdErasures.finished,
@@ -198,6 +214,8 @@ const handler = async (req: Request): Promise<Response> => {
         production_checks: productionChecks,
         fix_attention: fixAttention,
         hold_erasures: holdErasures,
+        trace_deletions: traceDeletions,
+        erasure_audit: erasureAudit,
       },
     })
   } catch (err) {
