@@ -8,20 +8,18 @@
 
 import { isSdkSetupHref } from '../../lib/homeSetupFocus'
 import { Link } from 'react-router-dom'
-import { Btn, PanelHeader, RelativeTime } from '../ui'
+import { Btn, RelativeTime } from '../ui'
 import type { HealthSignal, HomeSection } from '../../lib/projectHome'
 import { StatusGlyph, TONE_INK } from '../signal/StatusGlyph'
 import { healthDisplayTone, healthLightWord } from '../../lib/homeView'
 import { HomeSectionBody } from './HomeSectionBody'
 import { homeConnectHref } from '../../lib/homeConnectHref'
-import { DayBars } from '../charts/DayBars'
 import { useState } from 'react'
 import { apiFetchMutate } from '../../lib/supabase'
 
 export function HealthStrip({
   section,
   hideSetupConnect = false,
-  reportsDaily,
   projectId = null,
   onChanged,
 }: {
@@ -32,23 +30,21 @@ export function HealthStrip({
   onChanged?: () => void
   /** The setup checklist shows the report-button step: tiles keep their status, not a second button for it. */
   hideSetupConnect?: boolean
-  /** Bug reports per day, oldest first, ending today (Home's week series): drawn beside "Bugs today". */
-  reportsDaily?: readonly number[] | null
 }) {
   return (
-    // ADR 0099: the lights are rows of one ruled table (label, mark and value,
-    // when), not a grid of boxed tiles.
+    // ADR 0147: the lights are cells of one line across the page (label, mark and value, when), so "is it
+    // up" is read at a glance and costs one row.
     <section aria-label="App health" data-testid="home-health" className="layout-section min-w-0">
-      <PanelHeader title="Health" uppercase={false} level="section" as="h2" />
+      <h2 className="sr-only">Health</h2>
       <HomeSectionBody section={section} what="the app's health" notConnectedText="No health signals yet.">
         {(signals) => (
-          <ul className="divide-y divide-rule-subtle">
+          // mushi-mushi-allowlist: as many equal cells as lights; they wrap when a cell would be under 10rem
+          <ul className="-my-1 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-x-6 gap-y-2">
             {signals.map((s) => (
               <li key={s.id} className="min-w-0">
                 <HealthTile
                   signal={hideSetupConnect && isSdkSetupHref(s.connect?.to) ? { ...s, connect: null } : s}
-                  daily={s.id === 'errors' && reportsDaily && reportsDaily.length > 1 ? reportsDaily : null}
-                  projectId={projectId}
+                              projectId={projectId}
                   onChanged={onChanged}
                 />
               </li>
@@ -113,12 +109,10 @@ export function showHealthDetail(s: Pick<HealthSignal, 'light' | 'detail'>): boo
 
 function HealthTile({
   signal: server,
-  daily,
   projectId = null,
   onChanged,
 }: {
   signal: HealthSignal
-  daily: readonly number[] | null
   projectId?: string | null
   onChanged?: () => void
 }) {
@@ -130,11 +124,11 @@ function HealthTile({
   const tone = healthDisplayTone(s)
   return (
     <div
-      className="flex min-h-8 min-w-0 items-center gap-x-3 py-1"
+      className="min-w-0"
       data-testid={`home-health-${s.id}`}
     >
-      <span className="w-36 shrink-0 truncate text-xs text-fg-secondary" data-meta>{s.label}</span>
-      <div className="min-w-0 flex-1">
+      <span className="block truncate text-2xs text-fg-faint" data-meta>{s.label}</span>
+      <div className="min-w-0">
         {/* One link per light, on its value (ADR 0069). The state is the mark and its colour; the word stays for screen readers. */}
         <Link
           to={s.href}
@@ -145,15 +139,9 @@ function HealthTile({
           <StatusGlyph tone={tone} label={healthLightWord(s)} />
           <span className="min-w-0 truncate">{s.headline}</span>
         </Link>
-        {showHealthDetail(s) && !daily && <p className="line-clamp-1 text-sm leading-snug text-fg-muted">{s.detail}</p>}
+        {showHealthDetail(s) && <p className="line-clamp-1 text-sm leading-snug text-fg-muted">{s.detail}</p>}
       </div>
-      {/* ADR 0099: "55 new, rising" is drawn, not only said: reports per day, today in full ink. */}
-      {daily ? (
-        <span className={`hidden shrink-0 sm:inline-flex ${TONE_INK[tone]}`} title={s.detail ?? undefined}>
-          <DayBars values={daily} label="Bug reports" data-testid="home-health-errors-days" />
-        </span>
-      ) : null}
-      <div className="flex shrink-0 items-center justify-end gap-2 whitespace-nowrap">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         {s.at && (
           <span className="text-2xs tabular-nums text-fg-faint" data-meta>
             {healthAtLabel(s.id, s.headline)} <RelativeTime value={s.at} />

@@ -15,6 +15,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Card } from './layout'
+import { InfoHint } from './fields'
 
 export interface KpiTileProps {
   /** The state, drawn (StatusGlyph). */
@@ -30,6 +31,10 @@ export interface KpiTileProps {
   /** The list the number opens; its words go after "Open" for a screen reader. */
   to?: string
   linkLabel?: string
+  /** What the number leaves out, behind an (i): never the only place a warning is. */
+  help?: string
+  /** The state's tone, for tests and styling. */
+  tone?: string
   /** The parts: a StackedShareBar or a TargetMeter. */
   children?: ReactNode
   'data-testid'?: string
@@ -37,12 +42,13 @@ export interface KpiTileProps {
   fact?: Record<string, string | undefined>
 }
 
-export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Open', children, 'data-testid': testId, fact }: KpiTileProps) {
+export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Open', help, tone, children, 'data-testid': testId, fact }: KpiTileProps) {
   return (
-    <Card className="flex min-w-0 flex-col gap-2" data-testid={testId}>
+    <Card className="flex min-w-0 flex-col gap-2" data-testid={testId} data-tone={tone}>
       <div className="flex min-w-0 items-center gap-1.5">
         {mark}
         <h2 className="min-w-0 truncate text-sm font-medium text-fg-secondary">{label}</h2>
+        {help ? <InfoHint content={help} /> : null}
         {to ? (
           <Link to={to} className="ml-auto inline-flex min-h-6 shrink-0 items-center text-sm font-medium text-link hover:underline max-sm:min-h-10">
             {linkLabel}
@@ -58,6 +64,19 @@ export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Ope
         <span className="min-w-0">{value == null ? unread : unit}</span>
       </p>
       {children}
+    </Card>
+  )
+}
+
+/** A tile's space while its number is read, so the row does not move when it arrives. */
+export function KpiTilePlaceholder({ label }: { label: string }) {
+  return (
+    <Card className="flex min-h-28 min-w-0 flex-col gap-2">
+      <div aria-busy="true" aria-label={`Reading: ${label}`} className="flex flex-col gap-3">
+        <h2 className="text-sm font-medium text-fg-secondary">{label}</h2>
+        <span className="block h-7 w-16 rounded-xs bg-surface-overlay motion-safe:animate-pulse" />
+        <span className="block h-2 w-full rounded-xs bg-surface-overlay" />
+      </div>
     </Card>
   )
 }

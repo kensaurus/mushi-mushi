@@ -27,7 +27,7 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { useAuth } from '../lib/auth'
 import { firstMergedFixMilestone, firstMergedFixSignal } from '../components/dashboard/firstMergedFix'
 import { Confetti } from '../components/Confetti'
-import { FreshnessPill, RefreshIconButton } from '../components/ui'
+import { FreshnessPill, KpiRow, RefreshIconButton } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -43,10 +43,11 @@ import { needsYouWithoutSetupStep } from '../lib/homeSetupFocus'
 import { waitingDecisionsGate } from '../lib/delegatedDecisions'
 import { heldShipsGate, ownerGateRows } from '../lib/homeOwnerGates'
 import { useSignOffCounts } from '../lib/useSignOffCounts'
-import { signOffHeroShown } from '../lib/signOffs'
 import { SignOffHero } from '../components/home/SignOffHero'
 import { SecurityLine, useSecurityLine } from '../components/home/SecurityLine'
+import { securityNeed } from '../lib/securityLine'
 import { VoiceBar } from '../components/home/VoiceBar'
+import { ConfirmedTile } from '../components/home/ConfirmedTile'
 import { PromiseTiles, usePromiseTileReads } from '../components/home/PromiseTiles'
 import { isMushiSelfProject } from '../lib/projectMushiEnv'
 import { ReleaseCard } from '../components/home/ReleaseCard'
@@ -219,7 +220,8 @@ function HomeToday() {
   // A light's connect button that Needs you (or another light) already carries is dropped.
   const health = data && needsYou ? healthWithoutRepeatedConnects(data.health, needsYou.status === 'ok' ? (needsYou.data ?? []) : []) : null
   const cards = data ? homeCardsWithContent(shown ?? data) : null
-  const showLeft = !openStep && !!cards && (cards.release || cards.sitemap || cards.week)
+  const showLeft = !openStep && !!cards && (cards.release || cards.sitemap)
+  const showTrend = !openStep && !!cards?.week
   // While setup is open or the app has no data yet, Home drops what repeats the sidebar or the
   // header: the Related row, the empty logs links, the checklist's second refresh (ADR 0069).
   const hasFixes = (project?.fix_count ?? 0) > 0
@@ -234,11 +236,10 @@ function HomeToday() {
   const firstSteps = activeGoal && data?.firstSteps
     ? firstStepsChecklist(data.firstSteps, data.activation, { otherNextStepShown })
     : activationChecklist(data?.activation, { otherNextStepShown })
-  // Sign-offs lead while a high-risk held fix is unread (spec §3.6 item 1); Needs you then drops its
-  // held-fixes row, which said the same thing (one place per fact). The authenticator row above it
-  // stays: `gates` was made with the held row, so it still knows something needs a fresh check.
-  const showSignOffHero = signOffHeroShown(held.state, { setupOpen: !!openStep })
-  const shownGates = showSignOffHero ? gates.filter((g) => g.id !== 'gate_held_ships') : gates
+  // The security step a person can take leads every other gate (owner's review r5, 2026-12-17). The tiles
+  // above say how many and how sure; a row here says what to do about it, once (ADR 0147).
+  const securityRow = activeProjectId ? securityNeed(security.data, activeProjectId) : null
+  const shownGates = securityRow ? [securityRow, ...gates] : gates
   const needsYouHasItems = shownGates.length > 0 || (needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0)
 
   return (
@@ -325,11 +326,25 @@ function HomeToday() {
               startingPoint={startingPointOn ? { goal, onChoose: (g) => void setStartingPoint(g, 'home') } : undefined}
             />
           )}
-          {/* Open security findings come before everything, Sign-offs too (owner's review r5, 2026-12-17). */}
-          <SecurityLine read={security} projectId={activeProjectId} />
-          {/* While a high-risk held fix is unread, Sign-offs lead the page (spec §3.6 item 1). */}
-          {showSignOffHero && heldCounts && <SignOffHero counts={heldCounts} projectId={activeProjectId} />}
-          {/* Needs you (ADR 0069), one button per item; nothing to do is one calm line. */}
+          {/* Four numbers in fixed places (ADR 0147): open security findings first (owner's review r5), what
+              shipped unread, who is heard, what is proven fixed. A new app has none of them yet: its setup
+              steps lead instead, with the security tile alone if an audit already found something. */}
+          {!sparse ? (
+            <KpiRow label="This app's numbers">
+              <SecurityLine read={security} projectId={activeProjectId} />
+              <SignOffHero state={held.state} projectId={activeProjectId} />
+              <VoiceBar />
+              <ConfirmedTile read={promiseReads.health} />
+            </KpiRow>
+          ) : securityOpen > 0 || (security.data?.unsorted ?? 0) > 0 || (security.error && !security.data) ? (
+            <KpiRow label="This app's numbers">
+              <SecurityLine read={security} projectId={activeProjectId} />
+            </KpiRow>
+          ) : null}
+          {/* What to act on, beside what changed. With nothing to do, Needs you is one calm line and the
+              trend takes the room (ADR 0147). */}
+          <div className={`grid grid-cols-1 items-start gap-[var(--page-gap,1rem)] [&>*]:min-w-0 ${showTrend && needsYou && !needsRowEmpty && needsYouHasItems ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''}`} data-testid="home-lead">
+          {/* Needs you (ADR 0069), one button per item. */}
           {needsYou && !needsRowEmpty && (
             <div data-testid="home-needs-row">
               <NeedsYouCard
@@ -345,40 +360,28 @@ function HomeToday() {
               />
             </div>
           )}
-          {/* Whose voice, then the seven promises (spec §3.6 items 2 and 3), once the app has
-              reports: on a new app they would only say "not measured" beside the setup steps. */}
-          {!sparse && <VoiceBar />}
+          {showTrend && <WeekCard section={data.week} />}
+          </div>
+          {/* Is it working (spec §3.6 item 5): the health lights, one line across the page. */}
+          <HealthStrip section={health ?? data.health} hideSetupConnect={sdkStepOpen} projectId={activeProjectId} onChanged={reload} />
+          {/* The seven promises (spec §3.6 item 3), once the app has reports: on a new app they would
+              only say "not measured" beside the setup steps. */}
           {!sparse && <PromiseTiles projectId={activeProjectId} reads={promiseReads} />}
           {/* Where flow breaks (ADR 0131): area x how it broke, once the app has reports (spec §3.6 item 4). */}
           {!sparse && <FlowBreaksCard projectId={activeProjectId} />}
-          {/* Is it working (spec §3.6 item 5): the health lights, beside the app's name and address. */}
-          <div className="grid items-start gap-x-8 gap-y-6 lg:grid-cols-12 [&>*]:min-w-0">
-            <div className="lg:col-span-5">
-              <AppCard section={data.app} projectId={activeProjectId} />
-            </div>
-            <div className="lg:col-span-7">
-              <HealthStrip
-                section={health ?? data.health}
-                hideSetupConnect={sdkStepOpen}
-                reportsDaily={data.week?.status === 'ok' ? (data.week.data ?? []).find((r) => r.id === 'reports')?.daily ?? null : null}
-                projectId={activeProjectId}
-                onChanged={reload}
-              />
-            </div>
-          </div>
 
           {/* Two stacked columns, not rows of pairs: a short card beside a
               tall one left 100-200 px of empty space (round-3 sweep
               2026-11-19). A card with nothing to show is not drawn. */}
-          <div className={`grid items-start gap-x-8 gap-y-6 [&>*]:min-w-0 ${showLeft ? 'lg:grid-cols-2' : ''}`} data-testid="home-columns">
+          <div className={`grid items-start gap-[var(--page-gap,1rem)] [&>*]:min-w-0 ${showLeft ? 'lg:grid-cols-2' : ''}`} data-testid="home-columns">
             {showLeft && cards && (
-              <div className="flex flex-col gap-6">
+              <div className="flex flex-col gap-[var(--page-gap,1rem)]">
                 {cards.release && <ReleaseCard section={data.release} projectId={activeProjectId} />}
                 {cards.sitemap && <SitemapCard section={(shown ?? data).sitemap} />}
-                {cards.week && <WeekCard section={data.week} />}
               </div>
             )}
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-[var(--page-gap,1rem)]">
+              <AppCard section={data.app} projectId={activeProjectId} />
               <AccessCard
                 section={data.access}
                 // The Activity log is on every plan now (ADR 0090); it stays one

@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/home/VoiceBar.tsx
- * PURPOSE: Home's "whose voice" bar (owner's North Star UI spec, 2026-12-14, §3.6 item 2, §1.4):
+ * PURPOSE: Home's third tile, "whose voice" (owner's North Star UI spec, 2026-12-14, §3.6 item 2, §1.4):
  *          the last 30 days' reports split by who wrote them (your users, your team, paid testers,
  *          agents, machines and checks), each part a link to the Bugs list it counts, and one line when
  *          your users wrote under 10% of them. Counts and words: lib/reporterVoice.ts.
@@ -9,9 +9,9 @@
  *          unfiltered one, so a part and its list never disagree.
  */
 
-import { Link } from 'react-router-dom'
-import { Section } from '../ui'
-import { InfoHint } from '../ui/fields'
+import { KpiTile, KpiTilePlaceholder } from '../ui'
+import { StackedShareBar } from '../charts/StackedShareBar'
+import { StatusGlyph } from '../signal/StatusGlyph'
 import { usePageData } from '../../lib/usePageData'
 import { consoleDate } from '../../lib/format'
 import { VOICE_WINDOW_DAYS, voiceListQuery, voiceModel, type VoiceKind, type VoiceModel } from '../../lib/reporterVoice'
@@ -22,13 +22,14 @@ type ListTotal = { total?: number }
  * One part's fill and legend mark, from the design tokens. Each mark has its own shape so the split
  * reads without colour (components/charts/StackedShareBar's rule).
  */
-const PART_STYLE: Record<VoiceKind, { fill: string; ink: string; glyph: string }> = {
-  end_user: { fill: 'bg-brand', ink: 'text-brand', glyph: '●' },
-  operator: { fill: 'bg-info', ink: 'text-info', glyph: '■' },
+const PART_STYLE: Record<VoiceKind, { barClass: string; textClass: string; glyph: string }> = {
+  end_user: { barClass: 'bg-brand', textClass: 'text-brand', glyph: '●' },
+  operator: { barClass: 'bg-info', textClass: 'text-info', glyph: '■' },
   // Paid testers (owner's console audit, 2026-12-16): magenta, the one hue no other part or status uses.
-  tester: { fill: 'bg-act-run', ink: 'text-act-run', glyph: '★' },
-  agent: { fill: 'bg-st-waiting', ink: 'text-st-waiting', glyph: '▲' },
-  machine: { fill: 'bg-st-idle', ink: 'text-st-idle', glyph: '◆' },
+  tester: { barClass: 'bg-act-run', textClass: 'text-act-run', glyph: '★' },
+  // Not a person's voice: two greys, so the people stand out.
+  agent: { barClass: 'bg-part-grey-2', textClass: 'text-part-grey-2', glyph: '▲' },
+  machine: { barClass: 'bg-part-grey-3', textClass: 'text-part-grey-3', glyph: '◆' },
 }
 
 const listPath = (kind: VoiceKind | null) => `/v1/admin/reports?${voiceListQuery(kind)}&limit=1`
@@ -51,70 +52,48 @@ export function VoiceBar() {
   const reads = [users, team, testers, agents, machines, all]
   if (reads.some((r) => r.failed)) return <VoiceBarView model={null} failed />
   const model = voiceModel({ end_user: users.total, operator: team.total, tester: testers.total, agent: agents.total, machine: machines.total, all: all.total })
-  // Not answered yet: nothing, rather than a bar that grows part by part.
-  if (!model) return null
+  // Not answered yet: the tile's space, rather than a bar that grows part by part.
+  if (!model) return <KpiTilePlaceholder label={LABEL} />
   // When the counts were read (G3): the oldest of the six, so the line never claims a newer count.
   const countedAt = reads.map((r) => r.at).filter((t): t is string => !!t).sort()[0] ?? null
   return <VoiceBarView model={model} countedAt={countedAt} />
 }
 
-/** @internal Exported for tests: the bar for a given model. */
+const LABEL = 'Heard from your users'
+
+/** @internal Exported for tests: the tile for a given model. */
 export function VoiceBarView({ model, failed = false, countedAt = null }: { model: VoiceModel | null; failed?: boolean; countedAt?: string | null }) {
+  if (failed || !model) return <KpiTile mark={<StatusGlyph tone="off" />} label={LABEL} value={null} unread="Could not be counted just now." data-testid="home-voice" />
+  const users = model.parts.find((p) => p.kind === 'end_user')
+  const heard = users?.count ?? 0
   return (
-    <Section title={`Whose voice, last ${VOICE_WINDOW_DAYS} days`} id="home-voice">
-      <div data-testid="home-voice">
-        {failed || !model ? (
-          <p className="text-sm text-fg-secondary">Could not count who wrote the reports just now. Home tries again on its next refresh.</p>
-        ) : model.total === 0 ? (
-          <p className="text-sm text-fg-secondary" data-testid="home-voice-empty">
-            No reports from anyone in the last {VOICE_WINDOW_DAYS} days.
-          </p>
-        ) : (
-          <>
-            {/* Round 2 of the text walls (owner, 2026-12-15): a count and a time, the rest in the (i). */}
-            <p className="mb-1.5 flex items-center gap-1 text-2xs tabular-nums text-fg-secondary" data-testid="home-voice-caption">
-              {model.total.toLocaleString('en-US')} reports{countedAt ? ` · ${consoleDate(countedAt, { time: true })}` : ''}
-              <InfoHint content="Counted as the Bugs list counts them, test reports left out. Numbers counted from reports count your users only; the rest count all activity in this app." />
-            </p>
-            <div
-              role="img"
-              aria-label={`Reports by who wrote them: ${model.parts.map((p) => `${p.label} ${p.count}`).join(', ')}`}
-              className="flex h-2.5 w-full overflow-hidden rounded-sm bg-surface-raised"
-              data-testid="home-voice-bar"
-            >
-              {model.parts
-                .filter((p) => p.count > 0)
-                .map((p) => (
-                  <span key={p.kind} className={`h-full min-w-1 ${PART_STYLE[p.kind].fill}`} style={{ width: `${(p.share * 100).toFixed(2)}%` }} data-segment={p.kind} />
-                ))}
-            </div>
-            <ul className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-xs" data-testid="home-voice-legend">
-              {model.parts.map((p) => (
-                <li key={p.kind} className="flex items-center gap-1.5" data-kind={p.kind}>
-                  <span aria-hidden className={`leading-none ${PART_STYLE[p.kind].ink}`}>
-                    {PART_STYLE[p.kind].glyph}
-                  </span>
-                  <Link to={p.href} className="inline-flex min-h-6 items-center gap-1 text-sm text-fg hover:underline max-sm:min-h-10">
-                    {p.label} <span className="font-semibold tabular-nums">{p.count.toLocaleString('en-US')}</span>
-                  </Link>
-                  <span className="text-2xs text-fg-secondary">{p.how}</span>
-                </li>
-              ))}
-            </ul>
-            {model.unknown > 0 ? (
-              <p className="mt-1 text-sm text-fg-secondary" data-testid="home-voice-unknown">
-                {model.unknown} more with no writer recorded.
-              </p>
-            ) : null}
-            {model.note ? (
-              // The bar and its legend already show it; the sentence is read to screen readers only.
-              <p className="sr-only" data-testid="home-voice-note">
-                {model.note}
-              </p>
-            ) : null}
-          </>
-        )}
-      </div>
-    </Section>
+    <KpiTile
+      mark={<StatusGlyph tone={heard > 0 ? 'ok' : 'off'} />}
+      label={LABEL}
+      help={`Counted as the Bugs list counts them, test reports left out${countedAt ? `, ${consoleDate(countedAt, { time: true })}` : ''}. Numbers counted from reports count your users only; the rest count all activity in this app.`}
+      value={heard.toLocaleString('en-US')}
+      unit={model.total === 0 ? `No reports from anyone in ${VOICE_WINDOW_DAYS} days` : `of ${model.total.toLocaleString('en-US')} reports, ${VOICE_WINDOW_DAYS} days`}
+      to={users?.href}
+      linkLabel="See"
+      data-testid="home-voice"
+    >
+      {model.total === 0 ? null : (
+        <StackedShareBar
+          ariaLabel="Reports by who wrote them"
+          segments={model.parts.map((p) => ({ key: p.kind, label: p.label, value: p.count, to: p.href, ...PART_STYLE[p.kind] }))}
+        />
+      )}
+      {model.unknown > 0 ? (
+        <p className="text-2xs text-fg-secondary" data-testid="home-voice-unknown">
+          {model.unknown} more with no writer recorded.
+        </p>
+      ) : null}
+      {/* The bar and its key already show it; the sentence is read to screen readers only. */}
+      {model.note ? (
+        <p className="sr-only" data-testid="home-voice-note">
+          {model.note}
+        </p>
+      ) : null}
+    </KpiTile>
   )
 }

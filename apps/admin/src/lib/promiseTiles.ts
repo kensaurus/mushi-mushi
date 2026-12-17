@@ -179,6 +179,8 @@ export interface TileNumber {
   state: TileState
   reason: string | null
   target: string | null
+  /** Where the value and its target sit between 0 and 1, for a bar; null when it is no share of a known whole. */
+  meter: { value: number; target: number | null } | null
   /** It has a target (fixed in code or the owner's): only these decide Meets target (r4 P0-2). */
   targeted: boolean
   /** The registered fact it is (lib/facts.ts): every page words and tags it the same. */
@@ -213,6 +215,11 @@ export interface PredictedNumber {
   value: number
   /** When CI counted it. */
   countedAt: string
+}
+
+/** The one number a Home row leads with: the one that decides the promise's state, else its first. */
+export function leadNumber(t: Pick<PromiseTile, 'state' | 'numbers'>): TileNumber | null {
+  return t.numbers.find((n) => n.state === t.state && n.value != null) ?? t.numbers[0] ?? null
 }
 
 /** A promise's predicted numbers, in Code size's order. */
@@ -326,6 +333,15 @@ function numberState(m: PromiseHealthMetric, now: number): { state: TileState; r
   return { state: 'not_measured', reason: notMeasuredReason(m), stale }
 }
 
+/** A share of a known whole, 0 to 1, with its bound: "at least 80%" at 0.8, "none" at 0. */
+function meterOf(m: PromiseHealthMetric): TileNumber['meter'] {
+  if (isPlanned(m) || m.value == null) return null
+  const value = m.unit === 'share' ? m.value : m.unit === 'count' && m.of ? m.value / m.of : null
+  if (value == null || value < 0 || value > 1) return null
+  const t = targetOf(m)
+  return { value, target: t?.atLeast ?? (t === NONE ? 0 : null) }
+}
+
 export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
   const s = numberState(m, now)
   return {
@@ -345,6 +361,7 @@ export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
     state: s.state,
     reason: s.reason,
     target: targetOf(m)?.words ?? null,
+    meter: meterOf(m),
     targeted: hasTarget(m),
     fact: isPlanned(m) ? null : metricFact(m),
   }
@@ -429,6 +446,7 @@ export function debtNumber(a: AttentionSummary): TileNumber {
     reason,
     // A pile, never compared with the week's time (ADR 0142; "more than your 1 hour a week" was misread).
     target: budget == null ? 'your weekly reading time: not set yet' : 'nothing left to read',
+    meter: null,
     targeted: true,
     fact: v ? { id: 'supervision.debt_minutes', value: v } : null,
     // The value already says where ("… across your 11 apps"); the scope never repeats it.

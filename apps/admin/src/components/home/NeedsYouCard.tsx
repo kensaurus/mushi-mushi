@@ -20,6 +20,7 @@ import { useEffect, useState } from 'react'
 import { Btn, Section, Skeleton } from '../ui'
 import type { FixFirstItem, HomeSection, NeedsYouItem } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
+import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { Mascot } from '../mascot/Mascot'
 import { HOME_ALL_CLEAR } from '../../lib/fieldGuide'
 import { useActiveProjectId } from '../ProjectSwitcher'
@@ -179,15 +180,23 @@ function FixFirst({ items, primary }: { items: readonly FixFirstItem[]; primary:
   )
 }
 
+/** How much it costs to leave it: the server's own impact order, as the shared mark. */
+function needTone(item: Pick<NeedsYouItem, 'id' | 'impact'>): SignalTone {
+  if (item.impact >= 90) return 'danger'
+  return item.impact >= 60 || item.id.startsWith('gate_') ? 'warn' : 'info'
+}
+
 /** The rows of a Needs you list: one sentence and one button each (ADR 0099: one primary per section). */
 function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYouItem[]; primaryFirst: boolean; testId: string }) {
   const stayOnThisApp = useStayOnThisApp()
   return (
     <ol className="divide-y divide-rule-subtle" data-testid={testId}>
       {items.map((item, i) => (
-        <li key={item.id} className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-0.5" data-testid={`home-needs-you-${item.id}`} {...item.fact}>
+        <li key={item.id} className="flex min-h-11 items-center gap-x-3 py-1.5 max-sm:flex-wrap" data-testid={`home-needs-you-${item.id}`} {...item.fact}>
+          <StatusGlyph tone={needTone(item)} />
           <div className="min-w-0 flex-1">
-            <p className="text-sm text-fg">{item.text}</p>
+            <p className="text-sm font-medium text-fg">{item.text}</p>
+            {item.detail ? <p className="text-2xs text-fg-faint">{item.detail}</p> : null}
             {item.steps && item.steps.length > 0 ? (
               <ol className="mt-1 list-decimal pl-4 text-sm text-fg-secondary" data-testid={`home-needs-you-${item.id}-repairs`}>
                 {item.steps.map((step) => (
@@ -196,11 +205,17 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
               </ol>
             ) : null}
           </div>
+          {item.unit && item.count != null ? (
+            <span className="shrink-0 text-right text-2xs text-fg-faint">
+              <span className="text-sm font-semibold tabular-nums text-fg">{item.count.toLocaleString('en-US')}</span> {item.unit}
+            </span>
+          ) : null}
           {/* An outside address (GitHub) opens in a new tab; it never changes the app in view. */}
           <Btn
             kind="open"
             size="sm"
-            variant={i === 0 && primaryFirst ? 'primary' : 'link'}
+            variant={i === 0 && primaryFirst ? 'primary' : 'ghost'}
+            className="shrink-0 sm:min-w-20 sm:justify-center"
             {...(item.action.external ? { href: item.action.to } : { to: item.action.to, onClick: stayOnThisApp })}
           >
             {item.action.label}
@@ -215,8 +230,7 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
 function OwnerGates({ items, primary }: { items: readonly NeedsYouItem[]; primary: boolean }) {
   if (items.length === 0) return null
   return (
-    <div className="mb-2 border-b border-rule-subtle pb-2" data-testid="home-owner-gates">
-      <p className="mb-1 text-2xs font-semibold text-fg-secondary">Your sign-in and sign-offs</p>
+    <div className="border-b border-rule-subtle" data-testid="home-owner-gates">
       <NeedsYouRows items={items} primaryFirst={primary} testId="home-owner-gates-list" />
     </div>
   )

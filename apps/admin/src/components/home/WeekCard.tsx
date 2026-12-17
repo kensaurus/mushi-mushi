@@ -14,6 +14,7 @@ import { Badge, Section } from '../ui'
 import { weekDelta, type HomeSection, type WeekRow } from '../../lib/projectHome'
 import { splitWeekRows } from '../../lib/homeView'
 import { HomeSectionBody } from './HomeSectionBody'
+import { DayColumns } from '../charts/DayColumns'
 
 const DELTA_TONE = { ok: 'ok', warn: 'warn', neutral: 'neutral' } as const
 
@@ -56,6 +57,23 @@ function WeekSpark({ label, daily }: { label: string; daily: readonly number[] }
   )
 }
 
+/** "82 this week, 45 last week, +37" over the days themselves. */
+function LeadTrend({ row }: { row: WeekRow }) {
+  const d = weekDelta(row)
+  return (
+    <div data-testid="home-week-lead">
+      <p className="mb-3 flex flex-wrap items-baseline gap-x-2 text-sm text-fg-secondary">
+        <Link to={row.href} className="inline-flex min-h-6 items-center font-semibold tabular-nums text-fg hover:underline max-sm:min-h-10">
+          {row.thisWeek.toLocaleString('en-US')}
+        </Link>
+        {row.label.toLowerCase()} this week, {row.lastWeek.toLocaleString('en-US')} last week
+        <Badge tone={DELTA_TONE[d.tone]}>{d.text}</Badge>
+      </p>
+      <DayColumns values={row.daily ?? []} label={row.label} />
+    </div>
+  )
+}
+
 export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
   return (
     <Section title="This week vs last week" id="home-week">
@@ -63,7 +81,10 @@ export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
         {(all) => {
           // Rows that were 0 both weeks fold to one line: two "0 / 0 / same"
           // rows with flat dashed charts said nothing (round-2 sweep 2026-11-18).
-          const { active: rows, quiet } = splitWeekRows(all)
+          const { active, quiet } = splitWeekRows(all)
+          // Bug reports are the page's one trend, drawn at the panel's width; the rest stay rows (ADR 0147).
+          const lead = active.find((r) => r.id === 'reports' && r.daily && r.daily.length > 1)
+          const rows = active.filter((r) => r !== lead)
           const quietLine =
             quiet.length > 0 ? (
               <p className="pt-1.5 text-xs text-fg-muted" data-meta data-testid="home-week-quiet">
@@ -78,12 +99,14 @@ export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
                 ))}
               </p>
             ) : null
-          if (rows.length === 0) return quietLine
+          if (rows.length === 0 && !lead) return quietLine
           return (
           <>
-          <table className="w-full text-sm" data-testid="home-week">
+          {lead ? <LeadTrend row={lead} /> : null}
+          {rows.length === 0 ? null : (
+          <table className={`w-full text-sm ${lead ? 'mt-2 border-t border-rule-subtle' : ''}`} data-testid="home-week">
             <thead>
-              <tr className="border-b border-rule text-left text-2xs text-fg-secondary font-semibold">
+              <tr className="border-b border-rule-subtle text-left text-2xs text-fg-secondary font-semibold [&>th]:pt-1.5">
                 <th scope="col" className="pb-1 font-medium">What</th>
                 <th scope="col" className="pb-1 text-right font-medium" title="Each day of the last two weeks: last week grey, this week dark; the number is the busiest day">
                   Per day, last · this week
@@ -114,6 +137,7 @@ export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
               })}
             </tbody>
           </table>
+          )}
           {quietLine}
           </>
           )
