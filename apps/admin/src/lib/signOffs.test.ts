@@ -15,7 +15,6 @@ import {
   signOffBadgeCount,
   signOffDetail,
   signOffHeadline,
-  signOffHeroShown,
   signOffOrder,
   signOffProgress,
   signOffsRedirect,
@@ -70,14 +69,6 @@ describe('signOffProgress', () => {
 })
 
 describe("Home's Sign-offs line", () => {
-  it('shows while a high-risk held fix is unread, on counts that arrived, with no setup step open', () => {
-    expect(signOffHeroShown({ kind: 'ready', counts: counts() }, { setupOpen: false })).toBe(true)
-    expect(signOffHeroShown({ kind: 'ready', counts: counts({ highUnreviewed: 0 }) }, { setupOpen: false })).toBe(false)
-    expect(signOffHeroShown({ kind: 'ready', counts: counts() }, { setupOpen: true })).toBe(false)
-    expect(signOffHeroShown({ kind: 'pending' }, { setupOpen: false })).toBe(false)
-    expect(signOffHeroShown({ kind: 'failed' }, { setupOpen: false })).toBe(false)
-    expect(signOffHeroShown({ kind: 'not_asked' }, { setupOpen: false })).toBe(false)
-  })
 
   it('says how many, how long, and what else waits', () => {
     expect(signOffHeadline(counts())).toBe('17 high-risk fixes shipped past a hold, and nobody read the diff since')

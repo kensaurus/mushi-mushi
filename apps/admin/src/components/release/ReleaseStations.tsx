@@ -7,6 +7,7 @@
  */
 
 import { Link } from 'react-router-dom'
+import { StatusGlyph } from '../signal/StatusGlyph'
 import { stationShown, type ReleaseStation, type ReleaseTrainNow } from '../../lib/releaseStations'
 
 const TRAIN_STATE: Record<string, string> = {
@@ -54,37 +55,32 @@ function attentionLabel(s: Pick<ReleaseStation, 'count' | 'stuck' | 'failed' | '
  */
 export function ReleaseStations({ stations, href, stuckHref, testId = 'home-release-stations' }: { stations: ReleaseStation[]; href: string; stuckHref?: string; testId?: string }) {
   return (
-    <ol className="flex flex-wrap gap-x-5 gap-y-1.5" aria-label="Fixes on their way to a release" data-testid={testId}>
+    <ol className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-x-4 gap-y-3" aria-label="Fixes on their way to a release" data-testid={testId}>
       {stations.map((s) => {
         const attention = attentionLabel(s)
         // The number is the work at this step; failed fix runs are named apart ("18 failed"), so
         // "19 Being written or reviewed" no longer counts 18 that stopped (ADR 0131 N4).
         const shown = stationShown(s)
         return (
-        // One line per station (2026-11-16, owner: keep it dense): the count,
-        // then the name and how many are stuck. The tall circles-on-a-track
-        // took 80px for five numbers. Stations wrap on narrow screens.
-        <li key={s.id} className="flex items-center gap-1.5">
+        // The count, the step, and what is stuck there, as one cell of a line (ADR 0147): the number is the
+        // size of a number, and only a step that needs someone takes a colour, with its mark.
+        <li key={s.id} className="min-w-0">
           <Link
             to={(s.stuck > 0 || (s.reverts ?? 0) > 0) && stuckHref ? stuckHref : href}
             aria-label={`${s.label}: ${shown}${attention ? `, ${attention}` : ''}`}
-            // An outlined number on the panel colour; the edge and ink carry the state, never a tint (ADR 0077).
-            className={`flex h-6 min-w-6 max-sm:h-10 max-sm:min-w-10 shrink-0 items-center justify-center rounded-sm border bg-surface-raised px-1 text-xs font-semibold tabular-nums hover:bg-surface-overlay ${
-              attention
-                ? 'border-danger-edge text-danger-foreground'
-                : shown === 0
-                  ? 'border-edge-subtle text-fg-faint'
-                  : s.id === 'merged' || s.id === 'deployed'
-                    ? 'border-ok-edge text-ok-foreground'
-                    : 'border-edge-subtle text-fg'
-            }`}
+            className={`inline-flex min-h-6 min-w-6 items-center text-lg leading-6 font-semibold tabular-nums hover:underline max-sm:min-h-10 max-sm:min-w-10 ${shown === 0 ? 'text-fg-faint' : 'text-fg'}`}
           >
             {shown}
           </Link>
           {/* The station's name and its state chip: labels, not sentences (ADR 0078 metadata). */}
-          <span className="leading-tight" data-meta>
-            <span className="block whitespace-nowrap text-2xs font-medium text-fg-secondary">{s.label}</span>
-            {attention && <span className="block whitespace-nowrap text-2xs font-semibold text-danger-foreground">{attention}</span>}
+          <span className="block" data-meta>
+            <span className="block text-2xs text-fg-secondary">{s.label}</span>
+            {attention && (
+              <span className="flex items-center gap-1 text-2xs font-semibold text-warn-foreground">
+                <StatusGlyph tone="warn" />
+                {attention}
+              </span>
+            )}
           </span>
         </li>
         )

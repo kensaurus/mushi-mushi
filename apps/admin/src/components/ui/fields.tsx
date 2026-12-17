@@ -181,7 +181,7 @@ export function Callout({ children, tone = 'neutral', label, icon, action, class
     <span aria-hidden="true" className={`mt-px shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5 ${CALLOUT_ICON_TONE[tone]}`}>{glyph}</span>
   ) : null
   return (
-    <div role={role} data-testid={testId} className={`border-l-2 px-2.5 py-2 ${CALLOUT_TONE[tone]} ${className}`}>
+    <div role={role} data-testid={testId} data-tone={tone} className={`notice border-l-2 px-2.5 py-2 ${CALLOUT_TONE[tone]} ${className}`}>
       {(label || action) && (
         <div className="mb-1.5 flex items-center justify-between gap-2">
           {label && (

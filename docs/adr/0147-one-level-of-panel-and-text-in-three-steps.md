@@ -32,7 +32,9 @@ Two causes were not in that review:
    12 × 16 px padding, no shadow. A section inside a section draws nothing. One rule in `components.css` does
    both, so a nested box cannot come back by accident.
 2. **Text in clear steps.** The secondary, muted and faint inks are 9.6, 8.1 and 7.1 to 1 on a panel, and at
-   least 5.8 to 1 on every tint. A number is 30 px, a page title 20, body 14, a caption or a unit 12.
+   least 5.8 to 1 on every tint. A lead number is 30 px, a page
+   title 24, body and captions 14, a unit or a caveat 12. The 13 px step is gone: it set most of the console's
+   words, and beside 14 it ranked nothing.
 3. **Place follows priority.** A page answers, in this order: is it all right, what should I do next, what
    changed. Lead numbers keep fixed places; only lists reorder, by risk and then by age. The main column is
    what to act on, the aside is context.
@@ -55,5 +57,5 @@ Lists stay tables and settings stay rows. Panels group them; they never turn a l
 
 - **Cards for everything, 8 px corners, 16–24 px padding, 44–48 px rows**, as the review proposed. That is
   0078 again, which the owner turned down for wasting space. NN/g: cards are harder than lists to compare and search.
-- **Panels on every page in one change.** The pages move one kind at a time
-  (`lib/pageLayout.ts`, `PANEL_PAGES`), each looked at; the list goes when all have moved.
+- **A panel switch per page for good.** The look was tried on 15 live pages at once; none broke, because pages
+  already use the shared sections. Every page has it, and maps (`/explore`, `/graph`) keep their own surface.
