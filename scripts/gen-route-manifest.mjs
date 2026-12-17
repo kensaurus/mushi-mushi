@@ -312,7 +312,7 @@ const count = (list, key) => {
   for (const x of list) out.set(String(key(x)), (out.get(String(key(x))) ?? 0) + 1)
   return [...out.entries()].sort((a, b) => a[0].localeCompare(b[0]))
 }
-const cell = (v) => (v ? String(v).replace(/\|/g, '\\|') : '')
+const cell = (v) => (v ? String(v).replace(/\\/g, '\\\\').replace(/\|/g, '\\|') : '')
 
 /**
  * `routes`: the route files' registrations (collectRoutes); `manifest`: every route, middleware

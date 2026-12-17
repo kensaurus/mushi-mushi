@@ -75,7 +75,7 @@ export function classifyTestFile(source, file = 'x.test.ts') {
   // Names that hold file TEXT: a value read straight from a file, or text cut from one (slice,
   // split, match, replace …, or a helper that returns such text). A value computed BY running the
   // text (a migration applied in PGlite, a query on it) is not text, and does not count.
-  const esc = (r) => r.replace(/\$/g, '\\$')
+  const esc = (r) => r.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
   const readers = new Set()
   for (let changed = true; changed; ) {
     changed = false
