@@ -25,7 +25,7 @@
  *          queue row on (POST /v1/worker/claims/:id/done).
  */
 
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { blockedNote, clearWorktree, commitWithHooks, failureTail, git, hostGitRun, installDeps, pushChecked, runProc, type WorkStage, classifyFailure } from '../commands/work.js'
@@ -120,6 +120,28 @@ async function loosePaths(wt: string, box: RunFn): Promise<string[]> {
   return [...nulPaths(edited.stdout), ...nulPaths(untracked.stdout)]
 }
 
+/** The largest conflicted file (a lockfile, usually) whose markers are looked for; a bigger one is refused. */
+const MAX_RESOLVED_BYTES = 50_000_000
+
+/**
+ * @internal Exported for tests only. The files whose staged text still holds a
+ * conflict marker. Read from the index with git in the sandbox: that is what
+ * the commit will hold, and a path the agent left in the worktree may be a
+ * link to somewhere else. A deleted file has no staged text and passes.
+ */
+export async function stagedWithMarkers(wt: string, files: readonly string[], box: RunFn): Promise<string[]> {
+  const staged = parseLsFiles(await git(wt, ['--literal-pathspecs', 'ls-files', '-s', '-z', '--', ...files], box))
+  const marked: string[] = []
+  for (const f of files) {
+    const blob = staged.get(f)?.get(0)?.split(' ')[1]
+    if (!blob) continue
+    const r = await box('git', ['cat-file', 'blob', blob], { cwd: wt, timeoutMs: 60_000, maxBytes: MAX_RESOLVED_BYTES })
+    if (r.code !== 0 || r.timedOut || r.stdout.length >= MAX_RESOLVED_BYTES) throw new Error(`git could not read the resolved ${f}: ${failureTail(r, 200) || 'it is too big'}`)
+    if (markerLines(r.stdout).length > 0) marked.push(f)
+  }
+  return marked
+}
+
 /** @internal Exported for tests only. The agent's task: these files only, both intents kept, no git commands. */
 export function conflictPromptLocal(t: { repo: string; prNumber: number; base: string; files: readonly string[] }): string {
   return [
@@ -211,9 +233,9 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
       // The rules the result must pass before anything is staged or committed.
       if ((await mergeHead()).code !== 0) return { result: 'refused', detail: 'the merge is no longer in progress (the agent committed, aborted or reset it)' }
       if ((await git(wt, ['rev-parse', 'HEAD'], box)) !== t.headSha) return { result: 'refused', detail: 'HEAD moved during the agent run' }
-      const marked = files.filter((f) => existsSync(join(wt, f)) && markerLines(readFileSync(join(wt, f), 'utf8')).length > 0)
-      if (marked.length) return { result: 'refused', detail: `conflict markers remain in ${marked.slice(0, 5).join(', ')}` }
       await git(wt, ['add', '-A', '--', ...files], box)
+      const marked = await stagedWithMarkers(wt, files, box)
+      if (marked.length) return { result: 'refused', detail: `conflict markers remain in ${marked.slice(0, 5).join(', ')}` }
       const after = parseLsFiles(await git(wt, ['ls-files', '-s', '-z'], box))
       if (conflictedPaths(after).length) return { result: 'refused', detail: `still unmerged: ${conflictedPaths(after).slice(0, 5).join(', ')}` }
       const changed = outsideChanges({ before, after, conflicted: files, loosePaths: (await loosePaths(wt, box)).filter((p) => !looseBefore.has(p)) })
@@ -223,7 +245,7 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
     stage = 'commit'
     // The merge keeps git's own message; the agent identity is its author (ADR 0093).
     const author = agentAuthorArg(agentSpec(o.agent ?? 'cursor').label)
-    await commitWithHooks(wt, ['--no-edit', '--quiet', ...(author ? [author] : [])], o.log, box)
+    await commitWithHooks(wt, ['--no-edit', '--quiet', ...(author ? [author] : [])], o.log, box, o.repoDir)
     // The host takes only the commit id, and checks its parents in Mushi's own mirror.
     const sha = await git(wt, ['rev-parse', 'HEAD'], box)
     const mirror = await ensureMirror({ repoDir: o.repoDir, commonDir: target.git!.commonDir, noHooksDir: emptyDir(), run: runProc })

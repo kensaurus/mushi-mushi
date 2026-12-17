@@ -44,7 +44,7 @@
  *          block shell commands.
  */
 
-import { closeSync, constants as fsConstants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { clearWorktree, defaultBranch, failureTail, git, hostGitRun, installCommand, installDeps, type Api } from '../commands/work.js'
@@ -53,6 +53,7 @@ import { parseAuditCheck, recheckReport } from '../commands/work-recheck.js'
 import { absentHeldByWrapper, patternRoot } from './audit-patterns.js'
 import { withPlainWriting } from '../lib/plain-writing.js'
 import { prepareTarget, type BoxTarget, type Sandbox } from './sandbox.js'
+import { readWorktreeFile } from './worktree-files.js'
 
 /** One model call; the 2026-10-26 loop needed a hard stop at 15 min. */
 const ASK_TIMEOUT_MS = 15 * 60_000
@@ -62,35 +63,7 @@ const MAX_FINDINGS_PER_SCREEN = 3
 /** A finding its model rates lower is not filed (the server's AUDIT_MIN_CONFIDENCE). */
 const MIN_CONFIDENCE = 0.6
 const MAX_PENDING = 20
-const MAX_FILE_BYTES = 1_000_000
 
-/**
- * A file in the worktree read in one go (also used by work-recheck.ts): opened once without
- * following a symlink (a model-named path must not leave the clone), checked on the open handle
- * (a regular file, at most MAX_FILE_BYTES), then read from that same handle. Null when it is not.
- */
-export function readWorktreeFile(path: string, maxBytes = MAX_FILE_BYTES): string | null {
-  let fd: number
-  try {
-    fd = openSync(path, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0))
-  } catch {
-    return null
-  }
-  try {
-    const st = fstatSync(fd)
-    if (!st.isFile() || st.size > maxBytes) return null
-    const buf = Buffer.alloc(st.size)
-    let off = 0
-    while (off < st.size) {
-      const n = readSync(fd, buf, off, st.size - off, off)
-      if (n === 0) break
-      off += n
-    }
-    return buf.subarray(0, off).toString('utf8')
-  } finally {
-    closeSync(fd)
-  }
-}
 const SCRIPT_NAMES = ['lint', 'typecheck', 'test', 'check'] as const
 
 type AuditCheck =
@@ -530,7 +503,8 @@ export async function auditPass(api: Api, claimId: string, o: AuditRunOptions): 
         }
       } else if (scriptRuns < 1) {
         // One script run per pass: they are slow and take memory.
-        const pkg = existsSync(join(wt, 'package.json')) ? (JSON.parse(readFileSync(join(wt, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }) : {}
+        // An earlier finding's script may have run in this worktree: read it as a plain file only.
+        const pkg = JSON.parse(readWorktreeFile(join(wt, 'package.json')) ?? '{}') as { scripts?: Record<string, string> }
         const pm = installCommand((f) => existsSync(join(wt, f)))?.[0] ?? 'npm'
         if (pkg.scripts?.[p.check.script]) {
           if (!depsReady) {

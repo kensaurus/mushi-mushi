@@ -110,6 +110,14 @@ judgement.
    made on and the stash may move; remote-tracking refs and new refs are put
    back quietly; any other ref that moved or vanished is put back and the run
    stops.
+   *Amended 2026-12-17:* the host does not write into a worktree after code ran
+   in it, and it starts neither git nor `gh` there. The red-green check (ADR
+   0083) swaps the base in and the fix back with git in the sandbox, from
+   trees taken before the tests run; the conflict lane looks for markers in
+   the index. What the host must still read (a `package.json`, a branch
+   capture's pictures, ADR 0112) goes through `worker/worktree-files.ts`:
+   plain files of a bounded size, under plain folders, opened without
+   following a link.
 8. **Audit lanes are read-only for both agents.** The code-read audit shows
    the worktree and the repo's git folders read-only. Claude Code gets only
    Read, Grep and Glob with `dontAsk`; Cursor runs in `--mode ask`; and a

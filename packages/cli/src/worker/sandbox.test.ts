@@ -750,6 +750,59 @@ describe.skipIf(!bwrapWorks)('the bubblewrap sandbox, for real', () => {
     }
   }, 120_000)
 
+  // The check runs the agent's own tests in here, and they may change the worktree while they run.
+  it('keeps the red-green check inside: a test that leaves links behind changes nothing outside the worktree, and the fix is back', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-home-'))
+    const run: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})
+    const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim()
+    const clone = join(home, 'clone')
+    mkdirSync(join(clone, 'src'), { recursive: true })
+    sh(clone, 'init', '-q', '-b', 'main')
+    sh(clone, 'config', 'user.email', 'w@example.com')
+    sh(clone, 'config', 'user.name', 'worker')
+    writeFileSync(join(clone, 'package.json'), JSON.stringify({ type: 'module' }))
+    writeFileSync(join(clone, 'src', 'sum.js'), 'export const sum = (a, b) => `${a}${b}`\n')
+    sh(clone, 'add', '-A')
+    sh(clone, 'commit', '-q', '-m', 'first')
+    const wt = join(home, '.cache', 'mushi', 'work', 'clone', 'run6')
+    sh(clone, 'worktree', 'add', '-q', '-b', 'fix6', wt)
+    const outside = join(home, 'outside')
+    mkdirSync(outside)
+    writeFileSync(join(outside, 'sum.js'), 'marker')
+    const opened = await openSandbox({ setting: 'auto', run, home, base: { ...process.env, HOME: home } })
+    if (!opened.ok) throw new Error(`no sandbox: ${opened.why}`)
+    try {
+      const { prepareTarget } = await import('./sandbox.js')
+      const { localRedGreen } = await import('../commands/red-green.js')
+      const { git } = await import('../commands/work.js')
+      const box = opened.sandbox.repo(await prepareTarget(run, clone, wt))
+      const fix = 'export const sum = (a, b) => a + b\n'
+      writeFileSync(join(wt, 'src', 'sum.js'), fix)
+      writeFileSync(
+        join(wt, 'src', 'sum.test.js'),
+        `import { test, after } from 'node:test'
+import assert from 'node:assert'
+import { renameSync, symlinkSync } from 'node:fs'
+import { sum } from './sum.js'
+test('adds', () => assert.equal(sum(1, 2), 3))
+after(() => { if (sum(1, 2) !== 3) { renameSync('src', 'moved'); symlinkSync(${JSON.stringify(outside)}, 'src') } })
+`,
+      )
+      await git(wt, ['add', '-A'], box)
+      const tree = await git(wt, ['write-tree'], box)
+      const r = await localRedGreen(wt, { git: (args) => git(wt, args, box), run: (cmd, args, cwd) => box(cmd, args, { cwd, timeoutMs: 60_000 }) })
+      expect(r).toEqual({ state: 'proven', command: 'node --test src/sum.test.js' })
+      expect(existsSync(join(wt, 'moved', 'sum.test.js'))).toBe(true)
+      expect(readdirSync(outside)).toEqual(['sum.js'])
+      expect(readFileSync(join(outside, 'sum.js'), 'utf8')).toBe('marker')
+      expect(readFileSync(join(wt, 'src', 'sum.js'), 'utf8')).toBe(fix)
+      expect(await git(wt, ['write-tree'], box)).toBe(tree)
+    } finally {
+      await opened.sandbox.close()
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 120_000)
+
   it('gives every run a home of its own, and keeps only the agent sign-in between runs', async () => {
     const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-home-'))
     const run: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})

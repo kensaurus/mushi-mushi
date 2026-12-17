@@ -8,11 +8,18 @@
  *
  * Advisory: the result goes into the commit and the PR ("how it was checked")
  * and flags the PR for a careful review when the test does not show the bug;
- * it never stops the push. "No test" stays a valid, visible state. Files are
+ * it never stops the push. "No test" stays a valid, visible state. The fix is
  * always put back in `finally`.
+ *
+ * The tests are the agent's code and may change the worktree while they run,
+ * so nothing here reads or writes a changed file from outside the sandbox
+ * (ADR 0087). The staged fix is kept as a git tree, and git in the sandbox
+ * (`deps.git`) swaps the base in and the fix back.
  */
-import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { dirname, join, posix, relative } from 'node:path'
+import { MushiCliError } from '../errors.js'
+import { readTextInside } from '../worker/worktree-files.js'
 
 /** @internal Exported for tests only: what the check saw. */
 export type RedGreen =
@@ -30,7 +37,10 @@ interface Proc {
 
 /** @internal Exported for tests only. */
 export interface RedGreenDeps {
-  /** `git <args>` in the worktree; resolves stdout, rejects on failure. */
+  /**
+   * `git <args>` in the worktree, in the sandbox: the agent's tests may have
+   * changed any path in it. Resolves stdout, rejects on failure.
+   */
   git: (args: string[]) => Promise<string>
   /**
    * Runs one test command; never rejects. The tests were written by an agent
@@ -102,7 +112,7 @@ function scriptRunner(wt: string, file: string): Runner | 'unrunnable' | null {
     if (existsSync(pkg)) {
       let scripts: Record<string, unknown> = {}
       try {
-        scripts = (JSON.parse(readFileSync(pkg, 'utf8')) as { scripts?: Record<string, unknown> }).scripts ?? {}
+        scripts = (JSON.parse(readTextInside(wt, pkg) ?? '{}') as { scripts?: Record<string, unknown> }).scripts ?? {}
       } catch {
         /* unreadable package.json: keep looking up */
       }
@@ -150,12 +160,8 @@ function nodeTestFor(wt: string, dir: string, file: string): Runner | null {
 }
 
 /** A file written for Node's own runner (`import … from 'node:test'`). */
-function importsNodeTest(abs: string): boolean {
-  try {
-    return /\bfrom\s+['"]node:test['"]|\brequire\(\s*['"]node:test['"]\s*\)/.test(readFileSync(abs, 'utf8'))
-  } catch {
-    return false
-  }
+function importsNodeTest(wt: string, file: string): boolean {
+  return /\bfrom\s+['"]node:test['"]|\brequire\(\s*['"]node:test['"]\s*\)/.test(readTextInside(wt, join(wt, file)) ?? '')
 }
 
 /** The nearest package.json from `dir` up names the runner (a dependency or a script). */
@@ -164,7 +170,7 @@ function usesRunner(dir: string, wt: string, kind: 'vitest' | 'jest'): boolean {
     const pkg = join(d, 'package.json')
     if (existsSync(pkg)) {
       try {
-        const j = JSON.parse(readFileSync(pkg, 'utf8')) as Record<string, Record<string, string> | undefined>
+        const j = JSON.parse(readTextInside(wt, pkg) ?? '{}') as Record<string, Record<string, string> | undefined>
         const deps = { ...j.dependencies, ...j.devDependencies }
         if (kind in deps || Object.values(j.scripts ?? {}).some((s) => new RegExp(`\\b${kind}\\b`).test(s))) return true
       } catch {
@@ -203,7 +209,7 @@ export function testCommands(wt: string, tests: readonly string[], node = proces
     const found = jsRunner(wt, dir)
     const fromScript = scriptRunner(wt, t)
     if (fromScript === 'unrunnable') return null
-    const runner: Runner | null = fromScript ?? (importsNodeTest(join(wt, t)) ? nodeTestFor(wt, dir, t) : found ? { ...found, cwd: dir } : null)
+    const runner: Runner | null = fromScript ?? (importsNodeTest(wt, t) ? nodeTestFor(wt, dir, t) : found ? { ...found, cwd: dir } : null)
     if (!runner) return null
     const pre = runner.kind === 'node-test' ? runner.pre ?? ['--test'] : []
     const key = `${runner.kind}:${runner.cwd}:${runner.kind === 'node-test' ? `${runner.tsx ?? 'node'} ${pre.join(' ')}` : ''}`
@@ -248,18 +254,14 @@ function notPickedUp(label: string): RedGreen {
 export async function localRedGreen(wt: string, deps: RedGreenDeps): Promise<RedGreen> {
   let rows: string
   try {
-    rows = await deps.git(['diff', '--cached', '--no-renames', '--name-status', 'HEAD'])
+    // -z: a path with a quote, a tab or a letter outside ASCII comes as it is.
+    rows = await deps.git(['diff', '--cached', '--no-renames', '--name-status', '-z', 'HEAD'])
   } catch (err) {
     return { state: 'skipped', reason: `git could not list the change (${err instanceof Error ? err.message : String(err)})` }
   }
-  const changed = rows
-    .split('\n')
-    .filter(Boolean)
-    .map((r) => {
-      const [status, path] = r.split('\t')
-      return { status: status ?? '', path: (path ?? '').replace(/\\/g, '/') }
-    })
-    .filter((c) => c.path)
+  const fields = rows.split('\0')
+  const changed: Array<{ status: string; path: string }> = []
+  for (let i = 0; i + 1 < fields.length; i += 2) changed.push({ status: fields[i]!.trim(), path: fields[i + 1]! })
   const tests = changed.filter((c) => c.status !== 'D' && isTestFile(c.path)).map((c) => c.path)
   const sources = changed.filter((c) => !isTestFile(c.path))
   if (tests.length === 0) return { state: 'skipped', reason: 'the agent added or changed no test' }
@@ -268,37 +270,47 @@ export async function localRedGreen(wt: string, deps: RedGreenDeps): Promise<Red
   if (!groups) return { state: 'skipped', reason: 'no test runner Mushi can run here (vitest, jest, pytest or go test)' }
   const command = groups.map((g) => g.label).join('; ')
 
-  const green = await runAll(groups, deps)
-  if (green.notPickedUp) return notPickedUp(green.notPickedUp)
-  if (!green.ok) return { state: 'fails_with_fix', command, detail: green.detail }
-
-  // Without the fix: each changed source file as it was on the base.
-  const saved = new Map<string, Buffer | null>()
+  // Both sides as git trees, read before any test runs: what the tests do to the index, HEAD or a file changes neither.
+  let trees: { base: string; fix: string }
   try {
-    for (const s of sources) {
-      const abs = join(wt, s.path)
-      saved.set(s.path, existsSync(abs) ? readFileSync(abs) : null)
-      if (s.status === 'A') rmSync(abs, { force: true })
+    trees = { base: await deps.git(['rev-parse', '--verify', 'HEAD^{tree}']), fix: await deps.git(['write-tree']) }
+  } catch (err) {
+    return { state: 'skipped', reason: `git could not keep a copy of the change (${err instanceof Error ? err.message : String(err)})` }
+  }
+  const paths = sources.map((s) => s.path)
+
+  try {
+    const green = await runAll(groups, deps)
+    if (green.notPickedUp) return notPickedUp(green.notPickedUp)
+    if (!green.ok) return { state: 'fails_with_fix', command, detail: green.detail }
+    try {
+      await swapFiles(deps, trees.fix, trees.base, paths)
+    } catch (err) {
+      return { state: 'skipped', reason: `the base files could not be put back for the check (${err instanceof Error ? err.message : String(err)})` }
     }
-    // The base bytes, exactly: `git restore` writes the work tree only (the
-    // staged fix stays staged), binary-safe and untrimmed.
-    const onBase = sources.filter((s) => s.status !== 'A').map((s) => s.path)
-    if (onBase.length > 0) await deps.git(['restore', '--source=HEAD', '--worktree', '--', ...onBase])
     const red = await runAll(groups, deps)
     if (red.notPickedUp) return notPickedUp(red.notPickedUp)
     return red.ok ? { state: 'passes_without_fix', command } : { state: 'proven', command }
-  } catch (err) {
-    return { state: 'skipped', reason: `the base files could not be put back for the check (${err instanceof Error ? err.message : String(err)})` }
   } finally {
-    for (const [path, content] of saved) {
-      const abs = join(wt, path)
-      if (content === null) rmSync(abs, { force: true })
-      else {
-        mkdirSync(dirname(abs), { recursive: true })
-        writeFileSync(abs, content)
-      }
+    // A fix that is not wholly back must not be committed: this ends the run, and the change is kept.
+    try {
+      await swapFiles(deps, trees.base, trees.fix, paths)
+      await deps.git(['read-tree', '--reset', trees.fix])
+    } catch (err) {
+      throw new MushiCliError('E_INTERNAL', `the fix could not be put back after the red-green check: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
+}
+
+/**
+ * Turn `paths` in the worktree from tree `from` into tree `to`, byte for byte,
+ * with git in the sandbox only. With `from` in the index, every path is in one
+ * of the two, and `restore` removes the ones `to` does not have. Git never
+ * writes through a link: it replaces the link.
+ */
+async function swapFiles(deps: RedGreenDeps, from: string, to: string, paths: readonly string[]): Promise<void> {
+  await deps.git(['read-tree', '--reset', from])
+  await deps.git(['--literal-pathspecs', 'restore', `--source=${to}`, '--worktree', '--', ...paths])
 }
 
 /** The line the commit and the PR carry for the check. */

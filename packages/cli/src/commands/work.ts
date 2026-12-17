@@ -480,18 +480,18 @@ const FOOTER_LIKE = /^(?:[\w-]+(?:\([^)]*\))?!?:|BREAKING[ -]CHANGE\b)/i
  * Puts the `ai-generated` label on a PR `mushi work` opened (EU AI Act
  * Art. 50). GitHub's add-labels endpoint creates the label on first use.
  * Best effort: when the repo refuses it, the PR's first line and the commit
- * trailer still mark the change.
+ * trailer still mark the change. From an empty folder: gh never reads the
+ * worktree an agent touched.
  * @internal Exported for tests only.
  */
 export async function labelAiGenerated(
-  wt: string,
   prUrl: string,
   log: (line: string) => void,
   run: (cmd: string, args: readonly string[], opts: { cwd?: string; timeoutMs?: number }) => Promise<Pick<Proc, 'code' | 'stdout' | 'stderr'>> = runProc,
 ): Promise<boolean> {
   const m = /github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/.exec(prUrl)
   if (!m) return false
-  const r = await run('gh', ['api', '--method', 'POST', `repos/${m[1]}/${m[2]}/issues/${m[3]}/labels`, '-f', `labels[]=${AI_GENERATED_LABEL}`], { cwd: wt, timeoutMs: 60_000 })
+  const r = await run('gh', ['api', '--method', 'POST', `repos/${m[1]}/${m[2]}/issues/${m[3]}/labels`, '-f', `labels[]=${AI_GENERATED_LABEL}`], { cwd: emptyDir(), timeoutMs: 60_000 })
   if (r.code !== 0) log(`  label: ${AI_GENERATED_LABEL} not added (${failureTail(r, 200)}); the PR's first line and the commit trailer still say so`)
   return r.code === 0
 }
@@ -1322,6 +1322,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
       ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), redGreenSaid, [detail.id, ...(detail.combined ?? []).map((r) => r.id)].map((id) => `Mushi report: ${id}`).join('\n'), `Made by a local ${spec.label} agent through \`mushi work\`.`), ...agentCommitArgs({ reportId: detail.id, agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })],
       o.log,
       box,
+      o.repoDir,
     )
     // From here the host takes only the commit's id: checked, then pushed from Mushi's own mirror (work-push.ts).
     const sha = await git(wt, ['rev-parse', 'HEAD'], box)
@@ -1363,7 +1364,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     const pr = await runProc('gh', ['pr', 'create', ...(ghRepo ? ['-R', ghRepo] : []), '--draft', '--base', base, '--head', branch, '--title', prTitle(detail.summary, detail.id), '--body', body], { cwd: ghRepo ? emptyDir() : o.repoDir })
     const prUrl = pr.stdout.match(/https:\/\/github\.com\/\S+\/pull\/\d+/)?.[0] ?? null
     if (!prUrl) throw new MushiCliError('E_INTERNAL', `gh pr create failed: ${failureTail(pr)}`)
-    await labelAiGenerated(wt, prUrl, o.log)
+    await labelAiGenerated(prUrl, o.log)
     await close(submitPayload({ branch, prUrl, commitSha: sha, filesChanged: files, linesChanged: lines, summary: whatChanged || prTitle(detail.summary, detail.id) }))
     // The AI review gate (ADR 0030) only queues cloud agents' PRs by itself.
     await api(`/v1/admin/fixes/${fixId}/review`, { method: 'POST', body: '{}' }).catch((err: unknown) =>
@@ -1487,7 +1488,7 @@ export async function followUpOne(
     }
     o.onStage?.('commit')
     await git(wt, ['add', '-A'], box)
-    await commitWithHooks(wt, ['--quiet', '-m', ask ? 'fix: make the changes a person asked for' : `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`), ...agentCommitArgs({ agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })], o.log, box)
+    await commitWithHooks(wt, ['--quiet', '-m', ask ? 'fix: make the changes a person asked for' : `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`), ...agentCommitArgs({ agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })], o.log, box, o.repoDir)
     // The host takes only the commit's id: one commit on the reviewed head, pushed from Mushi's mirror.
     const sha = await git(wt, ['rev-parse', 'HEAD'], box)
     const mirror = await ensureMirror({ repoDir: o.repoDir, commonDir: target.git!.commonDir, noHooksDir: emptyDir(), run: runProc })
@@ -1587,18 +1588,19 @@ export function isMissingModuleFailure(message: string): boolean {
 const FALLBACK_COMMITTER = { name: 'Mushi worker', email: 'mushi-worker@users.noreply.github.com' }
 
 /**
- * @internal Exported for tests only. Give the worktree a committer the
- * sandbox can see. Sandboxed git has no home folder, so the machine's
+ * @internal Exported for tests only. Give the clone's worktrees a committer
+ * the sandbox can see. Sandboxed git has no home folder, so the machine's
  * ~/.gitconfig is out of its reach and a commit stopped with "Committer
  * identity unknown" after the fix had passed its red-green check (P4 host,
  * 2026-12-04). Read on the host: git's own user.name/email, else the gh
  * account's GitHub no-reply address, else a fixed Mushi worker one; then write
- * them into the worktree's own config (--local). A worktree that already has
- * its own identity is left alone.
+ * them into the clone's own config (--local), which its worktrees share. A
+ * clone that already has its own identity is left alone. Asked in the clone,
+ * never in the worktree: host git does not run where an agent ran (ADR 0087).
  */
-export async function ensureCommitIdentity(wt: string, run: RunFn = hostGitRun, gh: RunFn = runProc): Promise<{ name: string; email: string }> {
+export async function ensureCommitIdentity(repoDir: string, run: RunFn = hostGitRun, gh: RunFn = runProc): Promise<{ name: string; email: string }> {
   const read = async (args: string[]) => {
-    const r = await run('git', ['config', ...args], { cwd: wt, timeoutMs: GIT_TIMEOUT_MS })
+    const r = await run('git', ['config', ...args], { cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS })
     return r.code === 0 ? r.stdout.trim() : ''
   }
   const localName = await read(['--local', 'user.name'])
@@ -1607,7 +1609,7 @@ export async function ensureCommitIdentity(wt: string, run: RunFn = hostGitRun, 
   let name = await read(['user.name'])
   let email = await read(['user.email'])
   if (!name || !email) {
-    const u = await gh('gh', ['api', 'user', '--jq', '(.login) + " " + (.id|tostring)'], { cwd: wt, timeoutMs: GIT_TIMEOUT_MS })
+    const u = await gh('gh', ['api', 'user', '--jq', '(.login) + " " + (.id|tostring)'], { cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS })
     const [login, id] = u.code === 0 ? u.stdout.trim().split(/\s+/) : []
     if (login && id && /^\d+$/.test(id)) {
       name ||= login
@@ -1616,19 +1618,19 @@ export async function ensureCommitIdentity(wt: string, run: RunFn = hostGitRun, 
   }
   name ||= FALLBACK_COMMITTER.name
   email ||= FALLBACK_COMMITTER.email
-  await run('git', ['config', '--local', 'user.name', name], { cwd: wt, timeoutMs: GIT_TIMEOUT_MS })
-  await run('git', ['config', '--local', 'user.email', email], { cwd: wt, timeoutMs: GIT_TIMEOUT_MS })
+  await run('git', ['config', '--local', 'user.name', name], { cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS })
+  await run('git', ['config', '--local', 'user.email', email], { cwd: repoDir, timeoutMs: GIT_TIMEOUT_MS })
   return { name, email }
 }
 
 /**
  * Commit in the sandbox (`box`: the repo's commit hooks are repo code); when a
  * hook failed only because dependencies are missing, install them and commit
- * once more. Used by worker/conflicts.ts too. The committer is set on the
- * worktree first, read on the host (ensureCommitIdentity).
+ * once more. Used by worker/conflicts.ts too. The committer is set first, on
+ * the host, in the clone the worktree belongs to (`repoDir`, ensureCommitIdentity).
  */
-export async function commitWithHooks(wt: string, args: string[], log: (line: string) => void, box: RunFn, identity: (wt: string) => Promise<unknown> = ensureCommitIdentity): Promise<void> {
-  await identity(wt)
+export async function commitWithHooks(wt: string, args: string[], log: (line: string) => void, box: RunFn, repoDir: string, identity: (repoDir: string) => Promise<unknown> = ensureCommitIdentity): Promise<void> {
+  await identity(repoDir)
   try {
     await git(wt, ['commit', ...args], box)
   } catch (err) {

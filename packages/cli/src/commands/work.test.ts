@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.js'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -763,7 +763,7 @@ describe('commitWithHooks', () => {
     const { root, sh } = repoWithHook((r) => `#!/bin/sh\nif [ -f '${r}/.flaky-seen' ]; then exit 0; fi\ntouch '${r}/.flaky-seen'\necho '┃  typecheck-changed ❯ '\necho '🥊 typecheck-changed (3.25 seconds)'\nexit 1\n`)
     const logs: string[] = []
     try {
-      await commitWithHooks(root, ['-q', '-m', 'fix: a thing'], (l) => logs.push(l), plainBox)
+      await commitWithHooks(root, ['-q', '-m', 'fix: a thing'], (l) => logs.push(l), plainBox, root)
       expect(sh(root, 'log', '--oneline').trim()).toContain('fix: a thing')
       expect(logs[0]).toContain('running the hooks once more')
       expect(logs[1]).toContain('passed the second time')
@@ -775,7 +775,7 @@ describe('commitWithHooks', () => {
   it.skipIf(process.platform === 'win32')("a pre-commit hook that fails twice is the change's failure", async () => {
     const { root, sh } = repoWithHook(() => `#!/bin/sh\necho '┃  typecheck-changed ❯ '\necho 'src/a.ts(3,1): error TS2322: nope'\necho '🥊 typecheck-changed (40 seconds)'\nexit 1\n`)
     try {
-      await expect(commitWithHooks(root, ['-q', '-m', 'fix: a thing'], () => {}, plainBox)).rejects.toThrow(/hook steps failed: typecheck-changed/)
+      await expect(commitWithHooks(root, ['-q', '-m', 'fix: a thing'], () => {}, plainBox, root)).rejects.toThrow(/hook steps failed: typecheck-changed/)
       expect(() => sh(root, 'log', '--oneline')).toThrow()
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -834,8 +834,31 @@ describe('ensureCommitIdentity', () => {
       order.push('commit')
       return { code: 0, stdout: '', stderr: '' }
     })
-    await commitWithHooks('/wt', ['-q', '-m', 'x'], () => {}, box as never, async () => void order.push('identity'))
-    expect(order).toEqual(['identity', 'commit'])
+    await commitWithHooks('/wt', ['-q', '-m', 'x'], () => {}, box as never, '/clone', async (dir) => void order.push(`identity in ${dir}`))
+    expect(order).toEqual(['identity in /clone', 'commit'])
+  })
+
+  // ADR 0087: the agent may have pointed the worktree's `.git` somewhere else.
+  it.skipIf(process.platform === 'win32')('asks and writes the identity in the clone, never through the worktree', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mushi-work-identity-'))
+    const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim()
+    try {
+      const clone = join(root, 'clone')
+      const other = join(root, 'other')
+      for (const d of [clone, other]) sh(root, 'init', '-q', '-b', 'main', d)
+      sh(clone, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'first')
+      const wt = join(root, 'wt')
+      sh(clone, 'worktree', 'add', '-q', '--detach', wt)
+      rmSync(join(wt, '.git'))
+      writeFileSync(join(wt, '.git'), `gitdir: ${join(other, '.git')}\n`)
+      const before = readFileSync(join(other, '.git', 'config'), 'utf8')
+      const box = vi.fn(async () => ({ code: 0, stdout: '', stderr: '', timedOut: false }))
+      await commitWithHooks(wt, ['-q', '-m', 'x'], () => {}, box as never, clone)
+      expect(readFileSync(join(other, '.git', 'config'), 'utf8')).toBe(before)
+      expect(sh(clone, 'config', '--local', 'user.name')).not.toBe('')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 
