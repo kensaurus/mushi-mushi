@@ -12,7 +12,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { canReach, loadCursorReach, repoKey } from './cursor-repo-reach.ts'
 import { checkCursorKeyRef } from './cursor-key-check.ts'
 import type { CursorPool } from './cursor-usage.ts'
-import { countOpenFixPrs, decideOpenPrCap, type BrakeVerdict, type OpenFixPrRow } from './autofix-brakes.ts'
+import { decideOpenPrCap, type BrakeVerdict } from './autofix-brakes.ts'
+import { readOpenFixPrs } from './open-fix-prs-db.ts'
 import {
   classifySpendDownRun,
   SPEND_DOWN_SAMPLE_MAX_AGE_DAYS,
@@ -345,7 +346,8 @@ export async function keyDispatchesToday(
  * The open-PR brake (autofix-brakes.ts decideOpenPrCap) as fix-worker applies it to an automatic fix
  * (fix-gates.ts autofixBrakeVerdict), read before spend-down creates a job: a job the brake refuses
  * is created, skipped at once, and used the key's daily limit (2026-12-16). Same reads: the app's
- * autofix_max_open_prs (missing column = the default cap) and its unmerged fix PRs. An unreadable
+ * autofix_max_open_prs (missing column = the default cap) and its unmerged fix PRs, without those that
+ * wait only for a person to read them (open-fix-prs-db.ts). An unreadable
  * count refuses, as fix-worker does (a failed read is never "0 open").
  */
 export async function openPrBrake(db: SupabaseClient, projectId: string): Promise<BrakeVerdict> {
@@ -358,16 +360,9 @@ export async function openPrBrake(db: SupabaseClient, projectId: string): Promis
     const raw = (first.data as { autofix_max_open_prs?: unknown } | null)?.autofix_max_open_prs
     cap = raw === undefined ? undefined : typeof raw === 'number' ? raw : null
   }
-  const { data, error } = await db
-    .from('fix_attempts')
-    .select('pr_url, pr_number, pr_state, merged_at, status')
-    .eq('project_id', projectId)
-    .not('pr_url', 'is', null)
-    .is('merged_at', null)
-    .or('pr_state.in.(open,draft),pr_state.is.null')
-    .limit(1000)
-  if (error) return { allowed: false, brake: 'open_pr_cap', reason: 'Skipped: could not count the Mushi Mushi fixes waiting for review; the next tick tries again.' }
-  return decideOpenPrCap(countOpenFixPrs((data ?? []) as unknown as OpenFixPrRow[]), cap)
+  const open = await readOpenFixPrs(db, projectId)
+  if ('error' in open) return { allowed: false, brake: 'open_pr_cap', reason: 'Skipped: could not count the Mushi Mushi fixes waiting for review; the next tick tries again.' }
+  return decideOpenPrCap(open.counted, cap, open.waitingForRead)
 }
 
 /**

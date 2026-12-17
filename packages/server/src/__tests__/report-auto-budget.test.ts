@@ -229,7 +229,7 @@ describe('Decide for me on report 156e1414 (runAutoDecide)', () => {
       { id: 'a1457', report_id: 'r156', pr_url: 'u1457', pr_state: 'open', merged_at: null, created_at: '2026-12-09T15:41:58Z' },
       { id: 'a1414', report_id: 'r156', pr_url: 'u1414', pr_state: 'closed', merged_at: null, created_at: '2026-12-07T00:55:11Z' },
     ]
-    const review = { id: 'rv', fix_attempt_id: 'a1457', status: 'completed', verdict: 'hold', head_sha: 'h1', fixes_report: true, skip_reason: null, completed_at: LONG_AGO, comment_url: null, created_at: LONG_AGO, possibly_already_fixed: possiblyAlreadyFixed }
+    const review = { id: 'rv', fix_attempt_id: 'a1457', status: 'completed', risk: 'low', verdict: 'hold', head_sha: 'h1', fixes_report: true, skip_reason: null, completed_at: LONG_AGO, comment_url: null, created_at: LONG_AGO, possibly_already_fixed: possiblyAlreadyFixed }
     const { db, queries } = createFakeDb((q: FakeQuery) => {
       if (q.table === 'project_settings') return { data: [{ project_id: 'p1' }] }
       if (q.table === 'fix_attempts' && q.op === 'select') {
@@ -249,6 +249,8 @@ describe('Decide for me on report 156e1414 (runAutoDecide)', () => {
       token: async () => 'tok',
       pull: async (_t, _r, n) => ({ number: n, draft: false, state: 'open', merged: false, headSha: 'h1', htmlUrl: null, headRef: null, baseRef: 'main' }),
       checks: async () => ({ pending: 0, failed: [], ran: ['test'] }),
+      // A small console layout fix: low risk, so it is the agent's work, not a person's read (2026-12-17).
+      files: async () => ({ files: [{ filename: 'apps/admin/src/components/Panel.tsx' }], complete: true }),
       closePr: async (_t, _r, n) => {
         closed.push(n)
       },
