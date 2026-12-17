@@ -7,7 +7,7 @@
  *          operator also sees the platform switches. Every change is checked
  *          again and audited on the server (routes/safety.ts).
  */
-import { saveSetting, useSettingMarks } from '../lib/settingMarks'
+import { saveSetting, useSettingMarks, type SettingMarks } from '../lib/settingMarks'
 import { SettingMarkChip } from '../components/settings/SettingMarkChip'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { NoAppState } from '../components/NoAppState'
@@ -121,7 +121,7 @@ function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit:
 }
 
 /** The Mushi operator moves a release flag on, or pulls it back, without a deploy. */
-function FlagRow({ flag, onSave }: { flag: ReleaseFlagView; onSave: (stage: ReleaseStage, reason: string) => Promise<void> }) {
+function FlagRow({ flag, onSave, marks }: { flag: ReleaseFlagView; onSave: (stage: ReleaseStage, reason: string) => Promise<void>; marks?: SettingMarks | null }) {
   const [stage, setStage] = useState<ReleaseStage>(flag.stage)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -134,6 +134,7 @@ function FlagRow({ flag, onSave }: { flag: ReleaseFlagView; onSave: (stage: Rele
         <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">Stage: {STAGE_WORDS[flag.stage]}</span>
         <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">{flag.override ? 'set by the operator' : 'from the code'}</span>
         <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-faint">remove by {flag.removeBy}</span>
+        <SettingMarkChip marks={marks} keys={[`release_flag.${flag.name}`]} />
       </div>
       <details className="text-xs text-fg-secondary">
         <summary className="cursor-pointer select-none hover:text-fg">What it changes</summary>
@@ -615,7 +616,7 @@ export function SafetyStopsPage() {
               {data.canManagePlatform && data.ring.flags.length > 0 && (
                 <ul className="mt-4 space-y-3 border-t border-edge-subtle pt-3" data-testid="safety-flags">
                   {data.ring.flags.map((f) => (
-                    <FlagRow key={f.name} flag={f} onSave={(stage, reason) => send('Release flag saved.', `/v1/admin/safety/flags/${encodeURIComponent(f.name)}`, 'PUT', { stage, reason }, `Release flag ${f.name}: ${stage}`)} />
+                    <FlagRow key={f.name} flag={f} marks={marks.marks} onSave={(stage, reason) => send('Release flag saved.', `/v1/admin/safety/flags/${encodeURIComponent(f.name)}`, 'PUT', { stage, reason }, `Release flag ${f.name}: ${stage}`)} />
                   ))}
                 </ul>
               )}

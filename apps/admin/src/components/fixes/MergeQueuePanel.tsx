@@ -168,7 +168,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     const before = release
     setRelease({ ...release, ...patch })
     setSaving(true)
-    const res = await saveSetting(proof.ask, patch.autoDecide === true ? 'Decide for me: on' : 'How fixes are released', () => saveReleaseSettings(projectId, patch))
+    const res = await saveSetting(proof.ask, patch.autoDecide === true ? 'Decide for me: on' : patch.mergeWithoutCi === true ? 'Merge without CI: on' : patch.readyLocalDrafts === true ? 'Ready worker drafts: on' : 'How fixes are released', () => saveReleaseSettings(projectId, patch))
     setSaving(false)
     if (!res) {
       setRelease(before)
@@ -180,10 +180,9 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       return
     }
     // Read back who changed Decide for me, when and why, for the panel line.
-    if (patch.autoDecide !== undefined) {
-      void load()
-      marks.reload()
-    }
+    if (patch.autoDecide !== undefined) void load()
+    // Who set it now, and whether that was verified.
+    marks.reload()
   }
 
   const saveDecide = async () => {
@@ -335,6 +334,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             disabled={saving}
             onChange={(mergeWithoutCi) => void saveRelease({ mergeWithoutCi })}
           />
+          <SettingMarkChip marks={marks.marks} keys={['merge_without_ci']} />
           <Toggle
             label="Ready worker drafts"
             ariaLabel="Let Mushi Mushi mark local worker drafts ready after a merge review"
@@ -342,6 +342,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             disabled={saving}
             onChange={(readyLocalDrafts) => void saveRelease({ readyLocalDrafts })}
           />
+          <SettingMarkChip marks={marks.marks} keys={['ready_local_drafts']} />
           <Toggle
             label="Only the owner merges"
             ariaLabel="Let nothing merge in this app except an owner, who is asked to verify it is them"
@@ -349,6 +350,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             disabled={saving}
             onChange={(ownerMergesOnly) => void saveRelease({ ownerMergesOnly })}
           />
+          <SettingMarkChip marks={marks.marks} keys={['owner_merges_only']} />
         </div>
       )}
       {decidePending !== null && (

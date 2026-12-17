@@ -26942,6 +26942,24 @@ robots:
 
 Cursor and Firecrawl credits that lapse at the end of a period are worth more spent on your apps. This page shows when each key's credits expire and lists every place Mushi Mushi can spend them, with a switch for each. The full form behind each switch stays where it was (Settings → AI keys, Settings → Web tools, Inventory → Discovery); this page answers one question: is anything spending them, and on what?
 
+## What the credit bought
+
+The first section shows, for each Cursor account, what its credit bought in its current period
+(the month before its meter resets):
+
+- **Written → Approved → Shipped → Confirmed**: pull requests, not fix runs, because one pull
+  request can take several runs. Shipped counts every way a fix merged, the console included.
+  Confirmed means the bug reads verified after the fix shipped.
+- **One bar per pool**: Cursor meters first-party models and other models apart, so the two are
+  never added. Each bar splits the pool's use into writing fixes, reviewing them, planning, and
+  the part no run claims (audits, or your own editor use).
+- **At most … per shipped fix**: Cursor reports no cost per run, so a run gets its share of the
+  meter's rise while it ran. Other use of the account in that time lands on it too, so each share
+  is an upper bound. A chip says how many runs of each kind have a share at all.
+- **Stuck**: approved but not merged, waiting for you, or closed without merging, each linked.
+
+Fix runs with no routing record are counted apart below the accounts: their credit is not known.
+
 ## Who fixes your bugs, and who pays
 
 The first section answers, for every app in the team, whether a bug can be fixed now, who
@@ -27081,6 +27099,19 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 5. **Where flow breaks**, then the health lights and the app card.
 
 A new app shows its setup steps instead of 3 to 5.
+
+## Security findings
+
+When security findings are open on the app, Home's first line says how many, how sure they are,
+and what is being done: held, fix written and waiting for a merge, being fixed, waiting for a
+release, or not started. Until a finding is rated it reads "not rated yet" and is never red. "Read
+against the code by a second model" is as far as a check goes; only "reproduced" means someone made
+it happen. **See them, worst first** opens the same findings on Bugs.
+
+Some findings were filed by audits before Mushi Mushi could tell which were security findings.
+While any of those are open, the line adds "+ N filed by audits, not sorted yet", linked to them,
+and never claims its count is complete. When none is counted but such filings exist, it says
+"none counted yet", never 0.
 
 ## App card
 
@@ -31771,6 +31802,12 @@ that well. They count every visit that measured them, whether or not anyone repo
 marked **reporters only** come from reports, so they describe people already in trouble. An app
 sends visit numbers after you update `@mushi-mushi/web`; see
 [Page speed per session](/sdks/analytics#page-speed-per-session).
+
+### When counts fall after a correction
+
+Reports an AI agent filed from audits used to count as your team's. When Mushi Mushi moves them to
+Agents, the counts for your team and for everyone fall. For 30 days after that, Promises and Home
+say when it happened and how many moved, so the drop never reads as an improvement.
 
 ### What waits for you to read
 

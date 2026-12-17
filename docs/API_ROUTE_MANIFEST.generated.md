@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-17 · **1129** routes, 30 middleware, 505 forwarders.
+> Generated: 2026-12-17 · **1130** routes, 30 middleware, 506 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -32,7 +32,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 608 |
+| `jwtAuth` | 609 |
 | `jwtOrApiKey` | 1 |
 | `public` | 64 |
 | `requireAuth` | 28 |
@@ -43,14 +43,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | --- | ---: |
 | `adminOrApiKey` | 360 |
 | `apiKey` | 62 |
-| `jwt` | 643 |
+| `jwt` | 644 |
 | `public` | 56 |
 | `service` | 8 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 48 |
-| `checked` | 942 |
+| `checked` | 943 |
 | `delegated` | 2 |
 | `key` | 51 |
 | `none` | 36 |
@@ -61,7 +61,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1061 |
+| `internal` | 1062 |
 | `public` | 68 |
 
 ## Routes by path
@@ -134,6 +134,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/byok/browserbase` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | PUT | `/v1/admin/byok/browserbase` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | POST | `/v1/admin/byok/browserbase/test` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| GET | `/v1/admin/byok/credit-bought` | `jwtAuth` | jwt | checked | loadCreditBought, resolveOwnedProject, scopedOwnedProjectIds | internal | api-repo | `packages/server/supabase/functions/api/routes/credit-bought.ts` |
 | GET | `/v1/admin/byok/credits` | `adminOrApiKey` | adminOrApiKey | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | GET | `/v1/admin/byok/cursor/models` | `jwtAuth` | jwt | checked | cursorKeyById, resolveOwnedProject | internal | api-ext | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
 | DELETE | `/v1/admin/byok/firecrawl` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
@@ -1254,6 +1255,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/byok/anthropic/models` | api | api-ext |
 | ALL | `/v1/admin/byok/browserbase` | api | api-repo |
 | ALL | `/v1/admin/byok/browserbase/test` | api | api-repo |
+| ALL | `/v1/admin/byok/credit-bought` | api | api-repo |
 | ALL | `/v1/admin/byok/credits` | api | api-repo |
 | ALL | `/v1/admin/byok/cursor/models` | api | api-ext |
 | ALL | `/v1/admin/byok/firecrawl` | api | api-repo |

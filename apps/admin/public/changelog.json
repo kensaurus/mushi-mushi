@@ -29,6 +29,18 @@
       "summary": "Before you approve a CLI sign-in, the page says when it started and from roughly which address, for example \"Started 2 minutes ago from 203.0.113.x\". Approve only if you started it yourself: a code someone else sent you is a way into your account. The full address is never shown."
     },
     {
+      "id": "2026-12-17-unsorted-audit-filings",
+      "date": "2026-12-17",
+      "title": "Home says when it cannot count every security finding yet",
+      "summary": "Some findings were filed by audits before Mushi Mushi could tell which were security findings. While any are open, Home's security line adds \"+ N filed by audits, not sorted yet\", linked to them, instead of a count that looks complete. Merge without CI, worker drafts, release flags and each spend limit now also say who set them and whether that was verified. When reports an agent filed move from Your team to Agents, Promises and Home say so for 30 days: counts fall because of that correction."
+    },
+    {
+      "id": "2026-12-17-credit-bought",
+      "date": "2026-12-17",
+      "title": "Spend credits shows what each Cursor account's credit bought",
+      "summary": "For each account this period: pull requests written, approved, shipped and confirmed; what each pool's credit went to (writing, reviewing, planning, and what no run claims); the credit per shipped fix, at most; and what is stuck, with links."
+    },
+    {
       "id": "2026-12-17-retired-plans-not-sold",
       "date": "2026-12-17",
       "title": "Retired plans can no longer be bought, and upgrade prompts say tax is extra",

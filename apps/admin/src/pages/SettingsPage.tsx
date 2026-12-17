@@ -67,6 +67,7 @@ import {
 } from '../lib/settingsTabs';
 import { useScrollToHash } from '../lib/useScrollToHash';
 import { useActiveProjectId } from '../components/ProjectSwitcher';
+import { useSettingMarks } from '../lib/settingMarks';
 import { useSetupStatus } from '../lib/useSetupStatus';
 import { usePageCopy } from '../lib/copy';
 import { usePublishPageContext } from '../lib/pageContext';
@@ -123,6 +124,8 @@ function SettingsPageBody({
   const navigate = useNavigate();
   const copy = usePageCopy('/settings');
   const activeProjectId = useActiveProjectId();
+  // Who set each spend limit, and whether that was verified (ADR 0144).
+  const settingMarks = useSettingMarks(activeProjectId);
   // Pull request review, verified merge, CI cost and CI policy are four long
   // cards most people never change; on a ~2,600-word General tab they wait
   // behind one toggle, and open by themselves when a link points at one of
@@ -352,7 +355,7 @@ function SettingsPageBody({
             {generalLoaded && (
               <>
                 <AutofixModePanel />
-                <SpendLimitsPanel />
+                <SpendLimitsPanel marks={settingMarks.marks} />
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-edge-subtle px-4 py-3">
                   {/* What the fold holds, as tags like Advanced's (text walls round 3). */}
                   <p className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-fg-secondary">
