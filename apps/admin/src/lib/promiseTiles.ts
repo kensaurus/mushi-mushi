@@ -159,6 +159,8 @@ export interface TileNumber {
   short: string
   /** The value in a few words ("79%", "3 of 4"), or null when there is none. */
   value: string | null
+  /** The value without where it was counted, for a narrow column; absent when it says no more. */
+  brief?: string
   /** What the value leaves out, in a few words (unconfirmedWords); absent for most numbers. */
   rest?: string | null
   /** Whose, in population.ts's words (populationWords). */
@@ -434,6 +436,7 @@ export function debtNumber(a: AttentionSummary): TileNumber {
     label: `${FACTS['supervision.debt_minutes'].name}: ${FACTS['supervision.debt_minutes'].scope}`,
     short: FACTS['supervision.debt_minutes'].name,
     value: v ? `${factWords('supervision.debt_minutes', v)} ${where}` : null,
+    brief: v ? factWords('supervision.debt_minutes', v) : undefined,
     population: populationWords('all_activity', { allApps: (a.debt?.apps ?? 1) > 1 }),
     populationKind: 'all_activity',
     windowFrom: null,
@@ -529,17 +532,12 @@ export function numberScopeWords(n: Pick<TileNumber, 'population' | 'populationK
 }
 
 /**
- * The scope kept short, in words, never codes (review 2026-12-16: "7d · n3" read as codes): "Your
- * users · 7 days · 3 reports · 12 Dec". numberScopeWords is the tooltip and screen-reader text.
+ * The scope on one line of Home's table, in words, never codes (review 2026-12-16: "7d · n3" read as codes):
+ * "4 reports, 30 days". Whose, and how new, are in numberScopeWords, its tooltip and screen-reader text.
  */
-export function numberScopeShort(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'visits' | 'windowDays' | 'newestAt' | 'scope'>): string {
+export function numberScopeBrief(n: Pick<TileNumber, 'n' | 'populationKind' | 'visits' | 'windowDays' | 'scope'>): string {
   if (n.scope) return n.scope.short
-  const parts = [n.population]
-  if (typeof n.windowDays === 'number') parts.push(`${n.windowDays} ${n.windowDays === 1 ? 'day' : 'days'}`)
-  const rests = restsOnWords(n)
-  if (rests) parts.push(rests)
-  parts.push(n.newestAt ? consoleDate(n.newestAt) : 'no data')
-  return parts.join(' · ')
+  return [restsOnWords(n), typeof n.windowDays === 'number' ? `${n.windowDays} ${n.windowDays === 1 ? 'day' : 'days'}` : null].filter(Boolean).join(', ')
 }
 
 /**

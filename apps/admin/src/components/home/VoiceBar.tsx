@@ -80,7 +80,8 @@ export function VoiceBarView({ model, failed = false, countedAt = null }: { mode
       {model.total === 0 ? null : (
         <StackedShareBar
           ariaLabel="Reports by who wrote them"
-          segments={model.parts.map((p) => ({ key: p.kind, label: p.label, value: p.count, to: p.href, ...PART_STYLE[p.kind] }))}
+          // The big number already says a 0 for your users: no empty part repeats it.
+          segments={model.parts.filter((p) => p.count > 0).map((p) => ({ key: p.kind, label: p.label, value: p.count, to: p.href, ...PART_STYLE[p.kind] }))}
         />
       )}
       {model.unknown > 0 ? (

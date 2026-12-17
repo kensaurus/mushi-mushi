@@ -47,7 +47,7 @@ export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Ope
     <Card className="flex min-w-0 flex-col gap-2" data-testid={testId}>
       <div className="flex min-w-0 items-center gap-1.5">
         {mark}
-        <h2 className="min-w-0 truncate text-sm font-medium text-fg-secondary">{label}</h2>
+        <h2 className="min-w-0 truncate text-nowrap text-sm font-medium text-fg-secondary">{label}</h2>
         {help ? <InfoHint content={help} /> : null}
         {to ? (
           <Link to={to} className="ml-auto inline-flex min-h-6 shrink-0 items-center text-sm font-medium text-link hover:underline max-sm:min-h-10">

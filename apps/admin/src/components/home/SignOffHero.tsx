@@ -8,10 +8,10 @@
 import { KpiTile, KpiTilePlaceholder } from '../ui'
 import { StackedShareBar } from '../charts/StackedShareBar'
 import { StatusGlyph } from '../signal/StatusGlyph'
-import { SIGN_OFFS_PATH, leadCount, signOffDetail, signOffHeadline, signOffProgress, type SignOffCountsState } from '../../lib/signOffs'
+import { SIGN_OFFS_PATH, signOffDetail, signOffHeadline, signOffProgress, type SignOffCountsState } from '../../lib/signOffs'
 import { factAttrs, heldReadLeast } from '../../lib/facts'
 
-const LABEL = 'Shipped, not read by you'
+const LABEL = 'Fixes nobody has read'
 
 export function SignOffHero({ state, projectId }: { state: SignOffCountsState; projectId: string }) {
   if (state.kind === 'pending') return <KpiTilePlaceholder label={LABEL} />
@@ -27,7 +27,8 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
     )
   }
   const { counts } = state
-  const lead = leadCount(counts)
+  // Every high-risk one, as Needs you and Sign-offs count them; signOffHeadline says which to read first.
+  const lead = counts.highUnreviewed
   const later = Math.max(0, counts.unreviewed - lead)
   const { time } = signOffProgress(counts)
   return (
@@ -36,7 +37,7 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
       label={LABEL}
       help={lead > 0 ? [signOffHeadline(counts), signOffDetail(counts)].filter(Boolean).join('. ') : undefined}
       value={lead.toLocaleString('en-US')}
-      unit={lead === 0 ? 'high-risk fixes' : `high-risk ${lead === 1 ? 'fix' : 'fixes'}${time ? `, ${time}` : ''}`}
+      unit={`high-risk${time ? `, ${time}` : ''}`}
       to={`${SIGN_OFFS_PATH}?project=${encodeURIComponent(projectId)}`}
       linkLabel="Read"
       data-testid="home-sign-off-hero"

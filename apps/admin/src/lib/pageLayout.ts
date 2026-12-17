@@ -78,7 +78,7 @@ export const CARD_GRID = 'grid grid-cols-1 gap-x-4 gap-y-2 @xl:grid-cols-2 @4xl:
 // 24 px between a page's sections (ADR 0078, the 8 px rhythm): white space groups, not borders.
 // The header sits 12 px over what it heads (its tabs, its numbers): the full 24 px read as a
 // gap between two sections (ADR 0081, 2026-12-02).
-export const PAGE_CONTENT_STACK = 'flex w-full min-w-0 flex-col gap-[var(--page-gap,1.5rem)] [&>[data-page-header]]:-mb-3'
+export const PAGE_CONTENT_STACK = 'flex w-full min-w-0 flex-col gap-[var(--page-gap,1.5rem)] [&>[data-page-header]]:-mb-[var(--page-header-pull,0.75rem)]'
 
 /**
  * Desktop is not a wide phone (owner, 2026-12-10: "why is everything simply stacked on top of each

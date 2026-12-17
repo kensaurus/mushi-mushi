@@ -37,7 +37,7 @@ export function DayColumns({ values, label, now = Date.now() }: { values: readon
   )
   return (
     <div role="img" aria-label={`${label} per day, oldest first: ${values.map((v, i) => `${formatChartDayLabel(days[i] ?? '')} ${v}`).join(', ')}`} data-testid="day-columns">
-      <div className="relative h-36">
+      <div className="relative h-28">
         {line(top, '-top-1')}
         {line(top / 2, 'top-1/2 -translate-y-1/2')}
         {line(0, '-bottom-1')}

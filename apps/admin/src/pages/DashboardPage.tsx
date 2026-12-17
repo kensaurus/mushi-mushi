@@ -343,7 +343,7 @@ function HomeToday() {
           ) : null}
           {/* What to act on, beside what changed. With nothing to do, Needs you is one calm line and the
               trend takes the room (ADR 0147). */}
-          <div className={`grid grid-cols-1 items-start gap-[var(--page-gap,1rem)] [&>*]:min-w-0 ${showTrend && needsYou && !needsRowEmpty && needsYouHasItems ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''}`} data-testid="home-lead">
+          <div className={`grid grid-cols-1 gap-[var(--page-gap,1rem)] [&>*]:min-w-0 [&>[data-testid=home-needs-row]>.layout-section]:h-full ${showTrend && needsYou && !needsRowEmpty && needsYouHasItems ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''}`} data-testid="home-lead">
           {/* Needs you (ADR 0069), one button per item. */}
           {needsYou && !needsRowEmpty && (
             <div data-testid="home-needs-row">

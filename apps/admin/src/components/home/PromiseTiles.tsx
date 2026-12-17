@@ -21,7 +21,7 @@ import { NorthStarLine } from '../promises/NorthStarLine'
 import { consoleDate } from '../../lib/format'
 import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
 import { promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseOwnerData, relabelWords } from '../../lib/promiseHealth'
-import { leadNumber, numberScopeShort, numberScopeWords, promiseHealthPath, promiseTiles, TILE_STATE_TEXT, TILE_TONE, type PromiseTile, type TileState } from '../../lib/promiseTiles'
+import { leadNumber, numberScopeBrief, numberScopeWords, promiseHealthPath, promiseTiles, TILE_STATE_TEXT, TILE_TONE, type PromiseTile, type TileState } from '../../lib/promiseTiles'
 
 export interface PromiseTileReads {
   health: PageDataState<PromiseHealthData>
@@ -82,23 +82,15 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
             <p className="sr-only">
               {PROMISE_POPULATION_SENTENCE} Counted {consoleDate(data.generatedAt, { time: true })}; each number says how new its data is.
             </p>
-            {/* Whose voice these numbers test, above them (owner's console audit, 2026-12-16). */}
-            {projectId ? <NorthStarLine projectId={projectId} baseline={data.baseline} /> : null}
-            {relabelWords(data.relabel, Date.now()) ? (
-              <p className="text-sm text-fg-secondary" data-testid="promises-relabel-note">
-                <span aria-hidden>ⓘ </span>
-                {relabelWords(data.relabel, Date.now())}
-              </p>
-            ) : null}
             <div className="panel-bleed overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm lg:table-fixed">
                 <thead>
                   <tr className="border-y border-rule-subtle bg-surface-root text-left text-2xs text-fg-secondary">
-                    <th scope="col" className="py-1.5 pr-3 pl-4 font-semibold">Promise</th>
-                    <th scope="col" className="py-1.5 pr-3 font-semibold max-md:hidden">Measured by</th>
-                    <th scope="col" className="py-1.5 pr-4 text-right font-semibold">Now</th>
-                    <th scope="col" className="py-1.5 pr-3 font-semibold max-lg:hidden">Against target</th>
-                    <th scope="col" className="py-1.5 pr-4 font-semibold">State</th>
+                    <th scope="col" className="lg:w-[29%] py-1.5 pr-3 pl-4 font-semibold">Promise</th>
+                    <th scope="col" className="lg:w-[29%] py-1.5 pr-3 font-semibold max-md:hidden">Measured by</th>
+                    <th scope="col" className="lg:w-[12%] py-1.5 pr-4 text-right font-semibold">Now</th>
+                    <th scope="col" className="lg:w-[17%] py-1.5 pr-3 font-semibold max-lg:hidden">Against target</th>
+                    <th scope="col" className="lg:w-[13%] py-1.5 pr-4 font-semibold">State</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule-subtle">
@@ -107,6 +99,16 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="mt-3 max-w-reading space-y-1 empty:hidden">
+              {/* Whose voice these numbers test (owner's console audit, 2026-12-16): notes, so they come after the numbers. */}
+              {projectId ? <NorthStarLine projectId={projectId} baseline={data.baseline} /> : null}
+              {relabelWords(data.relabel, Date.now()) ? (
+                <p className="text-sm text-fg-secondary" data-testid="promises-relabel-note">
+                  <span aria-hidden>ⓘ </span>
+                  {relabelWords(data.relabel, Date.now())}
+                </p>
+              ) : null}
             </div>
           </>
         )}
@@ -144,7 +146,7 @@ function PromiseRow({ tile, attention }: { tile: PromiseTile; attention: Attenti
             {tile.name}
             {n ? <span className="block text-2xs font-normal text-fg-faint md:hidden" data-meta>{n.short}</span> : null}
             {tile.predictsTrouble ? (
-              <span className={`block text-sm font-normal ${TILE_TONE.predicted.ink}`} data-testid="promise-tile-trouble">
+              <span className={`line-clamp-1 text-sm font-normal ${TILE_TONE.predicted.ink}`} title={tile.predictsTrouble} data-testid="promise-tile-trouble">
                 <span aria-hidden>{TILE_TONE.predicted.mark} </span>
                 {tile.predictsTrouble}
               </span>
@@ -160,7 +162,7 @@ function PromiseRow({ tile, attention }: { tile: PromiseTile; attention: Attenti
             {scope ? (
               <>
                 <span aria-hidden className="text-2xs tabular-nums text-fg-faint" title={scope} data-testid="promise-tile-scope" data-meta>
-                  {numberScopeShort(n)}
+                  {numberScopeBrief(n)}
                 </span>
                 <span className="sr-only">{scope}</span>
               </>
@@ -168,19 +170,19 @@ function PromiseRow({ tile, attention }: { tile: PromiseTile; attention: Attenti
           </span>
         ) : null}
       </td>
-      <td className="max-w-40 py-2.5 pr-4 text-right font-semibold text-balance tabular-nums text-fg" {...(n?.fact ? factAttrs(n.fact.id, n.fact.value) : {})}>
-        {n?.value ?? '—'}
+      <td className="max-w-40 py-2.5 pr-4 text-right font-semibold text-balance tabular-nums text-fg" title={n?.brief ? (n.value ?? undefined) : undefined} {...(n?.fact ? factAttrs(n.fact.id, n.fact.value) : {})}>
+        {n ? (n.brief ?? n.value ?? '—') : '—'}
       </td>
       <td className="py-2.5 pr-3 max-lg:hidden">
         {n?.meter && n.meter.target != null ? (
           <span className="flex min-h-5 items-center gap-2">
-            <span className="w-28 shrink-0">
+            <span className="w-20 shrink-0">
               <TargetMeter value={n.meter.value} target={n.meter.target} barClass={METER_FILL[n.state] ?? 'bg-part-grey-2'} label={`${n.value}, target ${n.target}`} />
             </span>
             <span className="text-2xs text-fg-faint">{n.target}</span>
           </span>
         ) : (
-          <span className="text-sm text-fg-faint" data-testid="promise-tile-reason">
+          <span className="line-clamp-1 text-sm text-fg-faint" title={why ?? undefined} data-testid="promise-tile-reason">
             {why ?? (n?.targeted ? n.target : 'no target set')}
           </span>
         )}

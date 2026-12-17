@@ -105,7 +105,8 @@ export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
           {lead ? <LeadTrend row={lead} /> : null}
           {rows.length === 0 ? null : (
           <table className={`w-full text-sm ${lead ? 'mt-2 border-t border-rule-subtle' : ''}`} data-testid="home-week">
-            <thead>
+            {/* Under the chart the rows say their own words, so the header is for assistive tech only. */}
+            <thead className={lead ? 'sr-only' : undefined}>
               <tr className="border-b border-rule-subtle text-left text-2xs text-fg-secondary font-semibold [&>th]:pt-1.5">
                 <th scope="col" className="pb-1 font-medium">What</th>
                 <th scope="col" className="pb-1 text-right font-medium" title="Each day of the last two weeks: last week grey, this week dark; the number is the busiest day">
@@ -128,7 +129,7 @@ export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
                     <td className="py-1 text-right font-semibold tabular-nums text-fg">
                       <Link to={r.href} className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center max-sm:min-w-10 max-sm:justify-end">{r.thisWeek}</Link>
                     </td>
-                    <td className="py-1 text-right tabular-nums text-fg-muted">{r.lastWeek}</td>
+                    <td className="py-1 pl-2 text-right tabular-nums text-fg-faint">{lead ? 'was ' : ''}{r.lastWeek}</td>
                     <td className="py-1 pl-2 text-right">
                       <Badge tone={DELTA_TONE[d.tone]}>{d.text}</Badge>
                     </td>
