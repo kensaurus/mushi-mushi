@@ -74,7 +74,7 @@ export interface UpgradePlanHint {
   feature_flags: Record<string, unknown>
 }
 
-/** "Get 1,000 diagnoses a month, 90 days of history, an audit log and email support" from a plan row. Pure. */
+/** "Get 1,000 diagnoses a month, 90 days of history and email support" from a plan row. Pure. */
 export function upgradeHintText(p: UpgradePlanHint): string {
   const parts: string[] = []
   if (p.included_diagnoses_per_month != null) parts.push(`${p.included_diagnoses_per_month.toLocaleString()} diagnoses a month`)

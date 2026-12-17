@@ -447,6 +447,43 @@ The caller ranks the alerts; `AlertCards` only lays them out.
   metadata only (times, ids, a count beside a word).
 - Diagrams render labels at 12 px or more at their default zoom.
 
+### Paid screens (2026-12-17)
+
+A screen that asks for money, or says what money buys, is a paid screen: `/billing`, the plan
+comparison, the change-plan dialog, upgrade prompts and pills, and the Stripe Checkout page we
+configure. The owner said the family's paid pages "look like scam pages". Each rule below answers
+something a buyer checks before they trust a price (Apple *Auto-renewable subscriptions*, Google Play
+subscriptions policy, NN/g *Communicating Trustworthiness*).
+
+- **The billed amount is the headline price.** An annual plan shows "$290 a year" first and largest;
+  "works out to $24.17/mo" and the saving sit under it, smaller. Never lead with a per-month figure
+  for something billed yearly.
+- **Terms sit beside the price, at body size.** Billing period, auto-renewal, how to cancel and the
+  currency are `text-sm`, next to the plans, not `text-2xs` fine print.
+- **Every claim is true against the code and the plan catalog.** A feature row reads the plan's own
+  flag, unless an Accepted ADR puts the feature on every plan (the audit log, ADR 0090). Support
+  promises come from the plan's `sla_hours`; Free gets the public promise (community support). SOC 2
+  is "evidence collection, not a certification", the same words as the public pricing page.
+- **One name per plan.** Free, Builder, Studio, Enterprise: the plan's `display_name`, never an id
+  (`indie`, `pro`) or a retired name ("Pro"). No all-caps pills.
+- **No pressure chrome.** No looping or attention motion on a buy button or a nudge (`animate-*`),
+  no crowns, sparkles or gold, no countdowns, no gamified overlays on the payment step. One primary
+  button, on the recommended plan only for an upgrade; nothing pre-selected toward the most
+  expensive plan.
+- **Say what happened, not what we hope.** After Stripe redirects back, the plan may not have
+  changed yet: "Payment received. Your plan updates here within a minute", not "your plan is
+  updated".
+- **The checkout page names the product.** Every Checkout Session sets `branding_settings` (display
+  name "Mushi Mushi" and the app icon), because the Stripe account is shared across apps.
+- **Prices agree everywhere.** The public pricing rows, the docs estimator and the plan catalog in
+  the migrations are checked against each other.
+
+Checks: `apps/admin/src/design-system/paid-screen.test.ts` (no `animate-*`, `uppercase`, "Pro" or
+compliance overclaims in `components/billing` and `BillingPage`),
+`apps/admin/src/components/billing/paidTrust.test.tsx` (billed price first, support promise from the
+plan), `apps/docs/lib/pricing-parity.test.ts` (prices agree) and
+`packages/server/src/__tests__/checkout-terms.test.ts` (checkout branding).
+
 ### Remembered UI state
 
 - Use `usePersistentState(key, default, { projectId, version, validate })` from

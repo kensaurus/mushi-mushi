@@ -146,12 +146,17 @@ const GROUPS: FeatureGroup[] = [
         label: 'Audit log',
         hint: 'Every plan: admin actions and MCP calls, sealed so changes show, exportable.',
         note: 'every plan',
+        // ADR 0090: the audit log is on every plan and the API serves it with no plan gate
+        // (sso-audit.ts). The plan rows' `audit_log` flag is stale and unused, so it is not read here.
         render: () => true,
       },
       {
         key: 'soc2',
-        label: 'SOC 2 evidence pack',
-        hint: 'Printable control evidence for auditors.',
+        // Same words as the public pricing page (apps/docs/lib/public-copy.ts): evidence
+        // collection toward SOC 2, not a certification.
+        label: 'SOC 2 evidence collection',
+        hint: 'Nightly snapshots of security controls, collected toward a SOC 2 audit. Not a certification.',
+        note: 'not a certification',
         render: p => Boolean(p.feature_flags?.soc2),
       },
       {
@@ -304,26 +309,26 @@ export function PlanComparisonTable({
             Plans at a glance
           </h3>
           <ContainedBlock tone="muted" className="mt-1">
-            {/* text walls round 3: the billing terms as separate short facts, each still visible. */}
-            <p className="flex flex-wrap gap-x-1 text-2xs text-fg-muted">
-              <span>Billed monthly or yearly (2 months free)</span>
+            {/* Paid-screen rule (docs/DESIGN-SYSTEM.md): the billing terms are body text beside the
+                plans, not muted fine print. */}
+            <p className="flex flex-wrap gap-x-1 text-sm text-fg-secondary" data-testid="plan-billing-terms">
+              <span>Billed monthly, or yearly at 10 months' price</span>
               <span aria-hidden>·</span>
-              <span>cancel any time</span>
+              <span>renews until you cancel</span>
+              <span aria-hidden>·</span>
+              <span>cancel any time in Billing</span>
               <span aria-hidden>·</span>
               <span>prices in USD</span>
-              {currentUsage && (
-                <>
-                  <span aria-hidden>·</span>
-                  <span className="text-fg-secondary">
-                    Each column shows whether your{' '}
-                    <span className="font-mono text-fg">{currentUsage.apps.toLocaleString()}</span>{' '}
-                    app{currentUsage.apps === 1 ? '' : 's'} and{' '}
-                    <span className="font-mono text-fg">{currentUsage.diagnoses.toLocaleString()}</span>{' '}
-                    diagnos{currentUsage.diagnoses === 1 ? 'is' : 'es'} this period would fit
-                  </span>
-                </>
-              )}
             </p>
+            {currentUsage && (
+              <p className="mt-1 text-2xs text-fg-secondary">
+                Each column shows whether your{' '}
+                <span className="font-mono text-fg">{currentUsage.apps.toLocaleString()}</span>{' '}
+                app{currentUsage.apps === 1 ? '' : 's'} and{' '}
+                <span className="font-mono text-fg">{currentUsage.diagnoses.toLocaleString()}</span>{' '}
+                diagnos{currentUsage.diagnoses === 1 ? 'is' : 'es'} this period would fit
+              </p>
+            )}
           </ContainedBlock>
         </div>
         <span className="text-3xs text-fg-secondary font-mono font-semibold">
