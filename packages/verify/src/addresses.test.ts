@@ -76,7 +76,34 @@ const HOSTILE = [
   AT_LIMIT('verify that', ' \t', '!'),
   AT_LIMIT('type ', ' ', 'x'),
   AT_LIMIT('fill ', ' ', 'x'),
+  AT_LIMIT('enter ', ' ', ' into'),
+  AT_LIMIT('select "', ' ', '" from'),
+  // audits2's own, at 2000 characters: no longer parsed at all.
+  `check ${' '.repeat(1990)}x`,
+  `verify that${' \t'.repeat(994)}x`,
+  `type ${' '.repeat(1990)}x`,
+  `fill ${' '.repeat(1990)}x`,
 ]
+
+/** A step of the same length and verb with nothing to backtrack on: the machine's own speed for this work. */
+const BENIGN = (step: string) => {
+  const verb = step.match(/^[a-z]+(?: that)?/i)?.[0] ?? 'observe'
+  return `${verb} ${'a'.repeat(Math.max(0, step.length - verb.length - 1))}`
+}
+
+/** The fastest of five runs of one step: a slow pattern is slow on every run, a busy machine only on some. */
+async function fastestOf(step: string): Promise<{ ms: number; opened: unknown[]; to: ReturnType<typeof stepDestination> }> {
+  let ms = Infinity
+  let opened: unknown[] = []
+  let to = { skipped: '' } as ReturnType<typeof stepDestination>
+  for (let run = 0; run < 5; run++) {
+    const started = performance.now()
+    ;({ opened } = await play(step))
+    to = stepDestination(step.slice(5), where)
+    ms = Math.min(ms, performance.now() - started)
+  }
+  return { ms, opened, to }
+}
 
 test('a hostile step, long or at the limit, is parsed in no time and opens nothing', async () => {
   // Each pattern costs about 0.2 s once per process to compile (CI timed 134 ms on its first use).
@@ -85,21 +112,17 @@ test('a hostile step, long or at the limit, is parsed in no time and opens nothi
   for (const step of HOSTILE) {
     await play(step)
     stepDestination(step.slice(5), where)
+    await play(BENIGN(step))
   }
   for (const step of HOSTILE) {
-    // The fastest of five runs: a slow pattern is slow on every run, while a busy CI machine
-    // only slows some (CI measured 134-186 ms where a quiet machine takes 4 ms). The old
-    // patterns took 0.3-10 s on these inputs, so 250 ms still fails them.
-    let fastest = Infinity
-    let opened: unknown[] = []
-    let to: ReturnType<typeof stepDestination> = { skipped: '' } as ReturnType<typeof stepDestination>
-    for (let run = 0; run < 5; run++) {
-      const started = performance.now()
-      ;({ opened } = await play(step))
-      to = stepDestination(step.slice(5), where)
-      fastest = Math.min(fastest, performance.now() - started)
-    }
-    assert.ok(fastest < 250, `${JSON.stringify(step.slice(0, 12))} (${step.length}) took ${Math.round(fastest)} ms at best`)
+    // Relative, not absolute: a loaded runner slows the benign step of the same length as much as
+    // the hostile one (the 2026-12-17 release run took 298 ms where a quiet machine takes 4 ms).
+    // The old patterns took 0.3-10 s on these inputs, hundreds of times their benign twin, so
+    // max(50 ms, 20 x the benign time) still fails them.
+    const baseline = (await fastestOf(BENIGN(step))).ms
+    const { ms, opened, to } = await fastestOf(step)
+    const limit = Math.max(50, 20 * baseline)
+    assert.ok(ms < limit, `${JSON.stringify(step.slice(0, 12))} (${step.length}) took ${Math.round(ms)} ms at best; a benign step of that length takes ${Math.round(baseline)} ms (limit ${Math.round(limit)} ms)`)
     assert.deepEqual(opened, [])
     assert.ok('skipped' in to || step.length <= MAX_STEP_CHARS)
   }

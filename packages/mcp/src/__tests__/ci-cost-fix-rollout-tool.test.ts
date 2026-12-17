@@ -87,7 +87,9 @@ describe('CI cost fix rollout tools', () => {
     const manifest = JSON.parse(readFileSync(resolve(ROOT, 'packages/server/supabase/functions/_shared/mcp-hosted-tool-manifest.json'), 'utf8'))
     expect(manifest.preview_ci_cost_fix_rollout.path).toBe('/v1/admin/ci/cost-fix-rollout?project_id={projectId}')
     expect(manifest.get_ci_cost_fix_bundle.path).toBe('/v1/admin/ci/cost-fix-bundles/{bundleId}')
-    const untrusted = hosted.match(/const UNTRUSTED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? ''
-    for (const n of ['preview_ci_cost_fix_rollout', 'apply_ci_cost_fix_rollout', 'get_ci_cost_fix_bundle']) expect(untrusted).toContain(`'${n}'`)
+    // Hosted wraps every tool not in UNWRAPPED_TOOLS.
+    const unwrapped = hosted.match(/const UNWRAPPED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1]
+    expect(unwrapped).toContain("'use_mushi'")
+    for (const n of ['preview_ci_cost_fix_rollout', 'apply_ci_cost_fix_rollout', 'get_ci_cost_fix_bundle']) expect(unwrapped).not.toContain(`'${n}'`)
   })
 })

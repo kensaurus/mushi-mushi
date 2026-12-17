@@ -20,6 +20,8 @@
  *          Pure: templates and the .env merge are strings in, strings out.
  */
 
+import { insecureEndpointReason } from '../endpoint.js'
+
 export const HOOKS_DIR_NAME = 'mushi-hooks'
 export const HOOK_ENV_STARTED = 'ACTIONS_RUNNER_HOOK_JOB_STARTED'
 export const HOOK_ENV_COMPLETED = 'ACTIONS_RUNNER_HOOK_JOB_COMPLETED'
@@ -32,6 +34,9 @@ function shSingleQuoted(value: string): string {
 export function hookScript(opts: { phase: 'started' | 'completed'; endpoint: string; hostId: string }): string {
   if (!/^[0-9a-f]{64}$/.test(opts.hostId)) throw new Error('host id must be 64 hex characters')
   if (!/^https?:\/\/[^\s'"]+$/.test(opts.endpoint)) throw new Error('endpoint must be an http(s) URL')
+  // The hook sends the API key there on every job: never over plain http:// to another machine.
+  const insecure = insecureEndpointReason(opts.endpoint)
+  if (insecure) throw new Error(insecure)
   return `#!/bin/sh
 # Mushi runner job hook (job ${opts.phase}). Written by \`mushi runner hooks install\`.
 # Sends this job's memory peak, memory limit, out-of-memory kills, swap and

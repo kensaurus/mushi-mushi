@@ -6118,6 +6118,8 @@ https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api
 
 Self-hosted and staging installs override via `apiEndpoint` / `MUSHI_API_ENDPOINT`. The CLI also accepts `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api` as an alias.
 
+The CLI, the MCP server and the VS Code extension send a key only to an `https://` endpoint, or to plain `http://` on the same machine (`localhost`, `127.0.0.1`, `[::1]`). For a self-host on another machine, put it behind HTTPS. A devcontainer or LAN setup that cannot use HTTPS can set `MUSHI_ALLOW_INSECURE_HTTP=1`: it allows plain `http://` to a private-network address only (`10/8`, `172.16/12`, `192.168/16`, `*.local`, `host.docker.internal`) and warns each time; a public host over plain `http://` is always refused.
+
 ## Environment variable names
 
 | Stack | Project ID | API key |
@@ -11792,7 +11794,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `run_nl_query` | `mcp:read` | Answer a natural-language question about your project data by generating and running a read-only SQL query (no privileged schemas, rate-limited to 60/hour). Returns \{ sql, rows }. Use for ad-hoc analytics ("which components had the most critical bugs this week?"); use get_recent_reports/search_reports for plain report lookups, or search_mushi_docs for documentation questions. | `question*` | read-only, idempotent, open world |
 | `scan_site_journeys` | `mcp:write` | Start a site scan for the Journey optimizer: Firecrawl maps the live site and reads up to 40 pages (no LLM), keeping each page's title, internal links and a content fingerprint, so get_journeys can find orphan, duplicate and deep pages. Optional baseUrl (the public https:// address; defaults to the one Mushi Mushi already knows) and projectId. Firecrawl reads the pages on its side, usually within a few minutes; each get_journeys call moves the scan on, so call it again in about two minutes. Returns \{ scan: \{ id, status, baseUrl, pageCount, error, createdAt, finishedAt }, next }. One scan at a time per app (409 SCAN_RUNNING) and at most one every 10 minutes (429 SCAN_TOO_SOON); NO_LIVE_URL when no address is known, UNSAFE_URL for a private address; viewers cannot scan. Uses the project's Firecrawl key. Write: it stores a scan; nothing in the app or repo changes. | `projectId`, `baseUrl` | open world |
 | `search` | `mcp:read` | Search the bug reports of this account (by meaning) and the Mushi docs for a plain-words query. Returns \{ results: [\{ id, title, url }] }: ids are report:\ or doc:\, and url is the console or docs page to cite. Read-only. Pass an id to fetch for the full text. Same contract ChatGPT connectors use; in other clients search_reports gives scores and filters. | `query*` | read-only, idempotent, open world |
-| `search_reports` **core** | `mcp:read` | Search reports by meaning and keyword (pgvector similarity server-side; falls back to summary/description substring if embeddings are unavailable). Returns ranked \{ results: [\{ id, summary, similarity }] }. Read-only. Use to find reports by free text ("checkout flakiness"); use get_similar_bugs to dedupe a known component/bug, or get_recent_reports to list without a query. | `query*`, `limit`, `threshold` | read-only, idempotent, open world |
+| `search_reports` **core** | `mcp:read` | Search reports by meaning (embedding similarity, server-side). Returns ranked \{ results: [\{ reportId, similarity, description, category, createdAt, reportGroupId }] }. projectId narrows the search to one project; without it the configured project is searched, or on an account connection every project the key reaches. Read-only. Use to find reports by free text ("checkout flakiness"); use get_similar_bugs to dedupe a known component/bug, or get_recent_reports to list without a query. | `query*`, `limit`, `threshold`, `projectId` | read-only, idempotent, open world |
 | `suggest_fix` | `mcp:read` | Return the Stage-2 suggested-fix slice for one report: root cause, suggested fix, repro steps, summary, and component — faster than get_report_detail when you only need the human-readable hint. Returns \{ reportId, rootCause, suggestedFix, reproductionSteps, summary, component }. Read-only; reads the existing classification (run triage_issue first if unclassified). Use for a quick "what should we try?"; use get_fix_context for the full paste-ready bundle. | `reportId*` | read-only, idempotent, open world |
 | `triage_issue` | `mcp:read` | Read-only combined tool: merges report detail, the reporter thread, similar bugs (matched on the report summary), the fix context (paste-ready fix prompt, repro steps, root cause), the blast radius of the inventory action the report is filed against, and recent pipeline warnings into a single structured review packet. Returns the packet plus prioritised recommended_actions, partial_errors for any source that failed, and notes for any source that does not apply (e.g. no blast radius when the report is not anchored to an inventory action). Equivalent to a Sentry "Analyze with Seer" flow grounded in user-felt reports. Pass reportId to kick off review. Call this before dispatch_fix. | `reportId*`, `projectId`, `includeLogs` | read-only, idempotent, open world |
 | `triage_next_steps` **core** | `mcp:read` | Prioritised "do this next" list for the project: blocked auto-fixes first (with the unblock action), then reporters waiting for an answer (they replied in the in-app thread since you last looked), then in-flight fixes to shepherd to merge, then user-felt classified reports by severity, with robot/cron chores (dependency bumps) last. Returns \{ steps: [\{ priority, action, reason, tool, args }], summary }. Read-only. Call this first when the user asks "what needs my attention / what should I triage or fix". | `projectId` | read-only, idempotent, open world |
@@ -20346,7 +20348,7 @@ console's Workers tab says so for that machine, with the reason.
 | Console shows | Meaning |
 | --- | --- |
 | Sandbox: **on** | Agents run in the sandbox |
-| Sandbox: **off** | You turned it off. Its lanes still take code work, and the console warns: agents can read this machine's files |
+| Sandbox: **off** | You turned it off. Once you allow it, its lanes take code work but no security work, and the console warns: agents can read this machine's files |
 | Sandbox: **missing** | No working sandbox, so no lane takes work. The line says why |
 | Sandbox: **not reported** | The machine runs an older CLI. Update it |
 
@@ -20451,7 +20453,17 @@ without a sandbox on its card on the Workers page, with a reason (since release
 every app it serves; the decision and the reason go to the audit log. The card
 asks once; after that it shows your decision with **Change**. Once allowed, the
 console still warns on its card and on its lanes: "Runs its coding agents
-without the sandbox. Turn it on with the worker setting "sandbox": "auto"."
+without the sandbox, so it takes only low-risk reports (no security report, no
+report that names no file, no audit). Turn it on with the worker setting
+"sandbox": "auto"." The worker says the same once when it starts.
+
+Even when allowed, a machine without the sandbox takes no security or
+high-risk work: no security report (a security check, AI and agents scan or
+advisory finding, or the "security" category), no report whose fix is high
+risk (it names the database, sign-in, payments, CI or dependencies, or is
+about money or who may see whose data) or of unknown risk (it names no file),
+whether queued or picked by the lane, and no code-read audit, with any agent.
+The claim says why; send that work to a sandboxed machine's lane.
 
 A machine with no working sandbox (**missing**) or an older CLI that does not
 say (**not reported**) takes captures and first-time user tests only, never

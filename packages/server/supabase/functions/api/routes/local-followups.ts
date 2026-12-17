@@ -60,7 +60,7 @@ import {
   localFollowupSkipDedupe,
 } from '../../_shared/local-followup.ts';
 import { dbError, callerCanAccessProject, parseUuidParam } from '../shared.ts';
-import { codeWorkRefusal, hostFollowupRefusal, isHostIdHash, workerFollowupRefusal, type CodeWorkRefusal } from '../../_shared/work-lanes.ts';
+import { codeWorkRefusal, hostFollowupRefusal, hostRunsUnsandboxed, isHostIdHash, isSecurityWork, unsandboxedRefusal, workerFollowupRefusal, type CodeWorkRefusal } from '../../_shared/work-lanes.ts';
 import { isWorkerOnlyKey } from '../../_shared/work-claims.ts';
 import { safetyCheck } from '../../_shared/safety-stops.ts';
 
@@ -107,6 +107,27 @@ async function followupRefusal(c: Ctx, db: ReturnType<typeof getServiceClient>, 
   const one = withLanes[0]!;
   const laneId = typeof caller.laneId === 'string' && UUID_RE.test(caller.laneId) ? caller.laneId : null;
   return hostFollowupRefusal(laneId ? { ...one, lanes: one.lanes.filter((l) => l.id === laneId) } : one);
+}
+
+/**
+ * C2: the reports among `ids` the calling worker may not take: security
+ * reports, when its machine (the one it names, or any live one of its key for
+ * an older CLI) runs its agents without the sandbox. A string is a read error.
+ */
+async function securityHeld(c: Ctx, db: ReturnType<typeof getServiceClient>, caller: FollowupCaller, ids: Array<string | null>): Promise<{ held: Set<string>; host: string | null } | string> {
+  const keyId = c.get('apiKeyId') as string | undefined;
+  const reportIds = [...new Set(ids.filter((id): id is string => !!id))];
+  const none = { held: new Set<string>(), host: null };
+  if (!keyId || reportIds.length === 0) return none;
+  let q = db.from('work_hosts').select('hostname, status').eq('api_key_id', keyId).is('revoked_at', null);
+  if (isHostIdHash(caller.hostId)) q = q.eq('host_id', caller.hostId);
+  const hosts = await q;
+  if (hosts.error) return hosts.error.message;
+  const off = ((hosts.data ?? []) as Array<{ hostname: string | null; status: unknown }>).find((h) => hostRunsUnsandboxed(h.status));
+  if (!off) return none;
+  const r = await db.from('reports').select('id, source, category, risk_kind, custom_metadata').in('id', reportIds);
+  if (r.error) return r.error.message;
+  return { held: new Set(((r.data ?? []) as Array<{ id: string }>).filter(isSecurityWork).map((x) => x.id)), host: off.hostname };
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -325,7 +346,11 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
       if (error) return dbError(c, error);
       attempts = (data ?? []) as AttemptRow[];
     }
-    const live = attempts.filter((a) => a.pr_state !== 'merged' && a.pr_state !== 'closed');
+    let live = attempts.filter((a) => a.pr_state !== 'merged' && a.pr_state !== 'closed');
+    // C2: a machine running its agents without the sandbox is offered no follow-up on a security report.
+    const sec = await securityHeld(c, db, { hostId: c.req.query('hostId') }, live.map((a) => a.report_id));
+    if (typeof sec === 'string') return c.json({ ok: false, error: { code: 'DB_ERROR', message: sec } }, 500);
+    live = live.filter((a) => !sec.held.has(a.report_id ?? ''));
     // The org's cloud follow-up switch only decides cloud-agent PRs, so it is
     // read only when one is open. `mushi work --daemon` lists this every
     // 15 min per lane (~1.1k a day); on 2026-11-30 no lane's app had an open
@@ -401,7 +426,10 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     const safety = await safetyCheck(db, attempt.project_id, 'fix', { log: llog });
     if (!safety.allowed) return c.json({ ok: false, error: { code: safety.code, message: safety.reason } }, 409);
     if (noCode) return c.json({ ok: false, error: { code: 'SANDBOX_REQUIRED', message: noCode.reason } }, 409);
-
+    // C2: a follow-up on a security report runs only on a sandboxed machine.
+    const sec = await securityHeld(c, db, typeof caller === 'object' ? caller : {}, [attempt.report_id]);
+    if (typeof sec === 'string') return c.json({ ok: false, error: { code: 'DB_ERROR', message: sec } }, 500);
+    if (sec.held.size) return c.json({ ok: false, error: { code: 'SANDBOX_REQUIRED', message: unsandboxedRefusal(sec.host, 'security') } }, 409);
     const asked = await activeAskRefusal(db, [attempt.id], null);
     if (asked) return c.json({ ok: false, error: { code: asked.code, message: 'A person asked for changes to this pull request, and an agent is making them (or Mushi Mushi could not check). Try again once they are in.' } }, 409);
 

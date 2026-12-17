@@ -341,10 +341,14 @@ interface AuditRunOptions {
   sandbox: Sandbox
 }
 
-/** @internal Exported for tests only. Why this audit may not run on this machine, or null. */
+/**
+ * @internal Exported for tests only. Why this audit may not run on this machine, or null.
+ * An audit is security work, so it needs the sandbox whatever the agent (the
+ * server refuses the claim too; this keeps an older server from starting one).
+ */
 export function auditRefusal(sandbox: Pick<Sandbox, 'state'>, agent: LocalAgent): string | null {
-  if (sandbox.state === 'off' && agent === 'cursor') {
-    return 'A code-read audit with the Cursor agent needs the sandbox: Cursor\'s ask mode does not promise to block shell commands, so it does not run with "sandbox": "off". Set this lane to Claude Code, or turn the sandbox on (see "How local agents are isolated").'
+  if (sandbox.state === 'off') {
+    return `A code-read audit is security work and needs the sandbox, so it does not run with "sandbox": "off"${agent === 'cursor' ? ' (and Cursor\'s ask mode does not promise to block shell commands)' : ''}. Turn the sandbox on (see "How local agents are isolated"), or run audits on a sandboxed machine.`
   }
   return null
 }
