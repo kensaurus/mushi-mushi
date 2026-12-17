@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-17-tester-payouts-need-a-person",
+      "date": "2026-12-17",
+      "title": "Paying a tester needs a person, and a gift card needs a budget",
+      "summary": "An AI agent's own account can no longer accept, rate or mark a tester's submission as spam. Accepting one that pays points asks for your authenticator, for that submission. Opening point redemption is an operator's, with the same check, and the database refuses it otherwise. An app with no monthly gift-card budget pays no gift cards: a budget of 0 used to mean no limit.",
+      "upgrade": {
+        "change": "Reviews that pay a tester ask for a fresh authenticator code. Raising an app's gift-card budget asks for one too. Gift cards stop for any app whose budget is 0.",
+        "default": "safer",
+        "turnOff": "There is no switch. Set a monthly gift-card budget on the app's marketplace settings to pay gift cards."
+      }
+    },
+    {
       "id": "2026-12-17-retired-plans-not-sold",
       "date": "2026-12-17",
       "title": "Retired plans can no longer be bought, and upgrade prompts say tax is extra",
