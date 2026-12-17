@@ -117,7 +117,9 @@ judgement.
    the index. What the host must still read (a `package.json`, a branch
    capture's pictures, ADR 0112) goes through `worker/worktree-files.ts`:
    plain files of a bounded size, under plain folders, opened without
-   following a link.
+   following a link. Git makes no links in the clone's refs, logs and objects
+   folders: a run that leaves one is stopped and the link removed, and a clone
+   that has one is not used, by the sandbox or by host git, until it is gone.
 8. **Audit lanes are read-only for both agents.** The code-read audit shows
    the worktree and the repo's git folders read-only. Claude Code gets only
    Read, Grep and Glob with `dontAsk`; Cursor runs in `--mode ask`; and a

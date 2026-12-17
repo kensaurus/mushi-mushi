@@ -19,7 +19,7 @@
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, win32 } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
@@ -38,7 +38,7 @@ import { localRedGreen, redGreenConcern, redGreenLine } from './red-green.js'
 import { withPlainWriting } from '../lib/plain-writing.js'
 import { capUntrusted, fenceUntrustedText, neutralizeFenceTags, revealInvisible, untrustedBlock, untrustedNote } from './untrusted-fence.js'
 import { AI_GENERATED_LABEL, aiGeneratedTrailer, withAiGeneratedLine } from './ai-disclosure.js'
-import { emptyDir, openSandbox, parseSandboxSetting, prepareTarget, stripUserinfo, type BoxTarget, type RunFn, type Sandbox, type SandboxSetting } from '../worker/sandbox.js'
+import { emptyDir, openSandbox, parseSandboxSetting, prepareTarget, sharedGitLinksProblem, stripUserinfo, type BoxTarget, type RunFn, type Sandbox, type SandboxSetting } from '../worker/sandbox.js'
 import { ensureMirror, githubRepo, hostGitEnvNoCreds, mirrorNumstat, prePushLines, pushFromMirror, runPrePushHook, verifyCommit } from './work-push.js'
 import { agentCommitArgs, type AgentRunIdentity } from './agent-identity.js'
 
@@ -689,6 +689,8 @@ export async function clearWorktree(repoDir: string, wt: string, run: RunFn = ru
 
 /** git commands that talk to the remote: the only ones host git runs with the machine's credentials. */
 const NETWORK_GIT = new Set(['fetch', 'ls-remote', 'push'])
+/** git commands host git runs in the clone that write its refs, logs or objects. */
+const WRITES_CLONE = new Set(['fetch', 'worktree'])
 
 /**
  * Host git, in the person's own clone (ADR 0087): never a worktree after an
@@ -696,10 +698,14 @@ const NETWORK_GIT = new Set(['fetch', 'ls-remote', 'push'])
  * (checking out an agent's branch must not run that branch's hooks here) and
  * no fsmonitor, and with the machine's credentials only for fetch,
  * ls-remote and push. Everything else runs with no token and no credential
- * helper.
+ * helper. What writes refs, logs or packs in the clone first checks that no
+ * link stands in their place (sharedGitLinksProblem).
  */
 export function hostGitRun(cmd: string, args: readonly string[], opts: Parameters<typeof runProc>[2] = {}, run: RunFn = runProc): Promise<Proc> {
   const net = NETWORK_GIT.has(args[0] ?? '')
+  const gitDir = opts.cwd && WRITES_CLONE.has(args[0] ?? '') ? join(opts.cwd, '.git') : null
+  const unusable = gitDir && lstatSync(gitDir, { throwIfNoEntry: false })?.isDirectory() ? sharedGitLinksProblem(gitDir) : null
+  if (unusable) return Promise.resolve({ code: 1, stdout: '', stderr: unusable, timedOut: false })
   return run(cmd, ['-c', `core.hooksPath=${emptyDir()}`, '-c', 'core.fsmonitor=false', ...args], { ...opts, env: opts.env ?? (net ? process.env : hostGitEnvNoCreds()) })
 }
 

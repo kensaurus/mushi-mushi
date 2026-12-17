@@ -803,6 +803,51 @@ after(() => { if (sum(1, 2) !== 3) { renameSync('src', 'moved'); symlinkSync(${J
     }
   }, 120_000)
 
+  // The clone's refs, reflogs and objects are writable in here (a commit needs them), and host git writes there afterwards.
+  it.each([
+    ['refs/heads', 'the branches folder'],
+    ['logs/refs/heads/fix7', "one branch's log"],
+    ['objects/pack', 'the packs folder'],
+  ])('stops a run that leaves a link at %s (%s), takes it away, and host git writes nothing through it', async (at) => {
+    const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-home-'))
+    const run: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})
+    const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim()
+    const clone = join(home, 'clone')
+    mkdirSync(clone)
+    sh(clone, 'init', '-q', '-b', 'main')
+    sh(clone, 'config', 'user.email', 'w@example.com')
+    sh(clone, 'config', 'user.name', 'worker')
+    sh(clone, 'commit', '-q', '--allow-empty', '-m', 'first')
+    const wt = join(home, '.cache', 'mushi', 'work', 'clone', 'run7')
+    sh(clone, 'worktree', 'add', '-q', '-b', 'fix7', wt)
+    const refs = sh(clone, 'for-each-ref')
+    const outside = join(home, 'outside')
+    mkdirSync(outside)
+    writeFileSync(join(outside, 'marker.txt'), 'marker')
+    const opened = await openSandbox({ setting: 'auto', run, home, base: { ...process.env, HOME: home } })
+    if (!opened.ok) throw new Error(`no sandbox: ${opened.why}`)
+    try {
+      const { prepareTarget } = await import('./sandbox.js')
+      const box = opened.sandbox.repo(await prepareTarget(run, clone, wt))
+      const path = join(clone, '.git', at)
+      const to = at.startsWith('logs/') ? join(outside, 'marker.txt') : outside
+      const ended = await box('sh', ['-c', `mv '${path}' '${path}.away' && ln -s '${to}' '${path}'`], { cwd: wt }).then(() => 'went on', (err: Error) => err.message)
+      // What the worker does next in the clone: a ref moves, and its log is written.
+      sh(clone, 'update-ref', '--create-reflog', '-m', 'next run', 'refs/heads/fix7', sh(clone, 'commit-tree', '-m', 'second', sh(clone, 'write-tree')))
+      expect(readdirSync(outside)).toEqual(['marker.txt'])
+      expect(readFileSync(join(outside, 'marker.txt'), 'utf8')).toBe('marker')
+      expect(ended).toMatch(/left links in the clone's git folder/)
+      expect(sh(clone, 'for-each-ref', '--format=%(refname)').split('\n')).toEqual(refs.split('\n').map((l) => l.split('\t')[1]))
+      // A worker that died mid-run never took the link away: no command runs in the sandbox on that clone.
+      rmSync(path, { recursive: true, force: true })
+      symlinkSync(to, path)
+      await expect(box('true', [], { cwd: wt })).rejects.toThrow(/has links where git keeps plain files/)
+    } finally {
+      await opened.sandbox.close()
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 120_000)
+
   it('gives every run a home of its own, and keeps only the agent sign-in between runs', async () => {
     const home = mkdtempSync(join(tmpdir(), 'mushi-sbx-home-'))
     const run: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})

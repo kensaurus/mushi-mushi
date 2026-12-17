@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.js'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -856,6 +856,33 @@ describe('ensureCommitIdentity', () => {
       await commitWithHooks(wt, ['-q', '-m', 'x'], () => {}, box as never, clone)
       expect(readFileSync(join(other, '.git', 'config'), 'utf8')).toBe(before)
       expect(sh(clone, 'config', '--local', 'user.name')).not.toBe('')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('hostGitRun in the clone', () => {
+  it.skipIf(process.platform === 'win32')('writes nothing while a link stands where git keeps refs, logs or packs', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mushi-work-links-'))
+    const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString().trim()
+    try {
+      const origin = join(root, 'origin')
+      sh(root, 'init', '-q', '-b', 'main', origin)
+      sh(origin, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'first')
+      const clone = join(root, 'clone')
+      sh(root, 'clone', '-q', origin, clone)
+      const outside = join(root, 'outside')
+      mkdirSync(outside)
+      const log = join(clone, '.git', 'logs', 'refs', 'remotes')
+      rmSync(log, { recursive: true, force: true })
+      symlinkSync(outside, log)
+      const fetch = () => hostGitRun('git', ['fetch', '-q', 'origin', '+main:refs/remotes/origin/next'], { cwd: clone })
+      expect(await fetch()).toMatchObject({ code: 1, stderr: expect.stringContaining('logs/refs/remotes') })
+      expect(await hostGitRun('git', ['worktree', 'add', '-q', '-B', 'x', join(root, 'wt')], { cwd: clone })).toMatchObject({ code: 1 })
+      expect(readdirSync(outside)).toEqual([])
+      rmSync(log)
+      expect((await fetch()).code).toBe(0)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

@@ -34,7 +34,7 @@
  */
 
 import { randomBytes } from 'node:crypto'
-import { closeSync, constants as fsConstants, cpSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync, type Dirent } from 'node:fs'
+import { closeSync, constants as fsConstants, cpSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync, type Dirent } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { homedir, hostname } from 'node:os'
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -609,6 +609,46 @@ export function refChanges(before: Map<string, RefState>, after: Map<string, Ref
     if (b && !name.startsWith('refs/remotes/')) moved.push(name)
   }
   return { putBack: putBack.sort(), moved: moved.sort() }
+}
+
+/** The clone's git folders the sandbox writes and host git writes too. `objects` holds files by hash: only its folders matter. */
+const SHARED_GIT_FOLDERS = [
+  { dir: 'refs', deep: true },
+  { dir: 'logs', deep: true },
+  { dir: 'objects', deep: false },
+] as const
+
+/**
+ * The links in the clone's shared git folders. Git makes none there, and host
+ * git follows one when it writes a ref, its log or a pack. So there may be
+ * none before a run, after it, or before host git writes (hostGitRun): a
+ * worker that died mid-run leaves nothing to trust.
+ */
+function sharedGitLinks(commonDir: string): Set<string> {
+  const links = new Set<string>()
+  const walk = (dir: string, deep: boolean): void => {
+    let entries: Dirent[]
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return
+      throw err
+    }
+    for (const e of entries) {
+      const p = join(dir, e.name)
+      if (e.isSymbolicLink()) links.add(p)
+      else if (deep && e.isDirectory()) walk(p, true)
+    }
+  }
+  for (const f of SHARED_GIT_FOLDERS) walk(join(commonDir, f.dir), f.deep)
+  return links
+}
+
+/** Why the clone's git folder is not used, or null when it holds no link. */
+export function sharedGitLinksProblem(commonDir: string): string | null {
+  const links = [...sharedGitLinks(commonDir)]
+  if (!links.length) return null
+  return `the clone's git folder has links where git keeps plain files (${links.slice(0, 5).map((p) => relative(commonDir, p)).join(', ')}); nothing runs on it until they are removed from ${commonDir}`
 }
 
 // ── WSL ─────────────────────────────────────────────────────────────────────
@@ -1194,13 +1234,21 @@ export async function openSandbox(o: SandboxOptions): Promise<OpenResult> {
     // The clone's refs are writable (a commit moves the run's branch): checked on the host after every run.
     const guard = t.git && t.repoDir && !t.readOnly ? t.git.commonDir : null
     if (t.branchRef) runBranches.add(t.branchRef)
+    const unusable = guard ? sharedGitLinksProblem(guard) : null
+    if (unusable) throw new MushiCliError('E_INTERNAL', unusable)
     const before = guard ? await refsOf(guard) : null
     const r = await o.run(bwrap, bwrapArgs(mounts, opts.cwd ?? t.wt, nodeExec, [binFor(cmd), ...args]), { ...opts, cwd: opts.cwd ?? t.wt, env: { ...env, ...callerEnv(opts.env) } })
     if (guard && before) {
+      // First, before host git touches the clone again: it would write through a link.
+      const planted = [...sharedGitLinks(guard)]
+      for (const p of planted) unlinkSync(p)
       const { putBack, moved } = refChanges(before, await refsOf(guard), runBranches)
       for (const name of putBack) {
         const b = before.get(name)
         await hostGit(guard, !b ? ['update-ref', '--no-deref', '-d', name] : b.symref ? ['symbolic-ref', name, b.symref] : ['update-ref', '--no-deref', name, b.sha])
+      }
+      if (planted.length) {
+        throw new MushiCliError('E_INTERNAL', `code in the sandbox left links in the clone's git folder (${planted.slice(0, 5).map((p) => relative(guard, p)).join(', ')}); they were removed and the run stopped`)
       }
       if (moved.length) throw new MushiCliError('E_INTERNAL', `code in the sandbox moved git refs it does not own (${moved.slice(0, 5).join(', ')}); they were put back and the run stopped`)
       if (putBack.length) o.log?.(`  sandbox: put back ${putBack.length} git ref(s) a run made or moved (${putBack.slice(0, 3).join(', ')})`)
