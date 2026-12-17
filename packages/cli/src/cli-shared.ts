@@ -8,7 +8,7 @@ import { loadConfig } from './config.js'
 import type { CliConfig } from './config.js'
 import { MUSHI_CLI_VERSION } from './version.js'
 import { getAbortSignal } from './signals.js'
-import { CLOUD_API_ENDPOINT, normalizeEndpoint } from './endpoint.js'
+import { CLOUD_API_ENDPOINT, insecureEndpointReason, normalizeEndpoint } from './endpoint.js'
 import { resolveConsoleUrlSync, consoleUrl } from './console-url.js'
 import { MushiCliError, printAndExit } from './errors.js'
 
@@ -144,6 +144,9 @@ export async function apiCall<T = unknown>(
       },
     }
   }
+  // The key goes in the headers below: never over plain http:// to another machine.
+  const insecure = insecureEndpointReason(endpoint)
+  if (insecure) return { ok: false, error: { code: 'INSECURE_ENDPOINT', message: insecure } }
 
   // Per-request timeout AND process-wide SIGINT/SIGTERM abort: combine
   // the two signals so whichever fires first wins. AbortSignal.any was
@@ -333,6 +336,15 @@ export function requireConfig(opts: { needsProject?: boolean } = {}): Required<P
   }
   if (!config.endpoint) {
     config.endpoint = process.env.MUSHI_API_ENDPOINT?.trim() || CLOUD_API_ENDPOINT
+  }
+  // Every caller sends the key to this endpoint: never over plain http:// to another machine.
+  const insecure = insecureEndpointReason(config.endpoint)
+  if (insecure) {
+    printAndExit(new MushiCliError(
+      'E_INVALID_INPUT',
+      insecure,
+      'Run: mushi config endpoint https://<your-server>/functions/v1/api  Or set MUSHI_API_ENDPOINT to an https:// URL.',
+    ))
   }
   if (opts.needsProject && !config.projectId) {
     printAndExit(new MushiCliError(

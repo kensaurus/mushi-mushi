@@ -66,6 +66,28 @@ describe('metadata', () => {
   })
 })
 
+describe('text an older SDK sends unscrubbed', () => {
+  const EMAIL = 'jake@example.com'
+  const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl'
+  const CODE = '4f9c2a71e8'
+  const TEXT = `Mail ${EMAIL}, token ${JWT}, back from https://app.example/callback?code=${CODE}`
+  it('the description, the metadata and console lines are stored scrubbed; the person is kept', async () => {
+    const row = await ingest({
+      description: `The submit button does nothing. ${TEXT}`,
+      metadata: { note: TEXT, page: { title: TEXT }, user: { id: 'u1', email: EMAIL }, userEmail: EMAIL },
+      consoleLogs: [{ level: 'error', message: TEXT, timestamp: Date.now() }],
+    })
+    const { user, userEmail, ...meta } = row.custom_metadata
+    for (const secret of [EMAIL, JWT, CODE]) {
+      expect(row.description, secret).not.toContain(secret)
+      expect(JSON.stringify(meta), secret).not.toContain(secret)
+      expect(JSON.stringify(row.console_logs), secret).not.toContain(secret)
+    }
+    expect(user).toMatchObject({ id: 'u1', email: EMAIL })
+    expect(userEmail).toBe(EMAIL)
+  })
+})
+
 describe('the Sentry link', () => {
   it.each([
     ['https://acme.sentry.io/issues/1', true],

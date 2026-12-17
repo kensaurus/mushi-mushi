@@ -193,6 +193,7 @@ export {
 export { createRateLimiter, type RateLimiter, type RateLimiterConfig } from './rate-limiter';
 /** @public */
 export { createPiiScrubber, scrubPii, scrubUrl, type PiiScrubberConfig } from './pii-scrubber';
+export { scrubDiscovery, scrubReport } from './report-scrub';
 /** @public */
 export {
   createBreadcrumbBuffer,

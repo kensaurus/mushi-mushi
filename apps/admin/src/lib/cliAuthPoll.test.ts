@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterApproveNotFound, interpretClaimPoll } from './cliAuthPoll'
+import { afterApproveNotFound, interpretClaimPoll, signInOriginWords } from './cliAuthPoll'
 
 // QA bug 268: a poll blip after approval showed "Couldn't approve" + "Retry approve".
 describe('interpretClaimPoll', () => {
@@ -33,5 +33,19 @@ describe('afterApproveNotFound (approve said "no pending request")', () => {
     expect(afterApproveNotFound({ ok: true, data: { status: 'rejected', claimed: false } })).toBe('error')
     expect(afterApproveNotFound({ ok: false, data: null })).toBe('error')
     expect(afterApproveNotFound(null)).toBe('error')
+  })
+})
+
+describe('signInOriginWords (RFC 8628 §5.4)', () => {
+  const now = Date.parse('2026-12-17T10:02:00Z')
+  it('new: says when and from where the sign-in started', () => {
+    expect(signInOriginWords({ startedAt: '2026-12-17T10:00:00Z', from: '203.0.113.x' }, now)).toBe(
+      'Started 2 minutes ago from 203.0.113.x. Approve only if you started this sign-in yourself.',
+    )
+    expect(signInOriginWords({ startedAt: '2026-12-17T10:01:50Z', from: null }, now)).toBe('Started just now. Approve only if you started this sign-in yourself.')
+  })
+  it('old: a server that sends neither keeps only the warning', () => {
+    expect(signInOriginWords({}, now)).toBe('Approve only if you started this sign-in yourself.')
+    expect(signInOriginWords(null, now)).toBe('Approve only if you started this sign-in yourself.')
   })
 })

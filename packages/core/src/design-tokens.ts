@@ -46,7 +46,10 @@ export interface MushiColorPalette {
   danger: string;
 }
 
-/** Light-mode palette. */
+/**
+ * Light-mode palette. `ok` is aligned with brand.tokens.json `jade` (was Tailwind green-600 — drifted);
+ * `danger` with brand.tokens.json `viz-danger` (was Tailwind red-600 — drifted). Notes stay up here, not beside the keys: a comment inside an object ships in the unminified bundle.
+ */
 export const MUSHI_COLORS_LIGHT: MushiColorPalette = {
   paper: '#F8F4ED',
   paperRaised: '#FFFFFF',
@@ -59,13 +62,11 @@ export const MUSHI_COLORS_LIGHT: MushiColorPalette = {
   accent: '#E03C2C',
   accentWash: 'rgba(224,60,44,0.08)',
   accentInk: '#7A1F15',
-  /** Aligned with brand.tokens.json `jade` (was Tailwind green-600 — drifted). */
   ok: '#2D7A55',
-  /** Aligned with brand.tokens.json `viz-danger` (was Tailwind red-600 — drifted). */
   danger: '#B83232',
 };
 
-/** Dark-mode palette. */
+/** Dark-mode palette. `ok` is aligned with brand.tokens.json `dark-jade`; `danger` with `dark-viz-danger`. */
 export const MUSHI_COLORS_DARK: MushiColorPalette = {
   paper: '#0F0E0C',
   paperRaised: '#1A1815',
@@ -78,9 +79,7 @@ export const MUSHI_COLORS_DARK: MushiColorPalette = {
   accent: '#FF5A47',
   accentWash: 'rgba(255,90,71,0.12)',
   accentInk: '#FFE5E0',
-  /** Aligned with brand.tokens.json `dark-jade`. */
   ok: '#3A9E6E',
-  /** Aligned with brand.tokens.json `dark-viz-danger`. */
   danger: '#E05555',
 };
 
@@ -239,14 +238,14 @@ export const MUSHI_TYPE = {
 /**
  * z-index scale. The host element is pass-through; only interactive surfaces
  * opt back into pointer events. Banner sits just under the FAB; panel above.
+ *   - banner sits one below the trigger so an open FAB overlaps it;
+ *   - the report/assistant panel sits one above the trigger;
+ *   - overlay: the element-selector overlay, always on top.
  */
 export const MUSHI_Z = {
   base: 99999,
-  /** banner sits one below the trigger so an open FAB overlaps it */
   banner: 99998,
-  /** report/assistant panel sits one above the trigger */
   panel: 100000,
-  /** element-selector overlay — always on top */
   overlay: 2147483647,
 } as const;
 
@@ -261,28 +260,27 @@ export const MUSHI_MOTION = {
  * Full duration vocabulary (ms). MUSHI_MOTION retains its two values for
  * back-compat; this set adds the missing steps for micro-interactions and
  * expressive animations without changing the RN / Capacitor snapshot.
+ *   - instant: fastest — tooltip show, chip hover tint;
+ *   - fast: default micro-interaction — most hover / focus transitions;
+ *   - base: button bloom, option-row wipe;
+ *   - panel: panel enter / exit;
+ *   - slow: deliberate — success stamp press, page-level transitions;
+ *   - ring: stamp ring draw, long ambient animations.
  */
 export const MUSHI_DURATION = {
-  /** Fastest — tooltip show, chip hover tint */
   instant: 120,
-  /** Default micro-interaction — most hover / focus transitions */
   fast: 200,
-  /** Button bloom, option-row wipe */
   base: 220,
-  /** Panel enter / exit */
   panel: 300,
-  /** Deliberate — success stamp press, page-level transitions */
   slow: 420,
-  /** Stamp ring draw, long ambient animations */
   ring: 700,
 } as const;
 
-/** Border widths (px) — editorial weight scale. */
+/** Border widths (px) — editorial weight scale. `stamp`: the hanko stamp border (FAB inset accent stripe, stamp ring). */
 export const MUSHI_BORDER = {
   hairline: 1,
   regular: 1.5,
   strong: 2,
-  /** Hanko stamp border (FAB inset accent stripe, stamp ring) */
   stamp: 3,
 } as const;
 
@@ -307,19 +305,19 @@ export const MUSHI_LETTER_SPACING = {
  * Launcher geometry — the numbers that previously diverged between platforms
  * (banner height, FAB size, default gutter, panel width). Centralising them
  * is what fixes the "different on every app" + safe-area bleed problems.
+ *   - edgeTabWidth: the edge-tab launcher's drawn width (px);
+ *   - gutter: the default gutter from the screen edge, added on top of safe-area insets;
+ *   - panelWidth: the web panel width (px), matching the shipped Shadow DOM widget;
+ *   - panelMaxHeight: the max panel height before the keyboard inset (px);
+ *   - panelSheetBreakpoint: below this viewport width the panel becomes a full-width bottom sheet.
  */
 export const MUSHI_GEOMETRY = {
   bannerHeight: 36,
   fabSize: 52,
-  /** edge-tab launcher drawn width (px) */
   edgeTabWidth: 22,
-  /** default gutter from the screen edge (added on top of safe-area insets) */
   gutter: 24,
-  /** Web panel width (px) — matches shipped Shadow DOM widget */
   panelWidth: 360,
-  /** max panel height before keyboard inset (px) */
   panelMaxHeight: 480,
-  /** below this viewport width the panel becomes a full-width bottom sheet */
   panelSheetBreakpoint: 480,
 } as const;
 

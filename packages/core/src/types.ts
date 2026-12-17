@@ -717,10 +717,12 @@ export interface MushiPrivacyConfig {
    * sensitive fields that should never appear in any form — passwords, PII,
    * financial data. Applied in addition to `maskSelectors`.
    *
-   * Always redacted, whatever this is set to: `input[type="password"]`,
-   * `input[autocomplete^="cc-"]`, `[data-private]`, `[data-mushi-mask]`.
-   * This list is added on top; it defaults to `['[data-mushi-redact]']`,
-   * and an empty array drops only that default.
+   * Always private, whatever this is set to: password and card fields, and
+   * any area marked `data-mushi-private` (the older `data-private`,
+   * `data-mushi-mask` and `data-mushi-redact` mean the same). Private areas
+   * are blacked out of screenshots, blocked in replays, and their text is
+   * left out of click text, the element picker and the discovery summary.
+   * This list is added on top and can't remove anything from that floor.
    */
   redactSelectors?: string[];
   /** Let reporters remove an attached screenshot before submitting. Defaults to true. */

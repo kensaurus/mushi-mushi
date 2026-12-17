@@ -25,8 +25,8 @@ import { childTraceparent } from '../_shared/trace.ts';
 // API keys were stored unmasked and visible to MCP mcp:read clients and any
 // future data export. Scrubbing at insert time closes that gap.
 import { scrubPii } from '../_shared/pii-scrubber.ts';
-import { scrubEnvironment, scrubTrail, scrubUrl } from '../_shared/scrub-url.ts';
-import { cleanSenderMetadata, senderSentryUrl } from '../_shared/sender-metadata.ts';
+import { scrubEnvironment, scrubText, scrubTrail, scrubUrl } from '../_shared/scrub-url.ts';
+import { cleanSenderMetadata, scrubSenderMetadata, senderSentryUrl } from '../_shared/sender-metadata.ts';
 import { sendBotMessage, sendSlackText } from '../_shared/slack.ts';
 import { upsertProjectSdkObservationAsync } from '../_shared/sdk-observation.ts';
 import { emitProductEvent } from '../_shared/product-events.ts';
@@ -377,7 +377,8 @@ export async function ingestReport(
 
   const report = parsed.data;
   // custom_metadata also holds the server's own notes (a replay's path, a hold): never the sender's.
-  if (report.metadata) report.metadata = cleanSenderMetadata(report.metadata);
+  // Its text is scrubbed like the description; who the report is about stays as sent.
+  if (report.metadata) report.metadata = scrubSenderMetadata(cleanSenderMetadata(report.metadata), scrubText);
   // The console links to this address, so it must be Sentry's, not any the sender picks.
   if (report.sentryContext?.issueUrl && !senderSentryUrl(report.sentryContext.issueUrl)) {
     const { data: own } = await db.from('project_settings').select('sentry_dsn').eq('project_id', projectId).maybeSingle();
@@ -390,7 +391,7 @@ export async function ingestReport(
   report.timeline = report.timeline?.map((e) => ({ ...e, payload: scrubTrail(e.payload) }));
   report.breadcrumbs = report.breadcrumbs?.map((b) => ({
     ...b,
-    message: scrubPii(b.message),
+    message: scrubText(b.message),
     ...(b.data ? { data: scrubTrail(b.data) } : {}),
   }));
 
@@ -589,8 +590,8 @@ export async function ingestReport(
 
   // SEC (Wave 5 Gap-A): scrub PII from text fields before writing to Postgres.
   // This ensures the at-rest copy is already redacted — not just the pre-LLM copy.
-  const safeDescription = scrubPii(sanitizeText(report.description) ?? '');
-  const safeUserIntent = scrubPii(sanitizeText(report.userIntent) ?? '') || null;
+  const safeDescription = scrubText(sanitizeText(report.description) ?? '');
+  const safeUserIntent = scrubText(sanitizeText(report.userIntent) ?? '') || null;
 
   const recentDuplicateId = await findRecentDuplicateReport(
     db,
@@ -610,7 +611,7 @@ export async function ingestReport(
   const safeConsoleLogs = Array.isArray(report.consoleLogs)
     ? report.consoleLogs.map((entry: Record<string, unknown>) => ({
         ...entry,
-        message: typeof entry.message === 'string' ? scrubPii(entry.message) : entry.message,
+        message: typeof entry.message === 'string' ? scrubText(entry.message) : entry.message,
       }))
     : report.consoleLogs;
   const safeNetworkLogs = Array.isArray(report.networkLogs)

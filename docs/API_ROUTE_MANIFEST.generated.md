@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-17 · **1129** routes, 30 middleware, 505 forwarders.
+> Generated: 2026-12-17 · **1130** routes, 30 middleware, 505 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -32,7 +32,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 608 |
+| `jwtAuth` | 609 |
 | `jwtOrApiKey` | 1 |
 | `public` | 64 |
 | `requireAuth` | 28 |
@@ -43,14 +43,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | --- | ---: |
 | `adminOrApiKey` | 360 |
 | `apiKey` | 62 |
-| `jwt` | 643 |
+| `jwt` | 644 |
 | `public` | 56 |
 | `service` | 8 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 48 |
-| `checked` | 942 |
+| `checked` | 943 |
 | `delegated` | 2 |
 | `key` | 51 |
 | `none` | 36 |
@@ -61,7 +61,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1061 |
+| `internal` | 1062 |
 | `public` | 68 |
 
 ## Routes by path
@@ -134,6 +134,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/byok/browserbase` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | PUT | `/v1/admin/byok/browserbase` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | POST | `/v1/admin/byok/browserbase/test` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
+| GET | `/v1/admin/byok/credit-bought` | `jwtAuth` | jwt | checked | loadCreditBought, resolveOwnedProject, scopedOwnedProjectIds | internal | api-repo | `packages/server/supabase/functions/api/routes/credit-bought.ts` |
 | GET | `/v1/admin/byok/credits` | `adminOrApiKey` | adminOrApiKey | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
 | GET | `/v1/admin/byok/cursor/models` | `jwtAuth` | jwt | checked | cursorKeyById, resolveOwnedProject | internal | api-ext | `packages/server/supabase/functions/api/routes/byok-review-followups.ts` |
 | DELETE | `/v1/admin/byok/firecrawl` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/byok-keys.ts` |
@@ -481,7 +482,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/portfolio` | `jwtAuth` | jwt | checked | withOpenBugCounts | internal | api | `packages/server/supabase/functions/api/routes/dashboard.ts` |
 | POST | `/v1/admin/pr-checks/:id/override` | `jwtAuth` | jwt | checked | allowed, checkFor, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | POST | `/v1/admin/pr-checks/:id/recheck` | `jwtAuth` | jwt | checked | allowed, checkFor, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
-| GET | `/v1/admin/privacy-status` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api | `packages/server/supabase/functions/api/routes/evolution.ts` |
+| GET | `/v1/admin/privacy-status` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects` | `jwtAuth` | jwt | checked | enumerateAccessibleProjectIds, fetchLatestReportsBatch, fetchProjectSdkObservations, loadProjectCounts, loadRecentFixTruths, projectCapabilities | internal | api | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | POST | `/v1/admin/projects` | `jwtAuth` | jwt | checked | resolvePlanForScope | internal | api | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | DELETE | `/v1/admin/projects/:id` | `jwtAuth` | jwt | checked | the caller's organization_members row | internal | api | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
@@ -551,7 +552,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/projects/:id/cursor-payers` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/cursor-payers.ts` |
 | GET | `/v1/admin/projects/:id/cursor-turns` | `jwtAuth` | jwt | checked | callerCanAccessProject, keyDenied, resolveOwnedProject | internal | api-more | `packages/server/supabase/functions/api/routes/cursor-turns.ts` |
 | PUT | `/v1/admin/projects/:id/cursor-turns` | `jwtAuth` | jwt | checked | callerCanAccessProject, keyDenied, resolveOwnedProject | internal | api-more | `packages/server/supabase/functions/api/routes/cursor-turns.ts` |
-| GET | `/v1/admin/projects/:id/db-advisors` | `jwtAuth` | jwt | checked | resolveOwnedProject, summarizeDbHealth | internal | api-ext | `packages/server/supabase/functions/api/routes/db-advisors.ts` |
+| GET | `/v1/admin/projects/:id/db-advisors` | `jwtAuth` | jwt | checked | resolveOwnedProject, summarizeDbHealth | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/design` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, composeDesignPlane, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | POST | `/v1/admin/projects/:id/design/changes` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/design/deviance` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
@@ -563,7 +564,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | PUT | `/v1/admin/projects/:id/design/settings` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/design/tokens` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/detectors` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
-| GET | `/v1/admin/projects/:id/evolution-history` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api | `packages/server/supabase/functions/api/routes/evolution.ts` |
+| GET | `/v1/admin/projects/:id/evolution-history` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/experience/heat` | `jwtAuth` | jwt | checked | aggregateBreakdownCoverage, breakdownCoverage, diagnosed, empty, userCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/experience-heat.ts` |
 | GET | `/v1/admin/projects/:id/fix-agent` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | public | api-loop | `packages/server/supabase/functions/api/routes/fix-agent.ts` |
 | PUT | `/v1/admin/projects/:id/fix-agent` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | public | api-loop | `packages/server/supabase/functions/api/routes/fix-agent.ts` |
@@ -610,7 +611,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/projects/:id/pr-checks` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | POST | `/v1/admin/projects/:id/pr-checks/run` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | GET | `/v1/admin/projects/:id/preflight` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, github, loadIntegrationSignals | internal | api | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
-| GET | `/v1/admin/projects/:id/privacy-status` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api | `packages/server/supabase/functions/api/routes/evolution.ts` |
+| GET | `/v1/admin/projects/:id/privacy-status` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/promise-health` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | GET | `/v1/admin/projects/:id/promise-owner` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | PUT | `/v1/admin/projects/:id/promise-targets` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
@@ -1254,6 +1255,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/byok/anthropic/models` | api | api-ext |
 | ALL | `/v1/admin/byok/browserbase` | api | api-repo |
 | ALL | `/v1/admin/byok/browserbase/test` | api | api-repo |
+| ALL | `/v1/admin/byok/credit-bought` | api | api-repo |
 | ALL | `/v1/admin/byok/credits` | api | api-repo |
 | ALL | `/v1/admin/byok/cursor/models` | api | api-ext |
 | ALL | `/v1/admin/byok/firecrawl` | api | api-repo |
@@ -1440,7 +1442,6 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:id/codebase/wiki/sources/:sourceId/retry` | api, api-more | api-repo |
 | ALL | `/v1/admin/projects/:id/cursor-payers` | api, api-more | api-loop |
 | ALL | `/v1/admin/projects/:id/cursor-turns` | api | api-more |
-| ALL | `/v1/admin/projects/:id/db-advisors` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/detectors` | api, api-more | api-repo |
 | ALL | `/v1/admin/projects/:id/experience/heat` | api | api-loop |
 | ALL | `/v1/admin/projects/:id/fix-agent` | api, api-more | api-loop |

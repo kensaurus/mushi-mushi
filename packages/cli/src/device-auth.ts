@@ -3,6 +3,8 @@
  * PURPOSE: RFC 8628 device-auth client for zero-copy-paste browser sign-in and project/key minting.
  */
 
+import { insecureEndpointReason } from './endpoint.js';
+
 const DEVICE_FETCH_TIMEOUT_MS = 15_000;
 
 /** RFC 8628 device-authorization session returned by /device/start. */
@@ -66,6 +68,9 @@ function trimTrailingSlash(endpoint: string): string {
 
 /** fetch with a hard timeout so a hung backend never wedges the wizard. */
 async function deviceFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  // Device codes, CLI tokens and minted keys travel here: never over plain http:// to another machine.
+  const insecure = insecureEndpointReason(url);
+  if (insecure) throw new Error(insecure);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), DEVICE_FETCH_TIMEOUT_MS);
   try {

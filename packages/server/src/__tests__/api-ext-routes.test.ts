@@ -203,6 +203,9 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'redemption-switch', register: 'registerRedemptionSwitchRoutes', count: 1 },
   // 2026-12-17, from api (over its upload budget after batch 2): filing a report and adding evidence.
   { file: 'report-file', register: 'registerReportFileRoutes', count: 2 },
+  // 2026-12-17, batch 5 upload budgets: from api and from api-ext.
+  { file: 'evolution', register: 'registerEvolutionRoutes', count: 3 },
+  { file: 'db-advisors', register: 'registerDbAdvisorsRoutes', count: 1 },
   // 2026-12-17, from api-loop (1.4 KB under its upload budget): export and erase for a data request (G-14).
   { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
 ]

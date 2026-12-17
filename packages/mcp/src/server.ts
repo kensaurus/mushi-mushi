@@ -28,6 +28,9 @@ import {
   TDD_TOOL_CATALOG,
   CODEBASE_TOOL_CATALOG,
   MUSHI_SERVER_INSTRUCTIONS,
+  UNWRAPPED_TOOLS,
+  UNWRAPPED_RESOURCES,
+  RESOURCE_CATALOG,
   routeUseMushiIntent,
   type McpScope,
 } from './catalog.js';
@@ -49,7 +52,8 @@ import {
   type ResolvableProject,
 } from './project-resolution.js';
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.js';
-import { wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
+import { storageOriginOverride, wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
+import { fenceUntrustedText } from './untrusted-fence.js';
 import { installStdoutGuard } from './stdout-guard.js';
 import { readCaptureBuild, readCapturePages, scoreSummary } from './ux-captures.js';
 import { sdkKeyNextAction, type SdkKeyFixContext } from './key-scopes.js';
@@ -70,7 +74,6 @@ import {
   journeyRecordingNextOf,
   journeysForAgent,
   projectReportDetail,
-  projectReportListRow,
   recipeError,
   recipeFromExcerpt,
   reportEvidenceOf,
@@ -81,6 +84,7 @@ import {
   connectorDocDocumentOf,
   connectorReportDocumentOf,
   connectorSearchResultsOf,
+  CONNECTOR_FETCH_MAX_CHARS,
   parseConnectorId,
   screenshotBlocks,
   CHAT_PROMPTS,
@@ -91,6 +95,8 @@ import {
   REPO_DIGEST_TOOL_META,
   repoDigestPageChars,
   reportReadRetryProject,
+  reportListResult,
+  reportListSamples,
 } from './report-shapes.js';
 
 // stdout belongs to the JSON-RPC framing. `src/index.ts` installs this too,
@@ -456,6 +462,12 @@ export interface MushiServerConfig {
   /** Optional project hint. Used to scope multi-project tools. */
   projectId?: string;
   /**
+   * MUSHI_STORAGE_ORIGIN: storage's own https origin when it is not the API's
+   * (a self-host on two domains). Signed links there stay whole in wrapped
+   * results, as they do on the API's origin.
+   */
+  storageOrigin?: string;
+  /**
    * Granted scopes from the API key. When provided, only tools/resources that
    * require a subset of these scopes are registered. Defaults to ALL_SCOPES.
    */
@@ -498,8 +510,30 @@ export interface MushiServerConfig {
  */
 const toolCallContext = new AsyncLocalStorage<{ tool: string; invocationId: string }>();
 
+/** ChatGPT search/fetch text from reports: fenced in place (no delimiters, the client parses JSON). */
+const connectorFence = (text: string): string => fenceUntrustedText(text, { max: CONNECTOR_FETCH_MAX_CHARS });
+
+/**
+ * Why a call may not name `args.projectId` on a server pinned to `pinned`
+ * (MUSHI_PROJECT_ID, or the CLI config's saved project), or null. The hosted
+ * twin is mcp/pinned-project.ts.
+ * @internal Exported for tests only.
+ */
+export function pinnedProjectRefusal(args: unknown, pinned: string | undefined): string | null {
+  if (!pinned || !args || typeof args !== 'object') return null;
+  const raw = (args as { projectId?: unknown }).projectId;
+  const asked = typeof raw === 'string' ? raw.trim() : '';
+  if (!asked || asked.toLowerCase() === pinned.toLowerCase()) return null;
+  return (
+    `This MCP server is pinned to project ${pinned} (MUSHI_PROJECT_ID, or the project the CLI saved with mushi login), so it does not read or change project ${asked.slice(0, 80)}. ` +
+    'Leave projectId out, add a second server entry for that project, or remove the pin to work across your projects.'
+  );
+}
+
 export function createMushiServer(config: MushiServerConfig): McpServer {
   const { version, apiEndpoint, apiKey, projectId } = config;
+  /** Where this deployment's signed links live: the API's origin, and MUSHI_STORAGE_ORIGIN when set. */
+  const ownStorage = [apiEndpoint, storageOriginOverride(config.storageOrigin)];
   const doFetch = config.fetch ?? globalThis.fetch;
   // Resolved once per server instance: env is read at construction time so a
   // host can set MUSHI_MCP_TIMEOUT_MS before booting, and tests can inject an
@@ -709,6 +743,17 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     return accountOverviewPromise;
   }
 
+  /** use_mushi's project line on an account connection: the project the project tools use without projectId. */
+  async function accountProjectLine(): Promise<string> {
+    try {
+      const id = await resolveProjectId();
+      return `Project tools use \`${id}\` unless you pass projectId (list_projects names the others). `;
+    } catch {
+      // No error text here: it can name projects, and use_mushi's result is not wrapped (UNWRAPPED_TOOLS).
+      return 'No project chosen: call list_projects to see the projects this key reaches, then pass projectId. ';
+    }
+  }
+
   const projectListOf = (projects: AccountOverview['projects'], ids?: readonly string[]) =>
     projects
       .filter((p) => !ids || ids.includes(p.id))
@@ -905,14 +950,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
    */
   function wrappedJsonText(value: unknown, role: UntrustedContentRole) {
     return {
-      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role) }],
+      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role, { storageOrigin: ownStorage }) }],
     };
   }
 
   /** Like wrappedJsonText but also carries structuredContent (for outputSchema tools). */
   function wrappedJsonResult(value: unknown, role: UntrustedContentRole) {
     return {
-      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role) }],
+      content: [{ type: 'text' as const, text: wrapUntrustedJson(value, role, { storageOrigin: ownStorage }) }],
       structuredContent: value as Record<string, unknown>,
     };
   }
@@ -980,9 +1025,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       name,
       { ...toolConfig, inputSchema: acceptSnakeCaseAliases(toolConfig.inputSchema) } as never,
       ((...args: unknown[]) =>
-        toolCallContext.run({ tool: name, invocationId: crypto.randomUUID() }, () =>
-          handler(...args),
-        )) as never,
+        toolCallContext.run({ tool: name, invocationId: crypto.randomUUID() }, () => {
+          // MUSHI_PROJECT_ID pins this server to one project, as ?project= pins
+          // the hosted one: a call naming another projectId is refused before
+          // the tool runs, whether or not the tool resolves projectId itself.
+          const pinned = pinnedProjectRefusal(args[0], projectId);
+          if (pinned) throw new MushiApiError(400, 'PROJECT_SCOPE_MISMATCH', pinned);
+          return handler(...args);
+        })) as never,
     )) as typeof server.registerTool;
 
   /** The SDK's tool registry (a known-private field; the SDK has no public lookup by name). */
@@ -1092,6 +1142,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           }),
         ),
         total: z.number(),
+        hidden: z
+          .object({ sample: z.number().nullable() })
+          .describe('Sample, test and seed reports the list left out (null: the server did not say).'),
+        samplesShown: z
+          .boolean()
+          .describe('True when the app has no real report yet and the rows are its sample reports, each marked sample: true.'),
       }),
     },
     async (args) => {
@@ -1101,19 +1157,19 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       if (args.severity) params.set('severity', args.severity);
       if (args.breakdown) params.set('breakdown', args.breakdown);
       params.set('limit', String(Math.min(args.limit ?? 20, 100)));
+      // facets=1: the counts of the sample reports the list hides, and the
+      // samples themselves when the app has no real report (as the console).
+      params.set('facets', '1');
       const pid = await resolveProjectId(args.projectId);
       const extraHeaders: Record<string, string> =
         pid !== projectId ? { 'X-Mushi-Project-Id': pid } : {};
-      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number }>(
+      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number; facets?: unknown; testFallback?: unknown }>(
         `/v1/admin/reports?${params}`,
         {
           headers: extraHeaders,
         },
       );
-      return jsonResult({
-        reports: (data.reports ?? []).map((row) => projectReportListRow(row, args.includeRaw === true)),
-        total: data.total ?? 0,
-      });
+      return jsonResult(reportListResult(data, args.includeRaw === true));
     },
   );
 
@@ -1186,19 +1242,37 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         query: z.string().describe('Natural-language search text or component path'),
         limit: z.number().optional().describe('Max results (default 10, max 50)'),
         threshold: z.number().optional().describe('Similarity threshold 0..1, default 0.2'),
+        projectId: z
+          .string()
+          .optional()
+          .describe(
+            'Project id to search. Defaults to the configured project; on an account connection without it, every project the key reaches is searched.',
+          ),
       }),
       outputSchema: z.object({
-        results: z.array(z.unknown()),
+        results: z.array(
+          z.looseObject({
+            reportId: z.string(),
+            similarity: z.number(),
+            description: z.string().nullable().optional(),
+            category: z.string().nullable().optional(),
+            createdAt: z.string().nullable().optional(),
+            reportGroupId: z.string().nullable().optional(),
+          }),
+        ),
       }),
     },
     async (args) => {
+      // An explicit projectId (an id or a name) narrows the search; the API
+      // refuses a project the key cannot reach.
+      const pid = args.projectId ? await resolveProjectId(args.projectId) : projectId;
       const data = await apiCall<{ results: unknown[] }>('/v1/admin/reports/similarity', {
         method: 'POST',
         body: JSON.stringify({
           query: args.query,
           k: Math.min(args.limit ?? 10, 50),
           threshold: args.threshold ?? 0.2,
-          ...(projectId ? { projectId } : {}),
+          ...(pid ? { projectId: pid } : {}),
         }),
       });
       // Report titles and descriptions are user-authored — wrap with anti-injection delimiters.
@@ -2993,16 +3067,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           });
           healthOk = healthRes.status === 200;
           if (!healthOk) {
-            connIssues.push({
-              check: 'endpoint_health',
-              detail: `GET /health → HTTP ${healthRes.status}`,
-              fix: 'Verify MUSHI_API_ENDPOINT and that the Supabase edge function is deployed.',
-            });
+            connIssues.push(healthIssue(healthRes.status, await healthRes.text().catch(() => '')));
           }
         } catch (err) {
           connIssues.push({
             check: 'endpoint_health',
-            detail: err instanceof Error ? err.message : String(err),
+            detail: `GET ${apiEndpoint.replace(/\/$/, '')}/health did not answer: ${err instanceof Error ? err.message : String(err)}`,
             fix: 'Check network connectivity and MUSHI_API_ENDPOINT in your MCP config.',
           });
         }
@@ -3095,6 +3165,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         nextAction,
         connection: {
           healthOk,
+          // Why healthOk is false, in words; null when the health check passed.
+          healthReason: healthOk ? null : (connIssues.find((i) => i.check === 'endpoint_health' || i.check === 'mcp_endpoint')?.detail ?? null),
           endpoint: apiEndpoint ?? null,
           projectId: resolvedId ?? null,
           accessibleProjectCount,
@@ -3293,7 +3365,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : [];
       // Plain JSON text: ChatGPT parses the text item as JSON, so no data
       // delimiters here; fetch marks report text as user-submitted itself.
-      return jsonResult(connectorSearchResultsOf({ reports, docs, consoleUrl: MUSHI_CONSOLE_URL }));
+      return jsonResult(connectorSearchResultsOf({ reports, docs, consoleUrl: MUSHI_CONSOLE_URL, fence: connectorFence }));
     },
   );
 
@@ -3315,7 +3387,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       }
       if (target.kind === 'report') {
         const report = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${encodeURIComponent(target.reportId)}`);
-        return jsonResult(connectorReportDocumentOf(report, target.reportId, MUSHI_CONSOLE_URL));
+        return jsonResult(connectorReportDocumentOf(report, target.reportId, MUSHI_CONSOLE_URL, connectorFence));
       }
       const entry = findMushiDoc(target.page);
       if (!entry) throw new MushiApiError(404, 'DOC_NOT_FOUND', 'No docs page matches that id. Call search again.');
@@ -3874,6 +3946,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           }),
         ),
         summary: z.string(),
+        hidden: z
+          .object({ sample: z.number().nullable() })
+          .optional()
+          .describe('Sample, test and seed reports left out of the steps (null: the server did not say).'),
       }),
     },
     async (args) => {
@@ -3887,11 +3963,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const pid = await resolveProjectId(args.projectId);
       const extraHeaders: Record<string, string> =
         pid !== projectId ? { 'X-Mushi-Project-Id': pid } : {};
-      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number }>(
-        '/v1/admin/reports?limit=100',
+      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number; facets?: unknown; testFallback?: unknown }>(
+        '/v1/admin/reports?limit=100&facets=1',
         { headers: extraHeaders },
       );
-      const reports = data.reports ?? [];
+      // Sample reports are never work: with no real report the list returns
+      // them (samplesShown), and they are counted, not triaged.
+      const samples = reportListSamples(data);
+      const reports = samples.samplesShown ? [] : (data.reports ?? []);
       const isCron = (r: Record<string, unknown>) =>
         typeof r.reporter_token_hash === 'string' && r.reporter_token_hash.startsWith('cron:');
       const isBlocked = (r: Record<string, unknown>) =>
@@ -3982,11 +4061,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       }
 
       const summary =
-        steps.length === 0
-          ? 'Inbox is clear — no blocked fixes, no reporters waiting, no open user reports, no chores. Nothing needs your attention.'
+        (steps.length === 0
+          ? samples.samplesShown
+            ? 'No real report yet: only sample reports, which are not work. Open one with get_recent_reports to see what a diagnosis looks like.'
+            : 'Inbox is clear — no blocked fixes, no reporters waiting, no open user reports, no chores. Nothing needs your attention.'
           : `${steps.length} prioritised step${steps.length === 1 ? '' : 's'}: ` +
-            steps.map((s) => s.action).join(' → ');
-      return jsonResult({ steps, summary });
+            steps.map((s) => s.action).join(' → ')) +
+        (samples.hidden.sample ? ` (${samples.hidden.sample} sample report${samples.hidden.sample === 1 ? '' : 's'} left out.)` : '');
+      return jsonResult({ steps, summary, hidden: samples.hidden });
     },
   );
 
@@ -6461,10 +6543,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const enabledCount = Object.values(registered).filter((t) => t.enabled).length;
       const route = routeUseMushiIntent(args.intent ?? '', isAvailable);
 
-      // Build project-aware orientation line.
-      const projectLine = projectId
-        ? `Connected project: \`${projectId}\`. `
-        : 'No project configured — set MUSHI_PROJECT_ID, or pass projectId to project-scoped tools. ';
+      // Build project-aware orientation line. Without MUSHI_PROJECT_ID, name
+      // the project the project tools fall back to (the key's only project,
+      // this folder's git remote, or the key's own project), as they resolve it.
+      const projectLine = projectId ? `Connected project: \`${projectId}\`. ` : await accountProjectLine();
 
       const hiddenGroups = [
         ...new Set(route.hidden.map((t) => TOOL_FEATURE_MAP[t]).filter((g): g is NonNullable<typeof g> => !!g)),
@@ -6627,17 +6709,15 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     }
   }
 
-  // ── Untrusted-output wrapping, driven by the catalog ──────────────────────
-  // Every tool whose catalog entry sets `returnsUntrusted` gets its text
-  // content wrapped in data delimiters here, after the SDK handler (and its
-  // outputSchema validation) ran. A handler that returns plain jsonText can
-  // therefore never hand reporter-authored text to an agent unwrapped; the
-  // catalog flag, not each handler's choice of helper, decides. Blocks a
-  // handler already wrapped with a specific role are left as they are.
+  // ── Untrusted-output wrapping, by default ─────────────────────────────────
+  // Every tool's text content is wrapped in data delimiters here, after the
+  // SDK handler (and its outputSchema validation) ran, unless the catalog's
+  // UNWRAPPED_TOOLS names it (Mushi Mushi's own text only, or a client
+  // contract). A new tool is therefore wrapped until someone decides it may
+  // not be. Blocks a handler already wrapped with a specific role are left as
+  // they are. structuredContent is not changed.
   {
-    const untrustedTools = new Set(
-      ALL_TOOL_CATALOG.filter((t) => t.returnsUntrusted).map((t) => t.name),
-    );
+    const unwrappedTools = new Set(Object.keys(UNWRAPPED_TOOLS));
     type LowLevelServer = { _requestHandlers: Map<string, (...a: unknown[]) => unknown> };
     const llUntrustedServer = (server as unknown as { server: LowLevelServer }).server;
     const sdkToolsCallHandler = llUntrustedServer?._requestHandlers?.get('tools/call');
@@ -6645,7 +6725,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       llUntrustedServer._requestHandlers.set('tools/call', async (...args: unknown[]) => {
         const result = await sdkToolsCallHandler(...args);
         const name = (args[0] as { params?: { name?: string } } | undefined)?.params?.name;
-        if (!name || !untrustedTools.has(name) || result === null || typeof result !== 'object') {
+        if (!name || unwrappedTools.has(name) || result === null || typeof result !== 'object') {
           return result;
         }
         const r = result as { content?: unknown; isError?: boolean; [k: string]: unknown };
@@ -6657,7 +6737,33 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
             if (b?.type !== 'text' || typeof b.text !== 'string' || isWrappedUntrusted(b.text)) {
               return block;
             }
-            return { ...b, text: wrapUntrustedJson(b.text, name) };
+            return { ...b, text: wrapUntrustedJson(b.text, name, { storageOrigin: ownStorage }) };
+          }),
+        };
+      });
+    }
+  }
+
+  // ── Untrusted resource wrapping, by default ───────────────────────────────
+  // The same rule as tools: every resource's text is wrapped in data
+  // delimiters unless the catalog's UNWRAPPED_RESOURCES names it. A resource
+  // is read by URI; one the catalog does not know is wrapped too.
+  {
+    const unwrappedUris = new Set(RESOURCE_CATALOG.filter((r) => r.name in UNWRAPPED_RESOURCES).map((r) => r.uri));
+    type LowLevelServer = { _requestHandlers: Map<string, (...a: unknown[]) => unknown> };
+    const llServer = (server as unknown as { server: LowLevelServer }).server;
+    const sdkResourcesReadHandler = llServer?._requestHandlers?.get('resources/read');
+    if (typeof sdkResourcesReadHandler === 'function') {
+      llServer._requestHandlers.set('resources/read', async (...args: unknown[]) => {
+        const result = await sdkResourcesReadHandler(...args);
+        const r = result as { contents?: unknown } | null;
+        if (!r || typeof r !== 'object' || !Array.isArray(r.contents)) return result;
+        return {
+          ...r,
+          contents: r.contents.map((block: unknown) => {
+            const b = block as { uri?: unknown; text?: unknown; mimeType?: unknown };
+            if (typeof b?.text !== 'string' || isWrappedUntrusted(b.text) || (typeof b.uri === 'string' && unwrappedUris.has(b.uri))) return block;
+            return { ...b, mimeType: 'text/plain', text: wrapUntrustedJson(b.text, typeof b.uri === 'string' ? b.uri : 'resource', { storageOrigin: ownStorage }) };
           }),
         };
       });
@@ -6799,6 +6905,42 @@ function fixFirstAction(c: HealthCheckSummary['fixFirst'][number]): string {
   const waiting = c.affects && c.affects > 0 ? ` ${c.affects} waiting on this.` : '';
   const fix = c.fix ? ` (${c.fix.label}${c.fix.to ? ` in the console at ${c.fix.to}` : ''})` : '';
   return `Fix first: ${c.title}. ${c.detail}${waiting}${fix}`;
+}
+
+/**
+ * diagnose_setup's issue for a GET /health that did not answer 200: the
+ * status in words and the server's own error message, so `healthOk: false`
+ * always comes with a reason.
+ * @internal Exported for tests only.
+ */
+export function healthIssue(status: number, body: string): { check: string; detail: string; fix: string } {
+  let said = '';
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: unknown } | string; message?: unknown } | null;
+    const m = typeof parsed?.error === 'string' ? parsed.error : (parsed?.error?.message ?? parsed?.message);
+    if (typeof m === 'string') said = m;
+  } catch {
+    said = body;
+  }
+  said = said.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200);
+  const why =
+    status === 404
+      ? 'nothing answers at that address (it should end in /functions/v1/api)'
+      : status === 401 || status === 403
+        ? 'the server refused the request'
+        : status >= 500
+          ? 'the API is down or failing'
+          : 'an unexpected answer';
+  return {
+    check: 'endpoint_health',
+    detail: `GET /health → HTTP ${status}: ${why}${said ? ` ("${said}")` : ''}`,
+    fix:
+      status === 404
+        ? 'Set MUSHI_API_ENDPOINT to the `.../functions/v1/api` URL in your MCP config.'
+        : status >= 500
+          ? 'Try again in a minute; if it persists, check that the api edge function is deployed.'
+          : 'Verify MUSHI_API_ENDPOINT and that the Supabase edge function is deployed.',
+  };
 }
 
 export const SETUP_MODE_TOOLS = ['search_mushi_docs', 'get_mushi_doc', 'diagnose_setup'] as const;

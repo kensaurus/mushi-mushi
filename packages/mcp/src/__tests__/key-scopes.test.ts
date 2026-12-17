@@ -9,6 +9,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { ALL_SCOPES } from '../catalog.js'
 import { decideScopes, fetchKeyScopes, sdkKeyReport } from '../key-scopes.js'
 import { createSetupModeServer, MUSHI_CONSOLE_URL } from '../server.js'
+import { unwrapUntrustedJson } from '../wrap-untrusted.js'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads whatever JSON the tool returned
+const toolJson = (text: string): any => unwrapUntrustedJson(text)
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -31,8 +35,9 @@ describe('decideScopes', () => {
     expect(decideScopes(['mcp:read', 'mcp:write'], ['mcp:read'])).toEqual({ kind: 'serve', scopes: ['mcp:read'] })
   })
 
-  it('unknown scopes change nothing', () => {
-    expect(decideScopes(null, ALL_SCOPES)).toEqual({ kind: 'serve', scopes: ALL_SCOPES })
+  it('unread scopes serve the read tools only, never the write tools', () => {
+    expect(decideScopes(null, ALL_SCOPES)).toEqual({ kind: 'serve', scopes: ['mcp:read'], unread: true })
+    expect(decideScopes(null, ['mcp:read'])).toEqual({ kind: 'serve', scopes: ['mcp:read'], unread: true })
   })
 })
 
@@ -75,7 +80,7 @@ describe('setup mode for an SDK key', () => {
     await Promise.all([server.connect(st), client.connect(ct)])
     expect(client.getInstructions()).toMatch(/SDK key \(report:write\)/)
     const res = (await client.callTool({ name: 'diagnose_setup', arguments: {} })) as { content: Array<{ text: string }> }
-    const diagnosis = JSON.parse(res.content[0].text) as { steps: Array<{ label: string; hint: string }>; nextAction: string }
+    const diagnosis = toolJson(res.content[0].text) as { steps: Array<{ label: string; hint: string }>; nextAction: string }
     expect(diagnosis.steps[0].label).toBe('MCP server key can read reports (mcp:read)')
     expect(diagnosis.nextAction).toContain(`${MUSHI_CONSOLE_URL}/mcp`)
   })
@@ -101,7 +106,7 @@ describe('setup mode for an SDK key', () => {
     await Promise.all([server.connect(st), client.connect(ct)])
     expect(client.getInstructions()).toContain('npx mushi-mushi login --project-id p-123')
     const res = (await client.callTool({ name: 'diagnose_setup', arguments: {} })) as { content: Array<{ text: string }> }
-    const diagnosis = JSON.parse(res.content[0].text) as { nextAction: string }
+    const diagnosis = toolJson(res.content[0].text) as { nextAction: string }
     expect(diagnosis.nextAction).toContain('`npx mushi-mushi login --project-id p-123`')
     expect(diagnosis.nextAction).toContain(`${MUSHI_CONSOLE_URL}/mcp`)
   })

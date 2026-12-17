@@ -62,11 +62,14 @@ import { registerAuditPipelineRoutes } from '../api/routes/audit-pipelines.ts'
 import { registerSkillRunRoutes } from '../api/routes/skill-runs.ts'
 import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
 import { registerSecurityLineRoute } from '../api/routes/security-line.ts'
+import { registerCreditBoughtRoute } from '../api/routes/credit-bought.ts'
 import { registerDigestRoutes } from '../api/routes/digest.ts'
 import { registerMergeQueueRoutes } from '../api/routes/merge-queue.ts'
 import { registerFineTuningRoutes } from '../api/routes/fine-tuning.ts'
 import { registerRedemptionSwitchRoutes } from '../api/routes/redemption-switch.ts'
 import { registerReportFileRoutes } from '../api/routes/report-file.ts'
+import { registerEvolutionRoutes } from '../api/routes/evolution.ts'
+import { registerDbAdvisorsRoutes } from '../api/routes/db-advisors.ts'
 import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 
 ensureSentry('api-repo')
@@ -104,6 +107,7 @@ registerAuditPipelineRoutes(app)
 // Skill runs (ADR 0042), from api-ext on 2026-12-16 (its upload budget).
 registerSkillRunRoutes(app)
 // Home's security line (owner's review r5, 2026-12-17).
+registerCreditBoughtRoute(app)
 registerSecurityLineRoute(app)
 // Promise health (Judge, Home's tiles, Promises), the owner's targets, the attention budget and its gate's
 // internal verdict, from api-more on 2026-12-16 (api-more at its upload budget; the debt reads the held
@@ -120,6 +124,10 @@ registerFineTuningRoutes(app)
 registerRedemptionSwitchRoutes(app)
 // 2026-12-17, from api (1.8 kB over its upload budget after batch 2): filing a report and adding evidence.
 registerReportFileRoutes(app)
+// 2026-12-17, batch 5 upload budgets (8 KB kept free for the route guard): from api, privacy status and
+// the judge's evolution history; from api-ext, database health.
+registerEvolutionRoutes(app)
+registerDbAdvisorsRoutes(app)
 // Export and erase for a data request (Compliance, G-14), from api-loop on 2026-12-17 (its upload budget).
 registerDsarActionRoutes(app)
 

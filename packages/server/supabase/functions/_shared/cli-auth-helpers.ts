@@ -36,3 +36,21 @@ export function evaluateTokenDelivery(
   }
   return { action: 'deliver', firstClaim: true }
 }
+
+/**
+ * Where a sign-in request came from, as the approval page may show it (RFC 8628 §5.4: show the request's
+ * origin so a person notices a code someone else sent them). Never the full address: an IPv4 address
+ * keeps its first three parts ("203.0.113.x"), an IPv6 address its first three groups ("2001:db8:85a3:…").
+ * Null for anything else, or when nothing was stored.
+ */
+export function maskIpHint(raw: string | null | undefined): string | null {
+  const ip = raw?.trim()
+  if (!ip) return null
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/.exec(ip)
+  if (v4) return [v4[1], v4[2], v4[3]].every((p) => Number(p) <= 255) ? `${v4[1]}.${v4[2]}.${v4[3]}.x` : null
+  if (/^[0-9a-f:]+$/i.test(ip) && ip.includes(':')) {
+    const groups = ip.split(':').filter(Boolean)
+    return groups.length >= 3 ? `${groups.slice(0, 3).join(':')}:…` : null
+  }
+  return null
+}

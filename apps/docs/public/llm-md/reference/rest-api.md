@@ -379,7 +379,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/privacy-status` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/privacy-status` | API key or console session | `contract-debt` | api-repo |
 
 ### admin/projects
 
@@ -425,7 +425,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/projects/{id}/design/settings` | API key or console session | `contract-debt` | api |
 | PUT | `/v1/admin/projects/{id}/design/settings` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/design/tokens` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/evolution-history` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/projects/{id}/evolution-history` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/fixes/dry-run` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/ingest-setup` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/journeys` | API key or console session | `contract-debt` | api-loop |
@@ -433,7 +433,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{id}/journeys/scan` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/projects/{id}/local-followups` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/preflight` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/privacy-status` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/projects/{id}/privacy-status` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/radar` | API key or console session | `contract-debt` | api-more |
 | POST | `/v1/admin/projects/{id}/radar/run` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/projects/{id}/recipe` | API key or console session | `contract-debt` | api |

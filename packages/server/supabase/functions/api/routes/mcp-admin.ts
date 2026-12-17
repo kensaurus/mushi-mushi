@@ -26,7 +26,7 @@ import type { Variables } from '../types.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { asRead } from '../../_shared/request-write-scope.ts'
 import { denyViewerWrite, viewerOnly } from '../viewer-gate.ts'
-import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts'
+import { recentReportCounts } from '../../_shared/sample-report.ts'
 import { MCP_TOOL_COUNTS } from '../../_shared/mcp-tool-counts.ts'
 import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
 import { editorAgentsConnection, editorLastCallIsConnected, summarizeEditorKeys } from '../../_shared/editor-connection.ts'
@@ -332,16 +332,12 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
     const { data: reportRows } = await db
       .from('reports')
-      .select('project_id')
+      .select('project_id, metadata_source:custom_metadata->>source')
       .in('project_id', accessibleIds)
-      // The labelled sample bug a new project starts with is not a report.
-      .or(SAMPLE_REPORT_OR_FILTER)
       .gte('created_at', thirtyDaysAgo)
-    const recentCountByProject: Record<string, number> = {}
-    for (const r of reportRows ?? []) {
-      const pid = r.project_id as string
-      recentCountByProject[pid] = (recentCountByProject[pid] ?? 0) + 1
-    }
+    // The labelled sample bug a new project starts with is not a report: it is
+    // counted apart and named as hidden.
+    const { recent: recentCountByProject, sample: sampleCountByProject } = recentReportCounts(reportRows ?? [])
 
     // Fetch MCP key stats per project.
     const { data: keyRows } = await db
@@ -378,6 +374,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         name: (p.name as string | null) ?? null,
         created_at: p.created_at as string,
         recentReportCount: recentCountByProject[pid] ?? 0,
+        hidden: { sample: sampleCountByProject[pid] ?? 0 },
         mcpConnectedKeyCount: stats.connectedKeyCount,
         lastSeenAt: stats.lastSeenAt,
         repoUrls: repoUrlsByProject[pid] ?? [],

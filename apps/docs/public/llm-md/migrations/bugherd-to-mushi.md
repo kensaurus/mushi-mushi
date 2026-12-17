@@ -40,7 +40,7 @@ and position, next to a screenshot they can mark up.
 | Element click → annotation | User opens the widget → picks an element, marks up the screenshot |
 | `window.BugHerdConfig = { reporter: { email } }` | `mushi.setUser({ id, email, name })` |
 | Project task board | Mushi Mushi admin console, Reports page |
-| Hiding sensitive content from screenshots | Add `data-mushi-redact` to the element (or list selectors in `privacy.redactSelectors`) |
+| Hiding sensitive content from screenshots | Add `data-mushi-private` to the element (or list selectors in `privacy.redactSelectors`) |
 
 ## Before / After
 
@@ -81,7 +81,7 @@ Create a free account (no card) or sign in to the Mushi Mushi admin console, and
 # Or via npm:
 npm install mushi-mushi`} },
     { id: 'mount-mushi', label: 'Add Mushi Mushi alongside BugHerd', content: <>Both can coexist for a few days while you train clients on the new UX.</> },
-    { id: 'redact', label: 'Mark sensitive elements with data-mushi-redact', content: {`<!-- Blacked out in Mushi Mushi screenshots -->
+    { id: 'redact', label: 'Mark sensitive elements with data-mushi-private', content: {`<!-- Blacked out in Mushi Mushi screenshots -->
 
 <!-- Password inputs and autocomplete="cc-*" fields are always redacted -->`} },
     { id: 'identify-user', label: 'Wire client identity (mushi.setUser)', content: <>If you passed the reporter&apos;s email to BugHerd through BugHerdConfig.reporter, call {`mushi.setUser({ id, email, name })`} on the instance from Mushi.init(). Useful when the same client reports across several pages.</> },

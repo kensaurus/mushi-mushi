@@ -44,6 +44,27 @@ export function cleanSenderMetadata(meta: Record<string, unknown> | null | undef
   return out
 }
 
+/** Who the report is about, as the host sent it: the console shows it on purpose (identity at ingest). */
+const IDENTITY = new Set(['user', 'userId', 'userEmail', 'userName', 'userProvider'])
+
+/** Strings anywhere inside `v`, scrubbed. Past 8 levels (no real payload) a value is dropped, never stored unscrubbed. */
+function scrubDeep(v: unknown, scrub: (text: string) => string, depth: number): unknown {
+  if (typeof v === 'string') return scrub(v)
+  if (!v || typeof v !== 'object') return v
+  if (depth > 7) return undefined
+  if (Array.isArray(v)) return v.map((x) => scrubDeep(x, scrub, depth + 1))
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrubDeep(x, scrub, depth + 1)]))
+}
+
+/**
+ * The sender's metadata with its text scrubbed like the description, so storage stays clean whatever
+ * SDK version sent it. Identity keys are kept as sent. `scrub` is the PII scrubber (kept as a
+ * parameter so this file stays import-free).
+ */
+export function scrubSenderMetadata(meta: Record<string, unknown>, scrub: (text: string) => string): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(meta).map(([k, v]) => [k, IDENTITY.has(k) ? v : scrubDeep(v, scrub, 1)]))
+}
+
 /**
  * A Sentry issue link a sender gave, when it really is one: https, no sign-in
  * part, and on sentry.io or the app's own Sentry (the host of its DSN).

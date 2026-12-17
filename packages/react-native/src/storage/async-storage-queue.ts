@@ -2,8 +2,9 @@ import {
   buildSdkIngestHeaders,
   MUSHI_INTERNAL_INIT_MARKER,
   reportAuthorId,
-  scrubPii,
+  scrubReport,
   type MushiInternalRequestKind,
+  type MushiReport,
 } from '@mushi-mushi/core'
 import {
   decryptQueueBlob,
@@ -61,16 +62,18 @@ export class AsyncStorageQueue {
     this.onSynced = config.onSynced
   }
 
-  async enqueue(report: object): Promise<void> {
+  /** False when nothing was stored: no AsyncStorage, or encryption is installed and failed. */
+  async enqueue(report: object): Promise<boolean> {
     const AsyncStorage = await this.getAsyncStorage()
-    if (!AsyncStorage) return
+    if (!AsyncStorage) return false
 
     const queue = await this.getQueue(AsyncStorage)
     if (queue.length >= this.maxSize) queue.shift()
 
-    const scrubbedReport = this.scrubReportPii(report as Record<string, unknown>)
+    // Core's last scrub, as for a report sent at once (report-scrub.ts).
+    const scrubbedReport = scrubReport(report as MushiReport) as unknown as Record<string, unknown>
     queue.push({ report: scrubbedReport, enqueuedAt: Date.now() })
-    await this.persistQueue(AsyncStorage, queue)
+    return this.persistQueue(AsyncStorage, queue).then(() => true, () => false)
   }
 
   async flush(): Promise<number> {
@@ -125,27 +128,6 @@ export class AsyncStorageQueue {
     if (!AsyncStorage) return 0
     const queue = await this.getQueue(AsyncStorage)
     return queue.length
-  }
-
-  private scrubReportPii(report: Record<string, unknown>): Record<string, unknown> {
-    const next = { ...report }
-    if (typeof next.description === 'string') {
-      next.description = scrubPii(next.description)
-    }
-    if (typeof next.summary === 'string') {
-      next.summary = scrubPii(next.summary)
-    }
-    if (Array.isArray(next.breadcrumbs)) {
-      next.breadcrumbs = (next.breadcrumbs as Array<Record<string, unknown>>).map((b) =>
-        typeof b?.message === 'string' ? { ...b, message: scrubPii(b.message) } : b,
-      )
-    }
-    if (Array.isArray(next.consoleLogs)) {
-      next.consoleLogs = (next.consoleLogs as Array<Record<string, unknown>>).map((entry) =>
-        typeof entry?.message === 'string' ? { ...entry, message: scrubPii(entry.message) } : entry,
-      )
-    }
-    return next
   }
 
   private async persistQueue(storage: AsyncStorageLike, queue: QueueItem[]): Promise<void> {

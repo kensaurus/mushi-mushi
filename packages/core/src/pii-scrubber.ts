@@ -151,13 +151,34 @@ function scrubQueryPairs(query: string, scrub: (s: string) => string): string {
 }
 
 /**
+ * A path segment holds an email, a JWT or a key (`/users/jake@example.com`, `/reset/eyJ…`): those
+ * only, never the phone, card or number patterns, which would eat IDs and break route grouping.
+ */
+let pathScrubber: ReturnType<typeof createPiiScrubber> | undefined;
+function scrubPath(path: string): string {
+  pathScrubber ??= createPiiScrubber({ phones: false, creditCards: false, ssns: false, ipAddresses: false, ipv6: false });
+  return path
+    .split('/')
+    .map((seg) => {
+      let decoded = seg;
+      try {
+        decoded = decodeURIComponent(seg);
+      } catch {
+        /* malformed escape — scrub the raw segment */
+      }
+      const clean = pathScrubber!.scrub(decoded);
+      return clean === decoded ? seg : clean;
+    })
+    .join('/');
+}
+
+/**
  * Scrub the query-string portion(s) of a URL — both the standard `?…` part
  * and any `?…` inside the hash fragment (hash routers like RealWorld's
  * `#/path?query` carry their query inside the fragment), and a fragment that is
- * `name=value` pairs itself (`#access_token=…`, some sign-in flows). Path segments,
- * plain anchors, hash routes and
- * param keys are left untouched; only values are redacted. Accepts absolute
- * or relative URLs and never throws.
+ * `name=value` pairs itself (`#access_token=…`, some sign-in flows). Param keys are kept; values
+ * are redacted. Path segments (and a hash route's) lose an email, a JWT or a key (scrubPath); the
+ * rest of the path and plain anchors are kept. Accepts absolute or relative URLs and never throws.
  */
 export function scrubUrl(url: string, config?: PiiScrubberConfig): string {
   if (!url) return url;
@@ -167,7 +188,7 @@ export function scrubUrl(url: string, config?: PiiScrubberConfig): string {
     .map((part, i) => {
       if (i && /^[^=&/?]+=/.test(part)) return scrubQueryPairs(part, scrub);
       const qIdx = part.indexOf('?') + 1;
-      return qIdx ? part.slice(0, qIdx) + scrubQueryPairs(part.slice(qIdx), scrub) : part;
+      return qIdx ? scrubPath(part.slice(0, qIdx)) + scrubQueryPairs(part.slice(qIdx), scrub) : scrubPath(part);
     })
     .join('#');
 }

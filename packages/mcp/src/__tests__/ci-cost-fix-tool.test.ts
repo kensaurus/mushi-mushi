@@ -69,7 +69,9 @@ describe('open_ci_cost_fix', () => {
     const hosted = readFileSync(resolve(ROOT, 'packages/server/supabase/functions/mcp/index.ts'), 'utf8')
     expect(hosted).toMatch(/open_ci_cost_fix: \{\s+scope: 'mcp:write'/)
     expect(hosted).toContain("apiCall('/v1/admin/ci/cost-fixes'")
-    const untrusted = hosted.match(/const UNTRUSTED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? ''
-    expect(untrusted).toContain("'open_ci_cost_fix'")
+    // Hosted wraps every tool not in UNWRAPPED_TOOLS.
+    const unwrapped = hosted.match(/const UNWRAPPED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1]
+    expect(unwrapped).toContain("'use_mushi'")
+    expect(unwrapped).not.toContain("'open_ci_cost_fix'")
   })
 })

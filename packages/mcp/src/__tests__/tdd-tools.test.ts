@@ -22,6 +22,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { TDD_TOOL_CATALOG } from '../catalog.js'
 import { createMushiServer } from '../server.js'
+import { unwrapUntrustedJson } from '../wrap-untrusted.js'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads whatever JSON the tool returned
+const toolJson = (text: string): any => unwrapUntrustedJson(text)
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 /** Sentence the catalog, discovery card, and generated docs must share. */
@@ -129,7 +133,7 @@ describe('TDD MCP tools', () => {
       expect(call.headers['X-Mushi-Api-Key']).toBe(API_KEY)
 
       const text = (result.content as Array<{ type: string; text: string }>)[0].text
-      const parsed = JSON.parse(text) as { runId: string }
+      const parsed = toolJson(text) as { runId: string }
       expect(parsed.runId).toBe('run-abc-123')
     })
 

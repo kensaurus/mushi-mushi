@@ -18,9 +18,13 @@ import { factWords, heldReadLeast } from './facts'
 
 export const SIGN_OFFS_PATH = '/sign-offs'
 
-/** Where a row sits: what failed after shipping (heldFixes.ts heldUndoneWords), then high risk, then the rest (spec §3.4). */
-function rank(r: Pick<HeldFixRow, 'cameBack' | 'high'>): number {
-  if (r.cameBack) return 0
+/**
+ * Where a row sits: a fix whose bug came back, then high risk, then the rest (spec §3.4). Only a real
+ * comeback leads (the lead, 2026-12-17): "broke something after merging" is mostly a failed deploy step
+ * on the merge, so it ranks with the rest of its own risk.
+ */
+function rank(r: Pick<HeldFixRow, 'bugBack' | 'high'>): number {
+  if (r.bugBack) return 0
   return r.high ? 1 : 2
 }
 
@@ -28,7 +32,7 @@ function rank(r: Pick<HeldFixRow, 'cameBack' | 'high'>): number {
  * The list in reading order. The fix a link opened (`focus`) stays first; otherwise came back,
  * then high risk, then the rest, each keeping the server's order (a stable sort).
  */
-export function signOffOrder<T extends Pick<HeldFixRow, 'attemptId' | 'cameBack' | 'high'>>(rows: readonly T[], focus: string | null = null): T[] {
+export function signOffOrder<T extends Pick<HeldFixRow, 'attemptId' | 'bugBack' | 'high'>>(rows: readonly T[], focus: string | null = null): T[] {
   return rows
     .map((r, i) => ({ r, i }))
     .sort((a, b) => {

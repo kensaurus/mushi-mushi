@@ -50,6 +50,7 @@ import {
 } from './widget-helpers';
 import type {
   AssistantTurn,
+  NotSentKind,
   PendingReply,
   ScreenshotErrorReason,
   WidgetCallbacks,
@@ -111,7 +112,7 @@ export interface WidgetRenderCtx {
   lastSubmitFailureKind: WidgetSubmitOutcome['failureKind'];
   lastSubmitScreenshotDropped: boolean;
   /** The last submit was stopped on the device; shown on the report step. */
-  submitNotSent: 'blocked' | 'throttled' | null;
+  submitNotSent: NotSentKind | null;
   /** Reporter channels the host enabled and the server has configured. */
   channels: { email: boolean; push: boolean; emailPrefill: string };
   emailOptInOpen: boolean;
@@ -483,7 +484,7 @@ function reportView(ctx: WidgetRenderCtx): ViewRegions {
     ? `<p class="mushi-note mushi-screenshot-review" role="status" data-role="screenshot-review">${esc(s3.screenshotReview)}</p>`
     : '';
   const notSent = ctx.submitNotSent
-    ? `<p class="mushi-note mushi-error-inline" data-role="not-sent">${esc(ctx.submitNotSent === 'throttled' ? s3.notSentThrottled : s3.notSentBlocked)}</p>`
+    ? `<p class="mushi-note mushi-error-inline" data-role="not-sent">${esc(ctx.submitNotSent === 'throttled' ? s3.notSentThrottled : ctx.submitNotSent === 'not_saved' ? s3.notSentNotSaved : s3.notSentBlocked)}</p>`
     : '';
   const who = ctx.identifiedUser?.name ?? ctx.identifiedUser?.email;
   const privacyShort = p.privacyShort ?? 'Only the developer sees this';

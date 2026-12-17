@@ -903,7 +903,8 @@ export function formatSelfhostCheck(check: SelfhostCheck): string[] {
 
 async function runSelfhostDoctor(opts: DoctorOptions): Promise<void> {
   const config = loadConfig(undefined, { endpoint: opts.endpoint })
-  const endpoint = config.endpoint?.replace(/\/+$/, '')
+  // The key goes to this endpoint: never over plain http:// to another machine.
+  const endpoint = config.endpoint ? assertEndpoint(config.endpoint) : undefined
   if (!endpoint) {
     process.stderr.write('error: endpoint required — pass --endpoint or run `mushi login` first.\n')
     process.exit(1)

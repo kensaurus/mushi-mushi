@@ -192,7 +192,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/credits",
     markdown: "admin/credits.md",
     keywords: ["admin", "credits", "spend"],
-    headings: ["Who fixes your bugs, and who pays", "Cursor: fix bugs", "Cursor: improve your apps with skills", "Firecrawl: find bugs on your live sites", "Site audit", "Search rank", "Where the fixes go"],
+    headings: ["What the credit bought", "Who fixes your bugs, and who pays", "Cursor: fix bugs", "Cursor: improve your apps with skills", "Firecrawl: find bugs on your live sites", "Site audit", "Search rank", "Where the fixes go"],
     excerpt: "Spend credits lists expiring Cursor and Firecrawl credits and every way Mushi Mushi can spend them fixing bugs, improving apps with skills and checking sites.",
   },
   {
@@ -201,7 +201,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/dashboard",
     markdown: "admin/dashboard.md",
     keywords: ["admin", "dashboard", "home"],
-    headings: ["Top to bottom", "App card", "Health lights", "Needs you", "Release", "Pages", "Where flow breaks", "Access and details"],
+    headings: ["Top to bottom", "Security findings", "App card", "Health lights", "Needs you", "Release", "Pages", "Where flow breaks"],
     excerpt: "Home in the Mushi Mushi console shows how one app is doing: is it up, what needs you, what is shipping, which pages have bugs and who can reach it.",
   },
   {
@@ -489,7 +489,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/promises",
     markdown: "admin/promises.md",
     keywords: ["admin", "promises"],
-    headings: ["Whose voice the numbers test", "What waits for you to read", "Predicted numbers"],
+    headings: ["Whose voice the numbers test", "When counts fall after a correction", "What waits for you to read", "Predicted numbers"],
     excerpt: "Promises in the Mushi Mushi console shows each of the seven promises' numbers for your users and for everyone, against their targets.",
   },
   {
