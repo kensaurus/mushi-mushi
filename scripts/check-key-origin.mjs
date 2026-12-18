@@ -52,7 +52,7 @@ export const SITES = {
   'packages/mcp/src/key-scopes.ts': { count: 1, mustCall: [], from: `${MUSHI} passed in from the server's resolved credentials (gate below)` },
   'packages/mcp/src/clients.ts': { count: 6, mustCall: [], from: `${MUSHI} written into an MCP client's config for the hosted server; this file sends nothing` },
   'packages/vscode-extension/src/extension.ts': { count: 2, mustCall: ['savedKeyFor'], from: `${MUSHI} from savedKeyFor (stored with its server; another server gets none)` },
-  'packages/mcp-ci/src/cli.ts': { count: 1, mustCall: [], knownGap: true, from: `${MUSHI} the CI job sets with its endpoint (action inputs); no check that the endpoint is https` },
+  'packages/mcp-ci/src/cli.ts': { count: 1, mustCall: ['insecureEndpointReason'], from: `${MUSHI} the CI job sets with its endpoint (action inputs), refused over plain http to another machine before any request` },
 }
 
 /** The gates: each named function must keep these calls. */
@@ -62,6 +62,7 @@ export const GATES = [
   { file: 'packages/cli/src/cli-shared.ts', fn: 'requireConfig', must: ['insecureEndpointReason('], why: 'a command that takes its key from requireConfig never sends it over plain http to another machine' },
   { file: 'packages/mcp/src/stdio-config.ts', fn: 'resolveStdioCredentials', must: ['sameOrigin(', 'endpointKeySafety('], why: 'the stdio MCP server drops a saved key for another server, and refuses plain http to another machine' },
   { file: 'packages/mcp/src/index.ts', fn: null, must: ['resolveStdioCredentials('], why: 'the stdio MCP server takes its key through resolveStdioCredentials' },
+  { file: 'packages/mcp-ci/src/cli.ts', fn: 'main', must: ['insecureEndpointReason(endpoint)', 'core.setFailed(safety.reason)'], why: 'the CI Action never sends its key over plain http to another machine' },
   { file: 'packages/vscode-extension/src/extension.ts', fn: 'savedKeyFor', must: ['keyDestination(', '.server === server'], why: 'the extension sends a stored key only to the server it was stored with' },
   { file: 'packages/vscode-extension/src/extension.ts', fn: 'peekApiKey', must: ['savedKeyFor('], why: 'the extension reads its stored key only through savedKeyFor' },
 ]

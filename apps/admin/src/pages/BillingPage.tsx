@@ -17,7 +17,7 @@
  *          Stripe-hosted URLs we redirect to.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
@@ -118,11 +118,16 @@ export function BillingPage() {
   // the hook just sits on its cache.
   const setup = useSetupStatus(activeProjectId)
 
+  // usePageData answers with a new object on every render; only its `reload` is stable. Depending on
+  // the objects gave reloadAll a new identity on every render, and so the checkout effect below.
+  const { reload: reloadBilling } = billingQuery
+  const { reload: reloadStats } = statsQuery
+  const { reload: reloadMembers } = membersStatsQuery
   const reloadAll = useCallback(() => {
-    billingQuery.reload()
-    statsQuery.reload()
-    membersStatsQuery.reload()
-  }, [billingQuery, statsQuery, membersStatsQuery])
+    reloadBilling()
+    reloadStats()
+    reloadMembers()
+  }, [reloadBilling, reloadStats, reloadMembers])
 
   useRealtimeReload(['usage_events', 'billing_subscriptions'], reloadAll)
 
@@ -132,18 +137,28 @@ export function BillingPage() {
     if (activeTab === 'plans') trackAdHoc('pricing_viewed', { surface: 'console_plans' })
   }, [activeTab])
   const checkoutParam = searchParams.get('checkout')
+  // Each return is handled once. This effect used to re-run on every render until the URL was clean,
+  // and its own reload re-rendered the page: /billing/success froze the tab right after paying
+  // (2026-12-18, BillingPage.checkoutReturn.test.tsx).
+  const returnHandled = useRef(false)
   useEffect(() => {
     const outcome = checkoutOutcome(checkoutParam)
-    if (!outcome) return
+    if (!outcome) {
+      returnHandled.current = false
+      return
+    }
+    if (returnHandled.current) return
+    returnHandled.current = true
+    // The marker goes first, so nothing below can count this return twice.
+    setSearchParams((prev) => withoutCheckoutMarker(prev), { replace: true })
     if (outcome === 'success') {
       trackAdHoc('checkout_completed', { surface: 'console' })
       // Stripe redirects before its webhook lands, so the plan may not have flipped yet: say what is
-      // true now. The realtime reload on billing_subscriptions refreshes the page when it does.
+      // true now. No reload here: the page has only just read everything, and the realtime reload on
+      // billing_subscriptions refreshes it when the webhook lands.
       toast.success('Payment received', 'Your plan updates here within a minute, once Stripe confirms it.')
-      reloadAll()
     }
-    setSearchParams(withoutCheckoutMarker(searchParams), { replace: true })
-  }, [checkoutParam, searchParams, setSearchParams, toast, reloadAll])
+  }, [checkoutParam, setSearchParams, toast])
 
   const setActiveTab = useCallback(
     (id: BillingTabId) => {

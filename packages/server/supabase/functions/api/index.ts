@@ -37,7 +37,6 @@ import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
 import { registerRecipeRoutes } from './routes/recipe.ts';
-import { registerPortfolioRoutes } from './routes/portfolio.ts';
 import { registerFindingExplainRoutes } from './routes/finding-explain.ts';
 import { registerGateFindingDismissRoutes } from './routes/gate-finding-dismiss.ts';
 import { registerWorkspaceNavMetaRoutes } from './routes/workspace-nav-meta.ts';
@@ -967,7 +966,9 @@ forwardToApiExt(['/v1/admin/projects/:id/search-ranks', '/v1/admin/projects/:id/
 // code-health.ts: served by api-repo (api upload budget, 2026-12-12: the MCP breakdown words took api past it).
 forwardToApiRepo(['/v1/admin/code-health', '/v1/admin/code-health/stats']);
 registerRecipeRoutes(app);
-registerPortfolioRoutes(app);
+// The portfolio page's two reads (portfolio.ts): api-repo since 2026-12-18 (api's upload budget in batch 7,
+// with the route guard).
+forwardToApiRepo(['/v1/admin/orgs/:orgId/portfolio', '/v1/admin/orgs/:orgId/portfolio/findings'], ['GET']);
 // radar.ts: served by api-more (api upload budget, release 8, 2026-12-06).
 forwardToApiMore(['/v1/admin/projects/:id/radar', '/v1/admin/projects/:id/radar/run', '/v1/admin/orgs/:orgId/radar', '/v1/ingest/radar']);
 // pq-readiness.ts: Security › Encryption, post-quantum readiness by layer (ADR 0136); api-more.
