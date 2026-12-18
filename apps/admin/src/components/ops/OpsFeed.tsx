@@ -189,7 +189,8 @@ function EventRow({
           </ul>
         )}
       </div>
-      <span className="flex shrink-0 flex-wrap items-center gap-1.5">
+      {/* max-w-full: on a phone the marks and Acknowledge wrap inside the row, never past its edge. */}
+      <span className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
         {!inGroup && !severityHeaded && (
           <Badge tone={sev.tone} className="whitespace-nowrap" icon={sev.glyph}>
             {sev.label}
