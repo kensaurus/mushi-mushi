@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-18-billing-return-from-checkout",
+      "date": "2026-12-18",
+      "title": "Billing no longer freezes after you pay, and offers only plans on sale",
+      "summary": "Coming back from Stripe after paying froze the Billing tab, or left a blank page if you had opened the console before. The page now handles the return once and says the payment arrived. The plan picker no longer lists the retired Starter and Hobby plans."
+    },
+    {
       "id": "2026-12-17-security-fix-checked-once-live",
       "date": "2026-12-17",
       "title": "A security fix is checked again once it is live",

@@ -281,7 +281,10 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     ]);
     // The annual price is the Stripe Price object checkout charges; the
     // saving is derived from it, never a constant (cost catalog, 2026-11-25).
-    const plans = planRows.map((pl) => {
+    // Only plans on sale: the console offered the retired Starter ($19) and Hobby because this
+    // list held every row (2026-12-18). A team's own plan, retired or not, is `tier` below
+    // (getPlan); the Free lookups further down read every row.
+    const plans = planRows.filter((pl) => pl.active).map((pl) => {
       const annual = annualPrices[pl.id] ?? null;
       return { ...pl, annual_price_usd: annual, annual_discount_pct: annualDiscountPct(Number(pl.monthly_price_usd), annual) };
     });
@@ -651,11 +654,11 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
 
     // Free Cloud quota for the legacy `free_limit_reports_per_month` key still
     // used by older FE builds. Pick the catalog value, fall back to env.
-    const hobbyOrFreeCloud = plans.find((pl) => pl.id === 'free_cloud') ?? plans.find((pl) => pl.id === 'hobby');
+    const hobbyOrFreeCloud = planRows.find((pl) => pl.id === 'free_cloud') ?? planRows.find((pl) => pl.id === 'hobby');
     const freeLimit =
       hobbyOrFreeCloud?.included_reports_per_month ??
       Number(Deno.env.get('MUSHI_FREE_REPORTS_PER_MONTH') ?? '1000');
-    const freeLimitDiagnoses = plans.find((pl) => pl.id === 'free_cloud')?.included_diagnoses_per_month ?? 300;
+    const freeLimitDiagnoses = planRows.find((pl) => pl.id === 'free_cloud')?.included_diagnoses_per_month ?? 300;
 
     return c.json({
       ok: true,
