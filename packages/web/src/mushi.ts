@@ -25,7 +25,11 @@ import {
   createOfflineQueue,
   captureEnvironment,
   getReporterToken,
+  noteReportSent,
+  onReporterTokenDropped,
+  reporterConfirmed,
   resetReporterToken,
+  unconfirmReporter,
   getDeviceFingerprintHash,
   getSessionId,
   createRateLimiter,
@@ -671,6 +675,14 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   // onReporterUpdate: the v2 feed on the inbox-refresh cadence; no listener, no request.
   const reporterUpdateListeners = new Set<(u: MushiReporterUpdates) => void>();
   const rc = reporterChannels(apiClient);
+  // A replaced token's push subscription would keep telling this browser about the last person's reports.
+  onReporterTokenDropped(projectId, (old) => {
+    void (typeof navigator !== 'undefined' && navigator.serviceWorker
+      ? navigator.serviceWorker.getRegistration().then((reg) => reg?.pushManager.getSubscription())
+      : Promise.resolve(null))
+      .then((sub) => (sub ? rc.unsubscribePush(old, sub.endpoint) : null))
+      .catch(() => { /* best effort: the server also drops a subscription that stops answering */ });
+  });
   async function emitReporterUpdates(): Promise<MushiReporterUpdates | null> {
     const res = await rc.getUpdates(reporterTokenForProject());
     const updates = res.ok ? res.data ?? null : null;
@@ -1179,6 +1191,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         widget.showPanel();
       }
     },
+    isReporterConfirmed: () => reporterConfirmed(projectId),
     async onReporterReportsRequest() {
       const result = await apiClient.listReporterReports(getReporterToken(projectId));
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not load reports');
@@ -1851,6 +1864,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     // two-way receipt (Receipt #abc12345 + Track on Mushi link).
     // When the submit failed and was queued for retry, return the
     // queued-offline outcome so the widget can degrade gracefully.
+    if (result?.ok || queued) noteReportSent(projectId);
     if (result?.ok) {
       const serverId = (result.data?.reportId as string | undefined) ?? report.id;
       return { reportId: serverId, queuedOffline: false, screenshotDropped };
@@ -1877,7 +1891,17 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   }
   /** Somebody signed in: when it is not the person this browser's reports belong to, start afresh. */
   function claimReporter(kind: 'i' | 't', id: string): void {
-    const token = claimReporterToken(projectId, kind, id);
+    const token = claimReporterToken(projectId, kind, id, ({ token: changed }) => {
+      // Checked against the last run's mark. Another person's stored rewards and tester
+      // session go; what this run logged is this person's and stays.
+      if (changed) {
+        forgetRewards(projectId);
+        clearTesterJwt();
+        widget.setTesterSession(null, null);
+      }
+      updateSessionIdentity(undefined, getReporterToken(projectId));
+      if (widget.getIsOpen()) void widget.refreshReporterInboxQuiet();
+    });
     if (token) forgetPerson(token);
   }
 
@@ -2226,7 +2250,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         }
         breadcrumbs.add({ category: 'lifecycle', level: 'info', message: 'Mushi.identifyWithToken()' });
       } else {
-        if (userInfo || userToken) forgetPerson();
+        // A failed token refresh or a sign-out: the reports stay closed until a sign-in
+        // names this person again. Nothing is forgotten, so a refresh keeps this run's log;
+        // another person signing in next is a new person and forgets the last one.
+        unconfirmReporter(projectId);
+        userToken = userInfo = lastIdentifySig = null;
+        for (const k of Object.keys(customMetadata)) if (k.startsWith('user.')) delete customMetadata[k];
+        updateSessionIdentity(null);
+        updateEventIdentity(null);
+        widget.setIdentifiedUser(null);
         breadcrumbs.add({ category: 'lifecycle', level: 'info', message: 'Mushi.identifyWithToken(null)' });
       }
     },

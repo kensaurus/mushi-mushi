@@ -15,6 +15,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 import { AsyncStorageQueue } from '../storage/async-storage-queue'
+import { personMark } from '@mushi-mushi/core'
 import { createReporterOwner } from '../storage/reporter-owner'
 
 beforeEach(() => store.clear())
@@ -70,6 +71,77 @@ describe('whose reports the device token opens', () => {
     a.owner.claim('i', 'a@example.com')
     await a.settled()
     expect(JSON.stringify([...store])).not.toContain('a@example.com')
+  })
+})
+
+describe('a new run on a device the last person used', () => {
+  /** The last run: person-a signed in with identify() (an old-style mark) and the token is stored. */
+  function lastPersonWasA() {
+    store.set('@mushi:reporter_token', 'mushi_a')
+    store.set('@mushi:owner_i:p', personMark('person-a'))
+  }
+
+  it('never hands out their token before a sign-in names them, or to someone else', async () => {
+    lastPersonWasA()
+    const run = start()
+    expect(await run.owner.token()).not.toBe('mushi_a')
+    run.owner.claim('i', 'person-b')
+    // The very next call waits for the check, and gets a token that is not theirs.
+    expect(await run.owner.token()).not.toBe('mushi_a')
+    expect(store.get('@mushi:reporter_token')).not.toBe('mushi_a')
+  })
+
+  it('opens them again for the same person, with a salted mark that does not hold the id', async () => {
+    lastPersonWasA()
+    const run = start()
+    run.owner.claim('i', 'person-a')
+    expect(await run.owner.token()).toBe('mushi_a')
+    expect(run.owner.confirmed()).toBe(true)
+    expect(store.get('@mushi:owner_i:p')).toMatch(/^s2:[0-9a-f]{64}$/)
+  })
+
+  it('never opens them for a person named the other way', async () => {
+    lastPersonWasA()
+    const run = start()
+    run.owner.claim('t', 'person-b')
+    expect(await run.owner.token()).not.toBe('mushi_a')
+    expect(run.owner.confirmed()).toBe(false)
+  })
+
+  it('counts a mark it cannot read as someone else\'s', async () => {
+    lastPersonWasA()
+    const failing = vi.spyOn(store, 'get').mockImplementation((k: string) => {
+      if (k.startsWith('@mushi:owner_')) throw new Error('read failed')
+      return k === '@mushi:reporter_token' ? 'mushi_a' : undefined
+    })
+    const run = start()
+    expect(await run.owner.token()).not.toBe('mushi_a')
+    failing.mockRestore()
+  })
+
+  it('a null identity token closes them and forgets nothing; the same person reopens them', async () => {
+    const run = start()
+    run.owner.claim('t', 'a@example.com')
+    expect(await run.owner.token()).toBe('mushi_stored')
+    run.owner.unconfirm()
+    expect(await run.owner.token()).not.toBe('mushi_stored')
+    expect(run.onForget).not.toHaveBeenCalled()
+    run.owner.claim('t', 'a@example.com')
+    expect(await run.owner.token()).toBe('mushi_stored')
+  })
+
+  it('tells the app when a report went out before the same person signed in', async () => {
+    lastPersonWasA()
+    const onSameAfterReport = vi.fn()
+    let n = 0
+    const token = { current: 'rn-anon' }
+    const ready = { current: Promise.resolve().then(() => void (token.current = 'mushi_a')) }
+    const owner = createReporterOwner({ projectId: 'p', secureStorage: false, token, ready, newToken: () => `mushi_n${++n}`, onForget: vi.fn(), onSameAfterReport })
+    await owner.token()
+    owner.sent()
+    owner.claim('i', 'person-a')
+    await owner.token()
+    expect(onSameAfterReport).toHaveBeenCalledTimes(1)
   })
 })
 

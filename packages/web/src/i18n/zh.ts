@@ -106,6 +106,7 @@ export const zh: MushiLocale = {
       title: '你的反馈',
       loading: '正在加载反馈…',
       aiTitlesNote: '标题由 AI 撰写。',
+      signInToSee: '登录后即可查看你的反馈。',
     },
     roadmap: {
       title: '社区想法',
@@ -170,6 +171,7 @@ export const zh: MushiLocale = {
       retryingHint: '暂时连不上服务器，会在后台重新发送。',
       trackOnMushi: '在 Mushi 上跟踪',
       slaDefault: '有进展时会在这里通知你。',
+      signInToFollow: '已发送。登录后即可跟进进展。',
       screenshotDropped: '截图太大无法附上，已只发送文字反馈。',
     },
     featureRequest: {},

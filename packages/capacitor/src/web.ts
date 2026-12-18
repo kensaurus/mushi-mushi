@@ -7,6 +7,8 @@ import {
   getReporterToken,
   parseIdentityToken,
   resetReporterToken,
+  unconfirmReporter,
+  noteReportSent,
   type MushiApiClient,
   type MushiReport,
   type MushiReportCategory,
@@ -94,6 +96,7 @@ export class WebMushi extends WebPlugin implements MushiCapacitorPlugin {
 
     const res = await client.submitReport(report);
     if (res.ok) {
+      noteReportSent(cfg.projectId);
       this.notifyListeners('reportSubmitted', {
         ...payload,
         context: environment,
@@ -153,7 +156,11 @@ export class WebMushi extends WebPlugin implements MushiCapacitorPlugin {
     const token = payload.token && typeof payload.token === 'string' ? payload.token : null;
     const sub = token ? parseIdentityToken(token)?.sub : null;
     if (sub) this.claim('t', sub);
-    else if (!token && (this.userToken || this.currentUser)) this.forget();
+    // A failed refresh or a sign-out: the reports close until a sign-in names this person again.
+    else if (!token && this.pluginConfig) {
+      unconfirmReporter(this.pluginConfig.projectId);
+      this.currentUser = null;
+    }
     this.userToken = token;
     // Rebuild the API client so the signed token rides on every request via
     // the X-Mushi-User-Token header (verified server-side).

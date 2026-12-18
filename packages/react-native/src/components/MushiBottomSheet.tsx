@@ -122,6 +122,8 @@ type ThreadStatus = 'idle' | 'loading' | 'ready' | 'error'
 type ReplyState = 'idle' | 'sending' | 'failed'
 
 export interface MushiBottomSheetProps {
+  /** The last person on this device has not signed in again: their reports stay closed. */
+  closedReports?: boolean
   visible: boolean
   onClose: () => void
   /** Tab to select when the sheet opens (controlled by MushiProvider). */
@@ -165,6 +167,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   theme,
   minDescriptionLength,
   emailOptIn = true,
+  closedReports = false,
 }) => {
   const mushi = useMushiContext()
   const t = getLocale()
@@ -734,7 +737,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     ) : null
     if (inboxFailed && inboxReports.length === 0) return failedRow
     if (inboxReports.length === 0) {
-      return <Text style={[{ color: colors.muted }, font]}>{rc.ui.empty}</Text>
+      return <Text style={[{ color: colors.muted }, font]}>{closedReports ? rc.ui.signIn : rc.ui.empty}</Text>
     }
     // The last row says an AI wrote the titles, when one did (EU AI Act Art. 50(2)).
     return [failedRow, ...inboxReports.map((r) => {
@@ -940,7 +943,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
             <ScrollView style={s.body} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
               <View style={s.sentWrap} accessibilityLiveRegion="polite">
                 <Text style={[s.sentEmoji]} importantForAccessibility="no">✅</Text>
-                <Text style={[s.sentText, { color: colors.fg }, font]}>{rc.ui.receipt}</Text>
+                <Text style={[s.sentText, { color: colors.fg }, font]}>{closedReports ? rc.ui.sentSignIn : rc.ui.receipt}</Text>
               </View>
               <View style={s.verifyRow}>
                 <TouchableOpacity

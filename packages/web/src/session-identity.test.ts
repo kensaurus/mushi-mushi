@@ -53,8 +53,8 @@ describe('identifyWithToken → session identity', () => {
     expect(updateSessionIdentity).not.toHaveBeenCalledWith('alice@example.com');
 
     sdk.identifyWithToken(null);
-    // With the reporter token that replaced the last person's.
-    expect(updateSessionIdentity).toHaveBeenLastCalledWith(null, expect.stringMatching(/^mushi_/));
+    // The reporter token stays: a null token closes the reports, it does not forget them.
+    expect(updateSessionIdentity).toHaveBeenLastCalledWith(null);
   });
 
   it('drops a hash that resolves after the user changed', async () => {

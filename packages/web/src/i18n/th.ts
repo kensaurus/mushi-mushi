@@ -105,6 +105,7 @@ export const th: MushiLocale = {
       title: 'รายงานของคุณ',
       loading: 'กำลังโหลดรายงาน…',
       aiTitlesNote: 'ชื่อรายงานเขียนโดย AI',
+      signInToSee: 'ลงชื่อเข้าใช้เพื่อดูรายงานของคุณ',
     },
     roadmap: {
       title: 'ไอเดียจากชุมชน',
@@ -169,6 +170,7 @@ export const th: MushiLocale = {
       retryingHint: 'ตอนนี้ติดต่อเซิร์ฟเวอร์ไม่ได้ เราจะลองใหม่ในพื้นหลัง',
       trackOnMushi: 'ติดตามบน Mushi',
       slaDefault: 'เราจะแจ้งความคืบหน้าที่นี่',
+      signInToFollow: 'ส่งแล้ว ลงชื่อเข้าใช้เพื่อติดตามความคืบหน้า',
       screenshotDropped: 'ส่งรายงานโดยไม่มีภาพหน้าจอ — ไฟล์ใหญ่เกินกว่าจะแนบได้',
     },
     featureRequest: {},

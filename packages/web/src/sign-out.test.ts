@@ -5,7 +5,7 @@
  * visitor who never signed in keeps their reporter token.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MushiConfig } from '@mushi-mushi/core';
+import { personMark, sha256Hex, type MushiConfig } from '@mushi-mushi/core';
 import { Mushi } from './mushi';
 import { loadAssistantSession, saveAssistantSession } from './widget-helpers';
 
@@ -71,13 +71,27 @@ async function nothingOfALeft(sdk: ReturnType<typeof Mushi.init>, before: string
 }
 
 describe('after a sign-out', () => {
-  it('identifyWithToken(null): a new reporter token, and nothing of the last person stays', async () => {
+  it('identifyWithToken(null): their reports close and their identity goes; a refreshed token opens them again', async () => {
+    const sdk = await signedInAsA();
+    const before = await inboxDigest(sdk);
+    const token = stored();
+    sdk.identifyWithToken(null);
+    expect(await inboxDigest(sdk)).not.toBe(before);
+    // Never forgets: glot calls this when a token refresh fails, for the same person.
+    expect(stored()).toBe(token);
+    const sent = await lastReport(sdk);
+    expect(sent.headers.get('X-Mushi-User-Token')).toBeNull();
+    expect(JSON.stringify(sent.body)).not.toMatch(/a@example\.com|user\.plan/);
+    sdk.identifyWithToken(tokenFor('person-a', 2));
+    expect(await inboxDigest(sdk)).toBe(before);
+  });
+
+  it('identifyWithToken(null) then another person: nothing of the last person stays', async () => {
     const sdk = await signedInAsA();
     const before = await inboxDigest(sdk);
     sdk.identifyWithToken(null);
-    expect(badge()).toBeNull();
+    sdk.identifyWithToken(tokenFor('person-b'));
     await nothingOfALeft(sdk, before);
-    expect((await lastReport(sdk)).headers.get('X-Mushi-User-Token')).toBeNull();
   });
 
   it('reset() does the same for an app that uses identify()', async () => {
@@ -155,6 +169,44 @@ describe('what does not start a new reporter', () => {
     sdk.identify('internal-id-of-a');
     sdk.identifyWithToken(tokenFor('a@example.com', 3));
     expect(stored()).toBe(visitor);
+  });
+});
+
+describe('a new run on a device the last person used', () => {
+  // A page load after their session expired: the token and an old-style mark are stored.
+  async function lastPersonWas(pid: string, id: string) {
+    localStorage.setItem(`mushi:reporter-token:${pid}`, 'mushi_last_person');
+    localStorage.setItem(`mushi:reporter-owner:${pid}:i`, personMark(id));
+    return sha256Hex('mushi_last_person');
+  }
+
+  it('never opens their reports for someone else, also before the check ends', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d2';
+    const theirs = await lastPersonWas(pid, 'person-a');
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    expect(await inboxDigest(sdk)).not.toBe(theirs);
+    sdk.identify('person-b');
+    expect(await inboxDigest(sdk)).not.toBe(theirs);
+    await vi.waitFor(() => expect(localStorage.getItem(`mushi:reporter-mark:${pid}:i`)).toMatch(/^s2:/));
+    expect(await inboxDigest(sdk)).not.toBe(theirs);
+    expect(localStorage.getItem(`mushi:reporter-token:${pid}`)).not.toBe('mushi_last_person');
+  });
+
+  it('never opens them for a person named the other way', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d3';
+    const theirs = await lastPersonWas(pid, 'person-a');
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    sdk.identifyWithToken(tokenFor('person-b'));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(await inboxDigest(sdk)).not.toBe(theirs);
+  });
+
+  it('opens them again when the same person signs in', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d4';
+    const theirs = await lastPersonWas(pid, 'person-a');
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    sdk.identify('person-a');
+    await vi.waitFor(async () => expect(await inboxDigest(sdk)).toBe(theirs));
   });
 });
 

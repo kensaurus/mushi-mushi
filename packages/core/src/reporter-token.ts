@@ -10,9 +10,16 @@
  * - The token opens the reporter's own reports, so it belongs to one person: it
  *   is replaced on sign-out and when another person signs in on this browser.
  *
+ * - A run starts "not confirmed" while a mark of the last person is stored here.
+ *   Until a sign-in names that person, every call gets a token for this run only,
+ *   so a person who has not signed in never opens the last person's reports.
+ *
  * USAGE:
- * - `getReporterToken(projectId)` from web/RN/Capacitor SDK before submit or inbox calls.
+ * - `getReporterToken(projectId)` is the one accessor: from web/RN/Capacitor SDK
+ *   before submit or inbox calls. Nothing else reads the stored token.
  */
+
+import { sha256Hex } from './digest';
 
 const LEGACY_STORAGE_KEY = 'mushi_reporter_token';
 
@@ -59,10 +66,39 @@ function writeStoredToken(key: string, token: string): void {
   }
 }
 
+/** How the app named the person: `i` identify()/setUser(), `t` identifyWithToken(). */
+type Kind = 'i' | 't';
+
+/** This run, per project: is the person the stored token belongs to confirmed? */
+interface Run {
+  confirmed: boolean;
+  /** The id signed in this run, per kind (memory only, never stored). */
+  who: Partial<Record<Kind, string>>;
+  /** This run checked or wrote that kind's mark for `who`. */
+  ok: Partial<Record<Kind, boolean>>;
+  seq: Record<Kind, number>;
+  /** Signed out by a null token: only the same id, named the same way, reopens. */
+  out?: boolean;
+  /** A report left while not confirmed. */
+  sentUnconfirmed?: boolean;
+  runToken?: string;
+}
+const runs = new Map<string, Run>();
+
+function newRun(confirmed: boolean): Run {
+  return { confirmed, who: {}, ok: {}, seq: { i: 0, t: 0 } };
+}
+
+function run(projectId: string): Run {
+  let r = runs.get(projectId);
+  if (!r) runs.set(projectId, (r = newRun(!hasStoredMark(projectId))));
+  return r;
+}
+
 /**
- * Return a stable reporter token scoped to `projectId`.
- * Legacy callers without a projectId still work but should migrate — the global
- * key is read once and re-homed into the namespaced slot.
+ * The token for person-scoped calls (submit, inbox, replies, push, rewards).
+ * The stored one once its person is confirmed; otherwise one for this run only.
+ * Without a projectId: the legacy global token.
  */
 export function getReporterToken(projectId?: string): string {
   if (!projectId) {
@@ -73,6 +109,22 @@ export function getReporterToken(projectId?: string): string {
     return token;
   }
 
+  const r = run(projectId);
+  return r.confirmed ? storedToken(projectId) : (r.runToken ??= generateToken());
+}
+
+/** False while a stored mark has not been matched by a sign-in in this run. */
+export function reporterConfirmed(projectId: string): boolean {
+  return run(projectId).confirmed;
+}
+
+/** A report was sent: counted when the same person signs in later in this run. */
+export function noteReportSent(projectId: string): void {
+  const r = run(projectId);
+  if (!r.confirmed) r.sentUnconfirmed = true;
+}
+
+function storedToken(projectId: string): string {
   const key = storageKey(projectId);
   const scoped = readStoredToken(key);
   if (scoped) return scoped;
@@ -84,12 +136,37 @@ export function getReporterToken(projectId?: string): string {
   return token;
 }
 
-/** Who last signed in here, per way of naming them (`i` identify, `t` token), as a short hash. */
+/** Old marks, per way of naming a person (`i` identify, `t` token): djb2, still compared. */
 function ownerKey(projectId: string, kind: string): string {
   return `mushi:reporter-owner:${projectId}:${kind}`;
 }
 
-/** A short one-way mark of a person's id, to see a change of person without storing who it was. */
+/** Who last signed in here, per kind: `s2:` + SHA-256(this device's salt + id). */
+function markKey(projectId: string, kind: Kind): string {
+  return `mushi:reporter-mark:${projectId}:${kind}`;
+}
+
+const markKeys = (projectId: string, kind?: Kind): string[] =>
+  kind ? [markKey(projectId, kind), ownerKey(projectId, kind)] : [...markKeys(projectId, 'i'), ...markKeys(projectId, 't')];
+
+/** A mark is stored (of `kind`, or of either). Storage that can't be read counts as one: fail closed. */
+function hasStoredMark(projectId: string, kind?: Kind): boolean {
+  if (typeof localStorage === 'undefined') return false;
+  try {
+    return markKeys(projectId, kind).some((k) => !!localStorage.getItem(k));
+  } catch {
+    return true;
+  }
+}
+
+function deviceSalt(): string {
+  const key = 'mushi:reporter-salt';
+  const salt = readStoredToken(key) ?? generateToken();
+  writeStoredToken(key, salt);
+  return salt;
+}
+
+/** A short one-way mark of a person's id (the old djb2 form, still compared). */
 export function personMark(id: string): string {
   let h = 5381;
   for (let i = 0; i < id.length; i++) h = (Math.imul(h, 33) ^ id.charCodeAt(i)) >>> 0;
@@ -97,8 +174,18 @@ export function personMark(id: string): string {
 }
 
 /** Start a new token: the next person on this browser must not open the last one's reports. */
+const dropped = new Map<string, (token: string) => void>();
+
+/** Hear each stored token of `projectId` as it is replaced (to end its push subscription). */
+export function onReporterTokenDropped(projectId: string, fn: (token: string) => void): void {
+  dropped.set(projectId, fn);
+}
+
 export function resetReporterToken(projectId: string): string {
-  for (const key of [storageKey(projectId), ownerKey(projectId, 'i'), ownerKey(projectId, 't')]) {
+  const old = readStoredToken(storageKey(projectId));
+  if (old) dropped.get(projectId)?.(old);
+  runs.set(projectId, newRun(true));
+  for (const key of [storageKey(projectId), ...markKeys(projectId)]) {
     try {
       localStorage.removeItem(key);
     } catch {
@@ -110,20 +197,95 @@ export function resetReporterToken(projectId: string): string {
   return token;
 }
 
+/** What `settled` hears once a sign-in is checked against the stored mark. */
+export interface ReporterClaimResult {
+  /** The token that replaced the last person's, when the stored mark was someone else's. */
+  token: string | null;
+  /** The run sent a report before this same person signed in. */
+  sameAfterReport: boolean;
+}
+
 /**
- * Record that `id` signed in. When the token was another person's (also before a
- * page reload), it is replaced and the new one returned; otherwise null. A visitor
- * who signs in for the first time keeps the token, so their reports stay theirs.
- * The two ways of naming a person are kept apart: an app may use both, with
- * different ids for the same person.
+ * Record that `id` signed in. The same kind naming another id during this run
+ * is another person: the token is replaced at once and the new one returned;
+ * otherwise null. A stored mark (from an earlier run) is compared once hashed:
+ * until then the run is not confirmed, and `settled` hears the outcome.
+ * A visitor who signs in for the first time keeps the token, so their reports
+ * stay theirs. Each kind keeps its own mark (an app may name one person both
+ * ways, with different ids), and a kind with no mark of its own never confirms
+ * a device whose other kind is marked and not yet matched in this run.
  */
-export function claimReporterToken(projectId: string, kind: 'i' | 't', id: string): string | null {
-  const key = ownerKey(projectId, kind);
-  const owner = personMark(id);
-  const before = readStoredToken(key);
-  const fresh = before && before !== owner ? resetReporterToken(projectId) : null;
-  writeStoredToken(key, owner);
+export function claimReporterToken(
+  projectId: string,
+  kind: Kind,
+  id: string,
+  settled?: (result: ReporterClaimResult) => void,
+): string | null {
+  const other: Kind = kind === 'i' ? 't' : 'i';
+  const prev = run(projectId);
+  if (prev.who[kind] === id) {
+    if (prev.ok[kind]) prev.confirmed = !(prev.out = false);
+    return null;
+  }
+  const fresh = prev.who[kind] === undefined ? null : resetReporterToken(projectId);
+  const r = run(projectId);
+  const seq = ++r.seq[kind];
+  const own = hasStoredMark(projectId, kind);
+  r.who[kind] = id;
+  r.ok[kind] = false;
+  // The other way matched this run (and nobody signed out since): the same person.
+  const sameRun = r.ok[other] && !r.out;
+  if (own) r.confirmed = false;
+  else if (!sameRun && hasStoredMark(projectId, other)) {
+    r.confirmed = false; // checked once the other kind's mark is matched
+    return fresh;
+  } else if (!sameRun) r.confirmed = true;
+  void sha256Hex(deviceSalt() + id)
+    .then((hex) => {
+      if (runs.get(projectId) !== r || r.seq[kind] !== seq) return;
+      const mark = 's2:' + hex;
+      const same = !own || isMark(projectId, kind, mark, id);
+      const token = same ? null : resetReporterToken(projectId);
+      const now = run(projectId);
+      now.who[kind] = id;
+      try {
+        for (const k of markKeys(projectId, kind)) localStorage.removeItem(k);
+        localStorage.setItem(markKey(projectId, kind), mark);
+        now.ok[kind] = now.confirmed = true;
+        now.out = false;
+      } catch {
+        now.confirmed = false; // a mark that can't be kept can't be checked next time
+      }
+      settled?.({ token, sameAfterReport: own && same && !!r.sentUnconfirmed });
+      // The other kind waited for this one: now it is this person's too.
+      const o = now.who[other];
+      if (now.ok[kind] && o !== undefined && !now.ok[other] && !hasStoredMark(projectId, other)) {
+        delete now.who[other];
+        claimReporterToken(projectId, other, o);
+      }
+    })
+    .catch(() => {
+      /* no hash: the run stays not confirmed */
+    });
   return fresh;
+}
+
+function isMark(projectId: string, kind: Kind, mark: string, id: string): boolean {
+  const stored = readStoredToken(markKey(projectId, kind));
+  return stored ? stored === mark : readStoredToken(ownerKey(projectId, kind)) === personMark(id);
+}
+
+/** The app signed out of its identity token: stop opening the stored token's reports, forget nothing. */
+export function unconfirmReporter(projectId: string): void {
+  const r = run(projectId);
+  // A visitor nobody signed in as keeps their own reports.
+  if (r.who.i === undefined && r.who.t === undefined && !hasStoredMark(projectId)) return;
+  r.confirmed = false;
+  r.out = true;
+  for (const k of ['i', 't'] as const) {
+    r.seq[k]++; // a check still running no longer confirms
+    if (!r.ok[k]) delete r.who[k];
+  }
 }
 
 /**
@@ -134,7 +296,11 @@ export function clearReporterTokensForTests(projectId?: string): void {
   if (typeof localStorage === 'undefined') return;
   try {
     localStorage.removeItem(LEGACY_STORAGE_KEY);
-    if (projectId) localStorage.removeItem(storageKey(projectId));
+    localStorage.removeItem('mushi:reporter-salt');
+    if (projectId) {
+      runs.delete(projectId);
+      for (const k of [storageKey(projectId), ...markKeys(projectId)]) localStorage.removeItem(k);
+    }
   } catch {
     /* noop */
   }
