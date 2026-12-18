@@ -189,7 +189,7 @@ export function ExploreSymbolPanel({
                 </span>
               )}
               {fileExt && (
-                <Badge tone="neutral" className="font-mono">
+                <Badge tone="neutral">
                   .{fileExt}
                 </Badge>
               )}
@@ -243,13 +243,13 @@ export function ExploreSymbolPanel({
         {language && (
           <>
             <span className="text-2xs text-fg-faint">Language</span>
-            <span className="text-2xs font-mono text-brand">{language}</span>
+            <span className="text-2xs text-brand">{language}</span>
           </>
         )}
         {line_start != null && line_end != null && (
           <>
             <span className="text-2xs text-fg-faint">Lines</span>
-            <span className="text-2xs font-mono text-fg-secondary">
+            <span className="text-2xs text-fg-secondary">
               {line_start.toLocaleString()}–{line_end.toLocaleString()}
             </span>
           </>

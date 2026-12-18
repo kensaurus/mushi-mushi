@@ -48,11 +48,11 @@ export function PersonaPicker({ personas, value, onChange }: { personas: readonl
         })}
       </div>
       {chosen ? (
-        <p className="max-w-prose text-2xs leading-relaxed text-fg-secondary" data-testid="persona-picker-brief">
+        <p className="max-w-prose text-xs leading-relaxed text-fg-secondary" data-testid="persona-picker-brief">
           {personaBrief(chosen)} <span className="text-fg-muted">Gives up after ~{chosen.patienceSteps} steps · at most {formatUsd(chosen.costCapUsd)} of AI budget.</span>
         </p>
       ) : (
-        <p className="text-2xs text-fg-muted">Someone who has never seen the app before.</p>
+        <p className="text-xs text-fg-muted">Someone who has never seen the app before.</p>
       )}
     </div>
   )

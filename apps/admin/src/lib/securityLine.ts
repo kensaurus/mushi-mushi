@@ -9,6 +9,7 @@
  */
 
 import type { RunStatus } from '../components/signal/StatusMark'
+import type { NeedsYouItem } from './projectHome'
 
 export interface SecurityLineData {
   open: number
@@ -46,16 +47,31 @@ export function unsortedWords(d: Pick<SecurityLineData, 'unsorted'>): string | n
   return d.unsorted ? `+ ${d.unsorted.toLocaleString('en-US')} filed by audits, not sorted yet` : null
 }
 
-export function securityHeadline(d: SecurityLineData): string {
-  return d.open === 1 ? '1 security finding is open on this app' : `${d.open.toLocaleString('en-US')} security findings are open on this app`
-}
-
 /** How sure they are. With nothing rated, one sentence that claims neither way. */
 export function securityEvidence(d: SecurityLineData): string {
   if (d.notRated >= d.open) return d.open === 1 ? 'Not rated yet, so it may be a false alarm.' : 'Not rated yet, so some may be false alarms.'
   // "Verified" is a second model reading the code; only "reproduced" says it happens (the lead, 2026-12-17).
   const parts: Array<[number, string]> = [[d.reproduced, 'reproduced'], [d.verified, 'read against the code by a second model'], [d.suspected, 'only suspected'], [d.notRated, 'not rated yet']]
   return parts.filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`).join(' · ')
+}
+
+/** "open, 3 of them reproduced"; with nothing rated, the caution instead. */
+export function securityUnit(d: SecurityLineData): string {
+  if (d.notRated >= d.open) return 'open, not rated yet'
+  return d.reproduced > 0 ? `open, ${d.reproduced.toLocaleString('en-US')} reproduced` : 'open, none reproduced'
+}
+
+/** The step a person can take on them now, as the first row of Needs you; null when none waits for one. */
+export function securityNeed(d: SecurityLineData | null | undefined, projectId: string): NeedsYouItem | null {
+  if (!d) return null
+  const action = { label: 'Open', to: securityListPath(projectId) }
+  if (d.fixWaiting > 0) {
+    return { id: 'security_fixes_waiting', impact: 100, count: d.fixWaiting, unit: d.fixWaiting === 1 ? 'fix' : 'fixes', text: 'Merge the security fixes that are ready', detail: 'Written, and waiting for a person to read and merge.', action }
+  }
+  if (d.notStarted > 0) {
+    return { id: 'security_not_started', impact: 100, count: d.notStarted, unit: d.notStarted === 1 ? 'finding' : 'findings', text: 'Start or dismiss the new security findings', detail: 'Nobody has started a fix for these.', action }
+  }
+  return null
 }
 
 /** Red only for what someone checked or made happen (lib/findingEvidence.ts keeps the same rule). */

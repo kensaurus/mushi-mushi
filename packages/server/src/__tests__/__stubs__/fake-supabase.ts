@@ -109,7 +109,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
   private _head = false
   private _single: 'maybe' | 'strict' | null = null
   /** Sort keys in call order, as PostgREST applies `order=a.desc,b.asc`. */
-  private _order: Array<{ key: string; ascending: boolean }> = []
+  private _order: Array<{ key: string; ascending: boolean; nullsFirst?: boolean }> = []
   private returning = false
   private onConflict: string[] | null = null
   private ignoreDuplicates = false
@@ -298,8 +298,9 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     this.filters.push((r) => String(readPath(r, key)) <= String(value))
     return this
   }
-  order(key: string, opts?: { ascending?: boolean }): this {
-    this._order.push({ key, ascending: opts?.ascending !== false })
+  /** `nullsFirst` is applied only when the query says it; without it a null sorts as an empty string. */
+  order(key: string, opts?: { ascending?: boolean; nullsFirst?: boolean }): this {
+    this._order.push({ key, ascending: opts?.ascending !== false, nullsFirst: opts?.nullsFirst })
     return this
   }
   limit(n: number): this {
@@ -329,9 +330,10 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     let out = rows
     if (this._order.length > 0) {
       out = [...out].sort((a, b) => {
-        for (const { key, ascending } of this._order) {
+        for (const { key, ascending, nullsFirst } of this._order) {
           const ar = readPath(a, key)
           const br = readPath(b, key)
+          if (nullsFirst !== undefined && (ar == null) !== (br == null)) return (ar == null) === nullsFirst ? -1 : 1
           // Numbers sort as numbers, as Postgres does for integer columns ("9" < "59").
           const cmp0 = typeof ar === 'number' && typeof br === 'number' ? ar - br : String(ar ?? '').localeCompare(String(br ?? ''))
           const cmp = ascending ? cmp0 : -cmp0

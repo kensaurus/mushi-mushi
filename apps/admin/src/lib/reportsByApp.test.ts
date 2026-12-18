@@ -1,11 +1,11 @@
 /**
  * FILE: apps/admin/src/lib/reportsByApp.test.ts
  * PURPOSE: /reports in All apps mode groups its rows by app: the app with the
- *          most urgent open bug first, rows inside an app in the person's sort,
- *          and the drawn order is the cursor's order.
+ *          most urgent open bug first, rows inside an app in the person's sort. The
+ *          drawn order is the cursor's order: reportDisplayRows.test.ts.
  */
 import { describe, expect, it } from 'vitest'
-import { orderReportsByApp, reportAppCounts, reportAppGroups, reportRunStatus, reportUrgencyRank } from './reportsByApp'
+import { reportAppCounts, reportAppGroups, reportRunStatus, reportUrgencyRank } from './reportsByApp'
 
 const row = (id: string, project_id: string, status: string, severity: string | null, project_name?: string) => ({ id, project_id, project_name, status, severity })
 
@@ -40,10 +40,6 @@ describe('reportAppGroups', () => {
     expect(groups.map((g) => g.name)).toEqual(['Beta', 'Alpha'])
     expect(groups[0]!.items.map((r) => r.id)).toEqual(['b1', 'b2'])
     expect(groups[1]!.items.map((r) => r.id)).toEqual(['a1', 'a2'])
-  })
-
-  it('orders the page rows as drawn, for the keyboard cursor', () => {
-    expect(orderReportsByApp(rows).map((r) => r.id)).toEqual(['b1', 'b2', 'a1', 'a2'])
   })
 
   it('counts each app for its header chips', () => {

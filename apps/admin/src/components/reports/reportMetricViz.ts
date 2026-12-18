@@ -69,25 +69,3 @@ export function blastRadiusFilledBlocks(value: number, maxBlocks = 5): number {
   if (value <= 1) return 0
   return Math.min(maxBlocks, Math.max(1, Math.ceil(value / 2)))
 }
-
-export function recencyHours(iso: string): number {
-  const ms = Date.now() - new Date(iso).getTime()
-  if (!Number.isFinite(ms) || ms < 0) return 0
-  return ms / (1000 * 60 * 60)
-}
-
-/** 0–1 freshness for recency heat strip (1 = just arrived). */
-export function recencyFreshness(hours: number): number {
-  if (hours <= 6) return 1
-  if (hours <= 24) return 0.75
-  if (hours <= 72) return 0.45
-  if (hours <= 168) return 0.25
-  return 0.12
-}
-
-export function recencyBarTone(hours: number): string {
-  if (hours <= 6) return 'bg-ok'
-  if (hours <= 24) return 'bg-warn/90'
-  if (hours <= 168) return 'bg-fg-faint/50'
-  return 'bg-fg-faint/30'
-}

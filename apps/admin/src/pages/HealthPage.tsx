@@ -25,17 +25,12 @@ import {
   RecommendedAction,
   SelectField,
   FilterSelect,
-  RelativeTime,
   Loading, } from '../components/ui'
 import { HealthStatusBanner, isHealthStatusBannerCritical } from '../components/health/HealthStatusBanner'
 import { HealthSnapshotStrip, healthLead, healthVerdict } from '../components/health/HealthSnapshotStrip'
 import { PipelineRecoveryPanel } from '../components/health/PipelineRecoveryPanel'
 import { HealthProbesGuide } from '../components/health/HealthProbesGuide'
-import {
-  ActionPill,
-  InlineProof,
-  SignalChip,
-} from '../components/report-detail/ReportSurface'
+import { InlineProof } from '../components/report-detail/ReportSurface'
 import {
   EMPTY_HEALTH_STATS,
   type HealthStats,
@@ -60,6 +55,7 @@ import { useReadTimedOut } from '../lib/ciReadTimeout'
 import { CiNotChecked } from '../components/ci/CiNotChecked'
 import { cronJobState } from '../components/health/cronJobState'
 import { groupRecentCalls } from '../components/health/recentCalls'
+import { BarCell } from '../components/signal/BarCell'
 import { StatusGlyph, TONE_INK } from '../components/signal/StatusGlyph'
 import { PageLoadError } from '../components/PageLoadError'
 import { PlatformDoctorCard } from '../components/health/PlatformDoctorCard'
@@ -556,6 +552,19 @@ function HealthPageContent() {
         ]}
       />
 
+      {activeTab === 'overview' && fnNames.length > 0 && (
+        <Section
+          title={`What the AI calls were for, last ${window}`}
+          action={
+            <Btn kind="open" size="sm" variant="link" onClick={() => setActiveTab('llm')}>
+              All AI calls
+            </Btn>
+          }
+        >
+          <FunctionCallsTable byFunction={byFunction} limit={6} />
+        </Section>
+      )}
+
       {activeTab === 'llm' && (
         <>
           {/* Round 3: calls and the error rate are in the strip above, once; the strip has the one
@@ -563,13 +572,13 @@ function HealthPageContent() {
           <Section title={`LLM breakdown (${window})`}>
             <dl className="grid grid-cols-2 gap-3" data-dav-anchor="health:decide" data-testid="health-llm-figures">
               <div className="min-w-0">
-                <dt className="text-2xs text-fg-muted">Fallback rate</dt>
-                <dd className={`text-base font-semibold tabular-nums ${llm.fallbackRate > 0 ? TONE_INK.warn : 'text-fg'}`}>{fallbackPct}%</dd>
+                <dt className="text-sm text-fg-secondary">Fallback rate</dt>
+                <dd className={`text-2xl font-semibold tracking-tight tabular-nums ${llm.fallbackRate > 0 ? TONE_INK.warn : 'text-fg'}`}>{fallbackPct}%</dd>
                 <dd className="text-2xs text-fg-muted">{fallbackRateDetail()}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-2xs text-fg-muted">Latency avg / p95</dt>
-                <dd className="text-base font-semibold tabular-nums text-fg">
+                <dt className="text-sm text-fg-secondary">Latency avg / p95</dt>
+                <dd className="text-2xl font-semibold tracking-tight tabular-nums text-fg">
                   {llm.avgLatencyMs}ms / {llm.p95LatencyMs ?? 0}ms
                 </dd>
                 <dd className="text-2xs text-fg-muted">{llm.latencyExact === false ? 'From the newest calls only' : latencyDetail()}</dd>
@@ -595,55 +604,14 @@ function HealthPageContent() {
                 ]}
               />
             ) : (
-              <ul className="divide-y divide-edge-subtle">
-                {fnNames.map((fn) => {
-                  const f = byFunction[fn]
-                  const isFiltered = fnFilter === fn
-                  const costStr = `$${(f.costUsd ?? 0).toFixed((f.costUsd ?? 0) >= 1 ? 2 : 4)}`
-                  return (
-                    <li key={fn} className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between">
-                      <code className="min-w-0 break-all font-mono text-2xs font-medium text-fg">{fn}</code>
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <SignalChip tone="neutral">{f.calls} calls</SignalChip>
-                        <SignalChip tone="info">avg {f.avgLatencyMs}ms</SignalChip>
-                        <SignalChip tone="neutral">p95 {f.p95LatencyMs ?? 0}ms</SignalChip>
-                        <SignalChip tone="brand">{costStr}</SignalChip>
-                        {(f.unpricedCalls ?? 0) > 0 && (
-                          <SignalChip tone="warn" title="No price in the price book for these calls; they are not in the cost.">
-                            {f.unpricedCalls} unpriced
-                          </SignalChip>
-                        )}
-                        {f.fallbacks > 0 && (
-                          <SignalChip tone="warn">
-                            {f.fallbacks} fallback{f.fallbacks === 1 ? '' : 's'}
-                          </SignalChip>
-                        )}
-                        {f.errors > 0 && (
-                          <SignalChip tone="danger">
-                            {f.errors} error{f.errors === 1 ? '' : 's'}
-                          </SignalChip>
-                        )}
-                        {f.lastFailureAt && (
-                          <span title={`Last failure ${consoleDate(f.lastFailureAt, { time: true })}`}>
-                            <SignalChip tone="danger">
-                              failed <RelativeTime value={f.lastFailureAt} />
-                            </SignalChip>
-                          </span>
-                        )}
-                        <ActionPill
-                          tone={isFiltered ? 'brand' : 'neutral'}
-                          onClick={() => {
-                            updateParam('fn', isFiltered ? '' : fn)
-                            if (!isFiltered) setActiveTab('activity')
-                          }}
-                        >
-                          {isFiltered ? 'Clear filter' : 'Filter activity'}
-                        </ActionPill>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
+              <FunctionCallsTable
+                byFunction={byFunction}
+                filtered={fnFilter}
+                onFilter={(fn) => {
+                  updateParam('fn', fnFilter === fn ? '' : fn)
+                  if (fnFilter !== fn) setActiveTab('activity')
+                }}
+              />
             )}
           </Section>
 
@@ -655,22 +623,18 @@ function HealthPageContent() {
                 description="When models start serving traffic, you'll see Haiku, Sonnet, and the judge each broken out with their own latency and cost."
               />
             ) : (
-              <ul className="divide-y divide-edge-subtle">
-                {Object.entries(byModel).map(([model, m]) => (
-                  <li key={model} className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between">
-                    <code className="min-w-0 break-all font-mono text-2xs text-fg-secondary">{model}</code>
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">
-                      <SignalChip tone="neutral">{m.calls} calls</SignalChip>
-                      <SignalChip tone="info">{m.tokens.toLocaleString()} tokens</SignalChip>
-                      {m.errors > 0 && (
-                        <SignalChip tone="danger">
-                          {m.errors} error{m.errors === 1 ? '' : 's'}
-                        </SignalChip>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <CallsTable label="AI calls by model" columns={['Model', 'Calls', 'Tokens', 'Problems']}>
+                {Object.entries(byModel)
+                  .sort((x, y) => y[1].calls - x[1].calls)
+                  .map(([model, m]) => (
+                    <tr key={model} className="border-t border-rule-subtle hover:bg-surface-hover">
+                      <th scope="row" className="py-2 pr-3 pl-4 text-left font-normal"><code className="break-all text-xs text-fg">{model}</code></th>
+                      <td className={NUMBER_CELL}><BarCell value={m.calls} max={Math.max(...Object.values(byModel).map((x) => x.calls))} tone="info" text={m.calls.toLocaleString('en-US')} /></td>
+                      <td className={NUMBER_CELL}>{m.tokens.toLocaleString('en-US')}</td>
+                      <td className="py-2 pr-4 text-sm">{m.errors > 0 ? <ProblemMark tone="danger">{`${m.errors} error${m.errors === 1 ? '' : 's'}`}</ProblemMark> : null}</td>
+                    </tr>
+                  ))}
+              </CallsTable>
             )}
           </Section>
         </>
@@ -686,20 +650,20 @@ function HealthPageContent() {
         </Section>
         <Section title={jobSummary ? `Scheduled jobs · ${jobSummary.ok} of ${jobSummary.total} OK` : 'Scheduled jobs'}>
           {allJobs ? (
-            <ul className="divide-y divide-edge-subtle" data-dav-anchor="health:verify" data-testid="health-cron-jobs">
+            <ul className="divide-y divide-rule-subtle" data-dav-anchor="health:verify" data-testid="health-cron-jobs">
               {allJobs.map((j) => {
                 const runnable = j.key === 'judge-batch' || j.key === 'intelligence-report'
                 return (
                   <li key={j.jobname} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2" data-testid={`health-cron-${j.key}`} data-tone={j.tone}>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-medium text-fg" title={`${j.jobname} · ${j.schedule}`}>{j.key}</span>
+                        <span className="text-sm font-medium text-fg" title={`${j.jobname} · ${j.schedule}`}>{j.key}</span>
                         <span className={`inline-flex items-center gap-1 text-2xs font-semibold ${TONE_INK[j.tone]}`} data-status-word>
                           <StatusGlyph tone={j.tone} />
                           {j.word}
                         </span>
                       </div>
-                      <p className="mt-0.5 break-words text-2xs text-fg-secondary">
+                      <p className="break-words text-xs text-fg-secondary">
                         {j.lastRunAt ? `Last run ${consoleDate(j.lastRunAt, { time: true })} · ` : ''}
                         {j.reason}
                       </p>
@@ -721,7 +685,7 @@ function HealthPageContent() {
               })}
             </ul>
           ) : (
-          <ul className="divide-y divide-edge-subtle" data-dav-anchor="health:verify" data-testid="health-cron-jobs">
+          <ul className="divide-y divide-rule-subtle" data-dav-anchor="health:verify" data-testid="health-cron-jobs">
             {KNOWN_JOBS.map((job) => {
               const j = cron?.byJob[job]
               const s = cronJobState(j)
@@ -736,7 +700,7 @@ function HealthPageContent() {
                         {s.label}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-2xs text-fg-secondary" title={j?.lastRun ? `Last run ${consoleDate(j.lastRun, { time: true })}` : undefined}>
+                    <p className="mt-0.5 text-xs text-fg-secondary" title={j?.lastRun ? `Last run ${consoleDate(j.lastRun, { time: true })}` : undefined}>
                       {s.detail}
                     </p>
                   </div>
@@ -765,8 +729,8 @@ function HealthPageContent() {
         <>
           {/* Round 3: the how-it-works sentence once, not under each "not probed" row. */}
           <Section title="Provider probes">
-            <p className="mb-1 text-2xs text-fg-muted">A 1-token round-trip against each provider's live API, stopped after 5 s.</p>
-            <ul className="divide-y divide-edge-subtle" data-dav-anchor="health:act" data-testid="health-probes">
+            <p className="mb-1 text-xs text-fg-muted">A 1-token round-trip against each provider's live API, stopped after 5 s.</p>
+            <ul className="divide-y divide-rule-subtle" data-dav-anchor="health:act" data-testid="health-probes">
               {(['anthropic', 'openai'] as const).map((kind) => {
                 const r = probeResults[kind]
                 const tone = r?.status === 'ok' ? 'ok' : r?.status === 'degraded' ? 'warn' : r?.status === 'down' ? 'danger' : 'off'
@@ -774,14 +738,14 @@ function HealthPageContent() {
                   <li key={kind} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-medium text-fg">{kind === 'anthropic' ? 'Anthropic' : 'OpenAI'}</span>
+                        <span className="text-sm font-medium text-fg">{kind === 'anthropic' ? 'Anthropic' : 'OpenAI'}</span>
                         <span className={`inline-flex items-center gap-1 text-2xs font-semibold ${TONE_INK[tone]}`}>
                           <StatusGlyph tone={tone} />
                           {r?.status ?? 'not probed'}
                         </span>
                       </div>
                       {r && (
-                        <p className="mt-0.5 text-2xs text-fg-secondary">
+                        <p className="mt-0.5 text-xs text-fg-secondary">
                           {`${r.latencyMs}ms · last probed ${consoleDate(r.at, { time: true })}${r.detail ? ` · ${r.detail.slice(0, 120)}` : ''}`}
                         </p>
                       )}
@@ -817,8 +781,8 @@ function HealthPageContent() {
               />
             ) : (
               // Grouped by what the calls share, named once in full; one header row (round 3).
-              <div className="min-w-0 overflow-x-auto">
-                <table className="w-full text-2xs" data-testid="health-recent-calls">
+              <div className="panel-bleed min-w-0 overflow-x-auto px-4">
+                <table className="w-full text-sm" data-testid="health-recent-calls">
                   <caption className="sr-only">Recent LLM calls, newest first, grouped by function and model</caption>
                   <thead>
                     <tr className="text-left text-fg-muted">
@@ -836,7 +800,7 @@ function HealthPageContent() {
                         <th scope="rowgroup" colSpan={4} className="pt-2 pb-1 text-left font-normal">
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <code className="break-all font-mono font-semibold text-fg">{g.fn}</code>
-                            <span className="break-all font-mono text-fg-secondary">{g.model}</span>
+                            <code className="break-all text-xs text-fg-secondary">{g.model}</code>
                             {g.fallback && <Badge tone="warn">fallback</Badge>}
                             {g.status !== 'success' && <Badge tone="danger">{g.status}</Badge>}
                             {g.keySource && <Badge tone="info">{g.keySource}</Badge>}
@@ -850,7 +814,7 @@ function HealthPageContent() {
                         const traceUrl = langfuseTraceUrl(r.langfuse_trace_id)
                         const tokens = (r.input_tokens ?? 0) + (r.output_tokens ?? 0)
                         return (
-                          <tr key={`${r.created_at}-${i}`} className="font-mono hover:bg-surface-overlay/40">
+                          <tr key={`${r.created_at}-${i}`} className="hover:bg-surface-hover">
                             <td className="py-0.5 pr-3 text-fg-secondary tabular-nums whitespace-nowrap">{consoleDate(r.created_at, { time: true })}</td>
                             <td className="py-0.5 pr-3 text-right text-fg tabular-nums">{r.latency_ms != null ? `${r.latency_ms}ms` : ''}</td>
                             <td className="py-0.5 pr-3 text-right text-fg tabular-nums">{tokens > 0 ? tokens.toLocaleString() : ''}</td>
@@ -893,4 +857,79 @@ function HealthPageContent() {
       <ConsoleHelpIndex />
     </div>
   )
+}
+
+const NUMBER_CELL = 'py-2 pr-4 text-right text-sm tabular-nums whitespace-nowrap text-fg'
+
+/** A table of AI calls that runs to its panel's edges: names on the left, numbers on the right. */
+function CallsTable({ label, columns, children }: { label: string; columns: readonly string[]; children: ReactNode }) {
+  return (
+    <div className="panel-bleed overflow-x-auto">
+      <table className="w-full min-w-xl text-sm" aria-label={label}>
+        <thead>
+          <tr className="border-t border-rule-subtle bg-surface-root text-2xs text-fg-secondary">
+            {columns.map((c, i) => (
+              <th key={c || 'act'} scope="col" className={`py-1.5 font-semibold ${i === 0 ? 'pr-3 pl-4 text-left' : i >= columns.length - (columns.includes('') ? 2 : 1) ? 'pr-4 text-left' : 'pr-4 text-right'}`}>
+                {c || <span className="sr-only">Filter</span>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  )
+}
+
+function ProblemMark({ tone, title, children }: { tone: 'warn' | 'danger'; title?: string; children: ReactNode }) {
+  return (
+    <span className={`mr-3 inline-flex items-center gap-1 whitespace-nowrap ${TONE_INK[tone]}`} title={title}>
+      <StatusGlyph tone={tone} />
+      {children}
+    </span>
+  )
+}
+
+/** AI calls by what they were for, most first, with a bar in the calls column (ADR 0147). */
+function FunctionCallsTable({ byFunction, limit, filtered, onFilter }: { byFunction: LlmHealth['byFunction']; limit?: number; filtered?: string; onFilter?: (fn: string) => void }) {
+  const rows = Object.entries(byFunction ?? {}).sort((a, b) => b[1].calls - a[1].calls)
+  const max = Math.max(1, ...rows.map(([, f]) => f.calls))
+  return (
+    <CallsTable label="AI calls by function" columns={['Function', 'Calls', 'Average', 'Slowest 5%', 'Cost', 'Problems', ...(onFilter ? [''] : [])]}>
+      {rows.slice(0, limit).map(([fn, f]) => {
+        const isFiltered = filtered === fn
+        return (
+          <tr key={fn} className="border-t border-rule-subtle hover:bg-surface-hover">
+            <th scope="row" className="py-2 pr-3 pl-4 text-left font-normal"><code className="break-all text-xs text-fg">{fn}</code></th>
+            <td className={NUMBER_CELL}><BarCell value={f.calls} max={max} tone="info" text={f.calls.toLocaleString('en-US')} /></td>
+            <td className={NUMBER_CELL}>{seconds(f.avgLatencyMs)}</td>
+            <td className={NUMBER_CELL}>{seconds(f.p95LatencyMs ?? 0)}</td>
+            <td className={NUMBER_CELL}>{`$${(f.costUsd ?? 0).toFixed((f.costUsd ?? 0) >= 1 ? 2 : 4)}`}</td>
+            <td className="py-2 pr-4 text-sm">
+              {f.errors > 0 ? (
+                <ProblemMark tone="danger" title={f.lastFailureAt ? `Last failure ${consoleDate(f.lastFailureAt, { time: true })}` : undefined}>{`${f.errors} error${f.errors === 1 ? '' : 's'}`}</ProblemMark>
+              ) : null}
+              {f.fallbacks > 0 ? <ProblemMark tone="warn">{`${f.fallbacks} by the backup model`}</ProblemMark> : null}
+              {(f.unpricedCalls ?? 0) > 0 ? (
+                <ProblemMark tone="warn" title="No price in the price book for these calls; they are not in the cost.">{`${f.unpricedCalls} unpriced`}</ProblemMark>
+              ) : null}
+            </td>
+            {onFilter ? (
+              <td className="py-1 pr-4 text-right">
+                <Btn kind="open" glyph="none" size="sm" variant="ghost" aria-pressed={isFiltered} onClick={() => onFilter(fn)}>
+                  {isFiltered ? 'Clear filter' : 'See calls'}
+                  <span className="sr-only">{`: ${fn}`}</span>
+                </Btn>
+              </td>
+            ) : null}
+          </tr>
+        )
+      })}
+    </CallsTable>
+  )
+}
+
+/** "850 ms", "4.2 s": a person reads seconds, not 4200ms. */
+function seconds(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
 }

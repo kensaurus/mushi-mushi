@@ -44,13 +44,13 @@ export function CodePanel({ label, language, code, onCopy, copied, maxHeight }: 
     <div className="mushi-code-block rounded-md border border-code-surface-border overflow-hidden">
       <div className="mushi-code-toolbar flex items-center justify-between gap-2 px-3 py-1.5 border-b border-code-surface-border">
         <div className="flex items-center gap-2 min-w-0">
-          <span aria-hidden="true" className="mushi-code-glyph font-mono text-2xs leading-none select-none">
+          <span aria-hidden="true" className="mushi-code-glyph text-2xs leading-none select-none">
             {'</>'}
           </span>
           <span className="text-2xs font-semibold text-code-surface-fg-muted truncate">
             {label}
           </span>
-          <span className="mushi-code-lang text-3xs font-mono px-1.5 py-px rounded-sm">
+          <span className="mushi-code-lang text-3xs px-1.5 py-px rounded-sm">
             {language}
           </span>
         </div>

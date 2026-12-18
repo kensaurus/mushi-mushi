@@ -25,7 +25,7 @@ import { Btn, Callout, Input, SelectField } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
-import { HelpNote } from '../ui/HelpNote'
+import { SettingsList, SettingsRow, SettingValue } from '../settings/SettingsRow'
 import type { OpsAlertRules as Rules, OpsTestIncidentStep } from '../../lib/opsTypes'
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
@@ -69,23 +69,6 @@ export function rulesSummary(r: Rules): string {
   return `${parts.join(' · ')} (${r.timezone})`
 }
 
-/**
- * The same rules as short chips (text walls round 3, owner
- * 2026-12-15): the 32-word "Now: …" sentence moved to the chips' tooltip and screen-reader text.
- */
-function rulesChips(r: Rules): string[] {
-  const chips = [
-    r.releaseMode === 'daily' ? 'Releases: daily' : 'Releases: each',
-    r.warnDelivery === 'digest' ? `Warnings: digest ${hh(r.digestHour)}` : 'Warnings: at once',
-  ]
-  if (r.quietStartHour != null && r.quietEndHour != null && r.quietStartHour !== r.quietEndHour) chips.push(`Quiet ${hh(r.quietStartHour)}–${hh(r.quietEndHour)}`)
-  const to = r.escalateTo === 'channel' ? '@channel' : r.escalateTo && r.escalateTo !== 'here' ? 'a person' : '@here'
-  chips.push(r.escalateAfterMin ? `Escalate → ${to}, ${r.escalateAfterMin} min` : 'No escalation')
-  chips.push(r.reopenWindowMin > 0 ? `Reopen within ${reopenWords(r.reopenWindowMin)}` : 'Repeat = new message')
-  chips.push(r.timezone)
-  return chips
-}
-
 const STEP_LABEL: Record<OpsTestIncidentStep['step'], string> = { opened: 'Opened', repeated: 'Happened again', resolved: 'Resolved' }
 
 export function OpsAlertRules({ rules, orgId, canEdit, onSaved }: { rules: Rules; orgId: string; canEdit: boolean; onSaved: () => void }) {
@@ -98,9 +81,10 @@ export function OpsAlertRules({ rules, orgId, canEdit, onSaved }: { rules: Rules
 
   if (!rules.available) {
     return (
-      <section className="space-y-1 border-t border-edge-subtle pt-3" data-testid="ops-alert-rules">
-        <h3 className="text-xs font-semibold text-fg">Alert rules</h3>
-        <p className="text-xs text-fg-muted">Available once database update 20261205600000_ops_alert_rules is applied.</p>
+      <section data-testid="ops-alert-rules">
+        <SettingsList title="Alert rules">
+          <p className="py-3 text-sm text-fg-secondary">Available after the next server update.</p>
+        </SettingsList>
       </section>
     )
   }
@@ -138,130 +122,142 @@ export function OpsAlertRules({ rules, orgId, canEdit, onSaved }: { rules: Rules
     setSteps(res.data?.steps ?? [])
   }
 
+  type Choice = { value: string; label: string }
+  /** One choice at the row's right edge; who may not change the rules reads it as words (ADR 0147). */
+  const pick = (label: string, value: string, onChange: (v: string) => void, options: readonly Choice[], opts: { off?: boolean; width?: string; testId?: string } = {}) =>
+    canEdit ? (
+      <SelectField aria-label={label} className={opts.width ?? 'w-64'} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled || opts.off} data-testid={opts.testId}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </SelectField>
+    ) : (
+      <SettingValue>{options.find((o) => o.value === value)?.label ?? value}</SettingValue>
+    )
+  const hours: Choice[] = HOURS.map((h) => ({ value: String(h), label: hh(h) }))
+  const hoursOrOff: Choice[] = [{ value: '', label: 'Off' }, ...hours]
+  const reopen: Choice[] = [
+    ...REOPEN_OPTIONS.map((o) => ({ value: String(o.value), label: o.label })),
+    ...(REOPEN_OPTIONS.some((o) => o.value === draft.reopenWindowMin)
+      ? []
+      : [{ value: String(draft.reopenWindowMin), label: `Reopen its message within ${draft.reopenWindowMin} min` }]),
+  ]
   return (
-    <section className="space-y-3 border-t border-edge-subtle pt-3" data-testid="ops-alert-rules">
-      <div>
-        <h3 className="text-xs font-semibold text-fg">Alert rules</h3>
-        <HelpNote>
-          One problem is one Slack message: repeats and updates edit it, a fix turns it ✅. Low-priority alerts wait for a digest.
-        </HelpNote>
-        <p className="mt-1 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="ops-alert-rules-summary" title={`Now: ${rulesSummary(rules)}`}>
-          <span className="sr-only">Now: {rulesSummary(rules)}</span>
-          {rulesChips(rules).map((c) => (
-            <span key={c} aria-hidden className="rounded-sm border border-edge-subtle px-1 tabular-nums">{c}</span>
-          ))}
-          <Link to="/portfolio?tab=digest" className={`ml-1 font-medium ${LINK_ACCENT}`} data-testid="ops-email-digest-link" title="The daily digest across your apps can go to your inbox too (Portfolio → Digest)">
-            Email digest →
-          </Link>
-        </p>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <SelectField label="Releases" value={draft.releaseMode} onChange={(e) => set('releaseMode', e.target.value as Rules['releaseMode'])} disabled={disabled}>
-          <option value="daily">One message per app per day</option>
-          <option value="each">One message per release</option>
-        </SelectField>
-        <SelectField label="Warnings and info alerts" value={draft.warnDelivery} onChange={(e) => set('warnDelivery', e.target.value as Rules['warnDelivery'])} disabled={disabled}>
-          <option value="digest">Wait for the daily digest</option>
-          <option value="post">Post at once</option>
-        </SelectField>
-        <SelectField label="Digest at" value={String(draft.digestHour)} onChange={(e) => set('digestHour', Number(e.target.value))} disabled={disabled || draft.warnDelivery !== 'digest'}>
-          {HOURS.map((h) => (
-            <option key={h} value={h}>
-              {hh(h)}
-            </option>
-          ))}
-        </SelectField>
-        <Input label="Time zone" value={draft.timezone} onChange={(e) => set('timezone', e.target.value)} placeholder="Asia/Tokyo" disabled={disabled} />
-        <div className="flex gap-2">
-          <SelectField label="Quiet from" value={draft.quietStartHour == null ? '' : String(draft.quietStartHour)} onChange={(e) => set('quietStartHour', e.target.value === '' ? null : Number(e.target.value))} disabled={disabled}>
-            <option value="">Off</option>
-            {HOURS.map((h) => (
-              <option key={h} value={h}>
-                {hh(h)}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField label="until" value={draft.quietEndHour == null ? '' : String(draft.quietEndHour)} onChange={(e) => set('quietEndHour', e.target.value === '' ? null : Number(e.target.value))} disabled={disabled || draft.quietStartHour == null}>
-            <option value="">Off</option>
-            {HOURS.map((h) => (
-              <option key={h} value={h}>
-                {hh(h)}
-              </option>
-            ))}
-          </SelectField>
-        </div>
-        <div className="flex gap-2">
-          <SelectField label="Escalate urgent alerts" value={draft.escalateAfterMin == null ? '' : String(draft.escalateAfterMin)} onChange={(e) => set('escalateAfterMin', e.target.value === '' ? null : Number(e.target.value))} disabled={disabled}>
-            {ESCALATE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            label="to"
-            value={escalateTarget}
-            onChange={(e) => set('escalateTo', e.target.value === 'member' ? '' : e.target.value)}
-            disabled={disabled || draft.escalateAfterMin == null}
-          >
-            <option value="here">@here</option>
-            <option value="channel">@channel</option>
-            <option value="member">A person…</option>
-          </SelectField>
-        </div>
-        <SelectField
-          label="When a resolved alert happens again"
-          value={String(draft.reopenWindowMin)}
-          onChange={(e) => set('reopenWindowMin', Number(e.target.value))}
-          disabled={disabled}
-          data-testid="ops-reopen-window"
-        >
-          {REOPEN_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-          {!REOPEN_OPTIONS.some((o) => o.value === draft.reopenWindowMin) && (
-            <option value={draft.reopenWindowMin}>Reopen its message within {draft.reopenWindowMin} min</option>
-          )}
-        </SelectField>
-        {escalateTarget === 'member' && draft.escalateAfterMin != null && (
-          <Input
-            label="Their Slack member id"
-            value={draft.escalateTo ?? ''}
-            onChange={(e) => set('escalateTo', e.target.value.trim().toUpperCase())}
-            placeholder="U0123ABCD (Slack profile → ⋯ → Copy member ID)"
-            disabled={disabled}
-          />
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Btn kind="save" size="sm" onClick={() => void save()} loading={saving} disabled={disabled || !dirty}>
-          Save rules
-        </Btn>
-        <Btn kind="run" size="sm" variant="ghost" onClick={() => void runTest()} loading={testing} disabled={!canEdit || testing} title="Posts one test alert, repeats it, then resolves it, a few seconds apart">
-          Run a test incident
-        </Btn>
-        {testing && <span className="text-2xs text-fg-secondary">Watch #alerts: one message, edited in place, then resolved…</span>}
-      </div>
-      {testError && (
-        <Callout tone="danger" label="Test incident">
-          {testError}
-        </Callout>
-      )}
-      {steps && (
-        <ol className="space-y-0.5 text-2xs" data-testid="ops-test-incident-steps">
-          {steps.map((s) => (
-            <li key={s.step} className={s.ok ? 'text-ok-foreground' : 'text-danger-foreground'}>
-              {s.ok ? '✓' : '✕'} {STEP_LABEL[s.step]}: {s.how}
-              {s.error ? ` (${s.error})` : ''}
-            </li>
-          ))}
-          {steps.length > 0 && steps.every((s) => s.ok) && steps.length === 3 && <li className="text-fg-secondary">One message in Slack told the whole story.</li>}
-        </ol>
-      )}
+    <section data-testid="ops-alert-rules">
+      <SettingsList
+        title="Alert rules"
+        description="One problem is one Slack message: repeats and updates edit it, a fix turns it ✅. Low-priority alerts wait for a digest."
+        action={
+          <>
+            <span className="sr-only" data-testid="ops-alert-rules-summary">Now: {rulesSummary(rules)}</span>
+            <Link to="/portfolio?tab=digest" className={`text-sm font-medium ${LINK_ACCENT}`} data-testid="ops-email-digest-link" title="The daily digest across your apps can go to your inbox too (Portfolio → Digest)">
+              Email digest →
+            </Link>
+          </>
+        }
+      >
+        <SettingsRow
+          title="Releases"
+          action={pick('Releases', draft.releaseMode, (v) => set('releaseMode', v as Rules['releaseMode']), [
+            { value: 'daily', label: 'One message per app per day' },
+            { value: 'each', label: 'One message per release' },
+          ])}
+        />
+        <SettingsRow
+          title="Warnings and info alerts"
+          action={pick('Warnings and info alerts', draft.warnDelivery, (v) => set('warnDelivery', v as Rules['warnDelivery']), [
+            { value: 'digest', label: 'Wait for the daily digest' },
+            { value: 'post', label: 'Post at once' },
+          ])}
+        />
+        <SettingsRow
+          title="Daily digest at"
+          action={
+            <>
+              {pick('Digest at', String(draft.digestHour), (v) => set('digestHour', Number(v)), hours, { off: draft.warnDelivery !== 'digest', width: 'w-28' })}
+              {canEdit ? (
+                <Input aria-label="Time zone" containerClassName="w-40" value={draft.timezone} onChange={(e) => set('timezone', e.target.value)} placeholder="Asia/Tokyo" disabled={disabled} />
+              ) : (
+                <SettingValue>{draft.timezone}</SettingValue>
+              )}
+            </>
+          }
+        />
+        <SettingsRow
+          title="Quiet hours"
+          purpose="Only urgent alerts post in between."
+          action={
+            <>
+              {pick('Quiet from', draft.quietStartHour == null ? '' : String(draft.quietStartHour), (v) => set('quietStartHour', v === '' ? null : Number(v)), hoursOrOff, { width: 'w-28' })}
+              <span className="text-sm text-fg-secondary">until</span>
+              {pick('Quiet until', draft.quietEndHour == null ? '' : String(draft.quietEndHour), (v) => set('quietEndHour', v === '' ? null : Number(v)), hoursOrOff, { off: draft.quietStartHour == null, width: 'w-28' })}
+            </>
+          }
+        />
+        <SettingsRow
+          title="Escalate urgent alerts"
+          purpose="When nobody has answered one."
+          action={
+            <>
+              {pick('Escalate urgent alerts', draft.escalateAfterMin == null ? '' : String(draft.escalateAfterMin), (v) => set('escalateAfterMin', v === '' ? null : Number(v)), ESCALATE_OPTIONS, { width: 'w-36' })}
+              <span className="text-sm text-fg-secondary">to</span>
+              {pick('Escalate to', escalateTarget, (v) => set('escalateTo', v === 'member' ? '' : v), [
+                { value: 'here', label: '@here' },
+                { value: 'channel', label: '@channel' },
+                { value: 'member', label: 'A person…' },
+              ], { off: draft.escalateAfterMin == null, width: 'w-32' })}
+            </>
+          }
+          below={
+            canEdit && escalateTarget === 'member' && draft.escalateAfterMin != null ? (
+              <div className="ml-auto max-w-md">
+                <Input
+                  label="Their Slack member id"
+                  value={draft.escalateTo ?? ''}
+                  onChange={(e) => set('escalateTo', e.target.value.trim().toUpperCase())}
+                  placeholder="U0123ABCD (Slack profile → ⋯ → Copy member ID)"
+                  disabled={disabled}
+                />
+              </div>
+            ) : undefined
+          }
+        />
+        <SettingsRow
+          title="When a resolved alert happens again"
+          action={pick('When a resolved alert happens again', String(draft.reopenWindowMin), (v) => set('reopenWindowMin', Number(v)), reopen, { testId: 'ops-reopen-window' })}
+        />
+        {canEdit ? (
+          <div className="space-y-2 py-3">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {testing && <span className="text-sm text-fg-secondary">Watch #alerts: one message, edited in place, then resolved…</span>}
+              <Btn kind="run" size="sm" variant="ghost" onClick={() => void runTest()} loading={testing} disabled={testing} title="Posts one test alert, repeats it, then resolves it, a few seconds apart">
+                Run a test incident
+              </Btn>
+              <Btn kind="save" size="sm" onClick={() => void save()} loading={saving} disabled={disabled || !dirty}>
+                Save rules
+              </Btn>
+            </div>
+            {testError && (
+              <Callout tone="danger" label="Test incident">
+                {testError}
+              </Callout>
+            )}
+            {steps && (
+              <ol className="space-y-0.5 text-sm" data-testid="ops-test-incident-steps">
+                {steps.map((s) => (
+                  <li key={s.step} className={s.ok ? 'text-ok-foreground' : 'text-danger-foreground'}>
+                    {s.ok ? '✓' : '✕'} {STEP_LABEL[s.step]}: {s.how}
+                    {s.error ? ` (${s.error})` : ''}
+                  </li>
+                ))}
+                {steps.length > 0 && steps.every((s) => s.ok) && steps.length === 3 && <li className="text-fg-secondary">One message in Slack told the whole story.</li>}
+              </ol>
+            )}
+          </div>
+        ) : null}
+      </SettingsList>
     </section>
   )
 }

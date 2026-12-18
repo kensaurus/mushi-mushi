@@ -7,6 +7,7 @@
 
 import { offersFix } from '../../lib/fixOffer'
 import type { BugState } from '../../lib/bugState'
+import { pluralizeWithCount } from '../../lib/format'
 
 export interface ReportRow {
   id: string
@@ -154,31 +155,6 @@ export type SortDir = 'asc' | 'desc'
 export const PAGE_SIZE = 50
 
 /**
- * Left-edge stripe color per severity. Drawn 4px wide on the row so triage
- * scan is instant — `critical` jumps off the page in red, `low` blends in.
- *
- * The stripe follows the severity ramp (lib/severityTraffic) for critical,
- * high and medium. Low deliberately differs from its green Low pill: a green
- * edge on every low row read as "ok" down the whole list.
- *   critical → danger    (red)
- *   high     → warn      (amber)
- *   medium   → sev-medium (yellow), as its pill. It was bg-brand/70, which
- *              drew salmon beside a yellow "Med" pill (sweep 2026-11-18)
- *   low      → faint grey. Green read as "ok", and a low bug is still a bug.
- */
-const SEVERITY_STRIPE: Record<string, string> = {
-  critical: 'bg-danger',
-  high:     'bg-warn',
-  medium:   'bg-sev-medium',
-  low:      'bg-fg-faint/60',
-}
-
-export function severityStripeClass(severity: string | null): string {
-  if (!severity) return 'bg-edge-subtle'
-  return SEVERITY_STRIPE[severity] ?? 'bg-edge-subtle'
-}
-
-/**
  * Reports in these statuses are eligible for the inline "Dispatch fix" CTA.
  * Anything still `new` needs human triage first; anything `fixed`/`dismissed`
  * is already terminal so dispatching another attempt would just be noise.
@@ -241,20 +217,21 @@ export function withLocallySeen<T extends Pick<ReportRow, 'id' | 'admin_seen_at'
   })
 }
 
-export function formatRelative(iso: string): string {
+/** The age alone, for a column: "5 min", "8 hours", "12 days", "3 months". */
+export function shortAge(iso: string): string {
   const t = new Date(iso).getTime()
   if (Number.isNaN(t)) return '—'
-  // Client-supplied createdAt can land slightly in the future (clock skew).
-  // Clamp so we never render "-26769s ago".
-  const diff = Math.max(0, Date.now() - t)
-  const sec = Math.floor(diff / 1000)
-  if (sec < 10) return 'just now'
-  if (sec < 60) return `${sec}s ago`
-  const min = Math.floor(sec / 60)
-  if (min < 60) return `${min}m ago`
-  const hr = Math.floor(min / 60)
-  if (hr < 24) return `${hr}h ago`
-  const day = Math.floor(hr / 24)
-  if (day < 30) return `${day}d ago`
-  return new Date(iso).toLocaleDateString()
+  const min = Math.floor(Math.max(0, Date.now() - t) / 60_000)
+  if (min < 1) return 'now'
+  if (min < 60) return `${min} min`
+  if (min < 60 * 24) return pluralizeWithCount(Math.floor(min / 60), 'hour')
+  const day = Math.floor(min / (60 * 24))
+  if (day < 30) return pluralizeWithCount(day, 'day')
+  return day < 365 ? pluralizeWithCount(Math.floor(day / 30), 'month') : pluralizeWithCount(Math.floor(day / 365), 'year')
+}
+
+/** The same in a sentence: "12 days ago". */
+export function agoWords(iso: string): string {
+  const age = shortAge(iso)
+  return age === 'now' ? 'just now' : age === '—' ? age : `${age} ago`
 }

@@ -163,7 +163,7 @@ function FixRowState({
 function FixRowAgent({ model, payer }: { model: FixRowModel; payer?: string | null }) {
   const text = payer ? `${model.agentShort} · ${payer}` : model.agentShort
   return (
-    <span className="text-2xs text-fg-faint font-mono truncate" data-testid="fix-row-payer" title={text}>
+    <span className="truncate text-2xs text-fg-faint" data-testid="fix-row-payer" title={text}>
       {text}
     </span>
   )
@@ -188,24 +188,21 @@ function FixRowReport({
 }) {
   const { superseded, stopped, headline, keyAdvice } = model
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const summaryLine = !superseded && !headline && Boolean(plainTitle(fix.summary))
   return (
-    <div className="min-w-0 space-y-0.5">
+    <div className="min-w-0">
       <Link
         to={`/reports/${fix.report_id}`}
         onClick={(e) => e.stopPropagation()}
-        className={`text-xs text-fg-secondary hover:text-fg font-medium block ${wrapTitle ? 'line-clamp-3 wrap-break-word' : 'truncate'}`}
+        className={`block text-sm font-medium text-fg hover:underline ${wrapTitle ? 'line-clamp-3 wrap-break-word' : 'truncate'}`}
         title={fix.report_title ?? undefined}
       >
         {fixReportLabel(fix)}
       </Link>
-      {superseded ? (
-        <p className="text-2xs text-fg-muted truncate" data-testid="fix-row-superseded">
-          {supersededLabel(fix)}
-        </p>
-      ) : headline ? (
+      {!superseded && headline ? (
         <div className="min-w-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <p
-            className={`text-2xs truncate ${stopped ? 'text-danger' : 'text-fg-muted'}`}
+            className={`text-xs truncate ${stopped ? 'text-danger' : 'text-fg-muted'}`}
             title={headline.title}
             data-testid="fix-row-reason"
           >
@@ -213,14 +210,14 @@ function FixRowReport({
           </p>
           <div className="flex flex-wrap items-center gap-x-2">
             {keyAdvice?.to && keyAdvice.linkLabel ? (
-              <Link to={keyAdvice.to} className="text-2xs text-accent hover:underline">
+              <Link to={keyAdvice.to} className="text-xs text-accent hover:underline">
                 {keyAdvice.linkLabel}
               </Link>
             ) : null}
             {headline.firstLine ? (
               <button
                 type="button"
-                className="text-2xs text-fg-faint underline underline-offset-2 hover:text-fg-muted"
+                className="text-xs text-fg-faint underline underline-offset-2 hover:text-fg-muted"
                 aria-expanded={detailsOpen}
                 onClick={() => setDetailsOpen((o) => !o)}
               >
@@ -229,14 +226,22 @@ function FixRowReport({
             ) : null}
           </div>
           {detailsOpen && headline.firstLine ? (
-            <p className="mt-0.5 text-2xs font-mono text-fg-faint whitespace-pre-wrap break-all">
+            <p className="mt-0.5 text-xs font-mono text-fg-faint whitespace-pre-wrap break-all">
               {headline.firstLine}
             </p>
           ) : null}
         </div>
-      ) : plainTitle(fix.summary) ? (
+      ) : null}
+      {/* What it did and where its PR went share one line, so a row stays two lines high (ADR 0147). */}
+      <div className={wrapTitle ? 'space-y-0.5' : 'flex min-w-0 items-baseline gap-x-3'}>
+      {superseded ? (
+        <p className="min-w-0 truncate text-xs text-fg-muted" data-testid="fix-row-superseded">
+          {supersededLabel(fix)}
+        </p>
+      ) : null}
+      {summaryLine ? (
         // One plain line: the summary is often an agent's whole message (U15, 2026-12-01).
-        <p className="text-2xs text-fg-muted truncate" title={plainTitle(fix.summary, 300)} data-testid={repeatsAbove ? 'fix-row-summary-same' : undefined}>
+        <p className="min-w-0 truncate text-xs text-fg-muted" title={plainTitle(fix.summary, 300)} data-testid={repeatsAbove ? 'fix-row-summary-same' : undefined}>
           {repeatsAbove ? <span aria-hidden>↑ same summary</span> : <VitalText text={plainTitle(fix.summary)} />}
           {repeatsAbove ? <span className="sr-only">{plainTitle(fix.summary)}</span> : null}
         </p>
@@ -244,7 +249,7 @@ function FixRowReport({
       {/* MB-007: an agent is making the changes a person asked for, made them, or needs the person. */}
       {fix.changes && !superseded ? (
         <p
-          className={`text-2xs ${isExpanded ? 'wrap-break-word' : 'truncate'} ${fix.changes.state === 'needs_person' ? 'text-warn font-medium' : fix.changes.state === 'making' ? 'text-fg-muted' : 'text-fg'}`}
+          className={`text-xs ${isExpanded ? 'wrap-break-word' : 'truncate'} ${fix.changes.state === 'needs_person' ? 'text-warn font-medium' : fix.changes.state === 'making' ? 'text-fg-muted' : 'text-fg'}`}
           title={fix.changes.line}
           data-testid="fix-row-changes"
           data-state={fix.changes.state}
@@ -255,7 +260,7 @@ function FixRowReport({
       {/* ADR 0112: did this fix make its screens worse? One line, from its own base/head capture. */}
       {fix.screens_line ? (
         <p
-          className={`text-2xs truncate ${fix.screens_status === 'fail' ? 'text-danger font-medium' : fix.screens_status === 'needs_person' ? 'text-warn' : 'text-fg-muted'}`}
+          className={`text-xs truncate ${fix.screens_status === 'fail' ? 'text-danger font-medium' : fix.screens_status === 'needs_person' ? 'text-warn' : 'text-fg-muted'}`}
           title={fix.screens_line}
           data-testid="fix-row-screens"
           data-status={fix.screens_status ?? undefined}
@@ -266,11 +271,11 @@ function FixRowReport({
       {/* Its PR closed unmerged because the change shipped in another PR (a batch, F1):
           say where once linked, else offer the link whatever the report's status. */}
       {shippedInPr(fix) ? (
-        <p className="text-2xs truncate">
+        <p className="text-xs truncate">
           <ShippedInLink fix={fix} testId="fix-row-shipped-in" />
         </p>
       ) : canLinkShippedIn(fix) && !isExpanded ? (
-        <p className="text-2xs text-fg-muted" data-testid="fix-row-link-shipped">
+        <p className="shrink-0 text-xs text-fg-muted" data-testid="fix-row-link-shipped">
           {`PR${fix.pr_number ? ` #${fix.pr_number}` : ''} closed without merging. `}
           <button
             type="button"
@@ -284,6 +289,7 @@ function FixRowReport({
           </button>
         </p>
       ) : null}
+      </div>
     </div>
   )
 }
@@ -335,7 +341,7 @@ function FixRowActions({
           href={fix.pr_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-2xs text-accent hover:underline px-1 whitespace-nowrap"
+          className="whitespace-nowrap px-1 text-xs font-medium text-link hover:underline"
         >
           {fix.pr_number ? `${labels.openPr} #${fix.pr_number}` : labels.openPr}
         </a>
@@ -343,11 +349,11 @@ function FixRowActions({
       <button
         type="button"
         onClick={onToggle}
-        className="p-1 rounded text-fg-muted hover:text-fg hover:bg-surface-overlay"
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-10"
         aria-expanded={isExpanded}
         aria-label={isExpanded ? labels.collapse : labels.expand}
       >
-        {isExpanded ? <IconChevronUp className="h-3.5 w-3.5" /> : <IconChevronDown className="h-3.5 w-3.5" />}
+        {isExpanded ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
       </button>
     </div>
   )
@@ -372,7 +378,7 @@ function FixRowViewInner({
   return (
     <tr
       id={fixRowDomId(fix.id)}
-      className={`group border-t border-edge-subtle hover:bg-surface-overlay/50 motion-safe:transition-opacity cursor-pointer motion-safe:animate-mushi-fade-in ${flash.className}`}
+      className={`group border-t border-rule-subtle hover:bg-surface-overlay/50 motion-safe:transition-opacity cursor-pointer motion-safe:animate-mushi-fade-in ${flash.className}`}
       style={style}
       onAnimationEnd={flash.onAnimationEnd}
       onClick={onToggle}
@@ -402,7 +408,7 @@ function FixRowViewInner({
       <td className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 align-middle text-right tabular-nums whitespace-nowrap`}>
         <RelativeTime value={fix.started_at} className="text-2xs text-fg-muted" />
       </td>
-      <td className={`${FIXES_TABLE_COL.action} ${TABLE_CELL.pxMeta} py-2 align-middle text-right whitespace-nowrap`}>
+      <td className={`${FIXES_TABLE_COL.action} py-2 pr-4 pl-1 align-middle text-right whitespace-nowrap`}>
         <FixRowActions
           fix={fix}
           model={model}

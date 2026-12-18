@@ -74,7 +74,7 @@ export function ContrastTiles({ pairs }: { pairs: ContrastPairResult[] }) {
             <Verdict pair={p} />
           </div>
           <span className="text-2xs text-fg-muted">Needs at least {p.min}:1{p.use ? ` · ${p.use}` : ''}</span>
-          <span className="flex flex-col gap-0.5 font-mono text-2xs text-fg-secondary">
+          <span className="flex flex-col gap-0.5 text-2xs text-fg-secondary">
             <span className="wrap-break-word">fg {p.fg}{p.fgHex ? ` (${p.fgHex})` : ''}</span>
             <span className="wrap-break-word">bg {p.bg}{p.bgHex ? ` (${p.bgHex})` : ''}</span>
           </span>

@@ -72,7 +72,7 @@ function radio(label: string, within: ParentNode = document.body): HTMLButtonEle
   if (!r) throw new Error(`no option "${label}"`)
   return r
 }
-/** Key-scope radios only: the "Run AI on" switch is a radio group of its own. */
+/** Key-scope radios only. */
 // The AI provider and AI privacy choices are radios too; they are not key scope.
 const scopeRadios = () =>
   [...document.body.querySelectorAll('[role="radio"]')].filter((r) => !r.closest('#ai-provider, #ai-privacy'))
@@ -80,13 +80,26 @@ const calls = (path: string, method: string) =>
   mocks.apiFetch.mock.calls.filter(([url, init]) => url === path && (init as RequestInit)?.method === method)
 const bodyOf = (call: unknown[]) => JSON.parse(String((call[1] as RequestInit).body))
 const firecrawlRow = () => document.getElementById('key-firecrawl')!
+/** A key's table row. */
 const keyRow = (hint: string) =>
-  Array.from(document.body.querySelectorAll('li')).find((li) => li.textContent?.includes(hint))!
-/** The scope chip opens the key's "where is it used" picker (round-3 review 2026-11-19). */
-async function openScope(hint: string) {
-  const chip = keyRow(hint).querySelector<HTMLButtonElement>('[data-testid="byok-scope-chip"]')!
-  await act(async () => chip.click())
+  Array.from(document.body.querySelectorAll('[data-testid="byok-key-row"]')).find((tr) => tr.textContent?.includes(hint))!
+/** What the key's ⋯ opened: the row under it. */
+const under = (hint: string) => {
+  const next = keyRow(hint).nextElementSibling
+  return next?.getAttribute('data-testid') === 'byok-under-row' ? next : document.createElement('tr')
 }
+/** The ⋯'s items as they read, after opening it. */
+async function openMenu(hint: string): Promise<HTMLButtonElement[]> {
+  await act(async () => keyRow(hint).querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click())
+  return Array.from(keyRow(hint).querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+}
+async function pick(hint: string, label: string) {
+  const item = (await openMenu(hint)).find((b) => b.textContent?.trim() === label)
+  if (!item) throw new Error(`no menu item "${label}"`)
+  await act(async () => item.click())
+}
+/** "Where it is used…" opens the key's scope picker (one key at a time since round 3, 2026-11-19). */
+const openScope = (hint: string) => pick(hint, 'Where it is used…')
 
 async function typeInto(el: HTMLInputElement, value: string): Promise<void> {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
@@ -191,11 +204,12 @@ describe('ByokPanel key scope', () => {
   })
 
   describe('key rows', () => {
-    it('each key shows its scope chip', async () => {
+    it('each key says where it applies', async () => {
       mocks.keys = [OWN, SHARED, MINE, THEIRS]
       await render()
       expect(keyRow('…7270').textContent).toContain('This app only')
-      expect(keyRow('…9999').textContent).toContain('All apps in kenji')
+      expect(keyRow('…9999').textContent).toContain('All apps')
+      expect(keyRow('…9999').querySelector('[title="All apps in kenji"]')).not.toBeNull()
       expect(keyRow('…1111').textContent).toContain('All my apps')
       expect(keyRow('…2222').textContent).toContain("Owner's key, all their apps")
     })
@@ -203,10 +217,10 @@ describe('ByokPanel key scope', () => {
     it('moves an app key to all my apps after confirming', async () => {
       mocks.keys = [OWN]
       await render()
-      // The picker stays closed until the chip is pressed.
-      expect(keyRow('…7270').querySelectorAll('[role="radio"]')).toHaveLength(0)
+      // The picker stays closed until it is asked for.
+      expect(scopeRadios()).toHaveLength(0)
       await openScope('…7270')
-      await act(async () => radio('All my apps', keyRow('…7270')).click())
+      await act(async () => radio('All my apps', under('…7270')).click())
       // Nothing moves until the dialog is confirmed.
       expect(calls('/v1/admin/byok/keys/key-own/scope', 'PATCH')).toHaveLength(0)
       expect(document.body.textContent).toContain('Use this key in all your apps?')
@@ -220,7 +234,7 @@ describe('ByokPanel key scope', () => {
       mocks.keys = [{ ...OWN, addedByMe: false }]
       await render()
       await openScope('…7270')
-      const options = Array.from(keyRow('…7270').querySelectorAll('[role="radio"]')).map((r) => r.textContent?.trim())
+      const options = Array.from(under('…7270').querySelectorAll('[role="radio"]')).map((r) => r.textContent?.trim())
       expect(options).toEqual(['This organization', 'This app only'])
     })
 
@@ -228,7 +242,7 @@ describe('ByokPanel key scope', () => {
       mocks.keys = [MINE]
       await render()
       await openScope('…1111')
-      await act(async () => radio('This app only', keyRow('…1111')).click())
+      await act(async () => radio('This app only', under('…1111')).click())
       expect(document.body.textContent).toContain('Your other apps stop using it')
       await confirmDialog('Use in this app only')
       expect(bodyOf(calls('/v1/admin/byok/keys/key-mine/scope', 'PATCH')[0]!)).toEqual({ scope: 'project' })
@@ -238,7 +252,7 @@ describe('ByokPanel key scope', () => {
       mocks.keys = [OWN]
       await render()
       await openScope('…7270')
-      await act(async () => radio('This organization', keyRow('…7270')).click())
+      await act(async () => radio('This organization', under('…7270')).click())
       expect(document.body.textContent).toContain('Use this key in all 9 apps in kenji?')
       await confirmDialog('Use in this organization')
       expect(bodyOf(calls('/v1/admin/byok/keys/key-own/scope', 'PATCH')[0]!)).toEqual({ scope: 'organization' })
@@ -247,9 +261,12 @@ describe('ByokPanel key scope', () => {
     it("another owner's universal key is read-only", async () => {
       mocks.keys = [THEIRS]
       await render()
-      expect(keyRow('…2222').textContent).toContain('Only they can change or remove it')
-      expect(keyRow('…2222').querySelectorAll('[role="radio"]')).toHaveLength(0)
-      expect(buttons().some((b) => b.textContent?.trim() === 'Turn off')).toBe(false)
+      // Its menu only reads and adds; its details say who can do the rest.
+      expect((await openMenu('…2222')).map((b) => b.textContent?.trim())).toEqual(['Details', 'Add another key'])
+      await openMenu('…2222')
+      await pick('…2222', 'Details')
+      expect(under('…2222').textContent).toContain('Only they can change or remove it')
+      expect(scopeRadios()).toHaveLength(0)
     })
 
     // Lead 2026-12-05: an owner or admin removes another owner's key once it stops working, on the team's AI keys page.
@@ -257,6 +274,7 @@ describe('ByokPanel key scope', () => {
       mocks.keys = [THEIRS]
       mocks.sharing = { ...OWNER_SHARING, organizationId: 'org-kenji' } as typeof OWNER_SHARING
       await render()
+      await pick('…2222', 'Details')
       const link = container.querySelector('[data-testid="byok-org-keys-link"]') as HTMLAnchorElement | null
       expect(link?.textContent).toContain('It no longer works? Remove it in kenji')
       expect(link?.getAttribute('href')).toBe('/organization/members?org=org-kenji&tab=keys')
@@ -277,15 +295,15 @@ describe('ByokPanel key scope', () => {
       mocks.sharing = { ...OWNER_SHARING, canManage: false }
       mocks.universal = null
       await render()
-      expect(document.body.textContent).toContain('An owner or admin can change or remove it')
-      expect(buttons().some((b) => b.textContent?.trim() === 'Turn off')).toBe(false)
+      expect(document.body.textContent).toContain('An owner or admin can change or remove shared keys')
+      expect((await openMenu('…9999')).map((b) => b.textContent?.trim())).toEqual(['Details', 'Add another key'])
       expect(scopeRadios()).toHaveLength(0)
     })
 
     it('a Supabase token offers no scope change', async () => {
       mocks.keys = [{ ...OWN, provider_slug: 'supabase' }]
       await render()
-      expect(keyRow('…7270').querySelectorAll('[role="radio"]')).toHaveLength(0)
+      expect((await openMenu('…7270')).map((b) => b.textContent?.trim())).not.toContain('Where it is used…')
     })
 
     it('no scope controls for an app outside an organization', async () => {
@@ -293,6 +311,7 @@ describe('ByokPanel key scope', () => {
       mocks.sharing = null
       mocks.universal = { canAdd: false, appCount: 0, organizationCount: 0 }
       await render()
+      expect((await openMenu('…7270')).map((b) => b.textContent?.trim())).not.toContain('Where it is used…')
       expect(scopeRadios()).toHaveLength(0)
     })
   })

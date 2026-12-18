@@ -248,7 +248,7 @@ export function SdkUpgradeCTA({
       <IconTerminal className="h-4 w-4 text-warn shrink-0" aria-hidden />
       <div className="min-w-0 flex-1 space-y-0.5">
         <p className="text-xs font-medium text-fg">SDK upgrade available</p>
-        <p className="text-2xs text-fg-muted">{detail}</p>
+        <p className="text-xs text-fg-muted">{detail}</p>
         {!projectId && <CodeInline className="text-xs">{cmd}</CodeInline>}
       </div>
       <div className="flex items-center gap-1.5 shrink-0">

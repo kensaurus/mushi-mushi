@@ -37,9 +37,9 @@ export function TokenEditQueue({ edits, change, onRemove, onClear, onPreview, on
             {edits.map((e) => (
               <li key={editKey(e)} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="min-w-0">
-                  <span className="font-mono text-fg">{e.path}</span>
+                  <span className="text-fg">{e.path}</span>
                   <span className="text-fg-muted"> → </span>
-                  <span className="font-mono text-fg-secondary">{formatEditValue(e.value)}</span>
+                  <span className="text-fg-secondary">{formatEditValue(e.value)}</span>
                   {e.set && <span className="ml-2 text-2xs text-fg-faint">set {e.set}</span>}
                 </span>
                 <Btn kind="destructive"

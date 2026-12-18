@@ -165,14 +165,14 @@ export function CiCostFixButton({ fixable, initialJob = null }: { fixable: CiAdv
       {job && (
         <p
           role="status"
-          className={`wrap-break-word text-2xs ${job.status === 'failed' || job.status === 'refused' ? 'text-danger' : 'text-fg-secondary'}`}
+          className={`wrap-break-word text-xs ${job.status === 'failed' || job.status === 'refused' ? 'text-danger' : 'text-fg-secondary'}`}
         >
           {costFixStatusText(job)}
         </p>
       )}
-      {saving && <p className="wrap-break-word text-2xs font-medium text-ok">{saving}</p>}
+      {saving && <p className="wrap-break-word text-xs font-medium text-ok">{saving}</p>}
       {error && (
-        <p role="alert" className="wrap-break-word text-2xs text-danger">
+        <p role="alert" className="wrap-break-word text-xs text-danger">
           {error}
         </p>
       )}

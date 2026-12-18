@@ -91,7 +91,7 @@ export function DiscoveryMetrics({ metrics }: Props) {
               {m.icon}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-2xs text-fg-secondary font-semibold">
+              <p className="text-xs text-fg-secondary font-semibold">
                 {m.label}
               </p>
               <p
@@ -100,7 +100,7 @@ export function DiscoveryMetrics({ metrics }: Props) {
                 {m.value}
               </p>
               {m.detail && (
-                <p className={`mt-1 text-2xs ${t.chip} truncate`}>{m.detail}</p>
+                <p className={`mt-1 text-xs ${t.chip} truncate`}>{m.detail}</p>
               )}
             </div>
           </article>

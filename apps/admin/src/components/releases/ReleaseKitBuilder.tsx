@@ -263,12 +263,12 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
       <div>
         <h4 className="mb-1 text-2xs font-semibold text-fg-secondary">Before and after</h4>
         {pairs.length === 0 ? (
-          <p className="text-2xs text-fg-faint">No screenshots yet. "Copy baselines" brings in the screens that changed in this release.</p>
+          <p className="text-xs text-fg-faint">No screenshots yet. "Copy baselines" brings in the screens that changed in this release.</p>
         ) : (
           <ul role="list" className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="kit-pairs">
             {pairs.map((p) => (
               <li key={p.key} className="space-y-1 rounded-sm border border-edge-subtle bg-surface p-2">
-                <p className="truncate text-2xs font-medium text-fg">{p.surfacePath ?? 'Screen'}{p.viewport ? ` · ${p.viewport}` : ''}</p>
+                <p className="truncate text-xs font-medium text-fg">{p.surfacePath ?? 'Screen'}{p.viewport ? ` · ${p.viewport}` : ''}</p>
                 <div className="grid grid-cols-2 gap-1.5">
                   {([['Before', p.before], ['After', p.after]] as const).map(([label, a]) => (
                     <figure key={label} className="min-w-0 space-y-0.5">
@@ -292,7 +292,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
       <div>
         <h4 className="mb-1 text-2xs font-semibold text-fg-secondary">Clips and recordings</h4>
         {videos.length === 0 ? (
-          <p className="text-2xs text-fg-faint">No footage yet. Web apps: turn on clips below and run <code className="font-mono">mushi-ux clips</code>. Native apps: upload a screen recording.</p>
+          <p className="text-xs text-fg-faint">No footage yet. Web apps: turn on clips below and run <code className="font-mono">mushi-ux clips</code>. Native apps: upload a screen recording.</p>
         ) : (
           <ul role="list" className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="kit-videos">
             {videos.map((v) => (

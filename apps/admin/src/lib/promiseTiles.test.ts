@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { PredictedMetric, PromiseHealthMetric, PromiseHealthRow } from './promiseHealth'
 import {
   isStale,
-  numberScopeShort,
+  numberScopeBrief,
   numberScopeWords,
   predictedWords,
   promiseTile,
@@ -107,7 +107,7 @@ describe('promise tile states', () => {
   it('N2 says how many of all visits it rests on', () => {
     const n = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: 1900, of: 18, windowFrom: 'visited', population: 'all_activity', detail: { all_sessions: 339, measured: 18 } })]), NOW).numbers[0]!
     expect(restsOnWords(n)).toBe('from 18 of 339 visits')
-    expect(numberScopeShort(n)).toContain(' · 7 days · from 18 of 339 visits · ')
+    expect(numberScopeBrief(n)).toBe('from 18 of 339 visits, 7 days')
   })
 
   it('Confirmed after shipping says which of the rest came back, were looked at, or had no chance', () => {
@@ -331,7 +331,7 @@ describe('supervision debt (N6 first number)', () => {
     // Said apart from Home's this-app reading time (live walk 2026-12-16: "8½ hours" beside "29½ hours").
     expect(t.numbers[0]).toMatchObject({ value: 'at least 8½ hours across your 2 apps', state: 'needs_you', reason: 'set your weekly reading time', target: 'your weekly reading time: not set yet' })
     // Read now, over two windows: never a "newest data" date or one window it does not have.
-    expect(numberScopeShort(t.numbers[0]!)).toBe('read now')
+    expect(numberScopeBrief(t.numbers[0]!)).toBe('read now')
     expect(numberScopeWords(t.numbers[0]!)).toMatch(/30 days.*60 days.*read when this page loaded$/)
     expect(t.numbers[0]!.fact).toEqual({ id: 'supervision.debt_minutes', value: { value: 510 } })
     expect(t.state).toBe('needs_you')

@@ -41,7 +41,7 @@ export function CssScopeColumns({ scopes }: { scopes: CssScope[] }) {
                 <code className="min-w-0 break-all font-mono text-xs font-semibold text-fg">{scope.selector}</code>
                 <Badge tone={scope.kind === 'declared' ? 'info' : 'neutral'}>{KIND_LABEL[scope.kind] ?? scope.kind}</Badge>
               </span>
-              <span className="break-all font-mono text-2xs text-fg-faint">{scope.path}</span>
+              <span className="break-all text-2xs text-fg-faint">{scope.path}</span>
             </header>
             {scope.vars.length === 0 ? (
               <p className="text-xs text-fg-muted">No variables in this scope.</p>
@@ -60,8 +60,8 @@ export function CssScopeColumns({ scopes }: { scopes: CssScope[] }) {
                       <span className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     )}
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="break-all font-mono text-fg">{v.name}</span>
-                      <span className="break-all font-mono text-fg-muted">{v.value}</span>
+                      <span className="break-all text-fg">{v.name}</span>
+                      <span className="break-all text-fg-muted">{v.value}</span>
                     </span>
                   </li>
                 ))}

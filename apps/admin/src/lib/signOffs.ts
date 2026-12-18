@@ -160,15 +160,6 @@ export type SignOffCountsState =
   | { kind: 'ready'; counts: HeldCounts }
 
 /**
- * Home leads with Sign-offs while N6 is broken (spec §3.6 item 1): a high-risk held fix nobody
- * read. Only on counts that arrived, for someone who may decide, and never over an open setup
- * step (one "do this next" on the page).
- */
-export function signOffHeroShown(s: SignOffCountsState, opts: { setupOpen: boolean }): boolean {
-  return s.kind === 'ready' && leadCount(s.counts) > 0 && !opts.setupOpen
-}
-
-/**
  * The unread held fixes Home leads with (r4 P1-5): unknown risk, or high risk in tier 1–2 (sign-in,
  * payments, the database, server functions, dependencies, deploy config). A check's own baseline
  * (tier 3) is listed, never the lead. An older server sends no tiers: every high-risk one leads.

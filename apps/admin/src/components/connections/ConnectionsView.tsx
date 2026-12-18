@@ -15,6 +15,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn, Card } from '../ui'
+import { StatusGlyph } from '../signal/StatusGlyph'
 import { PageHeaderBar } from '../PageHeaderBar'
 import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -117,7 +118,7 @@ function AppRow({ app, onChanged }: { app: AppConnections; onChanged: () => void
     <li className="flex flex-col gap-2 px-4 py-3.5 sm:px-5" data-testid={`connections-app-${app.projectId}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-sm font-semibold text-fg">{app.name}</span>
-        {app.repo ? <span className="font-mono text-2xs text-fg-muted">{app.repo}</span> : null}
+        {app.repo ? <span className="text-2xs text-fg-muted">{app.repo}</span> : null}
         {/* A state is a dot and a word (ADR 0077), never coloured words. */}
         <span className="ml-auto inline-flex items-center gap-1.5 text-sm text-fg-secondary">
           <span aria-hidden className={`size-2 shrink-0 rounded-full ${rows.length === 0 ? 'bg-ok' : 'bg-danger'}`} />
@@ -167,27 +168,27 @@ export function ConnectionsView() {
           Check again
         </Btn>
       </PageHeaderBar>
-      <p className="-mt-2 flex items-center gap-2 text-sm font-medium text-fg" role="status">
-        {d ? (
-          <>
-            <span aria-hidden className={`size-2 rounded-full ${line ? 'bg-danger' : 'bg-ok'}`} />
-            {line ?? 'Every app works.'}
-          </>
-        ) : q.loading ? (
-          'Checking your apps…'
-        ) : null}
-      </p>
       {q.error && !d ? <p className="text-sm text-danger" role="alert">Mushi Mushi could not read your apps. Check again in a moment.</p> : null}
+      <Card>
+        {/* One panel: the state of the list, the list, and where the rest lives (ADR 0147). */}
+        <p className="flex items-center gap-2 text-sm font-semibold text-fg" role="status">
+          {d ? (
+            <>
+              <StatusGlyph tone={line ? 'danger' : 'ok'} />
+              {line ?? 'Every app works.'}
+            </>
+          ) : q.loading ? (
+            'Checking your apps…'
+          ) : null}
+        </p>
       {d ? (
-        <Card className="overflow-hidden">
-          <ul className="divide-y divide-edge-subtle">
+          <ul className="mt-2 divide-y divide-edge-subtle border-t border-rule-subtle">
             {d.apps.map((app) => (
               <AppRow key={app.projectId} app={app} onChanged={q.reload} />
             ))}
           </ul>
-        </Card>
       ) : null}
-      <p className="text-sm text-fg-muted">
+      <p className="border-t border-rule-subtle pt-2.5 text-sm text-fg-muted">
         Workers on your own machines are on{' '}
         <Link to="/fixes?view=pipeline&tab=workers" className="underline">
           Fixes, Progress, Workers
@@ -195,6 +196,7 @@ export function ConnectionsView() {
         , with "Use Cursor credits on this worker".
       </p>
       {d?.truncated ? <p className="text-sm text-fg-muted">Showing your first 50 apps.</p> : null}
+      </Card>
     </section>
   )
 }

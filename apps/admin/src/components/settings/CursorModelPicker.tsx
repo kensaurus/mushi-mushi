@@ -83,7 +83,7 @@ export function CursorModelPicker({
           onChange={(e) => onChange(e.target.value)}
         />
         {models.error && (
-          <p className="mt-1 text-2xs text-fg-muted">
+          <p className="mt-1 text-xs text-fg-muted">
             Cursor&apos;s model list did not load. Type a model id, and add settings after a ?.
           </p>
         )}

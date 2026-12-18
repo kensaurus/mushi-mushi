@@ -17,8 +17,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { ErrorAlert, InfoHint, Toggle } from '../ui'
-import { IconLink } from '../icons'
-import { SettingsList, SettingsRow } from './SettingsRow'
+import { SettingsRow } from './SettingsRow'
 
 interface KnownIssuesSettings {
   known_issues_search_enabled?: boolean
@@ -64,32 +63,33 @@ export function KnownIssuesSearchCard({ projectId, id }: { projectId: string | n
   }
 
   return (
-    <SettingsList id={id} title="Known fixes on the web">
-      <SettingsRow
-        icon={<IconLink size={16} />}
-        title="Search the web for known fixes"
-        purpose={
-          // One line + (i): the full rule ran four lines (round-3 review 2026-11-19).
-          <span className="inline-flex flex-wrap items-center gap-x-1.5">
-            {/* Short name on screen, the rule in the (i) (text walls round 3). */}
-            <span>GitHub + Stack Overflow, via Firecrawl</span>
-            <InfoHint content="Off by default. Searches GitHub and Stack Overflow for fixes to the same error, through Firecrawl. When on, Mushi Mushi sends the error message from each error report to Firecrawl, with IDs, URLs and long numbers removed, to search GitHub and Stack Overflow (issues, merged fixes, docs) for known fixes, after classification and when someone presses Search again. The top results appear on the report under “Others who hit this”. A fix started with little code context sends the same error message to find related fixes. The report's summary and description never go to Firecrawl." />
-          </span>
-        }
-        action={
-          <Toggle
-            ariaLabel="Search the web for known fixes"
-            checked={enabled === true}
-            disabled={enabled === null || saving || !available}
-            onChange={(next) => void change(next)}
-          />
-        }
-      >
-        {!available && enabled !== null ? (
-          <p className="text-2xs text-fg-faint">This setting becomes available after the next server update.</p>
-        ) : null}
-        {loadError ? <ErrorAlert title="Known-fix search" message={loadError} onRetry={() => void load()} /> : null}
-      </SettingsRow>
-    </SettingsList>
+    <SettingsRow
+      id={id}
+      title="Search the web for known fixes"
+      purpose={
+        // One line + (i): the full rule ran four lines (round-3 review 2026-11-19).
+        <span className="inline-flex flex-wrap items-center gap-x-1.5">
+          {/* Short name on screen, the rule in the (i) (text walls round 3). */}
+          <span>On GitHub and Stack Overflow, through Firecrawl</span>
+          <InfoHint content="Off by default. Searches GitHub and Stack Overflow for fixes to the same error, through Firecrawl. When on, Mushi Mushi sends the error message from each error report to Firecrawl, with IDs, URLs and long numbers removed, to search GitHub and Stack Overflow (issues, merged fixes, docs) for known fixes, after classification and when someone presses Search again. The top results appear on the report under “Others who hit this”. A fix started with little code context sends the same error message to find related fixes. The report's summary and description never go to Firecrawl." />
+        </span>
+      }
+      action={
+        <Toggle
+          ariaLabel="Search the web for known fixes"
+          checked={enabled === true}
+          disabled={enabled === null || saving || !available}
+          onChange={(next) => void change(next)}
+        />
+      }
+      below={
+        <>
+          {!available && enabled !== null ? (
+            <p className="text-xs text-fg-faint">This setting becomes available after the next server update.</p>
+          ) : null}
+          {loadError ? <ErrorAlert title="Known-fix search" message={loadError} onRetry={() => void load()} /> : null}
+        </>
+      }
+    />
   )
 }

@@ -266,7 +266,7 @@ export const AskMushiComposer = forwardRef<HTMLTextAreaElement, AskMushiComposer
                       className="cmdk-item !flex-col !items-stretch !gap-0.5"
                     >
                       <div className="flex items-baseline gap-2 min-w-0">
-                        <span className="font-mono text-2xs text-brand shrink-0 whitespace-nowrap">
+                        <span className="text-2xs text-brand shrink-0 whitespace-nowrap">
                           {cmd.command}
                         </span>
                         <span className="text-2xs text-fg-secondary truncate">{cmd.label}</span>
@@ -287,7 +287,7 @@ export const AskMushiComposer = forwardRef<HTMLTextAreaElement, AskMushiComposer
                         <span className="text-3xs font-semibold text-fg-secondary shrink-0 whitespace-nowrap">
                           {m.kind}
                         </span>
-                        <span className="font-mono text-2xs text-brand truncate">{m.label}</span>
+                        <span className="text-2xs text-brand truncate">{m.label}</span>
                       </div>
                       {m.sublabel && (
                         <InlineProof className="border-0 bg-transparent px-0 py-0 text-3xs truncate">

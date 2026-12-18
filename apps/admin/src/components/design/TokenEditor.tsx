@@ -30,7 +30,7 @@ export function TokenEditor({ token, editable, set, queued, onQueue, locked }: T
   if (!editable.enabled) return null
   const blocker = tokenEditBlocker(token, editable)
   if (blocker) {
-    return <p className="text-2xs text-fg-faint">Read-only: {blocker}</p>
+    return <p className="text-xs text-fg-faint">Read-only: {blocker}</p>
   }
 
   if (!open) {

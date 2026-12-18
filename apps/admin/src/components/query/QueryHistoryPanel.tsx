@@ -27,7 +27,7 @@ export function HistoryItem({
       >
         <span className="inline-flex items-center gap-1.5 w-full min-w-0">
           {row.mode === 'raw' && (
-            <Badge tone="warn" className="shrink-0 font-mono">SQL</Badge>
+            <Badge tone="warn" className="shrink-0">SQL</Badge>
           )}
           <span className="line-clamp-2">{row.prompt}</span>
         </span>
@@ -97,7 +97,7 @@ export function TeamItem({ row, onRerun }: { row: TeamRow; onRerun: () => void }
             {display}
           </span>
         </span>
-        <span className="text-fg-faint font-mono shrink-0">
+        <span className="text-fg-faint shrink-0">
           <RelativeTime value={row.created_at} />
         </span>
       </div>

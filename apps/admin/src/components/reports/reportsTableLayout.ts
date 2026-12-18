@@ -1,36 +1,22 @@
-/** Shared column widths for the triage table — keep `<colgroup>`, `<th>`,
- *  and row `<td>` in sync so header labels sit over their cell data under
- *  `table-layout: fixed`.
- *
- *  Meta columns (status / severity / action) are sized to their content.
- *  Summary has no width of its own, so under `table-layout: fixed` it takes
- *  every pixel the others leave. The "Conf." column is gone (console UX pass
- *  2026-11-22): a low score shows as a chip in the summary instead.
+/**
+ * The Bugs table's column widths, shared by `<colgroup>`, `<th>` and the rows under `table-layout: fixed`.
+ * Each is as wide as its longest usual words and no wider, so the title gets the rest: at least 420 px
+ * beside the panel at 1440.
  */
-import { TABLE_CELL } from '../../lib/tableLayout'
-
 export const REPORTS_TABLE_COL = {
-  stripe: 'w-1',
-  checkbox: 'w-8',
-  /** Auto: absorbs the rest of the row (REPORTS_TABLE_MIN_W keeps it ≥ ~34rem). */
-  summary: 'w-auto',
-  /** Status word above the 4-step bar and "n of 4": "Classified" fits on one line. */
-  status: 'w-[7rem]',
-  /** "▲ Crit" SeverityPill (glyph + word). */
-  severity: 'w-[4.25rem]',
-  action: 'w-[7rem]',
+  checkbox: 'w-7.5',
+  /** "● Medium", "☐ Setup task". */
+  severity: 'w-20',
+  title: 'w-auto',
+  /** "Stuck, no way forward". Gone where the table is narrower than 42rem: the title needs the room. */
+  broke: 'w-40.5 @max-2xl:hidden',
+  /** With a status column beside it, gone under 56rem: the panel says it. */
+  brokeBesideStatus: 'w-40.5 @max-4xl:hidden',
+  status: 'w-27',
+  /** "11 months". */
+  age: 'w-19',
+  more: 'w-7',
 } as const
 
-/** Pixel offsets for sticky lead columns (stripe + checkbox + summary). */
-export const REPORTS_STICKY_LEAD = {
-  col2Left: '4px',
-  col3Left: '2.25rem', /* w-1 + w-8 */
-} as const
-
-/** Lead (2.25rem) + summary floor (34rem) + status, severity, action (18.25rem). */
-export const REPORTS_TABLE_MIN_W = 'min-w-[54.5rem]'
-
-/** Max width of the action stack (recency bar + CTA row + in-flow kebab). */
-export const REPORTS_ACTION_STACK_MAX = 'max-w-[9.75rem]' as const
-
-export { TABLE_CELL }
+/** One cell: a hairline above it, the row's text on one line, the gutter on its left. */
+export const REPORTS_CELL = 'border-t border-rule-subtle pl-2 align-middle'

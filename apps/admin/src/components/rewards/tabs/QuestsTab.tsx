@@ -159,7 +159,7 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
       )}
 
       {otherApps > 0 && (
-        <p className="text-2xs text-fg-muted mb-3" data-testid="rewards-quests-other-apps">
+        <p className="text-xs text-fg-muted mb-3" data-testid="rewards-quests-other-apps">
           {otherApps} more {otherApps === 1 ? 'quest belongs' : 'quests belong'} to your other apps. Switch app to see {otherApps === 1 ? 'it' : 'them'}.
         </p>
       )}
@@ -189,7 +189,7 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
                     <Badge tone="neutral" className="text-2xs">+{q.completion_points} pts</Badge>
                     {q.repeatable && <Badge tone="info" className="text-2xs">Repeatable</Badge>}
                   </div>
-                  {q.description && <p className="text-2xs text-fg-muted mt-0.5">{q.description}</p>}
+                  {q.description && <p className="text-xs text-fg-muted mt-0.5">{q.description}</p>}
                   <div className="flex gap-1.5 flex-wrap mt-1.5">
                     {q.steps.map((s, i) => (
                       <Badge tone="neutral" key={i}>
@@ -198,7 +198,7 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
                     ))}
                   </div>
                   {q.expires_after_days && (
-                    <p className="text-2xs text-fg-faint mt-0.5">Expires {q.expires_after_days}d after start</p>
+                    <p className="text-xs text-fg-faint mt-0.5">Expires {q.expires_after_days}d after start</p>
                   )}
                 </div>
                 {canEdit && (

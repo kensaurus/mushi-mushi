@@ -124,7 +124,7 @@ function AuditResultCard({ result }: { result: AuditResult }) {
                 <StatusGlyph tone={f.severity === 'error' ? 'danger' : f.severity === 'warn' ? 'warn' : 'off'} label={f.severity === 'error' ? 'Error' : f.severity === 'warn' ? 'Warning' : 'Note'} className="mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold text-fg">{f.title}</p>
-                  <p className="text-2xs text-fg-secondary">{f.detail}</p>
+                  <p className="text-xs text-fg-secondary">{f.detail}</p>
                 </div>
               </li>
             ))}

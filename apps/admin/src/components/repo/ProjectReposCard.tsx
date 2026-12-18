@@ -156,7 +156,7 @@ export function ProjectReposCard({ projectId }: Props) {
   }
 
   if (loading) {
-    return <Card className="p-3"><p className="text-2xs text-fg-faint">Loading repos…</p></Card>
+    return <Card className="p-3"><p className="text-xs text-fg-faint">Loading repos…</p></Card>
   }
   if (error) {
     return <ErrorAlert message={error} onRetry={load} />
@@ -180,7 +180,7 @@ export function ProjectReposCard({ projectId }: Props) {
       </div>
 
       {repos.length === 0 && !showForm && (
-        <p className="text-2xs text-fg-faint italic">
+        <p className="text-xs text-fg-faint italic">
           No repos linked yet — add your primary repo to enable auto-fix PRs.
         </p>
       )}
@@ -246,7 +246,7 @@ export function ProjectReposCard({ projectId }: Props) {
               </ActionPillRow>
             </div>
             {repo.path_globs && repo.path_globs.length > 0 && (
-              <p className="text-2xs text-fg-faint font-mono">globs: {repo.path_globs.join(', ')}</p>
+              <p className="text-xs text-fg-faint">globs: {repo.path_globs.join(', ')}</p>
             )}
 
             {editingId === repo.id && (
@@ -280,7 +280,7 @@ export function ProjectReposCard({ projectId }: Props) {
       )}
 
       {actionError && !showForm ? (
-        <p role="alert" className="text-2xs text-danger">{actionError}</p>
+        <p role="alert" className="text-xs text-danger">{actionError}</p>
       ) : null}
 
       {removeTarget ? (
@@ -402,7 +402,7 @@ function RepoForm({
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-2xs text-danger">{error}</p>
+        <p role="alert" className="text-xs text-danger">{error}</p>
       ) : null}
       <ActionPillRow>
         <Btn kind="save" glyph="plus"

@@ -77,7 +77,7 @@ export function GraphLegend({ showEdges = true }: { showEdges?: boolean } = {}) 
                 </div>
               ))}
               <div className="flex items-center gap-1.5 text-fg-muted">
-                <span className="text-3xs font-mono text-fg-faint">∿</span>
+                <span className="text-3xs text-fg-faint">∿</span>
                 animated = fix attempted
               </div>
             </div>

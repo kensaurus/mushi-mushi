@@ -274,7 +274,7 @@ export function MergeFixPreflight({
             </HelpNote>
 
           {summary && (
-            <p className="mt-2 text-2xs text-fg-secondary line-clamp-2" title={summary}>
+            <p className="mt-2 text-xs text-fg-secondary line-clamp-2" title={summary}>
               {summary}
             </p>
           )}
@@ -325,7 +325,7 @@ export function MergeFixPreflight({
           )}
 
           {reviewPending && (
-            <p className={`mt-2 rounded-sm px-2 py-1.5 text-2xs ${CHIP_TONE.warn}`}>
+            <p className={`mt-2 rounded-sm px-2 py-1.5 text-xs ${CHIP_TONE.warn}`}>
               The AI review is still running. Wait a few minutes for it; an owner or admin can merge anyway with a reason.
             </p>
           )}
@@ -437,7 +437,7 @@ export function MergeFixPreflight({
           </ul>
 
           {error && !refusal && (
-            <p className={`mt-2 rounded-sm px-2 py-1 text-2xs ${CHIP_TONE.danger}`}>
+            <p className={`mt-2 rounded-sm px-2 py-1 text-xs ${CHIP_TONE.danger}`}>
               {error}
             </p>
           )}

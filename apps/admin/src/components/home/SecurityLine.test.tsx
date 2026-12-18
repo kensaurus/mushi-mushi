@@ -13,7 +13,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { comprehensionProblems } from '../../lib/comprehension'
 import { SecurityLine } from './SecurityLine'
-import { securityEvidence, securityHeadline, securitySteps, type SecurityLineData } from '../../lib/securityLine'
+import { securityEvidence, securityNeed, securitySteps, securityUnit, type SecurityLineData } from '../../lib/securityLine'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -37,29 +37,32 @@ const render = (data: SecurityLineData | null, error: string | null = null) =>
 describe('Home security line', () => {
   it('says how many, that they are not rated, what is being done, and opens the same rows worst first', async () => {
     await render(LIVE)
-    expect(container.querySelector('h2')!.textContent).toBe('30 security findings are open on this app')
-    expect(container.querySelector('[data-testid="home-security-evidence"]')!.textContent).toBe('Not rated yet, so some may be false alarms.')
-    expect([...container.querySelectorAll('[data-testid="status-pill"]')].map((e) => e.textContent)).toEqual(['3 fixes wait for a merge', '2 not started', '25 held on purpose'])
-    expect(container.querySelector('[data-testid="home-security-open"]')!.getAttribute('href')).toBe('/reports?project=p1&risk_kind=security&status=unresolved&sort=severity&dir=desc')
+    expect(container.querySelector('h2')!.textContent).toBe('Security findings')
+    expect(container.textContent).toContain('30open, not rated yet')
+    // What is being done and the caution are behind the (i), and read by a screen reader.
+    expect(container.querySelector('button')!.getAttribute('aria-label')).toBe('3 fixes wait for a merge, 2 not started, 25 held on purpose. Not rated yet, so some may be false alarms')
+    expect(container.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('How sure they are: not rated 30')
+    expect(container.querySelector('[data-testid="home-security-line"] a')!.getAttribute('href')).toBe('/reports?project=p1&risk_kind=security&status=unresolved&sort=severity&dir=desc')
   })
 
   it('is never red before someone rated a finding, and is once one was checked', async () => {
     await render(LIVE)
-    expect(container.querySelector('[data-testid="home-security-line"]')!.getAttribute('data-tone')).toBe('warn')
-    expect(container.innerHTML).not.toMatch(/danger|st-failed/)
+    expect(container.querySelector('[data-testid="home-security-line"] svg')!.getAttribute('data-tone')).toBe('warn')
+    expect(container.innerHTML).not.toMatch(/danger|st-failed|part-red/)
     await render({ ...LIVE, suspected: 10, notRated: 20 })
-    expect(container.querySelector('[data-testid="home-security-line"]')!.getAttribute('data-tone')).toBe('warn')
+    expect(container.querySelector('[data-testid="home-security-line"] svg')!.getAttribute('data-tone')).toBe('warn')
     await render({ ...LIVE, verified: 1, notRated: 29 })
-    expect(container.querySelector('[data-testid="home-security-line"]')!.getAttribute('data-tone')).toBe('danger')
+    expect(container.querySelector('[data-testid="home-security-line"] svg')!.getAttribute('data-tone')).toBe('danger')
   })
 
-  it('shows nothing when none is open, and says so when they could not be read', async () => {
+  it('shows a measured 0 when none is open, a busy tile while reading, and says so when they could not be read', async () => {
     await render({ ...LIVE, open: 0, notRated: 0, held: 0, fixWaiting: 0, notStarted: 0 })
-    expect(container.textContent).toBe('')
+    expect(container.querySelector('[data-testid="home-security-clear"]')!.textContent).toContain('0open')
     await render(null)
-    expect(container.textContent).toBe('')
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(container.textContent).not.toMatch(/\d/)
     await render(null, 'boom')
-    expect(container.textContent).toContain('Could not read this app’s security findings')
+    expect(container.textContent).toContain('—Could not be read just now. There may be some open.')
   })
 
   it('says what it cannot count yet: audit filings nobody sorted, linked, and never a quiet 0', async () => {
@@ -68,18 +71,25 @@ describe('Home security line', () => {
     expect(more.textContent).toBe('+ 7 filed by audits, not sorted yet')
     expect(more.getAttribute('href')).toBe('/reports?project=p1&audit_filed=unsorted&status=unresolved')
     await render({ ...LIVE, open: 0, notRated: 0, held: 0, fixWaiting: 0, notStarted: 0, unsorted: 4 })
-    expect(container.querySelector('[data-testid="home-security-unsorted-only"]')!.textContent).toBe('◷ Security findings: none counted yet+ 4 filed by audits, not sorted yet')
-    // Not read, or an older server: nothing is claimed either way.
-    await render({ ...LIVE, open: 0, notRated: 0, held: 0, fixWaiting: 0, notStarted: 0, unsorted: null })
-    expect(container.textContent).toBe('')
+    const only = container.querySelector('[data-testid="home-security-unsorted-only"]')!.textContent
+    expect(only).toContain('—None counted yet')
+    expect(only).toContain('+ 4 filed by audits, not sorted yet')
     expect(comprehensionProblems(container)).toEqual([])
   })
 
   it('words one finding as one, and the levels once they exist', () => {
     const one = { ...LIVE, open: 1, notRated: 1, held: 0, notStarted: 0, fixWaiting: 1 }
-    expect(securityHeadline(one)).toBe('1 security finding is open on this app')
+    expect(securityUnit(one)).toBe('open, not rated yet')
+    expect(securityUnit({ ...LIVE, reproduced: 3, notRated: 0, verified: 27 })).toBe('open, 3 reproduced')
     expect(securityEvidence(one)).toBe('Not rated yet, so it may be a false alarm.')
     expect(securitySteps(one).map((s) => s.label)).toEqual(['1 fix waits for a merge'])
     expect(securityEvidence({ ...LIVE, reproduced: 3, verified: 20, suspected: 1, notRated: 6 })).toBe('3 reproduced · 20 read against the code by a second model · 1 only suspected · 6 not rated yet')
+  })
+
+  it('puts the step a person can take in Needs you: a merge first, then what nobody started', () => {
+    expect(securityNeed(LIVE, 'p1')).toMatchObject({ id: 'security_fixes_waiting', count: 3, unit: 'fixes', text: 'Merge the security fixes that are ready' })
+    expect(securityNeed({ ...LIVE, fixWaiting: 0 }, 'p1')).toMatchObject({ id: 'security_not_started', count: 2, unit: 'findings' })
+    expect(securityNeed({ ...LIVE, fixWaiting: 0, notStarted: 0 }, 'p1')).toBeNull()
+    expect(securityNeed(null, 'p1')).toBeNull()
   })
 })

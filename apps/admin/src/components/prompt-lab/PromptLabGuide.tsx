@@ -68,12 +68,12 @@ export function PromptLabGuide({ topPriority, stats }: Props) {
         <ul className="list-disc pl-4 space-y-0.5 text-2xs text-fg-muted">
           {Object.entries(PROMPT_STAGE_PLAIN).map(([key, plain]) => (
             <li key={key}>
-              <span className="font-mono text-fg-secondary">{key}</span> — {plain}
+              <span className="text-fg-secondary">{key}</span> — {plain}
             </li>
           ))}
         </ul>
       </div>
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         Eval scores come from{' '}
         <Link to="/judge" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           Judge

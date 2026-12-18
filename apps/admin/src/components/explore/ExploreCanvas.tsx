@@ -73,7 +73,7 @@ function ExploreNodeChip({
         <span className="min-w-0 flex-1 wrap-anywhere" style={{ color: textColor }}>{node.label}</span>
         {ext && (
           <span
-            className="shrink-0 text-3xs font-mono px-1 py-px rounded-sm"
+            className="shrink-0 text-3xs px-1 py-px rounded-sm"
             style={{ color: extColor, backgroundColor: `${extColor}20` }}
           >
             .{ext}
@@ -175,7 +175,7 @@ function FolderNodeChip({
         <path d="M2 4.5h4l1.5 1.5H14v6.5H2z" strokeLinejoin="round" />
       </svg>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-mono font-medium" style={{ color: chrome.textColor }}>{data.label}</span>
+        <span className="block truncate font-medium" style={{ color: chrome.textColor }}>{data.label}</span>
         <span className="block tabular-nums" style={{ color: chrome.subTextColor }}>{data.fileCount.toLocaleString()} files</span>
       </span>
       {data.githubUrl && (

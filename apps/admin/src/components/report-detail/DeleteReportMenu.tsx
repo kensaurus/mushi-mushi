@@ -92,7 +92,7 @@ export function DeleteReportMenu({ reportId, close }: { reportId: string; close?
           onCancel={() => setAsking(false)}
         >
           {refusal && (
-            <p role="alert" className="text-2xs text-danger" data-testid="report-delete-refusal">
+            <p role="alert" className="text-xs text-danger" data-testid="report-delete-refusal">
               Not deleted: {refusal}
             </p>
           )}

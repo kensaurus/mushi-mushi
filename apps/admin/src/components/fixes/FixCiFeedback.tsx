@@ -209,13 +209,13 @@ export function FixCiFeedback({
       </div>
 
       {(!compact || reading.infra) && (
-        <p className="text-2xs text-fg-muted leading-relaxed" role={reading.infra ? 'status' : undefined}>
+        <p className="text-xs text-fg-muted leading-relaxed" role={reading.infra ? 'status' : undefined}>
           {reading.detail}
           {reading.state === 'passed' && !compact ? ' Safe to squash-merge from the console.' : ''}
         </p>
       )}
 
-      {waiting && queue && <p className="text-2xs text-fg-secondary">{queuePositionLine(queue, repo)}</p>}
+      {waiting && queue && <p className="text-xs text-fg-secondary">{queuePositionLine(queue, repo)}</p>}
 
       <div className="flex flex-wrap items-center gap-2 text-2xs">
         {showRerun && (
@@ -273,8 +273,8 @@ export function FixCiFeedback({
         )}
       </div>
 
-      {notice && <p className="text-2xs text-fg-secondary" role="status">{notice}</p>}
-      {error && <p className="text-2xs text-danger" role="alert">{error}</p>}
+      {notice && <p className="text-xs text-fg-secondary" role="status">{notice}</p>}
+      {error && <p className="text-xs text-danger" role="alert">{error}</p>}
       {confirmRepair && (
         <PipelineActionDialog
           pending={{ action: 'ci_repair', fixIds: [fixId], target: prNumber ? `PR #${prNumber}` : 'this pull request' }}

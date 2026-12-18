@@ -68,7 +68,7 @@ import { isConsentFocusPath, useFocusMode } from '../lib/focusMode'
 import { useSidebarCollapsed } from '../lib/sidebarCollapsed'
 import { PageHelpProvider } from '../lib/pageHelpContext'
 import { appChromeHeaderClass, appChromeMainClass, mobileNavBelowAppChromeClass } from '../lib/appChrome'
-import { PAGE_SHELL_CLASS, pageLayoutWidthForPath } from '../lib/pageLayout'
+import { PAGE_SHELL_CLASS, pageLayoutWidthForPath, pageSurfaceForPath } from '../lib/pageLayout'
 import { AnimatedDisclosure } from './motion/AnimatedDisclosure'
 import { NavSectionStagger } from './motion/NavSectionStagger'
 import { CHIP_TONE, COUNT_TONE } from '../lib/chipTone'
@@ -195,6 +195,7 @@ export function Layout({ children }: { children: ReactNode }) {
     [openCriticalBugs, knownSignOffs],
   )
   const pageShellWidth = pageLayoutWidthForPath(pathname)
+  const pageSurface = pageSurfaceForPath(pathname)
   const [focusModePreference, setFocusMode] = useFocusMode()
   /** Consent routes always hide chrome; preference still drives the toggle. */
   const focusMode = focusModePreference || isConsentFocusPath(pathname)
@@ -1049,7 +1050,11 @@ export function Layout({ children }: { children: ReactNode }) {
         </header>}
 
         <PageHelpProvider>
-          <main id="main-content" className={`flex-1 min-h-0 overflow-y-auto overscroll-y-contain bg-surface ${appChromeMainClass}`}>
+          <main
+            id="main-content"
+            data-page-surface={pageSurface}
+            className={`flex-1 min-h-0 overflow-y-auto overscroll-y-contain ${pageSurface === 'panels' ? '' : 'bg-surface '}${appChromeMainClass}`}
+          >
             <div
               // pb-20 clears the docked setup-guide pill (fixed bottom-4): without it the
               // last control on a page (the Connect "Create Upgrade PR" button) sat

@@ -28,16 +28,16 @@ function ManifestLine({ manifest }: { manifest: RecipeManifestStatus }) {
   if (!manifest.present) {
     return (
       <span className="text-xs text-fg-secondary">
-        Not added yet: add <span className="font-mono">mushi.recipe.json</span> at your repo root to declare tokens, targets and budgets.
+        Not added yet: add <code>mushi.recipe.json</code> at your repo root to declare tokens, targets and budgets.
       </span>
     )
   }
   const captured = relativeOrNull(manifest.capturedAt)
   return (
     <span className="text-xs text-fg-secondary">
-      Found <span className="font-mono">{manifest.path ?? 'mushi.recipe.json'}</span>
+      Found <code>{manifest.path ?? 'mushi.recipe.json'}</code>
       {manifest.commitSha && (
-        <span className="ml-1 font-mono text-fg-muted" title={manifest.commitSha}>
+        <span className="ml-1 text-fg-muted" title={manifest.commitSha}>
           at commit {manifest.commitSha.slice(0, 7)}
         </span>
       )}

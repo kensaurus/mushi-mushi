@@ -164,7 +164,7 @@ function FlagItem({ flag, onChanged }: { flag: WorkerFlag; onChanged: () => void
           <p className="text-sm font-semibold text-fg">{flag.title}</p>
           <p className="text-xs text-fg-secondary">{flag.cause}</p>
           {flag.stage && (
-            <p className="text-2xs text-fg-muted" data-testid={`worker-flag-${flag.kind}-stage`}>
+            <p className="text-xs text-fg-muted" data-testid={`worker-flag-${flag.kind}-stage`}>
               Stage: <Badge tone={flag.stage === 'commit' || flag.stage === 'push' ? 'danger' : 'neutral'}>{STAGE_LABEL[flag.stage]}</Badge>
             </p>
           )}
@@ -186,7 +186,7 @@ function FlagItem({ flag, onChanged }: { flag: WorkerFlag; onChanged: () => void
           )}
           {commands.map((a) => (
             <div key={a.command} className="space-y-0.5">
-              <p className="text-2xs text-fg-muted">{flag.id === 'credits_out' ? `${a.label}:` : `${a.label}, on ${flag.hostname ?? 'the machine'}:`}</p>
+              <p className="text-xs text-fg-muted">{flag.id === 'credits_out' ? `${a.label}:` : `${a.label}, on ${flag.hostname ?? 'the machine'}:`}</p>
               {/* Not `multiline`: its copy button is absolute inside the Tooltip anchor and landed outside the card (2026-11-18). */}
               <CodeValue value={a.command} className="w-full" />
             </div>
@@ -213,7 +213,7 @@ export function WorkerFlags({ flags, onChanged }: Props) {
   if (flags.length === 0) return null
   return (
     <section aria-label="Worker problems" className="space-y-2" data-testid="worker-flags">
-      {flags.some((f) => f.kind === 'lanes_waiting' || f.kind === 'run_stuck') && <p className="text-2xs text-fg-muted">{AGENT_SPACE}</p>}
+      {flags.some((f) => f.kind === 'lanes_waiting' || f.kind === 'run_stuck') && <p className="text-xs text-fg-muted">{AGENT_SPACE}</p>}
       <ul className="space-y-2">
         {flags.map((f) => (
           <FlagItem key={f.id} flag={f} onChanged={onChanged} />
@@ -241,7 +241,7 @@ export function WorkerFlagsStrip({ flags, workersHref }: { flags: WorkerFlag[]; 
   // One count with the tab ("Workers (2 problems)") and the Workers status: every problem, whatever its colour.
   const label = `Workers on your computer: ${flags.length} problem${flags.length === 1 ? '' : 's'}`
   const list = (items: WorkerFlag[], testId: string, more: number) => (
-    <ul className="space-y-0.5 text-xs text-fg" data-testid={testId}>
+    <ul className="space-y-0.5 text-sm text-fg" data-testid={testId}>
       {items.map((f) => (
         <li key={f.id}>{f.title}.</li>
       ))}
@@ -256,20 +256,22 @@ export function WorkerFlagsStrip({ flags, workersHref }: { flags: WorkerFlag[]; 
     )
   }
   return (
-    <div className="space-y-1" data-testid="worker-flags-strip-wrap">
+    <div className="space-y-2" data-testid="worker-flags-strip-wrap">
       <Callout tone="danger" label={label} action={open(true)}>
         {list(failing.slice(0, 3), 'worker-flags-strip', failing.length - 3)}
       </Callout>
       {warnings.length > 0 && (
-        <ul className="space-y-0.5 px-1 text-xs text-fg" data-testid="worker-flags-strip-warn">
-          {warnings.slice(0, 3).map((f) => (
-            <li key={f.id} className="flex items-baseline gap-1.5">
-              <StatusGlyph tone="warn" label="Warning" />
-              <span>{f.title}.</span>
-            </li>
-          ))}
-          {warnings.length > 3 && <li className="pl-4 text-fg-muted">and {warnings.length - 3} more on the Workers tab.</li>}
-        </ul>
+        <Callout tone="warn" icon={null}>
+          <ul className="space-y-0.5 text-sm text-fg" data-testid="worker-flags-strip-warn">
+            {warnings.slice(0, 3).map((f) => (
+              <li key={f.id} className="flex items-baseline gap-1.5">
+                <StatusGlyph tone="warn" label="Warning" />
+                <span>{f.title}.</span>
+              </li>
+            ))}
+            {warnings.length > 3 && <li className="pl-4 text-fg-muted">and {warnings.length - 3} more on the Workers tab.</li>}
+          </ul>
+        </Callout>
       )}
     </div>
   )

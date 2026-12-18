@@ -94,7 +94,7 @@ export function GithubConnectionCard({
                         {label}
                       </Badge>
                     )}
-                    <span className="text-xs text-fg-muted font-mono truncate" title={repo.repo_url}>
+                    <span className="text-xs text-fg-muted truncate" title={repo.repo_url}>
                       {repo.repo_url.replace(/^https?:\/\/(www\.)?github\.com\//, '')}
                     </span>
                     {repo.is_primary && linked.length > 1 && <span className="text-3xs text-fg-faint shrink-0">primary</span>}
@@ -103,7 +103,7 @@ export function GithubConnectionCard({
               })}
             </ul>
           ) : hasGithub && repoUrl ? (
-            <p className="text-xs text-fg-muted font-mono break-all">{repoUrl}</p>
+            <p className="text-xs text-fg-muted break-all">{repoUrl}</p>
           ) : (
             <p className="text-xs text-fg-muted">
               {githubCheck?.hint ??

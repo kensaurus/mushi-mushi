@@ -450,6 +450,7 @@ export function SecurityPage() {
                 busy={busy !== null}
                 picked={selected.has(f.reportId)}
                 onPick={canBulkPick(f, sharedDb) ? (on) => toggle(f.reportId, on) : null}
+                pickColumn={active.some((x) => canBulkPick(x, sharedDb))}
                 onFix={() => fix(f)}
                 onRetest={() => retest(f)}
                 onOpen={() => setOpenId(f.reportId)}
@@ -618,7 +619,7 @@ function ResultPanel({ result, notChecked, onClose }: { result: ActionResult; no
  * any warning as a chip, then the action at the right edge. A warning's full sentence and link sit in
  * the row's detail, open from the start, so it is never hidden; a row with no warning opens on click.
  */
-function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onOpen, sharedDb = null }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onRetest: () => void; onOpen: () => void; sharedDb?: { apps: string[]; elsewhere: number } | null }) {
+function FindingListRow({ f, primary, busy, picked, onPick, pickColumn, onFix, onRetest, onOpen, sharedDb = null }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; /** Some row can be picked: every row keeps the box's place, so severities line up. */ pickColumn: boolean; onFix: () => void; onRetest: () => void; onOpen: () => void; sharedDb?: { apps: string[]; elsewhere: number } | null }) {
   const attributed = f.ruleId === 'live_only' && f.drift != null
   const driftReadOnly = f.ruleId === 'live_only' && sharedDb !== null && !attributed
   // Objects to keep or remove are decided in the drawer, so Fix it lives there.
@@ -636,6 +637,7 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
       defaultOpen={warned}
       mark={
         <>
+          {!onPick && pickColumn ? <span aria-hidden="true" className="w-5 shrink-0 max-sm:hidden" /> : null}
           {onPick && (
             // A 44px tap area around the box.
             <label className="-m-3 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
@@ -649,10 +651,10 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
               />
             </label>
           )}
-          {sev && <Badge tone={sev.tone}>{sev.label}</Badge>}
+          {sev && <Badge tone={sev.tone} dot>{sev.label}</Badge>}
         </>
       }
-      title={<Link to={`/reports/${f.reportId}`} title={f.title} className={LINK_ACCENT}>{f.title}</Link>}
+      title={<Link to={`/reports/${f.reportId}`} title={f.title} className="text-fg hover:underline">{f.title}</Link>}
       sub={<span title={evidenceLine(f)}>{evidenceLine(f)}</span>}
       meta={
         <>
@@ -674,9 +676,9 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
           </Btn>
         </>
       }
-      detail={
+      // The evidence line shows whole once the row opens, so the detail holds only what is not in the row yet.
+      detail={!warned ? null : (
         <div className="flex flex-col gap-1 text-sm">
-          <p className="text-fg-secondary wrap-break-word">{evidenceLine(f)}</p>
           {backOpen && (
             <HelpNote data-testid="security-new-since-accepted">
               {/* Mushi Mushi's sentence; the names are the app's own database objects, shown as names (walk r9 #38). */}
@@ -710,7 +712,7 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
             </p>
           )}
         </div>
-      }
+      )}
     />
   )
 }

@@ -140,7 +140,7 @@ export function sentryQuerySettled(input: {
 }
 
 /** The shared Sentry verdict, plus whether that read has finished. */
-export function useSentryConnectionQuery(enabled = true): { view: ConnectionView | null; settled: boolean } {
+function useSentryConnectionQuery(enabled = true): { view: ConnectionView | null; settled: boolean } {
   const platform = usePageData<PlatformResponse>(enabled ? '/v1/admin/integrations/platform' : null)
   const history = usePageData<{ history: HealthRow[] }>(enabled ? '/v1/admin/health/history' : null)
   const configured = sentryConfiguredFromPlatform(platform.data)

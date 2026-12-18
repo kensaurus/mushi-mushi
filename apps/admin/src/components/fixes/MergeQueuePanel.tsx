@@ -288,7 +288,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     <Card className="p-3 space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-xs font-semibold text-fg-secondary">Merge queue</h3>
-        <p className="text-2xs text-fg-muted">{mergeQueueSummary([...active, ...merged])}</p>
+        <p className="text-xs text-fg-muted">{mergeQueueSummary([...active, ...merged])}</p>
       </div>
       {release && (
         <div className="flex flex-wrap items-center gap-2">
@@ -384,7 +384,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       {release?.autoDecideChange?.on && release.autoDecide && (
         // One line; the person's full reason is the tooltip (owner, 2026-12-15: text walls).
         // Who turned it on and why, in the (i) (text walls round 2); read in full to screen readers.
-        <p className="flex items-center gap-1 text-2xs text-fg-muted" data-testid="auto-decide-change">
+        <p className="flex items-center gap-1 text-xs text-fg-muted" data-testid="auto-decide-change">
           <span aria-hidden>Turned on {consoleDate(release.autoDecideChange.at)}</span>
           <span className="sr-only">{autoDecideChangeLine(release.autoDecideChange)}</span>
           <InfoHint content={autoDecideChangeLine(release.autoDecideChange)} />
@@ -393,7 +393,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       {release?.autoDecide && (
         // Decide for me as a picture: Opus's verdict splits each fix two ways (ADR 0055).
         <p
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-secondary"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary"
           data-testid="auto-decide-note"
         >
           <span className="text-2xs font-semibold text-fg">The AI review decides:</span>
@@ -414,7 +414,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       )}
       {release && !release.autoDecide && (
         // Paused is a state a person must see at a glance, not an unticked box (2026-12-04).
-        <p role="status" className="flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="auto-decide-paused">
+        <p role="status" className="flex flex-wrap items-center gap-1 text-xs text-fg-secondary" data-testid="auto-decide-paused">
           <StatusGlyph tone="warn" />
           <span className="font-semibold text-fg">Paused:</span>
           <span>nothing merges on its own</span>
@@ -460,7 +460,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
         </ul>
       )}
       <ReleaseRollbackList trains={trains} rollbackWorkflow={rollbackWorkflow} />
-      {shown.length === 0 && <p className="text-2xs text-fg-muted">Nothing in the merge queue.</p>}
+      {shown.length === 0 && <p className="text-xs text-fg-muted">Nothing in the merge queue.</p>}
       {listed.length > 0 && (
         <>
         <ul className="divide-y divide-edge-subtle" id="merge-queue-rows" data-testid="merge-queue-rows">

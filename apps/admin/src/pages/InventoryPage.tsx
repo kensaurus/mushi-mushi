@@ -624,7 +624,7 @@ export function InventoryPage() {
             </div>
           )}
           {/* The app-map checks in one line: those that ran with their result, the rest named once. */}
-          <p className="text-2xs text-fg-muted" data-dav-anchor="inventory:verify" data-testid="inventory-gate-status">
+          <p className="text-xs text-fg-muted" data-dav-anchor="inventory:verify" data-testid="inventory-gate-status">
             {gateLine.ran.map((r) => (
               <span key={r.gate} className="mr-3 whitespace-nowrap text-fg-secondary">{r.text}</span>
             ))}

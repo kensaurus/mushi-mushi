@@ -681,7 +681,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
         icon={<IconUser />}
       >
         {range === '30d' && total > 0 && (
-          <p className="mb-2 text-2xs text-fg-muted" data-testid="rewards-contributors-scope">Ranked by points earned in the last 30 days.</p>
+          <p className="mb-2 text-xs text-fg-muted" data-testid="rewards-contributors-scope">Ranked by points earned in the last 30 days.</p>
         )}
         {loading && <TableSkeleton rows={PAGE_SIZE} />}
         {error && <ErrorAlert message={error} />}
@@ -758,7 +758,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
       </Section>
 
       {anyStale && (
-        <p className="text-2xs text-fg-faint mt-1" data-testid="rewards-stale-legend">
+        <p className="text-xs text-fg-faint mt-1" data-testid="rewards-stale-legend">
           — = no activity in the last 30 days, so the 30-day total was not recounted.
         </p>
       )}
@@ -767,7 +767,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
         const ls = c.end_users?.last_seen_at ? new Date(c.end_users.last_seen_at) : null
         return ls && (Date.now() - ls.getTime()) > 7 * 24 * 60 * 60 * 1000
       }) && (
-        <p className="text-2xs text-fg-faint mt-1">
+        <p className="text-xs text-fg-faint mt-1">
           <span className="inline-block w-1.5 h-1.5 rounded-full bg-warn mr-1" />
           Orange dot = no activity in 7+ days — consider a re-engagement campaign.
         </p>

@@ -36,7 +36,7 @@ const APP_FILL = ['bg-viz-heat-3', 'bg-viz-heat-5', 'bg-viz-heat-2', 'bg-viz-hea
 function Kpi({ label, value, tone = 'plain', testId }: { label: string; value: string; tone?: 'plain' | 'bad'; testId?: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-edge bg-surface px-2.5 py-1.5" data-testid={testId}>
-      <span className="text-3xs font-bold tracking-wider text-fg-secondary uppercase">{label}</span>
+      <span className="text-xs font-semibold text-fg-secondary">{label}</span>
       <span className={`text-lg leading-none font-extrabold tabular-nums ${tone === 'bad' ? 'text-danger-foreground' : 'text-fg'}`}>{value}</span>
     </div>
   )
@@ -76,7 +76,7 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
         <Kpi label="Cost" value={formatMicroUsd(t.cost)} tone={t.cost > t.sell ? 'bad' : 'plain'} />
         <Kpi label="Sold" value={formatMicroUsd(t.sell)} />
         <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-edge bg-surface px-2.5 py-1.5">
-          <span className="text-3xs font-bold tracking-wider text-fg-secondary uppercase">Margin</span>
+          <span className="text-xs font-semibold text-fg-secondary">Margin</span>
           <span className="text-lg leading-none">
             <MarginChip value={t.margin} />
           </span>
@@ -159,7 +159,7 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
       {!(empty && hourlyEmpty) && (
       <section aria-label="Cost per hour, last 48 hours" className="flex flex-col gap-1.5" data-testid="spend-hourly">
         <div className="flex flex-wrap items-center gap-2 text-3xs text-fg-secondary">
-          <span className="font-bold tracking-wider uppercase">48 h per hour</span>
+          <span className="font-semibold">48 h per hour</span>
           {/* The legend only names what a chart draws; no bars, no legend. */}
           {!hourlyEmpty && hourly.apps.map((a, i) => (
             <span key={a} className="inline-flex items-center gap-1">

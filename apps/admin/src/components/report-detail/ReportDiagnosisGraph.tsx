@@ -70,7 +70,7 @@ function stateChip(node: DiagnosisNode): { label: string; tone: string } | null 
 function StateChip({ node }: { node: DiagnosisNode }) {
   const chip = stateChip(node)
   if (!chip) return null
-  return <Badge className={`${chip.tone} shrink-0 font-mono text-3xs`}>{chip.label}</Badge>
+  return <Badge className={`${chip.tone} shrink-0 text-3xs`}>{chip.label}</Badge>
 }
 
 interface EdgePath {
@@ -156,7 +156,7 @@ function NodeButton({
           separate numbered list that repeated every node's title. */}
       <span className="flex min-w-0 items-start gap-1.5">
         {step != null ? (
-          <span className="shrink-0 font-mono text-3xs leading-snug text-fg-faint" data-testid="diagnosis-step">
+          <span className="shrink-0 text-3xs leading-snug text-fg-faint" data-testid="diagnosis-step">
             {step}.
           </span>
         ) : null}
@@ -248,7 +248,7 @@ function NodePanel({
       <h4 className="text-sm font-semibold leading-snug text-fg" title={showInternals ? `Read from ${node.source}` : undefined}>{node.title}</h4>
       <div className="flex flex-wrap items-center gap-2 text-2xs text-fg-muted">
         <StateChip node={node} />
-        <span className="font-mono"><VitalText text={node.detail} /></span>
+        <span><VitalText text={node.detail} /></span>
       </div>
       {/* The paragraph stays a paragraph. The box around it is a tab stop
           only while the reasoning actually overflows max-h-64. */}
@@ -353,7 +353,7 @@ export function ReportDiagnosisGraph({
                     <span className="text-3xs text-fg-faint">{lane.hint}</span>
                   </header>
                   {laneNodes.length === 0 ? (
-                    <p className="relative z-10 text-2xs text-fg-faint">Nothing yet.</p>
+                    <p className="relative z-10 text-xs text-fg-faint">Nothing yet.</p>
                   ) : (
                     laneNodes.map((n) => (
                       <NodeButton key={n.id} node={n} selected={selected === n.id} step={stepOf.get(n.id) ?? null} onSelect={select} />

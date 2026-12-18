@@ -49,3 +49,23 @@ export function provenanceTag(r: ProvenanceFields): { word: string; hint: string
   const hint = `${READ_IN_CODE}${r.detector ? ` (${r.detector})` : ''}: nobody ran into it. ${LEVEL_HINT[level] ?? 'Mushi Mushi has not rated how sure it is yet.'}`
   return { word: `Read in code · ${word}`, hint, checked: isCheckedLevel(level) }
 }
+
+const KNOWN_BY: Readonly<Record<string, string>> = { lived: 'Someone ran into it', observed: 'Measured while it ran', inferred: 'Read in the code' }
+
+/** How it is known, in the panel's words; null from an older server. */
+export function knownByWords(r: ProvenanceFields): string | null {
+  return (r.known_by && KNOWN_BY[r.known_by]) || null
+}
+
+const SURE: Readonly<Record<string, { step: number; words: string }>> = {
+  suspected: { step: 1, words: 'Suspected, not proven yet' },
+  verified: { step: 2, words: 'Checked by a second model' },
+  reproduced: { step: 3, words: 'Reproduced' },
+}
+
+/** How sure a finding read in code is, as a step out of three; null for anything else (its signs say). */
+export function howSure(r: ProvenanceFields): { step: number; words: string; hint: string } | null {
+  if (!isReadInCode(r)) return null
+  const level = r.evidence_level ?? ''
+  return { ...(SURE[level] ?? { step: 0, words: 'Not rated yet' }), hint: LEVEL_HINT[level] ?? 'Mushi Mushi has not rated how sure it is yet.' }
+}

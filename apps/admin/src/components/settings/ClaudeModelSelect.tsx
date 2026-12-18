@@ -74,7 +74,7 @@ export function ClaudeModelSelect({
           </optgroup>
         ))}
       </SelectField>
-      <div className="rounded-md border border-edge-subtle bg-surface-overlay/40 px-2.5 py-2 text-2xs text-fg-secondary">
+      <div className="rounded-md border border-edge-subtle bg-surface-overlay/40 px-2.5 py-2 text-xs text-fg-secondary">
         <p>
           <span className="font-semibold text-fg">Recommended: {modelLabel(rec.id)}.</span> {rec.why}
         </p>
@@ -101,7 +101,7 @@ export function ClaudeModelSelect({
             {current === rec.id ? 'Using the recommended model' : `Use ${modelLabel(rec.id)}`}
           </Btn>
           {current === fallback ? (
-            <span className="text-2xs text-fg-muted" data-testid={`model-reset-${role}`}>
+            <span className="text-xs text-fg-muted" data-testid={`model-reset-${role}`}>
               Default ({modelLabel(fallback)})
             </span>
           ) : (
