@@ -12,7 +12,7 @@ robots:
 
 # Research
 
-**Route:** `/research` (sidebar: **Health › Ship & watch › Research**, operators only; a Lab you can keep in the sidebar's Labs group)
+**Route:** `/research` (sidebar: **Fixes › Research**, operators only; optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
 
 Research in Mushi Mushi is a web search through your own Firecrawl key. Use it while
 reviewing a bug to find release notes, Stack Overflow threads or vendor changelogs, and

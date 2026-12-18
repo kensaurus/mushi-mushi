@@ -112,7 +112,7 @@ browser, such as "+3 since you last looked" or "12 fewer since you last looked".
 It compares the bugs count with the one this browser saw on your last visit, and
 says nothing the first time. "Needs you" always means this bugs count. Other
 pages use their own names: **Apps with work waiting** on Apps, and **Something to
-look at** on the dot beside a folded sidebar row (Bugs, Fixes, Health or Settings).
+look at** on the dot beside a folded sidebar row (Home, Bugs, Fixes, Health or Settings).
 
 The page list counts page views in the last 7 days. The week table's **App
 sessions** row counts the visits your app started, leaving out bots. "This week"

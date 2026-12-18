@@ -43,7 +43,7 @@ import { VoiceIntakePanel } from '../components/settings/VoiceIntakePanel';
 import { SecuritySettingsPanel } from '../components/settings/SecuritySettingsPanel';
 import { HealthPanel } from '../components/settings/HealthPanel';
 import { DevToolsPanel } from '../components/settings/DevToolsPanel';
-import { LabsPanel } from '../components/settings/LabsPanel';
+import { SidebarPagesPanel } from '../components/settings/SidebarPagesPanel';
 import { DisplayPreferences } from '../components/DisplayPreferences';
 import { useFocusMode } from '../lib/focusMode';
 import { SettingsIntegrationsReadout } from '../components/settings/SettingsIntegrationsReadout';
@@ -398,7 +398,7 @@ function SettingsPageBody({
             </div>
             <StartingPointSettings applies={startingPointApplies} />
             <div id={SETTINGS_SECTION_IDS.sidebarPages} className="scroll-mt-6 space-y-4">
-              <LabsPanel />
+              <SidebarPagesPanel />
             </div>
           </>
         )}

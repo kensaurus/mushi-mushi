@@ -9,7 +9,7 @@ import { getMushiSelf } from './mushi-self'
 import { clearRecentEntities } from './recentEntities'
 import { upsertAccount } from './accountSessions'
 import { syncSignedInHint } from './signedInHint'
-import { syncLabsFromAccount } from './labs'
+import { syncSidebarPagesFromAccount } from './sidebarPages'
 import { syncStartingPointFromAccount } from './startingPoint'
 import {
   completeSignupAttribution,
@@ -126,7 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (session) {
         if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
           upsertAccount(session, true)
-          syncLabsFromAccount(session.user.user_metadata?.mushi_labs)
+          syncSidebarPagesFromAccount(session.user.user_metadata)
           syncStartingPointFromAccount(session.user.user_metadata?.mushi_goal)
         } else if (event === 'TOKEN_REFRESHED') {
           upsertAccount(session, false)

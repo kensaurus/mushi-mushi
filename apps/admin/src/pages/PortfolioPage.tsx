@@ -118,7 +118,7 @@ export function PortfolioPage() {
   if (!orgId) {
     return (
       <div className="flex flex-1 flex-col">
-        <PageHeaderBar title="Apps" />
+        <PageHeaderBar title="All apps" />
         <div className="flex flex-1 items-center justify-center">
           <EmptyState title="No team selected" description="Pick a team in the switcher at the top to see all of its apps." />
         </div>
@@ -303,7 +303,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
     <HighlightProvider>
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-portfolio">
         <PageHeaderBar
-          title="Apps"
+          title="All apps"
           description="Every app at once: what is broken, out of date or behind, and what to fix for all of them."
           helpTitle="About apps"
           helpWhatIsIt="The worst apps lead as red and amber cards, each with one thing to do. Below, one row per app: open bugs, risks, SDK, release age, CI failures today and the SDK's last check-in, darker where it is worse. Cards shows the same apps as cards. Under them, Fix once is a problems × apps grid: a dot where a problem is open, one button that copies the fix for all of them. Releases, Payments, Spend and Digest are tabs. Accounts and resilience (on Spend) lists every account your apps depend on, who owns it, and who else can get in if that person cannot. It holds only what you declare: Mushi Mushi cannot see a provider's own settings."

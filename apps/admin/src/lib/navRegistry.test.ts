@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { NAV_REGISTRY, routeSection } from './navRegistry'
+import { NAV_GROUPS, NAV_REGISTRY, buildStaticRoutes, navParentOf, routeSection } from './navRegistry'
 import { buildOperatorNav } from './buildNav'
 import { APPS_HUB } from './pageHubs'
 import { paletteRoutesFor, rankPaletteRoutes } from './searchIndex'
@@ -85,13 +85,12 @@ describe('palette ranking', () => {
   })
 })
 
-describe('Advanced sidebar Check section (QA #63)', () => {
-  // Advanced mode renders the Check section by sub-group only, so an entry
-  // without one (Activity and Users & funnels once) silently vanished.
-  it('gives every Check sidebar entry a sub-group', () => {
-    for (const e of sidebar.filter((x) => x.sectionId === 'check')) {
-      expect(e.checkSubGroup, e.path).toBeDefined()
-    }
+describe('every page has a group (QA #63, ADR 0148)', () => {
+  // The sidebar renders pages by group only, so an entry without one (Activity and Users & funnels
+  // once, under the old Check sub-groups) silently vanished.
+  it('names a known group on every registry entry', () => {
+    const known = new Set(NAV_GROUPS.map((g) => g.id))
+    for (const e of [...sidebar, ...NAV_REGISTRY]) expect(known.has(e.navGroup), e.path).toBe(true)
   })
 })
 
@@ -137,24 +136,30 @@ describe('the vibe-coding cycle (ADR 0027)', () => {
   })
 
 
-  it('gives a moved page the palette heading of the section it sits in', () => {
-    const group = { start: 'Start', plan: 'Plan', do: 'Do', check: 'Check', act: 'Act', workspace: 'Workspace' } as const
-    for (const e of NAV_REGISTRY) expect(e.paletteGroup, e.path).toBe(group[e.sectionId])
+  // ADR 0148: ⌘K groups follow the sidebar's parents, not the cycle sections.
+  it('gives each page the ⌘K heading of the sidebar parent it sits under', () => {
+    for (const r of buildStaticRoutes()) {
+      const entry = NAV_REGISTRY.find((e) => e.id === r.id)!
+      expect(r.group, r.path).toBe(navParentOf(entry))
+    }
   })
 
-  it('uses "Apps" for one page only (its every-app view is Overview)', () => {
-    expect(NAV_REGISTRY.filter((e) => e.label === 'Apps').map((e) => e.path)).toEqual(['/portfolio'])
+  it('uses "All apps" for one page only (its every-app view is Overview)', () => {
+    expect(NAV_REGISTRY.filter((e) => e.label === 'All apps' || e.label === 'Apps').map((e) => e.path)).toEqual(['/portfolio'])
+    expect(NAV_REGISTRY.find((e) => e.path === '/portfolio')?.label).toBe('All apps')
     // The hub's first view is the /portfolio page itself; no other view takes the name.
-    expect(APPS_HUB.views.slice(1).map((v) => v.label)).not.toContain('Apps')
+    expect(APPS_HUB.views.slice(1).map((v) => v.label)).not.toContain('All apps')
   })
 })
 
 describe('routeSection (breadcrumb)', () => {
-  it('names the section a page sits in and links to its first page', () => {
-    expect(routeSection('/graph')).toEqual({ title: 'Find & sort bugs', firstPath: '/dashboard' })
-    expect(routeSection('/reports/abc')).toEqual({ title: 'Find & sort bugs', firstPath: '/dashboard' })
-    expect(routeSection('/integrations/config')).toEqual({ title: 'Set up & connect', firstPath: '/onboarding' })
-    expect(routeSection('/judge')?.title).toBe('Verify')
+  it('names the top-level page a page sits under (ADR 0148)', () => {
+    expect(routeSection('/graph')).toEqual({ title: 'Bugs', path: '/reports' })
+    expect(routeSection('/reports/abc')).toEqual({ title: 'Bugs', path: '/reports' })
+    expect(routeSection('/integrations/config')).toEqual({ title: 'Settings', path: '/settings' })
+    expect(routeSection('/portfolio')).toEqual({ title: 'Home', path: '/dashboard' })
+    // Operator is not a page: an operator page names no parent.
+    expect(routeSection('/judge')).toBeNull()
   })
   it('returns null outside the sidebar', () => {
     expect(routeSection('/login')).toBeNull()
