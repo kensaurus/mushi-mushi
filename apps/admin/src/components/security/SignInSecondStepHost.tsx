@@ -34,8 +34,8 @@ import { readPersonProofStatus, verifyItsYou, type PersonFactor } from '../../li
 import { TwoStepCodePrompt } from './TwoStepSetup'
 
 /** How long the check may take before the page mounts anyway, and when the wait shows a line. */
-export const CHECK_LIMIT_MS = 5_000
-export const SLOW_AFTER_MS = 1_000
+const CHECK_LIMIT_MS = 5_000
+const SLOW_AFTER_MS = 1_000
 
 /** Pages that open from an email link, where the second step is never asked. */
 const EMAIL_LINK_PATHS: ReadonlySet<string> = new Set(['/reset-password', '/auth/confirm'])

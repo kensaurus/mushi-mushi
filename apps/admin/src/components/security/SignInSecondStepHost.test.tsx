@@ -53,7 +53,11 @@ vi.mock('../../lib/personProof', async (orig) => ({
   verifyItsYou: mocks.verify,
 }))
 
-import { CHECK_LIMIT_MS, SecondStepGate, SignInSecondStepHost, SLOW_AFTER_MS } from './SignInSecondStepHost'
+import { SecondStepGate, SignInSecondStepHost } from './SignInSecondStepHost'
+
+/** SignInSecondStepHost's own limits: the plain line after a second, the page after five. */
+const SLOW_AFTER_MS = 1_000
+const CHECK_LIMIT_MS = 5_000
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

@@ -200,7 +200,7 @@ describe('situations', () => {
   it('a viewer sees who can act, and no Dismiss, in the panel, the menu or the bulk bar', async () => {
     server.role = 'viewer'
     await open(WIDE)
-    expect(panel()!.textContent).toContain('Ask an owner or admin')
+    expect(panel()!.textContent).toContain('Only an owner or member can start a fix or dismiss it.')
     await act(async () => host.querySelector<HTMLButtonElement>('tbody [data-testid="report-row-more"]')!.click())
     expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).not.toContain('Dismiss')
     await act(async () => host.querySelector<HTMLInputElement>('tbody input[type="checkbox"]')!.click())
