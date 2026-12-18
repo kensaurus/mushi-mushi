@@ -770,13 +770,12 @@ const PAGE_COPY: Record<string, PageCopy> = {
   '/billing': {
     title: 'Your plan & usage',
     description:
-      'Banner + BILLING SNAPSHOT first — Summary for usage + invoices, Plans to compare tiers, Support for billing tickets.',
+      'Your plan, what this month has used, and your invoices. Plans compares them; Support opens a ticket.',
     sections: { snapshot: 'Summary' },
     statLabels: {
       plan: 'Plan',
       reports: 'Reports · period',
       fixes: 'Fixes · period',
-      llmCogs: 'LLM COGS · month',
     },
     actionLabels: {
       upgrade: 'Upgrade plan',
@@ -796,11 +795,11 @@ const PAGE_COPY: Record<string, PageCopy> = {
       title: 'About billing',
       whatIsIt: 'Your plan and its usage. Free watches three apps with 300 diagnoses a month; Builder ($29) has 1,000 diagnoses and 90 days of history; Studio ($79) watches ten apps. Your own AI keys work on every plan.',
       useCases: [
-        'See reports used vs quota before new reports start returning HTTP 402',
-        'Upgrade via Stripe Checkout or manage card/invoices in the Billing Portal',
-        'Cross-check Mushi Mushi usage (reports, fixes, LLM COGS) against Stripe line items',
+        'See how many diagnoses are left this month before new ones pause',
+        'Upgrade with Stripe Checkout, or open Manage to change your card, get invoices or cancel',
+        'Check a Stripe invoice against the diagnoses counted here',
       ],
-      howToUse: 'Overview shows your project card with usage bar and invoices. Plans compares tiers. Support opens a ticket. Status banner explains quota and payment health at a glance.',
+      howToUse: 'Summary shows your plan, usage and invoices. Plans compares them. Manage opens Stripe, where you change your card or cancel.',
     },
   },
   '/organization/members': {

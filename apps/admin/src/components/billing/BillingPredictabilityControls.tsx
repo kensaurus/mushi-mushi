@@ -15,7 +15,7 @@ import { useCallback, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { Btn, Input } from '../ui'
-import { ContainedBlock, InlineProof } from '../report-detail/ReportSurface'
+import { ContainedBlock } from '../report-detail/ReportSurface'
 import { ConfigHelp } from '../ConfigHelp'
 
 interface Props {
@@ -100,12 +100,20 @@ export function BillingPredictabilityControls({
     <ContainedBlock tone="muted" className="p-3 space-y-3">
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-xs font-semibold text-fg-secondary">
-          Predictability controls
+          Spend limit and usage alerts
         </span>
         <ConfigHelp helpId="billing.spend_cap" />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
+        {/* A cap only where extra use is billed (review 2026-12-18: Free saw a disabled cap field). */}
+        {!isSubscribed || noOverage ? (
+          <p className="text-xs text-fg-secondary" data-testid="no-spend-cap">
+            {noOverage
+              ? 'Annual plans have no extra charges: diagnoses stop at the monthly allowance.'
+              : 'Free is never charged for extra use: new diagnoses pause at the limit.'}
+          </p>
+        ) : (
         <div className="space-y-1.5">
           <Input
             label="Monthly spend cap (USD)"
@@ -117,21 +125,18 @@ export function BillingPredictabilityControls({
             value={capInput}
             onChange={(e) => setCapInput(e.target.value)}
             placeholder={planDefaultCapUsd != null ? String(planDefaultCapUsd) : 'Plan default'}
-            disabled={disabled || savingCap || !isSubscribed || noOverage}
+            disabled={disabled || savingCap}
           />
-          <InlineProof className="border-0 bg-transparent px-0 py-0 text-fg-muted">
-            {!isSubscribed
-              ? 'Upgrade to a paid plan to set a custom spend cap.'
-              : noOverage
-              ? 'Annual plans have no overage, so no spend cap applies. Diagnoses stop at the included amount.'
-              : planDefaultCapUsd != null
-              ? `Caps the whole team's overage. Plan default: $${planDefaultCapUsd}/mo. Leave blank to reset.`
-              : 'Hard stop tier — no overage cap applies.'}
-          </InlineProof>
-          <Btn kind="save" size="sm" onClick={saveCap} loading={savingCap} disabled={disabled || !isSubscribed || noOverage}>
+          <p className="text-xs text-fg-muted">
+            {planDefaultCapUsd != null
+              ? `Caps the whole team's extra charges. Plan default: $${planDefaultCapUsd} a month. Leave blank to reset.`
+              : 'This plan has no extra charges to cap.'}
+          </p>
+          <Btn kind="save" size="sm" onClick={saveCap} loading={savingCap} disabled={disabled}>
             Save cap
           </Btn>
         </div>
+        )}
 
         <div className="space-y-1.5">
           <Input
@@ -143,9 +148,9 @@ export function BillingPredictabilityControls({
             placeholder="owner@example.com"
             disabled={disabled || savingEmail}
           />
-          <InlineProof className="border-0 bg-transparent px-0 py-0 text-fg-muted">
-            50%, 80%, and 100% alerts on the team's diagnoses. Blank = team owner.
-          </InlineProof>
+          <p className="text-xs text-fg-muted">
+            Emails at 50%, 80% and 100% of the team's diagnoses. Blank sends them to the team owner.
+          </p>
           <Btn kind="save" variant="ghost" size="sm" onClick={saveEmail} loading={savingEmail} disabled={disabled}>
             Save alert email
           </Btn>
