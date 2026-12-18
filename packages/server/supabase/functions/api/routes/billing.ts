@@ -14,7 +14,7 @@ import {
   resolveProjectBilling,
 } from '../../_shared/org-billing.ts';
 import { log } from '../../_shared/logger.ts';
-import { diagnosisOverageBillable } from '../../_shared/billing-rules.ts';
+import { diagnosisOverageBillable, usageWindow } from '../../_shared/billing-rules.ts';
 import { projectHasOwnLlmKey } from '../../_shared/byok.ts';
 import { assertTargetProjectAccess, callerProjectIds, dbError, memberTeams, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
 
@@ -143,7 +143,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       // usage_events row for every project unbounded: PostgREST capped it at
       // 1000 rows, so a busy month under-reported. Counting rows matches the
       // quota gate (quota.ts).
-      billing ? countPeriodUsage(db, billing.projectIds, periodStart.toISOString()) : Promise.resolve(null),
+      // The same window the gate counts (usageWindow): the team's Stripe period when it pays for
+      // metered overage, else the calendar month.
+      billing ? countPeriodUsage(db, billing.projectIds, usageWindow(billing.liveSub).start.toISOString()) : Promise.resolve(null),
       activeProject
         ? llmCostSince(db, activeProject.id, periodStart.toISOString())
         : Promise.resolve(0),
@@ -259,7 +261,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
         fixesSucceeded: u.fixesSucceeded,
         llmCostUsdMonth,
         periodEnd: periodEndIso,
-        quotaResetsAt: periodEnd.toISOString(),
+        quotaResetsAt: usageWindow(sub).end.toISOString(),
         renewsAt: subPlanActive ? sub?.current_period_end ?? null : null,
         billingInterval,
         projectCount: projectRows.length,
@@ -418,7 +420,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       await Promise.all(
         orgIds.map(async (orgId) => {
           const ids = await orgProjectIds(db, orgId);
-          const r = await countOrgUsage(db, ids, 'diagnoses', { startIso: periodStart.toISOString() }, { excludeShadow: true });
+          const live = subByOrg.get(orgId);
+          const window = usageWindow(live && isLive(live.status) ? live : null);
+          const r = await countOrgUsage(db, ids, 'diagnoses', { startIso: window.start.toISOString() }, { excludeShadow: true });
           if (r.error) throw new Error(r.error.message);
           teamDiagnosesByOrg.set(orgId, r.count);
         }),
@@ -610,7 +614,8 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
           // Surfaces the org-level posture so the FE can render the
           // "Complimentary account" badge and hide checkout/manage CTAs.
           billing_mode: orgInfo?.billing_mode ?? 'stripe',
-          period_start: periodStart.toISOString(),
+          // Where the team's allowance window starts (usageWindow), for the card's pace and reset.
+          period_start: usageWindow(subPlanActive ? (sub as Parameters<typeof usageWindow>[0]) : null).start.toISOString(),
           usage: u,
           // Last 30 daily buckets of `reports_ingested` for this project,
           // oldest → newest. Drives the sparkline + "X reports / Y active days"

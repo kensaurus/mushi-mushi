@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-18-allowance-follows-your-billing-date",
+      "date": "2026-12-18",
+      "title": "Your included diagnoses reset on your billing date",
+      "summary": "On a paid monthly plan, the included diagnoses and the spend cap now count from the day your plan renews, the same period Stripe bills. They used to reset on the 1st of the month, so the console and your invoice could disagree. Your billing date does not change. Free and annual plans still reset on the 1st."
+    },
+    {
       "id": "2026-12-18-billing-plain-and-honest",
       "date": "2026-12-18",
       "title": "Billing says who sells, what you pay and what happens next",

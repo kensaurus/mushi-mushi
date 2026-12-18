@@ -510,9 +510,11 @@ subscriptions policy, NN/g *Communicating Trustworthiness*).
   changed yet: "Payment received. Your plan updates here within a minute", not "your plan is
   updated". The message stays on the page until it is closed, and a closed checkout says nothing
   was charged.
-- **Say who sells.** The plan picker, the Plans tab and a paid plan name the seller as the legal
-  pages do, ｋｅｎｓａｕｒｕｓ合同会社（Kensaurus LLC）, with Terms, renewal and refunds, Privacy, the
-  特定商取引法 page and the support email (`SellerNote`). No wording the legal pages don't have.
+- **Say who sells.** The plan picker, the Plans tab and a paid plan name the seller, "Sold by
+  Kensaurus LLC, Japan", with Terms, renewal and refunds, Privacy, the 特定商取引法 page and the
+  support email (`SellerNote`). No wording the legal pages don't have. The registered full-width
+  name stays on the Japanese page: in an English font it draws spaced out
+  (`english-ui-letters.test.ts` keeps full-width Latin letters out of the UI).
 - **Only the buyer's money, in the buyer's words.** No internal cost ("COGS", the platform's own AI
   cost) and no jargon ("BYOK", "truth layer") on a paid screen. A failed payment gives the amount,
   the date and what happens next. A projected bill is never lower than what the server lets the

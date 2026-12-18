@@ -173,6 +173,53 @@ export function diagnosisOverageBillable(
   return !!sub.overage_subscription_item_id
 }
 
+const LIVE_FOR_WINDOW = new Set(['active', 'trialing', 'past_due'])
+
+export interface UsageWindow {
+  start: Date
+  end: Date
+  /**
+   * `subscription`: the team's Stripe period. `calendar`: the UTC calendar month (Free, annual).
+   * `calendar_fallback`: a paid team whose stored period is missing or already over; the caller logs it.
+   */
+  source: 'subscription' | 'calendar' | 'calendar_fallback'
+}
+
+/**
+ * The days a team's included diagnoses, overage and spend cap are counted over. Stripe's graduated
+ * overage price gives the included diagnoses free per subscription period, from the day the team
+ * subscribed, so a team with metered overage is counted over that same period (lead, 2026-12-18:
+ * the gate counted calendar months, so a subscriber from the 15th had two windows). Free and annual
+ * plans have no metered overage and keep the calendar month. Billing dates are never moved.
+ */
+export function usageWindow(
+  sub:
+    | {
+        status?: string | null
+        overage_subscription_item_id?: string | null
+        current_period_start?: string | null
+        current_period_end?: string | null
+      }
+    | null
+    | undefined,
+  now: Date = new Date(),
+): UsageWindow {
+  const calendar = {
+    start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
+    end: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)),
+  }
+  if (!sub || !sub.status || !LIVE_FOR_WINDOW.has(sub.status) || !sub.overage_subscription_item_id) {
+    return { ...calendar, source: 'calendar' }
+  }
+  const start = Date.parse(sub.current_period_start ?? '')
+  const end = Date.parse(sub.current_period_end ?? '')
+  const t = now.getTime()
+  if (Number.isFinite(start) && Number.isFinite(end) && start <= t && t < end) {
+    return { start: new Date(start), end: new Date(end), source: 'subscription' }
+  }
+  return { ...calendar, source: 'calendar_fallback' }
+}
+
 /**
  * Stripe price IDs for a self-serve plan at an interval, read from the env
  * names scripts/stripe-bootstrap.mjs prints. Annual has no overage price.
