@@ -256,7 +256,8 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
 
   printNextSteps(framework, consoleBase, enableRewards, snippet);
   const signOutHint = signOutResetHint(cwd);
-  if (signOutHint) p.log.warn(signOutHint);
+  if (signOutHint.warning) p.log.warn(signOutHint.warning);
+  if (signOutHint.note) p.log.info(signOutHint.note);
 
   await maybeSendTestReport(credentials, { ...options, endpoint, consoleBase });
 
