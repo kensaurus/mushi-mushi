@@ -1,5 +1,36 @@
 # @mushi-mushi/mcp
 
+## 0.38.0
+
+### Minor Changes
+
+- 6c37984: Plain `http://` to another machine is now refused: the CLI and the MCP server send an API key or a sign-in token only to an `https://` endpoint, or to `http://` on the same machine (`localhost`, `127.0.0.0/8`, `[::1]`). This corrects the previous release's note that plain-http self-hosts keep working.
+
+  - For your own server on another machine, put it behind `https://` (a reverse proxy such as Caddy, or a tunnel) and set that address with `mushi config endpoint https://…` or `MUSHI_API_ENDPOINT`.
+  - For a devcontainer, a CI container or a LAN self-host you cannot put behind HTTPS, set `MUSHI_ALLOW_INSECURE_HTTP=1`. It allows plain `http://` to a private-network address only (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `*.local`, `host.docker.internal`) and prints a warning, because anyone on that network can read the key. For the MCP server, put it in the server's `env` block.
+  - A public host over plain `http://` is refused, with or without the switch.
+
+  The refusal names the switch when the address is a private one. The VS Code extension follows the same rule (start VS Code with `MUSHI_ALLOW_INSECURE_HTTP=1` for a private-network address).
+
+- 6c37984: `get_recent_reports` now says how many sample, test and seed reports it left out (`hidden: { sample: n }`). When an app has no real report yet it returns those reports as the console's Bugs list does, each marked `sample: true`, with `samplesShown: true`. `triage_next_steps` reports the same count and never turns a sample into a step. `get_account_overview` gives each project's left-out sample count beside `recentReportCount`.
+- 6c37984: Every tool's text result is now wrapped in the `<mushi-data>` data delimiters by default, on the stdio and the hosted server. Only tools whose result is Mushi Mushi's own text (`use_mushi`, `find_tools`, `enable_toolset`, the docs tools, `check_sdk_version`), the ChatGPT connector's `search` and `fetch`, and the skill-pipeline tools (whose report part is already marked) are left plain; `UNWRAPPED_TOOLS` in the catalog says why for each. `structuredContent` is unchanged. Signed download or upload links stay whole only in the URL fields the API fills, and only on the deployment's own storage; the same link in report text is cut. A self-host whose storage has its own https domain sets `MUSHI_STORAGE_ORIGIN`, or its screenshot links are cut. A client that parsed a tool's text as JSON should read `structuredContent`, or the JSON inside `<content>`. Resources follow the same rule: `resources/read` text is wrapped too (`mimeType: text/plain`) unless `UNWRAPPED_RESOURCES` lists the resource, and none does today.
+
+  `search_reports` takes a `projectId` and declares its real output schema (`reportId`, `similarity`, `description`, `category`, `createdAt`, `reportGroupId`).
+
+### Patch Changes
+
+- 19f51c6: `get_report_detail` and `get_fix_context` now return how a report is known (`known_by`), how sure a machine finding is (`evidence_level`), whether it is a risk nobody may have felt yet (`risk_kind`) and what found it (`detector`).
+- 6c37984: `use_mushi` on a connection without `MUSHI_PROJECT_ID` now names the project the project tools use (the key's only project, or the one this folder's git remote points at), or says why none was chosen. `diagnose_setup` gives a reason whenever `healthOk` is false (`connection.healthReason`, with the HTTP status and the server's own message). When the server cannot read what its API key may do at start-up (offline, or an older server), it lists the read tools only and says so, instead of every tool; it stays read-only until it is restarted with the API reachable, or until `MUSHI_SCOPES` names the scopes.
+
+  A server pinned to one project (`MUSHI_PROJECT_ID` or the project `mushi login` saved, or `?project=` on the hosted URL) refuses a tool call that names another `projectId`, before the tool runs; leave `projectId` out, add a second server entry, or drop the pin to work across projects.
+
+- Updated dependencies [d1111e4]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [a22e9a6]
+  - @mushi-mushi/core@1.49.0
+
 ## 0.37.0
 
 ### Minor Changes

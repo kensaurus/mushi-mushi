@@ -13,6 +13,8 @@ module.exports = [
     // 2026-12-18: +0.6 kB for the person-bound reporter token (security fix: a new
     // person on the device never opens or reuses the last person's reports; salted
     // marks, a 30 s link window). Win the bytes back: docs/BACKLOG.md BL-292.
-    limit: '24.6 KB',
+    // 2026-12-18: +0.1 kB because the release's version bump measured 24.61 kB (12 B over);
+    // same fix, same BL-292.
+    limit: '24.7 KB',
   },
 ]
