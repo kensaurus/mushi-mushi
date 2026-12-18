@@ -12,7 +12,7 @@ robots:
 
 # Design system
 
-**Route:** `/design`
+**Route:** `/design` (sidebar: **Health › Scans › Design system**, for Mushi Mushi operators only)
 
 The Design system page in Mushi Mushi reads the token files `mushi.recipe.json` points at and shows them for the active project. It is the design plane of the [app recipe](/concepts/app-recipe). With no project selected, the page asks you to switch to one.
 

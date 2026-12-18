@@ -12,7 +12,7 @@ robots:
 
 # SQL query
 
-**Route:** `/query` (sidebar: **Settings › Account › SQL query**)
+**Route:** `/query` (sidebar: **Operator › SQL query**, operators only)
 
 The SQL query page in Mushi Mushi answers questions about your project's bug data. On the
 **Ask** tab, pick **Natural language** to type a question in plain English, or **Raw SQL**

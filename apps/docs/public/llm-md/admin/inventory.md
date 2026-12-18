@@ -9,7 +9,7 @@ description: The User stories page in the Mushi Mushi console manages inventory.
 
 # User stories · Inventory
 
-**Route:** `/inventory` (sidebar: **Health › Your app › User stories**)
+**Route:** `/inventory` (sidebar: **Health › Tests › User stories**)
 
 The **User stories** page in Mushi Mushi is the v2 positive
 side of the loop. Where Reports / Graph / Fixes catch what your users
@@ -18,7 +18,7 @@ every action, every expected outcome — so the gates can fail when the
 two diverge.
 
   User stories needs a plan that includes it. On such a plan it is listed under
-  **Checks** in the sidebar; otherwise its card on [Checks](/admin/checks) shows an
+  **Health › Tests** in the sidebar; otherwise its card on [Health](/admin/checks) shows an
   Upgrade pill.
 
 ## What you see
