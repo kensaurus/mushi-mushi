@@ -139,6 +139,7 @@
     "check:migration-ledger": "node scripts/check-migration-ledger.mjs",
     "check:migration-edits": "node scripts/check-migration-edits.mjs",
     "check:second-step-policy": "node scripts/check-second-step-policy.mjs",
+    "check:second-step-live": "node scripts/check-second-step-live.mjs",
     "docs-stats": "node scripts/docs-stats.mjs --print-markdown",
     "check:docs-stats": "node scripts/docs-stats.mjs --check",
     "check:tagline": "node scripts/check-tagline-consistency.mjs",

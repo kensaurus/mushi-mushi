@@ -49,11 +49,11 @@ docker compose exec -T db psql -U postgres -At -c \
 
 # ADR 0093, on the real schema: what signed-in people can reach without the second-step rule. A table
 # without the restrictive policy, a view with its owner's rights, or a function with its owner's
-# rights that does not ask session_second_step_ok itself.
+# rights that does not ask session_second_step_ok itself. Same query as scripts/check-second-step-live.mjs.
 open=$(docker compose exec -T db psql -U postgres -At -c \
   "select string_agg(what, ', ' order by what) from (
      select c.relname::text as what from pg_class c
-      where c.relnamespace = 'public'::regnamespace and has_table_privilege('authenticated', c.oid, 'select')
+      where c.relnamespace = 'public'::regnamespace and has_table_privilege('authenticated', c.oid, 'select,insert,update,delete')
         and case when c.relkind in ('r', 'p') then not c.relrowsecurity or not exists (
                         select 1 from pg_policy p where p.polrelid = c.oid and p.polname = 'second_step_required' and not p.polpermissive)
                  when c.relkind in ('v', 'm') then not coalesce(c.reloptions::text ~* 'security_invoker=(true|on)', false)

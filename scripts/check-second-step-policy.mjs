@@ -12,8 +12,16 @@
  * view must be `security_invoker`, or its owner's rights skip the policies.
  *
  * Nothing may take the policy off a table or turn its row security off.
- * deploy/selfhost/smoke.sh asks the same of the real schema, built from all
- * migrations, before images are published.
+ *
+ * Which files: every migration not in scripts/second-step-covered.txt, the
+ * frozen list of files that existed when 20261218351000-354000 put the policy
+ * on every table. A list, not a version cut-off: a branch can merge a file
+ * dated before those migrations, and production applies it after them. Such a
+ * file runs before require_second_step exists on a fresh install, so it must
+ * guard the call with to_regprocedure (the policy migrations cover it there).
+ *
+ * The live database is asked by check-second-step-live.mjs (after each edge
+ * deploy) and a fresh install by deploy/selfhost/smoke.sh.
  *
  * Usage:
  *   node scripts/check-second-step-policy.mjs [--dir packages/server/supabase/migrations]
@@ -23,13 +31,20 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/** The last migration that put the policy on the tables that existed then. */
-export const COVERED_UP_TO = '20261218354000'
+/** The first migration with require_second_step; a file dated before it must guard the call. */
+export const HELPER_FROM = '20261218350000'
+
+/** Migration names (no .sql) the policy migrations already covered. Never add to it. */
+export function readCovered() {
+  const text = readFileSync(new URL('./second-step-covered.txt', import.meta.url), 'utf8')
+  return new Set(text.split('\n').map((l) => l.trim()).filter(Boolean))
+}
 
 const NAME = String.raw`(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?`
 const CREATE_TABLE = new RegExp(String.raw`\bcreate\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?${NAME}`, 'gi')
 const CREATE_VIEW = new RegExp(String.raw`\bcreate\s+(?:or\s+replace\s+)?(materialized\s+)?view\s+(?:if\s+not\s+exists\s+)?${NAME}([\s\S]*?)\bas\b`, 'gi')
 const COVERS = /require_second_step\s*\(\s*'(?:public\.)?"?(\w+)"?'/gi
+const GUARDED = /to_regprocedure\s*\(\s*'public\.require_second_step\(regclass\)'\s*\)/i
 const UNDOES = /\bdrop\s+policy\s+(?:if\s+exists\s+)?"?second_step_required"?|\balter\s+policy\s+"?second_step_required"?|\bdisable\s+row\s+level\s+security/gi
 
 /** Without comments; a string that looks like one is kept only up to it, which can only add findings. */
@@ -38,16 +53,23 @@ const isPublic = (schema) => !schema || schema.toLowerCase() === 'public'
 
 /**
  * @param {Array<{ name: string; sql: string }>} files
+ * @param {Set<string>} [alreadyCovered] migration names to skip (default: scripts/second-step-covered.txt)
  * @returns {Array<{ name: string; problem: string }>}
  */
-export function findUncovered(files) {
+export function findUncovered(files, alreadyCovered = readCovered()) {
   const out = []
   for (const file of files) {
     const name = basename(file.name)
+    if (alreadyCovered.has(name.replace(/\.sql$/, ''))) continue
     const version = name.split('_')[0] ?? ''
-    if (!/^\d{14}$/.test(version) || version <= COVERED_UP_TO) continue
     const sql = code(file.sql)
     const covered = new Set([...sql.matchAll(COVERS)].map((m) => m[1].toLowerCase()))
+    if (covered.size > 0 && version < HELPER_FROM && !GUARDED.test(sql)) {
+      out.push({
+        name,
+        problem: `dated before ${HELPER_FROM}, so on a fresh install it runs before require_second_step exists: wrap the call in  if to_regprocedure('public.require_second_step(regclass)') is not null then perform public.require_second_step('public.<table>'); end if;`,
+      })
+    }
     for (const [, schema, table] of sql.matchAll(CREATE_TABLE)) {
       if (isPublic(schema) && !covered.has(table.toLowerCase())) {
         out.push({ name, problem: `table ${table}: add  select public.require_second_step('public.${table}');  after enabling row level security` })

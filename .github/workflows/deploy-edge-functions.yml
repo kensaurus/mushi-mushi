@@ -255,6 +255,16 @@ jobs:
           echo "::error::/health returned HTTP $HTTP after 3 tries. Roll back: docs/runbooks/rollback-hosted.md"
           exit 1
 
+      # ADR 0093 on the live database (read-only): every table, view and owner-rights function that
+      # signed-in people can reach follows the second-step rule. Migrations are applied by hand and
+      # some are dated before ones already applied, so the file check in CI cannot see this.
+      - name: Check the second-step rule on the live database
+        if: ${{ steps.current.outputs.deploy == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: node scripts/check-second-step-live.mjs
+
       # The console moved to its own origin on 2026-12-03: the allowlist names
       # https://mushi.kensaur.us only, so the old kensaur.us origin gets no
       # Access-Control-Allow-Origin on purpose. Smoke the origin the console uses.
