@@ -55,17 +55,17 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 172 · **Recently closed:** 60 (BL-107, BL-114, BL-163, BL-176, BL-199, BL-203, BL-210, BL-215, BL-225, BL-265, BL-162, BL-191, BL-216 on 2026-12-14; BL-090 on 2026-12-02; BL-264 on 2026-11-30; BL-257, BL-256 on 2026-11-29; BL-252, BL-235 on 2026-11-20; BL-172 on 2026-11-19; BL-098 on 2026-11-16; BL-020 on 2026-11-11; BL-200, BL-202, BL-211 on 2026-11-01; BL-079, BL-105 on 2026-10-31; BL-192, BL-195, BL-197, BL-193, BL-194, BL-196, BL-173 on 2026-10-30; BL-011, BL-154 on 2026-10-29; BL-117, BL-083 on 2026-10-23; BL-089, BL-008 on 2026-10-22; BL-065, BL-010, BL-007, BL-084, BL-014, BL-021, BL-022, BL-076, BL-086, BL-091, BL-064, BL-019, BL-085 on 2026-10-20; BL-018, BL-075, BL-078 on 2026-10-17; BL-035, BL-060, BL-061, BL-062 on 2026-10-16)
+- **Open items:** 177 · **Recently closed:** 60 (BL-107, BL-114, BL-163, BL-176, BL-199, BL-203, BL-210, BL-215, BL-225, BL-265, BL-162, BL-191, BL-216 on 2026-12-14; BL-090 on 2026-12-02; BL-264 on 2026-11-30; BL-257, BL-256 on 2026-11-29; BL-252, BL-235 on 2026-11-20; BL-172 on 2026-11-19; BL-098 on 2026-11-16; BL-020 on 2026-11-11; BL-200, BL-202, BL-211 on 2026-11-01; BL-079, BL-105 on 2026-10-31; BL-192, BL-195, BL-197, BL-193, BL-194, BL-196, BL-173 on 2026-10-30; BL-011, BL-154 on 2026-10-29; BL-117, BL-083 on 2026-10-23; BL-089, BL-008 on 2026-10-22; BL-065, BL-010, BL-007, BL-084, BL-014, BL-021, BL-022, BL-076, BL-086, BL-091, BL-064, BL-019, BL-085 on 2026-10-20; BL-018, BL-075, BL-078 on 2026-10-17; BL-035, BL-060, BL-061, BL-062 on 2026-10-16)
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 26 |
 | test-gap | 12 |
-| tech-debt | 39 |
+| tech-debt | 40 |
 | known-bug | 18 |
 | decision-needed | 19 |
 | unfinished-feature | 44 |
-| product | 6 |
+| product | 9 |
 | ux | 1 |
 | perf | 2 |
 | dependency | 3 |
@@ -74,7 +74,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 165 |
+| relevant | 169 |
 | verify-done | 8 |
 | stale (propose removal) | 0 |
 
