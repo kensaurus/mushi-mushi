@@ -44,15 +44,13 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 
 interface Entry { method: string; path: string; functions: Fn[]; kind: string; auth: string }
 const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../../docs/api-route-manifest.generated.json'), 'utf8')) as { routes: Entry[] }
-/** Hono reads this pattern as plain text, so a real id never matches it: it answers 404 to everyone. */
-const UNMATCHED = '/v1/a2a/tasks/:id{[^:]+}:cancel'
 /**
  * `mushi login`'s own routes take the CLI token a person's approval minted, never a session (cli-auth.ts
  * cliTokenAuth); approving is /v1/cli/auth/device/approve, which is in the sweep.
  */
 const isCliTokenRoute = (r: Entry) => r.path.startsWith('/v1/cli/projects')
 /** Routes a person's session opens, where the function itself serves them (api's forwards pass the token on). */
-const PERSON = manifest.routes.filter((r) => r.kind === 'route' && (r.auth === 'jwt' || r.auth === 'adminOrApiKey') && !isCliTokenRoute(r) && r.path !== UNMATCHED)
+const PERSON = manifest.routes.filter((r) => r.kind === 'route' && (r.auth === 'jwt' || r.auth === 'adminOrApiKey') && !isCliTokenRoute(r))
 const servedBy = (r: Entry): Fn => (r.functions.length > 1 ? r.functions.find((f) => f !== 'api') ?? 'api' : r.functions[0]!)
 
 const apps = new Map<Fn, Hono>()
@@ -91,7 +89,11 @@ beforeEach(() => {
 
 async function call(r: Entry, aal: string): Promise<{ status: number; code: string | undefined }> {
   const fn = servedBy(r)
-  const path = r.path.replace(/\/:[A-Za-z]+(\{[^}]*\})?\??/g, `/${ID}`).replace(/\*/g, 'x')
+  // A segment like `:id{[^/:]+:cancel}` keeps its `:cancel` (A2A action routes).
+  const path = r.path
+    .replace(/\/:[A-Za-z]+\{[^}]*?(:[a-z]+)\}/g, (_m, action: string) => `/${ID}${action}`)
+    .replace(/\/:[A-Za-z]+(\{[^}]*\})?\??/g, `/${ID}`)
+    .replace(/\*/g, 'x')
   const res = await apps.get(fn)!.request(`https://api.test/${fn}${path}`, {
     method: r.method,
     headers: { Authorization: `Bearer ${aal}`, 'content-type': 'application/json' },

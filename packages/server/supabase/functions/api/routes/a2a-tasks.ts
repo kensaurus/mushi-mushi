@@ -152,6 +152,11 @@ function rowToA2ATask(row: FixDispatchRow): Record<string, unknown> {
   };
 }
 
+/** The task id in a `<id>:<action>` path segment. */
+function taskIdBefore(segment: string, action: string): string {
+  return segment.slice(0, -action.length);
+}
+
 export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void {
   // ----------------------------------------------------------------
   // POST /v1/a2a/tasks — create a Task
@@ -458,7 +463,8 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
   // ----------------------------------------------------------------
   // GET /v1/a2a/tasks/{id} — fetch state
   // ----------------------------------------------------------------
-  app.get('/v1/a2a/tasks/:id', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
+  // No colon in the id: `{id}:cancel` and `{id}:subscribe` are their own routes below.
+  app.get('/v1/a2a/tasks/:id{[^/:]+}', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
     const userId = c.get('userId') as string;
     const id = c.req.param('id')!;
     const db = getServiceClient();
@@ -473,14 +479,14 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
   // POST /v1/a2a/tasks/{id}:cancel
   //
   // A2A spec uses the colon-delimited action suffix style for sub-resource
-  // verbs. Hono's path parser would greedily eat the `:cancel` suffix into
-  // the param, so we constrain `id` to anything that isn't a colon
-  // (`[^:]+`) and pin the literal `:cancel` after it. Same CAS guard as
-  // the admin cancel route.
+  // verbs. Hono reads a `:` after a parameter as the start of another
+  // parameter, so `:id{[^:]+}:cancel` matched no request at all; the whole
+  // `<id>:cancel` segment is one parameter and the suffix is cut off here.
+  // Same CAS guard as the admin cancel route.
   // ----------------------------------------------------------------
-  app.post('/v1/a2a/tasks/:id{[^:]+}:cancel', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.post('/v1/a2a/tasks/:id{[^/:]+:cancel}', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
     const userId = c.get('userId') as string;
-    const id = c.req.param('id')!;
+    const id = taskIdBefore(c.req.param('id')!, ':cancel');
     const db = getServiceClient();
     const { data: job } = await db
       .from('fix_dispatch_jobs')
@@ -532,9 +538,9 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
   // AG-UI stream so the back-pressure and timeout semantics stay
   // identical across the two surfaces.
   // ----------------------------------------------------------------
-  app.get('/v1/a2a/tasks/:id{[^:]+}:subscribe', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
+  app.get('/v1/a2a/tasks/:id{[^/:]+:subscribe}', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
     const userId = c.get('userId') as string;
-    const id = c.req.param('id')!;
+    const id = taskIdBefore(c.req.param('id')!, ':subscribe');
     const db = getServiceClient();
     const { data: row } = await db.from('fix_dispatch_jobs').select('*').eq('id', id).single();
     if (!row) return c.json({ error: { code: 'NOT_FOUND' } }, 404);
