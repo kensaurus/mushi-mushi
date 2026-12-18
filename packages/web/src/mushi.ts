@@ -1903,6 +1903,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   }
   /** Someone signed in on this page already (kept across identifyWithToken(null)). */
   let signedInHere = false;
+  /** destroy() ran: a sign-in check still in flight must not restart anything on this instance. */
+  let tornDown = false;
   /** Somebody signed in: when it is not the person this browser's reports belong to, start afresh. */
   function claimReporter(kind: 'i' | 't', id: string): void {
     const earlier = signedInHere;
@@ -1911,10 +1913,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       // Another person than the stored marks name. Their stored rewards and tester session
       // go. What this page logged is this person's, unless someone signed in here before.
       if (changed) {
-        if (earlier) clearRunLog();
-        // The last person's rewards consent goes; this person's rewards start again, asking first.
+        // The last person's stored rewards consent and community session go, also after destroy().
         forgetRewards(projectId);
         clearTesterJwt();
+      }
+      // A check that finishes after destroy() records its mark (core) but starts nothing here.
+      if (tornDown) return;
+      if (changed) {
+        if (earlier) clearRunLog();
+        // This person's rewards start again, asking first.
         if (userInfo) wireRewardsForIdentifiedUser(userInfo.id, { email: userInfo.email, name: userInfo.name });
       }
       reportsOpened();
@@ -2018,6 +2025,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
 
     destroy() {
+      tornDown = true;
       endReporterRun(projectId);
       proactiveTriggers?.destroy();
       rageClickCounter?.();

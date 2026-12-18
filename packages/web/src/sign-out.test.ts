@@ -259,6 +259,27 @@ describe('a host that opens the inbox right after another person signs in', () =
   });
 });
 
+describe('a sign-in check that finishes after destroy()', () => {
+  it('clears the last person\'s stored consent and community session, and starts no rewards', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d7';
+    localStorage.setItem(`mushi:reporter-token:${pid}`, 'mushi_last_person');
+    localStorage.setItem(`mushi:reporter-owner:${pid}:i`, personMark('person-a'));
+    localStorage.setItem(`mushi_rewards_consent_${pid}`, '1');
+    localStorage.setItem(`mushi:tester-jwt:${pid}`, 'their-community-token');
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    sdk.identify('person-b');
+    Mushi.destroy();
+    const after = calls.length;
+    await reporterSettled(pid);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(localStorage.getItem(`mushi:reporter-token:${pid}`)).not.toBe('mushi_last_person');
+    expect(localStorage.getItem(`mushi_rewards_consent_${pid}`)).toBeNull();
+    expect(localStorage.getItem(`mushi:tester-jwt:${pid}`)).toBeNull();
+    expect(calls.slice(after).filter((c) => /rewards|\/me\/|activity|tester/.test(c.url))).toEqual([]);
+    expect(badge()).toBeNull();
+  });
+});
+
 describe('the mark of the last person', () => {
   it('does not hold their id', () => {
     Mushi.init(CONFIG).identify('a@example.com');
