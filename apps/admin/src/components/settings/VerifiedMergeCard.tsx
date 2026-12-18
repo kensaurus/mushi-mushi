@@ -47,7 +47,7 @@ import {
 import { Btn, ErrorAlert, Input, ResultChip, SelectField, Textarea, Toggle } from '../ui'
 import { SettingsFormFooter } from './SettingsFormFooter'
 import { Details } from '../ui/Details'
-import { SettingsList, SettingsRow } from './SettingsRow'
+import { Readout, SettingsList, SettingsRow, SettingValue } from './SettingsRow'
 
 /** Where `?tab=fixes` scrolls to. */
 const VERIFIED_MERGE_SECTION_ID = SETTINGS_SECTION_IDS.verifiedMerge
@@ -266,6 +266,8 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
   }
 
   const judgeOff = draft.verify_second_judge === 'off'
+  // Who may not change it reads it in words (ADR 0147: no dead controls).
+  const locked = readOnly
   const judgeKey = data.secondJudgeKey
   const workflowStatus =
     data.workflowInstalled === true
@@ -318,27 +320,35 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
             </p>
           }
           action={
+            locked ? (
+              <SettingValue>{draft.verified_auto_merge ? 'On' : 'Off'}</SettingValue>
+            ) : (
             <Toggle
               ariaLabel="Merge proven fixes automatically"
               checked={draft.verified_auto_merge}
               disabled={readOnly || saving}
               onChange={(next) => change('verified_auto_merge', next)}
             />
+            )
           }
         >
           <div>
-            <Input
-              label="Most merges a day"
-              type="number"
-              inputMode="numeric"
-              min={VERIFY_BOUNDS.dailyLimit.min}
-              max={VERIFY_BOUNDS.dailyLimit.max}
-              value={draft.verified_auto_merge_daily_limit}
-              disabled={readOnly}
-              error={errors.verified_auto_merge_daily_limit}
-              onChange={(e) => change('verified_auto_merge_daily_limit', e.target.value)}
-              tooltip="Counted per app per day. Merges past the limit wait until tomorrow."
-            />
+            {locked ? (
+              <Readout items={[['Most merges a day', draft.verified_auto_merge_daily_limit]]} />
+            ) : (
+              <Input
+                label="Most merges a day"
+                type="number"
+                inputMode="numeric"
+                min={VERIFY_BOUNDS.dailyLimit.min}
+                max={VERIFY_BOUNDS.dailyLimit.max}
+                value={draft.verified_auto_merge_daily_limit}
+                disabled={readOnly}
+                error={errors.verified_auto_merge_daily_limit}
+                onChange={(e) => change('verified_auto_merge_daily_limit', e.target.value)}
+                tooltip="Counted per app per day. Merges past the limit wait until tomorrow."
+              />
+            )}
           </div>
         </SettingsRow>
 
@@ -433,16 +443,20 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
           purpose="How to run the tests a fix adds or changes. Mushi Mushi puts those test files where {files} is."
         >
           <div>
-            <Input
-              label="Command"
-              value={draft.verify_test_command}
-              placeholder="e.g. pnpm vitest run {files}"
-              disabled={readOnly}
-              maxLength={VERIFY_BOUNDS.testCommandMax + 50}
-              className="font-mono"
-              error={errors.verify_test_command}
-              onChange={(e) => change('verify_test_command', e.target.value)}
-            />
+            {locked ? (
+              <Readout items={[['Command', draft.verify_test_command ? <code key="c">{draft.verify_test_command}</code> : '']]} />
+            ) : (
+              <Input
+                label="Command"
+                value={draft.verify_test_command}
+                placeholder="e.g. pnpm vitest run {files}"
+                disabled={readOnly}
+                maxLength={VERIFY_BOUNDS.testCommandMax + 50}
+                className="font-mono"
+                error={errors.verify_test_command}
+                onChange={(e) => change('verify_test_command', e.target.value)}
+              />
+            )}
           </div>
         </SettingsRow>
 
@@ -450,30 +464,34 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
           title="Small change limit"
           purpose="A fix that changes more than this outside its tests waits for you."
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Input
-              label="Source files"
-              type="number"
-              inputMode="numeric"
-              min={VERIFY_BOUNDS.maxFiles.min}
-              max={VERIFY_BOUNDS.maxFiles.max}
-              value={draft.verify_max_files}
-              disabled={readOnly}
-              error={errors.verify_max_files}
-              onChange={(e) => change('verify_max_files', e.target.value)}
-            />
-            <Input
-              label="Changed lines"
-              type="number"
-              inputMode="numeric"
-              min={VERIFY_BOUNDS.maxLines.min}
-              max={VERIFY_BOUNDS.maxLines.max}
-              value={draft.verify_max_lines}
-              disabled={readOnly}
-              error={errors.verify_max_lines}
-              onChange={(e) => change('verify_max_lines', e.target.value)}
-            />
-          </div>
+          {locked ? (
+            <Readout items={[['Source files', draft.verify_max_files], ['Changed lines', draft.verify_max_lines]]} />
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                label="Source files"
+                type="number"
+                inputMode="numeric"
+                min={VERIFY_BOUNDS.maxFiles.min}
+                max={VERIFY_BOUNDS.maxFiles.max}
+                value={draft.verify_max_files}
+                disabled={readOnly}
+                error={errors.verify_max_files}
+                onChange={(e) => change('verify_max_files', e.target.value)}
+              />
+              <Input
+                label="Changed lines"
+                type="number"
+                inputMode="numeric"
+                min={VERIFY_BOUNDS.maxLines.min}
+                max={VERIFY_BOUNDS.maxLines.max}
+                value={draft.verify_max_lines}
+                disabled={readOnly}
+                error={errors.verify_max_lines}
+                onChange={(e) => change('verify_max_lines', e.target.value)}
+              />
+            </div>
+          )}
         </SettingsRow>
 
         <SettingsRow
@@ -482,16 +500,20 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
           purpose="A fix that touches these waits for you. Deleted tests, removed assertions, skipped tests, CI config and lockfiles always do."
         >
           <div>
-            <Textarea
-              label="Patterns, one per line"
-              rows={3}
-              value={draft.verify_protected_globs}
-              placeholder={'supabase/migrations/**\nsrc/payments/**'}
-              disabled={readOnly}
-              className="font-mono"
-              error={errors.verify_protected_globs}
-              onChange={(e) => change('verify_protected_globs', e.target.value)}
-            />
+            {locked ? (
+              <Readout items={[['Extra protected files', draft.verify_protected_globs]]} />
+            ) : (
+              <Textarea
+                label="Patterns, one per line"
+                rows={3}
+                value={draft.verify_protected_globs}
+                placeholder={'supabase/migrations/**\nsrc/payments/**'}
+                disabled={readOnly}
+                className="font-mono"
+                error={errors.verify_protected_globs}
+                onChange={(e) => change('verify_protected_globs', e.target.value)}
+              />
+            )}
           </div>
         </SettingsRow>
 
@@ -520,29 +542,33 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
             </p>
           }
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <SelectField
-              label="Reviewer"
-              value={draft.verify_second_judge}
-              disabled={readOnly}
-              onChange={(e) => change('verify_second_judge', e.target.value as VerifyDraft['verify_second_judge'])}
-            >
-              {SECOND_JUDGE_CHOICES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </SelectField>
-            <Input
-              label="Model"
-              value={draft.verify_second_judge_model}
-              placeholder={defaultSecondJudgeModel(draft.verify_second_judge)}
-              disabled={readOnly || judgeOff}
-              error={errors.verify_second_judge_model}
-              onChange={(e) => change('verify_second_judge_model', e.target.value)}
-              tooltip="Leave empty for the default."
-            />
-          </div>
+          {locked ? (
+            <Readout items={[['Reviewer', SECOND_JUDGE_CHOICES.find((c) => c.value === draft.verify_second_judge)?.label ?? draft.verify_second_judge], !judgeOff && ['Model', draft.verify_second_judge_model || 'Default']]} />
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <SelectField
+                label="Reviewer"
+                value={draft.verify_second_judge}
+                disabled={readOnly}
+                onChange={(e) => change('verify_second_judge', e.target.value as VerifyDraft['verify_second_judge'])}
+              >
+                {SECOND_JUDGE_CHOICES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </SelectField>
+              <Input
+                label="Model"
+                value={draft.verify_second_judge_model}
+                placeholder={defaultSecondJudgeModel(draft.verify_second_judge)}
+                disabled={readOnly || judgeOff}
+                error={errors.verify_second_judge_model}
+                onChange={(e) => change('verify_second_judge_model', e.target.value)}
+                tooltip="Leave empty for the default."
+              />
+            </div>
+          )}
         </SettingsRow>
 
         <SettingsRow
@@ -551,18 +577,22 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
           purpose="For 72 hours after Mushi Mushi merges a fix, it watches CI on the merge, the report, and new reports in the files the fix changed. A revert PR waits for you to merge it."
         >
           <div>
-            <SelectField
-              label="When it breaks"
-              value={draft.auto_revert}
-              disabled={readOnly}
-              onChange={(e) => change('auto_revert', e.target.value as VerifyDraft['auto_revert'])}
-            >
-              {AUTO_REVERT_CHOICES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </SelectField>
+            {locked ? (
+              <Readout items={[['When it breaks', AUTO_REVERT_CHOICES.find((c) => c.value === draft.auto_revert)?.label ?? draft.auto_revert]]} />
+            ) : (
+              <SelectField
+                label="When it breaks"
+                value={draft.auto_revert}
+                disabled={readOnly}
+                onChange={(e) => change('auto_revert', e.target.value as VerifyDraft['auto_revert'])}
+              >
+                {AUTO_REVERT_CHOICES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </SelectField>
+            )}
           </div>
         </SettingsRow>
 

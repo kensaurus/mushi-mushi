@@ -8,6 +8,7 @@
  *   SettingsRow      what it is and one 12 px line on the left, its control on
  *                    the right; a form that needs the room goes underneath
  *   SettingsFold     a closed group: its name, what it holds, Show
+ *   Readout          a form's saved values in words, for who may not change them
  *   SettingValue     the saved choice in words, for someone who may not change it
  *   RowStatus        the shared ConnectionStatus chip plus the reason in
  *                    readable text
@@ -57,6 +58,25 @@ export function SettingsList({
       {/* Rows run to the panel's edges and keep its 16 px inset, so the hairlines meet the frame. */}
       <div className="-mx-4 -mb-3 divide-y divide-rule-subtle border-t border-rule-subtle [&>*]:px-4">{children}</div>
     </Card>
+  )
+}
+
+/**
+ * A form's saved values in words, for someone who may not change them: each field's label and what is
+ * saved, where the fields would be. An empty value reads "Not set", never a blank or a greyed box.
+ */
+export function Readout({ items }: { items: ReadonlyArray<readonly [label: string, value: ReactNode] | null | false> }) {
+  return (
+    <dl className="space-y-1 text-sm" data-testid="settings-readout">
+      {items
+        .filter((x): x is readonly [string, ReactNode] => Boolean(x))
+        .map(([label, value]) => (
+          <div key={label} className="flex flex-wrap justify-between gap-x-4">
+            <dt className="text-fg-secondary">{label}</dt>
+            <dd className="min-w-0 text-right font-medium break-words whitespace-pre-line text-fg">{value === '' || value == null ? 'Not set' : value}</dd>
+          </div>
+        ))}
+    </dl>
   )
 }
 

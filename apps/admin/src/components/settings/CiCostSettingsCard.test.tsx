@@ -158,15 +158,18 @@ describe('CiCostSettingsCard', () => {
     state.data = response({ canEdit: false })
     await render()
     expect(host.querySelector('[data-testid="ci-cost-readonly"]')).not.toBeNull()
-    expect((field('Draw under load') as HTMLInputElement).disabled).toBe(true)
+    // Words where the fields were (ADR 0147: no dead controls).
+    expect(host.querySelectorAll('input, select, textarea')).toHaveLength(0)
+    expect(host.textContent).toContain('Draw under load')
     expect(host.textContent).not.toContain('Save changes')
   })
 
-  it('says it cannot save before the database update, with every field disabled', async () => {
+  it('says it cannot save before the database update, and shows the example figures as words', async () => {
     state.data = response({ writable: false, canEdit: false })
     await render(null)
     expect(state.paths[0]).toBe('/v1/admin/ci/cost-settings')
     expect(host.querySelector('[data-testid="ci-cost-not-writable"]')!.textContent).toContain('example figures')
-    expect((field('Plan') as HTMLSelectElement).disabled).toBe(true)
+    expect(host.querySelectorAll('input, select, textarea')).toHaveLength(0)
+    expect(host.textContent).toContain('Included minutes a month')
   })
 })
