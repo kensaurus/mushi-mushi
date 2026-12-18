@@ -26038,7 +26038,7 @@ description: The Billing view shows your Mushi Mushi plan, diagnosis quota, usag
 
 > **Scenario:** It's the 20th of the month. You get an email at 50% of your diagnosis quota, then again at 80%. You want to know when you'll hit the wall, what your projected bill is, and how to cap spend, without logging into Stripe.
 
-Everything you need to manage your Mushi Mushi subscription is in this view, on three tabs: **Overview** (your project card with usage, controls and invoices), **Plans** (plan comparison) and **Support** (open a ticket).
+Everything you need to manage your Mushi Mushi subscription is in this view, on three tabs: **Summary** (your plan, usage, spend limit and invoices), **Plans** (plan comparison) and **Support** (open a ticket).
 
 ---
 
@@ -26055,7 +26055,7 @@ Below the bar you will see:
 | Element | What it tells you |
 |---|---|
 | **Forecast chip** | At current pace, when you'll hit your included quota, or "Quota resets in N days" |
-| **Projected cost** | Estimated monthly bill at current pace (paid plans with overage; never shown on a complimentary account) |
+| **Projected cost** | Estimated monthly bill at current pace: the base price plus extra diagnoses, never more than the spend cap on top of the base (paid monthly plans; never shown on a complimentary account) |
 
 **What happens at 100%?**
 
@@ -26070,20 +26070,20 @@ Below the bar you will see:
 | **Diagnoses** | Completed Stage-2 classifications this billing period, against the plan's allowance |
 | **Reports** | Reports received this period (no report limit on current plans) |
 | **Seats** | Members plus pending invitations, against the plan's seats |
-| **Spend cap** | Your hard USD ceiling on overage, or **Not set** |
+| **Spend cap** | On paid monthly plans, your USD ceiling on extra charges. Free and annual plans show **Extra charges: None** |
 | **Fixes merged** | Fix PRs from Mushi Mushi merged this period, from any agent |
 
-The card also shows **Classifier tokens** for the period. A `past_due` subscription shows a banner asking you to update your card.
+If a payment fails, a banner gives the amount, the date it was due and when Stripe tries again. Stripe retries for 14 days; after that the team moves to Free limits until it is paid. A scheduled cancellation names the day the plan ends. Billing shows no AI cost: what your own AI key spent is on **AI spend**.
 
 The **30-day sparkline** shows daily report volume, useful for spotting a spike that will push diagnoses over quota.
 
 ---
 
-## Predictability controls
+## Spend limit and usage alerts
 
-On each paid project card, **Predictability controls** let you:
+On each project card, **Spend limit and usage alerts** let you:
 
-1. **Monthly spend cap (USD)**: override the plan default ($50 Builder, $200 Studio). Diagnoses pause gracefully at the cap.
+1. **Monthly spend cap (USD)**, paid monthly plans only: override the plan default ($50 Builder, $200 Studio). It caps extra charges on top of the base price, and diagnoses pause at the cap. Free and annual plans have no extra charges, so they have no cap.
 2. **Usage alert email**: where 50% / 80% / 100% quota alerts are sent (defaults to project owner).
 
 Both settings save immediately via the Billing API. Leave the cap blank to revert to the plan default; leave the email blank to use the owner address.
@@ -26104,7 +26104,7 @@ The **Plans** tab compares Free, Builder, Studio and Enterprise by apps, diagnos
 2. Pick **Monthly** or **Annual** (about two months free), then **Select** the plan you want
    (Builder $29/month or $290/year; Studio $79/month or $790/year).
 3. Complete payment in **Stripe Checkout**.
-4. Stripe sends you back to Billing, which shows the new plan as soon as Stripe confirms the payment.
+4. Stripe sends you back to Billing. A message stays at the top until you close it and names the new plan as soon as Stripe confirms the payment. If you leave checkout without paying, it says you were not charged.
 
 ## Changing plan
 

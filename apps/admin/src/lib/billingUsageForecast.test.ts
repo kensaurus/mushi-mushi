@@ -29,8 +29,11 @@ describe('estimateDiagnosisBill', () => {
     expect(estimateDiagnosisBill(indie, 200)).toEqual({ total: 15, capped: false })
   })
 
-  it('adds overage and respects spend cap', () => {
-    expect(estimateDiagnosisBill(indie, 2000)).toEqual({ total: 50, capped: true })
+  it('adds overage and caps the overage, not the whole bill, at the spend cap', () => {
+    // 1,500 over at $0.03 is $45, under the $50 cap.
+    expect(estimateDiagnosisBill(indie, 2000)).toEqual({ total: 60, capped: false })
+    // Far past it: the base plus the whole cap.
+    expect(estimateDiagnosisBill(indie, 5000)).toEqual({ total: 65, capped: true })
   })
 })
 

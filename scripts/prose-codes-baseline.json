@@ -88,7 +88,7 @@
   "apps/admin/src/pages/CompliancePage.tsx": 1,
   "apps/admin/src/pages/CostPage.tsx": 1,
   "apps/admin/src/pages/ExplorePage.tsx": 1,
-  "apps/admin/src/pages/HealthPage.tsx": 3,
+  "apps/admin/src/pages/HealthPage.tsx": 2,
   "apps/admin/src/pages/OrganizationSettingsPage.tsx": 1,
   "apps/admin/src/pages/OverviewPage.tsx": 3,
   "apps/admin/src/pages/QaCoveragePage.tsx": 3,

@@ -111,7 +111,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/billing",
     markdown: "admin/billing.md",
     keywords: ["admin", "billing"],
-    headings: ["Reading your usage card", "Usage breakdown", "Predictability controls", "Apps on your plan", "Upgrading your plan", "Changing plan", "Managing payment and invoices", "CLI parity"],
+    headings: ["Reading your usage card", "Usage breakdown", "Spend limit and usage alerts", "Apps on your plan", "Upgrading your plan", "Changing plan", "Managing payment and invoices", "CLI parity"],
     excerpt: "The Billing view shows your Mushi Mushi plan, diagnosis quota, usage alerts at 50% and 80%, your projected bill and your spend cap.",
   },
   {

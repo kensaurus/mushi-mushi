@@ -116,3 +116,34 @@ describe('PlanComparisonTable', () => {
     expect(PAID_PLAN_IDS.has('free_cloud')).toBe(false)
   })
 })
+
+// Billing screen review 2026-12-18: on a phone the table scrolled sideways inside the page (the paid
+// prices off screen, a scrollbar inside a scrollbar), and the highlighted plan's ring was cut off.
+describe('PlanComparisonTable on a phone', () => {
+  const realMatchMedia = window.matchMedia
+  beforeEach(() => {
+    window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => {
+    window.matchMedia = realMatchMedia
+  })
+
+  it('stacks the plans, each with its price and button, and scrolls nothing sideways', () => {
+    const text = render({ onSelectPlan: vi.fn() })
+    expect(container.querySelector('[role="table"]')).toBeNull()
+    expect(container.querySelector('.overflow-x-auto')).toBeNull()
+    const plans = [...container.querySelectorAll('[data-testid="plan-stack-item"]')]
+    expect(plans.map((p) => p.querySelector('h4')?.textContent)).toEqual(['FreeYour plan', 'Builder', 'Studio', 'Enterprise'])
+    expect(text).toContain('$29/mo')
+    expect(text).toContain('Start Builder')
+    expect(text).toContain('Diagnoses / month')
+  })
+})
+
+describe('PlanComparisonTable on a wide screen', () => {
+  it("leaves room for the highlighted plan's ring inside the scroll area", () => {
+    render()
+    expect(container.querySelector('[data-testid="plan-comparison-scroll"]')!.className).toMatch(/\bp-1\b/)
+  })
+})
+
