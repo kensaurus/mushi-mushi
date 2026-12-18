@@ -6,7 +6,7 @@
  *          for the app's sign-out calls and warns when no Mushi `reset()` is
  *          near any of them. A heuristic: it reads source text, never runs it.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const SKIP = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.expo', 'ios', 'android', 'coverage', '.turbo', 'out']);
@@ -15,6 +15,8 @@ const SIGN_OUT = /\b(?:sign_?out|log_?out|SIGNED_OUT)\b\s*\(?/i;
 const RESET = /\b\w*(?:mushi|sdk|instance)\w*(?:\(\))?\??\.reset\s*\(\s*\)|\bMushi\.reset\s*\(|\breset\w*Mushi\w*\s*\(|\bmushi\w*Reset\w*\s*\(/i;
 /** Lines around a sign-out call where the reset counts as "near". */
 const NEAR = 40;
+/** A file longer than this is generated or bundled code, not the app's own sign-out. */
+const MAX_CHARS = 512_000;
 
 /** @internal Exported for tests. Sign-out lines with no Mushi reset near them, as `file:line`. */
 export function signOutsWithoutReset(files: ReadonlyArray<{ path: string; text: string }>): { signOuts: number; missing: string[] } {
@@ -32,30 +34,33 @@ export function signOutsWithoutReset(files: ReadonlyArray<{ path: string; text: 
   return { signOuts, missing };
 }
 
-function sourceFiles(dir: string, root: string, out: Array<{ path: string; text: string }>): void {
+/**
+ * @internal Exported for tests. The app's own source files under `dir`. The entry types come from
+ * the directory read itself, so no file is looked at twice (no stat before the read); a symlink is
+ * never followed, and a file is read once and dropped when it is longer than MAX_CHARS.
+ */
+export function sourceFiles(dir: string, root: string, out: Array<{ path: string; text: string }>): void {
   if (out.length >= 2000) return;
-  let names: string[];
+  let entries: Dirent[];
   try {
-    names = readdirSync(dir);
+    entries = readdirSync(dir, { withFileTypes: true });
   } catch {
     return;
   }
-  for (const name of names) {
-    if (SKIP.has(name) || name.startsWith('.')) continue;
+  for (const entry of entries) {
+    const name = entry.name;
+    if (SKIP.has(name) || name.startsWith('.') || entry.isSymbolicLink()) continue;
     const full = join(dir, name);
-    let st;
-    try {
-      st = statSync(full);
-    } catch {
-      continue;
-    }
-    if (st.isDirectory()) sourceFiles(full, root, out);
-    else if (SOURCE.test(name) && !/\.(?:test|spec)\./.test(name) && st.size < 512_000) {
+    if (entry.isDirectory()) sourceFiles(full, root, out);
+    else if (entry.isFile() && SOURCE.test(name) && !/\.(?:test|spec)\./.test(name)) {
+      let text: string;
       try {
-        out.push({ path: relative(root, full).replace(/\\/g, '/'), text: readFileSync(full, 'utf8') });
+        text = readFileSync(full, 'utf8');
       } catch {
-        /* unreadable: skip */
+        continue; // unreadable: skip
       }
+      if (text.length > MAX_CHARS) continue;
+      out.push({ path: relative(root, full).replace(/\\/g, '/'), text });
     }
   }
 }

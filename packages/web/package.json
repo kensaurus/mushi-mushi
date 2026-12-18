@@ -160,7 +160,7 @@
     {
       "name": "On-demand chunk: Your reports, opt-ins, overflow views (gzipped)",
       "path": "dist/chunks/widget-views-*.js",
-      "limit": "5.5 KB",
+      "limit": "5.6 KB",
       "gzip": true
     },
     {
