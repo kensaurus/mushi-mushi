@@ -127,6 +127,10 @@ experience broke. `ReportDetailPage.order.test.tsx` holds the order in the rende
 
 ## Amendment 2026-12-14: one top level, no "More pages" (Proposed)
 
+> Superseded 2026-12-18 by ADR [0148](0148-the-sidebar-follows-the-job.md): the top level now follows the job
+> (Home | Bugs, Signals | Fixes, Sign-offs | Screens, Health, Promises | Settings), and each page's place is its
+> registry `navGroup`, not its cycle section. 0148 answers the four owner questions below.
+
 Status: **Proposed**. From the owner's North Star UI spec (2026-12-14, §1.1 A3, §6 P3), awaiting
 owner acceptance. Until the owner accepts it, the Accepted text above still states the intent. The
 code on `feat/console-ui-nav` implements this proposal so it can be judged in the console.

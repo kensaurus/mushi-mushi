@@ -9,7 +9,7 @@ description: The Bug clusters page in Mushi Mushi graphs your bug groups, compon
 
 # Bug clusters (knowledge graph)
 
-**Route:** `/graph` (sidebar: **Bugs › Bug clusters**; the page was called Knowledge graph before)
+**Route:** `/graph` (sidebar: **Bugs › Sort & file › Bug clusters**; the page was called Knowledge graph before)
 
 The Bug clusters page draws the Mushi Mushi knowledge graph for your project: bug groups,
 the components and pages they hit, and the fixes made for them. It is the quickest way

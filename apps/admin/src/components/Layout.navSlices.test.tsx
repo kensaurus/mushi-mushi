@@ -5,9 +5,9 @@
 /**
  * FILE: apps/admin/src/components/Layout.navSlices.test.tsx
  * PURPOSE: Pin which nav-meta slices Layout asks `useNavCounts` for.
- *          The one sidebar (the five core pages plus enabled Labs, the
- *          same for the owner, ADR 0069) asks only for
- *          the visible badges. The open page adds nothing when it is not
+ *          The one sidebar asks only for the top level's badges (the
+ *          same for the owner, ADR 0069); sub-pages and the Operator
+ *          section read the base counts (ADR 0148). The open page adds nothing when it is not
  *          in the sidebar — that union existed for `layoutHeroFromStats`,
  *          which has no caller.
  */
@@ -22,7 +22,6 @@ import { BUILDER_CORE_NAV_PATHS } from '../lib/navRegistry'
 const state = vi.hoisted(() => ({
   // The owner's account; a builder test sets false. Both get the same sidebar (ADR 0069).
   isOperator: true,
-  enabledLabs: new Set<string>(),
   sliceCalls: [] as Array<readonly string[] | null | undefined>,
 }))
 
@@ -34,17 +33,6 @@ vi.mock('../lib/useNavCounts', () => ({
   toneForBacklog: () => 'warn',
 }))
 
-vi.mock('../lib/labs', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/labs')
-  return {
-    ...actual,
-    useLabs: () => ({
-      enabled: state.enabledLabs,
-      isEnabled: (id: string) => state.enabledLabs.has(id),
-      setEnabled: () => {},
-    }),
-  }
-})
 
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({ user: { id: 'u1', email: 'owner@example.com' }, signOut: async () => {} }),
@@ -95,7 +83,6 @@ let container: HTMLDivElement | null = null
 
 beforeEach(() => {
   state.isOperator = true
-  state.enabledLabs = new Set()
   state.sliceCalls = []
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   container = document.createElement('div')
@@ -148,18 +135,15 @@ describe('Layout nav-meta slices', () => {
 
   it('asks a builder only for the badges of the short sidebar (audit 2026-11-11)', () => {
     state.isOperator = false
-    state.enabledLabs = new Set()
     renderAt('/reports')
     expectSlices(navSlicesForPaths(BUILDER_CORE_NAV_PATHS))
     expect(state.sliceCalls.at(-1)).toEqual(['dashboard', 'fixes', 'settings'])
   })
 
-  it('adds a Lab’s slice only when that Lab is in the sidebar', () => {
-    state.enabledLabs = new Set(['releases'])
-    renderAt('/billing')
-    const expected = navSlicesForPaths([...BUILDER_CORE_NAV_PATHS, '/releases'])
-    expectSlices(expected)
-    expect(expected).toContain('releases')
-    expect(expected).not.toContain('billing')
+  it('adds no slice for the Operator section (ADR 0148), so an operator reads what a builder reads', () => {
+    renderAt('/queue')
+    expect(container!.querySelector('#nav-section-operator a[href="/queue"]')).not.toBeNull()
+    expectSlices(navSlicesForPaths(BUILDER_CORE_NAV_PATHS))
+    expect(state.sliceCalls.at(-1)).toEqual(['dashboard', 'fixes', 'settings'])
   })
 })

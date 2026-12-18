@@ -56,7 +56,7 @@ too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.
 
 The **Needs you** count is the same number Home and the sidebar badge show. Machine
-guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
+guesses wait on the Signals page (`/signals`), and a bug whose PR was closed without
 merging goes back to waiting for a fix; neither is in Needs you.
 
 Inside **Needs you**, pull requests to review come first, then failed fixes, then

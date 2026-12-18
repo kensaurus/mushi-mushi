@@ -57,8 +57,13 @@ describe('ChromeBreadcrumb', () => {
   })
 
   it('puts a sub-page under the page the sidebar lists it under', async () => {
-    expect(await trailAt('/portfolio?view=apps')).toBe('Apps›Overview')
-    expect(await trailAt('/portfolio?view=users')).toBe('Apps›User activity')
+    expect(await trailAt('/portfolio?view=apps')).toBe('All apps›Overview')
+    expect(await trailAt('/portfolio?view=users')).toBe('All apps›User activity')
+    // ADR 0148: every app is under Home; the reporters' pages under Bugs.
+    expect(await trailAt('/portfolio')).toBe('Home›All apps')
+    expect(await trailAt('/rewards')).toBe('Bugs›Tester rewards')
+    expect(await trailAt('/releases')).toBe('Fixes›Releases')
+    expect(await trailAt('/journeys')).toBe('Health›Journey optimizer')
     expect(await trailAt('/content')).toBe('Health›Content checks')
     expect(await trailAt('/team?view=billing')).toBe('Team›Billing')
   })
@@ -70,6 +75,13 @@ describe('ChromeBreadcrumb', () => {
     expect(await trailAt('/connect')).toBe('Settings›Connect')
     expect(await trailAt('/security')).toBe('Health›Security')
     expect(await trailAt('/explore')).toBe('Fixes›Code map')
+  })
+
+  // ADR 0148: Operator is a section, not a page, so an operator page names no parent; a builder who
+  // opens /ci or /health by link must not see the word.
+  it('names no Operator parent for an operator page', async () => {
+    expect(await trailAt('/ci')).toBe('Console›CI runners')
+    expect(await trailAt('/queue')).not.toContain('Operator')
   })
 
   it('names a page it does not know, instead of a generic Console crumb', async () => {

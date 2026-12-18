@@ -25275,20 +25275,29 @@ description: Guide to the Mushi Mushi admin console. The Bugs list, fix drafts a
 
 ## The sidebar
 
-Home, then eight rows: [Promises](/admin/promises), [Sign-offs](/admin/sign-offs), [Bugs](/admin/reports),
-[Fixes](/admin/fixes), **Signals** (the Signals tab of Bugs), [Screens](/admin/screens), [Health](/admin/checks)
-and [Settings](/admin/settings). Every other page is folded under one of them:
+The sidebar follows the job, top to bottom: [Home](/admin/dashboard) | [Bugs](/admin/reports),
+**Signals** (its own page, `/signals`) | [Fixes](/admin/fixes), [Sign-offs](/admin/sign-offs) |
+[Screens](/admin/screens), [Health](/admin/checks), [Promises](/admin/promises) | [Settings](/admin/settings),
+with a thin rule between each band. Every other page is folded under one of them:
 
 | Row | What it holds |
 |---|---|
-| Bugs | Bug clusters, Voice reports, Spam & abuse, Journey optimizer |
-| Fixes | Code map, UX runs, Improvement runs |
-| Health | The checks on your app (Security, Scheduled tests and the rest), CI runners, Mushi Mushi's own health, and the ship-and-watch pages (Apps, Releases, Ops, Reporter updates) |
-| Settings | Set up, Connect, Integrations, Editor agents, and the account pages (Team, Manage apps, Spend credits, Tester rewards) |
+| Home | [All apps](/admin/portfolio), [Ops](/admin/ops) |
+| Bugs | **Sort & file**: Bug clusters, Voice reports. **Reporters**: Reporter updates, Tester rewards, Spam & abuse |
+| Fixes | Code map, Lessons, Releases, and for operators Research, UX runs and Improvement runs |
+| Health | **Tests**: Scheduled tests, User stories, First-time user test, Personas. **Scans**: Security, Journey optimizer, Content checks, App blueprint, and for operators Full-stack audit and Design system |
+| Settings | **Set up & connect**: Set up, Connect, Integrations, Editor agents. **Account**: Team, Manage apps, Spend credits, then **Choose sidebar pages** |
 
 A row opens while you are on one of its pages, and a dot on a folded row means something under it needs you.
-Pages you switch on under **Settings → Display & sidebar → Labs** sit in their own Labs group. Operator-only
-pages show only to Mushi Mushi operators, as before.
+Some pages are optional: Ops, Bug clusters, Voice reports, Reporter updates, Tester rewards, Spam & abuse,
+Code map, Releases, Research, UX runs, Improvement runs and Journey optimizer. Under **Settings → Display &
+sidebar → Choose sidebar pages**, a switch shows or hides each one in its own group. All are shown by default
+except Voice reports and Improvement runs. A hidden page still opens from ⌘K and by link.
+
+Mushi Mushi operators also get a folded **Operator** section below Settings: Mushi Mushi health, Processing
+jobs, CI runners, Providers & AI routes, Triage grading, AI prompts, Agent skills, SQL query, and All users
+(super-admins only). **Help & support** stays in the sidebar footer. ⌘K groups its results the same way:
+Home, Bugs, Fixes, Health, Settings, Operator.
 
 ## Deeper surfaces
 
@@ -25470,7 +25479,7 @@ description: The User activity view on Home in the Mushi Mushi console shows an 
 
 # User activity
 
-**Route:** `/portfolio?view=users` (**Apps → User activity**). The old `/activity` and
+**Route:** `/portfolio?view=users` (**All apps → User activity**). The old `/activity` and
 `/dashboard?view=users` links redirect there.
 
 > **Scenario:** You want to know whether end users are actually opening sessions
@@ -25673,7 +25682,7 @@ description: The Spam & abuse page in Mushi Mushi lists devices that send report
 
 # Spam & abuse
 
-**Route:** `/anti-gaming` (sidebar: **Bugs › Spam & abuse**; the page was called Anti-gaming before October 2026)
+**Route:** `/anti-gaming` (sidebar: **Bugs › Reporters › Spam & abuse**; the page was called Anti-gaming before October 2026)
 
 Mushi Mushi tracks every device that sends reports to your project and flags the ones
 whose pattern looks like abuse: many reporter accounts behind one device, or one reporter
@@ -26177,7 +26186,7 @@ Each card has a dot and a state:
 | Green | Pass | A finished run was read and found nothing. Shown with when it last ran. |
 | Grey | Not run yet, Not set up, Status unavailable | Never a pass. Not set up comes with a Set up link. |
 
-An Upgrade pill means the check needs a higher plan. AI prompts and CI runners are Labs: their cards appear once you switch them on under Settings → Display & sidebar → Labs. When Checks is in the sidebar, it lists every check under Checks while you are on one of them.
+An Upgrade pill means the check needs a higher plan. AI prompts and CI runners are Operator pages: their cards show only to Mushi Mushi operators. In the sidebar, Health lists every check under **Tests** and **Scans** while you are on one of them.
 
 ## The checks
 
@@ -26223,7 +26232,7 @@ robots:
 
 # CI runners
 
-**Route:** `/ci` (sidebar: **Health › Builds & tests (CI) › CI runners**. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar's Labs group and on the Health grid)
+**Route:** `/ci` (sidebar: **Operator › CI runners**, for Mushi Mushi operators only; its card on the Health grid shows to operators too)
 
 Every fix Mushi Mushi opens is tested by your CI before it can merge. This page shows the machines that run those tests, the jobs waiting for one, and why a fix takes as long as it does to land. **This app** follows the app you have open. **All apps** reads every project you can see.
 
@@ -26883,7 +26892,7 @@ description: The Content checks page in the Mushi Mushi console queues low-scori
 
 # Content checks
 
-**Route:** `/content` (sidebar: **Health › Your app › Content checks**)
+**Route:** `/content` (sidebar: **Health › Scans › Content checks**)
 
 When your app has never sent anything, the page is one first step: **Copy the
 request** copies a ready `curl` call to `POST /v1/content-quality` (put your
@@ -27212,7 +27221,7 @@ browser, such as "+3 since you last looked" or "12 fewer since you last looked".
 It compares the bugs count with the one this browser saw on your last visit, and
 says nothing the first time. "Needs you" always means this bugs count. Other
 pages use their own names: **Apps with work waiting** on Apps, and **Something to
-look at** on the dot beside a folded sidebar row (Bugs, Fixes, Health or Settings).
+look at** on the dot beside a folded sidebar row (Home, Bugs, Fixes, Health or Settings).
 
 The page list counts page views in the last 7 days. The week table's **App
 sessions** row counts the visits your app started, leaving out bots. "This week"
@@ -27333,7 +27342,7 @@ robots:
 
 # Design system
 
-**Route:** `/design`
+**Route:** `/design` (sidebar: **Health › Scans › Design system**, for Mushi Mushi operators only)
 
 The Design system page in Mushi Mushi reads the token files `mushi.recipe.json` points at and shows them for the active project. It is the design plane of the [app recipe](/concepts/app-recipe). With no project selected, the page asks you to switch to one.
 
@@ -27647,7 +27656,7 @@ description: The Code map page in the Mushi Mushi console is a visual, searchabl
 
 # Code map
 
-**Route:** `/explore` (sidebar: **Fixes › Code map**; also called Codebase Atlas. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar's Labs group)
+**Route:** `/explore` (sidebar: **Fixes › Code map**; also called Codebase Atlas. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
 
 The Code map page in Mushi Mushi turns the raw indexed source files into a visual, navigable map of how your project is architecturally structured. It is the fastest way to answer "where does X live?", "what imports what?", and "which layer handles this concern?" — without opening your editor.
 
@@ -28050,7 +28059,7 @@ description: The Help & support page in Mushi Mushi lists the support tickets yo
 
 # Help & support
 
-**Route:** `/feedback` (sidebar: **Help & support**, under Account; the page was called Feedback hub before)
+**Route:** `/feedback` (sidebar: **Help & support**, in the sidebar footer; the page was called Feedback hub before)
 
 > **Scenario:** You filed support tickets with the Mushi Mushi team from the console and
 > want one place for active vs shipped feedback with unread replies.
@@ -28272,7 +28281,7 @@ too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.
 
 The **Needs you** count is the same number Home and the sidebar badge show. Machine
-guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
+guesses wait on the Signals page (`/signals`), and a bug whose PR was closed without
 merging goes back to waiting for a fix; neither is in Needs you.
 
 Inside **Needs you**, pull requests to review come first, then failed fixes, then
@@ -28864,7 +28873,7 @@ robots:
 
 # Full-stack audit
 
-**Route:** `/fullstack-audit` (sidebar: **Health › Your app › Full-stack audit**)
+**Route:** `/fullstack-audit` (sidebar: **Health › Scans › Full-stack audit**, operators only)
 
 The Full-stack audit reads your app's Supabase backend and every Mushi Mushi check in one pass.
 
@@ -28984,7 +28993,7 @@ description: The Bug clusters page in Mushi Mushi graphs your bug groups, compon
 
 # Bug clusters (knowledge graph)
 
-**Route:** `/graph` (sidebar: **Bugs › Bug clusters**; the page was called Knowledge graph before)
+**Route:** `/graph` (sidebar: **Bugs › Sort & file › Bug clusters**; the page was called Knowledge graph before)
 
 The Bug clusters page draws the Mushi Mushi knowledge graph for your project: bug groups,
 the components and pages they hit, and the fixes made for them. It is the quickest way
@@ -29267,7 +29276,7 @@ description: Set up Mushi Mushi integrations on one page. Open fix pull requests
 
 # Integrations
 
-**Route:** `/integrations/config` (sidebar: **Settings › Set up & connect › Integrations**. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar's Labs group)
+**Route:** `/integrations/config` (sidebar: **Settings › Set up & connect › Integrations**, always listed)
 
 > **Scenario:** You just set up Mushi Mushi and want fix PRs to open on your GitHub repo,
 > new bugs to land in Linear, and Sentry errors to flow in, all from one page.
@@ -29458,7 +29467,7 @@ description: Weekly insights is the Mushi Mushi plain-English bug digest per app
 
 # Weekly insights
 
-**Route:** `/portfolio?view=insights` (**Apps → Weekly insights**). The old `/intelligence`
+**Route:** `/portfolio?view=insights` (**All apps → Weekly insights**). The old `/intelligence`
 and `/dashboard?view=insights` links redirect there. It was called Intelligence reports before October 2026.
 
 Mushi Mushi writes a **weekly bug digest** for each app: an AI-written summary of the
@@ -29541,7 +29550,7 @@ description: The User stories page in the Mushi Mushi console manages inventory.
 
 # User stories · Inventory
 
-**Route:** `/inventory` (sidebar: **Health › Your app › User stories**)
+**Route:** `/inventory` (sidebar: **Health › Tests › User stories**)
 
 The **User stories** page in Mushi Mushi is the v2 positive
 side of the loop. Where Reports / Graph / Fixes catch what your users
@@ -29550,7 +29559,7 @@ every action, every expected outcome — so the gates can fail when the
 two diverge.
 
   User stories needs a plan that includes it. On such a plan it is listed under
-  **Checks** in the sidebar; otherwise its card on [Checks](/admin/checks) shows an
+  **Health › Tests** in the sidebar; otherwise its card on [Health](/admin/checks) shows an
   Upgrade pill.
 
 ## What you see
@@ -29730,7 +29739,7 @@ robots:
 
 # Improvement runs
 
-**Route:** `/iterate` (a Lab, off by default: while it is off the page has no sidebar row. Open it from ⌘K or this URL, or switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar; formerly Iterate)
+**Route:** `/iterate` (sidebar: **Fixes › Improvement runs**, for Mushi Mushi operators. It is optional and hidden by default: while it is hidden the page has no sidebar row. Open it from ⌘K or this URL, or show it under **Settings → Display & sidebar → Choose sidebar pages**; formerly Iterate)
 
 > **Scenario:** Your app's UX scores have been declining in session recordings. You
 > suspect the onboarding flow has friction but don't know where. Instead of spending
@@ -29877,7 +29886,7 @@ description: Map how people move through your app, then fix dead ends, pages peo
 
 # Journey optimizer
 
-**Route:** `/journeys` (sidebar: **Bugs › Journey optimizer**; also the **Pages** card on Home. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar's Labs group. The site scan needs your own Firecrawl key)
+**Route:** `/journeys` (sidebar: **Health › Scans › Journey optimizer**; also the **Pages** card on Home. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**. The site scan needs your own Firecrawl key)
 
 > **Scenario:** Your AI built the app fast. Now you want to know where people get
 > lost: which page they leave from, which two pages say the same thing, and which
@@ -29995,7 +30004,7 @@ robots:
 
 # Triage grading
 
-**Route:** `/judge` (sidebar: **Health › Mushi Mushi itself › Triage grading**; formerly Judge)
+**Route:** `/judge` (sidebar: **Operator › Triage grading**, operators only; formerly Judge)
 
 A second AI grades each diagnosis Mushi Mushi makes: was the category right, the
 severity, the part of the app, and were the steps to reproduce usable. This page shows
@@ -30156,7 +30165,7 @@ description: The Lessons page in the Mushi Mushi console turns a bug that keeps 
 
 # Lessons
 
-**Route:** `/lessons`
+**Route:** `/lessons` (sidebar: **Fixes › Lessons**)
 
 > **Scenario:** Three separate users have reported that the "Save" button on the
 > Settings page does nothing on iOS Safari. You've fixed each one individually over
@@ -30766,7 +30775,7 @@ description: The Reporter updates page in Mushi Mushi lists widget messages your
 
 # Reporter updates
 
-**Route:** `/notifications` (sidebar: **Health › Ship & watch › Reporter updates**; formerly Notifications)
+**Route:** `/notifications` (sidebar: **Bugs › Reporters › Reporter updates**; formerly Notifications)
 
 When someone reports a bug through your app, Mushi Mushi queues messages for them: when
 the report is diagnosed, when it is fixed or the fix failed, when they earn a reward, and
@@ -31098,7 +31107,7 @@ description: The Ops page in Mushi Mushi shows every app's payments, releases an
 
 Ops covers every app in your team, whichever app is selected, so its title carries an **All apps** label.
 
-**Route:** `/ops` (sidebar: **Health › Ship & watch › Ops**; keep it in the sidebar's Labs group from Settings → Display & sidebar)
+**Route:** `/ops` (sidebar: **Home › Ops**; it is optional and shown by default: hide it under Settings → Display & sidebar → Choose sidebar pages)
 
 One team's operational events, from every app, worst first:
 
@@ -31134,7 +31143,7 @@ description: The Overview view on Apps in the Mushi Mushi console shows seven-da
 
 # Overview
 
-**Route:** `/portfolio?view=apps` (**Apps → Overview**). The old `/overview` and
+**Route:** `/portfolio?view=apps` (**All apps → Overview**). The old `/overview` and
 `/dashboard?view=apps` links redirect there. For setup state, hole checks and spend across apps, see [Apps](/admin/portfolio).
 
 > **Scenario:** You manage several connected projects and want a single org-scoped
@@ -31308,7 +31317,7 @@ Anything that stops a worker from fixing bugs is listed at the top of the tab, w
 | Run outside the worker | A `mushi work` run that no worker claims has run for over 45 minutes: a script started it, so its stage cannot be seen or stopped here | Move that machine to `mushi worker install` |
 | Credits idle | No agent has worked for 2 hours while Cursor credits expire within 7 days, with what blocks the work | Open Workers, or Spend credits |
 
-The same problems show above the Pipeline tabs, as a count on the **Fix progress** item in the sidebar when you keep it there, in **Needs you** on Home (for that app), as "credits idle" on [Spend credits](/admin/credits), in `mushi worker status` and in the MCP tool `get_worker_status`.
+The same problems show above the Pipeline tabs, in **Needs you** on Home (for that app), as "credits idle" on [Spend credits](/admin/credits), in `mushi worker status` and in the MCP tool `get_worker_status`.
 
 **Stop this run** (the app's owner or an admin, or the machine's owner; asks first, and is recorded in the audit log) ends the run's claim at once, so the report is free again: the next lane or a cloud agent can take it (it is not put back in a queue). The machine stops the agent at its next heartbeat, within a minute, and commits or pushes nothing more. A git hook that is already running keeps its agent space until git's own time limit (25 minutes); the flag stays up as "a run that was stopped still holds an agent space" until it ends, with the command to end it on the machine. A review follow-up is not a claim: pause its lane and end it on the machine.
 
@@ -31335,9 +31344,9 @@ description: The Apps page in Mushi Mushi shows every app in a team, with each a
 
 # Apps (all apps)
 
-**Route:** `/portfolio` (sidebar: **Health › Ship & watch › Apps**, or switch the Apps Lab on under **Settings → Display & sidebar → Labs** to keep it in the sidebar's Labs group; formerly Portfolio. Also from the team switcher: **All this team's apps**)
+**Route:** `/portfolio` (sidebar: **Home › All apps**, always listed; formerly Apps, and before that Portfolio. Also from the team switcher: **All this team's apps**)
 
-Apps has view tabs under its title: **Apps** (this page), [Overview](/admin/overview)
+All apps has view tabs under its title: **All apps** (this page), [Overview](/admin/overview)
 (`?view=apps`), [User activity](/admin/activity) (`?view=users`), **Users & funnels**
 (`?view=funnels`) and [Weekly insights](/admin/intelligence) (`?view=insights`). They
 were Home's tabs until November 2026; old `/dashboard?view=…` links open them here.
@@ -31356,7 +31365,7 @@ The page has six tabs. Each has its own address (`/portfolio?tab=spend`), so you
 
 | Tab | What is on it |
 |-----|---------------|
-| **Apps** | The apps table or cards, and **Fix once** |
+| **All apps** | The apps table or cards, and **Fix once** |
 | **Releases** | Releases, the funnel across apps and the CI runners summary |
 | **Payments** | Payments across apps |
 | **Spend & accounts** | Spend per app, accounts and resilience, shared resources and connected sources |
@@ -31370,7 +31379,7 @@ Its **Apps with work waiting** tile counts apps, not bugs: "Needs you" on Home c
 with one number and one action. Point at a card to light the same app everywhere on the
 page. Click to pin it; Escape clears it.
 
-On the **Apps** tab, switch between **Table** and **Cards**, and sort **Worst first** or
+On the **All apps** tab, switch between **Table** and **Cards**, and sort **Worst first** or
 **A to Z**. The table has one row per app and one column per signal. A darker cell is worse.
 
 | Column | What it shows |
@@ -31900,7 +31909,7 @@ computes it yet) never counts toward its promise's state.
 
 ### Predicted numbers
 
-Under the table, N4 (displays agree with reality) also lists Health › Code size's weekly counts
+Under the table, N4 (displays agree with reality) also lists Code size's weekly counts (a view of Mushi Mushi health)
 of what the code lives with: errors caught and dropped, tests skipped, lint rules switched off by
 hand, type errors silenced, TODO and FIXME notes, and lines that say "known issue". They are
 **Predicted**, in purple: estimated from code, not measured. A prediction never counts toward a
@@ -31924,10 +31933,10 @@ robots:
 
 # AI prompts
 
-**Route:** `/prompt-lab` (sidebar: **Health › Mushi Mushi itself › AI prompts**; formerly Prompt lab). `/fine-tuning` redirects here.
+**Route:** `/prompt-lab` (sidebar: **Operator › AI prompts**; formerly Prompt lab). `/fine-tuning` redirects here.
 
-AI prompts is a Lab: it is under **Health** in the sidebar, and Settings → Display & sidebar can keep it in the Labs group. The page
-works by URL either way.
+AI prompts is an Operator page: it is under **Operator** in the sidebar, for Mushi Mushi operators only. The page
+also opens from ⌘K and by URL.
 
 **First on the page:** one recommendation in plain words and its button, picked from
 every step:
@@ -32136,7 +32145,7 @@ robots:
 
 # Providers & AI routes
 
-**Route:** `/providers` (operators only; other accounts never see it)
+**Route:** `/providers` (sidebar: **Operator › Providers & AI routes**; operators only, other accounts never see it)
 
 **First on the page:** one line naming the accounts that need a look, worst first ("3 accounts need a look: OpenAI is down, fal.ai is not checked, ElevenLabs is off."), with **Turn on** for an account that is off. Beside it: accounts working as a bar, how many need a look, and open incidents.
 
@@ -32165,7 +32174,7 @@ description: Scheduled tests in the Mushi Mushi console turn plain-English user 
 
 # Scheduled tests
 
-**Route:** `/qa-coverage` (sidebar: **Health › Your app › Scheduled tests**; formerly QA Coverage)
+**Route:** `/qa-coverage` (sidebar: **Health › Tests › Scheduled tests**; formerly QA Coverage)
 
 > **Scenario:** You shipped a login flow last week and want to know automatically
 > if it still works — without writing a full Playwright suite from scratch.
@@ -32320,7 +32329,7 @@ robots:
 
 # SQL query
 
-**Route:** `/query` (sidebar: **Settings › Account › SQL query**)
+**Route:** `/query` (sidebar: **Operator › SQL query**, operators only)
 
 The SQL query page in Mushi Mushi answers questions about your project's bug data. On the
 **Ask** tab, pick **Natural language** to type a question in plain English, or **Raw SQL**
@@ -32438,7 +32447,7 @@ robots:
 
 # Processing jobs
 
-**Route:** `/queue` (sidebar: **Settings › Account › Processing jobs**)
+**Route:** `/queue` (sidebar: **Operator › Processing jobs**, operators only)
 
 > **Scenario:** You open Mushi Mushi on a Monday morning and 14 jobs sit in **Gave up**.
 > Your LLM key hit a rate limit overnight and reports piled up without being
@@ -32657,7 +32666,7 @@ description: The App blueprint page in the Mushi Mushi console shows what this a
 
 # App blueprint
 
-**Route:** `/recipe` (sidebar: **Health › Your app › App blueprint**; formerly Recipe)
+**Route:** `/recipe` (sidebar: **Health › Scans › App blueprint**; formerly Recipe)
 
 **First on the page:** the overall state and **Next step**: the first box in the worst
 state, its reason, a button to the page that fixes it and **Show how to fix** for its
@@ -32835,7 +32844,7 @@ description: The Releases page in the Mushi Mushi console drafts a changelog for
 
 # Releases
 
-**Route:** `/releases`
+**Route:** `/releases` (sidebar: **Fixes › Releases**; optional, shown by default, hide it under Settings → Display & sidebar → Choose sidebar pages)
 
 The Releases page in Mushi Mushi drafts changelogs for each version of your app,
 crediting the reporters whose bug reports were fixed. Publishing tells each credited
@@ -33574,7 +33583,7 @@ robots:
 
 # Research
 
-**Route:** `/research` (sidebar: **Health › Ship & watch › Research**, operators only; a Lab you can keep in the sidebar's Labs group)
+**Route:** `/research` (sidebar: **Fixes › Research**, operators only; optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
 
 Research in Mushi Mushi is a web search through your own Firecrawl key. Use it while
 reviewing a bug to find release notes, Stack Overflow threads or vendor changelogs, and
@@ -33656,7 +33665,7 @@ description: Set up Mushi Mushi tester rewards from the console, with points for
 
 # Tester rewards
 
-**Route:** `/rewards` (sidebar: **Settings › Account › Tester rewards**)
+**Route:** `/rewards` (sidebar: **Bugs › Reporters › Tester rewards**)
 
 Tester rewards in Mushi Mushi give the people who report bugs a reason to come back.
 Activity your users send through the SDK earns points when a rule (or a built-in
@@ -34125,7 +34134,7 @@ description: Your app's screens on one map, with Claude's review beside each and
 
 # Screens
 
-**Route:** `/screens` (sidebar: **Screens**, between Signals and Health)
+**Route:** `/screens` (sidebar: **Screens**, in the band with Health and Promises)
 
 > **Scenario:** You shipped a release. You want to see your app's screens in one
 > place, know which pages each check reached, see what looks wrong or confusing,
@@ -34543,7 +34552,7 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 # Security check
 
-**Route:** `/security` (sidebar: **Health › Your app › Security**)
+**Route:** `/security` (sidebar: **Health › Scans › Security**)
 
 > **Scenario:** You built your app with an AI coding tool on Supabase. You want
 > to know whether anyone with your app's public key can read your users' data,
@@ -35390,10 +35399,13 @@ this browser only; it is never sent to the SDK or end users.
 
 How the console looks in this browser: theme (system, dark, light), density, table rows
 and focus mode (Ctrl/Cmd + . toggles it, Esc exits). The same controls open from your name
-at the foot of the sidebar. Below them, choose which extra pages (Labs) stay in the
-sidebar's Labs group. Every other page is under Bugs, Fixes, **Health** or **Settings** in the sidebar, except a few rarely used Labs, which have no
-sidebar row until you switch them on here (they still open from ⌘K). `?tab=labs` links still
-open this tab.
+at the foot of the sidebar. Below them, **Choose sidebar pages** has a switch for each
+optional page: Ops, Bug clusters, Voice reports, Reporter updates, Tester rewards, Spam &
+abuse, Code map, Releases, Research, UX runs, Improvement runs and Journey optimizer. A
+switch shows or hides the page in its own group in the sidebar (there is no separate Labs
+group any more). All are shown by default except Voice reports and Improvement runs. A
+hidden page still opens from ⌘K and by link. The **Account** group in the sidebar links
+here too. `?tab=labs` links still open this tab.
 
 ---
 
@@ -35542,7 +35554,7 @@ robots:
 
 # Agent skills (skill pipelines)
 
-**Route:** `/skills` (sidebar: **Settings › Set up & connect › Agent skills**; the page was called Skill Pipelines before)
+**Route:** `/skills` (sidebar: **Operator › Agent skills**, operators only; the page was called Skill Pipelines before)
 
 Agent skills bring the [kenji skills / skills.sh](https://github.com/kensaurus/skills) agent-skill ecosystem into Mushi Mushi bug review. When a bug report is classified, Mushi Mushi recommends the most relevant Cursor agent skills — and you can attach a skill chain to any report, visualize it as a live React Flow pipeline, and execute it either as a handoff to your local Cursor agent or automatically via Cursor Cloud.
 
@@ -35939,7 +35951,7 @@ description: The Team page in the Mushi Mushi console brings members, billing, A
 
 # Team
 
-**Route:** `/team` (sidebar: **Settings › Account › Team**. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar's Labs group)
+**Route:** `/team` (sidebar: **Settings › Account › Team**, always listed)
 
 > **Scenario:** You want to invite someone, check the bill, see what AI calls cost,
 > or change how your team signs in, without hunting through the sidebar.
@@ -36092,7 +36104,7 @@ description: All users is an operator-only directory of every Mushi Mushi accoun
 
 # All users
 
-**Route:** `/users` (sidebar: **Settings › Account › All users**, shown to super-admins only)
+**Route:** `/users` (sidebar: **Operator › All users**, shown to super-admins only)
 
 All users is a super-admin directory of every account that has signed up for
 Mushi Mushi. It shows MRR, churn, plan distribution and per-user detail. It is only
@@ -36189,7 +36201,7 @@ robots:
 
 # UX runs
 
-**Route:** `/ux-runs` (sidebar: **Fixes › UX runs**. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar's Labs group)
+**Route:** `/ux-runs` (sidebar: **Fixes › UX runs**, operators only. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
 
 > **Scenario:** You let your coding agent work through every page, tab and dialog of
 > your app overnight and want to see, screen by screen, what it changed and whether
@@ -36644,7 +36656,7 @@ description: Report a bug by voice from the Mushi Mushi console. Say what is wro
 
 # Voice reports
 
-**Route:** `/voice` (a Lab, off by default: while it is off the page has no sidebar row. Open it from ⌘K or this URL, or switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar; the feature is also called voice intake)
+**Route:** `/voice` (sidebar: **Bugs › Sort & file › Voice reports**. It is optional and hidden by default: while it is hidden the page has no sidebar row. Open it from ⌘K or this URL, or show it under **Settings → Display & sidebar → Choose sidebar pages**; the feature is also called voice intake)
 
 > **Scenario:** You are away from your desk and something is broken. You say what
 > is wrong, read back the transcript the console shows you, tap Confirm, and a

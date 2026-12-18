@@ -9,9 +9,9 @@ description: The Apps page in Mushi Mushi shows every app in a team, with each a
 
 # Apps (all apps)
 
-**Route:** `/portfolio` (sidebar: **Health › Ship & watch › Apps**, or switch the Apps Lab on under **Settings → Display & sidebar → Labs** to keep it in the sidebar's Labs group; formerly Portfolio. Also from the team switcher: **All this team's apps**)
+**Route:** `/portfolio` (sidebar: **Home › All apps**, always listed; formerly Apps, and before that Portfolio. Also from the team switcher: **All this team's apps**)
 
-Apps has view tabs under its title: **Apps** (this page), [Overview](/admin/overview)
+All apps has view tabs under its title: **All apps** (this page), [Overview](/admin/overview)
 (`?view=apps`), [User activity](/admin/activity) (`?view=users`), **Users & funnels**
 (`?view=funnels`) and [Weekly insights](/admin/intelligence) (`?view=insights`). They
 were Home's tabs until November 2026; old `/dashboard?view=…` links open them here.
@@ -30,7 +30,7 @@ The page has six tabs. Each has its own address (`/portfolio?tab=spend`), so you
 
 | Tab | What is on it |
 |-----|---------------|
-| **Apps** | The apps table or cards, and **Fix once** |
+| **All apps** | The apps table or cards, and **Fix once** |
 | **Releases** | Releases, the funnel across apps and the CI runners summary |
 | **Payments** | Payments across apps |
 | **Spend & accounts** | Spend per app, accounts and resilience, shared resources and connected sources |
@@ -44,7 +44,7 @@ Its **Apps with work waiting** tile counts apps, not bugs: "Needs you" on Home c
 with one number and one action. Point at a card to light the same app everywhere on the
 page. Click to pin it; Escape clears it.
 
-On the **Apps** tab, switch between **Table** and **Cards**, and sort **Worst first** or
+On the **All apps** tab, switch between **Table** and **Cards**, and sort **Worst first** or
 **A to Z**. The table has one row per app and one column per signal. A darker cell is worse.
 
 | Column | What it shows |

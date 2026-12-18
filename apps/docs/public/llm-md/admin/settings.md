@@ -180,10 +180,13 @@ this browser only; it is never sent to the SDK or end users.
 
 How the console looks in this browser: theme (system, dark, light), density, table rows
 and focus mode (Ctrl/Cmd + . toggles it, Esc exits). The same controls open from your name
-at the foot of the sidebar. Below them, choose which extra pages (Labs) stay in the
-sidebar's Labs group. Every other page is under Bugs, Fixes, **Health** or **Settings** in the sidebar, except a few rarely used Labs, which have no
-sidebar row until you switch them on here (they still open from ⌘K). `?tab=labs` links still
-open this tab.
+at the foot of the sidebar. Below them, **Choose sidebar pages** has a switch for each
+optional page: Ops, Bug clusters, Voice reports, Reporter updates, Tester rewards, Spam &
+abuse, Code map, Releases, Research, UX runs, Improvement runs and Journey optimizer. A
+switch shows or hides the page in its own group in the sidebar (there is no separate Labs
+group any more). All are shown by default except Voice reports and Improvement runs. A
+hidden page still opens from ⌘K and by link. The **Account** group in the sidebar links
+here too. `?tab=labs` links still open this tab.
 
 ---
 
