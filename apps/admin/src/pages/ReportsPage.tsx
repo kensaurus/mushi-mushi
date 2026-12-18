@@ -1182,7 +1182,7 @@ export function ReportsPage() {
             busy={bulkBusy}
             disabledReason={
               readOnly
-                ? 'You can look, not change. Ask an owner or admin.'
+                ? 'Only an owner or member can start a fix or dismiss it.'
                 : allApps && selectionCrossesPinnedApp(reports, selected, activeProjectId)
                   ? OTHER_APP_BULK_REASON
                   : null

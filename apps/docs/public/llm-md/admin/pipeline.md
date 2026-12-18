@@ -38,9 +38,9 @@ The server opens fixes on its own only through spend-down, with an active Cursor
 
 Local lanes are read from the workers you registered (see [Workers](#workers) below), not guessed from past runs. An app with auto-fix on and no agent key is not red while one of its lanes is online and taking new reports.
 
-## Stuck groups
+## What's stuck
 
-Each group says its reason in plain words, for example "12 PRs: their own CI is red". Open it to see each PR with its report, how long it has waited, the failing checks, the Opus verdict and its findings, and the merge queue's last message. When a setting holds the group (review follow-ups off), the group links to it.
+One row per reason, in plain words, with its count, its longest wait and its button. Open a row to see each PR with its report, how long it has waited, the failing checks, the Opus verdict and its findings, and the merge queue's last message. When a setting holds it (review follow-ups off), the row links to it. When one fix clears several reasons, the open row has one button for all of them.
 
 | Action | What it does |
 | --- | --- |
