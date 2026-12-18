@@ -47,6 +47,23 @@ docker compose exec -T db psql -U postgres -At -c \
   "select value from public.mushi_runtime_config where key = 'supabase_url'" | grep -qx 'http://api-gw:8000' \
   || fail "scheduled jobs do not call this install"
 
+# ADR 0093, on the real schema: what signed-in people can reach without the second-step rule. A table
+# without the restrictive policy, a view with its owner's rights, or a function with its owner's
+# rights that does not ask session_second_step_ok itself.
+open=$(docker compose exec -T db psql -U postgres -At -c \
+  "select string_agg(what, ', ' order by what) from (
+     select c.relname::text as what from pg_class c
+      where c.relnamespace = 'public'::regnamespace and has_table_privilege('authenticated', c.oid, 'select')
+        and case when c.relkind in ('r', 'p') then not c.relrowsecurity or not exists (
+                        select 1 from pg_policy p where p.polrelid = c.oid and p.polname = 'second_step_required' and not p.polpermissive)
+                 when c.relkind in ('v', 'm') then not coalesce(c.reloptions::text ~* 'security_invoker=(true|on)', false)
+                 else false end
+     union all
+     select p.oid::regprocedure::text from pg_proc p
+      where p.pronamespace = 'public'::regnamespace and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
+        and p.proname <> 'session_second_step_ok' and p.prosrc not like '%session_second_step_ok%') q")
+[ -z "$open" ] || fail "reachable without the second step: $open"
+
 if docker compose ps --format '{{.Ports}}' | grep -q '0.0.0.0'; then fail "a port is published beyond loopback"; fi
 
 i=0

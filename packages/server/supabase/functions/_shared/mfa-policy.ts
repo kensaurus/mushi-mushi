@@ -45,26 +45,46 @@ export function forgetMfaRequirement(userId?: string): void {
   else requiresCache.clear()
 }
 
+export interface SecondStepRefusal {
+  status: 403 | 503
+  code: 'MFA_REQUIRED' | 'MFA_CHECK_UNAVAILABLE'
+  message: string
+}
+
 /**
- * Null when the session may continue; otherwise the response to send.
+ * Null when the session may continue; otherwise why not.
  * `aal` is the token's `aal` claim ('aal1' | 'aal2').
  */
-export async function mfaDenial(c: Context, db: Db, userId: string, aal: string | undefined): Promise<Response | null> {
+export async function secondStepRefusal(db: Db, userId: string, aal: string | undefined): Promise<SecondStepRefusal | null> {
   if (aal === 'aal2') return null
   const requirement = await userRequiresMfa(db, userId)
   if (!requirement.ok) {
     log.warn('mfa requirement read failed', { userId, error: requirement.error })
-    return c.json(
-      {
-        ok: false,
-        error: {
-          code: 'MFA_CHECK_UNAVAILABLE',
-          message: 'Could not check the sign-in rules for this account. Try again in a minute.',
-        },
-      },
-      503,
-    )
+    return {
+      status: 503,
+      code: 'MFA_CHECK_UNAVAILABLE',
+      message: 'Could not check the sign-in rules for this account. Try again in a minute.',
+    }
   }
-  if (!requirement.required) return null
-  return c.json({ ok: false, error: { code: 'MFA_REQUIRED', message: MFA_REQUIRED_MESSAGE } }, 403)
+  return requirement.required ? { status: 403, code: 'MFA_REQUIRED', message: MFA_REQUIRED_MESSAGE } : null
+}
+
+/** The same, as the API's response. */
+export async function mfaDenial(c: Context, db: Db, userId: string, aal: string | undefined): Promise<Response | null> {
+  const refusal = await secondStepRefusal(db, userId, aal)
+  return refusal && c.json({ ok: false, error: { code: refusal.code, message: refusal.message } }, refusal.status)
+}
+
+/**
+ * The `aal` claim of a token Supabase Auth has ALREADY accepted (this only
+ * decodes). Undefined when it cannot be read, which counts as one step.
+ */
+export function aalOfVerifiedToken(token: string): string | undefined {
+  try {
+    const part = (token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/')
+    const aal = (JSON.parse(atob(part)) as { aal?: unknown } | null)?.aal
+    return typeof aal === 'string' ? aal : undefined
+  } catch {
+    return undefined
+  }
 }
